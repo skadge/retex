@@ -28,6 +28,7 @@ mod lfslib;
 mod lualib;
 pub mod luaotfload;
 pub mod nodelib;
+mod pdflib;
 mod siolib;
 mod statuslib;
 mod texiolib;
@@ -49,6 +50,54 @@ pub(crate) fn with_engine<R>(lua: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlu
         .map_err(|e| mlua::Error::runtime(format!("no engine: {e}")))?;
     ud.borrow_mut_scoped::<Engine, R>(f)
         .map_err(|e| mlua::Error::runtime(format!("engine borrow: {e}")))
+}
+
+/// Registry key of the factory used by [`create_function_plain_errors`].
+const PLAIN_ERRORS_KEY: &str = "retex.plainerrors";
+
+/// Like `Lua::create_function`, but errors reach Lua code as plain
+/// strings, as `luaL_error` raises them in LuaTeX's C libraries
+/// (`pcall(pdf.obj)` returns `false, "pdf.obj() needs at least one
+/// argument"`), instead of mlua's error userdata with a traceback.
+pub(crate) fn create_function_plain_errors<A, R, F>(lua: &Lua, f: F) -> mlua::Result<mlua::Function>
+where
+    A: mlua::FromLuaMulti,
+    R: mlua::IntoLuaMulti,
+    F: Fn(&Lua, A) -> mlua::Result<R> + 'static,
+{
+    let inner = lua.create_function(move |lua, args: A| {
+        let mut out = match f(lua, args) {
+            Ok(r) => r.into_lua_multi(lua)?,
+            Err(e) => {
+                let msg = lua.create_string(lua_error_message(&e))?;
+                return Ok(mlua::MultiValue::from_vec(vec![
+                    Value::Boolean(false),
+                    Value::String(msg),
+                ]));
+            }
+        };
+        out.push_front(Value::Boolean(true));
+        Ok(out)
+    })?;
+    let factory: mlua::Function = match lua.named_registry_value::<Value>(PLAIN_ERRORS_KEY)? {
+        Value::Function(f) => f,
+        _ => {
+            let f = lua
+                .load(
+                    "local f = ...
+                     local function finish(ok, ...)
+                       if ok then return ... end
+                       error((...), 0)
+                     end
+                     return function(...) return finish(f(...)) end",
+                )
+                .set_name("=[retex]")
+                .into_function()?;
+            lua.set_named_registry_value(PLAIN_ERRORS_KEY, &f)?;
+            f
+        }
+    };
+    factory.call(inner)
 }
 
 /// Appends an item to the current print buffer.
@@ -89,6 +138,7 @@ impl LuaTexHost {
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
         fontlib::install(&lua)?;
+        pdflib::install(&lua)?;
         retex_lpeg::install(&lua)?;
         siolib::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))

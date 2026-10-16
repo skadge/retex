@@ -1,0 +1,9 @@
+ restricted system commands enabled.
+(./pdflib.tex
+! unexpected use of \pdffeedback.
+l.129 \message{[\pdffeedback
+                             lastobj]}
+[lastobj])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on pdflib.log.

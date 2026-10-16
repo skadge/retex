@@ -27,6 +27,7 @@ const MUST_PASS: &[&str] = &[
     "mathcodes",
     "openout",
     "pdfext-dvi",
+    "pdflib",
     "texio",
     "tracing",
     "ts-align",

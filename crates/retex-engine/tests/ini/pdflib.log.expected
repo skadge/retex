@@ -1,0 +1,527 @@
+ restricted system commands enabled.
+**pdflib.tex
+(./pdflib.tex
+pdf has 106 entries
+fontname:function
+fontobjnum:function
+fontsize:function
+getcatalog:function
+getcompresslevel:function
+getcreationdate:function
+getdecimaldigits:function
+getdestmargin:function
+getfontname:function
+getfontobjnum:function
+getfontsize:function
+getgentounicode:function
+gethpos:function
+getignoreunknownimages:function
+getimageresolution:function
+getinclusionerrorlevel:function
+getinfo:function
+getlastannot:function
+getlastlink:function
+getlastobj:function
+getlinkmargin:function
+getmajorversion:function
+getmatrix:function
+getmaxobjnum:function
+getminorversion:function
+getnames:function
+getnofobjects:function
+getobjcompresslevel:function
+getobjtype:function
+getomitcharset:function
+getomitcidset:function
+getomitinfo:function
+getomitmediabox:function
+getomitprocset:function
+getorigin:function
+getpageattributes:function
+getpageref:function
+getpageresources:function
+getpagesattributes:function
+getpkresolution:function
+getpos:function
+getptexprefix:function
+getrecompress:function
+getretval:function
+getsuppressoptionalinfo:function
+getthreadmargin:function
+gettrailer:function
+gettrailerid:function
+getvpos:function
+getxformattributes:function
+getxformmargin:function
+getxformname:function
+getxformresources:function
+hasmatrix:function
+immediateobj:function
+includechar:function
+includefont:function
+includeimage:function
+mapfile:function
+mapline:function
+maxobjnum:function
+newcolorstack:function
+obj:function
+objtype:function
+pageref:function
+print:function
+refobj:function
+registerannot:function
+reserveobj:function
+setcatalog:function
+setcompresslevel:function
+setdecimaldigits:function
+setdestmargin:function
+setfontattributes:function
+setforcefile:function
+setgentounicode:function
+setignoreunknownimages:function
+setimageresolution:function
+setinclusionerrorlevel:function
+setinfo:function
+setlinkmargin:function
+setmajorversion:function
+setminorversion:function
+setnames:function
+setobjcompresslevel:function
+setomitcharset:function
+setomitcidset:function
+setomitinfo:function
+setomitmediabox:function
+setomitprocset:function
+setorigin:function
+setpageattributes:function
+setpageresources:function
+setpagesattributes:function
+setpkresolution:function
+setptexprefix:function
+setrecompress:function
+setsuppressoptionalinfo:function
+setthreadmargin:function
+settrailer:function
+settrailerid:function
+settypeonewidemode:function
+setxformattributes:function
+setxformmargin:function
+setxformresources:function
+xformname:function
+getcatalog: 2
+ boolean true
+ nil nil
+getcompresslevel: 2
+ boolean true
+ integer 0
+getdecimaldigits: 2
+ boolean true
+ integer 0
+getdestmargin: 2
+ boolean true
+ integer 0
+getfontname: 2
+ boolean true
+ nil nil
+getfontobjnum: 2
+ boolean true
+ nil nil
+getfontsize: 2
+ boolean true
+ nil nil
+getgentounicode: 2
+ boolean true
+ integer 0
+gethpos: 2
+ boolean true
+ integer 0
+getignoreunknownimages: 2
+ boolean true
+ integer 0
+getimageresolution: 2
+ boolean true
+ integer 0
+getinclusionerrorlevel: 2
+ boolean true
+ integer 0
+getinfo: 2
+ boolean true
+ nil nil
+getlastannot: 2
+ boolean true
+ integer 0
+getlastlink: 2
+ boolean true
+ integer 0
+getlastobj: 2
+ boolean true
+ integer 0
+getlinkmargin: 2
+ boolean true
+ integer 0
+getmajorversion: 2
+ boolean true
+ integer 1
+getmatrix: 7
+ boolean true
+ integer 1
+ integer 0
+ integer 0
+ integer 1
+ integer 0
+ integer 0
+getmaxobjnum: 2
+ boolean true
+ integer 0
+getminorversion: 2
+ boolean true
+ integer 0
+getnames: 2
+ boolean true
+ nil nil
+getnofobjects: 3
+ boolean true
+ integer 0
+ integer 0
+getobjcompresslevel: 2
+ boolean true
+ integer 0
+getobjtype: 2
+ boolean true
+ nil nil
+getomitcharset: 2
+ boolean true
+ integer 0
+getomitcidset: 2
+ boolean true
+ integer 0
+getomitinfo: 2
+ boolean true
+ integer 0
+getomitmediabox: 2
+ boolean true
+ integer 0
+getomitprocset: 2
+ boolean true
+ integer 0
+getorigin: 3
+ boolean true
+ integer 0
+ integer 0
+getpageattributes: 2
+ boolean true
+ nil nil
+getpageref: 2
+ boolean true
+ nil nil
+getpageresources: 2
+ boolean true
+ nil nil
+getpagesattributes: 2
+ boolean true
+ nil nil
+getpkresolution: 3
+ boolean true
+ integer 0
+ integer 0
+getpos: 3
+ boolean true
+ integer 0
+ integer 0
+getptexprefix: 2
+ boolean true
+ integer 0
+getrecompress: 2
+ boolean true
+ integer 0
+getretval: 2
+ boolean true
+ integer 0
+getsuppressoptionalinfo: 2
+ boolean true
+ integer 0
+getthreadmargin: 2
+ boolean true
+ integer 0
+gettrailer: 2
+ boolean true
+ nil nil
+gettrailerid: 2
+ boolean true
+ nil nil
+getvpos: 2
+ boolean true
+ integer 0
+getxformattributes: 2
+ boolean true
+ nil nil
+getxformmargin: 2
+ boolean true
+ integer 0
+getxformname: 2
+ boolean true
+ nil nil
+getxformresources: 2
+ boolean true
+ nil nil
+hasmatrix: 2
+ boolean true
+ boolean false
+aliases: 4
+ boolean true
+ boolean true
+ boolean true
+ boolean true
+getcreationdate: 1
+ string D:19700101000000Z
+ints 7: 5
+ integer 7
+ integer 7
+ integer 7
+ integer 1
+ integer 7
+ints 15: 5
+ integer 15
+ integer 9
+ integer 15
+ integer 1
+ integer 1
+ints -2: 5
+ integer -2
+ integer 0
+ integer 0
+ integer 1
+ integer 1
+ints 2.7: 5
+ integer 0
+ integer 0
+ integer 0
+ integer 1
+ integer 0
+ints 3.0: 5
+ integer 3
+ integer 3
+ integer 3
+ integer 1
+ integer 3
+ints 5: 5
+ integer 1
+ integer 1
+ integer 1
+ integer 1
+ integer 1
+ints true: 5
+ integer 1
+ integer 1
+ integer 1
+ integer 1
+ integer 1
+ints 4294967301: 5
+ integer 5
+ integer 5
+ integer 5
+ integer 1
+ integer 5
+ints 2147483648: 5
+ integer -2147483648
+ integer 0
+ integer 0
+ integer 1
+ integer 1
+pdfvariable gentounicode: 1
+ string 7
+after TeX assignment: 1
+ integer 3
+pk 600: 2
+ integer 600
+ integer 0
+pk 9000,1: 2
+ integer 8000
+ integer 9000
+pk 10,x: 2
+ integer 72
+ integer 9000
+linkmargin 65536: 1
+ integer 65536
+linkmargin 2.5: 1
+ integer 3
+linkmargin -2.5: 1
+ integer -2
+linkmargin -1.5: 1
+ integer -1
+linkmargin 1pt: 1
+ integer 1
+linkmargin 4294967301: 1
+ integer -2147483648
+pdfvariable linkmargin: 1
+ string --32768.0pt
+origin 100: 2
+ integer 100
+ integer 100
+origin 100,2.5: 2
+ integer 100
+ integer 3
+origin nil,300: 2
+ integer 0
+ integer 0
+origin (): 2
+ integer 0
+ integer 0
+after groups: 2
+ integer 11
+ integer 11
+catalog '/A 1': 1
+ string /A 1
+catalog 12: 1
+ string /Old 0
+catalog nil: 1
+ string /Old 0
+catalog '': 1
+ string 
+catalog 'a', 'b': 1
+ string b
+trailerid: 1
+ string [<00> <00>]
+pageattributes after pageattr: 1
+ nil nil
+reserveobj(): 2
+ integer 1
+ integer 1
+reserveobj annot: 3
+ integer 2
+ integer 1
+ integer 2
+reserveobj foo: 2
+ boolean false
+ string pdf.reserveobj() optional string must be "annot"
+reserveobj 5: 2
+ boolean false
+ string pdf.reserveobj() optional argument must be string
+reserveobj 2 args: 2
+ boolean false
+ string pdf.reserveobj() allows max. 1 argument
+objtypes: 6
+ string obj
+ string annot
+ nil nil
+ nil nil
+ nil nil
+ string obj
+obj raw: 2
+ integer 3
+ integer 3
+obj reserved: 1
+ integer 1
+obj reserved again: 2
+ boolean false
+ string pdf.obj() object in use
+obj stream: 1
+ integer 4
+obj file: 1
+ integer 5
+obj streamfile: 1
+ integer 6
+obj (): 2
+ boolean false
+ string pdf.obj() needs at least one argument
+obj true: 2
+ boolean false
+ string pdf.obj() 1st argument must be string
+obj stream true: 2
+ boolean false
+ string pdf.obj() 2nd argument must be string
+obj x y: 2
+ boolean false
+ string pdf.obj() invalid argument
+obj 4 args: 2
+ boolean false
+ string pdf.obj() allows max. 3 arguments
+obj table raw: 1
+ integer 12
+obj table stream: 1
+ integer 13
+obj table no type: 2
+ boolean false
+ string pdf.obj(): object "type" missing
+obj table bad type: 2
+ boolean false
+ string pdf.obj(): "bad" is not a valid object type
+obj table type 5: 2
+ boolean false
+ string pdf.obj(): object "type" must be string
+obj table nothing: 2
+ boolean false
+ string pdf.obj(): no "string" or "file" given
+obj table both: 2
+ boolean false
+ string pdf.obj(): "string" and "file" must not be given together
+obj table attr: 2
+ boolean false
+ string pdf.obj(): "attr" key not allowed for non-stream object
+obj table level: 2
+ boolean false
+ string pdf.obj(): "compresslevel" must be <= 9
+refobj (): 2
+ boolean false
+ string pdf.refobj() needs exactly 1 argument
+refobj 2.5: 2
+ boolean false
+ string bad argument #1 to 'pdf.refobj' (number has no integer representation)
+refobj 1 2: 2
+ boolean false
+ string pdf.refobj() needs exactly 1 argument
+counts: 4
+ integer 17
+ integer 17
+ integer 0
+ integer 17
+pageref: 7
+ integer 18
+ integer 19
+ integer 18
+ nil nil
+ nil nil
+ nil nil
+ nil nil
+pageref objtype: 1
+ string page
+font args: 2
+ nil nil
+ nil nil
+newcolorstack: 4
+ integer 1
+ integer 2
+ integer 3
+ integer 4
+newcolorstack bad mode: 2
+ boolean false
+ string invalid literal mode in pdf.newcolorstack()
+newcolorstack 5: 2
+ boolean false
+ string pdf.newcolorstack() expects a string as first argument
+print (): 2
+ boolean false
+ string no string to print
+print bogus: 2
+ boolean false
+ string invalid first argument for print literal mode
+print 3 args: 2
+ boolean false
+ string invalid number of arguments
+registerannot: 2
+ boolean false
+ string pdf.registerannot() can only be used in late lua
+registerannot (): 2
+ boolean false
+ string pdf.registerannot() needs exactly 1 argument
+mapfile: 1
+ boolean true
+mapline: 1
+ boolean true
+! unexpected use of \pdffeedback.
+l.129 \message{[\pdffeedback
+                             lastobj]}
+
+[lastobj])
+No pages of output.
+

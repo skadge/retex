@@ -1,0 +1,130 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension"})}
+\directlua{
+  bs = string.char(92)
+  function S(label, ...)
+    local t = table.pack(...)
+    texio.write_nl("log", label .. ": " .. t.n)
+    for i = 1, t.n do
+      local v = t[i]
+      local ty = type(v)
+      if ty == "number" then ty = math.type(v) end
+      texio.write_nl("log", "  " .. ty .. " " .. tostring(v))
+    end
+  end
+  function T(s) tex.runtoks(function() tex.sprint(s) end) end
+  function the(s) T(bs .. "edef" .. bs .. "x{" .. bs .. "the" .. s .. "}") return token.get_macro("x") end
+}
+\directlua{
+  local names = {}
+  for k, v in pairs(pdf) do names[\string#names + 1] = k .. ":" .. type(v) end
+  table.sort(names)
+  texio.write_nl("log", "pdf has " .. \string#names .. " entries")
+  for _, k in ipairs(names) do texio.write_nl("log", k) end
+  for _, k in ipairs(names) do
+    local n = k:match("^(.-):")
+    if (n:match("^get") or n:match("^has")) and n ~= "getcreationdate" then
+      S(n, pcall(pdf[n]))
+    end
+  end
+  S("aliases", pdf.maxobjnum == pdf.getmaxobjnum, pdf.pageref == pdf.getpageref,
+    pdf.fontname == pdf.getfontname, pdf.objtype == pdf.getobjtype)
+  S("getcreationdate", pdf.getcreationdate())
+}
+\directlua{
+  for _, v in ipairs({7, 15, -2, 2.7, 3.0, "5", true, 4294967301, 2147483648}) do
+    pdf.setgentounicode(1) pdf.setgentounicode(v)
+    pdf.setcompresslevel(1) pdf.setcompresslevel(v)
+    pdf.setdecimaldigits(1) pdf.setdecimaldigits(v)
+    pdf.setmajorversion(1) pdf.setmajorversion(v)
+    pdf.setminorversion(1) pdf.setminorversion(v)
+    S("ints " .. tostring(v), pdf.getgentounicode(), pdf.getcompresslevel(),
+      pdf.getdecimaldigits(), pdf.getmajorversion(), pdf.getminorversion())
+  end
+  pdf.setgentounicode(7)
+  S("pdfvariable gentounicode", the(bs .. "pdfvariable gentounicode"))
+  T(bs .. "pdfvariable gentounicode=3 ")
+  S("after TeX assignment", pdf.getgentounicode())
+  pdf.setpkresolution(600) S("pk 600", pdf.getpkresolution())
+  pdf.setpkresolution(9000, 1) S("pk 9000,1", pdf.getpkresolution())
+  pdf.setpkresolution(10, "x") S("pk 10,x", pdf.getpkresolution())
+  for _, v in ipairs({65536, 2.5, -2.5, -1.5, "1pt", 4294967301}) do
+    pdf.setlinkmargin(1) pdf.setlinkmargin(v)
+    S("linkmargin " .. tostring(v), pdf.getlinkmargin())
+  end
+  S("pdfvariable linkmargin", the(bs .. "pdfvariable linkmargin"))
+  pdf.setorigin(100) S("origin 100", pdf.getorigin())
+  pdf.setorigin(100, 2.5) S("origin 100,2.5", pdf.getorigin())
+  pdf.setorigin(nil, 300) S("origin nil,300", pdf.getorigin())
+  pdf.setorigin() S("origin ()", pdf.getorigin())
+}
+\begingroup
+\directlua{pdf.setgentounicode(11) pdf.setlinkmargin(11)}
+\endgroup
+\begingroup \pdfvariable gentounicode=5
+\directlua{pdf.setgentounicode(12)}
+\endgroup
+\directlua{
+  S("after groups", pdf.getgentounicode(), pdf.getlinkmargin())
+  for _, v in ipairs({"'/A 1'", "12", "nil", "''", "'a', 'b'"}) do
+    pdf.setcatalog("/Old 0")
+    pdf.setcatalog(load("return " .. v)())
+    S("catalog " .. v, pdf.getcatalog())
+  end
+  pdf.settrailerid("[<00> <00>]")
+  S("trailerid", pdf.gettrailerid())
+  T(bs .. "pdfvariable pageattr{/X 1}")
+  S("pageattributes after pageattr", pdf.getpageattributes())
+}
+\directlua{
+  S("reserveobj()", pdf.reserveobj(), pdf.getlastobj())
+  S("reserveobj annot", pdf.reserveobj("annot"), pdf.getlastobj(), pdf.getlastannot())
+  S("reserveobj foo", pcall(pdf.reserveobj, "foo"))
+  S("reserveobj 5", pcall(pdf.reserveobj, 5))
+  S("reserveobj 2 args", pcall(pdf.reserveobj, "annot", 1))
+  S("objtypes", pdf.getobjtype(1), pdf.getobjtype(2), pdf.getobjtype(3), pdf.getobjtype(0),
+    pdf.getobjtype("1"), pdf.getobjtype(1.0))
+  S("obj raw", pdf.obj("<< /A 1 >>"), pdf.getlastobj())
+  S("obj reserved", pdf.obj(1, "[1]"))
+  S("obj reserved again", pcall(pdf.obj, 1, "[1]"))
+  S("obj stream", pdf.obj("stream", "abc", "/X 1"))
+  S("obj file", pdf.obj("file", "nonexistent.txt"))
+  S("obj streamfile", pdf.obj("streamfile", "nonexistent.txt"))
+  S("obj ()", pcall(pdf.obj))
+  S("obj true", pcall(pdf.obj, true))
+  S("obj stream true", pcall(pdf.obj, "stream", true))
+  S("obj x y", pcall(pdf.obj, "x", "y"))
+  S("obj 4 args", pcall(pdf.obj, "stream", "a", "b", "c"))
+  S("obj table raw", pdf.obj({type = "raw", string = "(x)"}))
+  S("obj table stream", pdf.obj({type = "stream", string = "q Q", attr = "/Y 2"}))
+  S("obj table no type", pcall(pdf.obj, {string = "(x)"}))
+  S("obj table bad type", pcall(pdf.obj, {type = "bad"}))
+  S("obj table type 5", pcall(pdf.obj, {type = 5}))
+  S("obj table nothing", pcall(pdf.obj, {type = "raw"}))
+  S("obj table both", pcall(pdf.obj, {type = "raw", string = "a", file = "b"}))
+  S("obj table attr", pcall(pdf.obj, {type = "raw", string = "a", attr = "b"}))
+  S("obj table level", pcall(pdf.obj, {type = "stream", string = "a", compresslevel = 20}))
+  S("refobj ()", pcall(pdf.refobj))
+  S("refobj 2.5", pcall(pdf.refobj, 2.5))
+  S("refobj 1 2", pcall(pdf.refobj, 1, 2))
+  S("counts", pdf.maxobjnum(), pdf.getlastobj(), pdf.getnofobjects())
+  S("pageref", pdf.getpageref(1), pdf.getpageref(5), pdf.getpageref(1), pdf.getpageref(0),
+    pdf.getpageref(-1), pdf.getpageref("3"), pdf.getpageref(2.5))
+  S("pageref objtype", pdf.getobjtype(pdf.getpageref(1)))
+}
+\directlua{
+  S("font args", pdf.getfontname(), pdf.getfontname("1"))
+  S("newcolorstack", pdf.newcolorstack("0 g", "page", true), pdf.newcolorstack("1 g"),
+    pdf.newcolorstack("1 g", "direct"), pdf.newcolorstack("1 g", "origin", false))
+  S("newcolorstack bad mode", pcall(pdf.newcolorstack, "1 g", "bogus"))
+  S("newcolorstack 5", pcall(pdf.newcolorstack, 5))
+  S("print ()", pcall(pdf.print))
+  S("print bogus", pcall(pdf.print, "bogus", "x"))
+  S("print 3 args", pcall(pdf.print, "direct", "a", "b"))
+  S("registerannot", pcall(pdf.registerannot, 5))
+  S("registerannot ()", pcall(pdf.registerannot))
+  S("mapfile", pcall(pdf.mapfile, "nonexistent.map"))
+  S("mapline", pcall(pdf.mapline, "+foo bar"))
+}
+\message{[\pdffeedback lastobj]}
+\csname end\endcsname

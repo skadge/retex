@@ -1,0 +1,35 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode"})}
+\outputmode=1
+\directlua{
+  function S(label, ...)
+    local t = table.pack(...)
+    texio.write_nl("log", label .. ": " .. t.n)
+    for i = 1, t.n do
+      local v = t[i]
+      local ty = type(v)
+      if ty == "number" then ty = math.type(v) end
+      texio.write_nl("log", "  " .. ty .. " " .. tostring(v))
+    end
+  end
+  S("getcreationdate", pdf.getcreationdate())
+}
+\message{[\pdffeedback creationdate][\pdffeedback version][\pdffeedback revision]}
+\pdfextension obj {(tex)}
+\setbox0\hbox{\pdfextension annot width 1pt {/A 1}}
+\setbox0\hbox{\pdfextension startlink user{/A 1}x\pdfextension endlink}
+\message{[\pdffeedback lastobj][\pdffeedback lastannot][\pdffeedback lastlink]}
+\message{[\pdffeedback pageref 3][\pdffeedback retval]}
+\directlua{
+  S("last", pdf.getlastobj(), pdf.getlastannot(), pdf.getlastlink(), pdf.getretval())
+  S("objtypes", pdf.getobjtype(1), pdf.getobjtype(2), pdf.getobjtype(3), pdf.getobjtype(4))
+  S("pageref 3", pdf.getpageref(3))
+  S("immediateobj ()", pcall(pdf.immediateobj))
+  S("immediateobj table", pcall(pdf.immediateobj, {type = "raw", string = "a"}))
+  S("counts", pdf.maxobjnum(), pdf.getlastobj(), pdf.getnofobjects())
+  S("newcolorstack", pdf.newcolorstack("0 g", "page", true))
+}
+\message{[\pdffeedback colorstackinit{1 g}][\pdffeedback colorstackinit page direct{1 g}]}
+\directlua{S("newcolorstack", pdf.newcolorstack("1 g"))}
+\message{[\pdffeedback lastobj]}
+\csname end\endcsname
