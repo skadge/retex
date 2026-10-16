@@ -18,6 +18,7 @@ const MUST_PASS: &[&str] = &[
     "ts-ligkern",
     "ts-page",
     "ts-para",
+    "writes",
 ];
 
 fn fixtures_dir() -> PathBuf {

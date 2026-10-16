@@ -161,7 +161,6 @@ impl Engine {
                     self.printer.print_int(n.into());
                     self.printer.print_str(" = ");
                     self.printer.print_bytes(s.as_bytes());
-                    self.printer.print_char('.' as u32);
                     self.printer.print_nl("");
                     self.printer.print_ln();
                     self.printer.selector = old;
@@ -223,12 +222,14 @@ impl Engine {
         }
         self.mode = old_mode;
         let old = self.printer.selector;
+        // Streams 0-127 are files; a negative stream writes to the log
+        // only, any other stream (or a closed one) to the terminal and log.
         let j = stream;
         let to_file = (0..=127).contains(&j) && self.printer.write_open(j as u32);
         if to_file {
             self.printer.selector = crate::print::Selector::File(j as u32);
         } else {
-            if j == 17 && old == crate::print::Selector::TermAndLog {
+            if j < 0 && old == crate::print::Selector::TermAndLog {
                 self.printer.selector = crate::print::Selector::LogOnly;
             }
             self.printer.print_nl("");

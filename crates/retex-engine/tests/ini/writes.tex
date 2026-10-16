@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\immediate\openout20=wtest20
+\immediate\write20{to-twenty}
+\immediate\write-1{neg-one}
+\immediate\write16{sixteen}
+\immediate\write17{seventeen}
+\immediate\write200{twohundred}
+\immediate\closeout20
+\showboxdepth=10 \showboxbreadth=100 \tracingonline1
+\setbox0\hbox{\write-1{a}\write5{b}\write16{c}\write40{d}\write200{e}}\showbox0
+\end
