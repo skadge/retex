@@ -40,6 +40,7 @@ pub mod primitives_gen;
 pub mod print;
 pub mod save;
 pub mod scan;
+pub mod shipout;
 pub mod the;
 pub mod token;
 pub mod typeset;
@@ -268,6 +269,8 @@ pub struct Engine {
     pub colorstacks: i32,
     /// Nesting depth of local control loops (`tex.runtoks`).
     pub local_level: u32,
+    /// The output backend (PDF writer), if any.
+    pub backend: Option<Box<dyn shipout::Backend>>,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.

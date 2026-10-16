@@ -17,3 +17,5 @@ workspace = true
 retex-engine.workspace = true
 retex-kpath.workspace = true
 retex-lua.workspace = true
+retex-pdf.workspace = true
+retex-font.workspace = true

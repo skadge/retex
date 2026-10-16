@@ -526,8 +526,10 @@ name = "retex-cli"
 version = "0.0.1"
 dependencies = [
  "retex-engine",
+ "retex-font",
  "retex-kpath",
  "retex-lua",
+ "retex-pdf",
 ]
 
 [[package]]
@@ -574,6 +576,7 @@ version = "0.0.1"
 dependencies = [
  "mlua",
  "retex-engine",
+ "retex-font",
  "retex-kpath",
  "retex-pdf",
 ]

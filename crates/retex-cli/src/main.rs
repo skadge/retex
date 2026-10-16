@@ -6,6 +6,8 @@
 
 use std::process::ExitCode;
 
+mod pdfout;
+
 use retex_engine::Engine;
 use retex_engine::error::Interaction;
 use retex_engine::init::{Options, Outcome};
@@ -157,6 +159,9 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     }
+    // PDF output to <jobname>.pdf (the job name is known once the first
+    // file is read, so the backend resolves its path lazily).
+    engine.backend = Some(Box::new(LazyPdf::default()));
     match engine.run() {
         Outcome::Ended | Outcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
@@ -166,6 +171,52 @@ fn main() -> ExitCode {
             }
         }
         Outcome::Aborted => ExitCode::from(1),
+    }
+}
+
+/// Creates the PDF backend at the first page, when the job name is known.
+#[derive(Default)]
+struct LazyPdf {
+    inner: Option<pdfout::PdfBackend>,
+}
+
+impl LazyPdf {
+    fn get(&mut self, engine: &Engine) -> &mut pdfout::PdfBackend {
+        self.inner.get_or_insert_with(|| {
+            let job = String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
+                .into_owned();
+            let name = format!("{job}.pdf");
+            let path = match &engine.files.output_dir {
+                Some(d) => d.join(&name),
+                None => std::path::PathBuf::from(&name),
+            };
+            pdfout::PdfBackend::new(path, name)
+        })
+    }
+}
+
+impl retex_engine::shipout::Backend for LazyPdf {
+    fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
+        self.get(engine).begin_page(engine, width, height);
+    }
+    fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
+        self.get(engine).glyph(engine, font, chr, x, y);
+    }
+    fn rule(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        if let Some(b) = self.inner.as_mut() {
+            b.rule(x, y, width, height);
+        }
+    }
+    fn literal(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
+        if let Some(b) = self.inner.as_mut() {
+            b.literal(mode, data, x, y);
+        }
+    }
+    fn end_page(&mut self, engine: &Engine) {
+        self.get(engine).end_page(engine);
+    }
+    fn finish(&mut self, engine: &mut Engine) -> Option<retex_engine::shipout::Finished> {
+        self.inner.as_mut()?.finish(engine)
     }
 }
 

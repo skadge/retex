@@ -1,0 +1,243 @@
+//! Connects the engine's shipout to the PDF writer: engine fonts become
+//! CID-keyed CFF fonts, glyph and rule drawing goes to `retex_pdf`.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use retex_engine::Engine;
+use retex_engine::backend as bk;
+use retex_engine::shipout::{Backend, Finished};
+use retex_font::LoadedFont;
+use retex_pdf::{
+    DecimalDigits, Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo,
+    InfoOptions, LiteralMode, Options, PdfDate, WriterOptions,
+};
+
+/// The PDF backend.
+pub struct PdfBackend {
+    path: PathBuf,
+    display_name: String,
+    doc: Option<Document<BufWriter<File>>>,
+    /// PDF font of each engine font, and the font data.
+    fonts: HashMap<u32, (FontId, Arc<LoadedFont>)>,
+    /// Font data by PDF font id (for subsetting at the end).
+    by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
+    error: Option<String>,
+}
+
+impl PdfBackend {
+    /// A backend writing `path`; `display_name` is how the file is reported.
+    pub fn new(path: PathBuf, display_name: String) -> Self {
+        PdfBackend {
+            path,
+            display_name,
+            doc: None,
+            fonts: HashMap::new(),
+            by_pdf_font: HashMap::new(),
+            error: None,
+        }
+    }
+
+    fn open(&mut self, engine: &Engine) {
+        if self.doc.is_some() || self.error.is_some() {
+            return;
+        }
+        let int = |i: u32| engine.eqtb.int(i);
+        let writer = WriterOptions {
+            compress_level: int(bk::COMPRESS_LEVEL).clamp(0, 9) as u32,
+            obj_compress_level: int(bk::OBJ_COMPRESS_LEVEL).clamp(0, 3) as u32,
+            major_version: int(bk::MAJOR_VERSION).max(1) as u32,
+            minor_version: int(bk::MINOR_VERSION).max(0) as u32,
+        };
+        let info = InfoOptions {
+            producer: "LuaTeX-1.22.0".into(),
+            creator: "TeX".into(),
+            banner: "This is LuaTeX, Version 1.22.0 (TeX Live 2025/Debian)".into(),
+            date: PdfDate::from_environment(),
+            suppress: int(156).max(0) as u32,
+            extra: Vec::new(),
+            file_name: self.display_name.clone(),
+            ..Default::default()
+        };
+        let opts = Options {
+            writer,
+            decimal_digits: DecimalDigits::new(i64::from(int(bk::DECIMAL_DIGITS))),
+            omit_cidset: int(157) != 0,
+            info,
+        };
+        match File::create(&self.path) {
+            Ok(f) => match Document::new(BufWriter::new(f), opts) {
+                Ok(d) => self.doc = Some(d),
+                Err(e) => self.error = Some(e.to_string()),
+            },
+            Err(e) => self.error = Some(format!("{}: {e}", self.path.display())),
+        }
+    }
+
+    /// The PDF font for engine font `f`, created on first use.
+    fn pdf_font(&mut self, engine: &Engine, f: u32) -> Option<(FontId, Arc<LoadedFont>)> {
+        if let Some(x) = self.fonts.get(&f) {
+            return Some(x.clone());
+        }
+        let lf = retex_lua::luaotfload::loaded_font(engine, f)?;
+        let doc = self.doc.as_mut()?;
+        // Reuse the PDF font if another size of the same font file exists.
+        let existing = self
+            .by_pdf_font
+            .iter()
+            .find(|(_, other)| Arc::ptr_eq(&other.file, &lf.file))
+            .map(|(id, _)| *id);
+        let id = match existing {
+            Some(id) => id,
+            None => {
+                let id = doc.add_font(font_spec(&lf));
+                self.by_pdf_font.insert(id, lf.clone());
+                id
+            }
+        };
+        let size = engine.font(f).size;
+        if let Err(e) = doc.define_font(f, id, size) {
+            self.error = Some(e.to_string());
+            return None;
+        }
+        self.fonts.insert(f, (id, lf.clone()));
+        Some((id, lf))
+    }
+}
+
+/// Builds the PDF font description of a loaded OpenType font.
+fn font_spec(lf: &LoadedFont) -> FontSpec {
+    let file = &lf.file;
+    let upem = f64::from(file.head.units_per_em.max(1));
+    let scale = |v: i32| (f64::from(v) * 1000.0 / upem).round() as i32;
+    let mut glyphs = HashMap::new();
+    for (code, m) in lf.tex.chars() {
+        let text: String = lf
+            .tex
+            .tounicode(code)
+            .into_iter()
+            .filter_map(char::from_u32)
+            .collect();
+        glyphs.insert(
+            m.glyph,
+            GlyphInfo {
+                width: scale(i32::from(file.advance(m.glyph))),
+                unicode: text,
+            },
+        );
+    }
+    let b = file.head.bbox;
+    let os2 = file.os2.as_ref();
+    FontSpec {
+        kind: FontKind::CidCff,
+        ps_name: file.postscript_name(),
+        descriptor: FontDescriptor {
+            flags: 4,
+            bbox: [
+                scale(b[0].into()),
+                scale(b[1].into()),
+                scale(b[2].into()),
+                scale(b[3].into()),
+            ],
+            italic_angle: retex_pdf::font::italic_angle(
+                file.post.as_ref().map_or(0, |p| p.italic_angle),
+            ),
+            ascent: scale(file.hhea.ascender.into()),
+            descent: scale(file.hhea.descender.into()),
+            cap_height: scale(os2.map_or(0, |o| o.cap_height.into())),
+            x_height: scale(os2.map_or(0, |o| o.x_height.into())),
+            stem_v: 0,
+        },
+        glyphs,
+    }
+}
+
+impl Backend for PdfBackend {
+    fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
+        self.open(engine);
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.begin_page(width, height)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
+        let Some((_, lf)) = self.pdf_font(engine, font) else {
+            return;
+        };
+        let Some(gid) = lf.tex.glyph(chr) else {
+            return;
+        };
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.glyph(font, gid, x, y)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn rule(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.rule(x, y, width, height)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn literal(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
+        let Some(m) = LiteralMode::from_index(i64::from(mode)) else {
+            return;
+        };
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.literal(m, x, y, data)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn end_page(&mut self, _engine: &Engine) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.end_page()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn finish(&mut self, _engine: &mut Engine) -> Option<Finished> {
+        let doc = self.doc.take()?;
+        let fonts = self.by_pdf_font.clone();
+        let mut embedded: Vec<String> = Vec::new();
+        let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
+            let lf = fonts.get(&id).ok_or("unknown font")?;
+            embedded.push(lf.tex.path.to_string_lossy().into_owned());
+            let cff = lf.file.cff.as_ref().ok_or("font has no CFF outlines")?;
+            let glyphs: Vec<u16> = used.iter().copied().collect();
+            let sub = retex_font::cff::subset::subset_cid(cff, &spec.ps_name, &glyphs)
+                .map_err(|e| e.to_string())?;
+            let tag = sub.font_name.split('+').next().map(str::to_owned);
+            Ok(FontProgram {
+                tag,
+                data: sub.data,
+            })
+        });
+        match result {
+            Ok(mut w) => {
+                use std::io::Write;
+                let _ = w.flush();
+            }
+            Err(e) => {
+                eprintln!("retex: PDF output failed: {e}");
+                return None;
+            }
+        }
+        let size = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
+        Some(Finished {
+            file: self.display_name.clone(),
+            size,
+            embedded,
+        })
+    }
+}

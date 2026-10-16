@@ -25,6 +25,19 @@ pub enum VarKind {
     Toks,
 }
 
+/// `\pdfvariable horigin` (index of the dimension parameter).
+pub const H_ORIGIN: u32 = 28;
+/// `\pdfvariable vorigin` (index of the dimension parameter).
+pub const V_ORIGIN: u32 = 29;
+/// `\pdfvariable compresslevel`.
+pub const COMPRESS_LEVEL: u32 = 137;
+/// `\pdfvariable decimaldigits`.
+pub const DECIMAL_DIGITS: u32 = 138;
+/// `\pdfvariable objcompresslevel`.
+pub const OBJ_COMPRESS_LEVEL: u32 = 152;
+/// `\pdfvariable minorversion`.
+pub const MINOR_VERSION: u32 = 143;
+
 /// `\pdfvariable majorversion` (index of the integer parameter).
 pub const MAJOR_VERSION: u32 = 142;
 

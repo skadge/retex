@@ -23,7 +23,7 @@ mod fonttable;
 mod kpselib;
 mod lfslib;
 mod lualib;
-mod luaotfload;
+pub mod luaotfload;
 pub mod nodelib;
 mod statuslib;
 mod texiolib;

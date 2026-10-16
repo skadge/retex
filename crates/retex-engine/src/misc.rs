@@ -400,6 +400,7 @@ impl Engine {
 
     /// Finishes output files at the end of the run (PDF backend hook).
     pub fn finish_output(&mut self) {
+        self.finish_backend();
         if let Some(hook) = self.finish_hook.take() {
             hook(self);
         }
