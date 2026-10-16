@@ -77,6 +77,10 @@ impl Engine {
                             self.pdf_extension(true);
                             return;
                         }
+                        ext::SAVE_IMAGE_RESOURCE => {
+                            self.save_image_resource(true);
+                            return;
+                        }
                         _ => {}
                     }
                 }
@@ -99,6 +103,8 @@ impl Engine {
                 self.append_ext_whatsit(crate::nodes::Whatsit::Special { data });
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
+            ext::SAVE_IMAGE_RESOURCE => self.save_image_resource(false),
+            ext::USE_IMAGE_RESOURCE => self.use_image_resource(),
             ext::END_LOCAL_CONTROL => {}
             _ => {
                 let (c, r) = (self.cur_cmd, self.cur_chr);
@@ -377,8 +383,13 @@ impl Engine {
     }
 
     /// The last saved box/image resource indices.
-    pub fn last_saved_resource(&self, _m: u32) -> i32 {
-        0
+    pub fn last_saved_resource(&self, m: u32) -> i32 {
+        use crate::scan::last_item as li;
+        match m {
+            li::LAST_SAVED_IMAGE_RESOURCE_INDEX => self.last_image_index,
+            li::LAST_SAVED_IMAGE_RESOURCE_PAGES => self.last_image_pages,
+            _ => 0,
+        }
     }
 
     /// `\luadef`: an expandable Lua call, or a non-expandable one when

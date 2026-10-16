@@ -248,7 +248,11 @@ impl Engine {
                 ..
             } => {
                 let (w, d, h) = (*width, *depth, *height);
-                self.print_esc_str("rule(");
+                self.print_esc_str(if sub == crate::image::IMAGE_RULE {
+                    "image("
+                } else {
+                    "rule("
+                });
                 self.print_rule_dimen(h);
                 self.printer.print_char('+' as u32);
                 self.print_rule_dimen(d);

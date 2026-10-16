@@ -35,6 +35,7 @@ pub mod glue;
 pub mod hash;
 pub mod hmode;
 pub mod hyph;
+pub mod image;
 pub mod init;
 pub mod input;
 pub mod linebreak;
@@ -289,6 +290,12 @@ pub struct Engine {
     /// Default output mode: errors and warnings recorded for the driver
     /// (`None` in compatibility mode).
     pub diagnostics: Option<Vec<diag::Diagnostic>>,
+    /// Image resources (`\saveimageresource`), numbered from 1.
+    pub images: Vec<image::ImageResource>,
+    /// `\lastsavedimageresourceindex`.
+    pub last_image_index: i32,
+    /// `\lastsavedimageresourcepages`.
+    pub last_image_pages: i32,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.

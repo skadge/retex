@@ -52,6 +52,22 @@ pub trait Backend {
         engine.pdf.next_obj + 1
     }
 
+    /// Writes image resource `index` (1-based) now (`\immediate`).
+    fn write_image(&mut self, _engine: &Engine, _index: u32) {}
+
+    /// Draws image resource `index` with its lower-left corner at (x, y),
+    /// `width` wide and `height` (height + depth) tall.
+    fn image(
+        &mut self,
+        _engine: &Engine,
+        _index: u32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) {
+    }
+
     /// Writes an object created with `\pdfextension obj`.
     fn write_object(&mut self, _engine: &Engine, _obj: &crate::pdfext::PdfObject) {}
 }
@@ -246,6 +262,14 @@ impl Engine {
         }
     }
 
+    /// Draws image `index` with its lower-left corner at (`h`, `v`).
+    fn out_image(&self, w: &mut Walker, index: i32, h: i32, v: i32, width: i32, height: i32) {
+        let (x, y) = w.pos(h, v);
+        if let Some(be) = w.backend.as_deref_mut() {
+            be.image(self, index as u32, x, y, width, height);
+        }
+    }
+
     /// Outputs box `p` (`hlist_out` or `vlist_out`) with its reference
     /// point at (`h`, `v`).
     fn out_box(&mut self, w: &mut Walker, p: NodeRef, h: i32, v: i32) {
@@ -315,10 +339,15 @@ impl Engine {
                     width,
                     depth,
                     height,
+                    index,
                     ..
                 } => {
-                    let (wd, ht, dpt) = (*width, *height, *depth);
-                    Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                    let (wd, ht, dpt, idx) = (*width, *height, *depth, *index);
+                    if n.subtype == crate::image::IMAGE_RULE {
+                        self.out_image(w, idx, cur_h, base_line + dpt, wd, ht + dpt);
+                    } else {
+                        Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                    }
                     cur_h += wd;
                 }
                 NodeData::Glue { spec, leader } => {
@@ -417,12 +446,16 @@ impl Engine {
                     width,
                     depth,
                     height,
+                    index,
                     ..
                 } => {
                     let wd = if *width == RUNNING { b.width } else { *width };
                     let total = height + depth;
+                    let idx = *index;
                     cur_v += total;
-                    if total > 0 && wd > 0 {
+                    if n.subtype == crate::image::IMAGE_RULE {
+                        self.out_image(w, idx, left_edge, cur_v, wd, total);
+                    } else if total > 0 && wd > 0 {
                         Self::out_rule(w, left_edge, cur_v, wd, total);
                     }
                 }

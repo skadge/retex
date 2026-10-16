@@ -1,0 +1,251 @@
+//! Image resources: `\saveimageresource`, `\useimageresource`,
+//! `\lastsavedimageresourceindex` and `\lastsavedimageresourcepages`.
+//!
+//! Behaviour established black-box against LuaTeX 1.22:
+//!
+//! * `\saveimageresource` takes, in any order, `width`, `height`, `depth`
+//!   (dimensions), `attr {…}`, `named {…}`, `page n`, `colorspace n`,
+//!   `userpassword {…}`, `ownerpassword {…}` and a page box keyword
+//!   (`mediabox`, `cropbox`, `bleedbox`, `trimbox`, `artbox`), then the file
+//!   name in braces. Resources are numbered from 1.
+//! * `\useimageresource [width…] [height…] [depth…] n` appends a rule node
+//!   of subtype 2 (shown as `\image(h+d)xw`) in any mode.
+//! * Sizes given to either command are completed from the image's natural
+//!   aspect ratio: a width alone sets height = width × h₀ / w₀; a height
+//!   (plus depth) alone sets width = (height + depth) × w₀ / h₀.
+//! * The image is written to the PDF when it is first shipped out, or at
+//!   once with `\immediate`.
+
+use std::path::PathBuf;
+
+use retex_image::{Info, PageBox};
+
+use crate::Engine;
+use crate::nodes::NodeRef;
+
+/// Rule subtype of image nodes.
+pub const IMAGE_RULE: u16 = 2;
+
+/// A saved image resource.
+#[derive(Clone, Debug)]
+pub struct ImageResource {
+    /// The file as found.
+    pub path: PathBuf,
+    /// The name as given (for messages).
+    pub name: String,
+    /// What the file says about itself.
+    pub info: Info,
+    /// The page (PDF), 1-based.
+    pub page: u32,
+    /// The page box (PDF).
+    pub page_box: PageBox,
+    /// Extra entries for the image dictionary (`attr {…}`).
+    pub attr: Vec<u8>,
+    /// Size as saved: width, height, depth.
+    pub size: (i32, i32, i32),
+    /// Natural size: width, height.
+    pub natural: (i32, i32),
+    /// The PDF object number reserved for the image.
+    pub obj: i32,
+}
+
+/// Explicit dimensions of `\saveimageresource`/`\useimageresource`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Dims {
+    width: Option<i32>,
+    height: Option<i32>,
+    depth: Option<i32>,
+}
+
+/// `a × b / c` rounded, without overflow.
+fn scale(a: i32, b: i32, c: i32) -> i32 {
+    if c == 0 {
+        return 0;
+    }
+    let (a, b, c) = (i64::from(a), i64::from(b), i64::from(c));
+    ((a * b + c / 2) / c) as i32
+}
+
+/// Completes `d` from the natural size `(w0, h0)`.
+fn complete(d: Dims, (w0, h0): (i32, i32)) -> (i32, i32, i32) {
+    let depth = d.depth.unwrap_or(0);
+    match (d.width, d.height, d.depth) {
+        (None, None, None) => (w0, h0, 0),
+        (Some(w), Some(h), _) => (w, h, depth),
+        (Some(w), None, _) => (w, scale(w, h0, w0) - depth, depth),
+        (None, Some(h), _) => (scale(h + depth, w0, h0), h, depth),
+        (None, None, Some(dp)) => (w0, h0 - dp, dp),
+    }
+}
+
+impl Engine {
+    /// Scans `width`/`height`/`depth` keywords.
+    fn scan_image_dims(&mut self, d: &mut Dims) -> bool {
+        if self.scan_keyword("width") {
+            self.scan_normal_dimen();
+            d.width = Some(self.cur_val);
+        } else if self.scan_keyword("height") {
+            self.scan_normal_dimen();
+            d.height = Some(self.cur_val);
+        } else if self.scan_keyword("depth") {
+            self.scan_normal_dimen();
+            d.depth = Some(self.cur_val);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// `\saveimageresource` (`immediate`: write the image at once).
+    pub fn save_image_resource(&mut self, immediate: bool) {
+        let mut dims = Dims::default();
+        let mut attr = Vec::new();
+        let mut page = 1u32;
+        let mut page_box = PageBox::Crop;
+        loop {
+            if self.scan_image_dims(&mut dims) {
+                continue;
+            }
+            if self.scan_keyword("attr") {
+                let toks = self.scan_toks_expanded();
+                attr = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+            } else if self.scan_keyword("named") {
+                // Named destinations of the PDF are not supported; LuaTeX
+                // takes the page by name. Read and ignore it.
+                let _ = self.scan_toks_expanded();
+            } else if self.scan_keyword("page") {
+                self.scan_int();
+                page = self.cur_val.max(1) as u32;
+            } else if self.scan_keyword("colorspace") {
+                self.scan_int();
+            } else if self.scan_keyword("userpassword") || self.scan_keyword("ownerpassword") {
+                let _ = self.scan_toks_expanded();
+            } else if self.scan_keyword("mediabox") {
+                page_box = PageBox::Media;
+            } else if self.scan_keyword("cropbox") {
+                page_box = PageBox::Crop;
+            } else if self.scan_keyword("bleedbox") {
+                page_box = PageBox::Bleed;
+            } else if self.scan_keyword("trimbox") {
+                page_box = PageBox::Trim;
+            } else if self.scan_keyword("artbox") {
+                page_box = PageBox::Art;
+            } else {
+                break;
+            }
+        }
+        let toks = self.scan_toks_expanded();
+        let name_bytes =
+            self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+        let name = String::from_utf8_lossy(&name_bytes).into_owned();
+        let found = self.find_input_file(&name, retex_kpath::FileFormat::Tex);
+        let info = found
+            .as_ref()
+            .map(|p| retex_image::probe_file(p, page, page_box));
+        let (path, info) = match (found, info) {
+            (Some(p), Some(Ok(i))) => (p, i),
+            (_, Some(Err(e))) => {
+                self.image_error(&name, &e.to_string());
+                return;
+            }
+            _ => {
+                self.image_error(&name, "file not found");
+                return;
+            }
+        };
+        for (cat, msg) in &info.warnings {
+            self.luatex_warning(&format!("file {name}) ({cat}"), msg);
+        }
+        let natural = retex_image::natural_size(&info);
+        let size = complete(dims, natural);
+        let obj = self.pdf_alloc_obj(crate::pdfext::ObjKind::Ximage);
+        self.last_image_pages = info.pages as i32;
+        self.images.push(ImageResource {
+            path,
+            name,
+            info,
+            page,
+            page_box,
+            attr,
+            size,
+            natural,
+            obj,
+        });
+        self.last_image_index = self.images.len() as i32;
+        if immediate && let Some(mut be) = self.backend.take() {
+            be.write_image(self, self.images.len() as u32);
+            self.backend = Some(be);
+        }
+    }
+
+    fn image_error(&mut self, name: &str, why: &str) {
+        self.print_err("Image file `");
+        self.printer.print_str(name);
+        self.printer.print_str("': ");
+        self.printer.print_str(why);
+        self.help(&["The image could not be read, so nothing was saved."]);
+        self.error();
+    }
+
+    /// `\useimageresource`: appends an image node.
+    pub fn use_image_resource(&mut self) {
+        let mut dims = Dims::default();
+        while self.scan_image_dims(&mut dims) {}
+        self.scan_int();
+        let n = self.cur_val;
+        let Some(img) = usize::try_from(n - 1).ok().and_then(|i| self.images.get(i)) else {
+            self.print_err("Invalid image resource index ");
+            self.printer.print_int(i64::from(n));
+            self.help(&["\\useimageresource needs a number from \\lastsavedimageresourceindex."]);
+            self.error();
+            return;
+        };
+        let (w, h, d) = if dims.width.is_none() && dims.height.is_none() && dims.depth.is_none() {
+            img.size
+        } else {
+            complete(dims, img.natural)
+        };
+        let p = self.nodes.new_rule(w, h, d);
+        self.nodes.get_mut(p).subtype = IMAGE_RULE;
+        if let crate::nodes::NodeData::Rule { index, .. } = &mut self.nodes.get_mut(p).data {
+            *index = n;
+        }
+        self.tail_append(p);
+    }
+
+    /// Whether node `p` is an image.
+    pub fn is_image(&self, p: NodeRef) -> bool {
+        let n = self.nodes.get(p);
+        n.subtype == IMAGE_RULE && matches!(n.data, crate::nodes::NodeData::Rule { .. })
+    }
+
+    /// The image resource `n` (1-based).
+    pub fn image(&self, n: u32) -> Option<&ImageResource> {
+        self.images.get((n as usize).checked_sub(1)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completing_sizes() {
+        let nat = (26312704, 19734528); // 401.5pt x 301.125pt
+        let d = |w, h, dp| Dims {
+            width: w,
+            height: h,
+            depth: dp,
+        };
+        // LuaTeX: width 2cm → 56.9055pt x 42.67912pt.
+        assert_eq!(
+            complete(d(Some(3729359), None, None), nat),
+            (3729359, 2797019, 0)
+        );
+        // height 5pt depth 1pt → 8pt wide.
+        assert_eq!(
+            complete(d(None, Some(327680), Some(65536)), nat),
+            (524288, 327680, 65536)
+        );
+    }
+}

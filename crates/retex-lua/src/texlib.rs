@@ -507,11 +507,12 @@ fn val_to_lua(lua: &Lua, v: Val) -> mlua::Result<Value> {
             })?;
             Value::String(lua.create_string(&s)?)
         }
+        // tex.box[n] is a node (userdata), as in LuaTeX.
         Val::Node(n) => {
             if n.is_null() {
                 Value::Nil
             } else {
-                Value::Integer(i64::from(n.0))
+                Value::UserData(lua.create_userdata(crate::nodelib::LNode(n.0))?)
             }
         }
         _ => Value::Nil,

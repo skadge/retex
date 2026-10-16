@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Image resources: sizes, keywords, \image nodes.
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=400pt \pageheight=400pt
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\def\t#1{\saveimageresource #1\message{[\the\lastsavedimageresourceindex/\the\lastsavedimageresourcepages]}%
+ \setbox0\hbox{\useimageresource\lastsavedimageresourceindex}\message{[\the\wd0/\the\ht0/\the\dp0]}}
+\t{{example-image.png}}
+\t{{example-image.jpg}}
+\t{{example-grid-100x100bp.png}}
+\t{width 2cm {example-image.png}}
+\t{width 2cm height 1cm depth 3pt {example-image.png}}
+\t{height 1cm {example-image-c.jpg}}
+\setbox1\hbox{A\useimageresource 1\useimageresource width 1cm 3 \useimageresource height 5pt depth 1pt 1}\showbox1
+\directlua{for n in node.traverse(tex.box[1].head) do texio.write_nl("NODE "..node.type(n.id).." sub="..tostring(n.subtype).." w="..n.width.." h="..n.height.." d="..n.depth) end}
+\setbox2\vbox{\useimageresource 2}\showbox2
+\end
