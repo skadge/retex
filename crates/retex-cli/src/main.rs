@@ -6,6 +6,7 @@
 
 use std::process::ExitCode;
 
+mod bibtex;
 mod pdfout;
 
 use retex_engine::Engine;
@@ -183,6 +184,11 @@ struct PassResult {
     changed: Vec<std::path::PathBuf>,
     /// Hashes of everything written, for oscillation detection.
     written: Vec<(std::path::PathBuf, u64)>,
+    /// The job name.
+    job: String,
+    /// What the pass read: (normalized path, content hash or `None` if the
+    /// file did not exist).
+    read: Vec<(std::path::PathBuf, Option<u64>)>,
 }
 
 /// Runs one pass of the job.
@@ -252,10 +258,19 @@ fn run_pass(
     }
     let mut written: Vec<(std::path::PathBuf, u64)> = written.into_iter().collect();
     written.sort();
+    let read = engine
+        .files
+        .read_log
+        .iter()
+        .map(|r| (normalize(&r.path), r.hash))
+        .collect();
+    let job = String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput")).into_owned();
     Ok(PassResult {
         code,
         changed,
         written,
+        job,
+        read,
     })
 }
 
@@ -308,14 +323,19 @@ fn main() -> ExitCode {
         } else {
             Box::new(buffer.clone())
         };
-        let result = match run_pass(&args, &opts, term) {
+        let mut result = match run_pass(&args, &opts, term) {
             Ok(r) => r,
             Err(code) => return code,
         };
+        // Bibliography: run BibTeX when its inputs changed; a new .bbl
+        // that differs from what the pass read calls for another pass.
+        if max_passes > 1 {
+            run_bibtex(&opts, &mut result);
+        }
         if last_allowed {
             return result.code;
         }
-        let oscillating = seen.contains(&result.written);
+        let oscillating = !result.changed.is_empty() && seen.contains(&result.written);
         if result.changed.is_empty() || oscillating {
             // This pass is final: show its output.
             use std::io::Write;
@@ -349,6 +369,38 @@ fn main() -> ExitCode {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
+    }
+}
+
+/// Runs BibTeX if needed after a pass and records a changed `.bbl` file.
+fn run_bibtex(opts: &Options, result: &mut PassResult) {
+    let dir = opts
+        .output_dir
+        .clone()
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
+        return;
+    };
+    match bibtex::update(&dir, &result.job, &mut kpse) {
+        bibtex::Outcome::Unchanged => {}
+        bibtex::Outcome::Ran(bbl) => {
+            let new = std::fs::read(&bbl)
+                .ok()
+                .map(|d| retex_engine::files::content_hash(&d));
+            let bbl = normalize(&bbl);
+            let old = result
+                .read
+                .iter()
+                .find(|(p, _)| *p == bbl)
+                .map(|(_, h)| *h)
+                .unwrap_or(None);
+            if old != new && !result.changed.contains(&bbl) {
+                result.changed.push(bbl);
+            }
+        }
+        bibtex::Outcome::Failed(msg) => eprintln!("retex: bibtex failed:\n{msg}"),
     }
 }
 

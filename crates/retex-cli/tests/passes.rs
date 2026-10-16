@@ -67,3 +67,63 @@ fn reruns_until_aux_files_converge() {
     assert!(term.contains("[seen 1]"), "terminal:\n{term}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn runs_bibtex_when_citations_change() {
+    if Command::new("bibtex").arg("--version").output().is_err() {
+        return; // BibTeX is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-bibtex-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("db.bib"),
+        "@book{knuth, author = {Donald E. Knuth}, title = {The {\\TeX}book}, \
+         publisher = {Addison-Wesley}, year = 1984}\n",
+    )
+    .unwrap();
+    // Writes the .aux lines BibTeX reads and reports whether a .bbl exists.
+    let doc = |cite: &str| {
+        format!(
+            "\\immediate\\openin1=bib.bbl\n\
+             \\ifeof1 \\message{{[no bbl]}}\\else \\message{{[bbl]}}\\closein1 \\fi\n\
+             \\immediate\\openout2=bib.aux\n\
+             \\immediate\\write2{{\\string\\citation{{{cite}}}}}\n\
+             \\immediate\\write2{{\\string\\bibstyle{{plain}}}}\n\
+             \\immediate\\write2{{\\string\\bibdata{{db}}}}\n\
+             \\immediate\\closeout2\n\
+             \\csname end\\endcsname\n"
+        )
+    };
+    let run = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["-fmt=mini", "-interaction=nonstopmode", "bib.tex"])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    std::fs::write(dir.join("bib.tex"), doc("knuth")).unwrap();
+    // Pass 1 has no .bbl; BibTeX makes one, so pass 2 sees it.
+    let (term, err) = run();
+    assert!(term.contains("[bbl]"), "terminal:\n{term}\nstderr:\n{err}");
+    assert_eq!(err.matches("running bibtex").count(), 1, "stderr:\n{err}");
+    assert!(
+        err.contains("rerunning (pass 2) because bib.bbl changed"),
+        "stderr:\n{err}"
+    );
+    // Nothing changed: no BibTeX run, a single pass.
+    let (_, err) = run();
+    assert!(
+        !err.contains("bibtex") && !err.contains("rerunning"),
+        "stderr:\n{err}"
+    );
+    // A new citation runs BibTeX again.
+    std::fs::write(dir.join("bib.tex"), doc("knuth,other")).unwrap();
+    let (_, err) = run();
+    assert_eq!(err.matches("running bibtex").count(), 1, "stderr:\n{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
