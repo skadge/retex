@@ -348,3 +348,5 @@ slot_of_name fi -> 1: false
 gid_of_name A -> 0: 
 bad id script -> 1: false
 bad id feat -> 1: false
+letterspace true false false version 3.29
+fonts.names.set_location_precedence function

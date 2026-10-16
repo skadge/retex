@@ -38,4 +38,8 @@ for _, name in ipairs{'lib', 'lm', 'mth', 'cm'} do
 end
 out:write('bad id script -> ') p(A.provides_script(9999, 'latn'))
 out:write('bad id feat -> ') p(A.provides_feature(9999, 'latn', 'dflt', 'liga'))
+local ls = luaotfload.letterspace
+out:write('letterspace ', tostring(ls.keepligature), ' ', tostring(ls.keeptogether), ' ',
+  tostring(ls.keepwordspacing), ' version ', tostring(luaotfload.version), '\n')
+out:write('fonts.names.set_location_precedence ', type(fonts.names.set_location_precedence), '\n')
 out:close()

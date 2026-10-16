@@ -47,6 +47,11 @@ end
 luaotfload = luaotfload or {}
 luaotfload.define_font = native.define_font
 luaotfload.node_processor = native.node_processor
+luaotfload.version = luaotfload.version or "3.29"
+-- Letterspacing options (microtype replaces keepligature).
+luaotfload.letterspace = luaotfload.letterspace or
+  { keepligature = true, keeptogether = false, keepwordspacing = false }
+luaotfload.features = luaotfload.features or { defaults = {}, global = {} }
 local aux = luaotfload.aux or {}
 luaotfload.aux = aux
 for _, k in ipairs{"provides_script", "provides_language", "provides_feature",
