@@ -63,3 +63,22 @@ fn shaping_with_discretionaries() {
     let expected = std::fs::read_to_string(data("otf-cases.expected")).unwrap();
     compare(&run("otf-ini", "shaped"), &expected);
 }
+
+/// `luaotfload.aux` queries (`otf-aux.lua`) on Linux Libertine, Latin
+/// Modern, Libertinus Math and a TFM font, compared with lualatex
+/// (`otf-aux-latex.tex` produced `otf-aux.expected`).
+#[test]
+fn aux_functions() {
+    for f in [
+        "LinLibertine_R.otf",
+        "lmroman10-regular.otf",
+        "LibertinusMath-Regular.otf",
+    ] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let expected = std::fs::read_to_string(data("otf-aux.expected")).unwrap();
+    compare(&run("otf-aux-ini", "auxout"), &expected);
+}

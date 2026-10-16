@@ -47,6 +47,22 @@ end
 luaotfload = luaotfload or {}
 luaotfload.define_font = native.define_font
 luaotfload.node_processor = native.node_processor
+local aux = luaotfload.aux or {}
+luaotfload.aux = aux
+for _, k in ipairs{"provides_script", "provides_language", "provides_feature",
+    "get_math_dimension", "font_has_glyph", "slot_of_name", "gid_of_name"} do
+  aux[k] = native["aux_" .. k]
+end
+aux.sprint_math_dimension = function(f, name)
+  tex.sprint(-2, tostring(aux.get_math_dimension(f, name)))
+end
+-- The parts of the fontloader's `fonts` table that packages touch.
+fonts = fonts or {}
+fonts.names = fonts.names or {}
+fonts.names.set_location_precedence = fonts.names.set_location_precedence or function() end
+fonts.hashes = fonts.hashes or {}
+fonts.hashes.identifiers = fonts.hashes.identifiers or setmetatable({}, {
+  __index = function(_, id) if type(id) == "number" then return font.getfont(id) end end })
 luaotfload.main = function()
   lb.provides_module({ name = "luaotfload", date = "2024-12-03", version = "3.29",
     description = "Lua based OpenType font support" })
@@ -135,6 +151,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })
         })?,
     )?;
+    crate::otfaux::install(lua, &native)?;
     let loader = lua.create_function(move |lua, ()| {
         let f = lua
             .load(MAIN_LUA)
@@ -157,6 +174,21 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         .app_data_ref::<Rc<RefCell<FontState>>>()
         .map(|s| s.clone())
         .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
+    // An anonymous request is a TeX metric file if there is one (the
+    // first step of luaotfload's "tex,path,name" anonymous lookup).
+    if let Ok(req) = retex_font::FontRequest::parse(name)
+        && let retex_font::FontSource::Any(base) = &req.source
+    {
+        let id = with_engine(lua, |e| {
+            e.load_tfm(base.as_bytes(), size).map(|mut info| {
+                info.name = name.as_bytes().to_vec();
+                e.register_font(info)
+            })
+        })?;
+        if let Some(i) = id {
+            return Ok(Value::Integer(i64::from(i)));
+        }
+    }
     let loaded: Result<Arc<LoadedFont>, String> = with_engine(lua, |e| {
         let mut st = state.borrow_mut();
         if st.loader.is_none() {
