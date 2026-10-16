@@ -28,6 +28,7 @@ const MUST_PASS: &[&str] = &[
     "luatex",
     "luatokens",
     "macros",
+    "math-display",
     "math-lists",
     "math-typeset",
     "mathcodes",

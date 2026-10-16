@@ -326,11 +326,8 @@ impl Engine {
         let f = self.eqtb.cur_font.val;
         let gap = self.eqtb.int(ip::PREDISPLAYGAPFACTOR);
         let q = self.quad(f);
-        let extra = if gap == 2000 {
-            2 * q
-        } else {
-            retex_arith::xn_over_d(q, gap, 1000).map_or(0, |r| r.quotient)
-        };
+        // Observed: (quad div 1000) * \predisplaygapfactor.
+        let extra = (q / 1000).wrapping_mul(gap);
         let mut v = b.shift + extra;
         let mut w = -max_dimen;
         let mut p = b.head;
@@ -1461,10 +1458,7 @@ impl Engine {
         self.ts.adjust_tail = None;
         let mut w = self.nodes.box_data(b).map_or(0, |x| x.width);
         let z = self.eqtb.dimen(dp::DISPLAYWIDTH);
-        let mut s = self.eqtb.dimen(dp::DISPLAYINDENT);
-        if self.eqtb.int(ip::PREDISPLAYDIRECTION) < 0 {
-            s = -s - z;
-        }
+        let s = self.eqtb.dimen(dp::DISPLAYINDENT);
         let (mut e, q) = if a.is_null() {
             (0, 0)
         } else {
@@ -1533,20 +1527,29 @@ impl Engine {
         } else {
             self.append_display_skip(g1, mode, true);
         }
-        // The display and perhaps the equation number.
+        // The display and perhaps the equation number. LuaTeX packs an
+        // equation with its number into a box of the display width:
+        // kern d, equation, kern, number (or number, kern, equation,
+        // kern d for \leqno), not shifted by d.
         if e != 0 {
             let r = self.new_kern_node(z - w - e - d, 0);
             self.nodes.set_subtype(a, 7);
+            // Observed: the kern after a \leqno equation is z - w - d
+            // (which makes the line wider than z when d was reduced).
+            let k = self.new_kern_node(if l { z - w - d } else { d }, 0);
             if l {
                 self.nodes.link(a, r);
                 self.nodes.link(r, b);
+                self.nodes.link(b, k);
                 b = a;
-                d = 0;
             } else {
+                self.nodes.link(k, b);
                 self.nodes.link(b, r);
                 self.nodes.link(r, a);
+                b = k;
             }
             b = self.hpack(b, PackSpec::NATURAL);
+            d = 0;
         }
         if let Some(bd) = self.nodes.box_data_mut(b) {
             bd.shift = s + d;
@@ -1626,6 +1629,8 @@ impl Engine {
         self.cur_list_mut().space_factor = 1000;
         let l = self.cur_lang() as i32;
         self.cur_list_mut().clang = l;
+        let lp = self.new_local_par();
+        self.tail_append(lp);
         // Scan an optional space.
         self.get_x_token();
         if self.cur_cmd != Cmd::Spacer {

@@ -1,0 +1,463 @@
+ restricted system commands enabled.
+(./math-display.tex [80.01688pt,200.0pt]
+Loose \hbox (badness 5) in paragraph at lines 27--29
+\tenrm Long long long long long long long long long
+
+\hbox(6.94444+1.94444)x200.0, glue set 0.36455, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\tenrm L
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\rightskip) 0.0
+
+[0.0pt,200.0pt]
+> \box9=
+\vbox(226.7484+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 139.97214fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm H
+..\tenrm e
+..\tenrm l
+..\tenrm l
+..\tenrm o
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm w
+..\kern-0.27779 (font)
+..\tenrm o
+..\tenrm r
+..\tenrm l
+..\tenrm d
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 10.0 plus 2.0
+.\glue(\baselineskip) 6.16667
+.\hbox(5.83333+1.94444)x41.62253, shifted 79.18874, direction TLT
+..\teni x
+..\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+..\tenrm +
+..\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+..\teni y
+..\kern0.35878 (italic)
+..\glue(\thickmuskip) 2.77771 plus 2.77771
+..\tenrm =
+..\glue(\thickmuskip) 2.77771 plus 2.77771
+..\teni z
+..\kern0.4398 (italic)
+.\penalty 0
+.\glue(\belowdisplayskip) 11.0 plus 3.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x200.0, glue set 127.66656fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm n
+..\tenrm e
+..\tenrm x
+..\tenrm t
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm w
+..\kern-0.27779 (font)
+..\tenrm o
+..\tenrm r
+..\tenrm d
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm h
+..\tenrm e
+..\tenrm r
+..\tenrm e
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 4.0
+.\glue(\baselineskip) 0.92938
+.\hbox(11.07062+6.85951)x200.0, direction TLT
+..\kern96.15706 (font)
+..\hbox(11.07062+6.85951)x7.68588, direction TLT
+...\hbox(11.07062+6.85951)x7.68588, direction TLT
+....\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+....\vbox(11.07062+6.85951)x5.28589, direction TLT
+.....\hbox(4.30554+0.0)x5.28589, direction TLT
+......\teni a
+.....\kern4.06508 (font)
+.....\rule(0.39998+0.0)x*
+.....\kern2.21507 (font)
+.....\hbox(6.94444+0.0)x5.28589, glue set 0.49712fil, direction TLT
+......\glue 0.0 plus 1.0fil minus 1.0fil
+......\teni b
+......\glue 0.0 plus 1.0fil minus 1.0fil
+....\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+..\kern83.37924 (font)
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\tenrm (
+...\tenrm 1
+...\tenrm )
+.\penalty 0
+.\glue(\belowdisplayshortskip) 5.0
+.\glue(\lineskip) 1.0
+.\hbox(6.94444+1.94444)x200.0, glue set 0.36455, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm L
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\rightskip) 0.0
+.\penalty 50
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 74.16637fil, direction TLT
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm e
+..\tenrm x
+..\tenrm t
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 10.0 plus 2.0
+.\glue(\baselineskip) 2.55556
+.\hbox(7.5+2.5)x200.0, direction TLT
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\tenrm (
+...\tenrm 2
+...\tenrm )
+..\kern84.36455 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\teni x
+..\kern97.14236 (font)
+.\penalty 0
+.\glue(\belowdisplayskip) 11.0 plus 3.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 4.0
+.\glue(\baselineskip) 9.5
+.\hbox(0.0+0.0)x195.0, shifted 2.5, direction TLT
+..\hbox(0.0+0.0)x195.0, direction TLT
+.\penalty 10000
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x12.77782, shifted 187.22218, direction TLT
+..\tenrm (
+..\tenrm 3
+..\tenrm )
+.\penalty 0
+.\penalty 10000
+.\glue(\abovedisplayskip) 10.0 plus 2.0
+.\glue(\baselineskip) 5.19446
+.\hbox(4.30554+0.0)x5.00002, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002, direction TLT
+...\tenrm a
+..\glue(\tabskip) 0.0
+.\penalty 0
+.\glue(\belowdisplayskip) 11.0 plus 3.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x200.0, glue set 155.83324fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm S
+..\tenrm o
+..\tenrm m
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm e
+..\tenrm x
+..\tenrm t
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 4.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.71527, shifted 97.14236, direction TLT
+..\teni x
+.\penalty 0
+.\glue(\belowdisplayshortskip) 5.0
+
+! OK.
+l.32 \showbox9
+              
+[3.0pt,140.0pt]
+
+### display math mode entered at line 33
+\mathord
+.\fam1 x
+### internal vertical mode entered at line 33
+\hbox(6.83331+0.0)x100.0, glue set 82.49998fil, shifted 1.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x10.0, direction TLT
+.\tenrm A
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+prevdepth 0.0, prevgraf 1 line
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.33 ...splaywidth]} \mathsurround=5pt x\showlists
+                                                  $$}
+> \box9=
+\vbox(177.33331+0.0)x312.7778, direction TLT
+.\hbox(6.83331+0.0)x170.0, glue set 152.49998fil, shifted 30.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm A
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 4.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x170.0, shifted 30.0, direction TLT
+..\kern82.14236 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\teni x
+..\kern69.36455 (font)
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\tenrm (
+...\tenrm 4
+...\tenrm )
+.\penalty 0
+.\glue(\belowdisplayshortskip) 5.0
+.\glue(\baselineskip) 2.66669
+.\hbox(6.83331+0.0)x170.0, glue set 162.91664fil, shifted 30.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm B
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 10.0 plus 2.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x160.71527, shifted 19.64236, direction TLT
+..\glue 5.0
+..\teni x
+..\hbox(0.0+0.0)x150.0, direction TLT
+.\penalty 10000
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x32.77788, shifted 167.22212, direction TLT
+..\tenrm (
+..\tenrm 5
+..\tenrm 5
+..\tenrm 5
+..\tenrm 5
+..\tenrm 5
+..\tenrm )
+.\penalty 0
+.\glue(\baselineskip) 2.66669
+.\hbox(6.83331+0.0)x200.0, glue set 192.77777fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm C
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 10.0 plus 2.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x312.7778, direction TLT
+..\hbox(7.5+2.5)x112.77782, direction TLT
+...\tenrm (
+...\hbox(0.0+0.0)x100.0, direction TLT
+...\tenrm 6
+...\tenrm )
+..\kern40.75345 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\teni x
+..\kern153.53127 (font)
+.\penalty 0
+.\glue(\baselineskip) 2.66669
+.\hbox(6.83331+0.0)x200.0, glue set 192.3611fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm D
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.71527, shifted 97.14236, direction TLT
+..\teni x
+.\kern7.0
+.\penalty 0
+.\penalty 10000
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x0.0, shifted 100.0, direction TLT
+.\penalty 0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x200.0, glue set 193.19443fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm E
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x200.0, direction TLT
+..\kern97.14236 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\teni x
+..\kern84.36455 (font)
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\tenrm (
+...\tenrm 7
+...\tenrm )
+.\penalty 0
+
+! OK.
+l.37 \showbox9
+              
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-display.log.
