@@ -306,6 +306,9 @@ version = "0.0.1"
 [[package]]
 name = "retex-hyph"
 version = "0.0.1"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "retex-kpath"

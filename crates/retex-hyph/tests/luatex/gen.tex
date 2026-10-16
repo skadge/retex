@@ -1,0 +1,7 @@
+% Driver for gen.lua (see there). Plain ini-mode catcodes are enough for
+% hyphen.tex; a TFM font gives the glyph nodes a font with a hyphen char.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\font\genfont=cmr10 \genfont \hyphenchar\genfont=45
+\directlua{dofile(os.getenv("GEN_LUA")) GEN.setup()}
+\directlua{GEN.run()}
+\end
