@@ -1,0 +1,623 @@
+//! Page content streams, generated the way LuaTeX's backend generates them.
+//!
+//! The engine describes a page as a sequence of positioned items (glyphs,
+//! rules, literals). [`Content`] turns them into PDF operators with the same
+//! state machine, the same operator choice and the same rounding as LuaTeX,
+//! so that the content streams are byte-identical. Everything here was
+//! established by black-box tests: shipping out boxes with known positions
+//! in `lualatex` and reading the uncompressed PDF.
+//!
+//! # Coordinates
+//!
+//! Positions are given in scaled points, with the origin at the lower-left
+//! corner of the page and *y* pointing up (the PDF orientation, in TeX
+//! units). For a TeX position (*h*, *v*) measured from the top-left corner,
+//! *x* = *h* and *y* = page height − *v*, computed exactly in sp. The
+//! shipped-out box's reference point is at *h* = 1in + `\hoffset`,
+//! *v* = 1in + `\voffset` + box height, where 1in is 4736286 sp (the value
+//! TeX scans for `1in`, not the rounded 4736287): positions obtained with
+//! `\savepos`/`\lastxpos`/`\lastypos` confirm this to the scaled point.
+//!
+//! # Where LuaTeX rounds
+//!
+//! Let *d* be `\pdfvariable decimaldigits` (3 in LuaLaTeX) and
+//! 1 bp = 7227·65536/7200 sp. All rounding is to the nearest value.
+//!
+//! * **Absolute positions** (`Tm` operands, `cm` targets) are the exact
+//!   rational value of the sp position in bp, rounded to *d* decimals.
+//! * **Relative moves** (`cm` operands) are differences of two such rounded
+//!   positions, so they never accumulate error: LuaTeX tracks the current
+//!   origin of the coordinate system in rounded units.
+//! * **Font sizes** in `Tf` are the size in bp rounded to *d* + 2 decimals
+//!   (at most 6). That rounded size is also what LuaTeX uses to compute
+//!   text positioning, since it is what the PDF viewer will use.
+//! * **Rule dimensions** are rounded independently of the position.
+//! * **`TJ` adjustments** are integers in thousandths of the font size. A
+//!   glyph inside a text line is placed relative to where the viewer will put
+//!   it after the previous glyph: the start of the line (the rounded `Tm`
+//!   position) plus the advance widths and adjustments so far, in exact
+//!   rational arithmetic with the rounded font size. The distance *q* from
+//!   there to the exact TeX position, in thousandths of the font size, is
+//!   converted to an adjustment by truncating *q* + 0.05·sign(*q*): moves of
+//!   less than 0.95 units are dropped, and the error does not accumulate,
+//!   because the next glyph is again measured against its exact position.
+//!   The adjustment is printed with the opposite sign (`TJ` moves left for
+//!   positive numbers).
+//!
+//! # Text state machine
+//!
+//! The writer is in one of three states: *page* (outside `BT`/`ET`), *text*
+//! (inside `BT`/`ET`) or *array* (inside the `[ … ]` operand of a `TJ`).
+//!
+//! * A glyph in page state emits `BT` (after resetting the origin, see
+//!   below), then `/F<n> <size> Tf` and `1 0 0 1 x y Tm`. After a font
+//!   change (a different PDF font or size), `Tf` and `Tm` are emitted again.
+//!   A glyph whose rounded *y* differs from the current line starts a new
+//!   `Tm`; otherwise it is appended to the `TJ` array, preceded by an
+//!   adjustment when needed. Consecutive glyphs without adjustment share a
+//!   hex string: `[<003E0032>-333<0071>]TJ`.
+//! * Rules end the text object (`ET`) and are drawn as `q`, an optional
+//!   `1 0 0 1 x y cm`, then `0 0 w h re f`, then `Q`. Rules at most 1 bp
+//!   high are stroked as horizontal lines (`[] 0 d 0 J h w 0 0 m w 0 l S`,
+//!   positioned at the vertical centre); otherwise rules at most 1 bp wide
+//!   are stroked as vertical lines. Rules with a non-positive width or total
+//!   height produce nothing.
+//! * Literals depend on their mode, see [`LiteralMode`].
+//!
+//! # The origin
+//!
+//! An `origin`-mode literal moves the coordinate origin to the current
+//! position with `1 0 0 1 dx dy cm` (relative to the previous origin) so the
+//! literal's code is drawn there. LuaTeX does not move it back right away:
+//! subsequent rules and literals are positioned relative to the moved
+//! origin, and the origin is only reset (with the inverse `cm`) when a text
+//! object begins. `\pdfextension save`, `restore` and `setmatrix` are
+//! origin-mode literals `q`, `Q` and `a b c d 0 0 cm`.
+
+use crate::num::{
+    BP_DEN, DecimalDigits, Sp, pow10, sp_to_bp_times_den, sp_to_scaled_bp, write_fixed,
+};
+use crate::object::write_hex16;
+
+/// The modes of `\pdfextension literal` and of `pdf_literal` whatsits.
+///
+/// The numbering of [`LiteralMode::from_index`] is the `mode` field of
+/// `pdf_literal` whatsit nodes in LuaTeX's Lua API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LiteralMode {
+    /// The default mode (`\pdfextension literal{…}`): ends the text object
+    /// and moves the origin to the current position first.
+    Origin,
+    /// `\pdfextension literal page{…}`: ends the text object; the origin is
+    /// not changed.
+    Page,
+    /// `\pdfextension literal direct{…}`: written as is, inside the text
+    /// object if one is open (the `TJ` array is closed and the next glyph
+    /// starts with a new `Tm`).
+    Direct,
+    /// `\pdfextension literal raw{…}`: like [`LiteralMode::Direct`].
+    /// (LuaTeX refuses a glyph right after a raw literal inside text; this
+    /// backend starts a new `Tm` instead.)
+    Raw,
+    /// `\pdfextension literal text{…}`: ensures a text object is open (with
+    /// `BT`, after resetting the origin) and writes the literal inside it.
+    Text,
+    /// Mode 5 of `pdf_literal` whatsits: ends the text object, resets the
+    /// origin, then writes the literal.
+    Font,
+}
+
+impl LiteralMode {
+    /// The mode for a `pdf_literal` whatsit's `mode` value, `None` for an
+    /// invalid value (LuaTeX: "bad literal mode").
+    pub fn from_index(i: i64) -> Option<LiteralMode> {
+        Some(match i {
+            0 => LiteralMode::Origin,
+            1 => LiteralMode::Page,
+            2 => LiteralMode::Direct,
+            3 => LiteralMode::Raw,
+            4 => LiteralMode::Text,
+            5 => LiteralMode::Font,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Page,
+    Text,
+    Array,
+}
+
+/// Builder for one page content stream.
+#[derive(Debug)]
+pub struct Content {
+    buf: Vec<u8>,
+    digits: u32,
+    size_digits: u32,
+    /// 10^digits
+    l: i128,
+    /// 1000 × 10^size_digits
+    g: i128,
+    state: State,
+    hex_open: bool,
+    /// Current origin in units of 10^-digits bp.
+    origin: (i64, i64),
+    /// Current font: (resource number, size in units of 10^-size_digits bp).
+    font: Option<(u32, i64)>,
+    need_tm: bool,
+    /// Rounded y of the current text line.
+    line_y: i64,
+    /// Horizontal position of the viewer's text cursor, in units of
+    /// 1/(l·g) bp.
+    cur: i128,
+}
+
+impl Content {
+    /// Starts an empty content stream.
+    pub fn new(digits: DecimalDigits) -> Self {
+        let size_digits = digits.font_size_digits();
+        Content {
+            buf: Vec::new(),
+            digits: digits.get(),
+            size_digits,
+            l: pow10(digits.get()),
+            g: 1000 * pow10(size_digits),
+            state: State::Page,
+            hex_open: false,
+            origin: (0, 0),
+            font: None,
+            need_tm: true,
+            line_y: 0,
+            cur: 0,
+        }
+    }
+
+    fn scaled(&self, sp: Sp) -> i64 {
+        sp_to_scaled_bp(sp as i64, self.digits)
+    }
+
+    fn num(&mut self, v: i64) {
+        write_fixed(&mut self.buf, v, self.digits);
+    }
+
+    fn close_array(&mut self) {
+        if self.state == State::Array {
+            if self.hex_open {
+                self.buf.push(b'>');
+                self.hex_open = false;
+            }
+            self.buf.extend_from_slice(b"]TJ\n");
+            self.state = State::Text;
+        }
+    }
+
+    fn end_text(&mut self) {
+        self.close_array();
+        if self.state == State::Text {
+            self.buf.extend_from_slice(b"ET\n");
+            self.state = State::Page;
+        }
+    }
+
+    fn reset_origin(&mut self) {
+        if self.origin != (0, 0) {
+            let (x, y) = self.origin;
+            self.buf.extend_from_slice(b"1 0 0 1 ");
+            self.num(-x);
+            self.buf.push(b' ');
+            self.num(-y);
+            self.buf.extend_from_slice(b" cm\n");
+            self.origin = (0, 0);
+        }
+    }
+
+    /// Emits `1 0 0 1 dx dy cm` to move the origin to the rounded position
+    /// (`x`, `y`), unless it is already there.
+    fn move_origin(&mut self, x: Sp, y: Sp) {
+        let target = (self.scaled(x), self.scaled(y));
+        self.cm_to(target);
+        self.origin = target;
+    }
+
+    /// Emits a relative `cm` from the current origin to `target` (rounded
+    /// units) if they differ. Does not update the origin.
+    fn cm_to(&mut self, target: (i64, i64)) {
+        let dx = target.0 - self.origin.0;
+        let dy = target.1 - self.origin.1;
+        if (dx, dy) != (0, 0) {
+            self.buf.extend_from_slice(b"1 0 0 1 ");
+            self.num(dx);
+            self.buf.push(b' ');
+            self.num(dy);
+            self.buf.extend_from_slice(b" cm\n");
+        }
+    }
+
+    fn begin_text(&mut self) {
+        if self.state == State::Page {
+            self.reset_origin();
+            self.buf.extend_from_slice(b"BT\n");
+            self.state = State::Text;
+            self.font = None;
+            self.need_tm = true;
+        }
+    }
+
+    /// Places glyph `cid` of the PDF font with resource number `res`
+    /// (`/F<res>`), at size `size` (sp), with its left edge on the baseline
+    /// at (`x`, `y`). `width` is the glyph's advance in thousandths of an em,
+    /// exactly as written in the font's `/W` array.
+    pub fn glyph(&mut self, res: u32, size: Sp, cid: u16, width: i32, x: Sp, y: Sp) {
+        let s = sp_to_scaled_bp(size as i64, self.size_digits);
+        self.begin_text();
+        if self.font != Some((res, s)) {
+            self.close_array();
+            self.buf.extend_from_slice(format!("/F{res} ").as_bytes());
+            write_fixed(&mut self.buf, s, self.size_digits);
+            self.buf.extend_from_slice(b" Tf\n");
+            self.font = Some((res, s));
+            self.need_tm = true;
+        }
+        let ys = self.scaled(y);
+        if self.state != State::Array || ys != self.line_y || s <= 0 {
+            self.need_tm = true;
+        }
+        if self.need_tm {
+            self.close_array();
+            let xs = self.scaled(x);
+            self.buf.extend_from_slice(b"1 0 0 1 ");
+            self.num(xs);
+            self.buf.push(b' ');
+            self.num(ys);
+            self.buf.extend_from_slice(b" Tm [");
+            self.state = State::Array;
+            self.line_y = ys;
+            self.cur = xs as i128 * self.g;
+            self.need_tm = false;
+        } else {
+            let t = self.adjustment(x, s);
+            if t != 0 {
+                if self.hex_open {
+                    self.buf.push(b'>');
+                    self.hex_open = false;
+                }
+                self.buf.extend_from_slice((-t).to_string().as_bytes());
+                self.cur += t * s as i128 * self.l;
+            }
+        }
+        if !self.hex_open {
+            self.buf.push(b'<');
+            self.hex_open = true;
+        }
+        write_hex16(&mut self.buf, cid);
+        self.cur += width as i128 * s as i128 * self.l;
+    }
+
+    /// The `TJ` adjustment (in thousandths of the font size, positive to the
+    /// right) that brings the text cursor closest to `x` by LuaTeX's rule.
+    fn adjustment(&self, x: Sp, s: i64) -> i128 {
+        // q = (target - cur) / (s·l), with target = x·7200·l·g / BP_DEN.
+        let num = sp_to_bp_times_den(x as i64, self.l * self.g) - self.cur * BP_DEN;
+        let den = s as i128 * self.l * BP_DEN;
+        // trunc(q + 0.05·sign(q))
+        let mag = (20 * num.abs() + den) / (20 * den);
+        if num < 0 { -mag } else { mag }
+    }
+
+    /// Draws a rule with lower-left corner (`x`, `y`), width `w` and total
+    /// height (height + depth) `h`.
+    pub fn rule(&mut self, x: Sp, y: Sp, w: Sp, h: Sp) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        self.end_text();
+        let thin = |d: Sp| (d as i128) * 7200 <= BP_DEN;
+        // Half dimensions are rounded up in sp.
+        let half = |d: Sp| (d as i64 + 1) / 2;
+        let (px, py, op) = if thin(h) {
+            (x as i64, y as i64 + half(h), Shape::HLine)
+        } else if thin(w) {
+            (x as i64 + half(w), y as i64, Shape::VLine)
+        } else {
+            (x as i64, y as i64, Shape::Rect)
+        };
+        let target = (
+            sp_to_scaled_bp(px, self.digits),
+            sp_to_scaled_bp(py, self.digits),
+        );
+        let ws = self.scaled(w);
+        let hs = self.scaled(h);
+        self.buf.extend_from_slice(b"q\n");
+        self.cm_to(target);
+        match op {
+            Shape::Rect => {
+                self.buf.extend_from_slice(b"0 0 ");
+                self.num(ws);
+                self.buf.push(b' ');
+                self.num(hs);
+                self.buf.extend_from_slice(b" re f\n");
+            }
+            Shape::HLine => {
+                self.buf.extend_from_slice(b"[] 0 d 0 J ");
+                self.num(hs);
+                self.buf.extend_from_slice(b" w 0 0 m ");
+                self.num(ws);
+                self.buf.extend_from_slice(b" 0 l S\n");
+            }
+            Shape::VLine => {
+                self.buf.extend_from_slice(b"[] 0 d 0 J ");
+                self.num(ws);
+                self.buf.extend_from_slice(b" w 0 0 m 0 ");
+                self.num(hs);
+                self.buf.extend_from_slice(b" l S\n");
+            }
+        }
+        self.buf.extend_from_slice(b"Q\n");
+    }
+
+    /// Writes a literal at position (`x`, `y`) (used by
+    /// [`LiteralMode::Origin`] only).
+    pub fn literal(&mut self, mode: LiteralMode, x: Sp, y: Sp, data: &[u8]) {
+        match mode {
+            LiteralMode::Origin => {
+                self.end_text();
+                self.move_origin(x, y);
+            }
+            LiteralMode::Page => self.end_text(),
+            LiteralMode::Direct | LiteralMode::Raw => {
+                if self.state != State::Page {
+                    self.close_array();
+                    self.need_tm = true;
+                }
+            }
+            LiteralMode::Text => {
+                self.begin_text();
+                self.close_array();
+                self.need_tm = true;
+            }
+            LiteralMode::Font => {
+                self.end_text();
+                self.reset_origin();
+            }
+        }
+        self.buf.extend_from_slice(data);
+        self.buf.push(b'\n');
+    }
+
+    /// `\pdfextension save` at (`x`, `y`): an origin-mode literal `q`.
+    pub fn save(&mut self, x: Sp, y: Sp) {
+        self.literal(LiteralMode::Origin, x, y, b"q");
+    }
+
+    /// `\pdfextension restore` at (`x`, `y`): an origin-mode literal `Q`.
+    ///
+    /// As in LuaTeX, the backend's notion of the origin is not restored, so
+    /// a `restore` must happen at the position of its `save`.
+    pub fn restore(&mut self, x: Sp, y: Sp) {
+        self.literal(LiteralMode::Origin, x, y, b"Q");
+    }
+
+    /// `\pdfextension setmatrix{a b c d}` at (`x`, `y`): an origin-mode
+    /// literal `a b c d 0 0 cm`, which applies the matrix around the current
+    /// point. `matrix` is written verbatim.
+    pub fn set_matrix(&mut self, x: Sp, y: Sp, matrix: &str) {
+        let mut data = matrix.as_bytes().to_vec();
+        data.extend_from_slice(b" 0 0 cm");
+        self.literal(LiteralMode::Origin, x, y, &data);
+    }
+
+    /// Ends the page: closes any open text object and returns the stream
+    /// data.
+    pub fn finish(mut self) -> Vec<u8> {
+        self.end_text();
+        self.buf
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Shape {
+    Rect,
+    HLine,
+    VLine,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PT: Sp = 65536;
+
+    fn text(c: Content) -> String {
+        String::from_utf8(c.finish()).unwrap()
+    }
+
+    /// The 'A' of lmroman10-regular: CID 27, 750 units (7.5pt at 10pt).
+    fn a(c: &mut Content, x: Sp, y: Sp) {
+        c.glyph(15, 10 * PT, 0x1b, 750, x, y);
+    }
+
+    #[test]
+    fn hello_world_line() {
+        // Positions from lualatex's m0.pdf, obtained through the Lua API.
+        let glyphs: &[(u16, i32, Sp)] = &[
+            (0x3e, 750, 9782558),
+            (0x32, 444, 10274078),
+            (0x48, 278, 10565058),
+            (0x48, 278, 10747248),
+            (0x51, 500, 10929438),
+            (0x71, 1028, 11475353),
+            (0x51, 500, 12094668),
+            (0x60, 392, 12422348),
+            (0x48, 278, 12679249),
+            (0x2f, 556, 12861439),
+        ];
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        for &(cid, w, x) in glyphs {
+            c.glyph(15, 655360, cid, w, x, 46515936);
+        }
+        c.glyph(15, 655360, 0x52, 500, 19940638, 9160416);
+        assert_eq!(
+            text(c),
+            "BT\n/F15 9.96264 Tf\n1 0 0 1 148.712 707.125 Tm \
+             [<003E0032004800480051>-333<0071>83<005100600048002F>]TJ\n\
+             1 0 0 1 303.133 139.255 Tm [<0052>]TJ\nET\n"
+        );
+    }
+
+    /// Kerns between two A's at 10pt, from `A\kern<k>sp A` in lualatex.
+    #[test]
+    fn tj_adjustment_threshold() {
+        let cases: &[(Sp, &str)] = &[
+            (556, "[<001B001B>]"),
+            (609, "[<001B001B>]"),
+            (642, "[<001B>-1<001B>]"),
+            (2557, "[<001B>-3<001B>]"),
+            (2643, "[<001B>-4<001B>]"),
+            (-405, "[<001B001B>]"),
+            (-1266, "[<001B>1<001B>]"),
+            (-1302, "[<001B>2<001B>]"),
+            (-30 * PT, "[<001B>3000<001B>]"),
+        ];
+        for &(k, expect) in cases {
+            let mut c = Content::new(DecimalDigits::LUALATEX);
+            a(&mut c, 72 * PT, 700 * PT);
+            a(&mut c, 72 * PT + 491520 + k, 700 * PT);
+            let s = text(c);
+            assert!(s.contains(expect), "kern {k}: {s}");
+        }
+    }
+
+    /// At 100pt the threshold of 0.95 units is visible exactly: 6224 sp is
+    /// 0.94971 units, 6226 sp is 0.95001 units.
+    #[test]
+    fn tj_threshold_is_point_95() {
+        for (k, expect) in [(6224, "[<001B001B>]"), (6226, "[<001B>-1<001B>]")] {
+            let mut c = Content::new(DecimalDigits::LUALATEX);
+            c.glyph(15, 100 * PT, 0x1b, 750, 72 * PT, 700 * PT);
+            c.glyph(15, 100 * PT, 0x1b, 750, 72 * PT + 75 * PT + k, 700 * PT);
+            assert!(text(c).contains(expect), "kern {k}");
+        }
+    }
+
+    #[test]
+    fn vertical_moves_and_font_changes() {
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        a(&mut c, 72 * PT, 700 * PT);
+        // 1sp higher rounds to the same y: stays on the line.
+        a(&mut c, 79 * PT + 32768, 700 * PT + 1);
+        a(&mut c, 87 * PT, 701 * PT);
+        c.glyph(17, 10 * PT, 0x1b, 750, 95 * PT, 701 * PT);
+        assert_eq!(
+            text(c),
+            "BT\n/F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B001B>]TJ\n\
+             1 0 0 1 86.675 698.381 Tm [<001B>]TJ\n/F17 9.96264 Tf\n\
+             1 0 0 1 94.645 698.381 Tm [<001B>]TJ\nET\n"
+        );
+    }
+
+    #[test]
+    fn rules() {
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        // From lualatex: \vrule width 3022303sp, height+depth 6176432sp.
+        c.rule(9074054, 9478475, 3022303, 6176432);
+        // Thin rules become strokes.
+        c.rule(1000000, 25214400, 500000, 65780);
+        c.rule(1000000, 25214400, 65500, 500000);
+        c.rule(1000000, 25214400, 500000, 65800);
+        c.rule(0, 0, 0, 5);
+        c.rule(0, 0, 5, -1);
+        assert_eq!(
+            text(c),
+            "q\n1 0 0 1 137.942 144.09 cm\n0 0 45.944 93.893 re f\nQ\n\
+             q\n1 0 0 1 15.202 383.804 cm\n[] 0 d 0 J 1 w 0 0 m 7.601 0 l S\nQ\n\
+             q\n1 0 0 1 15.7 383.304 cm\n[] 0 d 0 J 0.996 w 0 0 m 0 7.601 l S\nQ\n\
+             q\n1 0 0 1 15.202 383.304 cm\n0 0 7.601 1 re f\nQ\n"
+        );
+    }
+
+    #[test]
+    fn origin_literals() {
+        // A\pdfextension literal{M0}A\kern3pt A
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        a(&mut c, 72 * PT, 700 * PT);
+        c.literal(LiteralMode::Origin, 79 * PT + 32768, 700 * PT, b"M0");
+        a(&mut c, 79 * PT + 32768, 700 * PT);
+        a(&mut c, 90 * PT, 700 * PT);
+        assert_eq!(
+            text(c),
+            "BT\n/F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B>]TJ\nET\n\
+             1 0 0 1 79.203 697.385 cm\nM0\n1 0 0 1 -79.203 -697.385 cm\nBT\n\
+             /F15 9.96264 Tf\n1 0 0 1 79.203 697.385 Tm [<001B>-300<001B>]TJ\nET\n"
+        );
+    }
+
+    #[test]
+    fn rules_after_origin_literal_are_relative() {
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        c.rule(72 * PT, 700 * PT, 2 * PT, 2 * PT);
+        c.literal(LiteralMode::Origin, 79 * PT, 702 * PT, b"R0");
+        c.rule(79 * PT, 700 * PT, 2 * PT, 2 * PT);
+        assert_eq!(
+            text(c),
+            "q\n1 0 0 1 71.731 697.385 cm\n0 0 1.993 1.993 re f\nQ\n\
+             1 0 0 1 78.705 699.377 cm\nR0\n\
+             q\n1 0 0 1 0 -1.992 cm\n0 0 1.993 1.993 re f\nQ\n"
+        );
+    }
+
+    #[test]
+    fn other_literal_modes() {
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        a(&mut c, 72 * PT, 700 * PT);
+        c.literal(LiteralMode::Direct, 0, 0, b"D1");
+        a(&mut c, 79 * PT + 32768, 697 * PT);
+        c.literal(LiteralMode::Page, 0, 0, b"P1");
+        c.literal(LiteralMode::Text, 0, 0, b"X1");
+        a(&mut c, 72 * PT, 700 * PT);
+        assert_eq!(
+            text(c),
+            "BT\n/F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B>]TJ\nD1\n\
+             1 0 0 1 79.203 694.396 Tm [<001B>]TJ\nET\nP1\nBT\nX1\n\
+             /F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B>]TJ\nET\n"
+        );
+    }
+
+    #[test]
+    fn save_restore_setmatrix() {
+        // \kern5pt\pdfextension save\kern5pt\vrule width 2pt\kern 5pt
+        // \pdfextension setmatrix{1 0 0 1}\kern5pt\pdfextension restore\kern5pt A
+        let y = 700 * PT;
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        c.save(77 * PT, y);
+        c.rule(82 * PT, 700 * PT - 2 * PT, 2 * PT, 715 * PT / 100);
+        c.set_matrix(89 * PT, y, "1 0 0 1");
+        c.restore(94 * PT, y);
+        a(&mut c, 99 * PT, y);
+        let s = text(c);
+        assert!(
+            s.starts_with("1 0 0 1 76.712 697.385 cm\nq\nq\n1 0 0 1 4.982 -1.993 cm\n"),
+            "{s}"
+        );
+        assert!(
+            s.contains(
+                "1 0 0 1 11.955 0 cm\n1 0 0 1 0 0 cm\n1 0 0 1 4.982 0 cm\nQ\n\
+                            1 0 0 1 -93.649 -697.385 cm\nBT\n"
+            ),
+            "{s}"
+        );
+    }
+
+    #[test]
+    fn decimal_digits_five() {
+        let mut c = Content::new(DecimalDigits::new(5));
+        // 10.37pt font at 72.1234pt.
+        c.glyph(16, 679608, 0x1b, 750, 4726679, 45912411);
+        let s = text(c);
+        assert!(
+            s.contains("/F16 10.331253 Tf\n1 0 0 1 71.85395 697.95048 Tm"),
+            "{s}"
+        );
+    }
+}

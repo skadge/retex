@@ -400,6 +400,12 @@ version = "0.0.1"
 [[package]]
 name = "retex-engine"
 version = "0.0.1"
+dependencies = [
+ "proptest",
+ "retex-arith",
+ "retex-kpath",
+ "thiserror",
+]
 
 [[package]]
 name = "retex-font"
@@ -427,6 +433,11 @@ version = "0.0.1"
 [[package]]
 name = "retex-pdf"
 version = "0.0.1"
+dependencies = [
+ "flate2",
+ "png",
+ "thiserror",
+]
 
 [[package]]
 name = "rustix"

@@ -1,0 +1,26 @@
+\directlua{dofile("walk.lua")}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\documentclass{article}
+\begin{document}
+\section{Kerning, ligatures and fonts}
+Typography: AVAWAY ``quoted'' text---with dashes--and ligatures: office, affine,
+fluffy, waffle. {\itshape Italic text with \textbf{bold} inside}, {\bfseries
+Bold Face}, {\ttfamily Typewriter text 0123456789}, {\sffamily Sans serif}.
+{\small Small text, }{\large Large text, }{\Huge Huge} and {\tiny tiny} text.
+
+\noindent\rule{\textwidth}{0.4pt}
+
+This is a second paragraph that is long enough to be broken into several lines
+by the line breaking algorithm, so that the glue is stretched or shrunk, and the
+interword spaces become \TeX\ adjustments of different sizes in the PDF output.
+Raised\raisebox{3pt}{text} and \raisebox{-2pt}{lowered} boxes, and a rule
+\rule{2pt}{8pt}\,\rule{0.3pt}{8pt}\,\rule{8pt}{0.5pt} inline.
+\begin{itemize}
+\item First item with a footnote\footnote{A footnote in a smaller font.}.
+\item Second item.
+\end{itemize}
+\newpage
+\section*{Second page}
+Text on the second page. \textit{fi fl ff ffi ffl} \textbf{AV To Wa}.
+\end{document}

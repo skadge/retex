@@ -1,0 +1,384 @@
+//! The high-level backend API: pages, fonts and the document structure.
+//!
+//! # Object layout (observed in LuaTeX 1.22 output)
+//!
+//! * Each page allocates three numbers when it begins: resources, page,
+//!   contents (in that order); fonts first used on the page get their `Type0`
+//!   number while the page is built. When the page ends, the content stream
+//!   is written, then the page dictionary, then the resources.
+//! * Pages are grouped into leaf `Pages` nodes of at most 10 kids. A leaf's
+//!   number is allocated when the first of its pages is written. At the end
+//!   of the document, the fonts are written (in the reverse order of first
+//!   use), then the upper levels of the page tree are allocated level by
+//!   level (again in groups of 10), and all `Pages` nodes are written,
+//!   leaves first and root last. The root has no `/Parent`; LuaTeX leaves
+//!   two spaces in its place: `<< /Type /Pages  /Count 1 /Kids [ 2 0 R ] >>`.
+//! * Then the catalog `<< /Type /Catalog /Pages n 0 R >>`, the Info
+//!   dictionary, and the cross-reference section.
+//! * A page dictionary is
+//!   `<< /Type /Page /Contents c 0 R /Resources r 0 R /MediaBox [ 0 0 w h ] /Parent p 0 R >>`
+//!   and its resources
+//!   `<< /Font << /F15 4 0 R >> /ProcSet [ /PDF /Text ] >>`, fonts in order
+//!   of first use on the page; a page without text has
+//!   `<< /ProcSet [ /PDF ] >>`.
+//! * A font's resource name is `/F<n>` with `n` the TeX font number of the
+//!   first TeX font defined for that PDF font: TeX fonts that share a font
+//!   file (for example the same font at two sizes) share one PDF font.
+
+use std::collections::{BTreeSet, HashMap};
+use std::io::Write;
+
+use crate::Error;
+use crate::content::{Content, LiteralMode};
+use crate::font::{FontProgram, FontSpec, write_font};
+use crate::info::InfoOptions;
+use crate::num::{DecimalDigits, Sp, sp_to_scaled_bp, write_fixed};
+use crate::object::ObjRef;
+use crate::writer::{PdfWriter, Trailer, WriterOptions};
+
+/// Number of kids per `Pages` node.
+pub const PAGES_PER_NODE: usize = 10;
+
+/// Document options, mirroring the corresponding `\pdfvariable`s.
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    /// Compression and file version.
+    pub writer: WriterOptions,
+    /// `\pdfvariable decimaldigits`.
+    pub decimal_digits: DecimalDigits,
+    /// `\pdfvariable omitcidset`.
+    pub omit_cidset: bool,
+    /// Info dictionary and `/ID`.
+    pub info: InfoOptions,
+}
+
+/// Identifies a PDF font added with [`Document::add_font`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FontId(pub usize);
+
+struct EmbeddedFont {
+    spec: FontSpec,
+    /// Resource number (`/F<n>`).
+    res: Option<u32>,
+    /// The Type0 object, allocated at first use.
+    type0: Option<ObjRef>,
+    used: BTreeSet<u16>,
+}
+
+struct OpenPage {
+    width: Sp,
+    height: Sp,
+    resources: ObjRef,
+    page: ObjRef,
+    contents: ObjRef,
+    content: Content,
+    fonts: Vec<FontId>,
+    extra_resources: Vec<u8>,
+}
+
+/// A PDF document being written.
+///
+/// The engine adds the fonts it uses ([`Document::add_font`]), maps its TeX
+/// fonts to them ([`Document::define_font`]), then ships out pages: between
+/// [`Document::begin_page`] and [`Document::end_page`] it places glyphs,
+/// rules and literals at absolute positions. [`Document::finish`] embeds
+/// the fonts and writes the document structure.
+///
+/// Positions are in sp from the lower-left corner of the page, *y* up; see
+/// the [`content`](crate::content) module for the rounding rules.
+pub struct Document<W: Write> {
+    w: PdfWriter<W>,
+    opts: Options,
+    fonts: Vec<EmbeddedFont>,
+    tex_fonts: HashMap<u32, (FontId, Sp)>,
+    font_order: Vec<FontId>,
+    /// Leaf `Pages` nodes and their kids.
+    leaves: Vec<(ObjRef, Vec<ObjRef>)>,
+    page: Option<OpenPage>,
+}
+
+impl<W: Write> Document<W> {
+    /// Starts a document, writing the PDF header to `out`.
+    pub fn new(out: W, opts: Options) -> Result<Self, Error> {
+        Ok(Document {
+            w: PdfWriter::new(out, opts.writer)?,
+            opts,
+            fonts: Vec::new(),
+            tex_fonts: HashMap::new(),
+            font_order: Vec::new(),
+            leaves: Vec::new(),
+            page: None,
+        })
+    }
+
+    /// The low-level writer, for objects the engine creates itself
+    /// (`\pdfextension obj`, annotations…).
+    pub fn writer(&mut self) -> &mut PdfWriter<W> {
+        &mut self.w
+    }
+
+    /// Adds a PDF font. Nothing is written until it is used.
+    pub fn add_font(&mut self, spec: FontSpec) -> FontId {
+        self.fonts.push(EmbeddedFont {
+            spec,
+            res: None,
+            type0: None,
+            used: BTreeSet::new(),
+        });
+        FontId(self.fonts.len() - 1)
+    }
+
+    /// Declares TeX font `tex_font` as `font` at `size` (sp). The first TeX
+    /// font declared for a PDF font gives it its resource name `/F<tex_font>`.
+    pub fn define_font(&mut self, tex_font: u32, font: FontId, size: Sp) -> Result<(), Error> {
+        let f = self
+            .fonts
+            .get_mut(font.0)
+            .ok_or(Error::UnknownFont(tex_font))?;
+        f.res.get_or_insert(tex_font);
+        self.tex_fonts.insert(tex_font, (font, size));
+        Ok(())
+    }
+
+    /// Begins a page of the given size (`\pagewidth`, `\pageheight`).
+    pub fn begin_page(&mut self, width: Sp, height: Sp) -> Result<(), Error> {
+        if self.page.is_some() {
+            return Err(Error::PageOpen);
+        }
+        let resources = self.w.alloc();
+        let page = self.w.alloc();
+        let contents = self.w.alloc();
+        self.page = Some(OpenPage {
+            width,
+            height,
+            resources,
+            page,
+            contents,
+            content: Content::new(self.opts.decimal_digits),
+            fonts: Vec::new(),
+            extra_resources: Vec::new(),
+        });
+        Ok(())
+    }
+
+    /// Sets extra resource entries for the current page
+    /// (`\pdfvariable pageresources`), written verbatim before `/Font`.
+    pub fn set_page_resources(&mut self, raw: &[u8]) -> Result<(), Error> {
+        let p = self.page.as_mut().ok_or(Error::NoPage)?;
+        p.extra_resources = raw.to_vec();
+        Ok(())
+    }
+
+    fn open(&mut self) -> Result<&mut OpenPage, Error> {
+        self.page.as_mut().ok_or(Error::NoPage)
+    }
+
+    /// Places glyph `cid` of TeX font `tex_font` with its reference point at
+    /// (`x`, `y`).
+    pub fn glyph(&mut self, tex_font: u32, cid: u16, x: Sp, y: Sp) -> Result<(), Error> {
+        let &(fid, size) = self
+            .tex_fonts
+            .get(&tex_font)
+            .ok_or(Error::UnknownFont(tex_font))?;
+        let page = self.page.as_mut().ok_or(Error::NoPage)?;
+        let f = &mut self.fonts[fid.0];
+        let width = f
+            .spec
+            .glyphs
+            .get(&cid)
+            .ok_or(Error::UnknownGlyph {
+                font: tex_font,
+                cid,
+            })?
+            .width;
+        f.used.insert(cid);
+        if f.type0.is_none() {
+            f.type0 = Some(self.w.alloc());
+            self.font_order.push(fid);
+        }
+        if !page.fonts.contains(&fid) {
+            page.fonts.push(fid);
+        }
+        let res = f.res.unwrap_or(tex_font);
+        page.content.glyph(res, size, cid, width, x, y);
+        Ok(())
+    }
+
+    /// Draws a rule with lower-left corner (`x`, `y`), width `w` and total
+    /// height `h` (TeX height plus depth).
+    pub fn rule(&mut self, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
+        self.open()?.content.rule(x, y, w, h);
+        Ok(())
+    }
+
+    /// Writes a literal (`\pdfextension literal`) at (`x`, `y`).
+    pub fn literal(&mut self, mode: LiteralMode, x: Sp, y: Sp, data: &[u8]) -> Result<(), Error> {
+        self.open()?.content.literal(mode, x, y, data);
+        Ok(())
+    }
+
+    /// `\pdfextension save` at (`x`, `y`).
+    pub fn save(&mut self, x: Sp, y: Sp) -> Result<(), Error> {
+        self.open()?.content.save(x, y);
+        Ok(())
+    }
+
+    /// `\pdfextension restore` at (`x`, `y`).
+    pub fn restore(&mut self, x: Sp, y: Sp) -> Result<(), Error> {
+        self.open()?.content.restore(x, y);
+        Ok(())
+    }
+
+    /// `\pdfextension setmatrix{matrix}` at (`x`, `y`).
+    pub fn set_matrix(&mut self, x: Sp, y: Sp, matrix: &str) -> Result<(), Error> {
+        self.open()?.content.set_matrix(x, y, matrix);
+        Ok(())
+    }
+
+    /// Ends the current page and writes its objects. Returns the page
+    /// object.
+    pub fn end_page(&mut self) -> Result<ObjRef, Error> {
+        let p = self.page.take().ok_or(Error::NoPage)?;
+        let digits = self.opts.decimal_digits.get();
+        let data = p.content.finish();
+        self.w.write_stream(p.contents, b"", &data, true)?;
+
+        if self
+            .leaves
+            .last()
+            .is_none_or(|l| l.1.len() >= PAGES_PER_NODE)
+        {
+            let leaf = self.w.alloc();
+            self.leaves.push((leaf, Vec::new()));
+        }
+        let Some(leaf) = self.leaves.last_mut() else {
+            unreachable!("a leaf was just pushed")
+        };
+        leaf.1.push(p.page);
+        let parent = leaf.0;
+
+        let mut d = format!(
+            "<< /Type /Page /Contents {} /Resources {} /MediaBox [ 0 0 ",
+            p.contents, p.resources
+        )
+        .into_bytes();
+        write_fixed(&mut d, sp_to_scaled_bp(p.width as i64, digits), digits);
+        d.push(b' ');
+        write_fixed(&mut d, sp_to_scaled_bp(p.height as i64, digits), digits);
+        d.extend_from_slice(format!(" ] /Parent {parent} >>").as_bytes());
+        self.w.write_object(p.page, &d)?;
+
+        let mut r = b"<<".to_vec();
+        if !p.extra_resources.is_empty() {
+            r.push(b' ');
+            r.extend_from_slice(&p.extra_resources);
+        }
+        if !p.fonts.is_empty() {
+            r.extend_from_slice(b" /Font <<");
+            for fid in &p.fonts {
+                let f = &self.fonts[fid.0];
+                if let (Some(res), Some(t0)) = (f.res, f.type0) {
+                    r.extend_from_slice(format!(" /F{res} {t0}").as_bytes());
+                }
+            }
+            r.extend_from_slice(b" >>");
+        }
+        r.extend_from_slice(if p.fonts.is_empty() {
+            b" /ProcSet [ /PDF ] >>"
+        } else {
+            b" /ProcSet [ /PDF /Text ] >>"
+        });
+        self.w.write_object(p.resources, &r)?;
+        Ok(p.page)
+    }
+
+    /// Finishes the document and returns the output.
+    ///
+    /// `programs` is called once per used font, in writing order, with the
+    /// font, its spec and the set of used CIDs, and returns the (subset)
+    /// font program.
+    pub fn finish<F>(mut self, mut programs: F) -> Result<W, Error>
+    where
+        F: FnMut(FontId, &FontSpec, &BTreeSet<u16>) -> Result<FontProgram, String>,
+    {
+        if self.page.is_some() {
+            return Err(Error::PageOpen);
+        }
+        if self.leaves.is_empty() {
+            return Err(Error::NoPages);
+        }
+        for &fid in self.font_order.iter().rev() {
+            let f = &self.fonts[fid.0];
+            let Some(type0) = f.type0 else { continue };
+            let program = programs(fid, &f.spec, &f.used).map_err(|msg| Error::FontProgram {
+                font: f.spec.ps_name.clone(),
+                msg,
+            })?;
+            write_font(
+                &mut self.w,
+                type0,
+                &f.spec,
+                &f.used,
+                &program,
+                self.opts.omit_cidset,
+            )?;
+        }
+
+        // Page tree: (object, kids, page count) per node, level by level.
+        let mut levels: Vec<Vec<(ObjRef, Vec<ObjRef>, usize)>> = vec![
+            self.leaves
+                .iter()
+                .map(|(r, kids)| (*r, kids.clone(), kids.len()))
+                .collect(),
+        ];
+        while levels.last().is_some_and(|l| l.len() > 1) {
+            let below = &levels[levels.len() - 1];
+            let mut up = Vec::new();
+            for chunk in below.chunks(PAGES_PER_NODE) {
+                let kids = chunk.iter().map(|n| n.0).collect();
+                let count = chunk.iter().map(|n| n.2).sum();
+                up.push((ObjRef(0), kids, count));
+            }
+            for node in &mut up {
+                node.0 = self.w.alloc();
+            }
+            levels.push(up);
+        }
+        let root = levels
+            .last()
+            .and_then(|l| l.first())
+            .map(|n| n.0)
+            .ok_or(Error::NoPages)?;
+        for (li, level) in levels.iter().enumerate() {
+            for (ni, (obj, kids, count)) in level.iter().enumerate() {
+                let parent = levels.get(li + 1).map(|up| up[ni / PAGES_PER_NODE].0);
+                // The root has no /Parent; LuaTeX leaves two spaces.
+                let mut d = match parent {
+                    Some(p) => format!("<< /Type /Pages /Parent {p} /Count {count} /Kids ["),
+                    None => format!("<< /Type /Pages  /Count {count} /Kids ["),
+                }
+                .into_bytes();
+                for k in kids {
+                    d.extend_from_slice(format!(" {k}").as_bytes());
+                }
+                d.extend_from_slice(b" ] >>");
+                self.w.write_object(*obj, &d)?;
+            }
+        }
+
+        let catalog = self.w.alloc();
+        self.w.write_object(
+            catalog,
+            format!("<< /Type /Catalog /Pages {root} >>").as_bytes(),
+        )?;
+        let info = self.w.alloc();
+        self.w
+            .write_object_direct(info, &self.opts.info.dictionary())?;
+        let trailer = Trailer {
+            root: Some(catalog),
+            info: Some(info),
+            id: self.opts.info.id(),
+        };
+        self.w.finish(&trailer)
+    }
+}
