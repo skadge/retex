@@ -1,0 +1,107 @@
+//! Bounds-checked big-endian reading of binary font data.
+//!
+//! Every accessor returns [`Error::Truncated`] instead of panicking when the
+//! data is too short, so malformed fonts produce errors.
+
+use crate::Error;
+
+/// A cursor over a byte slice that reads big-endian integers.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Reader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    /// Creates a reader positioned at the start of `data`.
+    pub(crate) fn new(data: &'a [u8]) -> Self {
+        Reader { data, pos: 0 }
+    }
+
+    /// Creates a reader positioned at `offset` within `data`.
+    pub(crate) fn at(data: &'a [u8], offset: usize) -> Result<Self, Error> {
+        if offset > data.len() {
+            return Err(Error::Truncated);
+        }
+        Ok(Reader { data, pos: offset })
+    }
+
+    /// The current position.
+    pub(crate) fn pos(&self) -> usize {
+        self.pos
+    }
+
+    /// Moves to an absolute position.
+    pub(crate) fn seek(&mut self, pos: usize) -> Result<(), Error> {
+        if pos > self.data.len() {
+            return Err(Error::Truncated);
+        }
+        self.pos = pos;
+        Ok(())
+    }
+
+    /// Skips `n` bytes.
+    pub(crate) fn skip(&mut self, n: usize) -> Result<(), Error> {
+        self.seek(self.pos.checked_add(n).ok_or(Error::Truncated)?)
+    }
+
+    /// Reads `n` bytes.
+    pub(crate) fn bytes(&mut self, n: usize) -> Result<&'a [u8], Error> {
+        let end = self.pos.checked_add(n).ok_or(Error::Truncated)?;
+        let s = self.data.get(self.pos..end).ok_or(Error::Truncated)?;
+        self.pos = end;
+        Ok(s)
+    }
+
+    /// Reads one byte.
+    pub(crate) fn u8(&mut self) -> Result<u8, Error> {
+        let b = *self.data.get(self.pos).ok_or(Error::Truncated)?;
+        self.pos += 1;
+        Ok(b)
+    }
+
+    /// Reads a big-endian `u16`.
+    pub(crate) fn u16(&mut self) -> Result<u16, Error> {
+        let b = self.bytes(2)?;
+        Ok(u16::from_be_bytes([b[0], b[1]]))
+    }
+
+    /// Reads a big-endian `i16`.
+    pub(crate) fn i16(&mut self) -> Result<i16, Error> {
+        Ok(self.u16()? as i16)
+    }
+
+    /// Reads a big-endian 24-bit unsigned integer.
+    pub(crate) fn u24(&mut self) -> Result<u32, Error> {
+        let b = self.bytes(3)?;
+        Ok(u32::from_be_bytes([0, b[0], b[1], b[2]]))
+    }
+
+    /// Reads a big-endian `u32`.
+    pub(crate) fn u32(&mut self) -> Result<u32, Error> {
+        let b = self.bytes(4)?;
+        Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// Reads a big-endian `i32`.
+    pub(crate) fn i32(&mut self) -> Result<i32, Error> {
+        Ok(self.u32()? as i32)
+    }
+
+    /// Reads an unsigned integer of `size` bytes (1–4), as used by CFF
+    /// offsets.
+    pub(crate) fn offset(&mut self, size: u8) -> Result<u32, Error> {
+        match size {
+            1 => Ok(u32::from(self.u8()?)),
+            2 => Ok(u32::from(self.u16()?)),
+            3 => self.u24(),
+            4 => self.u32(),
+            _ => Err(Error::Malformed("invalid offset size")),
+        }
+    }
+}
+
+/// Returns `data[offset..]`, or an error when `offset` is out of range.
+pub(crate) fn slice_from(data: &[u8], offset: usize) -> Result<&[u8], Error> {
+    data.get(offset..).ok_or(Error::Truncated)
+}

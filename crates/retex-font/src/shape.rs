@@ -1,0 +1,852 @@
+//! Node-mode shaping: what luaotfload's node processor does to a run of
+//! glyphs in one font.
+//!
+//! The shaper applies the `GSUB` lookups of the enabled features to the
+//! glyph sequence, then the `GPOS` lookups, and returns glyphs (with the
+//! components of ligatures) and font kerns. Behaviour established by
+//! black-box comparison with `luatex` (see `tests/gen/shaping.tex`):
+//!
+//! * **Default features** (script `dflt`, language `dflt`): `abvm`, `blwm`,
+//!   `calt`, `ccmp`, `clig`, `curs`, `dist`, `kern`, `liga`, `locl`,
+//!   `mark`, `mkmk`, `rclt`, `rlig` (plus `itlc`, which only affects the
+//!   metrics). A request's `+tag`/`-tag` switch features on or off.
+//! * **Lookup order.** Lookups run in the order of the font's lookup list,
+//!   each over the whole run, as the OpenType model prescribes.
+//! * **`tlig`** is synthetic (no font has it): first the ligatures
+//!   ` `` `→“, `''`→”, `--`→–, `---`→—, ``!` ``→¡, ``?` ``→¿, `,,`→„,
+//!   `<<`→«, `>>`→» (longest match first; components are the input
+//!   characters), then the single substitutions `` ` ``→‘, `'`→’, `"`→”.
+//!   They run before the font's own lookups, and only when the target
+//!   glyph exists.
+//! * **Kerns.** A pair adjustment of the first glyph's advance becomes a
+//!   font kern after it, `round(value · size / unitsPerEm)` with halves
+//!   rounded up (so −41.5 sp becomes −41 sp).
+//! * **Character codes** of substituted glyphs are the codes of the
+//!   [`TexFont`]: their Unicode value, or their private-use code.
+//!
+//! The API takes a run of characters. LuaTeX hyphenates before shaping, so
+//! luaotfload also sees discretionaries; [`ShapeInput`] is designed so that
+//! they can be added as a further variant.
+
+use crate::font::OpenTypeFont;
+use crate::layout::common::{
+    Context, ContextRule, Coverage, IGNORE_BASE_GLYPHS, IGNORE_LIGATURES, IGNORE_MARKS,
+    LookupRecord, MARK_ATTACHMENT_TYPE,
+};
+use crate::layout::{Gdef, GposSubtable, GsubSubtable, LayoutTable, ValueRecord};
+use crate::request::{FeatureValue, FontRequest};
+use crate::sfnt::Tag;
+use crate::texfont::TexFont;
+
+/// Features luaotfload enables by default in node mode.
+pub const DEFAULT_FEATURES: &[&str] = &[
+    "abvm", "blwm", "calt", "ccmp", "clig", "curs", "dist", "itlc", "kern", "liga", "locl", "mark",
+    "mkmk", "rclt", "rlig",
+];
+
+/// The `tlig` ligatures: input characters and result.
+const TLIG_LIGATURES: &[(&[u32], u32)] = &[
+    (&[0x2D, 0x2D, 0x2D], 0x2014),
+    (&[0x2D, 0x2D], 0x2013),
+    (&[0x60, 0x60], 0x201C),
+    (&[0x27, 0x27], 0x201D),
+    (&[0x21, 0x60], 0xA1),
+    (&[0x3F, 0x60], 0xBF),
+    (&[0x2C, 0x2C], 0x201E),
+    (&[0x3C, 0x3C], 0xAB),
+    (&[0x3E, 0x3E], 0xBB),
+];
+
+/// The `tlig` single substitutions.
+const TLIG_SINGLES: &[(u32, u32)] = &[(0x60, 0x2018), (0x27, 0x2019), (0x22, 0x201D)];
+
+/// One element of the input to [`Shaper::shape_items`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShapeInput {
+    /// A character.
+    Char(u32),
+}
+
+/// A glyph in the shaped output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapedGlyph {
+    /// The character code (as in the [`TexFont`]).
+    pub code: u32,
+    /// The glyph id, or `None` for a character missing from the font
+    /// (passed through unchanged).
+    pub glyph: Option<u16>,
+    /// For ligatures: the input characters it replaces (flattened).
+    pub components: Vec<u32>,
+    /// Horizontal offset in scaled points (mark positioning).
+    pub x_offset: i32,
+    /// Vertical offset in scaled points (mark positioning).
+    pub y_offset: i32,
+}
+
+/// An element of the shaped output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShapedItem {
+    /// A glyph node.
+    Glyph(ShapedGlyph),
+    /// A font kern, in scaled points.
+    Kern(i32),
+}
+
+/// The lookups selected for a font request.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Shaper {
+    /// Whether the synthetic `tlig` feature is on.
+    pub tlig: bool,
+    /// `GSUB` lookups to apply, in order, with the alternate index to use
+    /// for alternate substitutions (0 = first).
+    pub gsub_lookups: Vec<(u16, u16)>,
+    /// `GPOS` lookups to apply, in order.
+    pub gpos_lookups: Vec<u16>,
+}
+
+/// Whether feature `tag` is on for `request`.
+fn feature_on(request: &FontRequest, tag: &str) -> Option<u16> {
+    match request.feature(tag) {
+        Some(FeatureValue::Bool(true)) => Some(0),
+        Some(FeatureValue::Bool(false)) => None,
+        Some(FeatureValue::Value(v)) => match v.parse::<u16>() {
+            Ok(n) if n >= 1 => Some(n - 1),
+            _ => Some(0),
+        },
+        None => DEFAULT_FEATURES.contains(&tag).then_some(0),
+    }
+}
+
+fn script_tag(s: Option<&str>) -> Tag {
+    match s {
+        None | Some("dflt") => Tag(*b"DFLT"),
+        Some(s) => Tag::new(s),
+    }
+}
+
+fn lang_tag(s: Option<&str>) -> Tag {
+    match s {
+        None | Some("dflt") => Tag(*b"dflt"),
+        Some(s) => Tag::new(&s.to_ascii_uppercase()),
+    }
+}
+
+fn select<S>(t: &LayoutTable<S>, request: &FontRequest) -> Vec<(u16, u16)> {
+    let script = script_tag(request.script.as_deref());
+    let lang = lang_tag(request.language.as_deref());
+    let Some(ls) = t.lang_sys(script, lang) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(u16, u16)> = Vec::new();
+    for &fi in ls.required.iter().chain(&ls.features) {
+        let Some(f) = t.features.get(fi as usize) else {
+            continue;
+        };
+        let required = ls.required == Some(fi);
+        let alt = if required {
+            Some(0)
+        } else {
+            feature_on(request, &f.tag.as_str())
+        };
+        if let Some(alt) = alt {
+            for &l in &f.lookups {
+                if (l as usize) < t.lookups.len() && !out.iter().any(|&(x, _)| x == l) {
+                    out.push((l, alt));
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+#[derive(Debug, Clone)]
+struct Slot {
+    glyph: Option<u16>,
+    code: u32,
+    components: Vec<u32>,
+    /// Advance adjustment (font units) after this glyph.
+    kern: i32,
+    x_off: i32,
+    y_off: i32,
+}
+
+struct Run<'a> {
+    font: &'a OpenTypeFont,
+    tex: &'a TexFont,
+    gdef: Option<&'a Gdef>,
+    slots: Vec<Slot>,
+}
+
+const MAX_NESTING: usize = 8;
+
+impl Shaper {
+    /// Selects the lookups for `request` in `font`.
+    pub fn new(font: &OpenTypeFont, request: &FontRequest) -> Shaper {
+        Shaper {
+            tlig: feature_on(request, "tlig").is_some(),
+            gsub_lookups: font
+                .gsub
+                .as_ref()
+                .map(|t| select(t, request))
+                .unwrap_or_default(),
+            gpos_lookups: font
+                .gpos
+                .as_ref()
+                .map(|t| select(t, request).into_iter().map(|(l, _)| l).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Shapes a run of characters.
+    pub fn shape(&self, font: &OpenTypeFont, tex: &TexFont, text: &[u32]) -> Vec<ShapedItem> {
+        let input: Vec<ShapeInput> = text.iter().map(|&c| ShapeInput::Char(c)).collect();
+        self.shape_items(font, tex, &input)
+    }
+
+    /// Shapes a run of input items.
+    pub fn shape_items(
+        &self,
+        font: &OpenTypeFont,
+        tex: &TexFont,
+        input: &[ShapeInput],
+    ) -> Vec<ShapedItem> {
+        let slots = input
+            .iter()
+            .map(|i| match *i {
+                ShapeInput::Char(c) => Slot {
+                    glyph: tex.char(c).map(|m| m.glyph),
+                    code: c,
+                    components: Vec::new(),
+                    kern: 0,
+                    x_off: 0,
+                    y_off: 0,
+                },
+            })
+            .collect();
+        let mut run = Run {
+            font,
+            tex,
+            gdef: font.gdef.as_ref(),
+            slots,
+        };
+        if self.tlig {
+            run.tlig();
+        }
+        if let Some(gsub) = &font.gsub {
+            for &(li, alt) in &self.gsub_lookups {
+                run.apply_gsub_lookup(gsub, li, alt, 0);
+            }
+        }
+        if let Some(gpos) = &font.gpos {
+            for &li in &self.gpos_lookups {
+                run.apply_gpos_lookup(gpos, li, 0);
+            }
+        }
+        run.output()
+    }
+}
+
+impl Run<'_> {
+    fn output(self) -> Vec<ShapedItem> {
+        let mut out = Vec::with_capacity(self.slots.len() + 4);
+        let n = self.slots.len();
+        for (i, s) in self.slots.into_iter().enumerate() {
+            let kern = s.kern;
+            out.push(ShapedItem::Glyph(ShapedGlyph {
+                code: s.code,
+                glyph: s.glyph,
+                components: s.components,
+                x_offset: self.tex.scale(f64::from(s.x_off)),
+                y_offset: self.tex.scale(f64::from(s.y_off)),
+            }));
+            if kern != 0 && i + 1 < n {
+                out.push(ShapedItem::Kern(self.tex.scale(f64::from(kern))));
+            }
+        }
+        out
+    }
+
+    fn set_glyph(&mut self, i: usize, g: u16) {
+        let code = self.tex.code_of_glyph(g).unwrap_or(self.slots[i].code);
+        let s = &mut self.slots[i];
+        s.glyph = Some(g);
+        s.code = code;
+    }
+
+    fn component_codes(&self, i: usize) -> Vec<u32> {
+        let s = &self.slots[i];
+        if s.components.is_empty() {
+            vec![s.code]
+        } else {
+            s.components.clone()
+        }
+    }
+
+    fn tlig(&mut self) {
+        let has = |c: u32| self.tex.char(c).map(|m| m.glyph);
+        let mut i = 0;
+        while i < self.slots.len() {
+            let mut matched = false;
+            for &(seq, res) in TLIG_LIGATURES {
+                let Some(g) = has(res) else { continue };
+                let end = i + seq.len();
+                if end <= self.slots.len()
+                    && self.slots[i..end]
+                        .iter()
+                        .zip(seq)
+                        .all(|(s, &c)| s.code == c && s.components.is_empty())
+                {
+                    let comps: Vec<u32> = (i..end).flat_map(|k| self.component_codes(k)).collect();
+                    self.slots.drain(i + 1..end);
+                    self.set_glyph(i, g);
+                    self.slots[i].code = res;
+                    self.slots[i].components = comps;
+                    matched = true;
+                    break;
+                }
+            }
+            let _ = matched;
+            i += 1;
+        }
+        for i in 0..self.slots.len() {
+            if !self.slots[i].components.is_empty() {
+                continue;
+            }
+            let c = self.slots[i].code;
+            if let Some(&(_, res)) = TLIG_SINGLES.iter().find(|(from, _)| *from == c)
+                && let Some(g) = has(res)
+            {
+                self.set_glyph(i, g);
+                self.slots[i].code = res;
+            }
+        }
+    }
+
+    /// Whether glyph `g` is skipped by a lookup with `flag`.
+    fn skipped(&self, g: Option<u16>, flag: u16, mark_set: Option<u16>) -> bool {
+        let Some(g) = g else { return false };
+        let Some(gdef) = self.gdef else { return false };
+        let class = gdef.glyph_class.get(g);
+        match class {
+            1 if flag & IGNORE_BASE_GLYPHS != 0 => true,
+            2 if flag & IGNORE_LIGATURES != 0 => true,
+            3 => {
+                if flag & IGNORE_MARKS != 0 {
+                    return true;
+                }
+                if let Some(set) = mark_set {
+                    return gdef
+                        .mark_sets
+                        .get(set as usize)
+                        .is_none_or(|c| c.get(g).is_none());
+                }
+                let t = (flag & MARK_ATTACHMENT_TYPE) >> 8;
+                t != 0 && gdef.mark_attach_class.get(g) != t
+            }
+            _ => false,
+        }
+    }
+
+    /// The next non-skipped position after `i`.
+    fn next(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
+        (i + 1..self.slots.len()).find(|&k| !self.skipped(self.slots[k].glyph, flag, ms))
+    }
+
+    /// The previous non-skipped position before `i`.
+    fn prev(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
+        (0..i)
+            .rev()
+            .find(|&k| !self.skipped(self.slots[k].glyph, flag, ms))
+    }
+
+    fn apply_gsub_lookup(
+        &mut self,
+        gsub: &LayoutTable<GsubSubtable>,
+        li: u16,
+        alt: u16,
+        depth: usize,
+    ) {
+        let Some(lookup) = gsub.lookups.get(li as usize) else {
+            return;
+        };
+        if lookup.kind == 8 {
+            let mut i = self.slots.len();
+            while i > 0 {
+                i -= 1;
+                self.gsub_at(gsub, li, alt, i, depth);
+            }
+            return;
+        }
+        let mut i = 0;
+        while i < self.slots.len() {
+            let len_before = self.slots.len();
+            let consumed = self.gsub_at(gsub, li, alt, i, depth);
+            // Multiple substitutions grow the buffer; skip the new glyphs.
+            i += 1 + (self.slots.len() + consumed).saturating_sub(len_before);
+        }
+    }
+
+    /// Applies lookup `li` at position `i`. Returns the number of glyphs
+    /// consumed by a ligature (0 otherwise).
+    fn gsub_at(
+        &mut self,
+        gsub: &LayoutTable<GsubSubtable>,
+        li: u16,
+        alt: u16,
+        i: usize,
+        depth: usize,
+    ) -> usize {
+        let Some(lookup) = gsub.lookups.get(li as usize) else {
+            return 0;
+        };
+        let (flag, ms) = (lookup.flag, lookup.mark_filtering_set);
+        let Some(g) = self.slots[i].glyph else {
+            return 0;
+        };
+        if self.skipped(Some(g), flag, ms) {
+            return 0;
+        }
+        for st in &lookup.subtables {
+            match st {
+                GsubSubtable::SingleDelta { coverage, delta } => {
+                    if coverage.get(g).is_some() {
+                        self.set_glyph(i, g.wrapping_add(*delta as u16));
+                        return 0;
+                    }
+                }
+                GsubSubtable::SingleList {
+                    coverage,
+                    substitutes,
+                } => {
+                    if let Some(&s) = coverage.get(g).and_then(|k| substitutes.get(k as usize)) {
+                        self.set_glyph(i, s);
+                        return 0;
+                    }
+                }
+                GsubSubtable::Multiple {
+                    coverage,
+                    sequences,
+                } => {
+                    if let Some(seq) = coverage.get(g).and_then(|k| sequences.get(k as usize)) {
+                        if seq.is_empty() {
+                            self.slots.remove(i);
+                            return 0;
+                        }
+                        let template = self.slots[i].clone();
+                        for (k, &ng) in seq.iter().enumerate() {
+                            if k > 0 {
+                                self.slots.insert(i + k, template.clone());
+                            }
+                            self.set_glyph(i + k, ng);
+                        }
+                        return 0;
+                    }
+                }
+                GsubSubtable::Alternate {
+                    coverage,
+                    alternates,
+                } => {
+                    if let Some(set) = coverage.get(g).and_then(|k| alternates.get(k as usize))
+                        && !set.is_empty()
+                    {
+                        let a = set[(alt as usize).min(set.len() - 1)];
+                        self.set_glyph(i, a);
+                        return 0;
+                    }
+                }
+                GsubSubtable::Ligature { coverage, sets } => {
+                    let Some(set) = coverage.get(g).and_then(|k| sets.get(k as usize)) else {
+                        continue;
+                    };
+                    for lig in set {
+                        let mut positions = vec![i];
+                        let mut ok = true;
+                        let mut cur = i;
+                        for &c in &lig.components {
+                            match self.next(cur, flag, ms) {
+                                Some(k) if self.slots[k].glyph == Some(c) => {
+                                    positions.push(k);
+                                    cur = k;
+                                }
+                                _ => {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if !ok {
+                            continue;
+                        }
+                        let comps: Vec<u32> = positions
+                            .iter()
+                            .flat_map(|&k| self.component_codes(k))
+                            .collect();
+                        for &k in positions[1..].iter().rev() {
+                            self.slots.remove(k);
+                        }
+                        self.set_glyph(i, lig.glyph);
+                        self.slots[i].components = comps;
+                        return positions.len() - 1;
+                    }
+                }
+                GsubSubtable::Context(ctx) => {
+                    if depth < MAX_NESTING
+                        && let Some((positions, records)) = self.match_context(ctx, i, flag, ms)
+                    {
+                        for r in records {
+                            if let Some(&p) = positions.get(r.sequence_index as usize)
+                                && p < self.slots.len()
+                            {
+                                self.gsub_at(gsub, r.lookup_index, alt, p, depth + 1);
+                            }
+                        }
+                        return 0;
+                    }
+                }
+                GsubSubtable::ReverseChain {
+                    coverage,
+                    backtrack,
+                    lookahead,
+                    substitutes,
+                } => {
+                    if let Some(k) = coverage.get(g)
+                        && self.match_coverages_back(i, backtrack, flag, ms)
+                        && self.match_coverages_ahead(i, lookahead, flag, ms).is_some()
+                        && let Some(&s) = substitutes.get(k as usize)
+                    {
+                        self.set_glyph(i, s);
+                        return 0;
+                    }
+                }
+                GsubSubtable::Unsupported(_) => {}
+            }
+        }
+        0
+    }
+
+    fn match_coverages_back(
+        &self,
+        i: usize,
+        covs: &[Coverage],
+        flag: u16,
+        ms: Option<u16>,
+    ) -> bool {
+        let mut cur = i;
+        for c in covs {
+            match self.prev(cur, flag, ms) {
+                Some(k) if self.slots[k].glyph.is_some_and(|g| c.get(g).is_some()) => cur = k,
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// Matches coverages after `i`; returns the matched positions.
+    fn match_coverages_ahead(
+        &self,
+        i: usize,
+        covs: &[Coverage],
+        flag: u16,
+        ms: Option<u16>,
+    ) -> Option<Vec<usize>> {
+        let mut cur = i;
+        let mut out = Vec::with_capacity(covs.len());
+        for c in covs {
+            match self.next(cur, flag, ms) {
+                Some(k) if self.slots[k].glyph.is_some_and(|g| c.get(g).is_some()) => {
+                    out.push(k);
+                    cur = k;
+                }
+                _ => return None,
+            }
+        }
+        Some(out)
+    }
+
+    /// Matches a contextual subtable at `i`; returns the input positions
+    /// and the lookups to apply.
+    fn match_context<'c>(
+        &self,
+        ctx: &'c Context,
+        i: usize,
+        flag: u16,
+        ms: Option<u16>,
+    ) -> Option<(Vec<usize>, &'c [LookupRecord])> {
+        let g = self.slots[i].glyph?;
+        match ctx {
+            Context::Coverages {
+                backtrack,
+                input,
+                lookahead,
+                lookups,
+            } => {
+                let first = input.first()?;
+                first.get(g)?;
+                let mut positions = vec![i];
+                positions.extend(self.match_coverages_ahead(i, &input[1..], flag, ms)?);
+                let last = *positions.last()?;
+                if !self.match_coverages_back(i, backtrack, flag, ms) {
+                    return None;
+                }
+                self.match_coverages_ahead(last, lookahead, flag, ms)?;
+                Some((positions, lookups))
+            }
+            Context::Glyphs {
+                coverage,
+                rule_sets,
+            } => {
+                let set = rule_sets.get(coverage.get(g)? as usize)?;
+                let val = |k: usize| self.slots[k].glyph.map(u32::from);
+                self.match_rules(set, i, flag, ms, &val, &val, &val)
+            }
+            Context::Classes {
+                coverage,
+                backtrack,
+                input,
+                lookahead,
+                rule_sets,
+            } => {
+                coverage.get(g)?;
+                let set = rule_sets.get(input.get(g) as usize)?;
+                let cls = |cd: &crate::layout::ClassDef, k: usize| {
+                    self.slots[k].glyph.map(|g| u32::from(cd.get(g)))
+                };
+                self.match_rules(
+                    set,
+                    i,
+                    flag,
+                    ms,
+                    &|k| cls(backtrack, k),
+                    &|k| cls(input, k),
+                    &|k| cls(lookahead, k),
+                )
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn match_rules<'c>(
+        &self,
+        rules: &'c [ContextRule],
+        i: usize,
+        flag: u16,
+        ms: Option<u16>,
+        back_val: &dyn Fn(usize) -> Option<u32>,
+        in_val: &dyn Fn(usize) -> Option<u32>,
+        ahead_val: &dyn Fn(usize) -> Option<u32>,
+    ) -> Option<(Vec<usize>, &'c [LookupRecord])> {
+        'rules: for r in rules {
+            let mut positions = vec![i];
+            let mut cur = i;
+            for &v in &r.input {
+                match self.next(cur, flag, ms) {
+                    Some(k) if in_val(k) == Some(u32::from(v)) => {
+                        positions.push(k);
+                        cur = k;
+                    }
+                    _ => continue 'rules,
+                }
+            }
+            for &v in &r.lookahead {
+                match self.next(cur, flag, ms) {
+                    Some(k) if ahead_val(k) == Some(u32::from(v)) => cur = k,
+                    _ => continue 'rules,
+                }
+            }
+            let mut cur = i;
+            for &v in &r.backtrack {
+                match self.prev(cur, flag, ms) {
+                    Some(k) if back_val(k) == Some(u32::from(v)) => cur = k,
+                    _ => continue 'rules,
+                }
+            }
+            return Some((positions, &r.lookups));
+        }
+        None
+    }
+
+    fn apply_gpos_lookup(&mut self, gpos: &LayoutTable<GposSubtable>, li: u16, depth: usize) {
+        for i in 0..self.slots.len() {
+            self.gpos_at(gpos, li, i, depth);
+        }
+    }
+
+    fn adjust(&mut self, i: usize, v: &ValueRecord) {
+        let s = &mut self.slots[i];
+        s.kern += i32::from(v.x_advance);
+        s.x_off += i32::from(v.x_placement);
+        s.y_off += i32::from(v.y_placement);
+    }
+
+    fn gpos_at(&mut self, gpos: &LayoutTable<GposSubtable>, li: u16, i: usize, depth: usize) {
+        let Some(lookup) = gpos.lookups.get(li as usize) else {
+            return;
+        };
+        let (flag, ms) = (lookup.flag, lookup.mark_filtering_set);
+        let Some(g) = self.slots[i].glyph else {
+            return;
+        };
+        if self.skipped(Some(g), flag, ms) {
+            return;
+        }
+        for st in &lookup.subtables {
+            match st {
+                GposSubtable::Single { coverage, values } => {
+                    if let Some(k) = coverage.get(g) {
+                        let v = if values.len() == 1 {
+                            values[0]
+                        } else {
+                            values.get(k as usize).copied().unwrap_or_default()
+                        };
+                        self.adjust(i, &v);
+                        return;
+                    }
+                }
+                GposSubtable::PairGlyphs { coverage, sets } => {
+                    let Some(set) = coverage.get(g).and_then(|k| sets.get(k as usize)) else {
+                        continue;
+                    };
+                    let Some(j) = self.next(i, flag, ms) else {
+                        return;
+                    };
+                    let Some(g2) = self.slots[j].glyph else {
+                        return;
+                    };
+                    let found = match set.binary_search_by_key(&g2, |e| e.0) {
+                        Ok(k) => Some(set[k]),
+                        Err(_) => set.iter().find(|e| e.0 == g2).copied(),
+                    };
+                    if let Some((_, v1, v2)) = found {
+                        self.adjust(i, &v1);
+                        self.adjust(j, &v2);
+                        return;
+                    }
+                }
+                GposSubtable::PairClasses {
+                    coverage,
+                    class1,
+                    class2,
+                    class2_count,
+                    values,
+                } => {
+                    if coverage.get(g).is_none() {
+                        continue;
+                    }
+                    let Some(j) = self.next(i, flag, ms) else {
+                        return;
+                    };
+                    let Some(g2) = self.slots[j].glyph else {
+                        return;
+                    };
+                    let idx =
+                        class1.get(g) as usize * *class2_count as usize + class2.get(g2) as usize;
+                    if let Some(&(v1, v2)) = values.get(idx) {
+                        self.adjust(i, &v1);
+                        self.adjust(j, &v2);
+                        return;
+                    }
+                }
+                GposSubtable::MarkToBase {
+                    marks,
+                    bases,
+                    mark_records,
+                    base_anchors,
+                } => {
+                    let Some(mr) = marks.get(g).and_then(|k| mark_records.get(k as usize)) else {
+                        continue;
+                    };
+                    // The base is the previous non-mark glyph (for
+                    // mark-to-mark, lookup type 6, the previous glyph).
+                    let base = if lookup.kind == 6 {
+                        self.prev(i, flag, ms)
+                    } else {
+                        (0..i).rev().find(|&k| {
+                            self.slots[k].glyph.is_some_and(|bg| {
+                                self.gdef.is_none_or(|d| d.glyph_class.get(bg) != 3)
+                            })
+                        })
+                    };
+                    let Some(b) = base else { continue };
+                    let Some(bg) = self.slots[b].glyph else {
+                        continue;
+                    };
+                    let Some(ba) = bases
+                        .get(bg)
+                        .and_then(|k| base_anchors.get(k as usize))
+                        .and_then(|row| row.get(mr.class as usize).copied().flatten())
+                    else {
+                        continue;
+                    };
+                    self.attach(i, b, (ba.x, ba.y), (mr.anchor.x, mr.anchor.y));
+                    return;
+                }
+                GposSubtable::MarkToLigature {
+                    marks,
+                    ligatures,
+                    mark_records,
+                    lig_anchors,
+                } => {
+                    let Some(mr) = marks.get(g).and_then(|k| mark_records.get(k as usize)) else {
+                        continue;
+                    };
+                    let Some(b) = (0..i).rev().find(|&k| {
+                        self.slots[k]
+                            .glyph
+                            .is_some_and(|bg| self.gdef.is_none_or(|d| d.glyph_class.get(bg) != 3))
+                    }) else {
+                        continue;
+                    };
+                    let Some(bg) = self.slots[b].glyph else {
+                        continue;
+                    };
+                    // Attach to the last component that has an anchor.
+                    let Some(ba) = ligatures
+                        .get(bg)
+                        .and_then(|k| lig_anchors.get(k as usize))
+                        .and_then(|comps| {
+                            comps
+                                .iter()
+                                .rev()
+                                .find_map(|row| row.get(mr.class as usize).copied().flatten())
+                        })
+                    else {
+                        continue;
+                    };
+                    self.attach(i, b, (ba.x, ba.y), (mr.anchor.x, mr.anchor.y));
+                    return;
+                }
+                GposSubtable::Context(ctx) => {
+                    if depth < MAX_NESTING
+                        && let Some((positions, records)) = self.match_context(ctx, i, flag, ms)
+                    {
+                        for r in records {
+                            if let Some(&p) = positions.get(r.sequence_index as usize) {
+                                self.gpos_at(gpos, r.lookup_index, p, depth + 1);
+                            }
+                        }
+                        return;
+                    }
+                }
+                GposSubtable::Cursive { .. } | GposSubtable::Unsupported(_) => {}
+            }
+        }
+    }
+
+    /// Positions mark `m` on base `b`: the mark's anchor goes to the
+    /// base's anchor. The offset is relative to the mark's own position,
+    /// which follows the advances of the glyphs from `b` to `m`.
+    fn attach(&mut self, m: usize, b: usize, base: (i16, i16), mark: (i16, i16)) {
+        let mut advance = 0i32;
+        for k in b..m {
+            if let Some(g) = self.slots[k].glyph {
+                advance += i32::from(self.font.advance(g));
+            }
+            advance += self.slots[k].kern;
+        }
+        let (bx, by) = (self.slots[b].x_off, self.slots[b].y_off);
+        let s = &mut self.slots[m];
+        s.x_off = bx + i32::from(base.0) - i32::from(mark.0) - advance;
+        s.y_off = by + i32::from(base.1) - i32::from(mark.1);
+    }
+}
