@@ -16,16 +16,25 @@
 //! `luahbtex --fmt=lualatex <checkopts> -utc -jobname=NAME "\input NAME.lvt"`
 //! (observed by running it with logging wrappers on `PATH`). The binary and
 //! format come from the documented `specialformats` table (l3build manual,
-//! "Non-standard formats/binaries"). The candidate is substituted without
+//! "Non-standard formats/binaries"). The engine is substituted without
 //! touching the clone. A generated driver script,
-//! `target/pgf-work/l3build-candidate.lua`, defines
-//! `specialformats.latex.luatex = {binary = CMD, format = "lualatex"}` and
-//! then runs the installed `l3build.lua` with `texlua`. pgf's `build.lua`
+//! `target/pgf-work/l3build-engine.lua`, defines
+//! `specialformats.latex.luatex = {binary = "engine.sh", format = "lualatex"}`
+//! and then runs the installed `l3build.lua` with `texlua`. pgf's `build.lua`
 //! extends an existing `specialformats` table instead of replacing it, so
 //! the definition survives. Black-box checks confirm this: a logging wrapper
 //! given as `binary` is the program that runs, with the same arguments, and
-//! a run with `--engine luahbtex` reproduces the plain `l3build` results.
-//! `--baseline` runs the plain `l3build` command without the driver.
+//! the driver with `luahbtex` reproduces the plain `l3build` results.
+//! `engine.sh` puts the test harness first on `TEXINPUTS` and then runs the
+//! candidate, or `luahbtex` for `--baseline`.
+//!
+//! # Test harness
+//!
+//! pgf's references need a newer `regression-test.tex` than TeX Live 2025's
+//! (`\BEGINBOXTEST`, added in l3build 2026-08-02 according to its changelog).
+//! The release pinned in `xtask/pgf.lock` is downloaded, and only its TeX
+//! macro files are extracted into `target/l3build-<version>/`. The installed
+//! l3build Lua program is still the one that runs the suite.
 //!
 //! Every fact used here comes from the l3build manual, from pgf's own
 //! configuration files, or from observing l3build as a black box. l3build's
@@ -33,7 +42,7 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -79,6 +88,13 @@ struct Outcome {
 struct Lock {
     repository: String,
     commit: String,
+    /// Release of the l3build test harness (`regression-test.tex`) the pgf
+    /// references were generated with.
+    l3build_version: String,
+    /// Download URL of that release's TDS archive.
+    l3build_url: String,
+    /// SHA-256 of the archive.
+    l3build_sha256: String,
 }
 
 /// Runs the command; returns whether the gate passed (no test that passes
@@ -104,7 +120,16 @@ pub fn run(mut args: Args) -> Result<bool> {
     if baseline && engine.is_some() {
         return Err("--baseline always uses the installed luatex; drop --engine".into());
     }
-    util::require_tools(&["git", "l3build", "texlua", "kpsewhich", "timeout"])?;
+    util::require_tools(&[
+        "git",
+        "l3build",
+        "texlua",
+        "kpsewhich",
+        "timeout",
+        "curl",
+        "unzip",
+        "sha256sum",
+    ])?;
     let engine = if baseline {
         None
     } else {
@@ -118,6 +143,7 @@ pub fn run(mut args: Args) -> Result<bool> {
     let lock = read_lock(&root.join("xtask/pgf.lock"))?;
     let pgf = root.join("target/pgf");
     ensure_checkout(&pgf, &lock)?;
+    let harness = ensure_harness(&root, &lock)?;
 
     let mut tests = discover_tests(&pgf)?;
     if let Some(re) = &filter {
@@ -148,7 +174,17 @@ pub fn run(mut args: Args) -> Result<bool> {
 
     let work = root.join("target/pgf-work");
     let jobs = jobs.min(tests.len());
-    let invocation = prepare_workers(&pgf, &work, jobs, engine.as_ref())?;
+    let reference = EngineCmd {
+        program: "luahbtex".into(),
+        args: vec![],
+    };
+    let invocation = prepare_workers(
+        &pgf,
+        &work,
+        jobs,
+        engine.as_ref().unwrap_or(&reference),
+        &harness,
+    )?;
     let engine_desc = match &engine {
         None => format!("luahbtex (installed): {}", installed_version("luahbtex")),
         Some(e) => format!("{}: {}", e.shell_string(), e.version_line()),
@@ -183,6 +219,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         "pgf_commit": lock.commit,
         "engine": engine_desc,
         "l3build": installed_l3build(),
+        "l3build_harness": lock.l3build_version,
         "recorded_unix": util::unix_now(),
         "jobs": jobs,
         "wall_seconds": (wall * 10.0).round() / 10.0,
@@ -285,6 +322,9 @@ fn read_lock(path: &Path) -> Result<Lock> {
     Ok(Lock {
         repository: get("repository")?,
         commit: get("commit")?,
+        l3build_version: get("l3build_version")?,
+        l3build_url: get("l3build_url")?,
+        l3build_sha256: get("l3build_sha256")?,
     })
 }
 
@@ -378,12 +418,84 @@ fn discover_tests(pgf: &Path) -> Result<Vec<Test>> {
     Ok(tests)
 }
 
-/// Creates the worker mirrors and returns the l3build invocation prefix.
+/// Downloads the pinned l3build release (unless already present) and
+/// extracts its TeX macro files (`tex/latex/l3build/`, i.e.
+/// `regression-test.tex`) into `target/l3build-<version>/`. Only these
+/// runtime inputs are used; the release's Lua code is not.
+fn ensure_harness(root: &Path, lock: &Lock) -> Result<PathBuf> {
+    let dir = root.join(format!("target/l3build-{}", lock.l3build_version));
+    let stamp = dir.join(".sha256");
+    if fs::read_to_string(&stamp).is_ok_and(|s| s.trim() == lock.l3build_sha256)
+        && dir.join("regression-test.tex").is_file()
+    {
+        return Ok(dir);
+    }
+    println!(
+        "fetching l3build {} test harness from {}",
+        lock.l3build_version, lock.l3build_url
+    );
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let zip = dir.join("l3build.tds.zip");
+    let status = Command::new("curl")
+        .args(["--silent", "--show-error", "--fail", "--location", "-o"])
+        .arg(&zip)
+        .arg(&lock.l3build_url)
+        .status()
+        .map_err(|e| format!("cannot run curl: {e}"))?;
+    if !status.success() {
+        return Err(format!("download of {} failed", lock.l3build_url));
+    }
+    let out = Command::new("sha256sum")
+        .arg(&zip)
+        .output()
+        .map_err(|e| format!("cannot run sha256sum: {e}"))?;
+    let digest = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_string();
+    if digest != lock.l3build_sha256 {
+        return Err(format!(
+            "{}: sha256 {digest} does not match l3build_sha256 in xtask/pgf.lock",
+            lock.l3build_url
+        ));
+    }
+    let status = Command::new("unzip")
+        .args(["-q", "-o", "-j"])
+        .arg(&zip)
+        .arg("tex/latex/l3build/*")
+        .arg("-d")
+        .arg(&dir)
+        .status()
+        .map_err(|e| format!("cannot run unzip: {e}"))?;
+    if !status.success() || !dir.join("regression-test.tex").is_file() {
+        return Err(format!(
+            "{}: no tex/latex/l3build/regression-test.tex",
+            lock.l3build_url
+        ));
+    }
+    fs::remove_file(&zip).map_err(|e| e.to_string())?;
+    fs::write(&stamp, format!("{}\n", lock.l3build_sha256)).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Creates the worker mirrors, the engine wrapper and the l3build driver;
+/// returns the l3build invocation prefix.
+///
+/// l3build sets `TEXINPUTS` itself before calling the engine (observed:
+/// `.:<checkout>/tex//:`), so the harness directory is prepended by a
+/// wrapper script, `target/pgf-work/engine.sh`, that l3build runs as the
+/// `luatex` binary. The reference and the candidate go through the same
+/// wrapper.
 fn prepare_workers(
     pgf: &Path,
     work: &Path,
     jobs: usize,
-    engine: Option<&EngineCmd>,
+    engine: &EngineCmd,
+    harness: &Path,
 ) -> Result<Vec<String>> {
     if work.exists() {
         fs::remove_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
@@ -392,9 +504,22 @@ fn prepare_workers(
         util::link_tree(pgf, &work.join(format!("w{k}")), &[".git", "build"])?;
     }
     fs::create_dir_all(work.join("out")).map_err(|e| e.to_string())?;
-    let Some(engine) = engine else {
-        return Ok(vec!["l3build".into()]);
-    };
+    let wrapper = work.join("engine.sh");
+    let script = format!(
+        "#!/bin/sh\n\
+         # Generated by `cargo xtask pgf`: the pinned l3build test harness first on TEXINPUTS.\n\
+         TEXINPUTS={}:\"$TEXINPUTS\"\n\
+         export TEXINPUTS\n\
+         exec {} \"$@\"\n",
+        util::shell_quote(&harness.to_string_lossy()),
+        engine.shell_string()
+    );
+    fs::write(&wrapper, script).map_err(|e| format!("{}: {e}", wrapper.display()))?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("{}: {e}", wrapper.display()))?;
+    }
     let l3build = Command::new("kpsewhich")
         .args(["-format=texmfscripts", "l3build.lua"])
         .output()
@@ -403,13 +528,13 @@ fn prepare_workers(
     if l3build.is_empty() {
         return Err("kpsewhich cannot find l3build.lua".into());
     }
-    let driver = work.join("l3build-candidate.lua");
+    let driver = work.join("l3build-engine.lua");
     let script = format!(
         "-- Generated by `cargo xtask pgf`. Runs l3build with engine `luatex`\n\
-         -- mapped to the candidate through the documented `specialformats` table.\n\
+         -- mapped to engine.sh through the documented `specialformats` table.\n\
          specialformats = {{ latex = {{ luatex = {{ binary = {}, format = \"lualatex\" }} }} }}\n\
          dofile({})\n",
-        lua_string(&engine.shell_string()),
+        lua_string(&util::shell_quote(&wrapper.to_string_lossy())),
         lua_string(&l3build)
     );
     fs::write(&driver, script).map_err(|e| format!("{}: {e}", driver.display()))?;
@@ -538,7 +663,11 @@ fn failure_reason(terminal: &Path, log: &Path, diff: &Path, has_diff: bool) -> S
         reasons.push("gnuplot not installed".to_string());
     }
     let lines: Vec<&str> = log_text.lines().collect();
-    if let Some(i) = lines.iter().position(|l| l.starts_with("! ")) {
+    // `! OK.` ends every `\showbox` in box tests; it is not an error.
+    if let Some(i) = lines
+        .iter()
+        .position(|l| l.starts_with("! ") && !l.starts_with("! OK"))
+    {
         let mut msg = lines[i].trim_end().to_string();
         // Package errors continue on lines prefixed with `(package)`.
         for l in lines[i + 1..].iter().take(3) {

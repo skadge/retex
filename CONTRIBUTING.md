@@ -68,8 +68,8 @@ tooling, use `lualatex` (or `luahbtex` for `pgf`) as the candidate. The result
 must be "identical".
 
 Required tools: `lualatex`, `kpsewhich`, and poppler's `pdftoppm`, `pdffonts`
-and `pdfinfo`. `pgf` also needs `git`, `l3build`, `texlua` and coreutils'
-`timeout`.
+and `pdfinfo`. `pgf` also needs `git`, `l3build`, `texlua`, `curl`, `unzip`,
+and coreutils' `timeout` and `sha256sum`.
 
 ### Oracle
 
@@ -146,16 +146,24 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
   spread over `-j N` workers (default: the number of CPUs). Each worker uses
   its own hard-linked mirror, `target/pgf-work/wK`. The clone itself is never
   modified.
-* **Engine override.** The candidate replaces the `luatex` engine through
-  l3build's documented `specialformats` table. A generated script,
-  `target/pgf-work/l3build-candidate.lua`, sets
-  `specialformats.latex.luatex = {binary = CMD, format = "lualatex"}`, then
-  runs the installed `l3build.lua` with `texlua`. The candidate is called
-  exactly like luatex:
+* **Test harness.** pgf's references need a newer l3build `regression-test.tex`
+  than TeX Live 2025 ships (`\BEGINBOXTEST`). The command downloads the
+  l3build release pinned in `xtask/pgf.lock` (TDS archive, SHA-256 checked)
+  and extracts only its TeX macro files into `target/l3build-<version>/`.
+  That directory goes first on `TEXINPUTS` for the reference and the
+  candidate alike. The installed TeX tree and the installed l3build program
+  are not changed.
+* **Engine override.** The `luatex` engine is replaced through l3build's
+  documented `specialformats` table. A generated script,
+  `target/pgf-work/l3build-engine.lua`, sets
+  `specialformats.latex.luatex = {binary = "engine.sh", format = "lualatex"}`
+  and then runs the installed `l3build.lua` with `texlua`. The generated
+  `target/pgf-work/engine.sh` prepends the harness to `TEXINPUTS` (l3build
+  sets it to `.:<pgf>/tex//:` itself) and runs the candidate, or `luahbtex`
+  for `--baseline`. The candidate is called exactly like luatex:
   `CMD --fmt=lualatex -interaction=nonstopmode -shell-escape -utc
-  -jobname=NAME "\input NAME.lvt"`, with `TEXINPUTS` and `LUAINPUTS`
-  pointing at pgf's `tex/` tree. So the candidate must accept luatex's
-  command line and run single-pass. `--baseline` uses plain `l3build`.
+  -jobname=NAME "\input NAME.lvt"`. So the candidate must accept luatex's
+  command line and run single-pass.
 * **Output.** The command prints a per-test table, including the baseline
   status when there is one. It writes JSON with each test's status, time and
   failure reason (first TeX error, missing gnuplot, size of the difference).
