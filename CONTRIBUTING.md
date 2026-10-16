@@ -23,19 +23,38 @@
   docs explain the TeX concepts involved and cite *TeX: The Program* (§ numbers)
   or the LuaTeX manual where relevant.
 
-## Provenance and licensing
+## Provenance and licensing: clean-room rule
 
-retex is released under CC0-1.0. To keep that possible:
+retex is released under CC0-1.0 and is a **strict clean-room
+reimplementation**.
 
-* TeX82 behaviour is implemented with *TeX: The Program* (`tex.web`, D. E.
-  Knuth) and the e-TeX documentation as the specification. retex is an
-  independent implementation in Rust, not a mechanical translation.
-* **Do not copy code from GPL-licensed sources** (LuaTeX, pdfTeX, luaotfload,
-  ConTeXt's fontloader, HarfBuzz is MIT but prefer clean implementations).
-  Their *behaviour* is specified by their documentation and by black-box
-  differential testing against the installed binaries.
-* TeX macro files (`latex.ltx`, packages) are inputs at run time and are never
-  vendored into the repository.
+**Never read the source code of any third-party implementation**, whatever
+its license (GPL, MIT, Apache, …). That includes LuaTeX, pdfTeX, luaotfload,
+ConTeXt's fontloader, HarfBuzz, FreeType, fontTools, l3build's Lua code, PDF
+libraries (qpdf, poppler, pdf.js, …) and any Rust, Python or C library
+implementing the same things.
+
+Allowed sources:
+
+1. **Output of running lualatex/luatex** on test documents we write: PDFs,
+   `.log` files and terminal output.
+2. **Values returned by the documented Lua API** of LuaTeX, called from our
+   own test documents (e.g. `tex.primitives()`, `token.create(name).cmdname`,
+   `token.commands()`). `crates/retex-engine/data/` holds data obtained this
+   way; each file documents how it was produced.
+3. **Published documentation and specifications:** the LuaTeX reference
+   manual, the TeXbook, the e-TeX manual, user documentation of LaTeX
+   packages and tools, and the OpenType, CFF, Type 2 charstring and PDF
+   specifications.
+4. ***TeX: The Program*** (`tex.web`, D. E. Knuth) and the e-TeX change file
+   (`etex.ch`). Both are permissively licensed published programs and may be
+   used as references for TeX82 and e-TeX semantics.
+5. **TeX macro files and data files** (`latex.ltx`, packages, pattern files,
+   fonts). These are inputs that retex reads at run time. They are never
+   vendored into the repository.
+
+Anything learned from a forbidden source must not be used. If that happens by
+accident, report it and rewrite the affected code from allowed sources.
 
 ## Oracle
 

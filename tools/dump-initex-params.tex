@@ -1,0 +1,25 @@
+% Run: luatex -ini -interaction=nonstopmode tools/dump-initex-params.tex
+% Writes luatex-initex-params.txt: "cmdname name value" for every
+% integer, dimension, glue and token parameter, read with tex.get().
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+tex.enableprimitives("", tex.extraprimitives())
+local f = io.open("luatex-initex-params.txt","w")
+local all = tex.primitives()
+table.sort(all)
+for _,n in ipairs(all) do
+  local c = token.create(n).cmdname
+  if c == "assign_int" or c == "assign_dimen" or c == "assign_glue"
+     or c == "assign_mu_glue" or c == "assign_toks" or c == "assign_dir"
+     or c == "assign_direction" then
+    local ok, v = pcall(tex.get, n)
+    if type(v) == "userdata" then
+      v = v.width .. " plus " .. v.stretch .. "^" .. v.stretch_order
+          .. " minus " .. v.shrink .. "^" .. v.shrink_order
+    end
+    f:write(c, " ", n, " ", tostring(v), "\string\n")
+  end
+end
+f:close()
+}
+\csname end\endcsname

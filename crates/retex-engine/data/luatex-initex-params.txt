@@ -1,0 +1,192 @@
+assign_glue abovedisplayshortskip 0 plus 0^0 minus 0^0
+assign_glue abovedisplayskip 0 plus 0^0 minus 0^0
+assign_int adjdemerits 0
+assign_int adjustspacing 0
+assign_int automatichyphenmode 0
+assign_int automatichyphenpenalty 0
+assign_glue baselineskip 0 plus 0^0 minus 0^0
+assign_glue belowdisplayshortskip 0 plus 0^0 minus 0^0
+assign_glue belowdisplayskip 0 plus 0^0 minus 0^0
+assign_int binoppenalty 0
+assign_dir bodydir TLT
+assign_direction bodydirection 0
+assign_dimen boxmaxdepth 0
+assign_int breakafterdirmode 0
+assign_int brokenpenalty 0
+assign_int catcodetable 0
+assign_int clubpenalty 0
+assign_int compoundhyphenmode 1
+assign_int day 16
+assign_int defaulthyphenchar 0
+assign_int defaultskewchar 0
+assign_int delimiterfactor 0
+assign_dimen delimitershortfall 0
+assign_int discretionaryligaturemode 0
+assign_dimen displayindent 0
+assign_int displaywidowpenalty 0
+assign_dimen displaywidth 0
+assign_int doublehyphendemerits 0
+assign_int draftmode 0
+assign_dimen emergencystretch 0
+assign_int endlinechar 13
+assign_toks errhelp 
+assign_int errorcontextlines 0
+assign_int escapechar 92
+assign_toks everycr 
+assign_toks everydisplay 
+assign_toks everyeof 
+assign_toks everyhbox 
+assign_toks everyjob 
+assign_toks everymath 
+assign_toks everypar 
+assign_toks everyvbox 
+assign_int exceptionpenalty 0
+assign_int exhyphenchar 45
+assign_int exhyphenpenalty 0
+assign_int explicithyphenpenalty 0
+assign_int fam 0
+assign_int finalhyphendemerits 0
+assign_int firstvalidlanguage 0
+assign_int fixupboxesmode 0
+assign_int floatingpenalty 0
+assign_int globaldefs 0
+assign_int glyphdimensionsmode 0
+assign_int hangafter 1
+assign_dimen hangindent 0
+assign_int hbadness 0
+assign_dimen hfuzz 0
+assign_dimen hoffset 0
+assign_int holdinginserts 0
+assign_dimen hsize 0
+assign_int hyphenationbounds 0
+assign_int hyphenpenalty 0
+assign_int hyphenpenaltymode 0
+assign_int ignoreprimitiveerror 0
+assign_int interlinepenalty 0
+assign_int language 0
+assign_int lastlinefit 0
+assign_int lefthyphenmin 0
+assign_glue leftskip 0 plus 0^0 minus 0^0
+assign_dir linedir TLT
+assign_direction linedirection 0
+assign_int linepenalty 0
+assign_glue lineskip 0 plus 0^0 minus 0^0
+assign_dimen lineskiplimit 0
+assign_int localbrokenpenalty 0
+assign_int localinterlinepenalty 0
+assign_int looseness 0
+assign_int luacopyinputnodes 0
+assign_int mag 1000
+assign_int mathdefaultsmode 0
+assign_int mathdelimitersmode 0
+assign_dir mathdir TLT
+assign_direction mathdirection 0
+assign_int mathdisplayskipmode 0
+assign_int mathemptydisplaymode 0
+assign_int matheqdirmode 0
+assign_int matheqnogapstep 1000
+assign_int mathflattenmode 1
+assign_int mathitalicsmode 0
+assign_int mathnolimitsmode 0
+assign_int mathpenaltiesmode 0
+assign_int mathrulesfam 0
+assign_int mathrulesmode 0
+assign_int mathrulethicknessmode 0
+assign_int mathscriptboxmode 1
+assign_int mathscriptcharmode 1
+assign_int mathscriptsmode 0
+assign_dimen mathsurround 0
+assign_int mathsurroundmode 0
+assign_glue mathsurroundskip 0 plus 0^0 minus 0^0
+assign_int maxdeadcycles 25
+assign_dimen maxdepth 0
+assign_mu_glue medmuskip 0 plus 0^0 minus 0^0
+assign_int month 10
+assign_int newlinechar 0
+assign_int nokerns 0
+assign_int noligs 0
+assign_int nospaces 0
+assign_dimen nulldelimiterspace 0
+assign_toks output 
+assign_int outputbox 255
+assign_int outputmode 0
+assign_int outputpenalty 0
+assign_dimen overfullrule 0
+assign_dimen pagebottomoffset 4736287
+assign_dir pagedir TLT
+assign_direction pagedirection 0
+assign_dimen pageheight 0
+assign_dimen pageleftoffset 4736287
+assign_dimen pagerightoffset 4736287
+assign_dimen pagetopoffset 4736287
+assign_dimen pagewidth 0
+assign_dir pardir TLT
+assign_direction pardirection 0
+assign_glue parfillskip 0 plus 0^0 minus 0^0
+assign_dimen parindent 0
+assign_glue parskip 0 plus 0^0 minus 0^0
+assign_int partokencontext 0
+assign_int pausing 0
+assign_int postdisplaypenalty 0
+assign_int prebinoppenalty 10000
+assign_int predisplaydirection 0
+assign_int predisplaygapfactor 2000
+assign_int predisplaypenalty 0
+assign_dimen predisplaysize 0
+assign_int prerelpenalty 10000
+assign_int pretolerance 0
+assign_int protrudechars 0
+assign_dimen pxdimen 65781
+assign_int relpenalty 0
+assign_int righthyphenmin 0
+assign_glue rightskip 0 plus 0^0 minus 0^0
+assign_int savinghyphcodes 0
+assign_int savingvdiscards 0
+assign_dimen scriptspace 0
+assign_int setlanguage 0
+assign_int shapemode 0
+assign_int showboxbreadth 0
+assign_int showboxdepth 0
+assign_int showstream -1
+assign_glue spaceskip 0 plus 0^0 minus 0^0
+assign_dimen splitmaxdepth 0
+assign_glue splittopskip 0 plus 0^0 minus 0^0
+assign_int suppressfontnotfounderror 0
+assign_int suppressifcsnameerror 0
+assign_int suppresslongerror 0
+assign_int suppressmathparerror 0
+assign_int suppressoutererror 0
+assign_int suppressprimitiveerror 0
+assign_int synctex 0
+assign_glue tabskip 0 plus 0^0 minus 0^0
+assign_dir textdir TLT
+assign_direction textdirection 0
+assign_mu_glue thickmuskip 0 plus 0^0 minus 0^0
+assign_mu_glue thinmuskip 0 plus 0^0 minus 0^0
+assign_int time 1076
+assign_int tolerance 10000
+assign_glue topskip 0 plus 0^0 minus 0^0
+assign_int tracingassigns 0
+assign_int tracingcommands 0
+assign_int tracingfonts 0
+assign_int tracinggroups 0
+assign_int tracingifs 0
+assign_int tracinglostchars 0
+assign_int tracingmacros 0
+assign_int tracingnesting 0
+assign_int tracingonline 0
+assign_int tracingoutput 0
+assign_int tracingpages 0
+assign_int tracingparagraphs 0
+assign_int tracingrestores 0
+assign_int tracingscantokens 0
+assign_int tracingstats 0
+assign_int uchyph 0
+assign_int variablefam -1
+assign_int vbadness 0
+assign_dimen vfuzz 0
+assign_dimen voffset 0
+assign_dimen vsize 0
+assign_int widowpenalty 0
+assign_glue xspaceskip 0 plus 0^0 minus 0^0
+assign_int year 2026

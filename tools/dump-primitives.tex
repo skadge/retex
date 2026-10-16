@@ -1,0 +1,30 @@
+% Run: luatex -ini -interaction=nonstopmode tools/dump-primitives.tex
+% Writes luatex-primitives.txt, luatex-cmds.txt, luatex-cmdnames.txt
+% to the current directory (see crates/retex-engine/data/README.md).
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+local f = io.open("luatex-primitives.txt","w")
+for _,g in ipairs({"tex","core","etex","pdftex","umath","omega","aleph","luatex"}) do
+  local t = tex.extraprimitives(g)
+  table.sort(t)
+  f:write(g, " ", \string#t, "\string\n")
+  for _,n in ipairs(t) do f:write("  ", n, "\string\n") end
+end
+local all = tex.primitives()
+table.sort(all)
+f:write("all ", \string#all, "\string\n")
+for _,n in ipairs(all) do f:write("  ", n, "\string\n") end
+f:close()
+tex.enableprimitives("", tex.extraprimitives())
+f = io.open("luatex-cmds.txt","w")
+for _,n in ipairs(all) do
+  local t = token.create(n)
+  f:write(n, " ", t.cmdname, " ", tostring(t.mode), " ", tostring(t.command), "\string\n")
+end
+f:close()
+f = io.open("luatex-cmdnames.txt","w")
+local c = token.commands()
+for i=0,\string#c do f:write(i, " ", tostring(c[i]), "\string\n") end
+f:close()
+}
+\csname end\endcsname
