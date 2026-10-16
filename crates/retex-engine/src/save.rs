@@ -237,10 +237,24 @@ impl Engine {
                 SaveEntry::InsertToken(t) => after.push(t),
                 SaveEntry::Restore { loc, old, level } => {
                     if self.eqtb.level(loc) == LEVEL_ONE {
+                        // The saved value is discarded (`eq_destroy`).
+                        if let (Loc::Box(n), Val::Node(b)) = (loc, &old)
+                            && !b.is_null()
+                            && *b != self.eqtb.boxes[n as usize].val
+                        {
+                            self.nodes.flush_list(*b);
+                        }
                         if tracing {
                             self.restore_trace(loc, "retaining");
                         }
                     } else {
+                        // The current value is discarded (`eq_destroy`).
+                        if let (Loc::Box(n), Val::Node(b)) = (loc, &old) {
+                            let cur = self.eqtb.boxes[n as usize].val;
+                            if !cur.is_null() && cur != *b {
+                                self.nodes.flush_list(cur);
+                            }
+                        }
                         self.eqtb.set(loc, old, level);
                         if tracing {
                             self.restore_trace(loc, "restoring");

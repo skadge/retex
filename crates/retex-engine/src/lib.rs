@@ -14,7 +14,9 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::too_many_lines)]
 
+pub mod align;
 pub mod backend;
+pub mod build;
 pub mod cmd;
 mod cmd_gen;
 pub mod codes;
@@ -28,13 +30,19 @@ pub mod fonts;
 pub mod format;
 pub mod glue;
 pub mod hash;
+pub mod hmode;
 pub mod hyph;
 pub mod init;
 pub mod input;
+pub mod linebreak;
 pub mod maincontrol;
+pub mod math;
 pub mod meaning;
 pub mod misc;
+pub mod nodeproc;
 pub mod nodes;
+pub mod pack;
+pub mod page;
 pub mod pdfext;
 pub mod prefixed;
 pub mod primitives;
@@ -43,6 +51,7 @@ pub mod print;
 pub mod save;
 pub mod scan;
 pub mod shipout;
+pub mod showbox;
 pub mod the;
 pub mod token;
 pub mod typeset;
@@ -261,6 +270,8 @@ pub struct Engine {
     pub dirs: [i32; 8],
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
+    /// State of the typesetting routines.
+    pub ts: typeset::TsState,
     /// Tokens printed from Lua waiting to be pushed as a token list.
     pub pending_lua_tokens: Option<Vec<Token>>,
     /// The line number reported while reading Lua output.

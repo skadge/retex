@@ -9,7 +9,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
-const MUST_PASS: &[&str] = &["luatex"];
+const MUST_PASS: &[&str] = &[
+    "luatex",
+    "ts-align",
+    "ts-boxes",
+    "ts-errors",
+    "ts-hyph",
+    "ts-ligkern",
+    "ts-page",
+    "ts-para",
+];
 
 fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-engine/tests/ini")

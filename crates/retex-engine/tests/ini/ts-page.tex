@@ -1,0 +1,25 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm
+\hsize=100pt \vsize=40pt \maxdepth=2pt \topskip=10pt \baselineskip=12pt \parindent=0pt
+\parfillskip=0pt plus 1fil
+\count1=3 \tracingpages=1 \holdinginserts=0
+\skip100=5pt \dimen100=20pt \count100=500
+\output={\message{[output \the\outputpenalty\space\topmark|\firstmark|\botmark]}%
+  \showbox255 \showbox100 \setbox0\box255 \setbox0\box100 \deadcycles=0 \global\advance\count0 by1 }
+\mark{m1}line one\par
+\insert100{\hbox{ins A}}\mark{m2}line two\par
+line three\insert100{\hbox{ins B}\penalty0\hbox{ins C}\hbox{ins D}}\par
+\penalty-10000
+line four\vadjust{\kern3pt}\par
+\showlists
+\setbox3\vbox{\hbox{a}\mark{s1}\penalty0\hbox{b}\mark{s2}\vskip 3pt\hbox{c}\hbox{d}}
+\setbox4\vsplit3 to 8pt
+\message{[\splitfirstmark|\splitbotmark]}
+\showbox3 \showbox4
+\kern3pt \hrule \vskip 5pt plus 2pt minus 1pt\penalty100 \showlists
+\message{[\the\pagegoal,\the\pagetotal,\the\pagestretch,\the\lastpenalty]}
+\insert100{\hbox{big}\vskip 30pt\hbox{bigger}\penalty-5\hbox{x}\vskip 10pt\hbox{y}}
+line five\par
+\showlists
+\end

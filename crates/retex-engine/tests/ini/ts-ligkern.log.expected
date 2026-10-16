@@ -1,0 +1,545 @@
+ restricted system commands enabled.
+**ts-ligkern.tex
+(./ts-ligkern.tex
+
+### horizontal mode entered at line 6
+\localpar
+.\localinterlinepenalty=0
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+\tenrm a
+\tenrm b
+\boundary=7
+\noboundary
+\wordboundary=0
+\protrusionboundary=5
+\tenrm x
+\tenrm -
+\tenrm y
+\tenrm -
+\tenrm -
+\tenrm z
+\discretionary (penalty 0)
+.< \tenrm -
+\tenrm w
+\discretionary (penalty 0)
+.< \tenrm 1
+.> \tenrm 2
+.= \tenrm 3
+\tenrm f
+\tenrm f
+\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+\tenrm a
+\tenrm .
+\glue(\spaceskip) 4.44444 plus 4.99997 minus 0.37036
+\tenrm b
+\tenrm .
+\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+\tenrm c
+\tenrm .
+\glue(\spaceskip) 2.11111 plus 6.0
+\tenrm d
+\tenrm .
+\glue(\spaceskip) 2.11111 plus 6.0
+\tenrm e
+\glue(\spaceskip) 1.0 plus 2.0
+\tenrm f
+\tenrm .
+\glue(\xspaceskip) 4.0
+\tenrm g
+\glue(\spaceskip) 1.0 plus 2.0
+\penalty 7
+\kern2.0
+\glue 3.0
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+<recently read> \showlists 
+                           
+l.8 \penalty7\kern 2pt\hskip 3pt\showlists
+                                          
+
+
+### horizontal mode entered at line 6
+\localpar
+.\localinterlinepenalty=0
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+\tenrm a
+\tenrm b
+\boundary=7
+\noboundary
+\wordboundary=0
+\protrusionboundary=5
+\tenrm x
+\tenrm -
+\tenrm y
+\tenrm -
+\tenrm -
+\tenrm z
+\discretionary (penalty 0)
+.< \tenrm -
+\tenrm w
+\discretionary (penalty 0)
+.< \tenrm 1
+.> \tenrm 2
+.= \tenrm 3
+\tenrm f
+\tenrm f
+\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+\tenrm a
+\tenrm .
+\glue(\spaceskip) 4.44444 plus 4.99997 minus 0.37036
+\tenrm b
+\tenrm .
+\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+\tenrm c
+\tenrm .
+\glue(\spaceskip) 2.11111 plus 6.0
+\tenrm d
+\tenrm .
+\glue(\spaceskip) 2.11111 plus 6.0
+\tenrm e
+\glue(\spaceskip) 1.0 plus 2.0
+\tenrm f
+\tenrm .
+\glue(\xspaceskip) 4.0
+\tenrm g
+\glue(\spaceskip) 1.0 plus 2.0
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.10 \unskip\unkern\unpenalty\showlists
+                                       
+
+
+Overfull \hbox (18.88893pt too wide) in paragraph at lines 6--11
+\tenrm abx-
+
+\hbox(6.94444+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\tenrm a
+.\tenrm b
+.\kern-0.27779 (font)
+.\tenrm x
+.\tenrm -
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (10.27782pt too wide) in paragraph at lines 6--11
+\tenrm y--
+
+\hbox(4.30554+1.94444)x0.0, direction TLT
+.\tenrm y
+.\tenrm { (ligature --)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (7.77777pt too wide) in paragraph at lines 6--11
+\tenrm z-
+
+\hbox(4.30554+0.0)x0.0, direction TLT
+.\tenrm z
+.\tenrm -
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (12.22224pt too wide) in paragraph at lines 6--11
+\tenrm w1
+
+\hbox(6.44444+0.0)x0.0, direction TLT
+.\tenrm w
+.\tenrm 1
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (10.83337pt too wide) in paragraph at lines 6--11
+\tenrm 2ff
+
+\hbox(6.94444+0.0)x0.0, direction TLT
+.\tenrm 2
+.\tenrm ^^K (ligature ff)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (7.7778pt too wide) in paragraph at lines 6--11
+\tenrm a.
+
+\hbox(4.30554+0.0)x0.0, direction TLT
+.\tenrm a
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (8.33336pt too wide) in paragraph at lines 6--11
+\tenrm b.
+
+\hbox(6.94444+0.0)x0.0, direction TLT
+.\tenrm b
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (7.22223pt too wide) in paragraph at lines 6--11
+\tenrm c.
+
+\hbox(4.30554+0.0)x0.0, direction TLT
+.\tenrm c
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (8.33336pt too wide) in paragraph at lines 6--11
+\tenrm d.
+
+\hbox(6.94444+0.0)x0.0, direction TLT
+.\tenrm d
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (4.44444pt too wide) in paragraph at lines 6--11
+\tenrm e
+
+\hbox(4.30554+0.0)x0.0, direction TLT
+.\tenrm e
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (5.83336pt too wide) in paragraph at lines 6--11
+\tenrm f.
+
+\hbox(6.94444+0.0)x0.0, direction TLT
+.\tenrm f
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (5.00002pt too wide) in paragraph at lines 6--11
+\tenrm g
+
+\hbox(4.30554+1.94444)x0.0, direction TLT
+.\tenrm g
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box1=
+\hbox(6.94444+1.94444)x51.6668, direction TLT
+.\tenrm a
+.\tenrm b
+.\kern-0.27779 (font)
+.\tenrm x
+.\discretionary (penalty 0)
+..< \tenrm -
+..= \tenrm -
+.\tenrm y
+.\discretionary (penalty 0)
+..< \tenrm { (ligature --)
+..= \tenrm { (ligature --)
+.\tenrm z
+.\discretionary (penalty 0)
+..< \tenrm -
+.\tenrm w
+.\discretionary (penalty 0)
+..< \tenrm 1
+..> \tenrm 2
+..= \tenrm 3
+.\tenrm ^^K (ligature ff)
+
+! OK.
+l.14 \showbox1
+              
+
+> \box0=
+\hbox(6.94444+0.0)x126.66682, direction TLT
+.\tenrm a
+.\discretionary (penalty 22)
+..< \tenrm | (ligature ---)
+..= \tenrm | (ligature ---)
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm -
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm a
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm c
+.\discretionary (penalty 22)
+..< \tenrm -
+.\tenrm d
+.\discretionary (penalty 33)
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm { (ligature --)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\discretionary (penalty 22)
+..< \tenrm { (ligature --)
+..= \tenrm { (ligature --)
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern0.0
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+l.19 \showbox0
+              
+
+> \box0=
+\hbox(6.94444+0.0)x75.83345, direction TLT
+.\tenrm a
+.\discretionary (penalty 33)
+..< \tenrm -
+.\tenrm b
+.\discretionary (penalty 44)
+..= \kern0.27779 (font)
+.\tenrm c
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm d
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm -
+.\kern0.0
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm -
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm -
+.\penalty 7
+.\tenrm b
+
+! OK.
+l.21 \showbox0
+              
+
+> \box0=
+\hbox(4.30554+0.0)x8.33334, direction TLT
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm a
+
+! OK.
+l.22 \setbox0\hbox{-a}\showbox0
+                               
+
+> \box0=
+\hbox(4.30554+0.0)x8.33334, direction TLT
+.\tenrm a
+.\tenrm -
+
+! OK.
+l.23 \setbox0\hbox{a-}\showbox0
+                               
+
+> \box0=
+\hbox(6.94444+0.0)x42.50006, direction TLT
+.\tenrm 1
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm 2
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm x
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\discretionary (penalty 22)
+..< \tenrm -
+..= \tenrm -
+.\tenrm b
+
+! OK.
+l.24 ...x0\hbox{1-2 \char45 x a\char45 b}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.94444+0.0)x33.05563, direction TLT
+.\tenrm a
+.\discretionary (penalty 22)
+..< \tenrm x
+..= \tenrm x
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm -
+.\tenrm b
+
+! OK.
+l.26 \setbox0\hbox{axb a-b}\showbox0
+                                    
+
+> \box0=
+\hbox(6.94444+0.0)x68.05565, direction TLT
+.\tenrm ^^K (ligature ff)
+.\discretionary (penalty 11)
+..< \tenrm f
+..> \tenrm i
+..= \tenrm ^^L (ligature fi)
+.\tenrm i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm A
+.\kern-1.11113 (font)
+.\tenrm V
+.\discretionary (penalty 11)
+..< \kern-1.11113 (font)
+..< \tenrm A
+..> \tenrm V
+..> \kern-1.11113 (font)
+..= \kern-1.11113 (font)
+..= \tenrm A
+..= \kern-1.11113 (font)
+..= \tenrm V
+..= \kern-1.11113 (font)
+.\tenrm A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\tenrm ^^K (ligature ff)
+.\discretionary (penalty 22)
+..< \tenrm -
+.\discretionary (penalty 22)
+..< \tenrm ^^K (ligature ff)
+..< \tenrm -
+..> \tenrm i
+..= \tenrm ^^N (ligature ffi)
+
+! OK.
+l.29 \showbox0
+              
+
+> \box0=
+\hbox(6.83331+0.0)x20.27779, direction TLT
+.\tenrm A
+.\kern-1.11113 (font)
+.\tenrm V
+.\kern-1.11113 (font)
+.\tenrm A
+
+! OK.
+l.31 \setbox0\hbox{\unhcopy1 V\unhcopy1}\showbox0
+                                                 
+
+> \box0=
+\hbox(6.94444+0.0)x8.33336, direction TLT
+.\tenrm ^^N (ligature ffi)
+
+! OK.
+l.33 \setbox0\hbox{\unhcopy1 i}\showbox0
+                                        
+
+> \box0=
+\hbox(6.83331+0.0)x51.78897, direction TLT
+.\tenrm A
+.\hbox(6.83331+0.0)x7.50002, direction TLT
+..\tenrm V
+.\rule(*+*)x0.4
+.\tenrm V
+.\kern0.0
+.\tenrm A
+.\penalty 0
+.\tenrm V
+.\glue 0.0
+.\tenrm A
+.\kern-1.11113 (font)
+.\tenrm V
+
+! OK.
+l.34 ...t A\penalty0 V\hskip0pt A\char`V}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.83331+0.0)x18.75003, direction TLT
+.\tenrm A
+.\nullfont V
+.\tenrm A
+.\x V
+
+! OK.
+l.35 ...tenrm A\font\x=cmr10 at 5pt \x V}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.94444+1.94444)x166.66699, direction TLT
+.\tenrm \ (ligature ``)
+.\tenrm Q
+.\tenrm u
+.\tenrm o
+.\tenrm t
+.\tenrm e
+.\tenrm " (ligature '')
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm { (ligature --)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm  (ligature fl)
+.\tenrm u
+.\tenrm ^^K (ligature ff)
+.\tenrm y
+.\kern-0.83334 (font)
+.\tenrm ,
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm \ (ligature ``)
+.\tenrm  (ligature fl)
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\tenrm " (ligature '')
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm | (ligature ---)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm > (ligature ?`)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm < (ligature !`)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm ^^O (ligature ffl)
+.\tenrm u
+.\tenrm e
+.\tenrm n
+.\kern-0.27779 (font)
+.\tenrm t
+
+! OK.
+l.36 ...ffy, ``flow'' --- ?` !` affluent}\showbox0
+                                                  
+
+)
+No pages of output.
+

@@ -28,6 +28,67 @@ pub struct CharMetrics {
     pub index: u32,
 }
 
+/// A ligature or kerning instruction of a font's lig/kern program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LigOp {
+    /// Insert a font kern of this amount between the two characters.
+    Kern(i32),
+    /// A ligature: `op` is TFM's op byte (`=:` 0, `=:|` 1, `|=:` 2,
+    /// `|=:|` 3, `=:|>` 5, `|=:>` 6, `|=:|>` 7, `|=:|>>` 11), `chr` the
+    /// ligature character.
+    Lig {
+        /// The operation.
+        op: u8,
+        /// The character inserted.
+        chr: u32,
+    },
+}
+
+/// One step of a lig/kern program: what to do when `next` follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LigKernStep {
+    /// The right-hand character (the font's right boundary character for
+    /// the right word boundary).
+    pub next: u32,
+    /// The instruction.
+    pub op: LigOp,
+}
+
+/// A fast hasher for small integer keys (multiply-rotate, as in rustc's
+/// `FxHasher`).
+#[derive(Default, Clone, Copy)]
+pub struct FxHasher(u64);
+
+impl std::hash::Hasher for FxHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(u64::from(b));
+        }
+    }
+
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(u64::from(i));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// Lig/kern programs by left character.
+pub type LigKernMap = HashMap<u32, Box<[LigKernStep]>, std::hash::BuildHasherDefault<FxHasher>>;
+
+/// Key of the left boundary program in [`FontInfo::lig_kern`].
+pub const LEFT_BOUNDARY: u32 = 0x11_0000;
+
 /// How a font was loaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FontKind {
@@ -96,6 +157,18 @@ pub struct FontInfo {
     pub ignore_ligatures: i32,
     /// Host data (shaping, embedding).
     pub data: Option<FontData>,
+    /// Lig/kern programs by left character; only the first step for each
+    /// right character is kept. [`LEFT_BOUNDARY`] holds the left boundary
+    /// program.
+    pub lig_kern: LigKernMap,
+    /// The right boundary character (TFM's `bchar`), if any.
+    pub right_boundary: Option<u32>,
+}
+
+impl Default for FontInfo {
+    fn default() -> Self {
+        FontInfo::null()
+    }
 }
 
 impl FontInfo {
@@ -113,6 +186,8 @@ impl FontInfo {
             handle: 0,
             char_codes: Default::default(),
             ignore_ligatures: 0,
+            lig_kern: LigKernMap::default(),
+            right_boundary: None,
             data: None,
         }
     }
@@ -143,6 +218,90 @@ pub struct FontTable {
     pub id_cs: Vec<CsId>,
     /// The loader, if any.
     pub loader: Option<Box<dyn FontLoader>>,
+    /// Dense metric tables for fast lookup of small character codes, by
+    /// font id (see [`FontTable::sync_dense`]).
+    pub dense: Vec<DenseMetrics>,
+}
+
+/// Number of character codes covered by [`DenseMetrics`].
+const DENSE_CHARS: usize = 0x800;
+
+/// Metrics of the characters below [`DENSE_CHARS`] in an array.
+#[derive(Clone, Debug, Default)]
+pub struct DenseMetrics {
+    metrics: Box<[CharMetrics]>,
+    present: Box<[u64]>,
+    /// For characters below 256: (start, length) of their lig/kern program
+    /// in `steps`.
+    lk: Box<[(u32, u32)]>,
+    steps: Box<[LigKernStep]>,
+    /// For pairs of characters below 128: index + 1 of their instruction
+    /// in `steps` (0 for none).
+    pairs: Box<[u16]>,
+}
+
+impl FontTable {
+    /// Builds the dense tables of fonts added since the last call. Call
+    /// before hot loops; the character metrics of a font must not change
+    /// afterwards (call [`FontTable::invalidate_dense`] if they do).
+    pub fn sync_dense(&mut self) {
+        while self.dense.len() < self.fonts.len() {
+            let f = &self.fonts[self.dense.len()];
+            let mut metrics = vec![CharMetrics::default(); DENSE_CHARS].into_boxed_slice();
+            let mut present = vec![0u64; DENSE_CHARS / 64].into_boxed_slice();
+            for (&c, m) in &f.chars {
+                if (c as usize) < DENSE_CHARS {
+                    metrics[c as usize] = *m;
+                    present[c as usize / 64] |= 1 << (c % 64);
+                }
+            }
+            let mut lk = Vec::new();
+            let mut steps: Vec<LigKernStep> = Vec::new();
+            let mut pairs = Vec::new();
+            if !f.lig_kern.is_empty() {
+                lk = vec![(0u32, 0u32); 256];
+                pairs = vec![0u16; 128 * 128];
+                for (c, e) in lk.iter_mut().enumerate() {
+                    if let Some(p) = f.lig_kern.get(&(c as u32)) {
+                        *e = (steps.len() as u32, p.len() as u32);
+                        for st in p.iter() {
+                            if c < 128 && st.next < 128 && steps.len() < 0xFFFF {
+                                pairs[c * 128 + st.next as usize] = steps.len() as u16 + 1;
+                            }
+                            steps.push(*st);
+                        }
+                    }
+                }
+            }
+            self.dense.push(DenseMetrics {
+                metrics,
+                present,
+                lk: lk.into_boxed_slice(),
+                steps: steps.into_boxed_slice(),
+                pairs: pairs.into_boxed_slice(),
+            });
+        }
+    }
+
+    /// Forgets the dense table of font `f` and those after it.
+    pub fn invalidate_dense(&mut self, f: u32) {
+        self.dense.truncate(f as usize);
+    }
+
+    /// The metrics of character `c` in font `f`.
+    #[inline]
+    pub fn char_metrics(&self, f: u32, c: u32) -> Option<&CharMetrics> {
+        if let Some(d) = self.dense.get(f as usize)
+            && (c as usize) < DENSE_CHARS
+        {
+            return if d.present[c as usize / 64] & (1 << (c % 64)) != 0 {
+                Some(&d.metrics[c as usize])
+            } else {
+                None
+            };
+        }
+        self.fonts.get(f as usize)?.chars.get(&c)
+    }
 }
 
 impl std::fmt::Debug for FontTable {
@@ -509,8 +668,44 @@ impl Engine {
             handle: 0,
             char_codes: Default::default(),
             ignore_ligatures: 0,
+            lig_kern: lig_kern_table(&tfm, &scaled.kerns),
+            right_boundary: tfm.bchar.map(u32::from),
             data: Some(tfm_font_data(tfm, data)),
         })
+    }
+
+    /// The lig/kern instruction of font `f` for the pair (`left`, `right`).
+    #[inline]
+    pub fn lig_kern_step(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+        if let Some(d) = self.fonts.dense.get(f as usize)
+            && left < 256
+        {
+            if d.lk.is_empty() {
+                return None;
+            }
+            if left < 128 && right < 128 {
+                let i = d.pairs[(left * 128 + right) as usize];
+                return if i == 0 {
+                    None
+                } else {
+                    Some(d.steps[i as usize - 1].op)
+                };
+            }
+            let (start, len) = d.lk[left as usize];
+            return d.steps[start as usize..(start + len) as usize]
+                .iter()
+                .find(|s| s.next == right)
+                .map(|s| s.op);
+        }
+        let fi = self.font(f);
+        if fi.lig_kern.is_empty() {
+            return None;
+        }
+        fi.lig_kern
+            .get(&left)?
+            .iter()
+            .find(|s| s.next == right)
+            .map(|s| s.op)
     }
 
     /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.
@@ -551,4 +746,53 @@ impl Engine {
             Val::Meaning(Meaning::prim(Cmd::SetFont, nf)),
         );
     }
+}
+
+/// Converts a TFM lig/kern program into per-character steps (only the
+/// first instruction for each right character counts, §545).
+fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKernMap {
+    let nl = tfm.lig_kern.len();
+    let read = |start: usize| -> Vec<LigKernStep> {
+        let mut steps: Vec<LigKernStep> = Vec::new();
+        let mut k = start;
+        for _ in 0..nl {
+            let Some(w) = tfm.lig_kern.get(k) else { break };
+            if w.skip <= 128 {
+                let next = u32::from(w.next);
+                if !steps.iter().any(|s| s.next == next) {
+                    let op = if w.op >= 128 {
+                        let ki = 256 * (usize::from(w.op) - 128) + usize::from(w.rem);
+                        LigOp::Kern(kerns.get(ki).copied().unwrap_or(0))
+                    } else {
+                        LigOp::Lig {
+                            op: w.op,
+                            chr: u32::from(w.rem),
+                        }
+                    };
+                    steps.push(LigKernStep { next, op });
+                }
+            }
+            if w.skip >= 128 {
+                break;
+            }
+            k += usize::from(w.skip) + 1;
+        }
+        steps
+    };
+    let mut map = LigKernMap::default();
+    for c in u32::from(tfm.bc)..=u32::from(tfm.ec) {
+        if let Some(start) = tfm.lig_kern_start(c) {
+            let p = read(start);
+            if !p.is_empty() {
+                map.insert(c, p.into_boxed_slice());
+            }
+        }
+    }
+    if let Some(l) = tfm.bchar_label {
+        let p = read(l);
+        if !p.is_empty() {
+            map.insert(LEFT_BOUNDARY, p.into_boxed_slice());
+        }
+    }
+    map
 }

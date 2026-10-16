@@ -63,16 +63,18 @@ impl Engine {
             ext::OPEN => self.scan_stream_and_open(false),
             ext::WRITE => {
                 let (stream, list) = self.scan_write();
-                // Deferred writes become whatsits once list building exists;
-                // in vertical mode at the outer level they are kept until
-                // shipout.
-                self.deferred_writes.push((stream, list));
+                self.append_ext_whatsit(crate::nodes::Whatsit::Write { stream, data: list });
             }
             ext::CLOSE => {
-                self.scan_int();
+                self.scan_limited_stream();
+                let stream = self.cur_val as u32;
+                self.append_ext_whatsit(crate::nodes::Whatsit::Close { stream });
             }
             ext::SPECIAL => {
-                let _ = self.scan_toks_expanded();
+                let toks = self.scan_toks_expanded();
+                let data =
+                    self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+                self.append_ext_whatsit(crate::nodes::Whatsit::Special { data });
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
             ext::END_LOCAL_CONTROL => {}
@@ -85,13 +87,52 @@ impl Engine {
     }
 
     fn scan_stream_and_open(&mut self, immediate: bool) {
-        self.scan_int();
+        self.scan_limited_stream();
         let n = self.cur_val;
         self.scan_optional_equals();
         let name = self.scan_file_name();
         if immediate {
             self.open_write_stream(n, &name);
+        } else {
+            self.append_ext_whatsit(crate::nodes::Whatsit::Open {
+                stream: n as u32,
+                name,
+            });
         }
+    }
+
+    /// Scans a `\openout`/`\closeout` stream number (0–127).
+    fn scan_limited_stream(&mut self) {
+        self.scan_int();
+        let n = self.cur_val;
+        if !(0..=127).contains(&n) {
+            self.print_err("Bad number");
+            self.printer.print_str(" (");
+            self.printer.print_int(i64::from(n));
+            self.printer.print_char(')' as u32);
+            self.help(&[
+                "Since I expected to read a number between 0 and 127,",
+                "I changed this one to zero.",
+            ]);
+            self.int_error_plain();
+            self.cur_val = 0;
+        }
+    }
+
+    /// Completes an error without printing the value again.
+    fn int_error_plain(&mut self) {
+        self.error();
+    }
+
+    /// Appends a whatsit node to the current list.
+    pub fn append_ext_whatsit(&mut self, w: crate::nodes::Whatsit) {
+        let sub = whatsit_subtype(&w);
+        let p = self.new_node(
+            crate::nodes::id::WHATSIT,
+            sub,
+            crate::nodes::NodeData::Whatsit(Box::new(w)),
+        );
+        self.tail_append(p);
     }
 
     /// Opens `\write` stream `n` on file `name` (`.tex` added if no
@@ -225,10 +266,14 @@ impl Engine {
                 self.scan_int();
                 self.random_seed = self.cur_val;
             }
-            3 => {}
+            3 => self.append_ext_whatsit(crate::nodes::Whatsit::SavePos),
             4 | 5 => {
-                // \latelua: kept for shipout.
-                let _ = self.scan_general_text();
+                // \latelua: a whatsit executed at shipout.
+                let data = self.scan_general_text();
+                self.append_ext_whatsit(crate::nodes::Whatsit::LateLua {
+                    data: crate::nodes::LateData::Tokens(data),
+                    name: Vec::new(),
+                });
             }
             _ => {
                 self.scan_font_ident();
@@ -418,5 +463,30 @@ impl Engine {
             }
         }
         i64::from(v)
+    }
+}
+
+/// The LuaTeX whatsit subtype of a whatsit payload.
+fn whatsit_subtype(w: &crate::nodes::Whatsit) -> u16 {
+    use crate::nodes::{Whatsit, whatsit_sub as ws};
+    match w {
+        Whatsit::Open { .. } => ws::OPEN,
+        Whatsit::Write { .. } => ws::WRITE,
+        Whatsit::Close { .. } => ws::CLOSE,
+        Whatsit::Special { .. } => ws::SPECIAL,
+        Whatsit::LateLua { .. } => ws::LATE_LUA,
+        Whatsit::PdfLiteral { late, .. } => {
+            if *late {
+                ws::PDF_LATE_LITERAL
+            } else {
+                ws::PDF_LITERAL
+            }
+        }
+        Whatsit::SavePos => ws::SAVE_POS,
+        Whatsit::PdfColorstack { .. } => ws::PDF_COLORSTACK,
+        Whatsit::PdfSetmatrix { .. } => ws::PDF_SETMATRIX,
+        Whatsit::PdfSave => ws::PDF_SAVE,
+        Whatsit::PdfRestore => ws::PDF_RESTORE,
+        Whatsit::Other { .. } => ws::USER_DEFINED,
     }
 }

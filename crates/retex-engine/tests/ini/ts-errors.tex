@@ -1,0 +1,30 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4 \catcode`\^=7
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm
+\output={\setbox0\box255 \deadcycles=0 }
+\insert255{x}
+\vadjust{x}
+\setbox0\hbox{\hrule}
+\setbox0\hbox{\leaders\hbox{}\vskip1pt}
+\setbox1\vbox{}\setbox0\hbox{\unvbox1}
+\setbox0\lastbox \unskip \unkern \unpenalty
+\setbox0\hbox{\discretionary{\penalty3}{}{}}
+\showbox0
+\hsize=100pt \overfullrule=5pt \parindent=0pt
+\setbox0\vbox{x\hskip 0pt minus 1fil x\par}
+\setbox0\hbox to 1pt{xxx}\showbox0
+\setbox0\vbox{\halign{#&#\cr a&b&c\cr}}
+\setbox0\vbox{\halign{#\cr a\par b\cr}}
+\setbox0\box5 \vsplit0 to 1pt
+\setbox0\hbox{a}\setbox1\vsplit0 to 1pt
+\setbox0\vbox{\vss}\setbox1\vsplit0 to 1pt
+\setbox0\vbox to 2pt{\hbox{x}\hbox{y}}
+\setbox0\vbox to 20pt{\hbox{x}\vskip 0pt plus 1pt}
+\setbox0\vbox to 1pt{\hbox{x}\vskip 0pt minus 1pt\hbox{y}}
+\noalign \omit & \cr \span \endcsname
+\moveleft 1pt\hbox{}\lower 1pt\hbox{}
+\setbox0\hbox{\moveleft 1pt\hbox{}}
+\leaders\vrule\vfil
+\leaders\hbox{}\hskip1pt\par
+\showlists
+\end

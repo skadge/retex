@@ -912,11 +912,11 @@ impl Engine {
                 id::GLYPH => {
                     let chr = r.u32()?;
                     let font = r.u32()?;
-                    NodeData::Glyph(Box::new(crate::nodes::GlyphData {
+                    NodeData::Glyph(crate::nodes::GlyphData {
                         chr,
                         font,
                         ..Default::default()
-                    }))
+                    })
                 }
                 id::MARK => {
                     let class = r.u32()?;

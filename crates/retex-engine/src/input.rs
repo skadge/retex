@@ -417,7 +417,7 @@ impl Engine {
                 TokKind::Macro => {
                     self.input.param_stack.truncate(t.param_start);
                 }
-                TokKind::UTemplate | TokKind::VTemplate => {
+                TokKind::UTemplate => {
                     if self.input.align_state > 500_000 {
                         self.input.align_state = 0;
                     } else {

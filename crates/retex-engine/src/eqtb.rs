@@ -318,6 +318,10 @@ pub struct Eqtb {
     pub math_param: HashMap<u32, Slot<i32>>,
     /// `\localleftbox`, `\localrightbox`.
     pub local_box: [Slot<NodeRef>; 2],
+    /// Incremented whenever an attribute register changes.
+    pub attr_generation: u64,
+    /// Whether any attribute register was ever set.
+    pub attrs_in_use: bool,
 }
 
 impl Eqtb {
@@ -363,6 +367,8 @@ impl Eqtb {
             del: CodeTable::new(crate::codes::initex_delcode),
             math_param: HashMap::new(),
             local_box: [Slot::new(NodeRef::NULL), Slot::new(NodeRef::NULL)],
+            attr_generation: 0,
+            attrs_in_use: false,
         }
     }
 
@@ -529,7 +535,9 @@ impl Eqtb {
                 self.attr[i as usize] = Slot {
                     val: int(&val) as i32,
                     level,
-                }
+                };
+                self.attr_generation += 1;
+                self.attrs_in_use = true;
             }
             Loc::DimenPar(i) => {
                 self.dimen_par[i as usize] = Slot {

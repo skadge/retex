@@ -332,8 +332,8 @@ pub enum NodeData {
         /// Shrink order.
         shrink_order: u8,
     },
-    /// A glyph.
-    Glyph(Box<GlyphData>),
+    /// A glyph (stored inline: glyphs are the most frequent nodes).
+    Glyph(GlyphData),
     /// A margin kern.
     MarginKern {
         /// Width.
@@ -475,6 +475,11 @@ impl Nodes {
         }
     }
 
+    /// The number of node slots in the arena.
+    pub fn capacity(&self) -> usize {
+        self.nodes.len()
+    }
+
     /// Allocates a node.
     pub fn alloc(&mut self, id: u8, subtype: u16, data: NodeData) -> NodeRef {
         let node = Node {
@@ -572,30 +577,46 @@ impl Nodes {
     }
 
     /// Frees a whole node list, including sublists (`flush_node_list`).
-    pub fn flush_list(&mut self, mut p: NodeRef) {
-        while !p.is_null() {
-            let next = self.next(p);
-            let subs: Vec<NodeRef> = match &self.nodes[p.0 as usize].data {
-                NodeData::Box(b) => vec![b.head],
-                NodeData::Unset { b, .. } => vec![b.head],
-                NodeData::Ins { head, .. } | NodeData::Adjust { head } => vec![*head],
-                NodeData::Disc {
-                    pre, post, replace, ..
-                } => vec![*pre, *post, *replace],
-                NodeData::Glue { leader, .. } => vec![*leader],
-                NodeData::Glyph(g) => vec![g.components],
-                NodeData::LocalPar {
-                    box_left,
-                    box_right,
-                    ..
-                } => vec![*box_left, *box_right],
-                _ => Vec::new(),
-            };
-            for s in subs {
-                self.flush_list(s);
+    pub fn flush_list(&mut self, p: NodeRef) {
+        let mut stack: Vec<NodeRef> = Vec::new();
+        let mut p = p;
+        loop {
+            while !p.is_null() {
+                let next = self.next(p);
+                match &self.nodes[p.0 as usize].data {
+                    NodeData::Box(b) => stack.push(b.head),
+                    NodeData::Unset { b, .. } => stack.push(b.head),
+                    NodeData::Ins { head, .. } | NodeData::Adjust { head } => stack.push(*head),
+                    NodeData::Disc {
+                        pre, post, replace, ..
+                    } => {
+                        stack.push(*pre);
+                        stack.push(*post);
+                        stack.push(*replace);
+                    }
+                    NodeData::Glue { leader, .. } => stack.push(*leader),
+                    NodeData::Glyph(g) => {
+                        if !g.components.is_null() {
+                            stack.push(g.components);
+                        }
+                    }
+                    NodeData::LocalPar {
+                        box_left,
+                        box_right,
+                        ..
+                    } => {
+                        stack.push(*box_left);
+                        stack.push(*box_right);
+                    }
+                    _ => {}
+                }
+                self.free(p);
+                p = next;
             }
-            self.free(p);
-            p = next;
+            match stack.pop() {
+                Some(q) => p = q,
+                None => return,
+            }
         }
     }
 
@@ -695,6 +716,238 @@ impl Nodes {
     /// A new temporary list head.
     pub fn new_temp(&mut self) -> NodeRef {
         self.alloc(id::TEMP, 0, NodeData::Temp)
+    }
+
+    /// A new glyph node.
+    pub fn new_glyph(&mut self, font: u32, chr: u32) -> NodeRef {
+        self.alloc(
+            id::GLYPH,
+            0,
+            NodeData::Glyph(GlyphData {
+                chr,
+                font,
+                ..GlyphData::default()
+            }),
+        )
+    }
+
+    /// A new rule node with the given dimensions.
+    pub fn new_rule(&mut self, width: i32, height: i32, depth: i32) -> NodeRef {
+        self.alloc(
+            id::RULE,
+            0,
+            NodeData::Rule {
+                width,
+                depth,
+                height,
+                dir: 0,
+                index: 0,
+                left: 0,
+                right: 0,
+            },
+        )
+    }
+
+    /// A new empty discretionary node.
+    pub fn new_disc(&mut self, subtype: u16, penalty: i32) -> NodeRef {
+        self.alloc(
+            id::DISC,
+            subtype,
+            NodeData::Disc {
+                pre: NodeRef::NULL,
+                post: NodeRef::NULL,
+                replace: NodeRef::NULL,
+                penalty,
+            },
+        )
+    }
+
+    /// A new math node.
+    pub fn new_math(&mut self, surround: i32, subtype: u16) -> NodeRef {
+        self.alloc(
+            id::MATH,
+            subtype,
+            NodeData::Math {
+                surround,
+                glue: Glue::ZERO,
+            },
+        )
+    }
+
+    /// The type-specific data of `p`.
+    #[inline]
+    pub fn data(&self, p: NodeRef) -> &NodeData {
+        &self.nodes[p.0 as usize].data
+    }
+
+    /// The type-specific data of `p`, mutably.
+    #[inline]
+    pub fn data_mut(&mut self, p: NodeRef) -> &mut NodeData {
+        &mut self.nodes[p.0 as usize].data
+    }
+
+    /// The subtype of `p`.
+    #[inline]
+    pub fn subtype(&self, p: NodeRef) -> u16 {
+        self.nodes[p.0 as usize].subtype
+    }
+
+    /// Sets the subtype of `p`.
+    #[inline]
+    pub fn set_subtype(&mut self, p: NodeRef, s: u16) {
+        self.nodes[p.0 as usize].subtype = s;
+    }
+
+    /// The `prev` link of `p`.
+    #[inline]
+    pub fn prev(&self, p: NodeRef) -> NodeRef {
+        self.nodes[p.0 as usize].prev
+    }
+
+    /// Sets only the `next` link of `p`.
+    #[inline]
+    pub fn set_next(&mut self, p: NodeRef, q: NodeRef) {
+        self.nodes[p.0 as usize].next = q;
+    }
+
+    /// Sets only the `prev` link of `p`.
+    #[inline]
+    pub fn set_prev(&mut self, p: NodeRef, q: NodeRef) {
+        self.nodes[p.0 as usize].prev = q;
+    }
+
+    /// Whether `p` is a glyph node.
+    #[inline]
+    pub fn is_glyph(&self, p: NodeRef) -> bool {
+        self.nodes[p.0 as usize].id == id::GLYPH
+    }
+
+    /// The glyph data of a glyph node.
+    #[inline]
+    pub fn glyph(&self, p: NodeRef) -> Option<&GlyphData> {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Glyph(g) => Some(g),
+            _ => None,
+        }
+    }
+
+    /// The glyph data of a glyph node, mutably.
+    #[inline]
+    pub fn glyph_mut(&mut self, p: NodeRef) -> Option<&mut GlyphData> {
+        match &mut self.nodes[p.0 as usize].data {
+            NodeData::Glyph(g) => Some(g),
+            _ => None,
+        }
+    }
+
+    /// The glue specification of a glue node.
+    #[inline]
+    pub fn glue_spec(&self, p: NodeRef) -> Glue {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Glue { spec, .. } => *spec,
+            NodeData::Math { glue, .. } => *glue,
+            _ => Glue::ZERO,
+        }
+    }
+
+    /// The width of a node that has one (boxes, rules, glue, kerns, math,
+    /// margin kerns, unset nodes); zero otherwise. Glyph widths need the
+    /// font and are not handled here.
+    pub fn width(&self, p: NodeRef) -> i32 {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Box(b) => b.width,
+            NodeData::Unset { b, .. } => b.width,
+            NodeData::Rule { width, .. } => *width,
+            NodeData::Glue { spec, .. } => spec.width,
+            NodeData::Kern { kern, .. } => *kern,
+            NodeData::Math { surround, glue } => {
+                if glue.width != 0 || glue.stretch != 0 || glue.shrink != 0 {
+                    glue.width
+                } else {
+                    *surround
+                }
+            }
+            NodeData::MarginKern { width, .. } => *width,
+            _ => 0,
+        }
+    }
+
+    /// The penalty of a penalty node (0 for other nodes).
+    pub fn penalty(&self, p: NodeRef) -> i32 {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Penalty { penalty } => *penalty,
+            NodeData::Disc { penalty, .. } => *penalty,
+            _ => 0,
+        }
+    }
+
+    /// The (pre, post, replace) lists of a discretionary.
+    pub fn disc_lists(&self, p: NodeRef) -> (NodeRef, NodeRef, NodeRef) {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Disc {
+                pre, post, replace, ..
+            } => (*pre, *post, *replace),
+            _ => (NodeRef::NULL, NodeRef::NULL, NodeRef::NULL),
+        }
+    }
+
+    /// Sets the lists of a discretionary.
+    pub fn set_disc_lists(&mut self, p: NodeRef, l: (NodeRef, NodeRef, NodeRef)) {
+        if let NodeData::Disc {
+            pre, post, replace, ..
+        } = &mut self.nodes[p.0 as usize].data
+        {
+            *pre = l.0;
+            *post = l.1;
+            *replace = l.2;
+        }
+        for q in [l.0, l.1, l.2] {
+            if !q.is_null() {
+                self.nodes[q.0 as usize].prev = NodeRef::NULL;
+            }
+        }
+    }
+
+    /// The list of a box, unset node, insertion or adjust node.
+    pub fn list_ptr(&self, p: NodeRef) -> NodeRef {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Box(b) => b.head,
+            NodeData::Unset { b, .. } => b.head,
+            NodeData::Ins { head, .. } | NodeData::Adjust { head } => *head,
+            _ => NodeRef::NULL,
+        }
+    }
+
+    /// Sets the list of a box, unset node, insertion or adjust node.
+    pub fn set_list_ptr(&mut self, p: NodeRef, l: NodeRef) {
+        match &mut self.nodes[p.0 as usize].data {
+            NodeData::Box(b) => b.head = l,
+            NodeData::Unset { b, .. } => b.head = l,
+            NodeData::Ins { head, .. } | NodeData::Adjust { head } => *head = l,
+            _ => {}
+        }
+    }
+
+    /// The attribute list of `p`.
+    #[inline]
+    pub fn attr(&self, p: NodeRef) -> Option<&AttrList> {
+        self.nodes[p.0 as usize].attr.as_ref()
+    }
+
+    /// Sets the attribute list of `p`.
+    #[inline]
+    pub fn set_attr(&mut self, p: NodeRef, a: Option<AttrList>) {
+        self.nodes[p.0 as usize].attr = a;
+    }
+
+    /// The number of nodes in the list starting at `p`.
+    pub fn list_len(&self, mut p: NodeRef) -> usize {
+        let mut n = 0;
+        while !p.is_null() {
+            n += 1;
+            p = self.next(p);
+        }
+        n
     }
 }
 

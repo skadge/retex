@@ -1,0 +1,18 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm
+\lccode`a=`a \lccode`b=`b \lccode`c=`c \lccode`d=`d \lccode`e=`e \lccode`f=`f \lccode`A=`a
+\patterns{a1b c1d 1ef}
+\hyphenation{aa-bbb}
+\lefthyphenmin=1 \righthyphenmin=1 \hyphenpenalty=17
+\setbox0\hbox{abcd ef aabbb Abab x-abab abcd-ef \uchyph=0 Abab}
+\showbox0
+\hsize=1pt \parindent=0pt \tracingparagraphs=1 \pretolerance=100 \tolerance=10000
+\output={\setbox0\box255 \deadcycles=0 }
+abcdab abef
+\par
+\lefthyphenmin=2 \righthyphenmin=2 \pretolerance=-1
+abcdab abef ffab
+\par
+\showlists
+\end

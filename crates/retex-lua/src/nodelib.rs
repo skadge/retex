@@ -144,7 +144,7 @@ fn new_data(t: u8) -> NodeData {
             expansion_factor: 0,
         },
         id::PENALTY => NodeData::Penalty { penalty: 0 },
-        id::GLYPH => NodeData::Glyph(Box::default()),
+        id::GLYPH => NodeData::Glyph(Default::default()),
         id::DISC => NodeData::Disc {
             pre: NodeRef::NULL,
             post: NodeRef::NULL,

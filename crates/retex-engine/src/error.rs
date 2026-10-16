@@ -188,13 +188,23 @@ impl Engine {
             } else {
                 self.err.help_owned.clone()
             };
+            let empty = lines.is_empty();
             for l in lines {
                 self.printer.print_nl(&l);
             }
+            // LuaTeX does not add an empty line when there is no help and
+            // the context line was wrapped at max_print_line.
+            if empty {
+                self.printer.begin_line();
+            } else {
+                self.printer.print_ln();
+            }
+        }
+        if self.err.use_err_help {
+            self.printer.print_ln();
         }
         self.err.help.clear();
         self.err.help_owned.clear();
-        self.printer.print_ln();
         if self.err.interaction > Interaction::Batch {
             self.printer.selector = sel;
         }
@@ -562,8 +572,21 @@ impl Engine {
                     _ => true,
                 };
                 if show {
+                    self.printer.term_just_wrapped = false;
                     self.display_context(base_ptr);
                     nn += 1;
+                    // LuaTeX's terminal shows an empty line after a context
+                    // line that filled the terminal line exactly, when more
+                    // context follows (the log does not).
+                    if self.printer.term_just_wrapped
+                        && !(bottom_line || base_ptr == 0)
+                        && matches!(
+                            self.printer.selector,
+                            crate::print::Selector::TermAndLog | crate::print::Selector::TermOnly
+                        )
+                    {
+                        self.printer.term_raw(b"\n");
+                    }
                 }
             } else if nn == error_context_lines {
                 self.printer.print_nl("...");

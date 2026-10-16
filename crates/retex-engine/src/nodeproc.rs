@@ -1,0 +1,731 @@
+//! LuaTeX's node processing before packaging and line breaking: the
+//! hyphenation, ligaturing and kerning passes (LuaTeX manual §5.5–§5.6).
+//!
+//! Characters are appended to lists as glyph nodes without any font
+//! processing. When an `\hbox` is packaged or a paragraph is broken into
+//! lines, LuaTeX first inserts discretionaries (explicit hyphens become
+//! "automatic" discretionaries; patterns insert "regular" ones), then
+//! builds ligatures, then inserts font kerns. Each step can be replaced by
+//! a Lua callback; without callbacks
+//! the built-in TeX-style processing below applies, using the font's
+//! lig/kern program.
+//!
+//! Observed behaviour reproduced here:
+//!
+//! * a run of `\exhyphenchar` glyphs immediately followed by a glyph
+//!   becomes a discretionary (subtype 2) whose pre-break and replacement
+//!   texts are the run, with `\exhyphenpenalty` as current at processing
+//!   time;
+//! * ligatures form within the main list and within each list of a
+//!   discretionary; a glyph next to a discretionary moves into it when it
+//!   would form a ligature across it;
+//! * kerns between a glyph and a discretionary go into the discretionary's
+//!   lists (pre-break and replacement at the left, post-break and
+//!   replacement at the right);
+//! * boundary nodes are removed; glyphs lose their "character" subtype.
+
+use crate::Engine;
+use crate::fonts::LigOp;
+use crate::nodes::{GlyphData, NodeData, NodeRef, glyph_sub, id, kern_sub};
+use crate::primitives_gen::assign_int as ip;
+
+/// What a list is processed for (the callback group).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Context {
+    /// An `\hbox` (or local box) being packaged.
+    Hbox,
+    /// A paragraph before line breaking.
+    Paragraph,
+}
+
+impl Engine {
+    /// The hyphenation parameters of language `l`.
+    pub fn lang_params(&self, l: u32) -> retex_hyph::Settings {
+        self.language(l).map(|x| x.settings).unwrap_or_default()
+    }
+
+    /// A new glyph node in font `f` with the current language data
+    /// (LuaTeX's `new_char`).
+    pub fn new_char_node(&mut self, f: u32, c: u32) -> NodeRef {
+        let lang = self.cur_lang() as u16;
+        let left = self.eqtb.int(ip::LEFTHYPHENMIN).clamp(0, 63) as u8;
+        let right = self.eqtb.int(ip::RIGHTHYPHENMIN).clamp(0, 63) as u8;
+        let uchyph = self.eqtb.int(ip::UCHYPH) > 0;
+        self.new_node(
+            id::GLYPH,
+            glyph_sub::CHARACTER,
+            NodeData::Glyph(GlyphData {
+                chr: c,
+                font: f,
+                lang,
+                left,
+                right,
+                uchyph,
+                ..GlyphData::default()
+            }),
+        )
+    }
+
+    /// Runs the hyphenation, ligaturing and kerning passes over the list
+    /// starting at `first`; returns the new first node.
+    pub fn node_process_list(&mut self, first: NodeRef, _ctx: Context) -> NodeRef {
+        if first.is_null() {
+            return first;
+        }
+        self.fonts.sync_dense();
+        let head = self.nodes.new_temp();
+        self.nodes.link(head, first);
+        self.hyphenate_list(head);
+        self.ligature_list(head, true);
+        self.kern_list(head);
+        let first = self.nodes.next(head);
+        if !first.is_null() {
+            self.nodes.set_prev(first, NodeRef::NULL);
+        }
+        self.nodes.free(head);
+        first
+    }
+
+    // ----- hyphenation ---------------------------------------------------
+
+    /// The built-in `hyphenate` step: explicit hyphens become automatic
+    /// discretionaries; patterns (through the [`crate::typeset::Hyphenator`])
+    /// insert regular ones.
+    fn hyphenate_list(&mut self, head: NodeRef) {
+        let ex = self.eqtb.int(ip::EXHYPHENCHAR);
+        let pen = self.eqtb.int(ip::EXHYPHENPENALTY);
+        if ex > 0 {
+            let ex = ex as u32;
+            let mut prev = head;
+            let mut p = self.nodes.next(head);
+            while !p.is_null() {
+                let is_hyphen = self.nodes.glyph(p).is_some_and(|g| g.chr == ex);
+                if !is_hyphen {
+                    prev = p;
+                    p = self.nodes.next(p);
+                    continue;
+                }
+                // Find the run of hyphens.
+                let start = p;
+                let mut last = p;
+                let mut q = self.nodes.next(p);
+                while !q.is_null() && self.nodes.glyph(q).is_some_and(|g| g.chr == ex) {
+                    last = q;
+                    q = self.nodes.next(q);
+                }
+                if q.is_null() || !self.nodes.is_glyph(q) {
+                    prev = last;
+                    p = q;
+                    continue;
+                }
+                // Replace start..=last by an automatic discretionary.
+                self.nodes.set_next(last, NodeRef::NULL);
+                let d = self.nodes.new_disc(2, pen);
+                if let Some(a) = self.nodes.attr(start).cloned() {
+                    self.nodes.set_attr(d, Some(a));
+                }
+                let pre = self.nodes.copy_list(start);
+                self.nodes.set_disc_lists(d, (pre, NodeRef::NULL, start));
+                self.nodes.link(prev, d);
+                self.nodes.link(d, q);
+                prev = d;
+                p = q;
+            }
+        }
+        if !self.languages.is_empty() {
+            self.pattern_hyphenate(head);
+        }
+    }
+
+    /// Inserts pattern discretionaries into the words of the list
+    /// (LuaTeX's hyphenation pass, using `retex-hyph`).
+    fn pattern_hyphenate(&mut self, head: NodeRef) {
+        let hpen = self.eqtb.int(ip::HYPHENPENALTY);
+        let auto_mode = self.eqtb.int(ip::AUTOMATICHYPHENMODE);
+        let mut run: Vec<NodeRef> = Vec::new();
+        let mut word: Vec<NodeRef> = Vec::new();
+        let mut codes: Vec<u32> = Vec::new();
+        let mut pos: Vec<usize> = Vec::new();
+        let mut before = head;
+        let mut p = self.nodes.next(head);
+        while !p.is_null() {
+            // Collect a run of character glyphs.
+            if !(self.nodes.is_glyph(p) && self.nodes.subtype(p) & glyph_sub::CHARACTER != 0) {
+                before = p;
+                p = self.nodes.next(p);
+                continue;
+            }
+            run.clear();
+            let mut q = p;
+            while !q.is_null()
+                && self.nodes.is_glyph(q)
+                && self.nodes.subtype(q) & glyph_sub::CHARACTER != 0
+            {
+                run.push(q);
+                q = self.nodes.next(q);
+            }
+            let after = q;
+            // Compound words around automatic discretionaries are not
+            // hyphenated (\automatichyphenmode=0).
+            let next_to_auto = |e: &Engine, n: NodeRef| {
+                !n.is_null() && e.nodes.id(n) == id::DISC && e.nodes.subtype(n) == 2
+            };
+            let skip = auto_mode == 0 && (next_to_auto(self, before) || next_to_auto(self, after));
+            if !skip {
+                self.hyphenate_run(&run, hpen, &mut word, &mut codes, &mut pos);
+            }
+            before = self.nodes.prev(after);
+            if before.is_null() {
+                before = *run.last().unwrap_or(&head);
+            }
+            p = after;
+        }
+    }
+
+    /// Hyphenates the words in a run of character glyphs.
+    fn hyphenate_run(
+        &mut self,
+        run: &[NodeRef],
+        hpen: i32,
+        word: &mut Vec<NodeRef>,
+        codes: &mut Vec<u32>,
+        pos: &mut Vec<usize>,
+    ) {
+        let mut i = 0;
+        while i < run.len() {
+            // A word: glyphs of one language with non-zero hj codes.
+            let Some(g0) = self.nodes.glyph(run[i]).cloned() else {
+                i += 1;
+                continue;
+            };
+            let lang = u32::from(g0.lang);
+            word.clear();
+            codes.clear();
+            while i < run.len() {
+                let Some(g) = self.nodes.glyph(run[i]) else {
+                    break;
+                };
+                if u32::from(g.lang) != lang {
+                    break;
+                }
+                let c = g.chr;
+                let code = match self.language(lang) {
+                    Some(l) if l.has_hj_codes() => l.hj_code(c),
+                    _ => self.eqtb.lc.get(c).max(0) as u32,
+                };
+                if code == 0 {
+                    if word.is_empty() {
+                        i += 1;
+                        continue;
+                    }
+                    break;
+                }
+                word.push(run[i]);
+                codes.push(code);
+                i += 1;
+            }
+            if word.len() < 2 {
+                continue;
+            }
+            let Some(first) = self.nodes.glyph(word[0]).cloned() else {
+                continue;
+            };
+            if first.font == 0 || self.font(first.font).hyphen_char < 0 {
+                continue;
+            }
+            if !first.uchyph && codes[0] != first.chr {
+                continue;
+            }
+            let Some(language) = self.language(lang) else {
+                continue;
+            };
+            pos.clear();
+            let _ =
+                language.hyphenate_into(codes, u32::from(first.left), u32::from(first.right), pos);
+            if pos.is_empty() {
+                continue;
+            }
+            let settings = language.settings;
+            pos.sort_unstable();
+            pos.dedup();
+            for &k in pos.iter().rev() {
+                if k == 0 || k >= word.len() {
+                    continue;
+                }
+                let left = word[k - 1];
+                let right = word[k];
+                let f = self.nodes.glyph(left).map_or(0, |g| g.font);
+                let d = self.nodes.new_disc(3, hpen);
+                if let Some(a) = self.nodes.attr(left).cloned() {
+                    self.nodes.set_attr(d, Some(a));
+                }
+                let mk = |e: &mut Engine, c: i32| {
+                    if c > 0 {
+                        let mut g = e.nodes.glyph(left).cloned().unwrap_or_default();
+                        g.chr = c as u32;
+                        g.font = f;
+                        g.components = NodeRef::NULL;
+                        e.nodes
+                            .alloc(id::GLYPH, glyph_sub::CHARACTER, NodeData::Glyph(g))
+                    } else {
+                        NodeRef::NULL
+                    }
+                };
+                let pre = mk(self, settings.pre_hyphen_char);
+                let post = mk(self, settings.post_hyphen_char);
+                self.nodes.set_disc_lists(d, (pre, post, NodeRef::NULL));
+                self.nodes.link(left, d);
+                self.nodes.link(d, right);
+            }
+        }
+    }
+
+    // ----- ligaturing ----------------------------------------------------
+
+    /// Whether `p` is a glyph of font `f` (any subtype except ghosts).
+    #[inline]
+    fn glyph_of_font(&self, p: NodeRef, f: u32) -> Option<u32> {
+        if p.is_null() {
+            return None;
+        }
+        match self.nodes.data(p) {
+            NodeData::Glyph(g) if g.font == f && self.nodes.subtype(p) & glyph_sub::GHOST == 0 => {
+                Some(g.chr)
+            }
+            _ => None,
+        }
+    }
+
+    /// The ligature step for (`l`, `r`) in font `f`, if it is a ligature.
+    #[inline]
+    fn lig_step(&self, f: u32, l: u32, r: u32) -> Option<(u8, u32)> {
+        match self.lig_kern_step(f, l, r) {
+            Some(LigOp::Lig { op, chr }) => Some((op, chr)),
+            _ => None,
+        }
+    }
+
+    /// The components of a glyph for a new ligature: the glyph itself, or
+    /// its components if it is already a ligature.
+    fn take_components(&mut self, p: NodeRef) -> NodeRef {
+        let is_lig = self.nodes.subtype(p) & glyph_sub::LIGATURE != 0;
+        if is_lig {
+            let c = self
+                .nodes
+                .glyph_mut(p)
+                .map(|g| std::mem::take(&mut g.components));
+            let c = c.unwrap_or(NodeRef::NULL);
+            self.nodes.free(p);
+            if c.is_null() {
+                return NodeRef::NULL;
+            }
+            c
+        } else {
+            self.nodes.set_next(p, NodeRef::NULL);
+            self.nodes.set_prev(p, NodeRef::NULL);
+            let s = self.nodes.subtype(p) & !glyph_sub::CHARACTER;
+            self.nodes.set_subtype(p, s);
+            p
+        }
+    }
+
+    /// Makes a ligature glyph like `model` with character `c` and the given
+    /// components.
+    fn new_ligature(&mut self, model: NodeRef, c: u32, comps: NodeRef) -> NodeRef {
+        let mut g = self.nodes.glyph(model).cloned().unwrap_or_default();
+        g.chr = c;
+        g.components = comps;
+        let a = self.nodes.attr(model).cloned();
+        let n = self
+            .nodes
+            .alloc(id::GLYPH, glyph_sub::LIGATURE, NodeData::Glyph(g));
+        self.nodes.set_attr(n, a);
+        n
+    }
+
+    /// Concatenates two node lists.
+    fn concat(&mut self, a: NodeRef, b: NodeRef) -> NodeRef {
+        if a.is_null() {
+            return b;
+        }
+        if !b.is_null() {
+            let t = self.nodes.tail_of(a);
+            self.nodes.link(t, b);
+        }
+        a
+    }
+
+    /// Replaces `old` (whose predecessor is `prev`) by `new` in a list.
+    fn replace_node(&mut self, prev: NodeRef, old_next: NodeRef, new: NodeRef) {
+        self.nodes.link(prev, new);
+        self.nodes.link(new, old_next);
+        if old_next.is_null() {
+            self.nodes.set_next(new, NodeRef::NULL);
+        }
+    }
+
+    /// Builds ligatures in the list after `head`. `main` is true for the
+    /// main list (boundary nodes are removed there).
+    fn ligature_list(&mut self, head: NodeRef, main: bool) {
+        let mut prev = head;
+        let mut p = self.nodes.next(head);
+        while !p.is_null() {
+            match self.nodes.id(p) {
+                id::BOUNDARY if main => {
+                    let n = self.nodes.next(p);
+                    self.nodes.set_next(prev, n);
+                    if !n.is_null() {
+                        self.nodes.set_prev(n, prev);
+                    }
+                    self.nodes.free(p);
+                    p = n;
+                }
+                id::GLYPH => {
+                    let (last_prev, last) = self.ligature_run(prev, p);
+                    // `last` is the final glyph of the run; it may be
+                    // followed by a discretionary.
+                    let n = self.nodes.next(last);
+                    if !n.is_null() && self.nodes.id(n) == id::DISC {
+                        let (np, nd) = self.lig_disc(last_prev, last, n);
+                        prev = np;
+                        p = nd;
+                    } else {
+                        prev = last;
+                        p = n;
+                    }
+                }
+                id::DISC => {
+                    self.lig_disc_lists(p);
+                    prev = p;
+                    p = self.nodes.next(p);
+                }
+                _ => {
+                    prev = p;
+                    p = self.nodes.next(p);
+                }
+            }
+        }
+    }
+
+    /// Ligatures the three lists of a discretionary independently.
+    fn lig_disc_lists(&mut self, d: NodeRef) {
+        let (pre, post, rep) = self.nodes.disc_lists(d);
+        let pre = self.ligature_sublist(pre);
+        let post = self.ligature_sublist(post);
+        let rep = self.ligature_sublist(rep);
+        self.nodes.set_disc_lists(d, (pre, post, rep));
+    }
+
+    /// Ligatures a detached list; returns its new head.
+    fn ligature_sublist(&mut self, l: NodeRef) -> NodeRef {
+        if l.is_null() {
+            return l;
+        }
+        let h = self.nodes.new_temp();
+        self.nodes.link(h, l);
+        self.ligature_list(h, false);
+        let r = self.nodes.next(h);
+        if !r.is_null() {
+            self.nodes.set_prev(r, NodeRef::NULL);
+        }
+        self.nodes.free(h);
+        r
+    }
+
+    /// Handles a discretionary `d` that follows the glyph `last` (whose
+    /// predecessor is found through `prev` links): moves neighbouring
+    /// glyphs into it when ligatures cross it, then ligatures its lists.
+    /// Returns (prev, next) for continuing the scan after `d`.
+    fn lig_disc(&mut self, before: NodeRef, last: NodeRef, d: NodeRef) -> (NodeRef, NodeRef) {
+        let f = self.nodes.glyph(last).map_or(0, |g| g.font);
+        if self.font(f).lig_kern.is_empty() {
+            self.lig_disc_lists(d);
+            return (d, self.nodes.next(d));
+        }
+        let lc = self.nodes.glyph(last).map_or(0, |g| g.chr);
+        let (pre, post, rep) = self.nodes.disc_lists(d);
+        let after = self.nodes.next(d);
+        let crosses =
+            |e: &Engine, l: NodeRef| e.glyph_of_font(l, f).and_then(|c| e.lig_step(f, lc, c));
+        let left = crosses(self, pre).is_some()
+            || (!rep.is_null() && crosses(self, rep).is_some())
+            || (rep.is_null() && crosses(self, after).is_some());
+        let (mut pre, mut post, mut rep) = (pre, post, rep);
+        if left {
+            // Move `last` into the discretionary.
+            self.nodes.link(before, d);
+            self.nodes.set_next(last, NodeRef::NULL);
+            self.nodes.set_prev(last, NodeRef::NULL);
+            let copy = self.nodes.copy_node(last);
+            pre = self.concat(copy, pre);
+            rep = self.concat(last, rep);
+        }
+        // Move following glyphs into the discretionary while a ligature
+        // crosses the right edge.
+        loop {
+            let n = self.nodes.next(d);
+            let Some(nc) = self.glyph_of_font(n, f) else {
+                break;
+            };
+            let ends = |e: &Engine, l: NodeRef| {
+                if l.is_null() {
+                    return false;
+                }
+                let t = e.nodes.tail_of(l);
+                e.glyph_of_font(t, f)
+                    .is_some_and(|c| e.lig_step(f, c, nc).is_some())
+            };
+            if !(ends(self, post) || ends(self, rep)) {
+                break;
+            }
+            let nn = self.nodes.next(n);
+            self.nodes.link(d, nn);
+            if nn.is_null() {
+                self.nodes.set_next(d, NodeRef::NULL);
+            }
+            self.nodes.set_next(n, NodeRef::NULL);
+            self.nodes.set_prev(n, NodeRef::NULL);
+            let copy = self.nodes.copy_node(n);
+            post = self.concat(post, copy);
+            rep = self.concat(rep, n);
+        }
+        self.nodes.set_disc_lists(d, (pre, post, rep));
+        self.lig_disc_lists(d);
+        (d, self.nodes.next(d))
+    }
+
+    /// Builds ligatures in the run of glyphs starting at `p` (with
+    /// predecessor `prev`); returns the last glyph of the processed run
+    /// and its predecessor.
+    fn ligature_run(&mut self, prev: NodeRef, p: NodeRef) -> (NodeRef, NodeRef) {
+        let f = self.nodes.glyph(p).map_or(0, |g| g.font);
+        if self.font(f).lig_kern.is_empty() {
+            // No ligatures in this font: skip the run.
+            let (mut qp, mut q) = (prev, p);
+            loop {
+                let n = self.nodes.next(q);
+                if self.glyph_of_font(n, f).is_none() {
+                    return (qp, q);
+                }
+                qp = q;
+                q = n;
+            }
+        }
+        let mut cur_prev = prev;
+        let mut cur = p;
+        let mut guard = 0u32;
+        loop {
+            let nxt = self.nodes.next(cur);
+            let (Some(l), Some(r)) = (self.glyph_of_font(cur, f), self.glyph_of_font(nxt, f))
+            else {
+                return (cur_prev, cur);
+            };
+            guard += 1;
+            if guard > 100_000 {
+                // An infinite ligature loop in a broken font.
+                return (cur_prev, cur);
+            }
+            let Some((op, c)) = self.lig_step(f, l, r) else {
+                cur_prev = cur;
+                cur = nxt;
+                continue;
+            };
+            let after = self.nodes.next(nxt);
+            match op {
+                0 => {
+                    // =: — both characters replaced.
+                    let a = self.take_components(cur);
+                    let b = self.take_components(nxt);
+                    let comps = self.concat(a, b);
+                    let model = if comps.is_null() { cur } else { comps };
+                    let lig = self.new_ligature(model, c, comps);
+                    self.replace_node(cur_prev, after, lig);
+                    cur = lig;
+                }
+                1 | 5 => {
+                    // =:| and =:|> — the left character is replaced.
+                    let a = self.take_components(cur);
+                    let model = if a.is_null() { nxt } else { a };
+                    let lig = self.new_ligature(model, c, a);
+                    self.replace_node(cur_prev, nxt, lig);
+                    if op == 5 {
+                        cur_prev = lig;
+                        cur = nxt;
+                    } else {
+                        cur = lig;
+                    }
+                }
+                2 | 6 => {
+                    // |=: and |=:> — the right character is replaced.
+                    let b = self.take_components(nxt);
+                    let model = if b.is_null() { cur } else { b };
+                    let lig = self.new_ligature(model, c, b);
+                    self.replace_node(cur, after, lig);
+                    if op == 6 {
+                        cur_prev = cur;
+                        cur = lig;
+                    }
+                }
+                _ => {
+                    // |=:|, |=:|>, |=:|>> — a character is inserted.
+                    let lig = self.new_ligature(cur, c, NodeRef::NULL);
+                    self.nodes.set_subtype(lig, 0);
+                    self.replace_node(cur, nxt, lig);
+                    match op {
+                        7 => {
+                            cur_prev = cur;
+                            cur = lig;
+                        }
+                        11 => {
+                            cur_prev = lig;
+                            cur = nxt;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    // ----- kerning -------------------------------------------------------
+
+    /// The font kern between (`l`, `r`) in font `f`.
+    #[inline]
+    fn kern_between(&self, f: u32, l: u32, r: u32) -> Option<i32> {
+        match self.lig_kern_step(f, l, r) {
+            Some(LigOp::Kern(k)) => Some(k),
+            _ => None,
+        }
+    }
+
+    /// A font kern node with the attributes of `model`.
+    fn font_kern(&mut self, k: i32, model: NodeRef) -> NodeRef {
+        let n = self.nodes.new_kern(k, kern_sub::FONT);
+        let a = self.nodes.attr(model).cloned();
+        self.nodes.set_attr(n, a);
+        n
+    }
+
+    /// Inserts font kerns into the list after `head` and clears the
+    /// character subtype of glyphs.
+    fn kern_list(&mut self, head: NodeRef) {
+        let mut p = self.nodes.next(head);
+        while !p.is_null() {
+            match self.nodes.id(p) {
+                id::GLYPH => {
+                    let s = self.nodes.subtype(p) & !glyph_sub::CHARACTER;
+                    self.nodes.set_subtype(p, s);
+                    let n = self.nodes.next(p);
+                    if n.is_null() {
+                        break;
+                    }
+                    let (f, l) = match self.nodes.glyph(p) {
+                        Some(g) => (g.font, g.chr),
+                        None => break,
+                    };
+                    if self.nodes.id(n) == id::GLYPH {
+                        if let Some(r) = self.glyph_of_font(n, f)
+                            && let Some(k) = self.kern_between(f, l, r)
+                        {
+                            let kn = self.font_kern(k, p);
+                            self.nodes.link(p, kn);
+                            self.nodes.link(kn, n);
+                        }
+                        p = n;
+                    } else if self.nodes.id(n) == id::DISC {
+                        self.kern_disc(p, n);
+                        p = self.nodes.next(n);
+                    } else {
+                        p = n;
+                    }
+                }
+                id::DISC => {
+                    self.kern_disc(NodeRef::NULL, p);
+                    p = self.nodes.next(p);
+                }
+                _ => p = self.nodes.next(p),
+            }
+        }
+    }
+
+    /// Kerns a discretionary with its neighbours (`before` may be null)
+    /// and kerns its lists.
+    fn kern_disc(&mut self, before: NodeRef, d: NodeRef) {
+        let (mut pre, mut post, mut rep) = self.nodes.disc_lists(d);
+        pre = self.kern_sublist(pre);
+        post = self.kern_sublist(post);
+        let rep_was_empty = rep.is_null();
+        rep = self.kern_sublist(rep);
+        let after = self.nodes.next(d);
+        let bg = if before.is_null() {
+            None
+        } else {
+            self.nodes.glyph(before).map(|g| (g.font, g.chr))
+        };
+        let ag = if after.is_null() || self.nodes.id(after) != id::GLYPH {
+            None
+        } else {
+            self.nodes.glyph(after).map(|g| (g.font, g.chr))
+        };
+        if let Some((f, l)) = bg {
+            if let Some(r) = self.glyph_of_font(pre, f)
+                && let Some(k) = self.kern_between(f, l, r)
+            {
+                let kn = self.font_kern(k, before);
+                self.nodes.link(kn, pre);
+                pre = kn;
+            }
+            if !rep_was_empty {
+                if let Some(r) = self.glyph_of_font(rep, f)
+                    && let Some(k) = self.kern_between(f, l, r)
+                {
+                    let kn = self.font_kern(k, before);
+                    self.nodes.link(kn, rep);
+                    rep = kn;
+                }
+            } else if let Some((af, ac)) = ag
+                && af == f
+                && let Some(k) = self.kern_between(f, l, ac)
+            {
+                rep = self.font_kern(k, before);
+            }
+        }
+        if let Some((f, r)) = ag {
+            if !post.is_null() {
+                let t = self.nodes.tail_of(post);
+                if let Some(l) = self.glyph_of_font(t, f)
+                    && let Some(k) = self.kern_between(f, l, r)
+                {
+                    let kn = self.font_kern(k, after);
+                    self.nodes.link(t, kn);
+                }
+            }
+            if !rep_was_empty {
+                let t = self.nodes.tail_of(rep);
+                if let Some(l) = self.glyph_of_font(t, f)
+                    && let Some(k) = self.kern_between(f, l, r)
+                {
+                    let kn = self.font_kern(k, after);
+                    self.nodes.link(t, kn);
+                }
+            }
+        }
+        self.nodes.set_disc_lists(d, (pre, post, rep));
+    }
+
+    /// Kerns a detached list; returns its new head.
+    fn kern_sublist(&mut self, l: NodeRef) -> NodeRef {
+        if l.is_null() {
+            return l;
+        }
+        let h = self.nodes.new_temp();
+        self.nodes.link(h, l);
+        self.kern_list(h);
+        let r = self.nodes.next(h);
+        if !r.is_null() {
+            self.nodes.set_prev(r, NodeRef::NULL);
+        }
+        self.nodes.free(h);
+        r
+    }
+}

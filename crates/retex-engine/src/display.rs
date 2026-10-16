@@ -6,7 +6,6 @@ use crate::cmd::Cmd;
 use crate::eqtb::{Loc, MU_GLUE_OFFSET, NUM_FAMILIES, Val};
 use crate::glue::Glue;
 use crate::nodes::NodeRef;
-use crate::primitives_gen as pg;
 
 impl Engine {
     /// Prints a glue component with its order (`print_glue`). LuaTeX's
@@ -221,41 +220,14 @@ impl Engine {
     /// Displays a box (`show_box`), honouring `\showboxdepth` and
     /// `\showboxbreadth`.
     pub fn show_box(&mut self, p: NodeRef) {
-        self.depth_threshold = self.eqtb.int(pg::assign_int::SHOWBOXDEPTH);
-        self.breadth_max = self.eqtb.int(pg::assign_int::SHOWBOXBREADTH);
-        if self.breadth_max <= 0 {
-            self.breadth_max = 5;
-        }
-        self.show_box1(p);
-    }
-
-    /// The `show_box` body; node display is implemented with typesetting.
-    pub fn show_box1(&mut self, p: NodeRef) {
-        self.display_node_list(p);
-    }
-
-    /// Displays the semantic nest (`show_activities`).
-    pub fn show_activities(&mut self) {
-        self.printer.print_nl("");
+        self.show_box_param_limits();
+        self.show_node_list(p);
         self.printer.print_ln();
-        for i in (0..self.nest.len()).rev() {
-            let (mode, line, head) = {
-                let l = &self.nest[i];
-                (l.mode, l.mode_line, l.head)
-            };
-            self.printer.print_nl("### ");
-            self.print_mode(mode);
-            self.printer.print_str(" entered at line ");
-            self.printer.print_int(i64::from(line.abs()));
-            if line < 0 {
-                self.printer.print_str(" (\\output routine)");
-            }
-            if i == 0 {
-                self.show_page_contents();
-            }
-            let first = self.nodes.next(head);
-            self.show_box(first);
-        }
+    }
+
+    /// Displays a node list with the current limits (`show_node_list`).
+    pub fn show_box1(&mut self, p: NodeRef) {
+        self.show_node_list(p);
     }
 
     /// Shows the active groups (e-TeX `show_save_groups`, simplified).

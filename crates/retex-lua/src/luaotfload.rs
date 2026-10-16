@@ -220,6 +220,8 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             char_codes: Default::default(),
             ignore_ligatures: 0,
             data: Some(FontData(Rc::new(font.clone()))),
+            lig_kern: Default::default(),
+            right_boundary: None,
         };
         e.register_font(info)
     })?;
@@ -317,7 +319,7 @@ fn shape_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef]) -> NodeRef {
     let prev = e.nodes.get(first).prev;
     let next = e.nodes.next(last);
     let template = match &e.nodes.get(first).data {
-        NodeData::Glyph(g) => (**g).clone(),
+        NodeData::Glyph(g) => g.clone(),
         _ => GlyphData::default(),
     };
     let attr = e.nodes.get(first).attr.clone();
@@ -343,7 +345,7 @@ fn shape_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef]) -> NodeRef {
                             None => e.nodes.alloc(
                                 id::GLYPH,
                                 glyph_sub::CHARACTER,
-                                NodeData::Glyph(Box::new(template.clone())),
+                                NodeData::Glyph(template.clone()),
                             ),
                         };
                         if let NodeData::Glyph(gd) = &mut e.nodes.get_mut(c).data {
@@ -359,9 +361,7 @@ fn shape_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef]) -> NodeRef {
                     data.components = ch;
                     subtype = glyph_sub::LIGATURE | 256;
                 }
-                let n = e
-                    .nodes
-                    .alloc(id::GLYPH, subtype, NodeData::Glyph(Box::new(data)));
+                let n = e.nodes.alloc(id::GLYPH, subtype, NodeData::Glyph(data));
                 e.nodes.get_mut(n).attr = attr.clone();
                 new_nodes.push(n);
                 used += n_in;

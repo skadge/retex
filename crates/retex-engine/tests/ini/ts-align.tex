@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\&=4
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm
+\baselineskip=12pt
+\setbox0\vbox{\halign{#\tabskip3pt&\hfil#\cr a&b\cr\noalign{\kern2pt}\omit c\span d\cr}}\showbox0
+\setbox0\vbox{\halign to 30pt{#\tabskip3pt plus 1fil&\hfil#\cr a&b\cr\noalign{\kern2pt}\omit c\span d\cr}}\showbox0
+\setbox0\vbox{\tabskip=1pt\halign{a#b&&[#]\cr x&y&z&w\cr\vrule\cr AAA\span\span B&C\crcr}}\showbox0
+\setbox0\vbox{\halign spread 4pt{#\cr a\showlists\cr}}
+\setbox0\vbox{\lineskiplimit=-1000pt \baselineskip=0pt \halign{#&#\cr x\cr\noalign{\hrule}y&z&w\cr}}\showbox0
+\setbox0\vbox{\halign to 1pt{#\cr toolong\cr}}
+\setbox0\vbox{\everycr{\noalign{\penalty7}}\halign{#\cr a\cr b\cr}}\showbox0
+\end
