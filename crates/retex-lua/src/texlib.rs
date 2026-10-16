@@ -283,14 +283,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     tex.set(
         "hashtokens",
         lua.create_function(|lua, ()| {
-            let names: Vec<Vec<u8>> = with_engine(lua, |e| {
-                e.hash.iter_named().map(|(n, _)| n.to_vec()).collect()
-            })?;
-            let t = lua.create_table()?;
-            for (i, n) in names.into_iter().enumerate() {
-                t.set(i + 1, lua.create_string(&n)?)?;
-            }
-            Ok(t)
+            // Build the strings while the engine is lent, without copying
+            // the names first; ltluatex calls this on every run.
+            with_engine(lua, |e| {
+                let t = lua.create_table_with_capacity(e.hash.len(), 0)?;
+                for (i, (n, _)) in e.hash.iter_named().enumerate() {
+                    t.raw_set(i + 1, lua.create_string(n)?)?;
+                }
+                Ok::<_, mlua::Error>(t)
+            })?
         })?,
     )?;
 
@@ -307,6 +308,26 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     tex.set_metatable(Some(mt))?;
+    // tex.hashtokens() is called by ltluatex on every run but its result
+    // is rarely read, so the table is filled on first access.
+    let lazy: mlua::Function = lua
+        .load(
+            r#"
+local build = ...
+local mt = {}
+local function fill(t)
+  setmetatable(t, nil)
+  for i, n in ipairs(build()) do rawset(t, i, n) end
+end
+mt.__index = function(t, k) fill(t); return rawget(t, k) end
+mt.__len = function(t) fill(t); return rawlen(t) end
+mt.__pairs = function(t) fill(t); return next, t, nil end
+return function() return setmetatable({}, mt) end
+"#,
+        )
+        .set_name("=tex.hashtokens")
+        .call(tex.get::<mlua::Function>("hashtokens")?)?;
+    tex.set("hashtokens", lazy)?;
     lua.globals().set("tex", tex)?;
     let _ = Rc::new(());
     Ok(())

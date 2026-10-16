@@ -65,6 +65,42 @@ pub struct LuaTexHost {
     lua: Lua,
 }
 
+/// A sampling profiler for performance work (`RETEX_LUA_PROFILE=1`):
+/// every 1000 Lua VM instructions, the running function is charged one
+/// sample; the busiest functions are printed to stderr at exit.
+const PROFILER_START: &str = r#"
+local samples, getinfo = {}, debug.getinfo
+debug.sethook(function()
+  local i = getinfo(2, "S")
+  if i then
+    local k = i.short_src .. ":" .. i.linedefined
+    samples[k] = (samples[k] or 0) + 1
+  end
+end, "", 1000)
+__retex_profile = samples
+"#;
+
+const PROFILER_REPORT: &str = r#"
+local s = __retex_profile
+if not s then return end
+debug.sethook()
+local t, total = {}, 0
+for k, n in pairs(s) do t[#t + 1] = {k, n}; total = total + n end
+table.sort(t, function(a, b) return a[2] > b[2] end)
+io.stderr:write(string.format("[lua profile] %d samples (1 per 1000 instructions)\n", total))
+for i = 1, math.min(25, #t) do
+  io.stderr:write(string.format("[lua profile] %6d  %5.1f%%  %s\n", t[i][2], 100 * t[i][2] / total, t[i][1]))
+end
+"#;
+
+impl Drop for LuaTexHost {
+    fn drop(&mut self) {
+        if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
+            let _ = self.lua.load(PROFILER_REPORT).exec();
+        }
+    }
+}
+
 impl LuaTexHost {
     /// Creates the interpreter and installs the libraries.
     pub fn new() -> mlua::Result<Rc<Self>> {
@@ -91,6 +127,9 @@ impl LuaTexHost {
         fontlib::install(&lua)?;
         retex_lpeg::install(&lua)?;
         siolib::install(&lua)?;
+        if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
+            lua.load(PROFILER_START).set_name("=profiler").exec()?;
+        }
         Ok(Rc::new(LuaTexHost { lua }))
     }
 
