@@ -244,8 +244,11 @@ impl Printer {
                 self.file_offset = 0;
             }
             self.wlog(bytes);
+            let before = self.file_offset;
             self.file_offset += n;
-            if self.file_offset >= max {
+            // TeX tests for equality: a line that already ran past the
+            // limit (see `log_slack`) is not broken by later characters.
+            if self.file_offset >= max && before < max {
                 self.wlog(b"\n");
                 self.file_offset = 0;
             }
@@ -315,6 +318,19 @@ impl Printer {
 
     /// Prints an ASCII string (e.g. a fixed message).
     pub fn print_str(&mut self, s: &str) {
+        // LuaTeX prints C strings with `tprint`, which lets log lines run
+        // one character past `max_print_line` (as for Lua output).
+        let slack = self.log_slack;
+        self.log_slack = 1;
+        for c in s.chars() {
+            self.print_char(c as u32);
+        }
+        self.log_slack = slack;
+    }
+
+    /// Prints digits and other characters TeX prints one by one with
+    /// `print_char` (no log slack).
+    pub fn print_plain(&mut self, s: &str) {
         for c in s.chars() {
             self.print_char(c as u32);
         }
@@ -365,27 +381,35 @@ impl Printer {
 
     /// Prints a decimal integer (TeX's `print_int`).
     pub fn print_int(&mut self, n: i64) {
-        self.print_str(&n.to_string());
+        self.print_plain(&n.to_string());
     }
 
     /// Prints a scaled value (TeX's `print_scaled`).
     pub fn print_scaled(&mut self, s: i32) {
         let mut out = String::new();
         retex_arith::print_scaled(&mut out, s);
-        self.print_str(&out);
+        // LuaTeX prints the integer part with `print_int` and the
+        // fraction as a C string (which may run into the log slack).
+        match out.find('.') {
+            Some(i) => {
+                self.print_plain(&out[..i]);
+                self.print_str(&out[i..]);
+            }
+            None => self.print_plain(&out),
+        }
     }
 
     /// Prints `"` followed by the uppercase hexadecimal value (TeX's
     /// `print_hex`).
     pub fn print_hex(&mut self, n: i64) {
         self.print_char('"' as u32);
-        self.print_str(&format!("{n:X}"));
+        self.print_plain(&format!("{n:X}"));
     }
 
     /// Prints a positive integer in lowercase roman numerals (TeX's
     /// `print_roman_int`).
     pub fn print_roman_int(&mut self, n: i64) {
-        self.print_str(&roman(n));
+        self.print_plain(&roman(n));
     }
 
     /// Takes the string built by `NewString` printing.

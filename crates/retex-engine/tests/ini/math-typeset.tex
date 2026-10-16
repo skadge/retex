@@ -1,0 +1,34 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\_=8 \catcode`\$=3 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5
+\font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\skewchar\teni='177 \skewchar\seveni='177 \skewchar\fivei='177
+\skewchar\tensy='60 \skewchar\sevensy='60 \skewchar\fivesy='60
+\mathcode`+="202B \mathcode`=="303D \mathcode`-="2200
+\delcode`(="028300 \delcode`)="029301 \delcode`.=0 \delcode`[="05B302 \delcode`]="05D303
+\delcode`/="02F30E \delcode`|="26A30C
+\mathcode`(="4028 \mathcode`)="5029 \mathcode`,="613B \mathcode`/="013D
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\scriptspace=0.5pt \nulldelimiterspace=1.2pt \delimiterfactor=901 \delimitershortfall=5pt
+\tenrm
+\mathchardef\sum="1350 \mathchardef\int="1352 \delcode`\{="266308 \delcode`\}="267309
+\def\sqrt{\radical"270370 }
+\setbox0\hbox{$f^2 f_2 f_2^2 V^2 V_1 P^2_1 {f}^2 \mathop{f}^2_2$}\showbox0
+\setbox0\hbox{$\displaystyle\sum_{i=1}^n x_i \int_0^1 \int\nolimits_0^1 \sum\limits x$}\showbox0
+\setbox0\hbox{$\left( \vrule height 20pt depth 10pt \right) \left\{ \vrule height 5pt \right. \left. x \right\}$}\showbox0
+\setbox0\hbox{$\sqrt{x} \sqrt{\vrule height 30pt} \displaystyle \sqrt{x}$}\showbox0
+\setbox0\hbox{$\displaystyle {a\over b} {a\above 2pt b} {a\atop b} {a\atopwithdelims() b}$}\showbox0
+\setbox0\hbox{$\mathaccent"7016 x \mathaccent"705E a \mathaccent"705E {ab} \mathaccent"7016 x^2$}\showbox0
+\setbox0\hbox{$x\mathchoice{a\over b}{a\over b}{a\over b}{a\over b}x \mathrel{=}\mathchoice{a\over b}{a\over b}{a\over b}{a\over b}$}\showbox0
+\setbox0\hbox{$\scriptstyle x\nonscript\mskip 6mu y\nonscript\kern 3pt z \textstyle x\nonscript\mskip 6mu y$}\showbox0
+\setbox0\hbox{\mathsurround=2pt $x$ \mathsurroundskip=3pt plus 1pt $x$}\showbox0
+\setbox0\hbox{$x^{\hbox{A}} x^{a\over b} x_{\displaystyle a}$}\showbox0
+\setbox0\hbox{$-x + -y = (-z) {}+ x$}\showbox0
+\end

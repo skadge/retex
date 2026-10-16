@@ -342,11 +342,15 @@ impl Engine {
                     self.printer.print_str(" (right margin)");
                 }
             }
-            NodeData::Math { surround, .. } => {
+            NodeData::Math { surround, glue } => {
                 let w = *surround;
+                let g = *glue;
                 self.print_esc_str("math");
                 self.printer.print_str(if sub == 0 { "on" } else { "off" });
-                if w != 0 {
+                if g.width != 0 || g.stretch != 0 || g.shrink != 0 {
+                    self.printer.print_str(", glued ");
+                    self.print_spec(&g, None);
+                } else if w != 0 {
                     self.printer.print_str(", surrounded ");
                     self.printer.print_scaled(w);
                 }

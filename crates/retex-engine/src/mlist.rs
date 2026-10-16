@@ -747,8 +747,11 @@ impl Engine {
         if top != 0 {
             self.stack_into_box(b, f, top);
         }
+        // LuaTeX gives the whole height to the box (TeX82 keeps the
+        // height of the topmost piece and puts the rest in the depth).
         if let Some(bd) = self.nodes.box_data_mut(b) {
-            bd.depth = w - bd.height;
+            bd.height = w;
+            bd.depth = 0;
         }
         b
     }
@@ -858,18 +861,28 @@ impl Engine {
             .nodes
             .box_data(y)
             .map_or((0, 0), |b| (b.height, b.depth));
-        let theta = theta.unwrap_or(yh);
-        let delta = yd - (xh + xd + clr);
+        // TeX82 assumes the sign's height is the rule thickness. LuaTeX
+        // gives an extensible sign its whole size as height, so measure it
+        // from its topmost piece and convert.
+        let top_h = if self.nodes.id(y) == id::VLIST {
+            let h = self.nodes.list_ptr(y);
+            self.nodes.box_data(h).map_or(yh, |b| b.height)
+        } else {
+            yh
+        };
+        let theta = theta.unwrap_or(top_h);
+        let eq_depth = yh + yd - top_h;
+        let delta = eq_depth - (xh + xd + clr);
         if delta > 0 {
             clr += half(delta);
         }
         if let Some(b) = self.nodes.box_data_mut(y) {
-            b.shift = -(xh + clr);
+            b.shift = -(xh + clr) + (yh - top_h);
         }
         let top = if self.math_par_opt(mp::RADICAL_RULE).is_some() {
             kern
         } else {
-            yh
+            theta
         };
         let ob = self.overbar(x, clr, theta, top);
         self.nodes.link(y, ob);
@@ -994,8 +1007,9 @@ impl Engine {
             }
         }
         let st = cramped_style(self.ts.math.style);
+        let char_nucleus = !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR;
         let mut x = self.clean_box(nuc, st);
-        let (mut w, mut h) = self
+        let (w, mut h) = self
             .nodes
             .box_data(x)
             .map_or((0, 0), |b| (b.width, b.height));
@@ -1044,12 +1058,17 @@ impl Engine {
             let nh = self.nodes.box_data(x).map_or(0, |b| b.height);
             delta = delta + nh - h;
             h = nh;
-            w = self.nodes.box_data(x).map_or(0, |b| b.width);
         }
         let y = self.char_box(f, c);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
         if let Some(b) = self.nodes.box_data_mut(y) {
-            b.shift = s + half(w - yw);
+            // For a character nucleus LuaTeX follows TeX82; otherwise it
+            // centers with truncating halves (observed: w/2 - wa/2 + 1).
+            b.shift = if char_nucleus {
+                s + half(w - yw)
+            } else {
+                s + w / 2 - yw / 2 + 1
+            };
             b.width = 0;
         }
         let p = self.new_kern_node(-delta, kern_sub::FONT);
