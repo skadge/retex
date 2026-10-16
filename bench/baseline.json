@@ -1,0 +1,14 @@
+{
+  "inputs": {
+    "samples/m0.tex": {
+      "lualatex": {
+        "median_s": 0.4614,
+        "min_s": 0.4568,
+        "recorded_unix": 1792166429,
+        "runs": 5,
+        "version": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian)"
+      }
+    }
+  },
+  "machine": "Intel(R) Xeon(R) W-2123 CPU @ 3.60GHz, 8 threads, Linux 7.0.0-34-generic"
+}

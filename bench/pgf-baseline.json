@@ -1,0 +1,879 @@
+{
+  "engine": "luahbtex (installed): This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian)",
+  "filter": null,
+  "jobs": 8,
+  "l3build": "2025-12-24",
+  "pgf_commit": "f8665b683f0a9448d7a1f1198d5caf56fa4707dc",
+  "pgf_repository": "https://github.com/pgf-tikz/pgf",
+  "recorded_unix": 1792166617,
+  "summary": {
+    "config-examples": {
+      "fail": 94
+    },
+    "config-examples-pdf": {
+      "fail": 1,
+      "pass": 7
+    },
+    "config-regression": {
+      "fail": 8,
+      "pass": 12
+    }
+  },
+  "tests": [
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-images",
+      "reason": "",
+      "seconds": 3.11,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-patterns",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-shadings",
+      "reason": "",
+      "seconds": 3.41,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-transparency",
+      "reason": "",
+      "seconds": 3.21,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-library-patterns",
+      "reason": "",
+      "seconds": 2.81,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-library-shadings",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-library-shadows",
+      "reason": "",
+      "seconds": 3.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-tikz-transparency",
+      "reason": "output differs from reference (246 diff lines)",
+      "seconds": 3.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "gd-examples",
+      "reason": "first TeX error: ! Undefined control sequence. [l.51 \\BEGINBOXTEST]; output differs from reference (115981 diff lines)",
+      "seconds": 35.47,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-actions",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (830 diff lines)",
+      "seconds": 2.61,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-animations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.23 \\BEGINBOXTEST]; output differs from reference (5834 diff lines)",
+      "seconds": 3.61,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-arrows",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (303 diff lines)",
+      "seconds": 2.51,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-decorations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.21 \\BEGINBOXTEST]; output differs from reference (4183 diff lines)",
+      "seconds": 6.11,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-design",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (42 diff lines)",
+      "seconds": 2.23,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-images",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (304 diff lines)",
+      "seconds": 2.51,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-layers",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (166 diff lines)",
+      "seconds": 2.71,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-matrices",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (2856 diff lines)",
+      "seconds": 2.62,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-nodes",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (1585 diff lines)",
+      "seconds": 2.21,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-paths",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (2574 diff lines)",
+      "seconds": 2.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-patterns",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (291 diff lines)",
+      "seconds": 2.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-plots",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (713 diff lines)",
+      "seconds": 2.41,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-points",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (4348 diff lines)",
+      "seconds": 3.31,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-quick",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (279 diff lines)",
+      "seconds": 2.11,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-scopes",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (1559 diff lines)",
+      "seconds": 2.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-shadings",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (917 diff lines)",
+      "seconds": 2.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-transformations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (10213 diff lines)",
+      "seconds": 4.75,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-transparency",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (989 diff lines)",
+      "seconds": 2.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-examples",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (13690 diff lines)",
+      "seconds": 3.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-formats",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (25985 diff lines)",
+      "seconds": 5.13,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-introduction",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (7217 diff lines)",
+      "seconds": 3.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-main",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (28321 diff lines)",
+      "seconds": 10.04,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-polar",
+      "reason": "first TeX error: ! Undefined control sequence. [l.22 \\BEGINBOXTEST]; output differs from reference (14029 diff lines)",
+      "seconds": 28.97,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-visualizers",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (63963 diff lines)",
+      "seconds": 11.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-algorithm-layer",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (76 diff lines)",
+      "seconds": 2.41,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-overview",
+      "reason": "first TeX error: ! Undefined control sequence. [l.30 \\BEGINBOXTEST]; output differs from reference (4138 diff lines)",
+      "seconds": 5.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-usage-pgf",
+      "reason": "first TeX error: ! Undefined control sequence. [l.24 \\BEGINBOXTEST]; output differs from reference (3219 diff lines)",
+      "seconds": 2.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-usage-tikz",
+      "reason": "first TeX error: ! Undefined control sequence. [l.34 \\BEGINBOXTEST]; output differs from reference (14438 diff lines)",
+      "seconds": 4.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-3d",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (380 diff lines)",
+      "seconds": 2.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-angles",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (835 diff lines)",
+      "seconds": 2.61,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-automata",
+      "reason": "first TeX error: ! Undefined control sequence. [l.21 \\BEGINBOXTEST]; output differs from reference (3248 diff lines)",
+      "seconds": 3.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-babel",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (202 diff lines)",
+      "seconds": 2.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-backgrounds",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (1098 diff lines)",
+      "seconds": 2.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-calendar",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (60905 diff lines)",
+      "seconds": 29.16,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-chains",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (4303 diff lines)",
+      "seconds": 2.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-circuits",
+      "reason": "first TeX error: ! Undefined control sequence. [l.33 \\BEGINBOXTEST]; output differs from reference (13502 diff lines)",
+      "seconds": 11.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-decorations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.31 \\BEGINBOXTEST]; output differs from reference (58956 diff lines)",
+      "seconds": 35.96,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-edges",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (1933 diff lines)",
+      "seconds": 2.91,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-er",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (1223 diff lines)",
+      "seconds": 2.31,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-fit",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (1140 diff lines)",
+      "seconds": 2.71,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-fixedpoint",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (88 diff lines)",
+      "seconds": 2.11,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-folding",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (25046 diff lines)",
+      "seconds": 13.83,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-fpu",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (1463 diff lines)",
+      "seconds": 2.51,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-lsystems",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (4152 diff lines)",
+      "seconds": 4.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-math",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (3757 diff lines)",
+      "seconds": 3.12,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-matrices",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (6424 diff lines)",
+      "seconds": 3.17,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-mindmaps",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (1775 diff lines)",
+      "seconds": 7.04,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-patterns",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (1004 diff lines)",
+      "seconds": 3.13,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-perspective",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (7214 diff lines)",
+      "seconds": 7.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-petri",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (11330 diff lines)",
+      "seconds": 5.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-plot-handlers",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (3261 diff lines)",
+      "seconds": 2.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-shadings",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (868 diff lines)",
+      "seconds": 2.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-shadows",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (4929 diff lines)",
+      "seconds": 3.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-shapes",
+      "reason": "first TeX error: ! Undefined control sequence. [l.32 \\BEGINBOXTEST]; output differs from reference (16680 diff lines)",
+      "seconds": 39.08,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-spy",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (29650 diff lines)",
+      "seconds": 5.84,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-svg-path",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (45 diff lines)",
+      "seconds": 3.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-through",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (146 diff lines)",
+      "seconds": 3.04,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-trees",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (2591 diff lines)",
+      "seconds": 3.23,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-turtle",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (198 diff lines)",
+      "seconds": 2.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-views",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (515 diff lines)",
+      "seconds": 2.53,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-main-body",
+      "reason": "gnuplot not installed; first TeX error: ! Undefined control sequence. [l.26 \\BEGINBOXTEST]; output differs from reference (14495 diff lines)",
+      "seconds": 28.66,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-algorithms",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (804 diff lines)",
+      "seconds": 4.34,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-commands",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (2702 diff lines)",
+      "seconds": 2.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-numberprinting",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (3951 diff lines)",
+      "seconds": 3.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-parsing",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (3974 diff lines)",
+      "seconds": 3.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-module-parser",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (152 diff lines)",
+      "seconds": 2.62,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfcalendar",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (1954 diff lines)",
+      "seconds": 2.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgffor",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (4308 diff lines)",
+      "seconds": 3.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfkeys",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (3884 diff lines)",
+      "seconds": 2.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfkeysfiltered",
+      "reason": "first TeX error: ! Undefined control sequence. [l.32 \\BEGINBOXTEST]; output differs from reference (444 diff lines)",
+      "seconds": 2.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfsys-animations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.33 \\BEGINBOXTEST]; output differs from reference (6022 diff lines)",
+      "seconds": 3.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-actions",
+      "reason": "first TeX error: ! Undefined control sequence. [l.26 \\BEGINBOXTEST]; output differs from reference (7008 diff lines)",
+      "seconds": 5.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-animations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (9864 diff lines)",
+      "seconds": 5.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-arrows",
+      "reason": "first TeX error: ! Undefined control sequence. [l.24 \\BEGINBOXTEST]; output differs from reference (10014 diff lines)",
+      "seconds": 6.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-coordinates",
+      "reason": "first TeX error: ! Undefined control sequence. [l.21 \\BEGINBOXTEST]; output differs from reference (6703 diff lines)",
+      "seconds": 10.85,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-decorations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.36 \\BEGINBOXTEST]; output differs from reference (8655 diff lines)",
+      "seconds": 5.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-design",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (1678 diff lines)",
+      "seconds": 3.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-graphs",
+      "reason": "first TeX error: ! Undefined control sequence. [l.25 \\BEGINBOXTEST]; output differs from reference (95102 diff lines)",
+      "seconds": 27.28,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-matrices",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (12466 diff lines)",
+      "seconds": 6.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-paths",
+      "reason": "first TeX error: ! Undefined control sequence. [l.21 \\BEGINBOXTEST]; output differs from reference (4594 diff lines)",
+      "seconds": 4.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-pics",
+      "reason": "first TeX error: ! Undefined control sequence. [l.19 \\BEGINBOXTEST]; output differs from reference (2047 diff lines)",
+      "seconds": 4.12,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-plots",
+      "reason": "gnuplot not installed; first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (3217 diff lines)",
+      "seconds": 5.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-scopes",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (1380 diff lines)",
+      "seconds": 2.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-shapes",
+      "reason": "first TeX error: ! Undefined control sequence. [l.27 \\BEGINBOXTEST]; output differs from reference (24493 diff lines)",
+      "seconds": 13.35,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-transformations",
+      "reason": "first TeX error: ! Undefined control sequence. [l.15 \\BEGINBOXTEST]; output differs from reference (2362 diff lines)",
+      "seconds": 2.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-transparency",
+      "reason": "first TeX error: ! Undefined control sequence. [l.22 \\BEGINBOXTEST]; output differs from reference (3385 diff lines)",
+      "seconds": 3.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-trees",
+      "reason": "first TeX error: ! Undefined control sequence. [l.18 \\BEGINBOXTEST]; output differs from reference (6910 diff lines)",
+      "seconds": 4.12,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (4864 diff lines)",
+      "seconds": 6.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-Euclid",
+      "reason": "first TeX error: ! Undefined control sequence. [l.23 \\BEGINBOXTEST]; output differs from reference (4155 diff lines)",
+      "seconds": 6.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-chains",
+      "reason": "first TeX error: ! Undefined control sequence. [l.24 \\BEGINBOXTEST]; output differs from reference (6098 diff lines)",
+      "seconds": 12.34,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-map",
+      "reason": "first TeX error: ! Undefined control sequence. [l.22 \\BEGINBOXTEST]; output differs from reference (23800 diff lines)",
+      "seconds": 15.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-nodes",
+      "reason": "first TeX error: ! Undefined control sequence. [l.22 \\BEGINBOXTEST]; output differs from reference (9240 diff lines)",
+      "seconds": 4.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-xxcolor",
+      "reason": "first TeX error: ! Undefined control sequence. [l.20 \\BEGINBOXTEST]; output differs from reference (453 diff lines)",
+      "seconds": 2.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1082",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1087",
+      "reason": "",
+      "seconds": 1.21,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1102",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1131",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1205",
+      "reason": "first TeX error: ! Undefined control sequence. [l.12 \\BEGINBOXTEST]; output differs from reference (415 diff lines)",
+      "seconds": 2.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1254",
+      "reason": "",
+      "seconds": 1.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1278",
+      "reason": "",
+      "seconds": 6.35,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1358",
+      "reason": "first TeX error: ! Undefined control sequence. [l.11 \\BEGINBOXTEST]; output differs from reference (41 diff lines)",
+      "seconds": 3.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1391",
+      "reason": "",
+      "seconds": 2.53,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1397",
+      "reason": "gnuplot not installed; first TeX error: ! Package pgf Error: Plot data file `gh-1397.normal.table' not found.. [l.14 ...=normal] plot[domain=-2:2] function {x**2}]; output differs from reference (75 diff lines)",
+      "seconds": 2.31,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1405",
+      "reason": "first TeX error: ! Undefined control sequence. [l.12 \\BEGINBOXTEST]; output differs from reference (107 diff lines)",
+      "seconds": 2.23,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1434",
+      "reason": "",
+      "seconds": 1.61,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1436",
+      "reason": "first TeX error: ! Package fontspec Error: The font \"DavidCLM\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload). [l.7 \\setmainfont{DavidCLM}[Script=Hebrew]]; output differs from reference (236 diff lines)",
+      "seconds": 4.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1444",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1467",
+      "reason": "first TeX error: ! Undefined control sequence. [l.12 \\BEGINBOXTEST]; output differs from reference (171 diff lines)",
+      "seconds": 2.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1474",
+      "reason": "",
+      "seconds": 1.61,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-666-pgf",
+      "reason": "first TeX error: ! Undefined control sequence. [l.12 \\BEGINBOXTEST]; output differs from reference (110 diff lines)",
+      "seconds": 2.21,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-666-tikz",
+      "reason": "first TeX error: ! Undefined control sequence. [l.12 \\BEGINBOXTEST]; output differs from reference (228 diff lines)",
+      "seconds": 2.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "luamath-parser",
+      "reason": "",
+      "seconds": 2.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "pgfmath-fpu",
+      "reason": "",
+      "seconds": 5.82,
+      "status": "pass"
+    }
+  ],
+  "wall_seconds": 86.2
+}

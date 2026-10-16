@@ -15,6 +15,9 @@ Development only:
 | crate | why |
 |---|---|
 | `proptest` | Property tests for TeX-exact arithmetic and parsers. |
+| `png` (`xtask`) | Decodes the `pdftoppm` rasters and writes diff images for `cargo xtask oracle`. The reference pure-Rust PNG codec. |
+| `regex` (`xtask`) | Log normalization patterns and `cargo xtask pgf --filter`. The standard regex engine. |
+| `serde_json` (`xtask`) | Reads and writes `bench/*.json` (benchmark baseline, pgf results). Used through `serde_json::Value` only, without derive macros. |
 
 Deliberately *not* used: font parsing and subsetting crates, PDF writer
 crates, and CLI parsers. The first two need exact LuaTeX semantics. The

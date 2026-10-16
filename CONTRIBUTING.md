@@ -56,17 +56,113 @@ Allowed sources:
 Anything learned from a forbidden source must not be used. If that happens by
 accident, report it and rewrite the affected code from allowed sources.
 
-## Oracle
+## Developer commands
 
-`cargo xtask oracle FILE.tex` runs `lualatex` and `retex` on the same input in
-separate temporary directories and compares:
+Each command takes the candidate engine as `--engine CMD` (default
+`target/release/retex`). `CMD` may include arguments, for example
+`--engine "target/release/retex --passes=1"`. Relative paths resolve against
+the current directory. Every engine run sets `SOURCE_DATE_EPOCH`,
+`FORCE_SOURCE_DATE=1` and `MKTEXFMT=0`; the last one stops kpathsea from
+building formats into the user's TeX tree. To self-test a change to the
+tooling, use `lualatex` (or `luahbtex` for `pgf`) as the candidate. The result
+must be "identical".
 
-1. the `.log` files (after removing banners, dates and paths),
-2. the 300 dpi rasters from `pdftoppm` (pixel by pixel).
+Required tools: `lualatex`, `kpsewhich`, and poppler's `pdftoppm`, `pdffonts`
+and `pdfinfo`. `pgf` also needs `git`, `l3build`, `texlua` and coreutils'
+`timeout`.
 
-It reports the first difference.
+### Oracle
 
-## Benchmarks
+```sh
+cargo xtask oracle samples/m0.tex
+cargo xtask oracle samples/m1/            # every document below a directory
+cargo xtask oracle 'samples/**/*.tex'     # glob (quoted; *, ?, **)
+cargo xtask oracle samples/m0.tex --engine lualatex   # self-test
+```
 
-`cargo xtask bench FILE.tex` reports the median wall time of retex and the
-ratio to the lualatex baseline recorded in `bench/BASELINE.md`.
+The oracle copies the input's directory into two temporary directories,
+leaving out generated files and the document's own PDF. It runs
+`lualatex -interaction=nonstopmode` in one and the candidate in the other, at
+the same time, then compares:
+
+1. **exit status**;
+2. **log**: physical lines are rejoined where they break at 79/80 bytes, then
+   normalized. Normalization removes the banner line, TeX tree, home and
+   work-directory paths, luaotfload cache and name-database messages, memory
+   and PDF statistics, the PDF byte size and memory addresses. The first
+   differences are shown as a unified diff;
+3. **PDF**: page count (`pdfinfo`) and `pdffonts` rows (name without the
+   subset tag, type, encoding, emb/sub/uni);
+4. **rasters**: `pdftoppm -r 300 -png`, compared pixel by pixel. The oracle
+   prints the number of differing pixels per page and writes
+   `target/oracle/<stem>/<stem>-page-N-diff.png`. The image shows a faded
+   reference, with ink only in the reference in red and ink only in the
+   candidate in blue.
+
+The exit code is 0 only if everything matches. With several inputs, a summary
+table follows.
+
+retex reaches the auxiliary-file fixed point by itself. To match, the
+reference `lualatex` is rerun until no file other than the log and PDF
+changes (at most 5 runs). A candidate whose program name starts with `lua` is
+driven the same way, and so is any candidate given `--external-passes`.
+`--single-pass` runs both engines once. `--keep` keeps the temporary
+directories and prints their paths. `--timeout SECS` (default 600) limits
+each run.
+
+### Benchmarks
+
+```sh
+cargo xtask bench samples/m0.tex [--runs 5] [--min-speedup 10] [--engine CMD]
+cargo xtask bench samples/m0.tex --engine lualatex --save-baseline
+```
+
+Each engine compiles its own copy of the input directory: one warm-up run,
+then `--runs` measured runs (default 5). The command prints the median and
+minimum wall time of both engines and the speedup (ratio of medians). It fails
+if the speedup is below `--min-speedup` (default 10) or if the candidate
+produces no PDF.
+
+`bench/baseline.json` holds lualatex timings from the reference machine, keyed
+by input. When an entry exists, the current lualatex median is printed next to
+it, which shows whether the machine is noisier than usual. `--save-baseline`
+records the current lualatex timings. `bench/BASELINE.md` is the
+human-readable summary.
+
+### pgf/TikZ suite (litmus test)
+
+```sh
+cargo xtask pgf --baseline                 # real luatex -> bench/pgf-baseline.json
+cargo xtask pgf                            # candidate   -> bench/pgf-results.json
+cargo xtask pgf --engine luahbtex          # self-test: must match the baseline
+cargo xtask pgf --filter 'regression/gh-14' -j 4
+```
+
+* **Checkout.** The command clones <https://github.com/pgf-tikz/pgf> into
+  `target/pgf`, or reuses it, at the commit pinned in `xtask/pgf.lock`. To
+  move the pin, edit the lock file, run `--baseline` and commit both files.
+* **Test runs.** It runs `l3build check -c CONFIG -e luatex NAME` for every
+  test of `config-regression`, `config-examples` and `config-examples-pdf`,
+  spread over `-j N` workers (default: the number of CPUs). Each worker uses
+  its own hard-linked mirror, `target/pgf-work/wK`. The clone itself is never
+  modified.
+* **Engine override.** The candidate replaces the `luatex` engine through
+  l3build's documented `specialformats` table. A generated script,
+  `target/pgf-work/l3build-candidate.lua`, sets
+  `specialformats.latex.luatex = {binary = CMD, format = "lualatex"}`, then
+  runs the installed `l3build.lua` with `texlua`. The candidate is called
+  exactly like luatex:
+  `CMD --fmt=lualatex -interaction=nonstopmode -shell-escape -utc
+  -jobname=NAME "\input NAME.lvt"`, with `TEXINPUTS` and `LUAINPUTS`
+  pointing at pgf's `tex/` tree. So the candidate must accept luatex's
+  command line and run single-pass. `--baseline` uses plain `l3build`.
+* **Output.** The command prints a per-test table, including the baseline
+  status when there is one. It writes JSON with each test's status, time and
+  failure reason (first TeX error, missing gnuplot, size of the difference).
+  The terminal output, log and `.diff` file of each test are kept in
+  `target/pgf-work/out/CONFIG/`. With `--filter REGEX` (matched against
+  `CONFIG/NAME`), only the matching tests run, and only their entries in the
+  existing JSON file are updated.
+* **Exit code.** `--baseline` always succeeds. Otherwise the command fails if
+  any test that passes in the baseline fails with the candidate (the gate in
+  ROADMAP.md). `--timeout SECS` (default 1800) limits each test.
