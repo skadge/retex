@@ -11,6 +11,7 @@ use std::process::Command;
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
     "luatex",
+    "macros",
     "ts-align",
     "ts-boxes",
     "ts-errors",

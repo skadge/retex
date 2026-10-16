@@ -1470,8 +1470,9 @@ impl Engine {
         let mut hash_brace = Token(0);
         'found: {
             if macro_def {
-                // Scan and build the parameter part.
-                loop {
+                // Scan and build the parameter part; `#{` ends it early
+                // (§476) and the body follows.
+                'params: loop {
                     self.get_token();
                     if self.cur_tok.0 < Token::RIGHT_BRACE.0 & !0x1F_FFFF | 0x1F_FFFF
                         && !self.cur_tok.is_cs()
@@ -1486,8 +1487,7 @@ impl Engine {
                         if self.cur_cmd == Cmd::LeftBrace && !self.cur_tok.is_cs() {
                             hash_brace = self.cur_tok;
                             out.push(self.cur_tok);
-                            out.push(Token::END_MATCH);
-                            break 'found;
+                            break 'params;
                         }
                         if t == 0x39 {
                             self.print_err("You already have nine parameters");
@@ -1509,7 +1509,7 @@ impl Engine {
                     out.push(self.cur_tok);
                 }
                 out.push(Token::END_MATCH);
-                if self.cur_cmd == Cmd::RightBrace {
+                if hash_brace.0 == 0 && self.cur_cmd == Cmd::RightBrace {
                     self.print_err("Missing { inserted");
                     self.input.align_state += 1;
                     self.help(&[

@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% Brace-delimited parameters (#{) keep the macro body.
+\protected\long\gdef\a#1#2#{\expanded{\b\c ##1 #2}}
+\show\a
+\def\x{\protected\long\gdef}
+\x\y#1#{\expanded{\b\c ##1}}
+\show\y
+\def\z#{[}\show\z
+\def\b#1{(#1)}
+\edef\c{\a1{2}\z{}}\show\c
+\end
