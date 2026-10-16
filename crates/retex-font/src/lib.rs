@@ -16,6 +16,15 @@
 //! * [`Shaper`] applies the node-mode features to a run of characters
 //!   and returns glyphs and font kerns.
 //! * [`cff::subset`] writes the CID-keyed CFF subset that LuaTeX embeds.
+//! * [`FontLoader`] ties it together like luaotfload's `define_font`:
+//!   it finds files (kpathsea, or the [`names`] database for `name:`
+//!   requests), caches parsed files, and shares fonts between equivalent
+//!   requests.
+//!
+//! Not implemented yet: `mode=base` (TeX ligature/kern programs),
+//! `mode=harf`, discretionaries in the shaper input, letterspacing,
+//! colour, `embolden` and other font options, and the math font
+//! parameters.
 //!
 //! The behaviour of luaotfload is reproduced from black-box observation of
 //! `luatex` runs (see `tests/gen/`), not from its sources.

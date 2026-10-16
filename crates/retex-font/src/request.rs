@@ -266,22 +266,28 @@ impl FontRequest {
     /// A key identifying the font that this request produces once the
     /// file is resolved: requests with equal keys (and equal sizes) yield
     /// the same font. luaotfload reuses the font id in that case, so
-    /// `\fontname` keeps reporting the request that loaded it first.
+    /// `\fontname` keeps reporting the request that loaded it first. The
+    /// key is built from the effective settings (defaults merged in), so
+    /// `[f]`, `[f]:+liga` and `[f]:script=dflt` share one font.
     pub fn share_key(&self) -> String {
-        let mut f: Vec<String> = self
-            .features
+        let mut eff: std::collections::BTreeMap<&str, String> = crate::shape::DEFAULT_FEATURES
             .iter()
-            .map(|(k, v)| match v {
-                FeatureValue::Bool(b) => format!("{k}={b}"),
-                FeatureValue::Value(s) => format!("{k}={s}"),
-            })
+            .map(|&k| (k, "true".to_string()))
             .collect();
-        f.sort();
+        for (k, v) in &self.features {
+            let v = match v {
+                FeatureValue::Bool(b) => b.to_string(),
+                FeatureValue::Value(s) => s.clone(),
+            };
+            eff.insert(k.as_str(), v);
+        }
+        eff.retain(|_, v| v != "false");
+        let f: Vec<String> = eff.iter().map(|(k, v)| format!("{k}={v}")).collect();
         format!(
-            "{:?};{:?};{:?};{:?};{}",
+            "{:?};{};{};{:?};{}",
             self.mode,
-            self.script,
-            self.language,
+            self.script.as_deref().unwrap_or("dflt"),
+            self.language.as_deref().unwrap_or("dflt"),
             self.subfont,
             f.join(";")
         )
@@ -363,5 +369,20 @@ mod tests {
         let c = FontRequest::parse("[lmroman10-regular]").unwrap();
         assert_eq!(a.share_key(), b.share_key());
         assert_ne!(a.share_key(), c.share_key());
+        // Observed with luatex: these all share the font of `[f]`.
+        for r in [
+            "[lmroman10-regular]:+liga;",
+            "[lmroman10-regular]:liga=true;kern=true",
+            "[lmroman10-regular]:script=dflt",
+            "[lmroman10-regular]:-liga;+liga",
+        ] {
+            assert_eq!(
+                FontRequest::parse(r).unwrap().share_key(),
+                c.share_key(),
+                "{r}"
+            );
+        }
+        let g = FontRequest::parse("[lmroman10-regular]:tlig=true").unwrap();
+        assert_eq!(g.share_key(), a.share_key());
     }
 }
