@@ -1,0 +1,47 @@
+% Run: luatex -ini -interaction=nonstopmode tools/dump-node-types.tex
+% Writes luatex-node-types.txt: for each node type id, its name, fields
+% (node.fields) and subtypes (node.subtypes), via the documented Lua API.
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+local f = io.open("luatex-node-types.txt","w")
+local types = node.types()
+local ids = {}
+for id, name in pairs(types) do ids[\string#ids+1] = id end
+table.sort(ids)
+for _, id in ipairs(ids) do
+  local name = types[id]
+  f:write("type ", id, " ", name, "\string\n")
+  local okf, fl = pcall(node.fields, id)
+  if okf and fl then
+    local keys = {}
+    for k, v in pairs(fl) do keys[\string#keys+1] = tostring(k) .. "=" .. tostring(v) end
+    table.sort(keys)
+    f:write("  fields ", table.concat(keys, " "), "\string\n")
+  end
+  local ok, st = pcall(node.subtypes, name)
+  if ok and st then
+    local keys = {}
+    for k, v in pairs(st) do keys[\string#keys+1] = tostring(k) .. "=" .. tostring(v) end
+    table.sort(keys)
+    f:write("  subtypes ", table.concat(keys, " "), "\string\n")
+  end
+end
+local w = node.whatsits()
+local keys = {}
+for k, v in pairs(w) do
+  keys[\string#keys+1] = tostring(k) .. "=" .. tostring(v)
+end
+table.sort(keys)
+f:write("whatsits ", table.concat(keys, " "), "\string\n")
+for k, v in pairs(w) do
+  local okw, wf = pcall(node.fields, "whatsit", v)
+  if okw and wf then
+    local fk = {}
+    for a, b in pairs(wf) do fk[\string#fk+1] = tostring(a) .. "=" .. tostring(b) end
+    table.sort(fk)
+    f:write("  whatsit ", k, " ", v, " fields ", table.concat(fk, " "), "\string\n")
+  end
+end
+f:close()
+}
+\csname end\endcsname
