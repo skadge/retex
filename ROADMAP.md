@@ -136,7 +136,7 @@ the engine state taken just before the first read of an auxiliary file.
 |---|---|
 | M0 | in progress (see below) |
 | M1–M7 | not started (automatic multi-pass from M1 is already in place) |
-| complex project | reference build blocked: the local TeX Live lacks `texlive-fonts-extra` and `biber` |
+| complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
 
 M0 progress:
 
