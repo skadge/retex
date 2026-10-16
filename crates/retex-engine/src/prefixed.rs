@@ -532,14 +532,9 @@ impl Engine {
                 Meaning::prim(Cmd::CharGiven, self.cur_val as u32)
             }
             shorthand::MATH_CHAR_DEF => {
+                // Kept in TeX's 15-bit form, as LuaTeX shows and reads it.
                 self.scan_fifteen_bit_int();
-                let v = self.cur_val as u32;
-                let code = if v == 0x8000 {
-                    crate::codes::MATH_ACTIVE
-                } else {
-                    crate::codes::math_code(v >> 12, (v >> 8) & 0xF, v & 0xFF)
-                };
-                Meaning::prim(Cmd::MathGiven, code as u32)
+                Meaning::prim(Cmd::MathGiven, self.cur_val as u32)
             }
             shorthand::UMATH_CHAR_DEF => {
                 let code = self.scan_umath_triple();

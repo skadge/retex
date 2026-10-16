@@ -208,8 +208,7 @@ impl Engine {
             }
             Cmd::MathGiven => {
                 self.print_esc_str("mathchar");
-                self.printer
-                    .print_hex(i64::from(crate::codes::mathchar_classic(chr)));
+                self.printer.print_str(&format!("\"{chr:04X}"));
             }
             Cmd::XmathGiven => {
                 self.print_esc_str("Umathchar");

@@ -71,16 +71,6 @@ pub fn initex_delcode(c: u32) -> i64 {
     if c == u32::from(b'.') { 0 } else { -1 }
 }
 
-/// Converts a packed math code back to TeX's 15-bit form
-/// (`class·4096 + fam·256 + char`), as `\mathchardef` meanings print it.
-pub fn mathchar_classic(code: u32) -> u32 {
-    let code = i64::from(code);
-    if code == MATH_ACTIVE {
-        return 0x8000;
-    }
-    math_class(code) * 0x1000 + (math_fam(code) & 0xF) * 0x100 + (math_char(code) & 0xFF)
-}
-
 /// Converts a TeX 24-bit delimiter code (`"uvvxyy`… as `\delcode` takes
 /// it) to the internal form; −1 stays −1.
 pub fn delcode_from_classic(v: i32) -> i64 {

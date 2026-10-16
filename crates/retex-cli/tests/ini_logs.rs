@@ -14,6 +14,7 @@ const MUST_PASS: &[&str] = &[
     "luadef",
     "luatex",
     "macros",
+    "mathcodes",
     "ts-align",
     "ts-boxes",
     "ts-errors",

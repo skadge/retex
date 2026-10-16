@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \mathchardef keeps TeX's 15-bit value; \mathcode and \Umathcode are packed.
+\mathchardef\x=256 \show\x \message{\number\x}
+\mathchardef\y="8000 \show\y \message{\number\y}
+\mathchardef\z="7123 \show\z \message{\number\z}
+\mathcode`a="8000 \mathcode`b="0100 \Umathcode`c=0 1 0
+\message{[\the\mathcode`a/\the\Umathcodenum`a][\the\mathcode`b/\the\Umathcodenum`b][\the\mathcode`c/\the\Umathcodenum`c]}
+\Umathcodenum`d=16777216 \message{[\the\mathcode`d/\the\Umathcodenum`d]}
+\Umathchardef\u=0 1 0 \show\u \message{\number\u}
+\Umathchardef\v="7 1 0 \show\v \message{\number\v}
+\end

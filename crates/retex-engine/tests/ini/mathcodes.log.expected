@@ -1,0 +1,31 @@
+ restricted system commands enabled.
+**mathcodes.tex
+(./mathcodes.tex
+> \x=\mathchar"0100.
+l.4 \mathchardef\x=256 \show\x
+                               \message{\number\x}
+
+256
+> \y=\mathchar"8000.
+l.5 \mathchardef\y="8000 \show\y
+                                 \message{\number\y}
+
+32768
+> \z=\mathchar"7123.
+l.6 \mathchardef\z="7123 \show\z
+                                 \message{\number\z}
+
+28963 [16777216/16777216][16777216/16777216][16777216/16777216]
+[16777216/16777216]
+> \u=\Umathchar"0"01"000000.
+l.10 \Umathchardef\u=0 1 0 \show\u
+                                   \message{\number\u}
+
+16777216
+> \v=\Umathchar"7"01"000000.
+l.11 \Umathchardef\v="7 1 0 \show\v
+                                    \message{\number\v}
+
+31457280)
+No pages of output.
+
