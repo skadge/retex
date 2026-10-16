@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \everyeof is inserted at the end of \scantokens pseudo-files too.
+\everyeof{\noexpand}\endlinechar=-1
+\edef\x{\scantokens{abc}}\show\x
+\everyeof{}\endlinechar=13
+\everyeof{\noexpand}
+\edef\x{\scantokens{abc}}\show\x
+\end

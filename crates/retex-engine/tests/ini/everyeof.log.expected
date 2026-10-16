@@ -1,0 +1,16 @@
+ restricted system commands enabled.
+**everyeof.tex
+(./everyeof.tex
+> \x=macro:
+->abc.
+l.5 \edef\x{\scantokens{abc}}\show\x
+                                    
+
+> \x=macro:
+->abc .
+l.8 \edef\x{\scantokens{abc}}\show\x
+                                    
+
+)
+No pages of output.
+

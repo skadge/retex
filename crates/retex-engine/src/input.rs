@@ -883,8 +883,13 @@ impl Engine {
             return true;
         }
         // End of file (or \endinput).
-        if !self.input.force_eof && is_file {
-            // e-TeX: insert \everyeof once.
+        let is_pseudo = matches!(
+            self.input.stack.last(),
+            Some(Level::Text(t)) if matches!(t.source, LineSource::Lines { pseudo: true, .. })
+        );
+        if !self.input.force_eof && (is_file || is_pseudo) {
+            // e-TeX: insert \everyeof once, for files and \scantokens
+            // pseudo-files.
             let every_eof = self
                 .eqtb
                 .toks_param(crate::primitives_gen::assign_toks::EVERYEOF)

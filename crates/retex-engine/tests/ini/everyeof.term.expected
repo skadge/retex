@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+(./everyeof.tex
+> \x=macro:
+->abc.
+l.5 \edef\x{\scantokens{abc}}\show\x
+                                    
+> \x=macro:
+->abc .
+l.8 \edef\x{\scantokens{abc}}\show\x
+                                    
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on everyeof.log.
