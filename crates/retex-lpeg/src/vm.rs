@@ -41,6 +41,8 @@ pub(crate) struct Buffers {
     /// (capture-list index, end of its values in `dynvals`) for each `Dyn`
     /// entry, in list order.
     dynmarks: Vec<(usize, usize)>,
+    /// Value stack for capture evaluation.
+    pub out: Vec<Value>,
 }
 
 impl Buffers {
@@ -61,9 +63,9 @@ impl Buffers {
 pub(crate) struct MatchInput<'a> {
     pub lua: &'a Lua,
     pub st: &'a State,
-    /// The subject as a Lua value (passed to match-time captures).
-    pub subject_value: &'a Value,
-    pub subject: &'a [u8],
+    /// The subject (passed to match-time captures).
+    pub subject: &'a mlua::String,
+    pub bytes: &'a [u8],
     pub args: &'a [Value],
     pub max_stack: usize,
 }
@@ -81,7 +83,7 @@ pub(crate) fn run(
     buf: &mut Buffers,
 ) -> Result<Option<usize>, LpErr> {
     let code = &prog.code[..];
-    let s = inp.subject;
+    let s = inp.bytes;
     let len = s.len();
     let limit = inp.max_stack.max(MIN_STACK);
     buf.stack.clear();
@@ -337,7 +339,7 @@ fn run_time(
             inp.lua,
             inp.st,
             &buf.caps,
-            inp.subject,
+            inp.bytes,
             prog,
             &buf.dynvals,
             inp.args,
@@ -348,11 +350,11 @@ fn run_time(
     // Without nested values the function gets the whole match.
     if values.is_empty() {
         values.push(Value::String(
-            inp.lua.create_string(&inp.subject[entry.pos..pos])?,
+            inp.lua.create_string(&inp.bytes[entry.pos..pos])?,
         ));
     }
     let mut args = MultiValue::with_capacity(values.len() + 2);
-    args.push_back(inp.subject_value.clone());
+    args.push_back(Value::String(inp.subject.clone()));
     args.push_back(Value::Integer(pos as i64 + 1));
     args.extend(values);
     let res = call_function(&inp.st.pcall, f, args)?;
@@ -366,7 +368,7 @@ fn run_time(
             let Some(p) = inp.lua.coerce_integer(v)? else {
                 return Err(bad());
             };
-            if p <= pos as i64 || p > inp.subject.len() as i64 + 1 {
+            if p <= pos as i64 || p > inp.bytes.len() as i64 + 1 {
                 return Err(bad());
             }
             (p - 1) as usize

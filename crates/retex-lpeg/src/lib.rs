@@ -313,7 +313,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         let st2 = st.clone();
         let func = lua.create_function(move |lua, args: MultiValue| {
             let _scope = StackScope::enter();
-            match f(lua, &st2, &args) {
+            match f(lua, &st2, args) {
                 Ok(v) => Ok(v),
                 Err(e) => st2.error_values(lua, e),
             }

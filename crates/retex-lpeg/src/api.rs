@@ -69,7 +69,7 @@ impl UserData for Pattern {
     }
 }
 
-type RawFn = fn(&Lua, &State, &MultiValue) -> Result<MultiValue, LpErr>;
+type RawFn = fn(&Lua, &State, MultiValue) -> Result<MultiValue, LpErr>;
 
 /// The raw functions, by name.
 pub(crate) fn functions() -> Vec<(&'static str, RawFn)> {
@@ -276,7 +276,7 @@ fn grammar(lua: &Lua, t: &Table, argn: u32) -> Result<P, LpErr> {
     Ok(Rc::new(Node::Grammar(Rc::new(g))))
 }
 
-fn lp_p(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_p(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     if a.is_empty() {
         return Err(LpErr::Arg(1, "value expected".into()));
     }
@@ -289,7 +289,7 @@ fn lp_p(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, t)
 }
 
-fn lp_r(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_r(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let mut set = CharSet::EMPTY;
     for (i, v) in a.iter().enumerate() {
         let s = check_string(lua, st, Some(v), i as u32 + 1)?;
@@ -307,7 +307,7 @@ fn lp_r(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, tree::set_node(set))
 }
 
-fn lp_s(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_s(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let s = check_string(lua, st, a.front(), 1)?;
     let mut set = CharSet::EMPTY;
     for &c in s.as_bytes().iter() {
@@ -316,7 +316,7 @@ fn lp_s(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, tree::set_node(set))
 }
 
-fn lp_v(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_v(lua: &Lua, _st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let key = match a.front() {
         Some(Value::Nil) => return Err(LpErr::Arg(1, "non-nil value expected".into())),
         Some(v) => v.clone(),
@@ -326,7 +326,7 @@ fn lp_v(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, Rc::new(Node::Open(key)))
 }
 
-fn lp_b(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_b(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     let Some(n) = tree::fixed_len(&p, None, &mut Vec::new(), 0)? else {
         return Err(LpErr::Arg(1, "pattern may not have fixed length".into()));
@@ -340,12 +340,12 @@ fn lp_b(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, Rc::new(Node::Behind(p, n)))
 }
 
-fn simple_capture(lua: &Lua, st: &State, a: &MultiValue, cap: Cap) -> Result<MultiValue, LpErr> {
+fn simple_capture(lua: &Lua, st: &State, a: MultiValue, cap: Cap) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     new_pattern(lua, Rc::new(Node::Capture(cap, p)))
 }
 
-fn func_capture(lua: &Lua, st: &State, a: &MultiValue, fold: bool) -> Result<MultiValue, LpErr> {
+fn func_capture(lua: &Lua, st: &State, a: MultiValue, fold: bool) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     let f = match a.get(1) {
         Some(f @ Value::Function(_)) => f.clone(),
@@ -355,7 +355,7 @@ fn func_capture(lua: &Lua, st: &State, a: &MultiValue, fold: bool) -> Result<Mul
     new_pattern(lua, Rc::new(Node::Capture(cap, p)))
 }
 
-fn lp_carg(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_carg(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let n = check_integer(lua, st, a.front(), 1)?;
     if !(1..=MAX_INDEX).contains(&n) {
         return Err(LpErr::Arg(1, "invalid argument index".into()));
@@ -366,7 +366,7 @@ fn lp_carg(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     )
 }
 
-fn lp_cb(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_cb(lua: &Lua, _st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let Some(k) = a.front() else {
         return Err(LpErr::Arg(1, "value expected".into()));
     };
@@ -376,7 +376,7 @@ fn lp_cb(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     )
 }
 
-fn lp_cc(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_cc(lua: &Lua, _st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     if a.is_empty() {
         return new_pattern(lua, Rc::new(Node::True));
     }
@@ -387,7 +387,7 @@ fn lp_cc(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     )
 }
 
-fn lp_cg(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_cg(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     let key = match a.get(1) {
         None | Some(Value::Nil) => None,
@@ -396,19 +396,19 @@ fn lp_cg(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, Rc::new(Node::Capture(Cap::Group(key), p)))
 }
 
-fn binop(lua: &Lua, st: &State, a: &MultiValue, f: fn(P, P) -> P) -> Result<MultiValue, LpErr> {
+fn binop(lua: &Lua, st: &State, a: MultiValue, f: fn(P, P) -> P) -> Result<MultiValue, LpErr> {
     let x = to_tree(lua, st, a.front(), 1)?;
     let y = to_tree(lua, st, a.get(1), 2)?;
     new_pattern(lua, f(x, y))
 }
 
-fn lp_pow(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_pow(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     let n = check_integer(lua, st, a.get(1), 2)?;
     new_pattern(lua, tree::repeat(p, n)?)
 }
 
-fn lp_div(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_div(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     let v = a.get(1).cloned().unwrap_or(Value::Nil);
     let cap = match &v {
@@ -427,7 +427,7 @@ fn lp_div(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
     new_pattern(lua, Rc::new(Node::Capture(cap, p)))
 }
 
-fn lp_type(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_type(lua: &Lua, _st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     match a.front() {
         Some(Value::UserData(ud)) if ud.is::<Pattern>() => {
             one(Value::String(lua.create_string("pattern")?))
@@ -436,7 +436,7 @@ fn lp_type(lua: &Lua, _st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> 
     }
 }
 
-fn lp_setmaxstack(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_setmaxstack(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let n = check_integer(lua, st, a.front(), 1)?;
     if !(1..=MAX_STACK_LIMIT).contains(&n) {
         return Err(LpErr::Arg(1, "out of range".into()));
@@ -445,7 +445,7 @@ fn lp_setmaxstack(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, L
     Ok(MultiValue::new())
 }
 
-fn lp_locale(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_locale(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let t = match a.front() {
         None | Some(Value::Nil) => lua.create_table()?,
         Some(Value::Table(t)) => t.clone(),
@@ -499,13 +499,20 @@ fn program(lua: &Lua, st: &State, v: Option<&Value>) -> Result<Rc<Program>, LpEr
     Ok(Rc::new(compile::compile(lua, &t)?))
 }
 
-fn lp_match(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_match(lua: &Lua, st: &State, mut a: MultiValue) -> Result<MultiValue, LpErr> {
     let prog = program(lua, st, a.front())?;
     let subject = check_string(lua, st, a.get(1), 2)?;
     let init = match a.get(2) {
         None | Some(Value::Nil) => 1,
         v => check_integer(lua, st, v, 3)?,
     };
+    let extra: Vec<Value> = if a.len() > 3 {
+        a.iter().skip(3).cloned().collect()
+    } else {
+        Vec::new()
+    };
+    // The argument list becomes the result list (saves an allocation).
+    a.clear();
     let bytes = subject.as_bytes();
     let len = bytes.len();
     let start = if init > 0 {
@@ -515,34 +522,46 @@ fn lp_match(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> 
     } else {
         0
     };
-    let extra: Vec<Value> = a.iter().skip(3).cloned().collect();
-    let subject_value = Value::String(subject.clone());
     let mut buf = st.pool.borrow_mut().pop().unwrap_or_default();
     let inp = MatchInput {
         lua,
         st,
-        subject_value: &subject_value,
-        subject: &bytes,
+        subject: &subject,
+        bytes: &bytes,
         args: &extra,
         max_stack: st.max_stack.get(),
     };
     let result = match vm::run(&prog, &inp, start, &mut buf) {
         Ok(Some(end)) => {
             if buf.caps.is_empty() {
-                one(Value::Integer(end as i64 + 1))
+                a.push_back(Value::Integer(end as i64 + 1));
+                Ok(a)
             } else {
                 let mut ev = Eval::new(lua, st, &buf.caps, &bytes, &prog, &buf.dynvals, &extra);
-                match ev.eval_range(0, buf.caps.len()) {
-                    Ok(()) if ev.out.is_empty() => one(Value::Integer(end as i64 + 1)),
+                ev.out = std::mem::take(&mut buf.out);
+                let r = match ev.eval_range(0, buf.caps.len()) {
+                    Ok(()) if ev.out.is_empty() => {
+                        a.push_back(Value::Integer(end as i64 + 1));
+                        Ok(a)
+                    }
                     Ok(()) if ev.out.len() > MAX_RESULTS => Err(LpErr::Raw(Value::String(
                         lua.create_string("stack overflow")?,
                     ))),
-                    Ok(()) => Ok(MultiValue::from_vec(ev.out)),
+                    Ok(()) => {
+                        a.extend(ev.out.drain(..));
+                        Ok(a)
+                    }
                     Err(e) => Err(e),
-                }
+                };
+                ev.out.clear();
+                buf.out = ev.out;
+                r
             }
         }
-        Ok(None) => one(Value::Nil),
+        Ok(None) => {
+            a.push_back(Value::Nil);
+            Ok(a)
+        }
         Err(e) => Err(e),
     };
     buf.reset();
@@ -556,7 +575,7 @@ fn print_out(s: &str) {
     let _ = out.flush();
 }
 
-fn lp_ptree(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_ptree(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let p = to_tree(lua, st, a.front(), 1)?;
     let mut s = String::from("[]\n");
     dump_tree(lua, &p, 0, &mut s);
@@ -565,7 +584,7 @@ fn lp_ptree(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> 
     Ok(MultiValue::new())
 }
 
-fn lp_pcode(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+fn lp_pcode(lua: &Lua, st: &State, a: MultiValue) -> Result<MultiValue, LpErr> {
     let prog = program(lua, st, a.front())?;
     let mut s = String::from("[]\n");
     for (i, inst) in prog.code.iter().enumerate() {
