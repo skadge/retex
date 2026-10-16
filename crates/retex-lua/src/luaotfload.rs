@@ -85,7 +85,7 @@ luaotfload.main = function()
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.aux.set_capheight")
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.aux.set_xheight")
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.rewrite_fontname")
-  lb.create_callback("luaotfload.parse_color", "value", noop)
+  lb.create_callback("luaotfload.parse_color", "exclusive", noop)
   return true
 end
 return luaotfload
