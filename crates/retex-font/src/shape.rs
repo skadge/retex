@@ -91,6 +91,10 @@ pub struct ShapedGlyph {
     pub x_offset: i32,
     /// Vertical offset in scaled points (mark positioning).
     pub y_offset: i32,
+    /// Index of the first input character this glyph comes from (for a
+    /// ligature, its first component). When normalization changes the
+    /// length of the input, this indexes the normalized text instead.
+    pub cluster: usize,
 }
 
 /// An element of the shaped output.
@@ -180,6 +184,8 @@ struct Slot {
     /// Offsets in scaled points.
     x_off: i32,
     y_off: i32,
+    /// Input index of the first character (see [`ShapedGlyph::cluster`]).
+    cluster: usize,
 }
 
 struct Run<'a> {
@@ -229,24 +235,25 @@ impl Shaper {
             })
             .collect();
         let chars = crate::normalize::normalize(&chars, |c| tex.has_char(c));
-        let slot = |code: u32, glyph: Option<u16>| Slot {
+        let slot = |code: u32, glyph: Option<u16>, cluster: usize| Slot {
             glyph,
             code,
             components: Vec::new(),
             kern: 0,
             x_off: 0,
             y_off: 0,
+            cluster,
         };
         let mut slots = Vec::with_capacity(chars.len());
-        for c in chars {
+        for (i, c) in chars.into_iter().enumerate() {
             let g = tex.glyph(c);
-            slots.push(slot(c, g));
+            slots.push(slot(c, g, i));
             // A missing character is followed by the font's .notdef glyph
             // (TeX drops the missing character itself).
             if g.is_none()
                 && let Some(n) = tex.code_of_glyph(0)
             {
-                slots.push(slot(n, Some(0)));
+                slots.push(slot(n, Some(0), i));
             }
         }
         let mut run = Run {
@@ -284,6 +291,7 @@ impl Run<'_> {
                 components: s.components,
                 x_offset: s.x_off,
                 y_offset: s.y_off,
+                cluster: s.cluster,
             }));
             if kern != 0 && i + 1 < n {
                 out.push(ShapedItem::Kern(self.tex.scale(f64::from(kern))));
