@@ -277,7 +277,7 @@ impl Engine {
             }
             NodeData::Whatsit(w) => {
                 let w = (**w).clone();
-                self.display_whatsit(&w);
+                self.display_whatsit(&w, sub);
             }
             NodeData::Glue { spec, leader } => {
                 let (spec, leader) = (*spec, *leader);
@@ -453,7 +453,7 @@ impl Engine {
     }
 
     /// Displays a whatsit (TeX82 §1356 with LuaTeX's additions).
-    fn display_whatsit(&mut self, w: &Whatsit) {
+    fn display_whatsit(&mut self, w: &Whatsit, sub: u16) {
         match w {
             Whatsit::Open { stream, name } => {
                 self.print_esc_str("openout");
@@ -523,7 +523,87 @@ impl Engine {
             }
             Whatsit::PdfSave => self.print_esc_str("pdfsave"),
             Whatsit::PdfRestore => self.print_esc_str("pdfrestore"),
-            Whatsit::Other { .. } => self.printer.print_str("whatsit?"),
+            Whatsit::Other { fields, data } => self.display_other_whatsit(sub, fields, data),
+        }
+    }
+
+    /// Displays the PDF whatsits kept in generic form (`\pdfextension
+    /// dest`, `startlink`, `endlink`, `refobj`, `annot`).
+    fn display_other_whatsit(&mut self, sub: u16, fields: &[i64], data: &[u8]) {
+        use crate::nodes::whatsit_sub as ws;
+        let split = |d: &[u8]| -> (Vec<u8>, Vec<u8>) {
+            match d.iter().position(|&b| b == 0) {
+                Some(i) => (d[..i].to_vec(), d[i + 1..].to_vec()),
+                None => (d.to_vec(), Vec::new()),
+            }
+        };
+        let dims = |e: &mut Engine, f: &[i64]| {
+            if f.len() >= 3 {
+                e.printer.print_char('(' as u32);
+                e.print_rule_dimen(f[1] as i32);
+                e.printer.print_char('+' as u32);
+                e.print_rule_dimen(f[2] as i32);
+                e.printer.print_str(")x");
+                e.print_rule_dimen(f[0] as i32);
+            }
+        };
+        match sub {
+            ws::PDF_END_LINK => self.print_esc_str("pdfendlink"),
+            ws::PDF_REFOBJ => {
+                self.print_esc_str("pdfrefobj ");
+                self.printer.print_int(fields.first().copied().unwrap_or(0));
+            }
+            ws::PDF_DEST => {
+                let (name, kind) = split(data);
+                self.print_esc_str("pdfdest ");
+                if !name.is_empty() && name.iter().all(u8::is_ascii_digit) {
+                    self.printer.print_str("num");
+                    self.printer.print_bytes(&name);
+                } else {
+                    self.printer.print_str("name{");
+                    self.printer.print_bytes(&name);
+                    self.printer.print_char('}' as u32);
+                }
+                self.printer.print_char(' ' as u32);
+                self.printer.print_bytes(&kind);
+            }
+            ws::PDF_START_LINK => {
+                let (attr, action) = split(data);
+                self.print_esc_str("pdfstartlink");
+                dims(self, fields);
+                if !attr.is_empty() {
+                    self.printer.print_str(" attr{");
+                    self.printer.print_bytes(&attr);
+                    self.printer.print_char('}' as u32);
+                }
+                self.printer.print_str(" action ");
+                let a = String::from_utf8_lossy(&action).into_owned();
+                if let Some(rest) = a.strip_prefix("/S /GoTo ") {
+                    self.printer.print_str("goto ");
+                    if let Some(n) = rest.strip_prefix("/Num ") {
+                        self.printer.print_str("num");
+                        self.printer.print_str(n.trim());
+                    } else if let Some(n) = rest.strip_prefix("/Name (") {
+                        self.printer.print_str("name{");
+                        self.printer.print_str(n.trim_end_matches(')'));
+                        self.printer.print_char('}' as u32);
+                    } else {
+                        self.printer.print_str(rest);
+                    }
+                } else {
+                    self.printer.print_str("user{");
+                    self.printer.print_bytes(&action);
+                    self.printer.print_char('}' as u32);
+                }
+            }
+            ws::PDF_ANNOT => {
+                self.print_esc_str("pdfannot");
+                dims(self, fields);
+                self.printer.print_char('{' as u32);
+                self.printer.print_bytes(data);
+                self.printer.print_char('}' as u32);
+            }
+            _ => self.printer.print_str("whatsit?"),
         }
     }
 

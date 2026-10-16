@@ -266,7 +266,7 @@ impl Engine {
                 self.scan_int();
                 self.random_seed = self.cur_val;
             }
-            3 => {}
+            3 => self.append_ext_whatsit(crate::nodes::Whatsit::SavePos),
             4 | 5 => {
                 // \latelua: a whatsit executed at shipout.
                 let data = self.scan_general_text();
