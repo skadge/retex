@@ -190,7 +190,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
     }
     let id = with_engine(lua, |e| {
         let tex = &font.tex;
-        let mut params = vec![0; 8];
+        let mut params = vec![0; tex.params.len() + 1];
         for (i, p) in tex.params.iter().enumerate() {
             params[i + 1] = *p;
         }

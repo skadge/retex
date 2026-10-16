@@ -65,7 +65,7 @@ fn m0_hello_world() {
     assert_eq!(f.tex.name, "[lmroman10-regular]:+tlig;");
     assert_eq!(
         f.tex.params,
-        [0, 218235, 109117, 72745, 282460, 655360, 72745]
+        [0, 218235, 109117, 72745, 282460, 655360, 72745, 447611]
     );
     let glyph = |c: u32, cluster: usize| {
         ShapedItem::Glyph(ShapedGlyph {

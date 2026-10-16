@@ -28,6 +28,16 @@
 //!   `OS/2` `sxHeight`, or the height of `x` when that is zero;
 //!   `\fontdimen6` (quad) is the em (the size); `\fontdimen7` (extra space)
 //!   is a third of the space. Fractions are taken before rounding.
+//! * **`\fontdimen8`** is the cap height (`OS/2` `sCapHeight`), as with
+//!   XeTeX; so OpenType fonts have 8 parameters.
+//! * **Math fonts.** With `script=math` and a `MATH` table, the font gets
+//!   luaotfload's `MathConstants` ([`MathValue`]); the option
+//!   `mathfontdimen=xetex` then sets `\fontdimen10`–`65` to the 56
+//!   constants in table order (XeTeX's layout), `mathfontdimen=tex2` sets
+//!   `\fontdimen8`–`22` to the TeX symbol font parameters (σ8–σ22) and
+//!   `mathfontdimen=tex3` sets `\fontdimen9`–`13` to the big operator
+//!   spacings (ξ9–ξ13), each derived from the constants as listed in
+//!   [`TEX2_PARAMS`] and [`TEX3_PARAMS`]. The last `mathfontdimen` wins.
 //! * **Size.** A size given with `scaled` (negative in TeX's convention)
 //!   multiplies the design size from the `GPOS` `size` feature, or 10pt if
 //!   there is none.
@@ -43,6 +53,58 @@ use crate::font::OpenTypeFont;
 use crate::layout::GsubSubtable;
 use crate::request::{FeatureValue, FontRequest};
 use crate::{Error, Tag};
+
+/// A math constant as luaotfload reports it (in the font's
+/// `MathConstants` table and through `luaotfload.aux.get_math_dimension`):
+/// percentages are integers, lengths unrounded scaled points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MathValue {
+    /// A percentage (`ScriptPercentScaleDown` and the like).
+    Percent(i32),
+    /// A length in scaled points, not rounded.
+    Scaled(f64),
+}
+
+impl MathValue {
+    /// The value as TeX reads it into a dimension or integer.
+    pub fn to_sp(self) -> i32 {
+        match self {
+            MathValue::Percent(p) => p,
+            MathValue::Scaled(v) => round_sp(v),
+        }
+    }
+}
+
+/// `mathfontdimen=tex2`: the constant behind `\fontdimen8`–`22` (σ8–σ22:
+/// num1–3, denom1–2, sup1–3, sub1–2, sup_drop, sub_drop, delim1–2,
+/// axis_height). Observed with Latin Modern Math and Libertinus Math.
+pub const TEX2_PARAMS: [&str; 15] = [
+    "FractionNumeratorDisplayStyleShiftUp",
+    "FractionNumeratorShiftUp",
+    "StackTopShiftUp",
+    "FractionDenominatorDisplayStyleShiftDown",
+    "FractionDenominatorShiftDown",
+    "SuperscriptShiftUp",
+    "SuperscriptShiftUp",
+    "SuperscriptShiftUpCramped",
+    "SubscriptShiftDown",
+    "SubscriptShiftDown",
+    "SuperscriptBaselineDropMax",
+    "SubscriptBaselineDropMin",
+    "FractionDelimiterDisplayStyleSize",
+    "FractionDelimiterSize",
+    "AxisHeight",
+];
+
+/// `mathfontdimen=tex3`: the constants behind `\fontdimen9`–`12`
+/// (big_op_spacing1–4); `\fontdimen13` (big_op_spacing5) is 0 and
+/// `\fontdimen8` keeps the cap height.
+pub const TEX3_PARAMS: [&str; 4] = [
+    "UpperLimitGapMin",
+    "LowerLimitGapMin",
+    "UpperLimitBaselineRiseMin",
+    "LowerLimitBaselineDropMin",
+];
 
 /// First code assigned to unencoded glyphs.
 pub const PRIVATE_BASE: u32 = 0xF0000;
@@ -125,8 +187,11 @@ pub struct TexFont {
     pub design_size: i32,
     /// Units per em of the font file.
     pub units_per_em: u16,
-    /// `\fontdimen1`–`\fontdimen7`.
-    pub params: [i32; 7],
+    /// `\fontdimen1`, `\fontdimen2`, … (index 0 is `\fontdimen1`).
+    pub params: Vec<i32>,
+    /// luaotfload's `MathConstants`, for `script=math` requests of fonts
+    /// with a `MATH` table, in its order (see [`crate::math`]).
+    pub math: Option<Vec<(&'static str, MathValue)>>,
     /// Characters sorted by code, with their glyph ids.
     chars: Vec<(u32, u16)>,
     /// Widths by glyph id.
@@ -258,7 +323,8 @@ impl TexFont {
                 .unwrap_or(0.0),
         };
         let slant = -(italic_angle.to_radians().tan());
-        let params = [
+        let cap_height = font.os2.map_or(0, |o| o.cap_height);
+        let mut params = vec![
             round_sp(slant * 65536.0),
             round_sp(space),
             round_sp(space / 2.0),
@@ -266,7 +332,46 @@ impl TexFont {
             scale(x_height_units),
             size,
             round_sp(space / 3.0),
+            scale(f64::from(cap_height)),
         ];
+        let math = match (&font.math, request.script.as_deref()) {
+            (Some(m), Some("math")) => Some(math_constants(m, f, size_f)),
+            _ => None,
+        };
+        if let Some(m) = &math {
+            let get = |n: &str| {
+                m.iter()
+                    .find(|(k, _)| *k == n)
+                    .map_or(0, |(_, v)| v.to_sp())
+            };
+            let mode = request
+                .features
+                .iter()
+                .rev()
+                .find(|(k, _)| k == "mathfontdimen")
+                .map(|(_, v)| v);
+            match mode {
+                Some(FeatureValue::Value(v)) if v == "xetex" => {
+                    params.resize(65, 0);
+                    for (i, n) in crate::math::CONSTANT_NAMES.iter().enumerate() {
+                        params[9 + i] = get(n);
+                    }
+                }
+                Some(FeatureValue::Value(v)) if v == "tex2" => {
+                    params.resize(22, 0);
+                    for (i, n) in TEX2_PARAMS.iter().enumerate() {
+                        params[7 + i] = get(n);
+                    }
+                }
+                Some(FeatureValue::Value(v)) if v == "tex3" => {
+                    params.resize(13, 0);
+                    for (i, n) in TEX3_PARAMS.iter().enumerate() {
+                        params[8 + i] = get(n);
+                    }
+                }
+                _ => {}
+            }
+        }
 
         let tounicode = build_tounicode(font, &glyph_codes);
         Ok(TexFont {
@@ -278,12 +383,22 @@ impl TexFont {
             design_size: 0,
             units_per_em: upem,
             params,
+            math,
             chars,
             widths,
             vertical,
             glyph_codes,
             tounicode,
         })
+    }
+
+    /// The math constant `name`, if the font has math constants.
+    pub fn math_constant(&self, name: &str) -> Option<MathValue> {
+        self.math
+            .as_ref()?
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| *v)
     }
 
     /// The glyph id of character `code`.
@@ -335,7 +450,7 @@ impl TexFont {
             .filter(|&c| c != u32::MAX)
     }
 
-    /// `\fontdimen n` for `n` in 1–7.
+    /// `\fontdimen n` (from 1).
     pub fn param(&self, n: usize) -> Option<i32> {
         n.checked_sub(1).and_then(|i| self.params.get(i)).copied()
     }
@@ -385,6 +500,7 @@ impl PartialEq for TexFont {
             && self.design_size == other.design_size
             && self.units_per_em == other.units_per_em
             && self.params == other.params
+            && self.math == other.math
             && self.glyph_codes == other.glyph_codes
             && self.tounicode == other.tounicode
             && self.chars().eq(other.chars())
@@ -468,7 +584,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT1";
+const MAGIC: &[u8; 8] = b"RTXFONT2";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());
@@ -517,8 +633,24 @@ impl TexFont {
             out.extend_from_slice(&v.to_le_bytes());
         }
         out.extend_from_slice(&self.size_f64.to_bits().to_le_bytes());
-        for p in self.params {
+        out.extend_from_slice(&(self.params.len() as u32).to_le_bytes());
+        for p in &self.params {
             out.extend_from_slice(&p.to_le_bytes());
+        }
+        match &self.math {
+            None => out.extend_from_slice(&u32::MAX.to_le_bytes()),
+            Some(m) => {
+                out.extend_from_slice(&(m.len() as u32).to_le_bytes());
+                for (k, v) in m {
+                    put_str(&mut out, k);
+                    let (tag, bits) = match v {
+                        MathValue::Percent(p) => (0u32, *p as u64),
+                        MathValue::Scaled(x) => (1u32, x.to_bits()),
+                    };
+                    out.extend_from_slice(&tag.to_le_bytes());
+                    out.extend_from_slice(&bits.to_le_bytes());
+                }
+            }
         }
         out.extend_from_slice(&(self.chars.len() as u32).to_le_bytes());
         for &(c, g) in &self.chars {
@@ -564,10 +696,34 @@ impl TexFont {
         let lo = u64::from(r.u32()?);
         let hi = u64::from(r.u32()?);
         let size_f64 = f64::from_bits(lo | (hi << 32));
-        let mut params = [0; 7];
-        for p in &mut params {
-            *p = r.i32()?;
+        let n = r.u32()? as usize;
+        let mut params = Vec::with_capacity(n.min(256));
+        for _ in 0..n {
+            params.push(r.i32()?);
         }
+        let n = r.u32()?;
+        let math = if n == u32::MAX {
+            None
+        } else {
+            let mut m = Vec::new();
+            for _ in 0..n {
+                let k = r.str()?;
+                let name = math_name(&k).ok_or(Error::Malformed("bad math constant in cache"))?;
+                let tag = r.u32()?;
+                let lo = u64::from(r.u32()?);
+                let hi = u64::from(r.u32()?);
+                let bits = lo | (hi << 32);
+                m.push((
+                    name,
+                    if tag == 0 {
+                        MathValue::Percent(bits as i32)
+                    } else {
+                        MathValue::Scaled(f64::from_bits(bits))
+                    },
+                ));
+            }
+            Some(m)
+        };
         let n = r.u32()? as usize;
         let mut chars = Vec::with_capacity(n.min(data.len() / 6));
         for _ in 0..n {
@@ -616,6 +772,7 @@ impl TexFont {
             design_size,
             units_per_em,
             params,
+            math,
             chars,
             widths,
             vertical,
@@ -623,4 +780,54 @@ impl TexFont {
             tounicode,
         })
     }
+}
+
+/// The names luaotfload adds to the `MATH` table constants.
+const EXTRA_MATH_NAMES: [&str; 4] = [
+    "MinConnectorOverlap",
+    "SpaceBeforeScript",
+    "FractionDelimiterSize",
+    "FractionDelimiterDisplayStyleSize",
+];
+
+/// The static name equal to `k`, for math constants read from a cache.
+fn math_name(k: &str) -> Option<&'static str> {
+    crate::math::CONSTANT_NAMES
+        .iter()
+        .chain(&EXTRA_MATH_NAMES)
+        .find(|&&n| n == k)
+        .copied()
+}
+
+/// luaotfload's `MathConstants` for `m` scaled by `f` (scaled points per
+/// font unit) at size `size` (scaled points).
+fn math_constants(m: &crate::math::MathTable, f: f64, size: f64) -> Vec<(&'static str, MathValue)> {
+    let mut out: Vec<(&'static str, MathValue)> = crate::math::CONSTANT_NAMES
+        .iter()
+        .enumerate()
+        .map(|(i, &n)| {
+            let v = m.constants[i];
+            let v = if crate::math::is_percent(i) {
+                MathValue::Percent(i32::from(v))
+            } else {
+                MathValue::Scaled(f64::from(v) * f)
+            };
+            (n, v)
+        })
+        .collect();
+    let after = out
+        .iter()
+        .find(|(k, _)| *k == "SpaceAfterScript")
+        .map_or(MathValue::Scaled(0.0), |(_, v)| *v);
+    out.push((
+        "MinConnectorOverlap",
+        MathValue::Scaled(f64::from(m.min_connector_overlap) * f),
+    ));
+    out.push(("SpaceBeforeScript", after));
+    out.push(("FractionDelimiterSize", MathValue::Scaled(1.01 * size)));
+    out.push((
+        "FractionDelimiterDisplayStyleSize",
+        MathValue::Scaled(2.4 * size),
+    ));
+    out
 }
