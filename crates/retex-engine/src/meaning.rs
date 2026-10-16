@@ -179,6 +179,14 @@ impl Engine {
             Cmd::OtherChar => chr_cmd(self, "the character "),
             Cmd::TabMark if chr < 0x11_0000 => chr_cmd(self, "alignment tab character "),
             Cmd::UndefinedCs => self.printer.print_str("undefined"),
+            Cmd::LuaCall => {
+                self.printer.print_str("luacall ");
+                self.printer.print_int(i64::from(chr));
+            }
+            Cmd::LuaExpandableCall => {
+                self.printer.print_str("expandable luacall ");
+                self.printer.print_int(i64::from(chr));
+            }
             Cmd::Call | Cmd::LongCall | Cmd::OuterCall | Cmd::LongOuterCall => {
                 // Handled by print_macro_kind when the macro is known.
                 let n = cmd as u32 - Cmd::Call as u32;

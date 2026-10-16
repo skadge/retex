@@ -352,13 +352,19 @@ impl Engine {
         0
     }
 
-    /// `\luadef`.
-    pub fn def_lua_call(&mut self, global: bool) {
+    /// `\luadef`: an expandable Lua call, or a non-expandable one when
+    /// `\protected`.
+    pub fn def_lua_call(&mut self, global: bool, protected: bool) {
         self.get_r_token();
         let p = self.cur_cs;
         self.scan_optional_equals();
         self.scan_int();
-        let m = crate::eqtb::Meaning::prim(Cmd::LuaCall, self.cur_val as u32);
+        let cmd = if protected {
+            Cmd::LuaCall
+        } else {
+            Cmd::LuaExpandableCall
+        };
+        let m = crate::eqtb::Meaning::prim(cmd, self.cur_val as u32);
         self.define(
             global,
             crate::eqtb::Loc::Cs(p),
@@ -393,7 +399,8 @@ impl Engine {
 
     /// Calls a registered Lua function (`\luafunction n`).
     pub fn call_lua_function(&mut self, n: i32) {
-        let code = format!("return lua.get_functions_table()[{n}]()");
+        // The function receives its slot number.
+        let code = format!("return lua.get_functions_table()[{n}]({n})");
         self.run_lua(code.as_bytes());
     }
 

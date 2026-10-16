@@ -101,6 +101,7 @@ impl Engine {
         }
         // Discard \long, \outer and \protected if irrelevant.
         if self.cur_cmd != Cmd::Def
+            && self.cur_cmd != Cmd::DefLuaCall
             && (a & (prefix::LONG | prefix::OUTER | prefix::PROTECTED)) != 0
             && self.eqtb.int(pg::assign_int::SUPPRESSLONGERROR) <= 0
         {
@@ -415,7 +416,7 @@ impl Engine {
                 }
             }
             Cmd::SetInteraction => self.new_interaction(),
-            Cmd::DefLuaCall => self.def_lua_call(global),
+            Cmd::DefLuaCall => self.def_lua_call(global, a & prefix::PROTECTED != 0),
             Cmd::AssignBoxDir | Cmd::AssignBoxDirection => {
                 self.scan_register_num();
                 let n = self.cur_val as u32;

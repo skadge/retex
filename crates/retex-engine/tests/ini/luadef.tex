@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())
+local t = lua.get_functions_table()
+t[1] = function(...) local a = {...} texio.write_nl("CALL1 n=" .. select('#', ...) .. " a1=" .. tostring(a[1])) tex.sprint("X") end
+t[2] = function(...) texio.write_nl("CALL2 n=" .. select('#', ...)) tex.sprint("Y") end}
+\luadef\x=1
+\protected\luadef\y=2
+\show\x \show\y
+\message{[\meaning\x][\meaning\y]}
+\edef\z{\x|\y}\show\z
+\setbox0\hbox{\luafunction1}
+\long\luadef\w=1 \show\w
+\global\luadef\v=1 {\luadef\u=2}\show\u
+\end

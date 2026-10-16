@@ -1,0 +1,25 @@
+ restricted system commands enabled.
+(./luadef.tex
+> \x=expandable luacall 1.
+l.8 \show\x
+            \show\y
+> \y=luacall 2.
+l.8 \show\x \show\y
+                   
+[expandable luacall 1][luacall 2]
+CALL1 n=1 a1=1
+> \z=macro:
+->X|\y .
+l.10 \edef\z{\x|\y}\show\z
+                          
+CALL1 n=1 a1=1
+> \w=expandable luacall 1.
+l.12 \long\luadef\w=1 \show\w
+                             
+> \u=undefined.
+l.13 \global\luadef\v=1 {\luadef\u=2}\show\u
+                                            
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on luadef.log.
