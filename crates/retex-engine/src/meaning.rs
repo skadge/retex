@@ -27,6 +27,11 @@ impl Engine {
     /// Prints a control sequence with a trailing space where TeX adds one
     /// (`print_cs`).
     pub fn print_cs(&mut self, p: CsId) {
+        if !self.hash.contains(p) {
+            // A corrupt token (§262).
+            self.print_esc_str("IMPOSSIBLE.");
+            return;
+        }
         match self.hash.kind(p).clone() {
             CsKind::Null => {
                 self.print_esc_str("csname");

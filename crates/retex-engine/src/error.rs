@@ -516,6 +516,16 @@ impl Engine {
         self.error();
     }
 
+    /// A LuaTeX warning (`warning  (category): message` on a line of its
+    /// own); it counts as a warning for the final "see the transcript"
+    /// note.
+    pub fn luatex_warning(&mut self, category: &str, msg: &str) {
+        self.printer.luatex_warning(category, msg);
+        if self.err.history == History::Spotless {
+            self.err.history = History::WarningIssued;
+        }
+    }
+
     /// Starts diagnostic output (`begin_diagnostic`): goes to the log only
     /// unless `\tracingonline > 0`.
     pub fn begin_diagnostic(&mut self) {

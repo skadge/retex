@@ -59,9 +59,12 @@ fn token_field(lua: &Lua, t: Token, key: &str) -> mlua::Result<Value> {
             "id" => R::I(i64::from(t.0)),
             "csname" => {
                 if t.is_cs() {
-                    match e.hash.kind(t.cs_id()) {
-                        CsKind::Active(_) => R::Nil,
-                        _ => R::S(e.hash.name(t.cs_id()).to_vec()),
+                    // The undefined control sequence has an empty name; an
+                    // active character's name is the character.
+                    if t.cs_id() == retex_engine::hash::UNDEFINED_CS {
+                        R::S(Vec::new())
+                    } else {
+                        R::S(e.hash.name(t.cs_id()).to_vec())
                     }
                 } else {
                     R::Nil
@@ -104,14 +107,40 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "create",
         lua.create_function(|lua, (v, cat): (Value, Option<i64>)| {
             let tok = with_engine(lua, |e| match &v {
-                Value::String(s) => Some(Token::cs(cs_by_name(e, &s.as_bytes()))),
+                // An unknown name gives the undefined control sequence
+                // (LuaTeX does not enter the name in the hash).
+                Value::String(s) => Some(Token::cs(
+                    e.hash
+                        .lookup(&s.as_bytes())
+                        .unwrap_or(retex_engine::hash::UNDEFINED_CS),
+                )),
+                // token.create(chr [, cmd]): without cmd the current
+                // catcode is used; 13 gives the active character, 0, 9, 14
+                // and 15 an other character, and any other command code a
+                // token with that command (e.g. char_given), as in LuaTeX.
                 Value::Integer(c) => {
                     let c = *c as u32;
-                    let cat = cat.map(|x| x as u8).unwrap_or_else(|| e.eqtb.catcode(c));
-                    Some(if cat == 13 {
-                        Token::cs(e.hash.active(c))
-                    } else {
-                        Token::char(Cmd::from_u8(cat), c)
+                    let cmd = cat.unwrap_or_else(|| i64::from(e.eqtb.catcode(c)));
+                    Some(match cmd {
+                        13 => Token::cs(
+                            e.hash
+                                .lookup_active(c)
+                                .unwrap_or(retex_engine::hash::UNDEFINED_CS),
+                        ),
+                        0 | 9 | 14 | 15 => {
+                            e.luatex_warning(
+                                "token lib",
+                                &format!(
+                                    "not a good token, catcode {cmd} can not be returned, \
+                                     so 12 will be used"
+                                ),
+                            );
+                            Token::char(Cmd::OtherChar, c)
+                        }
+                        _ => match usize::try_from(cmd).ok().and_then(|i| Cmd::ALL.get(i)) {
+                            Some(&cmd) => Token::char(cmd, c),
+                            None => Token::char(Cmd::OtherChar, c),
+                        },
                     })
                 }
                 _ => None,
@@ -337,7 +366,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     }
                 }
             }
-            with_engine(lua, |e| e.back_list(Rc::from(toks)))
+            // LuaTeX shows these tokens as `<inserted text>`.
+            with_engine(lua, |e| e.ins_list(Rc::from(toks)))
         })?,
     )?;
     t.set(

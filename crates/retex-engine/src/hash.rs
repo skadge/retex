@@ -163,6 +163,11 @@ impl CsTable {
         &self.kinds[id.0 as usize]
     }
 
+    /// Whether `id` names an entry of the table.
+    pub fn contains(&self, id: CsId) -> bool {
+        (id.0 as usize) < self.kinds.len()
+    }
+
     /// All entries as (name, kind) in id order, for format dumping.
     pub fn entries(&self) -> impl Iterator<Item = (&[u8], &CsKind)> {
         self.names.iter().map(|n| &n[..]).zip(self.kinds.iter())

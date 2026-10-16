@@ -2,8 +2,10 @@
 //!
 //! A token is a `u32`:
 //!
-//! * a *character token* packs a category (command) code and a character:
-//!   `(cmd << 21) | chr`, with `cmd ≤ 15` and `chr ≤ 0x1F_FFFF`;
+//! * a *character token* packs a command code and a character:
+//!   `(cmd << 21) | chr`, with `chr ≤ 0x1F_FFFF`. The command is usually a
+//!   category code (≤ 15), but LuaTeX's `token.create(chr, cmd)` and
+//!   `token.new` make such tokens for any command (e.g. `char_given`);
 //! * a *control-sequence token* is `CS_TOKEN_FLAG + cs`, where `cs` is the
 //!   id of the control sequence in the hash table.
 //!
@@ -16,7 +18,7 @@ use crate::cmd::Cmd;
 use crate::hash::CsId;
 
 /// The offset of control-sequence tokens.
-pub const CS_TOKEN_FLAG: u32 = 0x0200_0000;
+pub const CS_TOKEN_FLAG: u32 = 0x2000_0000;
 /// The multiplier of the command code in character tokens.
 const CMD_SHIFT: u32 = 21;
 const CHR_MASK: u32 = (1 << CMD_SHIFT) - 1;
@@ -26,9 +28,10 @@ const CHR_MASK: u32 = (1 << CMD_SHIFT) - 1;
 pub struct Token(pub u32);
 
 impl Token {
-    /// A character token with category `cmd` (a [`Cmd`] code ≤ 15).
+    /// A character token with command `cmd` (normally a category code).
     #[inline]
     pub const fn char(cmd: Cmd, chr: u32) -> Token {
+        debug_assert!(((cmd as u32) << CMD_SHIFT) < CS_TOKEN_FLAG);
         Token(((cmd as u32) << CMD_SHIFT) | chr)
     }
 

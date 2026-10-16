@@ -205,6 +205,10 @@ fn run_pass(
             eprintln!("retex: cannot load format {}: {e}", path.display());
             return Err(ExitCode::from(1));
         }
+        // An -interaction option overrides the mode stored in the format.
+        if let Some(mode) = args.interaction {
+            engine.err.interaction = mode;
+        }
     }
     // PDF output to <jobname>.pdf (the job name is known once the first
     // file is read, so the backend resolves its path lazily).

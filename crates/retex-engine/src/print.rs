@@ -63,6 +63,10 @@ pub struct Printer {
     pub file_offset: usize,
     /// Maximum line length for terminal and log.
     pub max_print_line: usize,
+    /// Extra characters allowed on a log line. LuaTeX lets text printed
+    /// from Lua (`texio`) and its own warnings run one character past
+    /// `max_print_line` in the log, but not on the terminal.
+    pub log_slack: usize,
     /// Width of error context lines.
     pub error_line: usize,
     /// Width of the first half of an error context line.
@@ -107,6 +111,7 @@ impl Printer {
             term_just_wrapped: false,
             file_offset: 0,
             max_print_line: 79,
+            log_slack: 0,
             error_line: 79,
             half_error_line: 50,
             tally: 0,
@@ -233,13 +238,14 @@ impl Printer {
             }
         }
         if log {
-            if n > 1 && self.file_offset + n > self.max_print_line {
+            let max = self.max_print_line + self.log_slack;
+            if n > 1 && self.file_offset + n > max {
                 self.wlog(b"\n");
                 self.file_offset = 0;
             }
             self.wlog(bytes);
             self.file_offset += n;
-            if self.file_offset >= self.max_print_line {
+            if self.file_offset >= max {
                 self.wlog(b"\n");
                 self.file_offset = 0;
             }
@@ -323,6 +329,22 @@ impl Printer {
             self.print_char(c);
             i += n;
         }
+    }
+
+    /// Prints a byte string as text coming from Lua, with LuaTeX's log line
+    /// length for it (see [`log_slack`](Self::log_slack)).
+    pub fn print_lua_bytes(&mut self, s: &[u8]) {
+        self.log_slack = 1;
+        self.print_bytes(s);
+        self.log_slack = 0;
+    }
+
+    /// A LuaTeX warning, `warning  (category): message`, on a line of its
+    /// own.
+    pub fn luatex_warning(&mut self, category: &str, msg: &str) {
+        self.print_ln();
+        self.print_lua_bytes(format!("warning  ({category}): {msg}").as_bytes());
+        self.print_ln();
     }
 
     /// Starts a new line unless at the beginning of one (TeX's `print_nl`).

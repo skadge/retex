@@ -1,0 +1,20 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\~=13 \def~{x}
+% token.create and token.new with numbers and names.
+\directlua{
+local function show(label, t)
+  local mode = t.cmdname == "call" and "(internal)" or t.mode
+  texio.write_nl(label .. " -> " .. t.cmdname .. " mode=" .. mode
+    .. " cs=" .. tostring(t.csname) .. " active=" .. tostring(t.active))
+end
+for _, a in ipairs{{65},{65,11},{65,12},{65,13},{126,13},{32,10},{1,82},{65,16},{65,0},{65,5},{65,9},{65,14},{65,15}} do
+  show("create " .. a[1] .. " " .. tostring(a[2]), token.create(a[1], a[2]))
+end
+show("create nosuchname", token.create("nosuchname"))
+show("create relax", token.create("relax"))
+texio.write_nl("defined " .. tostring(token.is_defined("nosuchname")))
+show("new 0 1", token.new(0, 1))
+show("new 65 12", token.new(65, 12))
+token.put_next(token.create(1, 82))
+}\count255=\relax \message{[\the\count255]}
+\directlua{token.put_next(token.create("nosuchname"))}
+\end

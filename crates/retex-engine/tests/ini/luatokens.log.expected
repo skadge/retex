@@ -1,0 +1,52 @@
+ restricted system commands enabled.
+**luatokens.tex
+(./luatokens.tex
+create 65 nil -> letter mode=65 cs=nil active=false
+create 65 11 -> letter mode=65 cs=nil active=false
+create 65 12 -> other_char mode=65 cs=nil active=false
+create 65 13 -> undefined_cs mode=0 cs= active=false
+create 126 13 -> call mode=(internal) cs=~ active=true
+create 32 10 -> spacer mode=32 cs=nil active=false
+create 1 82 -> char_given mode=1 cs=nil active=false
+create 65 16 -> char_num mode=65 cs=nil active=false
+warning  (token lib): not a good token, catcode 0 can not be returned, so 12 wil
+l be used
+create 65 0 -> other_char mode=65 cs=nil active=false
+create 65 5 -> car_ret mode=65 cs=nil active=false
+warning  (token lib): not a good token, catcode 9 can not be returned, so 12 wil
+l be used
+create 65 9 -> other_char mode=65 cs=nil active=false
+warning  (token lib): not a good token, catcode 14 can not be returned, so 12 wi
+ll be used
+create 65 14 -> other_char mode=65 cs=nil active=false
+warning  (token lib): not a good token, catcode 15 can not be returned, so 12 wi
+ll be used
+create 65 15 -> other_char mode=65 cs=nil active=false
+create nosuchname -> undefined_cs mode=0 cs= active=false
+create relax -> relax mode=1114112 cs=relax active=false
+defined false
+new 0 1 -> left_brace mode=0 cs=nil active=false
+new 65 12 -> other_char mode=65 cs=nil active=false
+! Missing number, treated as zero.
+<to be read again> 
+                   \relax 
+l.18 }\count255=\relax
+                       \message{[\the\count255]}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+
+[0]
+! Undefined control sequence.
+<inserted text> \IMPOSSIBLE.
+                            
+l.19 ...oken.put_next(token.create("nosuchname"))}
+                                                  
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+[0])
+Output written on luatokens.dvi (1 page, 132 bytes).
