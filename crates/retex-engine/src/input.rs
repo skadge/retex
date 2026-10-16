@@ -505,6 +505,8 @@ impl Engine {
         let Some(Level::Text(t)) = self.input.stack.last_mut() else {
             return false;
         };
+        // \scantextokens text gets no \endlinechar after its last line.
+        let mut eol = true;
         let line: Vec<u32> = match &mut t.source {
             LineSource::File { data, pos } => match next_line(data, *pos) {
                 Some((bytes, next)) => {
@@ -514,8 +516,11 @@ impl Engine {
                 }
                 None => return false,
             },
-            LineSource::Lines { lines, .. } => match lines.pop_front() {
-                Some(bytes) => decode_line(&bytes),
+            LineSource::Lines { lines, pseudo, .. } => match lines.pop_front() {
+                Some(bytes) => {
+                    eol = *pseudo || !lines.is_empty();
+                    decode_line(&bytes)
+                }
                 None => return false,
             },
             LineSource::Lua(items) => {
@@ -552,7 +557,7 @@ impl Engine {
             LineSource::Terminal | LineSource::Read(_) => return false,
         };
         t.buf = line;
-        if (0..=0x10_FFFF).contains(&end_line_char) {
+        if eol && (0..=0x10_FFFF).contains(&end_line_char) {
             t.buf.push(end_line_char as u32);
         }
         t.loc = 0;

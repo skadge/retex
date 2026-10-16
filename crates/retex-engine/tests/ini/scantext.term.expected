@@ -1,0 +1,37 @@
+ restricted system commands enabled.
+(./scantext.tex
+> \x=macro:
+->aZbZc.
+l.5 \edef\x{\scantextokens{a
+b
+c}}\show\x
+                                         %
+> \x=macro:
+->a.
+l.6 \edef\x{\scantextokens{a}}\show\x
+                                     %
+> \x=macro:
+->ab.
+l.7 ...char=-1 \edef\x{\scantextokens{a
+b}}\show\x
+                                                  %Z
+! Missing number, treated as zero.
+<to be read again> 
+                   ^
+l.8 \catcode`\^^
+                M=12
+> \x=macro:
+->abc.
+l.9 \edef\x{\scantextokens{abc}}\show\x
+                                       %
+! Undefined control sequence.
+l.10 \catcode`\^^M
+                  =5 %
+> \x=macro:
+->abc.
+l.12 \edef\x{\scantextokens{abc}}\show\x
+                                        
+[0])
+(see the transcript file for additional information)
+Output written on scantext.dvi (1 page, 132 bytes).
+Transcript written on scantext.log.

@@ -29,6 +29,7 @@ const MUST_PASS: &[&str] = &[
     "macros",
     "mathcodes",
     "openout",
+    "scantext",
     "texio",
     "tracing",
     "ts-align",

@@ -1,0 +1,18 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \scantextokens adds \endlinechar after every line but the last.
+\endlinechar=`\Z \newlinechar=`\|%
+\edef\x{\scantextokens{a|b|c}}\show\x%
+\edef\x{\scantextokens{a}}\show\x%
+\endlinechar=-1 \edef\x{\scantextokens{a|b}}\show\x%
+\catcode`\^^M=12
+\edef\x{\scantextokens{abc}}\show\x%
+\catcode`\^^M=5 %
+\endlinechar=`\Z
+\edef\x{\scantextokens{abc}}\show\x
+\endlinechar=13
+\long\def\g#1^^J{\def\curr{#1}\show\curr}
+{\endlinechar10 \g
+first line
+}
+\end
