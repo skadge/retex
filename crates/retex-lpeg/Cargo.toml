@@ -1,0 +1,13 @@
+[package]
+name = "retex-lpeg"
+description = "LPeg 1.0 (parsing expression grammars for Lua) and the re module for retex"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mlua.workspace = true

@@ -1,0 +1,883 @@
+//! Pattern trees and their static analyses.
+//!
+//! A pattern is an immutable tree of [`Node`]s shared through `Rc`, so
+//! combining patterns never copies their operands. Sequences and choices
+//! are binary nodes; scripts build long chains of them (`p = p * x` in a
+//! loop), so every analysis walks those spines iteratively and recurses only
+//! into the other node kinds. That recursion is bounded by [`MAX_DEPTH`].
+//!
+//! The analyses follow the definitions of the LPeg paper (Ierusalimschy,
+//! *A Text Pattern-Matching Tool based on Parsing Expression Grammars*,
+//! 2009): whether a pattern can succeed without consuming input
+//! ([`nullable`]), whether it can fail ([`nofail`]), whether it can only fail
+//! on its first character ([`headfail`]), the set of characters that can
+//! start a match ([`first`]) and the length of the strings it matches when
+//! that length is fixed ([`fixed_len`]).
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use mlua::Value;
+
+use crate::LpErr;
+
+/// Maximum nesting of non-sequence, non-choice nodes (plus rule calls)
+/// that the recursive algorithms accept.
+pub(crate) const MAX_DEPTH: u32 = 1500;
+
+/// Maximum number of rules in a grammar.
+pub(crate) const MAX_RULES: usize = 1000;
+
+/// Maximum length of a look-behind pattern.
+pub(crate) const MAX_BEHIND: u32 = 255;
+
+/// A shared pattern tree.
+pub(crate) type P = Rc<Node>;
+
+/// A set of bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct CharSet(pub [u64; 4]);
+
+impl CharSet {
+    pub const EMPTY: CharSet = CharSet([0; 4]);
+    pub const FULL: CharSet = CharSet([u64::MAX; 4]);
+
+    pub fn single(c: u8) -> CharSet {
+        let mut s = CharSet::EMPTY;
+        s.insert(c);
+        s
+    }
+
+    pub fn range(lo: u8, hi: u8) -> CharSet {
+        let mut s = CharSet::EMPTY;
+        for c in lo..=hi {
+            s.insert(c);
+        }
+        s
+    }
+
+    #[inline(always)]
+    pub fn has(&self, c: u8) -> bool {
+        (self.0[(c >> 6) as usize] >> (c & 63)) & 1 != 0
+    }
+
+    pub fn insert(&mut self, c: u8) {
+        self.0[(c >> 6) as usize] |= 1 << (c & 63);
+    }
+
+    pub fn union(&self, o: &CharSet) -> CharSet {
+        let mut r = *self;
+        for i in 0..4 {
+            r.0[i] |= o.0[i];
+        }
+        r
+    }
+
+    pub fn minus(&self, o: &CharSet) -> CharSet {
+        let mut r = *self;
+        for i in 0..4 {
+            r.0[i] &= !o.0[i];
+        }
+        r
+    }
+
+    pub fn disjoint(&self, o: &CharSet) -> bool {
+        (0..4).all(|i| self.0[i] & o.0[i] == 0)
+    }
+
+    pub fn count(&self) -> u32 {
+        self.0.iter().map(|w| w.count_ones()).sum()
+    }
+
+    pub fn is_full(&self) -> bool {
+        *self == CharSet::FULL
+    }
+
+    /// The only element, if the set has exactly one.
+    pub fn single_char(&self) -> Option<u8> {
+        if self.count() != 1 {
+            return None;
+        }
+        (0..=255u8).find(|&c| self.has(c))
+    }
+}
+
+/// Capture kinds, with their data.
+#[derive(Clone)]
+pub(crate) enum Cap {
+    /// `lpeg.C`: the matched substring, then the nested values.
+    Simple,
+    /// `lpeg.Cp`.
+    Position,
+    /// `lpeg.Cc` with at least one value.
+    Const(Rc<[Value]>),
+    /// `lpeg.Carg(n)`, 1-based.
+    Arg(u32),
+    /// `lpeg.Cb(key)`.
+    Back(Value),
+    /// `lpeg.Cg`, anonymous (`None`) or named.
+    Group(Option<Value>),
+    /// `lpeg.Ct`.
+    Table,
+    /// `lpeg.Cs`.
+    Subst,
+    /// `lpeg.Cf` with its function.
+    Fold(Value),
+    /// `patt / n`.
+    Num(u32),
+    /// `patt / "string"`.
+    Str(Rc<[u8]>),
+    /// `patt / table`.
+    Query(Value),
+    /// `patt / function`.
+    Func(Value),
+    /// `lpeg.Cmt` with its function (evaluated during the match).
+    RunTime(Value),
+}
+
+/// A pattern tree node.
+pub(crate) enum Node {
+    /// Always succeeds without consuming input.
+    True,
+    /// Always fails.
+    False,
+    /// Exactly `n >= 1` characters.
+    Any(u32),
+    /// One character of the set.
+    Set(CharSet),
+    /// A literal of at least two bytes.
+    Str(Rc<[u8]>),
+    /// `a * b`.
+    Seq(P, P),
+    /// `a + b` (ordered choice).
+    Choice(P, P),
+    /// `p^0` (possessive).
+    Rep(P),
+    /// `p^-n` with `n >= 1`.
+    RepMax(P, u32),
+    /// `-p`.
+    Not(P),
+    /// `#p`.
+    And(P),
+    /// `lpeg.B(p)`, with the fixed length of `p`.
+    Behind(P, u32),
+    /// A capture around a pattern.
+    Capture(Cap, P),
+    /// `lpeg.V(key)` not yet bound to a grammar.
+    Open(Value),
+    /// A call to rule `n` of the innermost enclosing grammar.
+    Call(u32),
+    /// A closed grammar.
+    Grammar(Rc<Grammar>),
+}
+
+/// A grammar: rule 0 is the initial rule.
+pub(crate) struct Grammar {
+    pub rules: Vec<Rule>,
+    /// Whether each rule can match the empty string.
+    pub nullable: Vec<bool>,
+}
+
+/// A grammar rule.
+pub(crate) struct Rule {
+    /// Display form of the key for error messages.
+    pub name: String,
+    pub body: P,
+}
+
+fn too_deep() -> LpErr {
+    LpErr::Msg("pattern too complex".into())
+}
+
+/// Appends the operands of a chain of sequences (in order) to `out`.
+pub(crate) fn flatten_seq<'a>(p: &'a Node, out: &mut Vec<&'a Node>) {
+    let mut stack = vec![p];
+    while let Some(n) = stack.pop() {
+        if let Node::Seq(a, b) = n {
+            stack.push(b);
+            stack.push(a);
+        } else {
+            out.push(n);
+        }
+    }
+}
+
+/// Appends the alternatives of a chain of choices (in order) to `out`.
+pub(crate) fn flatten_choice<'a>(p: &'a Node, out: &mut Vec<&'a Node>) {
+    let mut stack = vec![p];
+    while let Some(n) = stack.pop() {
+        if let Node::Choice(a, b) = n {
+            stack.push(b);
+            stack.push(a);
+        } else {
+            out.push(n);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Constructors with the algebraic simplifications LPeg documents.
+
+/// The set matched by a single-character pattern.
+pub(crate) fn as_charset(p: &Node) -> Option<CharSet> {
+    match p {
+        Node::Set(s) => Some(*s),
+        Node::Any(1) => Some(CharSet::FULL),
+        _ => None,
+    }
+}
+
+pub(crate) fn seq(a: P, b: P) -> P {
+    match (&*a, &*b) {
+        (Node::True, _) => b,
+        (_, Node::True) => a,
+        _ => Rc::new(Node::Seq(a, b)),
+    }
+}
+
+pub(crate) fn choice(a: P, b: P) -> P {
+    if let (Some(x), Some(y)) = (as_charset(&a), as_charset(&b)) {
+        return set_node(x.union(&y));
+    }
+    match (&*a, &*b) {
+        (Node::False, _) => b,
+        (_, Node::False) => a,
+        _ => Rc::new(Node::Choice(a, b)),
+    }
+}
+
+pub(crate) fn set_node(s: CharSet) -> P {
+    if s.is_full() {
+        Rc::new(Node::Any(1))
+    } else if s == CharSet::EMPTY {
+        Rc::new(Node::False)
+    } else {
+        Rc::new(Node::Set(s))
+    }
+}
+
+/// `a - b`.
+pub(crate) fn diff(a: P, b: P) -> P {
+    if let (Some(x), Some(y)) = (as_charset(&a), as_charset(&b)) {
+        return set_node(x.minus(&y));
+    }
+    seq(Rc::new(Node::Not(b)), a)
+}
+
+/// The pattern for `lpeg.P(n)`.
+pub(crate) fn any_n(n: i64) -> P {
+    if n == 0 {
+        Rc::new(Node::True)
+    } else if n > 0 {
+        Rc::new(Node::Any(n as u32))
+    } else {
+        let m = n.unsigned_abs().min(u32::MAX as u64) as u32;
+        Rc::new(Node::Not(Rc::new(Node::Any(m))))
+    }
+}
+
+/// The pattern for a literal string.
+pub(crate) fn literal(s: &[u8]) -> P {
+    match s.len() {
+        0 => Rc::new(Node::True),
+        1 => Rc::new(Node::Set(CharSet::single(s[0]))),
+        _ => Rc::new(Node::Str(s.into())),
+    }
+}
+
+/// `p^n`: at least `n` repetitions when `n >= 0`, at most `-n` otherwise.
+pub(crate) fn repeat(p: P, n: i64) -> Result<P, LpErr> {
+    if n >= 0 {
+        if nullable(&p, &[], 0)? {
+            return Err(LpErr::Msg("loop body may accept empty string".into()));
+        }
+        let mut r = Rc::new(Node::Rep(p.clone()));
+        for _ in 0..n {
+            r = seq(p.clone(), r);
+        }
+        Ok(r)
+    } else {
+        let m = n.unsigned_abs().min(u32::MAX as u64) as u32;
+        Ok(Rc::new(Node::RepMax(p, m)))
+    }
+}
+
+// ---------------------------------------------------------------------
+// Analyses.
+
+/// Whether `p` can succeed without consuming input. `rules` gives the
+/// answer for calls into the enclosing grammar. Open references count as
+/// non-nullable (they are checked again when their grammar is built).
+pub(crate) fn nullable(p: &Node, rules: &[bool], depth: u32) -> Result<bool, LpErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep());
+    }
+    Ok(match p {
+        Node::True => true,
+        Node::False | Node::Any(_) | Node::Set(_) | Node::Str(_) => false,
+        Node::Seq(..) => {
+            let mut items = Vec::new();
+            flatten_seq(p, &mut items);
+            for it in items {
+                if !nullable(it, rules, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            true
+        }
+        Node::Choice(..) => {
+            let mut items = Vec::new();
+            flatten_choice(p, &mut items);
+            for it in items {
+                if nullable(it, rules, depth + 1)? {
+                    return Ok(true);
+                }
+            }
+            false
+        }
+        Node::Rep(_) | Node::RepMax(..) | Node::Not(_) | Node::And(_) | Node::Behind(..) => true,
+        Node::Capture(_, b) => nullable(b, rules, depth + 1)?,
+        Node::Open(_) => false,
+        Node::Call(i) => rules.get(*i as usize).copied().unwrap_or(false),
+        Node::Grammar(g) => g.nullable[0],
+    })
+}
+
+/// Whether `p` can never fail.
+pub(crate) fn nofail(p: &Node, depth: u32) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
+    match p {
+        Node::True | Node::Rep(_) | Node::RepMax(..) => true,
+        Node::Seq(..) => {
+            let mut items = Vec::new();
+            flatten_seq(p, &mut items);
+            items.iter().all(|it| nofail(it, depth + 1))
+        }
+        Node::Choice(..) => {
+            let mut items = Vec::new();
+            flatten_choice(p, &mut items);
+            items.iter().any(|it| nofail(it, depth + 1))
+        }
+        Node::Capture(Cap::RunTime(_), _) => false,
+        Node::Capture(_, b) => nofail(b, depth + 1),
+        _ => false,
+    }
+}
+
+/// Whether `p` can fail only on its first character (so that a test of
+/// that character decides failure).
+pub(crate) fn headfail(p: &Node, depth: u32) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
+    match p {
+        Node::Set(_) | Node::Any(1) => true,
+        Node::Seq(..) => {
+            let mut items = Vec::new();
+            flatten_seq(p, &mut items);
+            headfail(items[0], depth + 1) && items[1..].iter().all(|it| nofail(it, depth + 1))
+        }
+        Node::Choice(..) => {
+            let mut items = Vec::new();
+            flatten_choice(p, &mut items);
+            items.iter().all(|it| headfail(it, depth + 1))
+        }
+        Node::Capture(Cap::RunTime(_), _) => false,
+        Node::Capture(_, b) => headfail(b, depth + 1),
+        _ => false,
+    }
+}
+
+/// The first-character set of `p`: `(set, empty)`. If `p` succeeds by
+/// consuming input, the first consumed character is in `set`. If `empty`
+/// is false, `p` cannot succeed without consuming input.
+pub(crate) fn first(p: &Node, ctx: &mut FirstCtx, depth: u32) -> Result<(CharSet, bool), LpErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep());
+    }
+    Ok(match p {
+        Node::True => (CharSet::EMPTY, true),
+        Node::False => (CharSet::EMPTY, false),
+        Node::Any(_) => (CharSet::FULL, false),
+        Node::Set(s) => (*s, false),
+        Node::Str(s) => (CharSet::single(s[0]), false),
+        Node::Seq(..) => {
+            let mut items = Vec::new();
+            flatten_seq(p, &mut items);
+            let mut acc = CharSet::EMPTY;
+            for it in items {
+                let (s, e) = first(it, ctx, depth + 1)?;
+                acc = acc.union(&s);
+                if !e {
+                    return Ok((acc, false));
+                }
+            }
+            (acc, true)
+        }
+        Node::Choice(..) => {
+            let mut items = Vec::new();
+            flatten_choice(p, &mut items);
+            let mut acc = CharSet::EMPTY;
+            let mut empty = false;
+            for it in items {
+                let (s, e) = first(it, ctx, depth + 1)?;
+                acc = acc.union(&s);
+                empty |= e;
+            }
+            (acc, empty)
+        }
+        Node::Rep(b) | Node::RepMax(b, _) => (first(b, ctx, depth + 1)?.0, true),
+        Node::Not(_) | Node::And(_) | Node::Behind(..) => (CharSet::EMPTY, true),
+        Node::Capture(Cap::RunTime(_), b) => {
+            let (s, e) = first(b, ctx, depth + 1)?;
+            if e { (CharSet::FULL, true) } else { (s, false) }
+        }
+        Node::Capture(_, b) => first(b, ctx, depth + 1)?,
+        Node::Open(_) => (CharSet::FULL, true),
+        Node::Call(i) => ctx.rule_first(*i, depth)?,
+        Node::Grammar(g) => {
+            let mut sub = FirstCtx::new(Some(g.clone()));
+            first(&g.rules[0].body, &mut sub, depth + 1)?
+        }
+    })
+}
+
+/// Grammar context and memo for [`first`].
+pub(crate) struct FirstCtx {
+    grammar: Option<Rc<Grammar>>,
+    memo: Vec<Option<(CharSet, bool)>>,
+}
+
+impl FirstCtx {
+    pub fn new(grammar: Option<Rc<Grammar>>) -> FirstCtx {
+        let n = grammar.as_ref().map_or(0, |g| g.rules.len());
+        FirstCtx {
+            grammar,
+            memo: vec![None; n],
+        }
+    }
+
+    fn rule_first(&mut self, i: u32, depth: u32) -> Result<(CharSet, bool), LpErr> {
+        let i = i as usize;
+        if let Some(r) = self.memo.get(i).copied().flatten() {
+            return Ok(r);
+        }
+        let Some(g) = self.grammar.clone() else {
+            return Ok((CharSet::FULL, true));
+        };
+        let r = first(&g.rules[i].body, self, depth + 1)?;
+        self.memo[i] = Some(r);
+        Ok(r)
+    }
+}
+
+/// The length of every string `p` matches, if it is fixed.
+pub(crate) fn fixed_len(
+    p: &Node,
+    g: Option<&Grammar>,
+    visiting: &mut Vec<u32>,
+    depth: u32,
+) -> Result<Option<u32>, LpErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep());
+    }
+    Ok(match p {
+        Node::True | Node::False | Node::Not(_) | Node::And(_) | Node::Behind(..) => Some(0),
+        Node::Any(n) => Some(*n),
+        Node::Set(_) => Some(1),
+        Node::Str(s) => Some(s.len() as u32),
+        Node::Seq(..) => {
+            let mut items = Vec::new();
+            flatten_seq(p, &mut items);
+            let mut total: u32 = 0;
+            for it in items {
+                match fixed_len(it, g, visiting, depth + 1)? {
+                    Some(n) => total = total.saturating_add(n),
+                    None => return Ok(None),
+                }
+            }
+            Some(total)
+        }
+        Node::Choice(..) => {
+            let mut items = Vec::new();
+            flatten_choice(p, &mut items);
+            let mut len = None;
+            for it in items {
+                let Some(n) = fixed_len(it, g, visiting, depth + 1)? else {
+                    return Ok(None);
+                };
+                if len.is_some_and(|l| l != n) {
+                    return Ok(None);
+                }
+                len = Some(n);
+            }
+            len
+        }
+        Node::Rep(_) | Node::RepMax(..) | Node::Open(_) => None,
+        Node::Capture(Cap::RunTime(_), _) => None,
+        Node::Capture(_, b) => fixed_len(b, g, visiting, depth + 1)?,
+        Node::Call(i) => {
+            let Some(g) = g else { return Ok(None) };
+            if visiting.contains(i) {
+                return Ok(None);
+            }
+            visiting.push(*i);
+            let r = fixed_len(&g.rules[*i as usize].body, Some(g), visiting, depth + 1)?;
+            visiting.pop();
+            r
+        }
+        Node::Grammar(gr) => fixed_len(&gr.rules[0].body, Some(gr), &mut Vec::new(), depth + 1)?,
+    })
+}
+
+/// Whether `p` contains captures (following calls).
+pub(crate) fn has_captures(
+    p: &Node,
+    g: Option<&Grammar>,
+    visiting: &mut Vec<u32>,
+    depth: u32,
+) -> Result<bool, LpErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep());
+    }
+    Ok(match p {
+        Node::Capture(..) => true,
+        Node::Seq(..) | Node::Choice(..) => {
+            let mut items = Vec::new();
+            if matches!(p, Node::Seq(..)) {
+                flatten_seq(p, &mut items);
+            } else {
+                flatten_choice(p, &mut items);
+            }
+            for it in items {
+                if has_captures(it, g, visiting, depth + 1)? {
+                    return Ok(true);
+                }
+            }
+            false
+        }
+        Node::Rep(b) | Node::RepMax(b, _) | Node::Not(b) | Node::And(b) | Node::Behind(b, _) => {
+            has_captures(b, g, visiting, depth + 1)?
+        }
+        Node::Call(i) => {
+            let Some(g) = g else { return Ok(false) };
+            if visiting.contains(i) {
+                return Ok(false);
+            }
+            visiting.push(*i);
+            let r = has_captures(&g.rules[*i as usize].body, Some(g), visiting, depth + 1)?;
+            visiting.pop();
+            r
+        }
+        Node::Grammar(gr) => {
+            let mut v = Vec::new();
+            for r in &gr.rules {
+                if has_captures(&r.body, Some(gr), &mut v, depth + 1)? {
+                    return Ok(true);
+                }
+            }
+            false
+        }
+        _ => false,
+    })
+}
+
+/// Whether `p` contains capture nodes, without following calls (for the
+/// code generator, which only needs local information).
+pub(crate) fn has_local_captures(p: &Node, depth: u32) -> bool {
+    if depth > MAX_DEPTH {
+        return true;
+    }
+    match p {
+        Node::Capture(..) => true,
+        Node::Seq(..) | Node::Choice(..) => {
+            let mut items = Vec::new();
+            if matches!(p, Node::Seq(..)) {
+                flatten_seq(p, &mut items);
+            } else {
+                flatten_choice(p, &mut items);
+            }
+            items.iter().any(|it| has_local_captures(it, depth + 1))
+        }
+        Node::Rep(b) | Node::RepMax(b, _) | Node::Not(b) | Node::And(b) | Node::Behind(b, _) => {
+            has_local_captures(b, depth + 1)
+        }
+        // Calls may reach captures; be conservative.
+        Node::Call(_) | Node::Grammar(_) | Node::Open(_) => true,
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------
+// Grammars.
+
+/// Errors found while closing a grammar.
+pub(crate) enum GrammarErr {
+    Undefined(Value),
+    LeftRec(u32),
+    EmptyLoop(u32),
+    Other(LpErr),
+}
+
+impl From<LpErr> for GrammarErr {
+    fn from(e: LpErr) -> Self {
+        GrammarErr::Other(e)
+    }
+}
+
+/// Replaces open references by calls, given the rule keys. Shared
+/// subtrees stay shared.
+pub(crate) fn resolve(
+    p: &P,
+    keys: &[Value],
+    memo: &mut HashMap<*const Node, P>,
+    depth: u32,
+) -> Result<P, GrammarErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep().into());
+    }
+    let ptr = Rc::as_ptr(p);
+    if let Some(r) = memo.get(&ptr) {
+        return Ok(r.clone());
+    }
+    let r = match &**p {
+        Node::Open(k) => match keys.iter().position(|x| key_eq(x, k)) {
+            Some(i) => Rc::new(Node::Call(i as u32)),
+            None => return Err(GrammarErr::Undefined(k.clone())),
+        },
+        Node::Seq(..) | Node::Choice(..) => {
+            let is_seq = matches!(&**p, Node::Seq(..));
+            // Rebuild the chain from its operands (right-nested).
+            let mut ops: Vec<P> = Vec::new();
+            let mut stack: Vec<&P> = vec![p];
+            while let Some(n) = stack.pop() {
+                match (&**n, is_seq) {
+                    (Node::Seq(a, b), true) | (Node::Choice(a, b), false) => {
+                        stack.push(b);
+                        stack.push(a);
+                    }
+                    _ => ops.push(n.clone()),
+                }
+            }
+            let mut changed = false;
+            let mut new_ops = Vec::with_capacity(ops.len());
+            for o in &ops {
+                let r = resolve(o, keys, memo, depth + 1)?;
+                changed |= !Rc::ptr_eq(&r, o);
+                new_ops.push(r);
+            }
+            if !changed {
+                p.clone()
+            } else {
+                let mut it = new_ops.into_iter().rev();
+                let mut acc = it.next().unwrap_or_else(|| Rc::new(Node::True));
+                for o in it {
+                    acc = Rc::new(if is_seq {
+                        Node::Seq(o, acc)
+                    } else {
+                        Node::Choice(o, acc)
+                    });
+                }
+                acc
+            }
+        }
+        Node::Rep(b) => rebuild1(p, b, keys, memo, depth, Node::Rep)?,
+        Node::RepMax(b, n) => {
+            let n = *n;
+            rebuild1(p, b, keys, memo, depth, move |x| Node::RepMax(x, n))?
+        }
+        Node::Not(b) => rebuild1(p, b, keys, memo, depth, Node::Not)?,
+        Node::And(b) => rebuild1(p, b, keys, memo, depth, Node::And)?,
+        Node::Behind(b, n) => {
+            let n = *n;
+            rebuild1(p, b, keys, memo, depth, move |x| Node::Behind(x, n))?
+        }
+        Node::Capture(c, b) => {
+            let c = c.clone();
+            rebuild1(p, b, keys, memo, depth, move |x| Node::Capture(c, x))?
+        }
+        _ => p.clone(),
+    };
+    memo.insert(ptr, r.clone());
+    Ok(r)
+}
+
+fn rebuild1(
+    p: &P,
+    b: &P,
+    keys: &[Value],
+    memo: &mut HashMap<*const Node, P>,
+    depth: u32,
+    f: impl FnOnce(P) -> Node,
+) -> Result<P, GrammarErr> {
+    let r = resolve(b, keys, memo, depth + 1)?;
+    Ok(if Rc::ptr_eq(&r, b) {
+        p.clone()
+    } else {
+        Rc::new(f(r))
+    })
+}
+
+/// Raw equality of table keys (floats with integral values are the same
+/// key as the integer).
+pub(crate) fn key_eq(a: &Value, b: &Value) -> bool {
+    a == b
+}
+
+/// Computes which rules are nullable (least fixed point).
+pub(crate) fn rules_nullable(rules: &[Rule]) -> Result<Vec<bool>, LpErr> {
+    let mut v = vec![false; rules.len()];
+    loop {
+        let mut changed = false;
+        for (i, r) in rules.iter().enumerate() {
+            if !v[i] && nullable(&r.body, &v, 0)? {
+                v[i] = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(v);
+        }
+    }
+}
+
+/// Checks the rules for left recursion, in rule order.
+pub(crate) fn check_left_recursion(g: &Grammar) -> Result<(), GrammarErr> {
+    let mut done: Vec<Option<bool>> = vec![None; g.rules.len()];
+    for i in 0..g.rules.len() {
+        if done[i].is_none() {
+            let mut path = vec![i as u32];
+            let n = verify(&g.rules[i].body, g, &mut path, &mut done, 0)?;
+            done[i] = Some(n);
+        }
+    }
+    Ok(())
+}
+
+/// Walks the parts of `p` reachable without consuming input; returns
+/// whether `p` is nullable.
+fn verify(
+    p: &Node,
+    g: &Grammar,
+    path: &mut Vec<u32>,
+    done: &mut [Option<bool>],
+    depth: u32,
+) -> Result<bool, GrammarErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep().into());
+    }
+    Ok(match p {
+        Node::True => true,
+        Node::False | Node::Any(_) | Node::Set(_) | Node::Str(_) | Node::Open(_) => false,
+        Node::Seq(..) => {
+            let mut items = Vec::new();
+            flatten_seq(p, &mut items);
+            for it in items {
+                if !verify(it, g, path, done, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            true
+        }
+        Node::Choice(..) => {
+            let mut items = Vec::new();
+            flatten_choice(p, &mut items);
+            let mut any = false;
+            for it in items {
+                any |= verify(it, g, path, done, depth + 1)?;
+            }
+            any
+        }
+        Node::Rep(b) | Node::RepMax(b, _) | Node::Not(b) | Node::And(b) | Node::Behind(b, _) => {
+            verify(b, g, path, done, depth + 1)?;
+            true
+        }
+        Node::Capture(_, b) => verify(b, g, path, done, depth + 1)?,
+        Node::Call(i) => {
+            let iu = *i as usize;
+            if path.contains(i) {
+                return Err(GrammarErr::LeftRec(*i));
+            }
+            if let Some(n) = done[iu] {
+                return Ok(n);
+            }
+            path.push(*i);
+            let n = verify(&g.rules[iu].body, g, path, done, depth + 1)?;
+            path.pop();
+            done[iu] = Some(n);
+            n
+        }
+        Node::Grammar(gr) => gr.nullable[0],
+    })
+}
+
+/// Checks the loops of the rules reachable from the initial rule.
+pub(crate) fn check_loops(g: &Grammar) -> Result<(), GrammarErr> {
+    let mut seen = vec![false; g.rules.len()];
+    let mut order = vec![0u32];
+    seen[0] = true;
+    let mut k = 0;
+    while k < order.len() {
+        let i = order[k];
+        k += 1;
+        let body = &g.rules[i as usize].body;
+        let mut calls = Vec::new();
+        if loops_ok(body, &g.nullable, &mut calls, 0)?.is_some() {
+            return Err(GrammarErr::EmptyLoop(i));
+        }
+        for c in calls {
+            if !seen[c as usize] {
+                seen[c as usize] = true;
+                order.push(c);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Returns `Some(())` if `p` has a loop whose body is nullable; collects the
+/// rules it calls.
+fn loops_ok(
+    p: &Node,
+    nullable_rules: &[bool],
+    calls: &mut Vec<u32>,
+    depth: u32,
+) -> Result<Option<()>, LpErr> {
+    if depth > MAX_DEPTH {
+        return Err(too_deep());
+    }
+    match p {
+        Node::Seq(..) | Node::Choice(..) => {
+            let mut items = Vec::new();
+            if matches!(p, Node::Seq(..)) {
+                flatten_seq(p, &mut items);
+            } else {
+                flatten_choice(p, &mut items);
+            }
+            for it in items {
+                if loops_ok(it, nullable_rules, calls, depth + 1)?.is_some() {
+                    return Ok(Some(()));
+                }
+            }
+            Ok(None)
+        }
+        Node::Rep(b) => {
+            if nullable(b, nullable_rules, 0)? {
+                return Ok(Some(()));
+            }
+            loops_ok(b, nullable_rules, calls, depth + 1)
+        }
+        Node::RepMax(b, _)
+        | Node::Not(b)
+        | Node::And(b)
+        | Node::Behind(b, _)
+        | Node::Capture(_, b) => loops_ok(b, nullable_rules, calls, depth + 1),
+        Node::Call(i) => {
+            calls.push(*i);
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}

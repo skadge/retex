@@ -569,6 +569,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "retex-lpeg"
+version = "0.0.1"
+dependencies = [
+ "mlua",
+]
+
+[[package]]
 name = "retex-lua"
 version = "0.0.1"
 dependencies = [
