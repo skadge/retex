@@ -1,0 +1,35 @@
+% M3 sample: harder layout: big operators with limits, stacked scripts,
+% arrays, stretchy delimiters, spacing and math in text.
+\documentclass{article}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\[
+  \left\langle \sum_{i=1}^{n} \sum_{j=1}^{m} a_{ij} x_i y_j \right\rangle
+  \leq \Bigl\lVert A \Bigr\rVert_{\mathrm{op}}\,\lVert x\rVert_2\,\lVert y\rVert_2
+\]
+\[
+  \begin{array}{c|ccc}
+    \otimes & 1 & i & j \\ \hline
+    1 & 1 & i & j \\
+    i & i & -1 & k \\
+    j & j & -k & -1
+  \end{array}
+  \qquad
+  x_{i_1 i_2}^{k_1 k_2}, \quad {}^{14}_{\;6}\mathrm{C}, \quad
+  f^{(n)}(x_0), \quad \mathrm{e}^{-\frac{(x-\mu)^2}{2\sigma^2}}
+\]
+\begin{equation}
+  \frac{\partial^2 u}{\partial t^2} = c^2 \left( \frac{\partial^2 u}{\partial x^2}
+  + \frac{\partial^2 u}{\partial y^2} \right), \qquad
+  u\Big|_{\partial\Omega} = 0
+\end{equation}
+\begin{align*}
+  \Pr\Bigl[\,\bigl|\bar X_n - \mu\bigr| \geq \varepsilon\,\Bigr]
+    &\leq \frac{\operatorname{Var}(X)}{n\varepsilon^2}
+    && \text{(Chebyshev)}\\
+  \lim_{n\to\infty} \Bigl(1 + \frac{1}{n}\Bigr)^{n} &= e
+    && \text{(definition of } e\text{)}
+\end{align*}
+Spacing: $a\,b\:c\;d\quad e\qquad f\!g$, and $\mathrm{d}x$ versus $dx$;
+$\sin x$, $\log_2 n$, $\max_{k} a_k$, $x \bmod p$, $a \equiv b \pmod{m}$.
+\end{document}

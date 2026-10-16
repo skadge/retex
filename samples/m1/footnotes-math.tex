@@ -1,0 +1,18 @@
+% M1 sample: footnotes, superscript markers, \textsuperscript and small
+% formulas in running text, as found in ordinary papers.
+\documentclass{article}
+\usepackage{lipsum}
+\begin{document}
+\title{Notes on Notes}
+\author{A. Author\thanks{Retex Test Suite.} \and B. Author\thanks{Also here.}}
+\date{}
+\maketitle
+\lipsum[1][1-4]\footnote{A footnote with a formula, $E = mc^2$.}
+The 1\textsuperscript{st} and 2\textsuperscript{nd} cases differ by
+$10^{-3}$\,m.\footnote{Measured at $20\,^\circ$C.} \lipsum[2]
+\begin{itemize}
+\item An item with $n \times m$ entries\footnote{In a list.}.
+\item Another item.
+\end{itemize}
+\lipsum[3]
+\end{document}

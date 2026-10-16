@@ -105,6 +105,14 @@ raster-identical to `samples/m0.pdf`.
 ### M1 — Text documents
 Paragraphs, sectioning, lists, footnotes, `\tableofcontents`, font switching, hyphenation, inserts and marks, text floats, two-column layout,
 OpenType text fonts through `fontspec` (Libertine/Biolinum).
+Samples (`samples/m1/`, each with its lualatex reference PDF):
+`text-features.tex` (two columns, table of contents, lists, footnotes,
+floats, cross-references, typography), `report-chapters.tex` (report class:
+chapters, running heads, roman/arabic page numbers, verbatim, appendix),
+`basic-math.tex` (inline and numbered displays without amsmath) and
+`footnotes-math.tex` (`\thanks`, footnotes, `\textsuperscript`, small
+formulas in text). Math in M1 means what these need: math mode with scripts,
+fractions, radicals and big operators in traditional (TFM) fonts.
 **Gate:** `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
 paper: two columns, Libertine fonts, floats, BibTeX references) built with a
 single `retex article.tex` is raster-identical to the `lualatex` + `bibtex`
@@ -130,6 +138,10 @@ work: luacode, lua-ul, luacolor, pgf luamath.
 ### M3 — Math
 OpenType MATH tables (Latin Modern Math), `\Umath*` primitives, LuaTeX's
 mlist-to-hlist conversion, `amsmath`, `amssymb`, `unicode-math`.
+Samples (`samples/m3/`): `amsmath-showcase.tex` (align, gather, multline,
+cases, matrices, theorems), `unicode-math.tex` (OpenType math with Unicode
+input, stretchy delimiters, accents) and `math-layout.tex` (limits, stacked
+scripts, arrays, spacing, operator names).
 
 ### M4 — Graphics and PDF backend
 `graphicx` (PNG/JPEG/PDF inclusion), `xcolor`, `hyperref` (annotations,

@@ -1,0 +1,69 @@
+% M1 sample: everyday text features in a two-column article.
+\documentclass[twocolumn]{article}
+\usepackage{lipsum}
+\title{A Feature Test for Text Documents}
+\author{Retex Test Suite}
+\date{16 October 2026}
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{Introduction}\label{sec:intro}
+\lipsum[1]\footnote{A first footnote, long enough to wrap onto a second line
+in a narrow column.}
+As shown in Section~\ref{sec:lists} and Figure~\ref{fig:box}, cross
+references work in both directions, including forward ones like
+Table~\ref{tab:small} on page~\pageref{tab:small}.
+
+Typography matters: ``quotes'', en--dashes, em---dashes, ellipses\dots{}
+and ligatures in words like \emph{office}, \textbf{affluent} and
+\textit{flawless}. Accented letters: café, naïve, Ærøskøbing, Straße.
+\textsc{Small Capitals}, \texttt{typewriter text} and \textsf{sans serif}.
+
+\lipsum[2]
+
+\section{Lists}\label{sec:lists}
+\begin{itemize}
+\item First item with some text that wraps around to the next line of the
+  column.
+\item Second item.
+  \begin{enumerate}
+  \item Nested one.
+  \item Nested two\footnote{Second footnote.}.
+  \end{enumerate}
+\end{itemize}
+\begin{description}
+\item[Term] Its description, which is a bit longer than one line in a
+  column.
+\item[Another] Short.
+\end{description}
+
+\begin{figure}[t]
+\centering
+\rule{0.8\columnwidth}{3cm}
+\caption{A black box standing in for a figure.}\label{fig:box}
+\end{figure}
+
+\subsection{A subsection}
+\lipsum[3-4]
+\begin{quote}
+A quotation, set narrower than the surrounding text, which is long enough
+to need several lines.
+\end{quote}
+
+\begin{table}[b]
+\centering
+\begin{tabular}{lrc}
+\hline
+Name & Value & Unit\\
+\hline
+alpha & 1.5 & m\\
+beta & 22 & s\\
+\hline
+\end{tabular}
+\caption{A small table.}\label{tab:small}
+\end{table}
+
+\section{Conclusion}
+\lipsum[5-7]
+\end{document}

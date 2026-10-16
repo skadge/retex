@@ -1,0 +1,58 @@
+% M1 sample: a multi-chapter report with front matter, running heads,
+% roman and arabic page numbers, verbatim text and an appendix.
+\documentclass[11pt]{report}
+\usepackage{lipsum}
+\pagestyle{headings}
+\begin{document}
+\pagenumbering{roman}
+\begin{titlepage}
+\centering
+{\Huge\bfseries A Small Report\par}
+\vspace{2cm}
+{\Large Retex Test Suite\par}
+\vfill
+{\large 16 October 2026\par}
+\end{titlepage}
+\begin{abstract}
+\lipsum[1][1-6]
+\end{abstract}
+\tableofcontents
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Getting Started}\label{ch:start}
+\lipsum[1-3]
+\section{Verbatim material}
+Command lines are shown verbatim:
+\begin{verbatim}
+$ retex report-chapters.tex
+retex: wrote report-chapters.pdf
+\end{verbatim}
+and inline as \verb|\section{...}|.
+\section{Font sizes}
+{\tiny tiny} {\scriptsize scriptsize} {\footnotesize footnotesize}
+{\small small} {\normalsize normalsize} {\large large} {\Large Large}
+{\LARGE LARGE} {\huge huge}.
+\lipsum[4]
+
+\chapter{Details}
+See Chapter~\ref{ch:start} on page~\pageref{ch:start}.
+\lipsum[5-8]
+\section{Numbers}
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|r|}
+\hline
+Item & Count \\ \hline
+Chapters & 3 \\
+Sections & 4 \\ \hline
+\end{tabular}
+\caption{Some counts.}
+\end{table}
+\lipsum[9-10]
+
+\appendix
+\chapter{Extra material}
+\lipsum[11-12]
+\end{document}
