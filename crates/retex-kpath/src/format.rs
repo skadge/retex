@@ -51,15 +51,14 @@ impl FileFormat {
             FileFormat::Tex => (&["TEXINPUTS"], &[".tex"]),
             FileFormat::Lua => (
                 &["LUAINPUTS"],
-                &[".lua", ".luatex", ".luc", ".luctex", ".texlua", ".texluc", ".tlu"],
+                &[
+                    ".lua", ".luatex", ".luc", ".luctex", ".texlua", ".texluc", ".tlu",
+                ],
             ),
             FileFormat::Fmt => (&["TEXFORMATS"], &[".fmt"]),
             FileFormat::Tfm => (&["TFMFONTS"], &[".tfm"]),
             FileFormat::OpenType => (&["OPENTYPEFONTS"], &[".otf", ".OTF"]),
-            FileFormat::TrueType => (
-                &["TTFONTS"],
-                &[".ttf", ".ttc", ".TTF", ".TTC", ".dfont"],
-            ),
+            FileFormat::TrueType => (&["TTFONTS"], &[".ttf", ".ttc", ".TTF", ".TTC", ".dfont"]),
             FileFormat::Type1 => (&["T1FONTS", "T1INPUTS"], &[".pfa", ".pfb"]),
             FileFormat::Enc => (&["ENCFONTS"], &[".enc"]),
             FileFormat::Map => (&["TEXFONTMAPS"], &[".map"]),

@@ -86,7 +86,10 @@ pub fn brace_expand_path(path: &str) -> Vec<String> {
 /// then produce several path elements.
 pub fn brace_expand(s: &str) -> Vec<String> {
     let Some((open, close)) = last_top_level_group(s) else {
-        return split_top_level(s, ':').into_iter().map(str::to_owned).collect();
+        return split_top_level(s, ':')
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
     };
     let prefix = &s[..open];
     let inner = &s[open + 1..close];
@@ -190,8 +193,14 @@ mod tests {
     fn braces() {
         assert_eq!(brace_expand("a{b,c}d"), vec!["abd", "acd"]);
         assert_eq!(brace_expand("{{}x,y}/t"), vec!["x/t", "y/t"]);
-        assert_eq!(brace_expand("/r/{a,b{1,2}}/"), vec!["/r/a/", "/r/b1/", "/r/b2/"]);
-        assert_eq!(brace_expand("{a,b}/{x,y}"), vec!["a/x", "b/x", "a/y", "b/y"]);
+        assert_eq!(
+            brace_expand("/r/{a,b{1,2}}/"),
+            vec!["/r/a/", "/r/b1/", "/r/b2/"]
+        );
+        assert_eq!(
+            brace_expand("{a,b}/{x,y}"),
+            vec!["a/x", "b/x", "a/y", "b/y"]
+        );
         assert_eq!(
             brace_expand_path(".:{/a,!!/b}/tex//"),
             vec![".", "/a/tex//", "!!/b/tex//"]

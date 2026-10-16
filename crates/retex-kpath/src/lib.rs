@@ -302,10 +302,7 @@ impl Kpathsea {
         let candidates = candidate_names(name, format);
         // Absolute and explicitly relative names bypass the search path.
         if is_absolute_or_explicit_relative(name) {
-            return candidates
-                .iter()
-                .map(PathBuf::from)
-                .find(|p| p.is_file());
+            return candidates.iter().map(PathBuf::from).find(|p| p.is_file());
         }
         let path = self.search_path(format).to_vec();
         for elt in &path {

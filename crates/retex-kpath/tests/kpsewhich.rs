@@ -47,9 +47,17 @@ fn finds_same_files_as_kpsewhich() {
         ("ltluatex.lua", FileFormat::Lua, "lua"),
         ("lualatexquotejobname.lua", FileFormat::Lua, "lua"),
         ("luaotfload-main", FileFormat::Lua, "lua"),
-        ("lmroman10-regular.otf", FileFormat::OpenType, "opentype fonts"),
+        (
+            "lmroman10-regular.otf",
+            FileFormat::OpenType,
+            "opentype fonts",
+        ),
         ("lmroman10-regular", FileFormat::OpenType, "opentype fonts"),
-        ("latinmodern-math.otf", FileFormat::OpenType, "opentype fonts"),
+        (
+            "latinmodern-math.otf",
+            FileFormat::OpenType,
+            "opentype fonts",
+        ),
         ("cmr10", FileFormat::Tfm, "tfm"),
         ("pdftex.map", FileFormat::Map, "map"),
         ("lualatex", FileFormat::Fmt, "fmt"),
@@ -75,8 +83,19 @@ fn same_variable_values_as_kpsewhich() {
         return;
     }
     let kpse = Kpathsea::new(Options::lualatex()).expect("kpathsea init");
-    for var in ["TEXMF", "TEXINPUTS", "LUAINPUTS", "TEXMFVAR", "TEXMFDBS", "max_print_line"] {
+    for var in [
+        "TEXMF",
+        "TEXINPUTS",
+        "LUAINPUTS",
+        "TEXMFVAR",
+        "TEXMFDBS",
+        "max_print_line",
+    ] {
         let expected = kpsewhich(&["-var-value", var]).unwrap();
-        assert_eq!(kpse.var_value(var).unwrap_or_default(), expected, "variable {var}");
+        assert_eq!(
+            kpse.var_value(var).unwrap_or_default(),
+            expected,
+            "variable {var}"
+        );
     }
 }
