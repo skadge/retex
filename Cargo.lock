@@ -582,6 +582,7 @@ dependencies = [
  "mlua",
  "retex-engine",
  "retex-kpath",
+ "retex-lpeg",
 ]
 
 [[package]]

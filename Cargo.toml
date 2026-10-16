@@ -18,6 +18,7 @@ retex-engine = { path = "crates/retex-engine" }
 retex-lua = { path = "crates/retex-lua" }
 retex-format = { path = "crates/retex-format" }
 retex-pdf = { path = "crates/retex-pdf" }
+retex-lpeg = { path = "crates/retex-lpeg" }
 thiserror = "2.0"
 flate2 = "1.1"
 memmap2 = "0.9"

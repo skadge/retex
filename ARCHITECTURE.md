@@ -9,13 +9,15 @@
 | `retex-font` | OpenType parsing, TFM, native luaotfload-equivalent font loading and node processing, font cache |
 | `retex-hyph` | Liang hyphenation patterns and exceptions |
 | `retex-engine` | The TeX machine: tokens, eqtb, expansion, main control, nodes, line breaking, the page builder, logging |
+| `retex-lpeg` | LPeg 1.0.1 (the `lpeg` library LuaTeX bundles) and an optional `re` module |
 | `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
 | `retex-format` | Format dump and load (mmap) |
 | `retex-pdf` | PDF backend |
 | `retex-cli` | The `retex` binary, with a luatex-compatible command line |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 
-Dependency direction: `cli → {lua, pdf, format} → engine → {font, hyph, kpath, arith}`.
+Dependency direction: `cli → {lua, pdf, format} → engine → {font, hyph, kpath, arith}`;
+`lua → lpeg` (which depends only on `mlua`).
 The engine does not depend on Lua. It calls Lua through the `LuaHost` trait.
 `retex-lua` implements that trait, and the CLI wires the two together.
 
