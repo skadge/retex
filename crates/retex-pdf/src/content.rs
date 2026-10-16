@@ -411,6 +411,28 @@ impl Content {
             .extend_from_slice(format!(" cm\n/Im{n} Do\nQ\n").as_bytes());
     }
 
+    /// Draws form XObject `/Im<n>` (an included PDF page) with the matrix
+    /// `m` (`[a b c d e f]`, `e` and `f` in bp relative to (`x`, `y`)), as
+    /// computed by [`crate::import::form_matrix`]. LuaTeX writes `a`–`d`
+    /// with 6 decimals and the translation like other positions.
+    pub fn form(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
+        self.end_text();
+        let unit = self.l as f64;
+        let tx = self.scaled(x) + (m[4] * unit).round() as i64;
+        let ty = self.scaled(y) + (m[5] * unit).round() as i64;
+        let (dx, dy) = (tx - self.origin.0, ty - self.origin.1);
+        self.buf.extend_from_slice(b"q\n");
+        for v in &m[..4] {
+            write_fixed(&mut self.buf, (v * 1e6).round() as i64, 6);
+            self.buf.push(b' ');
+        }
+        self.num(dx);
+        self.buf.push(b' ');
+        self.num(dy);
+        self.buf
+            .extend_from_slice(format!(" cm\n/Im{n} Do\nQ\n").as_bytes());
+    }
+
     /// `\pdfextension save` at (`x`, `y`): an origin-mode literal `q`.
     pub fn save(&mut self, x: Sp, y: Sp) {
         self.literal(LiteralMode::Origin, x, y, b"q");

@@ -282,6 +282,20 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
+    /// Draws written form XObject `n` (an included PDF page) at (`x`, `y`)
+    /// with matrix `m` (see [`Content::form`]).
+    pub fn form_image(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) -> Result<(), Error> {
+        if !self.images.contains_key(&n) {
+            return Err(Error::NoPage);
+        }
+        let p = self.open()?;
+        p.content.form(n, x, y, m);
+        if !p.images.contains(&n) {
+            p.images.push(n);
+        }
+        Ok(())
+    }
+
     /// Ends the current page and writes its objects. Returns the page
     /// object.
     pub fn end_page(&mut self) -> Result<ObjRef, Error> {

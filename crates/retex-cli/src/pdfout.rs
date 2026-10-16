@@ -25,6 +25,14 @@ pub struct PdfBackend {
     fonts: HashMap<u32, (FontId, Arc<LoadedFont>)>,
     /// Font data by PDF font id (for subsetting at the end).
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
+    /// Included PDF files, parsed once, with the objects already copied.
+    pdf_files: HashMap<
+        PathBuf,
+        (
+            std::rc::Rc<retex_image::pdf::PdfFile>,
+            retex_pdf::import::PdfImport,
+        ),
+    >,
     error: Option<String>,
 }
 
@@ -37,6 +45,7 @@ impl PdfBackend {
             doc: None,
             fonts: HashMap::new(),
             by_pdf_font: HashMap::new(),
+            pdf_files: HashMap::new(),
             error: None,
         }
     }
@@ -168,6 +177,13 @@ impl PdfBackend {
         let Some(img) = engine.image(n) else {
             return;
         };
+        if img.info.kind == retex_image::Kind::Pdf {
+            let result = self.write_pdf_page(engine, n);
+            if let Err(e) = result {
+                self.error = Some(format!("{}: {e}", img.path.display()));
+            }
+            return;
+        }
         let data = match std::fs::read(&img.path) {
             Ok(d) => d,
             Err(e) => {
@@ -198,11 +214,48 @@ impl PdfBackend {
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             },
-            retex_image::Kind::Pdf => Err("PDF inclusion is not supported yet".to_owned()),
+            retex_image::Kind::Pdf => unreachable!("PDF pages are handled above"),
         };
         if let Err(e) = result {
             self.error = Some(format!("{}: {e}", img.path.display()));
         }
+    }
+}
+
+impl PdfBackend {
+    /// Writes engine image `n`, a page of a PDF file, as a form XObject.
+    /// Each file is read and parsed once; objects shared between its pages
+    /// are written once.
+    fn write_pdf_page(&mut self, engine: &Engine, n: u32) -> Result<(), String> {
+        let (Some(doc), Some(img)) = (self.doc.as_mut(), engine.image(n)) else {
+            return Ok(());
+        };
+        if !self.pdf_files.contains_key(&img.path) {
+            let file =
+                retex_image::pdf::PdfFile::open_cached(&img.path).map_err(|e| e.to_string())?;
+            self.pdf_files.insert(
+                img.path.clone(),
+                (file, retex_pdf::import::PdfImport::new()),
+            );
+        }
+        let Some((file, import)) = self.pdf_files.get_mut(&img.path) else {
+            unreachable!("inserted above")
+        };
+        let suppress = engine.eqtb.int(156);
+        let opts = retex_pdf::import::ImportOptions {
+            page_box: img.page_box,
+            attr: &img.attr,
+            page_number: suppress & 4 == 0,
+            info_dict: suppress & 8 == 0,
+        };
+        let form = doc.writer().alloc();
+        // LuaTeX prints these while shipping out; the backend cannot print
+        // yet, so they are dropped.
+        let _warnings = import
+            .write_page(doc.writer(), file, img.page, &opts, form)
+            .map_err(|e| e.to_string())?;
+        doc.set_image(n, form);
+        Ok(())
     }
 }
 
@@ -213,9 +266,20 @@ impl Backend for PdfBackend {
 
     fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
         self.ensure_image(engine, index);
+        let pdf = engine
+            .image(index)
+            .filter(|img| img.info.kind == retex_image::Kind::Pdf)
+            .and_then(|img| Some((img.info.bbox?, img.info.rotate)));
         if let Some(doc) = self.doc.as_mut()
             && doc.has_image(index)
-            && let Err(e) = doc.image(index, x, y, width, height)
+            && let Err(e) = match pdf {
+                Some((bbox, rotate)) => {
+                    let bp = |sp: i32| f64::from(sp) / 65_781.76;
+                    let m = retex_pdf::import::form_matrix(bbox, rotate, bp(width), bp(height));
+                    doc.form_image(index, x, y, m)
+                }
+                None => doc.image(index, x, y, width, height),
+            }
         {
             self.error = Some(e.to_string());
         }
