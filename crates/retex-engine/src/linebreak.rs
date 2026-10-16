@@ -206,6 +206,7 @@ impl Engine {
     /// penalty before the last line (`\widowpenalty` or
     /// `\displaywidowpenalty`).
     pub fn line_break(&mut self, final_widow_penalty: i32) {
+        self.fonts.sync_dense();
         let display = final_widow_penalty == self.eqtb.int(ip::DISPLAYWIDOWPENALTY)
             && final_widow_penalty != self.eqtb.int(ip::WIDOWPENALTY);
         self.ts.pack_begin_line = self.cur_list().mode_line;

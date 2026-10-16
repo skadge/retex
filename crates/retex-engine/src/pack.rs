@@ -39,7 +39,7 @@ impl Engine {
     #[inline]
     pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
-            NodeData::Glyph(g) => match self.font(g.font).chars.get(&g.chr) {
+            NodeData::Glyph(g) => match self.fonts.char_metrics(g.font, g.chr) {
                 Some(m) => (m.width, m.height + g.yoffset, m.depth - g.yoffset),
                 None => (0, 0, 0),
             },
@@ -49,6 +49,7 @@ impl Engine {
 
     /// Packs the hlist `p` into an hbox (`hpack`).
     pub fn hpack(&mut self, p: NodeRef, spec: PackSpec) -> NodeRef {
+        self.fonts.sync_dense();
         self.last_badness = 0;
         let r = self.nodes.new_null_box(true);
         let (mut h, mut d, mut x) = (0i32, 0i32, 0i32);

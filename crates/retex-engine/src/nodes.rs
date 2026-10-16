@@ -475,6 +475,11 @@ impl Nodes {
         }
     }
 
+    /// The number of node slots in the arena.
+    pub fn capacity(&self) -> usize {
+        self.nodes.len()
+    }
+
     /// Allocates a node.
     pub fn alloc(&mut self, id: u8, subtype: u16, data: NodeData) -> NodeRef {
         let node = Node {
@@ -590,7 +595,11 @@ impl Nodes {
                         stack.push(*replace);
                     }
                     NodeData::Glue { leader, .. } => stack.push(*leader),
-                    NodeData::Glyph(g) => stack.push(g.components),
+                    NodeData::Glyph(g) => {
+                        if !g.components.is_null() {
+                            stack.push(g.components);
+                        }
+                    }
                     NodeData::LocalPar {
                         box_left,
                         box_right,

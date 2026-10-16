@@ -72,6 +72,7 @@ impl Engine {
         if first.is_null() {
             return first;
         }
+        self.fonts.sync_dense();
         let head = self.nodes.new_temp();
         self.nodes.link(head, first);
         self.hyphenate_list(head);
