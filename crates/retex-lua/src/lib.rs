@@ -18,6 +18,7 @@ use retex_engine::input::LuaItem;
 use retex_engine::{Engine, LuaHost};
 
 mod callback;
+mod compat;
 mod extras;
 mod fontlib;
 mod fonttable;
@@ -25,9 +26,9 @@ mod kpselib;
 mod langlib;
 mod lfslib;
 mod lualib;
-mod siolib;
 pub mod luaotfload;
 pub mod nodelib;
+mod siolib;
 mod statuslib;
 mod texiolib;
 mod texlib;
@@ -74,6 +75,7 @@ impl LuaTexHost {
         #[allow(unsafe_code)]
         let lua = unsafe { Lua::unsafe_new_with(mlua::StdLib::ALL, mlua::LuaOptions::new()) };
         lua.set_app_data(PrintStack::default());
+        compat::install(&lua)?;
         texlib::install(&lua)?;
         texiolib::install(&lua)?;
         lualib::install(&lua)?;
