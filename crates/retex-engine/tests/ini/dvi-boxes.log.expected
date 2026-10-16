@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+**dvi-boxes.tex
+(./dvi-boxes.tex [0] [0.5] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0]
+[0] [0] [0] [0] [0] [0]
+! Too many }'s.
+l.26 ...1pt\hbox{\kern2pt\hbox{\hbox{\hbox{}}}}}}}
+                                                  
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+[0] [0] [0] [0])
+Output written on dvi-boxes.dvi (24 pages, 1632 bytes).

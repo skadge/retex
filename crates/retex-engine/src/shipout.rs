@@ -3,8 +3,10 @@
 //!
 //! `ship_out` prints the `[n]` progress report, walks the box exactly as
 //! TeX's `hlist_out`/`vlist_out` do (including the cumulative glue
-//! rounding), executes `\openout`/`\write`/`\closeout` whatsits, and hands
-//! glyphs, rules and literals to a [`Backend`] in page coordinates.
+//! rounding and leaders, §619–§637), executes `\openout`/`\write`/
+//! `\closeout` whatsits, and hands glyphs, rules and literals either to a
+//! [`Backend`] in page coordinates (`\outputmode>0`) or to the
+//! [`crate::dvi`] writer in DVI coordinates (`\outputmode=0`).
 
 use crate::Engine;
 use crate::glue::Glue;
@@ -166,11 +168,23 @@ impl Engine {
         if let Some(be) = backend.as_mut() {
             be.begin_page(self, width, height);
         }
+        let dvi = if pdf {
+            None
+        } else {
+            let mut d = std::mem::take(&mut self.dvi);
+            d.begin_page(self, (b.width, b.height, b.depth), (h_off, v_off));
+            Some(d)
+        };
         let mut walker = Walker {
             backend,
+            dvi,
             h_origin: h_origin + h_off,
             v_origin: v_origin + v_off,
             page_height: height,
+            dvi_h: h_off,
+            dvi_v: v_off,
+            cur_s: -1,
+            doing_leaders: false,
         };
         let cur_h = 0;
         let cur_v = b.height;
@@ -182,6 +196,10 @@ impl Engine {
         if let Some(mut be) = walker.backend.take() {
             be.end_page(self);
             self.backend = Some(be);
+        }
+        if let Some(mut d) = walker.dvi.take() {
+            d.end_page();
+            self.dvi = d;
         }
         self.total_pages += 1;
     }
@@ -200,6 +218,65 @@ impl Engine {
         }
     }
 
+    /// Outputs a glyph with its reference point at TeX position (`h`,
+    /// `v`).
+    fn out_glyph(&self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32) {
+        let (x, y) = w.pos(h, v);
+        if let Some(be) = w.backend.as_deref_mut() {
+            be.glyph(self, font, chr, x, y);
+        }
+        if let Some(d) = w.dvi.as_mut()
+            && self.font(font).chars.contains_key(&chr)
+        {
+            let wd = self.font_char_dimen(font, chr, 0);
+            d.glyph(self, font, chr, w.dvi_h + h, w.dvi_v + v, wd);
+        }
+    }
+
+    /// Outputs a rule with its lower left corner at TeX position (`h`,
+    /// `v`).
+    fn out_rule(w: &mut Walker, h: i32, v: i32, width: i32, height: i32) {
+        let (x, y) = w.pos(h, v);
+        if let Some(be) = w.backend.as_deref_mut() {
+            be.rule(x, y, width, height);
+        }
+        if let Some(d) = w.dvi.as_mut() {
+            d.rule(w.dvi_h + h, w.dvi_v + v, width, height);
+        }
+    }
+
+    /// Outputs box `p` (`hlist_out` or `vlist_out`) with its reference
+    /// point at (`h`, `v`).
+    fn out_box(&mut self, w: &mut Walker, p: NodeRef, h: i32, v: i32) {
+        if self.nodes.id(p) == id::VLIST {
+            self.vlist_out(w, p, h, v);
+        } else {
+            self.hlist_out(w, p, h, v);
+        }
+    }
+
+    /// Enters a box: `cur_s` goes up and nested boxes get a DVI `push`.
+    fn enter_box(w: &mut Walker) {
+        w.cur_s += 1;
+        if let Some(d) = w.dvi.as_mut() {
+            if w.cur_s > 0 {
+                d.push(w.cur_s);
+            } else {
+                d.note_depth(w.cur_s);
+            }
+        }
+    }
+
+    /// Leaves a box (`dvi_pop`).
+    fn leave_box(w: &mut Walker) {
+        if w.cur_s > 0
+            && let Some(d) = w.dvi.as_mut()
+        {
+            d.pop();
+        }
+        w.cur_s -= 1;
+    }
+
     /// Outputs an hlist box (`hlist_out`); (`cur_h`, `cur_v`) is the box's
     /// reference point in TeX coordinates (v downwards).
     fn hlist_out(&mut self, w: &mut Walker, this_box: NodeRef, mut cur_h: i32, cur_v: i32) {
@@ -213,7 +290,9 @@ impl Engine {
             sign: b.glue_sign,
             set: b.glue_set,
         };
+        Self::enter_box(w);
         let base_line = cur_v;
+        let left_edge = cur_h;
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
@@ -221,21 +300,13 @@ impl Engine {
             match &n.data {
                 NodeData::Glyph(g) => {
                     let (font, chr, xo, yo) = (g.font, g.chr, g.xoffset, g.yoffset);
-                    let (x, y) = w.pos(cur_h + xo, base_line - yo);
-                    if let Some(be) = w.backend.as_deref_mut() {
-                        be.glyph(self, font, chr, x, y);
-                    }
+                    self.out_glyph(w, font, chr, cur_h + xo, base_line - yo);
                     cur_h += self.font_char_dimen(font, chr, 0);
                 }
                 NodeData::Box(inner) => {
                     let (iw, shift, head) = (inner.width, inner.shift, inner.head);
                     if !head.is_null() {
-                        let v = base_line + shift;
-                        if n.id == id::VLIST {
-                            self.vlist_out(w, p, cur_h, v);
-                        } else {
-                            self.hlist_out(w, p, cur_h, v);
-                        }
+                        self.out_box(w, p, cur_h, base_line + shift);
                     }
                     cur_h += iw;
                 }
@@ -245,29 +316,15 @@ impl Engine {
                     height,
                     ..
                 } => {
-                    let mut ht = *height;
-                    let mut dpt = *depth;
-                    let wd = *width;
-                    if ht == RUNNING {
-                        ht = b.height;
-                    }
-                    if dpt == RUNNING {
-                        dpt = b.depth;
-                    }
-                    let total = ht + dpt;
-                    if total > 0 && wd > 0 {
-                        let (x, y) = w.pos(cur_h, base_line + dpt);
-                        if let Some(be) = w.backend.as_deref_mut() {
-                            be.rule(x, y, wd, total);
-                        }
-                    }
+                    let (wd, ht, dpt) = (*width, *height, *depth);
+                    Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
                     cur_h += wd;
                 }
                 NodeData::Glue { spec, leader } => {
                     let (spec, leader, sub) = (*spec, *leader, n.subtype);
                     let wd = gs.advance(&spec);
                     if sub >= glue_sub::A_LEADERS && !leader.is_null() {
-                        self.hlist_leaders(w, leader, cur_h, base_line, wd, &b);
+                        self.hlist_leaders(w, leader, sub, cur_h, left_edge, base_line, wd, &b);
                     }
                     cur_h += wd;
                 }
@@ -280,10 +337,7 @@ impl Engine {
                     }
                 }
                 NodeData::MarginKern { width, .. } => cur_h += width,
-                NodeData::Whatsit(_) => {
-                    let (x, y) = w.pos(cur_h, base_line);
-                    self.out_what(w, p, x, y);
-                }
+                NodeData::Whatsit(_) => self.out_what(w, p, cur_h, base_line),
                 NodeData::Disc { replace, .. } => {
                     // A discretionary that was not broken shows its
                     // replacement text.
@@ -292,10 +346,7 @@ impl Engine {
                     while !q.is_null() {
                         if let NodeData::Glyph(g) = &self.nodes.get(q).data {
                             let (font, chr) = (g.font, g.chr);
-                            let (x, y) = w.pos(cur_h, base_line);
-                            if let Some(be) = w.backend.as_deref_mut() {
-                                be.glyph(self, font, chr, x, y);
-                            }
+                            self.out_glyph(w, font, chr, cur_h, base_line);
                             cur_h += self.font_char_dimen(font, chr, 0);
                         } else if let NodeData::Kern { kern, .. } = &self.nodes.get(q).data {
                             cur_h += kern;
@@ -306,6 +357,26 @@ impl Engine {
                 _ => {}
             }
             p = next;
+        }
+        Self::leave_box(w);
+    }
+
+    /// A rule in an hlist whose left end is at `cur_h` (TeX's `fin_rule`
+    /// in §624); running dimensions come from the enclosing box.
+    fn hlist_rule(
+        w: &mut Walker,
+        cur_h: i32,
+        base_line: i32,
+        wd: i32,
+        ht: i32,
+        dpt: i32,
+        this_box: &crate::nodes::BoxData,
+    ) {
+        let ht = if ht == RUNNING { this_box.height } else { ht };
+        let dpt = if dpt == RUNNING { this_box.depth } else { dpt };
+        let total = ht + dpt;
+        if total > 0 && wd > 0 {
+            Self::out_rule(w, cur_h, base_line + dpt, wd, total);
         }
     }
 
@@ -321,8 +392,10 @@ impl Engine {
             sign: b.glue_sign,
             set: b.glue_set,
         };
+        Self::enter_box(w);
         let left_edge = cur_h;
         let mut cur_v = cur_v - b.height;
+        let top_edge = cur_v;
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
@@ -335,12 +408,7 @@ impl Engine {
                         cur_v += ih + idp;
                     } else {
                         cur_v += ih;
-                        let h = left_edge + shift;
-                        if n.id == id::VLIST {
-                            self.vlist_out(w, p, h, cur_v);
-                        } else {
-                            self.hlist_out(w, p, h, cur_v);
-                        }
+                        self.out_box(w, p, left_edge + shift, cur_v);
                         cur_v += idp;
                     }
                 }
@@ -350,72 +418,157 @@ impl Engine {
                     height,
                     ..
                 } => {
-                    let mut wd = *width;
-                    if wd == RUNNING {
-                        wd = b.width;
-                    }
+                    let wd = if *width == RUNNING { b.width } else { *width };
                     let total = height + depth;
                     cur_v += total;
                     if total > 0 && wd > 0 {
-                        let (x, y) = w.pos(left_edge, cur_v);
-                        if let Some(be) = w.backend.as_deref_mut() {
-                            be.rule(x, y, wd, total);
-                        }
+                        Self::out_rule(w, left_edge, cur_v, wd, total);
                     }
                 }
-                NodeData::Glue { spec, .. } => {
-                    let spec = *spec;
-                    cur_v += gs.advance(&spec);
+                NodeData::Glue { spec, leader } => {
+                    let (spec, leader, sub) = (*spec, *leader, n.subtype);
+                    let ht = gs.advance(&spec);
+                    if sub >= glue_sub::A_LEADERS && !leader.is_null() {
+                        cur_v =
+                            self.vlist_leaders(w, leader, sub, cur_v, left_edge, top_edge, ht, &b);
+                    } else {
+                        cur_v += ht;
+                    }
                 }
                 NodeData::Kern { kern, .. } => cur_v += kern,
-                NodeData::Whatsit(_) => {
-                    let (x, y) = w.pos(left_edge, cur_v);
-                    self.out_what(w, p, x, y);
-                }
+                NodeData::Whatsit(_) => self.out_what(w, p, left_edge, cur_v),
                 _ => {}
             }
             p = next;
         }
+        Self::leave_box(w);
     }
 
-    /// Rule leaders in an hlist (box leaders are not output yet).
+    /// Where leaders of the given kind start and how much space follows
+    /// each copy (§626, §635): returns (start, gap) for a space of size
+    /// `size` at `cur` filled with boxes of size `step`.
+    fn leader_start(sub: u16, cur: i32, edge0: i32, size: i32, step: i32) -> (i32, i32) {
+        if sub == glue_sub::C_LEADERS || sub == glue_sub::X_LEADERS {
+            let lq = size / step;
+            let lr = size % step;
+            if sub == glue_sub::C_LEADERS {
+                (cur + lr / 2, 0)
+            } else {
+                let lx = lr / (lq + 1);
+                (cur + (lr - (lq - 1) * lx) / 2, lx)
+            }
+        } else {
+            let mut c = edge0 + step * ((cur - edge0) / step);
+            if c < cur {
+                c += step;
+            }
+            (c, 0)
+        }
+    }
+
+    /// Leaders in an hlist (§625–§628) filling `wd` from `cur_h`.
+    #[allow(clippy::too_many_arguments)]
     fn hlist_leaders(
         &mut self,
         w: &mut Walker,
         leader: NodeRef,
+        sub: u16,
         cur_h: i32,
+        left_edge: i32,
         base_line: i32,
         wd: i32,
         this_box: &crate::nodes::BoxData,
     ) {
-        if let NodeData::Rule { height, depth, .. } = &self.nodes.get(leader).data {
-            let mut ht = *height;
-            let mut dpt = *depth;
-            if ht == RUNNING {
-                ht = this_box.height;
+        let lb = match &self.nodes.get(leader).data {
+            NodeData::Rule { height, depth, .. } => {
+                let (ht, dpt) = (*height, *depth);
+                Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, this_box);
+                return;
             }
-            if dpt == RUNNING {
-                dpt = this_box.depth;
-            }
-            let total = ht + dpt;
-            if total > 0 && wd > 0 {
-                let (x, y) = w.pos(cur_h, base_line + dpt);
-                if let Some(be) = w.backend.as_deref_mut() {
-                    be.rule(x, y, wd, total);
-                }
-            }
+            NodeData::Box(lb) => lb.clone(),
+            _ => return,
+        };
+        let leader_wd = lb.width;
+        if leader_wd <= 0 || wd <= 0 {
+            return;
+        }
+        let rule_wd = wd + 10; // compensates for floating-point rounding
+        let edge = cur_h + rule_wd;
+        let (mut h, lx) = Self::leader_start(sub, cur_h, left_edge, rule_wd, leader_wd);
+        // The box is output even if it is empty, which counts towards the
+        // DVI stack depth (§628).
+        while h + leader_wd <= edge {
+            let outer = w.doing_leaders;
+            w.doing_leaders = true;
+            self.out_box(w, leader, h, base_line + lb.shift);
+            w.doing_leaders = outer;
+            h += leader_wd + lx;
         }
     }
 
-    /// Executes a whatsit at shipout (`out_what`).
-    fn out_what(&mut self, w: &mut Walker, p: NodeRef, x: i32, y: i32) {
+    /// Leaders in a vlist (§634–§637) filling `ht` below `cur_v`; returns
+    /// the new `cur_v`.
+    #[allow(clippy::too_many_arguments)]
+    fn vlist_leaders(
+        &mut self,
+        w: &mut Walker,
+        leader: NodeRef,
+        sub: u16,
+        cur_v: i32,
+        left_edge: i32,
+        top_edge: i32,
+        ht: i32,
+        this_box: &crate::nodes::BoxData,
+    ) -> i32 {
+        let lb = match &self.nodes.get(leader).data {
+            NodeData::Rule { width, .. } => {
+                let wd = if *width == RUNNING {
+                    this_box.width
+                } else {
+                    *width
+                };
+                if ht > 0 && wd > 0 {
+                    Self::out_rule(w, left_edge, cur_v + ht, wd, ht);
+                }
+                return cur_v + ht;
+            }
+            NodeData::Box(lb) => lb.clone(),
+            _ => return cur_v + ht,
+        };
+        let leader_ht = lb.height + lb.depth;
+        if leader_ht <= 0 || ht <= 0 {
+            return cur_v + ht;
+        }
+        let rule_ht = ht + 10; // compensates for floating-point rounding
+        let edge = cur_v + rule_ht;
+        let (mut v, lx) = Self::leader_start(sub, cur_v, top_edge, rule_ht, leader_ht);
+        while v + leader_ht <= edge {
+            let outer = w.doing_leaders;
+            w.doing_leaders = true;
+            self.out_box(w, leader, left_edge + lb.shift, v + lb.height);
+            w.doing_leaders = outer;
+            v += leader_ht + lx;
+        }
+        edge - 10
+    }
+
+    /// Executes a whatsit at TeX position (`h`, `v`) (`out_what`).
+    fn out_what(&mut self, w: &mut Walker, p: NodeRef, h: i32, v: i32) {
         let NodeData::Whatsit(wh) = &self.nodes.get(p).data else {
             return;
         };
+        let (x, y) = w.pos(h, v);
         match (**wh).clone() {
-            Whatsit::Open { stream, name } => self.open_write_stream(stream as i32, &name),
-            Whatsit::Write { stream, data } => self.write_out(stream, &data),
-            Whatsit::Close { stream } => self.close_write_stream(stream as i32),
+            Whatsit::Open { stream, name } if !w.doing_leaders => {
+                self.open_write_stream(stream as i32, &name)
+            }
+            Whatsit::Write { stream, data } if !w.doing_leaders => self.write_out(stream, &data),
+            Whatsit::Close { stream } if !w.doing_leaders => self.close_write_stream(stream as i32),
+            Whatsit::Special { data } => {
+                if let Some(d) = w.dvi.as_mut() {
+                    d.special(w.dvi_h + h, w.dvi_v + v, &data);
+                }
+            }
             Whatsit::PdfLiteral { mode, data, .. } => {
                 let bytes = match data {
                     crate::nodes::LateData::Bytes(b) => b,
@@ -520,6 +673,9 @@ impl Engine {
 
     /// Finishes the output file at the end of the run and reports it.
     pub fn finish_backend(&mut self) {
+        if self.dvi.pages() > 0 {
+            self.finish_dvi();
+        }
         let Some(mut be) = self.backend.take() else {
             return;
         };
@@ -531,30 +687,63 @@ impl Engine {
                 self.printer.print_bytes(f.as_bytes());
                 self.printer.print_char('>' as u32);
             }
-            let (name, size) = (fin.file, fin.size);
-            self.printer.print_nl("Output written on ");
-            self.printer.print_bytes(name.as_bytes());
-            self.printer.print_str(" (");
-            self.printer.print_int(i64::from(self.total_pages));
-            self.printer.print_str(if self.total_pages == 1 {
-                " page"
-            } else {
-                " pages"
-            });
-            self.printer.print_str(", ");
-            self.printer.print_int(size as i64);
-            self.printer.print_str(" bytes).");
+            self.print_output_written(&fin.file, self.total_pages, fin.size);
         }
         self.backend = Some(be);
     }
+
+    /// Writes the postamble and the DVI file `<jobname>.dvi` (§642).
+    fn finish_dvi(&mut self) {
+        let mut dvi = std::mem::take(&mut self.dvi);
+        let pages = dvi.pages();
+        let data = dvi.finish(self);
+        let job =
+            String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
+        let name = format!("{job}.dvi");
+        let path = match &self.files.output_dir {
+            Some(d) => d.join(&name),
+            None => std::path::PathBuf::from(&name),
+        };
+        if std::fs::write(&path, &data).is_err() {
+            self.printer.print_nl("! I can't write on file `");
+            self.printer.print_bytes(name.as_bytes());
+            self.printer.print_str("'.");
+            return;
+        }
+        self.print_output_written(&name, pages, data.len() as u64);
+    }
+
+    /// Prints `Output written on NAME (N pages, B bytes).`.
+    fn print_output_written(&mut self, name: &str, pages: u32, size: u64) {
+        self.printer.print_nl("Output written on ");
+        self.printer.print_bytes(name.as_bytes());
+        self.printer.print_str(" (");
+        self.printer.print_int(i64::from(pages));
+        self.printer
+            .print_str(if pages == 1 { " page" } else { " pages" });
+        self.printer.print_str(", ");
+        self.printer.print_int(size as i64);
+        self.printer.print_str(" bytes).");
+    }
 }
 
-/// Converts TeX coordinates to page coordinates for the backend.
+/// The state of a page being shipped: the outputs and the coordinate
+/// systems they use.
 struct Walker {
+    /// The PDF backend (PDF mode).
     backend: Option<Box<dyn Backend>>,
+    /// The DVI writer (DVI mode).
+    dvi: Option<crate::dvi::DviWriter>,
     h_origin: i32,
     v_origin: i32,
     page_height: i32,
+    /// The DVI position of TeX's origin (`\hoffset`, `\voffset`).
+    dvi_h: i32,
+    dvi_v: i32,
+    /// Box nesting depth (`cur_s`): -1 outside the page box.
+    cur_s: i32,
+    /// Whether a leader box is being output (`doing_leaders`).
+    doing_leaders: bool,
 }
 
 impl Walker {

@@ -1,0 +1,47 @@
+ restricted system commands enabled.
+(./dvi-para.tex
+Overfull \hbox (0.94467pt too wide) in paragraph at lines 10--14
+[]\tenrm The quick brown fox jumps over
+
+Overfull \hbox (0.96524pt too wide) in paragraph at lines 10--14
+\tenrm the lazy dog. \tenbf Officially \tenrm affine fluffy
+
+Overfull \hbox (12.36092pt too wide) in paragraph at lines 10--14
+\tenrm waffles differ from \tenit fine efficient \tenrm offices.
+
+Loose \hbox (badness 6) in paragraph at lines 10--14
+\tenrm AVAVA Ta Wo xabyy-zz x-
+
+Tight \hbox (badness 3) in paragraph at lines 10--14
+\tenrm y. The quick brown fox jumps over
+
+Loose \hbox (badness 4) in paragraph at lines 16--18
+ []\tenrm A ragged-right paragraph 
+
+Tight \hbox (badness 2) in paragraph at lines 16--18
+ \tenrm is long enough to be broken into 
+[0]
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+[]\tenrm Tight
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm shrinking:
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm abcdefghijklm
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm nopqrstuvwxyz
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm ABCDEFGHIJ
+
+Overfull \hbox (3.47241pt too wide) in paragraph at lines 20--21
+\tenrm KLMNOPQRSTU. 
+[1]
+Underfull \hbox (badness 1308) in alignment at lines 23--25
+[] [] [] 
+[2] [3.-2.0.17])
+(see the transcript file for additional information)
+Output written on dvi-para.dvi (4 pages, 1492 bytes).
+Transcript written on dvi-para.log.

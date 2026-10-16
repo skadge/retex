@@ -1,0 +1,25 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% DVI output of rule and box leaders (aligned, centered, expanded) in
+% horizontal and vertical lists, \hoffset and \voffset, \mag, \count0-9
+% in bop, and the maximum page size in the postamble.
+\font\tenrm=cmr10 \tenrm
+\hoffset=10pt \voffset=20pt \mag=2000
+\shipout\hbox{A}
+\hoffset=-10pt \voffset=0pt
+\shipout\vbox{\hbox{A}}
+\count0=-3 \count9=7 \count5=-1
+\shipout\hbox to 100pt{A\leaders\hrule\hfil B}
+\shipout\hbox to 100pt{A\leaders\hbox to 7pt{\hss.\hss}\hfil B}
+\shipout\hbox to 100pt{A\cleaders\hbox to 7pt{\hss.\hss}\hfil B}
+\shipout\hbox to 100pt{A\xleaders\hbox to 7pt{\hss.\hss}\hfil B}
+\shipout\vbox to 100pt{\hbox{A}\leaders\vrule\vfil\hbox{B}}
+\shipout\vbox to 100pt{\hbox{A}\leaders\hrule\vfil\hbox{B}}
+\shipout\vbox to 100pt{\hbox{A}\leaders\vbox to 7pt{\vss\hbox{.}\vss}\vfil\hbox{B}}
+\shipout\vbox to 100pt{\hbox{A}\cleaders\vbox to 7pt{\vss\hbox{.}\vss}\vfil\hbox{B}}
+\shipout\vbox to 100pt{\hbox{A}\xleaders\vbox to 7pt{\vss\hbox{.}\vss}\vfil\hbox{B}}
+\shipout\hbox to 50pt{A\leaders\hbox to 5pt{}\hfil B}
+\shipout\hbox to 50pt{A\leaders\hbox to 5pt{\vrule height 1pt\special{x}\hfil}\hskip 20pt plus 1fil B}
+\shipout\hbox to 50pt{A\leaders\vrule height 3pt depth -1pt\hskip 10pt plus 1fil B}
+\hoffset=-20pt \voffset=100pt
+\shipout\hbox{A}
+\end

@@ -1,0 +1,88 @@
+ restricted system commands enabled.
+**dvi-para.tex
+(./dvi-para.tex
+Overfull \hbox (0.94467pt too wide) in paragraph at lines 10--14
+[]\tenrm The quick brown fox jumps over
+
+\hbox(6.94444+1.94444)x150.0, glue set - 1.0, direction TLT []
+
+
+Overfull \hbox (0.96524pt too wide) in paragraph at lines 10--14
+\tenrm the lazy dog. \tenbf Officially \tenrm affine fluffy
+
+\hbox(6.94444+1.94444)x150.0, glue set - 1.0, direction TLT []
+
+
+Overfull \hbox (12.36092pt too wide) in paragraph at lines 10--14
+\tenrm waffles differ from \tenit fine efficient \tenrm offices.
+
+\hbox(6.94444+1.94444)x150.0, glue set - 1.0, direction TLT []
+
+
+Loose \hbox (badness 6) in paragraph at lines 10--14
+\tenrm AVAVA Ta Wo xabyy-zz x-
+
+\hbox(6.83331+1.94444)x150.0, glue set 0.38412, direction TLT []
+
+
+Tight \hbox (badness 3) in paragraph at lines 10--14
+\tenrm y. The quick brown fox jumps over
+
+\hbox(6.94444+1.94444)x150.0, glue set - 0.30836, direction TLT []
+
+
+Loose \hbox (badness 4) in paragraph at lines 16--18
+ []\tenrm A ragged-right paragraph 
+
+\hbox(6.94444+1.94444)x150.0, glue set 0.34494, direction TLT []
+
+
+Tight \hbox (badness 2) in paragraph at lines 16--18
+ \tenrm is long enough to be broken into 
+
+\hbox(6.94444+1.94444)x150.0, glue set - 0.26254, direction TLT []
+
+[0]
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+[]\tenrm Tight
+
+\hbox(6.94444+1.94444)x80.0, direction TLT []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm shrinking:
+
+\hbox(6.94444+1.94444)x80.0, direction TLT []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm abcdefghijklm
+
+\hbox(6.94444+1.94444)x80.0, direction TLT []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm nopqrstuvwxyz
+
+\hbox(6.15079+1.94444)x80.0, direction TLT []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 20--21
+\tenrm ABCDEFGHIJ
+
+\hbox(6.83331+0.0)x80.0, direction TLT []
+
+
+Overfull \hbox (3.47241pt too wide) in paragraph at lines 20--21
+\tenrm KLMNOPQRSTU. 
+
+\hbox(6.83331+1.94444)x80.0, direction TLT []
+
+[1]
+Underfull \hbox (badness 1308) in alignment at lines 23--25
+[] [] [] 
+
+\hbox(0.0+0.0)x150.0, glue set 2.35786, direction TLT []
+
+[2] [3.-2.0.17])
+Output written on dvi-para.dvi (4 pages, 1492 bytes).

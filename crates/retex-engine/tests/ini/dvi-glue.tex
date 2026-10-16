@@ -1,0 +1,23 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% DVI output of glue setting (cumulative rounding with the glue set ratio
+% in single precision), the length of right/down commands, and a change
+% of \mag after the first page (reported when the postamble is written).
+\font\tenrm=cmr10 \tenrm
+\mag=1000
+\def\g{\hskip 218453sp plus 109226sp minus 72818sp }
+\def\G{\hskip 218453sp plus 163840sp minus 72818sp }
+\def\t#1{\shipout\hbox to #1{A\g A\g A\g B\G A\g A\kern-1sp\g A\g A\g A\g A\G B}}
+\t{100pt}\t{101pt}\t{102.3pt}\t{103.7pt}\t{77pt}\t{75pt}\t{74.3pt}\t{105.1pt}
+\t{106pt}\t{107pt}\t{108pt}\t{109pt}\t{110pt}\t{111pt}\t{112pt}\t{113pt}
+\def\g{\hskip 0pt plus 1sp }
+\def\t#1{\shipout\hbox to #1sp{A\g A\g A}}
+\t{1474564}\t{1474566}\t{1474568}\t{1474570}
+\def\g{\hskip 0pt plus 1sp minus 1sp}
+\t{1474562}\t{1474560}\t{1474558}
+\def\g{\hskip 218453sp plus 109226sp }
+\shipout\hbox to 7192850sp{A\g A\g A\g A\g A\g A\g A\g A\g A}
+\shipout\vbox to 50pt{\hbox{A}\vskip 3pt plus 1pt\hbox{A}\vskip 3pt plus 2pt\hbox{A}\vskip 0pt plus 1sp\hbox{A}}
+\shipout\hbox{A\kern-128sp A\kern127sp A\kern-127sp A\kern-32768sp A\kern32768sp A%
+  \kern-8388608sp A\kern8388607sp A}
+\mag=3000
+\end

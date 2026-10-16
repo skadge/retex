@@ -174,6 +174,7 @@ impl Engine {
             pdf: crate::pdfext::PdfState::default(),
             languages: Vec::new(),
             backend: None,
+            dvi: Default::default(),
             local_level: 0,
             backend_cs: HashMap::new(),
             pending_lua_tokens: None,
