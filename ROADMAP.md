@@ -26,6 +26,35 @@ because some references may need a newer TeX Live than the one installed. The
 gate is "retex passes every test that real luatex passes"; the long-term goal
 is all of them. The pass rate is tracked as a progress metric from M1 on.
 
+## Real-world sample
+
+`samples/private/project/` is a second project-wide acceptance test: a
+30-page private document (`source/project.tex` with the custom class
+`its own class file`). It exercises what the pgf suite does not:
+
+* fonts: `fontspec` with OpenType text faces (newtx `ztm-*.otf`, Inter,
+  FiraMono) next to Type 1 math fonts (NewTXMI, txsys, CMR);
+* bibliography: `biblatex` with `biber`, about 1,100 entries in two `.bib`
+  files;
+* tables: `longtable`, `ltablex`, `siunitx`;
+* boxes and layout: `mdframed`, `caption`, `footmisc`, `enumitem`,
+  non-trivial macros in the class;
+* graphics: TikZ figures, `pgfgantt` Gantt charts, JPEG images;
+* PDF features: `hyperref` links, bookmarks and metadata.
+
+`output.pdf` was produced by LuaTeX 1.16.0 (TeX Live 2023). It is kept as a
+visual reference only, because package and font versions differ from the
+reference environment. The raster gate compares retex against `lualatex` +
+`biber` run in the reference environment, which needs the Debian packages
+`texlive-fonts-extra` (newtx, inter, firamono) and `biber`.
+
+The acceptance criterion: a single `retex project.tex`, started from a clean
+directory, produces the final PDF, with the pass driver running biber and
+rerunning on its own. The PDF must be raster-identical to the
+reference-environment build and generated at least 10× faster. From M1 on, the
+number of raster-identical pages is tracked as a progress metric
+(`cargo xtask oracle samples/private/project/source/project.tex`).
+
 ## Reference environment
 
 * LuaHBTeX 1.22.0 (TeX Live 2025/Debian); LaTeX2e 2025-11-01; L3 2026-01-19.
@@ -78,7 +107,8 @@ mlist-to-hlist conversion, `amsmath`, `amssymb`, `unicode-math`.
 ### M4 — Graphics and PDF backend
 `graphicx` (PNG/JPEG/PDF inclusion), `xcolor`, `hyperref` (annotations,
 outlines, destinations), `\pdfextension` objects and resources, shadings,
-patterns, transparency, `\write18` (gnuplot), `geometry`.
+patterns, transparency, `\write18` (gnuplot), `geometry`. Type 1 font
+embedding (the newtx and CM math fonts of the complex project).
 
 ### M5 — pgf/TikZ litmus
 `cargo xtask pgf` is green: first the regression tests, then the box tests of
@@ -89,14 +119,16 @@ every manual example (including graph drawing through real Lua), then the
 `fontspec`, a system font name database, TrueType `glyf` outlines and
 subsetting, the full set of OpenType features, `babel`/`polyglossia`,
 `mode=harf` parity through a native shaper.
+Bibliography and index tools (BibTeX/biber, makeindex) are called from the
+pass driver, so their reruns are automatic too.
+**Gate:** `samples/private/project` is accepted as described in
+*Real-world sample*.
 
 ### M7 — Conformance at scale and performance
 Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
 (tokenizer, font parser, PDF writer), profile-driven optimization, and
 parallel font and PDF work. Faster reruns: resume a pass from a snapshot of
 the engine state taken just before the first read of an auxiliary file.
-Bibliography and index tools (BibTeX/biber, makeindex) called from the pass
-driver, so their reruns are automatic too.
 
 ## Status
 
@@ -104,6 +136,7 @@ driver, so their reruns are automatic too.
 |---|---|
 | M0 | in progress (see below) |
 | M1–M7 | not started (automatic multi-pass from M1 is already in place) |
+| complex project | reference build blocked: the local TeX Live lacks `texlive-fonts-extra` and `biber` |
 
 M0 progress:
 

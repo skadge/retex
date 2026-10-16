@@ -63,9 +63,10 @@ retex compiles to a fixed point by itself; users never rerun manually.
    retex is invoked under the name `luatex`/`lualatex`, so tools that drive
    the passes themselves (l3build, latexmk) see standard behaviour.
 
-Later (M7): snapshot the engine state just before the first read of a
-recorded file, so reruns restart from there instead of from the beginning; and
-run BibTeX/biber/makeindex from the driver when their inputs change.
+Later: run BibTeX/biber/makeindex from the driver when their inputs change
+(M6, needed by `samples/private/project`); and snapshot the engine state just
+before the first read of a recorded file, so reruns restart from there instead
+of from the beginning (M7).
 
 ## Lua bridge
 
