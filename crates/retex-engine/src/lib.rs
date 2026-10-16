@@ -39,8 +39,11 @@ pub mod input;
 pub mod linebreak;
 pub mod maincontrol;
 pub mod math;
+pub mod mathdisplay;
+pub mod mathparams;
 pub mod meaning;
 pub mod misc;
+pub mod mlist;
 pub mod nodeproc;
 pub mod nodes;
 pub mod pack;
@@ -305,6 +308,9 @@ pub struct Engine {
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.
     pub math_glues: Vec<glue::Glue>,
+    /// Whether the parameters set by the first formula are initialized
+    /// (see [`mathparams`]).
+    pub math_params_initialized: bool,
 }
 
 impl std::fmt::Debug for Engine {

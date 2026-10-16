@@ -215,10 +215,16 @@ impl Engine {
                 | Cmd::Valign
                 | Cmd::ExSpace
                 | Cmd::Boundary
-                | Cmd::CharGhost,
+                | Cmd::CharGhost
+                | Cmd::MathCharNum
+                | Cmd::MathGiven
+                | Cmd::XmathGiven,
             ) => {
                 self.back_input();
                 self.new_graf(true);
+            }
+            (K::Horizontal, Cmd::MathCharNum | Cmd::MathGiven | Cmd::XmathGiven) => {
+                self.math_char_in_text();
             }
             (K::Vertical, Cmd::StartPar) => {
                 let c = self.cur_chr;
@@ -324,9 +330,6 @@ impl Engine {
                 K::Vertical | K::Horizontal,
                 Cmd::SupMark
                 | Cmd::SubMark
-                | Cmd::MathCharNum
-                | Cmd::MathGiven
-                | Cmd::XmathGiven
                 | Cmd::MathComp
                 | Cmd::DelimNum
                 | Cmd::LeftRight
@@ -513,6 +516,11 @@ impl Engine {
         self.push_saved(dir);
         self.new_save_level(c);
         self.scan_left_brace();
+    }
+
+    /// Pops the specification pushed by `scan_spec` (for `\vcenter`).
+    pub fn pop_spec_pub(&mut self) -> (PackSpec, i64) {
+        self.pop_spec()
     }
 
     /// Pops the specification pushed by `scan_spec`: (spec, dir).

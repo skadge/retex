@@ -297,6 +297,7 @@ impl Engine {
                     Loc::MathFont(size * crate::eqtb::NUM_FAMILIES as u32 + fam),
                     Val::Int(i64::from(f)),
                 );
+                self.set_font_math_params(global, size, fam, f as u32);
             }
             Cmd::SetMathParam => {
                 let p = self.cur_chr;
@@ -561,7 +562,7 @@ impl Engine {
     }
 
     /// Scans `class family char` for `\Umathcode` and `\Umathchardef`.
-    fn scan_umath_triple(&mut self) -> i64 {
+    pub(crate) fn scan_umath_triple(&mut self) -> i64 {
         self.scan_int();
         let class = self.cur_val;
         self.scan_math_family();

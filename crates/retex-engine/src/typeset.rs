@@ -208,6 +208,10 @@ pub struct TsState {
     pub align: crate::align::AlignState,
     /// Stretch and shrink totals of the most recent `hpack`/`vpack`.
     pub last_totals: ([i32; 5], [i32; 5]),
+    /// The last line box made by `line_break` (`just_box`).
+    pub just_box: NodeRef,
+    /// The state of `mlist_to_hlist`.
+    pub math: crate::mlist::MathState,
 }
 
 impl std::fmt::Debug for TsState {

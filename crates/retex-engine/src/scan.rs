@@ -797,7 +797,7 @@ impl Engine {
                     dc::LCCODE => self.eqtb.lc.get(c),
                     dc::UCCODE => self.eqtb.uc.get(c),
                     dc::SFCODE => self.eqtb.sf.get(c),
-                    _ => self.eqtb.math.get(c),
+                    _ => i64::from(crate::codes::math_code_report(self.eqtb.math.get(c))),
                 };
                 self.scanned(v as i32, ValLevel::Int);
             }
@@ -809,7 +809,7 @@ impl Engine {
             Cmd::ExtdefMathCode => {
                 self.scan_char_num();
                 let v = self.eqtb.math.get(self.cur_val as u32);
-                self.scanned(v as i32, ValLevel::Int);
+                self.scanned(crate::codes::math_code_report(v), ValLevel::Int);
             }
             Cmd::ToksRegister | Cmd::AssignToks | Cmd::DefFamily | Cmd::SetFont | Cmd::DefFont => {
                 if level != ValLevel::Tok {

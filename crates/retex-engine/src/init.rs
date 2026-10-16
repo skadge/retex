@@ -176,6 +176,7 @@ impl Engine {
             dirs: [0; 8],
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
+            math_params_initialized: false,
             ts: crate::typeset::TsState::default(),
             total_pages: 0,
             colorstack_values: HashMap::new(),

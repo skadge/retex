@@ -53,8 +53,20 @@ pub const fn math_char(code: i64) -> u32 {
     (code & 0x1F_FFFF) as u32
 }
 
-/// The packed math code meaning "math active" (TeX's `"8000`).
-pub const MATH_ACTIVE: i64 = 8 << 21;
+/// The internal math code meaning "math active" (TeX's `"8000`). LuaTeX
+/// reports it as `8·2²¹` (which is also the packed code of family 1,
+/// character 0), but keeps the two apart internally.
+pub const MATH_ACTIVE: i64 = 1 << 40;
+
+/// The value `\the\mathcode` and `\Umathcodenum` report for an internal
+/// math code.
+pub const fn math_code_report(code: i64) -> i32 {
+    if code == MATH_ACTIVE {
+        8 << 21
+    } else {
+        code as i32
+    }
+}
 
 /// Default `\mathcode`: digits are variable family 0, letters variable
 /// family 1, everything else class 0 family 0.
@@ -119,6 +131,6 @@ mod tests {
         assert_eq!(initex_mathcode('a' as u32), 31457377);
         assert_eq!(initex_mathcode('1' as u32), 14680113);
         assert_eq!(math_code(1, 2, 0x3B1), 35652529);
-        assert_eq!(MATH_ACTIVE, 16777216);
+        assert_eq!(math_code_report(MATH_ACTIVE), 16777216);
     }
 }

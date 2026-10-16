@@ -342,8 +342,184 @@ pub enum NodeData {
         /// The glyph it belongs to.
         glyph: NodeRef,
     },
-    /// Math noads and other nodes not yet modelled in detail.
+    /// A noad (`noad`, `radical` and `accent` ids).
+    Noad(Box<NoadData>),
+    /// A generalized fraction noad.
+    Fraction(Box<FractionData>),
+    /// A `\left`, `\middle` or `\right` noad.
+    Fence(Box<FenceData>),
+    /// A style node (`\displaystyle` …); the style is 0–7 as in TeX.
+    Style {
+        /// The style.
+        style: u8,
+    },
+    /// A `\mathchoice` node: display, text, script and scriptscript lists.
+    Choice(Box<[NodeRef; 4]>),
+    /// A `math_char` or `math_text_char` kernel.
+    MathChar {
+        /// The family.
+        fam: u32,
+        /// The character.
+        chr: u32,
+    },
+    /// A `sub_box` or `sub_mlist` kernel.
+    SubList {
+        /// The box (sub_box) or the mlist (sub_mlist).
+        head: NodeRef,
+    },
+    /// A delimiter specification (`delim` node).
+    Delim {
+        /// Family of the small variant.
+        small_fam: u32,
+        /// Character of the small variant.
+        small_char: u32,
+        /// Family of the large variant.
+        large_fam: u32,
+        /// Character of the large variant.
+        large_char: u32,
+    },
+    /// Nodes not modelled in detail.
     Other(Vec<i64>),
+}
+
+/// Fields of a noad (LuaTeX's `noad`, `radical` and `accent` nodes). The
+/// nucleus and the scripts are kernel nodes (`math_char`,
+/// `math_text_char`, `sub_box`, `sub_mlist`), or null when empty.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NoadData {
+    /// The nucleus.
+    pub nucleus: NodeRef,
+    /// The subscript.
+    pub sub: NodeRef,
+    /// The superscript.
+    pub sup: NodeRef,
+    /// Rendering options (LuaTeX's option bits).
+    pub options: u32,
+    /// Radicals: the delimiter (a `delim` node).
+    pub left: NodeRef,
+    /// Radicals: the degree of `\Uroot`.
+    pub degree: NodeRef,
+    /// Radicals: the requested width (`\Uhextensible`, `width` keyword).
+    pub width: i32,
+    /// Accents: the top accent (a `math_char` kernel).
+    pub accent: NodeRef,
+    /// Accents: the bottom accent.
+    pub bot_accent: NodeRef,
+    /// Accents: the `fraction` criterion (0 when not given).
+    pub fraction: i32,
+    /// The translation into an hlist (`new_hlist`), during
+    /// `mlist_to_hlist`.
+    pub new_hlist: NodeRef,
+}
+
+/// Fields of a generalized fraction noad.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FractionData {
+    /// Rule thickness, or [`DEFAULT_CODE`].
+    pub thickness: i32,
+    /// The numerator (a `sub_mlist` kernel).
+    pub num: NodeRef,
+    /// The denominator (a `sub_mlist` kernel).
+    pub denom: NodeRef,
+    /// Left delimiter (`delim` node) or null.
+    pub left: NodeRef,
+    /// Right delimiter or null.
+    pub right: NodeRef,
+    /// Middle delimiter (`\Uskewed`) or null.
+    pub middle: NodeRef,
+    /// Rendering options.
+    pub options: u32,
+    /// The translation (`new_hlist`).
+    pub new_hlist: NodeRef,
+}
+
+/// Fields of a fence noad (`\left`, `\middle`, `\right`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FenceData {
+    /// The delimiter (a `delim` node).
+    pub delim: NodeRef,
+    /// Italic correction.
+    pub italic: i32,
+    /// Requested height (0 when not given).
+    pub height: i32,
+    /// Requested depth.
+    pub depth: i32,
+    /// Rendering options.
+    pub options: u32,
+    /// Spacing class (−1 when not given).
+    pub class: i32,
+    /// The translation (`new_hlist`).
+    pub new_hlist: NodeRef,
+}
+
+/// The fraction thickness meaning "the default rule thickness"
+/// (`default_code`).
+pub const DEFAULT_CODE: i32 = 0o10000000000;
+
+/// Noad subtypes (LuaTeX numbering).
+#[allow(missing_docs)]
+pub mod noad_sub {
+    pub const ORD: u16 = 0;
+    pub const OP_DISPLAY_LIMITS: u16 = 1;
+    pub const OP_LIMITS: u16 = 2;
+    pub const OP_NO_LIMITS: u16 = 3;
+    pub const BIN: u16 = 4;
+    pub const REL: u16 = 5;
+    pub const OPEN: u16 = 6;
+    pub const CLOSE: u16 = 7;
+    pub const PUNCT: u16 = 8;
+    pub const INNER: u16 = 9;
+    pub const UNDER: u16 = 10;
+    pub const OVER: u16 = 11;
+    pub const VCENTER: u16 = 12;
+}
+
+/// Radical subtypes.
+#[allow(missing_docs)]
+pub mod radical_sub {
+    pub const RADICAL: u16 = 0;
+    pub const URADICAL: u16 = 1;
+    pub const UROOT: u16 = 2;
+    pub const UUNDERDELIMITER: u16 = 3;
+    pub const UOVERDELIMITER: u16 = 4;
+    pub const UDELIMITERUNDER: u16 = 5;
+    pub const UDELIMITEROVER: u16 = 6;
+    pub const UHEXTENSIBLE: u16 = 7;
+}
+
+/// Fence subtypes.
+#[allow(missing_docs)]
+pub mod fence_sub {
+    pub const UNSET: u16 = 0;
+    pub const LEFT: u16 = 1;
+    pub const MIDDLE: u16 = 2;
+    pub const RIGHT: u16 = 3;
+    pub const NO: u16 = 4;
+}
+
+/// Accent subtypes.
+#[allow(missing_docs)]
+pub mod accent_sub {
+    pub const BOTH_FLEXIBLE: u16 = 0;
+    pub const FIXED_TOP: u16 = 1;
+    pub const FIXED_BOTTOM: u16 = 2;
+    pub const FIXED_BOTH: u16 = 3;
+}
+
+/// Noad option bits (LuaTeX manual, "Math core nodes").
+#[allow(missing_docs)]
+pub mod noad_opt {
+    pub const SET: u32 = 0x08;
+    pub const AXIS: u32 = 0x02 | SET;
+    pub const NO_AXIS: u32 = 0x04 | SET;
+    pub const EXACT: u32 = 0x10 | SET;
+    pub const LEFT: u32 = 0x11 | SET;
+    pub const MIDDLE: u32 = 0x12 | SET;
+    pub const RIGHT: u32 = 0x14 | SET;
+    pub const NO_SUB_SCRIPT: u32 = 0x21 | SET;
+    pub const NO_SUPER_SCRIPT: u32 = 0x22 | SET;
+    /// retex: an overlay accent (`\Umathaccent overlay`).
+    pub const OVERLAY: u32 = 0x100;
 }
 
 /// Whatsit payloads.
@@ -609,6 +785,22 @@ impl Nodes {
                         stack.push(*box_left);
                         stack.push(*box_right);
                     }
+                    NodeData::Noad(n) => stack.extend([
+                        n.nucleus,
+                        n.sub,
+                        n.sup,
+                        n.left,
+                        n.degree,
+                        n.accent,
+                        n.bot_accent,
+                        n.new_hlist,
+                    ]),
+                    NodeData::Fraction(f) => {
+                        stack.extend([f.num, f.denom, f.left, f.right, f.middle, f.new_hlist])
+                    }
+                    NodeData::Fence(f) => stack.extend([f.delim, f.new_hlist]),
+                    NodeData::Choice(c) => stack.extend(c.iter().copied()),
+                    NodeData::SubList { head } => stack.push(*head),
                     _ => {}
                 }
                 self.free(p);
@@ -664,6 +856,42 @@ impl Nodes {
                 *box_left = self.copy_list(*box_left);
                 *box_right = self.copy_list(*box_right);
             }
+            NodeData::Noad(n) => {
+                for f in [
+                    &mut n.nucleus,
+                    &mut n.sub,
+                    &mut n.sup,
+                    &mut n.left,
+                    &mut n.degree,
+                    &mut n.accent,
+                    &mut n.bot_accent,
+                    &mut n.new_hlist,
+                ] {
+                    *f = self.copy_list(*f);
+                }
+            }
+            NodeData::Fraction(fr) => {
+                for f in [
+                    &mut fr.num,
+                    &mut fr.denom,
+                    &mut fr.left,
+                    &mut fr.right,
+                    &mut fr.middle,
+                    &mut fr.new_hlist,
+                ] {
+                    *f = self.copy_list(*f);
+                }
+            }
+            NodeData::Fence(fe) => {
+                fe.delim = self.copy_list(fe.delim);
+                fe.new_hlist = self.copy_list(fe.new_hlist);
+            }
+            NodeData::Choice(c) => {
+                for f in c.iter_mut() {
+                    *f = self.copy_list(*f);
+                }
+            }
+            NodeData::SubList { head } => *head = self.copy_list(*head),
             _ => {}
         }
         self.in_use += 1;
@@ -939,6 +1167,51 @@ impl Nodes {
     #[inline]
     pub fn set_attr(&mut self, p: NodeRef, a: Option<AttrList>) {
         self.nodes[p.0 as usize].attr = a;
+    }
+
+    /// The noad fields of a noad, radical or accent node.
+    #[inline]
+    pub fn noad(&self, p: NodeRef) -> Option<&NoadData> {
+        match &self.nodes[p.0 as usize].data {
+            NodeData::Noad(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// The noad fields of a noad, radical or accent node, mutably.
+    #[inline]
+    pub fn noad_mut(&mut self, p: NodeRef) -> Option<&mut NoadData> {
+        match &mut self.nodes[p.0 as usize].data {
+            NodeData::Noad(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// The list of a `sub_box` or `sub_mlist` kernel (null otherwise).
+    pub fn list_ptr_kernel(&self, p: NodeRef) -> NodeRef {
+        if p.is_null() {
+            return NodeRef::NULL;
+        }
+        match &self.nodes[p.0 as usize].data {
+            NodeData::SubList { head } => *head,
+            _ => NodeRef::NULL,
+        }
+    }
+
+    /// Sets the list of a `sub_box` or `sub_mlist` kernel.
+    pub fn set_kernel_list(&mut self, p: NodeRef, l: NodeRef) {
+        if p.is_null() {
+            return;
+        }
+        if let NodeData::SubList { head } = &mut self.nodes[p.0 as usize].data {
+            *head = l;
+        }
+    }
+
+    /// Whether `p` is a noad that can carry scripts (`scripts_allowed`).
+    pub fn scripts_allowed(&self, p: NodeRef) -> bool {
+        matches!(self.nodes[p.0 as usize].data, NodeData::Noad(_))
+            && matches!(self.id(p), id::NOAD | id::RADICAL | id::ACCENT)
     }
 
     /// The number of nodes in the list starting at `p`.

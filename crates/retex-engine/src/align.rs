@@ -116,6 +116,7 @@ impl Engine {
                 "So I've deleted the formulas that preceded this alignment.",
             ]);
             self.error();
+            self.flush_math();
         }
         let outer_pd = self.cur_list().prev_depth;
         let outer_mode = self.mode;
@@ -711,6 +712,10 @@ impl Engine {
         let last = self.cur_list().tail;
         self.nodes.set_next(head, NodeRef::NULL);
         self.pop_nest();
+        if self.mode == Mode::DisplayMath {
+            self.finish_display_alignment(first, last, pd_save);
+            return;
+        }
         if self.mode.abs_kind() == ModeKind::Vertical {
             self.cur_list_mut().prev_depth = pd_save;
         } else if self.mode.abs_kind() == ModeKind::Horizontal {

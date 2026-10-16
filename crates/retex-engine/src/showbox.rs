@@ -449,6 +449,11 @@ impl Engine {
             NodeData::Temp | NodeData::Other(_) => {
                 self.printer.print_str("Unknown node type!");
             }
+            _ => {
+                if !self.display_math_node(p) {
+                    self.printer.print_str("Unknown node type!");
+                }
+            }
         }
     }
 
