@@ -167,7 +167,8 @@ pub struct BoxData {
     pub glue_order: u8,
     /// Glue sign: 0 normal, 1 stretching, 2 shrinking.
     pub glue_sign: u8,
-    /// Glue set ratio.
+    /// Glue set ratio. LuaTeX keeps it in single precision, so computed
+    /// ratios are rounded to `f32` (see [`glue_ratio`]).
     pub glue_set: f64,
     /// The list.
     pub head: NodeRef,
@@ -951,9 +952,23 @@ impl Nodes {
     }
 }
 
+/// The glue set ratio `num / den` as LuaTeX stores it: the quotient is
+/// computed in double precision and kept as a C `float` (observed through
+/// `tex.box[n].glue_set`). The rounding shows at shipout, where the ratio
+/// multiplies the accumulated stretch or shrink (§625).
+pub fn glue_ratio(num: i32, den: i32) -> f64 {
+    f64::from((f64::from(num) / f64::from(den)) as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glue_ratio_is_single_precision() {
+        // `\hbox to 1021537sp{\hskip 0pt plus 873808sp}` in LuaTeX.
+        assert_eq!(glue_ratio(1021537, 873808), 1.1690634489059448);
+    }
 
     #[test]
     fn alloc_link_copy_flush() {

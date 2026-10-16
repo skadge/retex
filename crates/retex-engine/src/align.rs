@@ -838,7 +838,7 @@ impl Engine {
                 cb.glue_set = if rst == 0 {
                     0.0
                 } else {
-                    f64::from(t - natural) / f64::from(rst)
+                    crate::nodes::glue_ratio(t - natural, rst)
                 };
             } else {
                 cb.glue_order = rsho;
@@ -848,7 +848,7 @@ impl Engine {
                 } else if rsho == 0 && natural - t > rsh {
                     1.0
                 } else {
-                    f64::from(natural - t) / f64::from(rsh)
+                    crate::nodes::glue_ratio(natural - t, rsh)
                 };
             }
             if hmode {
