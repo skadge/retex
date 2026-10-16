@@ -324,11 +324,31 @@ impl Engine {
         )
     }
 
-    /// The terminal line is exhausted and there is nothing more to read.
+    /// The terminal line is exhausted: in `\errorstopmode`/`\scrollmode`
+    /// ask for more input (§360), otherwise stop.
     pub fn terminal_exhausted(&mut self) {
         if self.printer.selector == Selector::NoPrint || self.printer.selector == Selector::TermOnly
         {
             self.open_log_file();
+        }
+        if self.err.interaction > crate::error::Interaction::NonStop {
+            let empty = matches!(self.input.stack.last(), Some(Level::Text(t)) if t.buf.is_empty());
+            if empty {
+                self.printer
+                    .print_nl("(Please type a command or say `\\end')");
+            }
+            self.printer.print_ln();
+            let mut line = self.prompt_input("*");
+            let elc = self.eqtb.int(pg::assign_int::ENDLINECHAR);
+            if (0..=0x10_FFFF).contains(&elc) {
+                line.push(elc as u32);
+            }
+            if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                t.buf = line;
+                t.loc = 0;
+                t.state = crate::input::LexState::NewLine;
+            }
+            return;
         }
         self.fatal_error("*** (job aborted, no legal \\end found)");
     }
