@@ -15,10 +15,13 @@
 //!   font units becomes `round(v · f)`, rounding halves up.
 //! * **Width** is the advance width (`hmtx`).
 //! * **Height and depth** come from the glyph's bounding box: `max(yMax,
-//!   0)` and `max(−yMin, 0)`. For CFF outlines the box is the box of all
+//!   0)` and `max(−yMin, 0)`, with the box rounded to integers first
+//!   ([`round_bbox`]). For CFF outlines the box is the box of all
 //!   outline points *including off-curve control points*; for TrueType it
 //!   is the box stored in `glyf`.
-//! * **Italic correction** is zero unless the font has a nonzero italic
+//! * **Italic correction** is the `MATH` table's italic correction when
+//!   the glyph has one (any request, not only `script=math`). Otherwise it
+//!   is zero unless the font has a nonzero italic
 //!   angle (and the `itlc` feature, on by default, is not disabled). Then
 //!   it is `max(xMax − advance + 20, 0)` font units.
 //! * **Parameters.** `\fontdimen1` (slant) is `−tan(italicAngle)` (an
@@ -138,14 +141,23 @@ struct VerticalMetrics {
     factor: f64,
     /// Whether italic corrections are computed.
     italics: bool,
+    /// Italic corrections from the `MATH` table (glyph id, font units).
+    math_italics: Vec<(u16, i16)>,
 }
 
 impl VerticalMetrics {
     fn metrics_of_bbox(&self, g: usize, bbox: Option<[f64; 4]>) -> [i32; 3] {
         let scale = |v: f64| round_sp(v * self.factor);
         let adv = f64::from(self.advances.get(g).copied().unwrap_or(0));
-        let [_, ymin, xmax, ymax] = bbox.unwrap_or([0.0; 4]);
-        let italic = if self.italics {
+        let [_, ymin, xmax, ymax] = bbox.unwrap_or([0.0; 4]).map(round_bbox);
+        let math = self
+            .math_italics
+            .binary_search_by_key(&(g as u16), |&(x, _)| x)
+            .ok()
+            .map(|i| self.math_italics[i].1);
+        let italic = if let Some(m) = math {
+            scale(f64::from(m))
+        } else if self.italics {
             scale((xmax - adv + 20.0).max(0.0))
         } else {
             0
@@ -203,6 +215,17 @@ pub struct TexFont {
     /// Unicode text of characters whose text differs from their code
     /// (ligatures, unencoded glyphs), for the PDF `ToUnicode` map.
     tounicode: HashMap<u32, Vec<u32>>,
+}
+
+/// Rounds a bounding box coordinate (font units) as luaotfload does: to
+/// three decimals, then to an integer with halves rounded up. CFF
+/// outlines with fractional coordinates (FontForge writes 16.16 values
+/// such as 694.4999847) give integral boxes: 694.4999847 → 694.5 → 695,
+/// −98.3 → −98, −16.50003 → −16. Established on all glyphs of the Linux
+/// Libertine and Biolinum fonts.
+pub fn round_bbox(v: f64) -> f64 {
+    let r3 = (v * 1000.0).round() / 1000.0;
+    (r3 + 0.5).floor()
 }
 
 /// Rounds a scaled value to an integer the way LuaTeX does when it reads
@@ -297,6 +320,11 @@ impl TexFont {
             advances: (0..n).map(|g| font.advance(g as u16)).collect(),
             factor: f,
             italics,
+            math_italics: font
+                .math
+                .as_ref()
+                .map(|m| m.italics.clone())
+                .unwrap_or_default(),
         };
         if font.cff.is_none() {
             // TrueType boxes are stored in `glyf`: no need to wait.
@@ -746,6 +774,7 @@ impl TexFont {
             advances: Vec::new(),
             factor: 0.0,
             italics: false,
+            math_italics: Vec::new(),
         };
         let n = r.u32()? as usize;
         let mut glyph_codes = Vec::with_capacity(n.min(data.len() / 4));

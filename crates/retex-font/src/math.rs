@@ -2,9 +2,11 @@
 //! Mathematical Typesetting Table").
 //!
 //! Only what font loading needs is read so far: the `MathConstants`
-//! subtable and the `minConnectorOverlap` of `MathVariants`. Glyph
-//! information (italic corrections, top accent attachments, math kerns)
-//! and the variant and assembly tables come with math typesetting (M3).
+//! subtable, the italic corrections of `MathGlyphInfo` (luaotfload uses
+//! them as the characters' italic corrections, whatever the request) and
+//! the `minConnectorOverlap` of `MathVariants`. Top accent attachments,
+//! math kerns and the variant and assembly tables come with math
+//! typesetting (M3).
 //!
 //! luaotfload exposes the constants in the font's `MathConstants` table
 //! under the names in [`CONSTANT_NAMES`], plus three that are not in the
@@ -14,6 +16,7 @@
 //! Latin Modern Math and Libertinus Math).
 
 use crate::Error;
+use crate::layout::common::Coverage;
 use crate::reader::Reader;
 
 /// The `MathConstants` fields in table order, with luaotfload's names.
@@ -92,6 +95,8 @@ pub struct MathTable {
     /// `MathVariants.minConnectorOverlap` (design units), 0 without
     /// variants.
     pub min_connector_overlap: u16,
+    /// Italic corrections (design units) by glyph id, sorted.
+    pub italics: Vec<(u16, i16)>,
 }
 
 impl MathTable {
@@ -104,7 +109,7 @@ impl MathTable {
             return Err(Error::Unsupported("MATH table version"));
         }
         let constants_off = r.u16()? as usize;
-        let _glyph_info_off = r.u16()?;
+        let glyph_info_off = r.u16()? as usize;
         let variants_off = r.u16()? as usize;
         let mut constants = [0i16; 56];
         if constants_off != 0 {
@@ -125,10 +130,24 @@ impl MathTable {
         } else {
             0
         };
+        let italics = if glyph_info_off != 0 {
+            parse_italics(data, glyph_info_off).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         Ok(MathTable {
             constants,
             min_connector_overlap,
+            italics,
         })
+    }
+
+    /// The italic correction of glyph `g` (design units), if any.
+    pub fn italic(&self, g: u16) -> Option<i16> {
+        self.italics
+            .binary_search_by_key(&g, |&(x, _)| x)
+            .ok()
+            .map(|i| self.italics[i].1)
     }
 
     /// The value of constant `name` (luaotfload's name) in design units,
@@ -139,6 +158,27 @@ impl MathTable {
             .position(|&n| n == name)
             .map(|i| i32::from(self.constants[i]))
     }
+}
+
+/// Reads `MathItalicsCorrectionInfo` from the `MathGlyphInfo` table at
+/// `off`.
+fn parse_italics(data: &[u8], off: usize) -> Result<Vec<(u16, i16)>, Error> {
+    let ic = Reader::at(data, off)?.u16()? as usize;
+    if ic == 0 {
+        return Ok(Vec::new());
+    }
+    let base = off + ic;
+    let mut r = Reader::at(data, base)?;
+    let cov = Coverage::parse(data, base + r.u16()? as usize)?;
+    let n = r.u16()? as usize;
+    let mut values = Vec::with_capacity(n.min(data.len() / 4));
+    for _ in 0..n {
+        values.push(r.i16()?);
+        r.skip(2)?;
+    }
+    let mut out: Vec<(u16, i16)> = cov.glyphs().into_iter().zip(values).collect();
+    out.sort_unstable_by_key(|&(g, _)| g);
+    Ok(out)
 }
 
 #[cfg(test)]
