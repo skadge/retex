@@ -96,12 +96,14 @@ fn source_date_epoch() -> Option<i64> {
 /// Creates an engine with kpathsea and Lua attached.
 fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
     let mut engine = Engine::new(opts, term);
+    retex_engine::timing::mark("create: engine");
     let mut kopts = retex_kpath::Options::lualatex();
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     match retex_kpath::Kpathsea::new(kopts) {
         Ok(k) => engine.kpse = Some(retex_kpath::shared(k)),
         Err(e) => eprintln!("retex: kpathsea: {e}"),
     }
+    retex_engine::timing::mark("create: kpathsea");
     if let Err(e) = retex_lua::LuaTexHost::attach(&mut engine) {
         eprintln!("retex: cannot initialize Lua: {e}");
     }

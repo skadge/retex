@@ -111,6 +111,7 @@ impl LuaTexHost {
         #[allow(unsafe_code)]
         let lua = unsafe { Lua::unsafe_new_with(mlua::StdLib::ALL, mlua::LuaOptions::new()) };
         lua.set_app_data(PrintStack::default());
+        retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;
         texlib::install(&lua)?;
         texiolib::install(&lua)?;
@@ -125,7 +126,9 @@ impl LuaTexHost {
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
         fontlib::install(&lua)?;
+        retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;
+        retex_engine::timing::mark("create: LPeg");
         siolib::install(&lua)?;
         if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
             lua.load(PROFILER_START).set_name("=profiler").exec()?;
