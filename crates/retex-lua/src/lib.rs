@@ -117,6 +117,48 @@ impl LuaHost for LuaTexHost {
         engine.push_lua_output(items);
         result.map_err(|e| lua_error_message(&e))
     }
+
+    fn dump(&self, _engine: &mut Engine) -> Vec<u8> {
+        // Store the functions in `lua.bytecode` as (index, bytecode) pairs.
+        let mut out = retex_engine::format::Writer::default();
+        let mut entries: Vec<(i64, Vec<u8>)> = Vec::new();
+        if let Ok(lt) = self.lua.globals().get::<mlua::Table>("lua")
+            && let Ok(bc) = lt.get::<mlua::Table>("bytecode")
+        {
+            for (k, v) in bc.pairs::<i64, mlua::Function>().flatten() {
+                entries.push((k, v.dump(false)));
+            }
+        }
+        entries.sort_by_key(|(k, _)| *k);
+        out.u(entries.len() as u64);
+        for (k, b) in entries {
+            out.i(k);
+            out.bytes(&b);
+        }
+        out.buf
+    }
+
+    fn undump(&self, _engine: &mut Engine, data: &[u8]) -> Result<(), String> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        let mut r = retex_engine::format::Reader::new(data);
+        let n = r.u().map_err(|e| e.to_string())?;
+        let lt: mlua::Table = self.lua.globals().get("lua").map_err(|e| e.to_string())?;
+        let bc: mlua::Table = lt.get("bytecode").map_err(|e| e.to_string())?;
+        for _ in 0..n {
+            let k = r.i().map_err(|e| e.to_string())?;
+            let b = r.bytes().map_err(|e| e.to_string())?;
+            let f = self
+                .lua
+                .load(b)
+                .set_mode(mlua::ChunkMode::Binary)
+                .into_function()
+                .map_err(|e| e.to_string())?;
+            bc.set(k, f).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 /// Formats a Lua error the way LuaTeX reports it: the message without

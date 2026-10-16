@@ -163,6 +163,40 @@ impl CsTable {
         &self.kinds[id.0 as usize]
     }
 
+    /// All entries as (name, kind) in id order, for format dumping.
+    pub fn entries(&self) -> impl Iterator<Item = (&[u8], &CsKind)> {
+        self.names.iter().map(|n| &n[..]).zip(self.kinds.iter())
+    }
+
+    /// Rebuilds a table from dumped entries (the inverse of
+    /// [`entries`](Self::entries)).
+    pub fn from_entries(entries: Vec<(Box<[u8]>, CsKind)>) -> CsTable {
+        let mut t = CsTable {
+            map: HashMap::with_capacity(entries.len()),
+            names: Vec::with_capacity(entries.len()),
+            kinds: Vec::with_capacity(entries.len()),
+        };
+        for (i, (name, kind)) in entries.into_iter().enumerate() {
+            let id = CsId(i as u32);
+            match &kind {
+                CsKind::Active(c) => {
+                    let mut key = vec![ACTIVE_PREFIX];
+                    utf8x::push(&mut key, *c);
+                    t.map.insert(key.into_boxed_slice(), id);
+                }
+                CsKind::Null | CsKind::Single(_) | CsKind::Multi => {
+                    if i != 0 && i != 2 {
+                        t.map.insert(name.clone(), id);
+                    }
+                }
+                _ => {}
+            }
+            t.names.push(name);
+            t.kinds.push(kind);
+        }
+        t
+    }
+
     /// Iterates over all (name, id) pairs that can be looked up by name
     /// (excluding active characters).
     pub fn iter_named(&self) -> impl Iterator<Item = (&[u8], CsId)> {

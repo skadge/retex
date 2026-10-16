@@ -399,12 +399,77 @@ impl Engine {
         }
     }
 
-    /// Stores the format file (implemented by the format crate; here a
-    /// hook that notes the request).
+    /// Writes the format file (`store_fmt_file`, §1302).
     pub fn store_fmt_file(&mut self) {
-        if let Some(hook) = self.format_hook.take() {
-            hook(self);
+        if self.save.cur_level > crate::eqtb::LEVEL_ONE {
+            self.print_err("You can't dump inside a group");
+            self.help(&["`{...\\dump}' is a no-no."]);
+            self.fatal_error("*** (cannot \\dump inside a group)");
         }
+        let job =
+            String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
+        let (y, mo, d, _, _) = self.clock;
+        self.format_ident = format!(" (format={job} {y}.{mo}.{d})");
+        self.format_name = job.clone();
+        let mut path = std::path::PathBuf::from(format!("{job}.fmt"));
+        if let Some(dir) = &self.files.output_dir {
+            path = dir.join(path);
+        }
+        self.printer.selector = if self.err.interaction == Interaction::Batch {
+            Selector::LogOnly
+        } else {
+            Selector::TermAndLog
+        };
+        self.printer.print_nl("Beginning to dump on file ");
+        self.printer.print_bytes(path.to_string_lossy().as_bytes());
+        self.printer.print_nl("");
+        let ident = self.format_ident.clone();
+        self.printer.print_str(&ident);
+        let engine_section = self.dump_engine();
+        let lua_section = match self.lua.clone() {
+            Some(h) => h.dump(self),
+            None => Vec::new(),
+        };
+        let data = crate::format::assemble(&[("engine", &engine_section), ("lua", &lua_section)]);
+        self.printer.print_nl("");
+        self.printer.print_int(self.hash.len() as i64);
+        self.printer.print_str(" multiletter control sequences");
+        self.printer.print_nl("");
+        self.printer.print_int(self.fonts.fonts.len() as i64 - 1);
+        self.printer.print_str(" preloaded fonts");
+        if let Err(e) = std::fs::write(&path, &data) {
+            self.print_err("I can't write on file `");
+            self.printer.print_bytes(path.to_string_lossy().as_bytes());
+            self.printer.print_str("'.");
+            self.help_owned(vec![e.to_string()]);
+            self.error();
+        }
+    }
+
+    /// Loads a format file into a freshly created (non-IniTeX) engine.
+    pub fn load_format(&mut self, data: &[u8]) -> Result<(), crate::format::FormatError> {
+        let sections = crate::format::disassemble(data)?;
+        for (name, bytes) in &sections {
+            if *name == "engine" {
+                self.undump_engine(bytes)?;
+            }
+        }
+        if let Some(h) = self.lua.clone() {
+            for (name, bytes) in &sections {
+                if *name == "lua" {
+                    h.undump(self, bytes)
+                        .map_err(|_| crate::format::FormatError::Corrupt("lua section"))?;
+                }
+            }
+        }
+        self.format_name = self
+            .format_ident
+            .trim_start_matches(" (format=")
+            .split(' ')
+            .next()
+            .unwrap_or("")
+            .to_owned();
+        Ok(())
     }
 
     /// Defines a macro from a string (for tests and bootstrapping).

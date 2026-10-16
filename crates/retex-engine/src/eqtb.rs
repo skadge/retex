@@ -236,6 +236,11 @@ impl CodeTable {
         }
     }
 
+    /// The default function of this table.
+    pub fn default_fn(&self) -> fn(u32) -> i64 {
+        self.default
+    }
+
     /// Iterates over all characters with an explicitly stored value.
     pub fn explicit(&self) -> impl Iterator<Item = (u32, i64, u16)> + '_ {
         self.low

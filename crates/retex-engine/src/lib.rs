@@ -25,6 +25,7 @@ pub mod error;
 pub mod expand;
 pub mod files;
 pub mod fonts;
+pub mod format;
 pub mod glue;
 pub mod hash;
 pub mod init;
@@ -65,6 +66,16 @@ pub trait LuaHost {
     /// `name` is the chunk name. Text printed with `tex.print` must be
     /// pushed back into the engine's input by the host.
     fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
+
+    /// Data to store in the format file (e.g. `lua.bytecode`).
+    fn dump(&self, _engine: &mut Engine) -> Vec<u8> {
+        Vec::new()
+    }
+
+    /// Restores data stored by [`dump`](Self::dump).
+    fn undump(&self, _engine: &mut Engine, _data: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A one-shot callback into the host, run with the engine borrowed.

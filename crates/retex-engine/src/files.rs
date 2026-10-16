@@ -310,7 +310,11 @@ impl Engine {
             if self.ini_version {
                 "INITEX".to_owned()
             } else {
-                format!("format={}", self.format_ident)
+                self.format_ident
+                    .trim()
+                    .trim_start_matches('(')
+                    .trim_end_matches(')')
+                    .to_owned()
             },
             d,
             MONTHS[(mo as usize).saturating_sub(1).min(11)],
