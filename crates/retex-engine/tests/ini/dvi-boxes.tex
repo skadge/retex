@@ -1,0 +1,32 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+% DVI output of nested boxes: push/pop (and pairs removed when nothing
+% was output in between), lazy movements, rules, specials, empty pages,
+% font definitions on first use and the stack depth in the postamble.
+\font\tenrm=cmr10 \font\tenbf=cmbx10 \font\tenit=cmti10 \tenrm
+\shipout\hbox{AB \special{hello}\vrule width 1pt height 2pt}
+\count1=5 \shipout\vbox{\hbox{x}\kern3pt\hbox{y}}
+\count1=0
+\shipout\vbox{\hbox{A B C D}\hbox{E F}\kern1pt\hbox{G H}\hbox{I}\kern1pt\hbox{J}}
+\shipout\hbox{A\raise1pt\hbox{B}C\lower2pt\hbox{}D\hbox{\kern3pt}E}
+\shipout\hbox{A\vrule depth 1pt height 2pt width 3pt B\vrule width 0pt C}
+\shipout\vbox{\hrule height 1pt depth 1pt width 4pt \moveright 5pt\hbox{A}\hrule}
+\shipout\vbox{\special{v}\hbox{\special{h}}\kern2pt\special{v2}}
+\shipout\hbox{}
+\shipout\vbox{}
+\shipout\hbox{\vbox{\hbox{A}}}
+\shipout\hbox{\hbox{\kern1pt\hbox{\kern2pt}}}
+\shipout\hbox{\hbox{\kern1pt\hbox{\kern2pt A}}}
+\shipout\hbox{X\hbox{\kern1pt}Y}
+\shipout\hbox{X\hbox{\vrule width 0pt}Y}
+\shipout\hbox{X\hbox{\vrule width 1pt}Y}
+\shipout\vbox{\kern1pt\vbox{\kern2pt\hbox{}\vbox{\kern3pt}}}
+\shipout\vbox{\kern1pt\vbox{\kern2pt\hbox{}\vbox{\kern3pt\hbox{A}}}}
+\shipout\hbox{\hbox{\hskip 2pt plus 1fil}}
+\shipout\hbox{\hbox{\penalty0}}
+\shipout\hbox{\hbox{\kern1pt\hbox{\kern2pt\hbox{\hbox{\hbox{}}}}}}}
+\shipout\hbox{\tenbf A\tenrm B\tenbf C\char200 \char130\char127}
+\def\foo{FOO}
+\shipout\hbox{\special{a\relax b\foo é ^^ff ^^@ \noexpand\foo#}}
+\shipout\hbox{A\discretionary{B}{C}{D}E}
+\shipout\hbox{\kern 3pt\raise 2pt\hbox{A}\lower 1pt\vbox{\hbox{B}\kern-1pt\moveleft2pt\hbox{C}}}
+\end

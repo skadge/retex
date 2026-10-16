@@ -695,7 +695,7 @@ impl Engine {
                 .print_nl(" the previous value will be retained");
             self.help(&[
                 "I can handle only one magnification ratio per job. So I've",
-                "reverted to the magnification you used earlier on this page.",
+                "reverted to the magnification you used earlier on this run.",
             ]);
             self.int_error(self.mag_set);
             self.eqtb.int_par[pg::assign_int::MAG as usize].val = self.mag_set;

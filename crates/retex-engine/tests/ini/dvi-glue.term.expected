@@ -1,0 +1,83 @@
+ restricted system commands enabled.
+(./dvi-glue.tex
+Overfull \hbox (3.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Overfull \hbox (2.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Overfull \hbox (1.58897pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Overfull \hbox (0.18898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Overfull \hbox (26.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Overfull \hbox (28.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Overfull \hbox (29.58897pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 70) detected at line 10
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 53) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 37) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 25) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 16) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 9) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 5) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 2) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Tight \hbox (badness 1) detected at line 11
+\tenrm A A A B A A A A A A B
+[0]
+Loose \hbox (badness 12) detected at line 14
+\tenrm A A A
+[0]
+Underfull \hbox (badness 336) detected at line 14
+\tenrm A A A
+[0]
+Underfull \hbox (badness 1558) detected at line 14
+\tenrm A A A
+[0]
+Underfull \hbox (badness 4279) detected at line 14
+\tenrm A A A
+[0]
+Tight \hbox (badness 12) detected at line 16
+\tenrm A A A
+[0]
+Overfull \hbox (0.00002pt too wide) detected at line 16
+\tenrm A A A
+[0]
+Overfull \hbox (0.00005pt too wide) detected at line 16
+\tenrm A A A
+[0]
+Underfull \hbox (badness 159) detected at line 18
+\tenrm A A A A A A A A A
+[0]
+Underfull \vbox (badness 10000) detected at line 19
+[0] [0])
+(see the transcript file for additional information)
+! Incompatible magnification (3000);
+ the previous value will be retained (1000).
+<*> dvi-glue.tex
+                
+Output written on dvi-glue.dvi (26 pages, 2412 bytes).
+Transcript written on dvi-glue.log.

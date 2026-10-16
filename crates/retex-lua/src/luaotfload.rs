@@ -211,6 +211,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             name: tex.name.clone().into_bytes(),
             size: tex.size,
             design_size: tex.design_size,
+            checksum: 0,
             params,
             chars,
             hyphen_char: i32::MIN,

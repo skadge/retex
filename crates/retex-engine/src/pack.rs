@@ -220,7 +220,7 @@ impl Engine {
                 b.glue_order = o;
                 b.glue_sign = 1;
                 if ts != 0 {
-                    b.glue_set = f64::from(x) / f64::from(ts);
+                    b.glue_set = crate::nodes::glue_ratio(x, ts);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
@@ -252,7 +252,7 @@ impl Engine {
                 b.glue_order = o;
                 b.glue_sign = 2;
                 if ts != 0 {
-                    b.glue_set = f64::from(-x) / f64::from(ts);
+                    b.glue_set = crate::nodes::glue_ratio(-x, ts);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
@@ -445,7 +445,7 @@ impl Engine {
                 b.glue_order = o;
                 b.glue_sign = 1;
                 if ts != 0 {
-                    b.glue_set = f64::from(x) / f64::from(ts);
+                    b.glue_set = crate::nodes::glue_ratio(x, ts);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
@@ -477,7 +477,7 @@ impl Engine {
                 b.glue_order = o;
                 b.glue_sign = 2;
                 if ts != 0 {
-                    b.glue_set = f64::from(-x) / f64::from(ts);
+                    b.glue_set = crate::nodes::glue_ratio(-x, ts);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;

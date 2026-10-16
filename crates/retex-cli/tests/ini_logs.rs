@@ -1,6 +1,7 @@
 //! Differential tests: run `retex -ini` on the fixtures in
-//! `crates/retex-engine/tests/ini/` and compare the log and terminal output
-//! with what LuaTeX produced (`tools/gen-ini-expected.sh`).
+//! `crates/retex-engine/tests/ini/` and compare the log, the terminal output
+//! and the DVI file (when there is a `<name>.dvi.expected`) with what LuaTeX
+//! produced (`tools/gen-ini-expected.sh`).
 //!
 //! Fixtures in [`MUST_PASS`] must match exactly; the others are reported
 //! so that progress is visible, but do not fail the test.
@@ -10,11 +11,22 @@ use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
+    "basics",
     "csnames",
+    "dvi-boxes",
+    "dvi-fonts",
+    "dvi-glue",
+    "dvi-leaders",
+    "dvi-luafonts",
+    "dvi-para",
+    "errors",
+    "etex",
     "luadef",
     "luatex",
     "macros",
     "mathcodes",
+    "openout",
+    "tracing",
     "ts-align",
     "ts-boxes",
     "ts-errors",
@@ -22,7 +34,6 @@ const MUST_PASS: &[&str] = &[
     "ts-ligkern",
     "ts-page",
     "ts-para",
-    "openout",
     "writes",
 ];
 
@@ -30,8 +41,16 @@ fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-engine/tests/ini")
 }
 
-/// Runs retex on fixture `name`; returns (log, terminal) without banners.
-fn run(name: &str) -> (String, String) {
+/// What a run produced: log and terminal output without their banner
+/// lines, and the DVI file, if any.
+struct Output {
+    log: String,
+    term: String,
+    dvi: Option<Vec<u8>>,
+}
+
+/// Runs retex on fixture `name`.
+fn run(name: &str) -> Output {
     let dir = std::env::temp_dir().join(format!("retex-ini-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -49,13 +68,35 @@ fn run(name: &str) -> (String, String) {
         .unwrap();
     let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
     let term = String::from_utf8_lossy(&out.stdout).into_owned();
+    let dvi = std::fs::read(dir.join(format!("{name}.dvi"))).ok();
     let _ = std::fs::remove_dir_all(&dir);
     let strip = |s: &str| {
         s.split_once('\n')
             .map(|(_, r)| r.to_owned())
             .unwrap_or_default()
     };
-    (strip(&log), strip(&term))
+    Output {
+        log: strip(&log),
+        term: strip(&term),
+        dvi,
+    }
+}
+
+/// Compares DVI files: the offset of the first differing byte.
+fn dvi_diff(expected: Option<&[u8]>, got: Option<&[u8]>) -> Option<String> {
+    match (expected, got) {
+        (None, None) => None,
+        (Some(_), None) => Some("dvi: no DVI file written".to_owned()),
+        (None, Some(_)) => Some("dvi: unexpected DVI file".to_owned()),
+        (Some(e), Some(g)) => {
+            let at = e.iter().zip(g).position(|(a, b)| a != b);
+            match at {
+                None if e.len() == g.len() => None,
+                None => Some(format!("dvi: length {} instead of {}", g.len(), e.len())),
+                Some(i) => Some(format!("dvi: byte {i} is {} instead of {}", g[i], e[i])),
+            }
+        }
+    }
 }
 
 /// A short report of the first differing line.
@@ -91,14 +132,16 @@ fn ini_fixtures_match_luatex() {
     names.sort();
     let mut failures = Vec::new();
     for name in &names {
-        let (log, term) = run(name);
+        let out = run(name);
         let exp_log =
             std::fs::read_to_string(fixtures_dir().join(format!("{name}.log.expected"))).unwrap();
         let exp_term =
             std::fs::read_to_string(fixtures_dir().join(format!("{name}.term.expected"))).unwrap();
-        let d = first_diff(&exp_log, &log)
+        let exp_dvi = std::fs::read(fixtures_dir().join(format!("{name}.dvi.expected"))).ok();
+        let d = first_diff(&exp_log, &out.log)
             .map(|d| format!("log {d}"))
-            .or_else(|| first_diff(&exp_term, &term).map(|d| format!("terminal {d}")));
+            .or_else(|| first_diff(&exp_term, &out.term).map(|d| format!("terminal {d}")))
+            .or_else(|| dvi_diff(exp_dvi.as_deref(), out.dvi.as_deref()));
         match d {
             None => eprintln!("PASS {name}"),
             Some(d) => {

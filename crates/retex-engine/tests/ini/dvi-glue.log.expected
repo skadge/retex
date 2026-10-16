@@ -1,0 +1,160 @@
+ restricted system commands enabled.
+**dvi-glue.tex
+(./dvi-glue.tex
+Overfull \hbox (3.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x100.0, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (2.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x101.0, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (1.58897pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x102.3, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (0.18898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x103.7, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (26.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x77.0, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (28.88898pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x75.0, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (29.58897pt too wide) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x74.3, glue set - 1.0, direction TLT []
+
+[0]
+Tight \hbox (badness 70) detected at line 10
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x105.1, glue set - 0.891, direction TLT []
+
+[0]
+Tight \hbox (badness 53) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x106.0, glue set - 0.81001, direction TLT []
+
+[0]
+Tight \hbox (badness 37) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x107.0, glue set - 0.72, direction TLT []
+
+[0]
+Tight \hbox (badness 25) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x108.0, glue set - 0.63, direction TLT []
+
+[0]
+Tight \hbox (badness 16) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x109.0, glue set - 0.54001, direction TLT []
+
+[0]
+Tight \hbox (badness 9) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x110.0, glue set - 0.45001, direction TLT []
+
+[0]
+Tight \hbox (badness 5) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x111.0, glue set - 0.36002, direction TLT []
+
+[0]
+Tight \hbox (badness 2) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x112.0, glue set - 0.27, direction TLT []
+
+[0]
+Tight \hbox (badness 1) detected at line 11
+\tenrm A A A B A A A A A A B
+
+\hbox(6.83331+0.0)x113.0, glue set - 0.18001, direction TLT []
+
+[0]
+Loose \hbox (badness 12) detected at line 14
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.50006, glue set 0.5, direction TLT []
+
+[0]
+Underfull \hbox (badness 336) detected at line 14
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.50009, glue set 1.5, direction TLT []
+
+[0]
+Underfull \hbox (badness 1558) detected at line 14
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.50012, glue set 2.5, direction TLT []
+
+[0]
+Underfull \hbox (badness 4279) detected at line 14
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.50015, glue set 3.5, direction TLT []
+
+[0]
+Tight \hbox (badness 12) detected at line 16
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.50003, glue set - 0.5, direction TLT []
+
+[0]
+Overfull \hbox (0.00002pt too wide) detected at line 16
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.5, glue set - 1.0, direction TLT []
+
+[0]
+Overfull \hbox (0.00005pt too wide) detected at line 16
+\tenrm A A A
+
+\hbox(6.83331+0.0)x22.49997, glue set - 1.0, direction TLT []
+
+[0]
+Underfull \hbox (badness 159) detected at line 18
+\tenrm A A A A A A A A A
+
+\hbox(6.83331+0.0)x109.75418, glue set 1.16907, direction TLT []
+
+[0]
+Underfull \vbox (badness 10000) detected at line 19
+
+\vbox(50.0+0.0)x7.50002, glue set 5.55556, direction TLT []
+
+[0] [0])
+! Incompatible magnification (3000);
+ the previous value will be retained (1000).
+<*> dvi-glue.tex
+                
+I can handle only one magnification ratio per job. So I've
+reverted to the magnification you used earlier on this run.
+
+Output written on dvi-glue.dvi (26 pages, 2412 bytes).

@@ -22,6 +22,7 @@ mod cmd_gen;
 pub mod codes;
 pub mod cond;
 pub mod display;
+pub mod dvi;
 pub mod eqtb;
 pub mod error;
 pub mod expand;
@@ -282,6 +283,8 @@ pub struct Engine {
     pub local_level: u32,
     /// The output backend (PDF writer), if any.
     pub backend: Option<Box<dyn shipout::Backend>>,
+    /// The DVI writer (`\outputmode=0`).
+    pub dvi: dvi::DviWriter,
     /// Hyphenation languages, by `\language` number.
     pub languages: Vec<Option<retex_hyph::Language>>,
     /// Document-level PDF data from `\pdfextension`.

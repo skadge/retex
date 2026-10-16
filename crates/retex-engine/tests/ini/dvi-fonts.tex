@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% DVI font numbers above 63 and 255 (fnt1, fnt2, fnt_def2), characters
+% above 127 (set1), long specials (xxx4) and the preamble comment, which
+% LuaTeX takes from \year, \month, \day and \time.
+\year=12345 \month=7 \day=3 \time=754
+\count255=0
+\def\mk{\advance\count255 by 1
+  \expandafter\font\csname f\the\count255\endcsname=cmr10 at \count255 sp
+  \ifnum\count255<300 \expandafter\mk\fi}
+\mk
+\font\ec=ecrm1000
+\def\use#1{\csname f#1\endcsname A}
+\shipout\hbox{\use{62}\use{63}\use{64}\use{255}\use{256}\use{300}\ec \char200 \char130 \char255}
+\def\x{0123456789}\def\y{\x\x\x\x\x\x\x\x\x\x}
+\shipout\vbox{\special{\y\y\y}\special{\y\y\x\x\x\x\x 12345}\special{\y\y\x\x\x\x\x 123456}\special{}}
+\shipout\hbox{\use{1}\use{2}\use{1}}
+\end

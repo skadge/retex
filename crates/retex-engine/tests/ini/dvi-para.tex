@@ -1,0 +1,32 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\&=4
+% DVI output of typeset paragraphs, alignments and pages: glue setting
+% (stretch and shrink rounding), ligatures, kerns, discretionaries,
+% \leftskip/\rightskip and the page builder's boxes.
+\font\tenrm=cmr10 \font\tenbf=cmbx10 \font\tenit=cmti10 \tenrm
+\hsize=150pt \vsize=100pt \maxdepth=2pt \topskip=10pt \baselineskip=12pt
+\parindent=15pt \parfillskip=0pt plus 1fil \tolerance=1000 \pretolerance=-1
+\hyphenpenalty=50 \exhyphenpenalty=50
+\output={\shipout\box255 \global\advance\count0 by 1 }
+The quick brown fox jumps over the lazy dog. {\tenbf Officially} affine
+fluffy waffles differ from {\tenit fine efficient} offices. AVAVA Ta Wo
+x\discretionary{a}{b}{c}yy\-zz\hskip 3pt plus 100pt x-y. The quick brown
+fox jumps over the lazy dog again and again, and once more.
+
+\leftskip=10pt plus 5pt \rightskip=0pt plus 30pt
+A ragged-right paragraph with a stretchable left skip that is long
+enough to be broken into several lines of text by the line breaker.
+
+\leftskip=0pt \rightskip=0pt \tolerance=10000 \hsize=80pt
+Tight shrinking: abcdefghijklm nopqrstuvwxyz ABCDEFGHIJ KLMNOPQRSTU.
+
+\hsize=150pt
+\halign to \hsize{\tabskip=5pt plus 10pt#\hfil&\hfil#&\tenbf#\cr
+left&right&bold\cr ab&cdefgh&i\cr\noalign{\kern2pt\hrule}
+\omit\span\omit\hfil spanned\hfil&x\cr}
+\vskip 0pt plus 1fil
+\hbox to \hsize{\vtop{\hbox{top}\hbox{box}}\hfil\vbox{\hbox{v}\hbox{box}}\hfil
+  \lower3pt\hbox{low}\raise3pt\hbox{high}}
+\penalty-10000
+\count1=-2 \count3=17
+Second page text. \special{ps: 1 0 0 setrgbcolor}Red\special{ps: 0 setgray}
+\end

@@ -384,7 +384,7 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "dir" => b.dir = i as i8,
                 "glue_order" => b.glue_order = i as u8,
                 "glue_sign" => b.glue_sign = i as u8,
-                "glue_set" => b.glue_set = f,
+                "glue_set" => b.glue_set = f64::from(f as f32),
                 "head" | "list" => b.head = r,
                 _ => {}
             },
