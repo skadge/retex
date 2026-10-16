@@ -118,7 +118,9 @@ the pass driver when the `.aux` citations change, and biber when biblatex's
 `.bcf` control file changes.
 `\showbox`, `\showlists` and error messages byte-identical to LuaTeX. Run
 the LaTeX kernel's own l3build `.lvt` tests as an extra log-fidelity suite.
-**Readable diagnostics:** the default output mode (see *Output modes*).
+**Readable diagnostics:** the default output mode (see *Output modes*);
+a first version is in place (errors with source location, box and LaTeX
+warnings, summary line).
 
 ### M2 — LuaTeX Lua API
 Complete `node`/`node.direct`, `token`, `tex`, `callback`, `font`, `lang`,

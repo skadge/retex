@@ -747,6 +747,7 @@ impl Engine {
 
     /// Prints `Output written on NAME (N pages, B bytes).`.
     fn print_output_written(&mut self, name: &str, pages: u32, size: u64) {
+        self.output_written = Some((name.to_owned(), pages, size));
         self.printer.print_nl("Output written on ");
         self.printer.print_bytes(name.as_bytes());
         self.printer.print_str(" (");

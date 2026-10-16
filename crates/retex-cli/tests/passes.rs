@@ -35,7 +35,12 @@ fn reruns_until_aux_files_converge() {
     let dir = std::env::temp_dir().join(format!("retex-passes-{}", std::process::id()));
     setup(&dir);
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["-fmt=mini", "-interaction=nonstopmode", "doc.tex"])
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .current_dir(&dir)
         .output()
@@ -55,6 +60,7 @@ fn reruns_until_aux_files_converge() {
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "--passes=1",
+            "--compat=lualatex",
             "-fmt=mini",
             "-interaction=nonstopmode",
             "doc.tex",
@@ -96,7 +102,12 @@ fn runs_bibtex_when_citations_change() {
     };
     let run = || {
         let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-            .args(["-fmt=mini", "-interaction=nonstopmode", "bib.tex"])
+            .args([
+                "--compat=lualatex",
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "bib.tex",
+            ])
             .env("RETEX_CACHE", &dir)
             .current_dir(&dir)
             .output()

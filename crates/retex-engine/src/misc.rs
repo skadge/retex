@@ -28,7 +28,29 @@ pub mod ext {
     pub const PDF_EXTENSION: u32 = 13;
 }
 
+/// Whether `\write` stream `j` goes to the terminal (and log).
+fn j_is_terminal(j: i32, open: bool) -> bool {
+    j >= 0 && !((0..=127).contains(&j) && open)
+}
+
 impl Engine {
+    /// Records a LaTeX/package warning written to the terminal (default
+    /// output mode).
+    pub fn record_latex_warning(&mut self, text: &str) {
+        let Some((origin, message, line)) = crate::diag::parse_latex_warning(text) else {
+            return;
+        };
+        let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Warning, message);
+        d.origin = Some(origin);
+        if let Some((file, cur, _, _)) = self.source_location() {
+            d.file = Some(file);
+            d.line = Some(line.unwrap_or(cur));
+        }
+        if let Some(list) = self.diagnostics.as_mut() {
+            list.push(d);
+        }
+    }
+
     /// Extension commands (`do_extension`).
     pub fn do_extension(&mut self) {
         match self.cur_chr {
@@ -218,6 +240,13 @@ impl Engine {
         }
         self.mode = old_mode;
         let old = self.printer.selector;
+        if self.diagnostics.is_some()
+            && j_is_terminal(stream, self.printer.write_open(stream as u32))
+        {
+            let text = self
+                .print_to_string(|e| e.token_show_list(&expanded, 0, expanded.len(), 10_000_000));
+            self.record_latex_warning(&String::from_utf8_lossy(&text));
+        }
         // Streams 0-127 are files; a negative stream writes to the log
         // only, any other stream (or a closed one) to the terminal and log.
         let j = stream;

@@ -186,6 +186,8 @@ impl Engine {
             local_level: 0,
             backend_cs: HashMap::new(),
             pending_lua_tokens: None,
+            diagnostics: None,
+            output_written: None,
             input_line_for_lua: 0,
         };
         e.err.interaction = options.interaction;

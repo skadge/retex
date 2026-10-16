@@ -60,7 +60,12 @@ pub fn run(mut args: Args) -> Result<bool> {
     let engine = args
         .value(&["--engine"])?
         .unwrap_or_else(|| root.join("target/release/retex").to_string_lossy().into());
-    let engine = EngineCmd::parse(&engine, &cwd)?;
+    let mut engine = EngineCmd::parse(&engine, &cwd)?;
+    // retex's default terminal output is its own; the oracle compares
+    // LuaTeX's (lua* names imply compatibility mode).
+    if !engine.program_name().starts_with("lua") {
+        engine.args.insert(0, "--compat=lualatex".into());
+    }
     let keep = args.flag("--keep");
     let single = args.flag("--single-pass");
     let external = args.flag("--external-passes");

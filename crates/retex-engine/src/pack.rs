@@ -231,6 +231,7 @@ impl Engine {
                 if self.last_badness > self.eqtb.int(ip::HBADNESS) {
                     self.printer.print_ln();
                     if self.last_badness > 100 {
+                        self.diag_capture_start();
                         self.printer.print_nl("Underfull");
                     } else {
                         self.printer.print_nl("Loose");
@@ -275,6 +276,7 @@ impl Engine {
                         }
                     }
                     self.printer.print_ln();
+                    self.diag_capture_start();
                     self.printer.print_nl("Overfull \\hbox (");
                     self.printer.print_scaled(excess);
                     self.printer.print_str("pt too wide");
@@ -286,6 +288,7 @@ impl Engine {
                 self.last_badness = retex_arith::badness(-x, tot.shrink[0]);
                 if self.last_badness > self.eqtb.int(ip::HBADNESS) {
                     self.printer.print_ln();
+                    self.diag_capture_start();
                     self.printer.print_nl("Tight \\hbox (badness ");
                     self.printer.print_int(i64::from(self.last_badness));
                     Some(())
@@ -345,6 +348,8 @@ impl Engine {
             }
             self.printer.print_int(i64::from(self.input.line()));
         }
+        let at = (self.ts.pack_begin_line != 0).then(|| self.ts.pack_begin_line.unsigned_abs());
+        self.diag_capture_warning(at);
         self.printer.print_ln();
         self.ts.font_in_short_display = 0;
         let l = self.nodes.list_ptr(r);
@@ -456,6 +461,7 @@ impl Engine {
                 if self.last_badness > self.eqtb.int(ip::VBADNESS) {
                     self.printer.print_ln();
                     if self.last_badness > 100 {
+                        self.diag_capture_start();
                         self.printer.print_nl("Underfull");
                     } else {
                         self.printer.print_nl("Loose");
@@ -489,6 +495,7 @@ impl Engine {
                 let excess = -x - tot.shrink[0];
                 if excess > self.eqtb.dimen(dp::VFUZZ) || self.eqtb.int(ip::VBADNESS) < 100 {
                     self.printer.print_ln();
+                    self.diag_capture_start();
                     self.printer.print_nl("Overfull \\vbox (");
                     self.printer.print_scaled(excess);
                     self.printer.print_str("pt too high");
@@ -500,6 +507,7 @@ impl Engine {
                 self.last_badness = retex_arith::badness(-x, tot.shrink[0]);
                 if self.last_badness > self.eqtb.int(ip::VBADNESS) {
                     self.printer.print_ln();
+                    self.diag_capture_start();
                     self.printer.print_nl("Tight \\vbox (badness ");
                     self.printer.print_int(i64::from(self.last_badness));
                     true
@@ -524,6 +532,10 @@ impl Engine {
                     self.printer.print_str(") detected at line ");
                 }
                 self.printer.print_int(i64::from(self.input.line()));
+            }
+            let at = (self.ts.pack_begin_line != 0).then(|| self.ts.pack_begin_line.unsigned_abs());
+            self.diag_capture_warning(at);
+            if !self.ts.output_active {
                 self.printer.print_ln();
             }
             self.begin_diagnostic();
