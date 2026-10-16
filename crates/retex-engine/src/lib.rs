@@ -203,6 +203,8 @@ pub struct Engine {
     pub cs: init::KnownCs,
     /// Whether the run is in IniTeX mode.
     pub ini_version: bool,
+    /// Shell escape mode (see [`init::Options::shell_escape`]).
+    pub shell_escape: u8,
     /// The format identification printed in the banner.
     pub format_ident: String,
     /// The job name, once known.

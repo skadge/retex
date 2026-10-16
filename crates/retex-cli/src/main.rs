@@ -23,6 +23,8 @@ struct Args {
     file_line_error: bool,
     /// `-utc`: date the job in UTC instead of local time.
     utc: bool,
+    /// `-shell-escape` (1), `-no-shell-escape` (0), `-shell-restricted` (2).
+    shell_escape: Option<u8>,
     /// `--passes=N`: maximum number of passes (1 = classic behaviour).
     passes: Option<u32>,
     rest: Vec<String>,
@@ -68,9 +70,11 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
             "no-file-line-error" => a.file_line_error = false,
             // Accepted for compatibility; no effect yet.
             "utc" => a.utc = true,
-            "shell-escape" | "no-shell-escape" | "shell-restricted" | "recorder"
-            | "halt-on-error" | "synctex" | "lua" | "progname" | "output-format" | "draftmode"
-            | "nosocket" | "socket" | "8bit" | "etex" => {}
+            "shell-escape" => a.shell_escape = Some(1),
+            "no-shell-escape" => a.shell_escape = Some(0),
+            "shell-restricted" => a.shell_escape = Some(2),
+            "recorder" | "halt-on-error" | "synctex" | "lua" | "progname" | "output-format"
+            | "draftmode" | "nosocket" | "socket" | "8bit" | "etex" => {}
             _ => return Err(format!("unknown option -{key}")),
         }
     }
@@ -119,6 +123,7 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
         file_line_error: false,
         epoch: base.epoch,
         utc: base.utc,
+        shell_escape: base.shell_escape,
         line_lengths: (79, 79, 50),
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()));
@@ -274,6 +279,7 @@ fn main() -> ExitCode {
             retex_engine::clock::source_date_epoch().unwrap_or_else(retex_engine::clock::now),
         ),
         utc: args.utc,
+        shell_escape: args.shell_escape.unwrap_or(2),
         line_lengths: (79, 79, 50),
     };
     // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with

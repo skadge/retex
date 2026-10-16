@@ -73,6 +73,9 @@ pub struct Options {
     pub epoch: Option<i64>,
     /// `-utc`: use UTC instead of local time for the job's date.
     pub utc: bool,
+    /// Shell escape: 0 disabled, 1 enabled, 2 restricted to the commands
+    /// in `shell_escape_commands` (LuaTeX's `status.shell_escape`).
+    pub shell_escape: u8,
     /// `max_print_line`, `error_line`, `half_error_line`.
     pub line_lengths: (usize, usize, usize),
 }
@@ -88,6 +91,7 @@ impl Default for Options {
             file_line_error: false,
             epoch: None,
             utc: false,
+            shell_escape: 2,
             line_lengths: (79, 79, 50),
         }
     }
@@ -132,6 +136,7 @@ impl Engine {
             cur_val_level: ValLevel::Int,
             cs: KnownCs::default(),
             ini_version: options.ini,
+            shell_escape: options.shell_escape,
             format_ident: String::new(),
             format_name: String::new(),
             job_name: options.job_name.clone().map(String::into_bytes),

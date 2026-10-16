@@ -180,6 +180,9 @@ impl LuaTexHost {
         retex_lpeg::install(&lua)?;
         retex_engine::timing::mark("create: LPeg");
         siolib::install(&lua)?;
+        lua.load(include_str!("shell.lua"))
+            .set_name("=shell")
+            .exec()?;
         if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
             lua.load(PROFILER_START).set_name("=profiler").exec()?;
         }

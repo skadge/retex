@@ -1,0 +1,99 @@
+//! Shell escape modes: `status.shell_escape`, `os.execute` and `io.popen`.
+//!
+//! The expected values were observed with LuaTeX 1.22 (`luatex -ini`) on
+//! the same input.
+
+use std::process::Command;
+
+/// Runs `retex -ini` with option `opt` (if any) on a file that reports the
+/// shell escape behaviour in the log; returns the report lines.
+fn run(tag: &str, opt: Option<&str>) -> Vec<String> {
+    let dir = std::env::temp_dir().join(format!("retex-shell-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r#"\catcode`\{=1 \catcode`\}=2
+\directlua{
+local function show(l, ...) local t = table.pack(...) local s = {}
+  for i = 1, t.n do s[i] = tostring(t[i]) end
+  texio.write_nl("log", "SH " .. l .. " " .. t.n .. ":" .. table.concat(s, ","))
+end
+show("status", status.shell_escape)
+show("execute()", os.execute())
+show("execute ls", os.execute("ls"))
+show("execute kpsewhich", os.execute("kpsewhich no-such-file-xyz.tex"))
+show("execute injected", os.execute("kpsewhich no-such-file-xyz.tex; true"))
+local f, e = io.popen("echo hi")
+show("popen echo", f and "file" or e)
+show("end")
+}
+\end
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+    cmd.arg("-ini");
+    if let Some(o) = opt {
+        cmd.arg(o);
+    }
+    cmd.args(["-interaction=nonstopmode", "t.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("t.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    log.lines()
+        .filter_map(|l| l.strip_prefix("SH "))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn restricted_by_default() {
+    assert_eq!(
+        run("default", None),
+        [
+            "status 1:2",
+            "execute() 1:2",
+            "execute ls 2:nil,Command execution disabled via shell_escape='p'",
+            "execute kpsewhich 1:256",
+            // The words are quoted, so "; true" is passed to kpsewhich.
+            "execute injected 1:512",
+            "popen echo 1:specific command execution disabled",
+            "end 0:)",
+        ]
+    );
+}
+
+#[test]
+fn enabled() {
+    assert_eq!(
+        run("on", Some("-shell-escape")),
+        [
+            "status 1:1",
+            "execute() 1:1",
+            "execute ls 1:0",
+            "execute kpsewhich 1:256",
+            "execute injected 1:0",
+            "popen echo 1:file",
+            "end 0:)",
+        ]
+    );
+}
+
+#[test]
+fn disabled() {
+    assert_eq!(
+        run("off", Some("-no-shell-escape")),
+        [
+            "status 1:0",
+            "execute() 1:0",
+            "execute ls 2:nil,All command execution disabled.",
+            "execute kpsewhich 2:nil,All command execution disabled.",
+            "execute injected 2:nil,All command execution disabled.",
+            "popen echo 1:all command execution is disabled",
+            "end 0:)",
+        ]
+    );
+}
