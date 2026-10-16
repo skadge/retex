@@ -436,10 +436,15 @@ impl Engine {
                     id::DISC => {
                         let (pre, _post, rep) = self.nodes.disc_lists(cur_p);
                         let pen = self.nodes.penalty(cur_p);
-                        br.disc_width = self.list_width(pre);
-                        br.active_width[0] += br.disc_width;
-                        self.try_break(&mut br, cur_p, pen, true);
-                        br.active_width[0] -= br.disc_width;
+                        // Discretionaries from hyphenation patterns (subtype
+                        // "regular") are only tried in the second pass, as in
+                        // TeX where they do not exist before it.
+                        if br.second_pass || self.nodes.subtype(cur_p) != 3 {
+                            br.disc_width = self.list_width(pre);
+                            br.active_width[0] += br.disc_width;
+                            self.try_break(&mut br, cur_p, pen, true);
+                            br.active_width[0] -= br.disc_width;
+                        }
                         br.active_width[0] += self.list_width(rep);
                     }
                     id::MATH => {

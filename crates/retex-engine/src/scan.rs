@@ -247,6 +247,9 @@ impl Engine {
             }
         } else if self.cur_cmd.is_internal() {
             self.scan_something_internal(ValLevel::Int, false);
+        } else if self.cur_cmd == Cmd::MathStyle {
+            // LuaTeX: the style commands are numbers (0-7).
+            self.cur_val = self.cur_chr as i32;
         } else {
             // A numeric constant.
             let mut radix: i64 = 10;
