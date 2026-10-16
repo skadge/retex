@@ -88,9 +88,12 @@ pub enum GposSubtable {
     PairGlyphs {
         /// Coverage of first glyphs.
         coverage: Coverage,
-        /// Pair sets by coverage index: `(second glyph, first value,
-        /// second value)`, sorted by second glyph.
-        sets: Vec<Vec<(u16, ValueRecord, ValueRecord)>>,
+        /// Pair sets by coverage index, as `(start, length)` ranges of
+        /// `pairs`.
+        sets: Vec<(u32, u32)>,
+        /// All pairs: `(second glyph, first value, second value)`, sorted
+        /// by second glyph within each set.
+        pairs: Vec<(u16, ValueRecord, ValueRecord)>,
     },
     /// Type 2 format 2: adjust glyph pairs by class.
     PairClasses {
@@ -202,20 +205,37 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
                 1 => {
                     let n = r.u16()?;
                     let mut sets = Vec::with_capacity(n as usize);
+                    let mut pairs = Vec::new();
                     for _ in 0..n {
                         let so = offset + r.u16()? as usize;
                         let mut s = Reader::at(data, so)?;
                         let m = s.u16()?;
-                        let mut set = Vec::with_capacity(m as usize);
-                        for _ in 0..m {
-                            let g = s.u16()?;
-                            let v1 = ValueRecord::parse(&mut s, vf1)?;
-                            let v2 = ValueRecord::parse(&mut s, vf2)?;
-                            set.push((g, v1, v2));
+                        let start = pairs.len() as u32;
+                        if vf1 == 4 && vf2 == 0 {
+                            // The common case: first glyph's advance only.
+                            let b = s.bytes(4 * m as usize)?;
+                            pairs.extend(b.chunks_exact(4).map(|c| {
+                                let v = ValueRecord {
+                                    x_advance: i16::from_be_bytes([c[2], c[3]]),
+                                    ..ValueRecord::default()
+                                };
+                                (u16::from_be_bytes([c[0], c[1]]), v, ValueRecord::default())
+                            }));
+                        } else {
+                            for _ in 0..m {
+                                let g = s.u16()?;
+                                let v1 = ValueRecord::parse(&mut s, vf1)?;
+                                let v2 = ValueRecord::parse(&mut s, vf2)?;
+                                pairs.push((g, v1, v2));
+                            }
                         }
-                        sets.push(set);
+                        sets.push((start, u32::from(m)));
                     }
-                    Ok(GposSubtable::PairGlyphs { coverage, sets })
+                    Ok(GposSubtable::PairGlyphs {
+                        coverage,
+                        sets,
+                        pairs,
+                    })
                 }
                 2 => {
                     let class1 = ClassDef::parse(data, offset + r.u16()? as usize)?;

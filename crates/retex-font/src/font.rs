@@ -1,6 +1,8 @@
 //! A parsed OpenType font: all tables that font loading, shaping and
 //! embedding need, in owned form.
 
+use std::sync::Arc;
+
 use crate::Error;
 use crate::cff::Cff;
 use crate::cmap::Cmap;
@@ -29,7 +31,7 @@ pub struct OpenTypeFont {
     /// `name` records.
     pub names: Vec<NameRecord>,
     /// The `CFF ` table, for fonts with PostScript outlines.
-    pub cff: Option<Cff>,
+    pub cff: Option<Arc<Cff>>,
     /// `GSUB`, if present.
     pub gsub: Option<Gsub>,
     /// `GPOS`, if present.
@@ -64,7 +66,7 @@ impl OpenTypeFont {
             Some(d) => crate::sfnt::parse_name(d)?,
             None => Vec::new(),
         };
-        let cff = opt("CFF ")?.map(Cff::parse).transpose()?;
+        let cff = opt("CFF ")?.map(Cff::parse).transpose()?.map(Arc::new);
         let gsub = opt("GSUB")?.map(parse_gsub).transpose()?;
         let gpos = opt("GPOS")?.map(parse_gpos).transpose()?;
         let gdef = opt("GDEF")?.map(Gdef::parse).transpose()?;
@@ -142,13 +144,22 @@ impl OpenTypeFont {
             .map(String::as_str)
     }
 
+    /// The control-point bounding boxes of all glyphs (see
+    /// [`OpenTypeFont::glyph_bbox`]); glyphs whose outline cannot be
+    /// interpreted count as empty.
+    pub fn glyph_bboxes(&self) -> Vec<Option<[f64; 4]>> {
+        (0..self.num_glyphs)
+            .map(|g| self.glyph_bbox(g).ok().flatten())
+            .collect()
+    }
+
     /// The control-point bounding box of glyph `gid` in font units
     /// (`[xmin, ymin, xmax, ymax]`), or `None` for an empty glyph. For CFF
     /// fonts this is the box of all outline points including off-curve
     /// control points; for TrueType fonts it is the box stored in `glyf`.
     pub fn glyph_bbox(&self, gid: u16) -> Result<Option<[f64; 4]>, Error> {
         if let Some(c) = &self.cff {
-            return Ok(c.bboxes(gid)?.control);
+            return c.control_box(gid);
         }
         Ok(self
             .glyf_bboxes

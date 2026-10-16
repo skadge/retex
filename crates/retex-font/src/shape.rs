@@ -703,10 +703,18 @@ impl Run<'_> {
                         return;
                     }
                 }
-                GposSubtable::PairGlyphs { coverage, sets } => {
-                    let Some(set) = coverage.get(g).and_then(|k| sets.get(k as usize)) else {
+                GposSubtable::PairGlyphs {
+                    coverage,
+                    sets,
+                    pairs,
+                } => {
+                    let Some(&(start, len)) = coverage.get(g).and_then(|k| sets.get(k as usize))
+                    else {
                         continue;
                     };
+                    let set = pairs
+                        .get(start as usize..(start as usize).saturating_add(len as usize))
+                        .unwrap_or(&[]);
                     let Some(j) = self.next(i, flag, ms) else {
                         return;
                     };

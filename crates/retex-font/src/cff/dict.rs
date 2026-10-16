@@ -90,6 +90,10 @@ pub mod op {
     pub const FONT_MATRIX: u16 = esc(7);
     /// `StrokeWidth`.
     pub const STROKE_WIDTH: u16 = esc(8);
+    /// `PostScript` (SID).
+    pub const POSTSCRIPT: u16 = esc(21);
+    /// `BaseFontName` (SID).
+    pub const BASE_FONT_NAME: u16 = esc(22);
     /// `ROS` (registry SID, ordering SID, supplement).
     pub const ROS: u16 = esc(30);
     /// `CIDFontVersion`.
@@ -255,12 +259,11 @@ pub fn write_int5(out: &mut Vec<u8>, v: i32) {
     out.extend_from_slice(&v.to_be_bytes());
 }
 
-/// Writes a real DICT operand in nibble form.
+/// Writes a real DICT operand in nibble form, formatted the way LuaTeX
+/// writes reals into CFF subsets: normalized scientific notation with up
+/// to nine significant digits (`4.546E-2`, `-1.40362E1`), trailing zeros
+/// removed and a zero exponent omitted (`2.00399995`).
 pub fn write_real(out: &mut Vec<u8>, r: f64) {
-    if r.fract() == 0.0 && r.abs() < 2.0e9 {
-        write_int(out, r as i32);
-        return;
-    }
     let s = format_real(r);
     let mut nibbles = Vec::new();
     let b = s.as_bytes();
@@ -289,26 +292,21 @@ pub fn write_real(out: &mut Vec<u8>, r: f64) {
     }
 }
 
-/// Formats a real number compactly with up to 8 significant digits,
-/// using an exponent for very small magnitudes.
+/// Formats a real as `d.ddddddddE±n` (see [`write_real`]).
 fn format_real(r: f64) -> String {
-    let a = r.abs();
-    if a != 0.0 && a < 1e-3 {
-        let e = a.log10().floor() as i32;
-        let m = r / 10f64.powi(e);
-        let ms = trim(format!("{m:.7}"));
-        format!("{ms}E{e}")
-    } else {
-        trim(format!("{r:.8}"))
+    if !r.is_finite() {
+        return "0".to_string();
     }
-}
-
-fn trim(s: String) -> String {
-    if s.contains('.') {
-        let t = s.trim_end_matches('0').trim_end_matches('.');
-        t.to_string()
+    let s = format!("{r:.8e}");
+    let (mant, exp) = s.split_once('e').unwrap_or((&s, "0"));
+    let mant = if mant.contains('.') {
+        mant.trim_end_matches('0').trim_end_matches('.')
     } else {
-        s
+        mant
+    };
+    match exp {
+        "0" => mant.to_string(),
+        e => format!("{mant}E{e}"),
     }
 }
 
@@ -372,6 +370,20 @@ mod tests {
         assert_eq!(v, [0, 100, -100, 1000, -1000]);
         let d = Dict::parse(&[0x1e, 0xe2, 0xa2, 0x5f, 0x0f]).unwrap();
         assert_eq!(d.num(15), Some(-2.25));
+        let mut out = Vec::new();
+        d.write(&mut out, &[]);
+        assert_eq!(out, [0x1e, 0xe2, 0xa2, 0x5f, 0x0f]);
+        // LuaTeX's formatting of reals.
+        for (v, enc) in [
+            (0.04546, &[0x1e, 0x4a, 0x54, 0x6c, 0x2f][..]),
+            (-14.0362, &[0x1e, 0xe1, 0xa4, 0x03, 0x62, 0xb1, 0xff]),
+            (2.00399995, &[0x1e, 0x2a, 0x00, 0x39, 0x99, 0x95, 0xff]),
+            (0.039625, &[0x1e, 0x3a, 0x96, 0x25, 0xc2, 0xff]),
+        ] {
+            let mut out = Vec::new();
+            write_real(&mut out, v);
+            assert_eq!(out, enc, "{v}");
+        }
         let d = Dict::parse(&[0x1e, 0x0a, 0x14, 0x05, 0x41, 0xc3, 0xff, 0x0f]).unwrap();
         assert_eq!(d.num(15), Some(0.140541e-3));
     }

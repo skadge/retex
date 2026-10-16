@@ -122,6 +122,70 @@ impl OutlineSink for BBoxes {
     }
 }
 
+/// An [`OutlineSink`] computing only the control box (see [`BBoxes`]);
+/// cheaper than [`BBoxes`] because it skips the curve extrema.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ControlBox {
+    /// `[xmin, ymin, xmax, ymax]`; meaningful only when `empty` is false.
+    pub bbox: [f64; 4],
+    /// Whether no segment was drawn.
+    pub empty: bool,
+    cur: (f64, f64),
+}
+
+impl Default for ControlBox {
+    fn default() -> Self {
+        ControlBox {
+            bbox: [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ],
+            empty: true,
+            cur: (0.0, 0.0),
+        }
+    }
+}
+
+impl ControlBox {
+    #[inline]
+    fn add(&mut self, x: f64, y: f64) {
+        let b = &mut self.bbox;
+        b[0] = b[0].min(x);
+        b[1] = b[1].min(y);
+        b[2] = b[2].max(x);
+        b[3] = b[3].max(y);
+    }
+
+    /// The box, or `None` for an empty outline.
+    pub fn get(&self) -> Option<[f64; 4]> {
+        (!self.empty).then_some(self.bbox)
+    }
+}
+
+impl OutlineSink for ControlBox {
+    fn move_to(&mut self, x: f64, y: f64) {
+        self.cur = (x, y);
+    }
+
+    fn line_to(&mut self, x: f64, y: f64) {
+        self.add(self.cur.0, self.cur.1);
+        self.add(x, y);
+        self.empty = false;
+        self.cur = (x, y);
+    }
+
+    fn curve_to(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64) {
+        self.add(self.cur.0, self.cur.1);
+        self.add(x1, y1);
+        self.add(x2, y2);
+        self.add(x, y);
+        self.empty = false;
+        self.cur = (x, y);
+    }
+}
+
 /// An [`OutlineSink`] that ignores everything (used to run a charstring
 /// only for its width or to validate it).
 #[derive(Debug, Default)]
@@ -162,10 +226,58 @@ pub fn subr_bias(count: usize) -> i32 {
 const MAX_STACK: usize = 48;
 const MAX_DEPTH: usize = 10;
 
-struct Interp<'a, 's> {
+/// The argument stack: a fixed array, so interpreting allocates nothing.
+struct Stack {
+    v: [f64; MAX_STACK],
+    n: usize,
+}
+
+impl Stack {
+    fn push(&mut self, x: f64) -> bool {
+        match self.v.get_mut(self.n) {
+            Some(slot) => {
+                *slot = x;
+                self.n += 1;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn pop(&mut self) -> Option<f64> {
+        self.n = self.n.checked_sub(1)?;
+        Some(self.v[self.n])
+    }
+
+    fn clear(&mut self) {
+        self.n = 0;
+    }
+
+    fn remove_first(&mut self) -> f64 {
+        let first = self.v[0];
+        self.v.copy_within(1..self.n, 0);
+        self.n -= 1;
+        first
+    }
+}
+
+impl std::ops::Deref for Stack {
+    type Target = [f64];
+    fn deref(&self) -> &[f64] {
+        &self.v[..self.n]
+    }
+}
+
+impl std::ops::DerefMut for Stack {
+    fn deref_mut(&mut self) -> &mut [f64] {
+        &mut self.v[..self.n]
+    }
+}
+
+struct Interp<'a, 's, S: OutlineSink + ?Sized> {
     ctx: &'a Context<'a>,
-    sink: &'s mut dyn OutlineSink,
-    stack: Vec<f64>,
+    sink: &'s mut S,
+    stack: Stack,
     transient: [f64; 32],
     x: f64,
     y: f64,
@@ -178,15 +290,18 @@ struct Interp<'a, 's> {
 
 /// Interprets `charstring`, sending its outline to `sink`. Returns the
 /// glyph's advance width as encoded in the charstring.
-pub fn interpret(
+pub fn interpret<S: OutlineSink + ?Sized>(
     ctx: &Context<'_>,
     charstring: &[u8],
-    sink: &mut dyn OutlineSink,
+    sink: &mut S,
 ) -> Result<f64, Error> {
     let mut it = Interp {
         ctx,
         sink,
-        stack: Vec::with_capacity(MAX_STACK),
+        stack: Stack {
+            v: [0.0; MAX_STACK],
+            n: 0,
+        },
         transient: [0.0; 32],
         x: 0.0,
         y: 0.0,
@@ -200,13 +315,13 @@ pub fn interpret(
     Ok(it.width.unwrap_or(ctx.default_width_x))
 }
 
-impl Interp<'_, '_> {
+impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
     fn push(&mut self, v: f64) -> Result<(), Error> {
-        if self.stack.len() >= MAX_STACK {
-            return Err(Error::Malformed("charstring stack overflow"));
+        if self.stack.push(v) {
+            Ok(())
+        } else {
+            Err(Error::Malformed("charstring stack overflow"))
         }
-        self.stack.push(v);
-        Ok(())
     }
 
     fn pop(&mut self) -> Result<f64, Error> {
@@ -227,7 +342,7 @@ impl Interp<'_, '_> {
             self.stack.len() > expected
         };
         if has {
-            let w = self.stack.remove(0);
+            let w = self.stack.remove_first();
             self.width = Some(self.ctx.nominal_width_x + w);
         } else {
             self.width = Some(self.ctx.default_width_x);

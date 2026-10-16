@@ -1,0 +1,207 @@
+//! TeX font behaviour beyond raw metrics: ToUnicode text, the font cache
+//! serialization, the m0 sample, loading through [`FontLoader`] and the
+//! speed of loading.
+
+mod common;
+
+use std::time::Instant;
+
+use retex_font::{FontLoader, FontRequest, OpenTypeFont, ShapedGlyph, ShapedItem, Shaper, TexFont};
+
+fn lm10_data() -> Option<(std::path::PathBuf, Vec<u8>)> {
+    let mut k = common::kpse()?;
+    let path = common::find_font(&mut k, "lmroman10-regular")?;
+    let data = std::fs::read(&path).ok()?;
+    Some((path, data))
+}
+
+#[test]
+fn tounicode_of_ligatures_matches_luatex() {
+    let Some((path, data)) = lm10_data() else {
+        return;
+    };
+    let font = OpenTypeFont::parse(&data, 0).expect("parse");
+    let req = FontRequest::parse("[lmroman10-regular]:+tlig;").expect("request");
+    let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+    // From LuaTeX's ToUnicode CMap (tests/data/subsets.pdf): glyph 0x7B
+    // is ffi, 0x7D is fi; plain letters map to themselves.
+    let text = |gid: u16| tex.tounicode(tex.code_of_glyph(gid).expect("code"));
+    assert_eq!(text(0x7B), [0x66, 0x66, 0x69]);
+    assert_eq!(text(0x7D), [0x66, 0x69]);
+    assert_eq!(text(0x3E), [0x48]);
+    // Unencoded variants get the text of their base glyph.
+    assert_eq!(font.glyph_name(1), Some("acute.dup"));
+    assert_eq!(text(1), [0xB4]);
+}
+
+#[test]
+fn serialization_roundtrips() {
+    let Some((path, data)) = lm10_data() else {
+        return;
+    };
+    let font = OpenTypeFont::parse(&data, 0).expect("parse");
+    let req = FontRequest::parse("[lmroman10-regular]:+tlig;").expect("request");
+    let tex = TexFont::new(&font, &req, path, -1200).expect("tex font");
+    let bytes = tex.to_bytes();
+    assert_eq!(TexFont::from_bytes(&bytes).expect("read back"), tex);
+    for n in [0, 7, bytes.len() / 2, bytes.len() - 1] {
+        assert!(TexFont::from_bytes(&bytes[..n]).is_err());
+    }
+}
+
+/// `samples/m0.tex`: LaTeX typesets "Hello World" in
+/// `"[lmroman10-regular]:+tlig;" at 10pt`; LuaTeX's `\showbox` gives
+/// H e l l o, glue, W, `\kern-0.83 (font)`, o r l d.
+#[test]
+fn m0_hello_world() {
+    let Some(mut k) = common::kpse() else { return };
+    if common::find_font(&mut k, "lmroman10-regular").is_none() {
+        return;
+    }
+    let mut loader = FontLoader::new(k);
+    let f = loader
+        .load("[lmroman10-regular]:+tlig;", 655360)
+        .expect("load");
+    assert_eq!(f.tex.name, "[lmroman10-regular]:+tlig;");
+    assert_eq!(
+        f.tex.params,
+        [0, 218235, 109117, 72745, 282460, 655360, 72745]
+    );
+    let glyph = |c: u32| {
+        ShapedItem::Glyph(ShapedGlyph {
+            code: c,
+            glyph: f.tex.char(c).map(|m| m.glyph),
+            components: Vec::new(),
+            x_offset: 0,
+            y_offset: 0,
+        })
+    };
+    let hello: Vec<u32> = "Hello".chars().map(u32::from).collect();
+    let world: Vec<u32> = "World".chars().map(u32::from).collect();
+    assert_eq!(
+        f.shaper.shape(&f.file, &f.tex, &hello),
+        hello.iter().map(|&c| glyph(c)).collect::<Vec<_>>()
+    );
+    let mut expect = vec![glyph(0x57), ShapedItem::Kern(-54395)];
+    expect.extend("orld".chars().map(|c| glyph(u32::from(c))));
+    assert_eq!(f.shaper.shape(&f.file, &f.tex, &world), expect);
+    // Box dimensions from \showbox: (6.94+0.22)x52.54 with a 3.33pt space.
+    let mut width = f.tex.params[1];
+    let (mut height, mut depth) = (0, 0);
+    for w in [&hello, &world] {
+        for it in f.shaper.shape(&f.file, &f.tex, w) {
+            match it {
+                ShapedItem::Glyph(g) => {
+                    let m = f.tex.char(g.code).expect("char");
+                    width += m.width;
+                    height = height.max(m.height);
+                    depth = depth.max(m.depth);
+                }
+                ShapedItem::Kern(k) => width += k,
+            }
+        }
+    }
+    let pt = |sp: i32| retex_arith::Scaled(sp).to_string();
+    assert_eq!(
+        (pt(height), pt(depth), pt(width)),
+        ("6.94".into(), "0.22".into(), "52.54".into())
+    );
+    // Equivalent requests share the font.
+    let g = loader
+        .load("lmroman10-regular:+tlig", 655360)
+        .expect("load");
+    assert!(std::sync::Arc::ptr_eq(&f, &g));
+}
+
+/// `name:` requests pick the optical size and style like luaotfload
+/// (observed with luatex; see the module docs of `names`).
+#[test]
+fn name_lookup() {
+    let Some(mut k) = common::kpse() else { return };
+    if common::find_font(&mut k, "lmroman12-regular").is_none() {
+        return;
+    }
+    let mut loader = FontLoader::new(k);
+    let file = |l: &mut FontLoader, r: &str, size: i32| {
+        let p = l.load(r, size).expect(r).tex.path.clone();
+        p.file_stem().expect("stem").to_string_lossy().into_owned()
+    };
+    let pt = |x: f64| (x * 65536.0) as i32;
+    for (size, expect) in [
+        (12.0, "lmroman12-regular"),
+        (5.0, "lmroman5-regular"),
+        (5.5, "lmroman5-regular"),
+        (6.5, "lmroman6-regular"),
+        (7.5, "lmroman7-regular"),
+        (8.5, "lmroman8-regular"),
+        (9.5, "lmroman9-regular"),
+        (10.5, "lmroman10-regular"),
+        (11.0, "lmroman10-regular"),
+        (13.0, "lmroman12-regular"),
+        (14.5, "lmroman17-regular"),
+        (20.0, "lmroman17-regular"),
+        (4.0, "lmroman5-regular"),
+        (10.0, "lmroman10-regular"),
+        (11.01, "lmroman10-regular"),
+        (8.0, "lmroman8-regular"),
+        (9.0, "lmroman9-regular"),
+        (6.0, "lmroman6-regular"),
+        (11.04, "lmroman10-regular"),
+        (11.05, "lmroman12-regular"),
+        (9.54, "lmroman10-regular"),
+        (5.51, "lmroman5-regular"),
+        (5.55, "lmroman6-regular"),
+        (24.5, "lmroman17-regular"),
+        (2.9, "lmroman5-regular"),
+    ] {
+        let got = file(&mut loader, "name:Latin Modern Roman:+tlig;", pt(size));
+        assert_eq!(got, expect, "Latin Modern Roman at {size}pt");
+    }
+    assert_eq!(
+        file(&mut loader, "name:Latin Modern Roman:+tlig;", -2000),
+        "lmroman10-regular"
+    );
+    for (req, expect) in [
+        ("name:Latin Modern Roman/I:+tlig;", "lmroman12-italic"),
+        ("name:Latin Modern Roman/B:+tlig;", "lmroman12-bold"),
+        ("name:Latin Modern Roman/BI:+tlig;", "lmroman10-bolditalic"),
+        ("name:TeX Gyre Termes/BI:+tlig;", "texgyretermes-bolditalic"),
+        ("name:texgyretermes:+tlig;", "texgyretermes-regular"),
+        (
+            "name:Latin Modern Roman Slanted:+tlig;",
+            "lmromanslant12-regular",
+        ),
+        ("name:latinmodernroman:+tlig;", "lmroman12-regular"),
+        ("Latin Modern Roman:+tlig;", "lmroman12-regular"),
+        ("TeX Gyre Pagella:+tlig;", "texgyrepagella-regular"),
+    ] {
+        assert_eq!(file(&mut loader, req, pt(12.0)), expect, "{req}");
+    }
+    assert_eq!(
+        file(&mut loader, "name:LMRoman12-Regular:+tlig;", pt(10.0)),
+        "lmroman12-regular"
+    );
+}
+
+/// Parsing lmroman10-regular and building its TeX font and shaper must
+/// take well under a millisecond (release builds; debug builds get a
+/// generous bound).
+#[test]
+fn loading_is_fast() {
+    let Some((path, data)) = lm10_data() else {
+        return;
+    };
+    let req = FontRequest::parse("[lmroman10-regular]:+tlig;").expect("request");
+    let runs = 20;
+    let start = Instant::now();
+    for _ in 0..runs {
+        let font = OpenTypeFont::parse(&data, 0).expect("parse");
+        let tex = TexFont::new(&font, &req, path.clone(), 655360).expect("tex");
+        let shaper = Shaper::new(&font, &req);
+        std::hint::black_box((tex, shaper));
+    }
+    let per = start.elapsed() / runs;
+    eprintln!("parse + TeX font: {per:?}");
+    let limit = if cfg!(debug_assertions) { 20 } else { 1 };
+    assert!(per.as_millis() < limit, "loading took {per:?}");
+}

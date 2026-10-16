@@ -73,10 +73,9 @@ fn metrics_match_luaotfload() {
         assert_eq!(&tex.params[..], &case.params[..7], "{what}: fontdimens");
         let ours: Vec<[i64; 6]> = tex
             .chars()
-            .iter()
             .map(|(c, m)| {
                 [
-                    i64::from(*c),
+                    i64::from(c),
                     i64::from(m.glyph),
                     i64::from(m.width),
                     i64::from(m.height),

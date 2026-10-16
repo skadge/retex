@@ -313,6 +313,13 @@ impl Cff {
         charstring::interpret(&ctx, cs, sink)
     }
 
+    /// The control box of glyph `gid` (see [`charstring::BBoxes`]).
+    pub fn control_box(&self, gid: u16) -> Result<Option<[f64; 4]>, Error> {
+        let mut b = charstring::ControlBox::default();
+        self.outline(gid, &mut b)?;
+        Ok(b.get())
+    }
+
     /// The control box and the exact bounding box of glyph `gid` (see
     /// [`charstring::BBoxes`]).
     pub fn bboxes(&self, gid: u16) -> Result<charstring::BBoxes, Error> {

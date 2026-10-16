@@ -11,7 +11,9 @@
 //!   modifier (`/B`, `/I`, `/BI`; regular otherwise).
 //! * Among optical sizes of one family (the `GPOS` `size` feature) the
 //!   font whose size range `(start, end]` contains the requested size
-//!   wins; otherwise the one with the closest design size. A `scaled`
+//!   wins; otherwise the one with the closest design size. The range is in
+//!   decipoints of PostScript points, so 9.5pt (94.65 dp) selects the
+//!   range (85, 95] but 9.54pt (95.04 dp) selects (95, 110]. A `scaled`
 //!   size counts as 10pt.
 
 use std::path::{Path, PathBuf};
@@ -216,12 +218,14 @@ impl NameDatabase {
         if cands.is_empty() {
             return None;
         }
+        // The `size` feature counts in decipoints of PostScript points
+        // (1/720 in), while TeX sizes are in TeX points (1/72.27 in).
         let pt = if size > 0 {
             f64::from(size) / 65536.0
         } else {
             10.0
         };
-        let dp = pt * 10.0;
+        let dp = pt * 720.0 / 72.27;
         let sized: Vec<&&NameEntry> = cands.iter().filter(|e| e.size.is_some()).collect();
         if sized.is_empty() {
             return Some(&cands[0].path);

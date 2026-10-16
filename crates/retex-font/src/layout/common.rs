@@ -75,7 +75,9 @@ impl Coverage {
             Coverage::Ranges(v) => {
                 let mut out = Vec::new();
                 for &(s, e, _) in v {
-                    if s <= e {
+                    // A malformed table could list overlapping ranges
+                    // many times; no font has more than 65536 glyphs.
+                    if s <= e && out.len() <= 0x10000 {
                         out.extend(s..=e);
                     }
                 }

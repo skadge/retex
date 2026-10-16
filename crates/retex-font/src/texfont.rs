@@ -36,7 +36,9 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
+use crate::cff::Cff;
 use crate::font::OpenTypeFont;
 use crate::layout::GsubSubtable;
 use crate::request::{FeatureValue, FontRequest};
@@ -60,9 +62,53 @@ pub struct CharMetrics {
     pub glyph: u16,
 }
 
+/// Height, depth and italic correction of a glyph, computed on first use
+/// (interpreting every CFF charstring up front would dominate load time).
+#[derive(Clone)]
+struct VerticalMetrics {
+    /// The outlines, while some glyph is not computed yet.
+    cff: Option<Arc<Cff>>,
+    /// `[height, depth, italic]` per glyph.
+    cells: Vec<OnceLock<[i32; 3]>>,
+    /// Advance widths in font units (for the italic correction).
+    advances: Vec<u16>,
+    /// Scale factor from font units to scaled points.
+    factor: f64,
+    /// Whether italic corrections are computed.
+    italics: bool,
+}
+
+impl VerticalMetrics {
+    fn metrics_of_bbox(&self, g: usize, bbox: Option<[f64; 4]>) -> [i32; 3] {
+        let scale = |v: f64| round_sp(v * self.factor);
+        let adv = f64::from(self.advances.get(g).copied().unwrap_or(0));
+        let [_, ymin, xmax, ymax] = bbox.unwrap_or([0.0; 4]);
+        let italic = if self.italics {
+            scale((xmax - adv + 20.0).max(0.0))
+        } else {
+            0
+        };
+        [scale(ymax.max(0.0)), scale((-ymin).max(0.0)), italic]
+    }
+
+    fn get(&self, g: u16) -> [i32; 3] {
+        let Some(cell) = self.cells.get(g as usize) else {
+            return [0; 3];
+        };
+        *cell.get_or_init(|| {
+            // An outline that cannot be interpreted counts as empty.
+            let bbox = self
+                .cff
+                .as_ref()
+                .and_then(|c| c.control_box(g).ok().flatten());
+            self.metrics_of_bbox(g as usize, bbox)
+        })
+    }
+}
+
 /// A loaded TeX font: what LuaTeX's font table would contain after
 /// luaotfload's `define_font`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
 pub struct TexFont {
     /// The font name, i.e. the request as given to `\font` (`\fontname`).
     pub name: String,
@@ -81,8 +127,12 @@ pub struct TexFont {
     pub units_per_em: u16,
     /// `\fontdimen1`–`\fontdimen7`.
     pub params: [i32; 7],
-    /// Characters sorted by code.
-    chars: Vec<(u32, CharMetrics)>,
+    /// Characters sorted by code, with their glyph ids.
+    chars: Vec<(u32, u16)>,
+    /// Widths by glyph id.
+    widths: Vec<i32>,
+    /// Heights, depths and italic corrections by glyph id.
+    vertical: VerticalMetrics,
     /// The character code of each glyph id (`u32::MAX` if none).
     glyph_codes: Vec<u32>,
     /// Unicode text of characters whose text differs from their code
@@ -173,33 +223,23 @@ impl TexFont {
         }
         chars.sort_unstable_by_key(|&(c, _)| c);
 
-        let mut metrics_cache: Vec<Option<CharMetrics>> = vec![None; n];
-        let mut out = Vec::with_capacity(chars.len());
-        for (c, g) in chars {
-            let m = match metrics_cache[g as usize] {
-                Some(m) => m,
-                None => {
-                    let adv = f64::from(font.advance(g));
-                    // An outline that cannot be interpreted counts as empty.
-                    let bbox = font.glyph_bbox(g).ok().flatten();
-                    let [_, ymin, xmax, ymax] = bbox.unwrap_or([0.0; 4]);
-                    let italic = if italics {
-                        scale((xmax - adv + 20.0).max(0.0))
-                    } else {
-                        0
-                    };
-                    let m = CharMetrics {
-                        width: scale(adv),
-                        height: scale(ymax.max(0.0)),
-                        depth: scale((-ymin).max(0.0)),
-                        italic,
-                        glyph: g,
-                    };
-                    metrics_cache[g as usize] = Some(m);
-                    m
-                }
-            };
-            out.push((c, m));
+        let widths: Vec<i32> = (0..n)
+            .map(|g| scale(f64::from(font.advance(g as u16))))
+            .collect();
+        let vertical = VerticalMetrics {
+            cff: font.cff.clone(),
+            cells: (0..n).map(|_| OnceLock::new()).collect(),
+            advances: (0..n).map(|g| font.advance(g as u16)).collect(),
+            factor: f,
+            italics,
+        };
+        if font.cff.is_none() {
+            // TrueType boxes are stored in `glyf`: no need to wait.
+            for g in 0..n {
+                let b = font.glyph_bbox(g as u16).ok().flatten();
+                let v = vertical.metrics_of_bbox(g, b);
+                let _ = vertical.cells[g].set(v);
+            }
         }
 
         let space = font
@@ -238,28 +278,52 @@ impl TexFont {
             design_size: 0,
             units_per_em: upem,
             params,
-            chars: out,
+            chars,
+            widths,
+            vertical,
             glyph_codes,
             tounicode,
         })
     }
 
-    /// The metrics of character `code`.
-    pub fn char(&self, code: u32) -> Option<&CharMetrics> {
+    /// The glyph id of character `code`.
+    pub fn glyph(&self, code: u32) -> Option<u16> {
         self.chars
             .binary_search_by_key(&code, |&(c, _)| c)
             .ok()
-            .map(|i| &self.chars[i].1)
+            .map(|i| self.chars[i].1)
+    }
+
+    /// The metrics of glyph `g`.
+    fn glyph_metrics(&self, g: u16) -> CharMetrics {
+        let [height, depth, italic] = self.vertical.get(g);
+        CharMetrics {
+            width: self.widths.get(g as usize).copied().unwrap_or(0),
+            height,
+            depth,
+            italic,
+            glyph: g,
+        }
+    }
+
+    /// The metrics of character `code`.
+    pub fn char(&self, code: u32) -> Option<CharMetrics> {
+        self.glyph(code).map(|g| self.glyph_metrics(g))
     }
 
     /// Whether the font has character `code`.
     pub fn has_char(&self, code: u32) -> bool {
-        self.char(code).is_some()
+        self.glyph(code).is_some()
     }
 
-    /// All characters, sorted by code.
-    pub fn chars(&self) -> &[(u32, CharMetrics)] {
-        &self.chars
+    /// The number of characters.
+    pub fn num_chars(&self) -> usize {
+        self.chars.len()
+    }
+
+    /// All characters with their metrics, sorted by code.
+    pub fn chars(&self) -> impl Iterator<Item = (u32, CharMetrics)> + '_ {
+        self.chars.iter().map(|&(c, g)| (c, self.glyph_metrics(g)))
     }
 
     /// The character code of glyph `gid` (its first Unicode code point,
@@ -293,6 +357,37 @@ impl TexFont {
     /// Scales a value in font units to scaled points.
     pub fn scale(&self, units: f64) -> i32 {
         round_sp(units * (self.size_f64 / f64::from(self.units_per_em)))
+    }
+}
+
+impl std::fmt::Debug for TexFont {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TexFont")
+            .field("name", &self.name)
+            .field("psname", &self.psname)
+            .field("path", &self.path)
+            .field("size", &self.size)
+            .field("params", &self.params)
+            .field("chars", &self.chars.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for TexFont {
+    /// Fonts are equal when everything visible from TeX and the PDF side
+    /// is equal (lazily computed metrics are forced).
+    fn eq(&self, other: &TexFont) -> bool {
+        self.name == other.name
+            && self.psname == other.psname
+            && self.path == other.path
+            && self.size == other.size
+            && self.size_f64.to_bits() == other.size_f64.to_bits()
+            && self.design_size == other.design_size
+            && self.units_per_em == other.units_per_em
+            && self.params == other.params
+            && self.glyph_codes == other.glyph_codes
+            && self.tounicode == other.tounicode
+            && self.chars().eq(other.chars())
     }
 }
 
@@ -341,22 +436,30 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
         }
     }
     // Unencoded variants: map `name.suffix` to the code of `name`.
-    let mut by_name: HashMap<&str, u32> = HashMap::new();
-    for (g, &c) in glyph_codes.iter().enumerate() {
-        if c < PRIVATE_BASE
-            && let Some(n) = font.glyph_name(g as u16)
-        {
-            by_name.entry(n).or_insert(c);
-        }
-    }
+    let mut wanted: Vec<(&str, u32)> = Vec::new();
     for (g, &c) in glyph_codes.iter().enumerate() {
         if c >= PRIVATE_BASE
             && !out.contains_key(&c)
             && let Some(n) = font.glyph_name(g as u16)
             && let Some((base, _)) = n.split_once('.')
-            && let Some(&bc) = by_name.get(base)
         {
-            out.insert(c, vec![bc]);
+            wanted.push((base, c));
+        }
+    }
+    if !wanted.is_empty() {
+        let mut found: HashMap<&str, u32> = HashMap::new();
+        for (g, &c) in glyph_codes.iter().enumerate() {
+            if c < PRIVATE_BASE
+                && let Some(n) = font.glyph_name(g as u16)
+                && wanted.iter().any(|(b, _)| *b == n)
+            {
+                found.entry(n).or_insert(c);
+            }
+        }
+        for (base, c) in wanted {
+            if let Some(&bc) = found.get(base) {
+                out.insert(c, vec![bc]);
+            }
         }
     }
     out
@@ -418,12 +521,16 @@ impl TexFont {
             out.extend_from_slice(&p.to_le_bytes());
         }
         out.extend_from_slice(&(self.chars.len() as u32).to_le_bytes());
-        for (c, m) in &self.chars {
+        for &(c, g) in &self.chars {
             out.extend_from_slice(&c.to_le_bytes());
+            out.extend_from_slice(&g.to_le_bytes());
+        }
+        out.extend_from_slice(&(self.widths.len() as u32).to_le_bytes());
+        for g in 0..self.widths.len() {
+            let m = self.glyph_metrics(g as u16);
             for v in [m.width, m.height, m.depth, m.italic] {
                 out.extend_from_slice(&v.to_le_bytes());
             }
-            out.extend_from_slice(&m.glyph.to_le_bytes());
         }
         out.extend_from_slice(&(self.glyph_codes.len() as u32).to_le_bytes());
         for c in &self.glyph_codes {
@@ -462,22 +569,28 @@ impl TexFont {
             *p = r.i32()?;
         }
         let n = r.u32()? as usize;
-        let mut chars = Vec::with_capacity(n.min(data.len() / 22));
+        let mut chars = Vec::with_capacity(n.min(data.len() / 6));
         for _ in 0..n {
-            let c = r.u32()?;
-            let (width, height, depth, italic) = (r.i32()?, r.i32()?, r.i32()?, r.i32()?);
-            let glyph = r.u16()?;
-            chars.push((
-                c,
-                CharMetrics {
-                    width,
-                    height,
-                    depth,
-                    italic,
-                    glyph,
-                },
-            ));
+            chars.push((r.u32()?, r.u16()?));
         }
+        let n = r.u32()? as usize;
+        let mut widths = Vec::with_capacity(n.min(data.len() / 16));
+        let mut cells = Vec::with_capacity(n.min(data.len() / 16));
+        for _ in 0..n {
+            widths.push(r.i32()?);
+            let v = [r.i32()?, r.i32()?, r.i32()?];
+            cells.push(OnceLock::from(v));
+        }
+        if chars.iter().any(|&(_, g)| g as usize >= n) {
+            return Err(Error::Malformed("glyph id out of range in cache"));
+        }
+        let vertical = VerticalMetrics {
+            cff: None,
+            cells,
+            advances: Vec::new(),
+            factor: 0.0,
+            italics: false,
+        };
         let n = r.u32()? as usize;
         let mut glyph_codes = Vec::with_capacity(n.min(data.len() / 4));
         for _ in 0..n {
@@ -504,6 +617,8 @@ impl TexFont {
             units_per_em,
             params,
             chars,
+            widths,
+            vertical,
             glyph_codes,
             tounicode,
         })
