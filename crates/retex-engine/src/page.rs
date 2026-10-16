@@ -222,7 +222,7 @@ impl Engine {
             self.print_esc_str("vbox");
             self.help(&[
                 "The box you are trying to split is an \\hbox.",
-                "I can't split such a box, so I'll leave it alone.",
+                "i can't split such a box, so I''ll leave it alone.",
             ]);
             self.error();
             return NodeRef::NULL;

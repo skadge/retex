@@ -13,6 +13,7 @@ const MUST_PASS: &[&str] = &[
     "luatex",
     "ts-align",
     "ts-boxes",
+    "ts-errors",
     "ts-hyph",
     "ts-ligkern",
     "ts-page",

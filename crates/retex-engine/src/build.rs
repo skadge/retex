@@ -1052,7 +1052,7 @@ impl Engine {
                 self.print_err("You can't ");
                 self.print_esc_str("insert");
                 self.printer.print_int(i64::from(n));
-                self.help(&["I'm changing to \\insert0; box 255 is special."]);
+                self.help(&["I'm changing to \\insert0; box \\outputbox is special."]);
                 self.error();
                 n = 0;
             }
