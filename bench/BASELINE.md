@@ -15,29 +15,38 @@ measured 0.46 s median, xtask included).
 
 ## pgf suite baseline (real luatex)
 
-`cargo xtask pgf --baseline` at pgf `f8665b68` (see `xtask/pgf.lock`),
-l3build 2025-12-24, LuaHBTeX 1.22.0 (TeX Live 2025/Debian). Per-test results
-are in `bench/pgf-baseline.json`. A full run takes about 90 s with `-j 8`. A
-plain sequential `l3build check -e luatex` takes 5.5 min.
+`cargo xtask pgf --baseline` at pgf `f8665b68` (see `xtask/pgf.lock`) with
+the installed l3build 2025-12-24 program, the `regression-test.tex` harness
+of l3build 2026-09-09 (pinned in `xtask/pgf.lock`, put first on `TEXINPUTS`)
+and LuaHBTeX 1.22.0 (TeX Live 2025/Debian). Per-test results are in
+`bench/pgf-baseline.json`. A full run takes about 2 min 15 s with `-j 8`.
 
 | config | pass | fail |
 |---|---|---|
-| `config-regression` | 12 | 8 |
-| `config-examples` | 0 | 94 |
+| `config-regression` | 18 | 2 |
+| `config-examples` | 86 | 8 |
 | `config-examples-pdf` | 7 | 1 |
+| total | 111 | 11 |
 
-Why tests fail with the installed luatex:
+Without the newer harness, all 94 `config-examples` tests and six regression
+tests fail on the undefined `\BEGINBOXTEST`.
 
-* **`\BEGINBOXTEST` undefined** (all 94 `config-examples`, plus regression
-  gh-1205, gh-1358, gh-1405, gh-1467, gh-666-pgf, gh-666-tikz): the tests use
-  box-test macros from a newer `regression-test.tex` than the one in TeX Live
-  2025's l3build.
-* **gnuplot not installed**: regression gh-1397 (plot data file
-  `gh-1397.normal.table` not found). `pgfmanual-en-main-body` and
-  `pgfmanual-en-tikz-plots` also call gnuplot, but they fail on
-  `\BEGINBOXTEST` anyway.
+Why the remaining tests fail with the installed luatex:
+
+* **gnuplot not installed**: regression gh-1397, `pgfmanual-en-main-body` and
+  `pgfmanual-en-tikz-plots`. Plot data files (`*.table`) are missing.
 * **Missing font**: regression gh-1436 needs the Hebrew font DavidCLM
   (fontspec error).
+* **Newer TeX Live behind the references**: these box dumps differ slightly,
+  with no error:
+  * `pgfmanual-en-library-circuits` and `pgfmanual-en-library-petri`: the
+    references have italic-correction kerns (`\kern... (italic)`) in node
+    labels that this installation does not insert, so the box widths differ.
+  * `pgfmanual-en-pgfkeys`, `pgfmanual-en-tikz-shapes` and
+    `pgfmanual-en-xxcolor`: this installation adds `\mathon`/`\mathoff`
+    nodes around arrays in math, and the references have none.
+  * `pgfmanual-en-pgfcalendar`: the references have two glues of ±0.00002pt
+    where this installation has one glue of 0.0pt.
 * **PDF difference**: `config-examples-pdf/pgfmanual-en-tikz-transparency`.
   The reference has `/ToUnicode` CMaps for the 8r-encoded Type 1
   NimbusRomNo9L fonts, and this installation does not write them. That is a
