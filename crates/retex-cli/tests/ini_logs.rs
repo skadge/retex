@@ -22,6 +22,7 @@ const MUST_PASS: &[&str] = &[
     "emptypar",
     "errors",
     "etex",
+    "fontdimen-grow",
     "luadef",
     "luapar",
     "luatex",
