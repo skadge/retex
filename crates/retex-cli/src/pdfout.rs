@@ -13,7 +13,7 @@ use retex_engine::shipout::{Backend, Finished};
 use retex_font::LoadedFont;
 use retex_pdf::{
     DecimalDigits, Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo,
-    InfoOptions, LiteralMode, Options, WriterOptions,
+    ImageData, InfoOptions, LiteralMode, Options, WriterOptions,
 };
 
 /// The PDF backend.
@@ -155,7 +155,72 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
     }
 }
 
+impl PdfBackend {
+    /// Writes engine image `n` unless it was written already.
+    fn ensure_image(&mut self, engine: &Engine, n: u32) {
+        self.open(engine);
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        if doc.has_image(n) {
+            return;
+        }
+        let Some(img) = engine.image(n) else {
+            return;
+        };
+        let data = match std::fs::read(&img.path) {
+            Ok(d) => d,
+            Err(e) => {
+                self.error = Some(format!("{}: {e}", img.path.display()));
+                return;
+            }
+        };
+        let result = match img.info.kind {
+            retex_image::Kind::Jpeg => retex_image::jpeg::header(&data)
+                .map_err(|e| e.to_string())
+                .and_then(|header| {
+                    doc.write_image(
+                        n,
+                        ImageData::Jpeg {
+                            data: &data,
+                            header,
+                        },
+                        &img.attr,
+                    )
+                    .map_err(|e| e.to_string())
+                }),
+            retex_image::Kind::Png => match retex_image::png::embed(&data) {
+                Ok(retex_image::png::Embed::Copy(c)) => doc
+                    .write_image(n, ImageData::PngCopy(&c), &img.attr)
+                    .map_err(|e| e.to_string()),
+                Ok(retex_image::png::Embed::Raster(r)) => doc
+                    .write_image(n, ImageData::Raster(&r), &img.attr)
+                    .map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            },
+            retex_image::Kind::Pdf => Err("PDF inclusion is not supported yet".to_owned()),
+        };
+        if let Err(e) = result {
+            self.error = Some(format!("{}: {e}", img.path.display()));
+        }
+    }
+}
+
 impl Backend for PdfBackend {
+    fn write_image(&mut self, engine: &Engine, index: u32) {
+        self.ensure_image(engine, index);
+    }
+
+    fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        self.ensure_image(engine, index);
+        if let Some(doc) = self.doc.as_mut()
+            && doc.has_image(index)
+            && let Err(e) = doc.image(index, x, y, width, height)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.open(engine);
         if let Some(doc) = self.doc.as_mut()

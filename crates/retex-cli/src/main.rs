@@ -496,6 +496,12 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.get(engine).begin_page(engine, width, height);
     }
+    fn write_image(&mut self, engine: &Engine, index: u32) {
+        self.get(engine).write_image(engine, index);
+    }
+    fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        self.get(engine).image(engine, index, x, y, width, height);
+    }
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         self.get(engine).glyph(engine, font, chr, x, y);
     }

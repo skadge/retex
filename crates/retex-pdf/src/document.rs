@@ -74,6 +74,8 @@ struct OpenPage {
     content: Content,
     fonts: Vec<FontId>,
     extra_resources: Vec<u8>,
+    /// Images used on the page, in order of first use.
+    images: Vec<u32>,
 }
 
 /// A PDF document being written.
@@ -95,6 +97,8 @@ pub struct Document<W: Write> {
     /// Leaf `Pages` nodes and their kids.
     leaves: Vec<(ObjRef, Vec<ObjRef>)>,
     page: Option<OpenPage>,
+    /// Image XObjects written, by image number.
+    images: HashMap<u32, ObjRef>,
 }
 
 impl<W: Write> Document<W> {
@@ -108,6 +112,7 @@ impl<W: Write> Document<W> {
             font_order: Vec::new(),
             leaves: Vec::new(),
             page: None,
+            images: HashMap::new(),
         })
     }
 
@@ -157,6 +162,7 @@ impl<W: Write> Document<W> {
             content: Content::new(self.opts.decimal_digits),
             fonts: Vec::new(),
             extra_resources: Vec::new(),
+            images: Vec::new(),
         });
         Ok(())
     }
@@ -235,6 +241,47 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
+    /// Whether image `n` has been written.
+    pub fn has_image(&self, n: u32) -> bool {
+        self.images.contains_key(&n)
+    }
+
+    /// Writes image `n` as an XObject (once; later calls do nothing).
+    pub fn write_image(
+        &mut self,
+        n: u32,
+        img: crate::image::ImageData<'_>,
+        attr: &[u8],
+    ) -> Result<ObjRef, Error> {
+        if let Some(r) = self.images.get(&n) {
+            return Ok(*r);
+        }
+        let r = self.w.alloc();
+        crate::image::write_image(&mut self.w, r, img, attr)?;
+        self.images.insert(n, r);
+        Ok(r)
+    }
+
+    /// Registers an XObject written by other means (e.g. an imported PDF
+    /// page) as image `n`.
+    pub fn set_image(&mut self, n: u32, r: ObjRef) {
+        self.images.insert(n, r);
+    }
+
+    /// Draws written image `n` with lower-left corner (`x`, `y`), `w` wide
+    /// and `h` tall.
+    pub fn image(&mut self, n: u32, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
+        if !self.images.contains_key(&n) {
+            return Err(Error::NoPage);
+        }
+        let p = self.open()?;
+        p.content.image(n, x, y, w, h);
+        if !p.images.contains(&n) {
+            p.images.push(n);
+        }
+        Ok(())
+    }
+
     /// Ends the current page and writes its objects. Returns the page
     /// object.
     pub fn end_page(&mut self) -> Result<ObjRef, Error> {
@@ -273,6 +320,13 @@ impl<W: Write> Document<W> {
             r.push(b' ');
             r.extend_from_slice(&p.extra_resources);
         }
+        if !p.images.is_empty() {
+            r.extend_from_slice(b" /XObject <<");
+            for n in &p.images {
+                r.extend_from_slice(format!(" /Im{n} {}", self.images[n]).as_bytes());
+            }
+            r.extend_from_slice(b" >>");
+        }
         if !p.fonts.is_empty() {
             r.extend_from_slice(b" /Font <<");
             for fid in &p.fonts {
@@ -283,11 +337,14 @@ impl<W: Write> Document<W> {
             }
             r.extend_from_slice(b" >>");
         }
-        r.extend_from_slice(if p.fonts.is_empty() {
-            b" /ProcSet [ /PDF ] >>"
-        } else {
-            b" /ProcSet [ /PDF /Text ] >>"
-        });
+        r.extend_from_slice(b" /ProcSet [ /PDF");
+        if !p.fonts.is_empty() {
+            r.extend_from_slice(b" /Text");
+        }
+        if !p.images.is_empty() {
+            r.extend_from_slice(b" /ImageB /ImageC /ImageI");
+        }
+        r.extend_from_slice(b" ] >>");
         self.w.write_object(p.resources, &r)?;
         Ok(p.page)
     }

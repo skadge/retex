@@ -53,6 +53,7 @@
 pub mod content;
 pub mod document;
 pub mod font;
+pub mod image;
 pub mod info;
 pub mod md5;
 pub mod num;
@@ -62,6 +63,7 @@ pub mod writer;
 pub use content::{Content, LiteralMode};
 pub use document::{Document, FontId, Options};
 pub use font::{FontDescriptor, FontKind, FontProgram, FontSpec, GlyphInfo};
+pub use image::ImageData;
 pub use info::InfoOptions;
 pub use num::{DecimalDigits, Sp};
 pub use object::{Obj, ObjRef};

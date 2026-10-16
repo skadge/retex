@@ -386,6 +386,31 @@ impl Content {
         self.buf.push(b'\n');
     }
 
+    /// Draws image XObject `/Im<n>` with its lower-left corner at
+    /// (`x`, `y`), `w` wide and `h` tall: `q w 0 0 h x y cm /Im<n> Do Q`,
+    /// with (x, y) relative to the current origin.
+    pub fn image(&mut self, n: u32, x: Sp, y: Sp, w: Sp, h: Sp) {
+        self.end_text();
+        let (tx, ty) = (self.scaled(x), self.scaled(y));
+        let (dx, dy) = (tx - self.origin.0, ty - self.origin.1);
+        // LuaTeX writes the image's size with one more decimal digit.
+        let fine = self.digits + 1;
+        let (ws, hs) = (
+            sp_to_scaled_bp(w as i64, fine),
+            sp_to_scaled_bp(h as i64, fine),
+        );
+        self.buf.extend_from_slice(b"q\n");
+        write_fixed(&mut self.buf, ws, fine);
+        self.buf.extend_from_slice(b" 0 0 ");
+        write_fixed(&mut self.buf, hs, fine);
+        self.buf.push(b' ');
+        self.num(dx);
+        self.buf.push(b' ');
+        self.num(dy);
+        self.buf
+            .extend_from_slice(format!(" cm\n/Im{n} Do\nQ\n").as_bytes());
+    }
+
     /// `\pdfextension save` at (`x`, `y`): an origin-mode literal `q`.
     pub fn save(&mut self, x: Sp, y: Sp) {
         self.literal(LiteralMode::Origin, x, y, b"q");

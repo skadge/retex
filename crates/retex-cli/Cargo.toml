@@ -19,3 +19,4 @@ retex-kpath.workspace = true
 retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true
+retex-image.workspace = true
