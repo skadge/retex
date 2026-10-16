@@ -39,9 +39,10 @@ warning (LaTeX): Reference `sec:missing' on page 1 undefined.
 retex: wrote paper.pdf (1 page, 7 KB) in 0.10 s, 1 pass; 1 error, 1 warning (details in paper.log)
 ```
 
-The log file is always the one LuaTeX writes. `--compat=lualatex` (implied
-when retex is run under the name `luatex` or `lualatex`) shows LuaTeX's exact
-terminal output and runs a single pass, for tools that drive TeX themselves.
+The log file is always the one LuaTeX writes. `--compat=lualatex` shows
+LuaTeX's exact terminal output instead. Run under the name `luatex` or
+`lualatex`, retex behaves like LuaTeX for tools that drive TeX themselves
+(latexmk, l3build): LuaTeX's terminal output and a single pass.
 
 ## Documentation
 
