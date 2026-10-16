@@ -329,7 +329,11 @@ impl Engine {
 
     /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
     pub fn backend_expandable(&mut self) {
-        self.not_implemented("\\pdfvariable/\\pdffeedback");
+        if self.cur_cmd == Cmd::Variable {
+            self.expand_backend_variable();
+        } else {
+            self.expand_backend_feedback();
+        }
     }
 
     /// The last saved box/image resource indices.

@@ -185,6 +185,42 @@ impl Engine {
         if !every_job.is_empty() {
             self.begin_token_list(every_job, TokKind::EveryJobText);
         }
+        self.main_loop();
+    }
+
+    /// Executes `list` in a nested main loop until it is used up (LuaTeX's
+    /// local control, used by `tex.runtoks`). Lua output pushed before the
+    /// call is read first.
+    pub fn run_local(&mut self, list: Option<crate::token::TokenList>) {
+        let end: crate::token::TokenList = Rc::from(vec![Token::cs(self.cs.end_local)]);
+        // The end marker goes below the material to execute.
+        let depth = self.input.stack.len();
+        self.begin_token_list(end, TokKind::Inserted);
+        if let Some(l) = list {
+            self.begin_token_list(l, TokKind::Inserted);
+        }
+        let _ = depth;
+        self.local_level += 1;
+        self.main_loop();
+        self.local_level -= 1;
+    }
+
+    /// Like [`run_local`](Self::run_local), but the material is whatever
+    /// is already on top of the input stack above the marker inserted
+    /// here. Returns the depth at which the marker was placed.
+    pub fn push_local_marker(&mut self) {
+        let end: crate::token::TokenList = Rc::from(vec![Token::cs(self.cs.end_local)]);
+        self.begin_token_list(end, TokKind::Inserted);
+    }
+
+    /// Runs the nested main loop until the local-control marker is met.
+    pub fn run_local_loop(&mut self) {
+        self.local_level += 1;
+        self.main_loop();
+        self.local_level -= 1;
+    }
+
+    fn main_loop(&mut self) {
         loop {
             // big_switch:
             self.get_x_token();
@@ -310,6 +346,11 @@ impl Engine {
             (_, Cmd::Xray) => {
                 self.show_whatever();
                 Next::BigSwitch
+            }
+            (_, Cmd::Extension)
+                if self.cur_chr == crate::misc::ext::END_LOCAL_CONTROL && self.local_level > 0 =>
+            {
+                Next::Return
             }
             (_, Cmd::Extension) => {
                 self.do_extension();

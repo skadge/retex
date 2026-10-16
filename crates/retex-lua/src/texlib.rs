@@ -199,6 +199,54 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
 
+    tex.set(
+        "runtoks",
+        lua.create_function(|lua, args: MultiValue| {
+            let v: Vec<Value> = args.into_iter().collect();
+            match v.first() {
+                Some(Value::Function(f)) => {
+                    // Run the function, collecting what it prints, then
+                    // execute that output locally.
+                    if let Some(mut ps) = lua.app_data_mut::<crate::PrintStack>() {
+                        ps.0.push(Vec::new());
+                    }
+                    let r = f.call::<()>(());
+                    let items = lua
+                        .app_data_mut::<crate::PrintStack>()
+                        .and_then(|mut ps| ps.0.pop())
+                        .unwrap_or_default();
+                    r?;
+                    with_engine(lua, |e| {
+                        e.push_local_marker();
+                        e.push_lua_output(items);
+                        e.run_local_loop();
+                    })
+                }
+                Some(Value::Integer(n)) => {
+                    let n = *n as usize;
+                    with_engine(lua, |e| {
+                        let l = e.eqtb.toks[n.min(65535)].val.clone();
+                        e.run_local(Some(l));
+                    })
+                }
+                Some(Value::String(s)) => {
+                    let name = s.as_bytes().to_vec();
+                    with_engine(lua, |e| {
+                        let l = e.hash.lookup(&name).and_then(|cs| {
+                            let m = e.eqtb.meaning(cs);
+                            if m.cmd == Cmd::AssignToks && m.chr >= REG_OFFSET {
+                                Some(e.eqtb.toks[(m.chr - REG_OFFSET) as usize].val.clone())
+                            } else {
+                                None
+                            }
+                        });
+                        e.run_local(l);
+                    })
+                }
+                _ => Ok(()),
+            }
+        })?,
+    )?;
     tex.set("round", lua.create_function(|_, x: f64| Ok(round_tex(x)))?)?;
     tex.set(
         "scale",
@@ -624,6 +672,33 @@ fn code_table(lua: &Lua, kind: CodeT) -> mlua::Result<Table> {
 
 /// Reads a parameter by primitive name.
 fn get_param(lua: &Lua, name: &str, all: bool) -> mlua::Result<MultiValue> {
+    // Read-only engine information.
+    let fixed: Option<Value> = match name {
+        "luatexversion" => Some(Value::Integer(122)),
+        "luatexrevision" => Some(Value::String(lua.create_string("0")?)),
+        "eTeXversion" => Some(Value::Integer(2)),
+        "eTeXminorversion" => Some(Value::Integer(6)),
+        "eTeXrevision" => Some(Value::String(lua.create_string(".6")?)),
+        "inputlineno" => Some(Value::Integer(with_engine(lua, |e| e.input.line())?.into())),
+        "currentgrouplevel" => Some(Value::Integer(with_engine(lua, |e| {
+            i64::from(e.save.cur_level) - 1
+        })?)),
+        "currentgrouptype" => Some(Value::Integer(with_engine(lua, |e| {
+            e.save.cur_group as i64
+        })?)),
+        "jobname" => {
+            let j = with_engine(lua, |e| e.job_name.clone().unwrap_or_default())?;
+            Some(Value::String(lua.create_string(&j)?))
+        }
+        "formatname" => {
+            let f = with_engine(lua, |e| e.format_name.clone())?;
+            Some(Value::String(lua.create_string(&f)?))
+        }
+        _ => None,
+    };
+    if let Some(v) = fixed {
+        return Ok(MultiValue::from_iter([v]));
+    }
     let Some(p) = retex_engine::primitives::lookup(name.as_bytes()) else {
         return Ok(MultiValue::new());
     };

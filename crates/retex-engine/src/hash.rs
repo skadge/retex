@@ -29,6 +29,9 @@ pub enum CsKind {
     Frozen,
     /// The undefined control sequence location used for error recovery.
     Undefined,
+    /// An anonymous internal quantity printed as its bare name (LuaTeX's
+    /// `[internal backend integer]` and friends).
+    Internal,
 }
 
 /// Prefix of active-character keys; never appears in UTF-8 text.
@@ -131,6 +134,14 @@ impl CsTable {
     /// The id of the single-character control sequence `\c`.
     pub fn single(&mut self, c: u32) -> CsId {
         self.lookup_or_insert(&utf8x::encode(c))
+    }
+
+    /// Allocates an internal control sequence printed as the bare `name`.
+    pub fn new_internal(&mut self, name: &[u8]) -> CsId {
+        let id = CsId(self.names.len() as u32);
+        self.names.push(Box::from(name));
+        self.kinds.push(CsKind::Internal);
+        id
     }
 
     /// Allocates a frozen control sequence printed as `name`.

@@ -657,6 +657,13 @@ impl Engine {
                     t.loc += 1;
                     (c, t.catmode, t.state)
                 } else {
+                    if matches!(t.source, LineSource::Read(_)) {
+                        // End of a \read line: TeX's null token
+                        // (`cur_cmd = cur_chr = 0`) tells `read_toks`.
+                        self.cur_cmd = Cmd::Relax;
+                        self.cur_chr = 0;
+                        return true;
+                    }
                     if !self.next_line_or_pop() {
                         return false;
                     }
@@ -844,10 +851,6 @@ impl Engine {
             _ => return false,
         };
         if is_read {
-            // A \read line has finished: signal end of line to `read_toks`.
-            self.cur_cmd = Cmd::Relax;
-            self.cur_chr = 0;
-            self.input_read_finished = true;
             return false;
         }
         if is_terminal {

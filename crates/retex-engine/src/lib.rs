@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::too_many_lines)]
 
+pub mod backend;
 pub mod cmd;
 mod cmd_gen;
 pub mod codes;
@@ -195,6 +196,12 @@ pub struct Engine {
     pub pending_lua_tokens: Option<Vec<Token>>,
     /// The line number reported while reading Lua output.
     pub input_line_for_lua: i32,
+    /// Internal tokens made by `\pdfvariable`, by variable name.
+    pub backend_cs: std::collections::HashMap<&'static str, CsId>,
+    /// Number of color stacks created by `\pdffeedback colorstackinit`.
+    pub colorstacks: i32,
+    /// Nesting depth of local control loops (`tex.runtoks`).
+    pub local_level: u32,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.

@@ -176,6 +176,9 @@ impl Engine {
             None => self.prompt_file_name(&name, "input file name", ".tex"),
         };
         let data = self.read_file_recorded(&found).unwrap_or_default();
+        if !self.printer.log_opened() && self.job_name.is_some() {
+            self.open_log_file();
+        }
         if self.job_name.is_none() {
             let base = Path::new(&name_str)
                 .file_stem()
@@ -353,8 +356,9 @@ impl Engine {
         }
     }
 
-    /// Reads a line from a `\read` stream into a token list (`read_toks`).
-    /// `j` is 1 for `\readline` (e-TeX).
+    /// Reads a line from a `\read` stream into a token list (`read_toks`,
+    /// §482). `j` is 1 for `\readline` (e-TeX). The result starts with the
+    /// `END_MATCH` token, as a macro body without parameters.
     pub fn read_toks(&mut self, n: i32, r: crate::hash::CsId, j: u32) -> Vec<Token> {
         self.input.scanner_status = ScannerStatus::Defining;
         self.input.warning_index = r;
@@ -364,44 +368,47 @@ impl Engine {
         } else {
             16
         };
-        let s = self.save.cur_level;
-        let _ = s;
-        let mut align_state_save = self.input.align_state;
+        let s = self.input.align_state;
         self.input.align_state = 1_000_000;
         loop {
             // Input and store tokens from the next line of the file.
-            let line: Option<Vec<u8>> = if m < 16 {
-                match &mut self.files.read_files[m] {
-                    ReadFile::Closed => None,
-                    ReadFile::JustOpen(lines) | ReadFile::Normal(lines) => {
-                        let l = lines.pop_front();
-                        if let ReadFile::JustOpen(ls) = &self.files.read_files[m] {
-                            self.files.read_files[m] = ReadFile::Normal(ls.clone());
+            let line: Vec<u8> = match self.files.read_files.get_mut(m) {
+                None | Some(ReadFile::Closed) => {
+                    if self.err.interaction > crate::error::Interaction::NonStop {
+                        // Interactive terminal reading is not supported.
+                        self.fatal_error("*** (cannot \\read from terminal in nonstop modes)");
+                    }
+                    self.fatal_error("*** (cannot \\read from terminal in nonstop modes)");
+                }
+                Some(ReadFile::JustOpen(lines)) => {
+                    let first = lines.pop_front();
+                    match first {
+                        Some(l) => {
+                            let rest = std::mem::take(lines);
+                            self.files.read_files[m] = ReadFile::Normal(rest);
+                            l
                         }
-                        l
+                        None => {
+                            self.files.read_files[m] = ReadFile::Closed;
+                            Vec::new()
+                        }
                     }
                 }
-            } else {
-                None
-            };
-            let line = match line {
-                Some(l) => l,
-                None => {
-                    // End of file: close the stream; an unbalanced read is an
-                    // error.
-                    if m < 16 {
+                Some(ReadFile::Normal(lines)) => match lines.pop_front() {
+                    Some(l) => l,
+                    None => {
                         self.files.read_files[m] = ReadFile::Closed;
+                        if self.input.align_state != 1_000_000 {
+                            self.runaway();
+                            self.print_err("File ended within ");
+                            self.print_esc_str("read");
+                            self.help(&["This \\read has unbalanced braces."]);
+                            self.input.align_state = 1_000_000;
+                            self.error();
+                        }
+                        Vec::new()
                     }
-                    if self.input.align_state != 1_000_000 {
-                        self.runaway();
-                        self.print_err("File ended within ");
-                        self.print_esc_str("read");
-                        self.help(&["This \\read has unbalanced braces."]);
-                        self.input.align_state = 1_000_000;
-                        self.error();
-                    }
-                    Vec::new()
-                }
+                },
             };
             let end_line_char = self.eqtb.int(pg::assign_int::ENDLINECHAR);
             let mut buf = crate::input::decode_line(&line);
@@ -409,8 +416,7 @@ impl Engine {
                 buf.push(end_line_char as u32);
             }
             if j == 1 {
-                // \readline: characters become other tokens, spaces space
-                // tokens.
+                // \readline: spaces become space tokens, the rest other.
                 for &c in &buf {
                     out.push(if c == ' ' as u32 {
                         Token::SPACE
@@ -425,24 +431,20 @@ impl Engine {
                 t.buf = buf;
                 t.loc = 0;
                 t.state = crate::input::LexState::NewLine;
-                t.line = self.input.last_line;
             }
-            self.input_read_finished = false;
             loop {
                 self.get_token();
-                if self.input_read_finished {
-                    self.input_read_finished = false;
+                if self.cur_tok.0 == 0 {
                     break;
                 }
                 if self.input.align_state < 1_000_000 {
-                    // Unmatched right brace: drop the rest of the line.
+                    // An unmatched `}` aborts the line.
                     loop {
                         self.get_token();
-                        if self.input_read_finished {
+                        if self.cur_tok.0 == 0 {
                             break;
                         }
                     }
-                    self.input_read_finished = false;
                     self.input.align_state = 1_000_000;
                     break;
                 }
@@ -453,10 +455,8 @@ impl Engine {
                 break;
             }
         }
-        self.input.align_state = align_state_save;
-        align_state_save = 0;
-        let _ = align_state_save;
         self.input.scanner_status = ScannerStatus::Normal;
+        self.input.align_state = s;
         out
     }
 

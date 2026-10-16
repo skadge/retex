@@ -49,6 +49,8 @@ pub struct KnownCs {
     pub frozen_special: CsId,
     /// Frozen `\nullfont`.
     pub frozen_null_font: CsId,
+    /// The marker ending a local control loop.
+    pub end_local: CsId,
 }
 
 /// Options for a run.
@@ -167,6 +169,9 @@ impl Engine {
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
             total_pages: 0,
+            local_level: 0,
+            backend_cs: HashMap::new(),
+            colorstacks: 0,
             pending_lua_tokens: None,
             input_line_for_lua: 0,
         };
@@ -248,6 +253,7 @@ impl Engine {
             frozen_dont_expand: frozen(h, "notexpanded:"),
             frozen_special: frozen(h, "special"),
             frozen_null_font: frozen(h, "nullfont"),
+            end_local: frozen(h, "endlocalcontrol"),
         };
         self.cs = cs;
         let set = |e: &mut Engine, id: CsId, m: Meaning| {
@@ -279,6 +285,11 @@ impl Engine {
         );
         set(self, cs.end_write, Meaning::prim(Cmd::OuterCall, 0));
         set(self, cs.frozen_protection, Meaning::UNDEFINED);
+        set(
+            self,
+            cs.end_local,
+            Meaning::prim(Cmd::Extension, crate::misc::ext::END_LOCAL_CONTROL),
+        );
         self.par_token_cs = par;
     }
 

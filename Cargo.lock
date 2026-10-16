@@ -575,6 +575,7 @@ dependencies = [
  "mlua",
  "retex-engine",
  "retex-kpath",
+ "retex-pdf",
 ]
 
 [[package]]

@@ -18,11 +18,15 @@ use retex_engine::input::LuaItem;
 use retex_engine::{Engine, LuaHost};
 
 mod callback;
+mod extras;
 mod kpselib;
+mod lfslib;
 mod lualib;
+mod nodelib;
 mod statuslib;
 mod texiolib;
 mod texlib;
+mod tokenlib;
 
 /// Registry key of the scoped engine reference.
 pub const ENGINE_KEY: &str = "retex.engine";
@@ -71,6 +75,10 @@ impl LuaTexHost {
         callback::install(&lua)?;
         kpselib::install(&lua)?;
         statuslib::install(&lua)?;
+        lfslib::install(&lua)?;
+        nodelib::install(&lua)?;
+        tokenlib::install(&lua)?;
+        extras::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))
     }
 

@@ -41,6 +41,10 @@ impl Engine {
             }
             CsKind::Active(c) => self.printer.print_char(c),
             CsKind::Undefined => self.print_esc_str("IMPOSSIBLE."),
+            CsKind::Internal => {
+                let name = self.hash.name(p).to_vec();
+                self.printer.print_bytes(&name);
+            }
             CsKind::Multi | CsKind::Frozen => {
                 let name = self.hash.name(p).to_vec();
                 self.print_esc_bytes(&name);
@@ -58,6 +62,10 @@ impl Engine {
             }
             CsKind::Active(c) => self.printer.print_char(c),
             CsKind::Undefined => self.print_esc_str("IMPOSSIBLE."),
+            CsKind::Internal => {
+                let name = self.hash.name(p).to_vec();
+                self.printer.print_bytes(&name);
+            }
             _ => {
                 let name = self.hash.name(p).to_vec();
                 self.print_esc_bytes(&name);
