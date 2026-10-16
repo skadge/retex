@@ -543,6 +543,12 @@ dependencies = [
 [[package]]
 name = "retex-font"
 version = "0.0.1"
+dependencies = [
+ "flate2",
+ "retex-arith",
+ "retex-kpath",
+ "thiserror",
+]
 
 [[package]]
 name = "retex-format"

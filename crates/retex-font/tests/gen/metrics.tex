@@ -1,0 +1,43 @@
+% Differential reference generator for retex-font.
+%
+% Run with:  luatex metrics.tex   (plain LuaTeX + luaotfload)
+% Writes metrics.txt; see metrics.lua for the format. The result is
+% committed as tests/data/metrics.txt.gz and checked by tests/metrics.rs.
+%
+% Every font is requested as "[<file>]:+tlig;", the form LaTeX's TU
+% encoding uses.
+\input luaotfload.sty
+\directlua{dofile("metrics.lua")}
+\newwrite\metricsout
+\immediate\openout\metricsout=metrics.txt
+% \dump{file}{size}: an "at" size.
+\def\dump#1#2{%
+  \font\x="[#1]:+tlig;" at #2\relax
+  \directlua{dumpfont("#1", "\number\dimexpr#2\relax")}}
+% \dumpscaled{file}{s}: a "scaled" size.
+\def\dumpscaled#1#2{%
+  \font\x="[#1]:+tlig;" scaled #2\relax
+  \directlua{dumpfont("#1", "-#2")}}
+\def\sizes#1{%
+  \dump{#1}{10pt}\dump{#1}{12pt}\dump{#1}{17.28pt}\dump{#1}{9.5pt}\dump{#1}{4.5pt}}
+\sizes{lmroman10-regular}
+\sizes{lmroman12-regular}
+\sizes{lmroman17-regular}
+\sizes{lmroman5-regular}
+\sizes{lmroman10-bold}
+\sizes{lmroman10-italic}
+% Halves: at 500sp every odd value lands exactly on .5.
+\dump{lmroman10-regular}{500sp}
+\dump{lmroman10-italic}{500sp}
+% Other italic angles, families and x-height sources.
+\dump{lmromanslant10-regular}{10pt}
+\dump{lmsans10-oblique}{10pt}
+\dump{texgyretermes-italic}{10pt}
+\dump{texgyrepagella-regular}{10.95pt}
+% Design sizes from the GPOS 'size' feature.
+\dumpscaled{lmroman17-regular}{1000}
+\dumpscaled{lmroman17-regular}{1700}
+\dumpscaled{lmroman9-regular}{1200}
+\dumpscaled{texgyretermes-regular}{1000}
+\immediate\closeout\metricsout
+\bye

@@ -1,0 +1,68 @@
+% Differential reference generator for node-mode shaping.
+%
+% Run with:  luatex shaping.tex   (plain LuaTeX + luaotfload)
+% Appends to shaping.txt (delete it first); see shaping.lua for the
+% format. Committed as tests/data/shaping.txt, checked by tests/shaping.rs.
+%
+% Hyphenation is disabled so that the shaper sees plain character runs.
+\input luaotfload.sty
+\directlua{dofile("shaping.lua")}
+\lefthyphenmin=100 \righthyphenmin=100 \automatichyphenmode=2
+\newtoks\input
+\def\feat{+tlig;}
+\def\run#1#2#3{% file, size, text
+  \font\x="[#1]:\feat" at #2\relax
+  \hyphenchar\x=-1
+  \input={#3}%
+  \setbox0\hbox{\x #3}%
+  \directlua{dumpbox("#1", "\number\dimexpr#2\relax", "\luaescapestring{\feat}",
+    "\luaescapestring{\the\input}")}}
+\def\with#1#2{\def\F{#1}\def\S{#2}\words}
+\catcode`\~=12 \catcode`\^=12 \catcode`\_=12 \catcode`\&=12
+\catcode`\%=12 \catcode`\$=12
+\def\words{%
+  \run\F\S{Hello World}%
+  \run\F\S{fi ff ffi ffl fl fff ffff fffi}%
+  \run\F\S{office affluent difficult shuffle}%
+  \run\F\S{``quoted'' `single' "double" 'apos'}%
+  \run\F\S{a--b a---b a----b !` ?` !`` ?`` ''' ``` ,, << >>}%
+  \run\F\S{Wo AV To Ta Vo AT LT Ye Yo We P. F. V, y. r. f) (f}%
+  \run\F\S{AVAVA WAVE TOTAL LTA VAT Kerning yoke}%
+  \run\F\S{fi-- ``fi'' f`` ff'' x--- --fi}%
+  \run\F\S{The quick brown fox jumps over the lazy dog.}%
+  \run\F\S{THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG!}%
+  \run\F\S{0123456789 1/2 3.14 (x) [y] a:b; c, d? e! @ * + = /}%
+  \run\F\S{Ünïcödé àéîõü ÀÉÎÕÜ ß æœ ÆŒ ĳ Ĳ łŁ ﬁ ﬂ}%
+}
+\with{lmroman10-regular}{10pt}
+\with{lmroman10-regular}{12pt}
+\with{lmroman10-regular}{17.28pt}
+\with{lmroman10-regular}{500sp}
+\with{lmroman10-regular}{9.5pt}
+\with{lmroman10-bold}{10pt}
+\with{lmroman10-italic}{10pt}
+\with{lmroman12-regular}{12pt}
+\with{lmroman5-regular}{4.5pt}
+\with{texgyretermes-regular}{10pt}
+\with{texgyrepagella-italic}{10pt}
+\def\feat{+tlig;-liga}\with{lmroman10-regular}{10pt}
+\def\feat{-kern}\with{lmroman10-regular}{10pt}
+\def\feat{}\with{lmroman10-regular}{10pt}
+\def\feat{+tlig;+dlig;+onum}\with{lmroman10-regular}{10pt}
+\def\feat{+tlig;script=latn}\with{lmroman10-regular}{10pt}
+\def\feat{+tlig;+smcp;+onum;+pnum}\with{texgyrepagella-regular}{10pt}
+% Marks: ccmp decomposition and mark/mkmk positioning.
+\def\feat{+tlig;}
+\run{texgyrepagella-regular}{10pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{texgyrepagella-italic}{10pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{texgyretermes-regular}{12pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{texgyrepagella-regular}{17.28pt}{a̧ ŗ ȩ̄ ṫ ẋ̣ ọ̈ ö̧ k̃ ĳ́}
+% A system font with contextual, mark and cursive lookups (skipped by the
+% test when absent).
+\def\FS{/usr/share/fonts/opentype/freefont/FreeSerif.otf}
+\with{\FS}{10pt}
+\run{\FS}{10pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{\FS}{10pt}{Ελληνικά κείμενα Русский текст}
+\def\feat{+tlig;script=latn}\with{\FS}{10pt}
+\def\feat{+tlig;+hlig;+dlig;+smcp}\with{\FS}{10pt}
+\bye

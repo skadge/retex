@@ -1,0 +1,11 @@
+% Reference for tests/subset.rs: LuaTeX embeds CFF subsets of these
+% fonts. Run with  luatex subsets.tex  and copy subsets.pdf to tests/data/.
+\input luaotfload.sty
+\font\a="[lmroman10-regular]:+tlig;" at 10pt
+\font\b="[texgyrepagella-regular]:+tlig;" at 10pt
+\font\c="[texgyretermes-italic]:+tlig;" at 10pt
+\font\d="[lmroman10-italic]:+tlig;" at 10pt
+\font\e="[/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc](0):+tlig;" at 10pt
+\font\f="[lmsans10-regular]:+tlig;" at 10pt
+\a Hello World fi ffi \b Pagella Quick \c Termes Italic \d Office \e 漢字かな Abc \f Sans
+\bye

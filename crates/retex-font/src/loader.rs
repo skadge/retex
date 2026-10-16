@@ -1,0 +1,149 @@
+//! Font loading: resolving a request to a file, parsing it once, and
+//! building TeX fonts from it.
+//!
+//! [`FontLoader`] plays the role of luaotfload's `define_font` callback.
+//! Parsed font files are cached by path, and TeX fonts by file, request
+//! features and size, so that equivalent requests share one font as they
+//! do with luaotfload (which then reports the first request's name in
+//! `\fontname`).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use retex_kpath::{FileFormat, Kpathsea};
+
+use crate::names::NameDatabase;
+use crate::request::{FontRequest, FontSource};
+use crate::shape::Shaper;
+use crate::{Error, OpenTypeFont, TexFont};
+
+/// A font ready for typesetting: TeX metrics plus the shaper.
+#[derive(Debug, Clone)]
+pub struct LoadedFont {
+    /// The parsed font file.
+    pub file: Arc<OpenTypeFont>,
+    /// The request that created this font.
+    pub request: FontRequest,
+    /// The TeX font.
+    pub tex: TexFont,
+    /// The node-mode shaper for the requested features.
+    pub shaper: Shaper,
+}
+
+/// Loads fonts from requests, with caching.
+pub struct FontLoader {
+    kpse: Kpathsea,
+    files: HashMap<PathBuf, Arc<OpenTypeFont>>,
+    fonts: HashMap<(PathBuf, String, i32), Arc<LoadedFont>>,
+    names: Option<NameDatabase>,
+}
+
+impl std::fmt::Debug for FontLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FontLoader")
+            .field("files", &self.files.len())
+            .field("fonts", &self.fonts.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Reads and parses a font file.
+pub fn read_font_file(path: &Path, index: u32) -> Result<OpenTypeFont, Error> {
+    let data = std::fs::read(path).map_err(|source| Error::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    OpenTypeFont::parse(&data, index)
+}
+
+impl FontLoader {
+    /// Creates a loader that finds files through `kpse`.
+    pub fn new(kpse: Kpathsea) -> FontLoader {
+        FontLoader {
+            kpse,
+            files: HashMap::new(),
+            fonts: HashMap::new(),
+            names: None,
+        }
+    }
+
+    /// Finds a font file by file name: an existing path, else a kpathsea
+    /// lookup as OpenType, then TrueType.
+    pub fn find_file(&mut self, name: &str) -> Option<PathBuf> {
+        let p = Path::new(name);
+        if (p.is_absolute() || name.starts_with("./") || name.starts_with("../")) && p.is_file() {
+            return Some(p.to_path_buf());
+        }
+        self.kpse
+            .find_file(name, FileFormat::OpenType)
+            .or_else(|| self.kpse.find_file(name, FileFormat::TrueType))
+    }
+
+    /// Resolves a request to a font file.
+    pub fn resolve(&mut self, request: &FontRequest, size: i32) -> Result<PathBuf, Error> {
+        let not_found = || Error::NotFound(request.raw.clone());
+        match &request.source {
+            FontSource::File(n) => self.find_file(n).ok_or_else(not_found),
+            FontSource::Any(n) => match self.find_file(n) {
+                Some(p) => Ok(p),
+                None => self.find_name(n, request, size).ok_or_else(not_found),
+            },
+            FontSource::Name(n) => self.find_name(n, request, size).ok_or_else(not_found),
+        }
+    }
+
+    fn find_name(&mut self, name: &str, request: &FontRequest, size: i32) -> Option<PathBuf> {
+        if self.names.is_none() {
+            let mut elts = self.kpse.search_path(FileFormat::OpenType).to_vec();
+            elts.extend_from_slice(self.kpse.search_path(FileFormat::TrueType));
+            let dirs: Vec<PathBuf> = elts
+                .iter()
+                .map(|e| PathBuf::from(e.trim_start_matches("!!").trim_end_matches('/')))
+                .collect();
+            self.names = Some(NameDatabase::scan(&dirs));
+        }
+        self.names
+            .as_ref()?
+            .lookup(name, request.style, size)
+            .map(Path::to_path_buf)
+    }
+
+    /// Returns the parsed font file at `path`, parsing it on first use.
+    pub fn file(&mut self, path: &Path, index: u32) -> Result<Arc<OpenTypeFont>, Error> {
+        if let Some(f) = self.files.get(path) {
+            return Ok(f.clone());
+        }
+        let f = Arc::new(read_font_file(path, index)?);
+        self.files.insert(path.to_path_buf(), f.clone());
+        Ok(f)
+    }
+
+    /// Loads the font for the request string `raw` at `tex_size` (scaled
+    /// points, or `-s` for `scaled s`), as `\font` would.
+    pub fn load(&mut self, raw: &str, tex_size: i32) -> Result<Arc<LoadedFont>, Error> {
+        let request = FontRequest::parse(raw)?;
+        let path = self.resolve(&request, tex_size)?;
+        let index = request
+            .subfont
+            .as_deref()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        let file = self.file(&path, index)?;
+        let size = crate::texfont::resolve_size(&file, tex_size);
+        let key = (path.clone(), request.share_key(), size);
+        if let Some(f) = self.fonts.get(&key) {
+            return Ok(f.clone());
+        }
+        let tex = TexFont::new(&file, &request, path, tex_size)?;
+        let shaper = Shaper::new(&file, &request);
+        let loaded = Arc::new(LoadedFont {
+            file,
+            request,
+            tex,
+            shaper,
+        });
+        self.fonts.insert(key, loaded.clone());
+        Ok(loaded)
+    }
+}
