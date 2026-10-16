@@ -250,6 +250,17 @@ impl Content {
     /// at (`x`, `y`). `width` is the glyph's advance in thousandths of an em,
     /// exactly as written in the font's `/W` array.
     pub fn glyph(&mut self, res: u32, size: Sp, cid: u16, width: i32, x: Sp, y: Sp) {
+        self.glyph_code(res, size, cid, 2, width, x, y);
+    }
+
+    /// Like [`glyph`](Self::glyph) for a simple font: one byte per
+    /// character code.
+    pub fn glyph8(&mut self, res: u32, size: Sp, code: u8, width: i32, x: Sp, y: Sp) {
+        self.glyph_code(res, size, u16::from(code), 1, width, x, y);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn glyph_code(&mut self, res: u32, size: Sp, cid: u16, bytes: u8, width: i32, x: Sp, y: Sp) {
         let s = sp_to_scaled_bp(size as i64, self.size_digits);
         self.begin_text();
         if self.font != Some((res, s)) {
@@ -291,7 +302,12 @@ impl Content {
             self.buf.push(b'<');
             self.hex_open = true;
         }
-        write_hex16(&mut self.buf, cid);
+        if bytes == 1 {
+            self.buf
+                .extend_from_slice(format!("{:02X}", cid as u8).as_bytes());
+        } else {
+            write_hex16(&mut self.buf, cid);
+        }
         self.cur += width as i128 * s as i128 * self.l;
     }
 

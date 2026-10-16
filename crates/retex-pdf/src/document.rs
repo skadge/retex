@@ -78,6 +78,20 @@ struct OpenPage {
     images: Vec<u32>,
     /// Box resources (`\saveboxresource`) used, in order of first use.
     box_forms: Vec<u32>,
+    /// Type 1 fonts used, in order of first use.
+    type1_fonts: Vec<usize>,
+}
+
+/// A Type 1 font used by TFM-based TeX fonts.
+struct Type1Font {
+    /// Resource number (`/F<n>`): the first TeX font using it.
+    res: u32,
+    obj: ObjRef,
+    ps_name: String,
+    program: Option<std::sync::Arc<crate::type1::Type1>>,
+    encoding: Option<Vec<String>>,
+    metrics: crate::type1::SimpleMetrics,
+    used: BTreeSet<u8>,
 }
 
 /// A box resource being written (`\saveboxresource`): drawing goes into
@@ -116,6 +130,11 @@ pub struct Document<W: Write> {
     box_forms: HashMap<u32, (ObjRef, (Sp, Sp, Sp))>,
     /// Box resources being written, innermost last.
     open_forms: Vec<OpenForm>,
+    /// Type 1 fonts, and the TeX fonts drawn with them (font, size).
+    type1: Vec<Type1Font>,
+    tex_type1: HashMap<u32, (usize, Sp)>,
+    /// Type 1 fonts by (font file, encoding file), for sharing.
+    type1_by_file: HashMap<(String, String), usize>,
 }
 
 impl<W: Write> Document<W> {
@@ -132,6 +151,9 @@ impl<W: Write> Document<W> {
             images: HashMap::new(),
             box_forms: HashMap::new(),
             open_forms: Vec::new(),
+            type1: Vec::new(),
+            tex_type1: HashMap::new(),
+            type1_by_file: HashMap::new(),
         })
     }
 
@@ -183,6 +205,7 @@ impl<W: Write> Document<W> {
             extra_resources: Vec::new(),
             images: Vec::new(),
             box_forms: Vec::new(),
+            type1_fonts: Vec::new(),
         });
         Ok(())
     }
@@ -200,6 +223,98 @@ impl<W: Write> Document<W> {
             Some(f) => Ok(&mut f.target),
             None => self.page.as_mut().ok_or(Error::NoPage),
         }
+    }
+
+    /// Whether TeX font `tex_font` is drawn with a Type 1 font.
+    pub fn has_type1(&self, tex_font: u32) -> bool {
+        self.tex_type1.contains_key(&tex_font)
+    }
+
+    /// Draws TeX font `tex_font` (at `size`) with a Type 1 font. TeX fonts
+    /// with the same font file and encoding (`key`) share one PDF font.
+    pub fn define_type1(
+        &mut self,
+        tex_font: u32,
+        size: Sp,
+        key: (String, String),
+        ps_name: &str,
+        program: Option<std::sync::Arc<crate::type1::Type1>>,
+        encoding: Option<Vec<String>>,
+        metrics: crate::type1::SimpleMetrics,
+    ) {
+        let i = match self.type1_by_file.get(&key) {
+            Some(&i) => i,
+            None => {
+                let obj = self.w.alloc();
+                self.type1.push(Type1Font {
+                    res: tex_font,
+                    obj,
+                    ps_name: ps_name.to_owned(),
+                    program,
+                    encoding,
+                    metrics,
+                    used: BTreeSet::new(),
+                });
+                self.type1_by_file.insert(key, self.type1.len() - 1);
+                self.type1.len() - 1
+            }
+        };
+        self.tex_type1.insert(tex_font, (i, size));
+    }
+
+    /// Places character `code` of a Type 1-drawn TeX font.
+    pub fn glyph8(&mut self, tex_font: u32, code: u8, x: Sp, y: Sp) -> Result<(), Error> {
+        let &(i, size) = self
+            .tex_type1
+            .get(&tex_font)
+            .ok_or(Error::UnknownFont(tex_font))?;
+        let f = &mut self.type1[i];
+        f.used.insert(code);
+        let (res, width) = (f.res, f.metrics.widths.get(&code).copied().unwrap_or(0));
+        let p = self.open()?;
+        p.content.glyph8(res, size, code, width, x, y);
+        if !p.type1_fonts.contains(&i) {
+            p.type1_fonts.push(i);
+        }
+        Ok(())
+    }
+
+    /// Writes the Type 1 fonts (at the end of the document).
+    fn write_type1_fonts(&mut self) -> Result<(), Error> {
+        for i in 0..self.type1.len() {
+            let f = &self.type1[i];
+            if f.used.is_empty() {
+                continue;
+            }
+            let descriptor = match &f.program {
+                Some(prog) => {
+                    let file = self.w.alloc();
+                    let desc = self.w.alloc();
+                    let mut data = prog.clear.clone();
+                    data.extend_from_slice(&prog.encrypted);
+                    let entries = format!(
+                        "/Length1 {} /Length2 {} /Length3 0",
+                        prog.clear.len(),
+                        prog.encrypted.len()
+                    );
+                    self.w.write_stream(file, entries.as_bytes(), &data, true)?;
+                    let d = crate::type1::descriptor(prog, &f.ps_name, &f.metrics, file);
+                    self.w.write_object(desc, &d)?;
+                    Some(desc)
+                }
+                None => None,
+            };
+            let f = &self.type1[i];
+            let body = crate::type1::font_dict(
+                &f.ps_name,
+                &f.used,
+                &f.metrics,
+                f.encoding.as_deref(),
+                descriptor,
+            );
+            self.w.write_object(f.obj, &body)?;
+        }
+        Ok(())
     }
 
     /// Whether box resource `n` has been written.
@@ -230,6 +345,7 @@ impl<W: Write> Document<W> {
                 extra_resources: Vec::new(),
                 images: Vec::new(),
                 box_forms: Vec::new(),
+                type1_fonts: Vec::new(),
             },
         });
     }
@@ -303,7 +419,7 @@ impl<W: Write> Document<W> {
             }
             r.extend_from_slice(b" >>");
         }
-        if !p.fonts.is_empty() {
+        if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
             r.extend_from_slice(b" /Font <<");
             for fid in &p.fonts {
                 let f = &self.fonts[fid.0];
@@ -311,10 +427,14 @@ impl<W: Write> Document<W> {
                     r.extend_from_slice(format!(" /F{res} {t0}").as_bytes());
                 }
             }
+            for &i in &p.type1_fonts {
+                let f = &self.type1[i];
+                r.extend_from_slice(format!(" /F{} {}", f.res, f.obj).as_bytes());
+            }
             r.extend_from_slice(b" >>");
         }
         r.extend_from_slice(b" /ProcSet [ /PDF");
-        if !p.fonts.is_empty() {
+        if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
             r.extend_from_slice(b" /Text");
         }
         if !p.images.is_empty() {
@@ -494,6 +614,7 @@ impl<W: Write> Document<W> {
         if self.leaves.is_empty() {
             return Err(Error::NoPages);
         }
+        self.write_type1_fonts()?;
         for &fid in self.font_order.iter().rev() {
             let f = &self.fonts[fid.0];
             let Some(type0) = f.type0 else { continue };

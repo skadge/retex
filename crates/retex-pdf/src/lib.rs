@@ -60,6 +60,7 @@ pub mod info;
 pub mod md5;
 pub mod num;
 pub mod object;
+pub mod type1;
 pub mod writer;
 
 pub use content::{Content, LiteralMode};
