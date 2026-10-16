@@ -67,6 +67,7 @@ impl PdfBackend {
             decimal_digits: DecimalDigits::new(i64::from(int(bk::DECIMAL_DIGITS))),
             omit_cidset: int(157) != 0,
             info,
+            counter: Default::default(),
         };
         match File::create(&self.path) {
             Ok(f) => match Document::new(BufWriter::new(f), opts) {

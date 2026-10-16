@@ -15,6 +15,20 @@
 //!   two spaces in its place: `<< /Type /Pages  /Count 1 /Kids [ 2 0 R ] >>`.
 //! * Then the catalog `<< /Type /Catalog /Pages n 0 R >>`, the Info
 //!   dictionary, and the cross-reference section.
+//! * With interactive features (see [`crate::interactive`]), a page that
+//!   was referred to before it was shipped (`\pdffeedback pageref`) keeps
+//!   its number, and only the resources and contents are allocated when it
+//!   begins. When the page ends, the order is: contents, page dictionary
+//!   (with the page attributes after `/MediaBox` and `/Annots` last, its
+//!   array allocated then), the `/Annots` array, the objects referred to on
+//!   the page (`\pdfextension refobj`), the annotations, the links, the
+//!   destinations, the resources.
+//! * At the end: destinations that were referred to but never defined (as
+//!   `[ last-page 0 R /Fit ]`), the fonts, the page tree (the root with the
+//!   `pagesattr` texts), the outlines, the name tree, the `/Names`
+//!   dictionary, threads that were referred to but never defined, the
+//!   catalog (`/Pages`, `/Threads`, `/Outlines`, `/Names`, the catalog
+//!   texts, `/OpenAction`), the Info dictionary.
 //! * A page dictionary is
 //!   `<< /Type /Page /Contents c 0 R /Resources r 0 R /MediaBox [ 0 0 w h ] /Parent p 0 R >>`
 //!   and its resources
@@ -32,9 +46,13 @@ use crate::Error;
 use crate::content::{Content, LiteralMode};
 use crate::font::{FontProgram, FontSpec, write_font};
 use crate::info::InfoOptions;
+use crate::interactive::{
+    DestView, LinkAction, OutlineItem, annot_dict, dest_object, link_dict, write_name_tree,
+    write_outlines,
+};
 use crate::num::{DecimalDigits, Sp, sp_to_scaled_bp, write_fixed};
 use crate::object::ObjRef;
-use crate::writer::{PdfWriter, Trailer, WriterOptions};
+use crate::writer::{ObjCounter, PdfWriter, Trailer, WriterOptions};
 
 /// Number of kids per `Pages` node.
 pub const PAGES_PER_NODE: usize = 10;
@@ -50,6 +68,58 @@ pub struct Options {
     pub omit_cidset: bool,
     /// Info dictionary and `/ID`.
     pub info: InfoOptions,
+    /// Where object numbers come from (shared with the engine).
+    pub counter: ObjCounter,
+}
+
+/// An object given by the document's author (`\pdfextension obj`,
+/// `pdf.obj`), written as is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RawObject {
+    /// A non-stream object.
+    Plain {
+        /// The object's text.
+        body: Vec<u8>,
+        /// Whether it may go into an object stream (not `uncompressed`).
+        objstm: bool,
+    },
+    /// A stream.
+    Stream {
+        /// Extra dictionary entries (`attr`).
+        attr: Vec<u8>,
+        /// The stream data.
+        data: Vec<u8>,
+        /// Whether the data is compressed when `compresslevel > 0`.
+        compress: bool,
+    },
+}
+
+/// Document-level additions, written by [`Document::finish`].
+#[derive(Clone, Debug, Default)]
+pub struct DocExtras {
+    /// Destinations that were referred to but never defined; they are
+    /// written as `[ last-page /Fit ]`, in this order.
+    pub missing_dests: Vec<ObjRef>,
+    /// `\pdfvariable pagesattr` and `pdf.setpagesattributes` texts, for
+    /// the root of the page tree.
+    pub pages_attr: (Vec<u8>, Vec<u8>),
+    /// Outline entries in creation order.
+    pub outlines: Vec<OutlineItem>,
+    /// Named destinations, sorted by name.
+    pub dest_names: Vec<(Vec<u8>, ObjRef)>,
+    /// `\pdfextension names` and `pdf.setnames` texts.
+    pub names: (Vec<u8>, Vec<u8>),
+    /// Threads that were referred to but never defined: the thread object
+    /// and its title.
+    pub missing_threads: Vec<(ObjRef, Vec<u8>)>,
+    /// `\pdfextension catalog` and `pdf.setcatalog` texts.
+    pub catalog: (Vec<u8>, Vec<u8>),
+    /// The catalog's `/OpenAction`.
+    pub open_action: Option<ObjRef>,
+    /// `\pdfextension trailer` text.
+    pub trailer: Vec<u8>,
+    /// `\pdfvariable trailerid`: replaces the computed `/ID`, verbatim.
+    pub trailer_id: Vec<u8>,
 }
 
 /// Identifies a PDF font added with [`Document::add_font`].
@@ -76,6 +146,17 @@ struct OpenPage {
     extra_resources: Vec<u8>,
     /// Images used on the page, in order of first use.
     images: Vec<u32>,
+    /// Page attributes (`\pdfvariable pageattr`), written after `/MediaBox`.
+    attr: Vec<u8>,
+    /// Annotations: the object and its dictionary, or `None` for objects
+    /// written by other means (`pdf.registerannot`).
+    annots: Vec<(ObjRef, Option<Vec<u8>>)>,
+    /// Link annotations.
+    links: Vec<(ObjRef, Vec<u8>)>,
+    /// Objects to write with the page (`\pdfextension refobj`).
+    objects: Vec<(ObjRef, RawObject)>,
+    /// Destinations on the page.
+    dests: Vec<(ObjRef, Vec<u8>)>,
 }
 
 /// A PDF document being written.
@@ -99,13 +180,16 @@ pub struct Document<W: Write> {
     page: Option<OpenPage>,
     /// Image XObjects written, by image number.
     images: HashMap<u32, ObjRef>,
+    /// The last page shipped: its object and size.
+    last_page: Option<(ObjRef, Sp, Sp)>,
+    extras: DocExtras,
 }
 
 impl<W: Write> Document<W> {
     /// Starts a document, writing the PDF header to `out`.
     pub fn new(out: W, opts: Options) -> Result<Self, Error> {
         Ok(Document {
-            w: PdfWriter::new(out, opts.writer)?,
+            w: PdfWriter::with_counter(out, opts.writer, opts.counter.clone())?,
             opts,
             fonts: Vec::new(),
             tex_fonts: HashMap::new(),
@@ -113,6 +197,8 @@ impl<W: Write> Document<W> {
             leaves: Vec::new(),
             page: None,
             images: HashMap::new(),
+            last_page: None,
+            extras: DocExtras::default(),
         })
     }
 
@@ -147,11 +233,25 @@ impl<W: Write> Document<W> {
 
     /// Begins a page of the given size (`\pagewidth`, `\pageheight`).
     pub fn begin_page(&mut self, width: Sp, height: Sp) -> Result<(), Error> {
+        self.begin_page_as(width, height, None)
+    }
+
+    /// Begins a page whose object number may have been allocated already
+    /// (a page referred to before it is shipped).
+    pub fn begin_page_as(
+        &mut self,
+        width: Sp,
+        height: Sp,
+        page: Option<ObjRef>,
+    ) -> Result<(), Error> {
         if self.page.is_some() {
             return Err(Error::PageOpen);
         }
         let resources = self.w.alloc();
-        let page = self.w.alloc();
+        let page = match page {
+            Some(p) if p.0 > 0 && p.0 <= self.w.counter().get() && !self.w.is_written(p) => p,
+            _ => self.w.alloc(),
+        };
         let contents = self.w.alloc();
         self.page = Some(OpenPage {
             width,
@@ -163,8 +263,120 @@ impl<W: Write> Document<W> {
             fonts: Vec::new(),
             extra_resources: Vec::new(),
             images: Vec::new(),
+            attr: Vec::new(),
+            annots: Vec::new(),
+            links: Vec::new(),
+            objects: Vec::new(),
+            dests: Vec::new(),
         });
         Ok(())
+    }
+
+    /// The object of the page being built.
+    pub fn page_ref(&self) -> Option<ObjRef> {
+        self.page.as_ref().map(|p| p.page)
+    }
+
+    /// Adds page attributes (`\pdfvariable pageattr`, Lua's
+    /// `pdf.setpageattributes`), each preceded by a space.
+    pub fn add_page_attr(&mut self, raw: &[u8]) -> Result<(), Error> {
+        let p = self.open()?;
+        p.attr.push(b' ');
+        p.attr.extend_from_slice(raw);
+        Ok(())
+    }
+
+    /// Adds an annotation (`\pdfextension annot`) with rectangle `rect`
+    /// (sp, page coordinates) to the current page.
+    pub fn add_annot(&mut self, obj: ObjRef, rect: [Sp; 4], data: &[u8]) -> Result<(), Error> {
+        let digits = self.opts.decimal_digits.get();
+        let d = annot_dict(rect, data, digits);
+        self.open()?.annots.push((obj, Some(d)));
+        Ok(())
+    }
+
+    /// Lists an annotation written by other means in the page's `/Annots`.
+    pub fn add_annot_ref(&mut self, obj: ObjRef) -> Result<(), Error> {
+        self.open()?.annots.push((obj, None));
+        Ok(())
+    }
+
+    /// Adds a link annotation (one rectangle of `\pdfextension startlink`)
+    /// to the current page.
+    pub fn add_link(
+        &mut self,
+        obj: ObjRef,
+        rect: [Sp; 4],
+        attr: &[u8],
+        action: LinkAction<'_>,
+    ) -> Result<(), Error> {
+        let digits = self.opts.decimal_digits.get();
+        let d = link_dict(rect, attr, action, digits);
+        self.open()?.links.push((obj, d));
+        Ok(())
+    }
+
+    /// Adds a destination on the current page.
+    pub fn add_dest(&mut self, obj: ObjRef, view: DestView, named: bool) -> Result<(), Error> {
+        let digits = self.opts.decimal_digits.get();
+        let p = self.open()?;
+        let d = dest_object(p.page, view, named, digits);
+        p.dests.push((obj, d));
+        Ok(())
+    }
+
+    /// Writes `obj` together with the current page (`\pdfextension refobj`).
+    pub fn add_page_object(&mut self, obj: ObjRef, raw: RawObject) -> Result<(), Error> {
+        let p = self.open()?;
+        if !p.objects.iter().any(|(o, _)| *o == obj) {
+            p.objects.push((obj, raw));
+        }
+        Ok(())
+    }
+
+    /// Writes an author-given object now.
+    pub fn write_raw(&mut self, obj: ObjRef, raw: &RawObject) -> Result<(), Error> {
+        match raw {
+            RawObject::Plain { body, objstm } => {
+                if *objstm {
+                    self.w.write_object(obj, body)
+                } else {
+                    // LuaTeX puts no further objects into object streams.
+                    self.w.disable_object_streams();
+                    self.w.write_object_direct(obj, body)
+                }
+            }
+            RawObject::Stream {
+                attr,
+                data,
+                compress,
+            } => self.w.write_stream(obj, attr, data, *compress),
+        }
+    }
+
+    /// Writes a non-stream object now (into an object stream if enabled).
+    pub fn write_object(&mut self, obj: ObjRef, body: &[u8]) -> Result<(), Error> {
+        self.w.write_object(obj, body)
+    }
+
+    /// Allocates an object number.
+    pub fn alloc(&mut self) -> ObjRef {
+        self.w.alloc()
+    }
+
+    /// Whether object `obj` has been written.
+    pub fn is_written(&self, obj: ObjRef) -> bool {
+        self.w.is_written(obj)
+    }
+
+    /// The document-level additions written at the end.
+    pub fn extras_mut(&mut self) -> &mut DocExtras {
+        &mut self.extras
+    }
+
+    /// The Info dictionary options.
+    pub fn info_mut(&mut self) -> &mut InfoOptions {
+        &mut self.opts.info
     }
 
     /// Sets extra resource entries for the current page
@@ -312,8 +524,44 @@ impl<W: Write> Document<W> {
         write_fixed(&mut d, sp_to_scaled_bp(p.width as i64, digits), digits);
         d.push(b' ');
         write_fixed(&mut d, sp_to_scaled_bp(p.height as i64, digits), digits);
-        d.extend_from_slice(format!(" ] /Parent {parent} >>").as_bytes());
+        d.extend_from_slice(b" ]");
+        d.extend_from_slice(&p.attr);
+        d.extend_from_slice(format!(" /Parent {parent}").as_bytes());
+        let annots = if p.annots.is_empty() && p.links.is_empty() {
+            None
+        } else {
+            let a = self.w.alloc();
+            d.extend_from_slice(format!(" /Annots {a}").as_bytes());
+            Some(a)
+        };
+        d.extend_from_slice(b" >>");
         self.w.write_object(p.page, &d)?;
+        if let Some(a) = annots {
+            let mut arr = b"[".to_vec();
+            for r in p
+                .annots
+                .iter()
+                .map(|x| x.0)
+                .chain(p.links.iter().map(|x| x.0))
+            {
+                arr.extend_from_slice(format!(" {r}").as_bytes());
+            }
+            arr.extend_from_slice(b" ]");
+            self.w.write_object(a, &arr)?;
+        }
+        for (obj, raw) in &p.objects {
+            if !self.w.is_written(*obj) {
+                self.write_raw(*obj, raw)?;
+            }
+        }
+        for (obj, body) in &p.annots {
+            if let Some(body) = body {
+                self.w.write_object(*obj, body)?;
+            }
+        }
+        for (obj, body) in p.links.iter().chain(p.dests.iter()) {
+            self.w.write_object(*obj, body)?;
+        }
 
         let mut r = b"<<".to_vec();
         if !p.extra_resources.is_empty() {
@@ -346,6 +594,7 @@ impl<W: Write> Document<W> {
         }
         r.extend_from_slice(b" ] >>");
         self.w.write_object(p.resources, &r)?;
+        self.last_page = Some((p.page, p.width, p.height));
         Ok(p.page)
     }
 
@@ -361,8 +610,16 @@ impl<W: Write> Document<W> {
         if self.page.is_some() {
             return Err(Error::PageOpen);
         }
-        if self.leaves.is_empty() {
+        let Some((last_page, last_w, last_h)) = self.last_page else {
             return Err(Error::NoPages);
+        };
+        let extras = std::mem::take(&mut self.extras);
+        let digits = self.opts.decimal_digits.get();
+        for &d in &extras.missing_dests {
+            if !self.w.is_written(d) {
+                self.w
+                    .write_object(d, format!("[ {last_page} /Fit ]").as_bytes())?;
+            }
         }
         for &fid in self.font_order.iter().rev() {
             let f = &self.fonts[fid.0];
@@ -409,12 +666,23 @@ impl<W: Write> Document<W> {
         for (li, level) in levels.iter().enumerate() {
             for (ni, (obj, kids, count)) in level.iter().enumerate() {
                 let parent = levels.get(li + 1).map(|up| up[ni / PAGES_PER_NODE].0);
-                // The root has no /Parent; LuaTeX leaves two spaces.
-                let mut d = match parent {
-                    Some(p) => format!("<< /Type /Pages /Parent {p} /Count {count} /Kids ["),
-                    None => format!("<< /Type /Pages  /Count {count} /Kids ["),
+                let mut d = b"<< /Type /Pages ".to_vec();
+                match parent {
+                    Some(p) => d.extend_from_slice(format!("/Parent {p}").as_bytes()),
+                    None => {
+                        // Observed spacing: `/Type /Pages TEX  LUA  /Count`.
+                        let (tex, lua) = &extras.pages_attr;
+                        if !tex.is_empty() {
+                            d.extend_from_slice(tex);
+                            d.extend_from_slice(b"  ");
+                        }
+                        if !lua.is_empty() {
+                            d.extend_from_slice(lua);
+                            d.push(b' ');
+                        }
+                    }
                 }
-                .into_bytes();
+                d.extend_from_slice(format!(" /Count {count} /Kids [").as_bytes());
                 for k in kids {
                     d.extend_from_slice(format!(" {k}").as_bytes());
                 }
@@ -423,11 +691,63 @@ impl<W: Write> Document<W> {
             }
         }
 
+        let outlines = write_outlines(&mut self.w, &extras.outlines)?;
+        let dests = write_name_tree(&mut self.w, &extras.dest_names)?;
+        let names = if dests.is_some() || !extras.names.0.is_empty() || !extras.names.1.is_empty() {
+            let mut d = b"<<".to_vec();
+            if let Some(t) = dests {
+                d.extend_from_slice(format!(" /Dests {t}").as_bytes());
+            }
+            push_parts(&mut d, &extras.names);
+            d.extend_from_slice(b" >>");
+            let r = self.w.alloc();
+            self.w.write_object(r, &d)?;
+            Some(r)
+        } else {
+            None
+        };
+        let threads = if extras.missing_threads.is_empty() {
+            None
+        } else {
+            let arr = self.w.alloc();
+            let mut d = b"[".to_vec();
+            for (t, _) in &extras.missing_threads {
+                d.extend_from_slice(format!(" {t}").as_bytes());
+            }
+            d.extend_from_slice(b" ]");
+            self.w.write_object(arr, &d)?;
+            for (t, title) in &extras.missing_threads {
+                // A thread with one bead covering the last page.
+                let bead = self.w.alloc();
+                let mut b = format!("<< /T {t} /V {bead} /N {bead} /P {last_page} /R").into_bytes();
+                crate::interactive::write_rect(&mut b, [0, 0, last_w, last_h], digits);
+                b.extend_from_slice(b" >>");
+                self.w.write_object(bead, &b)?;
+                let mut d = b"<< /I << /Title(".to_vec();
+                d.extend_from_slice(title);
+                d.extend_from_slice(format!(") >> /F {bead} >>").as_bytes());
+                self.w.write_object(*t, &d)?;
+            }
+            Some(arr)
+        };
+
         let catalog = self.w.alloc();
-        self.w.write_object(
-            catalog,
-            format!("<< /Type /Catalog /Pages {root} >>").as_bytes(),
-        )?;
+        let mut c = format!("<< /Type /Catalog /Pages {root}").into_bytes();
+        if let Some(t) = threads {
+            c.extend_from_slice(format!(" /Threads {t}").as_bytes());
+        }
+        if let Some(o) = outlines {
+            c.extend_from_slice(format!(" /Outlines {o}").as_bytes());
+        }
+        if let Some(n) = names {
+            c.extend_from_slice(format!(" /Names {n}").as_bytes());
+        }
+        push_parts(&mut c, &extras.catalog);
+        if let Some(a) = extras.open_action {
+            c.extend_from_slice(format!(" /OpenAction {a}").as_bytes());
+        }
+        c.extend_from_slice(b" >>");
+        self.w.write_object(catalog, &c)?;
         let info = self.w.alloc();
         self.w
             .write_object_direct(info, &self.opts.info.dictionary())?;
@@ -435,7 +755,121 @@ impl<W: Write> Document<W> {
             root: Some(catalog),
             info: Some(info),
             id: self.opts.info.id(),
+            extra: extras.trailer.clone(),
+            raw_id: (!extras.trailer_id.is_empty()).then(|| extras.trailer_id.clone()),
         };
         self.w.finish(&trailer)
+    }
+}
+
+/// Appends the TeX and Lua parts of a dictionary text, each preceded by a
+/// space when present.
+fn push_parts(out: &mut Vec<u8>, parts: &(Vec<u8>, Vec<u8>)) {
+    for part in [&parts.0, &parts.1] {
+        if !part.is_empty() {
+            out.push(b' ');
+            out.extend_from_slice(part);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PT: Sp = 65536;
+
+    fn next(c: &ObjCounter) -> ObjRef {
+        c.set(c.get() + 1);
+        ObjRef(c.get())
+    }
+
+    #[test]
+    fn page_and_document_extras_in_luatex_order() {
+        let opts = Options {
+            writer: WriterOptions {
+                compress_level: 0,
+                obj_compress_level: 0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let counter = opts.counter.clone();
+        let mut doc = Document::new(Vec::new(), opts).unwrap();
+        // Numbers handed out before the page: an annotation, a link, a
+        // reserved object, a page reference and an outline entry.
+        let (annot, link, obj, page) = (
+            next(&counter),
+            next(&counter),
+            next(&counter),
+            next(&counter),
+        );
+        let outline = OutlineItem {
+            obj: next(&counter),
+            title: next(&counter),
+            action: next(&counter),
+            attr: Vec::new(),
+            count: 0,
+        };
+        doc.begin_page_as(100 * PT, 100 * PT, Some(page)).unwrap();
+        assert_eq!(doc.page_ref(), Some(page));
+        doc.add_page_attr(b"/Rotate 0").unwrap();
+        doc.add_link(
+            link,
+            [0, 0, PT, PT],
+            b"",
+            LinkAction::Action(b"<< /S /GoTo /D (a) >>"),
+        )
+        .unwrap();
+        doc.add_annot(annot, [0, 0, PT, PT], b"/Subtype /Text")
+            .unwrap();
+        doc.add_page_object(
+            obj,
+            RawObject::Plain {
+                body: b"[ 1 ]".to_vec(),
+                objstm: true,
+            },
+        )
+        .unwrap();
+        let dest = doc.alloc();
+        doc.add_dest(dest, DestView::Fit, true).unwrap();
+        doc.end_page().unwrap();
+        let missing = doc.alloc();
+        let e = doc.extras_mut();
+        e.missing_dests.push(missing);
+        e.outlines.push(outline);
+        e.dest_names = vec![(b"a".to_vec(), dest), (b"m".to_vec(), missing)];
+        e.catalog.0 = b"/PageMode /UseOutlines".to_vec();
+        e.trailer = b"/X 1".to_vec();
+        let out = doc.finish(|_, _, _| unreachable!()).unwrap();
+        let s = String::from_utf8_lossy(&out);
+        let order: Vec<&str> = s
+            .lines()
+            .filter(|l| l.ends_with(" 0 obj"))
+            .map(|l| l.trim_end_matches(" 0 obj"))
+            .collect();
+        // contents 9, page 4, annots 12, refobj 3, annot 1, link 2,
+        // dest 10, resources 8, missing dest 13, pages 11, outlines 14,
+        // outline 5, name tree 15, names 16, catalog 17, info 18
+        assert_eq!(
+            order,
+            [
+                "9", "4", "12", "3", "1", "2", "10", "8", "13", "11", "14", "5", "15", "16", "17",
+                "18"
+            ]
+        );
+        assert!(s.contains(
+            "<< /Type /Page /Contents 9 0 R /Resources 8 0 R /MediaBox [ 0 0 99.626 99.626 ] \
+             /Rotate 0 /Parent 11 0 R /Annots 12 0 R >>"
+        ));
+        assert!(s.contains("12 0 obj\n[ 1 0 R 2 0 R ]"));
+        assert!(s.contains("13 0 obj\n[ 4 0 R /Fit ]"));
+        assert!(s.contains("16 0 obj\n<< /Dests 15 0 R >>"));
+        assert!(s.contains(
+            "<< /Type /Catalog /Pages 11 0 R /Outlines 14 0 R /Names 16 0 R /PageMode /UseOutlines >>"
+        ));
+        assert!(s.contains("/Info 18 0 R /X 1 /ID"));
+        // Objects 6 and 7 (the outline's title and action) were not written.
+        assert!(s.contains("xref\n0 19\n0000000006 65535 f "));
     }
 }
