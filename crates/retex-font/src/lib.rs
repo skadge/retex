@@ -44,6 +44,7 @@ pub mod request;
 pub mod sfnt;
 pub mod shape;
 pub mod texfont;
+pub mod tfm;
 mod unicode_tables;
 
 pub use font::OpenTypeFont;

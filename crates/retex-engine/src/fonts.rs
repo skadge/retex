@@ -50,6 +50,24 @@ impl std::fmt::Debug for FontData {
     }
 }
 
+/// Host data of a TFM font: the parsed file and its raw bytes (kept for
+/// the format file).
+#[derive(Debug)]
+pub struct TfmData {
+    /// The parsed metrics.
+    pub tfm: std::rc::Rc<retex_font::tfm::Tfm>,
+    /// The file content.
+    pub raw: Vec<u8>,
+}
+
+/// Wraps a TFM font as font data.
+pub fn tfm_font_data(tfm: retex_font::tfm::Tfm, raw: Vec<u8>) -> FontData {
+    FontData(std::rc::Rc::new(TfmData {
+        tfm: std::rc::Rc::new(tfm),
+        raw,
+    }))
+}
+
 /// A loaded font.
 #[derive(Clone, Debug)]
 pub struct FontInfo {
@@ -426,6 +444,10 @@ impl Engine {
             name: name.to_vec(),
             size,
         };
+        if self.fonts.loader.is_none() {
+            let info = self.load_tfm(name, size)?;
+            return Some(self.register_font(info));
+        }
         let mut loader = self.fonts.loader.take()?;
         let info = loader.load(&req);
         self.fonts.loader = Some(loader);
@@ -446,6 +468,55 @@ impl Engine {
         self.fonts.fonts.push(info);
         self.fonts.id_cs.push(self.cs.frozen_null_font);
         self.fonts.fonts.len() as u32 - 1
+    }
+
+    /// LuaTeX's built-in TFM loader (used when no `define_font` callback
+    /// is set, e.g. while building the LaTeX format).
+    pub fn load_tfm(&mut self, name: &[u8], size: i32) -> Option<FontInfo> {
+        let name_s = String::from_utf8_lossy(name).into_owned();
+        let path = self
+            .kpse
+            .as_ref()?
+            .borrow_mut()
+            .find_file(&name_s, retex_kpath::FileFormat::Tfm)?;
+        let data = self.read_file_recorded(&path)?;
+        let tfm = retex_font::tfm::Tfm::parse(&data).ok()?;
+        let scaled = tfm.scaled(size);
+        let mut params = vec![0; scaled.params.len() + 1];
+        params[1..].copy_from_slice(&scaled.params);
+        let mut chars = HashMap::with_capacity(scaled.chars.len());
+        for (c, m) in &scaled.chars {
+            chars.insert(
+                u32::from(*c),
+                CharMetrics {
+                    width: m[0],
+                    height: m[1],
+                    depth: m[2],
+                    italic: m[3],
+                    index: u32::from(*c),
+                },
+            );
+        }
+        Some(FontInfo {
+            name: name.to_vec(),
+            size: scaled.size,
+            design_size: tfm.design_size,
+            params,
+            chars,
+            hyphen_char: i32::MIN,
+            skew_char: i32::MIN,
+            kind: FontKind::Tfm,
+            handle: 0,
+            char_codes: Default::default(),
+            ignore_ligatures: 0,
+            data: Some(tfm_font_data(tfm, data)),
+        })
+    }
+
+    /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.
+    pub fn tfm_of(&self, f: u32) -> Option<std::rc::Rc<retex_font::tfm::Tfm>> {
+        let d = self.font(f).data.as_ref()?;
+        d.0.downcast_ref::<TfmData>().map(|t| t.tfm.clone())
     }
 
     /// `\letterspacefont` (LuaTeX).
