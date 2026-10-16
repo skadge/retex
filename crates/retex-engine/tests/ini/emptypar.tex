@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2
+% LuaTeX discards a paragraph that holds only its \localpar node.
+\showboxdepth=100 \showboxbreadth=100 \tracingonline=1
+\noindent\par
+\setbox0\vbox{\noindent\par}\showbox0
+\setbox0\vbox{\noindent\penalty5\par}\showbox0
+\setbox0\vbox{\noindent{}\par}\showbox0
+\showlists
+\end

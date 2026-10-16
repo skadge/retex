@@ -19,6 +19,7 @@ const MUST_PASS: &[&str] = &[
     "dvi-leaders",
     "dvi-luafonts",
     "dvi-para",
+    "emptypar",
     "errors",
     "etex",
     "luadef",
