@@ -511,7 +511,7 @@ fn val_to_lua(lua: &Lua, v: Val) -> mlua::Result<Value> {
             if n.is_null() {
                 Value::Nil
             } else {
-                Value::Integer(i64::from(n.0))
+                Value::UserData(lua.create_userdata(crate::nodelib::LNode(n.0))?)
             }
         }
         _ => Value::Nil,
@@ -575,6 +575,7 @@ fn lua_to_val(lua: &Lua, kind: Reg, v: &Value) -> mlua::Result<Val> {
         }
         Reg::Box => Val::Node(retex_engine::nodes::NodeRef(match v {
             Value::Integer(n) => *n as u32,
+            Value::UserData(u) => u.borrow::<crate::nodelib::LNode>().map_or(0, |n| n.0),
             _ => 0,
         })),
     })
