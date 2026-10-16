@@ -4,3 +4,4 @@
 *.fmt
 /samples/**/*.pdf.retex
 /scratch
+/.claude/worktrees
