@@ -28,6 +28,7 @@ pub mod fonts;
 pub mod format;
 pub mod glue;
 pub mod hash;
+pub mod hyph;
 pub mod init;
 pub mod input;
 pub mod maincontrol;
@@ -271,6 +272,8 @@ pub struct Engine {
     pub local_level: u32,
     /// The output backend (PDF writer), if any.
     pub backend: Option<Box<dyn shipout::Backend>>,
+    /// Hyphenation languages, by `\language` number.
+    pub languages: Vec<Option<retex_hyph::Language>>,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.

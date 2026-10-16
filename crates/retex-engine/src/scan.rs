@@ -1463,7 +1463,7 @@ impl Engine {
         } else {
             self.input.scanner_status = ScannerStatus::Absorbing;
         }
-        self.input.warning_index = self.def_ref_cs;
+        self.input.warning_index = self.cur_cs;
         let mut out: Vec<Token> = Vec::new();
         let mut unbalance: i32;
         let mut t: u32 = 0x30; // zero_token: next parameter number

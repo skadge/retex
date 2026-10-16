@@ -483,7 +483,7 @@ impl Engine {
             LineSource::Lines {
                 lines,
                 catcodes: None,
-                pseudo: true,
+                pseudo: !text_tokens,
             },
             Vec::new(),
             tracing,

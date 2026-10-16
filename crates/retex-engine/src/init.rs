@@ -169,6 +169,7 @@ impl Engine {
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
             total_pages: 0,
+            languages: Vec::new(),
             backend: None,
             local_level: 0,
             backend_cs: HashMap::new(),

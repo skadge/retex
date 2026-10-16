@@ -11,13 +11,14 @@ fn dump_and_load_round_trip() {
         dir.join("mini.ini"),
         "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
          \\def\\hello#1{Hello #1!}\\count42=7 \\toks3={abc}\\chardef\\x=65\n\
-         \\catcode`\\@=11 \\def\\a@b{x}\\catcode`\\@=12\n\\dump\n",
+         \\catcode`\\@=11 \\def\\a@b{x}\\catcode`\\@=12\n\\patterns{a1b}\\hyphenation{ex-cep-tion}\n\\dump\n",
     )
     .unwrap();
     std::fs::write(
         dir.join("use.tex"),
         "\\message{[\\hello{World}][\\the\\count42][\\the\\toks3][\\meaning\\x]\
-         [\\expandafter\\meaning\\csname a@b\\endcsname][\\the\\catcode`\\{]}\\csname end\\endcsname\n",
+         [\\expandafter\\meaning\\csname a@b\\endcsname][\\the\\catcode`\\{]}\
+         \\message{[\\directlua{tex.print(lang.patterns(lang.new(0)))}]}\\csname end\\endcsname\n",
     )
     .unwrap();
     let bin = env!("CARGO_BIN_EXE_retex");
@@ -39,7 +40,7 @@ fn dump_and_load_round_trip() {
         .unwrap();
     let term = String::from_utf8_lossy(&out.stdout);
     assert!(
-        term.contains("[Hello World!][7][abc][\\char\"41][macro:->x][1]"),
+        term.contains("[Hello World!][7][abc][\\char\"41][macro:->x][1]") && term.contains("[a1b]"),
         "unexpected output:\n{term}"
     );
     let _ = std::fs::remove_dir_all(&dir);

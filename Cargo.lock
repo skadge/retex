@@ -538,6 +538,7 @@ version = "0.0.1"
 dependencies = [
  "proptest",
  "retex-arith",
+ "retex-hyph",
  "retex-kpath",
  "thiserror",
 ]
@@ -577,6 +578,7 @@ dependencies = [
  "mlua",
  "retex-engine",
  "retex-font",
+ "retex-hyph",
  "retex-kpath",
  "retex-pdf",
 ]

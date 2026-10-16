@@ -236,27 +236,6 @@ impl Engine {
         }
     }
 
-    /// `\patterns`, `\hyphenation`, `\hjcode`, … (`hyph_data`).
-    pub fn hyph_data(&mut self, _global: bool) {
-        match self.cur_chr {
-            0 | 1 => {
-                let _ = self.scan_general_text();
-            }
-            7 => {
-                // \hjcode c = v
-                self.scan_char_num();
-                self.scan_optional_equals();
-                self.scan_int();
-            }
-            _ => {
-                // \prehyphenchar etc.: language number and value.
-                self.scan_int();
-                self.scan_optional_equals();
-                self.scan_int();
-            }
-        }
-    }
-
     /// Scans a direction specifier (`TLT`, `TRT`, `RTT`, `LTL`).
     pub fn scan_direction_spec(&mut self) -> i32 {
         for (i, name) in ["TLT", "TRT", "LTL", "RTT"].iter().enumerate() {

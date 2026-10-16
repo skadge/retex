@@ -21,6 +21,7 @@ mod callback;
 mod extras;
 mod fonttable;
 mod kpselib;
+mod langlib;
 mod lfslib;
 mod lualib;
 pub mod luaotfload;
@@ -82,6 +83,7 @@ impl LuaTexHost {
         tokenlib::install(&lua)?;
         extras::install(&lua)?;
         luaotfload::install(&lua)?;
+        langlib::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))
     }
 

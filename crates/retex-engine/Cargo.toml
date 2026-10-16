@@ -13,6 +13,7 @@ workspace = true
 retex-arith.workspace = true
 retex-kpath.workspace = true
 thiserror.workspace = true
+retex-hyph.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

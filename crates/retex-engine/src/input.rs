@@ -904,8 +904,20 @@ impl Engine {
             self.file_closed_checks();
         }
         self.input.force_eof = false;
+        // Output printed from Lua and \scantextokens text may end anywhere;
+        // only files and \scantokens pseudo-files are checked.
+        let check = match self.input.stack.last() {
+            Some(Level::Text(t)) => match &t.source {
+                LineSource::Lua(_) => false,
+                LineSource::Lines { pseudo, .. } => *pseudo,
+                _ => true,
+            },
+            _ => true,
+        };
         self.end_file_reading();
-        self.check_outer_validity();
+        if check {
+            self.check_outer_validity();
+        }
         false
     }
 

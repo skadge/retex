@@ -457,9 +457,22 @@ impl Engine {
                 lists.u(t.0.into());
             }
         }
+        // Hyphenation languages.
+        let mut langs = Writer::default();
+        let present: Vec<(usize, &retex_hyph::Language)> = self
+            .languages
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| l.as_ref().map(|l| (i, l)))
+            .collect();
+        langs.u(present.len() as u64);
+        for (i, l) in present {
+            langs.u(i as u64);
+            langs.bytes(&l.to_bytes());
+        }
         // Assemble.
         let mut out = Writer::default();
-        for part in [w, lists, meanings, params, fonts, misc] {
+        for part in [w, lists, meanings, params, fonts, misc, langs] {
             out.bytes(&part.buf);
         }
         out.buf
@@ -524,6 +537,7 @@ impl Engine {
         let mut params_r = Reader::new(top.bytes()?);
         let mut fonts_r = Reader::new(top.bytes()?);
         let mut misc_r = Reader::new(top.bytes()?);
+        let mut langs_r = Reader::new(top.bytes()?);
 
         // Hash.
         let n = hash_r.u()? as usize;
@@ -815,6 +829,18 @@ impl Engine {
         self.printer.new_line_char = self
             .eqtb
             .int(crate::primitives_gen::assign_int::NEWLINECHAR);
+        // Languages.
+        let n = langs_r.u()? as usize;
+        self.languages.clear();
+        for _ in 0..n {
+            let i = langs_r.u()? as usize;
+            let l = retex_hyph::Language::from_bytes(langs_r.bytes()?)
+                .map_err(|_| FormatError::Corrupt("hyphenation language"))?;
+            if self.languages.len() <= i {
+                self.languages.resize_with(i + 1, || None);
+            }
+            self.languages[i] = Some(l);
+        }
         Ok(())
     }
 
