@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -335,34 +335,61 @@ impl Engine {
             shape(&mut params, &s.val);
         }
         // Code tables.
-        let code_table = |w: &mut Writer, t: &CodeTable| {
-            let d = t.default_fn();
-            let entries: Vec<(u32, i64)> = t
-                .explicit()
-                .filter(|(c, v, _)| *v != d(*c))
-                .map(|(c, v, _)| (c, v))
-                .collect();
-            w.u(entries.len() as u64);
-            for (c, v) in entries {
-                w.u(c.into());
-                w.i(v);
-            }
-        };
+        // Code tables are stored as whole pages of fixed-width
+        // little-endian values in a pool of distinct pages (catcode tables
+        // share most of theirs), and each table lists (page number, pool
+        // index) pairs.
         let mut tables: Vec<(&u32, &CodeTable)> = self.eqtb.catcode_tables.iter().collect();
         tables.sort_by_key(|(k, _)| **k);
-        params.u(tables.len() as u64);
-        for (k, t) in tables {
-            params.u((*k).into());
-            code_table(&mut params, t);
+        let all: Vec<&CodeTable> = tables
+            .iter()
+            .map(|(_, t)| *t)
+            .chain([
+                &self.eqtb.lc,
+                &self.eqtb.uc,
+                &self.eqtb.sf,
+                &self.eqtb.math,
+                &self.eqtb.del,
+            ])
+            .collect();
+        let mut page_pool: Vec<Vec<u8>> = Vec::new();
+        let mut page_index: std::collections::HashMap<Vec<u8>, usize> =
+            std::collections::HashMap::new();
+        let mut refs: Vec<Vec<(usize, usize)>> = Vec::new();
+        for t in &all {
+            let mut r = Vec::new();
+            for (k, vals) in t.dump_pages() {
+                let mut raw = Vec::with_capacity(vals.len() * 8);
+                for v in vals {
+                    raw.extend_from_slice(&v.to_le_bytes());
+                }
+                let next = page_pool.len();
+                let i = *page_index.entry(raw.clone()).or_insert(next);
+                if i == next {
+                    page_pool.push(raw);
+                }
+                r.push((k, i));
+            }
+            refs.push(r);
         }
-        for t in [
-            &self.eqtb.lc,
-            &self.eqtb.uc,
-            &self.eqtb.sf,
-            &self.eqtb.math,
-            &self.eqtb.del,
-        ] {
-            code_table(&mut params, t);
+        params.u(page_pool.len() as u64);
+        for raw in &page_pool {
+            params.bytes(raw);
+        }
+        let code_table = |w: &mut Writer, r: &[(usize, usize)]| {
+            w.u(r.len() as u64);
+            for &(k, i) in r {
+                w.u(k as u64);
+                w.u(i as u64);
+            }
+        };
+        params.u(tables.len() as u64);
+        for ((k, _), r) in tables.iter().zip(&refs) {
+            params.u((**k).into());
+            code_table(&mut params, r);
+        }
+        for r in &refs[tables.len()..] {
+            code_table(&mut params, r);
         }
         let mut mp: Vec<(&u32, &Slot<i32>)> = self.eqtb.math_param.iter().collect();
         mp.sort_by_key(|(k, _)| **k);
@@ -480,7 +507,19 @@ impl Engine {
         }
         // Assemble.
         let mut out = Writer::default();
-        for part in [w, lists, meanings, params, fonts, misc, langs] {
+        let parts = [
+            ("names", w),
+            ("token lists", lists),
+            ("meanings", meanings),
+            ("parameters and registers", params),
+            ("fonts", fonts),
+            ("misc", misc),
+            ("hyphenation", langs),
+        ];
+        for (name, part) in parts {
+            if crate::timing::enabled() {
+                eprintln!("[format] {:>10} bytes  {name}", part.buf.len());
+            }
             out.bytes(&part.buf);
         }
         out.buf
@@ -558,6 +597,7 @@ impl Engine {
         }
         self.hash = CsTable::from_entries(entries);
 
+        crate::timing::mark("undump: hash");
         // Token lists.
         let n = lists_r.u()? as usize;
         let mut lists: Vec<TokenList> = Vec::with_capacity(n + 1);
@@ -577,6 +617,7 @@ impl Engine {
                 .ok_or(FormatError::Corrupt("bad token list index"))
         };
 
+        crate::timing::mark("undump: token lists");
         // Meanings.
         self.eqtb.cs.clear();
         self.eqtb.ensure_cs(CsId(self.hash.len() as u32 - 1));
@@ -606,6 +647,7 @@ impl Engine {
             };
         }
 
+        crate::timing::mark("undump: meanings");
         // Parameters.
         let r = &mut params_r;
         for which in 0..2 {
@@ -712,15 +754,37 @@ impl Engine {
                 slot.val = s;
             }
         }
+        let n = r.u()? as usize;
+        let mut page_pool: Vec<Rc<crate::eqtb::Page>> = Vec::with_capacity(n);
+        for _ in 0..n {
+            let raw = r.bytes()?;
+            if raw.len() != 256 * 8 {
+                return Err(FormatError::Corrupt("code table page"));
+            }
+            page_pool.push(Rc::new(std::array::from_fn(|i| {
+                let b: [u8; 8] = raw[i * 8..i * 8 + 8].try_into().unwrap_or_default();
+                Slot {
+                    val: i64::from_le_bytes(b),
+                    level: crate::eqtb::LEVEL_ONE,
+                }
+            })));
+        }
         let read_table = |r: &mut Reader, t: &mut CodeTable| -> Result<(), FormatError> {
             let n = r.u()? as usize;
             for _ in 0..n {
-                let c = r.u32()?;
-                let v = r.i()?;
-                t.set(c, v, crate::eqtb::LEVEL_ONE);
+                let k = r.u()? as usize;
+                let i = r.u()? as usize;
+                let page = page_pool
+                    .get(i)
+                    .ok_or(FormatError::Corrupt("code table page"))?;
+                if k > 0x11_0000 / 256 {
+                    return Err(FormatError::Corrupt("code table page"));
+                }
+                t.load_page(k, page.clone());
             }
             Ok(())
         };
+        crate::timing::mark("undump: registers (before code tables)");
         let n = r.u()? as usize;
         self.eqtb.catcode_tables.clear();
         for _ in 0..n {
@@ -729,6 +793,7 @@ impl Engine {
             read_table(r, &mut t)?;
             self.eqtb.catcode_tables.insert(k, t);
         }
+        crate::timing::mark(&format!("undump: {n} catcode tables"));
         read_table(r, &mut self.eqtb.lc)?;
         read_table(r, &mut self.eqtb.uc)?;
         read_table(r, &mut self.eqtb.sf)?;
@@ -747,6 +812,7 @@ impl Engine {
             );
         }
 
+        crate::timing::mark("undump: parameters and registers");
         // Fonts.
         let r = &mut fonts_r;
         let n = r.u()? as usize;
@@ -792,6 +858,7 @@ impl Engine {
             self.fonts.id_cs.push(cs);
         }
 
+        crate::timing::mark("undump: fonts");
         // Miscellaneous.
         let r = &mut misc_r;
         let mut ids = [CsId(0); 15];
@@ -844,6 +911,7 @@ impl Engine {
         self.printer.new_line_char = self
             .eqtb
             .int(crate::primitives_gen::assign_int::NEWLINECHAR);
+        crate::timing::mark("undump: misc");
         // Languages.
         let n = langs_r.u()? as usize;
         self.languages.clear();

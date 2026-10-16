@@ -185,55 +185,72 @@ pub enum Val {
     Shape(Option<Rc<[i32]>>),
 }
 
-/// A sparse table of per-character codes with a default function.
+/// A table of per-character codes with a default function.
+///
+/// Storage is a two-level page table: 256-character pages, allocated on
+/// first assignment and filled with the defaults. Lookups are two array
+/// indexings, with no hashing, which matters because the scanner consults
+/// these tables for every character.
 #[derive(Clone, Debug)]
 pub struct CodeTable {
-    low: Vec<Slot<i64>>,
-    high: HashMap<u32, Slot<i64>>,
+    /// Pages are shared between tables (catcode tables are mostly copies
+    /// of one another) and copied on first write.
+    pages: Vec<Option<Rc<Page>>>,
     default: fn(u32) -> i64,
 }
 
-/// Characters below this bound are stored densely.
-const DENSE: u32 = 256;
+/// Characters per page.
+const PAGE: usize = 256;
+/// One page of a code table.
+pub type Page = [Slot<i64>; PAGE];
 
 impl CodeTable {
     /// A table where every character has value `default(c)`.
     pub fn new(default: fn(u32) -> i64) -> Self {
-        CodeTable {
-            low: (0..DENSE).map(|c| Slot::new(default(c))).collect(),
-            high: HashMap::new(),
+        let mut t = CodeTable {
+            pages: Vec::new(),
             default,
+        };
+        // The ASCII/Latin-1 page is always present.
+        t.page_mut(0);
+        t
+    }
+
+    fn page_mut(&mut self, c: u32) -> &mut Page {
+        let k = c as usize / PAGE;
+        if self.pages.len() <= k {
+            self.pages.resize_with(k + 1, || None);
+        }
+        let default = self.default;
+        let page = self.pages[k].get_or_insert_with(|| {
+            let base = (k * PAGE) as u32;
+            Rc::new(std::array::from_fn(|i| Slot::new(default(base + i as u32))))
+        });
+        Rc::make_mut(page)
+    }
+
+    #[inline]
+    fn slot(&self, c: u32) -> Option<&Slot<i64>> {
+        match self.pages.get(c as usize / PAGE) {
+            Some(Some(p)) => Some(&p[c as usize % PAGE]),
+            _ => None,
         }
     }
 
     /// The value for `c`.
     #[inline]
     pub fn get(&self, c: u32) -> i64 {
-        if c < DENSE {
-            self.low[c as usize].val
-        } else {
-            self.high
-                .get(&c)
-                .map_or_else(|| (self.default)(c), |s| s.val)
-        }
+        self.slot(c).map_or_else(|| (self.default)(c), |s| s.val)
     }
 
     /// The level of the definition for `c`.
     pub fn level(&self, c: u32) -> u16 {
-        if c < DENSE {
-            self.low[c as usize].level
-        } else {
-            self.high.get(&c).map_or(LEVEL_ONE, |s| s.level)
-        }
+        self.slot(c).map_or(LEVEL_ONE, |s| s.level)
     }
 
     /// Sets value and level for `c`.
     pub fn set(&mut self, c: u32, val: i64, level: u16) {
-        if c < DENSE {
-            self.low[c as usize] = Slot { val, level };
-        } else {
-            self.high.insert(c, Slot { val, level });
-        }
+        self.page_mut(c)[c as usize % PAGE] = Slot { val, level };
     }
 
     /// The default function of this table.
@@ -241,13 +258,44 @@ impl CodeTable {
         self.default
     }
 
-    /// Iterates over all characters with an explicitly stored value.
+    /// The values of every allocated page that differs from the defaults,
+    /// as (page number, values), for format dumping.
+    pub fn dump_pages(&self) -> Vec<(usize, [i64; PAGE])> {
+        let mut out = Vec::new();
+        for (k, p) in self.pages.iter().enumerate() {
+            let Some(p) = p else { continue };
+            let base = (k * PAGE) as u32;
+            let vals: [i64; PAGE] = std::array::from_fn(|i| p[i].val);
+            if vals
+                .iter()
+                .enumerate()
+                .any(|(i, v)| *v != (self.default)(base + i as u32))
+            {
+                out.push((k, vals));
+            }
+        }
+        out
+    }
+
+    /// Installs a page (format loading); the page may be shared.
+    pub fn load_page(&mut self, k: usize, page: Rc<Page>) {
+        if self.pages.len() <= k {
+            self.pages.resize_with(k + 1, || None);
+        }
+        self.pages[k] = Some(page);
+    }
+
+    /// Iterates, in code-point order, over the characters of all allocated
+    /// pages: the first 256 characters and every page containing an
+    /// assignment.
     pub fn explicit(&self) -> impl Iterator<Item = (u32, i64, u16)> + '_ {
-        self.low
-            .iter()
-            .enumerate()
-            .map(|(c, s)| (c as u32, s.val, s.level))
-            .chain(self.high.iter().map(|(c, s)| (*c, s.val, s.level)))
+        self.pages.iter().enumerate().flat_map(|(k, p)| {
+            p.iter().flat_map(move |p| {
+                p.iter()
+                    .enumerate()
+                    .map(move |(i, s)| ((k * PAGE + i) as u32, s.val, s.level))
+            })
+        })
     }
 }
 

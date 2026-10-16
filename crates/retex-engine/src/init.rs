@@ -447,6 +447,12 @@ impl Engine {
             Some(h) => h.dump(self),
             None => Vec::new(),
         };
+        if crate::timing::enabled() {
+            eprintln!(
+                "[format] {:>10} bytes  Lua (lua.bytecode)",
+                lua_section.len()
+            );
+        }
         let data = crate::format::assemble(&[("engine", &engine_section), ("lua", &lua_section)]);
         self.printer.print_nl("");
         self.printer.print_int(self.hash.len() as i64);
