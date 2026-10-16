@@ -296,16 +296,6 @@ impl Engine {
         }
     }
 
-    /// `\pdfextension …`.
-    pub fn pdf_extension(&mut self, _immediate: bool) {
-        // Recognize the keyword and skip its arguments for now.
-        let _ = self.scan_general_text_if_brace();
-    }
-
-    fn scan_general_text_if_brace(&mut self) -> Option<TokenList> {
-        None
-    }
-
     /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
     pub fn backend_expandable(&mut self) {
         if self.cur_cmd == Cmd::Variable {

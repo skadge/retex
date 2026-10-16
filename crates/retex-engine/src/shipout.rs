@@ -26,6 +26,32 @@ pub trait Backend {
     fn end_page(&mut self, engine: &Engine);
     /// Finishes the document.
     fn finish(&mut self, engine: &mut Engine) -> Option<Finished>;
+
+    /// `\pdfextension save` at (x, y).
+    fn save(&mut self, x: i32, y: i32) {
+        self.literal(0, b"q", x, y);
+    }
+
+    /// `\pdfextension restore` at (x, y).
+    fn restore(&mut self, x: i32, y: i32) {
+        self.literal(0, b"Q", x, y);
+    }
+
+    /// `\pdfextension setmatrix` at (x, y).
+    fn set_matrix(&mut self, x: i32, y: i32, matrix: &[u8]) {
+        let mut d = matrix.to_vec();
+        d.extend_from_slice(b" 0 0 cm");
+        self.literal(0, &d, x, y);
+    }
+
+    /// Allocates a PDF object number (for `\pdfextension obj` and
+    /// friends). The default counts from 1 without writing anything.
+    fn alloc_object(&mut self, engine: &Engine) -> i32 {
+        engine.pdf.next_obj + 1
+    }
+
+    /// Writes an object created with `\pdfextension obj`.
+    fn write_object(&mut self, _engine: &Engine, _obj: &crate::pdfext::PdfObject) {}
 }
 
 /// What the backend reports when the document is finished.
@@ -416,8 +442,64 @@ impl Engine {
                 self.last_x_pos = x;
                 self.last_y_pos = y;
             }
+            Whatsit::PdfSave => {
+                if let Some(be) = w.backend.as_deref_mut() {
+                    be.save(x, y);
+                }
+            }
+            Whatsit::PdfRestore => {
+                if let Some(be) = w.backend.as_deref_mut() {
+                    be.restore(x, y);
+                }
+            }
+            Whatsit::PdfSetmatrix { data } => {
+                if let Some(be) = w.backend.as_deref_mut() {
+                    be.set_matrix(x, y, &data);
+                }
+            }
+            Whatsit::PdfColorstack { stack, cmd, data } => {
+                let out = self.colorstack_op(stack, cmd, data);
+                if let (Some((mode, lit)), Some(be)) = (out, w.backend.as_deref_mut()) {
+                    be.literal(mode, &lit, x, y);
+                }
+            }
             _ => {}
         }
+    }
+
+    /// Applies a colour-stack command; returns the literal to emit.
+    fn colorstack_op(&mut self, stack: i32, cmd: u8, data: Vec<u8>) -> Option<(u8, Vec<u8>)> {
+        use crate::pdfext::colorstack_cmd as c;
+        let def = self.pdf.colorstacks.get(stack.max(0) as usize).cloned()?;
+        let st = self
+            .colorstack_values
+            .entry(stack)
+            .or_insert_with(|| vec![def.init.clone()]);
+        match cmd {
+            c::SET => {
+                if let Some(top) = st.last_mut() {
+                    *top = data;
+                } else {
+                    st.push(data);
+                }
+            }
+            c::PUSH => st.push(data),
+            c::POP => {
+                if st.len() > 1 {
+                    st.pop();
+                }
+            }
+            _ => {}
+        }
+        let lit = st.last().cloned().unwrap_or_default();
+        Some((
+            if def.direct {
+                crate::pdfext::literal_mode::DIRECT
+            } else {
+                crate::pdfext::literal_mode::PAGE
+            },
+            lit,
+        ))
     }
 
     /// Expands a late token list (as `\write` does) and returns the

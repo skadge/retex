@@ -169,11 +169,12 @@ impl Engine {
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
             total_pages: 0,
+            colorstack_values: HashMap::new(),
+            pdf: crate::pdfext::PdfState::default(),
             languages: Vec::new(),
             backend: None,
             local_level: 0,
             backend_cs: HashMap::new(),
-            colorstacks: 0,
             pending_lua_tokens: None,
             input_line_for_lua: 0,
         };

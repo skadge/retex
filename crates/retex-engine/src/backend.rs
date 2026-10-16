@@ -135,6 +135,9 @@ impl Engine {
         let key = KEYS.iter().find(|k| self.scan_keyword(k)).copied();
         let text: Vec<u8> = match key {
             Some("version") => b"140".to_vec(),
+            Some("lastobj") => self.pdf.last_obj.to_string().into_bytes(),
+            Some("lastannot") => self.pdf.last_annot.to_string().into_bytes(),
+            Some("lastlink") => self.pdf.last_link.to_string().into_bytes(),
             Some("revision") => b"0".to_vec(),
             Some("creationdate") => self.pdf_creation_date().into_bytes(),
             Some("fontname") | Some("fontobjnum") | Some("fontsize") => {
@@ -146,11 +149,23 @@ impl Engine {
                 b"0".to_vec()
             }
             Some("colorstackinit") => {
-                let _ = self.scan_keyword("page");
-                let _ = self.scan_keyword("direct");
-                let _ = self.scan_general_text();
-                self.colorstacks += 1;
-                self.colorstacks.to_string().into_bytes()
+                let page = self.scan_keyword("page");
+                let direct = self.scan_keyword("direct");
+                let toks = self.scan_toks_expanded();
+                let init =
+                    self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+                if self.pdf.colorstacks.is_empty() {
+                    // Stack 0 is the predefined colour stack.
+                    self.pdf.colorstacks.push(crate::pdfext::ColorStack {
+                        page: true,
+                        direct: false,
+                        init: b"0 g 0 G".to_vec(),
+                    });
+                }
+                self.pdf
+                    .colorstacks
+                    .push(crate::pdfext::ColorStack { page, direct, init });
+                (self.pdf.colorstacks.len() - 1).to_string().into_bytes()
             }
             Some(_) => b"0".to_vec(),
             None => Vec::new(),

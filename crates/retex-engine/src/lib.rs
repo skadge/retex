@@ -35,6 +35,7 @@ pub mod maincontrol;
 pub mod meaning;
 pub mod misc;
 pub mod nodes;
+pub mod pdfext;
 pub mod prefixed;
 pub mod primitives;
 pub mod primitives_gen;
@@ -266,14 +267,16 @@ pub struct Engine {
     pub input_line_for_lua: i32,
     /// Internal tokens made by `\pdfvariable`, by variable name.
     pub backend_cs: std::collections::HashMap<&'static str, CsId>,
-    /// Number of color stacks created by `\pdffeedback colorstackinit`.
-    pub colorstacks: i32,
     /// Nesting depth of local control loops (`tex.runtoks`).
     pub local_level: u32,
     /// The output backend (PDF writer), if any.
     pub backend: Option<Box<dyn shipout::Backend>>,
     /// Hyphenation languages, by `\language` number.
     pub languages: Vec<Option<retex_hyph::Language>>,
+    /// Document-level PDF data from `\pdfextension`.
+    pub pdf: pdfext::PdfState,
+    /// Current values of the colour stacks during shipout.
+    pub colorstack_values: std::collections::HashMap<i32, Vec<Vec<u8>>>,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.
