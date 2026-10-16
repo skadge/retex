@@ -102,12 +102,19 @@ raster-identical to `samples/m0.pdf`.
    subsetting, ToUnicode).
 10. Acceptance: raster-identical output, at least 10× faster.
 
-### M1 — Text documents and log fidelity
-Paragraphs, sectioning, lists, footnotes, `\tableofcontents`, font switching, hyphenation, inserts and marks, text floats.
+### M1 — Text documents
+Paragraphs, sectioning, lists, footnotes, `\tableofcontents`, font switching, hyphenation, inserts and marks, text floats, two-column layout,
+OpenType text fonts through `fontspec` (Libertine/Biolinum).
+**Gate:** `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
+paper: two columns, Libertine fonts, floats, BibTeX references) built with a
+single `retex article.tex` is raster-identical to the `lualatex` + `bibtex`
+reference build, at least 10× faster. (The reference build takes about 24 s:
+three lualatex runs and one bibtex run.)
 **Automatic multi-pass compilation:** retex reruns in-process until the
 auxiliary files reach a fixed point (see `ARCHITECTURE.md`, *Pass driver*), so
 users never rerun by hand to get the table of contents or cross-references
-right. `--passes=1` keeps classic single-run behaviour.
+right. `--passes=1` keeps classic single-run behaviour. BibTeX is run from
+the pass driver when the `.aux` citations change (biber follows in M6).
 `\showbox`, `\showlists` and error messages byte-identical to LuaTeX. Run
 the LaTeX kernel's own l3build `.lvt` tests as an extra log-fidelity suite.
 **Readable diagnostics:** the default output mode (see *Output modes*).
@@ -136,8 +143,8 @@ every manual example (including graph drawing through real Lua), then the
 `fontspec`, a system font name database, TrueType `glyf` outlines and
 subsetting, the full set of OpenType features, `babel`/`polyglossia`,
 `mode=harf` parity through a native shaper.
-Bibliography and index tools (BibTeX/biber, makeindex) are called from the
-pass driver, so their reruns are automatic too.
+biber and makeindex are called from the pass driver, so their reruns are
+automatic too (BibTeX already is, from M1).
 **Gate:** `samples/private/project` is accepted as described in
 *Real-world sample*.
 
