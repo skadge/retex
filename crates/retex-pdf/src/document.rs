@@ -232,6 +232,7 @@ impl<W: Write> Document<W> {
 
     /// Draws TeX font `tex_font` (at `size`) with a Type 1 font. TeX fonts
     /// with the same font file and encoding (`key`) share one PDF font.
+    #[allow(clippy::too_many_arguments)]
     pub fn define_type1(
         &mut self,
         tex_font: u32,
