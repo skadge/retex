@@ -102,5 +102,20 @@ driver, so their reruns are automatic too.
 
 | milestone | status |
 |---|---|
-| M0 | in progress |
-| M1–M7 | not started |
+| M0 | in progress (see below) |
+| M1–M7 | not started (automatic multi-pass from M1 is already in place) |
+
+M0 progress:
+
+| step | state |
+|---|---|
+| 1 scaffold, xtask oracle/bench/pgf | done; pgf baseline 111/122 with real luatex |
+| 2 retex-arith | done |
+| 3 retex-kpath | done (cached ls-R index, ~1.5 ms init) |
+| 4 engine macro processor, Lua bridge | done; ini fixtures match luatex byte for byte up to typesetting |
+| 5 hyphenation | retex-hyph done (2224 reference cases); engine data commands and `lang` done; line-breaking integration pending |
+| 6 format dump/load | done (LaTeX format build blocked on LPeg and typesetting) |
+| 7 fonts / native luaotfload | done: metrics and shaping match lualatex on m0 |
+| 8 typesetting | in progress |
+| 9 PDF backend | done (0 differing pixels from hard-coded m0 positions); shipout wired |
+| 10 acceptance | pending |
