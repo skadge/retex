@@ -117,6 +117,13 @@ impl Engine {
 
     /// Expands `\pdffeedback name`.
     pub fn expand_backend_feedback(&mut self) {
+        if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) <= 0 {
+            // Observed: an error in DVI mode; the keyword is not read.
+            self.print_err("unexpected use of \\pdffeedback");
+            self.help(&[]);
+            self.error();
+            return;
+        }
         const KEYS: &[&str] = &[
             "version",
             "revision",
@@ -139,14 +146,40 @@ impl Engine {
             Some("lastannot") => self.pdf.last_annot.to_string().into_bytes(),
             Some("lastlink") => self.pdf.last_link.to_string().into_bytes(),
             Some("revision") => b"0".to_vec(),
+            Some("retval") => self.pdf.retval.to_string().into_bytes(),
             Some("creationdate") => self.pdf_creation_date().into_bytes(),
-            Some("fontname") | Some("fontobjnum") | Some("fontsize") => {
+            Some(k @ ("fontname" | "fontobjnum" | "fontsize")) => {
                 self.scan_font_ident();
-                b"0".to_vec()
+                let f = self.cur_val.max(0) as u32;
+                if f == 0 {
+                    // A fatal error in LuaTeX.
+                    self.print_err(&format!("invalid font identifier when asking '{k}'"));
+                    self.help(&[]);
+                    self.error();
+                    return self.ins_list(Rc::from(crate::the::str_toks(b"0")));
+                }
+                match k {
+                    "fontname" => self.pdf_font(f).0.to_string().into_bytes(),
+                    "fontobjnum" => self.pdf_font(f).1.to_string().into_bytes(),
+                    _ => {
+                        let mut out = String::new();
+                        retex_arith::print_scaled(&mut out, self.font(f).size);
+                        out.push_str("pt");
+                        out.into_bytes()
+                    }
+                }
             }
             Some("pageref") => {
                 self.scan_int();
-                b"0".to_vec()
+                let page = self.cur_val;
+                if page <= 0 {
+                    self.print_err("invalid page number when asking 'pageref'");
+                    self.help(&[]);
+                    self.error();
+                    b"0".to_vec()
+                } else {
+                    self.pdf_page_ref(page).to_string().into_bytes()
+                }
             }
             Some("colorstackinit") => {
                 let page = self.scan_keyword("page");
@@ -154,18 +187,9 @@ impl Engine {
                 let toks = self.scan_toks_expanded();
                 let init =
                     self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
-                if self.pdf.colorstacks.is_empty() {
-                    // Stack 0 is the predefined colour stack.
-                    self.pdf.colorstacks.push(crate::pdfext::ColorStack {
-                        page: true,
-                        direct: false,
-                        init: b"0 g 0 G".to_vec(),
-                    });
-                }
-                self.pdf
-                    .colorstacks
-                    .push(crate::pdfext::ColorStack { page, direct, init });
-                (self.pdf.colorstacks.len() - 1).to_string().into_bytes()
+                self.pdf_new_colorstack(init, page, direct)
+                    .to_string()
+                    .into_bytes()
             }
             Some(_) => b"0".to_vec(),
             None => Vec::new(),
@@ -176,7 +200,6 @@ impl Engine {
 
     /// The creation date in PDF format, as `\pdffeedback creationdate`.
     pub fn pdf_creation_date(&self) -> String {
-        let (y, mo, d, h, mi) = self.clock;
-        format!("D:{y:04}{mo:02}{d:02}{h:02}{mi:02}00Z")
+        self.start_time.pdf_date()
     }
 }

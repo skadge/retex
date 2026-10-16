@@ -300,12 +300,12 @@ impl Engine {
 
     /// The first line of the log file.
     fn log_banner(&self) -> String {
-        let (y, mo, d, h, mi) = self.clock;
+        let c = self.start_time.civil();
         const MONTHS: [&str; 12] = [
             "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
         ];
         format!(
-            "This is retex, Version {} (LuaTeX 1.22.0 compatible)  ({})  {} {} {}  {:02}:{:02}",
+            "This is retex, Version {} (LuaTeX 1.22.0 compatible)  ({})  {} {} {} {:02}:{:02}",
             env!("CARGO_PKG_VERSION"),
             if self.ini_version {
                 "INITEX".to_owned()
@@ -316,11 +316,11 @@ impl Engine {
                     .trim_end_matches(')')
                     .to_owned()
             },
-            d,
-            MONTHS[(mo as usize).saturating_sub(1).min(11)],
-            y,
-            h,
-            mi
+            c.day,
+            MONTHS[(c.month as usize).saturating_sub(1).min(11)],
+            c.year,
+            c.hour,
+            c.minute
         )
     }
 
@@ -539,7 +539,13 @@ impl Engine {
         }
         self.finish_output();
         if self.total_pages == 0 {
-            self.printer.print_nl("No pages of output.");
+            self.printer.print_nl(
+                if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+                    "warning  (pdf backend): no pages of output."
+                } else {
+                    "No pages of output."
+                },
+            );
             self.printer.print_ln();
         }
         if self.printer.log_opened() {

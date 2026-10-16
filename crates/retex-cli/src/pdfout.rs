@@ -13,7 +13,7 @@ use retex_engine::shipout::{Backend, Finished};
 use retex_font::LoadedFont;
 use retex_pdf::{
     DecimalDigits, Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo,
-    InfoOptions, LiteralMode, Options, PdfDate, WriterOptions,
+    InfoOptions, LiteralMode, Options, WriterOptions,
 };
 
 /// The PDF backend.
@@ -56,7 +56,7 @@ impl PdfBackend {
             producer: "LuaTeX-1.22.0".into(),
             creator: "TeX".into(),
             banner: "This is LuaTeX, Version 1.22.0 (TeX Live 2025/Debian)".into(),
-            date: PdfDate::from_environment(),
+            date: engine.start_time.pdf_date(),
             suppress: int(156).max(0) as u32,
             extra: Vec::new(),
             file_name: self.display_name.clone(),

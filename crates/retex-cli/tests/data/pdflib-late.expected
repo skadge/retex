@@ -1,0 +1,15 @@
+@immediateobj: integer 2, integer 3
+@immediateobj reserved: integer 4, integer 4
+@again: boolean false, string pdf.immediateobj() object in use
+@x y: boolean false, string pdf.immediateobj() invalid argument
+@table: integer 6
+@counts: integer 6, integer 5, integer 1
+@font 1: integer 2, integer 7, integer 655360
+@font 2: integer 2, integer 7, integer 786432
+@font 3: integer 3, integer 8, integer 655360
+@font args: nil nil, nil nil, boolean true
+@feedback: string 2, string 8, string 12.0pt
+@getpos: integer 5391646, integer 14924514
+@hpos vpos: integer 5391646, integer 14924514
+@registerannot: boolean true
+@refobj: boolean true

@@ -17,6 +17,7 @@
 pub mod align;
 pub mod backend;
 pub mod build;
+pub mod clock;
 pub mod cmd;
 mod cmd_gen;
 pub mod codes;
@@ -262,8 +263,8 @@ pub struct Engine {
     pub par_token_cs: CsId,
     /// Whether `\dump` ended the run.
     pub dump_requested: bool,
-    /// The job's date: (year, month, day, hour, minute).
-    pub clock: (i64, i64, i64, i64, i64),
+    /// The job's start time (`\time`, the banner, the PDF creation date).
+    pub start_time: clock::StartTime,
     /// The page builder.
     pub page: typeset::PageState,
     /// Lua functions registered for `\luafunction` (by number).

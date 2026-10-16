@@ -24,13 +24,13 @@ mod common;
 
 use std::path::Path;
 
-use retex_pdf::{Document, InfoOptions, LiteralMode, Options, PdfDate, WriterOptions};
+use retex_pdf::{Document, InfoOptions, LiteralMode, Options, WriterOptions};
 
 const PT: i32 = 65536;
 
 fn build(obj_compress_level: u32, pages: i32, (hmul, hbase): (i32, i32)) -> Vec<u8> {
     let info = InfoOptions {
-        date: PdfDate { unix: 0, offset: 0 },
+        date: "D:19700101000000Z".into(),
         ..Default::default()
     };
     let writer = WriterOptions {

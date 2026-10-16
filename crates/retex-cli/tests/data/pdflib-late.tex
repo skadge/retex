@@ -1,0 +1,42 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1 \pdfvariable compresslevel=0
+\pdfvariable horigin=1in \pdfvariable vorigin=1in \pagewidth=200pt \pageheight=300pt
+\directlua{
+  function S(label, ...)
+    local t = table.pack(...)
+    local out = {}
+    for i = 1, t.n do
+      local v = t[i]
+      local ty = type(v)
+      if ty == "number" then ty = math.type(v) end
+      out[i] = ty .. " " .. tostring(v)
+    end
+    texio.write_nl("log", "@" .. label .. ": " .. table.concat(out, ", "))
+    texio.write_nl("log", "")
+  end
+  function late()
+    S("getpos", pdf.getpos())
+    S("hpos vpos", pdf.gethpos(), pdf.getvpos())
+    pdf.print("PRINT-ORIGIN")
+    pdf.print("direct", "PRINT-DIRECT")
+    S("registerannot", pcall(pdf.registerannot, R))
+    S("refobj", pcall(pdf.refobj, R))
+  end
+  R = pdf.obj("(lazy)")
+  S("immediateobj", pdf.immediateobj("(imm)"), pdf.immediateobj("stream", "imm", "/Z 3"))
+  local r = pdf.reserveobj()
+  S("immediateobj reserved", pdf.immediateobj(r, "(r)"), pdf.getlastobj())
+  S("again", pcall(pdf.immediateobj, r, "(r)"))
+  S("x y", pcall(pdf.immediateobj, "x", "y"))
+  S("table", pdf.obj({type = "raw", string = "(t)", immediate = true}))
+  S("counts", pdf.maxobjnum(), pdf.getnofobjects())
+}
+\font\f=cmr10 \font\g=cmr10 at 12pt \font\h=cmbx10 \relax
+\directlua{
+  for i = 1, 3 do S("font " .. i, pdf.getfontname(i), pdf.getfontobjnum(i), pdf.getfontsize(i)) end
+  S("font args", pdf.getfontname(), pdf.getfontname("1"), pdf.fontname == pdf.getfontname)
+  S("feedback", "\pdffeedback fontname\g", "\pdffeedback fontobjnum\h", "\pdffeedback fontsize\g")
+}
+\shipout\hbox{\kern10pt\raise5pt\hbox{\savepos\latelua{late()}}}
+\csname end\endcsname

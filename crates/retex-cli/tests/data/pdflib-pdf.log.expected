@@ -1,0 +1,33 @@
+ restricted system commands enabled.
+**pdflib-pdf.tex
+(./pdflib-pdf.tex
+getcreationdate: 1
+ string D:19700101000000Z [D:19700101000000Z][140][0] [1][2][3] [4][0]
+last: 4
+ integer 1
+ integer 2
+ integer 3
+ integer 0
+objtypes: 4
+ string obj
+ string annot
+ string others
+ string page
+pageref 3: 1
+ integer 4
+immediateobj (): 2
+ boolean false
+ string pdf.immediateobj() needs at least one argument
+immediateobj table: 2
+ boolean false
+ string pdf.immediateobj() 1st argument must be string
+counts: 4
+ integer 6
+ integer 6
+ integer 0
+ integer 6
+newcolorstack: 1
+ integer 1 [2][3]
+newcolorstack: 1
+ integer 4 [6])
+warning  (pdf backend): no pages of output.

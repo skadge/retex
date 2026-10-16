@@ -104,6 +104,7 @@ impl GlueState {
 impl Engine {
     /// Ships box `p` out (`ship_out`).
     pub fn ship_out(&mut self, p: NodeRef) {
+        self.pdf.page_annots.clear();
         let tracing = self.eqtb.int(ip::TRACINGOUTPUT) > 0;
         if tracing {
             self.printer.print_nl("");
@@ -589,7 +590,26 @@ impl Engine {
                         self.lua_code(&toks)
                     }
                 };
+                // `pdf.getpos`, `pdf.print` and `pdf.registerannot` work on
+                // this context while the code runs.
+                self.pdf.pos = (x, y);
+                let outer = self.pdf.late.replace(Default::default());
                 self.run_lua(&code);
+                let ctx = std::mem::replace(&mut self.pdf.late, outer).unwrap_or_default();
+                if let Some(be) = w.backend.as_deref_mut() {
+                    for (mode, text) in &ctx.prints {
+                        be.literal(*mode, text, x, y);
+                    }
+                }
+                self.pdf.page_annots.extend(ctx.annots);
+            }
+            Whatsit::Other { fields, .. }
+                if self.nodes.subtype(p) == crate::nodes::whatsit_sub::PDF_REFOBJ =>
+            {
+                // The referenced object goes out with this page.
+                if let Some(&n) = fields.first() {
+                    self.pdf_write_object(n as i32);
+                }
             }
             Whatsit::SavePos => {
                 self.last_x_pos = x;
@@ -675,6 +695,9 @@ impl Engine {
     pub fn finish_backend(&mut self) {
         if self.dvi.pages() > 0 {
             self.finish_dvi();
+        } else if self.pdf.output_opened && self.eqtb.int(ip::OUTPUTMODE) <= 0 {
+            // LuaTeX opened the DVI file for `pdf.obj` and leaves it empty.
+            let _ = std::fs::write(self.output_path("dvi"), b"");
         }
         let Some(mut be) = self.backend.take() else {
             return;
@@ -692,18 +715,27 @@ impl Engine {
         self.backend = Some(be);
     }
 
+    /// The path of output file `<jobname>.<ext>` (in `-output-directory`).
+    fn output_path(&self, ext: &str) -> std::path::PathBuf {
+        let job =
+            String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
+        let name = format!("{job}.{ext}");
+        match &self.files.output_dir {
+            Some(d) => d.join(&name),
+            None => std::path::PathBuf::from(&name),
+        }
+    }
+
     /// Writes the postamble and the DVI file `<jobname>.dvi` (§642).
     fn finish_dvi(&mut self) {
         let mut dvi = std::mem::take(&mut self.dvi);
         let pages = dvi.pages();
         let data = dvi.finish(self);
-        let job =
-            String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
-        let name = format!("{job}.dvi");
-        let path = match &self.files.output_dir {
-            Some(d) => d.join(&name),
-            None => std::path::PathBuf::from(&name),
-        };
+        let path = self.output_path("dvi");
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if std::fs::write(&path, &data).is_err() {
             self.printer.print_nl("! I can't write on file `");
             self.printer.print_bytes(name.as_bytes());

@@ -57,13 +57,12 @@ pub mod info;
 pub mod md5;
 pub mod num;
 pub mod object;
-pub mod tz;
 pub mod writer;
 
 pub use content::{Content, LiteralMode};
 pub use document::{Document, FontId, Options};
 pub use font::{FontDescriptor, FontKind, FontProgram, FontSpec, GlyphInfo};
-pub use info::{InfoOptions, PdfDate};
+pub use info::InfoOptions;
 pub use num::{DecimalDigits, Sp};
 pub use object::{Obj, ObjRef};
 pub use writer::{PdfWriter, Trailer, WriterOptions};

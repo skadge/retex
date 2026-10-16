@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension"})}
+\message{[\the\pdfvariable compresslevel]}
+\pdfvariable compresslevel=3
+\message{[\the\pdfvariable compresslevel]}
+\message{[\pdffeedback lastobj]}
+\setbox0\hbox{\immediate\pdfextension obj {(a)}\pdfextension literal {x}}
+\showboxdepth=10 \showboxbreadth=100 \showbox0
+\csname end\endcsname

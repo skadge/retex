@@ -74,6 +74,70 @@ pub struct ColorStack {
     pub init: Vec<u8>,
 }
 
+/// Kinds of PDF object numbers, as `pdf.getobjtype` names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjKind {
+    /// `\pdfextension obj`, `pdf.obj`, `pdf.reserveobj()`.
+    Obj,
+    /// `\pdfextension annot`, `pdf.reserveobj("annot")`.
+    Annot,
+    /// Links (`\pdfextension startlink`); LuaTeX reports `others`.
+    Link,
+    /// Page objects (`pdf.getpageref`, `\pdffeedback pageref`).
+    Page,
+    /// Font objects (`pdf.getfontobjnum`, `\pdffeedback fontobjnum`).
+    Font,
+}
+
+impl ObjKind {
+    /// The name returned by `pdf.getobjtype`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ObjKind::Obj => "obj",
+            ObjKind::Annot => "annot",
+            ObjKind::Link => "others",
+            ObjKind::Page => "page",
+            ObjKind::Font => "font",
+        }
+    }
+}
+
+/// Dictionary texts set from Lua (`pdf.setcatalog` and friends). They are
+/// independent of the token lists set at the TeX end and are written after
+/// them; `None` means never set (the getters return `nil`).
+#[derive(Clone, Debug, Default)]
+pub struct LuaPdfTexts {
+    /// `pdf.setcatalog`.
+    pub catalog: Option<Vec<u8>>,
+    /// `pdf.setinfo`.
+    pub info: Option<Vec<u8>>,
+    /// `pdf.setnames`.
+    pub names: Option<Vec<u8>>,
+    /// `pdf.settrailer`.
+    pub trailer: Option<Vec<u8>>,
+    /// `pdf.settrailerid`.
+    pub trailer_id: Option<Vec<u8>>,
+    /// `pdf.setpageattributes`.
+    pub page_attributes: Option<Vec<u8>>,
+    /// `pdf.setpageresources`.
+    pub page_resources: Option<Vec<u8>>,
+    /// `pdf.setpagesattributes`.
+    pub pages_attributes: Option<Vec<u8>>,
+    /// `pdf.setxformattributes`.
+    pub xform_attributes: Option<Vec<u8>>,
+    /// `pdf.setxformresources`.
+    pub xform_resources: Option<Vec<u8>>,
+}
+
+/// State of the `\latelua` call being executed at shipout.
+#[derive(Clone, Debug, Default)]
+pub struct LateLuaContext {
+    /// Literals queued by `pdf.print`: (literal mode, text).
+    pub prints: Vec<(u8, Vec<u8>)>,
+    /// Annotations added with `pdf.registerannot`.
+    pub annots: Vec<i32>,
+}
+
 /// Document-level PDF state.
 #[derive(Clone, Debug, Default)]
 pub struct PdfState {
@@ -101,9 +165,34 @@ pub struct PdfState {
     pub last_annot: i32,
     /// `\pdffeedback lastlink`.
     pub last_link: i32,
-    /// Object numbers allocated before a backend exists (pre-allocated in
-    /// order; the backend takes them over).
+    /// The highest object number allocated so far.
     pub next_obj: i32,
+    /// The kind of each allocated object number.
+    pub kinds: std::collections::HashMap<i32, ObjKind>,
+    /// Page object numbers by page number (forward references included).
+    pub page_refs: std::collections::HashMap<i32, i32>,
+    /// PDF fonts (resource name number, object number) by font, see
+    /// [`Engine::pdf_font`].
+    pub fonts: std::collections::HashMap<u32, (u32, i32)>,
+    /// `pdf.setfontattributes` texts by font.
+    pub font_attrs: std::collections::HashMap<u32, Vec<u8>>,
+    /// Map files and map lines (`pdf.mapfile`, `pdf.mapline`,
+    /// `\pdfextension mapfile`/`mapline`), in order.
+    pub map_entries: Vec<Vec<u8>>,
+    /// Texts set from Lua.
+    pub lua: LuaPdfTexts,
+    /// `\pdffeedback retval`.
+    pub retval: i32,
+    /// The position (PDF coordinates, sp) of the last `\latelua`, for
+    /// `pdf.getpos`.
+    pub pos: (i32, i32),
+    /// The `\latelua` being executed, if any.
+    pub late: Option<LateLuaContext>,
+    /// Annotations registered from Lua for the page being shipped.
+    pub page_annots: Vec<i32>,
+    /// Whether `pdf.obj` opened the output file (in DVI mode LuaTeX then
+    /// leaves an empty DVI file when no page is shipped out).
+    pub output_opened: bool,
 }
 
 impl Engine {
@@ -113,18 +202,97 @@ impl Engine {
         self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
     }
 
-    /// Allocates a PDF object number.
-    pub fn pdf_alloc_obj(&mut self) -> i32 {
-        match self.backend.take() {
+    /// Allocates a PDF object number of kind `kind`.
+    pub fn pdf_alloc_obj(&mut self, kind: ObjKind) -> i32 {
+        let n = match self.backend.take() {
             Some(mut be) => {
                 let n = be.alloc_object(self);
                 self.backend = Some(be);
                 n
             }
-            None => {
-                self.pdf.next_obj += 1;
-                self.pdf.next_obj
-            }
+            None => self.pdf.next_obj + 1,
+        };
+        self.pdf.next_obj = self.pdf.next_obj.max(n);
+        self.pdf.kinds.insert(n, kind);
+        n
+    }
+
+    /// The kind of object number `n`, if it was allocated.
+    pub fn pdf_obj_kind(&self, n: i32) -> Option<ObjKind> {
+        self.pdf.kinds.get(&n).copied()
+    }
+
+    /// The object number of page `page` (counting from 1), allocated on
+    /// first request (`pdf.getpageref`, `\pdffeedback pageref`).
+    pub fn pdf_page_ref(&mut self, page: i32) -> i32 {
+        if let Some(&n) = self.pdf.page_refs.get(&page) {
+            return n;
+        }
+        let n = self.pdf_alloc_obj(ObjKind::Page);
+        self.pdf.page_refs.insert(page, n);
+        n
+    }
+
+    /// The PDF font of font `f`: the number in its resource name `/F<n>`
+    /// and its object number. Fonts with the same name share one PDF font.
+    /// It is created when first asked for (by `\pdffeedback fontname` or
+    /// `fontobjnum`, or their Lua counterparts), named after the font
+    /// asked for, and gets an object number then (observed: asking for
+    /// `cmr10 at 12pt` before `cmr10` names both after the former).
+    pub fn pdf_font(&mut self, f: u32) -> (u32, i32) {
+        if let Some(&r) = self.pdf.fonts.get(&f) {
+            return r;
+        }
+        let name = self.font(f).name.clone();
+        let shared = self
+            .pdf
+            .fonts
+            .iter()
+            .filter(|(g, _)| self.font_exists(**g as i32) && self.font(**g).name == name)
+            .map(|(_, r)| *r)
+            .min();
+        let r = match shared {
+            Some(r) => r,
+            None => (f, self.pdf_alloc_obj(ObjKind::Font)),
+        };
+        self.pdf.fonts.insert(f, r);
+        r
+    }
+
+    /// Defines a new colour stack and returns its number; stack 0 is the
+    /// predefined one (`\pdffeedback colorstackinit`, `pdf.newcolorstack`).
+    pub fn pdf_new_colorstack(&mut self, init: Vec<u8>, page: bool, direct: bool) -> i32 {
+        if self.pdf.colorstacks.is_empty() {
+            self.pdf.colorstacks.push(ColorStack {
+                page: true,
+                direct: false,
+                init: b"0 g 0 G".to_vec(),
+            });
+        }
+        self.pdf.colorstacks.push(ColorStack { page, direct, init });
+        (self.pdf.colorstacks.len() - 1) as i32
+    }
+
+    /// Appends a `pdf_refobj` whatsit for object `n` to the current list
+    /// (`\pdfextension refobj`, `pdf.refobj` in `\directlua`).
+    pub fn pdf_append_refobj(&mut self, n: i32) {
+        self.append_whatsit(
+            whatsit_sub::PDF_REFOBJ,
+            Whatsit::Other {
+                fields: vec![i64::from(n)],
+                data: Vec::new(),
+            },
+        );
+    }
+
+    /// Stores object `obj`, makes it `\pdffeedback lastobj`, and writes it
+    /// now if `immediate`.
+    pub fn pdf_define_object(&mut self, obj: PdfObject, immediate: bool) {
+        let n = obj.num;
+        self.pdf.last_obj = n;
+        self.pdf.objects.insert(n, obj);
+        if immediate {
+            self.pdf_write_object(n);
         }
     }
 
@@ -211,6 +379,11 @@ impl Engine {
     /// Executes `\pdfextension` (`immediate` when prefixed by
     /// `\immediate`).
     pub fn pdf_extension(&mut self, immediate: bool) {
+        if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) <= 0 {
+            // Observed: in DVI mode LuaTeX ignores `\pdfextension` without
+            // reading any keyword.
+            return;
+        }
         if self.scan_keyword("literal") {
             let late = self.scan_keyword("shipout");
             let mode = if self.scan_keyword("direct") {
@@ -281,16 +454,10 @@ impl Engine {
         } else if self.scan_keyword("refobj") {
             self.scan_int();
             let n = self.cur_val;
-            self.append_whatsit(
-                whatsit_sub::PDF_REFOBJ,
-                Whatsit::Other {
-                    fields: vec![i64::from(n)],
-                    data: Vec::new(),
-                },
-            );
+            self.pdf_append_refobj(n);
         } else if self.scan_keyword("annot") {
             let objnum = if self.scan_keyword("reserveobjnum") {
-                let n = self.pdf_alloc_obj();
+                let n = self.pdf_alloc_obj(ObjKind::Annot);
                 self.pdf.last_annot = n;
                 self.scan_optional_space();
                 return;
@@ -298,7 +465,7 @@ impl Engine {
                 self.scan_int();
                 self.cur_val
             } else {
-                self.pdf_alloc_obj()
+                self.pdf_alloc_obj(ObjKind::Annot)
             };
             self.pdf.last_annot = objnum;
             let (w, h, d) = self.scan_pdf_rule_spec();
@@ -317,7 +484,7 @@ impl Engine {
                 attr = self.scan_pdf_string();
             }
             let action = self.scan_pdf_action();
-            let objnum = self.pdf_alloc_obj();
+            let objnum = self.pdf_alloc_obj(ObjKind::Link);
             self.pdf.last_link = objnum;
             let mut data = attr;
             data.push(0);
@@ -425,10 +592,10 @@ impl Engine {
         } else if self.scan_keyword("fontattr") {
             self.scan_int();
             let _ = self.scan_pdf_string();
-        } else if self.scan_keyword("mapfile")
-            || self.scan_keyword("mapline")
-            || self.scan_keyword("includechars")
-        {
+        } else if self.scan_keyword("mapfile") || self.scan_keyword("mapline") {
+            let s = self.scan_pdf_string();
+            self.pdf.map_entries.push(s);
+        } else if self.scan_keyword("includechars") {
             let _ = self.scan_pdf_string();
         } else if self.scan_keyword("linkstate") {
             self.scan_int();
@@ -441,8 +608,9 @@ impl Engine {
             }
         } else if self.scan_keyword("endthread") {
         } else {
-            self.print_err("Unexpected use of \\pdfextension");
-            self.help(&["The above should have been an extension keyword."]);
+            // LuaTeX 1.22: lower case, no help text.
+            self.print_err("unexpected use of \\pdfextension");
+            self.help(&[]);
             self.error();
         }
     }
@@ -450,7 +618,7 @@ impl Engine {
     /// `\pdfextension obj …`.
     fn pdf_obj(&mut self, immediate: bool) {
         if self.scan_keyword("reserveobjnum") {
-            let n = self.pdf_alloc_obj();
+            let n = self.pdf_alloc_obj(ObjKind::Obj);
             self.pdf.objects.insert(
                 n,
                 PdfObject {
@@ -465,7 +633,7 @@ impl Engine {
             self.scan_int();
             self.cur_val
         } else {
-            self.pdf_alloc_obj()
+            self.pdf_alloc_obj(ObjKind::Obj)
         };
         let uncompressed = self.scan_keyword("uncompressed");
         let mut obj = PdfObject {
@@ -484,11 +652,7 @@ impl Engine {
             obj.file = true;
         }
         obj.data = self.scan_pdf_string();
-        self.pdf.last_obj = n;
-        self.pdf.objects.insert(n, obj);
-        if immediate {
-            self.pdf_write_object(n);
-        }
+        self.pdf_define_object(obj, immediate);
     }
 
     /// Writes object `n` through the backend now.
