@@ -18,7 +18,7 @@
 //! * The page keys `/Group` … `/SeparationInfo` are copied when the page
 //!   itself has them, in that fixed order. `/Resources` (inherited or not,
 //!   always as a direct dictionary) comes last and is left out if the page
-//!   has none.
+//!   has none, with the warning "Page /Resources missing".
 //! * The `attr {…}` text of `\saveimageresource` follows on its own line:
 //!   `/Resources << … >>\n<attr>\n /Length …`.
 //! * A page with a single content stream keeps that stream's data and
@@ -140,9 +140,12 @@ impl PdfImport {
                 self.serialize(w, v, &mut d);
             }
         }
+        let mut warnings = Vec::new();
         if let Some(res) = p.resources.as_ref().and_then(|r| file.resolve(r)) {
             d.extend_from_slice(b" /Resources ");
             self.serialize(w, &res, &mut d);
+        } else {
+            warnings.push("Page /Resources missing".to_owned());
         }
         if !opts.attr.is_empty() {
             d.push(b'\n');
@@ -187,7 +190,8 @@ impl PdfImport {
             }
             _ => w.write_stream(form, &d, b"", true)?,
         }
-        self.flush(w, file)
+        warnings.extend(self.flush(w, file)?);
+        Ok(warnings)
     }
 
     /// The output number of source object `n`, queueing it for copying the

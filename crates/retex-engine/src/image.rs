@@ -153,6 +153,22 @@ impl Engine {
                 return;
             }
         };
+        // LuaTeX compares the file's header version with the output's: a
+        // warning, or an error with `\pdfvariable inclusionerrorlevel` > 0.
+        if let Some(found) = info.pdf_version {
+            let int = |i: u32| self.eqtb.int(i).max(0) as u32;
+            let allowed = (
+                int(crate::backend::MAJOR_VERSION),
+                int(crate::backend::MINOR_VERSION),
+            );
+            if let Some(msg) = retex_image::pdf::version_message(found, allowed) {
+                if self.eqtb.int(145) > 0 {
+                    self.image_error(&name, &msg);
+                    return;
+                }
+                self.luatex_warning(&format!("file {name}) (pdf inclusion"), &msg);
+            }
+        }
         for (cat, msg) in &info.warnings {
             self.luatex_warning(&format!("file {name}) ({cat}"), msg);
         }
