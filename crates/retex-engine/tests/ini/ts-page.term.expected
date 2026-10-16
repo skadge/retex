@@ -1,0 +1,532 @@
+ restricted system commands enabled.
+(./ts-page.tex
+%% goal height=40.0, max depth=2.0
+% t=0.0 g=40.0 b=10000 p=0 c=100000#
+% t=10.0 g=31.58966 b=10000 p=0 c=100000#
+% t=22.0 g=31.58966 b=10000 p=0 c=100000#
+% split100 to -4.80652,6.83331 p=0
+% t=34.0 g=28.17932 b=* p=-10000 c=*
+! Undefined control sequence.
+<output> ...e {[output \the \outputpenalty \space 
+                                                  \topmark |\firstmark |\bot...
+
+l.13 \penalty-10000
+                   
+[output 10000|m1|m2]
+> \box255=
+\vbox(31.58966+0.0)x100.0, direction TLT
+.\mark{m1}
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 66.11105fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm n
+..\tenrm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\mark{m2}
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 65.55551fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\kern-0.27779 (font)
+..\tenrm w
+..\kern-0.27779 (font)
+..\tenrm o
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> ... |\firstmark |\botmark ]}\showbox 255 
+                                                  \showbox 100 \setbox 0\box...
+
+l.13 \penalty-10000
+                   
+> \box100=
+\vbox(6.83331+0.0)x23.11115, direction TLT
+.\hbox(6.83331+0.0)x23.11115, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+
+! OK.
+<output> ...|\botmark ]}\showbox 255 \showbox 100 
+                                                  \setbox 0\box 255 \setbox ...
+
+l.13 \penalty-10000
+                   
+%% goal height=40.0, max depth=2.0
+% split100 to 20.0,18.83331 p=0
+% t=10.0 g=25.58533 b=10000 p=-10000 c=-10000#
+! Undefined control sequence.
+<output> ...e {[output \the \outputpenalty \space 
+                                                  \topmark |\firstmark |\bot...
+
+l.13 \penalty-10000
+                   
+[output -10000m2|m2|m2]
+> \box255=
+\vbox(25.58533+0.0)x100.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 58.86105fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm h
+..\tenrm r
+..\tenrm e
+..\tenrm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> ... |\firstmark |\botmark ]}\showbox 255 
+                                                  \showbox 100 \setbox 0\box...
+
+l.13 \penalty-10000
+                   
+> \box100=
+\vbox(18.83331+0.0)x22.83336, direction TLT
+.\hbox(6.83331+0.0)x22.69449, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm B
+.\penalty 0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x22.83336, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm C
+
+! OK.
+<output> ...|\botmark ]}\showbox 255 \showbox 100 
+                                                  \setbox 0\box 255 \setbox ...
+
+l.13 \penalty-10000
+                   
+%% goal height=40.0, max depth=2.0
+% t=0.0 g=31.58966 b=10000 p=0 c=100000#
+
+### vertical mode entered at line 0
+### current page:
+\insert100, natural size 6.83331; split(0.0,0.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\hbox(6.83331+0.0)x23.25003, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm D
+\glue(\topskip) 3.05556
+\hbox(6.94444+0.0)x100.0, glue set 63.58325fil, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm l
+.\tenrm i
+.\tenrm n
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\tenrm u
+.\tenrm r
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+total height 10.0
+ goal height 31.58966
+\insert100 adds 3.41034
+### recent contributions:
+\kern3.0
+prevdepth 0.0, prevgraf 1 line
+
+! OK.
+l.15 \showlists
+               
+
+Underfull \vbox (badness 10000) detected at line 17
+
+\vbox(8.0+0.0)x5.00002, direction TLT
+.\hbox(4.30554+0.0)x5.00002, direction TLT
+..\tenrm a
+.\mark{s1}
+
+[s1|s1]
+> \box3=
+\vbox(33.94444+0.0)x5.55557, direction TLT
+.\glue(\splittopskip) 0.0
+.\hbox(6.94444+0.0)x5.55557, direction TLT
+..\tenrm b
+.\mark{s2}
+.\glue 3.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x4.44444, direction TLT
+..\tenrm c
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x5.55557, direction TLT
+..\tenrm d
+
+! OK.
+l.19 \showbox3 
+               \showbox4
+> \box4=
+\vbox(8.0+0.0)x5.00002, direction TLT
+.\hbox(4.30554+0.0)x5.00002, direction TLT
+..\tenrm a
+.\mark{s1}
+
+! OK.
+l.19 \showbox3 \showbox4
+                        
+% t=16.4 g=31.58966 b=10000 p=0 c=100000#
+% t=21.4 plus 2.0 minus 1.0 g=31.58966 b=10000 p=100 c=100000#
+
+### vertical mode entered at line 0
+### current page:
+\insert100, natural size 6.83331; split(0.0,0.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\hbox(6.83331+0.0)x23.25003, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm D
+\glue(\topskip) 3.05556
+\hbox(6.94444+0.0)x100.0, glue set 63.58325fil, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm l
+.\tenrm i
+.\tenrm n
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\tenrm u
+.\tenrm r
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+\kern3.0
+\kern3.0
+\rule(0.4+0.0)x*
+\glue 5.0 plus 2.0 minus 1.0
+\penalty 100
+total height 21.4 plus 2.0 minus 1.0
+ goal height 31.58966
+\insert100 adds 3.41034
+prevdepth ignored, prevgraf 1 line
+
+! OK.
+l.20 ...t plus 2pt minus 1pt\penalty100 \showlists
+                                                  
+[31.58966pt,21.4pt,2.0pt,100]
+% split100 to 13.16669,8.88889 p=0
+% t=21.4 plus 2.0 minus 1.0 g=27.14935 b=2368 p=0 c=2368#
+
+### vertical mode entered at line 0
+### current page:
+\insert100, natural size 6.83331; split(0.0,0.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\hbox(6.83331+0.0)x23.25003, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm D
+\glue(\topskip) 3.05556
+\hbox(6.94444+0.0)x100.0, glue set 63.58325fil, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm l
+.\tenrm i
+.\tenrm n
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\tenrm u
+.\tenrm r
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+\kern3.0
+\kern3.0
+\rule(0.4+0.0)x*
+\glue 5.0 plus 2.0 minus 1.0
+\penalty 100
+\insert100, natural size 84.88889; split(0.0,0.0); float cost 0
+.\hbox(6.94444+1.94444)x13.33337, direction TLT
+..\tenrm b
+..\tenrm i
+..\tenrm g
+.\glue 30.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x26.6945, direction TLT
+..\tenrm b
+..\tenrm i
+..\tenrm g
+..\tenrm g
+..\tenrm e
+..\tenrm r
+.\penalty -5
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.2778, direction TLT
+..\tenrm x
+.\glue 10.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+1.94444)x5.2778, direction TLT
+..\tenrm y
+\glue(\parskip) 0.0
+\hbox(6.94444+0.0)x100.0, glue set 66.11105fil, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm l
+.\tenrm i
+.\tenrm n
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm ^^L (ligature fi)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+total height 28.34444 plus 2.0 minus 1.0
+ goal height 27.14935
+\insert100 adds 7.85828, #2 might split
+prevdepth 0.0, prevgraf 1 line
+
+! OK.
+l.24 \showlists
+               
+% t=28.34444 plus 2.0 minus 1.0 g=27.14935 b=* p=0 c=*
+! Undefined control sequence.
+<output> ...e {[output \the \outputpenalty \space 
+                                                  \topmark |\firstmark |\bot...
+
+...
+l.25 \end
+         
+[output 10000m2|m2|m2]
+> \box255=
+\vbox(27.14935+0.0)x100.0, glue set 2.87468, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 63.58325fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm o
+..\tenrm u
+..\tenrm r
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\kern3.0
+.\kern3.0
+.\rule(0.4+0.0)x*
+.\glue 5.0 plus 2.0 minus 1.0
+.\penalty 100
+
+! OK.
+<output> ... |\firstmark |\botmark ]}\showbox 255 
+                                                  \showbox 100 \setbox 0\box...
+
+...
+l.25 \end
+         
+> \box100=
+\vbox(13.77776+1.94444)x23.25003, direction TLT
+.\glue(\splittopskip) 0.0
+.\hbox(6.83331+0.0)x23.25003, direction TLT
+..\tenrm i
+..\tenrm n
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm D
+.\hbox(6.94444+1.94444)x13.33337, direction TLT
+..\tenrm b
+..\tenrm i
+..\tenrm g
+
+! OK.
+<output> ...|\botmark ]}\showbox 255 \showbox 100 
+                                                  \setbox 0\box 255 \setbox ...
+
+...
+l.25 \end
+         
+%% goal height=40.0, max depth=2.0
+% split100 to 20.0,18.94444 p=0
+% t=0.0 g=25.53192 b=10000 p=0 c=100000#
+% t=10.0 g=25.53192 b=10000 p=0 c=100000#
+% t=10.0 plus 1.0fill g=25.53192 b=0 p=-1073741824 c=-1073741824#
+! Undefined control sequence.
+<output> ...e {[output \the \outputpenalty \space 
+                                                  \topmark |\firstmark |\bot...
+
+...
+l.25 \end
+         
+[output -1073741824m2|m2|m2]
+> \box255=
+\vbox(25.53192+0.0)x100.0, glue set 15.53192fill, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 66.11105fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm ^^L (ligature fi)
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+.\glue 0.0 plus 1.0fill
+
+! OK.
+<output> ... |\firstmark |\botmark ]}\showbox 255 
+                                                  \showbox 100 \setbox 0\box...
+
+...
+l.25 \end
+         
+> \box100=
+\vbox(18.94444+0.0)x26.6945, direction TLT
+.\glue(\splittopskip) 0.0
+.\hbox(6.94444+1.94444)x26.6945, direction TLT
+..\tenrm b
+..\tenrm i
+..\tenrm g
+..\tenrm g
+..\tenrm e
+..\tenrm r
+.\penalty -5
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.2778, direction TLT
+..\tenrm x
+
+! OK.
+<output> ...|\botmark ]}\showbox 255 \showbox 100 
+                                                  \setbox 0\box 255 \setbox ...
+
+...
+l.25 \end
+         
+%% goal height=40.0, max depth=2.0
+% t=0.0 g=31.87958 b=10000 p=0 c=100000#
+% t=10.0 g=31.87958 b=10000 p=0 c=100000#
+% t=10.0 plus 1.0fill g=31.87958 b=0 p=-1073741824 c=-1073741824#
+! Undefined control sequence.
+<output> ...e {[output \the \outputpenalty \space 
+                                                  \topmark |\firstmark |\bot...
+
+...
+l.25 \end
+         
+[output -1073741824m2|m2|m2]
+> \box255=
+\vbox(31.87958+0.0)x100.0, glue set 21.87958fill, direction TLT
+.\glue(\topskip) 10.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+.\glue 0.0 plus 1.0fill
+
+! OK.
+<output> ... |\firstmark |\botmark ]}\showbox 255 
+                                                  \showbox 100 \setbox 0\box...
+
+...
+l.25 \end
+         
+> \box100=
+\vbox(4.30554+1.94444)x5.2778, direction TLT
+.\glue(\splittopskip) 0.0
+.\hbox(4.30554+1.94444)x5.2778, direction TLT
+..\tenrm y
+
+! OK.
+<output> ...|\botmark ]}\showbox 255 \showbox 100 
+                                                  \setbox 0\box 255 \setbox ...
+
+...
+l.25 \end
+         
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on ts-page.log.

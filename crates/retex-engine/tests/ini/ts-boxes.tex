@@ -1,0 +1,44 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm \font\tenit=cmti10
+\setbox0\hbox{AVA office fi -- x\kern3pt y\hskip 2pt plus 1fil minus 3pt\vrule\penalty5 a\-b\discretionary{x}{y}{z}\char`A\ \/ff}
+\showbox0
+\setbox1\vbox{\hrule\vskip3pt\kern2pt\penalty3 \box0 \hbox{}}
+\showbox1
+\setbox0\hbox to 50pt{\tenit f\/\tenrm\mark{abc}\vadjust{\kern1pt}\insert100{\kern2pt}%
+\leaders\hrule\hfil\cleaders\hbox{x}\hskip3pt\xleaders\vrule\hfill
+\raise2pt\hbox{}\lower1pt\vbox{}\hskip0pt minus 1fil\hskip 0pt plus -2fill}
+\showbox0
+\setbox0\hbox to 5pt{xxx}
+\showbox0
+\setbox0\hbox spread 5pt{x\hskip0pt plus 3pt}
+\showbox0
+\setbox0\hbox to 5pt{x\hskip 0pt minus 10pt}
+\showbox0
+\setbox0\vbox to 20pt{\moveleft3pt\hbox{}\vfil\vss\vskip 1pt plus 2pt minus 3pt}
+\showbox0
+\setbox0\vtop{\hbox{x}\hbox{y}}
+\showbox0
+\setbox0\vbox{\hbox{x}\penalty3 \hbox{y}}
+\showbox0
+\showbox2
+\setbox2\hbox{}
+\showbox2
+\showboxdepth=1 \showboxbreadth=2
+\setbox0\vbox{\hbox{x}\penalty3 \hbox{y\hbox{\hbox{}}}\hbox{}}
+\showbox0
+\showboxdepth=100 \showboxbreadth=100
+\setbox0\hbox{\discretionary{\hbox{a\hbox{b}}x}{yz}{}}
+\showbox0
+\setbox0\vbox to 10pt{\hbox{x}\vskip 0pt plus 1pt\hbox{y}}
+\setbox3\copy0 \setbox4\hbox{\unhcopy2 a\unhbox2}
+\message{[\the\wd0,\the\ht0,\the\dp0,\the\badness]}
+\wd0=7pt \showbox0
+\setbox0\hbox{a\setbox5\lastbox b\hbox{c}\setbox6\lastbox\kern1pt\unkern\penalty1\unpenalty\hskip1pt\unskip}
+\showbox0 \showbox6
+\setbox0\hpack{ff-x AV}\showbox0
+\setbox0\vbox{\hsize=100pt \hbox{}\unvcopy3 \unvbox3}\showbox0
+\setbox0\vbox{\hbox{x}\showlists \prevdepth=-1000pt \hbox{y}}\showbox0
+\setbox0\hbox{\vbox{\hrule width 2pt}\vrule height 1pt depth 2pt width 3pt}\showbox0
+\setbox0\hbox{\accent`^ a\accent'177 Q}\showbox0
+\end

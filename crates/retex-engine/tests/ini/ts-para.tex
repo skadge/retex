@@ -1,0 +1,31 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm
+\output={\showbox255 \setbox0\box255 \deadcycles=0 }
+\hsize=100pt \parindent=10pt \baselineskip=12pt \tolerance=1000 \pretolerance=100
+\vsize=50pt \maxdepth=2pt \topskip=10pt
+\parfillskip=0pt plus 1fil
+\tracingparagraphs=1 \tracingpages=1
+\hyphenpenalty=50 \exhyphenpenalty=50 \linepenalty=10 \adjdemerits=10000 \doublehyphendemerits=10000
+\finalhyphendemerits=5000
+The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy
+dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.
+
+\pretolerance=-1
+x\discretionary{a}{b}{c}yy\-zz\hskip 3pt plus 100pt x-y\par
+\showlists
+\hangindent=20pt \hangafter=-1 \leftskip=3pt plus 1pt \rightskip=0pt plus 20pt
+\noindent A paragraph with hanging indentation that should be broken into a few lines here.
+\par
+\parshape 3 1pt 50pt 2pt 60pt 3pt 70pt \looseness=1
+A paragraph with a shape and looseness, which is long enough to need some lines of text.
+\par
+\emergencystretch=10pt \tolerance=100 \leftskip=0pt \rightskip=0pt
+Unbreakable-words-in-a-row produce trouble: Supercalifragilisticexpialidocious
+again and again.\par
+\showlists
+\everypar{\message{[everypar]}}\clubpenalty=150 \widowpenalty=151 \interlinepenalty=7 \brokenpenalty=13
+\tolerance=10000 \hsize=40pt
+One two three four five six seven eight nine ten eleven twelve thir\-teen.\par
+\prevgraf=5 \showthe\prevgraf
+\end

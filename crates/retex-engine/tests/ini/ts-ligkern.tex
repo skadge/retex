@@ -1,0 +1,37 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \tenrm
+\output={\setbox0\box255 \deadcycles=0 }
+\hsize=0pt
+\noindent ab\boundary7 \noboundary\wordboundary\protrusionboundary5 x-y--z\-w\discretionary{1}{2}{3}ff\ \/
+\sfcode`\.=3000 a. b.\ c.\spaceskip=1pt plus 2pt\relax{} d. e\xspaceskip=4pt\relax{} f. g
+\penalty7\kern 2pt\hskip 3pt\showlists
+\setbox0\lastbox
+\unskip\unkern\unpenalty\showlists
+\par
+\spaceskip=0pt \xspaceskip=0pt
+\setbox1\hbox{ab\boundary7 \noboundary\wordboundary\protrusionboundary5 x-y--z\-w\discretionary{1}{2}{3}ff}
+\showbox1
+\hyphenpenalty=11 \exhyphenpenalty=22
+\setbox0\hbox{a---b a- -a a-\relax b \hyphenpenalty=33 c\-d\discretionary{}{}{}e
+-- a-{}-b a\kern0pt-b
+}
+\showbox0
+\setbox0\hbox{\exhyphenpenalty=33 \hyphenpenalty=44 a\-b\discretionary{}{}{}c-d a-\kern0pt b a-\hbox{}b a-\penalty7 b}
+\showbox0
+\setbox0\hbox{-a}\showbox0
+\setbox0\hbox{a-}\showbox0
+\setbox0\hbox{1-2 \char45 x a\char45 b}\showbox0
+\exhyphenchar=`\x
+\setbox0\hbox{axb a-b}\showbox0
+\exhyphenchar=`\-
+\setbox0\hbox{\tenrm ff\discretionary{f}{i}{fi}i AV\discretionary{A}{V}{AV}A ff\-ff\-i}
+\showbox0
+\setbox1\hbox{A}
+\setbox0\hbox{\unhcopy1 V\unhcopy1}\showbox0
+\setbox1\hbox{ff}
+\setbox0\hbox{\unhcopy1 i}\showbox0
+\setbox0\hbox{A\hbox{V}\vrule V\kern0pt A\penalty0 V\hskip0pt A\char`V}\showbox0
+\setbox0\hbox{A\nullfont V\tenrm A\font\x=cmr10 at 5pt \x V}\showbox0
+\setbox0\hbox{``Quote'' -- fluffy, ``flow'' --- ?` !` affluent}\showbox0
+\end

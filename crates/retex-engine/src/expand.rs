@@ -68,6 +68,13 @@ impl Engine {
     /// Expands the current token while it is expandable (`x_token`).
     pub fn x_token(&mut self) {
         while self.cur_cmd > Cmd::MAX_COMMAND {
+            if self.cur_cmd == Cmd::EndTemplate {
+                // LuaTeX converts `\endtemplate` in place (as
+                // `get_x_token` does) instead of backing up `\endv`.
+                self.cur_cs = self.cs.frozen_endv;
+                self.cur_cmd = Cmd::Endv;
+                break;
+            }
             self.expand();
             self.get_next();
         }

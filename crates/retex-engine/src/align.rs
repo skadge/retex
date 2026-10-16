@@ -628,6 +628,7 @@ impl Engine {
                         b.height = widths[k];
                     }
                 }
+                self.make_unset(u, 0, 0, 0, 0, 0);
                 push(self, u);
             }
         }

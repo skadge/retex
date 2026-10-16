@@ -56,6 +56,9 @@ pub struct Printer {
     pub selector: Selector,
     /// Characters on the current terminal line.
     pub term_offset: usize,
+    /// Whether the last terminal output was an automatic line break at
+    /// `max_print_line`.
+    pub term_just_wrapped: bool,
     /// Characters on the current log line.
     pub file_offset: usize,
     /// Maximum line length for terminal and log.
@@ -101,6 +104,7 @@ impl Printer {
         Printer {
             selector: Selector::TermOnly,
             term_offset: 0,
+            term_just_wrapped: false,
             file_offset: 0,
             max_print_line: 79,
             error_line: 79,
@@ -221,9 +225,11 @@ impl Printer {
             }
             self.wterm(bytes);
             self.term_offset += n;
+            self.term_just_wrapped = false;
             if self.term_offset >= self.max_print_line {
                 self.wterm(b"\n");
                 self.term_offset = 0;
+                self.term_just_wrapped = true;
             }
         }
         if log {

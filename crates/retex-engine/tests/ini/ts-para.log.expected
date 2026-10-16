@@ -1,0 +1,2068 @@
+ restricted system commands enabled.
+**ts-para.tex
+(./ts-para.tex
+@firstpass
+[]\tenrm The quick brown fox 
+@ via @0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @0
+@secondpass
+[]\tenrm The quick brown fox 
+@ via @0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @0
+jumps over the lazy dog. 
+@ via @1 b=* p=0 d=*
+@@2: line 2.3 t=100 -> @1
+The quick brown fox 
+@ via @2 b=725 p=0 d=550225
+@@3: line 3.0 t=550325 -> @2
+jumps over the lazy dog. 
+@ via @3 b=* p=0 d=*
+@@4: line 4.3 t=550325 -> @3
+The quick brown fox 
+@ via @4 b=725 p=0 d=550225
+@@5: line 5.0 t=1100550 -> @4
+jumps over the lazy dog. 
+@ via @5 b=* p=0 d=*
+@@6: line 6.3 t=1100550 -> @5
+The quick brown fox 
+@ via @6 b=725 p=0 d=550225
+@@7: line 7.0 t=1650775 -> @6
+jumps over the lazy dog. 
+@\par via @7 b=* p=-10000 d=*
+@@8: line 8.3- t=1650775 -> @7
+
+
+Overfull \hbox (3.13908pt too wide) in paragraph at lines 11--13
+\tenrm jumps over the lazy dog.
+
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm j
+.\tenrm u
+.\tenrm m
+.\tenrm p
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm a
+.\tenrm z
+.\tenrm y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm d
+.\tenrm o
+.\tenrm g
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 725) in paragraph at lines 11--13
+\tenrm The quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+.\tenrm T
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm q
+.\tenrm u
+.\tenrm i
+.\tenrm c
+.\kern-0.27779 (font)
+.\tenrm k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\tenrm r
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\tenrm n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm x
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (3.13908pt too wide) in paragraph at lines 11--13
+\tenrm jumps over the lazy dog.
+
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm j
+.\tenrm u
+.\tenrm m
+.\tenrm p
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm a
+.\tenrm z
+.\tenrm y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm d
+.\tenrm o
+.\tenrm g
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 725) in paragraph at lines 11--13
+\tenrm The quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+.\tenrm T
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm q
+.\tenrm u
+.\tenrm i
+.\tenrm c
+.\kern-0.27779 (font)
+.\tenrm k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\tenrm r
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\tenrm n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm x
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (3.13908pt too wide) in paragraph at lines 11--13
+\tenrm jumps over the lazy dog.
+
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm j
+.\tenrm u
+.\tenrm m
+.\tenrm p
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm a
+.\tenrm z
+.\tenrm y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm d
+.\tenrm o
+.\tenrm g
+.\tenrm .
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 725) in paragraph at lines 11--13
+\tenrm The quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+.\tenrm T
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm q
+.\tenrm u
+.\tenrm i
+.\tenrm c
+.\kern-0.27779 (font)
+.\tenrm k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\tenrm r
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\tenrm n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm x
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (3.13908pt too wide) in paragraph at lines 11--13
+\tenrm jumps over the lazy dog. 
+
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm j
+.\tenrm u
+.\tenrm m
+.\tenrm p
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm a
+.\tenrm z
+.\tenrm y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm d
+.\tenrm o
+.\tenrm g
+.\tenrm .
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+% t=34.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+% t=58.0 g=50.0 b=* p=0 c=*
+> \box255=
+\vbox(50.0+1.94444)x100.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+1.94444)x100.0, glue set - 0.0917, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm T
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm q
+..\tenrm u
+..\tenrm i
+..\tenrm c
+..\kern-0.27779 (font)
+..\tenrm k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\tenrm r
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm w
+..\tenrm n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm x
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+..\tenrm j
+..\tenrm u
+..\tenrm m
+..\tenrm p
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm a
+..\tenrm z
+..\tenrm y
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm d
+..\tenrm o
+..\tenrm g
+..\tenrm .
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+..\tenrm T
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm q
+..\tenrm u
+..\tenrm i
+..\tenrm c
+..\kern-0.27779 (font)
+..\tenrm k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\tenrm r
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm w
+..\tenrm n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm x
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+..\tenrm j
+..\tenrm u
+..\tenrm m
+..\tenrm p
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm a
+..\tenrm z
+..\tenrm y
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm d
+..\tenrm o
+..\tenrm g
+..\tenrm .
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+l.13 
+     
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+% t=34.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+[]\tenrm xabyy-zz x-
+@\discretionary via @0 b=12 p=50 d=2984
+@@1: line 1.2- t=2984 -> @0
+y 
+@\par via @0 b=0 p=-10000 d=100
+@\par via @1 b=0 p=-10000 d=5100
+@@2: line 1.2- t=100 -> @0
+
+
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 3.05556
+\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+.\tenrm T
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm q
+.\tenrm u
+.\tenrm i
+.\tenrm c
+.\kern-0.27779 (font)
+.\tenrm k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\tenrm r
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\tenrm n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm x
+.\glue(\rightskip) 0.0
+\glue(\baselineskip) 3.11111
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm j
+.\tenrm u
+.\tenrm m
+.\tenrm p
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm a
+.\tenrm z
+.\tenrm y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm d
+.\tenrm o
+.\tenrm g
+.\tenrm .
+.\glue(\rightskip) 0.0
+\glue(\baselineskip) 3.11111
+\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+.\tenrm T
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm q
+.\tenrm u
+.\tenrm i
+.\tenrm c
+.\kern-0.27779 (font)
+.\tenrm k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\tenrm r
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\tenrm n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm x
+.\glue(\rightskip) 0.0
+\glue(\baselineskip) 3.11111
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm j
+.\tenrm u
+.\tenrm m
+.\tenrm p
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm h
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm a
+.\tenrm z
+.\tenrm y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm d
+.\tenrm o
+.\tenrm g
+.\tenrm .
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+\glue(\parskip) 0.0
+\glue(\baselineskip) 5.75002
+\hbox(4.30554+1.94444)x100.0, glue set 43.94434fil, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x10.0, direction TLT
+.\tenrm x
+.\discretionary (penalty 50)
+..< \tenrm a
+..> \tenrm b
+..> \kern-0.27779 (font)
+..= \tenrm c
+.\tenrm y
+.\tenrm y
+.\discretionary (penalty 50)
+..< \tenrm -
+.\tenrm z
+.\tenrm z
+.\glue 3.0 plus 100.0
+.\tenrm x
+.\discretionary (penalty 50)
+..< \tenrm -
+..= \tenrm -
+.\tenrm y
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+total height 58.0
+ goal height 50.0
+prevdepth 1.94444, prevgraf 1 line
+
+! OK.
+l.16 \showlists
+               
+
+% t=58.0 g=50.0 b=* p=0 c=*
+> \box255=
+\vbox(50.0+1.94444)x100.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+..\tenrm T
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm q
+..\tenrm u
+..\tenrm i
+..\tenrm c
+..\kern-0.27779 (font)
+..\tenrm k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\tenrm r
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm w
+..\tenrm n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm x
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+..\tenrm j
+..\tenrm u
+..\tenrm m
+..\tenrm p
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm a
+..\tenrm z
+..\tenrm y
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm d
+..\tenrm o
+..\tenrm g
+..\tenrm .
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 1.93887, direction TLT
+..\tenrm T
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm q
+..\tenrm u
+..\tenrm i
+..\tenrm c
+..\kern-0.27779 (font)
+..\tenrm k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\tenrm r
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm w
+..\tenrm n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm x
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+..\tenrm j
+..\tenrm u
+..\tenrm m
+..\tenrm p
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm h
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm a
+..\tenrm z
+..\tenrm y
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm d
+..\tenrm o
+..\tenrm g
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+...
+l.18 \noindent
+               A paragraph with hanging indentation that should be broken in...
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+\tenrm A paragraph 
+@ via @0 b=86 p=0 d=9216
+@@1: line 1.1 t=9216 -> @0
+with 
+@ via @0 b=12 p=0 d=484
+@@2: line 1.2 t=484 -> @0
+hanging 
+@ via @1 b=539 p=0 d=301401
+@@3: line 2.0 t=310617 -> @1
+indentation 
+@ via @2 b=7 p=0 d=289
+@@4: line 2.2 t=773 -> @2
+that 
+@ via @3 b=143 p=0 d=23409
+@@5: line 3.0 t=334026 -> @3
+should 
+@ via @4 b=887 p=0 d=814609
+@@6: line 3.0 t=815382 -> @4
+be 
+@ via @4 b=255 p=0 d=80225
+@@7: line 3.0 t=80998 -> @4
+broken 
+@ via @4 b=0 p=0 d=100
+@ via @5 b=75 p=0 d=7225
+@@8: line 3.2 t=873 -> @4
+into 
+@ via @5 b=0 p=0 d=10100
+@ via @6 b=263 p=0 d=74529
+@ via @7 b=905 p=0 d=837225
+@@9: line 4.2 t=344126 -> @5
+a 
+@ via @6 b=92 p=0 d=10404
+@ via @7 b=406 p=0 d=173056
+@@10: line 4.0 t=254054 -> @7
+few 
+@ via @6 b=2 p=0 d=10144
+@ via @7 b=51 p=0 d=3721
+@@11: line 4.1 t=84719 -> @7
+lines 
+@ via @7 b=9 p=0 d=10361
+@ via @8 b=166 p=0 d=40976
+@ via @9 b=922 p=0 d=878624
+@@12: line 4.0 t=41849 -> @8
+here. 
+@\par via @8 b=0 p=-10000 d=100
+@\par via @9 b=0 p=-10000 d=100
+@\par via @10 b=0 p=-10000 d=10100
+@\par via @11 b=0 p=-10000 d=100
+@\par via @12 b=0 p=-10000 d=10100
+@@13: line 4.2- t=973 -> @8
+
+
+Tight \hbox (badness 12) in paragraph at lines 18--19
+ \tenrm A paragraph with 
+
+\hbox(6.94444+1.94444)x80.0, glue set - 0.49983, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\tenrm A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\tenrm p
+.\tenrm a
+.\tenrm r
+.\tenrm a
+.\tenrm g
+.\tenrm r
+.\tenrm a
+.\tenrm p
+.\tenrm h
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm w
+.\tenrm i
+.\tenrm t
+.\tenrm h
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Loose \hbox (badness 7) in paragraph at lines 18--19
+ \tenrm hanging indentation 
+
+\hbox(6.94444+1.94444)x100.0, glue set 0.41911, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm h
+.\tenrm a
+.\tenrm n
+.\tenrm g
+.\tenrm i
+.\tenrm n
+.\tenrm g
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm i
+.\tenrm n
+.\tenrm d
+.\tenrm e
+.\tenrm n
+.\kern-0.27779 (font)
+.\tenrm t
+.\tenrm a
+.\tenrm t
+.\tenrm i
+.\tenrm o
+.\tenrm n
+.\glue(\rightskip) 0.0 plus 20.0
+
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+% t=34.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+% t=58.0 g=50.0 b=* p=0 c=*
+> \box255=
+\vbox(50.0+0.0)x100.0, direction TLT
+.\glue(\topskip) 5.69446
+.\hbox(4.30554+1.94444)x100.0, glue set 43.94434fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm x
+..\discretionary (penalty 50)
+...< \tenrm a
+...> \tenrm b
+...> \kern-0.27779 (font)
+...= \tenrm c
+..\tenrm y
+..\tenrm y
+..\discretionary (penalty 50)
+...< \tenrm -
+..\tenrm z
+..\tenrm z
+..\glue 3.0 plus 100.0
+..\tenrm x
+..\discretionary (penalty 50)
+...< \tenrm -
+...= \tenrm -
+..\tenrm y
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x80.0, glue set - 0.49983, shifted 20.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\tenrm A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\tenrm p
+..\tenrm a
+..\tenrm r
+..\tenrm a
+..\tenrm g
+..\tenrm r
+..\tenrm a
+..\tenrm p
+..\tenrm h
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm w
+..\tenrm i
+..\tenrm t
+..\tenrm h
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.41911, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm h
+..\tenrm a
+..\tenrm n
+..\tenrm g
+..\tenrm i
+..\tenrm n
+..\tenrm g
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm i
+..\tenrm n
+..\tenrm d
+..\tenrm e
+..\tenrm n
+..\kern-0.27779 (font)
+..\tenrm t
+..\tenrm a
+..\tenrm t
+..\tenrm i
+..\tenrm o
+..\tenrm n
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x100.0, glue set 0.0203, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm t
+..\tenrm h
+..\tenrm a
+..\tenrm t
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm h
+..\tenrm o
+..\tenrm u
+..\tenrm l
+..\tenrm d
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\kern0.27779 (font)
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\tenrm r
+..\tenrm o
+..\tenrm k
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm n
+..\glue(\rightskip) 0.0 plus 20.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+...
+l.21 A
+       paragraph with a shape and looseness, which is long enough to need so...
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+[]\tenrm A 
+@ via @0 b=277 p=0 d=92369
+@@1: line 1.0 t=92369 -> @0
+paragraph 
+@ via @1 b=21 p=0 d=961
+@@2: line 2.1 t=93330 -> @1
+with a 
+@ via @2 b=515 p=0 d=275625
+@@3: line 3.0 t=368955 -> @2
+shape 
+@ via @2 b=9 p=0 d=361
+@@4: line 3.2 t=93691 -> @2
+@ via @3 b=812 p=0 d=675684
+@@5: line 4.0 t=1044639 -> @3
+and 
+@ via @3 b=101 p=0 d=12321
+@@6: line 4.0 t=381276 -> @3
+looseness, 
+@ via @4 b=1 p=0 d=121
+@@7: line 4.2 t=93812 -> @4
+@ via @6 b=165 p=0 d=30625
+@ via @5 b=1 p=0 d=10121
+@@8: line 5.0 t=411901 -> @6
+which 
+@ via @7 b=783 p=0 d=638849
+@@9: line 5.0 t=732661 -> @7
+@ via @8 b=783 p=0 d=628849
+@@10: line 6.0 t=1040750 -> @8
+is 
+@ via @7 b=271 p=0 d=88961
+@@11: line 5.0 t=182773 -> @7
+@ via @8 b=271 p=0 d=78961
+@@12: line 6.0 t=490862 -> @8
+long 
+@ via @7 b=7 p=0 d=289
+@@13: line 5.2 t=94101 -> @7
+@ via @9 b=491 p=0 d=251001
+@ via @8 b=7 p=0 d=10289
+@@14: line 6.2 t=422190 -> @8
+@ via @10 b=491 p=0 d=251001
+@@15: line 7.0 t=1291751 -> @10
+enough 
+@ via @13 b=497 p=0 d=267049
+@ via @11 b=25 p=0 d=1225
+@ via @9 b=0 p=0 d=10100
+@@16: line 6.1 t=183998 -> @11
+@ via @14 b=497 p=0 d=267049
+@ via @12 b=25 p=0 d=1225
+@ via @10 b=0 p=0 d=10100
+@@17: line 7.1 t=492087 -> @12
+@ via @15 b=497 p=0 d=257049
+@@18: line 8.0 t=1548800 -> @15
+to 
+@ via @13 b=114 p=0 d=25376
+@ via @11 b=0 p=0 d=10100
+@@19: line 6.0 t=119477 -> @13
+@ via @14 b=114 p=0 d=25376
+@ via @12 b=0 p=0 d=10100
+@@20: line 7.0 t=447566 -> @14
+@ via @15 b=114 p=0 d=15376
+@@21: line 8.0 t=1307127 -> @15
+need 
+@ via @13 b=0 p=0 d=100
+@@22: line 6.2 t=94201 -> @13
+@ via @16 b=359 p=0 d=136161
+@ via @14 b=0 p=0 d=100
+@@23: line 7.0 t=320159 -> @16
+@ via @17 b=359 p=0 d=136161
+@ via @15 b=0 p=0 d=10100
+@@24: line 8.0 t=628248 -> @17
+@ via @18 b=359 p=0 d=136161
+@@25: line 9.0 t=1684961 -> @18
+some 
+@ via @22 b=1000 p=0 d=1030100
+@ via @19 b=90 p=0 d=10000
+@ via @16 b=6 p=0 d=256
+@@26: line 7.1 t=129477 -> @19
+@ via @23 b=1000 p=0 d=1020100
+@ via @20 b=90 p=0 d=10000
+@ via @17 b=6 p=0 d=256
+@@27: line 8.1 t=457566 -> @20
+@ via @24 b=1000 p=0 d=1020100
+@ via @21 b=90 p=0 d=10000
+@ via @18 b=6 p=0 d=10256
+@@28: line 9.1 t=1317127 -> @21
+@ via @25 b=1000 p=0 d=1020100
+@@29: line 10.0 t=2705061 -> @25
+lines 
+@ via @22 b=97 p=0 d=11449
+@ via @19 b=6 p=0 d=10256
+@@30: line 7.1 t=105650 -> @22
+@ via @23 b=97 p=0 d=11449
+@ via @20 b=6 p=0 d=10256
+@@31: line 8.1 t=331608 -> @23
+@ via @24 b=97 p=0 d=11449
+@ via @21 b=6 p=0 d=10256
+@@32: line 9.1 t=639697 -> @24
+@ via @25 b=97 p=0 d=11449
+@@33: line 10.1 t=1696410 -> @25
+of 
+@ via @22 b=9 p=0 d=361
+@@34: line 7.2 t=94562 -> @22
+@ via @26 b=404 p=0 d=171396
+@ via @23 b=9 p=0 d=10361
+@@35: line 8.0 t=300873 -> @26
+@ via @27 b=404 p=0 d=171396
+@ via @24 b=9 p=0 d=10361
+@@36: line 9.0 t=628962 -> @27
+@@37: line 9.2 t=638609 -> @24
+@ via @28 b=404 p=0 d=171396
+@ via @25 b=9 p=0 d=10361
+@@38: line 10.0 t=1488523 -> @28
+@ via @29 b=404 p=0 d=171396
+@@39: line 11.0 t=2876457 -> @29
+text. 
+@\par via @34 b=0 p=-10000 d=100
+@\par via @30 b=0 p=-10000 d=100
+@\par via @26 b=0 p=-10000 d=100
+@@40: line 8.2- t=94662 -> @34
+@\par via @35 b=0 p=-10000 d=10100
+@\par via @31 b=0 p=-10000 d=100
+@\par via @27 b=0 p=-10000 d=100
+@@41: line 9.2- t=310973 -> @35
+@\par via @36 b=0 p=-10000 d=10100
+@\par via @37 b=0 p=-10000 d=100
+@\par via @32 b=0 p=-10000 d=100
+@\par via @28 b=0 p=-10000 d=100
+@@42: line 10.2- t=638709 -> @37
+@\par via @38 b=0 p=-10000 d=10100
+@\par via @33 b=0 p=-10000 d=100
+@\par via @29 b=0 p=-10000 d=10100
+@@43: line 11.2- t=1498623 -> @38
+@\par via @39 b=0 p=-10000 d=10100
+@@44: line 12.2- t=2886557 -> @39
+
+
+Underfull \hbox (badness 277) in paragraph at lines 21--22
+ []\tenrm A 
+
+\hbox(6.83331+0.0)x50.0, glue set 1.40475, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x10.0, direction TLT
+.\tenrm A
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Loose \hbox (badness 21) in paragraph at lines 21--22
+ \tenrm paragraph 
+
+\hbox(6.94444+1.94444)x60.0, glue set 0.59523, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm p
+.\tenrm a
+.\tenrm r
+.\tenrm a
+.\tenrm g
+.\tenrm r
+.\tenrm a
+.\tenrm p
+.\tenrm h
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Loose \hbox (badness 9) in paragraph at lines 21--22
+ \tenrm with a shape 
+
+\hbox(6.94444+1.94444)x70.0, glue set 0.45662, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm w
+.\tenrm i
+.\tenrm t
+.\tenrm h
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm s
+.\tenrm h
+.\tenrm a
+.\tenrm p
+.\kern0.27779 (font)
+.\tenrm e
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Loose \hbox (badness 1) in paragraph at lines 21--22
+ \tenrm and looseness, 
+
+\hbox(6.94444+1.94444)x70.0, glue set 0.24019, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm a
+.\tenrm n
+.\tenrm d
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\kern0.27779 (font)
+.\tenrm o
+.\tenrm s
+.\tenrm e
+.\tenrm n
+.\tenrm e
+.\tenrm s
+.\tenrm s
+.\tenrm ,
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Loose \hbox (badness 7) in paragraph at lines 21--22
+ \tenrm which is long 
+
+\hbox(6.94444+1.94444)x70.0, glue set 0.41095, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm w
+.\tenrm h
+.\tenrm i
+.\tenrm c
+.\kern-0.27779 (font)
+.\tenrm h
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm i
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm l
+.\tenrm o
+.\tenrm n
+.\tenrm g
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Underfull \hbox (badness 114) in paragraph at lines 21--22
+ \tenrm enough to 
+
+\hbox(6.94444+1.94444)x70.0, glue set 1.04411, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm e
+.\tenrm n
+.\tenrm o
+.\tenrm u
+.\tenrm g
+.\tenrm h
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm o
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Loose \hbox (badness 90) in paragraph at lines 21--22
+ \tenrm need some 
+
+\hbox(6.94444+0.0)x70.0, glue set 0.96814, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm n
+.\tenrm e
+.\tenrm e
+.\tenrm d
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm s
+.\tenrm o
+.\tenrm m
+.\tenrm e
+.\glue(\rightskip) 0.0 plus 20.0
+
+
+Underfull \hbox (badness 404) in paragraph at lines 21--22
+ \tenrm lines of 
+
+\hbox(6.94444+0.0)x70.0, glue set 1.59314, direction TLT
+.\glue(\leftskip) 3.0 plus 1.0
+.\tenrm l
+.\tenrm i
+.\tenrm n
+.\tenrm e
+.\tenrm s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\tenrm f
+.\glue(\rightskip) 0.0 plus 20.0
+
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+% t=34.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+% t=58.0 g=50.0 b=* p=0 c=*
+> \box255=
+\vbox(50.0+1.94444)x100.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 6.361fil, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm i
+..\tenrm n
+..\kern-0.27779 (font)
+..\tenrm t
+..\tenrm o
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm e
+..\tenrm w
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm h
+..\tenrm e
+..\tenrm r
+..\tenrm e
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x50.0, glue set 1.40475, shifted 1.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm A
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.59523, shifted 2.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm p
+..\tenrm a
+..\tenrm r
+..\tenrm a
+..\tenrm g
+..\tenrm r
+..\tenrm a
+..\tenrm p
+..\tenrm h
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x70.0, glue set 0.45662, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm w
+..\tenrm i
+..\tenrm t
+..\tenrm h
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm h
+..\tenrm a
+..\tenrm p
+..\kern0.27779 (font)
+..\tenrm e
+..\glue(\rightskip) 0.0 plus 20.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+l.22 \par
+         
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+% t=34.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+% t=58.0 g=50.0 b=* p=0 c=*
+> \box255=
+\vbox(50.0+0.0)x73.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+1.94444)x70.0, glue set 0.24019, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm a
+..\tenrm n
+..\tenrm d
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\kern0.27779 (font)
+..\tenrm o
+..\tenrm s
+..\tenrm e
+..\tenrm n
+..\tenrm e
+..\tenrm s
+..\tenrm s
+..\tenrm ,
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x70.0, glue set 0.41095, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm w
+..\tenrm h
+..\tenrm i
+..\tenrm c
+..\kern-0.27779 (font)
+..\tenrm h
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm i
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm l
+..\tenrm o
+..\tenrm n
+..\tenrm g
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x70.0, glue set 1.04411, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm e
+..\tenrm n
+..\tenrm o
+..\tenrm u
+..\tenrm g
+..\tenrm h
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm o
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x70.0, glue set 0.96814, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm n
+..\tenrm e
+..\tenrm e
+..\tenrm d
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm o
+..\tenrm m
+..\tenrm e
+..\glue(\rightskip) 0.0 plus 20.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+l.22 \par
+         
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+@emergencypass
+[]\tenrm Unbreakable-words-
+@\discretionary via @0 b=5 p=50 d=2725
+@@1: line 1.2- t=2725 -> @0
+in-a-row produce trouble: 
+@ via @1 b=* p=0 d=*
+@@2: line 2.3 t=2725 -> @1
+Supercalifragilisticexpialidocious 
+@ via @2 b=* p=0 d=*
+@@3: line 3.3 t=2725 -> @2
+again and again. 
+@\par via @3 b=0 p=-10000 d=*
+@@4: line 4.2- t=2725 -> @3
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--25
+[]\tenrm Unbreakable-words-
+
+\hbox(6.94444+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x10.0, direction TLT
+.\tenrm U
+.\tenrm n
+.\kern-0.27779 (font)
+.\tenrm b
+.\tenrm r
+.\tenrm e
+.\tenrm a
+.\tenrm k
+.\kern-0.55556 (font)
+.\tenrm a
+.\tenrm b
+.\tenrm l
+.\tenrm e
+.\discretionary (penalty 50)
+..< \tenrm -
+..= \tenrm -
+.\tenrm w
+.\kern-0.27779 (font)
+.\tenrm o
+.\tenrm r
+.\tenrm d
+.\tenrm s
+.\tenrm -
+.\discretionary (penalty 50)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (8.97241pt too wide) in paragraph at lines 24--25
+\tenrm in-a-row produce trouble:
+
+\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+.\tenrm i
+.\tenrm n
+.\discretionary (penalty 50)
+..< \tenrm -
+..= \tenrm -
+.\tenrm a
+.\discretionary (penalty 50)
+..< \tenrm -
+..= \tenrm -
+.\tenrm r
+.\tenrm o
+.\kern-0.27779 (font)
+.\tenrm w
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm p
+.\tenrm r
+.\tenrm o
+.\kern0.27779 (font)
+.\tenrm d
+.\tenrm u
+.\tenrm c
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm r
+.\tenrm o
+.\tenrm u
+.\tenrm b
+.\tenrm l
+.\tenrm e
+.\tenrm :
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (41.83368pt too wide) in paragraph at lines 24--25
+\tenrm Supercalifragilisticexpialidocious
+
+\hbox(6.94444+1.94444)x100.0, direction TLT
+.\tenrm S
+.\tenrm u
+.\tenrm p
+.\kern0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\tenrm c
+.\tenrm a
+.\tenrm l
+.\tenrm i
+.\tenrm f
+.\tenrm r
+.\tenrm a
+.\tenrm g
+.\tenrm i
+.\tenrm l
+.\tenrm i
+.\tenrm s
+.\tenrm t
+.\tenrm i
+.\tenrm c
+.\tenrm e
+.\tenrm x
+.\tenrm p
+.\tenrm i
+.\tenrm a
+.\tenrm l
+.\tenrm i
+.\tenrm d
+.\tenrm o
+.\kern0.27779 (font)
+.\tenrm c
+.\tenrm i
+.\tenrm o
+.\tenrm u
+.\tenrm s
+.\glue(\rightskip) 0.0
+
+% t=34.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+% t=58.0 g=50.0 b=* p=0 c=*
+> \box255=
+\vbox(50.0+1.94444)x100.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x70.0, glue set 1.59314, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm l
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\tenrm s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm f
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x70.0, glue set 46.72217fil, shifted 3.0, direction TLT
+..\glue(\leftskip) 3.0 plus 1.0
+..\tenrm t
+..\tenrm e
+..\tenrm x
+..\tenrm t
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm U
+..\tenrm n
+..\kern-0.27779 (font)
+..\tenrm b
+..\tenrm r
+..\tenrm e
+..\tenrm a
+..\tenrm k
+..\kern-0.55556 (font)
+..\tenrm a
+..\tenrm b
+..\tenrm l
+..\tenrm e
+..\discretionary (penalty 50)
+...< \tenrm -
+...= \tenrm -
+..\tenrm w
+..\kern-0.27779 (font)
+..\tenrm o
+..\tenrm r
+..\tenrm d
+..\tenrm s
+..\tenrm -
+..\discretionary (penalty 50)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set - 1.0, direction TLT
+..\tenrm i
+..\tenrm n
+..\discretionary (penalty 50)
+...< \tenrm -
+...= \tenrm -
+..\tenrm a
+..\discretionary (penalty 50)
+...< \tenrm -
+...= \tenrm -
+..\tenrm r
+..\tenrm o
+..\kern-0.27779 (font)
+..\tenrm w
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm p
+..\tenrm r
+..\tenrm o
+..\kern0.27779 (font)
+..\tenrm d
+..\tenrm u
+..\tenrm c
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm r
+..\tenrm o
+..\tenrm u
+..\tenrm b
+..\tenrm l
+..\tenrm e
+..\tenrm :
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+l.25 again and again.\par
+                         
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=0 c=100000#
+
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 3.05556
+\hbox(6.94444+1.94444)x100.0, direction TLT
+.\tenrm S
+.\tenrm u
+.\tenrm p
+.\kern0.27779 (font)
+.\tenrm e
+.\tenrm r
+.\tenrm c
+.\tenrm a
+.\tenrm l
+.\tenrm i
+.\tenrm f
+.\tenrm r
+.\tenrm a
+.\tenrm g
+.\tenrm i
+.\tenrm l
+.\tenrm i
+.\tenrm s
+.\tenrm t
+.\tenrm i
+.\tenrm c
+.\tenrm e
+.\tenrm x
+.\tenrm p
+.\tenrm i
+.\tenrm a
+.\tenrm l
+.\tenrm i
+.\tenrm d
+.\tenrm o
+.\kern0.27779 (font)
+.\tenrm c
+.\tenrm i
+.\tenrm o
+.\tenrm u
+.\tenrm s
+.\glue(\rightskip) 0.0
+\glue(\baselineskip) 3.11111
+\hbox(6.94444+1.94444)x100.0, glue set 27.77759fil, direction TLT
+.\tenrm a
+.\tenrm g
+.\tenrm a
+.\tenrm i
+.\tenrm n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm n
+.\tenrm d
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm g
+.\tenrm a
+.\tenrm i
+.\tenrm n
+.\tenrm .
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+total height 22.0
+ goal height 50.0
+prevdepth 1.94444, prevgraf 4 lines
+
+! OK.
+l.26 \showlists
+               
+
+% t=22.0 g=50.0 b=10000 p=0 c=100000#
+[everypar]
+[]\tenrm One 
+@ via @0 b=10000 p=0 d=100010000
+@@1: line 1.0 t=100010000 -> @0
+two 
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 2.0 t=200010000 -> @1
+three 
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 3.0 t=300010000 -> @2
+four 
+@ via @3 b=10000 p=0 d=100000000
+@@4: line 4.0 t=400010000 -> @3
+five 
+@ via @3 b=1527 p=0 d=2362369
+@ via @4 b=10000 p=0 d=100000000
+@@5: line 4.0 t=302372369 -> @3
+six 
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@@6: line 5.0 t=402372369 -> @5
+seven 
+@ via @5 b=45 p=0 d=3025
+@ via @6 b=10000 p=0 d=100000000
+@@7: line 5.1 t=302375394 -> @5
+eight 
+@ via @7 b=10000 p=0 d=100000000
+@@8: line 6.0 t=402375394 -> @7
+nine 
+@ via @8 b=10000 p=0 d=100000000
+@@9: line 7.0 t=502375394 -> @8
+ten 
+@ via @8 b=1888 p=0 d=3602404
+@ via @9 b=10000 p=0 d=100000000
+@@10: line 7.0 t=405977798 -> @8
+eleven 
+@ via @10 b=10000 p=0 d=100000000
+@@11: line 8.0 t=505977798 -> @10
+twelve 
+@ via @11 b=10000 p=0 d=100000000
+@@12: line 9.0 t=605977798 -> @11
+thir-
+@\discretionary via @12 b=10000 p=50 d=100002500
+@@13: line 10.0- t=705980298 -> @12
+teen. 
+@\par via @12 b=0 p=-10000 d=10100
+@\par via @13 b=0 p=-10000 d=15100
+@@14: line 10.2- t=605987898 -> @12
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+[]\tenrm One
+
+\hbox(6.83331+0.0)x40.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x10.0, direction TLT
+.\tenrm O
+.\tenrm n
+.\tenrm e
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+\tenrm two
+
+\hbox(6.15079+0.0)x40.0, direction TLT
+.\tenrm t
+.\kern-0.27779 (font)
+.\tenrm w
+.\kern-0.27779 (font)
+.\tenrm o
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+\tenrm three
+
+\hbox(6.94444+0.0)x40.0, direction TLT
+.\tenrm t
+.\tenrm h
+.\tenrm r
+.\tenrm e
+.\tenrm e
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 1527) in paragraph at lines 29--29
+\tenrm four five
+
+\hbox(6.94444+0.0)x40.0, glue set 2.4833, direction TLT
+.\tenrm f
+.\tenrm o
+.\tenrm u
+.\tenrm r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm ^^L (ligature fi)
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\glue(\rightskip) 0.0
+
+
+Loose \hbox (badness 45) in paragraph at lines 29--29
+\tenrm six seven
+
+\hbox(6.67859+0.0)x40.0, glue set 0.76665, direction TLT
+.\tenrm s
+.\tenrm i
+.\tenrm x
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm s
+.\tenrm e
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm n
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+\tenrm eight
+
+\hbox(6.94444+1.94444)x40.0, direction TLT
+.\tenrm e
+.\tenrm i
+.\tenrm g
+.\tenrm h
+.\kern-0.27779 (font)
+.\tenrm t
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 1888) in paragraph at lines 29--29
+\tenrm nine ten
+
+\hbox(6.67859+0.0)x40.0, glue set 2.66664, direction TLT
+.\tenrm n
+.\tenrm i
+.\tenrm n
+.\tenrm e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\tenrm e
+.\tenrm n
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+\tenrm eleven
+
+\hbox(6.94444+0.0)x40.0, direction TLT
+.\tenrm e
+.\tenrm l
+.\tenrm e
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm n
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+\tenrm twelve
+
+\hbox(6.94444+0.0)x40.0, direction TLT
+.\tenrm t
+.\kern-0.27779 (font)
+.\tenrm w
+.\kern-0.27779 (font)
+.\tenrm e
+.\tenrm l
+.\tenrm v
+.\kern-0.27779 (font)
+.\tenrm e
+.\glue(\rightskip) 0.0
+
+% t=34.0 g=50.0 b=10000 p=157 c=100000#
+% t=46.0 g=50.0 b=10000 p=7 c=100000#
+% t=58.0 g=50.0 b=* p=7 c=*
+> \box255=
+\vbox(50.0+0.0)x100.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+1.94444)x100.0, direction TLT
+..\tenrm S
+..\tenrm u
+..\tenrm p
+..\kern0.27779 (font)
+..\tenrm e
+..\tenrm r
+..\tenrm c
+..\tenrm a
+..\tenrm l
+..\tenrm i
+..\tenrm f
+..\tenrm r
+..\tenrm a
+..\tenrm g
+..\tenrm i
+..\tenrm l
+..\tenrm i
+..\tenrm s
+..\tenrm t
+..\tenrm i
+..\tenrm c
+..\tenrm e
+..\tenrm x
+..\tenrm p
+..\tenrm i
+..\tenrm a
+..\tenrm l
+..\tenrm i
+..\tenrm d
+..\tenrm o
+..\kern0.27779 (font)
+..\tenrm c
+..\tenrm i
+..\tenrm o
+..\tenrm u
+..\tenrm s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 27.77759fil, direction TLT
+..\tenrm a
+..\tenrm g
+..\tenrm a
+..\tenrm i
+..\tenrm n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\tenrm n
+..\tenrm d
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\tenrm g
+..\tenrm a
+..\tenrm i
+..\tenrm n
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 3.22224
+.\hbox(6.83331+0.0)x40.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\tenrm O
+..\tenrm n
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\penalty 157
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x40.0, direction TLT
+..\tenrm t
+..\kern-0.27779 (font)
+..\tenrm w
+..\kern-0.27779 (font)
+..\tenrm o
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+l.29 ...ght nine ten eleven twelve thir\-teen.\par
+                                                  
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=7 c=100000#
+% t=22.0 g=50.0 b=10000 p=7 c=100000#
+% t=34.0 g=50.0 b=10000 p=7 c=100000#
+% t=46.0 g=50.0 b=10000 p=7 c=100000#
+% t=58.0 g=50.0 b=* p=7 c=*
+> \box255=
+\vbox(50.0+1.94444)x40.0, direction TLT
+.\glue(\topskip) 3.05556
+.\hbox(6.94444+0.0)x40.0, direction TLT
+..\tenrm t
+..\tenrm h
+..\tenrm r
+..\tenrm e
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\penalty 7
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 2.4833, direction TLT
+..\tenrm f
+..\tenrm o
+..\tenrm u
+..\tenrm r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm ^^L (ligature fi)
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\penalty 7
+.\glue(\baselineskip) 5.32141
+.\hbox(6.67859+0.0)x40.0, glue set 0.76665, direction TLT
+..\tenrm s
+..\tenrm i
+..\tenrm x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm e
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm n
+..\glue(\rightskip) 0.0
+.\penalty 7
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x40.0, direction TLT
+..\tenrm e
+..\tenrm i
+..\tenrm g
+..\tenrm h
+..\kern-0.27779 (font)
+..\tenrm t
+..\glue(\rightskip) 0.0
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+l.29 ...ght nine ten eleven twelve thir\-teen.\par
+                                                  
+
+%% goal height=50.0, max depth=2.0
+% t=10.0 g=50.0 b=10000 p=7 c=100000#
+% t=22.0 g=50.0 b=10000 p=7 c=100000#
+% t=34.0 g=50.0 b=10000 p=158 c=100000#
+> 5.
+l.30 \prevgraf=5 \showthe\prevgraf
+                                  
+
+% t=46.0 g=50.0 b=10000 p=0 c=100000#
+% t=46.0 plus 1.0fill g=50.0 b=0 p=-1073741824 c=-1073741824#
+> \box255=
+\vbox(50.0+0.0)x40.0, glue set 4.0fill, direction TLT
+.\glue(\topskip) 3.32141
+.\hbox(6.67859+0.0)x40.0, glue set 2.66664, direction TLT
+..\tenrm n
+..\tenrm i
+..\tenrm n
+..\tenrm e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm e
+..\tenrm n
+..\glue(\rightskip) 0.0
+.\penalty 7
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, direction TLT
+..\tenrm e
+..\tenrm l
+..\tenrm e
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm n
+..\glue(\rightskip) 0.0
+.\penalty 7
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, direction TLT
+..\tenrm t
+..\kern-0.27779 (font)
+..\tenrm w
+..\kern-0.27779 (font)
+..\tenrm e
+..\tenrm l
+..\tenrm v
+..\kern-0.27779 (font)
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\penalty 158
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 2.74992fil, direction TLT
+..\tenrm t
+..\tenrm h
+..\tenrm i
+..\tenrm r
+..\discretionary (penalty 50)
+...< \tenrm -
+..\tenrm t
+..\tenrm e
+..\tenrm e
+..\tenrm n
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\hbox(0.0+0.0)x40.0, direction TLT
+.\glue 0.0 plus 1.0fill
+
+! OK.
+<output> {\showbox 255 
+                       \setbox 0\box 255 \deadcycles =0 }
+...
+l.31 \end
+         
+
+)
+No pages of output.
+
