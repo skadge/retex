@@ -20,7 +20,17 @@
 //!   glyph exists.
 //! * **Kerns.** A pair adjustment of the first glyph's advance becomes a
 //!   font kern after it, `round(value · size / unitsPerEm)` with halves
-//!   rounded up (so −41.5 sp becomes −41 sp).
+//!   rounded up (so −41.5 sp becomes −41 sp). A pair whose adjustment is
+//!   zero does not stop the lookup: later subtables may still kern it.
+//! * **Marks** (`mark`, `mkmk`) get glyph offsets. For mark-to-base the
+//!   offset is `round((baseAnchor − markAnchor − advances) · size /
+//!   unitsPerEm)`, where `advances` are the font-unit advances (and
+//!   kerns) from the base up to the mark; a mark attached to another mark
+//!   adds that mark's (already rounded) offset. Mark-to-mark only attaches
+//!   to a preceding mark of the same base.
+//! * **Normalization.** The run is first normalized to NFC within the
+//!   font's repertoire (see [`crate::normalize`]). A character still
+//!   missing from the font is followed by the `.notdef` glyph.
 //! * **Character codes** of substituted glyphs are the codes of the
 //!   [`TexFont`]: their Unicode value, or their private-use code.
 //!
@@ -167,6 +177,7 @@ struct Slot {
     components: Vec<u32>,
     /// Advance adjustment (font units) after this glyph.
     kern: i32,
+    /// Offsets in scaled points.
     x_off: i32,
     y_off: i32,
 }
@@ -211,19 +222,33 @@ impl Shaper {
         tex: &TexFont,
         input: &[ShapeInput],
     ) -> Vec<ShapedItem> {
-        let slots = input
+        let chars: Vec<u32> = input
             .iter()
             .map(|i| match *i {
-                ShapeInput::Char(c) => Slot {
-                    glyph: tex.char(c).map(|m| m.glyph),
-                    code: c,
-                    components: Vec::new(),
-                    kern: 0,
-                    x_off: 0,
-                    y_off: 0,
-                },
+                ShapeInput::Char(c) => c,
             })
             .collect();
+        let chars = crate::normalize::normalize(&chars, |c| tex.has_char(c));
+        let slot = |code: u32, glyph: Option<u16>| Slot {
+            glyph,
+            code,
+            components: Vec::new(),
+            kern: 0,
+            x_off: 0,
+            y_off: 0,
+        };
+        let mut slots = Vec::with_capacity(chars.len());
+        for c in chars {
+            let g = tex.glyph(c);
+            slots.push(slot(c, g));
+            // A missing character is followed by the font's .notdef glyph
+            // (TeX drops the missing character itself).
+            if g.is_none()
+                && let Some(n) = tex.code_of_glyph(0)
+            {
+                slots.push(slot(n, Some(0)));
+            }
+        }
         let mut run = Run {
             font,
             tex,
@@ -257,8 +282,8 @@ impl Run<'_> {
                 code: s.code,
                 glyph: s.glyph,
                 components: s.components,
-                x_offset: self.tex.scale(f64::from(s.x_off)),
-                y_offset: self.tex.scale(f64::from(s.y_off)),
+                x_offset: s.x_off,
+                y_offset: s.y_off,
             }));
             if kern != 0 && i + 1 < n {
                 out.push(ShapedItem::Kern(self.tex.scale(f64::from(kern))));
@@ -675,8 +700,8 @@ impl Run<'_> {
     fn adjust(&mut self, i: usize, v: &ValueRecord) {
         let s = &mut self.slots[i];
         s.kern += i32::from(v.x_advance);
-        s.x_off += i32::from(v.x_placement);
-        s.y_off += i32::from(v.y_placement);
+        s.x_off += self.tex.scale(f64::from(v.x_placement));
+        s.y_off += self.tex.scale(f64::from(v.y_placement));
     }
 
     fn gpos_at(&mut self, gpos: &LayoutTable<GposSubtable>, li: u16, i: usize, depth: usize) {
@@ -725,7 +750,11 @@ impl Run<'_> {
                         Ok(k) => Some(set[k]),
                         Err(_) => set.iter().find(|e| e.0 == g2).copied(),
                     };
-                    if let Some((_, v1, v2)) = found {
+                    // A zero adjustment counts as no match, so that later
+                    // subtables can kern the pair (as luaotfload does).
+                    if let Some((_, v1, v2)) = found
+                        && !(v1.is_zero() && v2.is_zero())
+                    {
                         self.adjust(i, &v1);
                         self.adjust(j, &v2);
                         return;
@@ -749,7 +778,9 @@ impl Run<'_> {
                     };
                     let idx =
                         class1.get(g) as usize * *class2_count as usize + class2.get(g2) as usize;
-                    if let Some(&(v1, v2)) = values.get(idx) {
+                    if let Some(&(v1, v2)) = values.get(idx)
+                        && !(v1.is_zero() && v2.is_zero())
+                    {
                         self.adjust(i, &v1);
                         self.adjust(j, &v2);
                         return;
@@ -766,8 +797,16 @@ impl Run<'_> {
                     };
                     // The base is the previous non-mark glyph (for
                     // mark-to-mark, lookup type 6, the previous glyph).
+                    let is_mark = |k: usize| {
+                        self.slots[k]
+                            .glyph
+                            .is_some_and(|g| self.gdef.is_some_and(|d| d.glyph_class.get(g) == 3))
+                    };
                     let base = if lookup.kind == 6 {
+                        // The previous mark, with only marks in between
+                        // (both marks belong to the same base).
                         self.prev(i, flag, ms)
+                            .filter(|&k| is_mark(k) && (k + 1..i).all(is_mark))
                     } else {
                         (0..i).rev().find(|&k| {
                             self.slots[k].glyph.is_some_and(|bg| {
@@ -845,6 +884,7 @@ impl Run<'_> {
     /// base's anchor. The offset is relative to the mark's own position,
     /// which follows the advances of the glyphs from `b` to `m`.
     fn attach(&mut self, m: usize, b: usize, base: (i16, i16), mark: (i16, i16)) {
+        // Advances from the base to the mark, in font units.
         let mut advance = 0i32;
         for k in b..m {
             if let Some(g) = self.slots[k].glyph {
@@ -852,9 +892,15 @@ impl Run<'_> {
             }
             advance += self.slots[k].kern;
         }
+        let dx = self
+            .tex
+            .scale(f64::from(base.0) - f64::from(mark.0) - f64::from(advance));
+        let dy = self.tex.scale(f64::from(base.1) - f64::from(mark.1));
+        // The base's own offset (a mark attached to a mark) is added in
+        // scaled points.
         let (bx, by) = (self.slots[b].x_off, self.slots[b].y_off);
         let s = &mut self.slots[m];
-        s.x_off = bx + i32::from(base.0) - i32::from(mark.0) - advance;
-        s.y_off = by + i32::from(base.1) - i32::from(mark.1);
+        s.x_off = bx + dx;
+        s.y_off = by + dy;
     }
 }

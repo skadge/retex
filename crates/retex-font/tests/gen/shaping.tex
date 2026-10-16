@@ -51,4 +51,18 @@
 \def\feat{+tlig;+dlig;+onum}\with{lmroman10-regular}{10pt}
 \def\feat{+tlig;script=latn}\with{lmroman10-regular}{10pt}
 \def\feat{+tlig;+smcp;+onum;+pnum}\with{texgyrepagella-regular}{10pt}
+% Marks: ccmp decomposition and mark/mkmk positioning.
+\def\feat{+tlig;}
+\run{texgyrepagella-regular}{10pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{texgyrepagella-italic}{10pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{texgyretermes-regular}{12pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{texgyrepagella-regular}{17.28pt}{a̧ ŗ ȩ̄ ṫ ẋ̣ ọ̈ ö̧ k̃ ĳ́}
+% A system font with contextual, mark and cursive lookups (skipped by the
+% test when absent).
+\def\FS{/usr/share/fonts/opentype/freefont/FreeSerif.otf}
+\with{\FS}{10pt}
+\run{\FS}{10pt}{á à ạ å ï ą é̀ ǻ x́ ṍ ḗ ậ ǘ}
+\run{\FS}{10pt}{Ελληνικά κείμενα Русский текст}
+\def\feat{+tlig;script=latn}\with{\FS}{10pt}
+\def\feat{+tlig;+hlig;+dlig;+smcp}\with{\FS}{10pt}
 \bye

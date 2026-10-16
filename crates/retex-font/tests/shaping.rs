@@ -39,6 +39,7 @@ fn shaping_matches_luaotfload() {
     };
     let data = common::read_data("shaping.txt");
     let mut files: HashMap<String, Option<OpenTypeFont>> = HashMap::new();
+    let mut built: HashMap<(String, i32, String), (TexFont, Shaper)> = HashMap::new();
     let mut checked = 0;
     let mut failures = Vec::new();
     for line in data.lines() {
@@ -55,20 +56,28 @@ fn shaping_matches_luaotfload() {
         );
         let size: i32 = size.parse().expect("size");
         let font = files.entry(file.to_string()).or_insert_with(|| {
-            let path = common::find_font(&mut k, file)?;
+            let path = if file.starts_with('/') {
+                Some(std::path::PathBuf::from(file)).filter(|p| p.is_file())?
+            } else {
+                common::find_font(&mut k, file)?
+            };
             OpenTypeFont::parse(&std::fs::read(path).ok()?, 0).ok()
         });
         let Some(font) = font.as_ref() else {
             continue;
         };
-        let req = FontRequest::parse(&format!("[{file}]:{features}")).expect("request");
-        let tex = TexFont::new(font, &req, file.into(), size).expect("tex font");
-        let shaper = Shaper::new(font, &req);
+        let (tex, shaper) = built
+            .entry((file.to_string(), size, features.to_string()))
+            .or_insert_with(|| {
+                let req = FontRequest::parse(&format!("[{file}]:{features}")).expect("request");
+                let tex = TexFont::new(font, &req, file.into(), size).expect("tex font");
+                (tex, Shaper::new(font, &req))
+            });
         // Shape word by word (spaces become glue in TeX).
         let codes: Vec<u32> = input.split(' ').map(|c| c.parse().expect("code")).collect();
         let mut words = Vec::new();
         for w in codes.split(|&c| c == 32) {
-            words.push(format_items(&shaper.shape(font, &tex, w)));
+            words.push(format_items(&shaper.shape(font, tex, w)));
         }
         let ours = words.join(" _ ");
         if ours != expected {

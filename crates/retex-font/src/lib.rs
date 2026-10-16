@@ -29,11 +29,13 @@ pub mod glyf;
 pub mod layout;
 pub mod loader;
 pub mod names;
+pub mod normalize;
 mod reader;
 pub mod request;
 pub mod sfnt;
 pub mod shape;
 pub mod texfont;
+mod unicode_tables;
 
 pub use font::OpenTypeFont;
 pub use loader::{FontLoader, LoadedFont};
