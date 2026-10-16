@@ -12,7 +12,11 @@
 //! Positions are given in scaled points, with the origin at the lower-left
 //! corner of the page and *y* pointing up (the PDF orientation, in TeX
 //! units). For a TeX position (*h*, *v*) measured from the top-left corner,
-//! *x* = *h* and *y* = page height − *v*, computed exactly in sp.
+//! *x* = *h* and *y* = page height − *v*, computed exactly in sp. The
+//! shipped-out box's reference point is at *h* = 1in + `\hoffset`,
+//! *v* = 1in + `\voffset` + box height, where 1in is 4736286 sp (the value
+//! TeX scans for `1in`, not the rounded 4736287): positions obtained with
+//! `\savepos`/`\lastxpos`/`\lastypos` confirm this to the scaled point.
 //!
 //! # Where LuaTeX rounds
 //!
