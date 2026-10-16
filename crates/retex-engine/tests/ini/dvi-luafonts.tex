@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% DVI output of fonts defined from Lua: checksum and name come from the
+% font table (the area is not written), and characters beyond 255 use
+% set2 and set3.
+\directlua{
+local id = font.define({name="myfont", fullname="My Font", filename="foo.otf", size=655360, designsize=655360, checksum=1234,
+  characters={[65]={width=100000}, [300]={width=200000}, [70000]={width=300000}, [1114000]={width=1}}})
+font.current(id)
+}
+\shipout\hbox{\char65 \char300 \char70000 \char1114000 }
+\directlua{
+local id = font.define({name="other", area="/some/dir", size=655360, characters={[66]={width=5}}})
+font.current(id)
+}
+\shipout\hbox{B}
+\end

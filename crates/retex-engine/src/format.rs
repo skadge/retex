@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -378,6 +378,7 @@ impl Engine {
             fonts.bytes(&fi.name);
             fonts.i(fi.size.into());
             fonts.i(fi.design_size.into());
+            fonts.u(fi.checksum.into());
             fonts.u(fi.params.len() as u64);
             for p in &fi.params {
                 fonts.i((*p).into());
@@ -756,6 +757,7 @@ impl Engine {
             fi.name = r.bytes()?.to_vec();
             fi.size = r.i32()?;
             fi.design_size = r.i32()?;
+            fi.checksum = r.u32()?;
             let np = r.u()? as usize;
             fi.params = (0..np).map(|_| r.i32()).collect::<Result<_, _>>()?;
             let nc = r.u()? as usize;

@@ -138,6 +138,9 @@ pub struct FontInfo {
     pub size: i32,
     /// The design size (sp).
     pub design_size: i32,
+    /// The TFM checksum (or the `checksum` of a Lua font table), written
+    /// to DVI font definitions.
+    pub checksum: u32,
     /// Font parameters; `params[k]` is `\fontdimen k` (index 0 unused).
     pub params: Vec<i32>,
     /// Character metrics.
@@ -178,6 +181,7 @@ impl FontInfo {
             name: b"nullfont".to_vec(),
             size: 0,
             design_size: 0,
+            checksum: 0,
             params: vec![0; 8],
             chars: HashMap::new(),
             hyphen_char: '-' as i32,
@@ -660,6 +664,7 @@ impl Engine {
             name: name.to_vec(),
             size: scaled.size,
             design_size: tfm.design_size,
+            checksum: tfm.checksum,
             params,
             chars,
             hyphen_char: i32::MIN,

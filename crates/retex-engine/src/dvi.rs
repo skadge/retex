@@ -290,11 +290,7 @@ impl DviWriter {
     /// size and the file name without its directory.
     fn font_def(&mut self, engine: &Engine, f: u32) {
         let fi = engine.font(f);
-        let checksum = fi
-            .data
-            .as_ref()
-            .and_then(|d| d.0.downcast_ref::<crate::fonts::TfmData>())
-            .map_or(0, |t| t.tfm.checksum);
+        let checksum = fi.checksum;
         let name = fi.name.rsplit(|&b| b == b'/').next().unwrap_or(&fi.name);
         let name = &name[..name.len().min(255)];
         let (size, dsize) = (fi.size, fi.design_size);

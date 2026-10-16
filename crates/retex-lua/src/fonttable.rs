@@ -15,6 +15,7 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
         .unwrap_or_default();
     info.size = t.get::<Option<i32>>("size")?.unwrap_or(655360);
     info.design_size = t.get::<Option<i32>>("designsize")?.unwrap_or(info.size);
+    info.checksum = t.get::<Option<i64>>("checksum")?.unwrap_or(0) as u32;
     let mut params = vec![0; 8];
     if let Some(p) = t.get::<Option<Table>>("parameters")? {
         let names = [
