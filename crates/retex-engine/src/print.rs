@@ -63,6 +63,9 @@ pub struct Printer {
     pub file_offset: usize,
     /// Maximum line length for terminal and log.
     pub max_print_line: usize,
+    /// Extra characters allowed on log lines (1 while `texio` prints: LuaTeX
+    /// breaks its log lines after 80 characters, terminal lines after 79).
+    pub log_line_extra: usize,
     /// Width of error context lines.
     pub error_line: usize,
     /// Width of the first half of an error context line.
@@ -107,6 +110,7 @@ impl Printer {
             term_just_wrapped: false,
             file_offset: 0,
             max_print_line: 79,
+            log_line_extra: 0,
             error_line: 79,
             half_error_line: 50,
             tally: 0,
@@ -233,13 +237,14 @@ impl Printer {
             }
         }
         if log {
-            if n > 1 && self.file_offset + n > self.max_print_line {
+            let max = self.max_print_line + self.log_line_extra;
+            if n > 1 && self.file_offset + n > max {
                 self.wlog(b"\n");
                 self.file_offset = 0;
             }
             self.wlog(bytes);
             self.file_offset += n;
-            if self.file_offset >= self.max_print_line {
+            if self.file_offset >= max {
                 self.wlog(b"\n");
                 self.file_offset = 0;
             }

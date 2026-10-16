@@ -1,0 +1,8 @@
+\catcode`\{=1 \catcode`\}=2
+\directlua{texio.write_nl("log", string.rep("a", 100))}
+\directlua{texio.write_nl("term and log", string.rep("b", 100))}
+\directlua{texio.write_nl("log", "x = " .. string.rep("c", 100))}
+\directlua{texio.write_nl("log", "x = 2 [" .. string.rep("d", 100))}
+\directlua{texio.write_nl("log", "")texio.write("log", string.rep("e", 100))}
+\message{\directlua{tex.print(string.rep("f", 100))}}
+\csname end\endcsname

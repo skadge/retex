@@ -77,9 +77,11 @@ fn write(lua: &Lua, args: MultiValue, nl: bool) -> mlua::Result<()> {
         if nl {
             e.printer.begin_line();
         }
+        e.printer.log_line_extra = 1;
         for t in &texts {
             e.printer.print_bytes(t);
         }
+        e.printer.log_line_extra = 0;
         e.printer.update_terminal();
         e.printer.selector = old;
     })
