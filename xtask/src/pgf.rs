@@ -663,7 +663,11 @@ fn failure_reason(terminal: &Path, log: &Path, diff: &Path, has_diff: bool) -> S
         reasons.push("gnuplot not installed".to_string());
     }
     let lines: Vec<&str> = log_text.lines().collect();
-    if let Some(i) = lines.iter().position(|l| l.starts_with("! ")) {
+    // `! OK.` ends every `\showbox` in box tests; it is not an error.
+    if let Some(i) = lines
+        .iter()
+        .position(|l| l.starts_with("! ") && !l.starts_with("! OK"))
+    {
         let mut msg = lines[i].trim_end().to_string();
         // Package errors continue on lines prefixed with `(package)`.
         for l in lines[i + 1..].iter().take(3) {
