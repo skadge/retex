@@ -52,12 +52,13 @@ retex compiles to a fixed point by itself; users never rerun manually.
 3. After the pass, if some file was both read and written, and its content as
    read differs from its content as written, the driver runs another pass.
    Otherwise the output is final.
-4. A pass limit (default 5) and cycle detection (a set of written-content
-   hash tuples already seen) stop documents that oscillate. When that happens
-   retex emits a clear warning that names the unstable files.
-5. Only the last pass writes the PDF and the final log. Earlier passes skip
-   PDF generation entirely (fonts are not subset, nothing is compressed), so a
-   pass costs typesetting time only.
+4. A pass limit (default 5) and cycle detection (the set of written-content
+   hashes already seen) stop documents that oscillate, with a warning naming
+   the unstable files.
+5. Terminal output of a pass is buffered and shown only for the final pass;
+   each rerun is announced on stderr with the files that changed. (Today
+   every pass also writes the PDF; skipping PDF generation in passes that
+   turn out not to be final is a planned optimization.)
 6. `--passes=1` gives classic single-run behaviour. It is the default when
    retex is invoked under the name `luatex`/`lualatex`, so tools that drive
    the passes themselves (l3build, latexmk) see standard behaviour.
