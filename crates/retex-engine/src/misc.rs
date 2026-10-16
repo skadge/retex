@@ -372,6 +372,21 @@ impl Engine {
         );
     }
 
+    /// The Lua code for the token list of `\directlua` or `\latelua`:
+    /// the list as text, without control sequences named `par` (LuaTeX
+    /// drops them, so blank lines in Lua code are harmless).
+    pub fn lua_code(&mut self, toks: &[Token]) -> Vec<u8> {
+        let par = self.hash.lookup(b"par").map(Token::cs);
+        let kept: Vec<Token>;
+        let toks = if par.is_some_and(|p| toks.contains(&p)) {
+            kept = toks.iter().copied().filter(|t| Some(*t) != par).collect();
+            &kept[..]
+        } else {
+            toks
+        };
+        self.print_to_string(|e| e.show_token_list(toks, 0, toks.len(), i64::MAX))
+    }
+
     /// Runs Lua code for `\directlua`.
     pub fn run_lua(&mut self, code: &[u8]) {
         let Some(host) = self.lua.clone() else {
@@ -391,6 +406,13 @@ impl Engine {
             ));
         }
         if let Err(msg) = r {
+            // RETEX_DEBUG_LUA=1 shows the failing chunk as expanded.
+            if std::env::var_os("RETEX_DEBUG_LUA").is_some() {
+                eprintln!(
+                    "--- failing Lua chunk ---\n{}\n---",
+                    String::from_utf8_lossy(code)
+                );
+            }
             self.lua_error(&msg);
         }
     }

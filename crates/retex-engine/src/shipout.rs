@@ -586,7 +586,7 @@ impl Engine {
                     crate::nodes::LateData::Bytes(b) => b,
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
-                        self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
+                        self.lua_code(&toks)
                     }
                 };
                 self.run_lua(&code);

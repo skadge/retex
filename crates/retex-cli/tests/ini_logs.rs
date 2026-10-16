@@ -24,6 +24,7 @@ const MUST_PASS: &[&str] = &[
     "etex",
     "luadef",
     "luatex",
+    "luapar",
     "luatokens",
     "macros",
     "mathcodes",

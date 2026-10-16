@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \directlua and \latelua drop control sequences named par from their
+% code (so blank lines are harmless); \luaescapestring keeps them.
+\directlua{local a = 1
+
+local b = 2 texio.write_nl("OK " .. a .. b)}
+\directlua{texio.write_nl("[" .. "\par" .. "]")}
+\def\x{\par}\directlua{texio.write_nl("[\x]")}
+\let\endgraf\par
+\let\par\relax
+\directlua{texio.write_nl("B[\noexpand\par]")}
+\let\par\endgraf
+\directlua{texio.write_nl("C[\noexpand\par]" .. "\luaescapestring{\noexpand\par x}")}
+\setbox0\hbox{\latelua{texio.write_nl("F[\noexpand\par]")}}\shipout\box0
+\end

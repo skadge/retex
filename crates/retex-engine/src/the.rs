@@ -232,8 +232,7 @@ impl Engine {
             }
             conv::DIRECTLUA => {
                 let toks = self.scan_toks_expanded();
-                let code =
-                    self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+                let code = self.lua_code(&toks);
                 self.run_lua(&code);
                 return;
             }
