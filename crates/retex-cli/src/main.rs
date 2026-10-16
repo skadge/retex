@@ -21,6 +21,8 @@ struct Args {
     output_dir: Option<String>,
     fmt: Option<String>,
     file_line_error: bool,
+    /// `-utc`: date the job in UTC instead of local time.
+    utc: bool,
     /// `--passes=N`: maximum number of passes (1 = classic behaviour).
     passes: Option<u32>,
     rest: Vec<String>,
@@ -65,7 +67,8 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "no-file-line-error" => a.file_line_error = false,
             // Accepted for compatibility; no effect yet.
-            "utc" | "shell-escape" | "no-shell-escape" | "shell-restricted" | "recorder"
+            "utc" => a.utc = true,
+            "shell-escape" | "no-shell-escape" | "shell-restricted" | "recorder"
             | "halt-on-error" | "synctex" | "lua" | "progname" | "output-format" | "draftmode"
             | "nosocket" | "socket" | "8bit" | "etex" => {}
             _ => return Err(format!("unknown option -{key}")),
@@ -86,13 +89,6 @@ fn cache_dir() -> std::path::PathBuf {
     base.join("retex").join(env!("CARGO_PKG_VERSION"))
 }
 
-fn source_date_epoch() -> Option<i64> {
-    std::env::var("SOURCE_DATE_EPOCH")
-        .ok()
-        .filter(|_| std::env::var("FORCE_SOURCE_DATE").is_ok_and(|v| v == "1"))
-        .and_then(|v| v.parse().ok())
-}
-
 /// Creates an engine with kpathsea and Lua attached.
 fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
     let mut engine = Engine::new(opts, term);
@@ -109,7 +105,8 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
 }
 
 /// Builds format `name` from `name.ini` into the cache directory.
-fn build_format(name: &str, dir: &std::path::Path) -> Result<Vec<u8>, String> {
+/// `base` supplies the job's date.
+fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let opts = Options {
         ini: true,
@@ -118,7 +115,8 @@ fn build_format(name: &str, dir: &std::path::Path) -> Result<Vec<u8>, String> {
         output_dir: Some(dir.to_path_buf()),
         first_line: format!("{name}.ini"),
         file_line_error: false,
-        epoch: source_date_epoch(),
+        epoch: base.epoch,
+        utc: base.utc,
         line_lengths: (79, 79, 50),
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()));
@@ -193,7 +191,7 @@ fn run_pass(
         let path = dir.join(format!("{name}.fmt"));
         let data = match std::fs::read(&path) {
             Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
-            _ => match build_format(&name, &dir) {
+            _ => match build_format(&name, &dir, opts) {
                 Ok(d) => d,
                 Err(e) => {
                     eprintln!("retex: {e}");
@@ -259,7 +257,11 @@ fn main() -> ExitCode {
         output_dir: args.output_dir.clone().map(Into::into),
         first_line: args.rest.join(" "),
         file_line_error: args.file_line_error,
-        epoch: source_date_epoch(),
+        // One date for all passes.
+        epoch: Some(
+            retex_engine::clock::source_date_epoch().unwrap_or_else(retex_engine::clock::now),
+        ),
+        utc: args.utc,
         line_lengths: (79, 79, 50),
     };
     // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with
@@ -387,6 +389,7 @@ mod tests {
         let a = parse_args(
             [
                 "-ini",
+                "-utc",
                 "--interaction=nonstopmode",
                 "-jobname=x",
                 "\\input",
@@ -397,6 +400,7 @@ mod tests {
         )
         .unwrap();
         assert!(a.ini);
+        assert!(a.utc);
         assert_eq!(a.interaction, Some(Interaction::NonStop));
         assert_eq!(a.job_name.as_deref(), Some("x"));
         assert_eq!(a.rest, vec!["\\input", "f"]);

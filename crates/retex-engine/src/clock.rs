@@ -1,12 +1,139 @@
-//! Local time zone offsets, for the `CreationDate` and `ModDate` entries.
+//! The job's start time: `\time`, `\day`, `\month`, `\year`, the log
+//! banner and the PDF creation date.
 //!
-//! LuaTeX prints dates in local time with the UTC offset, even when
-//! `SOURCE_DATE_EPOCH` is set (`D:19700101010000+01'00'` for epoch 0 in
-//! Central Europe, `D:19700101000000Z` with `TZ=UTC`). This module finds the
-//! offset the way the C library does: from `$TZ` (a zone name or a POSIX TZ
-//! string), else from `/etc/localtime`, reading the binary TZif files
-//! (RFC 8536) and their POSIX TZ footer rules (POSIX.1, *TZ* variable).
-//! Anything unreadable falls back to UTC.
+//! LuaTeX takes the time once, at startup: from `SOURCE_DATE_EPOCH` when it
+//! is set (with or without `FORCE_SOURCE_DATE`), otherwise from the clock.
+//! It converts it to local time, or to UTC with the `-utc` option. Dates in
+//! PDF format carry the UTC offset (`D:19700101010000+01'00'` for epoch 0 in
+//! Central Europe, `D:19700101000000Z` with `TZ=UTC` or `-utc`).
+//!
+//! The local offset is found the way the C library finds it: from `$TZ` (a
+//! zone name, optionally prefixed with `:`, or a POSIX TZ string), else from
+//! `/etc/localtime`, reading the binary TZif files (RFC 8536) and their POSIX
+//! TZ footer rules (POSIX.1, *TZ* variable) for times after the last
+//! transition. Anything unreadable falls back to UTC.
+
+/// Where zone files live unless `$TZDIR` says otherwise.
+const ZONEINFO: &str = "/usr/share/zoneinfo";
+
+/// An instant together with the UTC offset in effect there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StartTime {
+    /// Seconds since 1970-01-01 00:00:00 UTC.
+    pub unix: i64,
+    /// Offset of the time zone used, in seconds east of UTC.
+    pub offset: i64,
+}
+
+/// A broken-down date and time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Civil {
+    /// The year.
+    pub year: i64,
+    /// The month, 1–12.
+    pub month: i64,
+    /// The day of the month, 1–31.
+    pub day: i64,
+    /// The hour, 0–23.
+    pub hour: i64,
+    /// The minute, 0–59.
+    pub minute: i64,
+    /// The second, 0–59.
+    pub second: i64,
+}
+
+impl StartTime {
+    /// The start time of a job: `epoch` (from `SOURCE_DATE_EPOCH`) or the
+    /// current time, in the local time zone or, if `utc`, in UTC.
+    pub fn new(epoch: Option<i64>, utc: bool) -> StartTime {
+        let unix = epoch.unwrap_or_else(now);
+        StartTime {
+            unix,
+            offset: if utc { 0 } else { local_offset(unix) },
+        }
+    }
+
+    /// The local date and time.
+    pub fn civil(&self) -> Civil {
+        let local = self.unix.saturating_add(self.offset);
+        let (year, month, day) = civil_from_days(local.div_euclid(86400));
+        let secs = local.rem_euclid(86400);
+        Civil {
+            year,
+            month,
+            day,
+            hour: secs / 3600,
+            minute: secs / 60 % 60,
+            second: secs % 60,
+        }
+    }
+
+    /// The date in PDF format, as `pdf.getcreationdate()` and
+    /// `\pdffeedback creationdate` return it and as the Info dictionary
+    /// contains it: `D:YYYYMMDDHHmmSS` followed by `Z` or the offset as
+    /// `+HH'mm'`.
+    pub fn pdf_date(&self) -> String {
+        let c = self.civil();
+        let mut s = format!(
+            "D:{:04}{:02}{:02}{:02}{:02}{:02}",
+            c.year, c.month, c.day, c.hour, c.minute, c.second
+        );
+        if self.offset == 0 {
+            s.push('Z');
+        } else {
+            let sign = if self.offset < 0 { '-' } else { '+' };
+            let o = self.offset.abs() / 60;
+            s.push_str(&format!("{sign}{:02}'{:02}'", o / 60, o % 60));
+        }
+        s
+    }
+}
+
+/// The current time in seconds since the epoch.
+pub fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// `SOURCE_DATE_EPOCH` from the environment, interpreted like LuaTeX does
+/// (see [`parse_source_date_epoch`]).
+pub fn source_date_epoch() -> Option<i64> {
+    let v = std::env::var_os("SOURCE_DATE_EPOCH")?;
+    parse_source_date_epoch(&v.to_string_lossy())
+}
+
+/// Interprets a `SOURCE_DATE_EPOCH` value; `None` means "use the clock".
+///
+/// Observed behaviour of LuaTeX 1.22 (the value is honoured whether or not
+/// `FORCE_SOURCE_DATE` is set):
+///
+/// * an empty value is ignored;
+/// * leading white space and a sign are accepted, then decimal digits that
+///   must reach the end of the value; anything else (`abc`, `5x`, `5 `,
+///   `0x10`, blanks only) and values that overflow 64 bits count as 0;
+/// * a minus sign negates modulo 2⁶⁴; the result is then truncated to
+///   32 bits, and negative results are ignored (`-5`, `4294967295`), so
+///   `99999999999` means 1215752191 and `4294967301` means 5.
+pub fn parse_source_date_epoch(v: &str) -> Option<i64> {
+    if v.is_empty() {
+        return None;
+    }
+    let s = v.trim_start_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']);
+    let (neg, digits) = match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let value = if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        digits.parse::<u64>().unwrap_or(0)
+    } else {
+        0
+    };
+    let value = if neg { value.wrapping_neg() } else { value };
+    let t = value as u32 as i32;
+    (t >= 0).then_some(i64::from(t))
+}
 
 /// Returns the local UTC offset (seconds east of UTC) at Unix time `t`.
 pub fn local_offset(t: i64) -> i64 {
@@ -28,7 +155,8 @@ pub fn offset_for_tz(tz: &str, t: i64) -> Option<i64> {
     let path = if tz.starts_with('/') {
         Some(std::path::PathBuf::from(tz))
     } else if !tz.contains("..") {
-        Some(std::path::Path::new("/usr/share/zoneinfo").join(tz))
+        let dir = std::env::var_os("TZDIR").unwrap_or_else(|| ZONEINFO.into());
+        Some(std::path::Path::new(&dir).join(tz))
     } else {
         None
     };
@@ -123,11 +251,8 @@ pub fn tzif_offset(d: &[u8], t: i64) -> Option<i64> {
             {
                 return Some(rule.offset_at(t));
             }
-            // Before the first transition: the first standard-time type.
-            let ty = (0..typecnt)
-                .find(|&i| ttinfo(i).is_some_and(|x| !x.1))
-                .unwrap_or(0);
-            Some(ttinfo(ty)?.0)
+            // Before the first transition: time type 0 (RFC 8536, 3.2).
+            Some(ttinfo(0)?.0)
         }
     }
 }
@@ -408,6 +533,59 @@ mod tests {
         }
         assert_eq!(offset_for_tz("UTC0", 0), Some(0));
         assert_eq!(offset_for_tz("", 0), Some(0));
+    }
+
+    #[test]
+    fn source_date_epoch_like_luatex() {
+        // Values observed with LuaTeX 1.22 (\time, \day, … and the banner).
+        let cases: &[(&str, Option<i64>)] = &[
+            ("", None),
+            ("0", Some(0)),
+            ("abc", Some(0)),
+            ("-5", None),
+            (" 5", Some(5)),
+            ("5x", Some(0)),
+            ("5 ", Some(0)),
+            ("  ", Some(0)),
+            ("+7", Some(7)),
+            ("-0", Some(0)),
+            ("0x10", Some(0)),
+            ("99999999999", Some(1_215_752_191)),
+            ("18446744073709551616", Some(0)),
+            ("4294967295", None),
+            ("2147483648", None),
+            ("2147483647", Some(2_147_483_647)),
+            ("4294967296", Some(0)),
+            ("4294967301", Some(5)),
+            ("-4294967291", Some(5)),
+        ];
+        for &(v, want) in cases {
+            assert_eq!(parse_source_date_epoch(v), want, "{v:?}");
+        }
+    }
+
+    #[test]
+    fn dates_like_luatex() {
+        let d = |unix, offset| StartTime { unix, offset }.pdf_date();
+        assert_eq!(d(0, 0), "D:19700101000000Z");
+        assert_eq!(d(0, 3600), "D:19700101010000+01'00'");
+        assert_eq!(d(0, -18000), "D:19691231190000-05'00'");
+        assert_eq!(d(0, 19800), "D:19700101053000+05'30'");
+        assert_eq!(d(1_790_000_000, 7200), "D:20260921161320+02'00'");
+        assert_eq!(d(1_790_000_000, 0), "D:20260921141320Z");
+        let c = StartTime {
+            unix: 1_790_000_000,
+            offset: 7200,
+        }
+        .civil();
+        assert_eq!(
+            (c.year, c.month, c.day, c.hour, c.minute, c.second),
+            (2026, 9, 21, 16, 13, 20)
+        );
+        assert_eq!(
+            StartTime::new(Some(5), true),
+            StartTime { unix: 5, offset: 0 }
+        );
     }
 
     #[test]

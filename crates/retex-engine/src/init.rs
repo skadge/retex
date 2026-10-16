@@ -71,6 +71,8 @@ pub struct Options {
     /// Seconds since the epoch for `\time`, `\day`, … (from
     /// `SOURCE_DATE_EPOCH` or the clock).
     pub epoch: Option<i64>,
+    /// `-utc`: use UTC instead of local time for the job's date.
+    pub utc: bool,
     /// `max_print_line`, `error_line`, `half_error_line`.
     pub line_lengths: (usize, usize, usize),
 }
@@ -85,6 +87,7 @@ impl Default for Options {
             first_line: String::new(),
             file_line_error: false,
             epoch: None,
+            utc: false,
             line_lengths: (79, 79, 50),
         }
     }
@@ -159,7 +162,7 @@ impl Engine {
             breadth_max: 0,
             par_token_cs: NO_CS,
             dump_requested: false,
-            clock: (1970, 1, 1, 0, 0),
+            start_time: crate::clock::StartTime::default(),
             page: crate::typeset::PageState::default(),
             lua_functions: HashMap::new(),
             format_hook: None,
@@ -184,7 +187,7 @@ impl Engine {
         e.err.file_line_error = options.file_line_error;
         e.files.output_dir = options.output_dir.clone();
         e.files.command_line = options.first_line.clone().into_bytes();
-        e.init_params(options.epoch);
+        e.init_params(options.epoch, options.utc);
         e.init_known_cs();
         e.fonts.fonts.push(FontInfo::null());
         e.fonts.id_cs.push(e.cs.frozen_null_font);
@@ -204,7 +207,7 @@ impl Engine {
     }
 
     /// Sets IniTeX parameter defaults from LuaTeX's recorded values.
-    fn init_params(&mut self, epoch: Option<i64>) {
+    fn init_params(&mut self, epoch: Option<i64>, utc: bool) {
         let data = include_str!("../data/luatex-initex-params.txt");
         for line in data.lines() {
             let mut it = line.splitn(3, ' ');
@@ -228,21 +231,15 @@ impl Engine {
                 _ => {}
             }
         }
-        // Date and time.
-        let secs = epoch.unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0)
-        });
-        let (y, mo, d, h, mi) = civil_from_epoch(secs);
-        self.clock = (y, mo, d, h, mi);
+        // Date and time (local, or UTC with `-utc`).
+        self.start_time = crate::clock::StartTime::new(epoch, utc);
+        let c = self.start_time.civil();
         use pg::assign_int as ip;
-        self.eqtb.int_par[ip::TIME as usize].val = (h * 60 + mi) as i32;
-        self.eqtb.int_par[ip::DAY as usize].val = d as i32;
-        self.eqtb.int_par[ip::MONTH as usize].val = mo as i32;
-        self.eqtb.int_par[ip::YEAR as usize].val = y as i32;
-        self.random_seed = ((secs % 1_000_000) as i32).abs();
+        self.eqtb.int_par[ip::TIME as usize].val = (c.hour * 60 + c.minute) as i32;
+        self.eqtb.int_par[ip::DAY as usize].val = c.day as i32;
+        self.eqtb.int_par[ip::MONTH as usize].val = c.month as i32;
+        self.eqtb.int_par[ip::YEAR as usize].val = c.year as i32;
+        self.random_seed = ((self.start_time.unix % 1_000_000) as i32).abs();
     }
 
     fn init_known_cs(&mut self) {
@@ -418,8 +415,8 @@ impl Engine {
         }
         let job =
             String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
-        let (y, mo, d, _, _) = self.clock;
-        self.format_ident = format!(" (format={job} {y}.{mo}.{d})");
+        let c = self.start_time.civil();
+        self.format_ident = format!(" (format={job} {}.{}.{})", c.year, c.month, c.day);
         self.format_name = job.clone();
         let mut path = std::path::PathBuf::from(format!("{job}.fmt"));
         if let Some(dir) = &self.files.output_dir {
@@ -496,35 +493,5 @@ impl Engine {
                 tokens: Rc::from(toks),
             })),
         };
-    }
-}
-
-/// Converts seconds since the epoch (UTC) to (year, month, day, hour,
-/// minute).
-pub fn civil_from_epoch(secs: i64) -> (i64, i64, i64, i64, i64) {
-    let days = secs.div_euclid(86400);
-    let rem = secs.rem_euclid(86400);
-    let (h, mi) = (rem / 3600, (rem % 3600) / 60);
-    // Howard Hinnant's civil_from_days algorithm.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if m <= 2 { y + 1 } else { y }, m, d, h, mi)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn civil_dates() {
-        assert_eq!(civil_from_epoch(0), (1970, 1, 1, 0, 0));
-        assert_eq!(civil_from_epoch(1_700_000_000), (2023, 11, 14, 22, 13));
     }
 }

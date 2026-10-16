@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use retex_pdf::{
     Document, FontDescriptor, FontKind, FontProgram, FontSpec, GlyphInfo, InfoOptions, Options,
-    PdfDate, WriterOptions,
+    WriterOptions,
 };
 
 /// The glyphs of the page as lualatex ships them out: TeX font 15
@@ -92,7 +92,7 @@ fn cff() -> Option<Vec<u8>> {
 
 fn build(writer: WriterOptions, cff: &[u8]) -> Vec<u8> {
     let info = InfoOptions {
-        date: PdfDate { unix: 0, offset: 0 },
+        date: "D:19700101000000Z".into(),
         file_name: "m0.pdf".into(),
         ..Default::default()
     };

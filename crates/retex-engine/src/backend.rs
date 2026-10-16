@@ -176,7 +176,6 @@ impl Engine {
 
     /// The creation date in PDF format, as `\pdffeedback creationdate`.
     pub fn pdf_creation_date(&self) -> String {
-        let (y, mo, d, h, mi) = self.clock;
-        format!("D:{y:04}{mo:02}{d:02}{h:02}{mi:02}00Z")
+        self.start_time.pdf_date()
     }
 }

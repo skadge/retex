@@ -62,6 +62,8 @@ fn run(name: &str) -> Output {
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args(["-ini", "-interaction=nonstopmode", &format!("{name}.tex")])
         .current_dir(&dir)
+        // The environment of tools/gen-ini-expected.sh.
+        .env("TZ", "UTC")
         .env("SOURCE_DATE_EPOCH", "0")
         .env("FORCE_SOURCE_DATE", "1")
         .output()

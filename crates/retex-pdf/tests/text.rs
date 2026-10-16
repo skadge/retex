@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use retex_pdf::{
     Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo, InfoOptions,
-    Options, PdfDate, WriterOptions,
+    Options, WriterOptions,
 };
 
 fn data(name: &str) -> PathBuf {
@@ -136,7 +136,7 @@ fn build(writer: WriterOptions, with_programs: bool) -> Vec<u8> {
     let pos = std::fs::read_to_string(data("text.pos")).unwrap();
 
     let info = InfoOptions {
-        date: PdfDate { unix: 0, offset: 0 },
+        date: "D:19700101000000Z".into(),
         ..Default::default()
     };
     let mut doc = Document::new(
