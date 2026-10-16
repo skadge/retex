@@ -35,6 +35,7 @@ const MUST_PASS: &[&str] = &[
     "scantext",
     "texio",
     "tracing",
+    "umath-style",
     "ts-align",
     "ts-boxes",
     "ts-errors",

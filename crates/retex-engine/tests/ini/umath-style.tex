@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \Umath... parameters take a style number or a style command.
+\Umathquad\displaystyle=5pt
+\message{[\the\Umathquad\displaystyle][\the\Umathquad 0][\the\Umathquad 1]}
+\Umathaxis\crampedtextstyle=2pt
+\message{[\the\Umathaxis 3][\the\Umathaxis\crampedtextstyle][\the\Umathaxis\textstyle]}
+\Umathfractionrule\scriptscriptstyle 1.5pt
+\message{[\the\Umathfractionrule 6][\the\Umathfractionrule\crampedscriptscriptstyle]}
+\end
