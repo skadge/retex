@@ -22,7 +22,7 @@ pub struct LsR {
 }
 
 /// Magic bytes of a serialized ls-R index.
-const CACHE_MAGIC: &[u8; 8] = b"RTXLSR02";
+const CACHE_MAGIC: &[u8; 8] = b"RTXLSR03";
 const ENTRY: usize = 20;
 
 /// FNV-1a over a file name.
@@ -89,6 +89,13 @@ impl LsR {
                 entries.push((name_hash(line), start as u32, line.len() as u32, idx));
             }
         }
+        // ls-R lists subdirectories as entries of their parent too; they
+        // are not files, so drop them (each also has its own section).
+        let dir_set: std::collections::HashSet<&str> = dirs.iter().map(String::as_str).collect();
+        entries.retain(|&(_, off, len, d)| {
+            let name = String::from_utf8_lossy(&bytes[off as usize..(off + len) as usize]);
+            !dir_set.contains(format!("{}{name}/", dirs[d as usize]).as_str())
+        });
         // Stable sort keeps database order among equal hashes.
         entries.sort_by_key(|e| e.0);
         // Serialize.
@@ -379,5 +386,23 @@ mod tests {
             Some(PathBuf::from("/r/tex/latex/base/article.cls"))
         );
         assert_eq!(db.lookup("article.cls", "/r/fonts//"), None);
+    }
+
+    #[test]
+    fn directories_are_not_files() {
+        // tex/latex/xkeyval is a directory listed in tex/latex; looking up
+        // "xkeyval" must not find it (kpsewhich finds xkeyval.tex instead).
+        let db = LsR::parse(
+            "/r",
+            b"./tex/latex:\nxkeyval\n\n./tex/latex/xkeyval:\nxkeyval.sty\n\n\
+              ./tex/generic/xkeyval:\nxkeyval.tex\n",
+            0,
+            (0, 0),
+        );
+        assert_eq!(db.lookup("xkeyval", "/r/tex//"), None);
+        assert_eq!(
+            db.lookup("xkeyval.tex", "/r/tex//"),
+            Some(PathBuf::from("/r/tex/generic/xkeyval/xkeyval.tex"))
+        );
     }
 }
