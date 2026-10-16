@@ -1,0 +1,961 @@
+//! The input stack and the tokenizer (*TeX: The Program* §300–§365).
+//!
+//! TeX reads from a stack of input levels. Each level is either a text
+//! source read line by line (a file, the terminal, a `\read` stream, a
+//! `\scantokens` pseudo-file or lines printed from Lua) or a token list (a
+//! macro body, a parameter, backed-up tokens, `\everypar`, …). `get_next`
+//! produces the next token from the top level, converting characters into
+//! tokens according to their category codes.
+
+use std::rc::Rc;
+
+use crate::Engine;
+use crate::cmd::Cmd;
+use crate::hash::{CsId, NO_CS, NULL_CS};
+use crate::token::{Token, TokenList};
+use crate::utf8x;
+
+/// The scanner state of a text level (`state`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LexState {
+    /// In the middle of a line.
+    MidLine,
+    /// Skipping blanks after a control word or space.
+    SkipBlanks,
+    /// At the beginning of a line.
+    NewLine,
+}
+
+/// The kind of a token-list input level (`token_type`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokKind {
+    /// A macro parameter.
+    Parameter,
+    /// The `u` part of an alignment template.
+    UTemplate,
+    /// The `v` part of an alignment template.
+    VTemplate,
+    /// Tokens backed up by `back_input`.
+    BackedUp,
+    /// A backed-up character (LuaTeX distinguishes it in context lines).
+    BackedUpChar,
+    /// Tokens inserted during error recovery or by TeX itself.
+    Inserted,
+    /// A macro body.
+    Macro,
+    /// `\output`.
+    OutputText,
+    /// `\everypar`.
+    EveryParText,
+    /// `\everymath`.
+    EveryMathText,
+    /// `\everydisplay`.
+    EveryDisplayText,
+    /// `\everyhbox`.
+    EveryHboxText,
+    /// `\everyvbox`.
+    EveryVboxText,
+    /// `\everyjob`.
+    EveryJobText,
+    /// `\everycr`.
+    EveryCrText,
+    /// A `\mark` text.
+    MarkText,
+    /// `\everyeof`.
+    EveryEofText,
+    /// A `\write` text.
+    WriteText,
+    /// Tokens produced by Lua (`token.put_next`, `tex.runtoks`, …).
+    LocalText,
+}
+
+/// Where the lines of a text level come from.
+#[derive(Clone, Debug)]
+pub enum LineSource {
+    /// A file held in memory, with the byte offset of the next line.
+    File {
+        /// The file content.
+        data: Rc<[u8]>,
+        /// Offset of the next unread line.
+        pos: usize,
+    },
+    /// The terminal (or the command line for the first line).
+    Terminal,
+    /// A `\read` stream: the level holds one line only.
+    Read(u32),
+    /// Lines of a `\scantokens` pseudo-file or of Lua `tex.print`.
+    Lines {
+        /// The remaining lines.
+        lines: std::collections::VecDeque<Vec<u8>>,
+        /// For Lua lines: the catcode table to use, if any.
+        catcodes: Option<u32>,
+        /// Whether this is a pseudo-file (`\scantokens`) that counts lines.
+        pseudo: bool,
+    },
+}
+
+/// A text input level.
+#[derive(Clone, Debug)]
+pub struct TextLevel {
+    /// The scanner state.
+    pub state: LexState,
+    /// The characters of the current line, including the end-of-line
+    /// character if one was appended.
+    pub buf: Vec<u32>,
+    /// Index of the next character in `buf`.
+    pub loc: usize,
+    /// Where further lines come from.
+    pub source: LineSource,
+    /// The current line number in this source.
+    pub line: i32,
+    /// The printable name of the file (for context lines and `(` … `)`).
+    pub name: Vec<u8>,
+    /// Whether this level was opened by `\input` (prints parentheses).
+    pub is_input_file: bool,
+    /// Whether `\everyeof` has already been inserted for this file.
+    pub eof_seen: bool,
+    /// The group level when the file was opened (e-TeX `grp_stack`).
+    pub grp_boundary: usize,
+    /// The conditional depth when the file was opened (e-TeX `if_stack`).
+    pub if_depth: usize,
+}
+
+/// A token-list input level.
+#[derive(Clone, Debug)]
+pub struct TokLevel {
+    /// The tokens.
+    pub list: TokenList,
+    /// Index of the next token.
+    pub loc: usize,
+    /// The kind of list.
+    pub kind: TokKind,
+    /// Start of this macro's parameters in the parameter stack.
+    pub param_start: usize,
+    /// For macros: the control sequence being expanded.
+    pub name: CsId,
+}
+
+/// An input level.
+#[derive(Clone, Debug)]
+pub enum Level {
+    /// Reading characters from lines of text.
+    Text(Box<TextLevel>),
+    /// Reading a token list.
+    Tokens(TokLevel),
+}
+
+/// What the scanner is doing, for runaway diagnostics (`scanner_status`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ScannerStatus {
+    /// Nothing special.
+    Normal,
+    /// Skipping conditional text.
+    Skipping,
+    /// Scanning a macro definition.
+    Defining,
+    /// Scanning macro arguments.
+    Matching,
+    /// Scanning an alignment preamble.
+    Aligning,
+    /// Scanning a balanced text (`\message`, `\write`, …).
+    Absorbing,
+}
+
+/// The input stack.
+#[derive(Debug)]
+pub struct InputState {
+    /// All levels; the last one is the current input (`cur_input`).
+    pub stack: Vec<Level>,
+    /// Arguments of macros being expanded.
+    pub param_stack: Vec<TokenList>,
+    /// Brace balance for alignments (`align_state`).
+    pub align_state: i32,
+    /// What the scanner is doing.
+    pub scanner_status: ScannerStatus,
+    /// The macro or definition being scanned, for diagnostics.
+    pub warning_index: CsId,
+    /// Number of open parentheses printed for input files.
+    pub open_parens: usize,
+    /// Whether `\endinput` was seen in the current file.
+    pub force_eof: bool,
+    /// Line number of the most recent `\read` line, etc.
+    pub last_line: i32,
+}
+
+impl Default for InputState {
+    fn default() -> Self {
+        InputState {
+            stack: Vec::new(),
+            param_stack: Vec::new(),
+            align_state: 1_000_000,
+            scanner_status: ScannerStatus::Normal,
+            warning_index: NO_CS,
+            open_parens: 0,
+            force_eof: false,
+            last_line: 0,
+        }
+    }
+}
+
+/// `no_expand_flag`: the modifier of the special `\relax` produced by
+/// `\noexpand` (TeX uses 257; LuaTeX uses a value outside the char range).
+pub const NO_EXPAND_FLAG: u32 = 0x11_0001;
+
+impl InputState {
+    /// Number of text levels that are input files (TeX's `in_open`).
+    pub fn in_open(&self) -> usize {
+        self.stack
+            .iter()
+            .filter(|l| matches!(l, Level::Text(t) if t.is_input_file))
+            .count()
+    }
+
+    /// The innermost text level, if any.
+    pub fn cur_text(&self) -> Option<&TextLevel> {
+        self.stack.iter().rev().find_map(|l| match l {
+            Level::Text(t) => Some(&**t),
+            Level::Tokens(_) => None,
+        })
+    }
+
+    /// The current line number (`line`): the line of the innermost file.
+    pub fn line(&self) -> i32 {
+        self.stack
+            .iter()
+            .rev()
+            .find_map(|l| match l {
+                Level::Text(t) if !matches!(t.source, LineSource::Read(_)) => Some(t.line),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+
+    /// Whether the current level is a token list.
+    pub fn in_token_list(&self) -> bool {
+        matches!(self.stack.last(), Some(Level::Tokens(_)))
+    }
+
+    /// Whether we are reading from the terminal (`terminal_input`).
+    pub fn terminal_input(&self) -> bool {
+        matches!(self.stack.last(), Some(Level::Text(t)) if matches!(t.source, LineSource::Terminal))
+    }
+}
+
+/// Splits the next line off `data[pos..]`. Lines end at LF, CR or CR LF.
+/// Returns the line bytes and the new position, or `None` at end of data.
+pub fn next_line(data: &[u8], pos: usize) -> Option<(&[u8], usize)> {
+    if pos >= data.len() {
+        return None;
+    }
+    let rest = &data[pos..];
+    match rest.iter().position(|&b| b == b'\n' || b == b'\r') {
+        Some(i) => {
+            let mut next = pos + i + 1;
+            if rest[i] == b'\r' && rest.get(i + 1) == Some(&b'\n') {
+                next += 1;
+            }
+            Some((&rest[..i], next))
+        }
+        None => Some((rest, data.len())),
+    }
+}
+
+/// Decodes a line of input into characters, removing trailing spaces
+/// (TeX's `input_ln`; tabs are kept, as in LuaTeX).
+pub fn decode_line(bytes: &[u8]) -> Vec<u32> {
+    let mut end = bytes.len();
+    while end > 0 && bytes[end - 1] == b' ' {
+        end -= 1;
+    }
+    utf8x::chars(&bytes[..end])
+}
+
+fn is_hex(c: u32) -> bool {
+    matches!(c, 0x30..=0x39 | 0x61..=0x66)
+}
+
+fn hex_val(c: u32) -> u32 {
+    if c <= 0x39 { c - 0x30 } else { c - 0x61 + 10 }
+}
+
+/// Result of looking for a `^^` sequence at a position.
+enum Expanded {
+    /// No expanded character here.
+    None,
+    /// An expanded character of `len` input characters.
+    Char { c: u32, len: usize },
+    /// A malformed `^^^^`/`^^^^^^` sequence.
+    Bad { six: bool },
+}
+
+/// Examines `buf[k..]` for an expanded character introduced by the
+/// superscript character `sup` at `buf[k]` (the caller checks its catcode).
+fn expanded_at(buf: &[u32], k: usize) -> Expanded {
+    let sup = buf[k];
+    if buf.get(k + 1) != Some(&sup) {
+        return Expanded::None;
+    }
+    // LuaTeX: ^^^^^^ + six hex digits, or ^^^^ + four hex digits.
+    let run = buf[k..].iter().take(6).take_while(|&&c| c == sup).count();
+    if run >= 4 {
+        let six = run == 6;
+        let n = if six { 6 } else { 4 };
+        let start = k + run;
+        let digits = buf.get(start..start + n);
+        return match digits {
+            Some(d) if d.iter().all(|&c| is_hex(c)) => {
+                let c = d.iter().fold(0u32, |acc, &c| acc * 16 + hex_val(c));
+                if c > 0x10_FFFF {
+                    Expanded::Bad { six }
+                } else {
+                    Expanded::Char { c, len: run + n }
+                }
+            }
+            _ => Expanded::Bad { six },
+        };
+    }
+    // Classic TeX ^^ notation.
+    let Some(&c) = buf.get(k + 2) else {
+        return Expanded::None;
+    };
+    if c >= 0o200 {
+        return Expanded::None;
+    }
+    if is_hex(c)
+        && let Some(&cc) = buf.get(k + 3)
+        && is_hex(cc)
+    {
+        return Expanded::Char {
+            c: hex_val(c) * 16 + hex_val(cc),
+            len: 4,
+        };
+    }
+    Expanded::Char {
+        c: if c < 0o100 { c + 0o100 } else { c - 0o100 },
+        len: 3,
+    }
+}
+
+impl Engine {
+    // ----- input levels ---------------------------------------------------
+
+    /// Pushes a token list onto the input stack (`begin_token_list`).
+    pub fn begin_token_list(&mut self, list: TokenList, kind: TokKind) {
+        self.input.stack.push(Level::Tokens(TokLevel {
+            list,
+            loc: 0,
+            kind,
+            param_start: self.input.param_stack.len(),
+            name: NO_CS,
+        }));
+    }
+
+    /// Pushes a macro body with its parameters (already on the parameter
+    /// stack starting at `param_start`).
+    pub fn begin_macro(&mut self, list: TokenList, start: usize, name: CsId, param_start: usize) {
+        self.input.stack.push(Level::Tokens(TokLevel {
+            list,
+            loc: start,
+            kind: TokKind::Macro,
+            param_start,
+            name,
+        }));
+    }
+
+    /// Inserts a token list for immediate reading (`ins_list`).
+    pub fn ins_list(&mut self, list: TokenList) {
+        self.begin_token_list(list, TokKind::Inserted);
+    }
+
+    /// Pops the current token-list level (`end_token_list`).
+    pub fn end_token_list(&mut self) {
+        if let Some(Level::Tokens(t)) = self.input.stack.pop() {
+            match t.kind {
+                TokKind::Macro => {
+                    self.input.param_stack.truncate(t.param_start);
+                }
+                TokKind::UTemplate | TokKind::VTemplate => {
+                    if self.input.align_state > 500_000 {
+                        self.input.align_state = 0;
+                    } else {
+                        self.fatal_error("(interwoven alignment preambles are not allowed)");
+                    }
+                }
+                _ => {}
+            }
+        } else {
+            debug_assert!(false, "end_token_list on a text level");
+        }
+        self.check_interrupt();
+    }
+
+    /// Puts the current token back into the input (`back_input`).
+    pub fn back_input(&mut self) {
+        // Pop exhausted token lists first (but not v templates).
+        while let Some(Level::Tokens(t)) = self.input.stack.last() {
+            if t.loc < t.list.len() || t.kind == TokKind::VTemplate {
+                break;
+            }
+            self.end_token_list();
+        }
+        let tok = self.cur_tok;
+        if tok.0 < crate::token::CS_TOKEN_FLAG {
+            let cmd = tok.cmd_code();
+            if cmd == Cmd::RightBrace as u32 {
+                self.input.align_state += 1;
+            } else if cmd == Cmd::LeftBrace as u32 {
+                self.input.align_state -= 1;
+            }
+        }
+        let list: TokenList = Rc::from(vec![tok]);
+        self.input.stack.push(Level::Tokens(TokLevel {
+            list,
+            loc: 0,
+            kind: TokKind::BackedUp,
+            param_start: self.input.param_stack.len(),
+            name: NO_CS,
+        }));
+    }
+
+    /// Backs up the current token and marks it as inserted
+    /// (`back_error` uses this through `ins_error`).
+    pub fn back_input_inserted(&mut self) {
+        self.back_input();
+        if let Some(Level::Tokens(t)) = self.input.stack.last_mut() {
+            t.kind = TokKind::Inserted;
+        }
+    }
+
+    /// Pushes a text level reading `source`.
+    pub fn begin_file_reading(&mut self, source: LineSource, name: Vec<u8>, is_input_file: bool) {
+        self.input.stack.push(Level::Text(Box::new(TextLevel {
+            state: LexState::NewLine,
+            buf: Vec::new(),
+            loc: 0,
+            source,
+            line: 0,
+            name,
+            is_input_file,
+            eof_seen: false,
+            grp_boundary: self.save.cur_boundary,
+            if_depth: self.cond.stack.len(),
+        })));
+    }
+
+    /// Pops the current text level (`end_file_reading`).
+    pub fn end_file_reading(&mut self) {
+        let lvl = self.input.stack.pop();
+        if let Some(Level::Text(t)) = lvl
+            && let LineSource::Read(n) = t.source
+        {
+            let _ = n;
+        }
+    }
+
+    /// Reads the next line of the current text level into its buffer,
+    /// appending `\endlinechar`. Returns `false` at end of source.
+    fn read_next_line(&mut self) -> bool {
+        let end_line_char = self
+            .eqtb
+            .int(crate::primitives_gen::assign_int::ENDLINECHAR);
+        let Some(Level::Text(t)) = self.input.stack.last_mut() else {
+            return false;
+        };
+        let line: Vec<u32> = match &mut t.source {
+            LineSource::File { data, pos } => match next_line(data, *pos) {
+                Some((bytes, next)) => {
+                    let l = decode_line(bytes);
+                    *pos = next;
+                    l
+                }
+                None => return false,
+            },
+            LineSource::Lines { lines, .. } => match lines.pop_front() {
+                Some(bytes) => decode_line(&bytes),
+                None => return false,
+            },
+            LineSource::Terminal | LineSource::Read(_) => return false,
+        };
+        t.buf = line;
+        if (0..=0x10_FFFF).contains(&end_line_char) {
+            t.buf.push(end_line_char as u32);
+        }
+        t.loc = 0;
+        t.line += 1;
+        true
+    }
+
+    // ----- the tokenizer ---------------------------------------------------
+
+    /// Sets `cur_cmd`, `cur_chr` and `cur_cs` to the next token
+    /// (`get_next`).
+    pub fn get_next(&mut self) {
+        'restart: loop {
+            self.cur_cs = NO_CS;
+            let Some(top) = self.input.stack.last_mut() else {
+                // Nothing left to read: behave like the end of the terminal.
+                self.cur_cmd = Cmd::Relax;
+                self.cur_chr = 0;
+                self.fatal_error("*** (job aborted, no legal \\end found)");
+            };
+            match top {
+                Level::Tokens(t) => {
+                    if t.loc < t.list.len() {
+                        let tok = t.list[t.loc];
+                        t.loc += 1;
+                        if tok.is_cs() {
+                            let cs = tok.cs_id();
+                            self.cur_cs = cs;
+                            let m = self.eqtb.meaning(cs);
+                            self.cur_cmd = m.cmd;
+                            self.cur_chr = m.chr;
+                            if self.cur_cmd.is_outer_or_special() {
+                                if self.cur_cmd == Cmd::DontExpand {
+                                    // The next token is a cs whose expansion
+                                    // is suppressed.
+                                    let next = t.list[t.loc];
+                                    t.loc = t.list.len();
+                                    let cs = next.cs_id();
+                                    self.cur_cs = cs;
+                                    let m = self.eqtb.meaning(cs);
+                                    self.cur_cmd = m.cmd;
+                                    self.cur_chr = m.chr;
+                                    if self.cur_cmd > Cmd::MAX_COMMAND {
+                                        self.cur_cmd = Cmd::Relax;
+                                        self.cur_chr = NO_EXPAND_FLAG;
+                                    }
+                                } else {
+                                    self.check_outer_validity();
+                                }
+                            }
+                        } else {
+                            self.cur_cmd = tok.cmd();
+                            self.cur_chr = tok.chr();
+                            match self.cur_cmd {
+                                Cmd::LeftBrace => self.input.align_state += 1,
+                                Cmd::RightBrace => self.input.align_state -= 1,
+                                Cmd::CarRet => {
+                                    // out_param: insert the macro parameter.
+                                    let p = self.input.param_stack
+                                        [t.param_start + self.cur_chr as usize - 1]
+                                        .clone();
+                                    self.begin_token_list(p, TokKind::Parameter);
+                                    continue 'restart;
+                                }
+                                _ => {}
+                            }
+                        }
+                    } else {
+                        self.end_token_list();
+                        continue 'restart;
+                    }
+                }
+                Level::Text(_) => {
+                    if !self.get_next_from_text() {
+                        continue 'restart;
+                    }
+                }
+            }
+            // If an alignment entry has just ended, take appropriate action.
+            if self.cur_cmd <= Cmd::CarRet
+                && self.cur_cmd >= Cmd::TabMark
+                && self.input.align_state == 0
+            {
+                self.insert_v_template();
+                continue 'restart;
+            }
+            return;
+        }
+    }
+
+    /// Tokenizes from the current text level. Returns `false` if the caller
+    /// must restart (a level was popped or an error occurred).
+    fn get_next_from_text(&mut self) -> bool {
+        loop {
+            // `switch`: get the next character, reading a new line if needed.
+            let (c, cat, state) = {
+                let Some(Level::Text(t)) = self.input.stack.last_mut() else {
+                    return false;
+                };
+                if t.loc < t.buf.len() {
+                    let c = t.buf[t.loc];
+                    t.loc += 1;
+                    (c, 0u8, t.state)
+                } else {
+                    if !self.next_line_or_pop() {
+                        return false;
+                    }
+                    continue;
+                }
+            };
+            let _ = cat;
+            self.cur_chr = c;
+            // `reswitch`
+            let mut c = c;
+            loop {
+                let cat = self.eqtb.catcode(c);
+                self.cur_cmd = Cmd::from_u8(cat);
+                match (cat, state) {
+                    // Ignored characters, and spaces at the start of lines or
+                    // after control words.
+                    (9, _) | (10, LexState::SkipBlanks | LexState::NewLine) => break,
+                    (0, _) => {
+                        self.scan_control_sequence();
+                        return true;
+                    }
+                    (13, _) => {
+                        let cs = self.hash.active(c);
+                        self.cur_cs = cs;
+                        let m = self.eqtb.meaning(cs);
+                        self.cur_cmd = m.cmd;
+                        self.cur_chr = m.chr;
+                        self.set_state(LexState::MidLine);
+                        if self.cur_cmd.is_outer_or_special() {
+                            self.check_outer_validity();
+                        }
+                        return true;
+                    }
+                    (7, _) => {
+                        match self.expanded_in_line() {
+                            Expanded::Char { c: nc, len } => {
+                                if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                                    t.loc += len - 1;
+                                }
+                                c = nc;
+                                self.cur_chr = c;
+                                continue; // reswitch
+                            }
+                            Expanded::Bad { six } => {
+                                self.print_err(if six {
+                                    "^^^^^^ needs six hex digits"
+                                } else {
+                                    "^^^^ needs four hex digits"
+                                });
+                                self.help(&[]);
+                                self.error();
+                                self.set_state(LexState::MidLine);
+                                return true;
+                            }
+                            Expanded::None => {
+                                self.set_state(LexState::MidLine);
+                                return true;
+                            }
+                        }
+                    }
+                    (15, _) => {
+                        self.print_err("Text line contains an invalid character");
+                        self.help(&[
+                            "A funny symbol that I can't read has just been input.",
+                            "Continue, and I'll forget that it ever happened.",
+                        ]);
+                        self.err.deletions_allowed = false;
+                        self.error();
+                        self.err.deletions_allowed = true;
+                        return false;
+                    }
+                    (10, LexState::MidLine) => {
+                        self.set_state(LexState::SkipBlanks);
+                        self.cur_chr = ' ' as u32;
+                        return true;
+                    }
+                    (5, LexState::MidLine) => {
+                        self.finish_line();
+                        self.cur_cmd = Cmd::Spacer;
+                        self.cur_chr = ' ' as u32;
+                        return true;
+                    }
+                    (5, LexState::SkipBlanks) | (14, _) => {
+                        self.finish_line();
+                        break;
+                    }
+                    (5, LexState::NewLine) => {
+                        self.finish_line();
+                        let par = self.cs.par;
+                        self.cur_cs = par;
+                        let m = self.eqtb.meaning(par);
+                        self.cur_cmd = m.cmd;
+                        self.cur_chr = m.chr;
+                        if self.cur_cmd.is_outer_or_special() {
+                            self.check_outer_validity();
+                        }
+                        return true;
+                    }
+                    (1, s) => {
+                        if s != LexState::MidLine {
+                            self.set_state(LexState::MidLine);
+                        }
+                        self.input.align_state += 1;
+                        return true;
+                    }
+                    (2, s) => {
+                        if s != LexState::MidLine {
+                            self.set_state(LexState::MidLine);
+                        }
+                        self.input.align_state -= 1;
+                        return true;
+                    }
+                    (_, s) => {
+                        if s != LexState::MidLine {
+                            self.set_state(LexState::MidLine);
+                        }
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
+    fn set_state(&mut self, s: LexState) {
+        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+            t.state = s;
+        }
+    }
+
+    fn finish_line(&mut self) {
+        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+            t.loc = t.buf.len();
+        }
+    }
+
+    /// Checks for an expanded character at the character just read.
+    fn expanded_in_line(&self) -> Expanded {
+        let Some(Level::Text(t)) = self.input.stack.last() else {
+            return Expanded::None;
+        };
+        expanded_at(&t.buf, t.loc - 1)
+    }
+
+    /// Moves to the next line of the current text level, or pops the level
+    /// at its end (TeX §360–§362). Returns `false` when the caller must
+    /// restart from the top of `get_next`.
+    fn next_line_or_pop(&mut self) -> bool {
+        let (is_terminal, is_read, is_file) = match self.input.stack.last() {
+            Some(Level::Text(t)) => (
+                matches!(t.source, LineSource::Terminal),
+                matches!(t.source, LineSource::Read(_)),
+                t.is_input_file,
+            ),
+            _ => return false,
+        };
+        if is_read {
+            // A \read line has finished: signal end of line to `read_toks`.
+            self.cur_cmd = Cmd::Relax;
+            self.cur_chr = 0;
+            self.input_read_finished = true;
+            return false;
+        }
+        if is_terminal {
+            // The command line (or terminal input) is exhausted.
+            if self.input.stack.len() > 1 {
+                // Text inserted during error recovery.
+                self.end_file_reading();
+                return false;
+            }
+            self.terminal_exhausted();
+            return false;
+        }
+        if !self.input.force_eof && self.read_next_line() {
+            self.set_state(LexState::NewLine);
+            return true;
+        }
+        // End of file (or \endinput).
+        if !self.input.force_eof && is_file {
+            // e-TeX: insert \everyeof once.
+            let every_eof = self
+                .eqtb
+                .toks_param(crate::primitives_gen::assign_toks::EVERYEOF)
+                .clone();
+            let seen = match self.input.stack.last_mut() {
+                Some(Level::Text(t)) => std::mem::replace(&mut t.eof_seen, true),
+                _ => true,
+            };
+            if !seen && !every_eof.is_empty() {
+                if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                    t.buf.clear();
+                    t.loc = 0;
+                }
+                self.begin_token_list(every_eof, TokKind::EveryEofText);
+                return false;
+            }
+        }
+        if is_file {
+            self.printer.print_char(')' as u32);
+            self.input.open_parens -= 1;
+            self.printer.update_terminal();
+            self.file_closed_checks();
+        }
+        self.input.force_eof = false;
+        self.end_file_reading();
+        self.check_outer_validity();
+        false
+    }
+
+    /// Scans a control sequence name after an escape character (§354).
+    fn scan_control_sequence(&mut self) {
+        'start_cs: loop {
+            let Some(Level::Text(t)) = self.input.stack.last() else {
+                return;
+            };
+            let len = t.buf.len();
+            let loc = t.loc;
+            if loc >= len {
+                self.cur_cs = NULL_CS;
+                break;
+            }
+            let mut k = loc;
+            let mut ch = t.buf[k];
+            let mut cat = self.eqtb.catcode(ch);
+            k += 1;
+            let state = if cat == 11 || cat == 10 {
+                LexState::SkipBlanks
+            } else {
+                LexState::MidLine
+            };
+            if cat == 11 && k < len {
+                // Scan ahead until finding a nonletter.
+                loop {
+                    ch = t.buf[k];
+                    cat = self.eqtb.catcode(ch);
+                    k += 1;
+                    if cat != 11 || k >= len {
+                        break;
+                    }
+                }
+                if self.reduce_expanded(k, ch, cat) {
+                    continue 'start_cs;
+                }
+                if cat != 11 {
+                    k -= 1;
+                }
+                if k > loc + 1 {
+                    let mut name = Vec::with_capacity(k - loc);
+                    if let Some(Level::Text(t)) = self.input.stack.last() {
+                        for &c in &t.buf[loc..k] {
+                            utf8x::push(&mut name, c);
+                        }
+                    }
+                    self.cur_cs = self.hash.lookup_or_insert(&name);
+                    if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                        t.loc = k;
+                        t.state = state;
+                    }
+                    break;
+                }
+            } else if self.reduce_expanded(k, ch, cat) {
+                continue 'start_cs;
+            }
+            let c = match self.input.stack.last() {
+                Some(Level::Text(t)) => t.buf[loc],
+                _ => return,
+            };
+            self.cur_cs = self.hash.single(c);
+            if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                t.loc = loc + 1;
+                t.state = state;
+            }
+            break;
+        }
+        let m = self.eqtb.meaning(self.cur_cs);
+        self.cur_cmd = m.cmd;
+        self.cur_chr = m.chr;
+        if self.cur_cmd.is_outer_or_special() {
+            self.check_outer_validity();
+        }
+    }
+
+    /// If an expanded code (`^^A`, `^^df`, `^^^^xxxx`) starts at
+    /// `buf[k-1]` (whose character is `ch` with category `cat`), reduces it
+    /// in the buffer and returns `true` (§355).
+    fn reduce_expanded(&mut self, k: usize, ch: u32, cat: u8) -> bool {
+        if cat != 7 {
+            return false;
+        }
+        let Some(Level::Text(t)) = self.input.stack.last_mut() else {
+            return false;
+        };
+        if t.buf.get(k) != Some(&ch) {
+            return false;
+        }
+        match expanded_at(&t.buf, k - 1) {
+            Expanded::Char { c, len } => {
+                t.buf[k - 1] = c;
+                t.buf.drain(k..k - 1 + len);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Gets the next token, setting `cur_tok` too (`get_token`).
+    pub fn get_token(&mut self) {
+        self.err.no_new_control_sequence = false;
+        self.get_next();
+        self.err.no_new_control_sequence = true;
+        self.cur_tok = self.make_cur_tok();
+    }
+
+    /// The token corresponding to `cur_cmd`/`cur_chr`/`cur_cs`.
+    #[inline]
+    pub fn make_cur_tok(&self) -> Token {
+        if self.cur_cs == NO_CS {
+            Token::char(self.cur_cmd, self.cur_chr)
+        } else {
+            Token::cs(self.cur_cs)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_splitting() {
+        let data = b"ab  \r\ncd\rx\n\nlast";
+        let mut pos = 0;
+        let mut lines = Vec::new();
+        while let Some((l, next)) = next_line(data, pos) {
+            lines.push(decode_line(l));
+            pos = next;
+        }
+        let strs: Vec<String> = lines
+            .iter()
+            .map(|l| l.iter().map(|&c| char::from_u32(c).unwrap()).collect())
+            .collect();
+        assert_eq!(strs, vec!["ab", "cd", "x", "", "last"]);
+        assert_eq!(decode_line(b"x\t "), vec!['x' as u32, 9]);
+    }
+
+    #[test]
+    fn expanded_chars() {
+        let s = |x: &str| x.chars().map(|c| c as u32).collect::<Vec<_>>();
+        assert!(matches!(
+            expanded_at(&s("^^A"), 0),
+            Expanded::Char { c: 1, len: 3 }
+        ));
+        assert!(matches!(
+            expanded_at(&s("^^e9"), 0),
+            Expanded::Char { c: 0xE9, len: 4 }
+        ));
+        assert!(matches!(
+            expanded_at(&s("^^?"), 0),
+            Expanded::Char { c: 127, len: 3 }
+        ));
+        assert!(matches!(
+            expanded_at(&s("^^^^00e9"), 0),
+            Expanded::Char { c: 0xE9, len: 8 }
+        ));
+        assert!(matches!(
+            expanded_at(&s("^^^^^^01f600"), 0),
+            Expanded::Char {
+                c: 0x1F600,
+                len: 12
+            }
+        ));
+        assert!(matches!(
+            expanded_at(&s("^^^^zz"), 0),
+            Expanded::Bad { six: false }
+        ));
+        assert!(matches!(expanded_at(&s("^x"), 0), Expanded::None));
+    }
+}

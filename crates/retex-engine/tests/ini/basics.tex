@@ -1,0 +1,28 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\~=13
+\def\a#1{[#1]}\message{\a x \a{yz}}
+\def\b#1.#2\end{<#1|#2>}\message{\b ab.cd\end}
+\def\c#1#2{(#1,#2)}\message{\c x y \c {x} {y}}
+\show\a \show\b
+\long\def\l#1{#1}\outer\def\o{}\show\l
+\count1=42 \showthe\count1
+\dimen2=3.5pt \showthe\dimen2
+\skip3=1pt plus 2fil minus 3pt \showthe\skip3
+\toks4={a b c} \showthe\toks4
+\advance\count1 by 8 \multiply\count1 2 \divide\count1 3 \showthe\count1
+\advance\dimen2 -1pt \showthe\dimen2
+\message{[\meaning\a][\meaning a][\meaning\relax][\meaning~]}
+\message{[\string\a][\string a][\number 0042][\number-17][\romannumeral 1984]}
+\message{\uppercase{abc}}\uppercase{\message{abc}}\lowercase{\message{XYZ}}
+\edef\e{\a 1\noexpand\a}\show\e
+{\def\x{local}\global\def\y{global}}\message{[\meaning\x][\meaning\y]}
+{\count1=7 \aftergroup\show\aftergroup\x}
+\def\z{Z}\afterassignment\z \count5=3
+\message{\ifx\a\a T\else F\fi \ifnum 1<2 T\else F\fi \ifdim 1pt>2pt T\else F\fi}
+\message{\ifcase 2 zero\or one\or two\else other\fi \ifcase 7 a\else b\fi}
+\message{\if aa T\else F\fi \ifcat a1 T\else F\fi \ifodd 3 T\else F\fi}
+\message{\expandafter\string\csname foo bar\endcsname}
+\message{\expandafter\meaning\csname undefinedxyz\endcsname}
+\chardef\cd=65 \show\cd \countdef\cnt=10 \cnt=5 \showthe\cnt \show\cnt
+\let\r=\relax \show\r \let\s= a\show\s
+\futurelet\f\show\f\relax
+\csname end\endcsname

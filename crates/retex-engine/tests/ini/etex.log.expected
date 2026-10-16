@@ -1,0 +1,445 @@
+ restricted system commands enabled.
+**etex.tex
+(./etex.tex
+! Undefined control sequence.
+l.2 \message{[\the\numexpr
+                           2*(3+4)-5/2\relax][\the\numexpr -7/2\relax][\the\...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character 2' after \the.
+l.2 \message{[\the\numexpr 2
+                            *(3+4)-5/2\relax][\the\numexpr -7/2\relax][\the\...
+I'm forgetting what you said and using zero instead.
+
+! Undefined control sequence.
+l.2 ...the\numexpr 2*(3+4)-5/2\relax][\the\numexpr
+                                                   -7/2\relax][\the\dimexpr ...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character -' after \the.
+l.2 ...e\numexpr 2*(3+4)-5/2\relax][\the\numexpr -
+                                                  7/2\relax][\the\dimexpr 1p...
+I'm forgetting what you said and using zero instead.
+
+! Undefined control sequence.
+l.2 ...elax][\the\numexpr -7/2\relax][\the\dimexpr
+                                                   1pt*3/4\relax]}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character 1' after \the.
+l.2 ...ax][\the\numexpr -7/2\relax][\the\dimexpr 1
+                                                  pt*3/4\relax]}
+I'm forgetting what you said and using zero instead.
+
+[0*(3+4)-5/2\relax ][07/2\relax ][0pt*3/4\relax ]
+! Undefined control sequence.
+l.3 \message{[\the\glueexpr
+                            1pt plus 2fil*2\relax][\the\numexpr 7*11/3\relax...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character 1' after \the.
+l.3 \message{[\the\glueexpr 1
+                             pt plus 2fil*2\relax][\the\numexpr 7*11/3\relax...
+I'm forgetting what you said and using zero instead.
+
+! Undefined control sequence.
+l.3 ...lueexpr 1pt plus 2fil*2\relax][\the\numexpr
+                                                   7*11/3\relax][\the\dimexp...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character 7' after \the.
+l.3 ...eexpr 1pt plus 2fil*2\relax][\the\numexpr 7
+                                                  *11/3\relax][\the\dimexpr ...
+I'm forgetting what you said and using zero instead.
+
+! Undefined control sequence.
+l.3 ...ax][\the\numexpr 7*11/3\relax][\the\dimexpr
+                                                   (1pt+2pt)*2\relax]}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character (' after \the.
+l.3 ...][\the\numexpr 7*11/3\relax][\the\dimexpr (
+                                                  1pt+2pt)*2\relax]}
+I'm forgetting what you said and using zero instead.
+
+[0pt plus 2fil*2\relax ][0*11/3\relax ][01pt+2pt)*2\relax ]
+! Undefined control sequence.
+l.4 \message{[\detokenize
+                         {a #b \x}][\unexpanded{\a b}]}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.4 \message{[\detokenize{a #b \x
+                                 }][\unexpanded{\a b}]}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.4 \message{[\detokenize{a #b \x}][\unexpanded
+                                               {\a b}]}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.4 \message{[\detokenize{a #b \x}][\unexpanded{\a
+                                                   b}]}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+[{a ##b }][{b}]
+! Undefined control sequence.
+l.5 \edef\x{\unexpanded
+                       {\a b}\detokenize{\c}}\show\x
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.5 \edef\x{\unexpanded{\a
+                           b}\detokenize{\c}}\show\x
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.5 \edef\x{\unexpanded{\a b}\detokenize
+                                        {\c}}\show\x
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.5 \edef\x{\unexpanded{\a b}\detokenize{\c
+                                           }}\show\x
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+> \x=macro:
+->{b}{}.
+l.5 ...\x{\unexpanded{\a b}\detokenize{\c}}\show\x
+                                                  
+
+! Undefined control sequence.
+l.6 \protected
+              \def\p{P}\edef\q{\p}\show\q \show\p
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+> \q=macro:
+->P.
+l.6 \protected\def\p{P}\edef\q{\p}\show\q
+                                          \show\p
+
+> \p=macro:
+->P.
+l.6 \protected\def\p{P}\edef\q{\p}\show\q \show\p
+                                                 
+
+! Undefined control sequence.
+l.7 \message{[\the\currentgrouplevel
+                                    ]}{\message{[\the\currentgrouplevel][\th...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character ]' after \the.
+l.7 \message{[\the\currentgrouplevel]
+                                     }{\message{[\the\currentgrouplevel][\th...
+I'm forgetting what you said and using zero instead.
+
+[0
+! Undefined control sequence.
+l.7 ...ouplevel]}{\message{[\the\currentgrouplevel
+                                                  ][\the\currentgrouptype]}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character ]' after \the.
+l.7 ...uplevel]}{\message{[\the\currentgrouplevel]
+                                                  [\the\currentgrouptype]}}
+I'm forgetting what you said and using zero instead.
+
+! Undefined control sequence.
+l.7 ...he\currentgrouplevel][\the\currentgrouptype
+                                                  ]}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character ]' after \the.
+l.7 ...e\currentgrouplevel][\the\currentgrouptype]
+                                                  }}
+I'm forgetting what you said and using zero instead.
+
+[0[0
+! Undefined control sequence.
+l.8 \begingroup\message{[\the\currentgrouptype
+                                              ]}\endgroup
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! You can't use `the character ]' after \the.
+l.8 \begingroup\message{[\the\currentgrouptype]
+                                               }\endgroup
+I'm forgetting what you said and using zero instead.
+
+[0
+! Undefined control sequence.
+l.9 \message{\ifdefined
+                       \undefined T\else F\fi\ifdefined\relax T\else F\fi}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.9 \message{\ifdefined\undefined
+                                  T\else F\fi\ifdefined\relax T\else F\fi}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Extra \else.
+l.9 \message{\ifdefined\undefined T\else
+                                         F\fi\ifdefined\relax T\else F\fi}
+I'm ignoring this; it doesn't match any \if.
+
+! Extra \fi.
+l.9 \message{\ifdefined\undefined T\else F\fi
+                                             \ifdefined\relax T\else F\fi}
+I'm ignoring this; it doesn't match any \if.
+
+! Undefined control sequence.
+l.9 ...{\ifdefined\undefined T\else F\fi\ifdefined
+                                                  \relax T\else F\fi}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Extra \else.
+l.9 ...ndefined T\else F\fi\ifdefined\relax T\else
+                                                   F\fi}
+I'm ignoring this; it doesn't match any \if.
+
+! Extra \fi.
+l.9 ...ned T\else F\fi\ifdefined\relax T\else F\fi
+                                                  }
+I'm ignoring this; it doesn't match any \if.
+
+TF\relax TF
+! Undefined control sequence.
+l.10 \message{\ifcsname
+                        relax\endcsname T\else F\fi\ifcsname nosuchcs\endcsn...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Extra \else.
+l.10 \message{\ifcsname relax\endcsname T\else
+                                               F\fi\ifcsname nosuchcs\endcsn...
+I'm ignoring this; it doesn't match any \if.
+
+! Extra \fi.
+l.10 ...sage{\ifcsname relax\endcsname T\else F\fi
+                                                  \ifcsname nosuchcs\endcsna...
+I'm ignoring this; it doesn't match any \if.
+
+! Undefined control sequence.
+l.10 ...sname relax\endcsname T\else F\fi\ifcsname
+                                                   nosuchcs\endcsname T\else...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Extra \else.
+l.10 ...se F\fi\ifcsname nosuchcs\endcsname T\else
+                                                   F\fi}
+I'm ignoring this; it doesn't match any \if.
+
+! Extra \fi.
+l.10 ...fi\ifcsname nosuchcs\endcsname T\else F\fi
+                                                  }
+I'm ignoring this; it doesn't match any \if.
+
+relax\endcsname TFnosuchcs\endcsname TF
+! Undefined control sequence.
+l.11 \message{\unless
+                     \ifx ab T\else F\fi}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+F
+! Undefined control sequence.
+l.12 \showtokens
+                {a \b {c}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.12 \showtokens{a \b
+                      {c}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.13 \scantokens
+                {\message{scanned}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+scanned
+! Undefined control sequence.
+l.14 \tracingassigns
+                    =1 \tracingonline=1 \count1=5 \count1=5 \def\t{x}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.15 \tracinggroups
+                   =1 {\begingroup\endgroup}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.16 \tracingifs
+                =1 \ifnum1=1 \fi
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+{restoring \count1=5}
+! Undefined control sequence.
+l.18 \tracingassigns
+                    =0 \tracinggroups=0 \tracingifs=0 \tracingrestores=0 \tr...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.18 \tracingassigns=0 \tracinggroups
+                                     =0 \tracingifs=0 \tracingrestores=0 \tr...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.18 ...cingassigns=0 \tracinggroups=0 \tracingifs
+                                                  =0 \tracingrestores=0 \tra...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.19 {\begingroup\showgroups
+                            \endgroup}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.20 \ifnum1=1 \ifx aa\showifs
+                              \fi\fi
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+[0.5.3])
+Output written on etex.dvi (1 page, 132 bytes).

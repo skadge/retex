@@ -396,6 +396,10 @@ dependencies = [
 [[package]]
 name = "retex-cli"
 version = "0.0.1"
+dependencies = [
+ "retex-engine",
+ "retex-kpath",
+]
 
 [[package]]
 name = "retex-engine"

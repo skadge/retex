@@ -1,0 +1,442 @@
+//! Engine construction, IniTeX initialization and the job driver.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::Engine;
+use crate::cmd::Cmd;
+use crate::cond::CondState;
+use crate::eqtb::{Eqtb, Meaning};
+use crate::error::{ErrorState, Interaction, JumpOut};
+use crate::files::FileState;
+use crate::fonts::{FontInfo, FontTable};
+use crate::hash::{CsId, CsTable, NO_CS};
+use crate::input::{InputState, LineSource};
+use crate::maincontrol::Mode;
+use crate::nodes::Nodes;
+use crate::primitives_gen::{self as pg, Group};
+use crate::print::{Printer, Selector};
+use crate::save::SaveStack;
+use crate::scan::ValLevel;
+use crate::token::Token;
+
+/// Well-known control sequences.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KnownCs {
+    /// `\par`.
+    pub par: CsId,
+    /// `\inaccessible` (`frozen_protection`).
+    pub frozen_protection: CsId,
+    /// Frozen `\cr`.
+    pub frozen_cr: CsId,
+    /// Frozen `\endgroup`.
+    pub frozen_end_group: CsId,
+    /// Frozen `\right`.
+    pub frozen_right: CsId,
+    /// Frozen `\fi`.
+    pub frozen_fi: CsId,
+    /// Frozen `\endtemplate` (`end_template`).
+    pub frozen_end_template: CsId,
+    /// Frozen `\endtemplate` (`endv`).
+    pub frozen_endv: CsId,
+    /// Frozen `\relax`.
+    pub frozen_relax: CsId,
+    /// `\endwrite`.
+    pub end_write: CsId,
+    /// `\notexpanded:` (`frozen_dont_expand`).
+    pub frozen_dont_expand: CsId,
+    /// Frozen `\special`.
+    pub frozen_special: CsId,
+    /// Frozen `\nullfont`.
+    pub frozen_null_font: CsId,
+}
+
+/// Options for a run.
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// IniTeX mode.
+    pub ini: bool,
+    /// Initial interaction mode.
+    pub interaction: Interaction,
+    /// `-jobname`.
+    pub job_name: Option<String>,
+    /// `-output-directory`.
+    pub output_dir: Option<std::path::PathBuf>,
+    /// The first line: the remaining command-line arguments joined.
+    pub first_line: String,
+    /// `-file-line-error`.
+    pub file_line_error: bool,
+    /// Seconds since the epoch for `\time`, `\day`, … (from
+    /// `SOURCE_DATE_EPOCH` or the clock).
+    pub epoch: Option<i64>,
+    /// `max_print_line`, `error_line`, `half_error_line`.
+    pub line_lengths: (usize, usize, usize),
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            ini: true,
+            interaction: Interaction::ErrorStop,
+            job_name: None,
+            output_dir: None,
+            first_line: String::new(),
+            file_line_error: false,
+            epoch: None,
+            line_lengths: (79, 79, 50),
+        }
+    }
+}
+
+/// Outcome of a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// `\end` was reached.
+    Ended,
+    /// `\dump` was reached in IniTeX mode.
+    Dumped,
+    /// The run was aborted by a fatal error.
+    Aborted,
+}
+
+impl Engine {
+    /// A fresh IniTeX engine writing to `term`.
+    pub fn new(options: &Options, term: Box<dyn std::io::Write>) -> Engine {
+        let mut printer = Printer::new(term);
+        printer.max_print_line = options.line_lengths.0;
+        printer.error_line = options.line_lengths.1;
+        printer.half_error_line = options.line_lengths.2;
+        let mut e = Engine {
+            hash: CsTable::new(),
+            eqtb: Eqtb::initex(),
+            save: SaveStack::default(),
+            input: InputState::default(),
+            printer,
+            err: ErrorState::default(),
+            cond: CondState::default(),
+            files: FileState::default(),
+            kpse: None,
+            lua: None,
+            cur_cmd: Cmd::Relax,
+            cur_chr: 0,
+            cur_cs: NO_CS,
+            cur_tok: Token(0),
+            cur_val: 0,
+            cur_glue: crate::glue::Glue::ZERO,
+            cur_toks: None,
+            cur_val_level: ValLevel::Int,
+            cs: KnownCs::default(),
+            ini_version: options.ini,
+            format_ident: String::new(),
+            format_name: String::new(),
+            job_name: options.job_name.clone().map(String::into_bytes),
+            after_token: Token(0),
+            expand_depth: 0,
+            mode: Mode::Vertical,
+            shown_mode: Mode::None,
+            nodes: Nodes::new(),
+            nest: Vec::new(),
+            fonts: FontTable::default(),
+            long_state: Cmd::Call,
+            def_ref_cs: NO_CS,
+            runaway_list: Vec::new(),
+            last_cs_name: NO_CS,
+            frozen_prims: HashMap::new(),
+            marks: crate::typeset::Marks::default(),
+            input_read_finished: false,
+            long_help_seen: false,
+            dead_cycles: 0,
+            insert_penalties: 0,
+            last_badness: 0,
+            random_seed: 0,
+            last_x_pos: 0,
+            last_y_pos: 0,
+            mag_set: 0,
+            font_dimen_loc: None,
+            depth_threshold: 0,
+            breadth_max: 0,
+            par_token_cs: NO_CS,
+            dump_requested: false,
+            clock: (1970, 1, 1, 0, 0),
+            page: crate::typeset::PageState::default(),
+            lua_functions: HashMap::new(),
+            format_hook: None,
+            finish_hook: None,
+            deferred_writes: Vec::new(),
+            dirs: [0; 8],
+            written_sink: crate::files::WrittenSink::default(),
+            math_glues: Vec::new(),
+            total_pages: 0,
+        };
+        e.err.interaction = options.interaction;
+        e.err.file_line_error = options.file_line_error;
+        e.files.output_dir = options.output_dir.clone();
+        e.files.command_line = options.first_line.clone().into_bytes();
+        e.init_params(options.epoch);
+        e.init_known_cs();
+        e.fonts.fonts.push(FontInfo::null());
+        e.fonts.id_cs.push(e.cs.frozen_null_font);
+        e.push_nest(Mode::Vertical);
+        e.page.init(&mut e.nodes);
+        if options.ini {
+            e.install_group(Group::Tex, b"");
+            e.install_group(Group::Core, b"");
+        }
+        e.err.history = crate::error::History::Spotless;
+        e
+    }
+
+    /// Sets IniTeX parameter defaults from LuaTeX's recorded values.
+    fn init_params(&mut self, epoch: Option<i64>) {
+        let data = include_str!("../data/luatex-initex-params.txt");
+        for line in data.lines() {
+            let mut it = line.splitn(3, ' ');
+            let (Some(cmd), Some(name), Some(value)) = (it.next(), it.next(), it.next()) else {
+                continue;
+            };
+            let Some(p) = crate::primitives::lookup(name.as_bytes()) else {
+                continue;
+            };
+            match cmd {
+                "assign_int" => {
+                    if let Ok(v) = value.parse::<i32>() {
+                        self.eqtb.int_par[p.chr as usize].val = v;
+                    }
+                }
+                "assign_dimen" => {
+                    if let Ok(v) = value.parse::<i32>() {
+                        self.eqtb.dimen_par[p.chr as usize].val = v;
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Date and time.
+        let secs = epoch.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
+        });
+        let (y, mo, d, h, mi) = civil_from_epoch(secs);
+        self.clock = (y, mo, d, h, mi);
+        use pg::assign_int as ip;
+        self.eqtb.int_par[ip::TIME as usize].val = (h * 60 + mi) as i32;
+        self.eqtb.int_par[ip::DAY as usize].val = d as i32;
+        self.eqtb.int_par[ip::MONTH as usize].val = mo as i32;
+        self.eqtb.int_par[ip::YEAR as usize].val = y as i32;
+        self.random_seed = ((secs % 1_000_000) as i32).abs();
+    }
+
+    fn init_known_cs(&mut self) {
+        let h = &mut self.hash;
+        let par = h.lookup_or_insert(b"par");
+        let frozen = |h: &mut CsTable, n: &str| h.new_frozen(n.as_bytes());
+        let cs = KnownCs {
+            par,
+            frozen_protection: frozen(h, "inaccessible"),
+            frozen_cr: frozen(h, "cr"),
+            frozen_end_group: frozen(h, "endgroup"),
+            frozen_right: frozen(h, "right"),
+            frozen_fi: frozen(h, "fi"),
+            frozen_end_template: frozen(h, "endtemplate"),
+            frozen_endv: frozen(h, "endtemplate"),
+            frozen_relax: frozen(h, "relax"),
+            end_write: frozen(h, "endwrite"),
+            frozen_dont_expand: frozen(h, "notexpanded:"),
+            frozen_special: frozen(h, "special"),
+            frozen_null_font: frozen(h, "nullfont"),
+        };
+        self.cs = cs;
+        let set = |e: &mut Engine, id: CsId, m: Meaning| {
+            e.eqtb.ensure_cs(id);
+            e.eqtb.cs[id.0 as usize].val = m;
+            e.eqtb.cs[id.0 as usize].level = crate::eqtb::LEVEL_ONE;
+        };
+        let prim = |name: &str| {
+            let p = crate::primitives::lookup(name.as_bytes()).expect("primitive");
+            Meaning::prim(p.cmd, p.chr)
+        };
+        set(self, cs.frozen_cr, prim("cr"));
+        set(self, cs.frozen_end_group, prim("endgroup"));
+        set(self, cs.frozen_right, prim("right"));
+        set(self, cs.frozen_fi, prim("fi"));
+        set(self, cs.frozen_relax, prim("relax"));
+        set(self, cs.frozen_special, prim("special"));
+        set(self, cs.frozen_null_font, Meaning::prim(Cmd::SetFont, 0));
+        set(
+            self,
+            cs.frozen_end_template,
+            Meaning::prim(Cmd::EndTemplate, 0),
+        );
+        set(self, cs.frozen_endv, Meaning::prim(Cmd::Endv, 0));
+        set(
+            self,
+            cs.frozen_dont_expand,
+            Meaning::prim(Cmd::DontExpand, 0),
+        );
+        set(self, cs.end_write, Meaning::prim(Cmd::OuterCall, 0));
+        set(self, cs.frozen_protection, Meaning::UNDEFINED);
+        self.par_token_cs = par;
+    }
+
+    /// Defines all primitives of `group` with the given name prefix.
+    pub fn install_group(&mut self, group: Group, prefix: &[u8]) {
+        let prims: Vec<_> = crate::primitives::group(group).collect();
+        for p in prims {
+            self.define_primitive(prefix, p.name.as_bytes());
+        }
+    }
+
+    /// Defines primitive `name` as `prefix name`, unless that control
+    /// sequence already has a meaning (`tex.enableprimitives`). Returns
+    /// whether it was defined.
+    pub fn define_primitive(&mut self, prefix: &[u8], name: &[u8]) -> bool {
+        let Some(p) = crate::primitives::lookup(name) else {
+            return false;
+        };
+        if p.cmd == Cmd::UndefinedCs {
+            return false;
+        }
+        let mut full = prefix.to_vec();
+        full.extend_from_slice(name);
+        let cs = self.hash.lookup_or_insert(&full);
+        if self.eqtb.meaning(cs).cmd != Cmd::UndefinedCs {
+            return false;
+        }
+        self.eqtb.ensure_cs(cs);
+        self.eqtb.cs[cs.0 as usize].val = Meaning::prim(p.cmd, p.chr);
+        self.eqtb.cs[cs.0 as usize].level = crate::eqtb::LEVEL_ONE;
+        true
+    }
+
+    /// Runs a complete job: reads the first line, executes until `\end`
+    /// or `\dump`, and cleans up.
+    pub fn run(&mut self) -> Outcome {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.run_inner();
+        }));
+        match result {
+            Ok(()) => {
+                if self.dump_requested {
+                    Outcome::Dumped
+                } else {
+                    Outcome::Ended
+                }
+            }
+            Err(payload) => {
+                if payload.downcast_ref::<JumpOut>().is_some() {
+                    Outcome::Aborted
+                } else {
+                    std::panic::resume_unwind(payload);
+                }
+            }
+        }
+    }
+
+    fn run_inner(&mut self) {
+        let banner = format!(
+            "This is retex, Version {} (LuaTeX 1.22.0 compatible){}",
+            env!("CARGO_PKG_VERSION"),
+            if self.ini_version { "  (INITEX)" } else { "" }
+        );
+        self.printer.term_raw(banner.as_bytes());
+        self.printer
+            .term_raw(b"\n restricted system commands enabled.\n");
+        self.printer.term_offset = 0;
+        self.printer.update_terminal();
+        // The first line goes into a terminal level.
+        let first = self.files.command_line.clone();
+        self.begin_file_reading(LineSource::Terminal, Vec::new(), false);
+        if let Some(crate::input::Level::Text(t)) = self.input.stack.last_mut() {
+            t.buf = crate::utf8x::chars(&first);
+            t.loc = 0;
+            t.state = crate::input::LexState::NewLine;
+        }
+        let elc = self.eqtb.int(pg::assign_int::ENDLINECHAR);
+        if (0..=0x10_FFFF).contains(&elc)
+            && let Some(crate::input::Level::Text(t)) = self.input.stack.last_mut()
+        {
+            t.buf.push(elc as u32);
+        }
+        self.printer.new_line_char = self.eqtb.int(pg::assign_int::NEWLINECHAR);
+        self.printer.selector = if self.err.interaction == Interaction::Batch {
+            Selector::NoPrint
+        } else {
+            Selector::TermOnly
+        };
+        let starts_with_escape = first
+            .first()
+            .is_some_and(|&b| self.eqtb.catcode(u32::from(b)) == 0);
+        if !first.is_empty() && !starts_with_escape {
+            self.start_input();
+        }
+        self.history_spotless();
+        self.main_control();
+        self.final_cleanup();
+        if self.dump_requested {
+            self.store_fmt_file();
+        }
+        self.close_files_and_terminate();
+    }
+
+    fn history_spotless(&mut self) {
+        if self.err.history == crate::error::History::FatalErrorStop {
+            self.err.history = crate::error::History::Spotless;
+        }
+    }
+
+    /// Stores the format file (implemented by the format crate; here a
+    /// hook that notes the request).
+    pub fn store_fmt_file(&mut self) {
+        if let Some(hook) = self.format_hook.take() {
+            hook(self);
+        }
+    }
+
+    /// Defines a macro from a string (for tests and bootstrapping).
+    pub fn define_macro_str(&mut self, name: &str, body: &str) {
+        let cs = self.hash.lookup_or_insert(name.as_bytes());
+        let mut toks = vec![Token::END_MATCH];
+        toks.extend(crate::the::str_toks(body.as_bytes()));
+        self.eqtb.ensure_cs(cs);
+        self.eqtb.cs[cs.0 as usize].val = Meaning {
+            cmd: Cmd::Call,
+            chr: 0,
+            mac: Some(Rc::new(crate::token::Macro {
+                protected: false,
+                tokens: Rc::from(toks),
+            })),
+        };
+    }
+}
+
+/// Converts seconds since the epoch (UTC) to (year, month, day, hour,
+/// minute).
+pub fn civil_from_epoch(secs: i64) -> (i64, i64, i64, i64, i64) {
+    let days = secs.div_euclid(86400);
+    let rem = secs.rem_euclid(86400);
+    let (h, mi) = (rem / 3600, (rem % 3600) / 60);
+    // Howard Hinnant's civil_from_days algorithm.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d, h, mi)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn civil_dates() {
+        assert_eq!(civil_from_epoch(0), (1970, 1, 1, 0, 0));
+        assert_eq!(civil_from_epoch(1_700_000_000), (2023, 11, 14, 22, 13));
+    }
+}

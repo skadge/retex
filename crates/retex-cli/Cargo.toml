@@ -14,3 +14,5 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+retex-engine.workspace = true
+retex-kpath.workspace = true

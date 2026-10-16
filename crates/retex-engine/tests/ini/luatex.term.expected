@@ -1,0 +1,10 @@
+ restricted system commands enabled.
+(./luatex.tex [AA][a][\luatexversion ][2] [A][][F] [A] [T][T] [cab]
+> \g=macro:
+->A.
+l.9 \glet\g\a \show\g
+                     
+[A][nullfont])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on luatex.log.

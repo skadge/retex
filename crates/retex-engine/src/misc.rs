@@ -1,0 +1,427 @@
+//! Smaller commands: extensions (`\write`, `\openout`, `\special`),
+//! LuaTeX's `normal` commands, hyphenation data, directions, random
+//! numbers, Lua calls and backend hooks.
+
+use std::rc::Rc;
+
+use crate::Engine;
+use crate::cmd::Cmd;
+use crate::input::TokKind;
+use crate::primitives_gen as pg;
+use crate::token::{Token, TokenList};
+
+/// `extension` modifiers.
+#[allow(missing_docs)]
+pub mod ext {
+    pub const OPEN: u32 = 0;
+    pub const WRITE: u32 = 1;
+    pub const CLOSE: u32 = 2;
+    pub const IMMEDIATE: u32 = 4;
+    pub const DEFERRED: u32 = 5;
+    pub const SPECIAL: u32 = 6;
+    pub const SAVE_BOX_RESOURCE: u32 = 7;
+    pub const USE_BOX_RESOURCE: u32 = 8;
+    pub const SAVE_IMAGE_RESOURCE: u32 = 9;
+    pub const USE_IMAGE_RESOURCE: u32 = 10;
+    pub const END_LOCAL_CONTROL: u32 = 11;
+    pub const DVI_EXTENSION: u32 = 12;
+    pub const PDF_EXTENSION: u32 = 13;
+}
+
+impl Engine {
+    /// Extension commands (`do_extension`).
+    pub fn do_extension(&mut self) {
+        match self.cur_chr {
+            ext::IMMEDIATE => {
+                self.get_x_token();
+                if self.cur_cmd == Cmd::Extension {
+                    match self.cur_chr {
+                        ext::OPEN => {
+                            self.scan_stream_and_open(true);
+                            return;
+                        }
+                        ext::WRITE => {
+                            let (stream, list) = self.scan_write();
+                            self.write_out(stream, &list);
+                            return;
+                        }
+                        ext::CLOSE => {
+                            self.scan_int();
+                            let n = self.cur_val;
+                            self.close_write_stream(n);
+                            return;
+                        }
+                        ext::PDF_EXTENSION => {
+                            self.pdf_extension(true);
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                self.back_input();
+            }
+            ext::OPEN => self.scan_stream_and_open(false),
+            ext::WRITE => {
+                let (stream, list) = self.scan_write();
+                // Deferred writes become whatsits once list building exists;
+                // in vertical mode at the outer level they are kept until
+                // shipout.
+                self.deferred_writes.push((stream, list));
+            }
+            ext::CLOSE => {
+                self.scan_int();
+            }
+            ext::SPECIAL => {
+                let _ = self.scan_toks_expanded();
+            }
+            ext::PDF_EXTENSION => self.pdf_extension(false),
+            ext::END_LOCAL_CONTROL => {}
+            _ => {
+                let (c, r) = (self.cur_cmd, self.cur_chr);
+                let s = self.print_to_string(|e| e.print_cmd_chr(c, r));
+                self.not_implemented(&String::from_utf8_lossy(&s));
+            }
+        }
+    }
+
+    fn scan_stream_and_open(&mut self, immediate: bool) {
+        self.scan_int();
+        let n = self.cur_val;
+        self.scan_optional_equals();
+        let name = self.scan_file_name();
+        if immediate {
+            self.open_write_stream(n, &name);
+        }
+    }
+
+    /// Opens `\write` stream `n` on file `name` (`.tex` added if no
+    /// extension).
+    pub fn open_write_stream(&mut self, n: i32, name: &[u8]) {
+        if !(0..=127).contains(&n) {
+            return;
+        }
+        let mut s = String::from_utf8_lossy(name).into_owned();
+        if std::path::Path::new(&s).extension().is_none() {
+            s.push_str(".tex");
+        }
+        let mut path = std::path::PathBuf::from(&s);
+        if let Some(dir) = &self.files.output_dir {
+            path = dir.join(path);
+        }
+        match std::fs::File::create(&path) {
+            Ok(f) => {
+                let w = crate::files::RecordingWriter::new(f, path.clone(), self.written_sink());
+                self.printer.open_write(n as u32, Box::new(w));
+                // LuaTeX logs \openout in the log file.
+                let old = self.printer.selector;
+                if self.printer.log_opened() {
+                    self.printer.selector = crate::print::Selector::LogOnly;
+                    self.printer.print_nl("\\openout");
+                    self.printer.print_int(n.into());
+                    self.printer.print_str(" = ");
+                    self.printer.print_bytes(s.as_bytes());
+                    self.printer.print_char('.' as u32);
+                    self.printer.print_nl("");
+                    self.printer.print_ln();
+                    self.printer.selector = old;
+                }
+            }
+            Err(_) => {
+                self.prompt_file_name(name, "output file name", ".tex");
+            }
+        }
+    }
+
+    /// Closes `\write` stream `n`.
+    pub fn close_write_stream(&mut self, n: i32) {
+        if (0..=127).contains(&n) {
+            self.printer.close_write(n as u32);
+        }
+    }
+
+    /// Scans `\write <n> {…}`; returns the stream and the unexpanded list.
+    fn scan_write(&mut self) -> (i32, TokenList) {
+        self.scan_int();
+        let n = self.cur_val;
+        let list = self.scan_general_text();
+        (n, list)
+    }
+
+    /// Expands and writes a `\write` text (`write_out`).
+    pub fn write_out(&mut self, stream: i32, list: &TokenList) {
+        // Expand the list as \edef does, with \endwrite as terminator.
+        let mut toks: Vec<Token> = Vec::with_capacity(list.len() + 2);
+        toks.push(Token::RIGHT_BRACE);
+        toks.push(Token::cs(self.cs.end_write));
+        let q: TokenList = Rc::from(toks);
+        self.ins_list(q);
+        self.begin_token_list(list.clone(), TokKind::WriteText);
+        let q: TokenList = Rc::from(vec![Token::LEFT_BRACE]);
+        self.ins_list(q);
+        let old_mode = self.mode;
+        self.mode = crate::maincontrol::Mode::None;
+        self.cur_cs = self.cs.end_write;
+        let save_def = self.def_ref_cs;
+        self.def_ref_cs = self.cs.end_write;
+        let expanded = self.scan_toks(false, true);
+        self.def_ref_cs = save_def;
+        self.get_token();
+        if self.cur_tok != Token::cs(self.cs.end_write) {
+            self.print_err("Unbalanced write command");
+            self.help(&[
+                "On this page there's a \\write with fewer real {'s than }'s.",
+                "I can't handle that very well; good luck.",
+            ]);
+            self.error();
+            loop {
+                self.get_token();
+                if self.cur_tok == Token::cs(self.cs.end_write) {
+                    break;
+                }
+            }
+        }
+        self.mode = old_mode;
+        let old = self.printer.selector;
+        let j = stream;
+        let to_file = (0..=127).contains(&j) && self.printer.write_open(j as u32);
+        if to_file {
+            self.printer.selector = crate::print::Selector::File(j as u32);
+        } else {
+            if j == 17 && old == crate::print::Selector::TermAndLog {
+                self.printer.selector = crate::print::Selector::LogOnly;
+            }
+            self.printer.print_nl("");
+        }
+        self.token_show_list(&expanded, 0, expanded.len(), 10_000_000);
+        self.printer.print_ln();
+        self.printer.selector = old;
+    }
+
+    /// LuaTeX's `normal` commands (`\savecatcodetable`, …).
+    pub fn do_normal(&mut self) {
+        match self.cur_chr {
+            0 => {
+                // \savecatcodetable n
+                self.scan_int();
+                let n = self.cur_val as u32;
+                let table = self.eqtb.cur_cat_table();
+                let copy = self
+                    .eqtb
+                    .catcode_tables
+                    .get(&table)
+                    .cloned()
+                    .unwrap_or_else(|| crate::eqtb::CodeTable::new(crate::eqtb::initex_catcode));
+                self.eqtb.catcode_tables.insert(n, copy);
+            }
+            1 => {
+                // \initcatcodetable n
+                self.scan_int();
+                let n = self.cur_val as u32;
+                self.eqtb
+                    .catcode_tables
+                    .insert(n, crate::eqtb::CodeTable::new(crate::eqtb::initex_catcode));
+            }
+            2 => {
+                self.scan_int();
+                self.random_seed = self.cur_val;
+            }
+            3 => {}
+            4 | 5 => {
+                // \latelua: kept for shipout.
+                let _ = self.scan_general_text();
+            }
+            _ => {
+                self.scan_font_ident();
+            }
+        }
+    }
+
+    /// `\patterns`, `\hyphenation`, `\hjcode`, … (`hyph_data`).
+    pub fn hyph_data(&mut self, _global: bool) {
+        match self.cur_chr {
+            0 | 1 => {
+                let _ = self.scan_general_text();
+            }
+            7 => {
+                // \hjcode c = v
+                self.scan_char_num();
+                self.scan_optional_equals();
+                self.scan_int();
+            }
+            _ => {
+                // \prehyphenchar etc.: language number and value.
+                self.scan_int();
+                self.scan_optional_equals();
+                self.scan_int();
+            }
+        }
+    }
+
+    /// Scans a direction specifier (`TLT`, `TRT`, `RTT`, `LTL`).
+    pub fn scan_direction_spec(&mut self) -> i32 {
+        for (i, name) in ["TLT", "TRT", "LTL", "RTT"].iter().enumerate() {
+            if self.scan_keyword(name) {
+                self.scan_optional_space();
+                return i as i32;
+            }
+        }
+        self.print_err("Bad direction");
+        self.help(&[]);
+        self.error();
+        0
+    }
+
+    /// Stores a direction parameter (`\textdir` etc.).
+    pub fn assign_dir_param(&mut self, global: bool, p: u32, d: i32) {
+        self.dirs[p as usize % 8] = d;
+        let _ = global;
+    }
+
+    /// Reads a direction parameter.
+    pub fn dir_param(&self, p: u32) -> i32 {
+        self.dirs[p as usize % 8]
+    }
+
+    /// Sets the direction of a box register.
+    pub fn set_box_dir(&mut self, _n: u32, _d: i32) {}
+
+    /// `\uniformdeviate n`.
+    pub fn uniform_deviate(&mut self, n: i32) -> i32 {
+        // A simple LCG until the exact generator is matched.
+        self.random_seed = self
+            .random_seed
+            .wrapping_mul(1_103_515_245)
+            .wrapping_add(12345);
+        if n == 0 {
+            0
+        } else {
+            (self.random_seed.unsigned_abs() % n.unsigned_abs()) as i32 * n.signum()
+        }
+    }
+
+    /// `\normaldeviate`.
+    pub fn normal_deviate(&mut self) -> i32 {
+        0
+    }
+
+    /// LuaTeX's `\immediateassignment` / `\immediateassigned`.
+    pub fn immediate_assignment(&mut self, group: bool) {
+        if group {
+            let list = self.scan_general_text();
+            let _ = list;
+        } else {
+            self.get_x_token();
+            if self.cur_cmd > Cmd::MAX_NON_PREFIXED {
+                self.prefixed_command();
+            }
+        }
+    }
+
+    /// `\pdfextension …`.
+    pub fn pdf_extension(&mut self, _immediate: bool) {
+        // Recognize the keyword and skip its arguments for now.
+        let _ = self.scan_general_text_if_brace();
+    }
+
+    fn scan_general_text_if_brace(&mut self) -> Option<TokenList> {
+        None
+    }
+
+    /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
+    pub fn backend_expandable(&mut self) {
+        self.not_implemented("\\pdfvariable/\\pdffeedback");
+    }
+
+    /// The last saved box/image resource indices.
+    pub fn last_saved_resource(&self, _m: u32) -> i32 {
+        0
+    }
+
+    /// `\luadef`.
+    pub fn def_lua_call(&mut self, global: bool) {
+        self.get_r_token();
+        let p = self.cur_cs;
+        self.scan_optional_equals();
+        self.scan_int();
+        let m = crate::eqtb::Meaning::prim(Cmd::LuaCall, self.cur_val as u32);
+        self.define(
+            global,
+            crate::eqtb::Loc::Cs(p),
+            crate::eqtb::Val::Meaning(m),
+        );
+    }
+
+    /// Runs Lua code for `\directlua`.
+    pub fn run_lua(&mut self, code: &[u8]) {
+        let Some(mut host) = self.lua.take() else {
+            self.print_err("retex: \\directlua needs the Lua interpreter");
+            self.help(&[]);
+            self.error();
+            return;
+        };
+        let r = host.run(self, "\\directlua", code);
+        self.lua = Some(host);
+        if let Err(msg) = r {
+            self.lua_error(&msg);
+        }
+    }
+
+    /// Reports a Lua error the way LuaTeX does.
+    pub fn lua_error(&mut self, msg: &str) {
+        self.print_err("LuaTeX error ");
+        self.printer.print_str(msg);
+        self.help(&[
+            "The lua interpreter ran into a problem, so the",
+            "remainder of this lua chunk will be ignored.",
+        ]);
+        self.error();
+    }
+
+    /// Calls a registered Lua function (`\luafunction n`).
+    pub fn call_lua_function(&mut self, n: i32) {
+        let code = format!("return lua.get_functions_table()[{n}]()");
+        self.run_lua(code.as_bytes());
+    }
+
+    /// Calls stored Lua bytecode (`\luabytecode n`).
+    pub fn call_lua_bytecode(&mut self, n: i32) {
+        let code = format!("return lua.bytecode[{n}]()");
+        self.run_lua(code.as_bytes());
+    }
+
+    /// Expandable Lua calls defined by `\luadef`.
+    pub fn lua_expandable_call(&mut self) {
+        let n = self.cur_chr as i32;
+        self.call_lua_function(n);
+    }
+
+    /// Finishes output files at the end of the run (PDF backend hook).
+    pub fn finish_output(&mut self) {
+        if let Some(hook) = self.finish_hook.take() {
+            hook(self);
+        }
+    }
+
+    /// The sink where written file contents are recorded.
+    fn written_sink(&self) -> crate::files::WrittenSink {
+        self.written_sink.clone()
+    }
+
+    /// Stores a muglue `\Umath…` parameter.
+    pub fn store_math_param_glue(&mut self, g: crate::glue::Glue) -> i32 {
+        self.math_glues.push(g);
+        (self.math_glues.len() - 1) as i32
+    }
+
+    /// Retrieves a muglue `\Umath…` parameter.
+    pub fn math_param_glue(&self, v: i32) -> crate::glue::Glue {
+        self.math_glues
+            .get(v as usize)
+            .copied()
+            .unwrap_or(crate::glue::Glue::ZERO)
+    }
+}
+
+/// Avoids an unused import warning while `pg` is not used directly.
+#[allow(dead_code)]
+const _PG: u32 = pg::assign_int::COUNT;

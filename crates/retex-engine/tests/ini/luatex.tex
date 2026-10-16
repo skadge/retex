@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\def\a{A}
+\message{[\expanded{\a\noexpand\a}][\csstring\a][\luatexversion][\the\eTeXversion]}
+\message{[\begincsname a\endcsname][\begincsname nope\endcsname][\ifincsname T\else F\fi]}
+\ifcsname a\endcsname \message{[\lastnamedcs]}\fi
+\message{[\ifabsnum -5=5 T\else F\fi][\ifabsdim -1pt=1pt T\else F\fi]}
+\toks0={a}\toksapp0{b}\tokspre0{c}\message{[\the\toks0]}
+\glet\g\a \show\g
+\message{[\Uchar"41][\fontname\nullfont]}
+\csname end\endcsname

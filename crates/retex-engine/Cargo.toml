@@ -10,3 +10,9 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+retex-arith.workspace = true
+retex-kpath.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

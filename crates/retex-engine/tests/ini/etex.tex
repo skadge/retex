@@ -1,0 +1,21 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\message{[\the\numexpr 2*(3+4)-5/2\relax][\the\numexpr -7/2\relax][\the\dimexpr 1pt*3/4\relax]}
+\message{[\the\glueexpr 1pt plus 2fil*2\relax][\the\numexpr 7*11/3\relax][\the\dimexpr (1pt+2pt)*2\relax]}
+\message{[\detokenize{a #b \x}][\unexpanded{\a b}]}
+\edef\x{\unexpanded{\a b}\detokenize{\c}}\show\x
+\protected\def\p{P}\edef\q{\p}\show\q \show\p
+\message{[\the\currentgrouplevel]}{\message{[\the\currentgrouplevel][\the\currentgrouptype]}}
+\begingroup\message{[\the\currentgrouptype]}\endgroup
+\message{\ifdefined\undefined T\else F\fi\ifdefined\relax T\else F\fi}
+\message{\ifcsname relax\endcsname T\else F\fi\ifcsname nosuchcs\endcsname T\else F\fi}
+\message{\unless\ifx ab T\else F\fi}
+\showtokens{a \b {c}}
+\scantokens{\message{scanned}}
+\tracingassigns=1 \tracingonline=1 \count1=5 \count1=5 \def\t{x}
+\tracinggroups=1 {\begingroup\endgroup}
+\tracingifs=1 \ifnum1=1 \fi
+\tracingrestores=1 {\count1=6 \global\count2=3}
+\tracingassigns=0 \tracinggroups=0 \tracingifs=0 \tracingrestores=0 \tracingonline=0
+{\begingroup\showgroups\endgroup}
+\ifnum1=1 \ifx aa\showifs\fi\fi
+\csname end\endcsname

@@ -1,0 +1,452 @@
+//! Fonts as TeX sees them: metrics, parameters (`\fontdimen`), identifiers
+//! and font-related assignments (*TeX: The Program* §539–§582, §1252–§1261).
+//!
+//! Font files are not parsed here. A [`FontLoader`] supplied by the host
+//! (the native luaotfload replacement, or a TFM reader) turns a font request
+//! into a [`FontInfo`].
+
+use std::collections::HashMap;
+
+use crate::Engine;
+use crate::cmd::Cmd;
+use crate::eqtb::{Loc, Meaning, Val};
+use crate::hash::CsId;
+use crate::primitives_gen as pg;
+
+/// Metrics of one character.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CharMetrics {
+    /// Width (sp).
+    pub width: i32,
+    /// Height (sp).
+    pub height: i32,
+    /// Depth (sp).
+    pub depth: i32,
+    /// Italic correction (sp).
+    pub italic: i32,
+    /// Glyph index in the font file (for the backend).
+    pub index: u32,
+}
+
+/// How a font was loaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FontKind {
+    /// `\nullfont`.
+    Null,
+    /// A TFM font.
+    Tfm,
+    /// An OpenType font loaded through the luaotfload replacement.
+    OpenType,
+}
+
+/// A loaded font.
+#[derive(Clone, Debug)]
+pub struct FontInfo {
+    /// The name as `\fontname` prints it.
+    pub name: Vec<u8>,
+    /// The size (sp).
+    pub size: i32,
+    /// The design size (sp).
+    pub design_size: i32,
+    /// Font parameters; `params[k]` is `\fontdimen k` (index 0 unused).
+    pub params: Vec<i32>,
+    /// Character metrics.
+    pub chars: HashMap<u32, CharMetrics>,
+    /// `\hyphenchar`.
+    pub hyphen_char: i32,
+    /// `\skewchar`.
+    pub skew_char: i32,
+    /// The kind of font.
+    pub kind: FontKind,
+    /// Opaque handle for the loader/backend (e.g. index of the parsed
+    /// OpenType font and its feature set).
+    pub handle: u64,
+    /// Per-character `\lpcode`, `\rpcode`, `\efcode`, `\tagcode`.
+    pub char_codes: [HashMap<u32, i32>; 4],
+    /// `\ignoreligaturesinfont` and other per-font integers.
+    pub ignore_ligatures: i32,
+}
+
+impl FontInfo {
+    /// The null font: no characters, seven zero parameters.
+    pub fn null() -> Self {
+        FontInfo {
+            name: b"nullfont".to_vec(),
+            size: 0,
+            design_size: 0,
+            params: vec![0; 8],
+            chars: HashMap::new(),
+            hyphen_char: '-' as i32,
+            skew_char: -1,
+            kind: FontKind::Null,
+            handle: 0,
+            char_codes: Default::default(),
+            ignore_ligatures: 0,
+        }
+    }
+}
+
+/// A font request from `\font`.
+#[derive(Clone, Debug)]
+pub struct FontRequest {
+    /// The name as written after `\font\cs=`.
+    pub name: Vec<u8>,
+    /// Size: positive is `at` (sp), negative is `scaled` (−1000 × factor),
+    /// −1000 when unspecified.
+    pub size: i32,
+}
+
+/// Loads fonts for the engine (LuaTeX's `define_font` callback).
+pub trait FontLoader {
+    /// Loads the font, or returns `None` if it cannot be found.
+    fn load(&mut self, req: &FontRequest) -> Option<FontInfo>;
+}
+
+/// The table of loaded fonts.
+#[derive(Default)]
+pub struct FontTable {
+    /// Fonts by id; id 0 is `\nullfont`.
+    pub fonts: Vec<FontInfo>,
+    /// Identifier control sequence of each font (TeX's `font_id_text`).
+    pub id_cs: Vec<CsId>,
+    /// The loader, if any.
+    pub loader: Option<Box<dyn FontLoader>>,
+}
+
+impl std::fmt::Debug for FontTable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FontTable")
+            .field("fonts", &self.fonts.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Engine {
+    /// The font info of font `f` (the null font if `f` is invalid).
+    pub fn font(&self, f: u32) -> &FontInfo {
+        self.fonts
+            .fonts
+            .get(f as usize)
+            .unwrap_or(&self.fonts.fonts[0])
+    }
+
+    /// Whether font id `f` exists.
+    pub fn font_exists(&self, f: i32) -> bool {
+        f >= 0 && (f as usize) < self.fonts.fonts.len()
+    }
+
+    /// The identifier control sequence of font `f`.
+    pub fn font_id_cs(&self, f: u32) -> CsId {
+        self.fonts
+            .id_cs
+            .get(f as usize)
+            .copied()
+            .unwrap_or(self.cs.frozen_null_font)
+    }
+
+    /// `\fontdimen 6` (quad) of font `f`.
+    pub fn quad(&self, f: u32) -> i32 {
+        self.font(f).params.get(6).copied().unwrap_or(0)
+    }
+
+    /// `\fontdimen 5` (x-height) of font `f`.
+    pub fn x_height(&self, f: u32) -> i32 {
+        self.font(f).params.get(5).copied().unwrap_or(0)
+    }
+
+    /// Whether font `f` has character `c`.
+    pub fn font_has_char(&self, f: u32, c: u32) -> bool {
+        self.font(f).chars.contains_key(&c)
+    }
+
+    /// `\fontcharwd` etc.: `which` is 0 (wd), 1 (ht), 2 (dp), 3 (ic).
+    pub fn font_char_dimen(&self, f: u32, c: u32, which: u32) -> i32 {
+        match self.font(f).chars.get(&c) {
+            Some(m) => match which {
+                0 => m.width,
+                1 => m.height,
+                2 => m.depth,
+                _ => m.italic,
+            },
+            None => 0,
+        }
+    }
+
+    /// Prints a font name, with ` at …pt` if the size differs from the
+    /// design size.
+    pub fn print_font_name_and_size(&mut self, f: u32) {
+        let (name, size, dsize) = {
+            let fi = self.font(f);
+            (fi.name.clone(), fi.size, fi.design_size)
+        };
+        self.printer.print_bytes(&name);
+        if size != dsize {
+            self.printer.print_str(" at ");
+            self.printer.print_scaled(size);
+            self.printer.print_str("pt");
+        }
+    }
+
+    /// Scans a font identifier (`scan_font_ident`).
+    pub fn scan_font_ident(&mut self) {
+        self.get_nonblank_noncall();
+        let f: i32 = match self.cur_cmd {
+            Cmd::DefFont => self.eqtb.cur_font.val as i32,
+            Cmd::SetFont => self.cur_chr as i32,
+            Cmd::DefFamily => {
+                let size = self.cur_chr;
+                self.scan_math_family();
+                let fam = self.cur_val as u32;
+                self.eqtb.math_font[(size * crate::eqtb::NUM_FAMILIES as u32 + fam) as usize].val
+                    as i32
+            }
+            _ => {
+                self.print_err("Missing font identifier");
+                self.help(&[
+                    "I was looking for a control sequence whose",
+                    "current meaning has been defined by \\font.",
+                ]);
+                self.back_error();
+                0
+            }
+        };
+        self.cur_val = f;
+    }
+
+    /// Finds a font dimension (`find_font_dimen`); returns its value and
+    /// records its location in `font_dimen_loc` for assignments. Writing
+    /// beyond the last parameter extends the most recently loaded font.
+    pub fn find_font_dimen(&mut self, writing: bool) -> i32 {
+        self.scan_int();
+        let n = self.cur_val;
+        self.scan_font_ident();
+        let f = self.cur_val as usize;
+        let ok = if n <= 0 {
+            false
+        } else {
+            let len = self.fonts.fonts[f].params.len() as i32;
+            if n >= len {
+                if writing && f == self.fonts.fonts.len() - 1 {
+                    self.fonts.fonts[f].params.resize(n as usize + 1, 0);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                true
+            }
+        };
+        if !ok {
+            self.print_err("Font ");
+            let cs = self.font_id_cs(f as u32);
+            let name = self.hash.name(cs).to_vec();
+            self.print_esc_bytes(&name);
+            self.printer.print_str(" has only ");
+            self.printer
+                .print_int((self.fonts.fonts[f].params.len() as i64 - 1).max(0));
+            self.printer.print_str(" fontdimen parameters");
+            self.help(&[
+                "To increase the number of font parameters, you must",
+                "use \\fontdimen immediately after the \\font is loaded.",
+            ]);
+            self.error();
+            self.font_dimen_loc = None;
+            return 0;
+        }
+        self.font_dimen_loc = Some((f as u32, n as u32));
+        self.fonts.fonts[f].params[n as usize]
+    }
+
+    /// Stores a `\fontdimen` value found by `find_font_dimen`.
+    pub fn set_font_dimen(&mut self, loc: Option<(u32, u32)>, v: i32) {
+        if let Some((f, n)) = loc {
+            self.fonts.fonts[f as usize].params[n as usize] = v;
+        }
+    }
+
+    /// `\hyphenchar`, `\skewchar`, `\ignoreligaturesinfont` values.
+    pub fn font_int_param(&mut self, f: u32, n: u32) -> i32 {
+        match n {
+            0 => self.font(f).hyphen_char,
+            1 => self.font(f).skew_char,
+            2..=5 => {
+                self.scan_char_num();
+                let c = self.cur_val as u32;
+                self.font(f).char_codes[(n - 2) as usize]
+                    .get(&c)
+                    .copied()
+                    .unwrap_or(if n == 4 { 1000 } else { 0 })
+            }
+            _ => self.font(f).ignore_ligatures,
+        }
+    }
+
+    /// Sets `\hyphenchar`, `\skewchar`, `\ignoreligaturesinfont`.
+    pub fn set_font_int_param(&mut self, f: u32, n: u32, v: i32) {
+        if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
+            match n {
+                0 => fi.hyphen_char = v,
+                1 => fi.skew_char = v,
+                _ => fi.ignore_ligatures = v,
+            }
+        }
+    }
+
+    /// Sets `\lpcode`, `\rpcode`, `\efcode`, `\tagcode`.
+    pub fn set_font_char_code(&mut self, f: u32, n: u32, c: u32, v: i32) {
+        if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
+            fi.char_codes[(n - 2) as usize].insert(c, v);
+        }
+    }
+
+    /// `\font\cs=name at size` (`new_font`).
+    pub fn new_font(&mut self, global: bool) {
+        if self.job_name.is_none() {
+            self.open_log_file();
+        }
+        self.get_r_token();
+        let u = self.cur_cs;
+        self.define(
+            global,
+            Loc::Cs(u),
+            Val::Meaning(Meaning::prim(Cmd::SetFont, 0)),
+        );
+        self.scan_optional_equals();
+        let name = self.scan_file_name();
+        // Scan the font size specification.
+        self.files.name_in_progress = true;
+        let size: i32 = if self.scan_keyword("at") {
+            self.scan_normal_dimen();
+            let s = self.cur_val;
+            if s <= 0 || s >= 0o1000000000 {
+                self.print_err("Improper `at' size (");
+                self.printer.print_scaled(s);
+                self.printer.print_str("pt), replaced by 10pt");
+                self.help(&[
+                    "I can only handle fonts at positive sizes that are",
+                    "less than 2048pt, so I've changed what you said to 10pt.",
+                ]);
+                self.error();
+                10 * retex_arith::UNITY
+            } else {
+                s
+            }
+        } else if self.scan_keyword("scaled") {
+            self.scan_int();
+            let s = -self.cur_val;
+            if self.cur_val <= 0 || self.cur_val > 32768 {
+                self.print_err("Illegal magnification has been changed to 1000");
+                self.help(&["The magnification ratio must be between 1 and 32768."]);
+                self.int_error(self.cur_val);
+                -1000
+            } else {
+                s
+            }
+        } else {
+            -1000
+        };
+        self.files.name_in_progress = false;
+        // Reuse an identical font if one is loaded.
+        let existing = self.fonts.fonts.iter().enumerate().skip(1).find(|(_, fi)| {
+            fi.name == name
+                && (fi.size == size
+                    || (size < 0
+                        && retex_arith::xn_over_d(fi.design_size, -size, 1000).map(|r| r.quotient)
+                            == Ok(fi.size)))
+        });
+        let f = match existing {
+            Some((i, _)) => i as u32,
+            None => match self.load_font(&name, size) {
+                Some(f) => f,
+                None => {
+                    self.print_err("Font ");
+                    self.sprint_cs(u);
+                    self.printer.print_char('=' as u32);
+                    self.printer.print_bytes(&name);
+                    if size >= 0 {
+                        self.printer.print_str(" at ");
+                        self.printer.print_scaled(size);
+                        self.printer.print_str("pt");
+                    } else if size != -1000 {
+                        self.printer.print_str(" scaled ");
+                        self.printer.print_int(i64::from(-size));
+                    }
+                    self.printer
+                        .print_str(" not loadable: Metric (TFM) file not found");
+                    self.help(&[
+                        "I wasn't able to read the size data for this font,",
+                        "so I will ignore the font specification.",
+                        "[Wizards can fix TFM files using TFtoPL/PLtoTF.]",
+                        "You might try inserting a different font spec;",
+                        "e.g., type `I\\font<same font id>=<substitute font name>'.",
+                    ]);
+                    self.error();
+                    0
+                }
+            },
+        };
+        // The identifier text is that of the control sequence used.
+        if f != 0 && self.fonts.id_cs[f as usize] == self.cs.frozen_null_font {
+            let name = self.hash.name(u).to_vec();
+            let id = self.hash.new_frozen(&name);
+            self.eqtb.ensure_cs(id);
+            self.eqtb.cs[id.0 as usize].val = Meaning::prim(Cmd::SetFont, f);
+            self.fonts.id_cs[f as usize] = id;
+        }
+        self.define(
+            global,
+            Loc::Cs(u),
+            Val::Meaning(Meaning::prim(Cmd::SetFont, f)),
+        );
+    }
+
+    /// Loads a font through the loader and registers it.
+    pub fn load_font(&mut self, name: &[u8], size: i32) -> Option<u32> {
+        let req = FontRequest {
+            name: name.to_vec(),
+            size,
+        };
+        let mut loader = self.fonts.loader.take()?;
+        let info = loader.load(&req);
+        self.fonts.loader = Some(loader);
+        let mut info = info?;
+        info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
+        info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
+        self.fonts.fonts.push(info);
+        self.fonts.id_cs.push(self.cs.frozen_null_font);
+        Some(self.fonts.fonts.len() as u32 - 1)
+    }
+
+    /// `\letterspacefont` (LuaTeX).
+    pub fn letterspace_font(&mut self, global: bool) {
+        self.get_r_token();
+        let u = self.cur_cs;
+        self.scan_font_ident();
+        let f = self.cur_val as u32;
+        self.scan_int();
+        let _amount = self.cur_val;
+        // Letterspacing is not modelled yet: alias the font.
+        self.define(
+            global,
+            Loc::Cs(u),
+            Val::Meaning(Meaning::prim(Cmd::SetFont, f)),
+        );
+    }
+
+    /// `\copyfont` (LuaTeX).
+    pub fn copy_font(&mut self, global: bool) {
+        self.get_r_token();
+        let u = self.cur_cs;
+        self.scan_font_ident();
+        let f = self.cur_val as usize;
+        let copy = self.fonts.fonts[f].clone();
+        self.fonts.fonts.push(copy);
+        self.fonts.id_cs.push(self.cs.frozen_null_font);
+        let nf = self.fonts.fonts.len() as u32 - 1;
+        self.define(
+            global,
+            Loc::Cs(u),
+            Val::Meaning(Meaning::prim(Cmd::SetFont, nf)),
+        );
+    }
+}

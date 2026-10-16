@@ -18,3 +18,6 @@ Regenerate by running `luatex -ini` on the dump scripts in
   dimension, glue, token-list and direction parameter in IniTeX mode, read
   with `tex.get(name)` (`tools/dump-initex-params.tex`). `day`, `month`,
   `year` and `time` are run-dependent.
+* `luatex-node-types.txt`: for each node type, its id, name,
+  `node.fields(id)` and `node.subtypes(name)`; then `node.whatsits()` and
+  the fields of each whatsit subtype (`tools/dump-node-types.tex`).

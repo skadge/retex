@@ -1,1 +1,207 @@
-//! The TeX typesetting engine for retex.
+//! The retex TeX engine: a clean-room implementation of LuaTeX's
+//! typesetting machine.
+//!
+//! The [`Engine`] holds all state of a TeX run. Its methods are spread
+//! over modules following the parts of *TeX: The Program*:
+//!
+//! * [`print`] and [`error`] — terminal and log output, error recovery;
+//! * [`hash`], [`eqtb`], [`save`] — control sequences, equivalents, grouping;
+//! * [`input`] — the input stack and the tokenizer (`get_next`);
+//! * [`expand`], [`cond`], [`scan`] — expansion, conditionals, scanning;
+//! * [`prefixed`] — assignments;
+//! * [`maincontrol`] — the chief executive.
+
+#![forbid(unsafe_code)]
+#![allow(clippy::too_many_lines)]
+
+pub mod cmd;
+mod cmd_gen;
+pub mod codes;
+pub mod cond;
+pub mod display;
+pub mod eqtb;
+pub mod error;
+pub mod expand;
+pub mod files;
+pub mod fonts;
+pub mod glue;
+pub mod hash;
+pub mod init;
+pub mod input;
+pub mod maincontrol;
+pub mod meaning;
+pub mod misc;
+pub mod nodes;
+pub mod prefixed;
+pub mod primitives;
+pub mod primitives_gen;
+pub mod print;
+pub mod save;
+pub mod scan;
+pub mod the;
+pub mod token;
+pub mod typeset;
+pub mod utf8x;
+
+use cmd::Cmd;
+use cond::CondState;
+use eqtb::Eqtb;
+use error::ErrorState;
+use files::FileState;
+use hash::{CsId, CsTable};
+use input::InputState;
+use print::Printer;
+use save::SaveStack;
+use token::Token;
+
+/// Callbacks from the engine into an embedded Lua interpreter.
+///
+/// The engine does not depend on Lua. `\directlua` and related primitives
+/// call this trait, which `retex-lua` implements. The host is temporarily
+/// taken out of the engine while it runs, so it can be handed `&mut Engine`.
+pub trait LuaHost {
+    /// Runs a chunk of Lua code for `\directlua` (or `\latelua`, etc.).
+    /// `name` is the chunk name. Text printed with `tex.print` must be
+    /// pushed back into the engine's input by the host.
+    fn run(&mut self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
+}
+
+/// A one-shot callback into the host, run with the engine borrowed.
+pub type EngineHook = Box<dyn FnOnce(&mut Engine)>;
+
+/// The global state of a TeX run.
+pub struct Engine {
+    /// Control-sequence names.
+    pub hash: CsTable,
+    /// The table of equivalents.
+    pub eqtb: Eqtb,
+    /// The save stack and grouping state.
+    pub save: SaveStack,
+    /// The input stack.
+    pub input: InputState,
+    /// Terminal, log and `\write` output.
+    pub printer: Printer,
+    /// Error-handling state.
+    pub err: ErrorState,
+    /// Conditionals.
+    pub cond: CondState,
+    /// Files: `\openin`/`\read`, `\openout`, input file stack.
+    pub files: FileState,
+    /// The file finder.
+    pub kpse: Option<retex_kpath::Kpathsea>,
+    /// The Lua interpreter, when available.
+    pub lua: Option<Box<dyn LuaHost>>,
+
+    /// The current command code (`cur_cmd`).
+    pub cur_cmd: Cmd,
+    /// The current modifier (`cur_chr`).
+    pub cur_chr: u32,
+    /// The current control sequence (`cur_cs`); [`hash::NO_CS`] for
+    /// characters.
+    pub cur_cs: CsId,
+    /// The current token (`cur_tok`).
+    pub cur_tok: Token,
+
+    /// The value most recently scanned (`cur_val`).
+    pub cur_val: i32,
+    /// The glue most recently scanned, when `cur_val_level` is glue.
+    pub cur_glue: glue::Glue,
+    /// The token list most recently scanned, when `cur_val_level` is tokens.
+    pub cur_toks: Option<token::TokenList>,
+    /// The level of `cur_val`.
+    pub cur_val_level: scan::ValLevel,
+
+    /// Well-known control sequences.
+    pub cs: init::KnownCs,
+    /// Whether the run is in IniTeX mode.
+    pub ini_version: bool,
+    /// The format identification printed in the banner.
+    pub format_ident: String,
+    /// The job name, once known.
+    pub job_name: Option<Vec<u8>>,
+    /// Token saved by `\afterassignment` (`after_token`).
+    pub after_token: Token,
+    /// Number of nested expansions (LuaTeX's `expand_depth_count`).
+    pub expand_depth: u32,
+    /// The current mode (copy of the innermost nest level's mode).
+    pub mode: maincontrol::Mode,
+    /// The mode last shown by `show_cur_cmd_chr`.
+    pub shown_mode: maincontrol::Mode,
+    /// The format name (`\formatname`).
+    pub format_name: String,
+    /// Node memory.
+    pub nodes: nodes::Nodes,
+    /// The semantic nest; the last entry is the current list.
+    pub nest: Vec<maincontrol::ListState>,
+    /// Loaded fonts.
+    pub fonts: fonts::FontTable,
+    /// The `long_state` of the macro being called.
+    pub long_state: Cmd,
+    /// The control sequence being defined (for diagnostics).
+    pub def_ref_cs: CsId,
+    /// The partial token list printed by `runaway`.
+    pub runaway_list: Vec<Token>,
+    /// The control sequence last made by `\csname` (`\lastnamedcs`).
+    pub last_cs_name: CsId,
+    /// Frozen copies made by `\primitive`.
+    pub frozen_prims: std::collections::HashMap<Vec<u8>, CsId>,
+    /// Mark texts.
+    pub marks: typeset::Marks,
+    /// Set when a `\read` line has been consumed.
+    pub input_read_finished: bool,
+    /// Whether the long `\errmessage` help has been shown.
+    pub long_help_seen: bool,
+    /// `\deadcycles`.
+    pub dead_cycles: i32,
+    /// `\insertpenalties`.
+    pub insert_penalties: i32,
+    /// `\badness`.
+    pub last_badness: i32,
+    /// `\randomseed`.
+    pub random_seed: i32,
+    /// `\lastxpos`.
+    pub last_x_pos: i32,
+    /// `\lastypos`.
+    pub last_y_pos: i32,
+    /// The magnification frozen by `prepare_mag`.
+    pub mag_set: i32,
+    /// The font dimension located by `find_font_dimen`.
+    pub font_dimen_loc: Option<(u32, u32)>,
+    /// `\showboxdepth` in effect while displaying boxes.
+    pub depth_threshold: i32,
+    /// `\showboxbreadth` in effect while displaying boxes.
+    pub breadth_max: i32,
+    /// The paragraph-ending control sequence (`\partokenname`).
+    pub par_token_cs: CsId,
+    /// Whether `\dump` ended the run.
+    pub dump_requested: bool,
+    /// The job's date: (year, month, day, hour, minute).
+    pub clock: (i64, i64, i64, i64, i64),
+    /// The page builder.
+    pub page: typeset::PageState,
+    /// Lua functions registered for `\luafunction` (by number).
+    pub lua_functions: std::collections::HashMap<i32, u32>,
+    /// Called to store the format when `\dump` is executed.
+    pub format_hook: Option<EngineHook>,
+    /// Called at the end of the run to finish output files.
+    pub finish_hook: Option<EngineHook>,
+    /// Non-immediate `\write`s waiting for shipout.
+    pub deferred_writes: Vec<(i32, token::TokenList)>,
+    /// Direction parameters (`\pagedir`, `\bodydir`, …).
+    pub dirs: [i32; 8],
+    /// Contents of files written by `\write`, for the pass driver.
+    pub written_sink: files::WrittenSink,
+    /// Number of pages shipped out.
+    pub total_pages: u32,
+    /// Muglue values of `\Umath…` spacing parameters.
+    pub math_glues: Vec<glue::Glue>,
+}
+
+impl std::fmt::Debug for Engine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Engine")
+            .field("cur_cmd", &self.cur_cmd)
+            .field("cur_chr", &self.cur_chr)
+            .finish_non_exhaustive()
+    }
+}

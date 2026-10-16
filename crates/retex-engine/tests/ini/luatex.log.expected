@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+**luatex.tex
+(./luatex.tex [AA][a][\luatexversion ][2] [A][][F] [A] [T][T] [cab]
+> \g=macro:
+->A.
+l.9 \glet\g\a \show\g
+                     
+
+[A][nullfont])
+No pages of output.
+
