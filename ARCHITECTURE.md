@@ -65,15 +65,16 @@ retex compiles to a fixed point by itself; users never rerun manually.
    retex is invoked under the name `luatex`/`lualatex`, so tools that drive
    the passes themselves (l3build, latexmk) see standard behaviour.
 
-7. **BibTeX.** After each pass, if the job's `.aux` files name a database
+7. **biber and BibTeX.** If biblatex wrote a control file (`<job>.bcf`),
+   the driver runs biber when the control file or a `.bib` data source it
+   names changed. Otherwise, if the job's `.aux` files name a database
    (`\bibdata`), the driver runs `bibtex` when its inputs changed since the
    `.bbl` was made: the `\citation`/`\bibdata`/`\bibstyle` lines (following
    `\@input`) and the `.bib`/`.bst` files. A hash of these inputs is kept in
    `<job>.retex-bib`, so unchanged documents never rerun BibTeX. A new `.bbl`
    that differs from what the pass read triggers another pass.
 
-Later: biber and makeindex the same way (M6, needed by
-`samples/private/project`); and snapshot the engine state just before the first
+Later: makeindex the same way; and snapshot the engine state just before the first
 read of a recorded file, so reruns restart from there instead of from the
 beginning (M7).
 

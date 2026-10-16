@@ -114,7 +114,8 @@ three lualatex runs and one bibtex run.)
 auxiliary files reach a fixed point (see `ARCHITECTURE.md`, *Pass driver*), so
 users never rerun by hand to get the table of contents or cross-references
 right. `--passes=1` keeps classic single-run behaviour. BibTeX is run from
-the pass driver when the `.aux` citations change (biber follows in M6).
+the pass driver when the `.aux` citations change, and biber when biblatex's
+`.bcf` control file changes.
 `\showbox`, `\showlists` and error messages byte-identical to LuaTeX. Run
 the LaTeX kernel's own l3build `.lvt` tests as an extra log-fidelity suite.
 **Readable diagnostics:** the default output mode (see *Output modes*).
@@ -143,8 +144,8 @@ every manual example (including graph drawing through real Lua), then the
 `fontspec`, a system font name database, TrueType `glyf` outlines and
 subsetting, the full set of OpenType features, `babel`/`polyglossia`,
 `mode=harf` parity through a native shaper.
-biber and makeindex are called from the pass driver, so their reruns are
-automatic too (BibTeX already is, from M1).
+makeindex is called from the pass driver, so its reruns are automatic too
+(BibTeX and biber already are, from M1).
 **Gate:** `samples/private/project` is accepted as described in
 *Real-world sample*.
 
