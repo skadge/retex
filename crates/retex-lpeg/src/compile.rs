@@ -23,7 +23,7 @@ use std::rc::Rc;
 use mlua::Lua;
 
 use crate::LpErr;
-use crate::tree::{self, Cap, CharSet, FirstCtx, Grammar, MAX_DEPTH, Node};
+use crate::tree::{self, Cap, CharSet, FirstCtx, Grammar, Node, too_deep_at};
 
 /// Largest program the compiler produces.
 const MAX_CODE: usize = 1 << 26;
@@ -247,7 +247,7 @@ impl Gen<'_> {
     }
 
     fn emit_node(&mut self, p: &Node, depth: u32) -> Result<(), LpErr> {
-        if depth > MAX_DEPTH {
+        if too_deep_at(depth) {
             return Err(LpErr::Msg("pattern too complex".into()));
         }
         match p {
@@ -382,7 +382,7 @@ impl Gen<'_> {
                 }
             }
             Node::Open(k) => {
-                let name = crate::key_name(self.lua, k);
+                let name = crate::rule_name(self.lua, k);
                 return Err(LpErr::Msg(format!("rule '{name}' used outside a grammar")));
             }
             Node::Call(i) => {

@@ -24,11 +24,11 @@
 //!   capture and calls the function with the accumulator and the values of
 //!   each following capture.
 
-use mlua::{Function, Lua, MultiValue, Table, Value};
+use mlua::{Lua, MultiValue, Table, Value};
 
 use crate::compile::Program;
 use crate::tree::Cap;
-use crate::{LpErr, call_function, type_name};
+use crate::{LpErr, State, call_function, type_name};
 
 /// Maximum nesting of captures during evaluation.
 const MAX_NEST: u32 = 2000;
@@ -62,7 +62,7 @@ pub(crate) struct Entry {
 /// Evaluates captures.
 pub(crate) struct Eval<'a> {
     pub lua: &'a Lua,
-    pub pcall: &'a Function,
+    pub st: &'a State,
     pub caps: &'a [Entry],
     pub subject: &'a [u8],
     pub prog: &'a Program,
@@ -84,7 +84,7 @@ struct StrCap {
 impl<'a> Eval<'a> {
     pub fn new(
         lua: &'a Lua,
-        pcall: &'a Function,
+        st: &'a State,
         caps: &'a [Entry],
         subject: &'a [u8],
         prog: &'a Program,
@@ -93,7 +93,7 @@ impl<'a> Eval<'a> {
     ) -> Eval<'a> {
         Eval {
             lua,
-            pcall,
+            st,
             caps,
             subject,
             prog,
@@ -189,7 +189,7 @@ impl<'a> Eval<'a> {
     /// Pushes the values of the capture at `*i` and advances past it.
     /// Returns the number of values and the end position.
     pub fn push_capture(&mut self, i: &mut usize) -> Result<(usize, usize), LpErr> {
-        if self.depth >= MAX_NEST {
+        if self.depth >= MAX_NEST || !crate::stack_ok() {
             return Err(LpErr::Msg("too many nested captures".into()));
         }
         self.depth += 1;
@@ -282,8 +282,18 @@ impl<'a> Eval<'a> {
                 let key = self.out[base].clone();
                 self.out.truncate(base);
                 let v: Value = match t {
-                    Value::Table(t) => t.get(key)?,
-                    _ => Value::Nil,
+                    Value::Table(t) if t.metatable().is_none() => t.raw_get(key)?,
+                    _ => {
+                        let mut args = MultiValue::new();
+                        args.push_back(t.clone());
+                        args.push_back(key);
+                        let r = call_function(
+                            &self.st.pcall,
+                            &Value::Function(self.st.index.clone()),
+                            args,
+                        )?;
+                        r.into_iter().next().unwrap_or(Value::Nil)
+                    }
                 };
                 if v.is_nil() {
                     return Ok((0, end));
@@ -295,7 +305,7 @@ impl<'a> Eval<'a> {
                 let base = self.out.len();
                 let (_, end) = self.push_nested_or_match(i)?;
                 let args: MultiValue = self.out.drain(base..).collect();
-                let res = call_function(self.pcall, f, args)?;
+                let res = call_function(&self.st.pcall, f, args)?;
                 let n = res.len();
                 self.out.extend(res);
                 Ok((n, end))
@@ -457,7 +467,7 @@ impl<'a> Eval<'a> {
             self.push_capture(i)?;
             let mut args: MultiValue = self.out.drain(b..).collect();
             args.push_front(acc);
-            let res = call_function(self.pcall, f, args)?;
+            let res = call_function(&self.st.pcall, f, args)?;
             acc = res.into_iter().next().unwrap_or(Value::Nil);
         }
         let end = self.caps[*i].pos;
@@ -467,7 +477,10 @@ impl<'a> Eval<'a> {
     }
 
     /// Collects the nested captures a string capture can refer to.
-    fn collect_strcaps(&self, i: &mut usize, list: &mut Vec<StrCap>) {
+    fn collect_strcaps(&self, i: &mut usize, list: &mut Vec<StrCap>) -> Result<(), LpErr> {
+        if !crate::stack_ok() {
+            return Err(LpErr::Msg("too many nested captures".into()));
+        }
         // `*i` is the first nested entry; stop at the closing entry.
         while self.caps[*i].kind != Kind::Close {
             let c = self.caps[*i];
@@ -484,7 +497,7 @@ impl<'a> Eval<'a> {
             }
             let end = if simple && c.kind == Kind::Open {
                 *i += 1;
-                self.collect_strcaps(i, list);
+                self.collect_strcaps(i, list)?;
                 let end = self.caps[*i].pos;
                 *i += 1;
                 end
@@ -495,6 +508,7 @@ impl<'a> Eval<'a> {
                 list[slot].end = end;
             }
         }
+        Ok(())
     }
 
     fn string(&mut self, i: &mut usize, fmt: &[u8]) -> Result<(usize, usize), LpErr> {
@@ -507,7 +521,7 @@ impl<'a> Eval<'a> {
         }];
         *i += 1;
         let end = if e.kind == Kind::Open {
-            self.collect_strcaps(i, &mut list);
+            self.collect_strcaps(i, &mut list)?;
             let end = self.caps[*i].pos;
             *i += 1;
             end

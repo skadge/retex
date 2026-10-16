@@ -4,7 +4,8 @@
 //! combining patterns never copies their operands. Sequences and choices
 //! are binary nodes; scripts build long chains of them (`p = p * x` in a
 //! loop), so every analysis walks those spines iteratively and recurses only
-//! into the other node kinds. That recursion is bounded by [`MAX_DEPTH`].
+//! into the other node kinds. That recursion is bounded by [`MAX_DEPTH`] and by a
+//! limit on stack usage.
 //!
 //! The analyses follow the definitions of the LPeg paper (Ierusalimschy,
 //! *A Text Pattern-Matching Tool based on Parsing Expression Grammars*,
@@ -22,8 +23,14 @@ use mlua::Value;
 use crate::LpErr;
 
 /// Maximum nesting of non-sequence, non-choice nodes (plus rule calls)
-/// that the recursive algorithms accept.
-pub(crate) const MAX_DEPTH: u32 = 1500;
+/// that the recursive algorithms accept. The stack guard
+/// ([`crate::stack_ok`]) usually stops them earlier.
+pub(crate) const MAX_DEPTH: u32 = 10_000;
+
+/// Whether a recursive algorithm at nesting `depth` must give up.
+pub(crate) fn too_deep_at(depth: u32) -> bool {
+    depth > MAX_DEPTH || !crate::stack_ok()
+}
 
 /// Maximum number of rules in a grammar.
 pub(crate) const MAX_RULES: usize = 1000;
@@ -309,7 +316,7 @@ pub(crate) fn repeat(p: P, n: i64) -> Result<P, LpErr> {
 /// answer for calls into the enclosing grammar. Open references count as
 /// non-nullable (they are checked again when their grammar is built).
 pub(crate) fn nullable(p: &Node, rules: &[bool], depth: u32) -> Result<bool, LpErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep());
     }
     Ok(match p {
@@ -345,7 +352,7 @@ pub(crate) fn nullable(p: &Node, rules: &[bool], depth: u32) -> Result<bool, LpE
 
 /// Whether `p` can never fail.
 pub(crate) fn nofail(p: &Node, depth: u32) -> bool {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return false;
     }
     match p {
@@ -369,7 +376,7 @@ pub(crate) fn nofail(p: &Node, depth: u32) -> bool {
 /// Whether `p` can fail only on its first character (so that a test of
 /// that character decides failure).
 pub(crate) fn headfail(p: &Node, depth: u32) -> bool {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return false;
     }
     match p {
@@ -394,7 +401,7 @@ pub(crate) fn headfail(p: &Node, depth: u32) -> bool {
 /// consuming input, the first consumed character is in `set`. If `empty`
 /// is false, `p` cannot succeed without consuming input.
 pub(crate) fn first(p: &Node, ctx: &mut FirstCtx, depth: u32) -> Result<(CharSet, bool), LpErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep());
     }
     Ok(match p {
@@ -480,7 +487,7 @@ pub(crate) fn fixed_len(
     visiting: &mut Vec<u32>,
     depth: u32,
 ) -> Result<Option<u32>, LpErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep());
     }
     Ok(match p {
@@ -539,7 +546,7 @@ pub(crate) fn has_captures(
     visiting: &mut Vec<u32>,
     depth: u32,
 ) -> Result<bool, LpErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep());
     }
     Ok(match p {
@@ -587,7 +594,7 @@ pub(crate) fn has_captures(
 /// Whether `p` contains capture nodes, without following calls (for the
 /// code generator, which only needs local information).
 pub(crate) fn has_local_captures(p: &Node, depth: u32) -> bool {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return true;
     }
     match p {
@@ -635,7 +642,7 @@ pub(crate) fn resolve(
     memo: &mut HashMap<*const Node, P>,
     depth: u32,
 ) -> Result<P, GrammarErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep().into());
     }
     let ptr = Rc::as_ptr(p);
@@ -765,7 +772,7 @@ fn verify(
     done: &mut [Option<bool>],
     depth: u32,
 ) -> Result<bool, GrammarErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep().into());
     }
     Ok(match p {
@@ -845,7 +852,7 @@ fn loops_ok(
     calls: &mut Vec<u32>,
     depth: u32,
 ) -> Result<Option<()>, LpErr> {
-    if depth > MAX_DEPTH {
+    if too_deep_at(depth) {
         return Err(too_deep());
     }
     match p {

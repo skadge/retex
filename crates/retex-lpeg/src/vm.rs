@@ -10,12 +10,12 @@
 //! match-time captures are reused between matches, so a match allocates
 //! nothing per character.
 
-use mlua::{Function, Lua, MultiValue, Value};
+use mlua::{Lua, MultiValue, Value};
 
 use crate::capture::{Entry, Eval, Kind};
 use crate::compile::{Inst, Program};
 use crate::tree::Cap;
-use crate::{LpErr, call_function};
+use crate::{LpErr, State, call_function};
 
 /// Minimum capacity of the backtrack stack.
 pub(crate) const MIN_STACK: usize = 400;
@@ -60,7 +60,7 @@ impl Buffers {
 /// Inputs of a match besides the program.
 pub(crate) struct MatchInput<'a> {
     pub lua: &'a Lua,
-    pub pcall: &'a Function,
+    pub st: &'a State,
     /// The subject as a Lua value (passed to match-time captures).
     pub subject_value: &'a Value,
     pub subject: &'a [u8],
@@ -335,7 +335,7 @@ fn run_time(
     let mut values = {
         let mut ev = Eval::new(
             inp.lua,
-            inp.pcall,
+            inp.st,
             &buf.caps,
             inp.subject,
             prog,
@@ -355,7 +355,7 @@ fn run_time(
     args.push_back(inp.subject_value.clone());
     args.push_back(Value::Integer(pos as i64 + 1));
     args.extend(values);
-    let res = call_function(inp.pcall, f, args)?;
+    let res = call_function(&inp.st.pcall, f, args)?;
     let mut it = res.into_iter();
     let first = it.next().unwrap_or(Value::Nil);
     let newpos = match first {

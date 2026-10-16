@@ -85,6 +85,9 @@ pub(crate) struct State {
     /// The original `pcall`, used to call Lua functions so that their
     /// error values survive unchanged.
     pub pcall: Function,
+    /// `function(t, k) return t[k] end`, for query captures on tables
+    /// with metatables.
+    pub index: Function,
     /// Value set by `lpeg.setmaxstack`.
     pub max_stack: Cell<usize>,
     /// Reusable match buffers.
@@ -226,6 +229,54 @@ pub(crate) fn key_name(lua: &Lua, v: &Value) -> String {
     number_string(lua, v).unwrap_or_else(|| "(null)".into())
 }
 
+thread_local! {
+    /// Stack address at the outermost library call on this thread.
+    static STACK_BASE: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Stack space the recursive algorithms (analyses, code generation,
+/// capture evaluation) may use, measured from the outermost library call.
+/// Deeper patterns raise "pattern too complex" instead of overflowing.
+const STACK_BUDGET: usize = 1 << 20;
+
+fn stack_addr() -> usize {
+    let marker = 0u8;
+    std::hint::black_box(&marker) as *const u8 as usize
+}
+
+/// Whether the stack budget still allows recursion.
+pub(crate) fn stack_ok() -> bool {
+    let here = stack_addr();
+    STACK_BASE.with(|b| {
+        let base = b.get();
+        base == 0 || base.abs_diff(here) < STACK_BUDGET
+    })
+}
+
+/// Marks the outermost library call on this thread.
+struct StackScope(bool);
+
+impl StackScope {
+    fn enter() -> StackScope {
+        STACK_BASE.with(|b| {
+            if b.get() == 0 {
+                b.set(stack_addr());
+                StackScope(true)
+            } else {
+                StackScope(false)
+            }
+        })
+    }
+}
+
+impl Drop for StackScope {
+    fn drop(&mut self) {
+        if self.0 {
+            STACK_BASE.with(|b| b.set(0));
+        }
+    }
+}
+
 /// Calls a Lua function through `pcall`, keeping its error value.
 pub(crate) fn call_function(
     pcall: &Function,
@@ -245,8 +296,13 @@ pub(crate) fn call_function(
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let pcall: Function = lua.globals().get("pcall")?;
     let err = Value::LightUserData(LightUserData(&SENTINEL as *const u8 as *mut c_void));
+    let index: Function = lua
+        .load("local t, k = ... return t[k]")
+        .set_name("=lpeg")
+        .into_function()?;
     let st = Rc::new(State {
         pcall,
+        index,
         max_stack: Cell::new(vm::MIN_STACK),
         pool: RefCell::new(Vec::new()),
         tname: RefCell::new(None),
@@ -255,9 +311,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let raw = lua.create_table()?;
     for (name, f) in api::functions() {
         let st2 = st.clone();
-        let func = lua.create_function(move |lua, args: MultiValue| match f(lua, &st2, &args) {
-            Ok(v) => Ok(v),
-            Err(e) => st2.error_values(lua, e),
+        let func = lua.create_function(move |lua, args: MultiValue| {
+            let _scope = StackScope::enter();
+            match f(lua, &st2, &args) {
+                Ok(v) => Ok(v),
+                Err(e) => st2.error_values(lua, e),
+            }
         })?;
         raw.raw_set(name, func)?;
     }

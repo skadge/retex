@@ -204,10 +204,17 @@ pub(crate) fn to_tree(lua: &Lua, st: &State, v: Option<&Value>, n: u32) -> Resul
 
 /// Builds a grammar from a table.
 fn grammar(lua: &Lua, t: &Table, argn: u32) -> Result<P, LpErr> {
+    // A string or number at index 1 names the initial rule; anything
+    // else means that index 1 is the initial rule itself.
     let first: Value = t.raw_get(1)?;
-    let init_key = match &first {
-        Value::String(_) => first.clone(),
-        _ => Value::Integer(1),
+    let named = matches!(
+        first,
+        Value::String(_) | Value::Integer(_) | Value::Number(_)
+    );
+    let init_key = if named {
+        first.clone()
+    } else {
+        Value::Integer(1)
     };
     let init: Value = t.raw_get(init_key.clone())?;
     if init.is_nil() {
@@ -223,9 +230,7 @@ fn grammar(lua: &Lua, t: &Table, argn: u32) -> Result<P, LpErr> {
     let mut bodies = vec![body];
     for pair in t.pairs::<Value, Value>() {
         let (k, v) = pair?;
-        if tree::key_eq(&k, &init_key)
-            || (matches!(first, Value::String(_)) && k == Value::Integer(1))
-        {
+        if tree::key_eq(&k, &init_key) || (named && k == Value::Integer(1)) {
             continue;
         }
         let Some(body) = pattern_of(&v) else {
@@ -272,6 +277,9 @@ fn grammar(lua: &Lua, t: &Table, argn: u32) -> Result<P, LpErr> {
 }
 
 fn lp_p(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> {
+    if a.is_empty() {
+        return Err(LpErr::Arg(1, "value expected".into()));
+    }
     if let Some(v @ Value::UserData(ud)) = a.front()
         && ud.is::<Pattern>()
     {
@@ -512,7 +520,7 @@ fn lp_match(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> 
     let mut buf = st.pool.borrow_mut().pop().unwrap_or_default();
     let inp = MatchInput {
         lua,
-        pcall: &st.pcall,
+        st,
         subject_value: &subject_value,
         subject: &bytes,
         args: &extra,
@@ -523,15 +531,7 @@ fn lp_match(lua: &Lua, st: &State, a: &MultiValue) -> Result<MultiValue, LpErr> 
             if buf.caps.is_empty() {
                 one(Value::Integer(end as i64 + 1))
             } else {
-                let mut ev = Eval::new(
-                    lua,
-                    &st.pcall,
-                    &buf.caps,
-                    &bytes,
-                    &prog,
-                    &buf.dynvals,
-                    &extra,
-                );
+                let mut ev = Eval::new(lua, st, &buf.caps, &bytes, &prog, &buf.dynvals, &extra);
                 match ev.eval_range(0, buf.caps.len()) {
                     Ok(()) if ev.out.is_empty() => one(Value::Integer(end as i64 + 1)),
                     Ok(()) if ev.out.len() > MAX_RESULTS => Err(LpErr::Raw(Value::String(

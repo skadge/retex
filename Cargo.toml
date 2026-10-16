@@ -39,3 +39,8 @@ panic = "unwind"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# LPeg's recursive pattern analyses need optimized stack frames to handle
+# deeply nested patterns, and debug-build document runs match a lot.
+[profile.dev.package.retex-lpeg]
+opt-level = 2
