@@ -29,8 +29,8 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
 fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> {
     with_engine(lua, |e| {
         e.kpse
-            .as_mut()
-            .and_then(|k| k.find_file(name, fmt))
+            .as_ref()
+            .and_then(|k| k.borrow_mut().find_file(name, fmt))
             .map(|p| p.to_string_lossy().into_owned())
     })
 }
@@ -59,7 +59,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "var_value",
         lua.create_function(|lua, name: String| {
-            with_engine(lua, |e| e.kpse.as_ref().and_then(|k| k.var_value(&name)))
+            with_engine(lua, |e| {
+                e.kpse.as_ref().and_then(|k| k.borrow().var_value(&name))
+            })
         })?,
     )?;
     t.set(
@@ -69,7 +71,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             with_engine(lua, |e| {
                 e.kpse
                     .as_ref()
-                    .and_then(|k| k.var_value(&name))
+                    .and_then(|k| k.borrow().var_value(&name))
                     .unwrap_or_default()
             })
         })?,
@@ -80,8 +82,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let f = format_by_name(&fmt).unwrap_or(FileFormat::Tex);
             with_engine(lua, |e| {
                 e.kpse
-                    .as_mut()
-                    .map(|k| k.search_path(f).join(":"))
+                    .as_ref()
+                    .map(|k| k.borrow_mut().search_path(f).join(":"))
                     .unwrap_or_default()
             })
         })?,

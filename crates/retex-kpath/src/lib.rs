@@ -26,6 +26,14 @@ use std::path::{Path, PathBuf};
 
 pub use format::FileFormat;
 
+/// A kpathsea instance shared by several users (engine, font loader).
+pub type Shared = std::rc::Rc<std::cell::RefCell<Kpathsea>>;
+
+/// Wraps a [`Kpathsea`] for sharing.
+pub fn shared(k: Kpathsea) -> Shared {
+    std::rc::Rc::new(std::cell::RefCell::new(k))
+}
+
 use cnf::Cnf;
 use db::{DirCache, LsR};
 

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use retex_kpath::{FileFormat, Kpathsea};
+use retex_kpath::FileFormat;
 
 use crate::names::NameDatabase;
 use crate::request::{FontRequest, FontSource};
@@ -33,7 +33,7 @@ pub struct LoadedFont {
 
 /// Loads fonts from requests, with caching.
 pub struct FontLoader {
-    kpse: Kpathsea,
+    kpse: retex_kpath::Shared,
     files: HashMap<PathBuf, Arc<OpenTypeFont>>,
     fonts: HashMap<(PathBuf, String, i32), Arc<LoadedFont>>,
     names: Option<NameDatabase>,
@@ -59,7 +59,7 @@ pub fn read_font_file(path: &Path, index: u32) -> Result<OpenTypeFont, Error> {
 
 impl FontLoader {
     /// Creates a loader that finds files through `kpse`.
-    pub fn new(kpse: Kpathsea) -> FontLoader {
+    pub fn new(kpse: retex_kpath::Shared) -> FontLoader {
         FontLoader {
             kpse,
             files: HashMap::new(),
@@ -75,9 +75,9 @@ impl FontLoader {
         if (p.is_absolute() || name.starts_with("./") || name.starts_with("../")) && p.is_file() {
             return Some(p.to_path_buf());
         }
-        self.kpse
-            .find_file(name, FileFormat::OpenType)
-            .or_else(|| self.kpse.find_file(name, FileFormat::TrueType))
+        let mut k = self.kpse.borrow_mut();
+        k.find_file(name, FileFormat::OpenType)
+            .or_else(|| k.find_file(name, FileFormat::TrueType))
     }
 
     /// Resolves a request to a font file.
@@ -95,8 +95,10 @@ impl FontLoader {
 
     fn find_name(&mut self, name: &str, request: &FontRequest, size: i32) -> Option<PathBuf> {
         if self.names.is_none() {
-            let mut elts = self.kpse.search_path(FileFormat::OpenType).to_vec();
-            elts.extend_from_slice(self.kpse.search_path(FileFormat::TrueType));
+            let mut k = self.kpse.borrow_mut();
+            let mut elts = k.search_path(FileFormat::OpenType).to_vec();
+            elts.extend_from_slice(k.search_path(FileFormat::TrueType));
+            drop(k);
             let dirs: Vec<PathBuf> = elts
                 .iter()
                 .map(|e| PathBuf::from(e.trim_start_matches("!!").trim_end_matches('/')))

@@ -19,10 +19,12 @@ use retex_engine::{Engine, LuaHost};
 
 mod callback;
 mod extras;
+mod fonttable;
 mod kpselib;
 mod lfslib;
 mod lualib;
-mod nodelib;
+mod luaotfload;
+pub mod nodelib;
 mod statuslib;
 mod texiolib;
 mod texlib;
@@ -79,6 +81,7 @@ impl LuaTexHost {
         nodelib::install(&lua)?;
         tokenlib::install(&lua)?;
         extras::install(&lua)?;
+        luaotfload::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))
     }
 
@@ -92,6 +95,25 @@ impl LuaTexHost {
         let host = LuaTexHost::new()?;
         engine.lua = Some(host.clone() as Rc<dyn LuaHost>);
         Ok(host)
+    }
+}
+
+impl LuaTexHost {
+    /// Lends the engine to Lua while `f` runs (see the module docs).
+    fn lend<R>(
+        &self,
+        engine: &mut Engine,
+        f: impl FnOnce(&Lua) -> mlua::Result<R>,
+    ) -> mlua::Result<R> {
+        let lua = &self.lua;
+        lua.scope(|scope| {
+            let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
+            let prev: Value = lua.named_registry_value(ENGINE_KEY)?;
+            lua.set_named_registry_value(ENGINE_KEY, ud)?;
+            let r = f(lua);
+            lua.set_named_registry_value(ENGINE_KEY, prev)?;
+            r
+        })
     }
 }
 
@@ -116,6 +138,66 @@ impl LuaHost for LuaTexHost {
             .unwrap_or_default();
         engine.push_lua_output(items);
         result.map_err(|e| lua_error_message(&e))
+    }
+
+    fn has_callback(&self, name: &str) -> bool {
+        callback::get(&self.lua, name).is_some()
+    }
+
+    fn define_font(&self, engine: &mut Engine, name: &[u8], size: i32) -> Option<u32> {
+        let f = callback::get(&self.lua, "define_font")?;
+        let next_id = engine.fonts.fonts.len() as i64;
+        let name = self.lua.create_string(name).ok()?;
+        let r = self.lend(engine, |_lua| {
+            f.call::<Value>((name, i64::from(size), next_id))
+        });
+        match r {
+            Ok(Value::Integer(n)) if n > 0 => Some(n as u32),
+            Ok(Value::Number(n)) if n > 0.0 => Some(n as u32),
+            Ok(Value::Table(t)) => {
+                let info = fonttable::font_from_table(&t).ok()?;
+                Some(engine.register_font(info))
+            }
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
+    fn list_filter(
+        &self,
+        engine: &mut Engine,
+        callback_name: &str,
+        head: retex_engine::nodes::NodeRef,
+        group: &str,
+    ) -> retex_engine::ListFilter {
+        use retex_engine::ListFilter;
+        let Some(f) = callback::get(&self.lua, callback_name) else {
+            return ListFilter::Keep(head);
+        };
+        let r = self.lend(engine, |lua| {
+            let h = if head.is_null() {
+                Value::Nil
+            } else {
+                Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?)
+            };
+            f.call::<Value>((h, group))
+        });
+        match r {
+            Ok(Value::Boolean(false)) => ListFilter::Flush,
+            Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => ListFilter::Keep(retex_engine::nodes::NodeRef(n.0)),
+                Err(_) => ListFilter::Keep(head),
+            },
+            Ok(Value::Integer(n)) => ListFilter::Keep(retex_engine::nodes::NodeRef(n as u32)),
+            Ok(_) => ListFilter::Keep(head),
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                ListFilter::Keep(head)
+            }
+        }
     }
 
     fn dump(&self, _engine: &mut Engine) -> Vec<u8> {

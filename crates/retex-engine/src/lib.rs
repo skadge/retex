@@ -76,6 +76,61 @@ pub trait LuaHost {
     fn undump(&self, _engine: &mut Engine, _data: &[u8]) -> Result<(), String> {
         Ok(())
     }
+
+    /// Whether a Lua function is registered for callback `name`.
+    fn has_callback(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// Calls the `define_font` callback. Returns the id of the font it
+    /// defined, or `None` if the font could not be loaded.
+    fn define_font(&self, _engine: &mut Engine, _name: &[u8], _size: i32) -> Option<u32> {
+        None
+    }
+
+    /// Calls a node-list filter callback (`pre_linebreak_filter`,
+    /// `hpack_filter`, `post_linebreak_filter`, …) on the list starting at
+    /// `head`. Returns the new head; [`ListFilter::Flush`] means the list
+    /// must be discarded.
+    fn list_filter(
+        &self,
+        _engine: &mut Engine,
+        _callback: &str,
+        head: nodes::NodeRef,
+        _group: &str,
+    ) -> ListFilter {
+        ListFilter::Keep(head)
+    }
+}
+
+/// Result of a node-list filter callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListFilter {
+    /// Continue with this list (possibly the original head).
+    Keep(nodes::NodeRef),
+    /// The callback returned `false`: discard the list.
+    Flush,
+}
+
+impl Engine {
+    /// Whether the Lua callback `name` is set.
+    pub fn has_callback(&self, name: &str) -> bool {
+        self.lua.as_ref().is_some_and(|h| h.has_callback(name))
+    }
+
+    /// Runs a node-list filter callback if one is registered (the hook
+    /// typesetting code calls at LuaTeX's callback points).
+    pub fn run_list_filter(
+        &mut self,
+        callback: &str,
+        head: nodes::NodeRef,
+        group: &str,
+    ) -> ListFilter {
+        match self.lua.clone() {
+            Some(h) if h.has_callback(callback) => h.list_filter(self, callback, head, group),
+            _ => ListFilter::Keep(head),
+        }
+    }
 }
 
 /// A one-shot callback into the host, run with the engine borrowed.
@@ -100,7 +155,7 @@ pub struct Engine {
     /// Files: `\openin`/`\read`, `\openout`, input file stack.
     pub files: FileState,
     /// The file finder.
-    pub kpse: Option<retex_kpath::Kpathsea>,
+    pub kpse: Option<retex_kpath::Shared>,
     /// The Lua interpreter, when available.
     pub lua: Option<std::rc::Rc<dyn LuaHost>>,
 

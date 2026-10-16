@@ -121,8 +121,8 @@ impl Engine {
                 }
             }
         }
-        if let Some(k) = self.kpse.as_mut() {
-            return k.find_file(name, fmt);
+        if let Some(k) = &self.kpse {
+            return k.borrow_mut().find_file(name, fmt);
         }
         let p = PathBuf::from(name);
         if p.is_file() {

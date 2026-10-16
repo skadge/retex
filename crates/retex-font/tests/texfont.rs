@@ -58,7 +58,7 @@ fn m0_hello_world() {
     if common::find_font(&mut k, "lmroman10-regular").is_none() {
         return;
     }
-    let mut loader = FontLoader::new(k);
+    let mut loader = FontLoader::new(retex_kpath::shared(k));
     let f = loader
         .load("[lmroman10-regular]:+tlig;", 655360)
         .expect("load");
@@ -121,7 +121,7 @@ fn name_lookup() {
     if common::find_font(&mut k, "lmroman12-regular").is_none() {
         return;
     }
-    let mut loader = FontLoader::new(k);
+    let mut loader = FontLoader::new(retex_kpath::shared(k));
     let file = |l: &mut FontLoader, r: &str, size: i32| {
         let p = l.load(r, size).expect(r).tex.path.clone();
         p.file_stem().expect("stem").to_string_lossy().into_owned()

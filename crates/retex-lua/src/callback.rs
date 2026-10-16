@@ -144,7 +144,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 }
 
 /// The function registered for callback `name`, if any.
-#[allow(dead_code)]
 pub fn get(lua: &Lua, name: &str) -> Option<Function> {
     let reg: Table = lua.named_registry_value("retex.callbacks").ok()?;
     reg.get::<Function>(name).ok()
