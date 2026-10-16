@@ -1,0 +1,60 @@
+ restricted system commands enabled.
+**ts-whatsit.tex
+(./ts-whatsit.tex
+! Bad number (-3).
+l.4 ...\openout3=foo.bar \openout4=a b \closeout-3
+                                                  
+Since I expected to read a number between 0 and 127,
+I changed this one to zero.
+
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\write-{x\a }
+.\write-{y}
+.\write-{z}
+.\write*{w}
+.\write-{v}
+.\write3{u}
+.\openout3=foo.bar
+.\openout4=a
+.\nullfont b
+.\glue(\spaceskip) 0.0
+.\closeout0
+.\special{sAA}
+.\closeout5
+
+! OK.
+l.6 \showbox0
+             
+
+> \box0=
+\vbox(0.0+0.0)x0.0, direction TLT
+.\write1{a}
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\special{x}
+.\mark{m}
+
+! OK.
+l.8 \showbox0
+             
+
+> \box1=
+\vbox(0.0+0.0)x0.0, direction TLT
+.\write1{a}
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\special{x}
+.\mark{m}
+
+! OK.
+l.9 \setbox1\vsplit0 to 0pt \showbox1 
+                                      \showbox0
+
+> \box0=void
+
+! OK.
+l.9 \setbox1\vsplit0 to 0pt \showbox1 \showbox0
+                                               
+
+)
+No pages of output.
+

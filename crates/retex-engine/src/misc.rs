@@ -63,16 +63,18 @@ impl Engine {
             ext::OPEN => self.scan_stream_and_open(false),
             ext::WRITE => {
                 let (stream, list) = self.scan_write();
-                // Deferred writes become whatsits once list building exists;
-                // in vertical mode at the outer level they are kept until
-                // shipout.
-                self.deferred_writes.push((stream, list));
+                self.append_whatsit(crate::nodes::Whatsit::Write { stream, data: list });
             }
             ext::CLOSE => {
-                self.scan_int();
+                self.scan_limited_stream();
+                let stream = self.cur_val as u32;
+                self.append_whatsit(crate::nodes::Whatsit::Close { stream });
             }
             ext::SPECIAL => {
-                let _ = self.scan_toks_expanded();
+                let toks = self.scan_toks_expanded();
+                let data =
+                    self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+                self.append_whatsit(crate::nodes::Whatsit::Special { data });
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
             ext::END_LOCAL_CONTROL => {}
@@ -85,13 +87,52 @@ impl Engine {
     }
 
     fn scan_stream_and_open(&mut self, immediate: bool) {
-        self.scan_int();
+        self.scan_limited_stream();
         let n = self.cur_val;
         self.scan_optional_equals();
         let name = self.scan_file_name();
         if immediate {
             self.open_write_stream(n, &name);
+        } else {
+            self.append_whatsit(crate::nodes::Whatsit::Open {
+                stream: n as u32,
+                name,
+            });
         }
+    }
+
+    /// Scans a `\openout`/`\closeout` stream number (0–127).
+    fn scan_limited_stream(&mut self) {
+        self.scan_int();
+        let n = self.cur_val;
+        if !(0..=127).contains(&n) {
+            self.print_err("Bad number");
+            self.printer.print_str(" (");
+            self.printer.print_int(i64::from(n));
+            self.printer.print_char(')' as u32);
+            self.help(&[
+                "Since I expected to read a number between 0 and 127,",
+                "I changed this one to zero.",
+            ]);
+            self.int_error_plain();
+            self.cur_val = 0;
+        }
+    }
+
+    /// Completes an error without printing the value again.
+    fn int_error_plain(&mut self) {
+        self.error();
+    }
+
+    /// Appends a whatsit node to the current list.
+    pub fn append_whatsit(&mut self, w: crate::nodes::Whatsit) {
+        let sub = whatsit_subtype(&w);
+        let p = self.new_node(
+            crate::nodes::id::WHATSIT,
+            sub,
+            crate::nodes::NodeData::Whatsit(Box::new(w)),
+        );
+        self.tail_append(p);
     }
 
     /// Opens `\write` stream `n` on file `name` (`.tex` added if no
@@ -227,8 +268,12 @@ impl Engine {
             }
             3 => {}
             4 | 5 => {
-                // \latelua: kept for shipout.
-                let _ = self.scan_general_text();
+                // \latelua: a whatsit executed at shipout.
+                let data = self.scan_general_text();
+                self.append_whatsit(crate::nodes::Whatsit::LateLua {
+                    data: crate::nodes::LateData::Tokens(data),
+                    name: Vec::new(),
+                });
             }
             _ => {
                 self.scan_font_ident();
@@ -298,12 +343,83 @@ impl Engine {
 
     /// `\pdfextension …`.
     pub fn pdf_extension(&mut self, _immediate: bool) {
-        // Recognize the keyword and skip its arguments for now.
-        let _ = self.scan_general_text_if_brace();
-    }
-
-    fn scan_general_text_if_brace(&mut self) -> Option<TokenList> {
-        None
+        use crate::nodes::{LateData, Whatsit};
+        // In DVI mode LuaTeX ignores \pdfextension.
+        if self.eqtb.int(pg::assign_int::OUTPUTMODE) <= 0 {
+            return;
+        }
+        if self.scan_keyword("literal") {
+            let late = self.scan_keyword("shipout");
+            let mode = if self.scan_keyword("direct") {
+                2
+            } else if self.scan_keyword("page") {
+                1
+            } else if self.scan_keyword("raw") {
+                3
+            } else if self.scan_keyword("text") {
+                4
+            } else if self.scan_keyword("font") {
+                5
+            } else {
+                let _ = self.scan_keyword("origin");
+                0
+            };
+            let data = if late {
+                LateData::Tokens(self.scan_general_text())
+            } else {
+                let toks = self.scan_toks_expanded();
+                LateData::Bytes(
+                    self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX)),
+                )
+            };
+            self.append_whatsit(Whatsit::PdfLiteral { mode, data, late });
+        } else if self.scan_keyword("colorstack") {
+            self.scan_int();
+            let stack = self.cur_val;
+            let cmd = if self.scan_keyword("set") {
+                0
+            } else if self.scan_keyword("push") {
+                1
+            } else if self.scan_keyword("pop") {
+                2
+            } else {
+                let _ = self.scan_keyword("current");
+                3
+            };
+            let data = if cmd < 2 {
+                let toks = self.scan_toks_expanded();
+                self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
+            } else {
+                Vec::new()
+            };
+            self.append_whatsit(Whatsit::PdfColorstack { stack, cmd, data });
+        } else if self.scan_keyword("save") {
+            self.append_whatsit(Whatsit::PdfSave);
+        } else if self.scan_keyword("restore") {
+            self.append_whatsit(Whatsit::PdfRestore);
+        } else if self.scan_keyword("setmatrix") {
+            let toks = self.scan_toks_expanded();
+            let data = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+            self.append_whatsit(Whatsit::PdfSetmatrix { data });
+        } else {
+            for kw in [
+                "info",
+                "catalog",
+                "names",
+                "trailer",
+                "mapfile",
+                "mapline",
+                "includechars",
+                "pageattr",
+                "pagesattr",
+                "pageresources",
+            ] {
+                if self.scan_keyword(kw) {
+                    let _ = self.scan_toks_expanded();
+                    return;
+                }
+            }
+        }
     }
 
     /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
@@ -428,5 +544,30 @@ impl Engine {
             }
         }
         i64::from(v)
+    }
+}
+
+/// The LuaTeX whatsit subtype of a whatsit payload.
+fn whatsit_subtype(w: &crate::nodes::Whatsit) -> u16 {
+    use crate::nodes::{Whatsit, whatsit_sub as ws};
+    match w {
+        Whatsit::Open { .. } => ws::OPEN,
+        Whatsit::Write { .. } => ws::WRITE,
+        Whatsit::Close { .. } => ws::CLOSE,
+        Whatsit::Special { .. } => ws::SPECIAL,
+        Whatsit::LateLua { .. } => ws::LATE_LUA,
+        Whatsit::PdfLiteral { late, .. } => {
+            if *late {
+                ws::PDF_LATE_LITERAL
+            } else {
+                ws::PDF_LITERAL
+            }
+        }
+        Whatsit::SavePos => ws::SAVE_POS,
+        Whatsit::PdfColorstack { .. } => ws::PDF_COLORSTACK,
+        Whatsit::PdfSetmatrix { .. } => ws::PDF_SETMATRIX,
+        Whatsit::PdfSave => ws::PDF_SAVE,
+        Whatsit::PdfRestore => ws::PDF_RESTORE,
+        Whatsit::Other { .. } => ws::USER_DEFINED,
     }
 }

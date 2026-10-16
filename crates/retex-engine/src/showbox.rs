@@ -480,12 +480,23 @@ impl Engine {
                 self.printer.print_char('}' as u32);
             }
             Whatsit::LateLua { data, .. } => {
-                self.print_esc_str("latelua");
+                self.print_esc_str("latelua0");
                 self.print_late_data(data);
             }
-            Whatsit::PdfLiteral { data, .. } => {
-                self.print_esc_str("pdfliteral");
-                self.printer.print_char(' ' as u32);
+            Whatsit::PdfLiteral { data, mode, late } => {
+                self.print_esc_str(if *late {
+                    "pdflateliteral "
+                } else {
+                    "pdfliteral "
+                });
+                self.printer.print_str(match mode {
+                    0 => "origin",
+                    1 => "page",
+                    2 => "direct",
+                    3 => "raw",
+                    4 => "text",
+                    _ => "font",
+                });
                 self.print_late_data(data);
             }
             Whatsit::SavePos => self.print_esc_str("savepos"),
@@ -533,9 +544,9 @@ impl Engine {
     }
 
     fn print_write_stream(&mut self, s: i32) {
-        if (0..16).contains(&s) || (0..128).contains(&s) {
+        if (0..16).contains(&s) {
             self.printer.print_int(i64::from(s));
-        } else if s == 16 || s == 18 {
+        } else if s == 16 {
             self.printer.print_char('*' as u32);
         } else {
             self.printer.print_char('-' as u32);

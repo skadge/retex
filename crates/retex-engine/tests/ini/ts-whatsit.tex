@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\def\a{AA}
+\setbox0\hbox{\write-1{x\a}\write18{y}\write200{z}\write16{w}\write127{v}\write3{u}\openout3=foo.bar \openout4=a b \closeout-3
+\special{s\a}\closeout 5}
+\showbox0
+\setbox0\vbox{\write1{a}\hbox{}\special{x}\mark{m}}
+\showbox0
+\setbox1\vsplit0 to 0pt \showbox1 \showbox0
+\end
