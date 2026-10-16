@@ -153,17 +153,13 @@ impl Engine {
             Ok(f) => {
                 let w = crate::files::RecordingWriter::new(f, path.clone(), self.written_sink());
                 self.printer.open_write(n as u32, Box::new(w));
-                // LuaTeX logs \openout in the log file.
-                let old = self.printer.selector;
+                // LuaTeX logs \openout as a raw line in the log, on a line of
+                // its own; TeX's line positions are left unchanged.
                 if self.printer.log_opened() {
-                    self.printer.selector = crate::print::Selector::LogOnly;
-                    self.printer.print_nl("\\openout");
-                    self.printer.print_int(n.into());
-                    self.printer.print_str(" = ");
-                    self.printer.print_bytes(s.as_bytes());
-                    self.printer.print_nl("");
-                    self.printer.print_ln();
-                    self.printer.selector = old;
+                    let mut line = format!("\n\\openout{n} = ").into_bytes();
+                    line.extend_from_slice(s.as_bytes());
+                    line.push(b'\n');
+                    self.printer.log_raw(&line);
                 }
             }
             Err(_) => {

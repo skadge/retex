@@ -1,0 +1,35 @@
+ restricted system commands enabled.
+**openout.tex
+(./openout.tex
+\openout1 = oa.tex
+
+after-first-openout
+A
+
+\openout2 = ob.tex
+B
+
+C
+
+\openout3 = oc.tex
+F
+
+\openout4 = od.tex
+
+\openout5 = oe.tex
+G
+\openout6 = of.tex
+ H
+I
+
+\openout7 = og.tex
+
+> 0.
+l.18 \showthe\count0
+                    
+
+
+\openout8 = oh.tex
+)
+No pages of output.
+

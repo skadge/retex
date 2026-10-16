@@ -1,0 +1,20 @@
+\catcode`\{=1 \catcode`\}=2
+% How \openout is logged relative to the surrounding log lines.
+\immediate\openout1=oa
+\immediate\write-1{after-first-openout}
+\immediate\write-1{A}
+\immediate\openout2=ob
+\immediate\write-1{B}
+\immediate\write16{C}
+\immediate\openout3=oc
+\immediate\write16{F}
+\immediate\openout4=od
+\immediate\openout5=oe
+\message{G}
+\immediate\openout6=of
+\message{H}
+\immediate\write-1{I}
+\immediate\openout7=og
+\showthe\count0
+\immediate\openout8=oh
+\end
