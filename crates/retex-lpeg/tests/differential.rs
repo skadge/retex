@@ -10,6 +10,9 @@
 //!   `LPEG_BLESS=1` it rewrites them instead.
 //! * `retex_matches_reference` runs the cases with this crate's `lpeg` and
 //!   compares with the references.
+//! * `extra_cases_live`: with `LPEG_EXTRA_CASES=FILE`, runs that case file
+//!   in both `texlua` and this crate and compares the outputs directly
+//!   (for ad-hoc fuzzing; nothing is recorded).
 
 use std::fs;
 use std::io::ErrorKind;
@@ -26,12 +29,20 @@ fn reference_path(case: &str) -> PathBuf {
     dir().join("ref").join(format!("{case}.txt"))
 }
 
+fn case_path(case: &str) -> PathBuf {
+    dir().join("cases").join(format!("{case}.lua"))
+}
+
 fn run_retex(case: &str) -> String {
+    run_retex_file(&case_path(case))
+}
+
+fn run_retex_file(path: &Path) -> String {
+    let case = path.display();
     let lua = mlua::Lua::new();
     retex_lpeg::install(&lua).expect("install lpeg");
     let driver = fs::read_to_string(dir().join("driver.lua")).expect("driver");
-    let src =
-        fs::read_to_string(dir().join("cases").join(format!("{case}.lua"))).expect("case file");
+    let src = fs::read_to_string(path).expect("case file");
     lua.load(&driver)
         .set_name("=driver")
         .call::<String>((src, true))
@@ -40,9 +51,14 @@ fn run_retex(case: &str) -> String {
 
 /// Runs the cases in texlua; `None` if texlua is not installed.
 fn run_texlua(case: &str) -> Option<String> {
+    run_texlua_file(&case_path(case))
+}
+
+fn run_texlua_file(path: &Path) -> Option<String> {
+    let case = path.display();
     let out = Command::new("texlua")
         .arg(dir().join("driver.lua"))
-        .arg(dir().join("cases").join(format!("{case}.lua")))
+        .arg(path)
         .current_dir(dir())
         .output();
     match out {
@@ -111,4 +127,34 @@ fn retex_matches_reference() {
         failures.join("\n")
     );
     eprintln!("{total} cases match");
+}
+
+#[test]
+fn extra_cases_live() {
+    let Some(file) = std::env::var_os("LPEG_EXTRA_CASES") else {
+        return;
+    };
+    let path = PathBuf::from(file);
+    let Some(reference) = run_texlua_file(&path) else {
+        eprintln!("texlua not found: skipping");
+        return;
+    };
+    let ours = run_retex_file(&path);
+    let diffs: Vec<String> = reference
+        .lines()
+        .zip(ours.lines())
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| format!("  texlua: {a}\n  retex:  {b}"))
+        .collect();
+    assert_eq!(
+        reference.lines().count(),
+        ours.lines().count(),
+        "line counts differ"
+    );
+    assert!(
+        diffs.is_empty(),
+        "{} cases differ:\n{}",
+        diffs.len(),
+        diffs.join("\n")
+    );
 }

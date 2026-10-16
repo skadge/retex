@@ -234,17 +234,24 @@ pub(crate) fn as_charset(p: &Node) -> Option<CharSet> {
     }
 }
 
+/// `a * b`.
 pub(crate) fn seq(a: P, b: P) -> P {
     match (&*a, &*b) {
+        (Node::False, _) => a,
         (Node::True, _) => b,
         (_, Node::True) => a,
         _ => Rc::new(Node::Seq(a, b)),
     }
 }
 
+/// `a + b`. When `a` cannot fail, `b` is unreachable and LPeg drops it
+/// (observable through `lpeg.B` and grammar checks).
 pub(crate) fn choice(a: P, b: P) -> P {
     if let (Some(x), Some(y)) = (as_charset(&a), as_charset(&b)) {
         return set_node(x.union(&y));
+    }
+    if nofail(&a, 0) {
+        return a;
     }
     match (&*a, &*b) {
         (Node::False, _) => b,
@@ -253,11 +260,11 @@ pub(crate) fn choice(a: P, b: P) -> P {
     }
 }
 
+/// A one-character pattern. An empty set stays a (failing) set: unlike
+/// `false`, it has length 1 for `lpeg.B`.
 pub(crate) fn set_node(s: CharSet) -> P {
     if s.is_full() {
         Rc::new(Node::Any(1))
-    } else if s == CharSet::EMPTY {
-        Rc::new(Node::False)
     } else {
         Rc::new(Node::Set(s))
     }
@@ -350,8 +357,13 @@ pub(crate) fn nullable(p: &Node, rules: &[bool], depth: u32) -> Result<bool, LpE
     })
 }
 
-/// Whether `p` can never fail.
+/// Whether `p` can never fail (conservatively, outside of grammars).
 pub(crate) fn nofail(p: &Node, depth: u32) -> bool {
+    nofail_in(p, None, &mut Vec::new(), depth)
+}
+
+/// Whether `p` can never fail; calls refer to rules of `g`.
+fn nofail_in(p: &Node, g: Option<&Grammar>, visiting: &mut Vec<u32>, depth: u32) -> bool {
     if too_deep_at(depth) {
         return false;
     }
@@ -360,15 +372,27 @@ pub(crate) fn nofail(p: &Node, depth: u32) -> bool {
         Node::Seq(..) => {
             let mut items = Vec::new();
             flatten_seq(p, &mut items);
-            items.iter().all(|it| nofail(it, depth + 1))
+            items.iter().all(|it| nofail_in(it, g, visiting, depth + 1))
         }
         Node::Choice(..) => {
             let mut items = Vec::new();
             flatten_choice(p, &mut items);
-            items.iter().any(|it| nofail(it, depth + 1))
+            items.iter().any(|it| nofail_in(it, g, visiting, depth + 1))
         }
+        Node::And(b) => nofail_in(b, g, visiting, depth + 1),
         Node::Capture(Cap::RunTime(_), _) => false,
-        Node::Capture(_, b) => nofail(b, depth + 1),
+        Node::Capture(_, b) => nofail_in(b, g, visiting, depth + 1),
+        Node::Call(i) => {
+            let Some(g) = g else { return false };
+            if visiting.contains(i) {
+                return false;
+            }
+            visiting.push(*i);
+            let r = nofail_in(&g.rules[*i as usize].body, Some(g), visiting, depth + 1);
+            visiting.pop();
+            r
+        }
+        Node::Grammar(gr) => nofail_in(&gr.rules[0].body, Some(gr), &mut Vec::new(), depth + 1),
         _ => false,
     }
 }
@@ -522,7 +546,13 @@ pub(crate) fn fixed_len(
             }
             len
         }
-        Node::Rep(_) | Node::RepMax(..) | Node::Open(_) => None,
+        // `p^-n` is a nest of optional `p`s: fixed only if `p` matches
+        // the empty string.
+        Node::RepMax(b, _) => match fixed_len(b, g, visiting, depth + 1)? {
+            Some(0) => Some(0),
+            _ => None,
+        },
+        Node::Rep(_) | Node::Open(_) => None,
         Node::Capture(Cap::RunTime(_), _) => None,
         Node::Capture(_, b) => fixed_len(b, g, visiting, depth + 1)?,
         Node::Call(i) => {

@@ -262,3 +262,52 @@ T("indented blocks", function()
   }
   return m(g, "a\n  b\n  c\nd\n")
 end)
+
+-- Which patterns LPeg considers unable to fail: `p + q` drops `q` when
+-- `p` cannot fail, which shows in grammar checks and in lpeg.B.
+local nofail_probes = {
+  { "a*", P"a"^0 }, { "a^-1", P"a"^-1 }, { "a^-3", P"a"^-3 }, { "true*a*", P(true) * P"a"^0 },
+  { "a*true", P"a"^0 * P(true) }, { "a*b*", P"a"^0 * P"b"^0 }, { "a+true", P"a" + P(true) },
+  { "a+b*", P"a" + P"b"^0 }, { "#true", #P(true) }, { "#a*", #(P"a"^0) }, { "-false", -P(false) },
+  { "C(a*)", C(P"a"^0) }, { "Ct(a*)", Ct(P"a"^0) }, { "Cs(a*)", Cs(P"a"^0) }, { "Cg(a*)", Cg(P"a"^0) },
+  { "Cg(a*,k)", Cg(P"a"^0, "k") }, { "a*/f", P"a"^0 / print }, { "a*/1", P"a"^0 / 1 },
+  { "a*/s", P"a"^0 / "x" }, { "a*/t", P"a"^0 / {} }, { "Cf", lpeg.Cf(P"a"^0, print) },
+  { "Cmt(true)", Cmt(P(true), print) }, { "P(func)", P(print) }, { "Cc", Cc(1) }, { "Cp", Cp() },
+  { "Cb", Cb"x" }, { "Carg", lpeg.Carg(1) }, { "B(true)", lpeg.B(true) }, { "B(a)", lpeg.B"a" },
+  { "P(0)", P(0) }, { "P(-1)", P(-1) }, { "grammar a*", P{ P"a"^0 } },
+  { "grammar call a*", P{ V(2), P"a"^0 } }, { "false", P(false) }, { "a", P"a" }, { "true", P(true) },
+  { "V outside", V"zz" + true }, { "grammar rec", P{ P"a" * V(1) + "" } }, { "-a*", -(P"a"^0) },
+}
+for _, probe in ipairs(nofail_probes) do
+  T("nofail " .. probe[1], function() local g = P{ probe[2] + V(1) } return lpeg.type(g) end)
+end
+local behind_probes = {
+  { "Cs(true)+abc", function() return Cs(P(true)) + P"abc" end },
+  { "C(true)+abc", function() return C(P(true)) + P"abc" end },
+  { "C(a)+abc", function() return C"a" + P"abc" end },
+  { "abc+C(a)", function() return P"abc" + C"a" end },
+  { "Cp+abc", function() return Cp() + P"abc" end },
+  { "Cc+abc", function() return Cc(1) + P"abc" end },
+  { "a+abc", function() return P"a" + P"abc" end },
+  { "true^-2", function() return P(true)^-2 end },
+  { "a^-2", function() return P"a"^-2 end },
+  { "(#a)^-2", function() return (#P"a")^-2 end },
+  { "C(true^-2)", function() return C(P(true)^-2) end },
+  { "C(b+cc)", function() return C(P"b" + "cc") end },
+  { "false^0", function() return P(false)^0 end },
+  { "grammar rec", function() return P{ "a" * V(1) + "b" } end },
+  { "long cap", function() return C(P(string.rep("a", 300))) end },
+  { "long var", function() return P(string.rep("a", 300)) * P"a"^0 end },
+  { "a+C(false)", function() return P"a" + C(P(false)) end },
+  { "ab+(false*c)", function() return P"ab" + (P(false) * "c") end },
+  { "ab+(c*false)", function() return P"ab" + (P"c" * P(false)) end },
+  { "false*a", function() return P(false) * "a" end },
+  { "a+C(c-c)", function() return P"a" + C(P"c" - P"c") end },
+  { "a+C(cc-c)", function() return P"a" + C(P"cc" - P"c") end },
+  { "a+C(S'')", function() return P"a" + C(lpeg.S"") end },
+  { "a+C(R())", function() return P"a" + C(lpeg.R()) end },
+  { "a+false*a*", function() return P"a" + P(false) * P"a"^0 end },
+}
+for _, probe in ipairs(behind_probes) do
+  T("behind " .. probe[1], function() local b = lpeg.B(probe[2]()) return lpeg.type(b) end)
+end
