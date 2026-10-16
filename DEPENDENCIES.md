@@ -15,7 +15,7 @@ Development only:
 | crate | why |
 |---|---|
 | `proptest` | Property tests for TeX-exact arithmetic and parsers. |
-| `png` (`xtask`, dev-dependency of `retex-pdf`) | Decodes the `pdftoppm` rasters and writes diff images for `cargo xtask oracle`. The reference pure-Rust PNG codec. |
+| `png` (`retex-image`, `xtask`, dev-dependency of `retex-pdf`) | Decodes PNG images that cannot be embedded as is (transparency, interlacing); decodes the `pdftoppm` rasters and writes diff images for `cargo xtask oracle`. The reference pure-Rust PNG codec. |
 | `regex` (`xtask`) | Log normalization patterns and `cargo xtask pgf --filter`. The standard regex engine. |
 | `serde_json` (`xtask`) | Reads and writes `bench/*.json` (benchmark baseline, pgf results). Used through `serde_json::Value` only, without derive macros. |
 

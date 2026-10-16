@@ -566,6 +566,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "retex-image"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "thiserror",
+]
+
+[[package]]
 name = "retex-kpath"
 version = "0.1.0"
 dependencies = [
