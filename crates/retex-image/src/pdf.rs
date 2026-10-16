@@ -33,6 +33,8 @@
 //! * The version is taken from the header only (`/Version` in the catalog
 //!   is ignored); see [`version_message`].
 //! * Damaged cross-reference data is not repaired: "reading image failed".
+//! * Encrypted files are refused (LuaTeX decrypts those with an empty user
+//!   password; not implemented yet).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -281,6 +283,13 @@ impl PdfFile {
         file.read_xref().ok_or_else(failed)?;
         // Lookups made while the sections were incomplete may have failed.
         file.objects.borrow_mut().clear();
+        if file.trailer.get(b"Encrypt").is_some() {
+            // LuaTeX opens files encrypted with an empty user password;
+            // decryption (RC4, AES) is not implemented yet.
+            return Err(Error::Malformed(
+                "encrypted PDF files are not supported yet".into(),
+            ));
+        }
         let root = file
             .trailer
             .get(b"Root")

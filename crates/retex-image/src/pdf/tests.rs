@@ -220,3 +220,14 @@ fn never_panics_on_damaged_data() {
         }
     }
 }
+
+#[test]
+fn encrypted_files_are_refused() {
+    let good = data("boxes.pdf");
+    let at = good.windows(9).position(|w| w == b"<< /Size ").unwrap();
+    let mut enc = good[..at].to_vec();
+    enc.extend_from_slice(b"<< /Encrypt << /Filter /Standard >> ");
+    enc.extend_from_slice(&good[at + 3..]);
+    let e = PdfFile::from_vec(enc).unwrap_err().to_string();
+    assert_eq!(e, "encrypted PDF files are not supported yet");
+}
