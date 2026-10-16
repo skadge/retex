@@ -1,0 +1,261 @@
+ restricted system commands enabled.
+**ts-hyph.tex
+(./ts-hyph.tex
+> \box0=
+\hbox(6.94444+0.0)x183.61151, direction TLT
+.\tenrm a
+.\discretionary (penalty 17)
+..< \tenrm -
+.\tenrm b
+.\kern0.27779 (font)
+.\tenrm c
+.\discretionary (penalty 17)
+..< \tenrm -
+.\tenrm d
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm e
+.\tenrm f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm a
+.\discretionary (penalty 17)
+..< \tenrm -
+.\tenrm b
+.\tenrm b
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm A
+.\tenrm b
+.\tenrm a
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm x
+.\discretionary (penalty 0)
+..< \tenrm -
+..= \tenrm -
+.\tenrm a
+.\tenrm b
+.\tenrm a
+.\tenrm b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm b
+.\kern0.27779 (font)
+.\tenrm c
+.\tenrm d
+.\discretionary (penalty 0)
+..< \tenrm -
+..= \tenrm -
+.\tenrm e
+.\tenrm f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\tenrm A
+.\tenrm b
+.\tenrm a
+.\tenrm b
+
+! OK.
+l.9 \showbox0
+             
+
+@firstpass
+@secondpass
+[]\tenrm a-
+@\discretionary via @0 b=* p=17 d=*
+@@1: line 1.3- t=0 -> @0
+bc-
+@\discretionary via @1 b=* p=17 d=*
+@@2: line 2.3- t=0 -> @1
+da-
+@\discretionary via @2 b=* p=17 d=*
+@@3: line 3.3- t=0 -> @2
+b 
+@ via @3 b=* p=0 d=*
+@@4: line 4.3 t=0 -> @3
+a-
+@\discretionary via @4 b=* p=17 d=*
+@@5: line 5.3- t=0 -> @4
+b-
+@\discretionary via @5 b=* p=17 d=*
+@@6: line 6.3- t=0 -> @5
+ef
+@\par via @6 b=* p=-10000 d=*
+@@7: line 7.3- t=0 -> @6
+
+
+Overfull \hbox (7.33334pt too wide) in paragraph at lines 12--13
+[]\tenrm a-
+
+\hbox(4.30554+0.0)x1.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm a
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (12.61113pt too wide) in paragraph at lines 12--13
+\tenrm bc-
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm b
+.\kern0.27779 (font)
+.\tenrm c
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (12.88892pt too wide) in paragraph at lines 12--13
+\tenrm da-
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm d
+.\tenrm a
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (4.55557pt too wide) in paragraph at lines 12--13
+\tenrm b
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm b
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (7.33334pt too wide) in paragraph at lines 12--13
+\tenrm a-
+
+\hbox(4.30554+0.0)x1.0, direction TLT
+.\tenrm a
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (7.8889pt too wide) in paragraph at lines 12--13
+\tenrm b-
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm b
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (6.50002pt too wide) in paragraph at lines 12--13
+\tenrm ef
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm e
+.\tenrm f
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+[]\tenrm abc-
+@\discretionary via @0 b=* p=17 d=*
+@@1: line 1.3- t=0 -> @0
+dab 
+@ via @1 b=* p=0 d=*
+@@2: line 2.3 t=0 -> @1
+ab-
+@\discretionary via @2 b=* p=17 d=*
+@@3: line 3.3- t=0 -> @2
+ef 
+@ via @3 b=* p=0 d=*
+@@4: line 4.3 t=0 -> @3
+ffab
+@\par via @4 b=* p=-10000 d=*
+@@5: line 5.3- t=0 -> @4
+
+
+Overfull \hbox (17.61115pt too wide) in paragraph at lines 15--16
+[]\tenrm abc-
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\tenrm a
+.\tenrm b
+.\kern0.27779 (font)
+.\tenrm c
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (15.11116pt too wide) in paragraph at lines 15--16
+\tenrm dab
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm d
+.\tenrm a
+.\tenrm b
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (12.88892pt too wide) in paragraph at lines 15--16
+\tenrm ab-
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm a
+.\tenrm b
+.\tenrm -
+.\discretionary (penalty 17)
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (6.50002pt too wide) in paragraph at lines 15--16
+\tenrm ef
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm e
+.\tenrm f
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (15.38895pt too wide) in paragraph at lines 15--16
+\tenrm ffab
+
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm ^^K (ligature ff)
+.\tenrm a
+.\tenrm b
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 0.0
+\hbox(6.94444+0.0)x1.0, direction TLT
+.\tenrm ^^K (ligature ff)
+.\tenrm a
+.\tenrm b
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+total height 6.94444
+ goal height 0.0
+prevdepth 0.0, prevgraf 5 lines
+
+! OK.
+l.17 \showlists
+               
+
+)
+No pages of output.
+
