@@ -70,6 +70,13 @@ pub struct Info {
     pub bbox: Option<[f64; 4]>,
     /// Warnings LuaTeX prints for this file, as (category, message).
     pub warnings: Vec<(String, String)>,
+    /// The PDF page's `/Rotate` (0, 90, 180 or 270; 0 for raster images).
+    /// The natural size of a page rotated by 90 or 270 degrees has width
+    /// and height swapped.
+    pub rotate: u32,
+    /// The version in a PDF file's header, (major, minor); compare it with
+    /// the output version with [`pdf::version_message`].
+    pub pdf_version: Option<(u32, u32)>,
 }
 
 /// Scaled points per PostScript point (65536 × 72.27 / 72).
@@ -80,7 +87,12 @@ const SP_PER_BP: f64 = 65_781.76;
 pub fn natural_size(info: &Info) -> (i32, i32) {
     let round = |bp: f64| (bp * SP_PER_BP).round() as i32;
     if let Some([llx, lly, urx, ury]) = info.bbox {
-        return (round(urx - llx), round(ury - lly));
+        let (w, h) = (round(urx - llx), round(ury - lly));
+        return if info.rotate % 180 == 90 {
+            (h, w)
+        } else {
+            (w, h)
+        };
     }
     let dim = |px: u32, dpi: u32| {
         let dpi = if dpi == 0 { 72 } else { dpi };
@@ -111,24 +123,31 @@ pub fn probe(data: &[u8], page: u32, page_box: PageBox) -> Result<Info, Error> {
     match kind_of(data).ok_or(Error::UnknownFormat)? {
         Kind::Png => png::probe(data),
         Kind::Jpeg => jpeg::probe(data),
-        Kind::Pdf => {
-            let doc = pdf::PdfFile::parse(data)?;
-            let pages = doc.page_count();
-            let bbox = doc
-                .page_box(page.clamp(1, pages.max(1)), page_box)
-                .ok_or_else(|| Error::Malformed("PDF page has no media box".into()))?;
-            Ok(Info {
-                kind: Kind::Pdf,
-                width_px: 0,
-                height_px: 0,
-                x_dpi: 0,
-                y_dpi: 0,
-                pages,
-                bbox: Some(bbox),
-                warnings: Vec::new(),
-            })
-        }
+        Kind::Pdf => pdf_info(&pdf::PdfFile::parse(data)?, page, page_box),
     }
+}
+
+/// What `\saveimageresource` learns from page `page` of a parsed PDF file.
+/// The errors carry LuaTeX's messages ("required page '5' does not
+/// exist").
+pub fn pdf_info(doc: &pdf::PdfFile, page: u32, page_box: PageBox) -> Result<Info, Error> {
+    let p = doc.page(page)?;
+    let mut warnings = Vec::new();
+    if p.bad_rotate {
+        warnings.push(("pdf inclusion".to_owned(), pdf::BAD_ROTATE.to_owned()));
+    }
+    Ok(Info {
+        kind: Kind::Pdf,
+        width_px: 0,
+        height_px: 0,
+        x_dpi: 0,
+        y_dpi: 0,
+        pages: doc.page_count(),
+        bbox: Some(p.bbox(page_box)),
+        warnings,
+        rotate: p.rotate,
+        pdf_version: Some(doc.version()),
+    })
 }
 
 /// Like [`probe`] for a file, reading only the start of PNG and JPEG
@@ -149,6 +168,10 @@ pub fn probe_file(path: &std::path::Path, page: u32, page_box: PageBox) -> Resul
         return Ok(info);
     }
     file.read_to_end(&mut head).map_err(io)?;
+    if kind_of(&head) == Some(Kind::Pdf) {
+        // Parse without copying the file again.
+        return pdf_info(&pdf::PdfFile::from_vec(head)?, page, page_box);
+    }
     probe(&head, page, page_box)
 }
 

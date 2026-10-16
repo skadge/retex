@@ -59,6 +59,8 @@ pub fn probe(data: &[u8]) -> Result<Info, Error> {
         pages: 1,
         bbox: None,
         warnings: Vec::new(),
+        rotate: 0,
+        pdf_version: None,
     })
 }
 
