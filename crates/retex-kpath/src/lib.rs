@@ -94,6 +94,8 @@ pub struct Options {
     /// The directory standing in for `$SELFAUTOLOC` (the directory containing
     /// the TeX binaries). `None` locates `kpsewhich` on `PATH`.
     pub selfautoloc: Option<PathBuf>,
+    /// A directory where parsed `ls-R` databases are cached between runs.
+    pub cache_dir: Option<PathBuf>,
 }
 
 impl Options {
@@ -103,6 +105,7 @@ impl Options {
             progname: "lualatex".into(),
             engine: "luahbtex".into(),
             selfautoloc: None,
+            cache_dir: None,
         }
     }
 }
@@ -119,6 +122,8 @@ pub struct Kpathsea {
     dirs: DirCache,
     /// Expanded search paths, cached per format.
     paths: HashMap<FileFormat, Vec<String>>,
+    /// Where parsed databases are cached.
+    cache_dir: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Kpathsea {
@@ -138,6 +143,7 @@ impl Kpathsea {
 
     /// Initializes kpathsea with a custom environment.
     pub fn with_env(options: Options, env: Box<dyn Env>) -> Result<Self, Error> {
+        let cache_dir = options.cache_dir.clone();
         let selfautoloc = options
             .selfautoloc
             .clone()
@@ -164,9 +170,15 @@ impl Kpathsea {
             dbs: Vec::new(),
             dirs: DirCache::default(),
             paths: HashMap::new(),
+            cache_dir,
         };
+        let t0 = std::time::Instant::now();
         kpse.load_cnf()?;
+        let t1 = std::time::Instant::now();
         kpse.load_dbs()?;
+        if std::env::var_os("RETEX_KPSE_TIMING").is_some() {
+            eprintln!("kpse: cnf {:?}, dbs {:?}", t1 - t0, t1.elapsed());
+        }
         Ok(kpse)
     }
 
@@ -221,9 +233,32 @@ impl Kpathsea {
             seen.push(root.clone());
             for name in ["ls-R", "ls-r"] {
                 let file = Path::new(&root).join(name);
+                let Ok(meta) = std::fs::metadata(&file) else {
+                    continue;
+                };
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or((0, 0), |d| (d.as_secs() as i64, d.subsec_nanos()));
+                let cache_file = self
+                    .cache_dir
+                    .as_ref()
+                    .map(|d| d.join(format!("lsr-{:016x}.idx", content_key(root.as_bytes()))));
+                if let Some(cf) = &cache_file
+                    && let Ok(bytes) = std::fs::read(cf)
+                    && let Some(db) = LsR::from_buf(bytes, meta.len(), mtime)
+                {
+                    self.dbs.push(db);
+                    break;
+                }
                 match std::fs::read(&file) {
                     Ok(bytes) => {
-                        self.dbs.push(LsR::parse(&root, &bytes));
+                        let db = LsR::parse(&root, &bytes, meta.len(), mtime);
+                        if let Some(cf) = &cache_file {
+                            write_atomically(cf, db.bytes());
+                        }
+                        self.dbs.push(db);
                         break;
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -350,6 +385,28 @@ impl Kpathsea {
             }
         }
         None
+    }
+}
+
+/// A stable key for cache file names (FNV-1a).
+fn content_key(b: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &x in b {
+        h ^= u64::from(x);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// Writes a cache file via a temporary file and a rename; failures are
+/// ignored (the cache is an optimization).
+fn write_atomically(path: &Path, data: &[u8]) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    if std::fs::write(&tmp, data).is_ok() && std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 

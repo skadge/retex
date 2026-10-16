@@ -173,7 +173,16 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             .map_err(|e| e.to_string())
     })?;
     let Ok(font) = loaded else {
-        return Ok(Value::Nil);
+        // luaotfload falls back to TeX metric files (e.g. `cmr10`).
+        let plain = name.strip_prefix("file:").unwrap_or(name);
+        let plain = plain.split(':').next().unwrap_or(plain).to_owned();
+        let id = with_engine(lua, |e| {
+            e.load_tfm(plain.as_bytes(), size).map(|mut info| {
+                info.name = name.as_bytes().to_vec();
+                e.register_font(info)
+            })
+        })?;
+        return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
     let key = Arc::as_ptr(&font) as usize;
     if let Some(&id) = state.borrow().ids.get(&key) {

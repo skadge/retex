@@ -402,6 +402,13 @@ impl Engine {
             });
             fonts.u(fi.handle);
             fonts.u(self.fonts.id_cs.get(f).map_or(0, |c| c.0).into());
+            let raw = fi
+                .data
+                .as_ref()
+                .and_then(|d| d.0.downcast_ref::<crate::fonts::TfmData>())
+                .map(|t| t.raw.clone())
+                .unwrap_or_default();
+            fonts.bytes(&raw);
         }
         // Miscellaneous state.
         let mut misc = Writer::default();
@@ -773,6 +780,12 @@ impl Engine {
             };
             fi.handle = r.u()?;
             let cs = CsId(r.u32()?);
+            let raw = r.bytes()?;
+            if !raw.is_empty() {
+                let tfm = retex_font::tfm::Tfm::parse(raw)
+                    .map_err(|_| FormatError::Corrupt("tfm font data"))?;
+                fi.data = Some(crate::fonts::tfm_font_data(tfm, raw.to_vec()));
+            }
             self.fonts.fonts.push(fi);
             self.fonts.id_cs.push(cs);
         }

@@ -21,6 +21,8 @@ struct Args {
     output_dir: Option<String>,
     fmt: Option<String>,
     file_line_error: bool,
+    /// `--passes=N`: maximum number of passes (1 = classic behaviour).
+    passes: Option<u32>,
     rest: Vec<String>,
 }
 
@@ -53,6 +55,14 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
             "output-directory" => a.output_dir = value,
             "fmt" => a.fmt = value,
             "file-line-error" => a.file_line_error = true,
+            "passes" => {
+                a.passes = Some(
+                    value
+                        .as_deref()
+                        .and_then(|v| v.parse().ok())
+                        .ok_or("--passes needs a number")?,
+                )
+            }
             "no-file-line-error" => a.file_line_error = false,
             // Accepted for compatibility; no effect yet.
             "utc" | "shell-escape" | "no-shell-escape" | "shell-restricted" | "recorder"
@@ -86,7 +96,9 @@ fn source_date_epoch() -> Option<i64> {
 /// Creates an engine with kpathsea and Lua attached.
 fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
     let mut engine = Engine::new(opts, term);
-    match retex_kpath::Kpathsea::new(retex_kpath::Options::lualatex()) {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    match retex_kpath::Kpathsea::new(kopts) {
         Ok(k) => engine.kpse = Some(retex_kpath::shared(k)),
         Err(e) => eprintln!("retex: kpathsea: {e}"),
     }
@@ -120,6 +132,118 @@ fn build_format(name: &str, dir: &std::path::Path) -> Result<Vec<u8>, String> {
     std::fs::read(dir.join(format!("{name}.fmt"))).map_err(|e| e.to_string())
 }
 
+/// The maximum number of passes the driver runs by default.
+const DEFAULT_MAX_PASSES: u32 = 5;
+
+/// A `Write` that collects bytes in memory (terminal output of passes
+/// that may be discarded).
+#[derive(Clone, Default)]
+struct Buffer(std::rc::Rc<std::cell::RefCell<Vec<u8>>>);
+
+impl std::io::Write for Buffer {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Lexically normalizes a path relative to the current directory, so that
+/// `./x.aux` and `x.aux` compare equal.
+fn normalize(p: &std::path::Path) -> std::path::PathBuf {
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(p)
+    };
+    let mut out = std::path::PathBuf::new();
+    for c in abs.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// What a finished pass tells the driver.
+struct PassResult {
+    code: ExitCode,
+    /// Files read whose content changed during the pass (by path).
+    changed: Vec<std::path::PathBuf>,
+    /// Hashes of everything written, for oscillation detection.
+    written: Vec<(std::path::PathBuf, u64)>,
+}
+
+/// Runs one pass of the job.
+fn run_pass(
+    args: &Args,
+    opts: &Options,
+    term: Box<dyn std::io::Write>,
+) -> Result<PassResult, ExitCode> {
+    let mut engine = make_engine(opts, term);
+    if !args.ini {
+        let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
+        let dir = cache_dir();
+        let path = dir.join(format!("{name}.fmt"));
+        let data = match std::fs::read(&path) {
+            Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
+            _ => match build_format(&name, &dir) {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("retex: {e}");
+                    return Err(ExitCode::from(1));
+                }
+            },
+        };
+        if let Err(e) = engine.load_format(&data) {
+            eprintln!("retex: cannot load format {}: {e}", path.display());
+            return Err(ExitCode::from(1));
+        }
+    }
+    // PDF output to <jobname>.pdf (the job name is known once the first
+    // file is read, so the backend resolves its path lazily).
+    engine.backend = Some(Box::new(LazyPdf::default()));
+    let code = match engine.run() {
+        Outcome::Ended | Outcome::Dumped => {
+            if engine.err.history <= retex_engine::error::History::WarningIssued {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        Outcome::Aborted => ExitCode::from(1),
+    };
+    // Compare what was read with what was written.
+    let written: std::collections::HashMap<std::path::PathBuf, u64> = engine
+        .written_sink
+        .borrow()
+        .iter()
+        .map(|(p, data)| (normalize(p), retex_engine::files::content_hash(data)))
+        .collect();
+    let mut changed = Vec::new();
+    for r in &engine.files.read_log {
+        let p = normalize(&r.path);
+        if let Some(h) = written.get(&p)
+            && r.hash != Some(*h)
+        {
+            changed.push(p);
+        }
+    }
+    let mut written: Vec<(std::path::PathBuf, u64)> = written.into_iter().collect();
+    written.sort();
+    Ok(PassResult {
+        code,
+        changed,
+        written,
+    })
+}
+
 fn main() -> ExitCode {
     let args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
@@ -138,39 +262,73 @@ fn main() -> ExitCode {
         epoch: source_date_epoch(),
         line_lengths: (79, 79, 50),
     };
-    let stdout = std::io::stdout();
-    let mut engine = make_engine(&opts, Box::new(std::io::BufWriter::new(stdout)));
-    if !args.ini {
-        let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
-        let dir = cache_dir();
-        let path = dir.join(format!("{name}.fmt"));
-        let data = match std::fs::read(&path) {
-            Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
-            _ => match build_format(&name, &dir) {
-                Ok(d) => d,
-                Err(e) => {
-                    eprintln!("retex: {e}");
-                    return ExitCode::from(1);
-                }
-            },
+    // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with
+    // --passes=1: classic single-pass behaviour.
+    let invoked_as = std::env::args()
+        .next()
+        .map(|a| {
+            std::path::Path::new(&a)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let classic = invoked_as.starts_with("lua") || args.ini;
+    let max_passes = args
+        .passes
+        .unwrap_or(if classic { 1 } else { DEFAULT_MAX_PASSES })
+        .max(1);
+    let mut seen: Vec<Vec<(std::path::PathBuf, u64)>> = Vec::new();
+    let mut pass = 1;
+    loop {
+        let last_allowed = pass == max_passes;
+        let buffer = Buffer::default();
+        let term: Box<dyn std::io::Write> = if last_allowed {
+            Box::new(std::io::BufWriter::new(std::io::stdout()))
+        } else {
+            Box::new(buffer.clone())
         };
-        if let Err(e) = engine.load_format(&data) {
-            eprintln!("retex: cannot load format {}: {e}", path.display());
-            return ExitCode::from(1);
+        let result = match run_pass(&args, &opts, term) {
+            Ok(r) => r,
+            Err(code) => return code,
+        };
+        if last_allowed {
+            return result.code;
         }
-    }
-    // PDF output to <jobname>.pdf (the job name is known once the first
-    // file is read, so the backend resolves its path lazily).
-    engine.backend = Some(Box::new(LazyPdf::default()));
-    match engine.run() {
-        Outcome::Ended | Outcome::Dumped => {
-            if engine.err.history <= retex_engine::error::History::WarningIssued {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
+        let oscillating = seen.contains(&result.written);
+        if result.changed.is_empty() || oscillating {
+            // This pass is final: show its output.
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(&buffer.0.borrow());
+            let _ = std::io::stdout().flush();
+            if oscillating {
+                eprintln!(
+                    "retex: auxiliary files do not converge ({}); stopping after pass {pass}",
+                    result
+                        .changed
+                        .iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
             }
+            return result.code;
         }
-        Outcome::Aborted => ExitCode::from(1),
+        seen.push(result.written);
+        pass += 1;
+        eprintln!(
+            "retex: rerunning (pass {pass}) because {} changed",
+            result
+                .changed
+                .iter()
+                .map(|p| p
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
 }
 

@@ -79,6 +79,24 @@ impl std::fmt::Debug for FontData {
     }
 }
 
+/// Host data of a TFM font: the parsed file and its raw bytes (kept for
+/// the format file).
+#[derive(Debug)]
+pub struct TfmData {
+    /// The parsed metrics.
+    pub tfm: std::rc::Rc<retex_font::tfm::Tfm>,
+    /// The file content.
+    pub raw: Vec<u8>,
+}
+
+/// Wraps a TFM font as font data.
+pub fn tfm_font_data(tfm: retex_font::tfm::Tfm, raw: Vec<u8>) -> FontData {
+    FontData(std::rc::Rc::new(TfmData {
+        tfm: std::rc::Rc::new(tfm),
+        raw,
+    }))
+}
+
 /// A loaded font.
 #[derive(Clone, Debug)]
 pub struct FontInfo {
@@ -469,14 +487,13 @@ impl Engine {
             name: name.to_vec(),
             size,
         };
-        let info = match self.fonts.loader.take() {
-            Some(mut loader) => {
-                let info = loader.load(&req);
-                self.fonts.loader = Some(loader);
-                info
-            }
-            None => self.load_tfm(&req),
-        };
+        if self.fonts.loader.is_none() {
+            let info = self.load_tfm(name, size)?;
+            return Some(self.register_font(info));
+        }
+        let mut loader = self.fonts.loader.take()?;
+        let info = loader.load(&req);
+        self.fonts.loader = Some(loader);
         let mut info = info?;
         info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
         info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
@@ -496,24 +513,49 @@ impl Engine {
         self.fonts.fonts.len() as u32 - 1
     }
 
-    /// Loads a TFM file through kpathsea (LuaTeX's behaviour when no
-    /// `define_font` callback is set).
-    fn load_tfm(&mut self, req: &FontRequest) -> Option<FontInfo> {
-        let name = String::from_utf8_lossy(&req.name).into_owned();
-        let path = match &self.kpse {
-            Some(k) => k
-                .borrow_mut()
-                .find_file(&name, retex_kpath::FileFormat::Tfm)?,
-            None => {
-                let p = std::path::PathBuf::from(format!("{name}.tfm"));
-                if !p.is_file() {
-                    return None;
-                }
-                p
-            }
-        };
-        let data = std::fs::read(path).ok()?;
-        crate::tfm::parse(&data, &req.name, req.size).ok()
+    /// LuaTeX's built-in TFM loader (used when no `define_font` callback
+    /// is set, e.g. while building the LaTeX format).
+    pub fn load_tfm(&mut self, name: &[u8], size: i32) -> Option<FontInfo> {
+        let name_s = String::from_utf8_lossy(name).into_owned();
+        let path = self
+            .kpse
+            .as_ref()?
+            .borrow_mut()
+            .find_file(&name_s, retex_kpath::FileFormat::Tfm)?;
+        let data = self.read_file_recorded(&path)?;
+        let tfm = retex_font::tfm::Tfm::parse(&data).ok()?;
+        let scaled = tfm.scaled(size);
+        let mut params = vec![0; scaled.params.len() + 1];
+        params[1..].copy_from_slice(&scaled.params);
+        let mut chars = HashMap::with_capacity(scaled.chars.len());
+        for (c, m) in &scaled.chars {
+            chars.insert(
+                u32::from(*c),
+                CharMetrics {
+                    width: m[0],
+                    height: m[1],
+                    depth: m[2],
+                    italic: m[3],
+                    index: u32::from(*c),
+                },
+            );
+        }
+        Some(FontInfo {
+            name: name.to_vec(),
+            size: scaled.size,
+            design_size: tfm.design_size,
+            params,
+            chars,
+            hyphen_char: i32::MIN,
+            skew_char: i32::MIN,
+            kind: FontKind::Tfm,
+            handle: 0,
+            char_codes: Default::default(),
+            ignore_ligatures: 0,
+            lig_kern: lig_kern_table(&tfm, &scaled.kerns),
+            right_boundary: tfm.bchar.map(u32::from),
+            data: Some(tfm_font_data(tfm, data)),
+        })
     }
 
     /// The lig/kern instruction of font `f` for the pair (`left`, `right`).
@@ -528,6 +570,12 @@ impl Engine {
             .iter()
             .find(|s| s.next == right)
             .map(|s| s.op)
+    }
+
+    /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.
+    pub fn tfm_of(&self, f: u32) -> Option<std::rc::Rc<retex_font::tfm::Tfm>> {
+        let d = self.font(f).data.as_ref()?;
+        d.0.downcast_ref::<TfmData>().map(|t| t.tfm.clone())
     }
 
     /// `\letterspacefont` (LuaTeX).
@@ -562,4 +610,53 @@ impl Engine {
             Val::Meaning(Meaning::prim(Cmd::SetFont, nf)),
         );
     }
+}
+
+/// Converts a TFM lig/kern program into per-character steps (only the
+/// first instruction for each right character counts, §545).
+fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> HashMap<u32, Box<[LigKernStep]>> {
+    let nl = tfm.lig_kern.len();
+    let read = |start: usize| -> Vec<LigKernStep> {
+        let mut steps: Vec<LigKernStep> = Vec::new();
+        let mut k = start;
+        for _ in 0..nl {
+            let Some(w) = tfm.lig_kern.get(k) else { break };
+            if w.skip <= 128 {
+                let next = u32::from(w.next);
+                if !steps.iter().any(|s| s.next == next) {
+                    let op = if w.op >= 128 {
+                        let ki = 256 * (usize::from(w.op) - 128) + usize::from(w.rem);
+                        LigOp::Kern(kerns.get(ki).copied().unwrap_or(0))
+                    } else {
+                        LigOp::Lig {
+                            op: w.op,
+                            chr: u32::from(w.rem),
+                        }
+                    };
+                    steps.push(LigKernStep { next, op });
+                }
+            }
+            if w.skip >= 128 {
+                break;
+            }
+            k += usize::from(w.skip) + 1;
+        }
+        steps
+    };
+    let mut map = HashMap::new();
+    for c in u32::from(tfm.bc)..=u32::from(tfm.ec) {
+        if let Some(start) = tfm.lig_kern_start(c) {
+            let p = read(start);
+            if !p.is_empty() {
+                map.insert(c, p.into_boxed_slice());
+            }
+        }
+    }
+    if let Some(l) = tfm.bchar_label {
+        let p = read(l);
+        if !p.is_empty() {
+            map.insert(LEFT_BOUNDARY, p.into_boxed_slice());
+        }
+    }
+    map
 }

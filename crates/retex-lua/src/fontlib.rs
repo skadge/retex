@@ -1,0 +1,173 @@
+//! The `font` library (LuaTeX manual §6.3).
+
+use mlua::{Lua, Table, Value};
+
+use crate::with_engine;
+
+/// Builds the Lua font table of engine font `f` (a subset of LuaTeX's
+/// fields: name, size, designsize, parameters, characters, hyphenchar,
+/// skewchar, psname, filename).
+fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
+    struct Snap {
+        name: Vec<u8>,
+        size: i32,
+        dsize: i32,
+        params: Vec<i32>,
+        chars: Vec<(u32, retex_engine::fonts::CharMetrics)>,
+        hyphen: i32,
+        skew: i32,
+        file: Option<(String, String)>,
+    }
+    let snap = with_engine(lua, |e| {
+        if !e.font_exists(f as i32) {
+            return None;
+        }
+        let fi = e.font(f);
+        let file = crate::luaotfload::loaded_font(e, f).map(|lf| {
+            (
+                lf.tex.path.to_string_lossy().into_owned(),
+                lf.tex.psname.clone(),
+            )
+        });
+        Some(Snap {
+            name: fi.name.clone(),
+            size: fi.size,
+            dsize: fi.design_size,
+            params: fi.params.clone(),
+            chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
+            hyphen: fi.hyphen_char,
+            skew: fi.skew_char,
+            file,
+        })
+    })?;
+    let Some(s) = snap else {
+        return Ok(None);
+    };
+    let t = lua.create_table()?;
+    t.set("name", lua.create_string(&s.name)?)?;
+    t.set("size", s.size)?;
+    t.set("designsize", s.dsize)?;
+    t.set("hyphenchar", s.hyphen)?;
+    t.set("skewchar", s.skew)?;
+    let p = lua.create_table()?;
+    let names = [
+        "slant",
+        "space",
+        "space_stretch",
+        "space_shrink",
+        "x_height",
+        "quad",
+        "extra_space",
+    ];
+    for (i, v) in s.params.iter().enumerate().skip(1) {
+        if let Some(n) = names.get(i - 1) {
+            p.set(*n, *v)?;
+        } else {
+            p.set(i, *v)?;
+        }
+    }
+    t.set("parameters", p)?;
+    let chars = lua.create_table()?;
+    for (c, m) in s.chars {
+        let ct = lua.create_table()?;
+        ct.set("width", m.width)?;
+        ct.set("height", m.height)?;
+        ct.set("depth", m.depth)?;
+        ct.set("italic", m.italic)?;
+        ct.set("index", m.index)?;
+        chars.set(c, ct)?;
+    }
+    t.set("characters", chars)?;
+    if let Some((file, ps)) = s.file {
+        t.set("filename", file)?;
+        t.set("psname", ps.clone())?;
+        t.set("fullname", ps)?;
+        t.set("format", "opentype")?;
+    }
+    Ok(Some(t))
+}
+
+/// Installs `font`.
+pub fn install(lua: &Lua) -> mlua::Result<()> {
+    let t = lua.create_table()?;
+    t.set(
+        "getfont",
+        lua.create_function(|lua, f: i64| font_table(lua, f as u32))?,
+    )?;
+    t.set(
+        "getcopy",
+        lua.create_function(|lua, f: i64| font_table(lua, f as u32))?,
+    )?;
+    t.set(
+        "current",
+        lua.create_function(|lua, f: Option<i64>| {
+            with_engine(lua, |e| match f {
+                Some(f) => {
+                    e.eqtb.cur_font.val = f as u32;
+                    None
+                }
+                None => Some(i64::from(e.eqtb.cur_font.val)),
+            })
+        })?,
+    )?;
+    t.set(
+        "nextid",
+        lua.create_function(|lua, _reserve: Option<bool>| {
+            with_engine(lua, |e| e.fonts.fonts.len() as i64)
+        })?,
+    )?;
+    t.set(
+        "max",
+        lua.create_function(|lua, ()| with_engine(lua, |e| e.fonts.fonts.len() as i64 - 1))?,
+    )?;
+    t.set(
+        "id",
+        lua.create_function(|lua, name: mlua::String| {
+            let n = name.as_bytes().to_vec();
+            with_engine(lua, |e| {
+                let cs = e.hash.lookup(&n)?;
+                let m = e.eqtb.meaning(cs);
+                (m.cmd == retex_engine::cmd::Cmd::SetFont).then_some(i64::from(m.chr))
+            })
+            .map(|o| o.unwrap_or(-1))
+        })?,
+    )?;
+    t.set(
+        "define",
+        lua.create_function(|lua, args: mlua::MultiValue| {
+            let tbl = args.into_iter().find_map(|v| match v {
+                Value::Table(t) => Some(t),
+                _ => None,
+            });
+            let Some(tbl) = tbl else {
+                return Err(mlua::Error::runtime("font.define: table expected"));
+            };
+            let info = crate::fonttable::font_from_table(&tbl)?;
+            with_engine(lua, |e| i64::from(e.register_font(info)))
+        })?,
+    )?;
+    t.set("frozen", lua.create_function(|_, _f: i64| Ok(false))?)?;
+    t.set(
+        "fonts",
+        lua.create_function(|lua, ()| {
+            let n = with_engine(lua, |e| e.fonts.fonts.len() as i64)?;
+            let state = lua.create_table()?;
+            state.set("i", 0)?;
+            state.set("n", n)?;
+            let iter = lua.create_function(|lua, st: Table| {
+                let i: i64 = st.get("i")?;
+                let n: i64 = st.get("n")?;
+                let i = i + 1;
+                st.set("i", i)?;
+                if i >= n {
+                    return Ok((Value::Nil, Value::Nil));
+                }
+                let t = font_table(lua, i as u32)?;
+                Ok((Value::Integer(i), t.map_or(Value::Nil, Value::Table)))
+            })?;
+            Ok((iter, state))
+        })?,
+    )?;
+    lua.globals().set("font", t)?;
+    Ok(())
+}

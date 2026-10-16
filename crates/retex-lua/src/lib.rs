@@ -19,6 +19,7 @@ use retex_engine::{Engine, LuaHost};
 
 mod callback;
 mod extras;
+mod fontlib;
 mod fonttable;
 mod kpselib;
 mod langlib;
@@ -84,6 +85,7 @@ impl LuaTexHost {
         extras::install(&lua)?;
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
+        fontlib::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))
     }
 
