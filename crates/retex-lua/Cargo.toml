@@ -1,0 +1,12 @@
+[package]
+name = "retex-lua"
+description = "Embedded Lua and the LuaTeX Lua API for retex"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

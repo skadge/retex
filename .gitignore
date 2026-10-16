@@ -1,0 +1,6 @@
+/target
+*.aux
+*.log
+*.fmt
+/samples/**/*.pdf.retex
+/scratch

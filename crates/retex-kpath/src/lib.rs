@@ -1,0 +1,414 @@
+//! A native implementation of the parts of kpathsea that TeX engines use.
+//!
+//! kpathsea finds files in a TeX installation from search paths defined in
+//! `texmf.cnf`. It speeds lookups up with `ls-R` databases. This crate
+//! reproduces its semantics so that retex finds exactly the same files as
+//! `luatex`:
+//!
+//! * `texmf.cnf` files are found through `TEXMFCNF`. Definitions in earlier
+//!   files win. `VAR.progname` takes precedence over `VAR`, and environment
+//!   variables take precedence over both.
+//! * Values are expanded: `$VAR`/`${VAR}`, then braces `{a,b}`, then `~`.
+//! * In a path element, a leading `!!` means "look only in the `ls-R`
+//!   database" and a trailing or inner `//` means "any subdirectory".
+//! * A lookup of a name with no standard suffix first tries the name with each
+//!   suffix of the file format, then the name as given.
+
+#![forbid(unsafe_code)]
+
+mod cnf;
+mod db;
+mod expand;
+mod format;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+pub use format::FileFormat;
+
+use cnf::Cnf;
+use db::{DirCache, LsR};
+
+/// Errors raised while setting up the search machinery.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// No `texmf.cnf` could be found.
+    #[error("no texmf.cnf found (searched: {0})")]
+    NoConfig(String),
+    /// An I/O error while reading configuration or databases.
+    #[error("reading {path}: {source}")]
+    Io {
+        /// The file being read.
+        path: PathBuf,
+        /// The underlying error.
+        source: std::io::Error,
+    },
+}
+
+/// The default `TEXMFCNF` search path, used when the environment does not
+/// set one. It lists the usual locations of TeX Live and the Debian
+/// packages; `$SELFAUTO…` variables refer to the directory of the
+/// installed `kpsewhich`, when one is found.
+const DEFAULT_TEXMFCNF: &str = "{$SELFAUTOLOC,$SELFAUTOLOC/share/texmf-local/web2c,\
+$SELFAUTOLOC/share/texmf-dist/web2c,$SELFAUTOLOC/share/texmf/web2c,\
+$SELFAUTOLOC/texmf-local/web2c,$SELFAUTOLOC/texmf-dist/web2c,$SELFAUTOLOC/texmf/web2c,\
+$SELFAUTODIR,$SELFAUTODIR/share/texmf-local/web2c,$SELFAUTODIR/share/texmf-dist/web2c,\
+$SELFAUTODIR/share/texmf/web2c,$SELFAUTODIR/texmf-local/web2c,$SELFAUTODIR/texmf-dist/web2c,\
+$SELFAUTODIR/texmf/web2c,$SELFAUTOGRANDPARENT/texmf-local/web2c,$SELFAUTOPARENT,\
+$SELFAUTOPARENT/share/texmf-local/web2c,$SELFAUTOPARENT/share/texmf-dist/web2c,\
+$SELFAUTOPARENT/share/texmf/web2c,$SELFAUTOPARENT/texmf-local/web2c,\
+$SELFAUTOPARENT/texmf-dist/web2c,$SELFAUTOPARENT/texmf/web2c}:\
+/etc/texmf/web2c:/usr/local/share/texmf/web2c:/usr/share/texlive/texmf-dist/web2c";
+
+/// Source of environment variables, injectable for tests.
+pub trait Env {
+    /// Returns the value of the environment variable `name`, if set.
+    fn var(&self, name: &str) -> Option<String>;
+}
+
+/// The process environment.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ProcessEnv;
+
+impl Env for ProcessEnv {
+    fn var(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+}
+
+/// Configuration for constructing a [`Kpathsea`] instance.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// The program name (`$progname`), e.g. `lualatex`.
+    pub progname: String,
+    /// The engine name (`$engine`), e.g. `luahbtex`.
+    pub engine: String,
+    /// The directory standing in for `$SELFAUTOLOC` (the directory containing
+    /// the TeX binaries). `None` locates `kpsewhich` on `PATH`.
+    pub selfautoloc: Option<PathBuf>,
+}
+
+impl Options {
+    /// Options for the `lualatex` program run by the `luahbtex` engine.
+    pub fn lualatex() -> Self {
+        Options {
+            progname: "lualatex".into(),
+            engine: "luahbtex".into(),
+            selfautoloc: None,
+        }
+    }
+}
+
+/// A configured kpathsea instance.
+pub struct Kpathsea {
+    cnf: Cnf,
+    env: Box<dyn Env>,
+    progname: String,
+    engine: String,
+    /// Built-in variables (`SELFAUTOLOC`, `progname`, …).
+    builtins: HashMap<String, String>,
+    dbs: Vec<LsR>,
+    dirs: DirCache,
+    /// Expanded search paths, cached per format.
+    paths: HashMap<FileFormat, Vec<String>>,
+}
+
+impl std::fmt::Debug for Kpathsea {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kpathsea")
+            .field("progname", &self.progname)
+            .field("engine", &self.engine)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Kpathsea {
+    /// Initializes kpathsea from the process environment.
+    pub fn new(options: Options) -> Result<Self, Error> {
+        Self::with_env(options, Box::new(ProcessEnv))
+    }
+
+    /// Initializes kpathsea with a custom environment.
+    pub fn with_env(options: Options, env: Box<dyn Env>) -> Result<Self, Error> {
+        let selfautoloc = options
+            .selfautoloc
+            .clone()
+            .or_else(locate_kpsewhich_dir)
+            .unwrap_or_else(|| PathBuf::from("/usr/bin"));
+        let mut builtins = HashMap::new();
+        let loc = selfautoloc.to_string_lossy().into_owned();
+        let dir = parent(&loc);
+        let par = parent(&dir);
+        let grand = parent(&par);
+        builtins.insert("SELFAUTOLOC".to_owned(), loc);
+        builtins.insert("SELFAUTODIR".to_owned(), dir);
+        builtins.insert("SELFAUTOPARENT".to_owned(), par);
+        builtins.insert("SELFAUTOGRANDPARENT".to_owned(), grand);
+        builtins.insert("progname".to_owned(), options.progname.clone());
+        builtins.insert("engine".to_owned(), options.engine.clone());
+
+        let mut kpse = Kpathsea {
+            cnf: Cnf::default(),
+            env,
+            progname: options.progname,
+            engine: options.engine,
+            builtins,
+            dbs: Vec::new(),
+            dirs: DirCache::default(),
+            paths: HashMap::new(),
+        };
+        kpse.load_cnf()?;
+        kpse.load_dbs()?;
+        Ok(kpse)
+    }
+
+    /// The program name.
+    pub fn progname(&self) -> &str {
+        &self.progname
+    }
+
+    /// The engine name.
+    pub fn engine(&self) -> &str {
+        &self.engine
+    }
+
+    fn load_cnf(&mut self) -> Result<(), Error> {
+        let raw = self
+            .env
+            .var("TEXMFCNF")
+            .map(|v| expand::expand_default(&v, DEFAULT_TEXMFCNF))
+            .unwrap_or_else(|| DEFAULT_TEXMFCNF.to_owned());
+        let expanded = self.expand_vars(&raw);
+        let mut found_any = false;
+        for dir in expand::brace_expand_path(&expanded) {
+            let dir = self.expand_tilde(&dir);
+            let file = Path::new(&dir).join("texmf.cnf");
+            match std::fs::read_to_string(&file) {
+                Ok(text) => {
+                    found_any = true;
+                    self.cnf.parse(&text);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotADirectory => {}
+                Err(source) => return Err(Error::Io { path: file, source }),
+            }
+        }
+        if found_any {
+            Ok(())
+        } else {
+            Err(Error::NoConfig(expanded))
+        }
+    }
+
+    fn load_dbs(&mut self) -> Result<(), Error> {
+        let dbs = self.var_value("TEXMFDBS").unwrap_or_default();
+        let mut seen = Vec::new();
+        for elt in expand::brace_expand_path(&dbs) {
+            let elt = elt.trim_start_matches("!!");
+            let elt = self.expand_tilde(elt);
+            let root = elt.trim_end_matches('/').to_owned();
+            if root.is_empty() || seen.contains(&root) {
+                continue;
+            }
+            seen.push(root.clone());
+            for name in ["ls-R", "ls-r"] {
+                let file = Path::new(&root).join(name);
+                match std::fs::read(&file) {
+                    Ok(bytes) => {
+                        self.dbs.push(LsR::parse(&root, &bytes));
+                        break;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(source) => return Err(Error::Io { path: file, source }),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns the expanded value of variable `name`, like
+    /// `kpsewhich -var-value`. Braces are not expanded.
+    pub fn var_value(&self, name: &str) -> Option<String> {
+        let raw = self.raw_var(name)?;
+        Some(self.expand_vars(&raw))
+    }
+
+    /// Looks a variable up without expansion: environment first
+    /// (`NAME.progname`, `NAME_progname`, `NAME`), then the configuration
+    /// files (`NAME.progname`, `NAME`), then built-in variables.
+    fn raw_var(&self, name: &str) -> Option<String> {
+        // kpathsea exports these itself, so they beat texmf.cnf.
+        if matches!(name, "progname" | "engine") {
+            return self.builtins.get(name).cloned();
+        }
+        let dotted = format!("{name}.{}", self.progname);
+        let underscored = format!("{name}_{}", self.progname);
+        let value = self
+            .env
+            .var(&dotted)
+            .or_else(|| self.env.var(&underscored))
+            .or_else(|| self.env.var(name))
+            .or_else(|| self.cnf.get(name, &self.progname).map(str::to_owned))
+            .or_else(|| self.builtins.get(name).cloned())?;
+        // A value starting with `~` refers to the home directory.
+        Some(self.expand_tilde(&value))
+    }
+
+    /// Expands `$VAR` and `${VAR}` references recursively.
+    fn expand_vars(&self, s: &str) -> String {
+        expand::expand_vars(s, &|name| self.raw_var(name), 0)
+    }
+
+    fn expand_tilde(&self, s: &str) -> String {
+        if let Some(rest) = s.strip_prefix('~')
+            && (rest.is_empty() || rest.starts_with('/'))
+        {
+            let home = self.env.var("HOME").unwrap_or_default();
+            return format!("{home}{rest}");
+        }
+        s.to_owned()
+    }
+
+    /// The fully expanded search path for `format`, one element per entry.
+    /// Elements may start with `!!` and contain `//`.
+    pub fn search_path(&mut self, format: FileFormat) -> &[String] {
+        if !self.paths.contains_key(&format) {
+            let info = format.info();
+            let mut raw = None;
+            for var in info.env_vars {
+                if let Some(v) = self.raw_var(var) {
+                    raw = Some(v);
+                    break;
+                }
+            }
+            let raw = raw.unwrap_or_else(|| info.default_path.to_owned());
+            let expanded = self.expand_vars(&raw);
+            let elts: Vec<String> = expand::brace_expand_path(&expanded)
+                .into_iter()
+                .map(|e| match e.strip_prefix("!!") {
+                    Some(rest) => format!("!!{}", self.expand_tilde(rest)),
+                    None => self.expand_tilde(&e),
+                })
+                .filter(|e| !e.is_empty())
+                .collect();
+            self.paths.insert(format, elts);
+        }
+        &self.paths[&format]
+    }
+
+    /// Finds the first file matching `name` in the search path of `format`,
+    /// like `kpsewhich -format=… name`.
+    pub fn find_file(&mut self, name: &str, format: FileFormat) -> Option<PathBuf> {
+        let candidates = candidate_names(name, format);
+        // Absolute and explicitly relative names bypass the search path.
+        if is_absolute_or_explicit_relative(name) {
+            return candidates
+                .iter()
+                .map(PathBuf::from)
+                .find(|p| p.is_file());
+        }
+        let path = self.search_path(format).to_vec();
+        for elt in &path {
+            if let Some(found) = self.search_element(elt, &candidates) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// Searches one path element for any of `names`, returning the first
+    /// match.
+    fn search_element(&mut self, elt: &str, names: &[String]) -> Option<PathBuf> {
+        let (db_only, elt) = match elt.strip_prefix("!!") {
+            Some(rest) => (true, rest),
+            None => (false, elt),
+        };
+        // Database lookup when a database covers this element.
+        if let Some(db) = self.dbs.iter().find(|db| db.covers(elt)) {
+            for name in names {
+                if let Some(found) = db.lookup(name, elt) {
+                    return Some(found);
+                }
+            }
+            if db_only {
+                return None;
+            }
+        } else if db_only {
+            return None;
+        }
+        for dir in self.dirs.expand(elt) {
+            for name in names {
+                let candidate = Path::new(&dir).join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The names to try for `name`: with each standard suffix first (unless it
+/// already has one), then the name itself.
+fn candidate_names(name: &str, format: FileFormat) -> Vec<String> {
+    let info = format.info();
+    let has_suffix = info.suffixes.iter().any(|s| name.ends_with(s));
+    let mut out = Vec::new();
+    if !has_suffix {
+        for s in info.suffixes {
+            out.push(format!("{name}{s}"));
+        }
+    }
+    out.push(name.to_owned());
+    out
+}
+
+fn is_absolute_or_explicit_relative(name: &str) -> bool {
+    name.starts_with('/') || name.starts_with("./") || name.starts_with("../")
+}
+
+fn parent(p: &str) -> String {
+    let trimmed = p.trim_end_matches('/');
+    if trimmed.is_empty() && p.starts_with('/') {
+        return "/".to_owned();
+    }
+    match trimmed.rfind('/') {
+        Some(0) => "/".to_owned(),
+        Some(i) => trimmed[..i].to_owned(),
+        None => ".".to_owned(),
+    }
+}
+
+/// Locates the directory of `kpsewhich` on `PATH`, resolving symlinks.
+fn locate_kpsewhich_dir() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        let candidate = dir.join("kpsewhich");
+        if candidate.is_file() {
+            let real = std::fs::canonicalize(&candidate).unwrap_or(candidate);
+            return real.parent().map(Path::to_path_buf);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn candidates_add_suffix_first() {
+        assert_eq!(
+            candidate_names("article.cls", FileFormat::Tex),
+            vec!["article.cls.tex", "article.cls"]
+        );
+        assert_eq!(candidate_names("foo.tex", FileFormat::Tex), vec!["foo.tex"]);
+    }
+
+    #[test]
+    fn parent_dirs() {
+        assert_eq!(parent("/usr/bin"), "/usr");
+        assert_eq!(parent("/usr"), "/");
+        assert_eq!(parent("/"), "/");
+    }
+}

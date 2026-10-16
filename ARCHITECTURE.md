@@ -1,0 +1,84 @@
+# retex architecture
+
+## Workspace layout
+
+| crate | role |
+|---|---|
+| `retex-arith` | `Scaled` fixed-point numbers, glue arithmetic, TeX-exact rounding, badness |
+| `retex-kpath` | Native kpathsea: `texmf.cnf`, `ls-R` databases, search paths |
+| `retex-font` | OpenType parsing, TFM, native luaotfload-equivalent font loading and node processing, font cache |
+| `retex-hyph` | Liang hyphenation patterns and exceptions |
+| `retex-engine` | The TeX machine: tokens, eqtb, expansion, main control, nodes, line breaking, the page builder, logging |
+| `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
+| `retex-format` | Format dump and load (mmap) |
+| `retex-pdf` | PDF backend |
+| `retex-cli` | The `retex` binary, with a luatex-compatible command line |
+| `xtask` | Developer automation: ci, oracle, bench, pgf |
+
+Dependency direction: `cli → {lua, pdf, format} → engine → {font, hyph, kpath, arith}`.
+The engine does not depend on Lua. It calls Lua through the `LuaHost` trait.
+`retex-lua` implements that trait, and the CLI wires the two together.
+
+## Engine data model
+
+* **Tokens** are `u32` values: a character token packs (command code,
+  character), and a control-sequence token is an offset plus a cs id.
+  Token lists are reference-counted immutable slices (`Rc<[Token]>`), so a
+  macro expansion only pushes a cursor.
+* **Control sequences** are interned to dense `u32` ids. `eqtb` is a set of
+  vectors indexed by these ids and by register numbers. Tables indexed by
+  Unicode code point (catcodes, lc/uc/sf/math codes) are sparse maps with
+  defaults. Grouping uses TeX's save stack: entries record the old value and
+  level and are restored at group end.
+* **Nodes** live in an arena with `u32` handles and doubly-linked
+  `next`/`prev` fields, mirroring LuaTeX's node memory. The handles are what
+  the Lua API exposes as `node.direct` integers.
+* **Output** is printed through a single printer that reproduces TeX's
+  `print`/`print_ln`/`print_esc` rules, including line breaking at
+  `max_print_line` and `^^` notation. Logs are diffed byte for byte.
+
+## Pass driver
+
+retex compiles to a fixed point by itself; users never rerun manually.
+
+1. The driver loads the format (mmap) and fonts once, then starts pass *n*
+   from a fresh engine state built from them.
+2. During the pass, the engine's file layer records:
+   * every file the pass reads (`\input`, `\openin`, Lua `io` through the
+     file hooks) together with a hash of the content as read, absent files
+     included;
+   * every file the pass writes (`\openout`, `\immediate\openout`), with a
+     hash of the final content.
+3. After the pass, if some file was both read and written, and its content as
+   read differs from its content as written, the driver runs another pass.
+   Otherwise the output is final.
+4. A pass limit (default 5) and cycle detection (a set of written-content
+   hash tuples already seen) stop documents that oscillate. When that happens
+   retex emits a clear warning that names the unstable files.
+5. Only the last pass writes the PDF and the final log. Earlier passes skip
+   PDF generation entirely (fonts are not subset, nothing is compressed), so a
+   pass costs typesetting time only.
+6. `--passes=1` gives classic single-run behaviour. It is the default when
+   retex is invoked under the name `luatex`/`lualatex`, so tools that drive
+   the passes themselves (l3build, latexmk) see standard behaviour.
+
+Later (M7): snapshot the engine state just before the first read of a
+recorded file, so reruns restart from there instead of from the beginning; and
+run BibTeX/biber/makeindex from the driver when their inputs change.
+
+## Lua bridge
+
+`retex-lua` owns the `mlua::Lua` state. When the engine runs `\directlua`,
+it lends itself to the host for the duration of the call. The host exposes it
+to Lua as scoped userdata (`Lua::scope`), so Lua library functions can reach
+the engine without `unsafe` and without the engine outliving the borrow. A
+nested call (Lua → `tex.runtoks` → `\directlua`) reborrows through the same
+mechanism.
+
+## Audited `unsafe` sites
+
+* `retex-format`: memory-mapping the format file (`memmap2::Mmap::map`). The
+  file is opened read-only and validated (magic, version, checksum) before
+  use.
+
+All other crates use `#![forbid(unsafe_code)]`.

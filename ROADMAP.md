@@ -1,0 +1,106 @@
+# retex roadmap
+
+retex is a TeX engine written in Rust that aims to be a drop-in replacement for
+`lualatex`:
+
+* **Compatible** — documents that compile with LuaLaTeX compile with retex.
+* **Faithful** — output PDFs render pixel-identically (300 dpi `pdftoppm`
+  rasters) and logs are byte-identical where test suites diff them.
+* **Fast** — at least 10× faster wall-clock than `lualatex` on the same input.
+
+## Litmus test
+
+The project-wide acceptance test is the **pgf/TikZ test suite**
+(<https://github.com/pgf-tikz/pgf>), run with `l3build` for the `luatex`
+engine, with retex substituted for the `luatex` binary
+(`cargo xtask pgf`):
+
+| config | what it compares | tests |
+|---|---|---|
+| `config-regression` | normalized logs (`.tlg`) | ~20 |
+| `config-examples` | `\showbox` dumps of every manual example (`.tlg`) | ~94 |
+| `config-examples-pdf` | normalized uncompressed PDF objects (`.tpf`) | ~8 |
+
+Step one is a baseline run with the real `luatex` on the reference machine,
+because some references may need a newer TeX Live than the one installed. The
+gate is "retex passes every test that real luatex passes"; the long-term goal
+is all of them. The pass rate is tracked as a progress metric from M1 on.
+
+## Reference environment
+
+* LuaHBTeX 1.22.0 (TeX Live 2025/Debian); LaTeX2e 2025-11-01; L3 2026-01-19.
+* `lualatex samples/m0.tex` takes ≈ 0.44 s wall time (see `bench/BASELINE.md`).
+* Rust 1.93 (system toolchain).
+
+## Milestones
+
+Each milestone has samples under `samples/mN/`. It is complete when
+`cargo xtask ci` is green, `cargo xtask oracle` reports no divergence on its
+samples, and `cargo xtask bench` shows a speedup of at least 10×.
+
+### M0 — Hello World *(in progress)*
+`samples/m0.tex` (article class, one line of text) produces a PDF that is
+raster-identical to `samples/m0.pdf`.
+
+1. Workspace scaffold, docs, `xtask` (ci / oracle / bench / pgf).
+2. `retex-arith`: TeX-exact scaled arithmetic.
+3. `retex-kpath`: file lookup matching `kpsewhich`.
+4. `retex-engine`: enough of TeX82 + e-TeX + LuaTeX to run `lualatex.ini`
+   (`latex.ltx`) in ini mode; `\directlua` through embedded Lua 5.3 with the
+   subset of the LuaTeX Lua API that `ltluatex` needs.
+5. `retex-hyph`: hyphenation patterns loaded at format-creation time.
+6. `retex-format`: dump the format and load it with mmap.
+7. `retex-font`: OpenType/CFF loading and a native replacement for
+   luaotfload (font request syntax, scaling, ligatures, kerning).
+8. Typesetting: paragraphs, page builder, output routine, `\shipout`.
+9. `retex-pdf`: LuaTeX-compatible PDF backend (CID-keyed CFF fonts with
+   subsetting, ToUnicode).
+10. Acceptance: raster-identical output, at least 10× faster.
+
+### M1 — Text documents and log fidelity
+Paragraphs, sectioning, lists, footnotes, `\tableofcontents`, font switching, hyphenation, inserts and marks, text floats.
+**Automatic multi-pass compilation:** retex reruns in-process until the
+auxiliary files reach a fixed point (see `ARCHITECTURE.md`, *Pass driver*), so
+users never rerun by hand to get the table of contents or cross-references
+right. `--passes=1` keeps classic single-run behaviour.
+`\showbox`, `\showlists` and error messages byte-identical to LuaTeX. Run
+the LaTeX kernel's own l3build `.lvt` tests as an extra log-fidelity suite.
+
+### M2 — LuaTeX Lua API
+Complete `node`/`node.direct`, `token`, `tex`, `callback`, `font`, `lang`,
+`pdf`, `lfs`, `kpse`, `status`, `\latelua`, `lua.bytecode`. Real Lua packages
+work: luacode, lua-ul, luacolor, pgf luamath.
+
+### M3 — Math
+OpenType MATH tables (Latin Modern Math), `\Umath*` primitives, LuaTeX's
+mlist-to-hlist conversion, `amsmath`, `amssymb`, `unicode-math`.
+
+### M4 — Graphics and PDF backend
+`graphicx` (PNG/JPEG/PDF inclusion), `xcolor`, `hyperref` (annotations,
+outlines, destinations), `\pdfextension` objects and resources, shadings,
+patterns, transparency, `\write18` (gnuplot), `geometry`.
+
+### M5 — pgf/TikZ litmus
+`cargo xtask pgf` is green: first the regression tests, then the box tests of
+every manual example (including graph drawing through real Lua), then the
+`.tpf` PDF tests. The pgf manual builds at least 10× faster than with lualatex.
+
+### M6 — Fonts and languages
+`fontspec`, a system font name database, TrueType `glyf` outlines and
+subsetting, the full set of OpenType features, `babel`/`polyglossia`,
+`mode=harf` parity through a native shaper.
+
+### M7 — Conformance at scale and performance
+Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
+(tokenizer, font parser, PDF writer), profile-driven optimization, and
+parallel font and PDF work. Faster reruns: resume a pass from a snapshot of
+the engine state taken just before the first read of an auxiliary file.
+Bibliography and index tools (BibTeX/biber, makeindex) called from the pass
+driver, so their reruns are automatic too.
+
+## Status
+
+| milestone | status |
+|---|---|
+| M0 | in progress |
+| M1–M7 | not started |

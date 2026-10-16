@@ -1,0 +1,16 @@
+[package]
+name = "retex-cli"
+description = "The retex command-line program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "retex"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]

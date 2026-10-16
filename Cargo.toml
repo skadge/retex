@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.93"
+license = "CC0-1.0"
+repository = "https://github.com/retex/retex"
+
+[workspace.dependencies]
+retex-arith = { path = "crates/retex-arith" }
+retex-kpath = { path = "crates/retex-kpath" }
+retex-font = { path = "crates/retex-font" }
+retex-hyph = { path = "crates/retex-hyph" }
+retex-engine = { path = "crates/retex-engine" }
+retex-lua = { path = "crates/retex-lua" }
+retex-format = { path = "crates/retex-format" }
+retex-pdf = { path = "crates/retex-pdf" }
+thiserror = "2.0"
+flate2 = "1.1"
+memmap2 = "0.9"
+mlua = { version = "0.11", features = ["lua53", "vendored"] }
+proptest = "1.7"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+debug = 1
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+
+[profile.dev.package."*"]
+opt-level = 2

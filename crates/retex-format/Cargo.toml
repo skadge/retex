@@ -1,0 +1,12 @@
+[package]
+name = "retex-format"
+description = "Format file dump and load for retex"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
