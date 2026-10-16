@@ -1,7 +1,8 @@
 //! Native luaotfload compared with lualatex.
 //!
 //! `tests/data/otf-cases.tex` lists boxes to typeset in
-//! `[lmroman10-regular]:+tlig;` at 10pt. `otf-ini.tex` runs them with
+//! `[lmroman10-regular]:+tlig;` at 10pt and Linux Libertine (regular and
+//! bold, as fontspec requests them). `otf-ini.tex` runs them with
 //! `retex -ini`; `otf-latex.tex` ran them with lualatex (TeX Live 2025,
 //! luaotfload 3.29) to produce `otf-cases.expected`. `otf-dump.lua` writes
 //! each box as one line. The tests are skipped when a font is not
@@ -56,9 +57,15 @@ fn compare(got: &str, expected: &str) {
 
 #[test]
 fn shaping_with_discretionaries() {
-    if !have_font("lmroman10-regular.otf") {
-        eprintln!("lmroman10-regular.otf not installed; skipped");
-        return;
+    for f in [
+        "lmroman10-regular.otf",
+        "LinLibertine_R.otf",
+        "LinLibertine_RB.otf",
+    ] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
     }
     let expected = std::fs::read_to_string(data("otf-cases.expected")).unwrap();
     compare(&run("otf-ini", "shaped"), &expected);

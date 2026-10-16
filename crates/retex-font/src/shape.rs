@@ -221,6 +221,33 @@ impl Shaper {
         self.shape_items(font, tex, &input)
     }
 
+    /// The font kern (scaled points) that the `GPOS` lookups put between
+    /// glyphs `left` and `right` when they are adjacent; 0 if none.
+    pub fn pair_kern(&self, font: &OpenTypeFont, tex: &TexFont, left: u16, right: u16) -> i32 {
+        let Some(gpos) = &font.gpos else {
+            return 0;
+        };
+        let slot = |g: u16, cluster: usize| Slot {
+            glyph: Some(g),
+            code: tex.code_of_glyph(g).unwrap_or(0),
+            components: Vec::new(),
+            kern: 0,
+            x_off: 0,
+            y_off: 0,
+            cluster,
+        };
+        let mut run = Run {
+            font,
+            tex,
+            gdef: font.gdef.as_ref(),
+            slots: vec![slot(left, 0), slot(right, 1)],
+        };
+        for &li in &self.gpos_lookups {
+            run.apply_gpos_lookup(gpos, li, 0);
+        }
+        tex.scale(f64::from(run.slots[0].kern))
+    }
+
     /// Shapes a run of input items.
     pub fn shape_items(
         &self,

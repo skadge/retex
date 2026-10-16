@@ -8,20 +8,21 @@
 //! as LuaTeX's `node.protect_glyphs` does.
 //!
 //! Discretionaries take part in shaping as luaotfload does. Observed with
-//! `luatex` (Latin Modern, see the regression tests):
+//! `luatex` (Latin Modern and Linux Libertine, see the regression tests):
 //!
 //! * The unbroken text (each discretionary replaced by its replacement
-//!   list) is shaped as a whole.
-//! * For each discretionary, the text before it followed by its pre-break
-//!   list, and its post-break list followed by the text after it, are
-//!   shaped too.
-//! * What the pre-break shaping has in common with the start of the
-//!   unbroken shaping (glyph for glyph, kern for kern, up to the end of the
-//!   text before the discretionary) stays in front of it; the same holds
-//!   for the post-break shaping and the end of the unbroken text. The rest
-//!   goes into the discretionary: so a kern between `n` and `t` across a
-//!   hyphenation point becomes the replacement list (`n{-||[k]}t`), and
-//!   `of\-fice` becomes `o{f-|ﬁ|ﬃ}ce`.
+//!   list) is shaped as a whole. Its glyphs that come entirely from text
+//!   before a discretionary stay in front of it, those entirely from text
+//!   after it stay behind it; everything in between (kerns across the
+//!   break point, ligatures that span it) becomes the replacement list. So
+//!   a kern between `n` and `t` gives `n{-||[k]}t`, and `of\-fice` gives
+//!   `o{f-|ﬁ|ﬃ}ce`.
+//! * The pre-break list is the characters the replacement took from the
+//!   left followed by the pre-break text, shaped on their own; the
+//!   post-break list likewise. The glyph outside next to them only adds a
+//!   kern at the boundary: in bold Libertine (no `ffl` ligature)
+//!   `af\-fluent` gives `a{f-|f[k]|ﬀ[k]}luent`, without an `fl` ligature
+//!   in the post-break list.
 //! * When two discretionaries follow each other directly, nothing is
 //!   shaped across them (`W\-\-o` gets no kern).
 
@@ -285,20 +286,6 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef]) -> NodeRef
     new_first
 }
 
-/// Shaping equality of two items, ignoring cluster positions.
-fn same(a: &ShapedItem, b: &ShapedItem) -> bool {
-    match (a, b) {
-        (ShapedItem::Kern(x), ShapedItem::Kern(y)) => x == y,
-        (ShapedItem::Glyph(x), ShapedItem::Glyph(y)) => {
-            x.code == y.code
-                && x.components == y.components
-                && x.x_offset == y.x_offset
-                && x.y_offset == y.y_offset
-        }
-        _ => false,
-    }
-}
-
 fn n_chars(it: &ShapedItem) -> usize {
     match it {
         ShapedItem::Glyph(g) => g.components.len().max(1),
@@ -343,51 +330,36 @@ fn shape_disc_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun) -> Option
     }
     let mut pieces: Vec<Piece> = Vec::with_capacity(k);
     let mut prev_hi = 0usize;
+    let glyph_id = |it: &ShapedItem| match it {
+        ShapedItem::Glyph(g) => g.glyph,
+        ShapedItem::Kern(_) => None,
+    };
     for (&a, lists) in starts.iter().zip(&run.lists) {
         let [pre, post, rep] = lists;
         let b = a + rep.len();
-        let mut psrc = usrc[..a].to_vec();
-        psrc.extend(pre);
-        let mut qsrc = post.clone();
-        qsrc.extend(&usrc[b..]);
-        let pshape = shape(&psrc);
-        let qshape = shape(&qsrc);
-        // Items of `u` entirely before the replacement.
-        let mut lp = 0;
-        while lp < n
-            && match &u[lp] {
-                ShapedItem::Glyph(g) => g.cluster + n_chars(&u[lp]) <= a,
+        // The items of `u` entirely before the replacement stay in front
+        // of the discretionary; those entirely after it, behind.
+        let mut lo = 0;
+        while lo < n
+            && match &u[lo] {
+                ShapedItem::Glyph(g) => g.cluster + n_chars(&u[lo]) <= a,
                 ShapedItem::Kern(_) => true,
             }
         {
-            lp += 1;
+            lo += 1;
         }
-        let cp = pshape
-            .iter()
-            .zip(&u)
-            .take_while(|(x, y)| same(x, y))
-            .count();
-        let mut lo = lp.min(cp);
         while lo > 0 && is_kern(lo - 1) {
             lo -= 1;
         }
-        // Items of `u` entirely after it.
-        let mut ls = 0;
-        while ls < n
-            && match &u[n - 1 - ls] {
+        let mut s = 0;
+        while s < n
+            && match &u[n - 1 - s] {
                 ShapedItem::Glyph(g) => g.cluster >= b,
                 ShapedItem::Kern(_) => true,
             }
         {
-            ls += 1;
+            s += 1;
         }
-        let cs = qshape
-            .iter()
-            .rev()
-            .zip(u.iter().rev())
-            .take_while(|(x, y)| same(x, y))
-            .count();
-        let mut s = ls.min(cs);
         while s > 0 && is_kern(n - s) {
             s -= 1;
         }
@@ -395,8 +367,51 @@ fn shape_disc_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun) -> Option
         if lo < prev_hi || hi < lo {
             return None;
         }
-        let pre_items = pshape[lo..].to_vec();
-        let post_items = qshape[..qshape.len() - s].to_vec();
+        // The characters the replacement took from either side.
+        let ca = u[..lo]
+            .iter()
+            .filter_map(|it| match it {
+                ShapedItem::Glyph(g) => Some(g.cluster + n_chars(it)),
+                ShapedItem::Kern(_) => None,
+            })
+            .max()
+            .unwrap_or(0)
+            .min(a);
+        let cb = u[hi..]
+            .iter()
+            .filter_map(|it| match it {
+                ShapedItem::Glyph(g) => Some(g.cluster),
+                ShapedItem::Kern(_) => None,
+            })
+            .min()
+            .unwrap_or(usrc.len())
+            .max(b);
+        // Pre-break and post-break texts are shaped on their own; the
+        // glyphs outside only add a kern at the boundary.
+        let mut psrc = usrc[ca..a].to_vec();
+        psrc.extend(pre);
+        let mut qsrc = post.clone();
+        qsrc.extend(&usrc[b..cb]);
+        let mut pre_items = shape(&psrc);
+        let mut post_items = shape(&qsrc);
+        if let (Some(l), Some(r)) = (
+            lo.checked_sub(1).and_then(|i| glyph_id(&u[i])),
+            pre_items.first().and_then(glyph_id),
+        ) {
+            let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
+            if k != 0 {
+                pre_items.insert(0, ShapedItem::Kern(k));
+            }
+        }
+        if let (Some(l), Some(r)) = (
+            post_items.last().and_then(glyph_id),
+            u.get(hi).and_then(glyph_id),
+        ) {
+            let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
+            if k != 0 {
+                post_items.push(ShapedItem::Kern(k));
+            }
+        }
         pieces.push(Piece {
             pre: (pre_items, psrc),
             post: (post_items, qsrc),

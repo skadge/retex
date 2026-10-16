@@ -6,6 +6,8 @@
 \begin{document}
 \language=255 % no patterns: only the explicit discretionaries
 \let\f\relax
+\font\lib={[LinLibertine_R.otf]:mode=node;script=latn;language=dflt;+tlig;+tnum;+lnum;} at 9pt
+\font\libb={[LinLibertine_RB.otf]:mode=node;script=latn;language=dflt;+tlig;+tnum;+lnum;} at 9pt
 \def\t#1{\setbox0\hbox{#1}\directlua{dumpbox()}}
 \input otf-cases
 \end{document}
