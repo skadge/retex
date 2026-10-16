@@ -1,11 +1,16 @@
-//! Running BibTeX from the pass driver.
+//! Running BibTeX or biber from the pass driver.
 //!
-//! After a pass, if the job's `.aux` file names a bibliography database
-//! (`\bibdata`), BibTeX is run when its inputs changed since the `.bbl`
-//! file was made: the `\citation`, `\bibdata` and `\bibstyle` lines of the
-//! `.aux` files (following `\@input`), and the `.bib` and `.bst` files they
-//! name. A hash of these inputs is kept next to the `.bbl` file
-//! (`<job>.retex-bib`), so unchanged documents do not rerun BibTeX.
+//! After a pass:
+//!
+//! * if biblatex wrote a control file (`<job>.bcf`), biber is run when the
+//!   control file or a `.bib` file it names changed;
+//! * otherwise, if the job's `.aux` file names a bibliography database
+//!   (`\bibdata`), BibTeX is run when its inputs changed: the `\citation`,
+//!   `\bibdata` and `\bibstyle` lines of the `.aux` files (following
+//!   `\@input`), and the `.bib` and `.bst` files they name.
+//!
+//! A hash of the inputs is kept next to the `.bbl` file (`<job>.retex-bib`),
+//! so unchanged documents do not rerun either tool.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -78,8 +83,81 @@ pub enum Outcome {
     Failed(String),
 }
 
-/// Runs BibTeX for job `job` in `dir` if its inputs changed.
+/// Runs biber or BibTeX for job `job` in `dir` if their inputs changed.
 pub fn update(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
+    let bcf = dir.join(format!("{job}.bcf"));
+    match std::fs::read(&bcf) {
+        Ok(control) => update_biber(dir, job, &control, kpse),
+        Err(_) => update_bibtex(dir, job, kpse),
+    }
+}
+
+/// The `.bib` files named by the data sources of a biber control file.
+fn bcf_datasources(control: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(control);
+    let mut out = Vec::new();
+    let mut rest = &text[..];
+    while let Some(i) = rest.find("<bcf:datasource") {
+        rest = &rest[i..];
+        let Some(close) = rest.find('>') else { break };
+        let attrs = &rest[..close];
+        let body = &rest[close + 1..];
+        let Some(end) = body.find("</bcf:datasource>") else {
+            break;
+        };
+        if attrs.contains("type=\"file\"") {
+            out.push(body[..end].trim().to_owned());
+        }
+        rest = &body[end..];
+    }
+    out
+}
+
+/// Runs biber if the control file or its data sources changed.
+fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> Outcome {
+    let mut contents: Vec<Vec<u8>> = vec![b"biber".to_vec(), control.to_vec()];
+    for name in bcf_datasources(control) {
+        let local = dir.join(&name);
+        let found = kpse
+            .find_file(&local.to_string_lossy(), FileFormat::Bib)
+            .or_else(|| kpse.find_file(&name, FileFormat::Bib));
+        contents.push(
+            found
+                .and_then(|p| std::fs::read(p).ok())
+                .unwrap_or_default(),
+        );
+    }
+    run_if_changed(dir, job, &contents, "biber")
+}
+
+/// Runs `tool` on `job` unless the hash of `contents` matches the one
+/// recorded when the `.bbl` file was made.
+fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Outcome {
+    let parts: Vec<&[u8]> = contents.iter().map(Vec::as_slice).collect();
+    let key = format!("{:016x}", hash(&parts));
+    let bbl = dir.join(format!("{job}.bbl"));
+    let state = dir.join(format!("{job}.retex-bib"));
+    if bbl.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
+        return Outcome::Unchanged;
+    }
+    eprintln!("retex: running {tool} {job}");
+    let out = Command::new(tool).arg(job).current_dir(dir).output();
+    match out {
+        // BibTeX exits with 1 for warnings; biber with 0.
+        Ok(o) if o.status.code().is_some_and(|c| c <= 1) => {
+            let _ = std::fs::write(&state, format!("{key}\n"));
+            Outcome::Ran(bbl)
+        }
+        Ok(o) => {
+            let _ = std::fs::remove_file(&state);
+            Outcome::Failed(String::from_utf8_lossy(&o.stdout).into_owned())
+        }
+        Err(e) => Outcome::Failed(format!("cannot run {tool}: {e}")),
+    }
+}
+
+/// Runs BibTeX if its inputs changed.
+fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
     let aux = dir.join(format!("{job}.aux"));
     let mut bib = AuxBib::default();
     read_aux(&aux, &mut bib, 0);
@@ -104,32 +182,22 @@ pub fn update(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
                 .unwrap_or_default(),
         );
     }
-    let parts: Vec<&[u8]> = contents.iter().map(Vec::as_slice).collect();
-    let key = format!("{:016x}", hash(&parts));
-    let bbl = dir.join(format!("{job}.bbl"));
-    let state = dir.join(format!("{job}.retex-bib"));
-    if bbl.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
-        return Outcome::Unchanged;
-    }
-    eprintln!("retex: running bibtex {job}");
-    let out = Command::new("bibtex").arg(job).current_dir(dir).output();
-    match out {
-        // Exit status 1 means warnings only.
-        Ok(o) if o.status.code().is_some_and(|c| c <= 1) => {
-            let _ = std::fs::write(&state, format!("{key}\n"));
-            Outcome::Ran(bbl)
-        }
-        Ok(o) => {
-            let _ = std::fs::remove_file(&state);
-            Outcome::Failed(String::from_utf8_lossy(&o.stdout).into_owned())
-        }
-        Err(e) => Outcome::Failed(format!("cannot run bibtex: {e}")),
-    }
+    run_if_changed(dir, job, &contents, "bibtex")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bcf_file_datasources() {
+        let bcf = br#"<bcf:bibdata section="0">
+    <bcf:datasource type="file" datatype="bibtex" glob="false">refs.bib</bcf:datasource>
+    <bcf:datasource type="file" datatype="bibtex" glob="false">more.bib</bcf:datasource>
+    <bcf:datasource type="url">http://x/y.bib</bcf:datasource>
+  </bcf:bibdata>"#;
+        assert_eq!(bcf_datasources(bcf), ["refs.bib", "more.bib"]);
+    }
 
     #[test]
     fn aux_lines_follow_input() {

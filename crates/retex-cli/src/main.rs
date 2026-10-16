@@ -6,7 +6,7 @@
 
 use std::process::ExitCode;
 
-mod bibtex;
+mod bib;
 mod pdfout;
 
 use retex_engine::Engine;
@@ -252,6 +252,7 @@ fn run_pass(
         let p = normalize(&r.path);
         if let Some(h) = written.get(&p)
             && r.hash != Some(*h)
+            && !is_tool_request_file(&p)
         {
             changed.push(p);
         }
@@ -372,6 +373,13 @@ fn main() -> ExitCode {
     }
 }
 
+/// Files LaTeX packages write for external tools only, whose changes do
+/// not call for another pass: biblatex's `.run.xml` (logreq) file, which
+/// records whether a rerun is requested.
+fn is_tool_request_file(p: &std::path::Path) -> bool {
+    p.to_string_lossy().ends_with(".run.xml")
+}
+
 /// Runs BibTeX if needed after a pass and records a changed `.bbl` file.
 fn run_bibtex(opts: &Options, result: &mut PassResult) {
     let dir = opts
@@ -383,9 +391,9 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
     let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
         return;
     };
-    match bibtex::update(&dir, &result.job, &mut kpse) {
-        bibtex::Outcome::Unchanged => {}
-        bibtex::Outcome::Ran(bbl) => {
+    match bib::update(&dir, &result.job, &mut kpse) {
+        bib::Outcome::Unchanged => {}
+        bib::Outcome::Ran(bbl) => {
             let new = std::fs::read(&bbl)
                 .ok()
                 .map(|d| retex_engine::files::content_hash(&d));
@@ -400,7 +408,7 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
                 result.changed.push(bbl);
             }
         }
-        bibtex::Outcome::Failed(msg) => eprintln!("retex: bibtex failed:\n{msg}"),
+        bib::Outcome::Failed(msg) => eprintln!("retex: bibliography tool failed:\n{msg}"),
     }
 }
 
