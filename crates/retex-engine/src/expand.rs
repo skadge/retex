@@ -224,6 +224,22 @@ impl Engine {
         self.cur_cmd = Cmd::NoExpand;
     }
 
+    /// Looks up the control sequence named by `\ifcsname` or
+    /// `\begincsname` and records it for `\lastnamedcs`: an undefined
+    /// name gives the undefined control sequence, an empty name none.
+    pub(crate) fn lookup_named_cs(&mut self, name: &[u8]) -> CsId {
+        let cs = if name.is_empty() {
+            NO_CS
+        } else {
+            match self.hash.lookup(name) {
+                Some(cs) if self.eqtb.meaning(cs).cmd != Cmd::UndefinedCs => cs,
+                _ => crate::hash::UNDEFINED_CS,
+            }
+        };
+        self.last_cs_name = cs;
+        cs
+    }
+
     /// Builds the control sequence for `\csname…\endcsname` (§372).
     fn manufacture_cs_name(&mut self) {
         if self.cur_chr == cs_name_codes::LAST_NAMED_CS {
@@ -249,10 +265,8 @@ impl Engine {
         }
         self.cond.is_in_csname = e;
         if begin {
-            if let Some(cs) = self.hash.lookup(&name)
-                && self.eqtb.meaning(cs).cmd != Cmd::UndefinedCs
-            {
-                self.last_cs_name = cs;
+            let cs = self.lookup_named_cs(&name);
+            if cs != NO_CS && cs != crate::hash::UNDEFINED_CS {
                 self.cur_tok = Token::cs(cs);
                 self.back_input();
             }

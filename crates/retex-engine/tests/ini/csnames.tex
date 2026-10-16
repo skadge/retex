@@ -1,0 +1,30 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \lastnamedcs after \csname, \ifcsname and \begincsname.
+\def\foo{}
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\csname foo\endcsname
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\ifcsname relax\endcsname\fi
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\ifcsname nosuchthing\endcsname\fi
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\ifcsname foo\endcsname\fi
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\ifcsname\endcsname\fi
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\ifcsname x\endcsname\fi
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\begincsname foo\endcsname
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\begincsname nothere\endcsname
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+\csname nothere2\endcsname
+\edef\t{\expandafter\noexpand\lastnamedcs}\show\t
+% \protected macros in assignment tracing.
+\protected\def\a{x}\show\a
+\tracingassigns=1 \tracingonline=1
+\protected\long\def\a#1{y}
+\protected\outer\def\a{z}
+\message{\meaning\a}
+\end

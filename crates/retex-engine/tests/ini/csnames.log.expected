@@ -1,0 +1,67 @@
+ restricted system commands enabled.
+**csnames.tex
+(./csnames.tex
+> \t=macro:
+->.
+l.5 ...t{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\foo .
+l.7 ...t{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\relax .
+l.9 ...t{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\IMPOSSIBLE..
+l.11 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\foo .
+l.13 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->.
+l.15 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\IMPOSSIBLE..
+l.17 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\foo .
+l.19 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\IMPOSSIBLE..
+l.21 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \t=macro:
+->\nothere2 .
+l.23 ...{\expandafter\noexpand\lastnamedcs}\show\t
+                                                  
+
+> \a=\protected macro:
+->x.
+l.25 \protected\def\a{x}\show\a
+                               
+
+{changing \tracingonline=0}
+{into \tracingonline=1}
+{changing \a=\protected macro:->x}
+{into \a=\protected\long macro:#1->y}
+{changing \a=\protected\long macro:#1->y}
+{into \a=\protected\outer macro:->z}
+\protected\outer macro:->z)
+No pages of output.
+

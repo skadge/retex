@@ -308,6 +308,7 @@ impl Engine {
                 let cs = self.hash.lookup(&name).unwrap_or(UNDEFINED_CS);
                 self.cur_cs = cs;
                 b = self.eqtb.meaning(cs).cmd != Cmd::UndefinedCs;
+                self.lookup_named_cs(&name);
                 self.cond.is_in_csname = e;
             }
             IF_FONT_CHAR => {

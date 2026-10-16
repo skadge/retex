@@ -47,6 +47,12 @@ impl Engine {
                 self.sprint_cs(cs);
                 self.printer.print_char('=' as u32);
                 let m = self.eqtb.meaning(cs).clone();
+                if m.cmd.is_call() && m.mac.as_ref().is_some_and(|mac| mac.protected) {
+                    self.print_esc_str("protected");
+                    if m.cmd == Cmd::Call {
+                        self.printer.print_char(' ' as u32);
+                    }
+                }
                 self.print_cmd_chr(m.cmd, m.chr);
                 if m.cmd >= Cmd::Call
                     && let Some(mac) = m.mac

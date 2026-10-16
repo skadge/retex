@@ -10,6 +10,7 @@ use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
+    "csnames",
     "luatex",
     "macros",
     "ts-align",
