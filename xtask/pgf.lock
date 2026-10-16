@@ -3,3 +3,11 @@
 # `cargo xtask pgf --baseline` and commit bench/pgf-baseline.json.
 repository = https://github.com/pgf-tikz/pgf
 commit = f8665b683f0a9448d7a1f1198d5caf56fa4707dc
+
+# The l3build release whose test harness (regression-test.tex) the pgf
+# references need: \BEGINBOXTEST appeared in 2026-08-02. This is the latest
+# release before the pinned pgf commit. Only the TeX macro files of its TDS
+# archive are used. Change the three lines together.
+l3build_version = 2026-09-09
+l3build_url = https://github.com/latex3/l3build/releases/download/2026-09-09/l3build.tds.zip
+l3build_sha256 = e5ca9ca299004a2cf6ebef55ea39f8bd45ee5357789c51128dc5f04bc8986ebd
