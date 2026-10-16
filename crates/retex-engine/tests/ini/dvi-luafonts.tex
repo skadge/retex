@@ -13,4 +13,16 @@ local id = font.define({name="other", area="/some/dir", size=655360, characters=
 font.current(id)
 }
 \shipout\hbox{B}
+% Without a designsize the design size is 10pt; an explicit 0 is kept.
+\directlua{
+local id = font.define({name="twelve", size=786432, characters={[66]={width=5}}})
+font.current(id)
+}
+\message{[\fontname\font]}
+\shipout\hbox{B}
+\directlua{
+local id = font.define({name="zero", size=786432, designsize=0, characters={[66]={width=5}}})
+font.current(id)
+}
+\shipout\hbox{B}
 \end
