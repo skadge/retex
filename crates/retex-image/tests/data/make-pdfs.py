@@ -150,6 +150,31 @@ def objstm():
     }, 9)
 
 
+def copy():
+    """Objects to copy: inherited resources, two content streams, page
+    keys, odd numbers and strings, a missing object, an Info dictionary."""
+    return classic({
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 200] /Resources << /Font << /F1 10 0 R /F2 11 0 R >> /XObject << /X1 12 0 R >> /ExtGState << /G1 << /CA 0.50 /ca .5 /Foo -.25 /Bar 3. >> >> /ColorSpace << /CS1 [/ICCBased 13 0 R] >> /ProcSet [/PDF/Text] >> /Rotate 90 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /Contents [5 0 R 6 0 R] /Group << /S /Transparency /CS /DeviceRGB /I true >> /Metadata 20 0 R /PieceInfo << /X << /LastModified (D:2020) /Private 21 0 R >> >> /LastModified (D:2020) /Annots [22 0 R] >>",
+        4: b"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Rotate 0 /Resources << /Font << /F2 11 0 R >> >> /CropBox [10 10 290 190] >>",
+        5: (b"", b"q 1 0 0 rg 0 0 100 100 re f Q"),
+        6: (b"/Filter /FlateDecode", zlib.compress(b"BT /F1 12 Tf 20 50 Td (Hi\\) there) Tj /F2 10 Tf <48656C6C6F> Tj ET /X1 Do")),
+        10: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FontDescriptor 14 0 R /Odd /A#20B /Str (a\\(b) /Hex <48 65> /Arr [1 2.0 -3.50 true null false] /Self 10 0 R /Page 3 0 R >>",
+        11: b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Widths 16 0 R /FirstChar 32 /LastChar 33 >>",
+        12: (b"/Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\x00\xff"),
+        13: (b"/N 1 /Alternate /DeviceGray", b"fakeicc"),
+        14: b"<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontFile 15 0 R /Missing 99 0 R >>",
+        15: (b"/Length1 3", b"abc"),
+        16: b"[ 250 333 ]",
+        20: (b"/Type /Metadata /Subtype /XML", b"<x/>"),
+        21: b"<< /A 1 >>",
+        22: b"<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Contents (note) >>",
+        30: b"<< /Title (Test doc) /Producer (rawpdf) >>",
+    }, info=30)
+
+
+open("copy.pdf", "wb").write(copy())
 open("boxes.pdf", "wb").write(boxes())
 open("inherit.pdf", "wb").write(inherit())
 open("objstm.pdf", "wb").write(objstm())
