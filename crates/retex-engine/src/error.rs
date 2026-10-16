@@ -201,9 +201,206 @@ impl Engine {
         self.printer.print_ln();
     }
 
-    /// Hook for interactive error recovery. retex does not prompt; in
-    /// `\errorstopmode` without a terminal it continues like scroll mode.
-    fn terminal_error_stop(&mut self) {}
+    /// Reads a line from the terminal, echoing it to the log
+    /// (`term_input`, §71). End of input is fatal, as in TeX.
+    pub fn term_input(&mut self) -> Vec<u32> {
+        self.printer.update_terminal();
+        let mut line = String::new();
+        match std::io::stdin().read_line(&mut line) {
+            Ok(0) | Err(_) => self.fatal_error("End of file on the terminal!"),
+            Ok(_) => {}
+        }
+        let chars = crate::input::decode_line(line.trim_end_matches(['\n', '\r']).as_bytes());
+        self.printer.term_offset = 0;
+        let old = self.printer.selector;
+        self.printer.selector = match old {
+            Selector::TermAndLog => Selector::LogOnly,
+            Selector::TermOnly => Selector::NoPrint,
+            s => s,
+        };
+        for &c in &chars {
+            self.printer.print_char(c);
+        }
+        self.printer.print_ln();
+        self.printer.selector = old;
+        chars
+    }
+
+    /// Prints a prompt and reads a line (`prompt_input`).
+    pub fn prompt_input(&mut self, prompt: &str) -> Vec<u32> {
+        self.printer.print_str(prompt);
+        self.term_input()
+    }
+
+    /// Asks the user what to do about an error (§84–§93).
+    fn terminal_error_stop(&mut self) {
+        loop {
+            if self.err.interaction != Interaction::ErrorStop {
+                return;
+            }
+            self.clear_for_error_prompt();
+            let line = self.prompt_input("? ");
+            let Some(&c0) = line.first() else {
+                return;
+            };
+            let c = char::from_u32(c0).unwrap_or(' ').to_ascii_uppercase();
+            match c {
+                '0'..='9' if self.err.deletions_allowed => {
+                    let mut n = c as u32 - '0' as u32;
+                    if let Some(&d) = line.get(1)
+                        && (0x30..=0x39).contains(&d)
+                    {
+                        n = n * 10 + (d - 0x30);
+                    }
+                    let (s1, s2, s3, s4) = (
+                        self.cur_tok,
+                        self.cur_cmd,
+                        self.cur_chr,
+                        self.input.align_state,
+                    );
+                    self.input.align_state = 1_000_000;
+                    for _ in 0..n {
+                        self.get_token();
+                    }
+                    self.cur_tok = s1;
+                    self.cur_cmd = s2;
+                    self.cur_chr = s3;
+                    self.input.align_state = s4;
+                    self.help(&[
+                        "I have just deleted some text, as you asked.",
+                        "You can now delete more, or insert, or whatever.",
+                    ]);
+                    self.show_context();
+                    continue;
+                }
+                'E' => {
+                    let file = self.input.stack.iter().rev().find_map(|l| match l {
+                        Level::Text(t) if t.is_input_file => Some((t.name.clone(), t.line)),
+                        _ => None,
+                    });
+                    if let Some((name, line)) = file {
+                        self.printer.print_nl("You want to edit file ");
+                        self.printer.print_bytes(&name);
+                        self.printer.print_str(" at line ");
+                        self.printer.print_int(line.into());
+                        self.err.interaction = Interaction::Scroll;
+                        self.jump_out();
+                    }
+                }
+                'H' => {
+                    if self.err.use_err_help {
+                        self.give_err_help();
+                        self.err.use_err_help = false;
+                    } else {
+                        let lines: Vec<String> = if !self.err.help_owned.is_empty() {
+                            self.err.help_owned.clone()
+                        } else if !self.err.help.is_empty() {
+                            self.err.help.iter().map(|s| s.to_string()).collect()
+                        } else {
+                            vec![
+                                "Sorry, I don't know how to help in this situation.".into(),
+                                "Maybe you should try asking a human?".into(),
+                            ]
+                        };
+                        for l in lines {
+                            self.printer.print_str(&l);
+                            self.printer.print_ln();
+                        }
+                    }
+                    self.help(&[
+                        "Sorry, I already gave what help I could...",
+                        "Maybe you should try asking a human?",
+                        "An error might have occurred before I noticed any problems.",
+                        "``If all else fails, read the instructions.''",
+                    ]);
+                    continue;
+                }
+                'I' => {
+                    // Insert material from the terminal.
+                    let text: Vec<u32> = if line.len() > 1 {
+                        let mut v = vec![' ' as u32];
+                        v.extend_from_slice(&line[1..]);
+                        v
+                    } else {
+                        self.prompt_input("insert>")
+                    };
+                    self.begin_file_reading(crate::input::LineSource::Terminal, Vec::new(), false);
+                    if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                        t.buf = text;
+                        t.loc = 0;
+                        t.state = crate::input::LexState::MidLine;
+                    }
+                    return;
+                }
+                'Q' | 'R' | 'S' => {
+                    self.err.error_count = 0;
+                    self.printer.print_str("OK, entering ");
+                    match c {
+                        'Q' => {
+                            self.err.interaction = Interaction::Batch;
+                            self.print_esc_str("batchmode");
+                            self.printer.selector = match self.printer.selector {
+                                Selector::TermAndLog => Selector::LogOnly,
+                                _ => Selector::NoPrint,
+                            };
+                        }
+                        'R' => {
+                            self.err.interaction = Interaction::NonStop;
+                            self.print_esc_str("nonstopmode");
+                        }
+                        _ => {
+                            self.err.interaction = Interaction::Scroll;
+                            self.print_esc_str("scrollmode");
+                        }
+                    }
+                    self.printer.print_str("...");
+                    self.printer.print_ln();
+                    self.printer.update_terminal();
+                    return;
+                }
+                'X' => {
+                    self.err.interaction = Interaction::Scroll;
+                    self.jump_out();
+                }
+                _ => {}
+            }
+            // Print the menu of available options.
+            self.printer
+                .print_str("Type <return> to proceed, S to scroll future error messages,");
+            self.printer
+                .print_nl("R to run without stopping, Q to run quietly,");
+            self.printer.print_nl("I to insert something, ");
+            if self
+                .input
+                .stack
+                .iter()
+                .any(|l| matches!(l, Level::Text(t) if t.is_input_file))
+            {
+                self.printer.print_str("E to edit your file,");
+            }
+            if self.err.deletions_allowed {
+                self.printer
+                    .print_nl("1 or ... or 9 to ignore the next 1 to 9 tokens of input,");
+            }
+            self.printer.print_nl("H for help, X to quit.");
+        }
+    }
+
+    /// Pops finished terminal levels before prompting
+    /// (`clear_for_error_prompt`, §330).
+    fn clear_for_error_prompt(&mut self) {
+        while self.input.stack.len() > 1 {
+            match self.input.stack.last() {
+                Some(Level::Text(t))
+                    if matches!(t.source, LineSource::Terminal) && t.loc >= t.buf.len() =>
+                {
+                    self.end_file_reading();
+                }
+                _ => break,
+            }
+        }
+        self.printer.print_ln();
+    }
 
     /// Prints `\errhelp` (`give_err_help`).
     pub fn give_err_help(&mut self) {
