@@ -182,6 +182,13 @@ impl LuaTexHost {
         retex_lpeg::install(&lua)?;
         retex_engine::timing::mark("create: LPeg");
         siolib::install(&lua)?;
+        // The command line, as LuaTeX's `arg`: the program name as invoked
+        // at index 0, then the arguments verbatim (hyperxmp reads it).
+        let arg = lua.create_table()?;
+        for (i, a) in std::env::args_os().enumerate() {
+            arg.raw_set(i as i64, lua.create_string(a.as_encoded_bytes())?)?;
+        }
+        lua.globals().set("arg", arg)?;
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
             .exec()?;
@@ -370,6 +377,14 @@ pub fn lua_error_message(e: &mlua::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arg_holds_the_command_line() {
+        let host = LuaTexHost::new().expect("host");
+        let (n, first): (i64, String) = host.lua().load("return #arg, arg[0]").eval().expect("arg");
+        assert_eq!(n as usize, std::env::args().count() - 1);
+        assert_eq!(first, std::env::args().next().unwrap());
+    }
 
     #[test]
     fn lpeg_is_installed() {
