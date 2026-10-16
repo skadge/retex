@@ -353,14 +353,13 @@ impl Engine {
 
     /// Runs Lua code for `\directlua`.
     pub fn run_lua(&mut self, code: &[u8]) {
-        let Some(mut host) = self.lua.take() else {
+        let Some(host) = self.lua.clone() else {
             self.print_err("retex: \\directlua needs the Lua interpreter");
             self.help(&[]);
             self.error();
             return;
         };
         let r = host.run(self, "\\directlua", code);
-        self.lua = Some(host);
         if let Err(msg) = r {
             self.lua_error(&msg);
         }
@@ -425,3 +424,25 @@ impl Engine {
 /// Avoids an unused import warning while `pg` is not used directly.
 #[allow(dead_code)]
 const _PG: u32 = pg::assign_int::COUNT;
+
+impl Engine {
+    /// Converts a dimension string like `"1.5pt"` to scaled points by
+    /// running TeX's dimension scanner on it (for the Lua API).
+    pub fn dimen_from_string(&mut self, s: &str) -> i64 {
+        let mut toks = crate::the::str_toks(s.as_bytes());
+        let stop = Token::cs(self.cs.frozen_relax);
+        toks.push(stop);
+        let depth = self.input.stack.len();
+        self.ins_list(Rc::from(toks));
+        self.scan_normal_dimen();
+        let v = self.cur_val;
+        // Discard whatever the scanner left, up to the stop marker.
+        while self.input.stack.len() > depth {
+            self.get_token();
+            if self.cur_tok == stop {
+                break;
+            }
+        }
+        i64::from(v)
+    }
+}

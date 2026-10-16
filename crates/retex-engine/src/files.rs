@@ -516,13 +516,10 @@ impl Engine {
         self.finish_output();
         if self.total_pages == 0 {
             self.printer.print_nl("No pages of output.");
+            self.printer.print_ln();
         }
         if self.printer.log_opened() {
-            self.printer.selector = Selector::LogOnly;
-            if let Some(name) = self.files.log_name.clone() {
-                let _ = name;
-            }
-            self.printer.print_ln();
+            self.printer.log_raw(b"\n");
             self.printer.close_log();
             self.printer.selector = Selector::TermOnly;
             if let Some(name) = self.files.log_name.clone() {

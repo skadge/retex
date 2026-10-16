@@ -91,6 +91,9 @@ fn main() -> ExitCode {
         Ok(k) => engine.kpse = Some(k),
         Err(e) => eprintln!("retex: kpathsea: {e}"),
     }
+    if let Err(e) = retex_lua::LuaTexHost::attach(&mut engine) {
+        eprintln!("retex: cannot initialize Lua: {e}");
+    }
     match engine.run() {
         Outcome::Ended | Outcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {

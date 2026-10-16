@@ -6,7 +6,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+# One audited unsafe site: creating the Lua state with the debug library
+# (see ARCHITECTURE.md, "Audited unsafe sites").
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
 
 [dependencies]
+retex-engine.workspace = true
+retex-kpath.workspace = true
+mlua.workspace = true

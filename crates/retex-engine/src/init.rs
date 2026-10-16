@@ -167,6 +167,8 @@ impl Engine {
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
             total_pages: 0,
+            pending_lua_tokens: None,
+            input_line_for_lua: 0,
         };
         e.err.interaction = options.interaction;
         e.err.file_line_error = options.file_line_error;

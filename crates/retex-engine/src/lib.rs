@@ -57,13 +57,13 @@ use token::Token;
 /// Callbacks from the engine into an embedded Lua interpreter.
 ///
 /// The engine does not depend on Lua. `\directlua` and related primitives
-/// call this trait, which `retex-lua` implements. The host is temporarily
-/// taken out of the engine while it runs, so it can be handed `&mut Engine`.
+/// call this trait, which `retex-lua` implements. The host is shared
+/// (`Rc`), so nested calls (Lua → TeX → Lua) reach it too.
 pub trait LuaHost {
     /// Runs a chunk of Lua code for `\directlua` (or `\latelua`, etc.).
     /// `name` is the chunk name. Text printed with `tex.print` must be
     /// pushed back into the engine's input by the host.
-    fn run(&mut self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
+    fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
 }
 
 /// A one-shot callback into the host, run with the engine borrowed.
@@ -90,7 +90,7 @@ pub struct Engine {
     /// The file finder.
     pub kpse: Option<retex_kpath::Kpathsea>,
     /// The Lua interpreter, when available.
-    pub lua: Option<Box<dyn LuaHost>>,
+    pub lua: Option<std::rc::Rc<dyn LuaHost>>,
 
     /// The current command code (`cur_cmd`).
     pub cur_cmd: Cmd,
@@ -191,6 +191,10 @@ pub struct Engine {
     pub dirs: [i32; 8],
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
+    /// Tokens printed from Lua waiting to be pushed as a token list.
+    pub pending_lua_tokens: Option<Vec<Token>>,
+    /// The line number reported while reading Lua output.
+    pub input_line_for_lua: i32,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.
