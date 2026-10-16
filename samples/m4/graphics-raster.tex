@@ -1,0 +1,31 @@
+% M4 sample: raster images (PNG, JPEG) with graphicx: sizes, scaling,
+% rotation, aspect ratio, transparency, CMYK and palette images.
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\section{PNG and JPEG}
+\includegraphics[width=4cm]{example-image-a.png}\hfill
+\includegraphics[height=3cm]{example-image-c.jpg}\hfill
+\includegraphics[scale=0.15]{example-image.jpg}
+
+\section{Transformations}
+\includegraphics[width=3cm,angle=30]{example-image-a.png}\hfill
+\includegraphics[width=3cm,height=1.5cm]{example-image-a.png}\hfill
+\includegraphics[width=3cm,height=1.5cm,keepaspectratio]{example-image-a.png}\hfill
+\rotatebox{90}{\includegraphics[width=2cm]{example-image-c.jpg}}
+
+\section{Special images}
+Transparency over text:
+\makebox[0pt][l]{\includegraphics[width=3cm]{transparent.png}}%
+Text behind a semi-transparent image, running long enough to pass under it.
+
+CMYK JPEG: \includegraphics[width=2cm]{cmyk.jpg}\quad
+Palette PNG: \includegraphics[width=2cm]{palette.png}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.45\textwidth]{example-image-a.png}\hfill
+\includegraphics[width=0.45\textwidth]{example-image-c.jpg}
+\caption{Two images side by side.}
+\end{figure}
+\end{document}

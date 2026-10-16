@@ -113,7 +113,7 @@ chapters, running heads, roman/arabic page numbers, verbatim, appendix),
 `footnotes-math.tex` (`\thanks`, footnotes, `\textsuperscript`, small
 formulas in text). Math in M1 means what these need: math mode with scripts,
 fractions, radicals and big operators in traditional (TFM) fonts.
-**Gate:** `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
+**Gate:** every sample in `samples/m1/`, and `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
 paper: two columns, Libertine fonts, floats, BibTeX references) built with a
 single `retex article.tex` is raster-identical to the `lualatex` + `bibtex`
 reference build, at least 10× faster. (The reference build takes about 24 s:
@@ -142,12 +142,23 @@ Samples (`samples/m3/`): `amsmath-showcase.tex` (align, gather, multline,
 cases, matrices, theorems), `unicode-math.tex` (OpenType math with Unicode
 input, stretchy delimiters, accents) and `math-layout.tex` (limits, stacked
 scripts, arrays, spacing, operator names).
+**Gate:** every sample in `samples/m3/` is raster-identical to its reference.
 
 ### M4 — Graphics and PDF backend
 `graphicx` (PNG/JPEG/PDF inclusion), `xcolor`, `hyperref` (annotations,
 outlines, destinations), `\pdfextension` objects and resources, shadings,
 patterns, transparency, `\write18` (gnuplot), `geometry`. Type 1 font
 embedding (the newtx and CM math fonts of the complex project).
+Images must be fast (a main cause of slow TeX runs): header-only probing,
+JPEG data and most PNG data copied without decoding, lazy PDF parsing,
+caching of costly conversions.
+Samples (`samples/m4/`, with local test images and the `mwe` example
+images from TeX Live): `graphics-raster.tex` (PNG/JPEG sizes, scaling,
+rotation, transparency, CMYK and palette images), `graphics-pdf.tex` (PDF
+pages, page selection, trim/clip/viewport, scaled and rotated boxes) and
+`color-links.tex` (xcolor text and boxes, hyperref links, bookmarks,
+metadata).
+**Gate:** every sample in `samples/m4/` is raster-identical to its reference.
 
 ### M5 — pgf/TikZ litmus
 `cargo xtask pgf` is green: first the regression tests, then the box tests of

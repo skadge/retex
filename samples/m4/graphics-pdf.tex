@@ -1,0 +1,25 @@
+% M4 sample: PDF images: pages of multi-page files, page boxes, trimming,
+% clipping, viewports and scaled boxes.
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\section{PDF pages}
+\includegraphics[width=4cm]{example-image-b.pdf}\hfill
+\includegraphics[width=3cm,page=2]{example-image-a4-numbered.pdf}\hfill
+\includegraphics[width=3cm,page=5]{example-image-a4-numbered.pdf}
+
+\section{Trim, clip and viewport}
+\includegraphics[width=4cm,trim=50 30 50 30,clip]{example-image-b.pdf}\hfill
+\includegraphics[width=4cm,viewport=0 0 160 120,clip]{example-image-b.pdf}\hfill
+\fbox{\includegraphics[width=3cm,trim=20 20 20 20]{example-image-b.pdf}}
+
+\section{Boxes}
+\scalebox{2}{Scaled text} \quad \resizebox{3cm}{!}{Resized text}\quad
+\reflectbox{Mirrored} \quad \rotatebox[origin=c]{45}{Rotated}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth,angle=-10]{example-image-b.pdf}
+\caption{A rotated PDF figure.}
+\end{figure}
+\end{document}
