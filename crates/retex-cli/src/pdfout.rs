@@ -26,7 +26,13 @@ pub struct PdfBackend {
     /// Font data by PDF font id (for subsetting at the end).
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
     /// Included PDF files, parsed once, with the objects already copied.
-    pdf_files: HashMap<PathBuf, (retex_image::pdf::PdfFile, retex_pdf::import::PdfImport)>,
+    pdf_files: HashMap<
+        PathBuf,
+        (
+            std::rc::Rc<retex_image::pdf::PdfFile>,
+            retex_pdf::import::PdfImport,
+        ),
+    >,
     error: Option<String>,
 }
 
@@ -225,7 +231,8 @@ impl PdfBackend {
             return Ok(());
         };
         if !self.pdf_files.contains_key(&img.path) {
-            let file = retex_image::pdf::PdfFile::open(&img.path).map_err(|e| e.to_string())?;
+            let file =
+                retex_image::pdf::PdfFile::open_cached(&img.path).map_err(|e| e.to_string())?;
             self.pdf_files.insert(
                 img.path.clone(),
                 (file, retex_pdf::import::PdfImport::new()),

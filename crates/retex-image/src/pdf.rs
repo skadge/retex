@@ -190,6 +190,10 @@ impl Page {
     }
 }
 
+/// The kids of a page tree node, each with the number of pages up to and
+/// including it.
+type KidTable = Vec<(Object, u32)>;
+
 /// A parsed PDF file.
 ///
 /// It owns the file's bytes and caches what it has parsed, so keep one
@@ -207,6 +211,8 @@ pub struct PdfFile {
     objects: RefCell<HashMap<u32, Option<Rc<Object>>>>,
     objstms: RefCell<HashMap<u32, Option<Rc<ObjStm>>>>,
     page_cache: RefCell<HashMap<u32, Rc<Page>>>,
+    /// Per page tree node: its kids with cumulative page counts.
+    kid_tables: RefCell<HashMap<u32, Rc<KidTable>>>,
 }
 
 /// Maximum depth of the page tree and of reference chains.
@@ -223,6 +229,32 @@ impl PdfFile {
         let data = std::fs::read(path)
             .map_err(|e| Error::Malformed(format!("{}: {e}", path.display())))?;
         PdfFile::from_vec(data)
+    }
+
+    /// The parsed file at `path`, shared: a file is read and parsed once
+    /// per thread as long as its size and modification time do not change.
+    /// `\saveimageresource` of every page of a file, and the backend
+    /// writing them, then cost one read and one cross-reference parse in
+    /// all.
+    pub fn open_cached(path: &std::path::Path) -> Result<Rc<PdfFile>, Error> {
+        type Key = (u64, Option<std::time::SystemTime>);
+        thread_local! {
+            static CACHE: RefCell<HashMap<std::path::PathBuf, (Key, Rc<PdfFile>)>> =
+                RefCell::new(HashMap::new());
+        }
+        let meta = std::fs::metadata(path)
+            .map_err(|e| Error::Malformed(format!("{}: {e}", path.display())))?;
+        let key = (meta.len(), meta.modified().ok());
+        if let Some(f) = CACHE.with_borrow(|c| {
+            c.get(path)
+                .filter(|(k, _)| *k == key)
+                .map(|(_, f)| f.clone())
+        }) {
+            return Ok(f);
+        }
+        let f = Rc::new(PdfFile::open(path)?);
+        CACHE.with_borrow_mut(|c| c.insert(path.to_path_buf(), (key, f.clone())));
+        Ok(f)
     }
 
     /// Parses `data`, taking ownership of it.
@@ -244,6 +276,7 @@ impl PdfFile {
             objects: RefCell::new(HashMap::new()),
             objstms: RefCell::new(HashMap::new()),
             page_cache: RefCell::new(HashMap::new()),
+            kid_tables: RefCell::new(HashMap::new()),
         };
         file.read_xref().ok_or_else(failed)?;
         // Lookups made while the sections were incomplete may have failed.
@@ -369,31 +402,55 @@ impl PdfFile {
                 }
                 return Some(self.make_page(n, obj_num, dict.clone(), inherited));
             };
-            let kids = self.resolve(kids)?;
-            let Object::Array(kids) = &*kids else {
-                return None;
+            let table = match self.kid_tables.borrow().get(&obj_num) {
+                Some(t) if obj_num != 0 => Some(t.clone()),
+                _ => None,
             };
-            let mut next = None;
-            for kid in kids {
-                let k = self.resolve(kid)?;
-                let kd = k.as_dict()?;
-                let count = if kd.get(b"Kids").is_some() {
-                    kd.get(b"Count")
-                        .and_then(Object::as_i64)
-                        .unwrap_or(0)
-                        .clamp(0, i64::from(u32::MAX)) as u32
-                } else {
-                    1
-                };
-                if left <= count {
-                    next = Some(kid.clone());
-                    break;
+            let table = match table {
+                Some(t) => t,
+                None => {
+                    let t = Rc::new(self.kid_table(kids)?);
+                    if obj_num != 0 {
+                        self.kid_tables.borrow_mut().insert(obj_num, t.clone());
+                    }
+                    t
                 }
-                left -= count;
+            };
+            // The first kid whose cumulative count reaches `left`.
+            let i = table.partition_point(|(_, end)| *end < left);
+            let (kid, _) = table.get(i)?;
+            if i > 0 {
+                left -= table[i - 1].1;
             }
+            let next = Some(kid.clone());
             node_ref = next?;
         }
         None
+    }
+
+    /// The kids of a page tree node with the cumulative page counts.
+    fn kid_table(&self, kids: &Object) -> Option<KidTable> {
+        let kids = self.resolve(kids)?;
+        let Object::Array(kids) = &*kids else {
+            return None;
+        };
+        let mut total = 0u32;
+        let mut table = Vec::with_capacity(kids.len());
+        for kid in kids {
+            let k = self.resolve(kid)?;
+            let kd = k.as_dict()?;
+            let count = if kd.get(b"Kids").is_some() {
+                kd.get(b"Count")
+                    .and_then(Object::as_i64)
+                    .unwrap_or(0)
+                    .clamp(0, i64::from(u32::MAX)) as u32
+            } else {
+                1
+            };
+            total = total.saturating_add(count);
+            table.push((kid.clone(), total));
+        }
+        Some(table)
     }
 
     fn make_page(&self, number: u32, obj: u32, dict: Dict, inherited: [Option<Object>; 6]) -> Page {

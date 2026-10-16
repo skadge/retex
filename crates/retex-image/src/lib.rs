@@ -161,6 +161,10 @@ pub fn probe_file(path: &std::path::Path, page: u32, page_box: PageBox) -> Resul
         .take(HEAD as u64)
         .read_to_end(&mut head)
         .map_err(io)?;
+    if kind_of(&head) == Some(Kind::Pdf) {
+        // Parsed once per file (see `PdfFile::open_cached`).
+        return pdf_info(&*pdf::PdfFile::open_cached(path)?, page, page_box);
+    }
     if head.len() == HEAD
         && matches!(kind_of(&head), Some(Kind::Png | Kind::Jpeg))
         && let Ok(info) = probe(&head, page, page_box)
@@ -168,10 +172,6 @@ pub fn probe_file(path: &std::path::Path, page: u32, page_box: PageBox) -> Resul
         return Ok(info);
     }
     file.read_to_end(&mut head).map_err(io)?;
-    if kind_of(&head) == Some(Kind::Pdf) {
-        // Parse without copying the file again.
-        return pdf_info(&pdf::PdfFile::from_vec(head)?, page, page_box);
-    }
     probe(&head, page, page_box)
 }
 
