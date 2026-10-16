@@ -51,6 +51,14 @@ local function patt_error(s, i)
   error("pattern error near '" .. near .. "'", 0)
 end
 
+-- `=name` matches the same text as the last group named `name`.
+local function equalcap(s, i, c)
+  if type(c) ~= "string" then return nil end
+  local e = #c + i
+  if s:sub(i, e - 1) == c then return e end
+  return nil
+end
+
 local function add(a, b) return a + b end
 local function mul(a, b) return a * b end
 
@@ -106,7 +114,7 @@ local syntax = P{ "Pattern",
   Prefix = "&" * Sp * V"Prefix" / function(p) return #p end
     + "!" * Sp * V"Prefix" / function(p) return -p end
     + V"Suffix",
-  Suffix = Cf(V"Primary" * Sp * (V"Op" * Sp)^0, suffix),
+  Suffix = Cf(V"Primary" * Sp * (Cg(V"Op") * Sp)^0, suffix),
   Op = C(S"+*?")
     + C"^" * C(S"+-"^-1) * C(R"09"^1)
     + C"->" * Sp * (str + num)
@@ -119,7 +127,7 @@ local syntax = P{ "Pattern",
     + class
     + defined
     + "{:" * (name * ":" + Cc(nil)) * V"Exp" * ":}" / function(n, p) return Cg(p, n) end
-    + "=" * name / function(n) return Cb(n) end
+    + "=" * name / function(n) return Cmt(Cb(n), equalcap) end
     + P"{}" / function() return Cp() end
     + "{~" * V"Exp" * "~}" / Cs
     + "{|" * V"Exp" * "|}" / Ct
