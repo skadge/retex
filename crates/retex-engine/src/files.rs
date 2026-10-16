@@ -555,11 +555,13 @@ impl Engine {
                 let n = self.pdf.next_obj;
                 // Named destinations are not tracked yet.
                 let names = 0;
+                // Observed: one word, plus ten per box resource.
+                let words = 1 + 10 * self.box_resources.len();
                 self.printer.log_raw(
                     format!(
                         "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n \
                          {names} named destinations out of 1000 (max. 131072)\n \
-                         1 words of extra memory for PDF output out of 10000 (max. 100000000)\n",
+                         {words} words of extra memory for PDF output out of 10000 (max. 100000000)\n",
                         n.max(1000)
                     )
                     .as_bytes(),

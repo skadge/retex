@@ -416,6 +416,12 @@ impl Content {
     /// computed by [`crate::import::form_matrix`]. LuaTeX writes `a`–`d`
     /// with 6 decimals and the translation like other positions.
     pub fn form(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
+        self.xobject("Im", n, x, y, m);
+    }
+
+    /// Draws XObject `/<prefix><n>` with matrix `m` (whose translation is
+    /// added to (`x`, `y`)): `q a b c d x y cm /<prefix><n> Do Q`.
+    pub fn xobject(&mut self, prefix: &str, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
         self.end_text();
         let unit = self.l as f64;
         let tx = self.scaled(x) + (m[4] * unit).round() as i64;
@@ -430,7 +436,7 @@ impl Content {
         self.buf.push(b' ');
         self.num(dy);
         self.buf
-            .extend_from_slice(format!(" cm\n/Im{n} Do\nQ\n").as_bytes());
+            .extend_from_slice(format!(" cm\n/{prefix}{n} Do\nQ\n").as_bytes());
     }
 
     /// `\pdfextension save` at (`x`, `y`): an origin-mode literal `q`.

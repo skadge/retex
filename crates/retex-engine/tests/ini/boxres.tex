@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Box resources: saving, sizes when used, \box nodes.
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=300pt \pageheight=200pt
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\setbox0\hbox{\vrule width 40pt height 20pt depth 5pt\kern5pt\vrule width 10pt height 3pt}
+\saveboxresource 0 \message{[\the\lastsavedboxresourceindex]}
+\setbox2\vbox{\hrule width 30pt height 2pt\kern4pt\hrule height 1pt}
+\saveboxresource 2 \message{[\the\lastsavedboxresourceindex]}
+\setbox1\hbox{\useboxresource 1 \useboxresource width 100pt 1\useboxresource height 10pt 2\useboxresource 2}
+\showbox1
+\directlua{for n in node.traverse(tex.box[1].head) do texio.write_nl("NODE "..node.type(n.id).." sub="..tostring(n.subtype).." w="..n.width.." h="..n.height.." d="..n.depth) end}
+\end

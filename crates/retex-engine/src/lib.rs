@@ -296,6 +296,10 @@ pub struct Engine {
     pub last_image_index: i32,
     /// `\lastsavedimageresourcepages`.
     pub last_image_pages: i32,
+    /// Box resources (`\saveboxresource`), numbered from 1.
+    pub box_resources: Vec<image::BoxResource>,
+    /// `\lastsavedboxresourceindex`.
+    pub last_box_index: i32,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.

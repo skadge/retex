@@ -499,6 +499,24 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn write_image(&mut self, engine: &Engine, index: u32) {
         self.get(engine).write_image(engine, index);
     }
+    fn begin_box_form(
+        &mut self,
+        engine: &Engine,
+        index: u32,
+        size: (i32, i32, i32),
+        attr: &[u8],
+        resources: &[u8],
+    ) {
+        self.get(engine)
+            .begin_box_form(engine, index, size, attr, resources);
+    }
+    fn end_box_form(&mut self, engine: &Engine) {
+        self.get(engine).end_box_form(engine);
+    }
+    fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        self.get(engine)
+            .box_form(engine, index, x, y, width, height);
+    }
     fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
         self.get(engine).image(engine, index, x, y, width, height);
     }

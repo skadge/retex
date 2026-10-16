@@ -81,6 +81,10 @@ impl Engine {
                             self.save_image_resource(true);
                             return;
                         }
+                        ext::SAVE_BOX_RESOURCE => {
+                            self.save_box_resource(true);
+                            return;
+                        }
                         _ => {}
                     }
                 }
@@ -105,6 +109,8 @@ impl Engine {
             ext::PDF_EXTENSION => self.pdf_extension(false),
             ext::SAVE_IMAGE_RESOURCE => self.save_image_resource(false),
             ext::USE_IMAGE_RESOURCE => self.use_image_resource(),
+            ext::SAVE_BOX_RESOURCE => self.save_box_resource(false),
+            ext::USE_BOX_RESOURCE => self.use_box_resource(),
             ext::END_LOCAL_CONTROL => {}
             _ => {
                 let (c, r) = (self.cur_cmd, self.cur_chr);
@@ -388,6 +394,7 @@ impl Engine {
         match m {
             li::LAST_SAVED_IMAGE_RESOURCE_INDEX => self.last_image_index,
             li::LAST_SAVED_IMAGE_RESOURCE_PAGES => self.last_image_pages,
+            li::LAST_SAVED_BOX_RESOURCE_INDEX => self.last_box_index,
             _ => 0,
         }
     }

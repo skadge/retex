@@ -260,6 +260,36 @@ impl PdfBackend {
 }
 
 impl Backend for PdfBackend {
+    fn begin_box_form(
+        &mut self,
+        engine: &Engine,
+        index: u32,
+        size: (i32, i32, i32),
+        attr: &[u8],
+        resources: &[u8],
+    ) {
+        self.open(engine);
+        if let Some(doc) = self.doc.as_mut() {
+            doc.begin_box_form(index, size, attr, resources);
+        }
+    }
+
+    fn end_box_form(&mut self, _engine: &Engine) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.end_box_form()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn box_form(&mut self, _engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.box_form(index, x, y, width, height)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
     fn write_image(&mut self, engine: &Engine, index: u32) {
         self.ensure_image(engine, index);
     }
