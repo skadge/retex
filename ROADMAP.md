@@ -187,6 +187,6 @@ the engine state taken just before the first read of an auxiliary file.
 | M0 | done (tag `v0.1.0-m0`): raster-identical m0; ~80 ms vs lualatex's ~0.45 s (5–6×), the 10× target is revisited with M1's larger documents |
 | M1 | in progress: BibTeX/biber in the pass driver, readable default output; fonts (fontspec) and math under way |
 | M2, M3 | not started (math core under way for M1) |
-| M4 | in progress: PNG/JPEG inclusion done (`graphics-raster.tex` pixel-identical, 5× faster); PDF inclusion and hyperref structures under way |
+| M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; hyperref structures under way; Type 1 fonts pending |
 | M5–M7 | not started |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
