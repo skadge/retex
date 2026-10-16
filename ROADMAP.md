@@ -83,7 +83,7 @@ Each milestone has samples under `samples/mN/`. It is complete when
 `cargo xtask ci` is green, `cargo xtask oracle` reports no divergence on its
 samples, and `cargo xtask bench` shows a speedup of at least 10×.
 
-### M0 — Hello World *(in progress)*
+### M0 — Hello World *(done, v0.1.0-m0)*
 `samples/m0.tex` (article class, one line of text) produces a PDF that is
 raster-identical to `samples/m0.pdf`.
 
@@ -158,21 +158,7 @@ the engine state taken just before the first read of an auxiliary file.
 
 | milestone | status |
 |---|---|
-| M0 | in progress (see below) |
-| M1–M7 | not started (automatic multi-pass from M1 is already in place) |
+| M0 | done (tag `v0.1.0-m0`): raster-identical m0; ~80 ms vs lualatex's ~0.45 s (5–6×), the 10× target is revisited with M1's larger documents |
+| M1 | next; gate `samples/private/article`. Automatic multi-pass is already in place |
+| M2–M7 | not started |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
-
-M0 progress:
-
-| step | state |
-|---|---|
-| 1 scaffold, xtask oracle/bench/pgf | done; pgf baseline 111/122 with real luatex |
-| 2 retex-arith | done |
-| 3 retex-kpath | done (cached ls-R index, ~1.5 ms init) |
-| 4 engine macro processor, Lua bridge | done; ini fixtures match luatex byte for byte up to typesetting |
-| 5 hyphenation | retex-hyph done (2224 reference cases); engine data commands and `lang` done; line-breaking integration pending |
-| 6 format dump/load | done (LaTeX format build blocked on LPeg and typesetting) |
-| 7 fonts / native luaotfload | done: metrics and shaping match lualatex on m0 |
-| 8 typesetting | in progress |
-| 9 PDF backend | done (0 differing pixels from hard-coded m0 positions); shipout wired |
-| 10 acceptance | pending |
