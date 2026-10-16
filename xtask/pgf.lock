@@ -1,0 +1,5 @@
+# The pgf-tikz/pgf revision tested by `cargo xtask pgf` (master head on
+# 2026-10-16). Update both lines together, then rerun
+# `cargo xtask pgf --baseline` and commit bench/pgf-baseline.json.
+repository = https://github.com/pgf-tikz/pgf
+commit = f8665b683f0a9448d7a1f1198d5caf56fa4707dc
