@@ -89,7 +89,13 @@ pub fn round_decimals(digits: &[u8]) -> i32 {
 /// the shortest decimal that rounds back to the same scaled value, always
 /// with at least one digit after the point.
 pub fn print_scaled(out: &mut String, s: i32) {
-    // Use i64 so that i32::MIN can be negated; TeX never produces it.
+    if s == i32::MIN {
+        // TeX never produces this value, but Lua can store it (e.g.
+        // `pdf.setlinkmargin(2^31)`); LuaTeX's negation wraps around and it
+        // prints a doubled minus sign.
+        out.push_str("--32768.0");
+        return;
+    }
     let mut s = i64::from(s);
     if s < 0 {
         out.push('-');
@@ -398,6 +404,8 @@ mod tests {
             (655360, "10.0"),
             (26214, "0.4"),
             (32768 + 1, "0.50002"),
+            // As LuaTeX prints it.
+            (i32::MIN, "--32768.0"),
         ];
         for (v, s) in cases {
             assert_eq!(Scaled(v).to_tex_string(), s, "value {v}");
