@@ -89,6 +89,8 @@ pub enum ObjKind {
     Font,
     /// Image XObjects (`\saveimageresource`).
     Ximage,
+    /// Box resources (`\saveboxresource`).
+    Xform,
 }
 
 impl ObjKind {
@@ -101,6 +103,7 @@ impl ObjKind {
             ObjKind::Page => "page",
             ObjKind::Font => "font",
             ObjKind::Ximage => "ximage",
+            ObjKind::Xform => "xform",
         }
     }
 }

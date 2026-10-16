@@ -311,6 +311,34 @@ impl<W: Write> PdfWriter<W> {
         Ok(())
     }
 
+    /// Writes a stream object whose data is copied as is (already encoded,
+    /// for example from an included PDF file): `<< head /Length L tail >>`,
+    /// without the reserved space after the dictionary that
+    /// [`PdfWriter::write_stream`] leaves. `head` and `tail` are serialized
+    /// dictionary entries, possibly empty; `tail` starts with a space.
+    pub fn write_stream_raw(
+        &mut self,
+        r: ObjRef,
+        head: &[u8],
+        tail: &[u8],
+        data: &[u8],
+    ) -> Result<(), Error> {
+        self.check_ref(r)?;
+        self.xref[r.0 as usize] = XrefEntry::InFile(self.out.pos);
+        let mut h = format!("{} 0 obj\n<< ", r.0).into_bytes();
+        h.extend_from_slice(head);
+        if !head.is_empty() {
+            h.push(b' ');
+        }
+        h.extend_from_slice(format!("/Length {}", data.len()).as_bytes());
+        h.extend_from_slice(tail);
+        h.extend_from_slice(b" >>\nstream\n");
+        self.out.write_all(&h)?;
+        self.out.write_all(data)?;
+        self.out.write_all(b"\nendstream\nendobj\n")?;
+        Ok(())
+    }
+
     /// Writes the current object stream, if it holds any object.
     pub fn flush_objstm(&mut self) -> Result<(), Error> {
         self.write_objstm(true)

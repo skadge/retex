@@ -1,0 +1,86 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R] /Count 13 >>
+endobj
+3 0 obj
+<<  /Length 62 >>
+stream
+0 0 1 rg 10 10 50 50 re f BT /F1 12 Tf 20 100 Td (Hello) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [10 20 210 330] /CropBox [15 25 180 300] /BleedBox [12 22 200 320] /TrimBox [20 30 170 290] /ArtBox [30 40 160 280] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 90 /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /CropBox [-10 -10 250 350] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /TrimBox [20 30 170 290] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /CropBox [180 290 20 30] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 270 /CropBox [15 25 180 300] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200.5 300.25] /Rotate -90 /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 45 /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /BleedBox [-5 -5 180 300] /CropBox [10 10 190 290] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /CropBox [300 400 500 600] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+21 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 180 /CropBox [15 25 180 300] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300.123456789 400.00001] /Rotate 450 /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000207 00000 n 
+0000000320 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000390 00000 n 
+0000000517 00000 n 
+0000000746 00000 n 
+0000000884 00000 n 
+0000001038 00000 n 
+0000001190 00000 n 
+0000001342 00000 n 
+0000001506 00000 n 
+0000001650 00000 n 
+0000001788 00000 n 
+0000001966 00000 n 
+0000002120 00000 n 
+0000002284 00000 n 
+trailer
+<< /Size 23 /Root 1 0 R >>
+startxref
+2439
+%%EOF

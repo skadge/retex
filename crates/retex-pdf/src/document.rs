@@ -157,6 +157,22 @@ struct OpenPage {
     objects: Vec<(ObjRef, RawObject)>,
     /// Destinations on the page.
     dests: Vec<(ObjRef, Vec<u8>)>,
+    /// Set when the contents and the page dictionary have been written:
+    /// the `/Annots` array, if any.
+    closed: Option<Option<ObjRef>>,
+    /// Box resources (`\saveboxresource`) used, in order of first use.
+    box_forms: Vec<u32>,
+}
+
+/// A box resource being written (`\saveboxresource`): drawing goes into
+/// its own content stream and resources.
+struct OpenForm {
+    n: u32,
+    obj: ObjRef,
+    size: (Sp, Sp, Sp),
+    attr: Vec<u8>,
+    resources: Vec<u8>,
+    target: OpenPage,
 }
 
 /// A PDF document being written.
@@ -183,6 +199,10 @@ pub struct Document<W: Write> {
     /// The last page shipped: its object and size.
     last_page: Option<(ObjRef, Sp, Sp)>,
     extras: DocExtras,
+    /// Box resources written: object and natural size (w, h, d).
+    box_forms: HashMap<u32, (ObjRef, (Sp, Sp, Sp))>,
+    /// Box resources being written, innermost last.
+    open_forms: Vec<OpenForm>,
 }
 
 impl<W: Write> Document<W> {
@@ -199,6 +219,8 @@ impl<W: Write> Document<W> {
             images: HashMap::new(),
             last_page: None,
             extras: DocExtras::default(),
+            box_forms: HashMap::new(),
+            open_forms: Vec::new(),
         })
     }
 
@@ -268,6 +290,8 @@ impl<W: Write> Document<W> {
             links: Vec::new(),
             objects: Vec::new(),
             dests: Vec::new(),
+            closed: None,
+            box_forms: Vec::new(),
         });
         Ok(())
     }
@@ -280,7 +304,7 @@ impl<W: Write> Document<W> {
     /// Adds page attributes (`\pdfvariable pageattr`, Lua's
     /// `pdf.setpageattributes`), each preceded by a space.
     pub fn add_page_attr(&mut self, raw: &[u8]) -> Result<(), Error> {
-        let p = self.open()?;
+        let p = self.real_page()?;
         p.attr.push(b' ');
         p.attr.extend_from_slice(raw);
         Ok(())
@@ -291,13 +315,13 @@ impl<W: Write> Document<W> {
     pub fn add_annot(&mut self, obj: ObjRef, rect: [Sp; 4], data: &[u8]) -> Result<(), Error> {
         let digits = self.opts.decimal_digits.get();
         let d = annot_dict(rect, data, digits);
-        self.open()?.annots.push((obj, Some(d)));
+        self.real_page()?.annots.push((obj, Some(d)));
         Ok(())
     }
 
     /// Lists an annotation written by other means in the page's `/Annots`.
     pub fn add_annot_ref(&mut self, obj: ObjRef) -> Result<(), Error> {
-        self.open()?.annots.push((obj, None));
+        self.real_page()?.annots.push((obj, None));
         Ok(())
     }
 
@@ -312,14 +336,14 @@ impl<W: Write> Document<W> {
     ) -> Result<(), Error> {
         let digits = self.opts.decimal_digits.get();
         let d = link_dict(rect, attr, action, digits);
-        self.open()?.links.push((obj, d));
+        self.real_page()?.links.push((obj, d));
         Ok(())
     }
 
     /// Adds a destination on the current page.
     pub fn add_dest(&mut self, obj: ObjRef, view: DestView, named: bool) -> Result<(), Error> {
         let digits = self.opts.decimal_digits.get();
-        let p = self.open()?;
+        let p = self.real_page()?;
         let d = dest_object(p.page, view, named, digits);
         p.dests.push((obj, d));
         Ok(())
@@ -327,7 +351,7 @@ impl<W: Write> Document<W> {
 
     /// Writes `obj` together with the current page (`\pdfextension refobj`).
     pub fn add_page_object(&mut self, obj: ObjRef, raw: RawObject) -> Result<(), Error> {
-        let p = self.open()?;
+        let p = self.real_page()?;
         if !p.objects.iter().any(|(o, _)| *o == obj) {
             p.objects.push((obj, raw));
         }
@@ -387,8 +411,145 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
-    fn open(&mut self) -> Result<&mut OpenPage, Error> {
+    /// The page being shipped, even while a box resource is written into
+    /// (annotations and destinations belong to pages).
+    fn real_page(&mut self) -> Result<&mut OpenPage, Error> {
         self.page.as_mut().ok_or(Error::NoPage)
+    }
+
+    fn open(&mut self) -> Result<&mut OpenPage, Error> {
+        match self.open_forms.last_mut() {
+            Some(f) => Ok(&mut f.target),
+            None => self.page.as_mut().ok_or(Error::NoPage),
+        }
+    }
+
+    /// Whether box resource `n` has been written.
+    pub fn has_box_form(&self, n: u32) -> bool {
+        self.box_forms.contains_key(&n)
+    }
+
+    /// Starts writing box resource `n` (natural size `w`×`h`+`d`): drawing
+    /// goes into the form until [`end_box_form`](Self::end_box_form).
+    /// `attr` and `resources` are extra entries for its dictionary and its
+    /// resources (`\saveboxresource attr {…} resources {…}`).
+    pub fn begin_box_form(&mut self, n: u32, size: (Sp, Sp, Sp), attr: &[u8], resources: &[u8]) {
+        let obj = self.w.alloc();
+        self.open_forms.push(OpenForm {
+            n,
+            obj,
+            size,
+            attr: attr.to_vec(),
+            resources: resources.to_vec(),
+            target: OpenPage {
+                width: size.0,
+                height: size.1 + size.2,
+                resources: obj,
+                page: obj,
+                contents: obj,
+                content: Content::new(self.opts.decimal_digits),
+                fonts: Vec::new(),
+                extra_resources: Vec::new(),
+                images: Vec::new(),
+                box_forms: Vec::new(),
+                attr: Vec::new(),
+                annots: Vec::new(),
+                links: Vec::new(),
+                objects: Vec::new(),
+                dests: Vec::new(),
+                closed: None,
+            },
+        });
+    }
+
+    /// Finishes the innermost box resource and writes it as a form XObject
+    /// (`/BBox [0 0 w h+d]`, identity `/Matrix`, its own resources).
+    pub fn end_box_form(&mut self) -> Result<(), Error> {
+        let f = self.open_forms.pop().ok_or(Error::NoPage)?;
+        let digits = self.opts.decimal_digits.get();
+        let mut res = self.resources_dict(&f.target);
+        let data = f.target.content.finish();
+        if !f.resources.is_empty() {
+            // User resources go first, inside the dictionary.
+            let mut user = b"<< ".to_vec();
+            user.extend_from_slice(&f.resources);
+            res.splice(0..2, user);
+        }
+        let mut d = b"/Type /XObject /Subtype /Form /BBox [ 0 0 ".to_vec();
+        write_fixed(&mut d, sp_to_scaled_bp(f.size.0 as i64, digits), digits);
+        d.push(b' ');
+        write_fixed(
+            &mut d,
+            sp_to_scaled_bp((f.size.1 + f.size.2) as i64, digits),
+            digits,
+        );
+        d.extend_from_slice(b" ] /FormType 1 /Matrix [ 1 0 0 1 0 0 ] /Resources ");
+        d.extend_from_slice(&res);
+        if !f.attr.is_empty() {
+            d.push(b' ');
+            d.extend_from_slice(&f.attr);
+        }
+        self.w.write_stream(f.obj, &d, &data, true)?;
+        self.box_forms.insert(f.n, (f.obj, f.size));
+        Ok(())
+    }
+
+    /// Draws box resource `n` with its lower-left corner at (`x`, `y`),
+    /// scaled to `w` wide and `h` tall (height + depth).
+    pub fn box_form(&mut self, n: u32, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
+        let &(_, (w0, h0, d0)) = self.box_forms.get(&n).ok_or(Error::NoPage)?;
+        let ratio = |a: Sp, b: Sp| {
+            if b == 0 {
+                1.0
+            } else {
+                f64::from(a) / f64::from(b)
+            }
+        };
+        let m = [ratio(w, w0), 0.0, 0.0, ratio(h, h0 + d0), 0.0, 0.0];
+        let p = self.open()?;
+        p.content.xobject("Fm", n, x, y, m);
+        if !p.box_forms.contains(&n) {
+            p.box_forms.push(n);
+        }
+        Ok(())
+    }
+
+    /// The resource dictionary of a page or form.
+    fn resources_dict(&self, p: &OpenPage) -> Vec<u8> {
+        let mut r = b"<<".to_vec();
+        if !p.extra_resources.is_empty() {
+            r.push(b' ');
+            r.extend_from_slice(&p.extra_resources);
+        }
+        if !p.images.is_empty() || !p.box_forms.is_empty() {
+            r.extend_from_slice(b" /XObject <<");
+            for n in &p.images {
+                r.extend_from_slice(format!(" /Im{n} {}", self.images[n]).as_bytes());
+            }
+            for n in &p.box_forms {
+                r.extend_from_slice(format!(" /Fm{n} {}", self.box_forms[n].0).as_bytes());
+            }
+            r.extend_from_slice(b" >>");
+        }
+        if !p.fonts.is_empty() {
+            r.extend_from_slice(b" /Font <<");
+            for fid in &p.fonts {
+                let f = &self.fonts[fid.0];
+                if let (Some(res), Some(t0)) = (f.res, f.type0) {
+                    r.extend_from_slice(format!(" /F{res} {t0}").as_bytes());
+                }
+            }
+            r.extend_from_slice(b" >>");
+        }
+        r.extend_from_slice(b" /ProcSet [ /PDF");
+        if !p.fonts.is_empty() {
+            r.extend_from_slice(b" /Text");
+        }
+        if !p.images.is_empty() {
+            r.extend_from_slice(b" /ImageB /ImageC /ImageI");
+        }
+        r.extend_from_slice(b" ] >>");
+        r
     }
 
     /// Places glyph `cid` of TeX font `tex_font` with its reference point at
@@ -494,14 +655,38 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
-    /// Ends the current page and writes its objects. Returns the page
-    /// object.
-    pub fn end_page(&mut self) -> Result<ObjRef, Error> {
-        let p = self.page.take().ok_or(Error::NoPage)?;
-        let digits = self.opts.decimal_digits.get();
-        let data = p.content.finish();
-        self.w.write_stream(p.contents, b"", &data, true)?;
+    /// Draws written form XObject `n` (an included PDF page) at (`x`, `y`)
+    /// with matrix `m` (see [`Content::form`]).
+    pub fn form_image(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) -> Result<(), Error> {
+        if !self.images.contains_key(&n) {
+            return Err(Error::NoPage);
+        }
+        let p = self.open()?;
+        p.content.form(n, x, y, m);
+        if !p.images.contains(&n) {
+            p.images.push(n);
+        }
+        Ok(())
+    }
 
+    /// Writes the page's content stream and dictionary (allocating its
+    /// `Pages` leaf and, if `has_annots`, its `/Annots` array). Objects the
+    /// page refers to that get their numbers only now (LuaTeX allocates
+    /// link destinations when the links are written) can then be added
+    /// before [`Document::end_page`] writes the rest.
+    pub fn close_page_contents(&mut self, has_annots: bool) -> Result<(), Error> {
+        let digits = self.opts.decimal_digits.get();
+        let fresh = Content::new(self.opts.decimal_digits);
+        let p = self.page.as_mut().ok_or(Error::NoPage)?;
+        if p.closed.is_some() {
+            return Ok(());
+        }
+        let content = std::mem::replace(&mut p.content, fresh);
+        let (contents, page, resources, width, height) =
+            (p.contents, p.page, p.resources, p.width, p.height);
+        let attr = std::mem::take(&mut p.attr);
+        let data = content.finish();
+        self.w.write_stream(contents, b"", &data, true)?;
         if self
             .leaves
             .last()
@@ -513,29 +698,45 @@ impl<W: Write> Document<W> {
         let Some(leaf) = self.leaves.last_mut() else {
             unreachable!("a leaf was just pushed")
         };
-        leaf.1.push(p.page);
+        leaf.1.push(page);
         let parent = leaf.0;
-
-        let mut d = format!(
-            "<< /Type /Page /Contents {} /Resources {} /MediaBox [ 0 0 ",
-            p.contents, p.resources
-        )
-        .into_bytes();
-        write_fixed(&mut d, sp_to_scaled_bp(p.width as i64, digits), digits);
+        let mut d =
+            format!("<< /Type /Page /Contents {contents} /Resources {resources} /MediaBox [ 0 0 ")
+                .into_bytes();
+        write_fixed(&mut d, sp_to_scaled_bp(width as i64, digits), digits);
         d.push(b' ');
-        write_fixed(&mut d, sp_to_scaled_bp(p.height as i64, digits), digits);
+        write_fixed(&mut d, sp_to_scaled_bp(height as i64, digits), digits);
         d.extend_from_slice(b" ]");
-        d.extend_from_slice(&p.attr);
+        d.extend_from_slice(&attr);
         d.extend_from_slice(format!(" /Parent {parent}").as_bytes());
-        let annots = if p.annots.is_empty() && p.links.is_empty() {
-            None
-        } else {
+        let annots = if has_annots {
             let a = self.w.alloc();
             d.extend_from_slice(format!(" /Annots {a}").as_bytes());
             Some(a)
+        } else {
+            None
         };
         d.extend_from_slice(b" >>");
-        self.w.write_object(p.page, &d)?;
+        self.w.write_object(page, &d)?;
+        if let Some(p) = self.page.as_mut() {
+            p.closed = Some(annots);
+        }
+        Ok(())
+    }
+
+    /// Ends the current page and writes its objects. Returns the page
+    /// object.
+    pub fn end_page(&mut self) -> Result<ObjRef, Error> {
+        let has = self
+            .page
+            .as_ref()
+            .is_some_and(|p| !p.annots.is_empty() || !p.links.is_empty());
+        if self.page.as_ref().is_some_and(|p| p.closed.is_none()) {
+            self.close_page_contents(has)?;
+        }
+        let p = self.page.take().ok_or(Error::NoPage)?;
+        let r = self.resources_dict(&p);
+        let annots = p.closed.flatten();
         if let Some(a) = annots {
             let mut arr = b"[".to_vec();
             for r in p
@@ -563,36 +764,6 @@ impl<W: Write> Document<W> {
             self.w.write_object(*obj, body)?;
         }
 
-        let mut r = b"<<".to_vec();
-        if !p.extra_resources.is_empty() {
-            r.push(b' ');
-            r.extend_from_slice(&p.extra_resources);
-        }
-        if !p.images.is_empty() {
-            r.extend_from_slice(b" /XObject <<");
-            for n in &p.images {
-                r.extend_from_slice(format!(" /Im{n} {}", self.images[n]).as_bytes());
-            }
-            r.extend_from_slice(b" >>");
-        }
-        if !p.fonts.is_empty() {
-            r.extend_from_slice(b" /Font <<");
-            for fid in &p.fonts {
-                let f = &self.fonts[fid.0];
-                if let (Some(res), Some(t0)) = (f.res, f.type0) {
-                    r.extend_from_slice(format!(" /F{res} {t0}").as_bytes());
-                }
-            }
-            r.extend_from_slice(b" >>");
-        }
-        r.extend_from_slice(b" /ProcSet [ /PDF");
-        if !p.fonts.is_empty() {
-            r.extend_from_slice(b" /Text");
-        }
-        if !p.images.is_empty() {
-            r.extend_from_slice(b" /ImageB /ImageC /ImageI");
-        }
-        r.extend_from_slice(b" ] >>");
         self.w.write_object(p.resources, &r)?;
         self.last_page = Some((p.page, p.width, p.height));
         Ok(p.page)

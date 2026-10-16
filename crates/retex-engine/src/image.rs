@@ -153,6 +153,22 @@ impl Engine {
                 return;
             }
         };
+        // LuaTeX compares the file's header version with the output's: a
+        // warning, or an error with `\pdfvariable inclusionerrorlevel` > 0.
+        if let Some(found) = info.pdf_version {
+            let int = |i: u32| self.eqtb.int(i).max(0) as u32;
+            let allowed = (
+                int(crate::backend::MAJOR_VERSION),
+                int(crate::backend::MINOR_VERSION),
+            );
+            if let Some(msg) = retex_image::pdf::version_message(found, allowed) {
+                if self.eqtb.int(145) > 0 {
+                    self.image_error(&name, &msg);
+                    return;
+                }
+                self.luatex_warning(&format!("file {name}) (pdf inclusion"), &msg);
+            }
+        }
         for (cat, msg) in &info.warnings {
             self.luatex_warning(&format!("file {name}) ({cat}"), msg);
         }
@@ -247,5 +263,113 @@ mod tests {
             complete(d(None, Some(327680), Some(65536)), nat),
             (524288, 327680, 65536)
         );
+    }
+}
+
+/// Rule subtype of box-resource nodes (`\useboxresource`).
+pub const BOX_RESOURCE_RULE: u16 = 1;
+
+/// A saved box resource (`\saveboxresource`): a TeX box written as a PDF
+/// form XObject when first used (or at once with `\immediate`).
+#[derive(Clone, Debug)]
+pub struct BoxResource {
+    /// The box (taken from its register).
+    pub list: NodeRef,
+    /// Width, height and depth of the box.
+    pub size: (i32, i32, i32),
+    /// Extra entries for the form dictionary (`attr {…}`).
+    pub attr: Vec<u8>,
+    /// Extra entries for the form's resources (`resources {…}`).
+    pub resources: Vec<u8>,
+    /// Whether the form has been written.
+    pub written: bool,
+}
+
+impl Engine {
+    /// `\saveboxresource [attr {…}] [resources {…}] <register>`
+    /// (`immediate`: write the form at once).
+    pub fn save_box_resource(&mut self, immediate: bool) {
+        let mut attr = Vec::new();
+        let mut resources = Vec::new();
+        loop {
+            if self.scan_keyword("attr") {
+                let toks = self.scan_toks_expanded();
+                attr = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+            } else if self.scan_keyword("resources") {
+                let toks = self.scan_toks_expanded();
+                resources =
+                    self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+            } else if self.scan_keyword("type") {
+                self.scan_int();
+            } else if self.scan_keyword("margin") {
+                self.scan_normal_dimen();
+            } else {
+                break;
+            }
+        }
+        self.scan_register_num();
+        let n = self.cur_val as usize;
+        let list = self.eqtb.boxes[n].val;
+        if list.is_null() {
+            self.print_err("Invalid \\box");
+            self.help(&["\\saveboxresource needs a box register that is not void."]);
+            self.error();
+            return;
+        }
+        self.eqtb.boxes[n].val = NodeRef::NULL;
+        self.pdf_alloc_obj(crate::pdfext::ObjKind::Xform);
+        let size = self
+            .nodes
+            .box_data(list)
+            .map_or((0, 0, 0), |b| (b.width, b.height, b.depth));
+        self.box_resources.push(BoxResource {
+            list,
+            size,
+            attr,
+            resources,
+            written: false,
+        });
+        self.last_box_index = self.box_resources.len() as i32;
+        if immediate && let Some(be) = self.backend.take() {
+            let be = self.write_box_resource(be, self.box_resources.len() as u32);
+            self.backend = Some(be);
+        }
+    }
+
+    /// `\useboxresource [width…] [height…] [depth…] n`.
+    pub fn use_box_resource(&mut self) {
+        let mut dims = Dims::default();
+        while self.scan_image_dims(&mut dims) {}
+        self.scan_int();
+        let n = self.cur_val;
+        let Some(res) = usize::try_from(n - 1)
+            .ok()
+            .and_then(|i| self.box_resources.get(i))
+        else {
+            self.print_err("Invalid box resource index ");
+            self.printer.print_int(i64::from(n));
+            self.help(&["\\useboxresource needs a number from \\lastsavedboxresourceindex."]);
+            self.error();
+            return;
+        };
+        let (w0, h0, d0) = res.size;
+        // A given dimension scales the others in proportion.
+        let (w, h, d) = match (dims.width, dims.height, dims.depth) {
+            (None, None, None) => (w0, h0, d0),
+            (Some(w), Some(h), Some(d)) => (w, h, d),
+            (Some(w), h, d) => (
+                w,
+                h.unwrap_or_else(|| scale(h0, w, w0)),
+                d.unwrap_or_else(|| scale(d0, w, w0)),
+            ),
+            (None, Some(h), d) => (scale(w0, h, h0), h, d.unwrap_or_else(|| scale(d0, h, h0))),
+            (None, None, Some(d)) => (scale(w0, d, d0), scale(h0, d, d0), d),
+        };
+        let p = self.nodes.new_rule(w, h, d);
+        self.nodes.get_mut(p).subtype = BOX_RESOURCE_RULE;
+        if let crate::nodes::NodeData::Rule { index, .. } = &mut self.nodes.get_mut(p).data {
+            *index = n;
+        }
+        self.tail_append(p);
     }
 }
