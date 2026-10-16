@@ -1,0 +1,164 @@
+//! Font-aware Unicode normalization of a run before shaping.
+//!
+//! luaotfload normalizes text to NFC before applying features, taking the
+//! font's repertoire into account. Observed behaviour (see the mark tests
+//! in `tests/gen/shaping.tex`):
+//!
+//! 1. A character missing from the font is replaced by its full canonical
+//!    decomposition when every character of that decomposition is in the
+//!    font (`ṍ` → `o`, U+0303, U+0301); otherwise it is kept.
+//! 2. Runs of combining marks are put in canonical order (stable sort by
+//!    combining class), so `ẋ` + U+0323 becomes `x`, U+0323, U+0307.
+//! 3. Characters are composed canonically (the NFC composition algorithm),
+//!    but only into characters the font has: `e` + U+0301 becomes `é`;
+//!    `x` + U+0307 stays decomposed when the font has no `ẋ`.
+//!
+//! Hangul syllables are not composed or decomposed.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use crate::unicode_tables::{COMBINING_CLASS, DECOMPOSITION};
+
+/// The canonical combining class of `c`.
+pub fn combining_class(c: u32) -> u8 {
+    let i = COMBINING_CLASS.partition_point(|&(_, last, _)| last < c);
+    match COMBINING_CLASS.get(i) {
+        Some(&(first, last, class)) if first <= c && c <= last => class,
+        _ => 0,
+    }
+}
+
+/// The one-level canonical decomposition of `c`, if any.
+fn decomposition(c: u32) -> Option<(u32, u32)> {
+    DECOMPOSITION
+        .binary_search_by_key(&c, |e| e.0)
+        .ok()
+        .map(|i| (DECOMPOSITION[i].1, DECOMPOSITION[i].2))
+}
+
+/// Appends the full canonical decomposition of `c` to `out`.
+pub fn decompose_full(c: u32, out: &mut Vec<u32>) {
+    match decomposition(c) {
+        Some((a, b)) => {
+            decompose_full(a, out);
+            if b != 0 {
+                decompose_full(b, out);
+            }
+        }
+        None => out.push(c),
+    }
+}
+
+fn compositions() -> &'static HashMap<(u32, u32), u32> {
+    static MAP: OnceLock<HashMap<(u32, u32), u32>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        DECOMPOSITION
+            .iter()
+            .filter(|e| e.3 && e.2 != 0)
+            .map(|e| ((e.1, e.2), e.0))
+            .collect()
+    })
+}
+
+/// The primary composite of `a` and `b`, if any.
+pub fn compose(a: u32, b: u32) -> Option<u32> {
+    compositions().get(&(a, b)).copied()
+}
+
+/// Normalizes `text` for a font whose repertoire is given by `has`.
+pub fn normalize(text: &[u32], has: impl Fn(u32) -> bool) -> Vec<u32> {
+    // Fast path: plain text without marks or missing characters.
+    if text.iter().all(|&c| c < 0x300 && has(c)) {
+        return text.to_vec();
+    }
+    // 1. Decompose missing characters when the font has all the parts.
+    let mut out = Vec::with_capacity(text.len() + 4);
+    let mut tmp = Vec::new();
+    for &c in text {
+        if !has(c) {
+            tmp.clear();
+            decompose_full(c, &mut tmp);
+            if tmp.len() > 1 && tmp.iter().all(|&d| has(d)) {
+                out.extend_from_slice(&tmp);
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    // 2. Canonical ordering of combining marks.
+    let mut i = 0;
+    while i < out.len() {
+        if combining_class(out[i]) == 0 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < out.len() && combining_class(out[i]) != 0 {
+            i += 1;
+        }
+        out[start..i].sort_by_key(|&c| combining_class(c));
+    }
+    // 3. Canonical composition into characters the font has.
+    let mut result: Vec<u32> = Vec::with_capacity(out.len());
+    let mut starter: Option<usize> = None;
+    let mut last_class: Option<u8> = None;
+    for &c in &out {
+        let class = combining_class(c);
+        if let Some(s) = starter {
+            // Not blocked: no character in between, or the last one in
+            // between has a lower nonzero class.
+            let blocked = matches!(last_class, Some(l) if l == 0 || l >= class);
+            if !blocked
+                && let Some(p) = compose(result[s], c)
+                && has(p)
+            {
+                result[s] = p;
+                continue;
+            }
+        }
+        if class == 0 {
+            starter = Some(result.len());
+            last_class = None;
+        } else {
+            last_class = Some(class);
+        }
+        result.push(c);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data() {
+        assert_eq!(combining_class(0x301), 230);
+        assert_eq!(combining_class(0x323), 220);
+        assert_eq!(combining_class(0x327), 202);
+        assert_eq!(combining_class(u32::from('a')), 0);
+        assert_eq!(compose(u32::from('e'), 0x301), Some(0xE9));
+        let mut v = Vec::new();
+        decompose_full(0x1E4D, &mut v);
+        assert_eq!(v, [u32::from('o'), 0x303, 0x301]);
+    }
+
+    #[test]
+    fn font_aware() {
+        let all = |_: u32| true;
+        let e = u32::from('e');
+        assert_eq!(normalize(&[e, 0x301], all), [0xE9]);
+        // a + circumflex + dot below, in either order.
+        let a = u32::from('a');
+        assert_eq!(normalize(&[a, 0x302, 0x323], all), [0x1EAD]);
+        assert_eq!(normalize(&[a, 0x323, 0x302], all), [0x1EAD]);
+        // No x with dot above in the font: reorder, keep decomposed.
+        let x = u32::from('x');
+        let no_xdot = |c: u32| c != 0x1E8B;
+        assert_eq!(normalize(&[0x1E8B, 0x323], no_xdot), [x, 0x323, 0x307]);
+        // Missing combining cedilla: the precomposed letter stays.
+        let no_cedilla = |c: u32| c != 0x327 && c != 0x229;
+        assert_eq!(normalize(&[0x229, 0x304], no_cedilla), [0x229, 0x304]);
+    }
+}

@@ -15,6 +15,7 @@
 #![allow(clippy::too_many_lines)]
 
 pub mod align;
+pub mod backend;
 pub mod build;
 pub mod cmd;
 mod cmd_gen;
@@ -26,9 +27,11 @@ pub mod error;
 pub mod expand;
 pub mod files;
 pub mod fonts;
+pub mod format;
 pub mod glue;
 pub mod hash;
 pub mod hmode;
+pub mod hyph;
 pub mod init;
 pub mod input;
 pub mod linebreak;
@@ -46,6 +49,7 @@ pub mod primitives_gen;
 pub mod print;
 pub mod save;
 pub mod scan;
+pub mod shipout;
 pub mod showbox;
 pub mod tfm;
 pub mod the;
@@ -67,13 +71,78 @@ use token::Token;
 /// Callbacks from the engine into an embedded Lua interpreter.
 ///
 /// The engine does not depend on Lua. `\directlua` and related primitives
-/// call this trait, which `retex-lua` implements. The host is temporarily
-/// taken out of the engine while it runs, so it can be handed `&mut Engine`.
+/// call this trait, which `retex-lua` implements. The host is shared
+/// (`Rc`), so nested calls (Lua → TeX → Lua) reach it too.
 pub trait LuaHost {
     /// Runs a chunk of Lua code for `\directlua` (or `\latelua`, etc.).
     /// `name` is the chunk name. Text printed with `tex.print` must be
     /// pushed back into the engine's input by the host.
-    fn run(&mut self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
+    fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
+
+    /// Data to store in the format file (e.g. `lua.bytecode`).
+    fn dump(&self, _engine: &mut Engine) -> Vec<u8> {
+        Vec::new()
+    }
+
+    /// Restores data stored by [`dump`](Self::dump).
+    fn undump(&self, _engine: &mut Engine, _data: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Whether a Lua function is registered for callback `name`.
+    fn has_callback(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// Calls the `define_font` callback. Returns the id of the font it
+    /// defined, or `None` if the font could not be loaded.
+    fn define_font(&self, _engine: &mut Engine, _name: &[u8], _size: i32) -> Option<u32> {
+        None
+    }
+
+    /// Calls a node-list filter callback (`pre_linebreak_filter`,
+    /// `hpack_filter`, `post_linebreak_filter`, …) on the list starting at
+    /// `head`. Returns the new head; [`ListFilter::Flush`] means the list
+    /// must be discarded.
+    fn list_filter(
+        &self,
+        _engine: &mut Engine,
+        _callback: &str,
+        head: nodes::NodeRef,
+        _group: &str,
+    ) -> ListFilter {
+        ListFilter::Keep(head)
+    }
+}
+
+/// Result of a node-list filter callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListFilter {
+    /// Continue with this list (possibly the original head).
+    Keep(nodes::NodeRef),
+    /// The callback returned `false`: discard the list.
+    Flush,
+}
+
+impl Engine {
+    /// Whether the Lua callback `name` is set.
+    pub fn has_callback(&self, name: &str) -> bool {
+        self.lua.as_ref().is_some_and(|h| h.has_callback(name))
+    }
+
+    /// Runs a node-list filter callback if one is registered (the hook
+    /// typesetting code calls at LuaTeX's callback points).
+    pub fn run_list_filter(
+        &mut self,
+        callback: &str,
+        head: nodes::NodeRef,
+        group: &str,
+    ) -> ListFilter {
+        match self.lua.clone() {
+            Some(h) if h.has_callback(callback) => h.list_filter(self, callback, head, group),
+            _ => ListFilter::Keep(head),
+        }
+    }
 }
 
 /// A one-shot callback into the host, run with the engine borrowed.
@@ -98,9 +167,9 @@ pub struct Engine {
     /// Files: `\openin`/`\read`, `\openout`, input file stack.
     pub files: FileState,
     /// The file finder.
-    pub kpse: Option<retex_kpath::Kpathsea>,
+    pub kpse: Option<retex_kpath::Shared>,
     /// The Lua interpreter, when available.
-    pub lua: Option<Box<dyn LuaHost>>,
+    pub lua: Option<std::rc::Rc<dyn LuaHost>>,
 
     /// The current command code (`cur_cmd`).
     pub cur_cmd: Cmd,
@@ -203,6 +272,20 @@ pub struct Engine {
     pub written_sink: files::WrittenSink,
     /// State of the typesetting routines.
     pub ts: typeset::TsState,
+    /// Tokens printed from Lua waiting to be pushed as a token list.
+    pub pending_lua_tokens: Option<Vec<Token>>,
+    /// The line number reported while reading Lua output.
+    pub input_line_for_lua: i32,
+    /// Internal tokens made by `\pdfvariable`, by variable name.
+    pub backend_cs: std::collections::HashMap<&'static str, CsId>,
+    /// Number of color stacks created by `\pdffeedback colorstackinit`.
+    pub colorstacks: i32,
+    /// Nesting depth of local control loops (`tex.runtoks`).
+    pub local_level: u32,
+    /// The output backend (PDF writer), if any.
+    pub backend: Option<Box<dyn shipout::Backend>>,
+    /// Hyphenation languages, by `\language` number.
+    pub languages: Vec<Option<retex_hyph::Language>>,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.

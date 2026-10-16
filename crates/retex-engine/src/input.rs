@@ -69,6 +69,45 @@ pub enum TokKind {
     LocalText,
 }
 
+/// The category-code regime of a line printed from Lua.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatMode {
+    /// The current catcode table.
+    Current,
+    /// A specific `\catcodetable`.
+    Table(u32),
+    /// `-2`: everything other (12) except space (10), as `\the\toks`.
+    String,
+    /// All characters get this category (`tex.cprint`, `tex.write` uses
+    /// [`CatMode::String`]).
+    Single(u8),
+}
+
+/// How a line printed from Lua is fed to the scanner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LuaLineKind {
+    /// `tex.print`: a full line with `\endlinechar`.
+    Print,
+    /// `tex.sprint`: a partial line, no `\endlinechar`, mid-line state.
+    Sprint,
+}
+
+/// One item printed from Lua during a `\directlua` call.
+#[derive(Clone, Debug)]
+pub enum LuaItem {
+    /// A line of text.
+    Text {
+        /// The bytes (UTF-8).
+        text: Vec<u8>,
+        /// How it is scanned.
+        kind: LuaLineKind,
+        /// Its catcode regime.
+        catmode: CatMode,
+    },
+    /// Tokens injected directly.
+    Tokens(Vec<Token>),
+}
+
 /// Where the lines of a text level come from.
 #[derive(Clone, Debug)]
 pub enum LineSource {
@@ -92,6 +131,8 @@ pub enum LineSource {
         /// Whether this is a pseudo-file (`\scantokens`) that counts lines.
         pseudo: bool,
     },
+    /// Output of `tex.print` and friends.
+    Lua(std::collections::VecDeque<LuaItem>),
 }
 
 /// A text input level.
@@ -118,6 +159,8 @@ pub struct TextLevel {
     pub grp_boundary: usize,
     /// The conditional depth when the file was opened (e-TeX `if_stack`).
     pub if_depth: usize,
+    /// The catcode regime of the current line.
+    pub catmode: CatMode,
 }
 
 /// A token-list input level.
@@ -439,6 +482,7 @@ impl Engine {
             eof_seen: false,
             grp_boundary: self.save.cur_boundary,
             if_depth: self.cond.stack.len(),
+            catmode: CatMode::Current,
         })));
     }
 
@@ -474,6 +518,37 @@ impl Engine {
                 Some(bytes) => decode_line(&bytes),
                 None => return false,
             },
+            LineSource::Lua(items) => {
+                let last = items.len() == 1;
+                match items.pop_front() {
+                    Some(LuaItem::Text {
+                        text,
+                        kind,
+                        catmode,
+                    }) => {
+                        t.catmode = catmode;
+                        t.loc = 0;
+                        if kind == LuaLineKind::Sprint {
+                            t.buf = utf8x::chars(&text);
+                            t.state = LexState::MidLine;
+                            return true;
+                        }
+                        t.buf = decode_line(&text);
+                        t.state = LexState::NewLine;
+                        if !last && (0..=0x10_FFFF).contains(&end_line_char) {
+                            t.buf.push(end_line_char as u32);
+                        }
+                        return true;
+                    }
+                    Some(LuaItem::Tokens(toks)) => {
+                        t.buf.clear();
+                        t.loc = 0;
+                        self.pending_lua_tokens = Some(toks);
+                        return true;
+                    }
+                    None => return false,
+                }
+            }
             LineSource::Terminal | LineSource::Read(_) => return false,
         };
         t.buf = line;
@@ -573,27 +648,33 @@ impl Engine {
     fn get_next_from_text(&mut self) -> bool {
         loop {
             // `switch`: get the next character, reading a new line if needed.
-            let (c, cat, state) = {
+            let (c, catmode, state) = {
                 let Some(Level::Text(t)) = self.input.stack.last_mut() else {
                     return false;
                 };
                 if t.loc < t.buf.len() {
                     let c = t.buf[t.loc];
                     t.loc += 1;
-                    (c, 0u8, t.state)
+                    (c, t.catmode, t.state)
                 } else {
+                    if matches!(t.source, LineSource::Read(_)) {
+                        // End of a \read line: TeX's null token
+                        // (`cur_cmd = cur_chr = 0`) tells `read_toks`.
+                        self.cur_cmd = Cmd::Relax;
+                        self.cur_chr = 0;
+                        return true;
+                    }
                     if !self.next_line_or_pop() {
                         return false;
                     }
                     continue;
                 }
             };
-            let _ = cat;
             self.cur_chr = c;
             // `reswitch`
             let mut c = c;
             loop {
-                let cat = self.eqtb.catcode(c);
+                let cat = self.catcode_in_mode(c, catmode);
                 self.cur_cmd = Cmd::from_u8(cat);
                 match (cat, state) {
                     // Ignored characters, and spaces at the start of lines or
@@ -705,6 +786,38 @@ impl Engine {
         }
     }
 
+    /// The category code of `c` under a line's catcode regime.
+    #[inline]
+    pub fn catcode_in_mode(&self, c: u32, mode: CatMode) -> u8 {
+        match mode {
+            CatMode::Current => self.eqtb.catcode(c),
+            CatMode::Table(t) => self.eqtb.catcode_in(t, c),
+            CatMode::String => {
+                if c == ' ' as u32 {
+                    10
+                } else {
+                    12
+                }
+            }
+            CatMode::Single(k) => k,
+        }
+    }
+
+    /// Pushes the output collected from a Lua call as a new input level.
+    pub fn push_lua_output(&mut self, items: Vec<LuaItem>) {
+        if items.is_empty() {
+            return;
+        }
+        self.begin_file_reading(
+            LineSource::Lua(items.into_iter().collect()),
+            Vec::new(),
+            false,
+        );
+        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+            t.line = self.input_line_for_lua;
+        }
+    }
+
     fn set_state(&mut self, s: LexState) {
         if let Some(Level::Text(t)) = self.input.stack.last_mut() {
             t.state = s;
@@ -738,10 +851,6 @@ impl Engine {
             _ => return false,
         };
         if is_read {
-            // A \read line has finished: signal end of line to `read_toks`.
-            self.cur_cmd = Cmd::Relax;
-            self.cur_chr = 0;
-            self.input_read_finished = true;
             return false;
         }
         if is_terminal {
@@ -754,8 +863,18 @@ impl Engine {
             self.terminal_exhausted();
             return false;
         }
+        let is_lua = matches!(
+            self.input.stack.last(),
+            Some(Level::Text(t)) if matches!(t.source, LineSource::Lua(_))
+        );
         if !self.input.force_eof && self.read_next_line() {
-            self.set_state(LexState::NewLine);
+            if let Some(toks) = self.pending_lua_tokens.take() {
+                self.begin_token_list(std::rc::Rc::from(toks), TokKind::Inserted);
+                return false;
+            }
+            if !is_lua {
+                self.set_state(LexState::NewLine);
+            }
             return true;
         }
         // End of file (or \endinput).
@@ -785,8 +904,20 @@ impl Engine {
             self.file_closed_checks();
         }
         self.input.force_eof = false;
+        // Output printed from Lua and \scantextokens text may end anywhere;
+        // only files and \scantokens pseudo-files are checked.
+        let check = match self.input.stack.last() {
+            Some(Level::Text(t)) => match &t.source {
+                LineSource::Lua(_) => false,
+                LineSource::Lines { pseudo, .. } => *pseudo,
+                _ => true,
+            },
+            _ => true,
+        };
         self.end_file_reading();
-        self.check_outer_validity();
+        if check {
+            self.check_outer_validity();
+        }
         false
     }
 
@@ -798,13 +929,14 @@ impl Engine {
             };
             let len = t.buf.len();
             let loc = t.loc;
+            let catmode = t.catmode;
             if loc >= len {
                 self.cur_cs = NULL_CS;
                 break;
             }
             let mut k = loc;
             let mut ch = t.buf[k];
-            let mut cat = self.eqtb.catcode(ch);
+            let mut cat = self.catcode_in_mode(ch, catmode);
             k += 1;
             let state = if cat == 11 || cat == 10 {
                 LexState::SkipBlanks
@@ -815,7 +947,7 @@ impl Engine {
                 // Scan ahead until finding a nonletter.
                 loop {
                     ch = t.buf[k];
-                    cat = self.eqtb.catcode(ch);
+                    cat = self.catcode_in_mode(ch, catmode);
                     k += 1;
                     if cat != 11 || k >= len {
                         break;

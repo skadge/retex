@@ -26,6 +26,9 @@ impl NodeRef {
     }
 }
 
+/// A "running" rule dimension (TeX's `null_flag`, −2³⁰).
+pub const RUNNING: i32 = -0o10000000000;
+
 /// Node type ids, numbered as LuaTeX's `node.types()`.
 #[allow(missing_docs)]
 pub mod id {

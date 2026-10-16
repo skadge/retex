@@ -178,86 +178,6 @@ impl PageState {
     }
 }
 
-/// Hooks for LuaTeX's node-processing callbacks. The embedded Lua
-/// interpreter implements this trait; every method returns `false` (or
-/// `None`) when the callback is not set, and the engine then does its
-/// built-in processing.
-pub trait NodeCallbacks {
-    /// `hyphenate`: inserts discretionaries into the list after `head` (a
-    /// temporary list head) up to `tail`.
-    fn hyphenate(&mut self, _e: &mut Engine, _head: NodeRef, _tail: NodeRef) -> bool {
-        false
-    }
-    /// `ligaturing`: builds ligatures in the list.
-    fn ligaturing(&mut self, _e: &mut Engine, _head: NodeRef, _tail: NodeRef) -> bool {
-        false
-    }
-    /// `kerning`: inserts font kerns in the list.
-    fn kerning(&mut self, _e: &mut Engine, _head: NodeRef, _tail: NodeRef) -> bool {
-        false
-    }
-    /// `pre_linebreak_filter`: may replace the paragraph list. `head` is
-    /// the first node; the returned value is the new first node.
-    fn pre_linebreak_filter(
-        &mut self,
-        _e: &mut Engine,
-        _head: NodeRef,
-        _group: &str,
-    ) -> Option<NodeRef> {
-        None
-    }
-    /// `post_linebreak_filter`.
-    fn post_linebreak_filter(
-        &mut self,
-        _e: &mut Engine,
-        _head: NodeRef,
-        _group: &str,
-    ) -> Option<NodeRef> {
-        None
-    }
-    /// `hpack_filter`.
-    fn hpack_filter(
-        &mut self,
-        _e: &mut Engine,
-        _head: NodeRef,
-        _group: &str,
-        _size: i32,
-        _exactly: bool,
-    ) -> Option<NodeRef> {
-        None
-    }
-    /// `vpack_filter`.
-    fn vpack_filter(
-        &mut self,
-        _e: &mut Engine,
-        _head: NodeRef,
-        _group: &str,
-        _size: i32,
-        _exactly: bool,
-        _max_depth: i32,
-    ) -> Option<NodeRef> {
-        None
-    }
-    /// `buildpage_filter`.
-    fn buildpage_filter(&mut self, _e: &mut Engine, _info: &str) {}
-    /// `contribute_filter`.
-    fn contribute_filter(&mut self, _e: &mut Engine, _info: &str) {}
-    /// `pre_output_filter`.
-    fn pre_output_filter(&mut self, _e: &mut Engine, _head: NodeRef) -> Option<NodeRef> {
-        None
-    }
-}
-
-/// Pattern-based hyphenation (`retex-hyph`). The engine finds the words;
-/// the hyphenator finds the break positions.
-pub trait Hyphenator {
-    /// Fills `out` with the positions `i` (1 ≤ i < word.len()) where a
-    /// hyphen may be inserted between `word[i-1]` and `word[i]`. `word`
-    /// holds the hyphenation codes (`\hjcode`/`\lccode`) of the
-    /// characters.
-    fn hyphenate(&mut self, lang: i32, word: &[u32], out: &mut Vec<usize>);
-}
-
 /// Mutable state of the typesetting routines.
 #[derive(Default)]
 pub struct TsState {
@@ -286,14 +206,8 @@ pub struct TsState {
     pub attr_cache: Option<(u64, Option<AttrList>)>,
     /// Alignment state.
     pub align: crate::align::AlignState,
-    /// Node-processing callbacks (from the Lua host).
-    pub callbacks: Option<Box<dyn NodeCallbacks>>,
-    /// The hyphenator.
-    pub hyphenator: Option<Box<dyn Hyphenator>>,
     /// Stretch and shrink totals of the most recent `hpack`/`vpack`.
     pub last_totals: ([i32; 5], [i32; 5]),
-    /// Hyphenation parameters by language.
-    pub langs: crate::nodeproc::Languages,
 }
 
 impl std::fmt::Debug for TsState {
@@ -305,6 +219,25 @@ impl std::fmt::Debug for TsState {
 }
 
 impl Engine {
+    /// Runs the node-list filter callback `cb` (LuaTeX's
+    /// `pre_linebreak_filter`, `hpack_filter`, …) on the list starting at
+    /// `head`; returns the new first node. A callback returning `false`
+    /// discards the list.
+    pub fn filter_list(&mut self, cb: &str, head: NodeRef, group: &str) -> NodeRef {
+        match self.run_list_filter(cb, head, group) {
+            crate::ListFilter::Keep(h) => {
+                if !h.is_null() {
+                    self.nodes.set_prev(h, NodeRef::NULL);
+                }
+                h
+            }
+            crate::ListFilter::Flush => {
+                self.nodes.flush_list(head);
+                NodeRef::NULL
+            }
+        }
+    }
+
     /// Whether the current page and contributions are empty.
     pub fn page_is_empty(&self) -> bool {
         self.page.page_head == self.page.page_tail

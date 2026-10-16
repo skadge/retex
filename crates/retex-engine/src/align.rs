@@ -424,6 +424,7 @@ impl Engine {
             let h = self.mode == Mode::RestrictedHorizontal;
             let (u, w) = if h {
                 let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
+                let first = self.filter_list("hpack_filter", first, "align_set");
                 let at = self.al().adj_tail;
                 self.ts.adjust_tail = Some(at);
                 self.ts.pre_adjust_tail = None;

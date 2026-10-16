@@ -236,13 +236,7 @@ impl Engine {
         // LuaTeX: node processing and the pre_linebreak_filter.
         let first = self.nodes.next(temp_head);
         let first = self.node_process_list(first, crate::nodeproc::Context::Paragraph);
-        let first = if let Some(mut cb) = self.ts.callbacks.take() {
-            let r = cb.pre_linebreak_filter(self, first, "");
-            self.ts.callbacks = Some(cb);
-            r.unwrap_or(first)
-        } else {
-            first
-        };
+        let first = self.filter_list("pre_linebreak_filter", first, "");
         self.nodes.link(temp_head, first);
         if first.is_null() {
             self.nodes.set_next(temp_head, NodeRef::NULL);
@@ -552,6 +546,7 @@ impl Engine {
             }
         }
         // Break the paragraph at the chosen breakpoints.
+        let old_tail = self.cur_list().tail;
         self.post_line_break(
             &mut br,
             best_bet,
@@ -560,6 +555,17 @@ impl Engine {
             final_widow_penalty,
             display,
         );
+        if self.has_callback("post_linebreak_filter") {
+            let first = self.nodes.next(old_tail);
+            self.nodes.set_next(old_tail, NodeRef::NULL);
+            let first = self.filter_list("post_linebreak_filter", first, "");
+            self.cur_list_mut().tail = old_tail;
+            if !first.is_null() {
+                self.nodes.link(old_tail, first);
+                let t = self.nodes.tail_of(first);
+                self.cur_list_mut().tail = t;
+            }
+        }
         br.clean_up();
         self.nodes.free(temp_head);
         self.ts.pack_begin_line = 0;

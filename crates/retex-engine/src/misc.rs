@@ -236,27 +236,6 @@ impl Engine {
         }
     }
 
-    /// `\patterns`, `\hyphenation`, `\hjcode`, … (`hyph_data`).
-    pub fn hyph_data(&mut self, _global: bool) {
-        match self.cur_chr {
-            0 | 1 => {
-                let _ = self.scan_general_text();
-            }
-            7 => {
-                // \hjcode c = v
-                self.scan_char_num();
-                self.scan_optional_equals();
-                self.scan_int();
-            }
-            _ => {
-                // \prehyphenchar etc.: language number and value.
-                self.scan_int();
-                self.scan_optional_equals();
-                self.scan_int();
-            }
-        }
-    }
-
     /// Scans a direction specifier (`TLT`, `TRT`, `RTT`, `LTL`).
     pub fn scan_direction_spec(&mut self) -> i32 {
         for (i, name) in ["TLT", "TRT", "LTL", "RTT"].iter().enumerate() {
@@ -329,7 +308,11 @@ impl Engine {
 
     /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
     pub fn backend_expandable(&mut self) {
-        self.not_implemented("\\pdfvariable/\\pdffeedback");
+        if self.cur_cmd == Cmd::Variable {
+            self.expand_backend_variable();
+        } else {
+            self.expand_backend_feedback();
+        }
     }
 
     /// The last saved box/image resource indices.
@@ -353,14 +336,13 @@ impl Engine {
 
     /// Runs Lua code for `\directlua`.
     pub fn run_lua(&mut self, code: &[u8]) {
-        let Some(mut host) = self.lua.take() else {
+        let Some(host) = self.lua.clone() else {
             self.print_err("retex: \\directlua needs the Lua interpreter");
             self.help(&[]);
             self.error();
             return;
         };
         let r = host.run(self, "\\directlua", code);
-        self.lua = Some(host);
         if let Err(msg) = r {
             self.lua_error(&msg);
         }
@@ -397,6 +379,7 @@ impl Engine {
 
     /// Finishes output files at the end of the run (PDF backend hook).
     pub fn finish_output(&mut self) {
+        self.finish_backend();
         if let Some(hook) = self.finish_hook.take() {
             hook(self);
         }
@@ -425,3 +408,25 @@ impl Engine {
 /// Avoids an unused import warning while `pg` is not used directly.
 #[allow(dead_code)]
 const _PG: u32 = pg::assign_int::COUNT;
+
+impl Engine {
+    /// Converts a dimension string like `"1.5pt"` to scaled points by
+    /// running TeX's dimension scanner on it (for the Lua API).
+    pub fn dimen_from_string(&mut self, s: &str) -> i64 {
+        let mut toks = crate::the::str_toks(s.as_bytes());
+        let stop = Token::cs(self.cs.frozen_relax);
+        toks.push(stop);
+        let depth = self.input.stack.len();
+        self.ins_list(Rc::from(toks));
+        self.scan_normal_dimen();
+        let v = self.cur_val;
+        // Discard whatever the scanner left, up to the stop marker.
+        while self.input.stack.len() > depth {
+            self.get_token();
+            if self.cur_tok == stop {
+                break;
+            }
+        }
+        i64::from(v)
+    }
+}

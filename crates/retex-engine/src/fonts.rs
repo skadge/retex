@@ -68,6 +68,17 @@ pub enum FontKind {
     OpenType,
 }
 
+/// Host data attached to a font (e.g. the parsed OpenType font used for
+/// shaping and embedding).
+#[derive(Clone)]
+pub struct FontData(pub std::rc::Rc<dyn std::any::Any>);
+
+impl std::fmt::Debug for FontData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FontData(..)")
+    }
+}
+
 /// A loaded font.
 #[derive(Clone, Debug)]
 pub struct FontInfo {
@@ -94,6 +105,8 @@ pub struct FontInfo {
     pub char_codes: [HashMap<u32, i32>; 4],
     /// `\ignoreligaturesinfont` and other per-font integers.
     pub ignore_ligatures: i32,
+    /// Host data (shaping, embedding).
+    pub data: Option<FontData>,
     /// Lig/kern programs by left character; only the first step for each
     /// right character is kept. [`LEFT_BOUNDARY`] holds the left boundary
     /// program.
@@ -125,6 +138,7 @@ impl FontInfo {
             ignore_ligatures: 0,
             lig_kern: HashMap::new(),
             right_boundary: None,
+            data: None,
         }
     }
 }
@@ -443,8 +457,14 @@ impl Engine {
         );
     }
 
-    /// Loads a font through the loader and registers it.
+    /// Loads a font through the `define_font` callback, or the built-in
+    /// loader when no callback is set, and registers it.
     pub fn load_font(&mut self, name: &[u8], size: i32) -> Option<u32> {
+        if let Some(h) = self.lua.clone()
+            && h.has_callback("define_font")
+        {
+            return h.define_font(self, name, size);
+        }
         let req = FontRequest {
             name: name.to_vec(),
             size,
@@ -460,17 +480,30 @@ impl Engine {
         let mut info = info?;
         info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
         info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
+        Some(self.register_font(info))
+    }
+
+    /// Adds a loaded font to the font table and returns its id.
+    pub fn register_font(&mut self, mut info: FontInfo) -> u32 {
+        if info.hyphen_char == i32::MIN {
+            info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
+        }
+        if info.skew_char == i32::MIN {
+            info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
+        }
         self.fonts.fonts.push(info);
         self.fonts.id_cs.push(self.cs.frozen_null_font);
-        Some(self.fonts.fonts.len() as u32 - 1)
+        self.fonts.fonts.len() as u32 - 1
     }
 
     /// Loads a TFM file through kpathsea (LuaTeX's behaviour when no
     /// `define_font` callback is set).
     fn load_tfm(&mut self, req: &FontRequest) -> Option<FontInfo> {
         let name = String::from_utf8_lossy(&req.name).into_owned();
-        let path = match self.kpse.as_mut() {
-            Some(k) => k.find_file(&name, retex_kpath::FileFormat::Tfm)?,
+        let path = match &self.kpse {
+            Some(k) => k
+                .borrow_mut()
+                .find_file(&name, retex_kpath::FileFormat::Tfm)?,
             None => {
                 let p = std::path::PathBuf::from(format!("{name}.tfm"));
                 if !p.is_file() {

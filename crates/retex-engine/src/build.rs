@@ -827,12 +827,21 @@ impl Engine {
             let first = if kind == chr::HPACK {
                 first
             } else {
-                self.node_process_list(first, crate::nodeproc::Context::Hbox)
+                let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
+                let g = if group == GroupCode::AdjustedHbox {
+                    "adjusted_hbox"
+                } else {
+                    "hbox"
+                };
+                self.filter_list("hpack_filter", first, g)
             };
-            let b = self.hpack(first, spec);
-            let _ = group;
-            b
+            self.hpack(first, spec)
         } else {
+            let first = if kind == chr::VPACK || kind == chr::TPACK {
+                first
+            } else {
+                self.filter_list("vpack_filter", first, if vtop { "vtop" } else { "vbox" })
+            };
             let b = self.vpackage(first, spec, d);
             if vtop {
                 // Readjust the height and depth for \vtop.
@@ -881,12 +890,6 @@ impl Engine {
         }
     }
 
-    /// The current language (`set_cur_lang`).
-    pub fn cur_lang(&self) -> i32 {
-        let l = self.eqtb.int(ip::LANGUAGE);
-        if (0..=16383).contains(&l) { l } else { 0 }
-    }
-
     /// Makes a local paragraph node with the current local parameters.
     pub fn new_local_par(&mut self) -> NodeRef {
         let lb = self.eqtb.local_box[0].val;
@@ -929,7 +932,7 @@ impl Engine {
         }
         self.push_nest(Mode::Horizontal);
         self.cur_list_mut().space_factor = 1000;
-        let l = self.cur_lang();
+        let l = self.cur_lang() as i32;
         self.cur_list_mut().clang = l;
         let lp = self.new_local_par();
         self.tail_append(lp);

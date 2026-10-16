@@ -12,7 +12,7 @@ use crate::eqtb::{Loc, Val};
 use crate::glue::Glue;
 use crate::input::{Level, TokKind};
 use crate::maincontrol::{IGNORE_DEPTH, Mode};
-use crate::nodes::{NodeData, NodeRef, Whatsit, glue_sub, id};
+use crate::nodes::{NodeData, NodeRef, glue_sub, id};
 use crate::primitives_gen::{assign_dimen as dp, assign_glue as gp, assign_int as ip};
 use crate::save::GroupCode;
 use crate::typeset::{
@@ -335,10 +335,6 @@ impl Engine {
         let ch = self.page.contrib_head;
         if self.nodes.next(ch).is_null() || self.ts.output_active {
             return;
-        }
-        if let Some(mut cb) = self.ts.callbacks.take() {
-            cb.buildpage_filter(self, "");
-            self.ts.callbacks = Some(cb);
         }
         loop {
             let p = self.nodes.next(ch);
@@ -1043,123 +1039,6 @@ impl Engine {
         self.nodes.flush_list(pd);
         self.pop_nest();
         self.build_page();
-    }
-
-    // ----- shipping out --------------------------------------------------
-
-    /// Ships a box out (`ship_out`): prints the page numbers, calls the
-    /// backend, and frees the box.
-    pub fn ship_out(&mut self, p: NodeRef) {
-        let tracing = self.eqtb.int(ip::TRACINGOUTPUT) > 0;
-        if tracing {
-            self.printer.print_nl("");
-            self.printer.print_ln();
-            self.printer.print_str("Completed box being shipped out");
-        }
-        if self.printer.term_offset > self.printer.max_print_line.saturating_sub(9) {
-            self.printer.print_ln();
-        } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
-            self.printer.print_char(' ' as u32);
-        }
-        self.printer.print_char('[' as u32);
-        let mut j = 9;
-        while j > 0 && self.eqtb.count[j].val == 0 {
-            j -= 1;
-        }
-        for k in 0..=j {
-            self.printer.print_int(i64::from(self.eqtb.count[k].val));
-            if k < j {
-                self.printer.print_char('.' as u32);
-            }
-        }
-        self.printer.update_terminal();
-        if tracing {
-            self.printer.print_char(']' as u32);
-            self.begin_diagnostic();
-            self.show_box(p);
-            self.end_diagnostic(true);
-        }
-        // Ship box p out (stub until the shared shipout module lands).
-        self.out_whatsits(p);
-        self.total_pages += 1;
-        if !tracing {
-            self.printer.print_char(']' as u32);
-        }
-        self.dead_cycles = 0;
-        self.printer.update_terminal();
-        self.nodes.flush_list(p);
-    }
-
-    /// Performs the action of a whatsit at shipout (`out_what`): `\write`,
-    /// `\openout` and `\closeout` take effect here. Backends call this for
-    /// every whatsit they meet while traversing a page.
-    pub fn out_what(&mut self, p: NodeRef) {
-        let w = match self.nodes.data(p) {
-            NodeData::Whatsit(w) => (**w).clone(),
-            _ => return,
-        };
-        match w {
-            Whatsit::Write { stream, data } => self.write_out(stream, &data),
-            Whatsit::Open { stream, name } => {
-                self.close_write_stream(stream as i32);
-                self.open_write_stream(stream as i32, &name);
-            }
-            Whatsit::Close { stream } => self.close_write_stream(stream as i32),
-            Whatsit::LateLua { data, .. } => {
-                let code = match data {
-                    crate::nodes::LateData::Bytes(b) => b,
-                    crate::nodes::LateData::Tokens(t) => {
-                        let toks = self.expand_token_list_for_output(&t);
-                        self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
-                    }
-                };
-                self.run_lua(&code);
-            }
-            _ => {}
-        }
-    }
-
-    /// Expands a token list as `\write` does and returns the result.
-    pub fn expand_token_list_for_output(
-        &mut self,
-        list: &crate::token::TokenList,
-    ) -> Vec<crate::token::Token> {
-        use crate::token::Token;
-        let mut toks: Vec<Token> = Vec::with_capacity(list.len() + 2);
-        toks.push(Token::RIGHT_BRACE);
-        toks.push(Token::cs(self.cs.end_write));
-        self.ins_list(std::rc::Rc::from(toks));
-        self.begin_token_list(list.clone(), TokKind::WriteText);
-        self.ins_list(std::rc::Rc::from(vec![Token::LEFT_BRACE]));
-        let old_mode = self.mode;
-        self.mode = Mode::None;
-        self.cur_cs = self.cs.end_write;
-        let expanded = self.scan_toks(false, true);
-        self.get_token();
-        self.mode = old_mode;
-        expanded
-    }
-
-    /// Executes the whatsits of a box in output order (used when no
-    /// backend traverses the page).
-    pub fn out_whatsits(&mut self, p: NodeRef) {
-        let mut q = self.nodes.list_ptr(p);
-        while !q.is_null() {
-            match self.nodes.id(q) {
-                id::HLIST | id::VLIST => self.out_whatsits(q),
-                id::WHATSIT => self.out_what(q),
-                id::GLUE => {
-                    if let NodeData::Glue { leader, .. } = self.nodes.data(q) {
-                        let l = *leader;
-                        if !l.is_null() && matches!(self.nodes.id(l), id::HLIST | id::VLIST) {
-                            self.out_whatsits(l);
-                        }
-                    }
-                }
-                _ => {}
-            }
-            q = self.nodes.next(q);
-        }
     }
 }
 

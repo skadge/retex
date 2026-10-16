@@ -6,7 +6,7 @@
 //! lines, LuaTeX first inserts discretionaries (explicit hyphens become
 //! "automatic" discretionaries; patterns insert "regular" ones), then
 //! builds ligatures, then inserts font kerns. Each step can be replaced by
-//! a Lua callback ([`crate::typeset::NodeCallbacks`]); without callbacks
+//! a Lua callback; without callbacks
 //! the built-in TeX-style processing below applies, using the font's
 //! lig/kern program.
 //!
@@ -24,8 +24,6 @@
 //!   replacement at the right);
 //! * boundary nodes are removed; glyphs lose their "character" subtype.
 
-use std::collections::HashMap;
-
 use crate::Engine;
 use crate::fonts::LigOp;
 use crate::nodes::{GlyphData, NodeData, NodeRef, glyph_sub, id, kern_sub};
@@ -40,57 +38,18 @@ pub enum Context {
     Paragraph,
 }
 
-/// Per-language hyphenation parameters (`\prehyphenchar` and friends).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LangParams {
-    /// `\prehyphenchar`.
-    pub pre_hyphen_char: i32,
-    /// `\posthyphenchar`.
-    pub post_hyphen_char: i32,
-    /// `\preexhyphenchar`.
-    pub pre_ex_hyphen_char: i32,
-    /// `\postexhyphenchar`.
-    pub post_ex_hyphen_char: i32,
-    /// `\hyphenationmin`.
-    pub hyphenation_min: i32,
-}
-
-impl Default for LangParams {
-    fn default() -> Self {
-        LangParams {
-            pre_hyphen_char: '-' as i32,
-            post_hyphen_char: 0,
-            pre_ex_hyphen_char: 0,
-            post_ex_hyphen_char: 0,
-            hyphenation_min: 0,
-        }
-    }
-}
-
-/// The table of languages.
-#[derive(Clone, Debug, Default)]
-pub struct Languages {
-    /// Parameters by language number.
-    pub params: HashMap<i32, LangParams>,
-}
-
 impl Engine {
     /// The hyphenation parameters of language `l`.
-    pub fn lang_params(&self, l: i32) -> LangParams {
-        self.ts.langs.params.get(&l).copied().unwrap_or_default()
-    }
-
-    /// The parameters of language `l`, mutably.
-    pub fn lang_params_mut(&mut self, l: i32) -> &mut LangParams {
-        self.ts.langs.params.entry(l).or_default()
+    pub fn lang_params(&self, l: u32) -> retex_hyph::Settings {
+        self.language(l).map(|x| x.settings).unwrap_or_default()
     }
 
     /// A new glyph node in font `f` with the current language data
     /// (LuaTeX's `new_char`).
     pub fn new_char_node(&mut self, f: u32, c: u32) -> NodeRef {
         let lang = self.cur_lang() as u16;
-        let left = crate::build::norm_min(self.eqtb.int(ip::LEFTHYPHENMIN));
-        let right = crate::build::norm_min(self.eqtb.int(ip::RIGHTHYPHENMIN));
+        let left = self.eqtb.int(ip::LEFTHYPHENMIN).clamp(0, 63) as u8;
+        let right = self.eqtb.int(ip::RIGHTHYPHENMIN).clamp(0, 63) as u8;
         let uchyph = self.eqtb.int(ip::UCHYPH) > 0;
         self.new_node(
             id::GLYPH,
@@ -115,33 +74,9 @@ impl Engine {
         }
         let head = self.nodes.new_temp();
         self.nodes.link(head, first);
-        let tail = self.nodes.tail_of(first);
-        let mut done = false;
-        if let Some(mut cb) = self.ts.callbacks.take() {
-            done = cb.hyphenate(self, head, tail);
-            self.ts.callbacks = Some(cb);
-        }
-        if !done {
-            self.hyphenate_list(head);
-        }
-        let mut done = false;
-        if let Some(mut cb) = self.ts.callbacks.take() {
-            let tail = self.nodes.tail_of(head);
-            done = cb.ligaturing(self, head, tail);
-            self.ts.callbacks = Some(cb);
-        }
-        if !done {
-            self.ligature_list(head, true);
-        }
-        let mut done = false;
-        if let Some(mut cb) = self.ts.callbacks.take() {
-            let tail = self.nodes.tail_of(head);
-            done = cb.kerning(self, head, tail);
-            self.ts.callbacks = Some(cb);
-        }
-        if !done {
-            self.kern_list(head);
-        }
+        self.hyphenate_list(head);
+        self.ligature_list(head, true);
+        self.kern_list(head);
         let first = self.nodes.next(head);
         if !first.is_null() {
             self.nodes.set_prev(first, NodeRef::NULL);
@@ -196,81 +131,152 @@ impl Engine {
                 p = q;
             }
         }
-        if self.ts.hyphenator.is_some() {
+        if !self.languages.is_empty() {
             self.pattern_hyphenate(head);
         }
     }
 
-    /// Inserts pattern discretionaries into the words of the list.
+    /// Inserts pattern discretionaries into the words of the list
+    /// (LuaTeX's hyphenation pass, using `retex-hyph`).
     fn pattern_hyphenate(&mut self, head: NodeRef) {
-        let Some(mut hy) = self.ts.hyphenator.take() else {
-            return;
-        };
         let hpen = self.eqtb.int(ip::HYPHENPENALTY);
+        let auto_mode = self.eqtb.int(ip::AUTOMATICHYPHENMODE);
+        let mut run: Vec<NodeRef> = Vec::new();
         let mut word: Vec<NodeRef> = Vec::new();
         let mut codes: Vec<u32> = Vec::new();
         let mut pos: Vec<usize> = Vec::new();
+        let mut before = head;
         let mut p = self.nodes.next(head);
-        loop {
-            // Collect a word: consecutive glyphs of one language with
-            // non-zero lowercase codes.
-            let mut lang: Option<u16> = None;
+        while !p.is_null() {
+            // Collect a run of character glyphs.
+            if !(self.nodes.is_glyph(p) && self.nodes.subtype(p) & glyph_sub::CHARACTER != 0) {
+                before = p;
+                p = self.nodes.next(p);
+                continue;
+            }
+            run.clear();
+            let mut q = p;
+            while !q.is_null()
+                && self.nodes.is_glyph(q)
+                && self.nodes.subtype(q) & glyph_sub::CHARACTER != 0
+            {
+                run.push(q);
+                q = self.nodes.next(q);
+            }
+            let after = q;
+            // Compound words around automatic discretionaries are not
+            // hyphenated (\automatichyphenmode=0).
+            let next_to_auto = |e: &Engine, n: NodeRef| {
+                !n.is_null() && e.nodes.id(n) == id::DISC && e.nodes.subtype(n) == 2
+            };
+            let skip = auto_mode == 0 && (next_to_auto(self, before) || next_to_auto(self, after));
+            if !skip {
+                self.hyphenate_run(&run, hpen, &mut word, &mut codes, &mut pos);
+            }
+            before = self.nodes.prev(after);
+            if before.is_null() {
+                before = *run.last().unwrap_or(&head);
+            }
+            p = after;
+        }
+    }
+
+    /// Hyphenates the words in a run of character glyphs.
+    fn hyphenate_run(
+        &mut self,
+        run: &[NodeRef],
+        hpen: i32,
+        word: &mut Vec<NodeRef>,
+        codes: &mut Vec<u32>,
+        pos: &mut Vec<usize>,
+    ) {
+        let mut i = 0;
+        while i < run.len() {
+            // A word: glyphs of one language with non-zero hj codes.
+            let Some(g0) = self.nodes.glyph(run[i]).cloned() else {
+                i += 1;
+                continue;
+            };
+            let lang = u32::from(g0.lang);
             word.clear();
             codes.clear();
-            while !p.is_null() {
-                let Some(g) = self.nodes.glyph(p) else { break };
-                let code = self.eqtb.lc.get(g.chr) as u32;
-                if code == 0 || lang.is_some_and(|l| l != g.lang) {
+            while i < run.len() {
+                let Some(g) = self.nodes.glyph(run[i]) else {
+                    break;
+                };
+                if u32::from(g.lang) != lang {
                     break;
                 }
-                lang = Some(g.lang);
-                word.push(p);
-                codes.push(code);
-                p = self.nodes.next(p);
-            }
-            if word.len() >= 2 {
-                let first = self.nodes.glyph(word[0]).cloned().unwrap_or_default();
-                let lhm = first.left.max(1) as usize;
-                let rhm = first.right.max(1) as usize;
-                let l = i32::from(first.lang);
-                let lp = self.lang_params(l);
-                if word.len() >= (lp.hyphenation_min.max(0) as usize) {
-                    pos.clear();
-                    hy.hyphenate(l, &codes, &mut pos);
-                    pos.sort_unstable();
-                    pos.dedup();
-                    for &i in pos.iter().rev() {
-                        if i < lhm || i + rhm > word.len() || i == 0 || i >= word.len() {
-                            continue;
-                        }
-                        let left = word[i - 1];
-                        let right = word[i];
-                        let f = self.nodes.glyph(left).map_or(0, |g| g.font);
-                        let d = self.nodes.new_disc(3, hpen);
-                        let pre = if lp.pre_hyphen_char > 0 {
-                            self.nodes.new_glyph(f, lp.pre_hyphen_char as u32)
-                        } else {
-                            NodeRef::NULL
-                        };
-                        let post = if lp.post_hyphen_char > 0 {
-                            self.nodes.new_glyph(f, lp.post_hyphen_char as u32)
-                        } else {
-                            NodeRef::NULL
-                        };
-                        self.nodes.set_disc_lists(d, (pre, post, NodeRef::NULL));
-                        self.nodes.link(left, d);
-                        self.nodes.link(d, right);
+                let c = g.chr;
+                let code = match self.language(lang) {
+                    Some(l) if l.has_hj_codes() => l.hj_code(c),
+                    _ => self.eqtb.lc.get(c).max(0) as u32,
+                };
+                if code == 0 {
+                    if word.is_empty() {
+                        i += 1;
+                        continue;
                     }
+                    break;
                 }
+                word.push(run[i]);
+                codes.push(code);
+                i += 1;
             }
-            if p.is_null() {
-                break;
+            if word.len() < 2 {
+                continue;
             }
-            if word.is_empty() {
-                p = self.nodes.next(p);
+            let Some(first) = self.nodes.glyph(word[0]).cloned() else {
+                continue;
+            };
+            if first.font == 0 || self.font(first.font).hyphen_char < 0 {
+                continue;
+            }
+            if !first.uchyph && codes[0] != first.chr {
+                continue;
+            }
+            let Some(language) = self.language(lang) else {
+                continue;
+            };
+            pos.clear();
+            let _ =
+                language.hyphenate_into(codes, u32::from(first.left), u32::from(first.right), pos);
+            if pos.is_empty() {
+                continue;
+            }
+            let settings = language.settings;
+            pos.sort_unstable();
+            pos.dedup();
+            for &k in pos.iter().rev() {
+                if k == 0 || k >= word.len() {
+                    continue;
+                }
+                let left = word[k - 1];
+                let right = word[k];
+                let f = self.nodes.glyph(left).map_or(0, |g| g.font);
+                let d = self.nodes.new_disc(3, hpen);
+                if let Some(a) = self.nodes.attr(left).cloned() {
+                    self.nodes.set_attr(d, Some(a));
+                }
+                let mk = |e: &mut Engine, c: i32| {
+                    if c > 0 {
+                        let mut g = e.nodes.glyph(left).cloned().unwrap_or_default();
+                        g.chr = c as u32;
+                        g.font = f;
+                        g.components = NodeRef::NULL;
+                        e.nodes
+                            .alloc(id::GLYPH, glyph_sub::CHARACTER, NodeData::Glyph(g))
+                    } else {
+                        NodeRef::NULL
+                    }
+                };
+                let pre = mk(self, settings.pre_hyphen_char);
+                let post = mk(self, settings.post_hyphen_char);
+                self.nodes.set_disc_lists(d, (pre, post, NodeRef::NULL));
+                self.nodes.link(left, d);
+                self.nodes.link(d, right);
             }
         }
-        self.ts.hyphenator = Some(hy);
     }
 
     // ----- ligaturing ----------------------------------------------------

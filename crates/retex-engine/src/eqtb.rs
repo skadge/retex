@@ -156,6 +156,14 @@ pub enum Loc {
     LocalBox(u32),
 }
 
+/// Number of integer parameters, including LuaTeX's internal backend
+/// integers (`\pdfvariable compresslevel` is index 137 … 164).
+pub const INT_PARS: usize = 165;
+/// Number of dimension parameters, including backend dimensions (28–33).
+pub const DIMEN_PARS: usize = 34;
+/// Number of token-list parameters, including backend token lists (11–17).
+pub const TOKS_PARS: usize = 18;
+
 /// Offset added to `assign_mu_glue` indices so that glue and muglue
 /// parameters share one vector.
 pub const MU_GLUE_OFFSET: u32 = pg::assign_glue::COUNT;
@@ -226,6 +234,11 @@ impl CodeTable {
         } else {
             self.high.insert(c, Slot { val, level });
         }
+    }
+
+    /// The default function of this table.
+    pub fn default_fn(&self) -> fn(u32) -> i64 {
+        self.default
     }
 
     /// Iterates over all characters with an explicitly stored value.
@@ -317,11 +330,12 @@ impl Eqtb {
     pub fn initex() -> Self {
         use pg::assign_int as ip;
         let regs_i = || vec![Slot::new(0); NUM_REGISTERS];
-        let mut int_par = vec![Slot::new(0i32); pg::assign_int::COUNT as usize];
+        let mut int_par = vec![Slot::new(0i32); INT_PARS];
         int_par[ip::TOLERANCE as usize].val = 10000;
         int_par[ip::MAG as usize].val = 1000;
         int_par[ip::MAXDEADCYCLES as usize].val = 25;
         int_par[ip::ESCAPECHAR as usize].val = '\\' as i32;
+        int_par[crate::backend::MAJOR_VERSION as usize].val = 1;
         int_par[ip::ENDLINECHAR as usize].val = 13;
         let mut catcode_tables = HashMap::new();
         catcode_tables.insert(0, CodeTable::new(initex_catcode));
@@ -330,7 +344,7 @@ impl Eqtb {
             int_par,
             count: regs_i(),
             attr: vec![Slot::new(UNUSED_ATTRIBUTE); NUM_REGISTERS],
-            dimen_par: vec![Slot::new(0); pg::assign_dimen::COUNT as usize],
+            dimen_par: vec![Slot::new(0); DIMEN_PARS],
             dimen: regs_i(),
             glue_par: vec![
                 Slot::new(Glue::ZERO);
@@ -338,7 +352,7 @@ impl Eqtb {
             ],
             skip: vec![Slot::new(Glue::ZERO); NUM_REGISTERS],
             muskip: vec![Slot::new(Glue::ZERO); NUM_REGISTERS],
-            toks_par: vec![Slot::new(empty_list()); pg::assign_toks::COUNT as usize],
+            toks_par: vec![Slot::new(empty_list()); TOKS_PARS],
             toks: vec![Slot::new(empty_list()); NUM_REGISTERS],
             boxes: vec![Slot::new(NodeRef::NULL); NUM_REGISTERS],
             cur_font: Slot::new(0),
