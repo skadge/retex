@@ -5,7 +5,8 @@ retex is a TeX engine written in Rust that aims to be a drop-in replacement for
 
 * **Compatible** — documents that compile with LuaLaTeX compile with retex.
 * **Faithful** — output PDFs render pixel-identically (300 dpi `pdftoppm`
-  rasters) and logs are byte-identical where test suites diff them.
+  rasters). Feature parity is the goal; byte-identical logs are needed
+  only in compatibility mode (see *Output modes*).
 * **Fast** — at least 10× faster wall-clock than `lualatex` on the same input.
 
 ## Litmus test
@@ -25,6 +26,21 @@ Step one is a baseline run with the real `luatex` on the reference machine,
 because some references may need a newer TeX Live than the one installed. The
 gate is "retex passes every test that real luatex passes"; the long-term goal
 is all of them. The pass rate is tracked as a progress metric from M1 on.
+
+## Output modes
+
+* **Default:** retex reports what happened in short, readable messages
+  (info, warnings, errors with file and line, the offending input and a
+  hint), coloured on a terminal. TeX's classic error texts are hard to
+  understand and are not reproduced here.
+* **Compatibility (`--compat=lualatex`, implied when retex runs as
+  `luatex`/`lualatex`):** terminal output and logs are byte-identical to
+  LuaTeX's, for tools that parse them (l3build, latexmk, editors). The pgf
+  litmus runs in this mode.
+
+The engine already produces LuaTeX's exact output, so that is what
+compatibility mode uses; the default mode is a presentation layer on top of
+the same events.
 
 ## Real-world sample
 
@@ -94,6 +110,7 @@ users never rerun by hand to get the table of contents or cross-references
 right. `--passes=1` keeps classic single-run behaviour.
 `\showbox`, `\showlists` and error messages byte-identical to LuaTeX. Run
 the LaTeX kernel's own l3build `.lvt` tests as an extra log-fidelity suite.
+**Readable diagnostics:** the default output mode (see *Output modes*).
 
 ### M2 — LuaTeX Lua API
 Complete `node`/`node.direct`, `token`, `tex`, `callback`, `font`, `lang`,
