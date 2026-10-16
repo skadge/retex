@@ -120,7 +120,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "define_font",
         lua.create_function(|lua, (name, size, _id): (mlua::String, i64, Option<i64>)| {
             let name = name.to_str()?.to_owned();
-            define_font(lua, &name, size as i32)
+            let t0 = std::time::Instant::now();
+            let r = define_font(lua, &name, size as i32);
+            retex_engine::timing::FONTS.with(|a| a.add(t0));
+            r
         })?,
     )?;
     native.set(
