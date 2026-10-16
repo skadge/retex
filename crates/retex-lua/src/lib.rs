@@ -25,6 +25,7 @@ mod kpselib;
 mod langlib;
 mod lfslib;
 mod lualib;
+mod siolib;
 pub mod luaotfload;
 pub mod nodelib;
 mod statuslib;
@@ -87,6 +88,7 @@ impl LuaTexHost {
         langlib::install(&lua)?;
         fontlib::install(&lua)?;
         retex_lpeg::install(&lua)?;
+        siolib::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))
     }
 
