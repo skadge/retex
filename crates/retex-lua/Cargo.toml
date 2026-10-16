@@ -21,4 +21,5 @@ retex-kpath.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true
 retex-hyph.workspace = true
+retex-lpeg.workspace = true
 mlua.workspace = true

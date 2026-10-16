@@ -86,6 +86,7 @@ impl LuaTexHost {
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
         fontlib::install(&lua)?;
+        retex_lpeg::install(&lua)?;
         Ok(Rc::new(LuaTexHost { lua }))
     }
 
@@ -254,5 +255,24 @@ pub fn lua_error_message(e: &mlua::Error) -> String {
         mlua::Error::RuntimeError(s) | mlua::Error::SyntaxError { message: s, .. } => s.clone(),
         mlua::Error::CallbackError { cause, .. } => lua_error_message(cause),
         other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lpeg_is_installed() {
+        let host = LuaTexHost::new().expect("host");
+        let r: (i64, bool, String, bool) = host
+            .lua()
+            .load(
+                r#"return lpeg.match(lpeg.R"az"^1, "abc1"), package.loaded.lpeg == lpeg,
+                   lpeg.version(), package.loaded.re == nil"#,
+            )
+            .eval()
+            .expect("lpeg");
+        assert_eq!(r, (4, true, "1.0.1".to_string(), true));
     }
 }

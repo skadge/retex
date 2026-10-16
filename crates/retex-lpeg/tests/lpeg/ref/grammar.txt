@@ -1,0 +1,178 @@
+equalcount	5:true 5 5 nil 1
+balanced	4:true 8 nil 3
+anywhere	3:true 7 12
+numeric rules	2:true 2
+initial by name	2:true 3
+initial pattern at 1	2:true 3
+rule key float	2:true 2
+rule key table	2:true 2
+rule key bool	2:true 2
+nested grammar	2:true 4
+nested grammar same names	2:true 3
+grammar reuse	3:true 4 5
+grammar in loop	2:true 5
+grammar recursion depth	2:true 301
+grammar tail recursion	2:true 50002
+grammar captures	2:false "attempt to perform arithmetic on a string value"
+grammar Cb across rules	2:true "a"
+grammar arith	2:true f13.5
+grammar fold eval	2:true 9
+no initial	2:false "grammar has no initial rule"
+no initial named	2:false "grammar has no initial rule"
+no initial bool key	2:false "grammar has no initial rule"
+initial not pattern	2:false "initial rule '1' is not a pattern"
+initial str value	2:false "initial rule 'S' is not a pattern"
+initial num value	2:false "initial rule 'S' is not a pattern"
+initial table value	2:false "initial rule 'S' is not a pattern"
+initial func value	2:false "initial rule 'S' is not a pattern"
+initial table key	2:false "initial rule '1' is not a pattern"
+rule not pattern	2:false "rule 'T' is not a pattern"
+rule key 1 string	2:false "initial rule 'x' is not a pattern"
+rule num key not pattern	2:false "initial rule '2' is not a pattern"
+undefined	2:false "rule 'B' undefined in given grammar"
+undefined float	2:false "rule 'x' undefined in given grammar"
+undefined bool	2:false "rule '(a boolean)' undefined in given grammar"
+undefined table	2:false "rule '(a table)' undefined in given grammar"
+undefined big	2:false "rule '9.2233720368548e+18' undefined in given grammar"
+undefined negzero	2:false "rule '-0.0' undefined in given grammar"
+undefined none	2:false "rule '(a userdata)' undefined in given grammar"
+undefined in unused	2:false "rule 'Z' undefined in given grammar"
+left recursive	2:false "rule 'A' may be left recursive"
+left recursive mutual	2:false "rule 'A' may be left recursive"
+left recursive initial	2:false "rule 'B' may be left recursive"
+left recursive numeric	2:false "rule '1' may be left recursive"
+left recursive unused	2:false "rule 'A' may be left recursive"
+left recursive choice	2:false "rule 'A' may be left recursive"
+left recursive pred	2:false "rule 'A' may be left recursive"
+left recursive not	2:false "rule 'A' may be left recursive"
+left recursive rep	2:false "rule 'A' may be left recursive"
+left recursive capture	2:false "rule 'A' may be left recursive"
+left recursive cmt	2:false "rule 'A' may be left recursive"
+left recursive after nullable	2:false "rule 'A' may be left recursive"
+left recursive after true	2:false "rule 'A' may be left recursive"
+left recursive after false	2:true <pattern>
+left recursive after B	2:false "rule 'A' may be left recursive"
+left recursive after Cp	2:false "rule 'A' may be left recursive"
+not left recursive	2:true 4
+left recursive B	2:false "rule '1' may be left recursive"
+empty loop	2:false "empty loop in rule 'S'"
+empty loop nullable rule	2:false "empty loop in rule 'S'"
+empty loop unused	2:true <pattern>
+empty loop nonnull	2:true 2
+empty loop nested rule	2:false "empty loop in rule 'A'"
+empty loop rep max	2:true 2
+too many rules	2:false "bad argument #1 to 'P' (grammar has too many rules)"
+max rules	2:true 2
+rule outside grammar	2:false "rule 'a' used outside a grammar"
+rule outside num	2:false "rule '12' used outside a grammar"
+rule outside bool	2:false "rule '(a boolean)' used outside a grammar"
+rule outside nested	2:false "rule 'c' used outside a grammar"
+V in pattern then grammar	2:true 3
+V none	2:true "pattern"
+loop empty	2:false "loop body may accept empty string"
+loop empty 1	2:false "loop body may accept empty string"
+loop nested	2:false "loop body may accept empty string"
+loop pred	2:false "loop body may accept empty string"
+loop not	2:false "loop body may accept empty string"
+loop cmt	2:false "loop body may accept empty string"
+loop func	2:false "loop body may accept empty string"
+loop B	2:false "loop body may accept empty string"
+loop true	2:false "loop body may accept empty string"
+loop false	2:true 1
+loop Cc	2:false "loop body may accept empty string"
+loop Cp	2:false "loop body may accept empty string"
+loop choice nullable	2:false "loop body may accept empty string"
+loop neg ok	2:true "pattern"
+loop V outside	2:true "pattern"
+loop rep max body	2:false "loop body may accept empty string"
+loop P(-1)	2:false "loop body may accept empty string"
+loop num 0	2:false "loop body may accept empty string"
+stack 199	2:true 399
+stack 200	2:false "backtrack stack overflow (current limit is 400)"
+stack x 398	2:true 798
+stack x 399	2:false "backtrack stack overflow (current limit is 400)"
+stack opt 397	2:true 1
+stack opt 398	2:false "backtrack stack overflow (current limit is 400)"
+stack two alts	4:true 399 false "backtrack stack overflow (current limit is 400)"
+stack non tail	4:true 799 false "backtrack stack overflow (current limit is 400)"
+stack mixed	4:true 399 false "backtrack stack overflow (current limit is 400)"
+stack tail call	2:true 100002
+stack loop	2:true 10001
+stack setmax 10	4:true 399 false "backtrack stack overflow (current limit is 10)"
+stack setmax 1	2:true 11
+stack setmax 450	4:true 449 false "backtrack stack overflow (current limit is 450)"
+stack setmax 1000	4:true 999 false "backtrack stack overflow (current limit is 1000)"
+stack setmax big	2:true 40001
+stack not nest	2:false "backtrack stack overflow (current limit is 400)"
+stack and nest	2:true 1
+stack choice nest	2:false "backtrack stack overflow (current limit is 400)"
+stack rep nest	2:true 2
+json-ish	2:true {1="a",2={1=1,2=f2.5,3="x"},3="b",4={1="c",2="null"},5="d",6="true"}
+grammar Cs	2:true "a&lt;b&amp;c"
+grammar Cmt	3:true "2" "c"
+grammar back ref	3:true "hi" "em"
+indented blocks	2:true {"ident"="",1="a",2={"ident"="  ",1="b",2="c"},3="d"}
+nofail a*	2:true "pattern"
+nofail a^-1	2:true "pattern"
+nofail a^-3	2:true "pattern"
+nofail true*a*	2:true "pattern"
+nofail a*true	2:true "pattern"
+nofail a*b*	2:true "pattern"
+nofail a+true	2:true "pattern"
+nofail a+b*	2:true "pattern"
+nofail #true	2:true "pattern"
+nofail #a*	2:true "pattern"
+nofail -false	2:false "rule '1' may be left recursive"
+nofail C(a*)	2:true "pattern"
+nofail Ct(a*)	2:true "pattern"
+nofail Cs(a*)	2:true "pattern"
+nofail Cg(a*)	2:true "pattern"
+nofail Cg(a*,k)	2:true "pattern"
+nofail a*/f	2:true "pattern"
+nofail a*/1	2:true "pattern"
+nofail a*/s	2:true "pattern"
+nofail a*/t	2:true "pattern"
+nofail Cf	2:true "pattern"
+nofail Cmt(true)	2:false "rule '1' may be left recursive"
+nofail P(func)	2:false "rule '1' may be left recursive"
+nofail Cc	2:true "pattern"
+nofail Cp	2:true "pattern"
+nofail Cb	2:true "pattern"
+nofail Carg	2:true "pattern"
+nofail B(true)	2:false "rule '1' may be left recursive"
+nofail B(a)	2:false "rule '1' may be left recursive"
+nofail P(0)	2:true "pattern"
+nofail P(-1)	2:false "rule '1' may be left recursive"
+nofail grammar a*	2:true "pattern"
+nofail grammar call a*	2:true "pattern"
+nofail false	2:false "rule '1' may be left recursive"
+nofail a	2:false "rule '1' may be left recursive"
+nofail true	2:true "pattern"
+nofail V outside	2:false "rule 'zz' undefined in given grammar"
+nofail grammar rec	2:true "pattern"
+nofail -a*	2:false "rule '1' may be left recursive"
+behind Cs(true)+abc	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind C(true)+abc	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind C(a)+abc	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind abc+C(a)	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind Cp+abc	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind Cc+abc	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind a+abc	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind true^-2	2:true "pattern"
+behind a^-2	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind (#a)^-2	2:true "pattern"
+behind C(true^-2)	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind C(b+cc)	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind false^0	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind grammar rec	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind long cap	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind long var	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind a+C(false)	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind ab+(false*c)	2:true "pattern"
+behind ab+(c*false)	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind false*a	2:true "pattern"
+behind a+C(c-c)	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind a+C(cc-c)	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+behind a+C(S'')	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind a+C(R())	2:false "bad argument #1 to 'B' (pattern have captures)"
+behind a+false*a*	2:true "pattern"

@@ -1,0 +1,245 @@
+C	2:true "abc"
+C empty	3:true "" ""
+C nested	4:true "ab" "a" "b"
+C deep nested	5:true "a" "a" "a" "a"
+C seq	4:true "a" "b" "c"
+C fail	2:true nil
+C rep	4:true "a" "a" "a"
+C rep opt	3:true 1 ""
+C choice	2:true "a"
+C backtrack drops	2:true "ab"
+C in pred	2:true "a"
+C in not	2:true "a"
+C in diff	2:true "a"
+C many	2:true 10000
+C many values	2:true 300000
+C long match	2:true 100000
+C init	2:true "llo"
+C nul	2:true "a\000b"
+C after Cp	4:true 1 "ab" 3
+C large count	2:true 999
+Cp	3:true 1 3
+Cp init	2:true 2
+Cp several	4:true 1 2 3
+Cp rep	4:true 2 3 4
+Cc	4:true 1 "x" true
+Cc none	2:true 1
+Cc nil	3:true 1 nil
+Cc nils	4:true 2 nil nil
+Cc table	2:true true
+Cc many	2:true 300
+Cc seq	3:true 1 2
+Cc empty then value	2:true 5
+Carg	3:true "x" "y"
+Carg nil	3:true 1 nil
+Carg absent	2:false "reference to absent extra argument #2"
+Carg none	2:false "reference to absent extra argument #1"
+Carg string idx	2:true "q"
+Carg table	2:true true
+Carg 3	2:true 3
+Carg in fail	2:true 2
+Cg anon	3:true "a" "b"
+Cg anon nocap	2:true "ab"
+Cg anon empty	2:true ""
+Cg named	2:true 2
+Cg named seq	2:true "b"
+Cg nil key	2:true "a"
+Cg false key	2:true {false=1}
+Cg num key	2:true {1=9}
+Cg num key2	2:true {1=5}
+Cg nested anon	3:true "a" "b"
+Cg anon of named	2:true "a"
+Cb	2:true "a"
+Cb twice	3:true "a" "a"
+Cb multi	3:true "a" "b"
+Cb nocap	2:true "ab"
+Cb missing	2:false "back reference 'x' not found"
+Cb missing table	2:false "back reference '(null)' not found"
+Cb missing bool	2:false "back reference '(null)' not found"
+Cb missing num	2:false "back reference '1.5' not found"
+Cb latest	2:true 2
+Cb outer	2:true 2
+Cb not in complete	3:true "" 1
+Cb not in table	3:true {"k"=2} 1
+Cb not in C	3:true "" 1
+Cb group in group	2:true 3
+Cb self	2:true 1
+Cb inside own group	3:true 1 2
+Cb inside own group only	2:false "back reference 'k' not found"
+Cb num key	2:true 1
+Cb table key	2:true 1
+Cb after backtrack	2:false "back reference 'k' not found"
+Cb backtrack keeps old	2:true "old"
+Cb in rep	3:true "a" "a"
+Cb reevaluates	4:true 1 2 2
+Cb in Ct	2:true {"k"=5,1=5,2=6}
+Cb of empty group	2:true ""
+Cb nested ref	3:true 1 2
+Cb from Cmt	2:true "x"
+Cb long lists	2:true 998
+Ct	2:true {1="a",2="b"}
+Ct empty	3:true {} {}
+Ct nil values	2:true {2=1}
+Ct nil len	2:true 1
+Ct named	2:true {"x"="a",1="b"}
+Ct named multi	2:true {"k"=7}
+Ct named empty	2:true {"k"="",1=1}
+Ct named nil	2:true {}
+Ct named nocap	2:true {"k"="ab"}
+Ct C	2:true {1="ab",2="a",3="b"}
+Ct nested	2:true {1={1="a"},2="b"}
+Ct groups	2:true {"k"="c",1="a",2="b"}
+Ct rep	2:true {1="a",2="b",3="c"}
+Ct split	2:true {1="a",2="b",3="",4="c"}
+Ct big	2:true 20000
+Ct numeric group key	2:true {1="b"}
+Ct function values	2:true {1="A",2="B",3="C"}
+Ct cmt values	2:true {1="a",2="a"}
+Cs	2:true "bAnAnA"
+Cs nocap	2:true "ab"
+Cs empty	2:true ""
+Cs number	3:true "1.5" "7"
+Cs float int	2:true "9.007199254741e+15"
+Cs bignum	2:true "1e+100"
+Cs table value	2:false "invalid replacement value (a table)"
+Cs bool value	2:false "invalid replacement value (a boolean)"
+Cs nested	2:true "ab"
+Cs multi	2:true "1a"
+Cs Cp	2:true "a2b"
+Cs func none	2:true "a"
+Cs named	2:true "Y"
+Cs named only	2:true "ab"
+Cs cmt	2:true "Zb"
+Cs cmt novalue	2:true "ab"
+Cs Cs	2:true "2"
+Cs inner Cs	2:true "1bc"
+Cs table capture	2:false "invalid replacement value (a table)"
+Cs gsub	2:false "loop body may accept empty string"
+Cs grow	2:true 4000
+Cs Cc inside	2:true "x!y"
+Cs Carg	2:true "a$Qb$Q"
+Cs rep captures	2:true "<a><b><c>"
+str cap	2:true "ba"
+str cap %0	2:true "[ab]"
+str cap n	2:true "[ab|a|1|b]"
+str cap bad idx	2:false "invalid capture index (4)"
+str cap nocap	2:false "invalid capture index (1)"
+str cap group	2:true "[a|z]"
+str cap named	2:false "no values in capture index 1"
+str cap empty Cc	2:false "invalid capture index (2)"
+str cap pos	2:true "[1|z]"
+str cap bool	2:false "invalid capture value (a boolean)"
+str cap table	2:false "invalid capture value (a table)"
+str cap float	2:true "x12.5y"
+str cap escape	2:true "%x%"
+str cap trailing %	2:true "a\000"
+str cap literal	2:true "lit"
+str cap nested C	2:true "a-a-b"
+str cap nested C2	2:true "a"
+str cap many	2:true "ia0"
+str cap Cg multi	2:true "1 b"
+str cap Cg empty	2:true "a b"
+str cap func	2:true "F b"
+str cap func none	2:false "no values in capture index 1"
+str cap table cap	2:false "invalid capture value (a table)"
+str cap Cs	2:true "<b>"
+str cap deep	2:true "abc|ab|a|b|c"
+str cap after 9	2:true "i"
+str cap in C	3:true "a" "aa"
+str cap empty fmt	2:true ""
+str cap rep	4:true "aa" "bb" "cc"
+str cap Cmt	2:true "a!"
+str cap Cmt pos	2:true "b"
+num cap	3:true "b" "a"
+num cap 0	2:true 3
+num cap 0 calls	3:true 2 0
+num cap nocap	2:true "ab"
+num cap nocap 2	2:false "no capture '2'"
+num cap too big	2:false "no capture '2'"
+num cap named	2:true "b"
+num cap named only	2:true "a"
+num cap multi	2:true 3
+num cap float	3:true "a" 2
+num cap nested	2:true "b"
+query	3:true 1 2
+query nokey	2:true 5
+query first	2:true 7
+query meta	2:true "ab!"
+query named	2:true 1
+query false	3:true 1 false
+query number key	2:true "y"
+query nil key	2:true 1
+query in seq	3:true "A" "b"
+func	2:true "A"
+func nocap	3:true 1 "ab"
+func named	3:true 1 "a"
+func empty	3:true 1 ""
+func noret	2:true 2
+func nils	4:true 2 nil nil
+func multi ret	4:true "a" "a" "a"
+func args	5:true 3 "a" 1 2
+func error	2:false "boom"
+func error table	3:true false true
+func error level0	2:false "plain"
+func not called on fail	3:true nil 0
+func once per match	3:true 4 3
+func nested order	2:true "inner,outer,second"
+func receives match	2:true 3
+func nested values	2:true "a+B"
+fold	2:true "1+3+4+5"
+fold sum	2:true 60
+fold novalue	2:false "no initial value for fold capture"
+fold empty	2:false "no initial value for fold capture"
+fold empty2	2:true 1
+fold ret none	3:true 1 nil
+fold ret many	2:true 3
+fold named	2:true "1"
+fold named first	2:false "no initial value for fold capture"
+fold nested	2:true "1++2"
+fold table	2:true {"a"="b","c"="d"}
+fold group values	2:true "0+1+2+3+4"
+fold position	2:true "1+1"
+fold single	2:true "only"
+fold error	2:false "ferr"
+Cmt pos	2:true 2
+Cmt true	2:true 2
+Cmt false	2:true nil
+Cmt nil	2:true nil
+Cmt none	2:true nil
+Cmt advance	2:true 4
+Cmt too far	2:false "invalid position returned by match-time capture"
+Cmt backwards	2:false "invalid position returned by match-time capture"
+Cmt zero	2:false "invalid position returned by match-time capture"
+Cmt string	2:false "invalid position returned by match-time capture"
+Cmt numeric string	2:true 3
+Cmt table	2:false "invalid position returned by match-time capture"
+Cmt float	2:true 3
+Cmt float frac	2:false "invalid position returned by match-time capture"
+Cmt values	3:true "a" "b"
+Cmt extra values	4:true 1 nil 3
+Cmt args	5:true "abc" 3 1 "ab"
+Cmt args named	3:true 1 "a"
+Cmt args empty cc	3:true 1 ""
+Cmt args cc nil	2:true 1
+Cmt init	2:true 3
+Cmt nested	3:true "a" "B"
+Cmt called once	3:true 3 1
+Cmt in pred	3:true 2 1
+Cmt in not	3:true 2 1
+Cmt in loop	3:true 5 4
+Cmt loop values	2:true {1="aa",2="bb",3="cc"}
+Cmt backtrack values	2:true "ab"
+Cmt error	2:false "boom"
+Cmt error table	3:true false true
+Cmt sees evaluated	2:true 3
+Cmt string compare	2:true "a]]b]=]c"
+Cmt Carg	2:true 42
+Cmt deep	2:true 2
+Cmt many	3:true 2000 2000
+Cmt dyn backtrack	2:true {1=2,2=5}
+caps after fail branch	3:true "a" "z"
+caps in loop backtrack	4:true "a" "a" "a"
+caps and pred	2:true "ab"
+caps empty values	2:true 2
+named in seq	2:true 3
+only named groups	2:true 1
