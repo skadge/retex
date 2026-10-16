@@ -416,6 +416,13 @@ impl Engine {
             self.help(&["`{...\\dump}' is a no-no."]);
             self.fatal_error("*** (cannot \\dump inside a group)");
         }
+        // The pre_dump callback runs first; LaTeX uses it to precompile
+        // data (e.g. Unicode tables) into lua.bytecode.
+        if let Some(h) = self.lua.clone()
+            && let Err(msg) = h.call_simple(self, "pre_dump")
+        {
+            self.lua_error(&msg);
+        }
         let job =
             String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
         let (y, mo, d, _, _) = self.clock;
@@ -459,11 +466,13 @@ impl Engine {
     /// Loads a format file into a freshly created (non-IniTeX) engine.
     pub fn load_format(&mut self, data: &[u8]) -> Result<(), crate::format::FormatError> {
         let sections = crate::format::disassemble(data)?;
+        crate::timing::mark("format: sections checked");
         for (name, bytes) in &sections {
             if *name == "engine" {
                 self.undump_engine(bytes)?;
             }
         }
+        crate::timing::mark("format: engine state loaded");
         if let Some(h) = self.lua.clone() {
             for (name, bytes) in &sections {
                 if *name == "lua" {
@@ -472,6 +481,7 @@ impl Engine {
                 }
             }
         }
+        crate::timing::mark("format: Lua state loaded");
         self.format_name = self
             .format_ident
             .trim_start_matches(" (format=")

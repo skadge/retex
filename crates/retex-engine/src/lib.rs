@@ -54,6 +54,7 @@ pub mod scan;
 pub mod shipout;
 pub mod showbox;
 pub mod the;
+pub mod timing;
 pub mod token;
 pub mod typeset;
 pub mod utf8x;
@@ -87,6 +88,12 @@ pub trait LuaHost {
 
     /// Restores data stored by [`dump`](Self::dump).
     fn undump(&self, _engine: &mut Engine, _data: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Calls callback `name` without arguments, ignoring its results
+    /// (`pre_dump`, `stop_run`, …). Does nothing if none is registered.
+    fn call_simple(&self, _engine: &mut Engine, _name: &str) -> Result<(), String> {
         Ok(())
     }
 

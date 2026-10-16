@@ -149,6 +149,14 @@ impl LuaHost for LuaTexHost {
         result.map_err(|e| lua_error_message(&e))
     }
 
+    fn call_simple(&self, engine: &mut Engine, name: &str) -> Result<(), String> {
+        let Some(f) = callback::get(&self.lua, name) else {
+            return Ok(());
+        };
+        self.lend(engine, |_lua| f.call::<()>(()))
+            .map_err(|e| lua_error_message(&e))
+    }
+
     fn has_callback(&self, name: &str) -> bool {
         callback::get(&self.lua, name).is_some()
     }

@@ -380,7 +380,16 @@ impl Engine {
             self.error();
             return;
         };
+        let t0 = std::time::Instant::now();
         let r = host.run(self, "\\directlua", code);
+        crate::timing::LUA.with(|a| a.add(t0));
+        if crate::timing::enabled() && t0.elapsed().as_millis() >= 5 {
+            let head = String::from_utf8_lossy(&code[..code.len().min(70)]).replace('\n', " ");
+            crate::timing::mark(&format!(
+                "slow Lua chunk ({:.1} ms): {head}",
+                t0.elapsed().as_secs_f64() * 1e3
+            ));
+        }
         if let Err(msg) = r {
             self.lua_error(&msg);
         }

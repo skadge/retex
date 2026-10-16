@@ -186,7 +186,9 @@ fn run_pass(
     opts: &Options,
     term: Box<dyn std::io::Write>,
 ) -> Result<PassResult, ExitCode> {
+    retex_engine::timing::mark("pass: start");
     let mut engine = make_engine(opts, term);
+    retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
         let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
         let dir = cache_dir();
@@ -213,7 +215,11 @@ fn run_pass(
     // PDF output to <jobname>.pdf (the job name is known once the first
     // file is read, so the backend resolves its path lazily).
     engine.backend = Some(Box::new(LazyPdf::default()));
-    let code = match engine.run() {
+    retex_engine::timing::mark("pass: format loaded");
+    let run = engine.run();
+    retex_engine::timing::mark("pass: run finished");
+    retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
+    let code = match run {
         Outcome::Ended | Outcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
                 ExitCode::SUCCESS
