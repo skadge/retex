@@ -23,6 +23,7 @@ const MUST_PASS: &[&str] = &[
     "errors",
     "etex",
     "exhyphen",
+    "expandglyphs",
     "fontdimen-grow",
     "luadef",
     "luapar",
