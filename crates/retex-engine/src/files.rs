@@ -516,6 +516,7 @@ impl Engine {
         self.finish_output();
         if self.total_pages == 0 {
             self.printer.print_nl("No pages of output.");
+            self.printer.print_ln();
         }
         if self.printer.log_opened() {
             self.printer.selector = Selector::LogOnly;

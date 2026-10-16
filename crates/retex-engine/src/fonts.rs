@@ -28,6 +28,35 @@ pub struct CharMetrics {
     pub index: u32,
 }
 
+/// A ligature or kerning instruction of a font's lig/kern program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LigOp {
+    /// Insert a font kern of this amount between the two characters.
+    Kern(i32),
+    /// A ligature: `op` is TFM's op byte (`=:` 0, `=:|` 1, `|=:` 2,
+    /// `|=:|` 3, `=:|>` 5, `|=:>` 6, `|=:|>` 7, `|=:|>>` 11), `chr` the
+    /// ligature character.
+    Lig {
+        /// The operation.
+        op: u8,
+        /// The character inserted.
+        chr: u32,
+    },
+}
+
+/// One step of a lig/kern program: what to do when `next` follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LigKernStep {
+    /// The right-hand character (the font's right boundary character for
+    /// the right word boundary).
+    pub next: u32,
+    /// The instruction.
+    pub op: LigOp,
+}
+
+/// Key of the left boundary program in [`FontInfo::lig_kern`].
+pub const LEFT_BOUNDARY: u32 = 0x11_0000;
+
 /// How a font was loaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FontKind {
@@ -65,6 +94,18 @@ pub struct FontInfo {
     pub char_codes: [HashMap<u32, i32>; 4],
     /// `\ignoreligaturesinfont` and other per-font integers.
     pub ignore_ligatures: i32,
+    /// Lig/kern programs by left character; only the first step for each
+    /// right character is kept. [`LEFT_BOUNDARY`] holds the left boundary
+    /// program.
+    pub lig_kern: HashMap<u32, Box<[LigKernStep]>>,
+    /// The right boundary character (TFM's `bchar`), if any.
+    pub right_boundary: Option<u32>,
+}
+
+impl Default for FontInfo {
+    fn default() -> Self {
+        FontInfo::null()
+    }
 }
 
 impl FontInfo {
@@ -82,6 +123,8 @@ impl FontInfo {
             handle: 0,
             char_codes: Default::default(),
             ignore_ligatures: 0,
+            lig_kern: HashMap::new(),
+            right_boundary: None,
         }
     }
 }
@@ -406,15 +449,52 @@ impl Engine {
             name: name.to_vec(),
             size,
         };
-        let mut loader = self.fonts.loader.take()?;
-        let info = loader.load(&req);
-        self.fonts.loader = Some(loader);
+        let info = match self.fonts.loader.take() {
+            Some(mut loader) => {
+                let info = loader.load(&req);
+                self.fonts.loader = Some(loader);
+                info
+            }
+            None => self.load_tfm(&req),
+        };
         let mut info = info?;
         info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
         info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
         self.fonts.fonts.push(info);
         self.fonts.id_cs.push(self.cs.frozen_null_font);
         Some(self.fonts.fonts.len() as u32 - 1)
+    }
+
+    /// Loads a TFM file through kpathsea (LuaTeX's behaviour when no
+    /// `define_font` callback is set).
+    fn load_tfm(&mut self, req: &FontRequest) -> Option<FontInfo> {
+        let name = String::from_utf8_lossy(&req.name).into_owned();
+        let path = match self.kpse.as_mut() {
+            Some(k) => k.find_file(&name, retex_kpath::FileFormat::Tfm)?,
+            None => {
+                let p = std::path::PathBuf::from(format!("{name}.tfm"));
+                if !p.is_file() {
+                    return None;
+                }
+                p
+            }
+        };
+        let data = std::fs::read(path).ok()?;
+        crate::tfm::parse(&data, &req.name, req.size).ok()
+    }
+
+    /// The lig/kern instruction of font `f` for the pair (`left`, `right`).
+    #[inline]
+    pub fn lig_kern_step(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+        let fi = self.font(f);
+        if fi.lig_kern.is_empty() {
+            return None;
+        }
+        fi.lig_kern
+            .get(&left)?
+            .iter()
+            .find(|s| s.next == right)
+            .map(|s| s.op)
     }
 
     /// `\letterspacefont` (LuaTeX).

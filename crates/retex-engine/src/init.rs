@@ -166,6 +166,7 @@ impl Engine {
             dirs: [0; 8],
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
+            ts: crate::typeset::TsState::default(),
             total_pages: 0,
         };
         e.err.interaction = options.interaction;
@@ -178,6 +179,11 @@ impl Engine {
         e.fonts.id_cs.push(e.cs.frozen_null_font);
         e.push_nest(Mode::Vertical);
         e.page.init(&mut e.nodes);
+        // The contribution list is the list of the outer vertical mode.
+        let ch = e.nest[0].head;
+        e.nodes.free(e.page.contrib_head);
+        e.page.contrib_head = ch;
+        e.ts.font_in_short_display = -1;
         if options.ini {
             e.install_group(Group::Tex, b"");
             e.install_group(Group::Core, b"");
