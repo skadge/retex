@@ -51,6 +51,11 @@
 //! Gyre Termes); it is an input here. These values are the font loader's
 //! business: this crate takes a finished [`FontDescriptor`].
 //!
+//! For fonts with units per em other than 1000 the backend truncates the
+//! descriptor values toward zero and takes `CapHeight` from the height of
+//! "H" and `XHeight` from `\fontdimen5` (observed for Inter, Crimson,
+//! Yinit, Font Awesome and Simple Icons).
+//!
 //! # Extension point
 //!
 //! [`FontKind`] selects the embedding scheme. Only
@@ -108,8 +113,15 @@ pub fn italic_angle(post_italic_angle: i32) -> i32 {
 /// Per-glyph data needed by the backend.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct GlyphInfo {
-    /// Advance width in glyph space units (1/1000 em), as written to `/W`.
-    pub width: i32,
+    /// Advance width in tenths of a `/W` unit: of 1/1000 em for a font
+    /// with 1000 units per em, of a font unit otherwise (see
+    /// [`FontSpec::units_per_em`]).
+    pub width10: i32,
+    /// The advance width in `/W` units from the font's `hmtx` table. LuaTeX
+    /// positions glyphs (`TJ` adjustments) with it rather than with the
+    /// `/W` width: for Inter at 7.005pt, 60 "H" (`/W` 1522.1, advance 1522)
+    /// need no adjustment.
+    pub advance: i32,
     /// The Unicode text the glyph represents (several characters for a
     /// ligature, empty if unknown), for the `ToUnicode` CMap.
     pub unicode: String,
@@ -127,6 +139,12 @@ pub struct FontSpec {
     pub descriptor: FontDescriptor,
     /// Glyph data by CID (= glyph index of the original font).
     pub glyphs: HashMap<u16, GlyphInfo>,
+    /// The font's units per em. For a value other than 1000, LuaTeX keeps
+    /// the glyph space in font units: the embedded CFF has the
+    /// `FontMatrix` `[0.001 0 0 0.001 0 0]`, the `Tf` size is scaled by
+    /// 1000/`units_per_em`, and `/W` and `TJ` are in font units (see
+    /// [`widths_array`]).
+    pub units_per_em: u16,
 }
 
 /// The embedded font program, produced after subsetting.
@@ -156,12 +174,25 @@ pub fn subset_tag(ps_name: &str, used: &BTreeSet<u16>) -> String {
         .collect()
 }
 
-/// The `/W` array for the used CIDs.
-pub fn widths_array(used: &BTreeSet<u16>, glyphs: &HashMap<u16, GlyphInfo>) -> Vec<u8> {
+/// The `/W` array for the used CIDs. Widths are integers for fonts with
+/// 1000 units per em and have one decimal otherwise (`1412.9`, `1150.0`),
+/// as observed.
+pub fn widths_array(
+    used: &BTreeSet<u16>,
+    glyphs: &HashMap<u16, GlyphInfo>,
+    units_per_em: u16,
+) -> Vec<u8> {
     let mut out = b"[".to_vec();
     let mut prev: Option<u16> = None;
     for &cid in used {
-        let w = glyphs.get(&cid).map_or(0, |g| g.width);
+        let w10 = glyphs.get(&cid).map_or(0, |g| g.width10);
+        let w = if units_per_em == 1000 {
+            crate::num::round_div(i128::from(w10), 10).to_string()
+        } else {
+            let sign = if w10 < 0 { "-" } else { "" };
+            let a = w10.unsigned_abs();
+            format!("{sign}{}.{}", a / 10, a % 10)
+        };
         if prev.is_some_and(|p| p as u32 + 1 == cid as u32) {
             out.extend_from_slice(format!(" {w}").as_bytes());
         } else {
@@ -276,7 +307,7 @@ pub(crate) fn write_font<W: std::io::Write>(
     write_name(&mut base_name, &base);
 
     let w_ref = w.alloc();
-    w.write_object(w_ref, &widths_array(used, &spec.glyphs))?;
+    w.write_object(w_ref, &widths_array(used, &spec.glyphs, spec.units_per_em))?;
     let fd_ref = w.alloc();
     let cidset_ref = if omit_cidset { None } else { Some(w.alloc()) };
     let file_ref = w.alloc();
@@ -362,7 +393,8 @@ mod tests {
             g.insert(
                 cid,
                 GlyphInfo {
-                    width,
+                    width10: width * 10,
+                    advance: width,
                     unicode: u.to_string(),
                 },
             );
@@ -374,10 +406,27 @@ mod tests {
     fn widths_like_luatex() {
         let (used, g) = m0_glyphs();
         assert_eq!(
-            String::from_utf8(widths_array(&used, &g)).unwrap(),
+            String::from_utf8(widths_array(&used, &g, 1000)).unwrap(),
             "[ 47 [ 556 ] 50 [ 444 ] 62 [ 750 ] 72 [ 278 ] 81 [ 500 500 ] 96 [ 392 ] 113 [ 1028 ] ]"
         );
-        assert_eq!(widths_array(&BTreeSet::new(), &g), b"[ ]");
+        assert_eq!(widths_array(&BTreeSet::new(), &g, 1000), b"[ ]");
+        // Inter (2048 units per em), as written by LuaTeX.
+        let mut g = HashMap::new();
+        for (cid, width10) in [(2u16, 14129), (411, 13220), (459, 20181)] {
+            g.insert(
+                cid,
+                GlyphInfo {
+                    width10,
+                    advance: width10 / 10,
+                    unicode: String::new(),
+                },
+            );
+        }
+        let used = g.keys().copied().collect();
+        assert_eq!(
+            String::from_utf8(widths_array(&used, &g, 2048)).unwrap(),
+            "[ 2 [ 1412.9 ] 411 [ 1322.0 ] 459 [ 2018.1 ] ]"
+        );
     }
 
     #[test]
@@ -445,7 +494,8 @@ end
             g.insert(
                 cid,
                 GlyphInfo {
-                    width: 500,
+                    width10: 5000,
+                    advance: 500,
                     unicode: "ffi".into(),
                 },
             );
@@ -453,7 +503,8 @@ end
         g.insert(
             149,
             GlyphInfo {
-                width: 500,
+                width10: 5000,
+                advance: 500,
                 unicode: "\u{1D400}".into(),
             },
         );

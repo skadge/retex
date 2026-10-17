@@ -25,6 +25,11 @@
 //!   FDSelect (format 3), CharStrings, FDArray, Private DICTs. Offsets in
 //!   the Top DICT use the 5-byte integer form; reals are rewritten as in
 //!   [`super::dict::write_real`].
+//! * A `FontMatrix` in the Top DICT keeps its place but becomes
+//!   `[0.001 0 0 0.001 0 0]` (observed for fonts with 1024, 1200, 1792,
+//!   2000, 2048 and 4096 units per em, whose matrices are the inverse of
+//!   their units per em): the PDF backend scales the font size by
+//!   1000/units per em instead, and gives widths in font units.
 //! * The font name is `TAG+PostScriptName` with a six-letter uppercase tag.
 //!   LuaTeX's tag derivation is not reproduced; [`subset_tag`] derives one
 //!   from a hash of the name and the glyph set. It does not affect
@@ -253,6 +258,14 @@ impl Strings {
 }
 
 /// Private DICT entries that are copied (everything but `Subrs`).
+/// The `FontMatrix` LuaTeX writes in place of the font's own: glyph space
+/// units are 1/1000 of text space whatever the font's units per em (the
+/// backend scales the `Tf` size instead).
+fn unit_font_matrix() -> Vec<Operand> {
+    let z = Operand::Int(0);
+    vec![Operand::Real(0.001), z, z, Operand::Real(0.001), z, z]
+}
+
 fn private_without_subrs(p: &PrivateDict) -> Dict {
     let mut d = p.dict.clone();
     d.remove(op::SUBRS);
@@ -327,6 +340,8 @@ pub fn subset_cid_with_tag(
             }
             let v = if offset_ops.contains(o) {
                 vec![Operand::Int(0)]
+            } else if *o == op::FONT_MATRIX {
+                unit_font_matrix()
             } else {
                 v.clone()
             };
@@ -356,6 +371,7 @@ pub fn subset_cid_with_tag(
             match *o {
                 op::PRIVATE | op::ENCODING | op::UNIQUE_ID | op::XUID => continue,
                 o if offset_ops.contains(&o) => top.entries.push((o, vec![Operand::Int(0)])),
+                op::FONT_MATRIX => top.entries.push((op::FONT_MATRIX, unit_font_matrix())),
                 o if sid_ops.contains(&o) => {
                     if let Some(s) = v.first().and_then(|s| cff.string(s.as_i32() as u16)) {
                         let sid = strings.sid(s.as_bytes());

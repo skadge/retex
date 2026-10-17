@@ -61,7 +61,8 @@ fn font_spec() -> FontSpec {
             (
                 cid,
                 GlyphInfo {
-                    width,
+                    width10: width * 10,
+                    advance: width,
                     unicode: u.into(),
                 },
             )
@@ -81,6 +82,7 @@ fn font_spec() -> FontSpec {
             stem_v: 93,
         },
         glyphs,
+        units_per_em: 1000,
     }
 }
 

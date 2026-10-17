@@ -15,7 +15,7 @@
 //!
 //! let mut doc = Document::new(Vec::new(), Options::default())?;
 //! let mut glyphs = HashMap::new();
-//! glyphs.insert(0x3e, GlyphInfo { width: 750, unicode: "H".into() });
+//! glyphs.insert(0x3e, GlyphInfo { width10: 7500, advance: 750, unicode: "H".into() });
 //! let font = doc.add_font(FontSpec {
 //!     kind: FontKind::CidCff,
 //!     ps_name: "LMRoman10-Regular".into(),
@@ -24,6 +24,7 @@
 //!         descent: -290, cap_height: 683, x_height: 431, stem_v: 93,
 //!     },
 //!     glyphs,
+//!     units_per_em: 1000,
 //! });
 //! doc.define_font(15, font, 10 * 65536)?; // TeX font 15 at 10pt
 //! doc.begin_page(39158276, 55380990)?; // A4 in sp

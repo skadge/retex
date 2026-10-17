@@ -102,7 +102,9 @@ fn reference_fonts(objs: &BTreeMap<u32, String>) -> HashMap<String, RefFont> {
             let mut cid: u16 = toks[i].parse().unwrap();
             i += 2;
             while toks[i] != "]" {
-                glyphs.entry(cid).or_default().width = toks[i].parse().unwrap();
+                let g = glyphs.entry(cid).or_default();
+                g.advance = toks[i].parse().unwrap();
+                g.width10 = g.advance * 10;
                 cid += 1;
                 i += 1;
             }
@@ -174,6 +176,7 @@ fn build(writer: WriterOptions, with_programs: bool) -> Vec<u8> {
                     ps_name: ps.to_string(),
                     descriptor: r.descriptor,
                     glyphs: r.glyphs.clone(),
+                    units_per_em: 1000,
                 });
                 let file = Path::new(fields["file"])
                     .file_name()

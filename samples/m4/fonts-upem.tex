@@ -1,0 +1,45 @@
+% M4 sample: OpenType CFF fonts whose units per em is not 1000. LuaTeX
+% keeps their glyph space in font units: the Tf size is scaled by
+% 1000/upem, /W and TJ are in font units, the CFF FontMatrix becomes
+% [0.001 0 0 0.001 0 0]. Inter (2048 units per em) at several sizes,
+% one PDF font per face shared by all sizes, Crimson (1024) and
+% Merriweather Sans (2000).
+\documentclass{article}
+\usepackage{fontspec}
+\usepackage{inter}
+\usepackage{graphicx}
+\newfontfamily\crimson{Crimson-Bold.otf}
+\newfontfamily\merri{MerriweatherSans-Italic.otf}
+\begin{document}
+\sffamily
+\section{Inter}
+The quick brown fox jumps over the lazy dog. WAVE AVATAR To, Yo, Te.
+Kerning: AVAWAY LTA ``quoted'' (parenthesised) 0123456789.
+\textit{Italic text: dialogue prosody gaze, fine flowers.}
+\textbf{Bold text} and \textbf{\textit{bold italic}}.
+
+{\fontsize{5.5}{6.5}\selectfont\itshape dialogue prosody gaze AVAWAY To
+WAVE, the small labels of a figure.}
+
+{\fontsize{7.3}{9}\selectfont Seven point three: AVAWAY To dialogue.}
+{\fontsize{8.9}{10}\selectfont Eight point nine: AVAWAY To dialogue.}
+
+{\fontsize{13.37}{16}\selectfont Thirteen: AVAWAY To dialogue.}
+
+{\fontsize{24.88}{30}\selectfont Large AVAWAY To}
+
+{\fontsize{0.33}{1}\selectfont A tiny line of text, DEF HHH abc. The first glyph of a line can need a
+TJ adjustment at this size.}
+
+\noindent\rotatebox{30}{\fontsize{6}{7}\selectfont\itshape fine-cuts benchmark}
+\quad\rotatebox{-17}{\fontsize{6}{7}\selectfont trained models}
+\quad\rotatebox{90}{\bfseries WP7 -- portfolio management}
+
+\section{Other units per em}
+{\crimson Crimson Bold (1024 units): The quick brown fox, AVAWAY To.}
+
+{\merri Merriweather Sans Italic (2000 units): The quick brown fox,
+AVAWAY To.}
+
+{\crimson\fontsize{6.6}{8}\selectfont Small Crimson AVAWAY To.}
+\end{document}

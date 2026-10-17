@@ -76,6 +76,34 @@ fn set_disc_lists(e: &mut Engine, d: NodeRef, lists: [NodeRef; 3]) {
     }
 }
 
+/// How many characters of context [`context`] collects on each side.
+const CONTEXT_LEN: usize = 8;
+
+/// The text around a run that contextual lookups can see: from `p`
+/// onwards (or backwards), glue counts as a space and glyphs of `font` as
+/// their characters; anything else ends it. Observed with luaotfload (Inter's
+/// `calt`: `A) v` keeps the default `)`, `A)\kern0pt v`, `A)~v` and
+/// `A)\penalty0 v` get the capital form).
+fn context(e: &Engine, mut p: NodeRef, font: u32, forward: bool) -> Vec<u32> {
+    let mut out = Vec::new();
+    while !p.is_null() && out.len() < CONTEXT_LEN {
+        match &e.nodes.get(p).data {
+            NodeData::Glue { .. } => out.push(0x20),
+            NodeData::Glyph(g) if g.font == font => out.push(g.chr),
+            _ => break,
+        }
+        p = if forward {
+            e.nodes.next(p)
+        } else {
+            e.nodes.prev(p)
+        };
+    }
+    if !forward {
+        out.reverse();
+    }
+    out
+}
+
 fn chr(e: &Engine, p: NodeRef) -> u32 {
     match &e.nodes.get(p).data {
         NodeData::Glyph(g) => g.chr,
@@ -133,10 +161,19 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                     q = e.nodes.next(q);
                 }
                 let first = p;
-                let new_first = if run.discs.is_empty() {
-                    shape_plain(e, &lf, &run.segs[0])
+                let ctx = if lf.shaper.uses_context {
+                    (
+                        context(e, e.nodes.prev(first), font, false),
+                        context(e, q, font, true),
+                    )
                 } else {
-                    shape_disc_run(e, &lf, &run).unwrap_or_else(|| shape_separately(e, &lf, &run))
+                    (Vec::new(), Vec::new())
+                };
+                let new_first = if run.discs.is_empty() {
+                    shape_plain(e, &lf, &run.segs[0], &ctx)
+                } else {
+                    shape_disc_run(e, &lf, &run, &ctx)
+                        .unwrap_or_else(|| shape_separately(e, &lf, &run))
                 };
                 if first == head {
                     head = new_first;
@@ -267,9 +304,14 @@ fn splice(e: &mut Engine, first: NodeRef, last: NodeRef, new: &[NodeRef]) -> Nod
 }
 
 /// Shapes a run of glyphs without discretionaries.
-fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef]) -> NodeRef {
+/// Context characters before and after a run (see [`context`]).
+type Context = (Vec<u32>, Vec<u32>);
+
+fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Context) -> NodeRef {
     let chars: Vec<u32> = run.iter().map(|&n| chr(e, n)).collect();
-    let items = lf.shaper.shape(&lf.file, &lf.tex, &chars);
+    let items = lf
+        .shaper
+        .shape_in_context(&lf.file, &lf.tex, &ctx.0, &chars, &ctx.1);
     let unchanged = items.len() == run.len()
         && items.iter().zip(&chars).all(|(it, &c)| {
             matches!(it, ShapedItem::Glyph(g) if g.code == c && g.components.is_empty()
@@ -299,7 +341,12 @@ fn n_chars(it: &ShapedItem) -> usize {
 /// Shapes a run with discretionaries as described in the module
 /// documentation. Returns `None` (leaving the nodes untouched) when the
 /// run cannot be handled that way.
-fn shape_disc_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun) -> Option<NodeRef> {
+fn shape_disc_run(
+    e: &mut Engine,
+    lf: &Arc<LoadedFont>,
+    run: &DiscRun,
+    ctx: &Context,
+) -> Option<NodeRef> {
     let k = run.discs.len();
     if run.segs[1..k].iter().any(Vec::is_empty) {
         return None;
@@ -322,7 +369,9 @@ fn shape_disc_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun) -> Option
         let chars: Vec<u32> = src.iter().map(|&n| chr(e, n)).collect();
         lf.shaper.shape(&lf.file, &lf.tex, &chars)
     };
-    let u = shape(&usrc);
+    let u = lf
+        .shaper
+        .shape_in_context(&lf.file, &lf.tex, &ctx.0, &uchars, &ctx.1);
     let n = u.len();
     let is_kern = |i: usize| matches!(u[i], ShapedItem::Kern(_));
     struct Piece {
@@ -462,7 +511,7 @@ fn shape_separately(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun) -> Node
     let mut first = NodeRef::NULL;
     for (i, seg) in run.segs.iter().enumerate() {
         if !seg.is_empty() {
-            let f = shape_plain(e, lf, seg);
+            let f = shape_plain(e, lf, seg, &(Vec::new(), Vec::new()));
             if i == 0 {
                 first = f;
             }
