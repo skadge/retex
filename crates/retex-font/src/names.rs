@@ -8,7 +8,9 @@
 //!   underscores, against the family name (name ids 16 and 1), the full
 //!   name (4), the PostScript name (6) and the file name stem.
 //! * A family name selects the member whose subfamily matches the style
-//!   modifier (`/B`, `/I`, `/BI`; regular otherwise).
+//!   modifier (`/B`, `/I`, `/BI`; regular otherwise). Without such a
+//!   member the regular one is used (`Latin Modern Roman Demi/BI` is
+//!   the demi regular, not its oblique).
 //! * Among optical sizes of one family (the `GPOS` `size` feature) the
 //!   font whose size range `(start, end]` contains the requested size
 //!   wins; otherwise the one with the closest design size. The range is in
@@ -216,6 +218,11 @@ impl NameDatabase {
                 .collect();
         }
         if cands.is_empty() {
+            // A family without the requested style falls back to its
+            // regular member (e.g. "Latin Modern Math/B").
+            if style != Style::Regular {
+                return self.lookup(name, Style::Regular, size);
+            }
             return None;
         }
         // The `size` feature counts in decipoints of PostScript points
