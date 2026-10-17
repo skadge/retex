@@ -370,20 +370,33 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     }
     println!("wall time {wall:.1} s with {jobs} worker(s)");
 
+    let existing = opts
+        .filter
+        .as_ref()
+        .and_then(|_| util::read_json(&results_path));
     let mut doc = Value::Object(meta);
-    doc["engine"] = json!(engine_desc);
-    doc["l3build"] = json!(installed_l3build());
-    doc["recorded_unix"] = json!(util::unix_now());
-    doc["jobs"] = json!(jobs);
-    doc["wall_seconds"] = json!((wall * 10.0).round() / 10.0);
-    doc["filter"] = json!(opts.filter.as_ref().map(|f| f.as_str().to_string()));
-    let mut all: BTreeMap<String, Value> = BTreeMap::new();
-    if opts.filter.is_some() {
-        // A filtered run updates its tests in the existing file.
-        let existing = util::read_json(&results_path);
-        for (id, t) in test_entries(existing.as_ref()) {
-            all.insert(id, t.clone());
+    match &existing {
+        // A filtered run updates its tests in the existing file and keeps
+        // the description of the full run.
+        Some(old @ Value::Object(_)) => {
+            for k in ["engine", "l3build", "recorded_unix", "jobs", "wall_seconds"] {
+                doc[k] = old.get(k).cloned().unwrap_or(Value::Null);
+            }
+            doc["filter"] = old.get("filter").cloned().unwrap_or(Value::Null);
+            doc["last_filtered_unix"] = json!(util::unix_now());
         }
+        _ => {
+            doc["engine"] = json!(engine_desc);
+            doc["l3build"] = json!(installed_l3build());
+            doc["recorded_unix"] = json!(util::unix_now());
+            doc["jobs"] = json!(jobs);
+            doc["wall_seconds"] = json!((wall * 10.0).round() / 10.0);
+            doc["filter"] = json!(opts.filter.as_ref().map(|f| f.as_str().to_string()));
+        }
+    }
+    let mut all: BTreeMap<String, Value> = BTreeMap::new();
+    for (id, t) in test_entries(existing.as_ref()) {
+        all.insert(id, t.clone());
     }
     for o in &outcomes {
         let mut entry = json!({

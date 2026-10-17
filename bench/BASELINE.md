@@ -54,6 +54,54 @@ Why the remaining tests fail with the installed luatex:
 
 The gate for the candidate is: every test that passes here must pass.
 
+## LaTeX team suites baseline (real luatex)
+
+`cargo xtask latex2e --baseline` and `cargo xtask l3 --baseline` with the
+installed l3build 2025-12-24 and LuaHBTeX 1.22.0 (TeX Live 2025/Debian),
+whose lualatex banner reads `LaTeX2e <2025-11-01>` and
+`L3 programming layer <2026-01-19>`. The repositories are pinned to these
+releases (see `xtask/latex2e.lock`, `xtask/l3.lock`):
+
+* latex3/latex2e at `c5afb829` (tag `latex-lab-2025-11-01a`, the 2025-11-01
+  release plus the latex-lab/firstaid hotfix of 2025-11-03, which the
+  installed latex-lab files carry). Both repositories build their own
+  format from their sources in the sandbox, so the kernel under test is
+  the pinned one; the installed tree supplies the other packages and
+  fonts.
+* latex3/latex3 at `3a56fdb5` (tag `2026-01-19`).
+
+Per-test results are in `bench/latex2e-baseline.json` and
+`bench/l3-baseline.json`. Only the configurations whose `checkengines`
+include luatex are run.
+
+| suite | tests | pass | fail | wall time |
+|---|---|---|---|---|
+| latex2e | 1114 | 1108 | 6 | 24.6 min with `-j 7` |
+| l3 | 257 | 255 | 2 | 3.5 min with `-j 6` |
+
+(The machine was shared with other jobs; a format build and unpacking
+per chunk of tests is a large part of the time.)
+
+Why the remaining tests fail with the installed TeX Live:
+
+* **Missing packages or fonts**: `required/firstaid/build/firstaid-songs`
+  (`songs.sty`), `firstaid-marks-smfclasses` (`smfbook.cls`),
+  `required/latex-lab/config-bib/bib-010-natbib` (babel's `ngerman`),
+  `base/build/github-0879` (`ecssdc10`, the EC sans semibold condensed
+  font).
+* **Newer packages than the references**:
+  `required/firstaid/build/firstaid-listings` (listings 1.11b installed,
+  1.10c in the reference) and `required/tools/config-search/tlb2968` (the
+  installed tree has an `OMS/cmtt` font substitution that the reference
+  does not).
+* **l3build not usable**: `l3kernel/config-context/m3context001` needs
+  ConTeXt (`context` is not installed) and
+  `l3kernel/config-backend/m3graphics001` converts EPS with `repstopdf`,
+  which is not installed (no `epstopdf` package).
+
+`required/tools/build/github-1682` failed once (calc not taking effect) and
+passed when run again; it is recorded as passing.
+
 ## Text document benchmark (2026-10-17)
 
 An article with three sections of `\lipsum[1-150]` each (82 pages, no

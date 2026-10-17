@@ -1,0 +1,2129 @@
+{
+  "commit": "3a56fdb57b0e8ff66ec5c72ab021001b028e22b8",
+  "engine": "luahbtex (installed): This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian)",
+  "filter": null,
+  "jobs": 6,
+  "l3build": "2025-12-24",
+  "recorded_unix": 1792247864,
+  "release": "2026-01-19",
+  "repository": "https://github.com/latex3/latex3",
+  "summary": {
+    "l3experimental/l3draw/build": {
+      "pass": 9
+    },
+    "l3experimental/xcoffins/build": {
+      "pass": 3
+    },
+    "l3experimental/xgalley/build": {
+      "pass": 1
+    },
+    "l3kernel/build": {
+      "pass": 185
+    },
+    "l3kernel/config-backend": {
+      "fail": 1,
+      "pass": 13
+    },
+    "l3kernel/config-context": {
+      "fail": 1
+    },
+    "l3kernel/config-plain": {
+      "pass": 2
+    },
+    "l3packages/l3keys2e/build": {
+      "pass": 1
+    },
+    "l3packages/xfp/build": {
+      "pass": 2
+    },
+    "l3packages/xparse/build": {
+      "pass": 10
+    },
+    "l3packages/xtemplate/build": {
+      "pass": 7
+    },
+    "l3trial/l3auxdata/build": {
+      "pass": 1
+    },
+    "l3trial/l3bigint/build": {
+      "pass": 2
+    },
+    "l3trial/l3htoks/build": {
+      "pass": 2
+    },
+    "l3trial/l3kernel-extras/build": {
+      "pass": 7
+    },
+    "l3trial/l3ldb/build": {
+      "pass": 5
+    },
+    "l3trial/l3trace/build": {
+      "pass": 1
+    },
+    "l3trial/l3tree/build": {
+      "pass": 1
+    },
+    "l3trial/xbox/build": {
+      "pass": 3
+    }
+  },
+  "tests": [
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw000",
+      "reason": "",
+      "seconds": 18.37,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw001",
+      "reason": "",
+      "seconds": 2.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw002",
+      "reason": "",
+      "seconds": 20.49,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw003",
+      "reason": "",
+      "seconds": 5.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw004",
+      "reason": "",
+      "seconds": 17.67,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw005",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw006",
+      "reason": "",
+      "seconds": 18.58,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw007",
+      "reason": "",
+      "seconds": 3.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/l3draw",
+      "name": "m3draw008",
+      "reason": "",
+      "seconds": 12.24,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/xcoffins",
+      "name": "xcoffins000",
+      "reason": "",
+      "seconds": 6.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/xcoffins",
+      "name": "xcoffins002",
+      "reason": "",
+      "seconds": 5.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/xcoffins",
+      "name": "xcoffins003",
+      "reason": "",
+      "seconds": 8.57,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3experimental/xgalley",
+      "name": "xgalley000",
+      "reason": "",
+      "seconds": 7.24,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3basics001",
+      "reason": "",
+      "seconds": 12.44,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3basics002",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3basics003",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3benchmark001",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3benchmark002",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3bitset001",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3bitset002",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3box001",
+      "reason": "",
+      "seconds": 1.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3box002",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3box003",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3cctab001",
+      "reason": "",
+      "seconds": 1.01,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3cctab002",
+      "reason": "",
+      "seconds": 0.91,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3cctab003",
+      "reason": "",
+      "seconds": 0.91,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3char001",
+      "reason": "",
+      "seconds": 1.11,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3clist002",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3clist003",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3clist004",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3clist005",
+      "reason": "",
+      "seconds": 1.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3clist006",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3clist007",
+      "reason": "",
+      "seconds": 1.61,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3coffins001",
+      "reason": "",
+      "seconds": 2.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3color001",
+      "reason": "",
+      "seconds": 1.01,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3color002",
+      "reason": "",
+      "seconds": 2.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3color007",
+      "reason": "",
+      "seconds": 2.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3compare001",
+      "reason": "",
+      "seconds": 2.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3debug001",
+      "reason": "",
+      "seconds": 13.45,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expan001",
+      "reason": "",
+      "seconds": 1.53,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expan002",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expan003",
+      "reason": "",
+      "seconds": 1.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expl001",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expl002",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expl003",
+      "reason": "",
+      "seconds": 1.41,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expl007",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3expl008",
+      "reason": "",
+      "seconds": 1.63,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3file001",
+      "reason": "",
+      "seconds": 1.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3file002",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3file003",
+      "reason": "",
+      "seconds": 0.71,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3flag001",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3flag002",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-assign001",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-basics001",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-basics002",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-basics003",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-basics004",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-basics005",
+      "reason": "",
+      "seconds": 1.72,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-convert001",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-convert002",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-convert003",
+      "reason": "",
+      "seconds": 2.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-expo001",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-functions001",
+      "reason": "",
+      "seconds": 2.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-logic001",
+      "reason": "",
+      "seconds": 13.68,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-logic002",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-logic003",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-logic004",
+      "reason": "",
+      "seconds": 1.63,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-parse001",
+      "reason": "",
+      "seconds": 1.83,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-parse002",
+      "reason": "",
+      "seconds": 1.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-round001",
+      "reason": "",
+      "seconds": 4.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-round002",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-symbolic001",
+      "reason": "",
+      "seconds": 0.91,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-symbolic002",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-traps001",
+      "reason": "",
+      "seconds": 1.01,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-trig001",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-trig002",
+      "reason": "",
+      "seconds": 3.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-trig003",
+      "reason": "",
+      "seconds": 2.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp-trig004",
+      "reason": "",
+      "seconds": 3.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp001",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fp002",
+      "reason": "",
+      "seconds": 1.11,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3fparray001",
+      "reason": "",
+      "seconds": 1.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3int001",
+      "reason": "",
+      "seconds": 2.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3int002",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3int003",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3intarray001",
+      "reason": "",
+      "seconds": 2.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3ior001",
+      "reason": "",
+      "seconds": 1.94,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3ior002",
+      "reason": "",
+      "seconds": 1.83,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3ior003",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3iow001",
+      "reason": "",
+      "seconds": 12.85,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys001",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys002",
+      "reason": "",
+      "seconds": 2.13,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys003",
+      "reason": "",
+      "seconds": 1.94,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys004",
+      "reason": "",
+      "seconds": 2.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys005",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys006",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys007",
+      "reason": "",
+      "seconds": 1.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keys008",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keyval001",
+      "reason": "",
+      "seconds": 0.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keyval002",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keyval003",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3keyval004",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3legacy001",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3msg001",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3msg002",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3msg003",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3msg004",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3names001",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3pdf001",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3peek001",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3peek002",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3peek003",
+      "reason": "",
+      "seconds": 0.81,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prg001",
+      "reason": "",
+      "seconds": 1.11,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prg002",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prg003",
+      "reason": "",
+      "seconds": 15.56,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prg004",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prg005",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop001",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop002",
+      "reason": "",
+      "seconds": 1.83,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop003",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop004",
+      "reason": "",
+      "seconds": 1.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop005",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop006",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop007",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3prop008",
+      "reason": "",
+      "seconds": 1.11,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3quark001",
+      "reason": "",
+      "seconds": 0.91,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3quark002",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3rand001",
+      "reason": "",
+      "seconds": 1.41,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex001",
+      "reason": "",
+      "seconds": 3.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex002",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex003",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex004",
+      "reason": "",
+      "seconds": 1.62,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex005",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex006",
+      "reason": "",
+      "seconds": 9.65,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex007",
+      "reason": "",
+      "seconds": 2.74,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex008",
+      "reason": "",
+      "seconds": 1.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex009",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex010",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex011",
+      "reason": "",
+      "seconds": 1.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3regex012",
+      "reason": "",
+      "seconds": 15.65,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq002",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq003",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq004",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq005",
+      "reason": "",
+      "seconds": 1.62,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq006",
+      "reason": "",
+      "seconds": 1.53,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq007",
+      "reason": "",
+      "seconds": 1.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq008",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3seq009",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3shell001",
+      "reason": "",
+      "seconds": 0.81,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3show001",
+      "reason": "",
+      "seconds": 1.31,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3show002",
+      "reason": "",
+      "seconds": 1.01,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3show003",
+      "reason": "",
+      "seconds": 1.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3skip001",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3skip002",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3skip003",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3skip004",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3skip005",
+      "reason": "",
+      "seconds": 1.62,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3skip006",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3sort001",
+      "reason": "",
+      "seconds": 2.62,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3sort002",
+      "reason": "",
+      "seconds": 1.01,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-convert002",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-convert003",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-convert004",
+      "reason": "",
+      "seconds": 2.53,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-convert005",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-convert006",
+      "reason": "",
+      "seconds": 3.46,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-format001",
+      "reason": "",
+      "seconds": 2.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str-format002",
+      "reason": "",
+      "seconds": 2.33,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str001",
+      "reason": "",
+      "seconds": 2.63,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str002",
+      "reason": "",
+      "seconds": 1.63,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str003",
+      "reason": "",
+      "seconds": 1.72,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3str004",
+      "reason": "",
+      "seconds": 1.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text001",
+      "reason": "",
+      "seconds": 0.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text002",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text003",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text004",
+      "reason": "",
+      "seconds": 1.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text005",
+      "reason": "",
+      "seconds": 1.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text006",
+      "reason": "",
+      "seconds": 9.15,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3text007",
+      "reason": "",
+      "seconds": 1.63,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl-analysis001",
+      "reason": "",
+      "seconds": 1.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl-analysis002",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl-build001",
+      "reason": "",
+      "seconds": 1.32,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl001",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl002",
+      "reason": "",
+      "seconds": 1.94,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl003",
+      "reason": "",
+      "seconds": 1.83,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl004",
+      "reason": "",
+      "seconds": 1.72,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl006",
+      "reason": "",
+      "seconds": 1.31,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl007",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl008",
+      "reason": "",
+      "seconds": 2.24,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl009",
+      "reason": "",
+      "seconds": 1.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl010",
+      "reason": "",
+      "seconds": 1.72,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl011",
+      "reason": "",
+      "seconds": 1.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl014",
+      "reason": "",
+      "seconds": 1.73,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tl015",
+      "reason": "",
+      "seconds": 2.53,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3tlist002",
+      "reason": "",
+      "seconds": 2.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3token002",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3token003",
+      "reason": "",
+      "seconds": 1.01,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3token004",
+      "reason": "",
+      "seconds": 1.22,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3token005",
+      "reason": "",
+      "seconds": 1.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3kernel",
+      "name": "m3unicode001",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "d3dvipdfmx",
+      "reason": "",
+      "seconds": 14.24,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "d3dvips",
+      "reason": "",
+      "seconds": 3.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "d3dvisvgm",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "d3pdfmode",
+      "reason": "",
+      "seconds": 15.26,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "d3xetex",
+      "reason": "",
+      "seconds": 2.63,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3box004",
+      "reason": "",
+      "seconds": 4.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3color003",
+      "reason": "",
+      "seconds": 12.74,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3color004",
+      "reason": "",
+      "seconds": 5.74,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3color005",
+      "reason": "",
+      "seconds": 2.54,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3color006",
+      "reason": "",
+      "seconds": 19.04,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3graphics001",
+      "reason": "first TeX error: ! error:  (file foo.bar-eps-converted-to.pdf) (pdf backend): cannot find image file 'foo.bar-eps-converted-to.pdf'; output differs from reference (65 diff lines)",
+      "seconds": 2.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3graphics002",
+      "reason": "",
+      "seconds": 2.73,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3opacity001",
+      "reason": "",
+      "seconds": 18.89,
+      "status": "pass"
+    },
+    {
+      "config": "config-backend",
+      "module": "l3kernel",
+      "name": "m3opacity002",
+      "reason": "",
+      "seconds": 11.38,
+      "status": "pass"
+    },
+    {
+      "config": "config-context",
+      "module": "l3kernel",
+      "name": "m3context001",
+      "reason": "no difference file (l3build or engine error)",
+      "seconds": 7.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-plain",
+      "module": "l3kernel",
+      "name": "m3plain001",
+      "reason": "",
+      "seconds": 12.07,
+      "status": "pass"
+    },
+    {
+      "config": "config-plain",
+      "module": "l3kernel",
+      "name": "m3plain002",
+      "reason": "",
+      "seconds": 9.17,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/l3keys2e",
+      "name": "m3keys2e000",
+      "reason": "",
+      "seconds": 12.94,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xfp",
+      "name": "xfp000",
+      "reason": "",
+      "seconds": 20.05,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xfp",
+      "name": "xfp001",
+      "reason": "",
+      "seconds": 22.45,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse000",
+      "reason": "",
+      "seconds": 18.68,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse001",
+      "reason": "",
+      "seconds": 3.44,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse002",
+      "reason": "",
+      "seconds": 27.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse003",
+      "reason": "",
+      "seconds": 1.83,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse004",
+      "reason": "",
+      "seconds": 24.25,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse005",
+      "reason": "",
+      "seconds": 2.15,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse006",
+      "reason": "",
+      "seconds": 24.24,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse007",
+      "reason": "",
+      "seconds": 1.93,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse008",
+      "reason": "",
+      "seconds": 25.95,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xparse",
+      "name": "xparse009",
+      "reason": "",
+      "seconds": 2.12,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate000",
+      "reason": "",
+      "seconds": 18.98,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate001",
+      "reason": "",
+      "seconds": 1.42,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate002",
+      "reason": "",
+      "seconds": 20.2,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate003",
+      "reason": "",
+      "seconds": 2.13,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate004",
+      "reason": "",
+      "seconds": 14.06,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate005",
+      "reason": "",
+      "seconds": 1.23,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3packages/xtemplate",
+      "name": "xtemplate006",
+      "reason": "",
+      "seconds": 23.3,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3auxdata",
+      "name": "m3auxdata000",
+      "reason": "",
+      "seconds": 19.38,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3bigint",
+      "name": "m3bigint000",
+      "reason": "",
+      "seconds": 23.79,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3bigint",
+      "name": "m3bigint001",
+      "reason": "",
+      "seconds": 23.17,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3htoks",
+      "name": "m3htoks000",
+      "reason": "",
+      "seconds": 21.52,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3htoks",
+      "name": "m3htoks001",
+      "reason": "",
+      "seconds": 25.77,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras000",
+      "reason": "",
+      "seconds": 17.1,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras003",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras004",
+      "reason": "",
+      "seconds": 16.0,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras006",
+      "reason": "",
+      "seconds": 1.43,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras007",
+      "reason": "",
+      "seconds": 14.27,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras008",
+      "reason": "",
+      "seconds": 0.92,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3kernel-extras",
+      "name": "m3kernel-extras009",
+      "reason": "",
+      "seconds": 18.04,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3ldb",
+      "name": "m3ldb000",
+      "reason": "",
+      "seconds": 14.37,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3ldb",
+      "name": "m3ldb001",
+      "reason": "",
+      "seconds": 19.75,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3ldb",
+      "name": "m3ldb002",
+      "reason": "",
+      "seconds": 19.47,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3ldb",
+      "name": "m3ldb003",
+      "reason": "",
+      "seconds": 3.13,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3ldb",
+      "name": "m3precom000",
+      "reason": "",
+      "seconds": 13.59,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3trace",
+      "name": "m3trace000",
+      "reason": "",
+      "seconds": 13.78,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/l3tree",
+      "name": "m3tree000",
+      "reason": "",
+      "seconds": 14.16,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/xbox",
+      "name": "xbox000",
+      "reason": "",
+      "seconds": 10.36,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/xbox",
+      "name": "xbox001",
+      "reason": "",
+      "seconds": 9.66,
+      "status": "pass"
+    },
+    {
+      "config": "build",
+      "module": "l3trial/xbox",
+      "name": "xbox002",
+      "reason": "",
+      "seconds": 8.65,
+      "status": "pass"
+    }
+  ],
+  "wall_seconds": 208.4
+}
