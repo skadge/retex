@@ -3,6 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
+description = "A TeX engine written in Rust: a drop-in replacement for lualatex, with pixel-identical PDF output, automatic multi-pass compilation (BibTeX and biber included) and readable error messages"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
