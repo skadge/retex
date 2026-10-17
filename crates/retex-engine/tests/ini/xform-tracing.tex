@@ -1,0 +1,22 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \tracingoutput shows forms being shipped out (immediate, or after the page using them).
+\outputmode=1 \pdfvariable compresslevel=0
+\tracingoutput=1 \tracingonline=1 \showboxdepth=10 \showboxbreadth=10
+\message{A}
+\setbox3\hbox{\vrule width 1pt height 1pt}\saveboxresource3 \edef\a{\the\lastsavedboxresourceindex}
+\message{B}
+\setbox3\hbox{\vrule width 1pt height 1pt}\immediate\saveboxresource3 \edef\b{\the\lastsavedboxresourceindex}
+\message{C}
+\setbox3\hbox{\vrule width 1pt height 1pt}\saveboxresource3 \edef\c{\the\lastsavedboxresourceindex}
+\message{D}
+\shipout\hbox{\useboxresource\a\useboxresource\b}
+\message{E}
+\shipout\hbox{\useboxresource\c}
+\message{F}
+\setbox3\hbox{\vrule width 1pt height 1pt}\saveboxresource3
+\message{G}
+\message{X}
+\setbox3\hbox{\vrule width 1pt height 1pt}\immediate\saveboxresource3
+\message{H}
+\end

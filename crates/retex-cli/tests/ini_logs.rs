@@ -90,6 +90,7 @@ const MUST_PASS: &[&str] = &[
     "ts-para",
     "umath-style",
     "writes",
+    "xform-tracing",
 ];
 
 fn fixtures_dir() -> PathBuf {

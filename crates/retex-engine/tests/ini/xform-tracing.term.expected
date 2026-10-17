@@ -1,0 +1,23 @@
+ restricted system commands enabled.
+(./xform-tracing.tex A B
+
+Completed box being shipped out C D
+
+Completed box being shipped out [0]
+\hbox(1.0+0.0)x2.0, direction TLT
+.\box(1.0+0.0)x1.0
+.\box(1.0+0.0)x1.0
+
+
+Completed box being shipped out E
+
+Completed box being shipped out [0]
+\hbox(1.0+0.0)x1.0, direction TLT
+.\box(1.0+0.0)x1.0
+
+
+Completed box being shipped out F G X
+
+Completed box being shipped out H)
+Output written on xform-tracing.pdf (2 pages, 2546 bytes).
+Transcript written on xform-tracing.log.

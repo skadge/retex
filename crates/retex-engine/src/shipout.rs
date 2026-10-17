@@ -484,6 +484,14 @@ impl Engine {
         if r.written {
             return be;
         }
+        // Observed: a form is shipped out like a page, so with
+        // \tracingoutput positive the line is shown (but neither the
+        // page number nor the box).
+        if self.eqtb.int(ip::TRACINGOUTPUT) > 0 {
+            self.printer.print_nl("");
+            self.printer.print_ln();
+            self.printer.print_str("Completed box being shipped out");
+        }
         let mut be = be;
         let (bw, bh, bd) = r.size;
         self.pending_forms.push(Vec::new());
