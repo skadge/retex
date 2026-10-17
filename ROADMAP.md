@@ -197,6 +197,6 @@ the engine state taken just before the first read of an auxiliary file.
 | M1 | in progress: BibTeX/biber in the pass driver, readable default output; microtype (character protrusion and font expansion) done, raster-identical on text; fonts (fontspec) and math under way |
 | M2, M3 | not started (math core under way for M1) |
 | M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; PDF interactive features done (annotations, links, destinations, outlines, `\pdfextension` objects and dictionaries, page colour stacks), byte-identical to luatex on uncompressed test documents; `color-links.tex` waits for math (footnote, `\url`); Type 1 fonts pending |
-| M5 | in progress: the five `samples/m5/` TikZ documents are raster-identical (about 1.4× faster than lualatex) |
+| M5 | in progress: the five `samples/m5/` TikZ documents are raster-identical (about 1.4× faster than lualatex: loading TikZ is 3× faster, drawing about as fast); `cargo xtask pgf` passes 100 of the 111 tests luatex passes. Left: graph drawing needs LuaTeX's random generator (3 tests), Type 1/virtual fonts (1), the `.tpf` PDF tests differ only in font subset tags (6, plus image objects in one) |
 | M6, M7 | not started |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
