@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=200pt
+\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\pdfextension outline goto name {zz} {T}
+\pdfextension outline goto page 3 {/Fit} {P}
+\pdfextension outline thread name {th} {Q}
+\edef\a{\pdffeedback pageref 5}
+\pdfextension colorstack 0 push {1 0 0 rg}
+\noindent\x{10pt}\par
+\end

@@ -406,6 +406,12 @@ impl<W: Write> Document<W> {
         self.w.write_object(obj, body)
     }
 
+    /// Allocates the object stream the next object goes into (see
+    /// [`PdfWriter::start_object_stream`]).
+    pub fn start_object_stream(&mut self) {
+        self.w.start_object_stream();
+    }
+
     /// Allocates an object number.
     pub fn alloc(&mut self) -> ObjRef {
         self.w.alloc()

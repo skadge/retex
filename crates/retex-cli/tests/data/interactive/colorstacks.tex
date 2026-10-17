@@ -1,0 +1,42 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=200pt
+\parfillskip=0pt plus 1fil \baselineskip=12pt \topskip=10pt
+\def\s{\hskip 3pt plus 10pt}\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\def\np{\noindent\x{10pt}\par\vfill\penalty-10000 }
+\edef\pa{\pdffeedback colorstackinit page {0.1 g}}
+\edef\pb{\pdffeedback colorstackinit {0.2 g}}
+\edef\pc{\pdffeedback colorstackinit page direct {0.3 g}}
+\pdfextension outline goto num 1 count -2 {A}
+\pdfextension outline goto num 2 count 1 {B}
+\pdfextension outline goto num 3 {C}
+\pdfextension outline goto num 4 {D}
+\pdfextension annot reserveobjnum
+\edef\ra{\the\numexpr\pdffeedback lastannot}
+\message{ra=\ra}
+\np
+\pdfextension colorstack 0 set {0 g 0 G}
+\np
+\pdfextension colorstack \pb set {0.25 g}
+\pdfextension colorstack \pa set {0.15 g}
+\np
+\pdfextension colorstack \pa push {0.5 g}
+\pdfextension colorstack \pb push {0.6 g}
+\pdfextension colorstack \pc push {0.7 g}
+\np
+\pdfextension colorstack \pa pop
+\pdfextension colorstack \pb pop
+\pdfextension colorstack \pc pop
+\pdfextension colorstack \pc current
+\pdfextension colorstack 0 current
+\noindent\pdfextension annot useobjnum \ra {/Subtype /Text}\x{1pt}\pdfextension startlink goto num 1 \x{2pt}\pdfextension endlink
+\message{la=\the\numexpr\pdffeedback lastannot, ll=\the\numexpr\pdffeedback lastlink}
+\par
+\np
+\pdfextension dest num 7 fit
+\pdfextension dest num 1 fit
+\np
+\end

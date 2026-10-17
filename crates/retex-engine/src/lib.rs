@@ -48,6 +48,7 @@ pub mod nodes;
 pub mod pack;
 pub mod page;
 pub mod pdfext;
+pub(crate) mod pdfship;
 pub mod prefixed;
 pub mod primitives;
 pub mod primitives_gen;

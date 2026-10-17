@@ -199,6 +199,21 @@ impl<W: Write> PdfWriter<W> {
         self.objstm_disabled = true;
     }
 
+    /// Allocates the object stream the next object will go into, if
+    /// object streams are used and none is open. LuaTeX does this when it
+    /// begins writing an object, before the object's own references are
+    /// resolved.
+    pub fn start_object_stream(&mut self) {
+        if self.uses_object_streams() && self.objstm.is_none() {
+            let num = self.alloc();
+            self.objstm = Some(ObjStm {
+                num,
+                entries: Vec::new(),
+                data: Vec::new(),
+            });
+        }
+    }
+
     /// Whether objects go into object streams.
     pub fn uses_object_streams(&self) -> bool {
         self.opts.obj_compress_level > 0 && !self.objstm_disabled
@@ -227,14 +242,7 @@ impl<W: Write> PdfWriter<W> {
             return self.write_object_direct(r, body);
         }
         self.check_ref(r)?;
-        if self.objstm.is_none() {
-            let num = self.alloc();
-            self.objstm = Some(ObjStm {
-                num,
-                entries: Vec::new(),
-                data: Vec::new(),
-            });
-        }
+        self.start_object_stream();
         let uncompressed = self.opts.compress_level == 0;
         let Some(stm) = self.objstm.as_mut() else {
             unreachable!("object stream was just created")

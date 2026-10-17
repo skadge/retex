@@ -409,6 +409,40 @@ pub enum Whatsit {
     PdfSave,
     /// `\pdfextension restore`.
     PdfRestore,
+    /// `\pdfextension annot`.
+    PdfAnnot {
+        /// `width`, `height`, `depth` ([`RUNNING`] when not given).
+        dims: [i32; 3],
+        /// The annotation's object number.
+        objnum: i32,
+        /// The annotation's text.
+        data: Vec<u8>,
+    },
+    /// `\pdfextension startlink`.
+    PdfStartLink {
+        /// `width`, `height`, `depth` ([`RUNNING`] when not given).
+        dims: [i32; 3],
+        /// The object number of the link's first annotation.
+        objnum: i32,
+        /// `attr {…}`.
+        attr: Vec<u8>,
+        /// The action.
+        action: crate::pdfext::PdfAction,
+    },
+    /// `\pdfextension endlink`.
+    PdfEndLink,
+    /// `\pdfextension dest`.
+    PdfDest {
+        /// The destination's identifier.
+        id: crate::pdfext::DestId,
+        /// The view.
+        view: crate::pdfext::DestView,
+    },
+    /// `\pdfextension refobj`.
+    PdfRefobj {
+        /// The object number.
+        objnum: i32,
+    },
     /// Other whatsits, kept opaque for now.
     Other {
         /// Raw fields.

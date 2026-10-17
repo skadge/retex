@@ -1,0 +1,55 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=200pt \vsize=300pt
+\parfillskip=0pt plus 1fil \baselineskip=12pt
+\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\immediate\pdfextension obj {<< /A 1 >>}\message{obj:\the\numexpr\pdffeedback lastobj}
+\pdfextension obj reserveobjnum \message{res:\the\numexpr\pdffeedback lastobj}
+\edef\resnum{\the\numexpr\pdffeedback lastobj}
+\pdfextension obj {[ 1 2 3 ]}\message{lazy:\the\numexpr\pdffeedback lastobj}
+\edef\lazy{\the\numexpr\pdffeedback lastobj}
+\pdfextension obj stream attr {/Foo 3} {STREAMDATA}\message{lazystream:\the\numexpr\pdffeedback lastobj}
+\edef\lazys{\the\numexpr\pdffeedback lastobj}
+\immediate\pdfextension obj useobjnum \resnum {(reserved)}
+\immediate\pdfextension obj stream {abc}
+\immediate\pdfextension obj uncompressed {(unc)}
+\noindent\x{10pt} \pdfextension annot width 20pt height 10pt depth 2pt {/Subtype /Text /Contents (hi)}\message{annot:\the\numexpr\pdffeedback lastannot}%
+\x{5pt}\pdfextension annot {/Subtype /Square}%
+\pdfextension refobj \lazy
+\hbox{\pdfextension startlink attr {/Border [0 0 1]} goto name {foo}\x{11pt}\pdfextension endlink}\message{link:\the\numexpr\pdffeedback lastlink}
+\pdfextension startlink user {/Subtype /Link /A << /S /URI /URI (http://x) >>}\x{12pt}\pdfextension endlink
+\pdfextension startlink goto num 42 \x{13pt}\pdfextension endlink
+\pdfextension startlink goto page 1 {/Fit}\x{14pt}\pdfextension endlink
+\pdfextension startlink goto file {other.pdf} name {bar}\x{15pt}\pdfextension endlink
+\pdfextension startlink goto file {other.pdf} page 2 {/FitH 3} newwindow \x{16pt}\pdfextension endlink
+\pdfextension startlink thread num 3 \x{17pt}\pdfextension endlink
+\pdfextension startlink width 5pt height 3pt depth 1pt goto name {zz}\x{18pt}\pdfextension endlink
+\par
+\pdfextension dest name {foo} xyz
+\pdfextension dest num 42 fit
+\pdfextension dest name {zz} fith
+\pdfextension dest name {ab} fitb
+\pdfextension dest name {cd} fitbh
+\pdfextension dest name {ef} fitbv
+\pdfextension dest name {gh} fitv
+\pdfextension dest name {ij} xyz zoom 2000
+\hbox{\pdfextension dest name {kl} fitr width 30pt height 5pt depth 1pt}
+\hbox{\x{3pt}\pdfextension dest name {mn} fitr\x{4pt}}
+\pdfextension outline goto name {foo} count 2 {Top}
+\pdfextension outline goto num 42 {Child1}
+\pdfextension outline attr {/C [1 0 0]} goto name {zz} count -1 {Child2}
+\pdfextension outline goto name {ab} {GrandChild}
+\pdfextension outline goto page 1 {/Fit} {Second}
+\pdfextension catalog {/PageMode /UseOutlines} openaction goto page 1 {/FitH 100}
+\pdfextension catalog {/Foo 1}
+\pdfextension info {/Title (T)}
+\pdfextension info {/Author (A)}
+\pdfextension names {/Bar 2}
+\pdfextension trailer {/Baz 3}
+\pdfvariable pageattr {/Rotate 0}
+\pdfvariable pagesattr {/X 1}
+\pdfvariable pageresources {/Y 2}
+\end

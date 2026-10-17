@@ -1,0 +1,23 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=50pt
+\parfillskip=0pt plus 1fil \baselineskip=12pt \topskip=10pt
+\pdfvariable linkmargin=1pt \pdfvariable destmargin=2pt
+\def\s{\hskip 3pt plus 10pt}\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\noindent\pdfextension startlink goto name {a}\x{10pt}\pdfextension endlink\s
+\pdfextension annot width 5pt height 5pt depth 0pt {/Subtype /Text}%
+\pdfextension startlink goto name {b}\x{10pt}\pdfextension endlink\s
+\pdfextension annot {/Subtype /Square}\x{5pt}
+\pdfextension startlink attr {/C [1 0 0]} goto name {long}\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\s\x{30pt}\pdfextension endlink\s
+\hbox{\x{3pt}\pdfextension startlink goto name {inbox}\x{10pt}\hbox{\x{4pt}}\pdfextension endlink\x{2pt}}
+\par
+\pdfextension dest name {a} xyz
+\pdfextension dest name {b} fith
+\pdfextension dest name {c} fitbh
+\pdfextension dest name {d} fitv
+\noindent\x{3pt}\pdfextension dest name {e} fitr width 10pt height 4pt depth 1pt\x{3pt}
+\par
+\end

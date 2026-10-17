@@ -1,0 +1,29 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=25pt
+\parfillskip=0pt plus 1fil \baselineskip=12pt \topskip=10pt
+\def\s{\hskip 3pt plus 10pt}\def\x#1{\vrule width #1 height 7pt depth 2pt}
+% A link crossing lines and a page, with another link inside line 1.
+\noindent\x{50pt}\s\pdfextension startlink goto name {zzz}\x{20pt}\s
+\pdfextension startlink goto name {aaa}\x{3pt}\pdfextension endlink
+\x{60pt}\s\x{60pt}\s\x{60pt}\s\x{20pt}\pdfextension endlink\s\x{20pt}
+\par
+% colour stack across pages
+\pdfextension colorstack 0 push {1 0 0 rg}
+\noindent\x{60pt}\s\x{60pt}\s\x{60pt}\s\x{60pt}\s\x{60pt}\par
+\pdfextension colorstack 0 pop
+\noindent\x{10pt}\par
+\pdfextension dest name {dup} xyz
+\pdfextension dest name {dup} fit
+\pdfvariable pagesattr {/X 1}
+\pdfvariable pageattr {/Y 1}
+\count1=0
+\def\loop{\advance\count1 by 1 \pdfextension dest name {n\the\count1} xyz \ifnum\count1<130 \expandafter\loop\fi}
+\loop
+\count1=0
+\def\loop{\advance\count1 by 1 \noindent\x{1pt}\par \ifnum\count1<40 \expandafter\loop\fi}
+\loop
+\end
