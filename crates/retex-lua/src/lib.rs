@@ -42,10 +42,19 @@ mod tokenlib;
 /// Registry key of the scoped engine reference.
 pub const ENGINE_KEY: &str = "retex.engine";
 
-/// Text printed by `tex.print` and friends during the current calls, one
-/// buffer per nesting level.
-#[derive(Default)]
+/// Text printed by `tex.print` and friends and not yet read by TeX: one
+/// buffer per running `\directlua` chunk, above a base buffer for what
+/// is printed outside chunks (in callbacks). Observed in LuaTeX: the end
+/// of a chunk reads its own buffer, `tex.runtoks` reads all of them (so
+/// what a callback printed after its last `tex.runtoks` waits for the
+/// next one).
 pub(crate) struct PrintStack(pub Vec<Vec<LuaItem>>);
+
+impl Default for PrintStack {
+    fn default() -> Self {
+        Self(vec![Vec::new()])
+    }
+}
 
 /// Runs `f` with the engine currently lent to Lua.
 pub(crate) fn with_engine<R>(lua: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlua::Result<R> {
@@ -178,7 +187,14 @@ where
     factory.call((inner, setname))
 }
 
-/// Appends an item to the current print buffer.
+/// Takes all that Lua printed and TeX did not read yet (`tex.runtoks`).
+pub(crate) fn take_printed(lua: &Lua) -> Vec<LuaItem> {
+    lua.app_data_mut::<PrintStack>()
+        .map(|mut ps| ps.0.iter_mut().flat_map(std::mem::take).collect())
+        .unwrap_or_default()
+}
+
+/// Appends an item to the print buffer.
 pub(crate) fn push_print(lua: &Lua, item: LuaItem) {
     if let Some(mut ps) = lua.app_data_mut::<PrintStack>()
         && let Some(top) = ps.0.last_mut()
@@ -348,7 +364,7 @@ impl LuaHost for LuaTexHost {
         });
         let items = lua
             .app_data_mut::<PrintStack>()
-            .and_then(|mut ps| ps.0.pop())
+            .and_then(|mut ps| if ps.0.len() > 1 { ps.0.pop() } else { None })
             .unwrap_or_default();
         engine.push_lua_output(items);
         result.map_err(|e| lua_error_message(&e))

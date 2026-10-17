@@ -1,0 +1,9 @@
+ restricted system commands enabled.
+(./lua-runtoks.tex
+after runtoks: AB
+after empty runtoks: ABC [ABCD]
+in callback: XY [XY]
+nested: ZPQR
+outer: ZPQRS [ZPQRS])
+No pages of output.
+Transcript written on lua-runtoks.log.

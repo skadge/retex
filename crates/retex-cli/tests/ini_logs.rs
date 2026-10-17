@@ -51,6 +51,7 @@ const MUST_PASS: &[&str] = &[
     "lua-errors",
     "lua-hashes",
     "lua-require-shebang",
+    "lua-runtoks",
     "luadef",
     "glyph-info",
     "luapar",

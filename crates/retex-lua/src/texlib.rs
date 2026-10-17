@@ -223,16 +223,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let v: Vec<Value> = args.into_iter().collect();
             match v.first() {
                 Some(Value::Function(f)) => {
-                    // Run the function, collecting what it prints, then
-                    // execute that output locally.
-                    if let Some(mut ps) = lua.app_data_mut::<crate::PrintStack>() {
-                        ps.0.push(Vec::new());
-                    }
+                    // Run the function, then execute locally all that was
+                    // printed and not read yet (observed: also what was
+                    // printed before the call).
                     let r = f.call::<()>(());
-                    let items = lua
-                        .app_data_mut::<crate::PrintStack>()
-                        .and_then(|mut ps| ps.0.pop())
-                        .unwrap_or_default();
+                    let items = crate::take_printed(lua);
                     r?;
                     with_engine(lua, |e| {
                         e.push_local_marker();

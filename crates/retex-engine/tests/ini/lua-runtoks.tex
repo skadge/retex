@@ -1,0 +1,40 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% tex.runtoks reads all that was printed and not read yet; chunks read their own output.
+\def\log{}\def\rec#1{\xdef\log{\log#1}}
+\directlua{
+  tex.sprint("\string\\rec{A}")
+  tex.runtoks(function() tex.sprint("\string\\rec{B}") end)
+  texio.write_nl("after runtoks: " .. token.get_macro("log"))
+  tex.sprint("\string\\rec{C}")
+  tex.runtoks(function() end)
+  texio.write_nl("after empty runtoks: " .. token.get_macro("log"))
+  tex.sprint("\string\\rec{D}")
+}
+\message{[\log]}
+\def\log{}
+\directlua{
+  callback.register("hpack_filter", function(h)
+    tex.sprint("\string\\rec{X}")
+    tex.runtoks(function() tex.sprint("\string\\rec{Y}") end)
+    texio.write_nl("in callback: " .. token.get_macro("log"))
+    tex.sprint("\string\\rec{Z}")
+    return h
+  end)
+}
+\setbox0\hbox{\kern1pt}
+\message{[\log]}
+\directlua{callback.register("hpack_filter", nil)}
+\def\log{}
+\directlua{
+  tex.sprint("\string\\rec{P}")
+  tex.runtoks(function()
+    tex.sprint("\string\\rec{Q}")
+    tex.runtoks(function() tex.sprint("\string\\rec{R}") end)
+    texio.write_nl("nested: " .. token.get_macro("log"))
+    tex.sprint("\string\\rec{S}")
+  end)
+  texio.write_nl("outer: " .. token.get_macro("log"))
+}
+\message{[\log]}
+\end
