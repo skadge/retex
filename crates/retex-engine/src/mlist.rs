@@ -71,6 +71,34 @@ pub enum NoadType {
 /// 2 thin, 3 conditional medium, 4 conditional thick.
 const MATH_SPACING: &[u8; 64] = b"0234000122*4000133**3**344*0400400*000000234000111*1111112341011";
 
+impl Engine {
+    /// The spacing between atoms of classes `l` and `r` in `style`: the
+    /// `\Umath…spacing` parameter when set (plain glue), otherwise TeX's
+    /// table with the current `\thinmuskip`, `\medmuskip` or
+    /// `\thickmuskip` (named glue), or none.
+    pub fn math_spacing(&self, l: u32, r: u32, style: u32) -> Option<(crate::glue::Glue, u16)> {
+        let p = 49 + l * 8 + r;
+        let v = self.math_param_value(p, style);
+        if v != crate::codes::UNDEFINED_MATH_PARAM {
+            return Some((self.math_param_glue(v), 0));
+        }
+        let c = MATH_SPACING[(l * 8 + r) as usize];
+        let x = match c {
+            b'1' if style < 4 => glue_sub::THIN_MU_SKIP,
+            b'2' => glue_sub::THIN_MU_SKIP,
+            b'3' if style < 4 => glue_sub::MED_MU_SKIP,
+            b'4' if style < 4 => glue_sub::THICK_MU_SKIP,
+            _ => return None,
+        };
+        let par = match x {
+            glue_sub::THIN_MU_SKIP => crate::primitives_gen::assign_mu_glue::THINMUSKIP,
+            glue_sub::MED_MU_SKIP => crate::primitives_gen::assign_mu_glue::MEDMUSKIP,
+            _ => crate::primitives_gen::assign_mu_glue::THICKMUSKIP,
+        };
+        Some((self.eqtb.glue(par + crate::eqtb::MU_GLUE_OFFSET), x))
+    }
+}
+
 /// The state of the conversion (`cur_style`, `cur_size`, `cur_mu`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MathState {
@@ -1731,41 +1759,10 @@ impl Engine {
             }
             // Inter-element spacing.
             if let Some(rt) = r_type {
-                let c = MATH_SPACING[(rt as usize) * 8 + t as usize];
-                let x = match c {
-                    b'1' => {
-                        if self.ts.math.style < 4 {
-                            glue_sub::THIN_MU_SKIP
-                        } else {
-                            0
-                        }
-                    }
-                    b'2' => glue_sub::THIN_MU_SKIP,
-                    b'3' => {
-                        if self.ts.math.style < 4 {
-                            glue_sub::MED_MU_SKIP
-                        } else {
-                            0
-                        }
-                    }
-                    b'4' => {
-                        if self.ts.math.style < 4 {
-                            glue_sub::THICK_MU_SKIP
-                        } else {
-                            0
-                        }
-                    }
-                    _ => 0,
-                };
-                if x != 0 {
-                    let par = match x {
-                        glue_sub::THIN_MU_SKIP => crate::primitives_gen::assign_mu_glue::THINMUSKIP,
-                        glue_sub::MED_MU_SKIP => crate::primitives_gen::assign_mu_glue::MEDMUSKIP,
-                        _ => crate::primitives_gen::assign_mu_glue::THICKMUSKIP,
-                    };
-                    let g = self.eqtb.glue(par + crate::eqtb::MU_GLUE_OFFSET);
+                let style = self.ts.math.style as u32;
+                if let Some((g, sub)) = self.math_spacing(rt as u32, t as u32, style) {
                     let y = self.math_glue(g, self.ts.math.mu);
-                    let z = self.new_glue_node(y, x);
+                    let z = self.new_glue_node(y, sub);
                     self.nodes.link(p, z);
                     p = z;
                 }

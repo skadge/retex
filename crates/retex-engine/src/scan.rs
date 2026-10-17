@@ -994,7 +994,18 @@ impl Engine {
                     .filter(|_| found)
                     .map_or(crate::codes::UNDEFINED_MATH_PARAM, |s| s.val);
                 if crate::codes::math_param_is_glue(m) {
-                    self.scanned_glue(self.math_param_glue(v), ValLevel::Mu);
+                    // An unset spacing shows TeX's default for the pair.
+                    let g = if found && v == crate::codes::UNDEFINED_MATH_PARAM {
+                        let (l, r) = ((m - 49) / 8, (m - 49) % 8);
+                        self.math_spacing(l, r, style)
+                            .map_or(crate::glue::Glue::ZERO, |(g, _)| g)
+                    } else {
+                        self.math_param_glue(v)
+                    };
+                    self.scanned_glue(g, ValLevel::Mu);
+                } else if m == crate::mathparams::mp::RADICAL_DEGREE_RAISE {
+                    // A percentage.
+                    self.scanned(v, ValLevel::Int);
                 } else {
                     self.scanned(v, ValLevel::Dimen);
                 }

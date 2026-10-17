@@ -307,6 +307,9 @@ impl Engine {
                 let v = if crate::codes::math_param_is_glue(p) {
                     self.scan_glue(ValLevel::Mu);
                     self.store_math_param_glue(self.cur_glue)
+                } else if p == crate::mathparams::mp::RADICAL_DEGREE_RAISE {
+                    self.scan_int();
+                    self.cur_val
                 } else {
                     self.scan_normal_dimen();
                     self.cur_val

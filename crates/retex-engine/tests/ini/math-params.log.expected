@@ -1,0 +1,202 @@
+ restricted system commands enabled.
+**math-params.tex
+(./math-params.tex [\Umathordbinspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathordopspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathopordspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathordinnerspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathinnerordspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathrelrelspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathbinbinspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathopopspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathpunctordspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 7.0mu plus 1.0mu| 7.0mu plus 1.0mu| 0.0mu| 0.0mu]
+[\Umathordopspacing : 2.0mu| 2.0mu| 2.0mu| 2.0mu]
+[\Umathordrelspacing : 9.0mu| 9.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 1.0mu| 1.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 7.0mu plus 1.0mu| 11.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 3.0mu| 7.0mu plus 1.0mu| 0.0mu| 0.0mu] [1073741823]
+[70]
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.29 \setbox0\hbox{$a+b=c \mathop
+                                 {x}y$}\showbox0
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Extra }, or forgotten $.
+l.29 \setbox0\hbox{$a+b=c \mathop{x}y$}
+                                       \showbox0
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+
+> \box0=void
+
+! OK.
+l.29 \setbox0\hbox{$a+b=c \mathop{x}y$}\showbox0
+                                                
+
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.35 \setbox0\hbox{$a+b=c x\mathop
+                                  {x}y$}\showbox0
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Extra }, or forgotten $.
+l.35 \setbox0\hbox{$a+b=c x\mathop{x}y$}
+                                        \showbox0
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+
+> \box0=void
+
+! OK.
+l.35 \setbox0\hbox{$a+b=c x\mathop{x}y$}\showbox0
+                                                 
+
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.36 \setbox0\hbox{$\scriptstyle
+                                 a+b=c\mathop{x}y$}\showbox0
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Extra }, or forgotten $.
+l.36 ...box0\hbox{$\scriptstyle a+b=c\mathop{x}y$}
+                                                  \showbox0
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+
+> \box0=void
+
+! OK.
+l.36 ...{$\scriptstyle a+b=c\mathop{x}y$}\showbox0
+                                                  
+
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.38 \setbox0\hbox{$\scriptstyle
+                                 a+b$}\showbox0
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Extra }, or forgotten $.
+l.38 \setbox0\hbox{$\scriptstyle a+b$}
+                                      \showbox0
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+
+> \box0=void
+
+! OK.
+l.38 \setbox0\hbox{$\scriptstyle a+b$}\showbox0
+                                               
+
+[11.0mu][1.0mu plus 1.0fil][0.0mu]
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+
+)
+No pages of output.
+

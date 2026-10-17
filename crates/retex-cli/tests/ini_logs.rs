@@ -36,6 +36,7 @@ const MUST_PASS: &[&str] = &[
     "macros",
     "math-display",
     "math-lists",
+    "math-params",
     "math-typeset",
     "mathcodes",
     "openout",
