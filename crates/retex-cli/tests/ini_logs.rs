@@ -23,6 +23,7 @@ const MUST_PASS: &[&str] = &[
     "resource-attrs",
     "lua-set-attribute",
     "boxres",
+    "context-ctrl-chars",
     "csnames",
     "dirs-boxdefault",
     "dirs-boxes",

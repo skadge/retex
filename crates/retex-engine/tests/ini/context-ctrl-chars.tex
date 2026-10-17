@@ -1,0 +1,8 @@
+% Control characters in error contexts count as one column.
+\catcode`\{=1 \catcode`\}=2 \catcode`\^=7 \catcode1=12
+\def\a{x^^Q^^A\undefined yy}\a
+\def\b#1{#1\undefined}\b{^^Q^^Qz}
+abc\undefined de
+\message{^^Q^^Q\undefined}
+\errmessage{a^^Qb}
+\end

@@ -310,12 +310,9 @@ impl Printer {
             }
             Selector::NoPrint => {}
             Selector::Pseudo => {
-                if c < 32 && c != 9 && c != 10 && c != 13 {
-                    for b in [b'^', b'^', (c + 64) as u8] {
-                        self.pseudo_byte(b);
-                    }
-                    return;
-                }
+                // A control character stays a single byte: it is shown in
+                // `^^` notation when the buffer is printed, but counts as
+                // one column (observed).
                 let e = utf8x::encode(c);
                 for b in e {
                     self.pseudo_byte(b);
