@@ -62,6 +62,7 @@ pub mod save;
 pub mod scan;
 pub mod shipout;
 pub mod showbox;
+pub mod snapshot;
 pub mod the;
 pub mod timing;
 pub mod token;
@@ -325,6 +326,13 @@ pub struct Engine {
     pub last_box_index: i32,
     /// Scratch buffer for macro arguments (reused by `macro_call`).
     pub arg_scratch: Vec<Token>,
+    /// The file of each `\write` stream opened (see [`snapshot`]).
+    pub write_paths: Vec<Option<std::path::PathBuf>>,
+    /// The macro at whose expansion [`snapshot_hook`](Self::snapshot_hook)
+    /// runs (LaTeX's `\document`).
+    pub snapshot_cs: Option<CsId>,
+    /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
+    pub snapshot_hook: Option<snapshot::Hook>,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.

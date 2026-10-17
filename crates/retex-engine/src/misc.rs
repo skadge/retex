@@ -186,6 +186,10 @@ impl Engine {
         match std::fs::File::create(&path) {
             Ok(f) => {
                 let w = crate::files::RecordingWriter::new(f, path.clone(), self.written_sink());
+                if self.write_paths.len() <= n as usize {
+                    self.write_paths.resize(n as usize + 1, None);
+                }
+                self.write_paths[n as usize] = Some(path.clone());
                 self.printer.open_write(n as u32, Box::new(w));
                 // LuaTeX logs \openout as a raw line in the log, on a line of
                 // its own; TeX's line positions are left unchanged.

@@ -353,6 +353,7 @@ impl Engine {
 
     /// Calls a user macro (`macro_call`, §389).
     pub fn macro_call(&mut self) {
+        self.check_snapshot();
         // Fast path: a macro without parameters, not traced.
         if let Some(mac) = &self.eqtb.meaning(self.cur_cs).mac
             && mac.tokens[0] == Token::END_MATCH

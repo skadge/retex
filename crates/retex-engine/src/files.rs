@@ -647,6 +647,19 @@ impl RecordingWriter {
     }
 }
 
+impl RecordingWriter {
+    /// Wraps `f`, appending to what is already recorded under `path` (a
+    /// file reopened after resuming from a snapshot).
+    pub fn resume(f: std::fs::File, path: PathBuf, sink: WrittenSink) -> Self {
+        sink.borrow_mut().entry(path.clone()).or_default();
+        RecordingWriter {
+            inner: std::io::BufWriter::new(f),
+            path,
+            sink,
+        }
+    }
+}
+
 impl std::io::Write for RecordingWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         if let Some(v) = self.sink.borrow_mut().get_mut(&self.path) {

@@ -26,6 +26,7 @@ memmap2 = "0.9"
 mlua = { version = "0.11", features = ["lua53", "vendored"] }
 proptest = "1.7"
 png = "0.18"
+libc = "0.2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

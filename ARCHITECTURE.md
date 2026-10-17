@@ -94,4 +94,10 @@ mechanism.
   file is opened read-only and validated (magic, version, checksum) before
   use.
 
+* `retex-cli`, module `snapshot`: `fork`, `pipe`, `waitpid` and `fflush`
+  through `libc` for preamble snapshots. The process is single-threaded
+  when it forks (checked), each descriptor is owned by exactly one `File`
+  or closed explicitly, and the child continues with its own copy of the
+  engine.
+
 All other crates use `#![forbid(unsafe_code)]`.
