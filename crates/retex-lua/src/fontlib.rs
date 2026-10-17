@@ -243,6 +243,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok((iter, state))
         })?,
     )?;
+    // `font.each()` is the documented name of the iterator.
+    t.set("each", t.get::<mlua::Function>("fonts")?)?;
     lua.globals().set("font", t)?;
     Ok(())
 }
