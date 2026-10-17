@@ -119,6 +119,9 @@ pub struct Shaper {
     pub gsub_lookups: Vec<(u16, u16)>,
     /// `GPOS` lookups to apply, in order.
     pub gpos_lookups: Vec<u16>,
+    /// Whether some of these lookups are contextual, so that text around a
+    /// run (across spaces) can matter (see [`Shaper::shape_in_context`]).
+    pub uses_context: bool,
     /// Results of [`shape`](Shaper::shape) by character sequence: running
     /// text repeats words constantly.
     pub cache: ShapeCache,
@@ -280,6 +283,10 @@ struct Run<'a> {
     tex: &'a TexFont,
     gdef: Option<&'a Gdef>,
     slots: Vec<Slot>,
+    /// The slots being shaped are `lo..hi`; the others are context, seen
+    /// only by backtrack and lookahead sequences.
+    lo: usize,
+    hi: usize,
 }
 
 const MAX_NESTING: usize = 8;
@@ -287,7 +294,19 @@ const MAX_NESTING: usize = 8;
 impl Shaper {
     /// Selects the lookups for `request` in `font`.
     pub fn new(font: &OpenTypeFont, request: &FontRequest) -> Shaper {
+        let mut s = Shaper::new_without_context(font, request);
+        s.uses_context = s.gsub_lookups.iter().any(|&(li, _)| {
+            lookup_kind(font.gsub.as_ref(), li).is_some_and(|k| matches!(k, 5 | 6 | 8))
+        }) || s
+            .gpos_lookups
+            .iter()
+            .any(|&li| lookup_kind(font.gpos.as_ref(), li).is_some_and(|k| matches!(k, 7 | 8)));
+        s
+    }
+
+    fn new_without_context(font: &OpenTypeFont, request: &FontRequest) -> Shaper {
         Shaper {
+            uses_context: false,
             tlig: feature_on(request, "tlig").is_some(),
             base: request.mode == crate::request::Mode::Base,
             gsub_lookups: font
@@ -361,11 +380,54 @@ impl Shaper {
             tex,
             gdef: font.gdef.as_ref(),
             slots: vec![slot(left, 0), slot(right, 1)],
+            lo: 0,
+            hi: 2,
         };
         for &li in &self.gpos_lookups {
             run.apply_gpos_lookup(gpos, li, 0);
         }
         tex.scale(f64::from(run.slots[0].kern))
+    }
+
+    /// Shapes `text` as part of the longer text `before`, `text`, `after`:
+    /// contextual lookups see the characters around it (luaotfload's node
+    /// mode shapes across interword spaces, which count as U+0020), but
+    /// only `text` is substituted and positioned.
+    pub fn shape_in_context(
+        &self,
+        font: &OpenTypeFont,
+        tex: &TexFont,
+        before: &[u32],
+        text: &[u32],
+        after: &[u32],
+    ) -> Vec<ShapedItem> {
+        if !self.uses_context || (before.is_empty() && after.is_empty()) {
+            return self.shape(font, tex, text);
+        }
+        const MARK: u32 = u32::MAX;
+        let key: Vec<u32> = before
+            .iter()
+            .chain(&[MARK])
+            .chain(text)
+            .chain(&[MARK])
+            .chain(after)
+            .copied()
+            .collect();
+        let cacheable = key.len() <= CACHE_MAX_LEN;
+        if cacheable
+            && let Ok(c) = self.cache.0.lock()
+            && let Some(hit) = c.shapes.get(&key)
+        {
+            return hit.clone();
+        }
+        let out = self.shape_chars(font, tex, before, text, after);
+        if cacheable && let Ok(mut c) = self.cache.0.lock() {
+            if c.shapes.len() >= CACHE_MAX_ENTRIES {
+                c.shapes.clear();
+            }
+            c.shapes.insert(key, out.clone());
+        }
+        out
     }
 
     /// Shapes a run of input items.
@@ -381,7 +443,23 @@ impl Shaper {
                 ShapeInput::Char(c) => c,
             })
             .collect();
-        let chars = crate::normalize::normalize(&chars, |c| tex.has_char(c));
+        self.shape_chars(font, tex, &[], &chars, &[])
+    }
+
+    fn shape_chars(
+        &self,
+        font: &OpenTypeFont,
+        tex: &TexFont,
+        before: &[u32],
+        text: &[u32],
+        after: &[u32],
+    ) -> Vec<ShapedItem> {
+        let norm = |t: &[u32]| crate::normalize::normalize(t, |c| tex.has_char(c));
+        let (before, after) = (norm(before), norm(after));
+        let text = norm(text);
+        let first = before.len();
+        let end = first + text.len();
+        let chars: Vec<u32> = before.iter().chain(&text).chain(&after).copied().collect();
         let slot = |code: u32, glyph: Option<u16>, cluster: usize| Slot {
             glyph,
             code,
@@ -404,11 +482,14 @@ impl Shaper {
                 slots.push(slot(n, Some(0), i));
             }
         }
+        let n = slots.len();
         let mut run = Run {
             font,
             tex,
             gdef: font.gdef.as_ref(),
             slots,
+            lo: 0,
+            hi: n,
         };
         if self.tlig {
             run.tlig(self.base);
@@ -427,6 +508,17 @@ impl Shaper {
                 }
             }
         }
+        // The slots being shaped: those of the characters of `text`.
+        run.lo = run
+            .slots
+            .iter()
+            .position(|s| s.cluster >= first)
+            .unwrap_or(run.slots.len());
+        run.hi = run
+            .slots
+            .iter()
+            .position(|s| s.cluster >= end)
+            .unwrap_or(run.slots.len());
         if let Some(gsub) = &font.gsub {
             for &(li, alt) in &self.gsub_lookups {
                 run.apply_gsub_lookup(gsub, li, alt, 0);
@@ -437,8 +529,19 @@ impl Shaper {
                 run.apply_gpos_lookup(gpos, li, 0);
             }
         }
+        let (lo, hi) = (run.lo, run.hi);
+        run.slots.truncate(hi);
+        run.slots.drain(..lo);
+        for s in &mut run.slots {
+            s.cluster -= first;
+        }
         run.output()
     }
+}
+
+/// The type of lookup `li` of `table`, if it exists.
+fn lookup_kind<S>(table: Option<&LayoutTable<S>>, li: u16) -> Option<u16> {
+    table?.lookups.get(usize::from(li)).map(|l| l.kind)
 }
 
 impl Run<'_> {
@@ -564,6 +667,12 @@ impl Run<'_> {
         (i + 1..self.slots.len()).find(|&k| !self.skipped(self.slots[k].glyph, flag, ms))
     }
 
+    /// The next non-skipped position after `i` among the slots being shaped
+    /// (for input sequences, which cannot extend into the context).
+    fn next_in(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
+        self.next(i, flag, ms).filter(|&k| k < self.hi)
+    }
+
     /// The previous non-skipped position before `i`.
     fn prev(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
         (0..i)
@@ -582,19 +691,22 @@ impl Run<'_> {
             return;
         };
         if lookup.kind == 8 {
-            let mut i = self.slots.len();
-            while i > 0 {
+            let mut i = self.hi;
+            while i > self.lo {
                 i -= 1;
                 self.gsub_at(gsub, li, alt, i, depth);
             }
             return;
         }
-        let mut i = 0;
-        while i < self.slots.len() {
+        let mut i = self.lo;
+        while i < self.hi {
             let len_before = self.slots.len();
             let consumed = self.gsub_at(gsub, li, alt, i, depth);
-            // Multiple substitutions grow the buffer; skip the new glyphs.
-            i += 1 + (self.slots.len() + consumed).saturating_sub(len_before);
+            // Multiple substitutions grow the buffer (skip the new glyphs),
+            // ligatures shrink it.
+            let len_after = self.slots.len();
+            self.hi = (self.hi + len_after).saturating_sub(len_before);
+            i += 1 + (len_after + consumed).saturating_sub(len_before);
         }
     }
 
@@ -674,7 +786,7 @@ impl Run<'_> {
                         let mut ok = true;
                         let mut cur = i;
                         for &c in &lig.components {
-                            match self.next(cur, flag, ms) {
+                            match self.next_in(cur, flag, ms) {
                                 Some(k) if self.slots[k].glyph == Some(c) => {
                                     positions.push(k);
                                     cur = k;
@@ -722,7 +834,9 @@ impl Run<'_> {
                 } => {
                     if let Some(k) = coverage.get(g)
                         && self.match_coverages_back(i, backtrack, flag, ms)
-                        && self.match_coverages_ahead(i, lookahead, flag, ms).is_some()
+                        && self
+                            .match_coverages_ahead(i, lookahead, flag, ms, false)
+                            .is_some()
                         && let Some(&s) = substitutes.get(k as usize)
                     {
                         self.set_glyph(i, s);
@@ -752,18 +866,25 @@ impl Run<'_> {
         true
     }
 
-    /// Matches coverages after `i`; returns the matched positions.
+    /// Matches coverages after `i`; returns the matched positions. An
+    /// `input` sequence stays within the slots being shaped.
     fn match_coverages_ahead(
         &self,
         i: usize,
         covs: &[Coverage],
         flag: u16,
         ms: Option<u16>,
+        input: bool,
     ) -> Option<Vec<usize>> {
         let mut cur = i;
         let mut out = Vec::with_capacity(covs.len());
         for c in covs {
-            match self.next(cur, flag, ms) {
+            let next = if input {
+                self.next_in(cur, flag, ms)
+            } else {
+                self.next(cur, flag, ms)
+            };
+            match next {
                 Some(k) if self.slots[k].glyph.is_some_and(|g| c.get(g).is_some()) => {
                     out.push(k);
                     cur = k;
@@ -794,12 +915,12 @@ impl Run<'_> {
                 let first = input.first()?;
                 first.get(g)?;
                 let mut positions = vec![i];
-                positions.extend(self.match_coverages_ahead(i, &input[1..], flag, ms)?);
+                positions.extend(self.match_coverages_ahead(i, &input[1..], flag, ms, true)?);
                 let last = *positions.last()?;
                 if !self.match_coverages_back(i, backtrack, flag, ms) {
                     return None;
                 }
-                self.match_coverages_ahead(last, lookahead, flag, ms)?;
+                self.match_coverages_ahead(last, lookahead, flag, ms, false)?;
                 Some((positions, lookups))
             }
             Context::Glyphs {
@@ -850,7 +971,7 @@ impl Run<'_> {
             let mut positions = vec![i];
             let mut cur = i;
             for &v in &r.input {
-                match self.next(cur, flag, ms) {
+                match self.next_in(cur, flag, ms) {
                     Some(k) if in_val(k) == Some(u32::from(v)) => {
                         positions.push(k);
                         cur = k;
@@ -877,7 +998,7 @@ impl Run<'_> {
     }
 
     fn apply_gpos_lookup(&mut self, gpos: &LayoutTable<GposSubtable>, li: u16, depth: usize) {
-        for i in 0..self.slots.len() {
+        for i in self.lo..self.hi {
             self.gpos_at(gpos, li, i, depth);
         }
     }
