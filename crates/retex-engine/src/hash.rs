@@ -37,12 +37,58 @@ pub enum CsKind {
 /// Prefix of active-character keys; never appears in UTF-8 text.
 const ACTIVE_PREFIX: u8 = 0xFF;
 
+/// A fast hash for short keys (control-sequence names): words are folded
+/// in with a multiply and a rotation. Not resistant to collision attacks,
+/// which do not matter for a TeX run.
+#[derive(Default, Clone, Copy)]
+pub struct FastHasher(u64);
+
+impl std::hash::Hasher for FastHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            let w = u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]);
+            h = (h ^ w).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29);
+        }
+        let mut last = 0u64;
+        for (i, &b) in chunks.remainder().iter().enumerate() {
+            last |= u64::from(b) << (8 * i);
+        }
+        h = (h ^ last ^ (bytes.len() as u64)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 = h ^ (h >> 31);
+    }
+
+    #[inline]
+    fn write_u32(&mut self, n: u32) {
+        self.0 = (self.0 ^ u64::from(n)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 ^= self.0 >> 31;
+    }
+
+    #[inline]
+    fn write_usize(&mut self, n: usize) {
+        self.0 = (self.0 ^ n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 ^= self.0 >> 31;
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// [`std::hash::BuildHasher`] for [`FastHasher`].
+pub type FastHash = std::hash::BuildHasherDefault<FastHasher>;
+
 /// The control-sequence table.
 #[derive(Debug, Clone)]
 pub struct CsTable {
-    map: HashMap<Box<[u8]>, CsId>,
+    map: HashMap<Box<[u8]>, CsId, FastHash>,
     names: Vec<Box<[u8]>>,
     kinds: Vec<CsKind>,
+    /// Ids of active characters already looked up.
+    actives: HashMap<u32, CsId, FastHash>,
 }
 
 /// "No control sequence" (TeX's `cur_cs = 0` for character tokens).
@@ -63,9 +109,10 @@ impl CsTable {
     /// A table containing only [`NO_CS`], [`NULL_CS`] and [`UNDEFINED_CS`].
     pub fn new() -> Self {
         let mut t = CsTable {
-            map: HashMap::with_capacity(32768),
+            map: HashMap::with_capacity_and_hasher(32768, FastHash::default()),
             names: Vec::with_capacity(32768),
             kinds: Vec::with_capacity(32768),
+            actives: HashMap::default(),
         };
         t.names.push(Box::from(&b""[..]));
         t.kinds.push(CsKind::Undefined);
@@ -112,15 +159,20 @@ impl CsTable {
 
     /// The id of active character `c`, creating it if necessary.
     pub fn active(&mut self, c: u32) -> CsId {
+        if let Some(&id) = self.actives.get(&c) {
+            return id;
+        }
         let mut key = vec![ACTIVE_PREFIX];
         utf8x::push(&mut key, c);
         if let Some(&id) = self.map.get(&key[..]) {
+            self.actives.insert(c, id);
             return id;
         }
         let id = CsId(self.names.len() as u32);
         self.names.push(utf8x::encode(c).into_boxed_slice());
         self.kinds.push(CsKind::Active(c));
         self.map.insert(key.into_boxed_slice(), id);
+        self.actives.insert(c, id);
         id
     }
 
@@ -177,9 +229,10 @@ impl CsTable {
     /// [`entries`](Self::entries)).
     pub fn from_entries(entries: Vec<(Box<[u8]>, CsKind)>) -> CsTable {
         let mut t = CsTable {
-            map: HashMap::with_capacity(entries.len()),
+            map: HashMap::with_capacity_and_hasher(entries.len(), FastHash::default()),
             names: Vec::with_capacity(entries.len()),
             kinds: Vec::with_capacity(entries.len()),
+            actives: HashMap::default(),
         };
         for (i, (name, kind)) in entries.into_iter().enumerate() {
             let id = CsId(i as u32);
