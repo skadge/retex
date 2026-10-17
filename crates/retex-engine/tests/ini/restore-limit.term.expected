@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+(./restore-limit.tex
+! Undefined control sequence.
+l.4 \tracingrestores=1 \tracingassigns
+                                      =1
+{restoring \a=macro:#1#2.x->abcdefghijklmnopqrstuvwx\ETC.}
+{restoring \a=macro:->->->->->->->->->->->->->->->->\ETC.}
+{restoring \TYPE=\long macro:#1->\begingroup \long \def \TYPE \ETC.}
+[0])
+(see the transcript file for additional information)
+Output written on restore-limit.dvi (1 page, 132 bytes).
+Transcript written on restore-limit.log.

@@ -1,0 +1,21 @@
+ restricted system commands enabled.
+**restore-limit.tex
+(./restore-limit.tex
+! Undefined control sequence.
+l.4 \tracingrestores=1 \tracingassigns
+                                      =1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+{restoring \a=macro:#1#2.x->abcdefghijklmnopqrstuvwxyz\ETC.}
+{restoring \a=macro:#1#2#3#4#5#6#7#8#9abcdefghijklmn\ETC.}
+{restoring \a=macro:->->->->->->->->->->->->->->->->->\ETC.}
+{restoring \TYPE=\long macro:#1->\begingroup \long \def \TYPE ##\ETC.}
+{restoring \a=macro:#1#2.x->abcdefghijklmnopqrstuvwx\ETC.}
+{restoring \a=macro:->->->->->->->->->->->->->->->->\ETC.}
+{restoring \TYPE=\long macro:#1->\begingroup \long \def \TYPE \ETC.}
+[0])
+Output written on restore-limit.dvi (1 page, 132 bytes).

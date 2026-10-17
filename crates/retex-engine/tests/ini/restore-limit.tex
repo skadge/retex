@@ -1,0 +1,21 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% \tracingrestores and \tracingassigns show 32 characters of a macro's
+% text; when they go to the log only, the `->` is not counted.
+\tracingrestores=1 \tracingassigns=1
+\def\a#1#2.x{abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ}
+\begingroup\def\a{}\endgroup
+\def\a#1#2#3#4#5#6#7#8#9abcdefghijklmnopqrstuvwxyz{abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ}
+\begingroup\def\a{}\endgroup
+\def\a{->->->->->->->->->->->->->->->->->->->->->->}
+\begingroup\def\a{}\endgroup
+\long\def\TYPE#1{\begingroup\long\def\TYPE##1{##1}\immediate\write128{#1}\endgroup}
+\begingroup\def\TYPE{}\endgroup
+\tracingonline=1
+\def\a#1#2.x{abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ}
+\begingroup\def\a{}\endgroup
+\def\a{->->->->->->->->->->->->->->->->->->->->->->}
+\begingroup\def\a{}\endgroup
+\long\def\TYPE#1{\begingroup\long\def\TYPE##1{##1}\immediate\write128{#1}\endgroup}
+\begingroup\def\TYPE{}\endgroup
+\tracingonline=0
+\end

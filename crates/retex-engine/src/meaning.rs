@@ -153,7 +153,18 @@ impl Engine {
                             return;
                         }
                     }
-                    Cmd::Stop => self.printer.print_str("->"),
+                    Cmd::Stop => {
+                        // Observed: when the output goes to the log only
+                        // (\tracingrestores and \tracingassigns without
+                        // \tracingonline), LuaTeX does not count the `->`
+                        // against the limit; on the terminal and log it
+                        // does, as in tex.web.
+                        let tally = self.printer.tally;
+                        self.printer.print_str("->");
+                        if self.printer.selector == crate::print::Selector::LogOnly {
+                            self.printer.tally = tally;
+                        }
+                    }
                     _ => self.print_esc_str("BAD."),
                 }
             }
