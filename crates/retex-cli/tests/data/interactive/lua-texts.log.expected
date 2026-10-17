@@ -1,0 +1,17 @@
+ restricted system commands enabled.
+**lua-texts.tex
+(./lua-texts.tex
+ref1=1 ref2=2
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+|
+
+\hbox(7.0+2.0)x100.0, direction TLT []
+
+[0])
+warning  (pdf backend): page 2 has been referenced but does not exist
+Output written on lua-texts.pdf (1 page, 1054 bytes).
+
+PDF statistics: 8 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+

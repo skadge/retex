@@ -1,0 +1,10 @@
+ restricted system commands enabled.
+**annots.tex
+(./annots.tex obj:1 res:2 lazy:3 lazystream:4 annot:7 link:9 [0])
+warning  (pdf backend): unknown thread destination num '3'
+Output written on annots.pdf (1 page, 5911 bytes).
+
+PDF statistics: 55 PDF objects out of 1000 (max. 8388607)
+ 9 named destinations out of 1000 (max. 131072)
+ 71 words of extra memory for PDF output out of 10000 (max. 100000000)
+

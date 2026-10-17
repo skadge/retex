@@ -46,11 +46,26 @@ pub trait Backend {
         self.literal(0, &d, x, y);
     }
 
-    /// Allocates a PDF object number (for `\pdfextension obj` and
-    /// friends). The default counts from 1 without writing anything.
-    fn alloc_object(&mut self, engine: &Engine) -> i32 {
-        engine.pdf.next_obj + 1
+    /// Gives up the output file: with `remove`, it is deleted (after a
+    /// fatal error), otherwise left empty (no pages), as LuaTeX does.
+    fn abandon(&mut self, _remove: bool) {}
+
+    /// Prepares for writing an object whose text is still to be made
+    /// (allocates the object stream it will go into, as LuaTeX does).
+    fn begin_object(&mut self, _engine: &Engine) {}
+
+    /// The object number of the page begun last.
+    fn current_page_object(&self) -> Option<i32> {
+        None
     }
+
+    /// Writes the page's contents and dictionary: the page attributes and
+    /// resources of `items` are final, and whether there are annotations.
+    fn close_page_contents(&mut self, _engine: &Engine, _items: &crate::pdfext::PageItems) {}
+
+    /// Hands over the page's annotations, links, destinations and
+    /// referenced objects, just before [`end_page`](Self::end_page).
+    fn page_items(&mut self, _engine: &Engine, _items: &crate::pdfext::PageItems) {}
 
     /// Starts writing box resource `index` (natural size `size` = width,
     /// height, depth) as a form XObject; drawing goes into the form until
@@ -110,6 +125,8 @@ pub struct Finished {
     pub size: u64,
     /// Font files embedded, printed as `<path>` (LuaTeX order).
     pub embedded: Vec<String>,
+    /// Objects written into object streams, and the number of streams.
+    pub objstm: (u32, u32),
 }
 
 /// The glue-rounding state of a box being shipped (`cur_g`, `cur_glue`).
@@ -194,9 +211,6 @@ impl Engine {
             return;
         };
         let pdf = self.eqtb.int(ip::OUTPUTMODE) > 0;
-        if pdf && self.total_pages == 0 {
-            self.print_map_file_note();
-        }
         // Page size and origin.
         let h_origin = self.eqtb.dimen(crate::backend::H_ORIGIN);
         let v_origin = self.eqtb.dimen(crate::backend::V_ORIGIN);
@@ -212,7 +226,18 @@ impl Engine {
         }
         let mut backend = if pdf { self.backend.take() } else { None };
         if let Some(be) = backend.as_mut() {
+            self.pdf.page = Default::default();
             be.begin_page(self, width, height);
+            if let Some(n) = be.current_page_object() {
+                let page = self.total_pages as i32 + 1;
+                self.pdf.page_refs.insert(page, n);
+                self.pdf.kinds.insert(n, crate::pdfext::ObjKind::Page);
+            }
+            // Observed: written at the page box's reference point.
+            let (x, y) = (h_origin + h_off, height - (v_origin + v_off + b.height));
+            for (mode, lit) in self.page_colorstack_literals() {
+                be.literal(mode, &lit, x, y);
+            }
         }
         let dvi = if pdf {
             None
@@ -231,6 +256,7 @@ impl Engine {
             dvi_v: v_off,
             cur_s: -1,
             doing_leaders: false,
+            page: true,
         };
         let cur_h = 0;
         let cur_v = b.height;
@@ -240,7 +266,16 @@ impl Engine {
             self.hlist_out(&mut walker, p, cur_h, cur_v);
         }
         if let Some(mut be) = walker.backend.take() {
+            self.flush_pending_objects(be.as_mut());
+            self.collect_page_texts();
+            let items = std::mem::take(&mut self.pdf.page);
+            be.close_page_contents(self, &items);
+            self.pdf.page = items;
+            self.resolve_link_actions();
+            let items = std::mem::take(&mut self.pdf.page);
+            be.page_items(self, &items);
             be.end_page(self);
+            self.flush_pending_objects(be.as_mut());
             self.backend = Some(be);
         }
         if let Some(mut d) = walker.dvi.take() {
@@ -248,6 +283,13 @@ impl Engine {
             self.dvi = d;
         }
         self.total_pages += 1;
+    }
+
+    /// Writes the objects queued while the backend was busy.
+    fn flush_pending_objects(&mut self, be: &mut dyn Backend) {
+        for obj in std::mem::take(&mut self.pdf.pending) {
+            be.write_object(self, &obj);
+        }
     }
 
     /// Prints LuaTeX's note about reading the font map file at the first
@@ -344,6 +386,7 @@ impl Engine {
             dvi_v: 0,
             cur_s: -1,
             doing_leaders: false,
+            page: false,
         };
         if self.nodes.id(r.list) == id::VLIST {
             self.vlist_out(&mut walker, r.list, 0, bh);
@@ -414,6 +457,16 @@ impl Engine {
         Self::enter_box(w);
         let base_line = cur_v;
         let left_edge = cur_h;
+        let ctx = crate::pdfship::BoxCtx {
+            left: left_edge,
+            base: base_line,
+            width: b.width,
+            height: b.height,
+            depth: b.depth,
+        };
+        if !w.doing_leaders {
+            self.ship_continue_links(w, &ctx);
+        }
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
@@ -421,6 +474,12 @@ impl Engine {
             match &n.data {
                 NodeData::Glyph(g) => {
                     let (font, chr, xo, yo) = (g.font, g.chr, g.xoffset, g.yoffset);
+                    if !self.pdf.map_note_done && w.backend.is_some() {
+                        // Observed: LuaTeX reads the map file when the
+                        // first character is output.
+                        self.pdf.map_note_done = true;
+                        self.print_map_file_note();
+                    }
                     self.out_glyph(w, font, chr, cur_h + xo, base_line - yo);
                     cur_h += self.font_char_dimen(font, chr, 0);
                 }
@@ -465,7 +524,7 @@ impl Engine {
                     }
                 }
                 NodeData::MarginKern { width, .. } => cur_h += width,
-                NodeData::Whatsit(_) => self.out_what(w, p, cur_h, base_line),
+                NodeData::Whatsit(_) => self.out_what(w, p, cur_h, base_line, &ctx),
                 NodeData::Disc { replace, .. } => {
                     // A discretionary that was not broken shows its
                     // replacement text.
@@ -485,6 +544,9 @@ impl Engine {
                 _ => {}
             }
             p = next;
+        }
+        if !w.doing_leaders {
+            self.ship_end_box_links(w, &ctx);
         }
         Self::leave_box(w);
     }
@@ -522,6 +584,13 @@ impl Engine {
         };
         Self::enter_box(w);
         let left_edge = cur_h;
+        let ctx = crate::pdfship::BoxCtx {
+            left: left_edge,
+            base: cur_v,
+            width: b.width,
+            height: b.height,
+            depth: b.depth,
+        };
         let mut cur_v = cur_v - b.height;
         let top_edge = cur_v;
         let mut p = b.head;
@@ -570,7 +639,7 @@ impl Engine {
                     }
                 }
                 NodeData::Kern { kern, .. } => cur_v += kern,
-                NodeData::Whatsit(_) => self.out_what(w, p, left_edge, cur_v),
+                NodeData::Whatsit(_) => self.out_what(w, p, left_edge, cur_v, &ctx),
                 _ => {}
             }
             p = next;
@@ -687,7 +756,14 @@ impl Engine {
     }
 
     /// Executes a whatsit at TeX position (`h`, `v`) (`out_what`).
-    fn out_what(&mut self, w: &mut Walker, p: NodeRef, h: i32, v: i32) {
+    fn out_what(
+        &mut self,
+        w: &mut Walker,
+        p: NodeRef,
+        h: i32,
+        v: i32,
+        ctx: &crate::pdfship::BoxCtx,
+    ) {
         let NodeData::Whatsit(wh) = &self.nodes.get(p).data else {
             return;
         };
@@ -734,15 +810,26 @@ impl Engine {
                         be.literal(*mode, text, x, y);
                     }
                 }
-                self.pdf.page_annots.extend(ctx.annots);
+                self.pdf
+                    .page
+                    .annots
+                    .extend(ctx.annots.into_iter().map(|a| (a, None)));
             }
-            Whatsit::Other { fields, .. }
-                if self.nodes.subtype(p) == crate::nodes::whatsit_sub::PDF_REFOBJ =>
-            {
-                // The referenced object goes out with this page.
-                if let Some(&n) = fields.first() {
-                    self.pdf_write_object(n as i32);
-                }
+            Whatsit::PdfRefobj { objnum } if !w.doing_leaders => self.ship_refobj(w, objnum),
+            Whatsit::PdfAnnot { dims, objnum, data } if !w.doing_leaders => {
+                self.ship_annot(w, ctx, h, v, dims, objnum, &data)
+            }
+            Whatsit::PdfStartLink {
+                dims,
+                objnum,
+                attr,
+                action,
+            } if !w.doing_leaders => {
+                self.ship_start_link(w, ctx, h, v, dims, objnum, &attr, &action)
+            }
+            Whatsit::PdfEndLink if !w.doing_leaders => self.ship_end_link(w, h, v),
+            Whatsit::PdfDest { id, view } if !w.doing_leaders => {
+                self.ship_dest(w, ctx, h, v, &id, &view)
             }
             Whatsit::SavePos => {
                 self.last_x_pos = x;
@@ -776,6 +863,7 @@ impl Engine {
     /// Applies a colour-stack command; returns the literal to emit.
     fn colorstack_op(&mut self, stack: i32, cmd: u8, data: Vec<u8>) -> Option<(u8, Vec<u8>)> {
         use crate::pdfext::colorstack_cmd as c;
+        self.pdf_ensure_colorstacks();
         let def = self.pdf.colorstacks.get(stack.max(0) as usize).cloned()?;
         let st = self
             .colorstack_values
@@ -798,14 +886,7 @@ impl Engine {
             _ => {}
         }
         let lit = st.last().cloned().unwrap_or_default();
-        Some((
-            if def.direct {
-                crate::pdfext::literal_mode::DIRECT
-            } else {
-                crate::pdfext::literal_mode::PAGE
-            },
-            lit,
-        ))
+        Some((def.mode, lit))
     }
 
     /// Expands a late token list (as `\write` does) and returns the
@@ -835,6 +916,15 @@ impl Engine {
         let Some(mut be) = self.backend.take() else {
             return;
         };
+        if self.pdf.fatal || self.total_pages == 0 {
+            be.abandon(self.pdf.fatal);
+            self.backend = Some(be);
+            return;
+        }
+        if self.total_pages > 0 {
+            self.pdf_finish_document();
+            self.flush_pending_objects(be.as_mut());
+        }
         if self.total_pages > 0
             && let Some(fin) = be.finish(self)
         {
@@ -843,13 +933,14 @@ impl Engine {
                 self.printer.print_bytes(f.as_bytes());
                 self.printer.print_char('>' as u32);
             }
+            self.pdf.objstm_stats = fin.objstm;
             self.print_output_written(&fin.file, self.total_pages, fin.size);
         }
         self.backend = Some(be);
     }
 
     /// The path of output file `<jobname>.<ext>` (in `-output-directory`).
-    fn output_path(&self, ext: &str) -> std::path::PathBuf {
+    pub(crate) fn output_path(&self, ext: &str) -> std::path::PathBuf {
         let job =
             String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
         let name = format!("{job}.{ext}");
@@ -895,7 +986,7 @@ impl Engine {
 
 /// The state of a page being shipped: the outputs and the coordinate
 /// systems they use.
-struct Walker {
+pub(crate) struct Walker {
     /// The PDF backend (PDF mode).
     backend: Option<Box<dyn Backend>>,
     /// The DVI writer (DVI mode).
@@ -907,15 +998,18 @@ struct Walker {
     dvi_h: i32,
     dvi_v: i32,
     /// Box nesting depth (`cur_s`): -1 outside the page box.
-    cur_s: i32,
+    pub(crate) cur_s: i32,
     /// Whether a leader box is being output (`doing_leaders`).
     doing_leaders: bool,
+    /// Whether this is a page (not a box resource): annotations, links
+    /// and destinations belong to pages.
+    pub(crate) page: bool,
 }
 
 impl Walker {
     /// Page coordinates (from the lower left, y up) of TeX point
     /// (`h`, `v`) measured from the origin, v downwards.
-    fn pos(&self, h: i32, v: i32) -> (i32, i32) {
+    pub(crate) fn pos(&self, h: i32, v: i32) -> (i32, i32) {
         (self.h_origin + h, self.page_height - (self.v_origin + v))
     }
 }

@@ -1,0 +1,25 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=200pt
+\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\pdfextension catalog {/TC 1}
+\pdfextension info {/TI 1}
+\pdfextension names {/TN 1}
+\pdfextension trailer {/TT 1}
+\pdfvariable pageattr {/TPA 1}
+\pdfvariable pagesattr {/TPS 1}
+\pdfvariable pageresources {/TPR 1}
+\directlua{
+pdf.setcatalog("/LC 2")
+pdf.setinfo("/LI 2")
+pdf.setnames("/LN 2")
+pdf.settrailer("/LT 2")
+pdf.setpageattributes("/LPA 2")
+pdf.setpagesattributes("/LPS 2")
+pdf.setpageresources("/LPR 2")
+}
+\noindent\x{10pt}\directlua{texio.write_nl("ref1=" .. pdf.getpageref(1) .. " ref2=" .. pdf.getpageref(2))}\par
+\end

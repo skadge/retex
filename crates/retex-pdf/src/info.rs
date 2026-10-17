@@ -36,8 +36,10 @@ pub struct InfoOptions {
     pub date: String,
     /// `\pdfvariable suppressoptionalinfo`.
     pub suppress: u32,
-    /// Additional entries (`\pdfextension info`), already serialized, written
-    /// after the standard ones.
+    /// Additional entries (`\pdfextension info`, `pdf.setinfo`), already
+    /// serialized, written before the standard ones; a standard entry
+    /// whose key they contain (`/Producer`, `/Creator`, `/CreationDate`,
+    /// `/ModDate`, `/Trapped`) is left out, as in LuaTeX.
     pub extra: Vec<u8>,
     /// The output file name, used to derive the `/ID`.
     pub file_name: String,
@@ -66,9 +68,19 @@ impl InfoOptions {
     /// Serializes the Info dictionary.
     pub fn dictionary(&self) -> Vec<u8> {
         let mut out = b"<<".to_vec();
+        if !self.extra.is_empty() {
+            out.push(b' ');
+            out.extend_from_slice(&self.extra);
+        }
         let date = &self.date;
+        let given = |key: &str| {
+            let k = format!("/{key}");
+            self.extra.windows(k.len()).any(|w| w == k.as_bytes())
+        };
         let mut entry = |key: &str, value: Option<&str>, bit: u32| {
-            if self.suppress & bit == 0 {
+            // Observed: an entry given by the author replaces LuaTeX's
+            // (all but the banner).
+            if self.suppress & bit == 0 && (key == "PTEX.FullBanner" || !given(key)) {
                 out.extend_from_slice(format!(" /{key} ").as_bytes());
                 match value {
                     Some(v) => write_literal_string(&mut out, v.as_bytes()),
@@ -82,10 +94,6 @@ impl InfoOptions {
         entry("ModDate", Some(date), 64);
         entry("Trapped", None, 256);
         entry("PTEX.FullBanner", Some(&self.banner), 1);
-        if !self.extra.is_empty() {
-            out.push(b' ');
-            out.extend_from_slice(&self.extra);
-        }
         out.extend_from_slice(b" >>");
         out
     }

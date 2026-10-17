@@ -547,26 +547,42 @@ impl Engine {
                 },
             );
             self.printer.print_ln();
-            // LuaTeX reports the objects it allocated (log only).
-            if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
-                && self.pdf.next_obj > 0
-                && self.printer.log_opened()
-            {
-                let n = self.pdf.next_obj;
-                // Named destinations are not tracked yet.
-                let names = 0;
-                // Observed: one word, plus ten per box resource.
-                let words = 1 + 10 * self.box_resources.len();
-                self.printer.log_raw(
-                    format!(
-                        "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n \
-                         {names} named destinations out of 1000 (max. 131072)\n \
-                         {words} words of extra memory for PDF output out of 10000 (max. 100000000)\n",
-                        n.max(1000)
-                    )
-                    .as_bytes(),
-                );
+        }
+        // LuaTeX reports the objects it allocated (log only).
+        if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
+            && self.pdf.max_obj() > 0
+            && !self.pdf.fatal
+            && self.printer.log_opened()
+        {
+            if self.printer.file_offset > 0 {
+                self.printer.print_ln();
             }
+            let n = self.pdf.max_obj();
+            let names = self.pdf.named_dests();
+            // The extra memory is not modelled exactly: LuaTeX uses 8
+            // words per outline entry and ten per box resource (observed),
+            // and more for threads.
+            let extra = 1 + 8 * self.pdf.outlines.len() + 10 * self.box_resources.len();
+            let (objs, streams) = self.pdf.objstm_stats;
+            let compressed = if streams > 0 {
+                format!(
+                    " {objs} compressed objects within {streams} object stream{}\n",
+                    if streams == 1 { "" } else { "s" }
+                )
+            } else {
+                String::new()
+            };
+            self.printer.log_raw(
+                format!(
+                    "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n{compressed} \
+                     {names} named destinations out of {} (max. 131072)\n \
+                     {extra} words of extra memory for PDF output out of {} (max. 100000000)\n",
+                    n.max(1000),
+                    names.max(1000),
+                    extra.max(10000),
+                )
+                .as_bytes(),
+            );
         }
         if self.printer.log_opened() {
             self.printer.log_raw(b"\n");

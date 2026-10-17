@@ -528,6 +528,115 @@ impl Engine {
             Whatsit::PdfSave => self.print_esc_str("pdfsave"),
             Whatsit::PdfRestore => self.print_esc_str("pdfrestore"),
             Whatsit::Other { fields, data } => self.display_other_whatsit(sub, fields, data),
+            Whatsit::PdfAnnot { dims, data, .. } => {
+                self.print_esc_str("pdfannot");
+                self.print_pdf_dims(*dims);
+                self.printer.print_char('{' as u32);
+                self.printer.print_bytes(data);
+                self.printer.print_char('}' as u32);
+            }
+            Whatsit::PdfStartLink {
+                dims, attr, action, ..
+            } => {
+                self.print_esc_str("pdfstartlink");
+                self.print_pdf_dims(*dims);
+                if !attr.is_empty() {
+                    self.printer.print_str(" attr{");
+                    self.printer.print_bytes(attr);
+                    self.printer.print_char('}' as u32);
+                }
+                self.printer.print_str(" action ");
+                self.print_pdf_action(action);
+            }
+            Whatsit::PdfEndLink => self.print_esc_str("pdfendlink"),
+            Whatsit::PdfDest { id, view } => {
+                use crate::pdfext::{DestId, DestKind};
+                self.print_esc_str("pdfdest ");
+                match id {
+                    DestId::Num(n) => {
+                        self.printer.print_str("num");
+                        self.printer.print_int(i64::from(*n));
+                    }
+                    DestId::Name(n) => {
+                        self.printer.print_str("name{");
+                        self.printer.print_bytes(n);
+                        self.printer.print_char('}' as u32);
+                    }
+                }
+                self.printer.print_str(match view.kind {
+                    DestKind::Xyz => " xyz",
+                    DestKind::Fit => " fit",
+                    DestKind::FitH => " fith",
+                    DestKind::FitV => " fitv",
+                    DestKind::FitB => " fitb",
+                    DestKind::FitBH => " fitbh",
+                    DestKind::FitBV => " fitbv",
+                    DestKind::FitR => " fitr",
+                });
+                if view.kind == DestKind::Xyz && view.zoom != 0 {
+                    self.printer.print_str(" zoom");
+                    self.printer.print_int(i64::from(view.zoom));
+                }
+                if view.kind == DestKind::FitR {
+                    self.print_pdf_dims(view.dims);
+                }
+            }
+            Whatsit::PdfRefobj { objnum } => {
+                self.print_esc_str("pdfrefobj ");
+                self.printer.print_int(i64::from(*objnum));
+            }
+        }
+    }
+
+    /// Prints `(height+depth)xwidth` of a PDF whatsit, `*` for running
+    /// dimensions.
+    fn print_pdf_dims(&mut self, d: [i32; 3]) {
+        self.printer.print_char('(' as u32);
+        self.print_rule_dimen(d[1]);
+        self.printer.print_char('+' as u32);
+        self.print_rule_dimen(d[2]);
+        self.printer.print_str(")x");
+        self.print_rule_dimen(d[0]);
+    }
+
+    /// Prints an action as LuaTeX shows it: `goto name{x}`, `goto num3`,
+    /// `page3{/Fit}`, `file{f} goto name{x}`, `user{…}`, `thread num3`.
+    fn print_pdf_action(&mut self, a: &crate::pdfext::PdfAction) {
+        use crate::pdfext::{ActionTarget, PdfAction};
+        let (file, target, goto) = match a {
+            PdfAction::User(u) => {
+                self.printer.print_str("user{");
+                self.printer.print_bytes(u);
+                self.printer.print_char('}' as u32);
+                return;
+            }
+            PdfAction::Goto { file, target, .. } => (file, target, true),
+            PdfAction::Thread { file, target } => (file, target, false),
+        };
+        if let Some(f) = file {
+            self.printer.print_str("file{");
+            self.printer.print_bytes(f);
+            self.printer.print_str("} ");
+        }
+        match target {
+            ActionTarget::Page(p, spec) => {
+                self.printer.print_str("page");
+                self.printer.print_int(i64::from(*p));
+                self.printer.print_char('{' as u32);
+                self.printer.print_bytes(spec);
+                self.printer.print_char('}' as u32);
+            }
+            ActionTarget::Name(n) => {
+                self.printer
+                    .print_str(if goto { "goto name{" } else { "thread name{" });
+                self.printer.print_bytes(n);
+                self.printer.print_char('}' as u32);
+            }
+            ActionTarget::Num(n) => {
+                self.printer
+                    .print_str(if goto { "goto num" } else { "thread num" });
+                self.printer.print_int(i64::from(*n));
+            }
         }
     }
 

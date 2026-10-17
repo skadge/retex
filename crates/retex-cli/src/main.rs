@@ -537,6 +537,41 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn end_page(&mut self, engine: &Engine) {
         self.get(engine).end_page(engine);
     }
+    fn current_page_object(&self) -> Option<i32> {
+        self.inner.as_ref()?.current_page_object()
+    }
+    fn abandon(&mut self, remove: bool) {
+        if let Some(b) = self.inner.as_mut() {
+            b.abandon(remove);
+        }
+    }
+    fn begin_object(&mut self, engine: &Engine) {
+        self.get(engine).begin_object(engine);
+    }
+    fn close_page_contents(&mut self, engine: &Engine, items: &retex_engine::pdfext::PageItems) {
+        self.get(engine).close_page_contents(engine, items);
+    }
+    fn page_items(&mut self, engine: &Engine, items: &retex_engine::pdfext::PageItems) {
+        self.get(engine).page_items(engine, items);
+    }
+    fn write_object(&mut self, engine: &Engine, obj: &retex_engine::pdfext::PdfObject) {
+        self.get(engine).write_object(engine, obj);
+    }
+    fn save(&mut self, x: i32, y: i32) {
+        if let Some(b) = self.inner.as_mut() {
+            b.save(x, y);
+        }
+    }
+    fn restore(&mut self, x: i32, y: i32) {
+        if let Some(b) = self.inner.as_mut() {
+            b.restore(x, y);
+        }
+    }
+    fn set_matrix(&mut self, x: i32, y: i32, matrix: &[u8]) {
+        if let Some(b) = self.inner.as_mut() {
+            b.set_matrix(x, y, matrix);
+        }
+    }
     fn finish(&mut self, engine: &mut Engine) -> Option<retex_engine::shipout::Finished> {
         self.inner.as_mut()?.finish(engine)
     }

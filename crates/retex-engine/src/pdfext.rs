@@ -4,11 +4,33 @@
 //!
 //! Commands that act at shipout become whatsit nodes in the current list;
 //! document-level data is collected in [`PdfState`] for the backend.
-//! Object numbers are allocated through the backend so that they follow
-//! the PDF file's numbering, as in LuaTeX.
+//!
+//! # Object numbers
+//!
+//! The engine and the PDF writer share one object counter
+//! ([`PdfState::counter`]), so the numbers TeX and Lua see
+//! (`\pdffeedback lastobj`, `pdf.getpageref`, …) are those in the file.
+//! Observed in LuaTeX 1.22:
+//!
+//! * `\pdfextension annot` and `startlink` take their number when they are
+//!   scanned; continuation rectangles of a link get theirs at shipout.
+//! * A named or numbered destination gets its number the first time it is
+//!   referred to (by an outline or open action when it is scanned, by a
+//!   link when the page is written) or met at shipout, whichever comes
+//!   first. Pages likewise (`goto page`, `\pdffeedback pageref`).
+//! * `\pdfextension outline` allocates the action (written at once), the
+//!   numbers of the destination it refers to, the entry, and the title
+//!   (written at once as `(title)` and a newline).
+//! * Destinations that were referred to but never defined are written at
+//!   the end as `[ last-page 0 R /Fit ]`, in the reverse order of their
+//!   allocation, each with a warning.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::Engine;
-use crate::nodes::{LateData, NodeData, Whatsit, id, whatsit_sub};
+use crate::nodes::{LateData, NodeData, RUNNING, Whatsit, id, whatsit_sub};
 use crate::token::TokenList;
 
 /// Literal modes (`mode` of `pdf_literal` whatsits).
@@ -40,7 +62,7 @@ pub struct PdfObject {
     pub stream: bool,
     /// Stream dictionary entries (`attr {…}`).
     pub attr: Vec<u8>,
-    /// Whether `data` names a file whose content is the stream.
+    /// Whether `data` names a file whose content is the object.
     pub file: bool,
     /// Whether the object must not go into an object stream.
     pub uncompressed: bool,
@@ -55,21 +77,25 @@ pub struct PdfObject {
 pub struct Outline {
     /// Extra dictionary entries.
     pub attr: Vec<u8>,
-    /// The action (raw text).
-    pub action: Vec<u8>,
+    /// The entry's object.
+    pub objnum: i32,
+    /// The title object.
+    pub title: i32,
+    /// The action object.
+    pub action: i32,
     /// `count` (number of direct children; negative means closed).
     pub count: i32,
-    /// The title.
-    pub title: Vec<u8>,
 }
 
 /// Colour-stack definition.
 #[derive(Clone, Debug)]
 pub struct ColorStack {
-    /// Whether the stack is reset on every page (`page` keyword).
+    /// Whether the stack's current value is written at the start of every
+    /// page (`page` keyword).
     pub page: bool,
-    /// Whether literals are emitted in direct mode.
-    pub direct: bool,
+    /// The literal mode of its literals (observed: `page` for stack 0,
+    /// `origin` for stacks declared without `direct`).
+    pub mode: u8,
     /// The initial value.
     pub init: Vec<u8>,
 }
@@ -91,6 +117,8 @@ pub enum ObjKind {
     Ximage,
     /// Box resources (`\saveboxresource`).
     Xform,
+    /// Destinations, outline entries, actions, threads.
+    Other,
 }
 
 impl ObjKind {
@@ -99,7 +127,7 @@ impl ObjKind {
         match self {
             ObjKind::Obj => "obj",
             ObjKind::Annot => "annot",
-            ObjKind::Link => "others",
+            ObjKind::Link | ObjKind::Other => "others",
             ObjKind::Page => "page",
             ObjKind::Font => "font",
             ObjKind::Ximage => "ximage",
@@ -119,7 +147,7 @@ pub struct LuaPdfTexts {
     pub info: Option<Vec<u8>>,
     /// `pdf.setnames`.
     pub names: Option<Vec<u8>>,
-    /// `pdf.settrailer`.
+    /// `pdf.settrailer` (observed: LuaTeX 1.22 does not write it).
     pub trailer: Option<Vec<u8>>,
     /// `pdf.settrailerid`.
     pub trailer_id: Option<Vec<u8>>,
@@ -144,6 +172,205 @@ pub struct LateLuaContext {
     pub annots: Vec<i32>,
 }
 
+/// Identifies a destination (`name {…}` or `num n`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum DestId {
+    /// `name {…}`.
+    Name(Vec<u8>),
+    /// `num n`.
+    Num(i32),
+}
+
+impl DestId {
+    /// How warnings name the identifier: `name 'x'` or `num '3'`.
+    fn describe(&self) -> String {
+        match self {
+            DestId::Name(n) => format!("name '{}'", String::from_utf8_lossy(n)),
+            DestId::Num(n) => format!("num '{n}'"),
+        }
+    }
+}
+
+/// The destination types of `\pdfextension dest`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DestKind {
+    /// `xyz`.
+    Xyz,
+    /// `fit`.
+    Fit,
+    /// `fith`.
+    FitH,
+    /// `fitv`.
+    FitV,
+    /// `fitb`.
+    FitB,
+    /// `fitbh`.
+    FitBH,
+    /// `fitbv`.
+    FitBV,
+    /// `fitr`.
+    FitR,
+}
+
+/// The view of `\pdfextension dest`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DestView {
+    /// The type.
+    pub kind: DestKind,
+    /// `zoom` for `xyz` (0 when not given).
+    pub zoom: i32,
+    /// `width`, `height`, `depth` for `fitr` ([`RUNNING`] when not given).
+    pub dims: [i32; 3],
+}
+
+/// What an action refers to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ActionTarget {
+    /// `name {…}`.
+    Name(Vec<u8>),
+    /// `num n`.
+    Num(i32),
+    /// `page n {view}`.
+    Page(i32, Vec<u8>),
+}
+
+/// An action specification (`user`, `goto`, `thread`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PdfAction {
+    /// `user {…}`.
+    User(Vec<u8>),
+    /// `goto [file {…}] …`.
+    Goto {
+        /// `file {…}`.
+        file: Option<Vec<u8>>,
+        /// The target.
+        target: ActionTarget,
+        /// `newwindow` (true) or `nonewwindow` (false).
+        new_window: Option<bool>,
+    },
+    /// `thread [file {…}] …`.
+    Thread {
+        /// `file {…}`.
+        file: Option<Vec<u8>>,
+        /// The target.
+        target: ActionTarget,
+    },
+}
+
+/// A destination's view in page coordinates (sp), for the backend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DestPos {
+    /// `/XYZ x y zoom` (zoom in thousandths, 0 for `null`).
+    Xyz {
+        /// Left.
+        x: i32,
+        /// Top.
+        y: i32,
+        /// Zoom times 1000.
+        zoom: i32,
+    },
+    /// `/Fit`.
+    Fit,
+    /// `/FitB`.
+    FitB,
+    /// `/FitH y`.
+    FitH(i32),
+    /// `/FitBH y`.
+    FitBH(i32),
+    /// `/FitV x`.
+    FitV(i32),
+    /// `/FitBV x`.
+    FitBV(i32),
+    /// `/FitR x1 y1 x2 y2`.
+    FitR([i32; 4]),
+}
+
+/// One rectangle of a link, as written.
+#[derive(Clone, Debug)]
+pub struct LinkPiece {
+    /// The annotation's object number.
+    pub objnum: i32,
+    /// The rectangle (sp, page coordinates).
+    pub rect: [i32; 4],
+    /// `attr {…}`.
+    pub attr: Vec<u8>,
+    /// The action text: a dictionary, or the user text.
+    pub action: Vec<u8>,
+    /// Whether `action` is user text.
+    pub user: bool,
+    /// The action, turned into `action` when the page is written (LuaTeX
+    /// allocates the destinations links refer to then).
+    pub source: PdfAction,
+}
+
+/// A link whose `\pdfextension endlink` has not been shipped yet.
+#[derive(Clone, Debug)]
+pub struct ActiveLink {
+    /// Box nesting level (`cur_s`) of the box that holds the startlink;
+    /// every later hlist at that level gets a rectangle of its own.
+    pub level: i32,
+    /// The rectangle being built on the current page, if any.
+    pub piece: Option<usize>,
+    /// Whether that rectangle is the first one, whose right edge is still
+    /// open.
+    pub first_open: bool,
+    /// `\pdfvariable linkmargin` at the start of the link.
+    pub margin: i32,
+    /// Whether the current rectangle continues the link from an earlier
+    /// box (it then ends at the endlink without margin).
+    pub continued: bool,
+    /// `attr {…}`.
+    pub attr: Vec<u8>,
+    /// The action.
+    pub action: PdfAction,
+}
+
+/// An annotation's rectangle (sp, page coordinates) and text.
+pub type AnnotBody = ([i32; 4], Vec<u8>);
+
+/// The interactive items of the page being shipped, handed to the
+/// backend when the page ends.
+#[derive(Clone, Debug, Default)]
+pub struct PageItems {
+    /// Annotations: object number and, unless written by other means
+    /// (`pdf.registerannot`), rectangle and text.
+    pub annots: Vec<(i32, Option<AnnotBody>)>,
+    /// Link rectangles, in the order they were started.
+    pub links: Vec<LinkPiece>,
+    /// Destinations: object number, whether named, view.
+    pub dests: Vec<(i32, bool, DestPos)>,
+    /// Objects to write with the page (`\pdfextension refobj`).
+    pub objects: Vec<PdfObject>,
+    /// Page attributes: the TeX and the Lua text.
+    pub attr: (Vec<u8>, Vec<u8>),
+    /// Page resources: the TeX and the Lua text.
+    pub resources: (Vec<u8>, Vec<u8>),
+}
+
+/// Document-level items computed at the end of the run for the backend.
+#[derive(Clone, Debug, Default)]
+pub struct DocItems {
+    /// Destinations referred to but never defined, in writing order.
+    pub missing_dests: Vec<i32>,
+    /// Threads referred to but never defined: object and title.
+    pub missing_threads: Vec<(i32, Vec<u8>)>,
+    /// Named destinations sorted by name.
+    pub dest_names: Vec<(Vec<u8>, i32)>,
+    /// `\pdfvariable pagesattr` at the end of the run.
+    pub pages_attr: Vec<u8>,
+    /// `\pdfvariable trailerid` at the end of the run.
+    pub trailer_id: Vec<u8>,
+}
+
+/// A destination known by its identifier.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DestEntry {
+    /// The object number.
+    pub objnum: i32,
+    /// Whether `\pdfextension dest` was shipped for it.
+    pub defined: bool,
+}
+
 /// Document-level PDF state.
 #[derive(Clone, Debug, Default)]
 pub struct PdfState {
@@ -151,8 +378,8 @@ pub struct PdfState {
     pub objects: std::collections::BTreeMap<i32, PdfObject>,
     /// `\pdfextension catalog` text.
     pub catalog: Vec<u8>,
-    /// The catalog's open action.
-    pub open_action: Vec<u8>,
+    /// The catalog's open action (object number).
+    pub open_action: Option<i32>,
     /// `\pdfextension info` text.
     pub info: Vec<u8>,
     /// `\pdfextension names` text.
@@ -171,17 +398,18 @@ pub struct PdfState {
     pub last_annot: i32,
     /// `\pdffeedback lastlink`.
     pub last_link: i32,
-    /// The highest object number allocated so far.
-    pub next_obj: i32,
+    /// The highest object number allocated so far, shared with the PDF
+    /// writer.
+    pub counter: Rc<Cell<u32>>,
     /// The kind of each allocated object number.
-    pub kinds: std::collections::HashMap<i32, ObjKind>,
+    pub kinds: HashMap<i32, ObjKind>,
     /// Page object numbers by page number (forward references included).
-    pub page_refs: std::collections::HashMap<i32, i32>,
+    pub page_refs: HashMap<i32, i32>,
     /// PDF fonts (resource name number, object number) by font, see
     /// [`Engine::pdf_font`].
-    pub fonts: std::collections::HashMap<u32, (u32, i32)>,
+    pub fonts: HashMap<u32, (u32, i32)>,
     /// `pdf.setfontattributes` texts by font.
-    pub font_attrs: std::collections::HashMap<u32, Vec<u8>>,
+    pub font_attrs: HashMap<u32, Vec<u8>>,
     /// Map files and map lines (`pdf.mapfile`, `pdf.mapline`,
     /// `\pdfextension mapfile`/`mapline`), in order.
     pub map_entries: Vec<Vec<u8>>,
@@ -199,6 +427,42 @@ pub struct PdfState {
     /// Whether `pdf.obj` opened the output file (in DVI mode LuaTeX then
     /// leaves an empty DVI file when no page is shipped out).
     pub output_opened: bool,
+    /// Destinations by identifier.
+    pub dests: HashMap<DestId, DestEntry>,
+    /// Destination identifiers in the order their numbers were allocated.
+    pub dest_order: Vec<DestId>,
+    /// Threads referred to by actions: identifier and object number.
+    pub threads: Vec<(DestId, i32)>,
+    /// The interactive items of the page being shipped.
+    pub page: PageItems,
+    /// Objects to write as soon as the backend is available again (they
+    /// were written during shipout, while the backend is busy).
+    pub pending: Vec<PdfObject>,
+    /// Document-level items for the backend, computed at the end.
+    pub doc: DocItems,
+    /// A fatal backend error occurred: no PDF is written.
+    pub fatal: bool,
+    /// Objects written into object streams and the number of streams.
+    pub objstm_stats: (u32, u32),
+    /// Whether the font map note (`{…/pdftex.map}`) was printed.
+    pub map_note_done: bool,
+    /// Links started but not ended yet, innermost last.
+    pub active_links: Vec<ActiveLink>,
+}
+
+impl PdfState {
+    /// The highest object number allocated so far.
+    pub fn max_obj(&self) -> i32 {
+        self.counter.get() as i32
+    }
+
+    /// The number of named destinations (for the PDF statistics).
+    pub fn named_dests(&self) -> usize {
+        self.dests
+            .keys()
+            .filter(|k| matches!(k, DestId::Name(_)))
+            .count()
+    }
 }
 
 impl Engine {
@@ -210,15 +474,9 @@ impl Engine {
 
     /// Allocates a PDF object number of kind `kind`.
     pub fn pdf_alloc_obj(&mut self, kind: ObjKind) -> i32 {
-        let n = match self.backend.take() {
-            Some(mut be) => {
-                let n = be.alloc_object(self);
-                self.backend = Some(be);
-                n
-            }
-            None => self.pdf.next_obj + 1,
-        };
-        self.pdf.next_obj = self.pdf.next_obj.max(n);
+        let n = self.pdf.counter.get() + 1;
+        self.pdf.counter.set(n);
+        let n = n as i32;
         self.pdf.kinds.insert(n, kind);
         n
     }
@@ -236,6 +494,33 @@ impl Engine {
         }
         let n = self.pdf_alloc_obj(ObjKind::Page);
         self.pdf.page_refs.insert(page, n);
+        n
+    }
+
+    /// The object number of destination `id`, allocated on first use.
+    pub fn pdf_dest_obj(&mut self, id: &DestId) -> i32 {
+        if let Some(d) = self.pdf.dests.get(id) {
+            return d.objnum;
+        }
+        let n = self.pdf_alloc_obj(ObjKind::Other);
+        self.pdf.dests.insert(
+            id.clone(),
+            DestEntry {
+                objnum: n,
+                defined: false,
+            },
+        );
+        self.pdf.dest_order.push(id.clone());
+        n
+    }
+
+    /// The object number of thread `id`, allocated on first use.
+    fn pdf_thread_obj(&mut self, id: DestId) -> i32 {
+        if let Some((_, n)) = self.pdf.threads.iter().find(|(t, _)| *t == id) {
+            return *n;
+        }
+        let n = self.pdf_alloc_obj(ObjKind::Other);
+        self.pdf.threads.push((id, n));
         n
     }
 
@@ -265,30 +550,29 @@ impl Engine {
         r
     }
 
-    /// Defines a new colour stack and returns its number; stack 0 is the
-    /// predefined one (`\pdffeedback colorstackinit`, `pdf.newcolorstack`).
-    pub fn pdf_new_colorstack(&mut self, init: Vec<u8>, page: bool, direct: bool) -> i32 {
+    /// Makes sure the predefined colour stack 0 exists.
+    pub fn pdf_ensure_colorstacks(&mut self) {
         if self.pdf.colorstacks.is_empty() {
             self.pdf.colorstacks.push(ColorStack {
                 page: true,
-                direct: false,
+                mode: literal_mode::PAGE,
                 init: b"0 g 0 G".to_vec(),
             });
         }
-        self.pdf.colorstacks.push(ColorStack { page, direct, init });
+    }
+
+    /// Defines a new colour stack and returns its number; stack 0 is the
+    /// predefined one (`\pdffeedback colorstackinit`, `pdf.newcolorstack`).
+    pub fn pdf_new_colorstack(&mut self, init: Vec<u8>, page: bool, mode: u8) -> i32 {
+        self.pdf_ensure_colorstacks();
+        self.pdf.colorstacks.push(ColorStack { page, mode, init });
         (self.pdf.colorstacks.len() - 1) as i32
     }
 
     /// Appends a `pdf_refobj` whatsit for object `n` to the current list
     /// (`\pdfextension refobj`, `pdf.refobj` in `\directlua`).
     pub fn pdf_append_refobj(&mut self, n: i32) {
-        self.append_whatsit(
-            whatsit_sub::PDF_REFOBJ,
-            Whatsit::Other {
-                fields: vec![i64::from(n)],
-                data: Vec::new(),
-            },
-        );
+        self.append_whatsit(whatsit_sub::PDF_REFOBJ, Whatsit::PdfRefobj { objnum: n });
     }
 
     /// Stores object `obj`, makes it `\pdffeedback lastobj`, and writes it
@@ -312,33 +596,53 @@ impl Engine {
 
     /// Scans `width`, `height`, `depth` keywords (`scan_rule_spec` for
     /// annotations); unspecified dimensions are running.
-    fn scan_pdf_rule_spec(&mut self) -> (i32, i32, i32) {
-        let (mut w, mut h, mut d) = (
-            crate::nodes::RUNNING,
-            crate::nodes::RUNNING,
-            crate::nodes::RUNNING,
-        );
+    fn scan_pdf_rule_spec(&mut self) -> [i32; 3] {
+        let mut d = [RUNNING; 3];
         loop {
-            if self.scan_keyword("width") {
-                self.scan_normal_dimen();
-                w = self.cur_val;
+            let i = if self.scan_keyword("width") {
+                0
             } else if self.scan_keyword("height") {
-                self.scan_normal_dimen();
-                h = self.cur_val;
+                1
             } else if self.scan_keyword("depth") {
-                self.scan_normal_dimen();
-                d = self.cur_val;
+                2
             } else {
-                return (w, h, d);
-            }
+                return d;
+            };
+            self.scan_normal_dimen();
+            d[i] = self.cur_val;
         }
     }
 
-    /// Scans an action specification (`user {…}` | `goto …` | `thread …`)
-    /// and returns it as PDF text.
-    fn scan_pdf_action(&mut self) -> Vec<u8> {
+    /// Reports a fatal backend error the way LuaTeX does and ends the run
+    /// without writing the PDF file.
+    pub fn pdf_fatal(&mut self, msg: &str) -> ! {
+        self.normalize_selector();
+        self.printer.print_nl("! error:  (pdf backend): ");
+        self.printer.print_str(msg);
+        self.printer
+            .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
+        self.printer.update_terminal();
+        // Observed: LuaTeX stops right there; the log ends without a
+        // newline and the PDF file is gone.
+        self.pdf.fatal = true;
+        self.err.history = crate::error::History::FatalErrorStop;
+        let _ = std::fs::remove_file(self.output_path("pdf"));
+        self.printer.close_log();
+        std::panic::resume_unwind(Box::new(crate::error::JumpOut));
+    }
+
+    /// Prints a backend warning on a line of its own
+    /// (`warning  (pdf backend): …`).
+    pub fn pdf_warning(&mut self, msg: &str) {
+        self.printer.print_nl("warning  (pdf backend): ");
+        self.printer.print_str(msg);
+        self.printer.print_ln();
+    }
+
+    /// Scans an action specification (`user {…}` | `goto …` | `thread …`).
+    fn scan_pdf_action(&mut self) -> Option<PdfAction> {
         if self.scan_keyword("user") {
-            return self.scan_pdf_string();
+            return Some(PdfAction::User(self.scan_pdf_string()));
         }
         let goto = if self.scan_keyword("goto") {
             true
@@ -348,38 +652,171 @@ impl Engine {
             self.print_err("Action type missing");
             self.help(&[]);
             self.error();
-            return Vec::new();
+            return None;
         };
-        let mut file = None;
-        if self.scan_keyword("file") {
-            file = Some(self.scan_pdf_string());
-        }
-        let mut dest = Vec::new();
-        if self.scan_keyword("page") {
+        let file = if self.scan_keyword("file") {
+            Some(self.scan_pdf_string())
+        } else {
+            None
+        };
+        let target = if goto && self.scan_keyword("page") {
             self.scan_int();
             let page = self.cur_val;
-            let spec = self.scan_pdf_string();
-            dest.extend_from_slice(format!("/Page {page} ").as_bytes());
-            dest.extend_from_slice(&spec);
+            ActionTarget::Page(page, self.scan_pdf_string())
         } else if self.scan_keyword("name") {
-            let n = self.scan_pdf_string();
-            dest.extend_from_slice(b"/Name (");
-            dest.extend_from_slice(&n);
-            dest.push(b')');
+            ActionTarget::Name(self.scan_pdf_string())
         } else if self.scan_keyword("num") {
+            if goto && file.is_some() {
+                self.pdf_fatal("'goto' option cannot be used with both 'file' and 'num'");
+            }
             self.scan_int();
-            dest.extend_from_slice(format!("/Num {}", self.cur_val).as_bytes());
+            ActionTarget::Num(self.cur_val)
+        } else {
+            self.print_err("identifier type missing");
+            self.help(&[]);
+            self.error();
+            return None;
+        };
+        let new_window = if self.scan_keyword("newwindow") {
+            Some(true)
+        } else if self.scan_keyword("nonewwindow") {
+            Some(false)
+        } else {
+            None
+        };
+        if new_window.is_some() && !(goto && file.is_some()) {
+            self.pdf_fatal(
+                "'newwindow' or 'nonewwindow' must be used with 'goto' and 'file' option",
+            );
         }
-        let _ = self.scan_keyword("newwindow") || self.scan_keyword("nonewwindow");
-        let mut out = Vec::new();
-        out.extend_from_slice(if goto { b"/S /GoTo " } else { b"/S /Thread " });
-        if let Some(f) = file {
-            out.extend_from_slice(b"/F (");
-            out.extend_from_slice(&f);
-            out.extend_from_slice(b") ");
+        Some(if goto {
+            PdfAction::Goto {
+                file,
+                target,
+                new_window,
+            }
+        } else {
+            PdfAction::Thread { file, target }
+        })
+    }
+
+    /// The PDF text of an action (a dictionary, or the user text),
+    /// allocating the objects of the destinations, pages and threads it
+    /// refers to.
+    pub fn pdf_action_text(&mut self, action: &PdfAction) -> Vec<u8> {
+        fn string(out: &mut Vec<u8>, s: &[u8]) {
+            out.push(b'(');
+            out.extend_from_slice(s);
+            out.push(b')');
         }
-        out.extend_from_slice(&dest);
-        out
+        let mut d = b"<< ".to_vec();
+        match action {
+            PdfAction::User(u) => return u.clone(),
+            PdfAction::Goto {
+                file: None, target, ..
+            } => {
+                d.extend_from_slice(b"/S /GoTo /D ");
+                match target {
+                    ActionTarget::Name(n) => {
+                        self.pdf_dest_obj(&DestId::Name(n.clone()));
+                        string(&mut d, n);
+                    }
+                    ActionTarget::Num(n) => {
+                        let o = self.pdf_dest_obj(&DestId::Num(*n));
+                        d.extend_from_slice(format!("{o} 0 R").as_bytes());
+                    }
+                    ActionTarget::Page(p, spec) => {
+                        let o = self.pdf_page_ref((*p).max(1));
+                        d.extend_from_slice(format!("[ {o} 0 R ").as_bytes());
+                        d.extend_from_slice(spec);
+                        d.extend_from_slice(b" ]");
+                    }
+                }
+            }
+            PdfAction::Goto {
+                file: Some(f),
+                target,
+                new_window,
+            } => {
+                d.extend_from_slice(b"/F ");
+                string(&mut d, f);
+                d.push(b' ');
+                match new_window {
+                    Some(true) => d.extend_from_slice(b" /NewWindow true"),
+                    Some(false) => d.extend_from_slice(b" /NewWindow false"),
+                    None => {}
+                }
+                match target {
+                    ActionTarget::Name(n) => {
+                        d.extend_from_slice(b" /S /GoToR /D ");
+                        string(&mut d, n);
+                    }
+                    ActionTarget::Page(p, spec) => {
+                        // Observed: /GoTo (not /GoToR), page counted from 0.
+                        d.extend_from_slice(format!(" /S /GoTo /D [{} ", p - 1).as_bytes());
+                        d.extend_from_slice(spec);
+                        d.extend_from_slice(b" ]");
+                    }
+                    ActionTarget::Num(_) => {}
+                }
+            }
+            PdfAction::Thread { file, target } => {
+                if let Some(f) = file {
+                    // Observed: the identifier is dropped.
+                    d.extend_from_slice(b"/F ");
+                    string(&mut d, f);
+                    d.extend_from_slice(b"  /S /Thread");
+                } else {
+                    d.extend_from_slice(b"/S /Thread /D ");
+                    match target {
+                        ActionTarget::Name(n) => {
+                            self.pdf_thread_obj(DestId::Name(n.clone()));
+                            string(&mut d, n);
+                        }
+                        ActionTarget::Num(n) => {
+                            let o = self.pdf_thread_obj(DestId::Num(*n));
+                            d.extend_from_slice(format!("{o} 0 R").as_bytes());
+                        }
+                        ActionTarget::Page(..) => {}
+                    }
+                }
+            }
+        }
+        d.extend_from_slice(b" >>");
+        d
+    }
+
+    /// Writes `body` as object `n` now (actions and titles of outlines,
+    /// the open action).
+    fn pdf_write_raw(&mut self, n: i32, body: Vec<u8>) {
+        let obj = PdfObject {
+            num: n,
+            data: body,
+            defined: true,
+            ..Default::default()
+        };
+        self.pdf_write_object_data(&obj);
+    }
+
+    /// Writes an action object for `action` now and returns its number;
+    /// user actions are written between newlines.
+    fn pdf_write_action(&mut self, action: &PdfAction) -> i32 {
+        let n = self.pdf_alloc_obj(ObjKind::Other);
+        if let Some(mut be) = self.backend.take() {
+            be.begin_object(self);
+            self.backend = Some(be);
+        }
+        let body = match action {
+            PdfAction::User(u) => {
+                let mut b = b"\n".to_vec();
+                b.extend_from_slice(u);
+                b.push(b'\n');
+                b
+            }
+            _ => self.pdf_action_text(action),
+        };
+        self.pdf_write_raw(n, body);
+        n
     }
 
     /// Executes `\pdfextension` (`immediate` when prefixed by
@@ -474,127 +911,69 @@ impl Engine {
                 self.pdf_alloc_obj(ObjKind::Annot)
             };
             self.pdf.last_annot = objnum;
-            let (w, h, d) = self.scan_pdf_rule_spec();
+            let dims = self.scan_pdf_rule_spec();
             let data = self.scan_pdf_string();
             self.append_whatsit(
                 whatsit_sub::PDF_ANNOT,
-                Whatsit::Other {
-                    fields: vec![w.into(), h.into(), d.into(), objnum.into()],
-                    data,
-                },
+                Whatsit::PdfAnnot { dims, objnum, data },
             );
         } else if self.scan_keyword("startlink") {
-            let (w, h, d) = self.scan_pdf_rule_spec();
+            if self.mode.abs_kind() == crate::maincontrol::ModeKind::Vertical {
+                self.pdf_fatal("startlink cannot be used in vertical mode");
+            }
+            let dims = self.scan_pdf_rule_spec();
             let mut attr = Vec::new();
             if self.scan_keyword("attr") {
                 attr = self.scan_pdf_string();
             }
-            let action = self.scan_pdf_action();
+            let Some(action) = self.scan_pdf_action() else {
+                return;
+            };
             let objnum = self.pdf_alloc_obj(ObjKind::Link);
             self.pdf.last_link = objnum;
-            let mut data = attr;
-            data.push(0);
-            data.extend_from_slice(&action);
             self.append_whatsit(
                 whatsit_sub::PDF_START_LINK,
-                Whatsit::Other {
-                    fields: vec![w.into(), h.into(), d.into(), objnum.into()],
-                    data,
+                Whatsit::PdfStartLink {
+                    dims,
+                    objnum,
+                    attr,
+                    action,
                 },
             );
         } else if self.scan_keyword("endlink") {
-            self.append_whatsit(
-                whatsit_sub::PDF_END_LINK,
-                Whatsit::Other {
-                    fields: Vec::new(),
-                    data: Vec::new(),
-                },
-            );
+            if self.mode.abs_kind() == crate::maincontrol::ModeKind::Vertical {
+                self.pdf_fatal("endlink cannot be used in vertical mode");
+            }
+            self.append_whatsit(whatsit_sub::PDF_END_LINK, Whatsit::PdfEndLink);
         } else if self.scan_keyword("dest") {
-            let _ = self.scan_keyword("struct") && {
-                self.scan_int();
-                true
-            };
-            let name = if self.scan_keyword("num") {
-                self.scan_int();
-                format!("{}", self.cur_val).into_bytes()
-            } else if self.scan_keyword("name") {
-                self.scan_pdf_string()
-            } else {
-                self.print_err("identifier type missing");
-                self.help(&[]);
-                self.error();
-                Vec::new()
-            };
-            let kind: &[u8] = if self.scan_keyword("xyz") {
-                if self.scan_keyword("zoom") {
-                    self.scan_int();
-                }
-                b"xyz"
-            } else if self.scan_keyword("fitbh") {
-                b"fitbh"
-            } else if self.scan_keyword("fitbv") {
-                b"fitbv"
-            } else if self.scan_keyword("fitb") {
-                b"fitb"
-            } else if self.scan_keyword("fith") {
-                b"fith"
-            } else if self.scan_keyword("fitv") {
-                b"fitv"
-            } else if self.scan_keyword("fitr") {
-                let _ = self.scan_pdf_rule_spec();
-                b"fitr"
-            } else if self.scan_keyword("fit") {
-                b"fit"
-            } else {
-                b"xyz"
-            };
-            let mut data = name;
-            data.push(0);
-            data.extend_from_slice(kind);
-            self.append_whatsit(
-                whatsit_sub::PDF_DEST,
-                Whatsit::Other {
-                    fields: Vec::new(),
-                    data,
-                },
-            );
+            self.pdf_dest_cmd();
         } else if self.scan_keyword("outline") {
-            let mut o = Outline::default();
-            if self.scan_keyword("attr") {
-                o.attr = self.scan_pdf_string();
-            }
-            if self.scan_keyword("useobjnum") {
-                self.scan_int();
-                o.action = format!("{} 0 R", self.cur_val).into_bytes();
-            } else {
-                o.action = self.scan_pdf_action();
-            }
-            if self.scan_keyword("count") {
-                self.scan_int();
-                o.count = self.cur_val;
-            }
-            o.title = self.scan_pdf_string();
-            self.pdf.outlines.push(o);
+            self.pdf_outline_cmd();
         } else if self.scan_keyword("glyphtounicode") {
             let a = self.scan_pdf_string();
             let b = self.scan_pdf_string();
             self.pdf.glyph_to_unicode.push((a, b));
         } else if self.scan_keyword("catalog") {
             let s = self.scan_pdf_string();
-            append_dict(&mut self.pdf.catalog, &s);
+            self.pdf.catalog.extend_from_slice(&s);
             if self.scan_keyword("openaction") {
-                self.pdf.open_action = self.scan_pdf_action();
+                if self.pdf.open_action.is_some() {
+                    self.pdf_fatal("duplicate of openaction");
+                }
+                if let Some(a) = self.scan_pdf_action() {
+                    let n = self.pdf_write_action(&a);
+                    self.pdf.open_action = Some(n);
+                }
             }
         } else if self.scan_keyword("info") {
             let s = self.scan_pdf_string();
-            append_dict(&mut self.pdf.info, &s);
+            self.pdf.info.extend_from_slice(&s);
         } else if self.scan_keyword("names") {
             let s = self.scan_pdf_string();
-            append_dict(&mut self.pdf.names, &s);
+            self.pdf.names.extend_from_slice(&s);
         } else if self.scan_keyword("trailer") {
             let s = self.scan_pdf_string();
-            append_dict(&mut self.pdf.trailer, &s);
+            self.pdf.trailer.extend_from_slice(&s);
         } else if self.scan_keyword("fontattr") {
             self.scan_int();
             let _ = self.scan_pdf_string();
@@ -606,7 +985,11 @@ impl Engine {
         } else if self.scan_keyword("linkstate") {
             self.scan_int();
         } else if self.scan_keyword("startthread") || self.scan_keyword("thread") {
+            // Article threads are not written yet; the syntax is accepted.
             let _ = self.scan_pdf_rule_spec();
+            if self.scan_keyword("attr") {
+                let _ = self.scan_pdf_string();
+            }
             if self.scan_keyword("num") {
                 self.scan_int();
             } else if self.scan_keyword("name") {
@@ -619,6 +1002,84 @@ impl Engine {
             self.help(&[]);
             self.error();
         }
+    }
+
+    /// `\pdfextension dest …`.
+    fn pdf_dest_cmd(&mut self) {
+        if self.scan_keyword("struct") {
+            self.scan_int();
+        }
+        let id = if self.scan_keyword("num") {
+            self.scan_int();
+            DestId::Num(self.cur_val)
+        } else if self.scan_keyword("name") {
+            DestId::Name(self.scan_pdf_string())
+        } else {
+            self.print_err("identifier type missing");
+            self.help(&[]);
+            self.error();
+            return;
+        };
+        let mut view = DestView {
+            kind: DestKind::Xyz,
+            zoom: 0,
+            dims: [RUNNING; 3],
+        };
+        if self.scan_keyword("xyz") {
+            if self.scan_keyword("zoom") {
+                self.scan_int();
+                view.zoom = self.cur_val;
+            }
+        } else if self.scan_keyword("fitbh") {
+            view.kind = DestKind::FitBH;
+        } else if self.scan_keyword("fitbv") {
+            view.kind = DestKind::FitBV;
+        } else if self.scan_keyword("fitb") {
+            view.kind = DestKind::FitB;
+        } else if self.scan_keyword("fith") {
+            view.kind = DestKind::FitH;
+        } else if self.scan_keyword("fitv") {
+            view.kind = DestKind::FitV;
+        } else if self.scan_keyword("fitr") {
+            view.kind = DestKind::FitR;
+            view.dims = self.scan_pdf_rule_spec();
+        } else if self.scan_keyword("fit") {
+            view.kind = DestKind::Fit;
+        } else {
+            self.print_err("destination type missing");
+            self.help(&[]);
+            self.error();
+        }
+        self.append_whatsit(whatsit_sub::PDF_DEST, Whatsit::PdfDest { id, view });
+    }
+
+    /// `\pdfextension outline …`.
+    fn pdf_outline_cmd(&mut self) {
+        let mut o = Outline::default();
+        if self.scan_keyword("attr") {
+            o.attr = self.scan_pdf_string();
+        }
+        if self.scan_keyword("useobjnum") {
+            self.scan_int();
+            o.action = self.cur_val;
+        } else {
+            let Some(a) = self.scan_pdf_action() else {
+                return;
+            };
+            o.action = self.pdf_write_action(&a);
+        }
+        if self.scan_keyword("count") {
+            self.scan_int();
+            o.count = self.cur_val;
+        }
+        let title = self.scan_pdf_string();
+        o.objnum = self.pdf_alloc_obj(ObjKind::Other);
+        o.title = self.pdf_alloc_obj(ObjKind::Other);
+        let mut body = b"(".to_vec();
+        body.extend_from_slice(&title);
+        body.extend_from_slice(b")\n");
+        self.pdf_write_raw(o.title, body);
+        self.pdf.outlines.push(o);
     }
 
     /// `\pdfextension obj …`.
@@ -669,25 +1130,137 @@ impl Engine {
         if obj.written || !obj.defined {
             return;
         }
-        if let Some(mut be) = self.backend.take() {
-            be.write_object(self, &obj);
-            self.backend = Some(be);
-        }
         if let Some(o) = self.pdf.objects.get_mut(&n) {
             o.written = true;
         }
+        self.pdf_write_object_data(&obj);
+    }
+
+    /// Hands `obj` to the backend, or queues it while the backend is busy
+    /// shipping a page. A file object prints `<<name>>` as LuaTeX does.
+    fn pdf_write_object_data(&mut self, obj: &PdfObject) {
+        let Some(obj) = self.pdf_object_payload(obj) else {
+            return;
+        };
+        match self.backend.take() {
+            Some(mut be) => {
+                be.write_object(self, &obj);
+                self.backend = Some(be);
+            }
+            None => self.pdf.pending.push(obj),
+        }
+    }
+
+    /// Takes object `n` (defined and not yet written) for writing with the
+    /// current page (`\pdfextension refobj`).
+    pub(crate) fn pdf_take_page_object(&mut self, n: i32) -> Option<PdfObject> {
+        let obj = self.pdf.objects.get_mut(&n)?;
+        if obj.written || !obj.defined {
+            return None;
+        }
+        obj.written = true;
+        let obj = obj.clone();
+        self.pdf_object_payload(&obj)
+    }
+
+    /// The object as written: a file object gets the file's contents
+    /// (printing `<<name>>` as LuaTeX does).
+    fn pdf_object_payload(&mut self, obj: &PdfObject) -> Option<PdfObject> {
+        let mut obj = obj.clone();
+        if obj.file {
+            let name = String::from_utf8_lossy(&obj.data).into_owned();
+            let path = self
+                .kpse
+                .as_ref()
+                .and_then(|k| {
+                    k.borrow_mut()
+                        .find_file(&name, retex_kpath::FileFormat::Tex)
+                })
+                .unwrap_or_else(|| std::path::PathBuf::from(&name));
+            match std::fs::read(&path) {
+                Ok(d) => {
+                    self.printer.print_str("<<");
+                    self.printer.print_bytes(name.as_bytes());
+                    self.printer.print_str(">>");
+                    obj.data = d;
+                    obj.file = false;
+                }
+                Err(_) => {
+                    self.print_err("pdf backend: cannot open file for embedding");
+                    self.help(&[]);
+                    self.error();
+                    return None;
+                }
+            }
+        }
+        Some(obj)
     }
 
     /// A token list of whatsit data, for late expansion.
     pub fn whatsit_tokens(list: &TokenList) -> LateData {
         LateData::Tokens(list.clone())
     }
-}
 
-/// Appends dictionary text, separated by a space.
-fn append_dict(buf: &mut Vec<u8>, s: &[u8]) {
-    if !buf.is_empty() && !s.is_empty() {
-        buf.push(b' ');
+    /// Works out what the backend needs at the end of the run, and prints
+    /// LuaTeX's warnings about destinations and threads that were referred
+    /// to but never defined.
+    pub fn pdf_finish_document(&mut self) {
+        let mut doc = DocItems::default();
+        // Observed order: missing pages, then destinations (each in the
+        // reverse order of allocation), then threads; the warnings are
+        // separated by empty lines.
+        let mut warnings = Vec::new();
+        let mut pages: Vec<(i32, i32)> = self
+            .pdf
+            .page_refs
+            .iter()
+            .filter(|(p, _)| **p > self.total_pages as i32)
+            .map(|(p, n)| (*n, *p))
+            .collect();
+        pages.sort_unstable_by(|a, b| b.cmp(a));
+        for (_, p) in pages {
+            warnings.push(format!("page {p} has been referenced but does not exist"));
+        }
+        let order = self.pdf.dest_order.clone();
+        for id in order.iter().rev() {
+            if let Some(d) = self.pdf.dests.get(id).copied()
+                && !d.defined
+            {
+                warnings.push(format!("unreferenced destination with {}", id.describe()));
+                doc.missing_dests.push(d.objnum);
+            }
+        }
+        for (id, n) in self.pdf.threads.clone() {
+            warnings.push(format!("unknown thread destination {}", id.describe()));
+            let title = match id {
+                DestId::Name(n) => n,
+                DestId::Num(k) => k.to_string().into_bytes(),
+            };
+            doc.missing_threads.push((n, title));
+        }
+        for (i, w) in warnings.iter().enumerate() {
+            if i > 0 {
+                self.printer.print_ln();
+            }
+            self.pdf_warning(w);
+        }
+        let mut names: Vec<(Vec<u8>, i32)> = self
+            .pdf
+            .dests
+            .iter()
+            .filter_map(|(k, d)| match k {
+                DestId::Name(n) => Some((n.clone(), d.objnum)),
+                DestId::Num(_) => None,
+            })
+            .collect();
+        names.sort();
+        doc.dest_names = names;
+        let toks = |e: &mut Engine, i: u32| {
+            let list = e.eqtb.toks_param(i).clone();
+            e.print_to_string(|e| e.show_token_list(&list, 0, list.len(), i64::MAX))
+        };
+        doc.pages_attr = toks(self, crate::backend::PAGES_ATTR);
+        doc.trailer_id = toks(self, crate::backend::TRAILER_ID);
+        self.pdf.doc = doc;
     }
-    buf.extend_from_slice(s);
 }

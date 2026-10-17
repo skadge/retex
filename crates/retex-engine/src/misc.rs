@@ -582,6 +582,11 @@ fn whatsit_subtype(w: &crate::nodes::Whatsit) -> u16 {
         Whatsit::PdfSetmatrix { .. } => ws::PDF_SETMATRIX,
         Whatsit::PdfSave => ws::PDF_SAVE,
         Whatsit::PdfRestore => ws::PDF_RESTORE,
+        Whatsit::PdfAnnot { .. } => ws::PDF_ANNOT,
+        Whatsit::PdfStartLink { .. } => ws::PDF_START_LINK,
+        Whatsit::PdfEndLink => ws::PDF_END_LINK,
+        Whatsit::PdfDest { .. } => ws::PDF_DEST,
+        Whatsit::PdfRefobj { .. } => ws::PDF_REFOBJ,
         Whatsit::Other { .. } => ws::USER_DEFINED,
     }
 }

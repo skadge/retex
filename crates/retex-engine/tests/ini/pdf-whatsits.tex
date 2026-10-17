@@ -1,0 +1,28 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\setbox0\hbox{%
+\pdfextension annot width 1pt height 2pt depth 3pt {/Subtype /Text}%
+\pdfextension annot {/A (x)}%
+\pdfextension startlink attr {/B 1} goto name {foo}%
+\pdfextension endlink
+\pdfextension startlink goto num 42 \pdfextension endlink
+\pdfextension startlink width 3pt goto page 3 {/Fit}\pdfextension endlink
+\pdfextension startlink goto file {f.pdf} name {n} newwindow\pdfextension endlink
+\pdfextension startlink goto file {f.pdf} page 2 {/FitH 3} nonewwindow\pdfextension endlink
+\pdfextension startlink user {/S /U}\pdfextension endlink
+\pdfextension dest name {a} xyz
+\pdfextension dest name {b} xyz zoom 1500
+\pdfextension dest num 4 fit
+\pdfextension dest name {c} fith
+\pdfextension dest name {d} fitb
+\pdfextension dest name {e} fitbh
+\pdfextension dest name {f} fitbv
+\pdfextension dest name {g} fitv
+\pdfextension dest name {h} fitr
+\pdfextension dest name {i} fitr width 1pt height 2pt depth 3pt
+}
+\showbox0
+\setbox0\hbox{}
+\end

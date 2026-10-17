@@ -1,0 +1,21 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=200pt \vsize=300pt
+\parfillskip=0pt plus 1fil \baselineskip=12pt
+\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\pdfextension dest name {a} xyz zoom 1500
+\pdfextension dest name {b} xyz zoom 1234
+\pdfextension dest name {c} xyz zoom 100
+\pdfextension dest name {d} xyz zoom 0
+\pdfextension dest name {e} xyz zoom 12345
+\pdfextension dest name {f} xyz zoom 1
+\pdfextension dest name {g} xyz zoom 999
+\pdfextension dest name {h} xyz zoom 1010
+\pdfextension dest name {i} xyz zoom -5
+\pdfextension dest num 3 xyz zoom 2000
+\pdfvariable trailerid {[<00> <11>]}
+\noindent\x{10pt}\par
+\end

@@ -40,6 +40,14 @@ pub const MINOR_VERSION: u32 = 143;
 
 /// `\pdfvariable majorversion` (index of the integer parameter).
 pub const MAJOR_VERSION: u32 = 142;
+/// `\pdfvariable pageattr` (index of the token-list parameter).
+pub const PAGE_ATTR: u32 = 11;
+/// `\pdfvariable pageresources`.
+pub const PAGE_RESOURCES: u32 = 12;
+/// `\pdfvariable pagesattr`.
+pub const PAGES_ATTR: u32 = 13;
+/// `\pdfvariable trailerid`.
+pub const TRAILER_ID: u32 = 17;
 
 /// The PDF backend variables: name, kind and parameter index.
 pub const PDF_VARIABLES: &[(&str, VarKind, u32)] = &[
@@ -187,9 +195,17 @@ impl Engine {
                 let toks = self.scan_toks_expanded();
                 let init =
                     self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
-                self.pdf_new_colorstack(init, page, direct)
-                    .to_string()
-                    .into_bytes()
+                self.pdf_new_colorstack(
+                    init,
+                    page,
+                    if direct {
+                        crate::pdfext::literal_mode::DIRECT
+                    } else {
+                        crate::pdfext::literal_mode::ORIGIN
+                    },
+                )
+                .to_string()
+                .into_bytes()
             }
             Some(_) => b"0".to_vec(),
             None => Vec::new(),
