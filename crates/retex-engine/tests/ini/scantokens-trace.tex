@@ -1,0 +1,12 @@
+% \tracingscantokens shows a pseudo-file like a file.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\tracingonline1
+\message{A}\scantokens{x}\message{B}
+\tracingscantokens1
+\message{C}\scantokens{x}\message{D}
+\message{E}\scantokens{x\message{F}}\message{G}
+\tracingnesting2
+\message{H}\scantokens{x}\message{I}
+\showlists
+\end

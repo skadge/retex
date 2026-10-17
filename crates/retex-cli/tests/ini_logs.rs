@@ -86,6 +86,7 @@ const MUST_PASS: &[&str] = &[
     "resource-index",
     "runaway",
     "scantext",
+    "scantokens-trace",
     "showbox-wrap",
     "tagcode",
     "texio",

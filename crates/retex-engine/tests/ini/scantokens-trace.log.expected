@@ -1,0 +1,25 @@
+ restricted system commands enabled.
+**scantokens-trace.tex
+(./scantokens-trace.tex A B C ( )) D E (  F)) G H ( )) I
+
+### horizontal mode entered at line 1
+\localpar
+.\localinterlinepenalty=0
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+\hbox(0.0+0.0)x0.0, direction TLT
+\nullfont x
+\glue(\spaceskip) 0.0
+\glue(\spaceskip) 0.0
+etc.
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.11 \showlists
+               
+
+[0])
+Output written on scantokens-trace.dvi (1 page, 132 bytes).
