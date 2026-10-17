@@ -1,0 +1,109 @@
+ restricted system commands enabled.
+(./dirs-math.tex A [1111]
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\mathon
+.\begindir TRT
+.\enddir TRT
+.\mathoff
+
+! OK.
+l.5 ...etbox0\hbox{\mathdirection=1 $\s$}\showbox0
+                                                  
+B [0000]
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\begindir TRT
+.\mathon
+.\begindir TLT
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\enddir TLT
+.\mathoff
+
+! OK.
+l.6 ...on=2 \bodydirection=3 $\s\hbox{}$}\showbox0
+                                                  
+C
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\begindir TRT
+.\mathon
+.\rule(*+*)x1.0
+.\mathoff
+
+! OK.
+l.7 ...extdirection=1 $\vrule width 1pt$}\showbox0
+                                                  
+D
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\mathon
+.\begindir LTL
+.\rule(*+*)x1.0
+.\enddir LTL
+.\mathoff
+
+! OK.
+l.8 ...athdirection=2 $\vrule width 1pt$}\showbox0
+                                                  
+E
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\begindir TRT
+.\mathon
+.\begindir TLT
+.\rule(*+*)x1.0
+.\enddir TLT
+.\mathoff
+
+! OK.
+l.9 ...extdirection=1 $\vrule width 1pt$}\showbox0
+                                                  
+F
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\begindir TRT
+.\mathon
+.\begindir TLT
+.\enddir TLT
+.\mathoff
+
+! OK.
+l.10 ...setbox0\hbox{\textdirection=1 $$}\showbox0
+                                                  
+G
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\mathon
+.\rule(*+*)x1.0
+.\mathoff
+
+! OK.
+l.11 ...athdirection=1 \vrule width 1pt$}\showbox0
+                                                  
+H{reassigning \bodydir TLT}
+{reassigning \pardir TLT}
+{reassigning \textdir TLT}
+{reassigning \nolocaldirs=0}
+{changing \mathdir TLT}
+{into \mathdir TRT}
+{changing \textdir TLT}
+{into \textdir LTL}
+{changing \nolocaldirs=0}
+{into \nolocaldirs=1}
+{changing \bodydir TLT}
+{into \bodydir TRT}
+{changing \pardir TLT}
+{into \pardir TRT}
+{changing \textdir LTL}
+{into \textdir TRT}
+{changing \fam=0}
+{into \fam=-1}
+{changing \box0=
+\hbox(0.0+0.0)x1.0, direction TLT []}
+{into \box0=
+\hbox(0.0+0.0)x0.0, direction TLT []}
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on dirs-math.log.

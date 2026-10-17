@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1 \hbadness=10000
+\message{[x]}{\pardirection=1 \setbox0\vbox{\hrule}\showbox0}{\bodydirection=1 \setbox0\vbox{\hrule}\showbox0}{\textdirection=1 \setbox0\vbox{\hrule}\showbox0}
+\message{[x2]}{\textdirection=1 \setbox0\vtop{\hrule}\showbox0}
+\message{[y]}{\global\textdirection=1 }\showthe\textdirection
+\message{[y2]}\setbox0\hbox{{\global\textdirection=1 }\showthe\textdirection}
+\message{[z]}\setbox0\vbox{\hsize=100pt\parindent=5pt\textdirection=1 \indent\vrule width 1pt\par}\showbox0
+\message{[z2]}\setbox0\vbox{\hsize=100pt\parindent=5pt\textdirection=1 \vrule width 1pt\par}\showbox0
+\message{[z3]}\setbox0\vbox{\hsize=100pt\textdirection=1 \noindent\vrule width 1pt\hfil\break\vrule width 2pt\par}\showbox0
+\message{[z4]}\setbox0\vbox{\hsize=100pt\textdirection=1 \noindent\vrule width 1pt\hskip 3pt\par}\showbox0
+\textdirection=1 \showthe\textdirection
+\end

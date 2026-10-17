@@ -1,0 +1,46 @@
+ restricted system commands enabled.
+(./dirs-boxdefault.tex A [111]
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TRT
+
+! OK.
+<to be read again> 
+                   }
+l.5 ...bodydirection=1 \setbox0\hbox{\s}\showbox0}
+                                                  
+B [111] [111]
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\begindir TRT
+.\hbox(0.0+0.0)x0.0, direction TRT
+.\vbox(0.0+0.0)x0.0, direction TRT
+
+! OK.
+l.6 ...extdirection=1 \hbox{\s}\vbox{\s}}\showbox0
+                                                  
+C [000]
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\begindir TRT
+.\mathon
+.\begindir TLT
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\enddir TLT
+.\mathoff
+
+! OK.
+l.7 ...on=2 \textdirection=1 $\hbox{\s}$}\showbox0
+                                                  
+D [222]
+> \box0=
+\vbox(0.0+0.0)x0.0, direction LTL
+
+! OK.
+<to be read again> 
+                   }
+l.8 ...bodydirection=2 \setbox0\vtop{\s}\showbox0}
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on dirs-boxdefault.log.

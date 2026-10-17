@@ -251,8 +251,16 @@ impl Engine {
         }
         let pen = self.new_penalty_node(INF_PENALTY);
         self.nodes.link(tail, pen);
+        // Directions still open end before \parfillskip (see `dirs`).
+        let mut open = Vec::new();
+        self.track_open_dirs(self.nodes.next(temp_head), pen, &mut open);
+        let mut before_pfs = pen;
+        if let Some((h, t)) = self.end_dir_nodes(&open) {
+            self.nodes.link(pen, h);
+            before_pfs = t;
+        }
         let pfs = self.new_param_glue(glue_sub::PAR_FILL_SKIP);
-        self.nodes.link(pen, pfs);
+        self.nodes.link(before_pfs, pfs);
         let last_line_fill = pfs;
         self.pop_nest();
         // LuaTeX: node processing and the pre_linebreak_filter.
@@ -1202,7 +1210,19 @@ impl Engine {
         let mut local_left = NodeRef::NULL;
         let mut local_right = NodeRef::NULL;
         let mut post_disc_break = false;
+        // Directions open at the last break (see `dirs`).
+        let mut open_dirs: Vec<i8> = Vec::new();
         for (bi, &cb) in breaks.iter().enumerate() {
+            // Reopen the directions of the previous line.
+            let line_first = self.nodes.next(temp_head);
+            if let Some((h, t)) = self.begin_dir_nodes(&open_dirs) {
+                self.nodes.link(temp_head, h);
+                self.nodes.link(t, line_first);
+                if line_first.is_null() {
+                    self.nodes.set_next(t, NodeRef::NULL);
+                }
+            }
+            self.track_open_dirs(line_first, cb, &mut open_dirs);
             // Track local par nodes in this line.
             {
                 let mut s = self.nodes.next(temp_head);
@@ -1286,6 +1306,14 @@ impl Engine {
                     self.nodes.set_next(r, NodeRef::NULL);
                 }
                 q = r;
+            }
+            if bi + 1 < breaks.len()
+                && let Some((h, t)) = self.end_dir_nodes(&open_dirs)
+            {
+                // Close the open directions before \rightskip.
+                let p = self.find_prev_in(temp_head, q);
+                self.nodes.link(p, h);
+                self.nodes.link(t, q);
             }
             if !local_right.is_null() {
                 // The right local box goes before \rightskip (and before

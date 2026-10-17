@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100
+\tracingonline=1 \tracingassigns=1 \tracingrestores=1
+\message{[begingroup]}\begingroup\endgroup
+\message{[hbox]}\setbox0\hbox{}
+\message{[vbox]}\setbox0\vbox{}
+\message{[math]}\setbox0\hbox{$$}
+\message{[twice]}\setbox0\hbox{\begingroup\textdirection=1 \vrule width 1pt\textdirection=1 \vrule width 2pt\endgroup}
+\tracingassigns=0 \tracingrestores=0 \showbox0
+\message{[three]}\setbox0\hbox{\begingroup\textdirection=1 \vrule width 1pt\textdirection=0 \vrule width 2pt\textdirection=1 \endgroup}\showbox0
+\message{[vh]}\setbox0\vbox{\hsize=100pt\begingroup\textdirection=1 \noindent\vrule width 1pt\endgroup\par}\showbox0
+\message{[vv]}\setbox0\vbox{\hsize=100pt\begingroup\textdirection=1 \textdirection=0 \noindent\vrule width 1pt\endgroup\par}\showbox0
+\end

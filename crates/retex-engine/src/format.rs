@@ -488,8 +488,9 @@ impl Engine {
             misc.bytes(n.as_bytes());
             misc.u(c.0.into());
         }
-        for d in self.dirs {
-            misc.i(d.into());
+        // Eight slots (the layout of earlier formats).
+        for i in 0..8 {
+            misc.i(self.eqtb.dir_par.get(i).map_or(0, |d| d.val).into());
         }
         misc.u(self.math_glues.len() as u64);
         for g in &self.math_glues {
@@ -929,8 +930,11 @@ impl Engine {
                 self.backend_cs.insert(static_name, c);
             }
         }
-        for d in self.dirs.iter_mut() {
-            *d = r.i32()?;
+        for i in 0..8 {
+            let v = r.i32()?;
+            if let Some(d) = self.eqtb.dir_par.get_mut(i) {
+                d.val = v;
+            }
         }
         let n = r.u()? as usize;
         self.math_glues = (0..n).map(|_| r.glue()).collect::<Result<_, _>>()?;

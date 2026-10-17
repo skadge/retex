@@ -1,0 +1,74 @@
+ restricted system commands enabled.
+(./dirs-trace.tex{changing \tracingrestores=0}
+{into \tracingrestores=1}
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \textdir TLT}
+{into \textdir TRT}
+{changing \nolocaldirs=0}
+{into \nolocaldirs=1}
+{changing \pardir TLT}
+{into \pardir TRT}
+{changing \textdir TRT}
+{into \textdir TLT}
+{changing \nolocaldirs=1}
+{into \nolocaldirs=2}
+{changing \bodydir TLT}
+{into \bodydir RTT}
+{changing \mathdir TLT}
+{into \mathdir TRT}
+{changing \pagedir TLT}
+{into \pagedir TRT}
+{restoring \pagedir TLT}
+{restoring \mathdir TLT}
+{restoring \bodydir TLT}
+{restoring \pardir TLT}
+{restoring \nolocaldirs=0}
+{restoring \textdir TLT}
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \pardir TLT}
+{into \pardir TRT}
+{restoring \pardir TLT}
+> 0.
+l.5 {\global\pardirection=1 }\showthe\pardirection
+                                                  
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \bodydir TLT}
+{into \bodydir TRT}
+{restoring \bodydir TLT}
+> 0.
+l.6 ...bal\bodydirection=1 }\showthe\bodydirection
+                                                  
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \mathdir TLT}
+{into \mathdir TRT}
+{restoring \mathdir TLT}
+> 0.
+l.7 ...bal\mathdirection=1 }\showthe\mathdirection
+                                                  
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \pagedir TLT}
+{into \pagedir TRT}
+{restoring \pagedir TLT}
+> 0.
+l.8 ...bal\pagedirection=1 }\showthe\pagedirection
+                                                  
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \textdir TLT}
+{into \textdir TRT}
+{changing \nolocaldirs=0}
+{into \nolocaldirs=1}
+{restoring \nolocaldirs=0}
+{restoring \textdir TLT}
+> 0.
+l.9 ...bal\textdirection=1 }\showthe\textdirection
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on dirs-trace.log.

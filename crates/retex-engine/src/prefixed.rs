@@ -209,14 +209,18 @@ impl Engine {
             }
             Cmd::AssignDir | Cmd::AssignDirection => {
                 let p = self.cur_chr;
+                let by_name = self.cur_cmd == Cmd::AssignDir;
                 self.scan_optional_equals();
-                let d = if self.cur_cmd == Cmd::AssignDir {
+                let d = if by_name {
                     self.scan_direction_spec()
                 } else {
                     self.scan_int();
                     self.cur_val
                 };
                 self.assign_dir_param(global, p, d);
+                if p == crate::primitives_gen::assign_dir::TEXTDIR {
+                    self.text_dir_assigned(d);
+                }
             }
             Cmd::AssignDimen => {
                 let p = self.cur_chr;

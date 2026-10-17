@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Text direction assignments in horizontal mode make dir nodes.
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\setbox0\hbox{\textdirection=0 \vrule width 1pt}\showbox0
+\setbox0\hbox{\vrule width 2pt\textdir TLT\vrule width 1pt}\showbox0
+\setbox0\hbox{\textdirection=1 \vrule width 1pt\textdirection=0 \vrule width 3pt}\showbox0
+\setbox0\hbox{{\textdirection=1 \vrule width 1pt}\vrule width 3pt}\showbox0
+\setbox0\hbox{\textdirection=0 \textdirection=0 \vrule width 1pt}\showbox0
+\setbox0\hbox{\global\textdirection=0 \vrule width 1pt}\showbox0
+\setbox0\hbox{\pardirection=0 \bodydirection=0 \vrule width 1pt}\showbox0
+\setbox0\hbox bdir 1{\textdirection=0 \vrule width 1pt}\showbox0
+\setbox0\vbox{\textdirection=0 \hsize=100pt \noindent\vrule width 1pt}\showbox0
+\setbox0\vbox{\hsize=100pt \noindent\textdirection=0 \vrule width 1pt\par}\showbox0
+\showthe\textdirection
+\end

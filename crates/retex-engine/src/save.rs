@@ -201,6 +201,7 @@ impl Engine {
             self.confusion("curlevel");
         }
         self.save.cur_level -= 1;
+        self.drop_text_dirs_above(self.save.cur_level);
         let tracing = self.eqtb.int(ip::TRACINGRESTORES) > 0;
         // \aftergroup tokens are collected and reinserted as one list, in
         // the order they were saved (e-TeX).

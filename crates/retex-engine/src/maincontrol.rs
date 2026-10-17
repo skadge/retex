@@ -301,10 +301,12 @@ impl Engine {
             }
             (_, Cmd::BeginGroup) => {
                 self.new_save_level(GroupCode::SemiSimple);
+                self.reset_local_counts(true);
                 Next::BigSwitch
             }
             (_, Cmd::EndGroup) => {
                 if self.save.cur_group == GroupCode::SemiSimple {
+                    self.end_group_text_dirs();
                     self.unsave();
                 } else {
                     self.off_save();
@@ -313,6 +315,7 @@ impl Engine {
             }
             (_, Cmd::LeftBrace) if kind != K::Math => {
                 self.new_save_level(GroupCode::Simple);
+                self.reset_local_counts(true);
                 Next::BigSwitch
             }
             (_, Cmd::RightBrace) => {
@@ -463,7 +466,10 @@ impl Engine {
     /// Handles a group-ending `}` (`handle_right_brace`).
     pub fn handle_right_brace(&mut self) {
         match self.save.cur_group {
-            GroupCode::Simple => self.unsave(),
+            GroupCode::Simple => {
+                self.end_group_text_dirs();
+                self.unsave();
+            }
             GroupCode::BottomLevel => {
                 self.print_err("Too many }'s");
                 self.help(&[

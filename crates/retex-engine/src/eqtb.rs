@@ -154,6 +154,12 @@ pub enum Loc {
     MathParam(u32),
     /// `\localleftbox` (0) or `\localrightbox` (1).
     LocalBox(u32),
+    /// A direction parameter (`assign_dir` index: `\pagedir` …
+    /// `\linedir`).
+    DirPar(u32),
+    /// LuaTeX's group-local counters `\nolocalwhatsits` (0) and
+    /// `\nolocaldirs` (1), seen only in tracing (see `dirs`).
+    LocalCount(u32),
 }
 
 /// Number of integer parameters, including LuaTeX's internal backend
@@ -366,6 +372,10 @@ pub struct Eqtb {
     pub math_param: HashMap<u32, Slot<i32>>,
     /// `\localleftbox`, `\localrightbox`.
     pub local_box: [Slot<NodeRef>; 2],
+    /// Direction parameters (`\pagedir` …, as numbers 0–3).
+    pub dir_par: [Slot<i32>; pg::assign_dir::COUNT as usize],
+    /// `\nolocalwhatsits`, `\nolocaldirs`.
+    pub local_count: [Slot<i32>; 2],
     /// Incremented whenever an attribute register changes.
     pub attr_generation: u64,
     /// Whether any attribute register was ever set.
@@ -415,6 +425,8 @@ impl Eqtb {
             del: CodeTable::new(crate::codes::initex_delcode),
             math_param: HashMap::new(),
             local_box: [Slot::new(NodeRef::NULL), Slot::new(NodeRef::NULL)],
+            dir_par: std::array::from_fn(|_| Slot::new(0)),
+            local_count: [Slot::new(0), Slot::new(0)],
             attr_generation: 0,
             attrs_in_use: false,
         }
@@ -516,6 +528,8 @@ impl Eqtb {
                     .map_or(crate::codes::UNDEFINED_MATH_PARAM.into(), |s| s.val.into()),
             ),
             Loc::LocalBox(i) => Val::Node(self.local_box[i as usize].val),
+            Loc::DirPar(i) => Val::Int(self.dir_par[i as usize].val.into()),
+            Loc::LocalCount(i) => Val::Int(self.local_count[i as usize].val.into()),
         }
     }
 
@@ -545,6 +559,8 @@ impl Eqtb {
             Loc::Code(kind, ch) => self.code_table(kind).level(ch),
             Loc::MathParam(i) => self.math_param.get(&i).map_or(LEVEL_ONE, |s| s.level),
             Loc::LocalBox(i) => self.local_box[i as usize].level,
+            Loc::DirPar(i) => self.dir_par[i as usize].level,
+            Loc::LocalCount(i) => self.local_count[i as usize].level,
         }
     }
 
@@ -665,6 +681,18 @@ impl Eqtb {
             Loc::LocalBox(i) => {
                 if let Val::Node(n) = val {
                     self.local_box[i as usize] = Slot { val: n, level };
+                }
+            }
+            Loc::DirPar(i) => {
+                self.dir_par[i as usize] = Slot {
+                    val: int(&val) as i32,
+                    level,
+                }
+            }
+            Loc::LocalCount(i) => {
+                self.local_count[i as usize] = Slot {
+                    val: int(&val) as i32,
+                    level,
                 }
             }
         }

@@ -1,0 +1,8 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1 \hbadness=10000
+\message{[A]}\setbox0\vbox{\hsize=100pt\begingroup\textdirection=1 {\noindent\vrule width 1pt\par}\endgroup}\showbox0
+\message{[B]}\setbox0\vbox{\hsize=100pt\textdirection=1 \setbox1\vbox{\hsize=100pt\noindent\vrule width 1pt\par}\box1}\showbox0
+\message{[C]}\setbox0\vbox{\hsize=100pt\begingroup\textdirection=1 {\noindent\vrule width 1pt\endgroup\vrule width 2pt}\par}\showbox0
+\message{[D]}\setbox0\hbox{\textdirection=1 \vbox{\hsize=100pt\noindent\vrule width 1pt\par}}\showbox0
+\end

@@ -506,6 +506,13 @@ impl Engine {
             }
             break;
         }
+        let is_box = matches!(
+            c,
+            GroupCode::Hbox | GroupCode::AdjustedHbox | GroupCode::Vbox | GroupCode::Vtop
+        );
+        if dir < 0 && is_box {
+            dir = i64::from(self.default_box_dir());
+        }
         let spec = if self.scan_keyword("to") {
             self.scan_normal_dimen();
             PackSpec::Exactly(self.cur_val)
@@ -526,6 +533,7 @@ impl Engine {
         self.push_saved(i64::from(v));
         self.push_saved(dir);
         self.new_save_level(c);
+        self.begin_box_dirs(c, dir as i32);
         self.scan_left_brace();
     }
 
@@ -836,6 +844,7 @@ impl Engine {
         let d = self.eqtb.dimen(dp::BOXMAXDEPTH);
         let group = self.save.cur_group;
         self.unsave();
+        self.end_box_dirs();
         let (spec, dir) = self.pop_spec();
         let ctx = ctx_from_i64(self.pop_saved());
         let kind = self.pop_saved() as u32;
@@ -952,6 +961,7 @@ impl Engine {
         self.cur_list_mut().clang = l;
         let lp = self.new_local_par();
         self.tail_append(lp);
+        self.par_text_dir();
         if indented {
             let b = self.new_null_box_node(true);
             let w = self.eqtb.dimen(dp::PARINDENT);

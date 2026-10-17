@@ -1,0 +1,161 @@
+ restricted system commands enabled.
+**dirs-hmode.tex
+(./dirs-hmode.tex
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\begindir TLT
+.\rule(*+*)x1.0
+
+! OK.
+l.5 ...\textdirection=0 \vrule width 1pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x3.0, direction TLT
+.\rule(*+*)x2.0
+.\begindir TLT
+.\rule(*+*)x1.0
+
+! OK.
+l.6 ...h 2pt\textdir TLT\vrule width 1pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x4.0, direction TLT
+.\begindir TRT
+.\rule(*+*)x1.0
+.\enddir TRT
+.\begindir TLT
+.\rule(*+*)x3.0
+
+! OK.
+l.7 ...\textdirection=0 \vrule width 3pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x4.0, direction TLT
+.\begindir TRT
+.\rule(*+*)x1.0
+.\enddir TRT
+.\rule(*+*)x3.0
+
+! OK.
+l.8 ...\vrule width 1pt}\vrule width 3pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\begindir TLT
+.\enddir TLT
+.\begindir TLT
+.\rule(*+*)x1.0
+
+! OK.
+l.9 ...\textdirection=0 \vrule width 1pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\begindir TLT
+.\rule(*+*)x1.0
+
+! OK.
+l.10 ...textdirection=0 \vrule width 1pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\rule(*+*)x1.0
+
+! OK.
+l.11 ...bodydirection=0 \vrule width 1pt}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TRT
+.\begindir TLT
+.\rule(*+*)x1.0
+
+! OK.
+l.12 ...textdirection=0 \vrule width 1pt}\showbox0
+                                                  
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+|
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\begindir TLT
+.\rule(*+*)x1.0
+.\penalty 10000
+.\enddir TLT
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\begindir TLT
+..\rule(*+*)x1.0
+..\penalty 10000
+..\enddir TLT
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.13 ...=100pt \noindent\vrule width 1pt}\showbox0
+                                                  
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+|
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\begindir TLT
+.\rule(*+*)x1.0
+.\penalty 10000
+.\enddir TLT
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\begindir TLT
+..\rule(*+*)x1.0
+..\penalty 10000
+..\enddir TLT
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.14 ...direction=0 \vrule width 1pt\par}\showbox0
+                                                  
+
+> 0.
+l.15 \showthe\textdirection
+                           
+
+)
+No pages of output.
+

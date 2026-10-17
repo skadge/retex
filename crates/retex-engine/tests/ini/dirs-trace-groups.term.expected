@@ -1,0 +1,156 @@
+ restricted system commands enabled.
+(./dirs-trace-groups.tex{changing \tracingrestores=0}
+{into \tracingrestores=1}
+[begingroup]{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+[hbox]{reassigning \bodydir TLT}
+{reassigning \pardir TLT}
+{reassigning \textdir TLT}
+{reassigning \nolocaldirs=0}
+{changing \box0=void}
+{into \box0=
+\hbox(0.0+0.0)x0.0, direction TLT}
+[vbox]{reassigning \bodydir TLT}
+{reassigning \pardir TLT}
+{reassigning \textdir TLT}
+{reassigning \nolocaldirs=0}
+{changing \box0=
+\hbox(0.0+0.0)x0.0, direction TLT}
+{into \box0=
+\vbox(0.0+0.0)x0.0, direction TLT}
+[math]{reassigning \bodydir TLT}
+{reassigning \pardir TLT}
+{reassigning \textdir TLT}
+{reassigning \nolocaldirs=0}
+{reassigning \bodydir TLT}
+{reassigning \pardir TLT}
+{reassigning \textdir TLT}
+{changing \fam=0}
+{into \fam=-1}
+{restoring \fam=0}
+{changing \box0=
+\vbox(0.0+0.0)x0.0, direction TLT}
+{into \box0=
+\hbox(0.0+0.0)x0.0, direction TLT []}
+[twice]{reassigning \bodydir TLT}
+{reassigning \pardir TLT}
+{reassigning \textdir TLT}
+{reassigning \nolocaldirs=0}
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \textdir TLT}
+{into \textdir TRT}
+{changing \nolocaldirs=0}
+{into \nolocaldirs=1}
+{reassigning \textdir TRT}
+{changing \nolocaldirs=1}
+{into \nolocaldirs=2}
+{restoring \nolocaldirs=0}
+{restoring \textdir TLT}
+{changing \box0=
+\hbox(0.0+0.0)x0.0, direction TLT []}
+{into \box0=
+\hbox(0.0+0.0)x3.0, direction TLT []}
+{changing \tracingassigns=1}
+{into \tracingassigns=0}
+> \box0=
+\hbox(0.0+0.0)x3.0, direction TLT
+.\begindir TRT
+.\rule(*+*)x1.0
+.\enddir TRT
+.\begindir TRT
+.\rule(*+*)x2.0
+.\enddir TRT
+
+! OK.
+l.10 ...cingassigns=0 \tracingrestores=0 \showbox0
+                                                  
+[three]
+> \box0=
+\hbox(0.0+0.0)x3.0, direction TLT
+.\begindir TRT
+.\rule(*+*)x1.0
+.\enddir TRT
+.\begindir TLT
+.\rule(*+*)x2.0
+.\enddir TLT
+.\begindir TRT
+.\enddir TRT
+
+! OK.
+l.11 ...th 2pt\textdirection=1 \endgroup}\showbox0
+                                                  
+[vh]
+Underfull \hbox (badness 10000) in paragraph at lines 12--12
+|
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\begindir TRT
+.\rule(*+*)x1.0
+.\enddir TRT
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\begindir TRT
+..\rule(*+*)x1.0
+..\enddir TRT
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.12 ...ent\vrule width 1pt\endgroup\par}\showbox0
+                                                  
+[vv]
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+|
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\begindir TLT
+.\rule(*+*)x1.0
+.\enddir TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\begindir TLT
+..\rule(*+*)x1.0
+..\enddir TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.13 ...ent\vrule width 1pt\endgroup\par}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on dirs-trace-groups.log.

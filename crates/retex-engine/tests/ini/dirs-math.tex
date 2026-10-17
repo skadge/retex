@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\def\s{\message{[\the\textdirection\the\pardirection\the\bodydirection\the\mathdirection]}}
+\message{A}\setbox0\hbox{\mathdirection=1 $\s$}\showbox0
+\message{B}\setbox0\hbox{\textdirection=1 \pardirection=2 \bodydirection=3 $\s\hbox{}$}\showbox0
+\message{C}\setbox0\hbox{\mathdirection=1 \textdirection=1 $\vrule width 1pt$}\showbox0
+\message{D}\setbox0\hbox{\mathdirection=2 $\vrule width 1pt$}\showbox0
+\message{E}\setbox0\hbox{\textdirection=1 $\vrule width 1pt$}\showbox0
+\message{F}\setbox0\hbox{\textdirection=1 $$}\showbox0
+\message{G}\setbox0\hbox{$\mathdirection=1 \vrule width 1pt$}\showbox0
+\tracingassigns=1
+\message{H}\setbox0\hbox{\mathdirection=1 \textdirection=2 $ $}
+\end

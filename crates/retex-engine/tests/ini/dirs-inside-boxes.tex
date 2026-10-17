@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\tracingonline=1
+\def\s{\message{[\the\textdirection\the\pardirection\the\bodydirection]}}
+\message{A}\setbox0\hbox bdir 1{\s}
+\message{B}\setbox0\vbox bdir 2{\s}
+\message{C}{\textdirection=1 \pardirection=2 \bodydirection=3 \setbox0\hbox{\s}\setbox0\vbox{\s}\s}
+\message{D}{\pardirection=2 \setbox0\hbox{$\s$}}
+\message{E}{\bodydirection=2 \textdirection=1 \setbox0\vbox{\noindent\s}}
+\end

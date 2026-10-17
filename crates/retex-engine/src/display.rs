@@ -204,6 +204,27 @@ impl Engine {
                     self.printer.print_str("pt");
                 }
             }
+            Loc::LocalCount(i) => {
+                self.print_esc_str(if i == 0 {
+                    "nolocalwhatsits"
+                } else {
+                    "nolocaldirs"
+                });
+                self.printer.print_char('=' as u32);
+                self.printer
+                    .print_int(self.eqtb.local_count[i as usize].val.into());
+            }
+            Loc::DirPar(i) => {
+                // Observed: `{changing \textdir TLT}`.
+                const NAMES: [&str; 6] = [
+                    "pagedir", "bodydir", "pardir", "textdir", "mathdir", "linedir",
+                ];
+                self.print_esc_str(NAMES.get(i as usize).copied().unwrap_or("textdir"));
+                self.printer.print_char(' ' as u32);
+                let d = self.eqtb.dir_par[i as usize].val;
+                self.printer
+                    .print_str(crate::showbox::DIR_NAMES[d.rem_euclid(4) as usize]);
+            }
             Loc::LocalBox(i) => {
                 self.print_esc_str(if i == 0 {
                     "localleftbox"

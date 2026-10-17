@@ -23,6 +23,7 @@ mod cmd_gen;
 pub mod codes;
 pub mod cond;
 pub mod diag;
+pub mod dirs;
 pub mod display;
 pub mod dvi;
 pub mod eqtb;
@@ -306,8 +307,11 @@ pub struct Engine {
     pub finish_hook: Option<EngineHook>,
     /// Non-immediate `\write`s waiting for shipout.
     pub deferred_writes: Vec<(i32, token::TokenList)>,
-    /// Direction parameters (`\pagedir`, `\bodydir`, …).
-    pub dirs: [i32; 8],
+    /// Text directions opened in the current box: (group level,
+    /// direction), innermost last (see [`dirs`]).
+    pub text_dirs: Vec<(u16, i8)>,
+    /// The `text_dirs` of the enclosing boxes.
+    pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
     /// State of the typesetting routines.

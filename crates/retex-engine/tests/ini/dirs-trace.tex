@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\tracingonline=1 \tracingassigns=1 \tracingrestores=1
+{\textdirection=1 \pardirection=1 \textdir TLT \bodydir RTT \mathdirection=1 \pagedirection=1}
+{\global\pardirection=1 }\showthe\pardirection
+{\global\bodydirection=1 }\showthe\bodydirection
+{\global\mathdirection=1 }\showthe\mathdirection
+{\global\pagedirection=1 }\showthe\pagedirection
+{\global\textdirection=1 }\showthe\textdirection
+\end

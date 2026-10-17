@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1 \hbadness=10000
+\message{[a]}\setbox0\hbox{\begingroup\textdirection=0 \vrule width 1pt\endgroup\vrule width 2pt}\showbox0
+\message{[b]}\setbox0\hbox{\textdirection=1 {\textdirection=0 \vrule width 1pt}\vrule width 2pt}\showbox0
+\message{[c]}\setbox0\hbox{{\textdirection=1 {\vrule width 1pt}}\vrule width 2pt}\showbox0
+\message{[d]}\setbox0\vbox{\hsize=100pt\noindent\vrule width 1pt{\textdirection=1 \vrule width 2pt}\vrule width 3pt\par}\showbox0
+\message{[e]}\setbox0\vbox{\hsize=100pt \textdirection=1 \noindent\vrule width 1pt\par}\showbox0
+\message{[f]}\setbox0\vbox{\hsize=100pt {\textdirection=0 }\noindent\vrule width 1pt\par}\showbox0
+\message{[g]}\setbox0\vbox{\hsize=20pt\noindent\textdirection=0 \vrule width 15pt\hskip 2pt\vrule width 15pt\par}\showbox0
+\message{[h]}\setbox0\vbox{\hsize=20pt\noindent\vrule width 15pt\hskip 2pt\vrule width 15pt\par}\showbox0
+\message{[i]}\setbox0\hbox{$\textdirection=0 \vrule width 1pt$}\showbox0
+\message{[j]}\setbox0\hbox{\textdir TRT\vrule width 1pt}\showbox0
+\message{[k]}\setbox0\hbox{\vbox{\textdirection=1 }\vrule width 1pt}\showbox0
+\message{[l]}\setbox0\vbox{\hsize=100pt\textdirection=1 \noindent\vrule width 1pt\par\noindent\vrule width 2pt\par}\showbox0
+\message{[m]}\setbox0\hbox{\textdirection=1 \hbox{\vrule width 1pt}}\showbox0
+\end

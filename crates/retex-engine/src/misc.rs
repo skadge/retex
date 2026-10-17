@@ -350,15 +350,22 @@ impl Engine {
         0
     }
 
-    /// Stores a direction parameter (`\textdir` etc.).
+    /// Stores a direction parameter (`\textdir` etc.). Observed in
+    /// LuaTeX: the assignment is always local, even with `\global`.
     pub fn assign_dir_param(&mut self, global: bool, p: u32, d: i32) {
-        self.dirs[p as usize % 8] = d;
         let _ = global;
+        if (p as usize) < self.eqtb.dir_par.len() {
+            self.define(
+                false,
+                crate::eqtb::Loc::DirPar(p),
+                crate::eqtb::Val::Int(i64::from(d)),
+            );
+        }
     }
 
     /// Reads a direction parameter.
     pub fn dir_param(&self, p: u32) -> i32 {
-        self.dirs[p as usize % 8]
+        self.eqtb.dir_par.get(p as usize).map_or(0, |s| s.val)
     }
 
     /// Sets the direction of a box register.

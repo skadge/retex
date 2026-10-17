@@ -239,6 +239,9 @@ impl Engine {
         self.cur_list_mut().incompleat_noad = NodeRef::NULL;
         self.cur_list_mut().math_style = style;
         self.new_save_level(c);
+        if c == GroupCode::MathShift {
+            self.begin_math_dirs();
+        }
     }
 
     /// `$` in horizontal mode (`init_math`).
@@ -1411,10 +1414,20 @@ impl Engine {
         let mg = self
             .eqtb
             .glue(crate::primitives_gen::assign_glue::MATHSURROUNDSKIP);
-        let b = self.new_math_node(ms, mg, 0);
-        self.tail_append(b);
         let pen = self.mode == Mode::Horizontal;
         let hl = self.mlist_to_hlist(p, 2, pen);
+        self.unsave();
+        // A formula whose direction differs from the text's is wrapped in
+        // direction nodes (see `dirs`).
+        let math_dir = self.dir_param(crate::primitives_gen::assign_dir::MATHDIR);
+        let text_dir = self.dir_param(crate::primitives_gen::assign_dir::TEXTDIR);
+        let wrap = (math_dir != text_dir).then(|| math_dir.rem_euclid(4) as i8);
+        let b = self.new_math_node(ms, mg, 0);
+        self.tail_append(b);
+        if let Some(d) = wrap {
+            let p = self.new_dir_node(d, false);
+            self.tail_append(p);
+        }
         let tail = self.cur_list().tail;
         self.nodes.link(tail, hl);
         let mut t = tail;
@@ -1422,10 +1435,13 @@ impl Engine {
             t = self.nodes.next(t);
         }
         self.cur_list_mut().tail = t;
+        if let Some(d) = wrap {
+            let p = self.new_dir_node(d, true);
+            self.tail_append(p);
+        }
         let e = self.new_math_node(ms, mg, 1);
         self.tail_append(e);
         self.cur_list_mut().space_factor = 1000;
-        self.unsave();
     }
 
     /// A math node with `\mathsurround` and `\mathsurroundskip`.
