@@ -40,7 +40,11 @@ impl Engine {
     pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
             NodeData::Glyph(g) => match self.fonts.char_metrics(g.font, g.chr) {
-                Some(m) => (m.width, m.height + g.yoffset, m.depth - g.yoffset),
+                Some(m) => (
+                    crate::expansion::expanded_width(m.width, g.expansion_factor),
+                    m.height + g.yoffset,
+                    m.depth - g.yoffset,
+                ),
                 None => (0, 0, 0),
             },
             _ => (0, 0, 0),
@@ -155,7 +159,10 @@ impl Engine {
                         }
                     }
                 }
-                NodeData::Kern { kern, .. } => x += *kern,
+                NodeData::Kern {
+                    kern,
+                    expansion_factor,
+                } => x += *kern + *expansion_factor,
                 NodeData::MarginKern { width, .. } => x += *width,
                 NodeData::Math { surround, glue } => {
                     if glue.width != 0 || glue.stretch != 0 || glue.shrink != 0 {
@@ -305,6 +312,35 @@ impl Engine {
         r
     }
 
+    /// The natural width, height and depth of the hlist from `p` up to
+    /// `stop` (exclusive), as `hpack` measures it (LuaTeX's
+    /// `node.dimensions`).
+    pub fn natural_dimensions(&self, mut p: NodeRef, stop: NodeRef) -> (i32, i32, i32) {
+        let (mut w, mut h, mut d) = (0i32, 0i32, 0i32);
+        while !p.is_null() && p != stop {
+            let (pw, ph, pd) = match self.nodes.data(p) {
+                NodeData::Glyph(_) => self.glyph_dimensions(p),
+                NodeData::Box(b) => (b.width, b.height - b.shift, b.depth + b.shift),
+                NodeData::Rule {
+                    width,
+                    height,
+                    depth,
+                    ..
+                } => (*width, *height, *depth),
+                NodeData::Disc { replace, .. } => {
+                    let r = *replace;
+                    self.natural_dimensions(r, NodeRef::NULL)
+                }
+                _ => (self.nodes.width(p), 0, 0),
+            };
+            w += pw;
+            h = h.max(ph);
+            d = d.max(pd);
+            p = self.nodes.next(p);
+        }
+        (w, h, d)
+    }
+
     /// Width, height and depth of a node in a discretionary text.
     fn simple_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
@@ -316,7 +352,10 @@ impl Engine {
                 depth,
                 ..
             } => (*width, *height, *depth),
-            NodeData::Kern { kern, .. } => (*kern, 0, 0),
+            NodeData::Kern {
+                kern,
+                expansion_factor,
+            } => (*kern + *expansion_factor, 0, 0),
             _ => (0, 0, 0),
         }
     }

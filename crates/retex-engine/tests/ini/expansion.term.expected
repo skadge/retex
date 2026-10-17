@@ -1,0 +1,1639 @@
+ restricted system commands enabled.
+(./expansion.tex
+@firstpass
+@secondpass
+[]\x A 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+quick 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=100000000 -> @0
+brown 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @0
+fox 
+@ via @0 b=4660 p=0 d=21715600
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@@4: line 1.0 t=21715600 -> @0
+jumps 
+@ via @1 b=0 p=0 d=0
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@@5: line 2.2 t=100000000 -> @1
+over 
+@ via @2 b=42 p=0 d=1764
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@@6: line 2.1 t=100001764 -> @2
+the 
+@ via @3 b=3989 p=0 d=15912121
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@@7: line 2.0 t=115912121 -> @3
+lazy 
+@ via @3 b=0 p=0 d=0
+@ via @4 b=1584 p=0 d=2509056
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@@8: line 2.0 t=24224656 -> @4
+dog. 
+@ via @5 b=7221 p=0 d=52142841
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@@9: line 3.0 t=124224656 -> @8
+A 
+@ via @5 b=323 p=0 d=104329
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@@10: line 3.0 t=100104329 -> @5
+quick 
+@ via @6 b=37 p=0 d=1369
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@@11: line 3.1 t=100003133 -> @6
+brown 
+@ via @8 b=1603 p=0 d=2569609
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@ via @11 b=10000 p=0 d=100000000
+@@12: line 3.0 t=26794265 -> @8
+fox.
+@\par via @8 b=37 p=-10000 d=1369
+@\par via @9 b=2790 p=-10000 d=7784100
+@\par via @10 b=10000 p=-10000 d=100000000
+@\par via @11 b=10000 p=-10000 d=100000000
+@\par via @12 b=10000 p=-10000 d=100000000
+@@13: line 3.3- t=24226025 -> @8
+
+
+Underfull \hbox (badness 4660) in paragraph at lines 29--29
+[]\x A quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 3.60219, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 1584) in paragraph at lines 29--29
+\x jumps over the lazy
+
+\hbox(6.94444+1.94444)x100.0, glue set 2.51299, direction TLT
+.\x j
+.\x u
+.\x m
+.\x p
+.\x s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x o
+.\kern-0.27779 (font)
+.\x v
+.\kern-0.27779 (font)
+.\x e
+.\x r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x t
+.\x h
+.\x e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x l
+.\x a
+.\x z
+.\x y
+.\glue(\rightskip) 0.0
+
+
+Tight \hbox (badness 36) in paragraph at lines 29--29
+\x dog. A quick brown fox.
+
+\hbox(6.94444+1.94444)x100.0, glue set - 0.71098, direction TLT
+.\x d
+.\x o
+.\x g
+.\x .
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(26.66666+0.0)x100.0, direction TLT
+.\hbox(6.94444+1.94444)x100.0, glue set 3.60219, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 2.51299, direction TLT
+..\x j
+..\x u
+..\x m
+..\x p
+..\x s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x o
+..\kern-0.27779 (font)
+..\x v
+..\kern-0.27779 (font)
+..\x e
+..\x r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x t
+..\x h
+..\x e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x l
+..\x a
+..\x z
+..\x y
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set - 0.71098, direction TLT
+..\x d
+..\x o
+..\x g
+..\x .
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\x .
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.29 ...mps over the lazy dog. A quick brown fox.}
+                                                  
+20000 20000 20000 20000 20000 k-364 20000 20000 20000 20000 k-364 20000 20000 2
+0000 20000 k-364 20000
+20000 20000 20000 20000 20000 20000 k-364 20000 k-364 20000 20000 20000 20000 2
+0000 20000 20000 20000 20000
+-20000 -20000 -20000 -20000 -20000 -20000 -20000 -20000 -20000 k-364 -20000 -20
+000 -20000 -20000 k-364 -20000 -20000 -20000 -20000 k-364 -20000 -20000
+Underfull \hbox (badness 800) detected at line 30
+\x A quick.
+
+\hbox(6.94444+1.94444)x40.0, glue set 2.00198, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\x .
+
+> \box2=
+\hbox(6.94444+1.94444)x40.0, glue set 2.00198, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\x .
+
+! OK.
+l.30 \setbox2\hbox to 40pt{A quick.}\showbox2
+                                             
+@firstpass
+@secondpass
+[]\x A 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+quick 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=100000000 -> @0
+brown 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @0
+fox 
+@ via @0 b=5847 p=0 d=34187409
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@@4: line 1.0 t=34187409 -> @0
+jumps 
+@ via @1 b=0 p=0 d=0
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@@5: line 2.2 t=100000000 -> @1
+over 
+@ via @2 b=129 p=0 d=16641
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@@6: line 2.0 t=100016641 -> @2
+the 
+@ via @3 b=5077 p=0 d=25775929
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@@7: line 2.0 t=125775929 -> @3
+lazy 
+@ via @3 b=14 p=0 d=196
+@ via @4 b=2229 p=0 d=4968441
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@@8: line 2.0 t=39155850 -> @4
+dog. 
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@@9: line 3.0 t=139155850 -> @8
+A 
+@ via @5 b=494 p=0 d=244036
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@@10: line 3.0 t=100244036 -> @5
+quick 
+@ via @6 b=87 p=0 d=7569
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@@11: line 3.1 t=100024210 -> @6
+brown 
+@ via @8 b=2261 p=0 d=5112121
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@ via @11 b=10000 p=0 d=100000000
+@@12: line 3.0 t=44267971 -> @8
+fox.
+@\par via @9 b=3679 p=-10000 d=13535041
+@\par via @10 b=10000 p=-10000 d=100000000
+@\par via @11 b=10000 p=-10000 d=100000000
+@\par via @12 b=10000 p=-10000 d=100000000
+@@13: line 4.0- t=144267971 -> @12
+
+
+Underfull \hbox (badness 4660) in paragraph at lines 32--32
+[]\x A quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 3.60219, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 1584) in paragraph at lines 32--32
+\x jumps over the lazy
+
+\hbox(6.94444+1.94444)x100.0, glue set 2.51299, direction TLT
+.\x j
+.\x u
+.\x m
+.\x p
+.\x s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x o
+.\kern-0.27779 (font)
+.\x v
+.\kern-0.27779 (font)
+.\x e
+.\x r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x t
+.\x h
+.\x e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x l
+.\x a
+.\x z
+.\x y
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 1603) in paragraph at lines 32--32
+\x dog. A quick brown
+
+\hbox(6.94444+1.94444)x100.0, glue set 2.52516, direction TLT
+.\x d
+.\x o
+.\x g
+.\x .
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 32--32
+\x fox.
+
+\hbox(6.94444+0.0)x100.0, direction TLT
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(33.6111+0.0)x100.0, direction TLT
+.\hbox(6.94444+1.94444)x100.0, glue set 3.60219, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 2.51299, direction TLT
+..\x j
+..\x u
+..\x m
+..\x p
+..\x s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x o
+..\kern-0.27779 (font)
+..\x v
+..\kern-0.27779 (font)
+..\x e
+..\x r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x t
+..\x h
+..\x e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x l
+..\x a
+..\x z
+..\x y
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 2.52516, direction TLT
+..\x d
+..\x o
+..\x g
+..\x .
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x100.0, direction TLT
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\x .
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.32 ...mps over the lazy dog. A quick brown fox.}
+                                                  
+20000 20000 20000 20000 20000 k-364 20000 20000 20000 20000 k-364 20000 20000 2
+0000 20000 k-364 20000
+20000 20000 20000 20000 20000 20000 k-364 20000 k-364 20000 20000 20000 20000 2
+0000 20000 20000 20000 20000
+20000 20000 20000 20000 20000 20000 20000 20000 20000 k-364 20000 20000 20000 2
+0000 k-364 20000 20000
+20000 20000 k-364 20000 20000
+Underfull \hbox (badness 4899) in paragraph at lines 35--35
+[]\x A quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 3.66063, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 1603) in paragraph at lines 35--35
+\x jumps over the lazy
+
+\hbox(6.94444+1.94444)x100.0, glue set 2.5227, direction TLT
+.\x j
+.\x u
+.\x m
+.\x p
+.\x s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x o
+.\kern-0.27779 (font)
+.\x v
+.\kern-0.27779 (font)
+.\x e
+.\x r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x t
+.\x h
+.\x e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x l
+.\x a
+.\x z
+.\x y
+.\glue(\rightskip) 0.0
+
+
+Tight \hbox (badness 50) in paragraph at lines 35--35
+\x dog. A quick brown fox.
+
+\hbox(6.94444+1.94444)x100.0, glue set - 0.79126, direction TLT
+.\x d
+.\x o
+.\x g
+.\x .
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(26.66666+0.0)x100.0, direction TLT
+.\hbox(6.94444+1.94444)x100.0, glue set 3.66063, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 2.5227, direction TLT
+..\x j
+..\x u
+..\x m
+..\x p
+..\x s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x o
+..\kern-0.27779 (font)
+..\x v
+..\kern-0.27779 (font)
+..\x e
+..\x r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x t
+..\x h
+..\x e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x l
+..\x a
+..\x z
+..\x y
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set - 0.79126, direction TLT
+..\x d
+..\x o
+..\x g
+..\x .
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\x .
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.35 ...mps over the lazy dog. A quick brown fox.}
+                                                  
+20000 20000 20000 20000 20000 k-182 0 20000 20000 10000 k-151 7000 20000 20000 
+10000 k-273 20000
+20000 20000 20000 20000 20000 10000 k-273 20000 k-364 20000 20000 20000 20000 2
+0000 20000 20000 20000 20000
+-20000 -10000 -20000 -20000 -20000 -20000 -20000 -20000 -20000 k-182 0 -20000 -
+20000 -10000 k-151 -7000 -20000 -20000 -10000 k-273 -20000 -20000
+> \box0=
+\vbox(36.55554+0.0)x80.0, direction TLT
+.\hbox(6.94444+1.94444)x71.0, glue set 0.02885, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x69.8, glue set 0.0167, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.94444+1.94444)x70.2, glue set 3.215, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\hbox(6.94444+0.0)x12.22224, shifted -1.0, direction TLT
+...\x i
+...\x c
+...\kern-0.27779 (font)
+...\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x80.0, glue set 8.29684, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.38 ...ick} brown\par \hsize=80pt Aquickbrownfox}
+                                                  
+7000 7000 7000 7000 7000 k-182 0 7000 7000 4000 k-151 2000 7000 7000 4000 k-273
+ 7000
+-14000 -14000 -14000 -14000 -14000 k-182 0 -14000 -14000 -7000 k-151 -5000 -140
+00 -14000 -7000 k-273 -14000
+20000 20000 20000 20000 20000 10000 k-151 7000 20000
+20000 20000 20000 20000 20000 k-182 0 20000 20000 10000 k-151 7000 20000 20000 
+10000 k-273 20000
+Overfull \hbox (0.83675pt too wide) in paragraph at lines 39--39
+[]\y Aquickbrownfox 
+
+\hbox(7.29166+2.04166)x71.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\y A
+.\y q
+.\y u
+.\y i
+.\y c
+.\kern-0.29169 (font)
+.\y k
+.\y b
+.\y r
+.\y o
+.\kern-0.29169 (font)
+.\y w
+.\y n
+.\y f
+.\y o
+.\kern-0.29169 (font)
+.\y x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.83675pt too wide) in paragraph at lines 39--39
+[]\y Aquickbrownfox 
+
+\hbox(7.29166+2.04166)x70.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\y A
+.\y q
+.\y u
+.\y i
+.\y c
+.\kern-0.29169 (font)
+.\y k
+.\y b
+.\y r
+.\y o
+.\kern-0.29169 (font)
+.\y w
+.\y n
+.\y f
+.\y o
+.\kern-0.29169 (font)
+.\y x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(18.66663+0.0)x71.0, direction TLT
+.\hbox(7.29166+2.04166)x71.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\y A
+..\y q
+..\y u
+..\y i
+..\y c
+..\kern-0.29169 (font)
+..\y k
+..\y b
+..\y r
+..\y o
+..\kern-0.29169 (font)
+..\y w
+..\y n
+..\y f
+..\y o
+..\kern-0.29169 (font)
+..\y x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.29166+2.04166)x70.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\y A
+..\y q
+..\y u
+..\y i
+..\y c
+..\kern-0.29169 (font)
+..\y k
+..\y b
+..\y r
+..\y o
+..\kern-0.29169 (font)
+..\y w
+..\y n
+..\y f
+..\y o
+..\kern-0.29169 (font)
+..\y x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.39 ...ckbrownfox\par \hsize=70pt Aquickbrownfox}
+                                                  
+-30000 -30000 -30000 -30000 -30000 k-573 -30000 -30000 -30000 -30000 k-573 -300
+00 -30000 -30000 -30000 k-573 -30000
+-30000 -30000 -30000 -30000 -30000 k-573 -30000 -30000 -30000 -30000 k-573 -300
+00 -30000 -30000 -30000 k-573 -30000
+Overfull \hbox (0.86298pt too wide) in paragraph at lines 41--41
+[]\y Aquickbrownfox 
+
+\hbox(7.29166+2.04166)x71.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\y A
+.\y q
+.\y u
+.\y i
+.\y c
+.\kern-0.29169 (font)
+.\y k
+.\y b
+.\y r
+.\y o
+.\kern-0.29169 (font)
+.\y w
+.\y n
+.\y f
+.\y o
+.\kern-0.29169 (font)
+.\y x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.86298pt too wide) in paragraph at lines 41--41
+[]\y Aquickbrownfox 
+
+\hbox(7.29166+2.04166)x70.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\y A
+.\y q
+.\y u
+.\y i
+.\y c
+.\kern-0.29169 (font)
+.\y k
+.\y b
+.\y r
+.\y o
+.\kern-0.29169 (font)
+.\y w
+.\y n
+.\y f
+.\y o
+.\kern-0.29169 (font)
+.\y x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(18.66663+0.0)x71.0, direction TLT
+.\hbox(7.29166+2.04166)x71.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\y A
+..\y q
+..\y u
+..\y i
+..\y c
+..\kern-0.29169 (font)
+..\y k
+..\y b
+..\y r
+..\y o
+..\kern-0.29169 (font)
+..\y w
+..\y n
+..\y f
+..\y o
+..\kern-0.29169 (font)
+..\y x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.29166+2.04166)x70.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\y A
+..\y q
+..\y u
+..\y i
+..\y c
+..\kern-0.29169 (font)
+..\y k
+..\y b
+..\y r
+..\y o
+..\kern-0.29169 (font)
+..\y w
+..\y n
+..\y f
+..\y o
+..\kern-0.29169 (font)
+..\y x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.41 ...ckbrownfox\par \hsize=70pt Aquickbrownfox}
+                                                  
+-30000 -30000 -30000 -30000 -30000 k0 -30000 -30000 -30000 -30000 k0 -30000 -30
+000 -30000 -30000 k0 -30000
+-30000 -30000 -30000 -30000 -30000 k0 -30000 -30000 -30000 -30000 k0 -30000 -30
+000 -30000 -30000 k0 -30000
+Overfull \hbox (1.05232pt too wide) in paragraph at lines 44--44
+[]\z Aquickbrownfox 
+
+\hbox(7.63889+2.13889)x75.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\z A
+.\z q
+.\z u
+.\z i
+.\z c
+.\kern-0.30557 (font)
+.\z k
+.\z b
+.\z r
+.\z o
+.\kern-0.30557 (font)
+.\z w
+.\z n
+.\z f
+.\z o
+.\kern-0.30557 (font)
+.\z x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (0.12346pt too wide) in paragraph at lines 44--44
+[]\z Aquickbrownfox 
+
+\hbox(7.63889+2.13889)x77.5, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\z A
+.\z q
+.\z u
+.\z i
+.\z c
+.\kern-0.30557 (font)
+.\z k
+.\z b
+.\z r
+.\z o
+.\kern-0.30557 (font)
+.\z w
+.\z n
+.\z f
+.\z o
+.\kern-0.30557 (font)
+.\z x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (2.05232pt too wide) in paragraph at lines 44--44
+[]\z Aquickbrownfox 
+
+\hbox(7.63889+2.13889)x74.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\z A
+.\z q
+.\z u
+.\z i
+.\z c
+.\kern-0.30557 (font)
+.\z k
+.\z b
+.\z r
+.\z o
+.\kern-0.30557 (font)
+.\z w
+.\z n
+.\z f
+.\z o
+.\kern-0.30557 (font)
+.\z x
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(39.11108+0.0)x77.5, direction TLT
+.\hbox(7.63889+2.13889)x75.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\z A
+..\z q
+..\z u
+..\z i
+..\z c
+..\kern-0.30557 (font)
+..\z k
+..\z b
+..\z r
+..\z o
+..\kern-0.30557 (font)
+..\z w
+..\z n
+..\z f
+..\z o
+..\kern-0.30557 (font)
+..\z x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.63889+2.13889)x76.5, glue set 0.0549, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\z A
+..\z q
+..\z u
+..\z i
+..\z c
+..\kern-0.30557 (font)
+..\z k
+..\z b
+..\z r
+..\z o
+..\kern-0.30557 (font)
+..\z w
+..\z n
+..\z f
+..\z o
+..\kern-0.30557 (font)
+..\z x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.63889+2.13889)x77.5, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\z A
+..\z q
+..\z u
+..\z i
+..\z c
+..\kern-0.30557 (font)
+..\z k
+..\z b
+..\z r
+..\z o
+..\kern-0.30557 (font)
+..\z w
+..\z n
+..\z f
+..\z o
+..\kern-0.30557 (font)
+..\z x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.63889+2.13889)x74.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\z A
+..\z q
+..\z u
+..\z i
+..\z c
+..\kern-0.30557 (font)
+..\z k
+..\z b
+..\z r
+..\z o
+..\kern-0.30557 (font)
+..\z w
+..\z n
+..\z f
+..\z o
+..\kern-0.30557 (font)
+..\z x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.44 ...ckbrownfox\par \hsize=74pt Aquickbrownfox}
+                                                  
+-20000 -20000 -20000 -20000 -20000 k-401 -20000 -20000 -20000 -20000 k-401 -200
+00 -20000 -20000 -20000 k-401 -20000
+-15000 -15000 -15000 -15000 -15000 k-401 -15000 -15000 -15000 -15000 k-401 -150
+00 -15000 -15000 -15000 k-401 -15000
+0 0 0 0 0 k-401 0 0 0 0 k-401 0 0 0 0 k-401 0
+-20000 -20000 -20000 -20000 -20000 k-401 -20000 -20000 -20000 -20000 k-401 -200
+00 -20000 -20000 -20000 k-401 -20000
+> \box0=
+\vbox(35.55554+0.0)x71.60632, direction TLT
+.\hbox(6.94444+1.94444)x71.60626, glue set 0.01816, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x71.60632, glue set 0.01822, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x69.56073, glue set 0.00032, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x69.56067, glue set 0.00026, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.47 ...wnfox\par \hsize=4558728sp Aquickbrownfox}
+                                                  
+18000 18000 18000 18000 18000 k-182 0 18000 18000 9000 k-151 6000 18000 18000 9
+000 k-273 18000
+18000 18000 18000 18000 18000 k-182 0 18000 18000 9000 k-151 6000 18000 18000 9
+000 k-273 18000
+-18000 -18000 -18000 -18000 -18000 k-182 0 -18000 -18000 -9000 k-151 -6000 -180
+00 -18000 -9000 k-273 -18000
+-18000 -18000 -18000 -18000 -18000 k-182 0 -18000 -18000 -9000 k-151 -6000 -180
+00 -18000 -9000 k-273 -18000
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\penalty via @0 b=457 p=0 d=208849
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=208849 -> @0
+A[] 
+@\par via @1 b=33 p=-10000 d=1089
+@\par via @2 b=359 p=-10000 d=128881
+@@3: line 2.0- t=337730 -> @2
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.66167, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.535, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.50 ...plus 10pt y\penalty0 A\hbox to 80pt{}\par}
+                                                  
+20000
+20000
+[]\x B 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+B 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=100000000 -> @0
+B 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @0
+B 
+@ via @0 b=1097 p=0 d=1203409
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@@4: line 1.0 t=1203409 -> @0
+BBy-T
+@\discretionary via @1 b=84 p=0 d=7056
+@\discretionary via @2 b=485 p=0 d=235225
+@\discretionary via @3 b=10000 p=0 d=100000000
+@\discretionary via @4 b=10000 p=0 d=100000000
+@@5: line 2.3- t=100007056 -> @1
+yyyy 
+@\par via @4 b=0 p=-10000 d=0
+@\par via @5 b=972 p=-10000 d=944784
+@@6: line 2.2- t=1203409 -> @4
+
+> \box0=
+\vbox(15.61107+0.0)x50.0, direction TLT
+.\hbox(6.83331+0.0)x50.0, glue set 2.22224, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+1.94444)x50.0, glue set 0.35443, direction TLT
+..\x B
+..\x B
+..\discretionary (penalty 0)
+...< \x y
+...< \x -
+...> \x T
+...> \kern-0.27779 (font)
+...= \x y
+...= \x T
+...= \kern-0.27779 (font)
+..\x y
+..\x y
+..\x y
+..\x y
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     \directlua {efs(0)}
+l.52 ...B B B BB\discretionary{y-}{T}{yT}yyyy\par}
+                                                  
+20000 20000 20000 20000
+20000 20000 20000 20000 20000 20000)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on expansion.log.

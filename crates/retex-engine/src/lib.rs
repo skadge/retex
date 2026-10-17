@@ -28,6 +28,7 @@ pub mod dvi;
 pub mod eqtb;
 pub mod error;
 pub mod expand;
+pub mod expansion;
 pub mod files;
 pub mod fonts;
 pub mod format;

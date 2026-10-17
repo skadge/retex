@@ -166,6 +166,8 @@ pub struct FontInfo {
     pub lig_kern: LigKernMap,
     /// The right boundary character (TFM's `bchar`), if any.
     pub right_boundary: Option<u32>,
+    /// Font expansion parameters (`\expandglyphsinfont`), if expandable.
+    pub expansion: Option<crate::expansion::FontExpansion>,
 }
 
 impl Default for FontInfo {
@@ -193,6 +195,7 @@ impl FontInfo {
             lig_kern: LigKernMap::default(),
             right_boundary: None,
             data: None,
+            expansion: None,
         }
     }
 }
@@ -674,6 +677,7 @@ impl Engine {
             lig_kern: lig_kern_table(&tfm, &scaled.kerns),
             right_boundary: tfm.bchar.map(u32::from),
             data: Some(tfm_font_data(tfm, data)),
+            expansion: None,
         })
     }
 

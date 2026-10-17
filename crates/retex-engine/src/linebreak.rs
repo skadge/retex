@@ -32,8 +32,15 @@ const DECENT_FIT: usize = 2;
 const TIGHT_FIT: usize = 3;
 
 /// Widths: natural width, stretch of orders normal, fi, fil, fill, filll,
-/// and shrink.
-type Widths = [i32; 7];
+/// shrink, and the stretch and shrink of font expansion.
+type Widths = [i32; NW];
+
+/// The number of entries of [`Widths`].
+const NW: usize = 9;
+/// Index of the font expansion stretch in [`Widths`].
+const FONT_STRETCH: usize = 7;
+/// Index of the font expansion shrink in [`Widths`].
+const FONT_SHRINK: usize = 8;
 
 #[inline]
 fn add_glue(w: &mut Widths, g: &Glue) {
@@ -94,6 +101,8 @@ struct Breaker {
     second_pass: bool,
     final_pass: bool,
     disc_width: i32,
+    /// Font stretch and shrink of the pre-break text being tried.
+    disc_fs: crate::expansion::FontStretch,
     easy_line: i32,
     last_special_line: i32,
     first_width: i32,
@@ -118,6 +127,10 @@ struct Breaker {
     first_left_pw: i32,
     /// The list head.
     head: NodeRef,
+    /// `\adjustspacing` > 1: font expansion counts in line breaking.
+    expand: bool,
+    /// Kerns take part in font expansion (`\adjustspacing` = 2).
+    expand_kerns: bool,
 }
 
 const ACTIVE: usize = 0;
@@ -144,7 +157,7 @@ impl Breaker {
     fn delta(&self, i: usize) -> Widths {
         match self.items[i].entry {
             Entry::Delta(d) => d,
-            _ => [0; 7],
+            _ => [0; NW],
         }
     }
 
@@ -257,10 +270,10 @@ impl Engine {
             }],
             free: Vec::new(),
             passive: Vec::new(),
-            active_width: [0; 7],
-            cur_active_width: [0; 7],
-            background: [0; 7],
-            break_width: [0; 7],
+            active_width: [0; NW],
+            cur_active_width: [0; NW],
+            background: [0; NW],
+            break_width: [0; NW],
             minimal_demerits: [AWFUL_BAD; 4],
             minimum_demerits: AWFUL_BAD,
             best_place: [None; 4],
@@ -271,6 +284,7 @@ impl Engine {
             second_pass: false,
             final_pass: false,
             disc_width: 0,
+            disc_fs: Default::default(),
             easy_line: 0,
             last_special_line: 0,
             first_width: 0,
@@ -292,7 +306,12 @@ impl Engine {
             protrude: self.eqtb.int(ip::PROTRUDECHARS) > 1,
             first_left_pw: 0,
             head: temp_head,
+            expand: self.eqtb.int(ip::ADJUSTSPACING) > 1,
+            expand_kerns: self.eqtb.int(ip::ADJUSTSPACING) == 2,
         };
+        if br.expand && !br.protrude {
+            self.fix_back_links(temp_head);
+        }
         if br.protrude {
             self.fix_back_links(temp_head);
             let first = self.nodes.next(temp_head);
@@ -412,6 +431,11 @@ impl Engine {
                         prev_p = cur_p;
                         while !cur_p.is_null() && self.nodes.id(cur_p) == id::GLYPH {
                             br.active_width[0] += self.glyph_dimensions(cur_p).0;
+                            if br.expand {
+                                let f = self.glyph_font_stretch(cur_p);
+                                br.active_width[FONT_STRETCH] += f.stretch;
+                                br.active_width[FONT_SHRINK] += f.shrink;
+                            }
                             cur_p = self.nodes.next(cur_p);
                         }
                         continue;
@@ -447,6 +471,12 @@ impl Engine {
                             self.kern_break(&mut br, cur_p, auto_breaking);
                         } else {
                             br.active_width[0] += self.nodes.width(cur_p);
+                            if br.expand_kerns {
+                                let (pv, nx) = (self.nodes.prev(cur_p), self.nodes.next(cur_p));
+                                let f = self.kern_font_stretch(pv, cur_p, nx);
+                                br.active_width[FONT_STRETCH] += f.stretch;
+                                br.active_width[FONT_SHRINK] += f.shrink;
+                            }
                         }
                     }
                     id::DISC => {
@@ -460,10 +490,24 @@ impl Engine {
                         if br.second_pass || !from_hyphenation {
                             br.disc_width = self.list_width(pre);
                             br.active_width[0] += br.disc_width;
+                            if br.expand {
+                                br.disc_fs = self.list_font_stretch(pre, br.expand_kerns);
+                                br.active_width[FONT_STRETCH] += br.disc_fs.stretch;
+                                br.active_width[FONT_SHRINK] += br.disc_fs.shrink;
+                            }
                             self.try_break(&mut br, cur_p, pen, true);
                             br.active_width[0] -= br.disc_width;
+                            if br.expand {
+                                br.active_width[FONT_STRETCH] -= br.disc_fs.stretch;
+                                br.active_width[FONT_SHRINK] -= br.disc_fs.shrink;
+                            }
                         }
                         br.active_width[0] += self.list_width(rep);
+                        if br.expand {
+                            let f = self.list_font_stretch(rep, br.expand_kerns);
+                            br.active_width[FONT_STRETCH] += f.stretch;
+                            br.active_width[FONT_SHRINK] += f.shrink;
+                        }
                     }
                     id::MATH => {
                         auto_breaking = self.nodes.subtype(cur_p) == 1;
@@ -636,7 +680,7 @@ impl Engine {
             let r = br.items[prev_r].next;
             // If node r is a delta node, update cur_active_width.
             if let Entry::Delta(d) = br.items[r].entry {
-                for k in 0..7 {
+                for k in 0..NW {
                     br.cur_active_width[k] += d[k];
                 }
                 prev_prev_r = prev_r;
@@ -655,15 +699,15 @@ impl Engine {
                     // Insert a delta node to prepare for breaks at cur_p.
                     if br.is_delta(prev_r) {
                         let mut d = br.delta(prev_r);
-                        for k in 0..7 {
+                        for k in 0..NW {
                             d[k] = d[k] - br.cur_active_width[k] + br.break_width[k];
                         }
                         br.items[prev_r].entry = Entry::Delta(d);
                     } else if prev_r == ACTIVE {
                         br.active_width = br.break_width;
                     } else {
-                        let mut d = [0; 7];
-                        for k in 0..7 {
+                        let mut d = [0; NW];
+                        for k in 0..NW {
                             d[k] = br.break_width[k] - br.cur_active_width[k];
                         }
                         let q = br.alloc(Entry::Delta(d), r);
@@ -749,8 +793,8 @@ impl Engine {
                     br.minimum_demerits = AWFUL_BAD;
                     // Insert a delta node to prepare for the next active node.
                     if r != ACTIVE {
-                        let mut d = [0; 7];
-                        for k in 0..7 {
+                        let mut d = [0; NW];
+                        for k in 0..NW {
                             d[k] = br.cur_active_width[k] - br.break_width[k];
                         }
                         let q = br.alloc(Entry::Delta(d), r);
@@ -800,6 +844,15 @@ impl Engine {
                     None => br.first_left_pw,
                 };
                 shortfall += lp + rp;
+            }
+            if br.expand {
+                // Font expansion takes up the shortfall first.
+                let caw = &br.cur_active_width;
+                if shortfall > 0 && caw[FONT_STRETCH] > 0 {
+                    shortfall = (shortfall - caw[FONT_STRETCH]).max(0);
+                } else if shortfall < 0 && caw[FONT_SHRINK] > 0 {
+                    shortfall = (shortfall + caw[FONT_SHRINK]).min(0);
+                }
             }
             let mut g = 0i32;
             let b: i32;
@@ -979,7 +1032,7 @@ impl Engine {
                 // been deleted.
                 let r = br.items[ACTIVE].next;
                 if let Entry::Delta(d) = br.items[r].entry {
-                    for k in 0..7 {
+                    for k in 0..NW {
                         br.active_width[k] += d[k];
                     }
                     br.cur_active_width = br.active_width;
@@ -991,7 +1044,7 @@ impl Engine {
                 let r = br.items[prev_r].next;
                 if r == ACTIVE {
                     let d = br.delta(prev_r);
-                    for k in 0..7 {
+                    for k in 0..NW {
                         br.cur_active_width[k] -= d[k];
                     }
                     br.items[prev_prev_r].next = ACTIVE;
@@ -999,7 +1052,7 @@ impl Engine {
                     prev_r = prev_prev_r;
                 } else if let Entry::Delta(dr) = br.items[r].entry {
                     let mut dp_ = br.delta(prev_r);
-                    for k in 0..7 {
+                    for k in 0..NW {
                         br.cur_active_width[k] += dr[k];
                         dp_[k] += dr[k];
                     }
@@ -1021,6 +1074,12 @@ impl Engine {
             br.break_width[0] -= self.list_width(rep);
             br.break_width[0] += self.list_width(post);
             br.break_width[0] += br.disc_width;
+            if br.expand {
+                let r = self.list_font_stretch(rep, br.expand_kerns);
+                let p = self.list_font_stretch(post, br.expand_kerns);
+                br.break_width[FONT_STRETCH] += p.stretch - r.stretch + br.disc_fs.stretch;
+                br.break_width[FONT_SHRINK] += p.shrink - r.shrink + br.disc_fs.shrink;
+            }
             s = if post.is_null() {
                 self.nodes.next(cur_p)
             } else {
@@ -1137,6 +1196,7 @@ impl Engine {
         let ls_nonzero = ls.width != 0 || ls.stretch != 0 || ls.shrink != 0;
         let pardir = self.dir_param(crate::primitives_gen::assign_dir::PARDIR) as i8;
         let protrude = self.eqtb.int(ip::PROTRUDECHARS) > 0;
+        let adjust_spacing = self.eqtb.int(ip::ADJUSTSPACING) > 0;
         // The local boxes of the paragraph (from the last local par node
         // seen).
         let mut local_left = NodeRef::NULL;
@@ -1288,6 +1348,9 @@ impl Engine {
                 }
             };
             self.start_adjust_lists();
+            if adjust_spacing {
+                self.expand_line(line, cur_width);
+            }
             let just_box = self.hpack(line, PackSpec::Exactly(cur_width));
             self.nodes.set_subtype(just_box, 1);
             if let Some(b) = self.nodes.box_data_mut(just_box) {

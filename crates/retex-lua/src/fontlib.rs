@@ -18,6 +18,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         skew: i32,
         file: Option<(String, String)>,
         math: Option<Vec<(&'static str, retex_font::texfont::MathValue)>>,
+        expansion: Option<retex_engine::expansion::FontExpansion>,
     }
     let snap = with_engine(lua, |e| {
         if !e.font_exists(f as i32) {
@@ -41,6 +42,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             skew: fi.skew_char,
             file,
             math,
+            expansion: fi.expansion,
         })
     })?;
     let Some(s) = snap else {
@@ -52,6 +54,11 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     t.set("designsize", s.dsize)?;
     t.set("hyphenchar", s.hyphen)?;
     t.set("skewchar", s.skew)?;
+    if let Some(x) = s.expansion {
+        t.set("stretch", x.stretch)?;
+        t.set("shrink", x.shrink)?;
+        t.set("step", x.step)?;
+    }
     let p = lua.create_table()?;
     let names = [
         "slant",

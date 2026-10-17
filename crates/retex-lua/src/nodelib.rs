@@ -907,7 +907,6 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "mlist_to_hlist",
         "hpack",
         "vpack",
-        "dimensions",
         "rangedimensions",
         "kerning",
         "ligaturing",
@@ -925,6 +924,19 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             lua.create_function(move |_, args: MultiValue| Ok(args))?,
         )?;
     }
+    t.set(
+        "dimensions",
+        lua.create_function(|lua, args: MultiValue| {
+            // dimensions([glue_set, glue_sign, glue_order,] n [, t]): the
+            // natural size of the list from n up to t (exclusive).
+            let refs: Vec<NodeRef> = args.iter().filter_map(to_ref).collect();
+            let Some(&first) = refs.first() else {
+                return Ok((0, 0, 0));
+            };
+            let stop = refs.get(1).copied().unwrap_or(NodeRef::NULL);
+            with_engine(lua, |e| e.natural_dimensions(first, stop))
+        })?,
+    )?;
     t.set(
         "has_attribute",
         lua.create_function(|lua, (v, n, val): (Value, i64, Option<i64>)| {
