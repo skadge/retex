@@ -27,6 +27,7 @@ mlua = { version = "0.11", features = ["lua53", "vendored"] }
 proptest = "1.7"
 png = "0.18"
 libc = "0.2"
+mimalloc = { version = "0.1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
