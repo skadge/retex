@@ -1,0 +1,35 @@
+ restricted system commands enabled.
+(./code-range.tex
+getcatcode: false incorrect character value -1 for tex.getcatcode()
+getcatcode: false incorrect character value 1114112 for tex.getcatcode()
+getcatcode: true 11
+getlccode: false incorrect character value -1 for tex.getlccode()
+getlccode: false incorrect character value 1114112 for tex.getlccode()
+getlccode: true 97
+getuccode: false incorrect character value -1 for tex.getuccode()
+getuccode: false incorrect character value 1114112 for tex.getuccode()
+getuccode: true 65
+getsfcode: false incorrect character value -1 for tex.getsfcode()
+getsfcode: false incorrect character value 1114112 for tex.getsfcode()
+getsfcode: true 999
+getmathcode: false incorrect character value -1 for tex.getmathcode()
+getmathcode: false incorrect character value 1114112 for tex.getmathcode()
+getmathcode: true {7,1,65}
+getdelcode: false incorrect character value -1 for tex.getdelcode()
+getdelcode: false incorrect character value 1114112 for tex.getdelcode()
+getdelcode: true {-1,0,0,0}
+getcatcode: false incorrect character value -1 for tex.getcatcode()
+getcatcode: false incorrect character value 1114112 for tex.getcatcode()
+setcatcode: false incorrect character value -1 for tex.setcatcode()
+setcatcode: false incorrect character value 1114112 for tex.setcatcode()
+setlccode: false incorrect character value -1 for tex.setlccode()
+setcatcode: false incorrect character value 16 for tex.setcatcode()
+setlccode: false incorrect character value 1114112 for tex.setlccode()
+[\directlua]:1: incorrect character value -1 for tex.getcatcode()
+getmathcode: true {7,1,97}
+getdelcode: true {0,40,3,0}
+7,1,97 0,40,3,0 7,1,97 0,40,3,0
+[2,3,66] [1,41,3,1] [11] [54526018][1217281]
+8,0,0)
+No pages of output.
+Transcript written on code-range.log.

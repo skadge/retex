@@ -1,0 +1,47 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% Character codes out of range in tex.get<code> and tex.set<code>;
+% tex.getmathcode and tex.getdelcode return tables.
+\mathcode`\a="7161 \delcode`\(="028300
+\directlua{
+  local function try(name, ...)
+    local ok, err = pcall(tex[name], ...)
+    if type(err) == "table" then
+      err = "{" .. table.concat(err, ",") .. "}"
+    end
+    texio.write_nl(name .. ": " .. tostring(ok) .. " " .. tostring(err))
+  end
+  for _, n in ipairs{ "getcatcode", "getlccode", "getuccode", "getsfcode",
+      "getmathcode", "getdelcode" } do
+    try(n, -1)
+    try(n, 1114112)
+    try(n, 65)
+  end
+  try("getcatcode", 0, -1)
+  try("getcatcode", 0, 1114112)
+  try("setcatcode", -1, 12)
+  try("setcatcode", 1114112, 12)
+  try("setlccode", -1, 65)
+  try("setcatcode", 65, 16)
+  try("setlccode", 65, 1114112)
+  % Called from Lua code, the message starts with the caller's position.
+  texio.write_nl(select(2, pcall(function()
+    local v = tex.getcatcode(-1)
+    return v
+  end)))
+  try("getmathcode", 97)
+  try("getdelcode", 40)
+  texio.write_nl(table.concat({ tex.getmathcodes(97) }, ",") .. " "
+    .. table.concat({ tex.getdelcodes(40) }, ",") .. " "
+    .. table.concat(tex.mathcode[97], ",") .. " "
+    .. table.concat(tex.delcode[40], ","))
+  tex.setmathcode(98, { 2, 3, 66 })
+  tex.setdelcode(41, { 1, 41, 3, 1 })
+  tex.setcatcode(0, 98, 11)
+  texio.write_nl("[" .. table.concat(tex.getmathcode(98), ",") .. "] ["
+    .. table.concat(tex.getdelcode(41), ",") .. "] ["
+    .. tex.getcatcode(0, 98) .. "]")
+}
+\message{[\the\mathcode`\b][\the\delcode`\)]}
+\mathcode`\c="8000
+\directlua{texio.write_nl(table.concat(tex.getmathcode(99), ","))}
+\end

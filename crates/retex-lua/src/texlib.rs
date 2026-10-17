@@ -11,7 +11,7 @@ use retex_engine::input::{CatMode, LuaItem, LuaLineKind};
 use retex_engine::primitives_gen::Group;
 use retex_engine::scan::REG_OFFSET;
 
-use crate::{create_function_plain_errors, push_print, with_engine};
+use crate::{create_function_caller_errors, create_function_plain_errors, push_print, with_engine};
 
 /// Installs `tex` into the globals.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
@@ -168,14 +168,29 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         ("delcode", CodeT::Code(CodeKind::Del)),
     ] {
         tex.set(name, code_table(lua, kind)?)?;
+        let set = format!("set{name}");
         tex.set(
-            format!("set{name}"),
-            lua.create_function(move |lua, args: MultiValue| set_code(lua, kind, args))?,
+            set.clone(),
+            create_function_caller_errors(lua, move |lua, args: MultiValue| {
+                set_code(lua, kind, &set, args)
+            })?,
         )?;
+        let get = format!("get{name}");
         tex.set(
-            format!("get{name}"),
-            lua.create_function(move |lua, args: MultiValue| get_code(lua, kind, args))?,
+            get.clone(),
+            create_function_caller_errors(lua, move |lua, args: MultiValue| {
+                get_code(lua, kind, &get, false, args)
+            })?,
         )?;
+        if matches!(kind, CodeT::Code(CodeKind::Math | CodeKind::Del)) {
+            let gets = format!("get{name}s");
+            tex.set(
+                gets.clone(),
+                create_function_caller_errors(lua, move |lua, args: MultiValue| {
+                    get_code(lua, kind, &gets, true, args)
+                })?,
+            )?;
+        }
     }
 
     // Parameters: tex.get, tex.set and tex.<name>.
@@ -760,37 +775,139 @@ fn code_loc(e: &Engine, kind: CodeT, table: Option<u32>, c: u32) -> Loc {
     }
 }
 
-fn get_code(lua: &Lua, kind: CodeT, args: MultiValue) -> mlua::Result<i64> {
-    let v: Vec<Value> = args.into_iter().collect();
-    let num = |v: &Value| match v {
+fn lua_int(v: &Value) -> i64 {
+    match v {
         Value::Integer(n) => *n,
         Value::Number(n) => *n as i64,
         _ => 0,
-    };
-    let (table, c) = if v.len() >= 2 && matches!(kind, CodeT::Cat) {
-        (Some(num(&v[0]) as u32), num(&v[1]) as u32)
+    }
+}
+
+/// LuaTeX's error for a character code (or a code value) out of range, as
+/// observed: "incorrect character value N for tex.NAME()".
+fn check_char(n: i64, max: i64, name: &str) -> mlua::Result<u32> {
+    if (0..=max).contains(&n) {
+        Ok(n as u32)
     } else {
-        (None, v.first().map(num).unwrap_or(0) as u32)
-    };
+        Err(mlua::Error::runtime(format!(
+            "incorrect character value {n} for tex.{name}()"
+        )))
+    }
+}
+
+/// The parts of a code as LuaTeX's Lua interface shows them: `{class,
+/// family, character}` for math codes, `{small family, small character,
+/// large family, large character}` for delimiter codes, else the number.
+fn code_parts(kind: CodeT, v: i64) -> Vec<i64> {
+    use retex_engine::codes;
+    match kind {
+        CodeT::Code(CodeKind::Math) if v == codes::MATH_ACTIVE => vec![8, 0, 0],
+        CodeT::Code(CodeKind::Math) => vec![
+            i64::from(codes::math_class(v)),
+            i64::from(codes::math_fam(v)),
+            i64::from(codes::math_char(v)),
+        ],
+        CodeT::Code(CodeKind::Del) => {
+            if v < 0 {
+                vec![-1, 0, 0, 0]
+            } else if v & (1 << 62) != 0 {
+                vec![
+                    (v >> 53) & 0xFF,
+                    (v >> 32) & 0x1F_FFFF,
+                    (v >> 21) & 0xFF,
+                    v & 0x1F_FFFF,
+                ]
+            } else {
+                // \Udelcode: the small variant only.
+                vec![(v >> 21) & 0xFF, v & 0x1F_FFFF, 0, 0]
+            }
+        }
+        _ => vec![v],
+    }
+}
+
+/// The value of a code given as a table of parts (see [`code_parts`]).
+fn code_from_parts(kind: CodeT, t: &Table) -> mlua::Result<i64> {
+    let p = |i: i64| -> mlua::Result<i64> { Ok(lua_int(&t.get::<Value>(i)?)) };
+    Ok(match kind {
+        CodeT::Code(CodeKind::Math) => {
+            retex_engine::codes::math_code(p(1)? as u32, p(2)? as u32, p(3)? as u32)
+        }
+        CodeT::Code(CodeKind::Del) => {
+            if p(1)? < 0 {
+                -1
+            } else {
+                (p(1)? << 53) | (p(2)? << 32) | (p(3)? << 21) | p(4)? | (1 << 62)
+            }
+        }
+        _ => p(1)?,
+    })
+}
+
+fn code_value(lua: &Lua, kind: CodeT, v: i64) -> mlua::Result<Value> {
+    Ok(match kind {
+        CodeT::Code(CodeKind::Math | CodeKind::Del) => {
+            Value::Table(lua.create_sequence_from(code_parts(kind, v))?)
+        }
+        _ => Value::Integer(v),
+    })
+}
+
+fn read_code(lua: &Lua, kind: CodeT, table: Option<u32>, c: u32) -> mlua::Result<i64> {
     with_engine(lua, |e| match e.eqtb.get(code_loc(e, kind, table, c)) {
         Val::Int(i) => i,
         _ => 0,
     })
 }
 
-fn set_code(lua: &Lua, kind: CodeT, args: MultiValue) -> mlua::Result<()> {
-    let (global, v) = split_global(args);
-    let num = |v: &Value| match v {
-        Value::Integer(n) => *n,
-        Value::Number(n) => *n as i64,
-        _ => 0,
+/// `tex.get<name>(c)` (`tex.getcatcode([table,] c)`). With `parts`
+/// (`getmathcodes`, `getdelcodes`), the parts as separate values.
+fn get_code(
+    lua: &Lua,
+    kind: CodeT,
+    name: &str,
+    parts: bool,
+    args: MultiValue,
+) -> mlua::Result<MultiValue> {
+    let v: Vec<Value> = args.into_iter().collect();
+    let (table, c) = if v.len() >= 2 && matches!(kind, CodeT::Cat) {
+        (Some(lua_int(&v[0]) as u32), lua_int(&v[1]))
+    } else {
+        (None, v.first().map(lua_int).unwrap_or(0))
     };
+    let c = check_char(c, 0x10_FFFF, name)?;
+    let code = read_code(lua, kind, table, c)?;
+    if parts {
+        return Ok(code_parts(kind, code)
+            .into_iter()
+            .map(Value::Integer)
+            .collect());
+    }
+    Ok(MultiValue::from_iter([code_value(lua, kind, code)?]))
+}
+
+fn set_code(lua: &Lua, kind: CodeT, name: &str, args: MultiValue) -> mlua::Result<()> {
+    let (global, v) = split_global(args);
     let (table, c, val) = if v.len() >= 3 && matches!(kind, CodeT::Cat) {
-        (Some(num(&v[0]) as u32), num(&v[1]) as u32, num(&v[2]))
+        (Some(lua_int(&v[0]) as u32), lua_int(&v[1]), &v[2])
     } else if v.len() >= 2 {
-        (None, num(&v[0]) as u32, num(&v[1]))
+        (None, lua_int(&v[0]), &v[1])
     } else {
         return Err(mlua::Error::runtime("character and value expected"));
+    };
+    let c = check_char(c, 0x10_FFFF, name)?;
+    let val = match val {
+        Value::Table(t) => code_from_parts(kind, t)?,
+        v => {
+            let n = lua_int(v);
+            match kind {
+                CodeT::Cat => i64::from(check_char(n, 15, name)?),
+                CodeT::Code(CodeKind::Lc | CodeKind::Uc) => {
+                    i64::from(check_char(n, 0x10_FFFF, name)?)
+                }
+                _ => n,
+            }
+        }
     };
     with_engine(lua, |e| {
         let loc = code_loc(e, kind, table, c);
@@ -804,17 +921,17 @@ fn code_table(lua: &Lua, kind: CodeT) -> mlua::Result<Table> {
     mt.set(
         "__index",
         lua.create_function(move |lua, (_t, k): (Table, i64)| {
-            with_engine(lua, |e| {
-                match e.eqtb.get(code_loc(e, kind, None, k as u32)) {
-                    Val::Int(i) => i,
-                    _ => 0,
-                }
-            })
+            let code = read_code(lua, kind, None, k as u32)?;
+            code_value(lua, kind, code)
         })?,
     )?;
     mt.set(
         "__newindex",
-        lua.create_function(move |lua, (_t, k, v): (Table, i64, i64)| {
+        lua.create_function(move |lua, (_t, k, v): (Table, i64, Value)| {
+            let v = match &v {
+                Value::Table(t) => code_from_parts(kind, t)?,
+                v => lua_int(v),
+            };
             with_engine(lua, |e| {
                 let loc = code_loc(e, kind, None, k as u32);
                 e.define(false, loc, Val::Int(v));

@@ -68,6 +68,32 @@ where
     R: mlua::IntoLuaMulti,
     F: Fn(&Lua, A) -> mlua::Result<R> + 'static,
 {
+    plain_errors(lua, f, 0)
+}
+
+/// Like [`create_function_plain_errors`], but the message starts with
+/// the position of the calling Lua code (`[\directlua]:1: ...`), as for
+/// LuaTeX's `tex.getcatcode(-1)`; called directly by `pcall`, it has no
+/// position.
+pub(crate) fn create_function_caller_errors<A, R, F>(
+    lua: &Lua,
+    f: F,
+) -> mlua::Result<mlua::Function>
+where
+    A: mlua::FromLuaMulti,
+    R: mlua::IntoLuaMulti,
+    F: Fn(&Lua, A) -> mlua::Result<R> + 'static,
+{
+    plain_errors(lua, f, 2)
+}
+
+/// `error(message, level)` for the error of `f`.
+fn plain_errors<A, R, F>(lua: &Lua, f: F, level: u8) -> mlua::Result<mlua::Function>
+where
+    A: mlua::FromLuaMulti,
+    R: mlua::IntoLuaMulti,
+    F: Fn(&Lua, A) -> mlua::Result<R> + 'static,
+{
     let inner = lua.create_function(move |lua, args: A| {
         let mut out = match f(lua, args) {
             Ok(r) => r.into_lua_multi(lua)?,
@@ -82,21 +108,23 @@ where
         out.push_front(Value::Boolean(true));
         Ok(out)
     })?;
-    let factory: mlua::Function = match lua.named_registry_value::<Value>(PLAIN_ERRORS_KEY)? {
+    // `finish` runs as a tail call, so level 2 is the wrapper's caller.
+    let key = format!("{PLAIN_ERRORS_KEY}{level}");
+    let factory: mlua::Function = match lua.named_registry_value::<Value>(&key)? {
         Value::Function(f) => f,
         _ => {
             let f = lua
-                .load(
+                .load(format!(
                     "local f = ...
                      local function finish(ok, ...)
                        if ok then return ... end
-                       error((...), 0)
+                       error((...), {level})
                      end
-                     return function(...) return finish(f(...)) end",
-                )
+                     return function(...) return finish(f(...)) end"
+                ))
                 .set_name("=[retex]")
                 .into_function()?;
-            lua.set_named_registry_value(PLAIN_ERRORS_KEY, &f)?;
+            lua.set_named_registry_value(&key, &f)?;
             f
         }
     };
