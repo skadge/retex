@@ -191,9 +191,20 @@ impl LuaTexHost {
             arg.raw_set(i as i64, lua.create_string(a.as_encoded_bytes())?)?;
         }
         lua.globals().set("arg", arg)?;
+        // The job's output directory, for the commands it runs.
+        let output_directory = lua.create_function(|lua, ()| {
+            Ok(crate::with_engine(lua, |e| {
+                e.files
+                    .output_dir
+                    .as_ref()
+                    .map(|d| d.to_string_lossy().into_owned())
+            })
+            .ok()
+            .flatten())
+        })?;
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
-            .exec()?;
+            .call::<()>(output_directory)?;
         if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
             lua.load(PROFILER_START).set_name("=profiler").exec()?;
         }

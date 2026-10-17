@@ -5,6 +5,7 @@
 -- os.execute() returns that mode; os.execute(cmd) returns the raw wait
 -- status (exit code * 256) or nil plus a message; io.popen refuses with
 -- its own messages.
+local output_directory = ...
 local execute, popen = os.execute, io.popen
 local find, gsub, sub = string.find, string.gsub, string.sub
 
@@ -51,6 +52,15 @@ local function restricted(cmd)
   return table.concat(w, " ")
 end
 
+-- With an output directory, commands get it in TEXMF_OUTPUT_DIRECTORY, as
+-- TeX Live's engines set it for the programs they run (minted, for one,
+-- looks for its files there).
+local function with_output_directory(cmd)
+  local dir = output_directory()
+  if not dir then return cmd end
+  return "TEXMF_OUTPUT_DIRECTORY='" .. gsub(dir, "'", "'\\''") .. "' " .. cmd
+end
+
 local function wait_status(ok, how, code)
   if how == "exit" then return code * 256 end
   if how == "signal" then return code end
@@ -65,7 +75,7 @@ function os.execute(cmd)
     cmd = restricted(cmd)
     if not cmd then return nil, "Command execution disabled via shell_escape='p'" end
   end
-  return wait_status(execute(cmd))
+  return wait_status(execute(with_output_directory(cmd)))
 end
 
 function io.popen(cmd, how)
@@ -75,5 +85,5 @@ function io.popen(cmd, how)
     cmd = restricted(cmd)
     if not cmd then return nil, "specific command execution disabled" end
   end
-  return popen(cmd, how)
+  return popen(with_output_directory(cmd), how)
 end
