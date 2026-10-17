@@ -1,0 +1,74 @@
+ restricted system commands enabled.
+(./token-fields.tex
+count: command=111 cmdname=register mode=0 index=0 csname=count active=false ex
+pandable=false protected=false
+tolerance: command=88 cmdname=assign_int index nil csname=tolerance active=fals
+e expandable=false protected=false
+c: command=88 cmdname=assign_int index set =5 csname=c active=false expandable=
+false protected=false
+d: command=90 cmdname=assign_dimen index set =6 csname=d active=false expandabl
+e=false protected=false
+s: command=91 cmdname=assign_glue index set =7 csname=s active=false expandable
+=false protected=false
+m: command=92 cmdname=assign_mu_glue index set =8 csname=m active=false expanda
+ble=false protected=false
+t: command=87 cmdname=assign_toks index set =9 csname=t active=false expandable
+=false protected=false
+a: command=89 cmdname=assign_attr index set =10 csname=a active=false expandabl
+e=false protected=false
+x: command=82 cmdname=char_given mode=65 index=65 csname=x active=false expanda
+ble=false protected=false
+y: command=83 cmdname=math_given mode=4660 index=4660 csname=y active=false exp
+andable=false protected=false
+p: command=147 cmdname=call index set csname=p active=false expandable=true pro
+tected=true
+q: command=147 cmdname=call index set csname=q active=false expandable=true pro
+tected=false
+r: command=0 cmdname=relax index nil csname=r active=false expandable=false pro
+tected=false
+relax: command=0 cmdname=relax index nil csname=relax active=false expandable=f
+alse protected=false
+f: command=109 cmdname=set_font mode=1 index=1 csname=f active=false expandable
+=false protected=false
+nullfont: command=109 cmdname=set_font mode=0 index=0 csname=nullfont active=fa
+lse expandable=false protected=false
+par: command=13 cmdname=par_end index nil csname=par active=false expandable=fa
+lse protected=false
+end: command=14 cmdname=stop index set csname=end active=false expandable=false
+ protected=false
+undefinedcs: command=133 cmdname=undefined_cs index set csname= active=false ex
+pandable=true protected=false
+toks: command=86 cmdname=toks_register index set csname=toks active=false expan
+dable=false protected=false
+box: command=21 cmdname=make_box index set csname=box active=false expandable=f
+alse protected=false
+catcode: command=103 cmdname=def_char_code index nil csname=catcode active=fals
+e expandable=false protected=false
+the: command=145 cmdname=the index set csname=the active=false expandable=true 
+protected=false
+ifx: command=139 cmdname=if_test mode=12 index=12 csname=ifx active=false expan
+dable=true protected=false
+lastpenalty: command=85 cmdname=last_item index set csname=lastpenalty active=f
+alse expandable=false protected=false
+hsize: command=90 cmdname=assign_dimen index nil csname=hsize active=false expa
+ndable=false protected=false
+everypar: command=87 cmdname=assign_toks index nil csname=everypar active=false
+ expandable=false protected=false
+baselineskip: command=91 cmdname=assign_glue index nil csname=baselineskip acti
+ve=false expandable=false protected=false
+active: command=147 cmdname=call index set csname=~ active=true expandable=true
+ protected=false
+a: command=11 cmdname=letter mode=97 index=97 csname=nil active=false expandabl
+e=false protected=false
+##: command=6 cmdname=mac_param mode=1 index=1 csname=nil active=false expandab
+le=false protected=false
+lbrace: command=1 cmdname=left_brace mode=123 index=123 csname=nil active=false
+ expandable=false protected=false
+space: command=10 cmdname=spacer mode=32 index=32 csname=nil active=false expan
+dable=false protected=false
+other: command=12 cmdname=other_char mode=48 index=48 csname=nil active=false e
+xpandable=false protected=false
+tok: 23068769 25165872
+type: token nil)
+No pages of output.
+Transcript written on token-fields.log.

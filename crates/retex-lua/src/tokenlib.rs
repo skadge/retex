@@ -54,7 +54,29 @@ fn token_field(lua: &Lua, t: Token, key: &str) -> mlua::Result<Value> {
         match key {
             "command" => R::I(i64::from(cmd as u8)),
             "cmdname" => R::S(cmd.name().as_bytes().to_vec()),
-            "mode" | "index" => R::I(i64::from(chr)),
+            "mode" => R::I(i64::from(chr)),
+            // Observed in LuaTeX: the register number for registers made
+            // with \countdef and friends, nil for the internal parameters
+            // of the same commands, for the code tables and for modifiers
+            // beyond the character range (\relax, \par); otherwise the
+            // modifier.
+            "index" => match cmd {
+                Cmd::AssignInt
+                | Cmd::AssignAttr
+                | Cmd::AssignDimen
+                | Cmd::AssignGlue
+                | Cmd::AssignMuGlue
+                | Cmd::AssignToks => {
+                    if chr >= retex_engine::scan::REG_OFFSET {
+                        R::I(i64::from(chr - retex_engine::scan::REG_OFFSET))
+                    } else {
+                        R::Nil
+                    }
+                }
+                Cmd::DefCharCode | Cmd::DefDelCode | Cmd::DefFamily => R::Nil,
+                _ if chr > 0x10_FFFF => R::Nil,
+                _ => R::I(i64::from(chr)),
+            },
             "tok" => R::I(i64::from(t.0)),
             "id" => R::I(i64::from(t.0)),
             "csname" => {
@@ -171,6 +193,32 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     .is_some_and(|cs| e.eqtb.meaning(cs).cmd != Cmd::UndefinedCs)
             })
         })?,
+    )?;
+    // token.get_<field>(t) is t.<field> (LuaTeX manual §10.4; expl3's
+    // \token_if_primitive:N uses get_command, get_index and get_mode).
+    for field in [
+        "active",
+        "cmdname",
+        "command",
+        "csname",
+        "expandable",
+        "id",
+        "index",
+        "mode",
+        "protected",
+        "tok",
+    ] {
+        t.set(
+            format!("get_{field}"),
+            lua.create_function(move |lua, v: Value| match to_token(&v) {
+                Some(tok) => token_field(lua, tok, field),
+                None => Ok(Value::Nil),
+            })?,
+        )?;
+    }
+    t.set(
+        "type",
+        lua.create_function(|_, v: Value| Ok(to_token(&v).map(|_| "token")))?,
     )?;
     t.set("biggest_char", lua.create_function(|_, ()| Ok(0x10_FFFF))?)?;
     t.set(

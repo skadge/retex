@@ -1,0 +1,52 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The token.get_<field> accessors agree with the fields of token
+% userdata; `index` is set only for registers and some other commands.
+\countdef\c=5 \dimendef\d=6 \skipdef\s=7 \muskipdef\m=8 \toksdef\t=9
+\attributedef\a=10 \chardef\x=65 \mathchardef\y="1234
+\protected\def\p{} \def\q{} \let\r\relax \font\f=cmr10
+\catcode`\~=13 \def~{}
+\directlua{
+  local fields = { "command", "cmdname", "mode", "index", "csname",
+    "active", "expandable", "protected" }
+  % `mode` and `index` are internal locations for some commands: only
+  % whether `index` is nil is shown for these.
+  local exact = { register = true, char_given = true, math_given = true,
+    set_font = true, letter = true, other_char = true, spacer = true,
+    mac_param = true, left_brace = true, if_test = true }
+  local function show(name, t)
+    local out = {}
+    for _, f in ipairs(fields) do
+      local v = token["get_" .. f](t)
+      if not (v == t[f]) then out[\string#out + 1] = "MISMATCH" end
+      if (f == "mode" or f == "index") and not exact[t.cmdname] then
+        if f == "index" then
+          out[\string#out + 1] = "index " .. (v == nil and "nil" or "set")
+        end
+        if f == "index" and v and t.cmdname:find("^assign_") then
+          out[\string#out + 1] = "=" .. v
+        end
+      else
+        out[\string#out + 1] = f .. "=" .. tostring(v)
+      end
+    end
+    texio.write_nl(name .. ": " .. table.concat(out, " "))
+  end
+  for _, n in ipairs{ "count", "tolerance", "c", "d", "s", "m", "t", "a",
+      "x", "y", "p", "q", "r", "relax", "f", "nullfont", "par", "end",
+      "undefinedcs", "toks", "box", "catcode", "the", "ifx",
+      "lastpenalty", "hsize", "everypar", "baselineskip" } do
+    show(n, token.create(n))
+  end
+  show("active", token.create(126))
+  show("a", token.new(97, 11))
+  show("#", token.new(1, 6))
+  show("lbrace", token.new(123, 1))
+  show("space", token.new(32, 10))
+  show("other", token.new(48, 12))
+  texio.write_nl("tok: " .. token.get_tok(token.new(97, 11)) .. " "
+    .. token.new(48, 12).tok)
+  texio.write_nl("type: " .. tostring(token.type(token.new(97, 11))) .. " "
+    .. tostring(token.type(1)))
+}
+\end
