@@ -1,0 +1,18 @@
+ restricted system commands enabled.
+(./pdf-whatsit-attrs.tex
+whatsit16=5 whatsit20=5 glyph0=5 whatsit21=5 glue13=5 whatsit19=5 whatsit22=5 w
+hatsit31=5 whatsit32=5 whatsit30=5 glue13=5 whatsit29=5 whatsit33=5 whatsit3=5 
+whatsit8=5 whatsit1=5 whatsit0=5 whatsit2=5 whatsit7=5
+link: string [/Border [0 0 1]] -1073741824 -1073741824 -1073741824 number
+copy: [/Border [0 0 1] /StructParent 7] 65536 99
+annot: whatsit [/Subtype/Text] 131072 -1073741824 number
+annot: [/Subtype/Square] 65536
+new: 0 0 0 []
+new: 0 0 []
+! OK (see the transcript file).
+l.40 \showboxdepth=1 \showboxbreadth=3 \showbox0
+                                                
+)
+(see the transcript file for additional information)
+warning  (pdf backend): no pages of output.
+Transcript written on pdf-whatsit-attrs.log.

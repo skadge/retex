@@ -1920,6 +1920,18 @@ fn new_whatsit(sub: u16) -> retex_engine::nodes::Whatsit {
         ws::PDF_RESTORE => Whatsit::PdfRestore,
         ws::PDF_REFOBJ => Whatsit::PdfRefobj { objnum: 0 },
         ws::PDF_END_LINK => Whatsit::PdfEndLink,
+        // Observed: new links and annotations have zero dimensions.
+        ws::PDF_START_LINK => Whatsit::PdfStartLink {
+            dims: [0; 3],
+            objnum: 0,
+            attr: Vec::new(),
+            action: retex_engine::pdfext::PdfAction::User(Vec::new()),
+        },
+        ws::PDF_ANNOT => Whatsit::PdfAnnot {
+            dims: [0; 3],
+            objnum: 0,
+            data: Vec::new(),
+        },
         ws::SAVE_POS => Whatsit::SavePos,
         ws::PDF_LINK_STATE => Whatsit::PdfLinkState { state: 0 },
         ws::USER_DEFINED => Whatsit::UserDefined {
@@ -1930,6 +1942,15 @@ fn new_whatsit(sub: u16) -> retex_engine::nodes::Whatsit {
             fields: Vec::new(),
             data: Vec::new(),
         },
+    }
+}
+
+/// The index of `width`, `height` or `depth` in a whatsit's dimensions.
+fn dim_index(key: &str) -> usize {
+    match key {
+        "width" => 0,
+        "height" => 1,
+        _ => 2,
     }
 }
 
@@ -1953,6 +1974,17 @@ fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) ->
         (Whatsit::PdfColorstack { data, .. }, "data") => R::S(data.clone()),
         (Whatsit::PdfSetmatrix { data }, "data") => R::S(data.clone()),
         (Whatsit::PdfRefobj { objnum }, "objnum") => R::I((*objnum).into()),
+        // Observed: `link_attr` reads as a string; running dimensions
+        // read as -2^30.
+        (Whatsit::PdfStartLink { objnum, .. } | Whatsit::PdfAnnot { objnum, .. }, "objnum") => {
+            R::I((*objnum).into())
+        }
+        (Whatsit::PdfStartLink { attr, .. }, "link_attr") => R::S(attr.clone()),
+        (Whatsit::PdfAnnot { data, .. }, "data") => R::S(data.clone()),
+        (
+            Whatsit::PdfStartLink { dims, .. } | Whatsit::PdfAnnot { dims, .. },
+            "width" | "height" | "depth",
+        ) => R::I(dims[dim_index(key)].into()),
         // lualinksplit reads a link state as `objnum` with the subtype
         // switched to pdf_refobj (the field it shares in LuaTeX).
         (Whatsit::PdfLinkState { state }, "objnum") => R::I((*state).into()),
@@ -2073,7 +2105,19 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
                     *data = s.clone();
                 }
             }
-            (Whatsit::PdfRefobj { objnum }, "objnum") => *objnum = i as i32,
+            (Whatsit::PdfRefobj { objnum }, "objnum")
+            | (Whatsit::PdfStartLink { objnum, .. }, "objnum")
+            | (Whatsit::PdfAnnot { objnum, .. }, "objnum") => *objnum = i as i32,
+            (Whatsit::PdfStartLink { attr: data, .. }, "link_attr")
+            | (Whatsit::PdfAnnot { data, .. }, "data") => {
+                if let Some(s) = &s {
+                    *data = s.clone();
+                }
+            }
+            (
+                Whatsit::PdfStartLink { dims, .. } | Whatsit::PdfAnnot { dims, .. },
+                "width" | "height" | "depth",
+            ) => dims[dim_index(key)] = i as i32,
             (Whatsit::PdfLinkState { state }, "value" | "objnum") => *state = i as i32,
             (Whatsit::UserDefined { user_id, .. }, "user_id") => *user_id = i as i32,
             (Whatsit::UserDefined { value, .. }, "type") => {
