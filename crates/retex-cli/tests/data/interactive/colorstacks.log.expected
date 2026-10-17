@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+**colorstacks.tex
+(./colorstacks.tex ra=17 [0] [0] [0] [0] la=17, ll=31 [0] [0])
+warning  (pdf backend): unreferenced destination with num '4'
+
+warning  (pdf backend): unreferenced destination with num '3'
+
+warning  (pdf backend): unreferenced destination with num '2'
+Output written on colorstacks.pdf (6 pages, 4514 bytes).
+
+PDF statistics: 42 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 33 words of extra memory for PDF output out of 10000 (max. 100000000)
+

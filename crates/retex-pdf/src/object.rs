@@ -9,7 +9,7 @@
 use crate::num::write_fixed;
 
 /// An indirect object reference `n 0 R`. Generation numbers are always 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ObjRef(pub u32);
 
 impl ObjRef {

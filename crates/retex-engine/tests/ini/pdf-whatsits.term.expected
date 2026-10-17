@@ -1,0 +1,42 @@
+ restricted system commands enabled.
+(./pdf-whatsits.tex
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\pdfannot(2.0+3.0)x1.0{/Subtype /Text}
+.\pdfannot(*+*)x*{/A (x)}
+.\pdfstartlink(*+*)x* attr{/B 1} action goto name{foo}
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfstartlink(*+*)x* action goto num42
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfstartlink(*+*)x3.0 action page3{/Fit}
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfstartlink(*+*)x* action file{f.pdf} goto name{n}
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfstartlink(*+*)x* action file{f.pdf} page2{/FitH 3}
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfstartlink(*+*)x* action user{/S /U}
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfdest name{a} xyz
+.\pdfdest name{b} xyz zoom1500
+.\pdfdest num4 fit
+.\pdfdest name{c} fith
+.\pdfdest name{d} fitb
+.\pdfdest name{e} fitbh
+.\pdfdest name{f} fitbv
+.\pdfdest name{g} fitv
+.\pdfdest name{h} fitr(*+*)x*
+.\pdfdest name{i} fitr(2.0+3.0)x1.0
+
+! OK.
+l.26 \showbox0
+              
+)
+(see the transcript file for additional information)
+warning  (pdf backend): no pages of output.
+Transcript written on pdf-whatsits.log.

@@ -1,0 +1,30 @@
+ restricted system commands enabled.
+**link-end.tex
+(./link-end.tex
+Underfull \hbox (badness 1960) in paragraph at lines 10--10
+| []|
+
+\hbox(7.0+2.0)x100.0, glue set 2.7, direction TLT []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+|
+
+\hbox(7.0+2.0)x100.0, direction TLT []
+
+
+Underfull \hbox (badness 488) in paragraph at lines 11--11
+[]| |
+
+\hbox(7.0+2.0)x100.0, glue set 1.7, direction TLT []
+
+[0])
+warning  (pdf backend): unreferenced destination with name 'b'
+
+warning  (pdf backend): unreferenced destination with name 'a'
+Output written on link-end.pdf (1 page, 2279 bytes).
+
+PDF statistics: 15 PDF objects out of 1000 (max. 8388607)
+ 2 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+

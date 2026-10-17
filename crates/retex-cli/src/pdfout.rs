@@ -9,11 +9,13 @@ use std::sync::Arc;
 
 use retex_engine::Engine;
 use retex_engine::backend as bk;
+use retex_engine::pdfext::{DestPos, PageItems, PdfObject};
 use retex_engine::shipout::{Backend, Finished};
 use retex_font::LoadedFont;
 use retex_pdf::{
     DecimalDigits, Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo,
-    ImageData, InfoOptions, LiteralMode, Options, WriterOptions,
+    ImageData, InfoOptions, LinkAction, LiteralMode, ObjRef, Options, OutlineItem, RawObject,
+    WriterOptions, interactive::DestView,
 };
 
 /// The PDF backend.
@@ -66,16 +68,31 @@ impl PdfBackend {
             return;
         }
         let int = |i: u32| engine.eqtb.int(i);
+        let major = int(bk::MAJOR_VERSION).max(1) as u32;
+        let minor = int(bk::MINOR_VERSION).max(0) as u32;
+        // Observed: no object streams before PDF 1.5.
+        let objstm_ok = major > 1 || minor >= 5;
         let writer = WriterOptions {
             compress_level: int(bk::COMPRESS_LEVEL).clamp(0, 9) as u32,
-            obj_compress_level: int(bk::OBJ_COMPRESS_LEVEL).clamp(0, 3) as u32,
-            major_version: int(bk::MAJOR_VERSION).max(1) as u32,
-            minor_version: int(bk::MINOR_VERSION).max(0) as u32,
+            obj_compress_level: if objstm_ok {
+                int(bk::OBJ_COMPRESS_LEVEL).clamp(0, 3) as u32
+            } else {
+                0
+            },
+            major_version: major,
+            minor_version: minor,
         };
         let info = InfoOptions {
             producer: "LuaTeX-1.22.0".into(),
             creator: "TeX".into(),
-            banner: "This is LuaTeX, Version 1.22.0 (TeX Live 2025/Debian)".into(),
+            banner: format!(
+                "This is {}, Version 1.22.0 (TeX Live 2025/Debian)",
+                if harfbuzz_banner(engine) {
+                    "LuaHBTeX"
+                } else {
+                    "LuaTeX"
+                }
+            ),
             date: engine.start_time.pdf_date(),
             suppress: int(156).max(0) as u32,
             extra: Vec::new(),
@@ -87,6 +104,7 @@ impl PdfBackend {
             decimal_digits: DecimalDigits::new(i64::from(int(bk::DECIMAL_DIGITS))),
             omit_cidset: int(157) != 0,
             info,
+            counter: engine.pdf.counter.clone(),
         };
         match File::create(&self.path) {
             Ok(f) => match Document::new(BufWriter::new(f), opts) {
@@ -122,6 +140,9 @@ impl PdfBackend {
         if let Err(e) = doc.define_font(f, id, size) {
             self.error = Some(e.to_string());
             return None;
+        }
+        if let Some(&(res, obj)) = engine.pdf.fonts.get(&f) {
+            doc.preset_font(id, res, retex_pdf::ObjRef(obj as u32));
         }
         self.fonts.insert(f, (id, lf.clone()));
         Some((id, lf))
@@ -404,9 +425,104 @@ impl Backend for PdfBackend {
 
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.open(engine);
+        let pre = engine
+            .pdf
+            .page_refs
+            .get(&(engine.total_pages as i32 + 1))
+            .map(|&n| ObjRef(n as u32));
         if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.begin_page(width, height)
+            && let Err(e) = doc.begin_page_as(width, height, pre)
         {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn abandon(&mut self, remove: bool) {
+        if self.doc.take().is_none() {
+            return;
+        }
+        // The buffered document is dropped; what reached the file goes.
+        let _ = if remove {
+            std::fs::remove_file(&self.path)
+        } else {
+            std::fs::write(&self.path, b"")
+        };
+    }
+
+    fn begin_object(&mut self, engine: &Engine) {
+        self.open(engine);
+        if let Some(doc) = self.doc.as_mut() {
+            doc.start_object_stream();
+        }
+    }
+
+    fn current_page_object(&self) -> Option<i32> {
+        Some(self.doc.as_ref()?.page_ref()?.0 as i32)
+    }
+
+    fn write_object(&mut self, engine: &Engine, obj: &PdfObject) {
+        self.open(engine);
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        if let Err(e) = doc.write_raw(ObjRef(obj.num.max(0) as u32), &raw_object(engine, obj)) {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn close_page_contents(&mut self, _engine: &Engine, items: &PageItems) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        let mut r = Ok(());
+        for part in [&items.attr.0, &items.attr.1] {
+            if !part.is_empty() {
+                r = r.and_then(|_| doc.add_page_attr(part));
+            }
+        }
+        let mut res = items.resources.0.clone();
+        if !items.resources.1.is_empty() {
+            if !res.is_empty() {
+                res.push(b' ');
+            }
+            res.extend_from_slice(&items.resources.1);
+        }
+        if !res.is_empty() {
+            r = r.and_then(|_| doc.set_page_resources(&res));
+        }
+        let has = !items.annots.is_empty() || !items.links.is_empty();
+        if let Err(e) = r.and_then(|_| doc.close_page_contents(has)) {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn page_items(&mut self, engine: &Engine, items: &PageItems) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        let obj = |n: i32| ObjRef(n.max(0) as u32);
+        let mut r = Ok(());
+        for (n, a) in &items.annots {
+            r = r.and_then(|_| match a {
+                Some((rect, data)) => doc.add_annot(obj(*n), *rect, data),
+                None => doc.add_annot_ref(obj(*n)),
+            });
+        }
+        for l in &items.links {
+            let action = if l.user {
+                LinkAction::User(&l.action)
+            } else {
+                LinkAction::Action(&l.action)
+            };
+            r = r.and_then(|_| doc.add_link(obj(l.objnum), l.rect, &l.attr, action));
+        }
+        for o in &items.objects {
+            r = r.and_then(|_| doc.add_page_object(obj(o.num), raw_object(engine, o)));
+        }
+        for (n, named, pos) in &items.dests {
+            r = r.and_then(|_| doc.add_dest(obj(*n), dest_view(*pos), *named));
+        }
+        if let Err(e) = r {
             self.error = Some(e.to_string());
         }
     }
@@ -472,10 +588,12 @@ impl Backend for PdfBackend {
         }
     }
 
-    fn finish(&mut self, _engine: &mut Engine) -> Option<Finished> {
-        let doc = self.doc.take()?;
+    fn finish(&mut self, engine: &mut Engine) -> Option<Finished> {
+        let mut doc = self.doc.take()?;
+        set_extras(&mut doc, engine);
         let fonts = self.by_pdf_font.clone();
         let mut embedded: Vec<String> = self.type1_files.clone();
+        let stats = doc.objstm_stats();
         let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;
             embedded.push(lf.tex.path.to_string_lossy().into_owned());
@@ -501,9 +619,106 @@ impl Backend for PdfBackend {
         }
         let size = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
         Some(Finished {
+            objstm: stats.get(),
             file: self.display_name.clone(),
             size,
             embedded,
         })
     }
+}
+
+/// The writer's view of an engine object.
+fn raw_object(engine: &Engine, obj: &PdfObject) -> RawObject {
+    if obj.stream {
+        RawObject::Stream {
+            attr: obj.attr.clone(),
+            data: obj.data.clone(),
+            compress: engine.eqtb.int(bk::COMPRESS_LEVEL) > 0,
+        }
+    } else {
+        RawObject::Plain {
+            body: obj.data.clone(),
+            objstm: !obj.uncompressed,
+        }
+    }
+}
+
+/// The writer's view of a destination.
+fn dest_view(p: DestPos) -> DestView {
+    match p {
+        DestPos::Xyz { x, y, zoom } => DestView::Xyz { x, y, zoom },
+        DestPos::Fit => DestView::Fit,
+        DestPos::FitB => DestView::FitB,
+        DestPos::FitH(y) => DestView::FitH(y),
+        DestPos::FitBH(y) => DestView::FitBH(y),
+        DestPos::FitV(x) => DestView::FitV(x),
+        DestPos::FitBV(x) => DestView::FitBV(x),
+        DestPos::FitR(r) => DestView::FitR(r),
+    }
+}
+
+/// Hands the document-level texts and structures to the writer.
+fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
+    let pdf = &engine.pdf;
+    let r = |n: i32| ObjRef(n.max(0) as u32);
+    let lua = |t: &Option<Vec<u8>>| t.clone().unwrap_or_default();
+    let mut info = pdf.info.clone();
+    if let Some(l) = &pdf.lua.info {
+        if !info.is_empty() && !l.is_empty() {
+            info.push(b' ');
+        }
+        info.extend_from_slice(l);
+    }
+    doc.info_mut().extra = info;
+    let e = doc.extras_mut();
+    e.missing_dests = pdf.doc.missing_dests.iter().map(|&n| r(n)).collect();
+    e.missing_threads = pdf
+        .doc
+        .missing_threads
+        .iter()
+        .map(|(n, t)| (r(*n), t.clone()))
+        .collect();
+    e.dest_names = pdf
+        .doc
+        .dest_names
+        .iter()
+        .map(|(k, n)| (k.clone(), r(*n)))
+        .collect();
+    e.outlines = pdf
+        .outlines
+        .iter()
+        .map(|o| OutlineItem {
+            obj: r(o.objnum),
+            title: r(o.title),
+            action: r(o.action),
+            attr: o.attr.clone(),
+            count: o.count,
+        })
+        .collect();
+    e.pages_attr = (pdf.doc.pages_attr.clone(), lua(&pdf.lua.pages_attributes));
+    e.names = (pdf.names.clone(), lua(&pdf.lua.names));
+    e.catalog = (pdf.catalog.clone(), lua(&pdf.lua.catalog));
+    e.open_action = pdf.open_action.map(r);
+    e.trailer = pdf.trailer.clone();
+    let mut id = pdf.doc.trailer_id.clone();
+    if id.is_empty() {
+        id = lua(&pdf.lua.trailer_id);
+    }
+    e.trailer_id = id;
+}
+
+/// Whether the PDF banner names LuaHBTeX: `lualatex` runs LuaHBTeX, while
+/// `luatex` (also with `--fmt=lualatex`, as l3build calls it) and ini runs
+/// are LuaTeX.
+fn harfbuzz_banner(engine: &Engine) -> bool {
+    let prog = std::env::args()
+        .next()
+        .map(|a| {
+            std::path::Path::new(&a)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    !engine.ini_version && !prog.starts_with("luatex")
 }

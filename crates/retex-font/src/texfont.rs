@@ -206,6 +206,9 @@ pub struct TexFont {
     pub math: Option<Vec<(&'static str, MathValue)>>,
     /// Characters sorted by code, with their glyph ids.
     chars: Vec<(u32, u16)>,
+    /// Direct lookup of `chars` for codes below [`LOW_CODES`] (`NO_GLYPH`
+    /// if absent): text characters are looked up for every glyph drawn.
+    low: Box<[u16]>,
     /// Widths by glyph id.
     widths: Vec<i32>,
     /// Heights, depths and italic corrections by glyph id.
@@ -266,6 +269,21 @@ pub fn resolve_size_f64(font: &OpenTypeFont, tex_size: i32) -> f64 {
 /// [`resolve_size_f64`], rounded to scaled points.
 pub fn resolve_size(font: &OpenTypeFont, tex_size: i32) -> i32 {
     round_sp(resolve_size_f64(font, tex_size))
+}
+
+/// Codes looked up directly (Latin, Greek, Cyrillic, punctuation, ...).
+const LOW_CODES: usize = 0x3000;
+const NO_GLYPH: u16 = u16::MAX;
+
+/// The direct lookup table for codes below [`LOW_CODES`].
+fn low_table(chars: &[(u32, u16)]) -> Box<[u16]> {
+    let mut t = vec![NO_GLYPH; LOW_CODES];
+    for &(c, g) in chars {
+        if let Some(slot) = t.get_mut(c as usize) {
+            *slot = g;
+        }
+    }
+    t.into_boxed_slice()
 }
 
 impl TexFont {
@@ -412,6 +430,7 @@ impl TexFont {
             units_per_em: upem,
             params,
             math,
+            low: low_table(&chars),
             chars,
             widths,
             vertical,
@@ -431,6 +450,9 @@ impl TexFont {
 
     /// The glyph id of character `code`.
     pub fn glyph(&self, code: u32) -> Option<u16> {
+        if let Some(&g) = self.low.get(code as usize) {
+            return (g != NO_GLYPH).then_some(g);
+        }
         self.chars
             .binary_search_by_key(&code, |&(c, _)| c)
             .ok()
@@ -802,6 +824,7 @@ impl TexFont {
             units_per_em,
             params,
             math,
+            low: low_table(&chars),
             chars,
             widths,
             vertical,

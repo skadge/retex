@@ -1,0 +1,38 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=200pt
+\parfillskip=0pt plus 1fil \baselineskip=12pt \topskip=10pt
+\def\s{\hskip 3pt plus 10pt}\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\pdfextension info {/Producer (Me)/Creator (You) /CreationDate (D:2000) /Trapped /True}
+\pdfextension info {/ModDate (D:2001)}
+\pdfextension names {/JavaScript 5 0 R}
+\pdfextension catalog {/A 1} openaction goto name {zzz}
+\pdfextension catalog {/B 2}
+\pdfextension outline goto name {aa} count 3 {A(b)\string\c}
+\pdfextension outline goto name {bb} count 1 {B}
+\pdfextension outline goto name {cc} {C}
+\pdfextension outline goto name {dd} {D}
+\pdfextension outline goto name {ee} {E}
+\pdfextension outline user {<< /S /URI /URI (http://u) >>} {U}
+\pdfextension outline useobjnum 1 {Use}
+\immediate\pdfextension obj file {data.txt}
+\immediate\pdfextension obj stream file {data.txt}
+\immediate\pdfextension obj stream attr {/X 1} {abc}
+\pdfextension colorstack 0 set {0 0 1 rg}
+\edef\cs{\pdffeedback colorstackinit page direct {0 g}}
+\edef\cst{\pdffeedback colorstackinit direct {1 g}}
+\message{[\cs][\cst]}
+\pdfextension colorstack \cs push {0.5 g}
+\pdfextension colorstack \cst push {0.7 g}
+\noindent\pdfextension startlink goto name {zzz}\x{10pt}\pdfextension endlink\s
+\pdfextension startlink goto name {aaa}\x{10pt}\pdfextension endlink\s
+\pdfextension startlink goto file {f.pdf} page 3 {/Fit} \x{10pt}\pdfextension endlink\s
+\pdfextension startlink thread file {f.pdf} name {th}\x{10pt}\pdfextension endlink\s
+\pdfextension startlink thread name {th2}\x{10pt}\pdfextension endlink\s
+\par
+\vfill\penalty-10000
+\noindent\x{10pt}\par
+\end

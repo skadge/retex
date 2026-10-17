@@ -341,7 +341,7 @@ fn install_feedback(lua: &Lua, t: &Table) -> mlua::Result<()> {
         ("getlastlink", |e| e.pdf.last_link),
         ("getlastannot", |e| e.pdf.last_annot),
         ("getretval", |e| e.pdf.retval),
-        ("getmaxobjnum", |e| e.pdf.next_obj),
+        ("getmaxobjnum", |e| e.pdf.max_obj()),
         ("gethpos", |e| e.pdf.pos.0),
         ("getvpos", |e| e.pdf.pos.1),
     ];
@@ -365,7 +365,7 @@ fn install_feedback(lua: &Lua, t: &Table) -> mlua::Result<()> {
         create_function_plain_errors(lua, |lua, ()| {
             with_engine(lua, |e| {
                 let written = e.pdf.objects.values().filter(|o| o.written).count() as i64;
-                (written, i64::from(e.pdf.next_obj) - written)
+                (written, i64::from(e.pdf.max_obj()) - written)
             })
         })?,
     )?;
@@ -695,18 +695,18 @@ fn install_objects(lua: &Lua, t: &Table) -> mlua::Result<()> {
                 return err("pdf.newcolorstack() expects a string as first argument");
             };
             let init = init.as_bytes().to_vec();
-            let mut direct = false;
+            let mut lmode = literal_mode::ORIGIN;
             if let Some(Value::String(m)) = args.get(1) {
                 match MODES
                     .iter()
                     .find(|(n, _)| n.as_bytes() == m.as_bytes().as_ref())
                 {
-                    Some(&(_, mode)) => direct = mode == literal_mode::DIRECT,
+                    Some(&(_, mode)) => lmode = mode,
                     None => return err("invalid literal mode in pdf.newcolorstack()"),
                 }
             }
             let page = matches!(args.get(2), Some(Value::Boolean(true)));
-            with_engine(lua, |e| i64::from(e.pdf_new_colorstack(init, page, direct)))
+            with_engine(lua, |e| i64::from(e.pdf_new_colorstack(init, page, lmode)))
         })?,
     )?;
     Ok(())

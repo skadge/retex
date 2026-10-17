@@ -21,14 +21,35 @@
 //!   `trailer`; with them, with a cross-reference stream (`/W [ 1 n 1 ]`,
 //!   `n` the number of bytes of the largest offset, object 0 as
 //!   `00 0000 FF`) that is itself listed in the table.
+//! * Object numbers that were allocated but never written are free entries,
+//!   chained as the PDF specification describes: entry 0 points to the
+//!   first free object, each free object to the next, the last one to 0.
+//!   In a table, object 0 has generation 65535 and the others 0; in a
+//!   cross-reference stream all free entries have generation 255.
+//! * After an object was written with `uncompressed`
+//!   ([`PdfWriter::disable_object_streams`]), no further object goes into
+//!   an object stream.
+//!
+//! # Object numbers
+//!
+//! Numbers come from an [`ObjCounter`] that the writer may share with the
+//! TeX engine, so that numbers handed out to TeX and Lua code
+//! (`\pdffeedback lastobj`, `pdf.reserveobj`, page references) are the
+//! numbers in the file, in allocation order.
 
+use std::cell::Cell;
 use std::io::Write;
+use std::rc::Rc;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
 use crate::Error;
 use crate::object::{ObjRef, write_hex};
+
+/// The highest PDF object number allocated so far, shared between the
+/// writer and whoever else hands out object numbers.
+pub type ObjCounter = Rc<Cell<u32>>;
 
 /// Maximum number of objects in one object stream (LuaTeX's value).
 pub const OBJSTM_MAX: usize = 100;
@@ -70,6 +91,10 @@ pub struct Trailer {
     pub info: Option<ObjRef>,
     /// The two parts of the file identifier `/ID`, if any.
     pub id: Option<([u8; 16], [u8; 16])>,
+    /// Extra entries (`\pdfextension trailer`), written after `/Info`.
+    pub extra: Vec<u8>,
+    /// A verbatim `/ID` value (`\pdfvariable trailerid`) replacing `id`.
+    pub raw_id: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -111,16 +136,45 @@ pub struct PdfWriter<W: Write> {
     opts: WriterOptions,
     xref: Vec<XrefEntry>,
     objstm: Option<ObjStm>,
+    counter: ObjCounter,
+    objstm_disabled: bool,
+    stats: ObjStmStats,
+    /// Streams being compressed on worker threads, written by
+    /// [`flush_deferred`](Self::flush_deferred) in the order they were
+    /// started.
+    deferred: Vec<Deferred>,
 }
+
+/// A stream whose compression runs on a worker thread.
+struct Deferred {
+    r: ObjRef,
+    entries: Vec<u8>,
+    result: std::thread::JoinHandle<Result<Vec<u8>, Error>>,
+}
+
+/// Objects written into object streams and the number of object streams,
+/// shared so that they can be read after the writer is gone (LuaTeX's
+/// "compressed objects within … object stream" statistics).
+pub type ObjStmStats = Rc<Cell<(u32, u32)>>;
 
 impl<W: Write> PdfWriter<W> {
     /// Creates a writer and writes the file header.
     pub fn new(out: W, opts: WriterOptions) -> Result<Self, Error> {
+        Self::with_counter(out, opts, ObjCounter::default())
+    }
+
+    /// Creates a writer that takes its object numbers from `counter`
+    /// (possibly shared, and possibly already advanced).
+    pub fn with_counter(out: W, opts: WriterOptions, counter: ObjCounter) -> Result<Self, Error> {
         let mut w = PdfWriter {
             out: Counting { inner: out, pos: 0 },
             opts,
             xref: vec![XrefEntry::Free],
             objstm: None,
+            counter,
+            objstm_disabled: false,
+            stats: ObjStmStats::default(),
+            deferred: Vec::new(),
         };
         let header = format!("%PDF-{}.{}\n", opts.major_version, opts.minor_version);
         w.out.write_all(header.as_bytes())?;
@@ -138,30 +192,44 @@ impl<W: Write> PdfWriter<W> {
 
     /// Allocates the next object number.
     pub fn alloc(&mut self) -> ObjRef {
-        self.xref.push(XrefEntry::Free);
-        ObjRef((self.xref.len() - 1) as u32)
+        let n = self.counter.get() + 1;
+        self.counter.set(n);
+        ObjRef(n)
+    }
+
+    /// The object counter.
+    pub fn counter(&self) -> &ObjCounter {
+        &self.counter
     }
 
     /// The number of objects allocated so far, including object 0.
     pub fn size(&self) -> u32 {
-        self.xref.len() as u32
+        self.counter.get() + 1
     }
 
-    fn check_ref(&self, r: ObjRef) -> Result<(), Error> {
-        match self.xref.get(r.0 as usize) {
-            Some(XrefEntry::Free) if r.0 != 0 => Ok(()),
-            _ => Err(Error::BadObject(r.0)),
-        }
+    /// Whether object `r` has been written.
+    pub fn is_written(&self, r: ObjRef) -> bool {
+        !matches!(self.xref.get(r.0 as usize), None | Some(XrefEntry::Free))
     }
 
-    /// Writes a non-stream object. It goes into an object stream when
-    /// `objcompresslevel > 0`.
-    pub fn write_object(&mut self, r: ObjRef, body: &[u8]) -> Result<(), Error> {
-        if self.opts.obj_compress_level == 0 {
-            return self.write_object_direct(r, body);
-        }
-        self.check_ref(r)?;
-        if self.objstm.is_none() {
+    /// The object-stream statistics (objects, streams), complete once the
+    /// file is finished.
+    pub fn objstm_stats(&self) -> ObjStmStats {
+        self.stats.clone()
+    }
+
+    /// Stops putting objects into object streams (LuaTeX does so for good
+    /// once an `uncompressed` object has been written).
+    pub fn disable_object_streams(&mut self) {
+        self.objstm_disabled = true;
+    }
+
+    /// Allocates the object stream the next object will go into, if
+    /// object streams are used and none is open. LuaTeX does this when it
+    /// begins writing an object, before the object's own references are
+    /// resolved.
+    pub fn start_object_stream(&mut self) {
+        if self.uses_object_streams() && self.objstm.is_none() {
             let num = self.alloc();
             self.objstm = Some(ObjStm {
                 num,
@@ -169,6 +237,37 @@ impl<W: Write> PdfWriter<W> {
                 data: Vec::new(),
             });
         }
+    }
+
+    /// Whether objects go into object streams.
+    pub fn uses_object_streams(&self) -> bool {
+        self.opts.obj_compress_level > 0 && !self.objstm_disabled
+    }
+
+    /// Checks that `r` is allocated and not written, and makes room for
+    /// its cross-reference entry.
+    fn check_ref(&mut self, r: ObjRef) -> Result<(), Error> {
+        if r.0 == 0 || r.0 > self.counter.get() {
+            return Err(Error::BadObject(r.0));
+        }
+        let i = r.0 as usize;
+        if self.xref.len() <= i {
+            self.xref.resize(i + 1, XrefEntry::Free);
+        }
+        match self.xref[i] {
+            XrefEntry::Free => Ok(()),
+            _ => Err(Error::BadObject(r.0)),
+        }
+    }
+
+    /// Writes a non-stream object. It goes into an object stream when
+    /// `objcompresslevel > 0` (and object streams were not disabled).
+    pub fn write_object(&mut self, r: ObjRef, body: &[u8]) -> Result<(), Error> {
+        if !self.uses_object_streams() {
+            return self.write_object_direct(r, body);
+        }
+        self.check_ref(r)?;
+        self.start_object_stream();
         let uncompressed = self.opts.compress_level == 0;
         let Some(stm) = self.objstm.as_mut() else {
             unreachable!("object stream was just created")
@@ -226,6 +325,53 @@ impl<W: Write> PdfWriter<W> {
         } else {
             (false, data)
         };
+        self.write_stream_payload(r, entries, payload, filter)
+    }
+
+    /// Like [`write_stream`](Self::write_stream) for compressible data, but
+    /// the compression runs on a worker thread while the caller goes on;
+    /// the object is written at the next [`flush_deferred`](Self::flush_deferred)
+    /// (at the latest by [`finish`](Self::finish)), so the output does not
+    /// depend on timing.
+    pub fn write_stream_deferred(
+        &mut self,
+        r: ObjRef,
+        entries: &[u8],
+        data: Vec<u8>,
+    ) -> Result<(), Error> {
+        self.check_ref(r)?;
+        let level = self.opts.compress_level;
+        if level == 0 {
+            return self.write_stream(r, entries, &data, true);
+        }
+        let result = std::thread::spawn(move || deflate(&data, level));
+        self.deferred.push(Deferred {
+            r,
+            entries: entries.to_vec(),
+            result,
+        });
+        Ok(())
+    }
+
+    /// Writes the deferred streams, waiting for their compression.
+    pub fn flush_deferred(&mut self) -> Result<(), Error> {
+        for d in std::mem::take(&mut self.deferred) {
+            let payload = d
+                .result
+                .join()
+                .map_err(|_| Error::Io(std::io::Error::other("compression thread panicked")))??;
+            self.write_stream_payload(d.r, &d.entries, &payload, true)?;
+        }
+        Ok(())
+    }
+
+    fn write_stream_payload(
+        &mut self,
+        r: ObjRef,
+        entries: &[u8],
+        payload: &[u8],
+        filter: bool,
+    ) -> Result<(), Error> {
         self.xref[r.0 as usize] = XrefEntry::InFile(self.out.pos);
         let mut head = format!("{} 0 obj\n<< ", r.0).into_bytes();
         head.extend_from_slice(entries);
@@ -292,6 +438,9 @@ impl<W: Write> PdfWriter<W> {
         if final_newline {
             stm.data.push(b'\n');
         }
+        let (objs, streams) = self.stats.get();
+        self.stats
+            .set((objs + stm.entries.len() as u32, streams + 1));
         // The header has ten pairs per line.
         let mut header = Vec::new();
         for (i, (num, off)) in stm.entries.iter().enumerate() {
@@ -312,7 +461,12 @@ impl<W: Write> PdfWriter<W> {
     /// Finishes the file: flushes the pending object stream, writes the
     /// cross-reference section and the trailer, and returns the output.
     pub fn finish(mut self, trailer: &Trailer) -> Result<W, Error> {
+        self.flush_deferred()?;
         self.flush_objstm()?;
+        let n = self.counter.get() as usize;
+        if self.xref.len() <= n {
+            self.xref.resize(n + 1, XrefEntry::Free);
+        }
         let mut tdict = Vec::new();
         if let Some(root) = trailer.root {
             tdict.extend_from_slice(format!(" /Root {root}").as_bytes());
@@ -320,7 +474,14 @@ impl<W: Write> PdfWriter<W> {
         if let Some(info) = trailer.info {
             tdict.extend_from_slice(format!(" /Info {info}").as_bytes());
         }
-        if let Some((a, b)) = &trailer.id {
+        if !trailer.extra.is_empty() {
+            tdict.push(b' ');
+            tdict.extend_from_slice(&trailer.extra);
+        }
+        if let Some(raw) = &trailer.raw_id {
+            tdict.extend_from_slice(b" /ID ");
+            tdict.extend_from_slice(raw);
+        } else if let Some((a, b)) = &trailer.id {
             tdict.extend_from_slice(b" /ID [ <");
             write_hex(&mut tdict, a);
             tdict.extend_from_slice(b"> <");
@@ -331,12 +492,13 @@ impl<W: Write> PdfWriter<W> {
         if self.opts.obj_compress_level == 0 {
             startxref = self.out.pos;
             let size = self.xref.len();
+            let next = next_free(&self.xref);
             let mut x = format!("xref\n0 {size}\n").into_bytes();
             for (i, e) in self.xref.iter().enumerate() {
                 let line = match e {
                     XrefEntry::InFile(off) => format!("{off:010} 00000 n \n"),
-                    _ if i == 0 => "0000000000 65535 f \n".to_string(),
-                    _ => "0000000000 00000 f \n".to_string(),
+                    _ if i == 0 => format!("{:010} 65535 f \n", next[i]),
+                    _ => format!("{:010} 00000 f \n", next[i]),
                 };
                 x.extend_from_slice(line.as_bytes());
             }
@@ -346,6 +508,7 @@ impl<W: Write> PdfWriter<W> {
             self.out.write_all(&x)?;
         } else {
             let xr = self.alloc();
+            self.xref.resize(xr.0 as usize + 1, XrefEntry::Free);
             startxref = self.out.pos;
             self.xref[xr.0 as usize] = XrefEntry::InFile(startxref);
             let size = self.xref.len();
@@ -359,14 +522,15 @@ impl<W: Write> PdfWriter<W> {
                 })
                 .max()
                 .unwrap_or(0);
+            let next = next_free(&self.xref);
+            let max = max.max(next.iter().copied().max().unwrap_or(0));
             let w2 = bytes_needed(max);
             let mut data = Vec::with_capacity(size * (w2 + 2));
             for (i, e) in self.xref.iter().enumerate() {
                 let (t, f2, f3) = match *e {
                     XrefEntry::InFile(o) => (1u8, o, 0u8),
                     XrefEntry::InStream { stream, index } => (2, stream as u64, index as u8),
-                    XrefEntry::Free if i == 0 => (0, 0, 0xff),
-                    XrefEntry::Free => (0, 0, 0),
+                    XrefEntry::Free => (0, next[i], 0xff),
                 };
                 data.push(t);
                 data.extend_from_slice(&f2.to_be_bytes()[8 - w2..]);
@@ -385,6 +549,20 @@ impl<W: Write> PdfWriter<W> {
         self.out.inner.flush()?;
         Ok(self.out.inner)
     }
+}
+
+/// The free-list link of every entry: for object 0 and each free object,
+/// the number of the next free object (0 at the end of the chain).
+fn next_free(xref: &[XrefEntry]) -> Vec<u64> {
+    let mut next = vec![0u64; xref.len()];
+    let mut last = 0usize;
+    for (i, e) in xref.iter().enumerate().skip(1) {
+        if matches!(e, XrefEntry::Free) {
+            next[last] = i as u64;
+            last = i;
+        }
+    }
+    next
 }
 
 /// Number of bytes needed to store `v` (at least 1).
@@ -431,6 +609,7 @@ mod tests {
                 root: Some(a),
                 info: None,
                 id: None,
+                ..Default::default()
             })
             .unwrap();
         let s = text(&out);
@@ -462,6 +641,7 @@ mod tests {
                 root: Some(a),
                 info: None,
                 id: None,
+                ..Default::default()
             })
             .unwrap();
         let s = text(&out);
@@ -503,6 +683,57 @@ mod tests {
         w.write_object_direct(a, b"null").unwrap();
         assert!(w.write_object_direct(a, b"null").is_err());
         assert!(w.write_object_direct(ObjRef(7), b"null").is_err());
+    }
+
+    #[test]
+    fn free_entries_are_chained() {
+        let opts = WriterOptions {
+            compress_level: 0,
+            obj_compress_level: 0,
+            ..Default::default()
+        };
+        // Observed in LuaTeX: `0000000004 65535 f` for object 0 when object
+        // 4 is the only one never written.
+        let counter = ObjCounter::default();
+        let mut w = PdfWriter::with_counter(Vec::new(), opts, counter.clone()).unwrap();
+        let refs: Vec<_> = (0..5).map(|_| w.alloc()).collect();
+        // Numbers allocated elsewhere share the counter.
+        counter.set(counter.get() + 1);
+        for (i, r) in refs.iter().enumerate() {
+            if i != 1 && i != 3 {
+                w.write_object(*r, b"null").unwrap();
+            }
+        }
+        let out = text(&w.finish(&Trailer::default()).unwrap());
+        assert!(out.contains(
+            "xref\n0 7\n0000000002 65535 f \n0000000020 00000 n \n0000000004 00000 f \n"
+        ));
+        assert!(out.contains("0000000006 00000 f \n"));
+        assert!(out.contains(" 00000 n \n0000000000 00000 f \ntrailer"));
+    }
+
+    #[test]
+    fn free_entries_in_xref_streams() {
+        let opts = WriterOptions {
+            compress_level: 0,
+            obj_compress_level: 2,
+            ..Default::default()
+        };
+        let mut w = PdfWriter::new(Vec::new(), opts).unwrap();
+        let a = w.alloc();
+        let _unused = w.alloc();
+        w.disable_object_streams();
+        w.write_object(a, b"null").unwrap();
+        let out = w.finish(&Trailer::default()).unwrap();
+        let s = text(&out);
+        assert!(s.contains("1 0 obj\nnull\nendobj\n"), "{s}");
+        let start = out.windows(8).position(|w| w == b"\nstream\n").unwrap() + 8;
+        // object 0 -> 2, object 1 in the file, object 2 -> 0 (generation
+        // 255), object 3 the xref stream
+        assert_eq!(
+            &out[start..start + 12],
+            &[0, 2, 255, 1, 20, 0, 0, 0, 255, 1, 40, 0]
+        );
     }
 
     #[test]

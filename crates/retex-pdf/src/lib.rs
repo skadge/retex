@@ -57,6 +57,7 @@ pub mod font;
 pub mod image;
 pub mod import;
 pub mod info;
+pub mod interactive;
 pub mod md5;
 pub mod num;
 pub mod object;
@@ -64,13 +65,14 @@ pub mod type1;
 pub mod writer;
 
 pub use content::{Content, LiteralMode};
-pub use document::{Document, FontId, Options};
+pub use document::{DocExtras, Document, FontId, Options, RawObject};
 pub use font::{FontDescriptor, FontKind, FontProgram, FontSpec, GlyphInfo};
 pub use image::ImageData;
 pub use info::InfoOptions;
+pub use interactive::{DestView, LinkAction, OutlineItem};
 pub use num::{DecimalDigits, Sp};
 pub use object::{Obj, ObjRef};
-pub use writer::{PdfWriter, Trailer, WriterOptions};
+pub use writer::{ObjCounter, PdfWriter, Trailer, WriterOptions};
 
 /// Errors of the PDF backend.
 #[derive(Debug, thiserror::Error)]
