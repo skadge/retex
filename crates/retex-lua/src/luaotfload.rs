@@ -77,7 +77,13 @@ fonts.names.set_location_precedence = fonts.names.set_location_precedence or fun
 fonts.hashes = fonts.hashes or {}
 fonts.hashes.identifiers = fonts.hashes.identifiers or setmetatable({}, {
   __index = function(_, id) if type(id) == "number" then return font.getfont(id) end end })
+local initialized = false
 luaotfload.main = function()
+  if initialized then
+    log("load", "Luaotfload initialization requested but is already loaded, ignoring.")
+    return
+  end
+  initialized = true
   lb.provides_module({ name = "luaotfload", date = "2024-12-03", version = "3.29",
     description = "Lua based OpenType font support" })
   lb.provides_module({ name = "lualibs", date = "2023-07-13", version = "2.76",
