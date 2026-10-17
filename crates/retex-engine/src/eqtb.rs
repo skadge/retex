@@ -248,6 +248,27 @@ impl CodeTable {
         self.slot(c).map_or(LEVEL_ONE, |s| s.level)
     }
 
+    /// Assigns `val` to `c` at level `cur` when that needs no save-stack
+    /// entry (the value is unchanged, or was defined at level `cur`, or
+    /// `cur` is level one). Returns `false`, changing nothing, otherwise.
+    #[inline]
+    pub fn define_in_place(&mut self, c: u32, val: i64, cur: u16) -> bool {
+        let (old, level) = match self.slot(c) {
+            Some(s) => (s.val, s.level),
+            None => ((self.default)(c), LEVEL_ONE),
+        };
+        if old == val {
+            return true;
+        }
+        if level != cur && cur > LEVEL_ONE {
+            return false;
+        }
+        let s = &mut self.page_mut(c)[c as usize % PAGE];
+        s.val = val;
+        s.level = cur;
+        true
+    }
+
     /// Sets value and level for `c`.
     pub fn set(&mut self, c: u32, val: i64, level: u16) {
         self.page_mut(c)[c as usize % PAGE] = Slot { val, level };
@@ -697,7 +718,7 @@ impl Eqtb {
         }
     }
 
-    fn code_table_mut(&mut self, kind: CodeKind) -> &mut CodeTable {
+    pub(crate) fn code_table_mut(&mut self, kind: CodeKind) -> &mut CodeTable {
         match kind {
             CodeKind::Lc => &mut self.lc,
             CodeKind::Uc => &mut self.uc,

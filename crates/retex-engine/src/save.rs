@@ -143,6 +143,41 @@ impl Engine {
     /// Defines `loc` locally (`eq_define` / `eq_word_define`).
     pub fn eq_define(&mut self, loc: Loc, val: Val) {
         let tracing = self.eqtb.int(ip::TRACINGASSIGNS) > 0;
+        // Fast paths for the most common locations, when no save-stack
+        // entry is needed.
+        if !tracing {
+            let cur = self.save.cur_level;
+            match (loc, &val) {
+                (Loc::Code(kind, ch), Val::Int(v)) => {
+                    if self.eqtb.code_table_mut(kind).define_in_place(ch, *v, cur) {
+                        return;
+                    }
+                }
+                (Loc::Count(i), Val::Int(v)) => {
+                    let s = &mut self.eqtb.count[i as usize];
+                    if i64::from(s.val) == *v {
+                        return;
+                    }
+                    if s.level == cur || cur == LEVEL_ONE {
+                        s.val = *v as i32;
+                        s.level = cur;
+                        return;
+                    }
+                }
+                (Loc::Cs(cs), Val::Meaning(m)) if (cs.0 as usize) < self.eqtb.cs.len() => {
+                    let s = &self.eqtb.cs[cs.0 as usize];
+                    if s.val.same_as(m) {
+                        return;
+                    }
+                    if s.level == cur || cur == LEVEL_ONE {
+                        let Val::Meaning(m) = val else { unreachable!() };
+                        self.eqtb.cs[cs.0 as usize] = crate::eqtb::Slot { val: m, level: cur };
+                        return;
+                    }
+                }
+                _ => {}
+            }
+        }
         if self.eqtb.holds(loc, &val) {
             if tracing {
                 self.restore_trace(loc, "reassigning");
