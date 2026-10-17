@@ -440,7 +440,8 @@ impl Engine {
 
 /// Escapes a string for use inside a Lua string literal
 /// (`\luaescapestring`): backslash, double quote, newline and carriage
-/// return get backslash escapes; NUL becomes `\0`.
+/// return get backslash escapes. NUL stays as is, like in LuaTeX (an
+/// escape `\0` would swallow following digits, as in `\01`).
 pub fn lua_escape(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     for &b in s {
@@ -450,9 +451,22 @@ pub fn lua_escape(s: &[u8]) -> Vec<u8> {
             b'\'' => out.extend_from_slice(b"\\'"),
             b'\n' => out.extend_from_slice(b"\\n"),
             b'\r' => out.extend_from_slice(b"\\r"),
-            0 => out.extend_from_slice(b"\\0"),
             _ => out.push(b),
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lua_escape;
+
+    #[test]
+    fn lua_escapes() {
+        // Values from LuaTeX 1.22: NUL and other control bytes stay raw.
+        assert_eq!(
+            lua_escape(b"a\x001\x01\t\"\\x'\r\n"),
+            b"a\x001\x01\t\\\"\\\\x\\'\\r\\n".to_vec()
+        );
+    }
 }
