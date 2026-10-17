@@ -229,10 +229,12 @@ impl PdfBackend {
         };
         let size = fi.size.max(1);
         let em = |sp: i32| (f64::from(sp) * 1000.0 / f64::from(size)).round() as i32;
+        // Widths in tenths of a unit (LuaTeX writes one decimal).
+        let em10 = |sp: i32| (f64::from(sp) * 10000.0 / f64::from(size)).round() as i32;
         let mut metrics = retex_pdf::type1::SimpleMetrics::default();
         for (&c, m) in &fi.chars {
             if c < 256 {
-                metrics.widths.insert(c as u8, em(m.width));
+                metrics.widths.insert(c as u8, em10(m.width));
             }
         }
         let ch = |c: char| fi.chars.get(&(c as u32));
