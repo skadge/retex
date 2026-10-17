@@ -142,8 +142,8 @@ struct EmbeddedFont {
     used: BTreeSet<u16>,
     /// `used` as a bit set, for the per-glyph test.
     used_bits: Vec<u64>,
-    /// Glyph widths by CID (`i32::MIN`: no such glyph), for the per-glyph
-    /// lookup.
+    /// Glyph advances (`GlyphInfo::advance`) by CID in tenths of a `/W`
+    /// unit (`i32::MIN`: no such glyph), for the per-glyph lookup.
     widths: Vec<i32>,
 }
 
@@ -292,7 +292,7 @@ impl<W: Write> Document<W> {
         let n = spec.glyphs.keys().max().map_or(0, |&c| usize::from(c) + 1);
         let mut widths = vec![i32::MIN; n];
         for (&cid, g) in &spec.glyphs {
-            widths[usize::from(cid)] = g.width;
+            widths[usize::from(cid)] = g.advance.saturating_mul(10);
         }
         self.fonts.push(EmbeddedFont {
             spec,
@@ -879,7 +879,8 @@ impl<W: Write> Document<W> {
             page.fonts.push(fid);
         }
         let res = f.res.unwrap_or(tex_font);
-        page.content.glyph(res, size, cid, width, x, y);
+        let upem = f.spec.units_per_em;
+        page.content.glyph(res, size, upem, cid, width, x, y);
         Ok(())
     }
 
@@ -1398,7 +1399,8 @@ mod tests {
         glyphs.insert(
             0x3e,
             GlyphInfo {
-                width: 750,
+                width10: 7500,
+                advance: 750,
                 unicode: "H".into(),
             },
         );
@@ -1416,6 +1418,7 @@ mod tests {
                 stem_v: 90,
             },
             glyphs,
+            units_per_em: 1000,
         });
         doc.define_font(15, font, 10 * PT).unwrap();
         // A form reserved by the engine (1), written while no page is open.

@@ -159,10 +159,36 @@ impl PdfBackend {
 }
 
 /// Builds the PDF font description of a loaded OpenType font.
+///
+/// For a font with 1000 units per em, the `/W` widths are the `hmtx`
+/// advances. Otherwise LuaTeX keeps the glyph space in font units (see
+/// [`FontSpec::units_per_em`]), and the widths come from the TeX font of
+/// the first use of the PDF font, as observed for Inter at 0.33pt and
+/// 7.3pt: the TeX width in thousandths of the font size, rounded to one
+/// decimal as for Type 1 `/Widths`, converted to font units and rounded
+/// to one decimal again (Inter's 1413-unit "A" is written 1412.9).
+/// Descriptor values in thousandths of an em are truncated toward zero
+/// (Inter's `hhea` ascender 1984 gives `/Ascent 968`).
 fn font_spec(lf: &LoadedFont) -> FontSpec {
     let file = &lf.file;
-    let upem = f64::from(file.head.units_per_em.max(1));
-    let scale = |v: i32| (f64::from(v) * 1000.0 / upem).round() as i32;
+    let units_per_em = file.head.units_per_em.max(1);
+    let upem = f64::from(units_per_em);
+    let scale = |v: i32| {
+        let x = f64::from(v) * 1000.0 / upem;
+        (if units_per_em == 1000 {
+            x.round()
+        } else {
+            x.trunc()
+        }) as i32
+    };
+    let size = i64::from(lf.tex.size.max(1));
+    let width10 = |advance: u16, width: i32| -> i32 {
+        if units_per_em == 1000 {
+            return i32::from(advance) * 10;
+        }
+        let thousandths10 = round_div(i64::from(width) * 10_000, size);
+        round_div(thousandths10 * i64::from(units_per_em), 1000) as i32
+    };
     let mut glyphs = HashMap::new();
     for (code, m) in lf.tex.chars() {
         let text: String = lf
@@ -174,13 +200,29 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         glyphs.insert(
             m.glyph,
             GlyphInfo {
-                width: scale(i32::from(file.advance(m.glyph))),
+                width10: width10(file.advance(m.glyph), m.width),
+                advance: i32::from(file.advance(m.glyph)),
                 unicode: text,
             },
         );
     }
     let b = file.head.bbox;
     let os2 = file.os2.as_ref();
+    let (cap_height, x_height) = if units_per_em == 1000 {
+        (
+            scale(os2.map_or(0, |o| o.cap_height.into())),
+            scale(os2.map_or(0, |o| o.x_height.into())),
+        )
+    } else {
+        // Observed for fonts with other units per em: the height of "H"
+        // (0 without one, even if OS/2 has a cap height) and the TeX x-height
+        // (`\fontdimen5`), in thousandths of the size, rounded.
+        let em = |sp: i32| round_div(i64::from(sp) * 1000, size) as i32;
+        (
+            lf.tex.char('H' as u32).map_or(0, |m| em(m.height)),
+            lf.tex.params.get(4).map_or(0, |&x| em(x)),
+        )
+    };
     FontSpec {
         kind: FontKind::CidCff,
         ps_name: file.postscript_name(),
@@ -197,8 +239,8 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
             ),
             ascent: scale(file.hhea.ascender.into()),
             descent: scale(file.hhea.descender.into()),
-            cap_height: scale(os2.map_or(0, |o| o.cap_height.into())),
-            x_height: scale(os2.map_or(0, |o| o.x_height.into())),
+            cap_height,
+            x_height,
             // Observed in LuaTeX's PDF files: a third of the width of the
             // full stop (all Latin Modern faces).
             stem_v: file.cmap.glyph('.' as u32).map_or(0, |g| {
@@ -206,7 +248,14 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
             }),
         },
         glyphs,
+        units_per_em,
     }
+}
+
+/// `n / d` rounded to the nearest integer, halves away from zero (`d` > 0).
+fn round_div(n: i64, d: i64) -> i64 {
+    let q = (2 * n.abs() + d) / (2 * d);
+    if n < 0 { -q } else { q }
 }
 
 impl PdfBackend {

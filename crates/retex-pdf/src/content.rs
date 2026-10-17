@@ -30,7 +30,13 @@
 //!   origin of the coordinate system in rounded units.
 //! * **Font sizes** in `Tf` are the size in bp rounded to *d* + 2 decimals
 //!   (at most 6). That rounded size is also what LuaTeX uses to compute
-//!   text positioning, since it is what the PDF viewer will use.
+//!   text positioning, since it is what the PDF viewer will use. For an
+//!   OpenType font with *u* ≠ 1000 units per em, the size is the exact
+//!   size in bp times 1000/*u*, rounded the same way (Inter, 2048 units,
+//!   at 5.5pt: `2.67551 Tf`), and widths and adjustments are in font units.
+//! * **Glyph advances** for positioning are the font's own advance widths
+//!   (`hmtx`), not the `/W` widths: Inter's "H" (1522 units, `/W` 1522.1)
+//!   set 60 times at 7.005pt needs no adjustment in LuaTeX's output.
 //! * **Rule dimensions** are rounded independently of the position.
 //! * **`TJ` adjustments** are integers in thousandths of the font size. A
 //!   glyph inside a text line is placed relative to where the viewer will put
@@ -281,22 +287,53 @@ impl Content {
 
     /// Places glyph `cid` of the PDF font with resource number `res`
     /// (`/F<res>`), at size `size` (sp), with its left edge on the baseline
-    /// at (`x`, `y`). `width` is the glyph's advance in thousandths of an em,
-    /// exactly as written in the font's `/W` array.
-    pub fn glyph(&mut self, res: u32, size: Sp, cid: u16, width: i32, x: Sp, y: Sp) {
-        self.glyph_code(res, size, cid, 2, width * 10, x, y);
+    /// at (`x`, `y`). `width10` is the glyph's advance in tenths of a unit
+    /// of the font's `/W` array: the font's own (`hmtx`) advance, which
+    /// LuaTeX uses for positioning even where `/W` differs. For a font with `units_per_em` other than
+    /// 1000, the `Tf` size is `size` × 1000/`units_per_em` (and the `/W`
+    /// units are font units).
+    #[allow(clippy::too_many_arguments)]
+    pub fn glyph(
+        &mut self,
+        res: u32,
+        size: Sp,
+        units_per_em: u16,
+        cid: u16,
+        width10: i32,
+        x: Sp,
+        y: Sp,
+    ) {
+        self.glyph_code(res, size, units_per_em, cid, 2, width10, x, y);
     }
 
     /// Like [`glyph`](Self::glyph) for a simple font: one byte per
     /// character code, with `width` in tenths of a unit (LuaTeX writes the
     /// `/Widths` of Type 1 fonts with one decimal).
     pub fn glyph8(&mut self, res: u32, size: Sp, code: u8, width: i32, x: Sp, y: Sp) {
-        self.glyph_code(res, size, u16::from(code), 1, width, x, y);
+        self.glyph_code(res, size, 1000, u16::from(code), 1, width, x, y);
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn glyph_code(&mut self, res: u32, size: Sp, cid: u16, bytes: u8, width: i32, x: Sp, y: Sp) {
-        let s = sp_to_scaled_bp(size as i64, self.size_digits);
+    fn glyph_code(
+        &mut self,
+        res: u32,
+        size: Sp,
+        units_per_em: u16,
+        cid: u16,
+        bytes: u8,
+        width: i32,
+        x: Sp,
+        y: Sp,
+    ) {
+        let s = if units_per_em == 1000 || units_per_em == 0 {
+            sp_to_scaled_bp(size as i64, self.size_digits)
+        } else {
+            // The exact size in bp times 1000/units_per_em, rounded.
+            crate::num::round_div(
+                size as i128 * 7200 * pow10(self.size_digits) * 1000,
+                BP_DEN * i128::from(units_per_em),
+            ) as i64
+        };
         self.begin_text();
         if self.font != Some((res, s)) {
             self.close_array();
@@ -584,7 +621,26 @@ mod tests {
 
     /// The 'A' of lmroman10-regular: CID 27, 750 units (7.5pt at 10pt).
     fn a(c: &mut Content, x: Sp, y: Sp) {
-        c.glyph(15, 10 * PT, 0x1b, 750, x, y);
+        c.glyph(15, 10 * PT, 1000, 0x1b, 7500, x, y);
+    }
+
+    #[test]
+    fn font_units_for_2048_units_per_em() {
+        // Inter (2048 units per em), "H" (advance 1522) at 459081sp, 60
+        // times, then one more after a kern of 1000sp: LuaTeX writes the
+        // scaled size and adjusts only for the kern.
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        let w = 341173; // the TeX width of "H"
+        for i in 0..60 {
+            c.glyph(52, 459081, 2048, 0xa1, 15220, i * w, 0);
+        }
+        c.glyph(52, 459081, 2048, 0xa1, 15220, 60 * w + 1000, 0);
+        let s = String::from_utf8(c.finish()).unwrap();
+        assert!(
+            s.starts_with("BT\n/F52 3.40764 Tf\n1 0 0 1 0 0 Tm [<00A1"),
+            "{s}"
+        );
+        assert!(s.ends_with("00A1>-4<00A1>]TJ\nET\n"), "{s}");
     }
 
     #[test]
@@ -604,9 +660,9 @@ mod tests {
         ];
         let mut c = Content::new(DecimalDigits::LUALATEX);
         for &(cid, w, x) in glyphs {
-            c.glyph(15, 655360, cid, w, x, 46515936);
+            c.glyph(15, 655360, 1000, cid, w * 10, x, 46515936);
         }
-        c.glyph(15, 655360, 0x52, 500, 19940638, 9160416);
+        c.glyph(15, 655360, 1000, 0x52, 5000, 19940638, 9160416);
         assert_eq!(
             text(c),
             "BT\n/F15 9.96264 Tf\n1 0 0 1 148.712 707.125 Tm \
@@ -644,8 +700,16 @@ mod tests {
     fn tj_threshold_is_point_95() {
         for (k, expect) in [(6224, "[<001B001B>]"), (6226, "[<001B>-1<001B>]")] {
             let mut c = Content::new(DecimalDigits::LUALATEX);
-            c.glyph(15, 100 * PT, 0x1b, 750, 72 * PT, 700 * PT);
-            c.glyph(15, 100 * PT, 0x1b, 750, 72 * PT + 75 * PT + k, 700 * PT);
+            c.glyph(15, 100 * PT, 1000, 0x1b, 7500, 72 * PT, 700 * PT);
+            c.glyph(
+                15,
+                100 * PT,
+                1000,
+                0x1b,
+                7500,
+                72 * PT + 75 * PT + k,
+                700 * PT,
+            );
             assert!(text(c).contains(expect), "kern {k}");
         }
     }
@@ -657,7 +721,7 @@ mod tests {
         // 1sp higher rounds to the same y: stays on the line.
         a(&mut c, 79 * PT + 32768, 700 * PT + 1);
         a(&mut c, 87 * PT, 701 * PT);
-        c.glyph(17, 10 * PT, 0x1b, 750, 95 * PT, 701 * PT);
+        c.glyph(17, 10 * PT, 1000, 0x1b, 7500, 95 * PT, 701 * PT);
         assert_eq!(
             text(c),
             "BT\n/F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B001B>]TJ\n\
@@ -762,7 +826,7 @@ mod tests {
     fn decimal_digits_five() {
         let mut c = Content::new(DecimalDigits::new(5));
         // 10.37pt font at 72.1234pt.
-        c.glyph(16, 679608, 0x1b, 750, 4726679, 45912411);
+        c.glyph(16, 679608, 1000, 0x1b, 7500, 4726679, 45912411);
         let s = text(c);
         assert!(
             s.contains("/F16 10.331253 Tf\n1 0 0 1 71.85395 697.95048 Tm"),
