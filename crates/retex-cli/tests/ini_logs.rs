@@ -74,6 +74,7 @@ const MUST_PASS: &[&str] = &[
     "resource-index",
     "scantext",
     "showbox-wrap",
+    "tagcode",
     "texio",
     "tracing",
     "ts-align",
