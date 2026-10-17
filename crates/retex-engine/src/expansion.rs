@@ -29,7 +29,9 @@
 //!   and each expandable kern's `expansion_factor` (an amount in sp) to its
 //!   full stretch amount when the line stretches, or its full shrink amount
 //!   when it shrinks, whatever the ratio. The glue then takes up the rest.
-//!   Explicit `\hbox`es are never expanded.
+//!   A line with infinitely stretchable glue is not expanded when it
+//!   stretches (it is when it shrinks). Explicit `\hbox`es are never
+//!   expanded.
 //! * An expanded glyph is round(*w*·factor/10⁶) wider; a kern is wider by
 //!   its `expansion_factor`. `\showbox` shows neither.
 
@@ -169,6 +171,7 @@ impl Engine {
         let mut nat: i64 = 0;
         let mut fs = FontStretch::default();
         let mut any = false;
+        let mut infinite_stretch = false;
         let mut prev = NodeRef::NULL;
         let mut p = list;
         while !p.is_null() {
@@ -225,7 +228,15 @@ impl Engine {
                     }
                     nat += i64::from(self.list_natural_width(r));
                 }
-                _ => nat += i64::from(self.node_natural_width(p)),
+                _ => {
+                    if let NodeData::Glue { spec, .. } = self.nodes.data(p)
+                        && spec.stretch_order > 0
+                        && spec.stretch != 0
+                    {
+                        infinite_stretch = true;
+                    }
+                    nat += i64::from(self.node_natural_width(p));
+                }
             }
             prev = p;
             p = next;
@@ -234,6 +245,11 @@ impl Engine {
             return;
         }
         let x = i64::from(width) - nat;
+        if x > 0 && infinite_stretch {
+            // Infinitely stretchable glue takes it all (the last line of a
+            // paragraph): no expansion.
+            return;
+        }
         let (ratio, total) = if x > 0 {
             (1, fs.stretch)
         } else if x < 0 {

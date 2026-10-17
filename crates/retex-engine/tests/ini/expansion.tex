@@ -50,4 +50,10 @@ end}
 \p{\tracingparagraphs1 \noindent\hbox to 80pt{}\hskip0pt plus 10pt y\penalty0 A\hbox to 80pt{}\par}
 \p{\tracingparagraphs1 \hsize=50pt \pretolerance-1 \hyphenpenalty0 \lefthyphenmin1
   \righthyphenmin1 \hyphenchar\x=`- B B B B BB\discretionary{y-}{T}{yT}yyyy\par}
+% Infinite stretch prevents expansion, infinite shrink does not.
+\protrudechars=0
+\p{\hsize=80pt \parfillskip=0pt plus 1fil Aquickbrownfox\par
+  \parfillskip=0pt plus 1fil Aquick brown fox jumps over the lazy dog\par
+  \parfillskip=0pt minus 1fil \hsize=60pt Aquickbrownfox\par
+  \parfillskip=0pt \hsize=60pt Aquickbrownfox\hskip 0pt minus 1fil\par}
 \end
