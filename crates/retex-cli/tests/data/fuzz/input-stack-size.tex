@@ -1,0 +1,5 @@
+% Fuzzing: retex had no input stack limit, so a macro calling itself
+% twice grew the stack until memory ran out. LuaTeX stops with "TeX
+% capacity exceeded, sorry [input stack size=10000]".
+\catcode`\{=1 \catcode`\}=2
+\def\r{\r\r}\r

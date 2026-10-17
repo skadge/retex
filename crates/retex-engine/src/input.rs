@@ -204,6 +204,10 @@ pub enum ScannerStatus {
     Absorbing,
 }
 
+/// The number of input levels above the terminal's (LuaTeX's
+/// `stack_size`, observed).
+const INPUT_STACK_SIZE: usize = 10_000;
+
 /// The input stack.
 #[derive(Debug)]
 pub struct InputState {
@@ -413,7 +417,7 @@ impl Engine {
             self.token_show_list(&list, 0, list.len(), 10_000_000);
             self.end_diagnostic(false);
         }
-        self.input.stack.push(Level::Tokens(TokLevel {
+        self.push_input(Level::Tokens(TokLevel {
             list,
             loc: 0,
             kind,
@@ -422,10 +426,19 @@ impl Engine {
         }));
     }
 
+    /// Pushes an input level (`push_input`), within LuaTeX's input stack
+    /// size.
+    fn push_input(&mut self, level: Level) {
+        if self.input.stack.len() > INPUT_STACK_SIZE {
+            self.overflow("input stack size", INPUT_STACK_SIZE as i64);
+        }
+        self.input.stack.push(level);
+    }
+
     /// Pushes a macro body with its parameters (already on the parameter
     /// stack starting at `param_start`).
     pub fn begin_macro(&mut self, list: TokenList, start: usize, name: CsId, param_start: usize) {
-        self.input.stack.push(Level::Tokens(TokLevel {
+        self.push_input(Level::Tokens(TokLevel {
             list,
             loc: start,
             kind: TokKind::Macro,
@@ -480,7 +493,7 @@ impl Engine {
             }
         }
         let list: TokenList = Rc::from(vec![tok]);
-        self.input.stack.push(Level::Tokens(TokLevel {
+        self.push_input(Level::Tokens(TokLevel {
             list,
             loc: 0,
             kind: TokKind::BackedUp,
@@ -500,7 +513,7 @@ impl Engine {
 
     /// Pushes a text level reading `source`.
     pub fn begin_file_reading(&mut self, source: LineSource, name: Vec<u8>, is_input_file: bool) {
-        self.input.stack.push(Level::Text(Box::new(TextLevel {
+        self.push_input(Level::Text(Box::new(TextLevel {
             state: LexState::NewLine,
             buf: Vec::new(),
             loc: 0,
