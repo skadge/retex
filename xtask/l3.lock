@@ -1,0 +1,12 @@
+# The latex3/latex3 revision tested by `cargo xtask l3`: release tag
+# 2026-01-19, the expl3 release of the installed TeX Live 2025
+# (`L3 programming layer <2026-01-19>` in the lualatex banner). Update
+# `commit` and `release` together, then rerun `cargo xtask l3 --baseline`
+# and commit bench/l3-baseline.json.
+repository = https://github.com/latex3/latex3
+commit = 3a56fdb57b0e8ff66ec5c72ab021001b028e22b8
+release = 2026-01-19
+
+# The l3build modules tested: the modules of the repository's
+# `checkbundles` (l3kernel, l3packages, l3experimental, l3trial).
+modules = l3kernel l3packages/l3keys2e l3packages/xfp l3packages/xparse l3packages/xtemplate l3experimental/l3draw l3experimental/xcoffins l3experimental/xgalley l3trial/l3auxdata l3trial/l3bigint l3trial/l3check l3trial/l3doc l3trial/l3htoks l3trial/l3kernel-extras l3trial/l3ldb l3trial/l3str-format-new l3trial/l3trace l3trial/l3tree l3trial/xbox

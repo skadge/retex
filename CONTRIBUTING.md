@@ -72,7 +72,8 @@ must be "identical".
 
 Required tools: `lualatex`, `kpsewhich`, and poppler's `pdftoppm`, `pdffonts`
 and `pdfinfo`. `pgf` also needs `git`, `l3build`, `texlua`, `curl`, `unzip`,
-and coreutils' `timeout` and `sha256sum`.
+and coreutils' `timeout` and `sha256sum`. `latex2e` and `l3` need `git`,
+`l3build`, `texlua`, `luatex`, `luahbtex` and `timeout`.
 
 ### Oracle
 
@@ -180,6 +181,40 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
 * **Exit code.** `--baseline` always succeeds. Otherwise the command fails if
   any test that passes in the baseline fails with the candidate (the gate in
   ROADMAP.md). `--timeout SECS` (default 1800) limits each test.
+  `--list` prints the selected tests and stops.
+
+### LaTeX team suites (latex2e, expl3)
+
+```sh
+cargo xtask latex2e --baseline            # real luatex -> bench/latex2e-baseline.json
+cargo xtask latex2e                       # candidate   -> bench/latex2e-results.json
+cargo xtask l3 --baseline                 # real luatex -> bench/l3-baseline.json
+cargo xtask l3 --filter 'l3kernel/build/m3fp' -j 4
+```
+
+These run the l3build regression suites of
+<https://github.com/latex3/latex2e> (kernel and required packages) and
+<https://github.com/latex3/latex3> (expl3, l3packages, l3experimental,
+l3trial), cloned into `target/latex2e` and `target/l3` at the commits pinned
+in `xtask/latex2e.lock` and `xtask/l3.lock`. The pins match the LaTeX and
+expl3 releases of the installed TeX Live (see the lualatex banner). The lock
+files also list the l3build modules to test. The options, outputs and gate
+are those of `pgf`; test ids are `MODULE/CONFIG/NAME`, with `build` for a
+module's own configuration.
+
+* **Tests.** For each module, every configuration of its `checkconfigs`
+  whose `checkengines` include luatex takes part, with the tests of its
+  `testfiledir`. Each runs as `l3build check [-c CONFIG] -e luatex NAME` in
+  the module's directory of a worker mirror (`target/SUITE-work/wK`). Tests
+  are handed out in chunks of one module and configuration; within a chunk,
+  later tests pass `--rerun`.
+* **Engine override.** Both repositories build their own LaTeX formats in
+  the sandbox (`luahbtex -ini` or `luatex -ini`) and then run the tests with
+  `luahbtex --fmt=lualatex`. The engine is replaced through `PATH`: the
+  generated `target/SUITE-work/bin/luahbtex` and `luatex` run the candidate
+  (or the installed programs for `--baseline`) for both steps. retex loads
+  a format of its own that it finds on the format search path (the test
+  directory) and otherwise uses its format cache.
 
 ## Profiling
 

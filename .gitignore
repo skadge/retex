@@ -9,3 +9,4 @@
 # Large local sample (not versioned)
 /samples/beamer-presentation/
 /samples/private/
+/bench/*-results.json

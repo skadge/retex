@@ -1,0 +1,14 @@
+# The latex3/latex2e revision tested by `cargo xtask latex2e`: the
+# 2025-11-01 release with the latex-lab/firstaid hotfix of 2025-11-03
+# (tag latex-lab-2025-11-01a), which is what the installed TeX Live 2025
+# carries (`LaTeX2e <2025-11-01>` in the lualatex banner, latex-lab files
+# dated up to 2025-11-03). Update `commit` and `release` together, then
+# rerun `cargo xtask latex2e --baseline` and commit
+# bench/latex2e-baseline.json.
+repository = https://github.com/latex3/latex2e
+commit = c5afb829ef326a0469435da85636c973cc258b3f
+release = 2025-11-01 (tag latex-lab-2025-11-01a)
+
+# The l3build modules tested (all of `bundles` and `required` of the
+# repository's build.lua).
+modules = base required/cyrillic required/graphics required/tools required/amsmath required/firstaid required/latex-lab

@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Developer automation for retex (ci, oracle, bench, pgf)"
+description = "Developer automation for retex (ci, oracle, bench, l3build suites)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

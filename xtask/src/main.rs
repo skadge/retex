@@ -5,11 +5,15 @@
 //!   fonts, 300 dpi rasters).
 //! * `cargo xtask bench`: wall-time comparison with `lualatex`.
 //! * `cargo xtask pgf`: the pgf/TikZ l3build suite with the candidate engine.
+//! * `cargo xtask latex2e`, `cargo xtask l3`: the LaTeX team's l3build
+//!   suites (kernel and required packages; expl3).
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
 mod bench;
 mod diff;
+mod l3build;
+mod latex;
 mod lognorm;
 mod oracle;
 mod pgf;
@@ -27,7 +31,10 @@ commands:
   bench FILE.tex          time lualatex and the candidate engine
          [--engine CMD] [--runs N] [--min-speedup X] [--save-baseline]
   pgf                     run the pgf/TikZ l3build suite (luatex engine)
-         [--engine CMD] [--baseline] [--filter REGEX] [-j N] [--timeout SECS]
+         [--engine CMD] [--baseline] [--filter REGEX] [-j N] [--timeout SECS] [--list]
+  latex2e                 run the latex3/latex2e l3build suite (luatex engine)
+  l3                      run the latex3/latex3 (expl3) l3build suite (luatex engine)
+         (same options as pgf)
 
 The default candidate engine is target/release/retex.";
 
@@ -44,6 +51,8 @@ fn main() -> ExitCode {
         "oracle" => oracle::run(args),
         "bench" => bench::run(args),
         "pgf" => pgf::run(args),
+        "latex2e" => latex::run("latex2e", args),
+        "l3" => latex::run("l3", args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)
