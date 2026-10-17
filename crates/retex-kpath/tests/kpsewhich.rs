@@ -99,3 +99,37 @@ fn same_variable_values_as_kpsewhich() {
         );
     }
 }
+
+/// The process environment with `TEXINPUTS` replaced.
+struct TexInputs(String);
+
+impl retex_kpath::Env for TexInputs {
+    fn var(&self, name: &str) -> Option<String> {
+        if name.starts_with("TEXINPUTS") {
+            return (name == "TEXINPUTS").then(|| self.0.clone());
+        }
+        std::env::var(name).ok()
+    }
+}
+
+#[test]
+fn extra_colon_in_environment_adds_cnf_path() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("retex-extra-colon.tex"), "").unwrap();
+    // l3build sets TEXINPUTS like this: its own directories, then the
+    // default path.
+    let env = TexInputs(format!("{}:", dir.display()));
+    let mut kpse = Kpathsea::with_env(Options::lualatex(), Box::new(env)).unwrap();
+    let mut found = |n| kpse.find_file(n, FileFormat::Tex);
+    assert_eq!(
+        found("retex-extra-colon.tex"),
+        Some(dir.join("retex-extra-colon.tex"))
+    );
+    let expected = kpsewhich(&["-format=tex", "article.cls"]).unwrap();
+    assert_eq!(found("article.cls"), Some(PathBuf::from(expected)));
+    let _ = std::fs::remove_dir_all(&dir);
+}

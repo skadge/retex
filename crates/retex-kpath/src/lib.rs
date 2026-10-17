@@ -276,6 +276,27 @@ impl Kpathsea {
         Some(self.expand_vars(&raw))
     }
 
+    /// The environment's value of `name` (`name.progname`, `name_progname`
+    /// or `name`).
+    fn env_var(&self, name: &str) -> Option<String> {
+        let dotted = format!("{name}.{}", self.progname);
+        let underscored = format!("{name}_{}", self.progname);
+        self.env
+            .var(&dotted)
+            .or_else(|| self.env.var(&underscored))
+            .or_else(|| self.env.var(name))
+    }
+
+    /// The value of `name` from texmf.cnf or the built-in values.
+    fn cnf_var(&self, name: &str) -> Option<String> {
+        let value = self
+            .cnf
+            .get(name, &self.progname)
+            .map(str::to_owned)
+            .or_else(|| self.builtins.get(name).cloned())?;
+        Some(self.expand_tilde(&value))
+    }
+
     /// Looks a variable up without expansion: environment first
     /// (`NAME.progname`, `NAME_progname`, `NAME`), then the configuration
     /// files (`NAME.progname`, `NAME`), then built-in variables.
@@ -317,8 +338,18 @@ impl Kpathsea {
     pub fn search_path(&mut self, format: FileFormat) -> &[String] {
         if !self.paths.contains_key(&format) {
             let info = format.info();
+            // An environment value's extra colon (leading, trailing or
+            // doubled) stands for the value from texmf.cnf (kpathsea
+            // manual, "Default expansion").
             let mut raw = None;
             for var in info.env_vars {
+                if let Some(env) = self.env_var(var) {
+                    let below = self
+                        .cnf_var(var)
+                        .unwrap_or_else(|| info.default_path.to_owned());
+                    raw = Some(expand::expand_default(&self.expand_tilde(&env), &below));
+                    break;
+                }
                 if let Some(v) = self.raw_var(var) {
                     raw = Some(v);
                     break;
