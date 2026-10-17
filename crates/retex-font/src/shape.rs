@@ -91,6 +91,10 @@ pub struct ShapedGlyph {
     pub x_offset: i32,
     /// Vertical offset in scaled points (mark positioning).
     pub y_offset: i32,
+    /// Index of the first input character this glyph comes from (for a
+    /// ligature, its first component). When normalization changes the
+    /// length of the input, this indexes the normalized text instead.
+    pub cluster: usize,
 }
 
 /// An element of the shaped output.
@@ -180,6 +184,8 @@ struct Slot {
     /// Offsets in scaled points.
     x_off: i32,
     y_off: i32,
+    /// Input index of the first character (see [`ShapedGlyph::cluster`]).
+    cluster: usize,
 }
 
 struct Run<'a> {
@@ -215,6 +221,33 @@ impl Shaper {
         self.shape_items(font, tex, &input)
     }
 
+    /// The font kern (scaled points) that the `GPOS` lookups put between
+    /// glyphs `left` and `right` when they are adjacent; 0 if none.
+    pub fn pair_kern(&self, font: &OpenTypeFont, tex: &TexFont, left: u16, right: u16) -> i32 {
+        let Some(gpos) = &font.gpos else {
+            return 0;
+        };
+        let slot = |g: u16, cluster: usize| Slot {
+            glyph: Some(g),
+            code: tex.code_of_glyph(g).unwrap_or(0),
+            components: Vec::new(),
+            kern: 0,
+            x_off: 0,
+            y_off: 0,
+            cluster,
+        };
+        let mut run = Run {
+            font,
+            tex,
+            gdef: font.gdef.as_ref(),
+            slots: vec![slot(left, 0), slot(right, 1)],
+        };
+        for &li in &self.gpos_lookups {
+            run.apply_gpos_lookup(gpos, li, 0);
+        }
+        tex.scale(f64::from(run.slots[0].kern))
+    }
+
     /// Shapes a run of input items.
     pub fn shape_items(
         &self,
@@ -229,24 +262,25 @@ impl Shaper {
             })
             .collect();
         let chars = crate::normalize::normalize(&chars, |c| tex.has_char(c));
-        let slot = |code: u32, glyph: Option<u16>| Slot {
+        let slot = |code: u32, glyph: Option<u16>, cluster: usize| Slot {
             glyph,
             code,
             components: Vec::new(),
             kern: 0,
             x_off: 0,
             y_off: 0,
+            cluster,
         };
         let mut slots = Vec::with_capacity(chars.len());
-        for c in chars {
+        for (i, c) in chars.into_iter().enumerate() {
             let g = tex.glyph(c);
-            slots.push(slot(c, g));
+            slots.push(slot(c, g, i));
             // A missing character is followed by the font's .notdef glyph
             // (TeX drops the missing character itself).
             if g.is_none()
                 && let Some(n) = tex.code_of_glyph(0)
             {
-                slots.push(slot(n, Some(0)));
+                slots.push(slot(n, Some(0), i));
             }
         }
         let mut run = Run {
@@ -284,6 +318,7 @@ impl Run<'_> {
                 components: s.components,
                 x_offset: s.x_off,
                 y_offset: s.y_off,
+                cluster: s.cluster,
             }));
             if kern != 0 && i + 1 < n {
                 out.push(ShapedItem::Kern(self.tex.scale(f64::from(kern))));

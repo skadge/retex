@@ -1,0 +1,289 @@
+ restricted system commands enabled.
+(./exhyphen.tex
+> \box0=
+\hbox(6.11111+2.22223)x141.74876, direction TLT
+.\x a
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\glue(\spaceskip) 5.24995
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x a
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x -
+.\glue(\spaceskip) 5.24995
+.\x x
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x y
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x z
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x 2
+.\glue(\spaceskip) 5.24995
+.\x a
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x 1
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x a
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.6 \t{a-b -a a- x-y-z 1-2 a-1 1-a}
+                                   
+> \box0=
+\hbox(6.11111+0.0)x204.74821, direction TLT
+.\x a
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x -
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\x -
+.\x -
+.\x 2
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\x 6
+.\x -
+.\x -
+.\x 1
+.\x 9
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x 1
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\x -
+.\x -
+.\x a
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x b
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\x d
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.7 \t{a--b a---b 1--2 16--19 a--1 1--a ab--cd}
+                                               
+> \box0=
+\hbox(6.11111+0.0)x162.74858, direction TLT
+.\x a
+.\x b
+.\x 1
+.\x -
+.\x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\x b
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x a
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x .
+.\x b
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x .
+.\x -
+.\x -
+.\x c
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.8 \t{ab1--c 1b--c a-b--c .b--c a.--c}
+                                       
+> \box0=
+\hbox(6.11111+0.0)x26.24977, direction TLT
+.\x a
+.\kern0.0
+.\x b
+.\x -
+.\x -
+.\x c
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.9 \t{a\kern0pt b--c}
+                      
+> \box0=
+\hbox(6.11111+0.0)x136.49881, direction TLT
+.\x a
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\x -
+.\x -
+.\x c
+.\x -
+.\x -
+.\x d
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x a
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x d
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.10 \t{a--b--c--d a--b-c a-b-c--d}
+                                   
+> \box0=
+\hbox(6.94444+0.8333)x141.74876, direction TLT
+.\x (
+.\x a
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\x )
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x -
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x b
+.\x -
+.\x -
+.\x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x a
+.\x b
+.\x -
+.\discretionary (penalty 0)
+..< \x -
+..= \x -
+.\x c
+.\x d
+.\x -
+.\x -
+.\x e
+.\x f
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.11 \t{(a--b) a---b---c ab--cd--ef}
+                                    
+> \box0=
+\hbox(6.11111+0.0)x115.499, direction TLT
+.\x é
+.\x -
+.\x -
+.\x c
+.\glue(\spaceskip) 5.24995
+.\x -
+.\x -
+.\glue(\spaceskip) 5.24995
+.\x -
+.\x -
+.\x -
+.\glue(\spaceskip) 5.24995
+.\x x
+.\x -
+.\x -
+.\glue(\spaceskip) 5.24995
+.\x -
+.\x -
+.\x x
+.\glue(\spaceskip) 5.24995
+.\x 1
+.\x -
+.\x -
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.12 \t{\char"E9--c -- --- x-- --x 1--}
+                                       
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on exhyphen.log.

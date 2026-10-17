@@ -25,6 +25,13 @@ pub struct PdfBackend {
     fonts: HashMap<u32, (FontId, Arc<LoadedFont>)>,
     /// Font data by PDF font id (for subsetting at the end).
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
+    /// The font map (`pdftex.map`), read when a TFM font is first drawn.
+    font_map: Option<retex_pdf::type1::FontMap>,
+    /// TFM fonts already set up for Type 1 drawing (true if usable).
+    type1_fonts: HashMap<u32, bool>,
+    /// Type 1 font programs by file, and the files embedded (for the log).
+    type1_programs: HashMap<PathBuf, Arc<retex_pdf::type1::Type1>>,
+    type1_files: Vec<String>,
     /// Included PDF files, parsed once, with the objects already copied.
     pdf_files: HashMap<
         PathBuf,
@@ -45,6 +52,10 @@ impl PdfBackend {
             doc: None,
             fonts: HashMap::new(),
             by_pdf_font: HashMap::new(),
+            font_map: None,
+            type1_fonts: HashMap::new(),
+            type1_programs: HashMap::new(),
+            type1_files: Vec::new(),
             pdf_files: HashMap::new(),
             error: None,
         }
@@ -166,6 +177,82 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
 }
 
 impl PdfBackend {
+    /// Sets up TFM font `f` to be drawn with the Type 1 font its map line
+    /// names. Returns whether that worked.
+    fn ensure_type1(&mut self, engine: &Engine, f: u32) -> bool {
+        if let Some(&ok) = self.type1_fonts.get(&f) {
+            return ok;
+        }
+        let ok = self.setup_type1(engine, f).is_some();
+        self.type1_fonts.insert(f, ok);
+        ok
+    }
+
+    fn setup_type1(&mut self, engine: &Engine, f: u32) -> Option<()> {
+        use retex_kpath::FileFormat;
+        self.open(engine);
+        let find = |name: &str, fmt: FileFormat| -> Option<PathBuf> {
+            engine.kpse.as_ref()?.borrow_mut().find_file(name, fmt)
+        };
+        if self.font_map.is_none() {
+            let text = find("pdftex.map", FileFormat::Map)
+                .and_then(|p| std::fs::read(p).ok())
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
+            self.font_map = Some(retex_pdf::type1::FontMap::parse(&text));
+        }
+        let fi = engine.font(f);
+        let tfm = String::from_utf8_lossy(&fi.name).into_owned();
+        let entry = self.font_map.as_ref()?.get(&tfm)?;
+        let encoding = entry.encoding.as_ref().and_then(|e| {
+            let p = find(e, FileFormat::Enc)?;
+            let text = std::fs::read(p).ok()?;
+            Some(retex_pdf::type1::parse_encoding(&String::from_utf8_lossy(
+                &text,
+            )))
+        });
+        let program = match &entry.font_file {
+            Some(file) => {
+                let path = find(file, FileFormat::Type1)?;
+                let prog = match self.type1_programs.get(&path) {
+                    Some(p) => p.clone(),
+                    None => {
+                        let data = std::fs::read(&path).ok()?;
+                        let p = Arc::new(retex_pdf::type1::Type1::parse(&data)?);
+                        self.type1_programs.insert(path.clone(), p.clone());
+                        self.type1_files.push(path.to_string_lossy().into_owned());
+                        p
+                    }
+                };
+                Some(prog)
+            }
+            None => None,
+        };
+        let size = fi.size.max(1);
+        let em = |sp: i32| (f64::from(sp) * 1000.0 / f64::from(size)).round() as i32;
+        let mut metrics = retex_pdf::type1::SimpleMetrics::default();
+        for (&c, m) in &fi.chars {
+            if c < 256 {
+                metrics.widths.insert(c as u8, em(m.width));
+            }
+        }
+        let ch = |c: char| fi.chars.get(&(c as u32));
+        metrics.ascent = ch('d').map_or(0, |m| em(m.height));
+        metrics.descent = -ch('p').map_or(0, |m| em(m.depth));
+        metrics.cap_height = ch('H').map_or(0, |m| em(m.height));
+        metrics.x_height = fi.params.get(5).map_or(0, |&x| em(x));
+        let key = (
+            entry
+                .font_file
+                .clone()
+                .unwrap_or_else(|| entry.ps_name.clone()),
+            entry.encoding.clone().unwrap_or_default(),
+        );
+        let doc = self.doc.as_mut()?;
+        doc.define_type1(f, fi.size, key, &entry.ps_name, program, encoding, metrics);
+        Some(())
+    }
+
     /// Writes engine image `n` unless it was written already.
     fn ensure_image(&mut self, engine: &Engine, n: u32) {
         self.open(engine);
@@ -327,6 +414,14 @@ impl Backend for PdfBackend {
 
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         let Some((_, lf)) = self.pdf_font(engine, font) else {
+            // A TFM font: draw it with its Type 1 font.
+            if chr < 256
+                && self.ensure_type1(engine, font)
+                && let Some(doc) = self.doc.as_mut()
+                && let Err(e) = doc.glyph8(font, chr as u8, x, y)
+            {
+                self.error = Some(e.to_string());
+            }
             return;
         };
         let Some(gid) = lf.tex.glyph(chr) else {
@@ -369,7 +464,7 @@ impl Backend for PdfBackend {
     fn finish(&mut self, _engine: &mut Engine) -> Option<Finished> {
         let doc = self.doc.take()?;
         let fonts = self.by_pdf_font.clone();
-        let mut embedded: Vec<String> = Vec::new();
+        let mut embedded: Vec<String> = self.type1_files.clone();
         let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;
             embedded.push(lf.tex.path.to_string_lossy().into_owned());

@@ -313,6 +313,19 @@ impl Engine {
                     name: Vec::new(),
                 });
             }
+            6 => {
+                // \expandglyphsinfont <font> <stretch> <shrink> <step>:
+                // font expansion is not implemented, but the arguments
+                // must be consumed (microtype's \pdffontexpand).
+                self.scan_font_ident();
+                self.scan_int();
+                self.scan_int();
+                self.scan_int();
+                if self.scan_keyword("autoexpand") {
+                    self.scan_optional_space();
+                    self.luatex_warning("font expansion", "autoexpand not supported");
+                }
+            }
             _ => {
                 self.scan_font_ident();
             }

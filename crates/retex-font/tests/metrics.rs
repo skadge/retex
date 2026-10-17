@@ -70,7 +70,7 @@ fn metrics_match_luaotfload() {
             case.name,
             "{what}: fontname"
         );
-        assert_eq!(&tex.params[..], &case.params[..7], "{what}: fontdimens");
+        assert_eq!(&tex.params[..7], &case.params[..7], "{what}: fontdimens");
         let ours: Vec<[i64; 6]> = tex
             .chars()
             .map(|(c, m)| {

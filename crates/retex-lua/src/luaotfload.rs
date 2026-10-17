@@ -22,8 +22,8 @@ use std::sync::Arc;
 use mlua::{Lua, Value};
 use retex_engine::Engine;
 use retex_engine::fonts::{CharMetrics, FontData, FontInfo, FontKind};
-use retex_engine::nodes::{GlyphData, NodeData, NodeRef, glyph_sub, id, kern_sub};
-use retex_font::{LoadedFont, ShapedItem};
+use retex_engine::nodes::NodeRef;
+use retex_font::LoadedFont;
 
 use crate::with_engine;
 
@@ -47,6 +47,27 @@ end
 luaotfload = luaotfload or {}
 luaotfload.define_font = native.define_font
 luaotfload.node_processor = native.node_processor
+luaotfload.version = luaotfload.version or "3.29"
+-- Letterspacing options (microtype replaces keepligature).
+luaotfload.letterspace = luaotfload.letterspace or
+  { keepligature = true, keeptogether = false, keepwordspacing = false }
+luaotfload.features = luaotfload.features or { defaults = {}, global = {} }
+local aux = luaotfload.aux or {}
+luaotfload.aux = aux
+for _, k in ipairs{"provides_script", "provides_language", "provides_feature",
+    "get_math_dimension", "font_has_glyph", "slot_of_name", "gid_of_name"} do
+  aux[k] = native["aux_" .. k]
+end
+aux.sprint_math_dimension = function(f, name)
+  tex.sprint(-2, tostring(aux.get_math_dimension(f, name)))
+end
+-- The parts of the fontloader's `fonts` table that packages touch.
+fonts = fonts or {}
+fonts.names = fonts.names or {}
+fonts.names.set_location_precedence = fonts.names.set_location_precedence or function() end
+fonts.hashes = fonts.hashes or {}
+fonts.hashes.identifiers = fonts.hashes.identifiers or setmetatable({}, {
+  __index = function(_, id) if type(id) == "number" then return font.getfont(id) end end })
 luaotfload.main = function()
   lb.provides_module({ name = "luaotfload", date = "2024-12-03", version = "3.29",
     description = "Lua based OpenType font support" })
@@ -99,7 +120,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "define_font",
         lua.create_function(|lua, (name, size, _id): (mlua::String, i64, Option<i64>)| {
             let name = name.to_str()?.to_owned();
-            define_font(lua, &name, size as i32)
+            let t0 = std::time::Instant::now();
+            let r = define_font(lua, &name, size as i32);
+            retex_engine::timing::FONTS.with(|a| a.add(t0));
+            r
         })?,
     )?;
     native.set(
@@ -135,6 +159,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })
         })?,
     )?;
+    crate::otfaux::install(lua, &native)?;
     let loader = lua.create_function(move |lua, ()| {
         let f = lua
             .load(MAIN_LUA)
@@ -157,6 +182,21 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         .app_data_ref::<Rc<RefCell<FontState>>>()
         .map(|s| s.clone())
         .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
+    // An anonymous request is a TeX metric file if there is one (the
+    // first step of luaotfload's "tex,path,name" anonymous lookup).
+    if let Ok(req) = retex_font::FontRequest::parse(name)
+        && let retex_font::FontSource::Any(base) = &req.source
+    {
+        let id = with_engine(lua, |e| {
+            e.load_tfm(base.as_bytes(), size).map(|mut info| {
+                info.name = name.as_bytes().to_vec();
+                e.register_font(info)
+            })
+        })?;
+        if let Some(i) = id {
+            return Ok(Value::Integer(i64::from(i)));
+        }
+    }
     let loaded: Result<Arc<LoadedFont>, String> = with_engine(lua, |e| {
         let mut st = state.borrow_mut();
         if st.loader.is_none() {
@@ -190,7 +230,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
     }
     let id = with_engine(lua, |e| {
         let tex = &font.tex;
-        let mut params = vec![0; 8];
+        let mut params = vec![0; tex.params.len() + 1];
         for (i, p) in tex.params.iter().enumerate() {
             params[i + 1] = *p;
         }
@@ -236,166 +276,4 @@ pub fn loaded_font(e: &Engine, f: u32) -> Option<Arc<LoadedFont>> {
     data.0.downcast_ref::<Arc<LoadedFont>>().cloned()
 }
 
-/// Shapes all runs of unprocessed glyphs in the list starting at `head`
-/// (luaotfload's node mode). Glyphs keep their attributes; ligatures get
-/// their components as a sublist; kerns are inserted as font kerns.
-/// Returns the (possibly new) head of the list.
-pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
-    let mut head = head;
-    let mut p = head;
-    while !p.is_null() {
-        let node = e.nodes.get(p);
-        match &node.data {
-            NodeData::Glyph(g) if node.subtype < 256 => {
-                let font = g.font;
-                let Some(lf) = loaded_font(e, font) else {
-                    p = e.nodes.next(p);
-                    continue;
-                };
-                // Collect the run of glyphs in this font.
-                let mut run = vec![p];
-                let mut q = e.nodes.next(p);
-                while !q.is_null() {
-                    let n = e.nodes.get(q);
-                    match &n.data {
-                        NodeData::Glyph(g2) if g2.font == font && n.subtype < 256 => run.push(q),
-                        _ => break,
-                    }
-                    q = e.nodes.next(q);
-                }
-                let after = q;
-                let new_first = shape_run(e, &lf, &run);
-                if run[0] == head {
-                    head = new_first;
-                }
-                p = after;
-            }
-            NodeData::Disc {
-                pre, post, replace, ..
-            } => {
-                let (pre, post, replace) = (*pre, *post, *replace);
-                let new =
-                    [pre, post, replace].map(|l| if l.is_null() { l } else { process_list(e, l) });
-                if let NodeData::Disc {
-                    pre, post, replace, ..
-                } = &mut e.nodes.get_mut(p).data
-                {
-                    *pre = new[0];
-                    *post = new[1];
-                    *replace = new[2];
-                }
-                p = e.nodes.next(p);
-            }
-            _ => p = e.nodes.next(p),
-        }
-    }
-    head
-}
-
-/// Replaces the glyph nodes of `run` by the shaped result; returns the
-/// node now in the place of the run's first node.
-fn shape_run(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef]) -> NodeRef {
-    let chars: Vec<u32> = run
-        .iter()
-        .map(|&n| match &e.nodes.get(n).data {
-            NodeData::Glyph(g) => g.chr,
-            _ => 0,
-        })
-        .collect();
-    let items = lf.shaper.shape(&lf.file, &lf.tex, &chars);
-    // Fast path: nothing changed except possible protection.
-    let unchanged = items.len() == run.len()
-        && items.iter().zip(&chars).all(|(it, &c)| {
-            matches!(it, ShapedItem::Glyph(g) if g.code == c && g.components.is_empty()
-                && g.x_offset == 0 && g.y_offset == 0)
-        });
-    let first = run[0];
-    let last = *run.last().expect("non-empty run");
-    if unchanged {
-        for &n in run {
-            e.nodes.get_mut(n).subtype |= 256;
-        }
-        return first;
-    }
-    let prev = e.nodes.get(first).prev;
-    let next = e.nodes.next(last);
-    let template = match &e.nodes.get(first).data {
-        NodeData::Glyph(g) => g.clone(),
-        _ => GlyphData::default(),
-    };
-    let attr = e.nodes.get(first).attr.clone();
-    let mut new_nodes: Vec<NodeRef> = Vec::with_capacity(items.len());
-    let mut used = 0usize; // input characters consumed so far
-    for it in &items {
-        match it {
-            ShapedItem::Glyph(g) => {
-                let n_in = g.components.len().max(1);
-                let mut data = template.clone();
-                data.chr = g.code;
-                data.xoffset = g.x_offset;
-                data.yoffset = g.y_offset;
-                let mut subtype = glyph_sub::CHARACTER | 256;
-                if !g.components.is_empty() {
-                    // Build the component list from the original nodes.
-                    let mut ch = NodeRef::NULL;
-                    let mut tail = NodeRef::NULL;
-                    for k in 0..g.components.len() {
-                        let src = run.get(used + k).copied();
-                        let c = match src {
-                            Some(s) => e.nodes.copy_node(s),
-                            None => e.nodes.alloc(
-                                id::GLYPH,
-                                glyph_sub::CHARACTER,
-                                NodeData::Glyph(template.clone()),
-                            ),
-                        };
-                        if let NodeData::Glyph(gd) = &mut e.nodes.get_mut(c).data {
-                            gd.chr = g.components[k];
-                        }
-                        if ch.is_null() {
-                            ch = c;
-                        } else {
-                            e.nodes.link(tail, c);
-                        }
-                        tail = c;
-                    }
-                    data.components = ch;
-                    subtype = glyph_sub::LIGATURE | 256;
-                }
-                let n = e.nodes.alloc(id::GLYPH, subtype, NodeData::Glyph(data));
-                e.nodes.get_mut(n).attr = attr.clone();
-                new_nodes.push(n);
-                used += n_in;
-            }
-            ShapedItem::Kern(k) => {
-                let n = e.nodes.new_kern(*k, kern_sub::FONT);
-                e.nodes.get_mut(n).attr = attr.clone();
-                new_nodes.push(n);
-            }
-        }
-    }
-    // Free the original glyphs and splice the new nodes in.
-    for &n in run {
-        e.nodes.get_mut(n).next = NodeRef::NULL;
-        e.nodes.flush_list(n);
-    }
-    let mut new_first = NodeRef::NULL;
-    let mut cur = prev;
-    for &n in &new_nodes {
-        if cur.is_null() {
-            e.nodes.get_mut(n).prev = NodeRef::NULL;
-        } else {
-            e.nodes.link(cur, n);
-        }
-        if new_first.is_null() {
-            new_first = n;
-        }
-        cur = n;
-    }
-    if cur.is_null() {
-        // Everything vanished (cannot happen for non-empty input).
-        return next;
-    }
-    e.nodes.link(cur, next);
-    new_first
-}
+pub use crate::otfnodes::process_list;

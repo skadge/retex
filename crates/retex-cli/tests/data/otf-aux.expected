@@ -1,0 +1,352 @@
+== lib
+script latn -> 1: true
+script LATN -> 1: true
+script dflt -> 1: true
+script DFLT -> 1: true
+script cyrl -> 1: true
+script grek -> 1: true
+script math -> 1: true
+script xxxx -> 1: false
+script  -> 1: false
+lang latn/dflt -> 1: true
+lang latn/DFLT -> 1: true
+lang latn/deu -> 1: true
+lang latn/DEU -> 1: true
+lang latn/TRK -> 1: true
+lang latn/xxx -> 1: false
+lang cyrl/dflt -> 1: true
+lang DFLT/dflt -> 1: true
+lang math/dflt -> 1: true
+lang latn/ROM -> 1: true
+feat latn/dflt liga -> 1: true
+feat DFLT/dflt liga -> 1: true
+feat latn/DEU liga -> 1: true
+feat math/dflt liga -> 0: 
+feat latn/dflt LIGA -> 0: 
+feat DFLT/dflt LIGA -> 0: 
+feat latn/DEU LIGA -> 0: 
+feat math/dflt LIGA -> 0: 
+feat latn/dflt kern -> 1: true
+feat DFLT/dflt kern -> 1: true
+feat latn/DEU kern -> 1: true
+feat math/dflt kern -> 0: 
+feat latn/dflt smcp -> 1: true
+feat DFLT/dflt smcp -> 1: true
+feat latn/DEU smcp -> 1: true
+feat math/dflt smcp -> 0: 
+feat latn/dflt onum -> 1: true
+feat DFLT/dflt onum -> 1: true
+feat latn/DEU onum -> 1: true
+feat math/dflt onum -> 0: 
+feat latn/dflt lnum -> 1: true
+feat DFLT/dflt lnum -> 1: true
+feat latn/DEU lnum -> 1: true
+feat math/dflt lnum -> 0: 
+feat latn/dflt ss01 -> 1: true
+feat DFLT/dflt ss01 -> 1: true
+feat latn/DEU ss01 -> 1: true
+feat math/dflt ss01 -> 0: 
+feat latn/dflt ssty -> 0: 
+feat DFLT/dflt ssty -> 0: 
+feat latn/DEU ssty -> 0: 
+feat math/dflt ssty -> 0: 
+feat latn/dflt tlig -> 0: 
+feat DFLT/dflt tlig -> 0: 
+feat latn/DEU tlig -> 0: 
+feat math/dflt tlig -> 0: 
+feat latn/dflt mark -> 1: true
+feat DFLT/dflt mark -> 1: true
+feat latn/DEU mark -> 1: true
+feat math/dflt mark -> 0: 
+feat latn/dflt locl -> 0: 
+feat DFLT/dflt locl -> 0: 
+feat latn/DEU locl -> 0: 
+feat math/dflt locl -> 0: 
+feat latn/dflt case -> 1: true
+feat DFLT/dflt case -> 1: true
+feat latn/DEU case -> 1: true
+feat math/dflt case -> 0: 
+mathdim AxisHeight -> 1: 0
+mathdim by name AxisHeight -> 1: 0
+mathdim axisheight -> 1: 0
+mathdim by name axisheight -> 1: 0
+mathdim ScriptPercentScaleDown -> 1: 0
+mathdim by name ScriptPercentScaleDown -> 1: 0
+mathdim MinConnectorOverlap -> 1: 0
+mathdim by name MinConnectorOverlap -> 1: 0
+mathdim RadicalKernAfterDegree -> 1: 0
+mathdim by name RadicalKernAfterDegree -> 1: 0
+mathdim FractionDelimiterSize -> 1: 0
+mathdim by name FractionDelimiterSize -> 1: 0
+mathdim xxx -> 1: 0
+mathdim by name xxx -> 1: 0
+has_glyph 65 -> 1: true
+has_glyph 0x2603 -> 1: false
+slot_of_name f_i -> 1: 64257
+slot_of_name fi -> 1: false
+gid_of_name A -> 1: 34
+== lm
+script latn -> 1: true
+script LATN -> 1: true
+script dflt -> 1: true
+script DFLT -> 1: true
+script cyrl -> 1: true
+script grek -> 1: false
+script math -> 1: false
+script xxxx -> 1: false
+script  -> 1: false
+lang latn/dflt -> 1: true
+lang latn/DFLT -> 1: true
+lang latn/deu -> 1: false
+lang latn/DEU -> 1: false
+lang latn/TRK -> 1: true
+lang latn/xxx -> 1: false
+lang cyrl/dflt -> 1: true
+lang DFLT/dflt -> 1: true
+lang math/dflt -> 1: false
+lang latn/ROM -> 1: true
+feat latn/dflt liga -> 1: true
+feat DFLT/dflt liga -> 1: true
+feat latn/DEU liga -> 0: 
+feat math/dflt liga -> 0: 
+feat latn/dflt LIGA -> 0: 
+feat DFLT/dflt LIGA -> 0: 
+feat latn/DEU LIGA -> 0: 
+feat math/dflt LIGA -> 0: 
+feat latn/dflt kern -> 1: true
+feat DFLT/dflt kern -> 1: true
+feat latn/DEU kern -> 0: 
+feat math/dflt kern -> 0: 
+feat latn/dflt smcp -> 0: 
+feat DFLT/dflt smcp -> 0: 
+feat latn/DEU smcp -> 0: 
+feat math/dflt smcp -> 0: 
+feat latn/dflt onum -> 1: true
+feat DFLT/dflt onum -> 1: true
+feat latn/DEU onum -> 0: 
+feat math/dflt onum -> 0: 
+feat latn/dflt lnum -> 1: true
+feat DFLT/dflt lnum -> 1: true
+feat latn/DEU lnum -> 0: 
+feat math/dflt lnum -> 0: 
+feat latn/dflt ss01 -> 0: 
+feat DFLT/dflt ss01 -> 0: 
+feat latn/DEU ss01 -> 0: 
+feat math/dflt ss01 -> 0: 
+feat latn/dflt ssty -> 0: 
+feat DFLT/dflt ssty -> 0: 
+feat latn/DEU ssty -> 0: 
+feat math/dflt ssty -> 0: 
+feat latn/dflt tlig -> 0: 
+feat DFLT/dflt tlig -> 0: 
+feat latn/DEU tlig -> 0: 
+feat math/dflt tlig -> 0: 
+feat latn/dflt mark -> 0: 
+feat DFLT/dflt mark -> 0: 
+feat latn/DEU mark -> 0: 
+feat math/dflt mark -> 0: 
+feat latn/dflt locl -> 0: 
+feat DFLT/dflt locl -> 0: 
+feat latn/DEU locl -> 0: 
+feat math/dflt locl -> 0: 
+feat latn/dflt case -> 0: 
+feat DFLT/dflt case -> 0: 
+feat latn/DEU case -> 0: 
+feat math/dflt case -> 0: 
+mathdim AxisHeight -> 1: 0
+mathdim by name AxisHeight -> 1: 0
+mathdim axisheight -> 1: 0
+mathdim by name axisheight -> 1: 0
+mathdim ScriptPercentScaleDown -> 1: 0
+mathdim by name ScriptPercentScaleDown -> 1: 0
+mathdim MinConnectorOverlap -> 1: 0
+mathdim by name MinConnectorOverlap -> 1: 0
+mathdim RadicalKernAfterDegree -> 1: 0
+mathdim by name RadicalKernAfterDegree -> 1: 0
+mathdim FractionDelimiterSize -> 1: 0
+mathdim by name FractionDelimiterSize -> 1: 0
+mathdim xxx -> 1: 0
+mathdim by name xxx -> 1: 0
+has_glyph 65 -> 1: true
+has_glyph 0x2603 -> 1: false
+slot_of_name f_i -> 1: 64257
+slot_of_name fi -> 1: false
+gid_of_name A -> 1: 27
+== mth
+script latn -> 1: true
+script LATN -> 1: true
+script dflt -> 1: true
+script DFLT -> 1: true
+script cyrl -> 1: true
+script grek -> 1: true
+script math -> 1: true
+script xxxx -> 1: false
+script  -> 1: false
+lang latn/dflt -> 1: true
+lang latn/DFLT -> 1: true
+lang latn/deu -> 1: false
+lang latn/DEU -> 1: false
+lang latn/TRK -> 1: true
+lang latn/xxx -> 1: false
+lang cyrl/dflt -> 1: true
+lang DFLT/dflt -> 1: true
+lang math/dflt -> 1: true
+lang latn/ROM -> 1: false
+feat latn/dflt liga -> 1: true
+feat DFLT/dflt liga -> 1: true
+feat latn/DEU liga -> 0: 
+feat math/dflt liga -> 1: true
+feat latn/dflt LIGA -> 0: 
+feat DFLT/dflt LIGA -> 0: 
+feat latn/DEU LIGA -> 0: 
+feat math/dflt LIGA -> 0: 
+feat latn/dflt kern -> 1: true
+feat DFLT/dflt kern -> 1: true
+feat latn/DEU kern -> 0: 
+feat math/dflt kern -> 0: 
+feat latn/dflt smcp -> 0: 
+feat DFLT/dflt smcp -> 0: 
+feat latn/DEU smcp -> 0: 
+feat math/dflt smcp -> 0: 
+feat latn/dflt onum -> 0: 
+feat DFLT/dflt onum -> 0: 
+feat latn/DEU onum -> 0: 
+feat math/dflt onum -> 0: 
+feat latn/dflt lnum -> 0: 
+feat DFLT/dflt lnum -> 0: 
+feat latn/DEU lnum -> 0: 
+feat math/dflt lnum -> 0: 
+feat latn/dflt ss01 -> 0: 
+feat DFLT/dflt ss01 -> 0: 
+feat latn/DEU ss01 -> 0: 
+feat math/dflt ss01 -> 0: 
+feat latn/dflt ssty -> 1: true
+feat DFLT/dflt ssty -> 1: true
+feat latn/DEU ssty -> 0: 
+feat math/dflt ssty -> 1: true
+feat latn/dflt tlig -> 0: 
+feat DFLT/dflt tlig -> 0: 
+feat latn/DEU tlig -> 0: 
+feat math/dflt tlig -> 0: 
+feat latn/dflt mark -> 1: true
+feat DFLT/dflt mark -> 1: true
+feat latn/DEU mark -> 0: 
+feat math/dflt mark -> 1: true
+feat latn/dflt locl -> 0: 
+feat DFLT/dflt locl -> 0: 
+feat latn/DEU locl -> 0: 
+feat math/dflt locl -> 0: 
+feat latn/dflt case -> 0: 
+feat DFLT/dflt case -> 0: 
+feat latn/DEU case -> 0: 
+feat math/dflt case -> 0: 
+mathdim AxisHeight -> 1: 170393.6
+mathdim by name AxisHeight -> 1: 170393.6
+mathdim axisheight -> 1: 0
+mathdim by name axisheight -> 1: 0
+mathdim ScriptPercentScaleDown -> 1: 80
+mathdim by name ScriptPercentScaleDown -> 1: 80
+mathdim MinConnectorOverlap -> 1: 65536.0
+mathdim by name MinConnectorOverlap -> 1: 65536.0
+mathdim RadicalKernAfterDegree -> 1: -249036.8
+mathdim by name RadicalKernAfterDegree -> 1: -249036.8
+mathdim FractionDelimiterSize -> 1: 661913.6
+mathdim by name FractionDelimiterSize -> 1: 661913.6
+mathdim xxx -> 1: 0
+mathdim by name xxx -> 1: 0
+has_glyph 65 -> 1: true
+has_glyph 0x2603 -> 1: false
+slot_of_name f_i -> 1: 983045
+slot_of_name fi -> 1: false
+gid_of_name A -> 1: 34
+== cm
+script latn -> 1: false
+script LATN -> 1: false
+script dflt -> 1: false
+script DFLT -> 1: false
+script cyrl -> 1: false
+script grek -> 1: false
+script math -> 1: false
+script xxxx -> 1: false
+script  -> 1: false
+lang latn/dflt -> 1: false
+lang latn/DFLT -> 1: false
+lang latn/deu -> 1: false
+lang latn/DEU -> 1: false
+lang latn/TRK -> 1: false
+lang latn/xxx -> 1: false
+lang cyrl/dflt -> 1: false
+lang DFLT/dflt -> 1: false
+lang math/dflt -> 1: false
+lang latn/ROM -> 1: false
+feat latn/dflt liga -> 1: false
+feat DFLT/dflt liga -> 1: false
+feat latn/DEU liga -> 1: false
+feat math/dflt liga -> 1: false
+feat latn/dflt LIGA -> 1: false
+feat DFLT/dflt LIGA -> 1: false
+feat latn/DEU LIGA -> 1: false
+feat math/dflt LIGA -> 1: false
+feat latn/dflt kern -> 1: false
+feat DFLT/dflt kern -> 1: false
+feat latn/DEU kern -> 1: false
+feat math/dflt kern -> 1: false
+feat latn/dflt smcp -> 1: false
+feat DFLT/dflt smcp -> 1: false
+feat latn/DEU smcp -> 1: false
+feat math/dflt smcp -> 1: false
+feat latn/dflt onum -> 1: false
+feat DFLT/dflt onum -> 1: false
+feat latn/DEU onum -> 1: false
+feat math/dflt onum -> 1: false
+feat latn/dflt lnum -> 1: false
+feat DFLT/dflt lnum -> 1: false
+feat latn/DEU lnum -> 1: false
+feat math/dflt lnum -> 1: false
+feat latn/dflt ss01 -> 1: false
+feat DFLT/dflt ss01 -> 1: false
+feat latn/DEU ss01 -> 1: false
+feat math/dflt ss01 -> 1: false
+feat latn/dflt ssty -> 1: false
+feat DFLT/dflt ssty -> 1: false
+feat latn/DEU ssty -> 1: false
+feat math/dflt ssty -> 1: false
+feat latn/dflt tlig -> 1: false
+feat DFLT/dflt tlig -> 1: false
+feat latn/DEU tlig -> 1: false
+feat math/dflt tlig -> 1: false
+feat latn/dflt mark -> 1: false
+feat DFLT/dflt mark -> 1: false
+feat latn/DEU mark -> 1: false
+feat math/dflt mark -> 1: false
+feat latn/dflt locl -> 1: false
+feat DFLT/dflt locl -> 1: false
+feat latn/DEU locl -> 1: false
+feat math/dflt locl -> 1: false
+feat latn/dflt case -> 1: false
+feat DFLT/dflt case -> 1: false
+feat latn/DEU case -> 1: false
+feat math/dflt case -> 1: false
+mathdim AxisHeight -> 1: 0
+mathdim by name AxisHeight -> 1: 0
+mathdim axisheight -> 1: 0
+mathdim by name axisheight -> 1: 0
+mathdim ScriptPercentScaleDown -> 1: 0
+mathdim by name ScriptPercentScaleDown -> 1: 0
+mathdim MinConnectorOverlap -> 1: 0
+mathdim by name MinConnectorOverlap -> 1: 0
+mathdim RadicalKernAfterDegree -> 1: 0
+mathdim by name RadicalKernAfterDegree -> 1: 0
+mathdim FractionDelimiterSize -> 1: 0
+mathdim by name FractionDelimiterSize -> 1: 0
+mathdim xxx -> 1: 0
+mathdim by name xxx -> 1: 0
+has_glyph 65 -> 1: true
+has_glyph 0x2603 -> 1: false
+slot_of_name f_i -> 1: false
+slot_of_name fi -> 1: false
+gid_of_name A -> 0: 
+bad id script -> 1: false
+bad id feat -> 1: false
+letterspace true false false version 3.29
+fonts.names.set_location_precedence function

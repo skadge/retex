@@ -316,6 +316,9 @@ impl std::fmt::Debug for FontTable {
     }
 }
 
+/// The largest `\fontdimen` number retex accepts.
+pub const MAX_FONT_DIMEN: i32 = 1 << 20;
+
 impl Engine {
     /// The font info of font `f` (the null font if `f` is invalid).
     pub fn font(&self, f: u32) -> &FontInfo {
@@ -409,28 +412,23 @@ impl Engine {
     }
 
     /// Finds a font dimension (`find_font_dimen`); returns its value and
-    /// records its location in `font_dimen_loc` for assignments. Writing
-    /// beyond the last parameter extends the most recently loaded font.
-    pub fn find_font_dimen(&mut self, writing: bool) -> i32 {
+    /// records its location in `font_dimen_loc` for assignments. Unlike
+    /// TeX82, LuaTeX extends the parameters of any font (not only the most
+    /// recently loaded one) when a parameter beyond the last is read or
+    /// written; only `n <= 0` is an error. (LuaTeX dies on absurdly large
+    /// `n`; retex reports those as errors too, above [`MAX_FONT_DIMEN`].)
+    pub fn find_font_dimen(&mut self, _writing: bool) -> i32 {
         self.scan_int();
         let n = self.cur_val;
         self.scan_font_ident();
         let f = self.cur_val as usize;
-        let ok = if n <= 0 {
-            false
-        } else {
-            let len = self.fonts.fonts[f].params.len() as i32;
-            if n >= len {
-                if writing && f == self.fonts.fonts.len() - 1 {
-                    self.fonts.fonts[f].params.resize(n as usize + 1, 0);
-                    true
-                } else {
-                    false
-                }
-            } else {
-                true
+        let ok = n > 0 && n <= MAX_FONT_DIMEN;
+        if ok {
+            let params = &mut self.fonts.fonts[f].params;
+            if n as usize >= params.len() {
+                params.resize(n as usize + 1, 0);
             }
-        };
+        }
         if !ok {
             self.print_err("Font ");
             let cs = self.font_id_cs(f as u32);

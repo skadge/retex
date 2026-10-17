@@ -12,10 +12,16 @@
 //!
 //! Observed behaviour reproduced here:
 //!
-//! * a run of `\exhyphenchar` glyphs immediately followed by a glyph
-//!   becomes a discretionary (subtype 2) whose pre-break and replacement
-//!   texts are the run, with `\exhyphenpenalty` as current at processing
-//!   time;
+//! * a single `\exhyphenchar` glyph immediately followed by another
+//!   glyph becomes an automatic discretionary (subtype 2) whose pre-break
+//!   and replacement texts are the hyphen, with `\exhyphenpenalty` as
+//!   current at processing time. Of a run of two or more hyphens (`--`,
+//!   `---`) only the last one becomes such a discretionary, and only when
+//!   the run follows a glyph with a non-zero hyphenation code and is
+//!   followed by a glyph, and at most once between two glues; a kern also
+//!   prevents it until the next glue. So `a--b` becomes `a-{-||-}b`, while
+//!   `16--19`, `1--a` and the second dash of `a--b--c` stay as they are
+//!   (observed with luatex);
 //! * ligatures form within the main list and within each list of a
 //!   discretionary; a glyph next to a discretionary moves into it when it
 //!   would form a ligature across it;
@@ -96,37 +102,58 @@ impl Engine {
         let pen = self.eqtb.int(ip::EXHYPHENPENALTY);
         if ex > 0 {
             let ex = ex as u32;
+            let is_hyphen = |e: &Engine, n: NodeRef| e.nodes.glyph(n).is_some_and(|g| g.chr == ex);
+            // Whether a run of several hyphens may still become a
+            // discretionary before the next glue.
+            let mut armed = true;
             let mut prev = head;
             let mut p = self.nodes.next(head);
             while !p.is_null() {
-                let is_hyphen = self.nodes.glyph(p).is_some_and(|g| g.chr == ex);
-                if !is_hyphen {
+                if !is_hyphen(self, p) {
+                    match self.nodes.id(p) {
+                        id::GLUE => armed = true,
+                        id::KERN => armed = false,
+                        _ => {}
+                    }
                     prev = p;
                     p = self.nodes.next(p);
                     continue;
                 }
                 // Find the run of hyphens.
-                let start = p;
                 let mut last = p;
+                let mut len = 1;
                 let mut q = self.nodes.next(p);
-                while !q.is_null() && self.nodes.glyph(q).is_some_and(|g| g.chr == ex) {
+                while !q.is_null() && is_hyphen(self, q) {
                     last = q;
+                    len += 1;
                     q = self.nodes.next(q);
                 }
-                if q.is_null() || !self.nodes.is_glyph(q) {
+                let followed = !q.is_null() && self.nodes.is_glyph(q);
+                let convert =
+                    followed && (len == 1 || (armed && prev != head && self.has_hj_code(prev)));
+                if !convert {
                     prev = last;
                     p = q;
                     continue;
                 }
-                // Replace start..=last by an automatic discretionary.
+                if len > 1 {
+                    armed = false;
+                }
+                // Replace the last hyphen by an automatic discretionary.
+                let before = if len == 1 {
+                    prev
+                } else {
+                    self.nodes.prev(last)
+                };
                 self.nodes.set_next(last, NodeRef::NULL);
                 let d = self.nodes.new_disc(2, pen);
-                if let Some(a) = self.nodes.attr(start).cloned() {
+                if let Some(a) = self.nodes.attr(last).cloned() {
                     self.nodes.set_attr(d, Some(a));
                 }
-                let pre = self.nodes.copy_list(start);
-                self.nodes.set_disc_lists(d, (pre, NodeRef::NULL, start));
-                self.nodes.link(prev, d);
+                let pre = self.nodes.copy_list(last);
+                self.nodes.set_prev(last, NodeRef::NULL);
+                self.nodes.set_disc_lists(d, (pre, NodeRef::NULL, last));
+                self.nodes.link(before, d);
                 self.nodes.link(d, q);
                 prev = d;
                 p = q;
@@ -135,6 +162,21 @@ impl Engine {
         if !self.languages.is_empty() {
             self.pattern_hyphenate(head);
         }
+    }
+
+    /// Whether `p` is a glyph whose character has a non-zero hyphenation
+    /// code in its language.
+    fn has_hj_code(&self, p: NodeRef) -> bool {
+        let Some(g) = self.nodes.glyph(p) else {
+            return false;
+        };
+        let lang = u32::from(g.lang);
+        let c = g.chr;
+        let code = match self.language(lang) {
+            Some(l) if l.has_hj_codes() => l.hj_code(c),
+            _ => self.eqtb.lc.get(c).max(0) as u32,
+        };
+        code != 0
     }
 
     /// Inserts pattern discretionaries into the words of the list

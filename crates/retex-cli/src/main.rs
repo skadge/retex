@@ -259,6 +259,7 @@ fn run_pass(
     let run = engine.run();
     retex_engine::timing::mark("pass: run finished");
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
+    retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {
         Outcome::Ended | Outcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
