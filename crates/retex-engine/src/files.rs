@@ -110,6 +110,19 @@ impl Engine {
         data
     }
 
+    /// Records that file `name` was looked for and not found, so that the
+    /// pass driver reruns when this pass writes it (e.g. the `.aux` file
+    /// LaTeX tests for with `\filesize`).
+    pub fn record_absent_file(&mut self, name: &str) {
+        let p = PathBuf::from(name);
+        if !self.files.read_log.iter().any(|r| r.path == p) {
+            self.files.read_log.push(FileRecord {
+                path: p,
+                hash: None,
+            });
+        }
+    }
+
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
     pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {
@@ -368,14 +381,7 @@ impl Engine {
             {
                 self.files.read_files[n] = ReadFile::JustOpen(split_lines(&data));
             } else {
-                // Record the absent file so the pass driver sees it appear.
-                let p = PathBuf::from(&name);
-                if !self.files.read_log.iter().any(|r| r.path == p) {
-                    self.files.read_log.push(FileRecord {
-                        path: p,
-                        hash: None,
-                    });
-                }
+                self.record_absent_file(&name);
             }
         }
     }
