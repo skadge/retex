@@ -1,0 +1,39 @@
+ restricted system commands enabled.
+(./pdf-keyword-space.tex
+! OK (see the transcript file).
+l.6 \t{a\pdfextension obj reserveobjnum b}
+                                          
+! OK (see the transcript file).
+l.7 \t{a\pdfextension obj reserveobjnum  b}
+                                           
+! OK (see the transcript file).
+l.8 \t{a\pdfextension annot reserveobjnum b}
+                                            
+! OK (see the transcript file).
+l.9 \t{a\pdfextension linkstate 1 b}
+                                    
+! OK (see the transcript file).
+l.10 \t{a\pdfextension save b}
+                              
+! OK (see the transcript file).
+l.11 \t{a\pdfextension restore b}
+                                 
+! OK (see the transcript file).
+l.12 \t{a\pdfextension endlink b}
+                                 
+! unexpected use of \pdfextension.
+<to be read again> 
+                   x
+...
+l.13 \t{a\pdfextension xform 0 b}
+                                 
+! OK (see the transcript file).
+l.13 \t{a\pdfextension xform 0 b}
+                                 
+! OK (see the transcript file).
+l.14 \t{a\pdfextension obj useobjnum 1 {x} b}
+                                             
+)
+(see the transcript file for additional information)
+warning  (pdf backend): no pages of output.
+Transcript written on pdf-keyword-space.log.

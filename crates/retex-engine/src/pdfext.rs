@@ -1137,6 +1137,8 @@ impl Engine {
                 },
             );
             self.pdf.last_obj = n;
+            // Observed: a space after the keyword is skipped.
+            self.scan_optional_space();
             return;
         }
         let n = if self.scan_keyword("useobjnum") {

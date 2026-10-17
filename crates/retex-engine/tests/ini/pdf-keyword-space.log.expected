@@ -1,0 +1,115 @@
+ restricted system commands enabled.
+**pdf-keyword-space.tex
+(./pdf-keyword-space.tex
+> \box0=
+\hbox(6.94444+0.0)x10.55559, direction TLT
+.\f a
+.\f b
+
+
+! OK.
+l.6 \t{a\pdfextension obj reserveobjnum b}
+                                          
+
+> \box0=
+\hbox(6.94444+0.0)x10.55559, direction TLT
+.\f a
+.\f b
+
+! OK.
+l.7 \t{a\pdfextension obj reserveobjnum  b}
+                                           
+
+> \box0=
+\hbox(6.94444+0.0)x10.55559, direction TLT
+.\f a
+.\f b
+
+! OK.
+l.8 \t{a\pdfextension annot reserveobjnum b}
+                                            
+
+> \box0=
+\hbox(6.94444+0.0)x10.55559, direction TLT
+.\f a
+.\pdflinkstate 1
+.\f b
+
+! OK.
+l.9 \t{a\pdfextension linkstate 1 b}
+                                    
+
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\pdfsave
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f b
+
+! OK.
+l.10 \t{a\pdfextension save b}
+                              
+
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\pdfrestore
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f b
+
+! OK.
+l.11 \t{a\pdfextension restore b}
+                                 
+
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\pdfendlink
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f b
+
+! OK.
+l.12 \t{a\pdfextension endlink b}
+                                 
+
+! unexpected use of \pdfextension.
+<to be read again> 
+                   x
+...
+l.13 \t{a\pdfextension xform 0 b}
+                                 
+
+> \box0=
+\hbox(6.94444+0.0)x47.80568, direction TLT
+.\f a
+.\f x
+.\f f
+.\f o
+.\f r
+.\f m
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f 0
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f b
+
+! OK.
+l.13 \t{a\pdfextension xform 0 b}
+                                 
+
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f b
+
+! OK.
+l.14 \t{a\pdfextension obj useobjnum 1 {x} b}
+                                             
+
+)
+warning  (pdf backend): no pages of output.
+
+PDF statistics: 3 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 6 words of extra memory for PDF output out of 10000 (max. 100000000)
+

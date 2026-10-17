@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Spaces after \pdfextension commands that end with a keyword.
+\outputmode=1 \font\f=cmr10 \f \showboxdepth=5 \showboxbreadth=100
+\def\t#1{\setbox0\hbox{#1}\showbox0}
+\t{a\pdfextension obj reserveobjnum b}
+\t{a\pdfextension obj reserveobjnum  b}
+\t{a\pdfextension annot reserveobjnum b}
+\t{a\pdfextension linkstate 1 b}
+\t{a\pdfextension save b}
+\t{a\pdfextension restore b}
+\t{a\pdfextension endlink b}
+\t{a\pdfextension xform 0 b}
+\t{a\pdfextension obj useobjnum 1 {x} b}
+\end
