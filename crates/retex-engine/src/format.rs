@@ -852,6 +852,10 @@ impl Engine {
             if !raw.is_empty() {
                 let tfm = retex_font::tfm::Tfm::parse(raw)
                     .map_err(|_| FormatError::Corrupt("tfm font data"))?;
+                // The ligature/kern program is rebuilt from the TFM data.
+                let scaled = tfm.scaled(fi.size);
+                fi.lig_kern = crate::fonts::lig_kern_table(&tfm, &scaled.kerns);
+                fi.right_boundary = tfm.bchar.map(u32::from);
                 fi.data = Some(crate::fonts::tfm_font_data(tfm, raw.to_vec()));
             }
             self.fonts.fonts.push(fi);

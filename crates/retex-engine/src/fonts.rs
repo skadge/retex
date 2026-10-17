@@ -753,7 +753,7 @@ impl Engine {
 
 /// Converts a TFM lig/kern program into per-character steps (only the
 /// first instruction for each right character counts, §545).
-fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKernMap {
+pub(crate) fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKernMap {
     let nl = tfm.lig_kern.len();
     let read = |start: usize| -> Vec<LigKernStep> {
         let mut steps: Vec<LigKernStep> = Vec::new();
