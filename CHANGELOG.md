@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 — beta (2026-10-17)
 
+First public release. Complex LaTeX documents compile to PDFs that are
+raster-identical to lualatex's at 300 dpi: text, mathematics (TFM and
+OpenType, amsmath, unicode-math), graphics (PNG, JPEG, PDF inclusion),
+hyperref, microtype, TikZ/pgf, virtual and Type 1 fonts, OpenType fonts of
+any units per em, biblatex/BibTeX bibliographies. See ROADMAP.md for the
+milestone gates and the conformance suites (pgf, LaTeX kernel, expl3).
+
+* Readable default output (compiler-style errors and warnings);
+  `--compat=lualatex` for LuaTeX's exact terminal output.
+* Automatic multi-pass compilation, with BibTeX and biber.
 * Pass driver: later passes resume from a snapshot of the process taken at
   `\begin{document}`, so the preamble runs once per build.
 * `--watch`: rebuild when an input file changes, from the preamble snapshot.
@@ -9,7 +19,12 @@
   the PDF is written next to the document (`--no-aux-dir` to opt out).
 * Math typesetting, microtype (protrusion and expansion), graphicx and
   hyperref structures.
-* Faster macro expansion, font loading and PDF output.
+* Faster macro expansion, font loading and PDF output; mimalloc allocator;
+  cache of decoded images between runs.
+* Shell escape (restricted by default, `-shell-escape`), with
+  `TEXMF_OUTPUT_DIRECTORY` for the commands it runs.
+* Known gaps: TrueType (glyf) font embedding, font subset tags differ from
+  LuaTeX's (bytes only).
 
 ## 0.1.0 — M0 (2026-10-16)
 

@@ -525,7 +525,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "retex"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "libc",
  "libmimalloc-sys",
@@ -539,14 +539,14 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "retex-engine"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "proptest",
  "retex-arith",
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "retex-font"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "flate2",
  "retex-arith",
@@ -569,18 +569,18 @@ dependencies = [
 
 [[package]]
 name = "retex-format"
-version = "0.1.0"
+version = "0.9.0"
 
 [[package]]
 name = "retex-hyph"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-image"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "flate2",
  "png",
@@ -589,21 +589,21 @@ dependencies = [
 
 [[package]]
 name = "retex-kpath"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lua"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "mlua",
  "retex-engine",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "flate2",
  "png",
@@ -858,7 +858,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "png",
  "regex",
