@@ -498,10 +498,16 @@ impl Engine {
     /// correction (`char_box`).
     fn char_box(&mut self, f: u32, c: u32) -> NodeRef {
         let m = self.fonts.char_metrics(f, c).copied().unwrap_or_default();
+        // OpenType math boxes leave out the italic correction (observed).
+        let italic = if self.is_opentype_math_font(f) {
+            0
+        } else {
+            m.italic
+        };
         let b = self.new_null_box_node(true);
         let g = self.new_math_glyph(f, c);
         if let Some(bd) = self.nodes.box_data_mut(b) {
-            bd.width = m.width + m.italic;
+            bd.width = m.width + italic;
             bd.height = m.height;
             bd.depth = m.depth;
             bd.head = g;
@@ -516,6 +522,14 @@ impl Engine {
             && let Some(ci) = t.char_info(c)
         {
             return (ci.tag, u32::from(ci.remainder));
+        }
+        if let Some(m) = self.math_char(f, c) {
+            if let Some(n) = m.next {
+                return (2, n);
+            }
+            if m.vert.is_some() {
+                return (3, c);
+            }
         }
         (0, 0)
     }
@@ -679,7 +693,10 @@ impl Engine {
                             break;
                         };
                         let (tag, rem) = self.char_tag(g, y);
-                        if tag == 3 {
+                        // An OpenType variant is used when it is large
+                        // enough; the assembly only after the last one.
+                        let opentype = self.is_opentype_math_font(g);
+                        if tag == 3 && !opentype {
                             best = Some((g, y, true));
                             break 'search;
                         }
@@ -690,6 +707,10 @@ impl Engine {
                             if u >= v {
                                 break 'search;
                             }
+                        }
+                        if opentype && self.vert_parts(g, y).is_some() {
+                            best = Some((g, y, true));
+                            break 'search;
                         }
                         if tag == 2 {
                             y = rem;
@@ -702,6 +723,13 @@ impl Engine {
             }
         }
         let b = match best {
+            Some((f, c, true)) if self.is_opentype_math_font(f) => {
+                let saved = self.ts.math;
+                self.set_cur_style(if s == 0 { 2 } else { 2 * s as i32 + 2 });
+                let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
+                self.ts.math = saved;
+                self.ot_extensible_box(f, c, v, overlap)
+            }
             Some((f, c, true)) => self.extensible_box(f, c, v),
             Some((f, c, false)) => self.char_box(f, c),
             None => {
@@ -722,6 +750,96 @@ impl Engine {
         self.ts.math = saved;
         if let Some(bd) = self.nodes.box_data_mut(b) {
             bd.shift = half(bd.height - bd.depth) - axis;
+        }
+        b
+    }
+
+    /// The vertical extensible parts of OpenType math character `c`.
+    fn vert_parts(&self, f: u32, c: u32) -> Option<std::rc::Rc<[crate::fonts::ExtPart]>> {
+        self.math_char(f, c)?.vert.clone()
+    }
+
+    /// Builds the vertical assembly of OpenType math character `c` with
+    /// height plus depth at least `v`, as LuaTeX does (observed with Latin
+    /// Modern Math): each extender is repeated the smallest number of
+    /// times that lets the parts, overlapping by at least `overlap`, reach
+    /// `v`; the parts are boxes as high as their advance, separated by
+    /// glue that removes the largest overlap the connectors allow and
+    /// stretches back to the smallest; the vbox is set to `v`.
+    fn ot_extensible_box(&mut self, f: u32, c: u32, v: i32, overlap: i32) -> NodeRef {
+        let parts = self
+            .vert_parts(f, c)
+            .unwrap_or_else(|| std::rc::Rc::from(Vec::new()));
+        let expand = |n: usize| -> Vec<crate::fonts::ExtPart> {
+            let mut out = Vec::new();
+            for p in parts.iter() {
+                let k = if p.extender { n } else { 1 };
+                for _ in 0..k {
+                    out.push(*p);
+                }
+            }
+            out
+        };
+        let joint = |a: &crate::fonts::ExtPart, b: &crate::fonts::ExtPart| {
+            let max = a.end.min(b.start).max(0);
+            (max, overlap.min(max))
+        };
+        let largest = |seq: &[crate::fonts::ExtPart]| -> i64 {
+            let mut t: i64 = seq.iter().map(|p| i64::from(p.advance)).sum();
+            for w in seq.windows(2) {
+                t -= i64::from(joint(&w[0], &w[1]).1);
+            }
+            t
+        };
+        let has_extender = parts.iter().any(|p| p.extender);
+        let mut n = 0;
+        let mut seq = expand(n);
+        while has_extender && largest(&seq) < i64::from(v) && n < 1000 {
+            n += 1;
+            seq = expand(n);
+        }
+        // Build the vbox from the top down.
+        let mut head = NodeRef::NULL;
+        let mut tail = NodeRef::NULL;
+        let mut width = 0;
+        for (i, p) in seq.iter().enumerate().rev() {
+            if i + 1 < seq.len() {
+                let (max, min) = joint(p, &seq[i + 1]);
+                let g = crate::glue::Glue {
+                    width: -max,
+                    stretch: max - min,
+                    ..crate::glue::Glue::ZERO
+                };
+                let gn = self.new_glue_node(g, 0);
+                self.nodes.link(tail, gn);
+                tail = gn;
+            }
+            let m = self
+                .fonts
+                .char_metrics(f, p.code)
+                .copied()
+                .unwrap_or_default();
+            let b = self.new_null_box_node(true);
+            let gl = self.new_math_glyph(f, p.code);
+            if let Some(bd) = self.nodes.box_data_mut(b) {
+                bd.width = m.width;
+                bd.height = p.advance;
+                bd.depth = 0;
+                bd.head = gl;
+            }
+            width = width.max(m.width);
+            if head.is_null() {
+                head = b;
+            } else {
+                self.nodes.link(tail, b);
+            }
+            tail = b;
+        }
+        let natural = largest(&seq) as i32;
+        let target = v.max(natural.min(v));
+        let b = self.vpack(head, crate::build::PackSpec::Exactly(target));
+        if let Some(bd) = self.nodes.box_data_mut(b) {
+            bd.width = width;
         }
         b
     }
