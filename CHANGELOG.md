@@ -5,6 +5,8 @@
 * Pass driver: later passes resume from a snapshot of the process taken at
   `\begin{document}`, so the preamble runs once per build.
 * `--watch`: rebuild when an input file changes, from the preamble snapshot.
+* Auxiliary files go to `.retex/<job>-<hash>/` in the default mode; only
+  the PDF is written next to the document (`--no-aux-dir` to opt out).
 * Math typesetting, microtype (protrusion and expansion), graphicx and
   hyperref structures.
 * Faster macro expansion, font loading and PDF output.

@@ -76,11 +76,17 @@ retex compiles to a fixed point by itself; users never rerun manually.
    **`--watch`** keeps the snapshot after the build, polls the files the
    build read, and rebuilds from the snapshot when they change; an edit
    that reaches the preamble restarts the program.
-7. `--passes=1` gives classic single-run behaviour. It is the default when
+7. **Auxiliary directory.** In the default output mode, without
+   `--output-directory`, the job runs with output directory
+   `.retex/<job>-<hash of the main file's path>`: every file it writes goes
+   there (and is read back from there first), except the PDF, which goes
+   to the current directory. BibTeX and biber run there with the
+   document's directory on `BIBINPUTS`/`BSTINPUTS`.
+8. `--passes=1` gives classic single-run behaviour. It is the default when
    retex is invoked under the name `luatex`/`lualatex`, so tools that drive
    the passes themselves (l3build, latexmk) see standard behaviour.
 
-8. **biber and BibTeX.** If biblatex wrote a control file (`<job>.bcf`),
+9. **biber and BibTeX.** If biblatex wrote a control file (`<job>.bcf`),
    the driver runs biber when the control file or a `.bib` data source it
    names changed. Otherwise, if the job's `.aux` files name a database
    (`\bibdata`), the driver runs `bibtex` when its inputs changed since the
