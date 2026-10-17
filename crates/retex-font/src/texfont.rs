@@ -432,6 +432,12 @@ impl TexFont {
             .map(|(_, v)| *v)
     }
 
+    /// Whether `other` maps every character to the same glyph (fonts of
+    /// one file that differ only in the size or in math parameters).
+    pub fn same_glyph_mapping(&self, other: &TexFont) -> bool {
+        self.chars == other.chars
+    }
+
     /// The glyph id of character `code`.
     pub fn glyph(&self, code: u32) -> Option<u16> {
         self.chars

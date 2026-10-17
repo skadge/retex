@@ -104,11 +104,15 @@ impl PdfBackend {
         }
         let lf = retex_lua::luaotfload::loaded_font(engine, f)?;
         let doc = self.doc.as_mut()?;
-        // Reuse the PDF font if another size of the same font file exists.
+        // Reuse the PDF font if another size of the same font file with
+        // the same glyphs exists (LuaTeX embeds a math font once per set
+        // of substitutions such as +ssty=0, as observed).
         let existing = self
             .by_pdf_font
             .iter()
-            .find(|(_, other)| Arc::ptr_eq(&other.file, &lf.file))
+            .find(|(_, other)| {
+                Arc::ptr_eq(&other.file, &lf.file) && other.tex.same_glyph_mapping(&lf.tex)
+            })
             .map(|(id, _)| *id);
         let id = match existing {
             Some(id) => id,
