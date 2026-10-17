@@ -41,6 +41,7 @@ const MUST_PASS: &[&str] = &[
     "firstpass",
     "fontdimen-grow",
     "images",
+    "lua-hashes",
     "luadef",
     "glyph-info",
     "luapar",

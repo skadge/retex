@@ -1,6 +1,7 @@
 -- Lua 5.1/5.2 compatibility functions present in LuaTeX's Lua 5.3:
 -- unpack, loadstring, module, package.loaders, package.seeall, bit32,
--- math.pow, math.ldexp, math.frexp, math.cosh and math.log10.
+-- math.pow, math.ldexp, math.frexp, math.atan2, math.cosh, math.sinh,
+-- math.tanh and math.log10.
 --
 -- Written for retex from the Lua 5.1 and 5.2 reference manuals; the set
 -- of functions is the one texlua exposes (table.maxn, table.getn, setfenv
@@ -15,6 +16,13 @@ package.loaders = package.searchers
 function math.pow(x, y) return x ^ y end
 function math.ldexp(m, e) return m * 2.0 ^ e end
 function math.cosh(x) return (math.exp(x) + math.exp(-x)) / 2 end
+function math.sinh(x) return (math.exp(x) - math.exp(-x)) / 2 end
+function math.tanh(x)
+  if x > 20 then return 1.0 elseif x < -20 then return -1.0 end
+  local a, b = math.exp(x), math.exp(-x)
+  return (a - b) / (a + b)
+end
+function math.atan2(y, x) return math.atan(y, x) end
 function math.log10(x) return math.log(x, 10) end
 function math.frexp(x)
   if x == 0 or x ~= x or x == huge or x == -huge then return x * 1.0, 0 end

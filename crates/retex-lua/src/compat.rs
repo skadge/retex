@@ -48,6 +48,19 @@ mod tests {
     }
 
     #[test]
+    fn hyperbolic_and_atan2() {
+        // Values printed by texlua (LuaTeX 1.22).
+        let r = eval(
+            "return table.concat({math.atan2(1,2), math.sinh(1), math.tanh(1), math.atan2(1),
+              math.tanh(50)}, ' ')",
+        );
+        assert_eq!(
+            r,
+            "0.46364760900081 1.1752011936438 0.76159415595576 0.78539816339745 1.0"
+        );
+    }
+
+    #[test]
     fn module_sets_environment() {
         let r = eval(
             "local chunk = load('module(\"a.b\", package.seeall); x = 1; function f() return x + 1 end')

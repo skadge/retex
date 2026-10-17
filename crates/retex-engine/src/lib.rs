@@ -273,6 +273,9 @@ pub struct Engine {
     pub insert_penalties: i32,
     /// `\badness`.
     pub last_badness: i32,
+    /// Token lists show a macro parameter character once, not doubled
+    /// (`\luaescapestring`).
+    pub single_mac_param: bool,
     /// The direction the next box made by `hpack` or `vpackage` gets
     /// (from `dir`/`bdir` of a box specification), or -1. It is set before
     /// packing because over- and underfull box reports show it.

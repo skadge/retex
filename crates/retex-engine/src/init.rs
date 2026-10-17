@@ -158,6 +158,7 @@ impl Engine {
             dead_cycles: 0,
             insert_penalties: 0,
             last_badness: 0,
+            single_mac_param: false,
             pack_dir: -1,
             random_seed: 0,
             last_x_pos: 0,

@@ -226,7 +226,11 @@ impl Engine {
             }
             conv::LUA_ESCAPE_STRING => {
                 let toks = self.scan_toks_expanded();
+                // Observed: unlike \directlua, a macro parameter character
+                // comes out once.
+                self.single_mac_param = true;
                 let s = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
+                self.single_mac_param = false;
                 let escaped = lua_escape(&s);
                 str_toks(&escaped)
             }

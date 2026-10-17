@@ -247,6 +247,32 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
         })?,
     )?;
+    // Randomizers (manual §10.3.18), on the engine's generator.
+    tex.set(
+        "init_rand",
+        lua.create_function(|lua, seed: f64| {
+            with_engine(lua, |e| e.random_seed = round_tex(seed) as i32)
+        })?,
+    )?;
+    tex.set(
+        "uniform_rand",
+        lua.create_function(|lua, n: f64| {
+            with_engine(lua, |e| e.uniform_deviate(round_tex(n) as i32))
+        })?,
+    )?;
+    tex.set(
+        "uniformdeviate",
+        lua.create_function(|lua, n: f64| {
+            with_engine(lua, |e| e.uniform_deviate(round_tex(n) as i32))
+        })?,
+    )?;
+    tex.set(
+        "normal_rand",
+        lua.create_function(|lua, ()| with_engine(lua, |e| e.normal_deviate()))?,
+    )?;
+    let math: Table = lua.globals().get("math")?;
+    tex.set("lua_math_random", math.get::<Value>("random")?)?;
+    tex.set("lua_math_randomseed", math.get::<Value>("randomseed")?)?;
     tex.set("round", lua.create_function(|_, x: f64| Ok(round_tex(x)))?)?;
     tex.set(
         "scale",

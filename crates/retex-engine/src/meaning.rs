@@ -129,7 +129,9 @@ impl Engine {
                     | Cmd::OtherChar => self.printer.print_char(c),
                     Cmd::MacParam => {
                         self.printer.print_char(c);
-                        self.printer.print_char(c);
+                        if !self.single_mac_param {
+                            self.printer.print_char(c);
+                        }
                     }
                     Cmd::CarRet => {
                         // out_param

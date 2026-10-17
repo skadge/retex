@@ -132,6 +132,39 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(retex_engine::utf8x::chars(&s.as_bytes()).len())
         })?,
     )?;
+    // The pair iterators, `utfvalue` and `utfcharacter` (manual §4.2.5);
+    // `bytetable` is undocumented (observed: the bytes as an array).
+    lua.load(
+        r#"
+        local byte, sub, char, upairs = string.byte, string.sub, utf8.char, utf8.codes
+        function string.bytepairs(s)
+          local i = -1
+          return function()
+            i = i + 2
+            if i <= #s then return byte(s, i), byte(s, i + 1) end
+          end
+        end
+        function string.characterpairs(s)
+          local i = -1
+          return function()
+            i = i + 2
+            if i <= #s then return sub(s, i, i), sub(s, i + 1, i + 1) end
+          end
+        end
+        function string.bytetable(s) return { byte(s, 1, -1) } end
+        function string.utfvalue(s)
+          local t = {}
+          local ok = pcall(function()
+            for _, c in upairs(s) do t[#t + 1] = c end
+          end)
+          if not ok then return end
+          return table.unpack(t)
+        end
+        function string.utfcharacter(...) return char(...) end
+        "#,
+    )
+    .set_name("=[string extras]")
+    .exec()?;
 
     // os extras
     let os: Table = lua.globals().get("os")?;
@@ -262,4 +295,29 @@ fn hex(b: &[u8], upper: bool) -> String {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    fn eval(code: &str) -> String {
+        let host = crate::LuaTexHost::new().unwrap();
+        host.lua().load(code).eval::<String>().unwrap()
+    }
+
+    // Expected values observed with texlua (LuaTeX 1.22).
+    #[test]
+    fn pair_iterators_and_utf_values() {
+        let r = eval(
+            r##"local out = {}
+            for a, b in string.bytepairs("abc") do out[#out + 1] = a .. ":" .. tostring(b) end
+            for a, b in string.characterpairs("abc") do out[#out + 1] = "[" .. a .. b .. "]" end
+            local t = string.bytetable("abc")
+            out[#out + 1] = #t .. "," .. t[3]
+            out[#out + 1] = table.concat({string.utfvalue("aé€")}, ",")
+            out[#out + 1] = string.utfcharacter(97, 233, 8364)
+            out[#out + 1] = select("#", string.utfvalue("\255"))
+            return table.concat(out, " ")"##,
+        );
+        assert_eq!(r, "97:98 99:nil [ab] [c] 3,99 97,233,8364 aé€ 0");
+    }
 }

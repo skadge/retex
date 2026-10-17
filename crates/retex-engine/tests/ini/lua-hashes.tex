@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\def\x{\directlua{texio.write_nl("[A##]")}}\x
+\directlua{texio.write_nl("[B#]")}
+\def\y#1{\directlua{texio.write_nl("[C#1##]")}}\y{z}
+\def\z{\message{[D##]}}\z
+\message{[E#]}
+\toks0{#}\directlua{texio.write_nl("[F\the\toks0]")}
+\edef\w{\detokenize{#}}\message{[G\w]}
+\directlua{texio.write_nl("[H\luaescapestring{#}]")}
+\def\v{\luaescapestring{##}}\directlua{texio.write_nl("[I\v]")}
+\directlua{texio.write_nl("[J" .. token.scan_string() .. "]")}{a#b}
+\def\u{\directlua{texio.write_nl("[K" .. token.scan_argument() .. "]")}{a##b}}\u
+\def\t{\directlua{tex.print("\noexpand\\message{[L##]}")}}\t
+\end
