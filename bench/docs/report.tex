@@ -1,0 +1,122 @@
+% Speed benchmark: a long technical report. Text-heavy (lists, footnotes,
+% tables, cross-references, hyperlinks, table of contents) with many
+% figures that cover each image embedding path (see make-figs.py).
+\documentclass[11pt,a4paper]{report}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{lipsum}
+\usepackage{xcolor}
+\usepackage[colorlinks,linkcolor=blue!60!black]{hyperref}
+\graphicspath{{figs/}}
+
+\newcounter{para}
+\newcount\blockcount
+% \textblock{n}: n consecutive lipsum paragraphs, cycling through 1..150.
+\newcommand\textblock[1]{%
+  \blockcount=0
+  \loop
+    \stepcounter{para}%
+    \ifnum\value{para}>150 \setcounter{para}{1}\fi
+    \edef\next{\noexpand\lipsum[\the\value{para}]}\next
+    \advance\blockcount by 1
+  \ifnum\blockcount<#1 \repeat}
+
+\newcommand\figimage[3]{% file, width, label
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=#2]{#1}
+    \caption[Figure \texttt{#1}]{Figure \texttt{#1}. \lipsum[1][1-2]}
+    \label{#3}
+  \end{figure}}
+
+\newcommand\datatable[1]{%
+  \begin{table}[htbp]
+    \centering
+    \caption{Measurements for series #1.}
+    \label{tab:#1}
+    \begin{tabular}{lrrrr}
+      \toprule
+      Sample & Mass (g) & Length (mm) & Time (s) & Ratio \\
+      \midrule
+      A-#1 & 12.4 & 101.2 & 3.14 & 0.81 \\
+      B-#1 & 13.9 & 98.7  & 2.72 & 0.77 \\
+      C-#1 & 11.1 & 103.5 & 3.33 & 0.85 \\
+      D-#1 & 14.6 & 99.9  & 2.95 & 0.79 \\
+      E-#1 & 12.8 & 100.4 & 3.08 & 0.82 \\
+      \bottomrule
+    \end{tabular}
+  \end{table}}
+
+\newcommand\chapterbody[1]{%
+  \section{Overview of part #1}
+  \textblock{3}
+  See figure~\ref{fig:#1a} and table~\ref{tab:#1} for the main results.%
+  \footnote{\lipsum[2][1-3]}
+  \textblock{2}
+  \figimage{photo1.jpg}{0.9\textwidth}{fig:#1a}
+  \subsection{Method}
+  \begin{enumerate}[label=(\alph*)]
+    \item \lipsum[3][1-2]
+    \item \lipsum[4][1-3]
+    \item \lipsum[5][1-2]
+  \end{enumerate}
+  \textblock{3}
+  \datatable{#1}
+  \figimage{chart.png}{0.75\textwidth}{fig:#1b}
+  \subsection{Observations}
+  \begin{itemize}
+    \item \lipsum[6][1-2]\footnote{\lipsum[7][1]}
+    \item \lipsum[8][1-3]
+    \item \lipsum[9][1-2]
+  \end{itemize}
+  \textblock{4}
+  \figimage{diagram.png}{\textwidth}{fig:#1c}
+  \section{Discussion of part #1}
+  \textblock{3}
+  \begin{description}
+    \item[Accuracy] \lipsum[10][1-3]
+    \item[Cost] \lipsum[11][1-2]
+  \end{description}
+  \figimage{photo2.jpg}{0.6\textwidth}{fig:#1d}
+  \textblock{3}
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.45\textwidth]{photo3.jpg}\hfill
+    \includegraphics[width=0.45\textwidth]{photo4.png}
+    \caption{Two views side by side (figures~\ref{fig:#1a} and~\ref{fig:#1d}).}
+  \end{figure}
+  \textblock{2}
+  \figimage{plot.pdf}{0.8\textwidth}{fig:#1e}
+  \figimage{overlay.png}{0.5\textwidth}{fig:#1f}
+  \textblock{3}
+  \figimage{gradient16.png}{0.5\textwidth}{fig:#1g}
+  \begin{quote}
+    \lipsum[12][1-4]
+  \end{quote}
+  \textblock{2}}
+
+\title{Benchmark Report\\[1ex]\large Typesetting and images}
+\author{retex}
+\date{17 October 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter{Introduction}\chapterbody{1}
+\chapter{Materials}\chapterbody{2}
+\chapter{First experiments}\chapterbody{3}
+\chapter{Second experiments}\chapterbody{4}
+\chapter{Analysis}\chapterbody{5}
+\chapter{Comparison}\chapterbody{6}
+\chapter{Limitations}\chapterbody{7}
+\chapter{Extensions}\chapterbody{8}
+\chapter{Applications}\chapterbody{9}
+\chapter{Case studies}\chapterbody{10}
+\chapter{Outlook}\chapterbody{11}
+\chapter{Conclusion}\chapterbody{12}
+\end{document}

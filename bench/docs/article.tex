@@ -1,0 +1,104 @@
+% Speed benchmark: a long two-column article with microtype (protrusion and
+% font expansion), OpenType fonts, many figures and a bibliography. Unlike
+% report.tex it uses no math mode (no tabular, no table of contents).
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}
+\setsansfont{TeX Gyre Heros}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{lipsum}
+\usepackage{xcolor}
+\usepackage[colorlinks,citecolor=teal!70!black]{hyperref}
+\graphicspath{{figs/}}
+
+\newcounter{para}
+\newcount\blockcount
+% \textblock{n}: n consecutive lipsum paragraphs, cycling through 1..150.
+\newcommand\textblock[1]{%
+  \blockcount=0
+  \loop
+    \stepcounter{para}%
+    \ifnum\value{para}>150 \setcounter{para}{1}\fi
+    \edef\next{\noexpand\lipsum[\the\value{para}]}\next
+    \advance\blockcount by 1
+  \ifnum\blockcount<#1 \repeat}
+
+\newcommand\colfig[2]{% file, label
+  \begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\columnwidth]{#1}
+    \caption{\textsf{#1}: \lipsum[2][1-2]}
+    \label{#2}
+  \end{figure}}
+
+\newcommand\widefig[2]{% file, label
+  \begin{figure*}[tbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{#1}
+    \caption{\textsf{#1} across both columns. \lipsum[3][1-3]}
+    \label{#2}
+  \end{figure*}}
+
+\newcommand\benchpart[1]{%
+  \section{Part #1: observations and results}
+  \textblock{3}
+  As shown in figure~\ref{f:#1a} and in earlier work \cite{r#1,r1}, \lipsum[5][1-3]%
+  \footnote{\lipsum[6][1-2]}
+  \colfig{photo1.jpg}{f:#1a}
+  \textblock{2}
+  \subsection{\textsf{Setup}}
+  \begin{itemize}
+    \item \textit{\lipsum[7][1-2]}
+    \item \textbf{\lipsum[8][1]} \lipsum[8][2-3]
+    \item \lipsum[9][1-2]
+  \end{itemize}
+  \textblock{3}
+  \colfig{chart.png}{f:#1b}
+  \textblock{2}
+  \widefig{photo2.jpg}{f:#1c}
+  \subsection{\textsf{Results}}
+  \textblock{3}
+  \colfig{diagram.png}{f:#1d}
+  \begin{quote}\small
+    \lipsum[10][1-3]
+  \end{quote}
+  \textblock{2}
+  \colfig{plot.pdf}{f:#1e}
+  \textblock{2}
+  \colfig{photo3.jpg}{f:#1f}
+  \colfig{overlay.png}{f:#1g}
+  \textblock{3}
+  \colfig{photo4.png}{f:#1h}
+  \colfig{gradient16.png}{f:#1i}
+  \textblock{2}}
+
+\title{Benchmark Article: Typesetting and Images}
+\author{retex}
+\date{17 October 2026}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+  \lipsum[1]
+\end{abstract}
+
+\benchpart{1}\benchpart{2}\benchpart{3}\benchpart{4}\benchpart{5}\benchpart{6}
+\benchpart{7}\benchpart{8}\benchpart{9}\benchpart{10}\benchpart{11}\benchpart{12}
+
+\begin{thebibliography}{99}
+  \bibitem{r1} A. Author, \emph{A first reference}, Journal of Examples 1 (2001).
+  \bibitem{r2} B. Author, \emph{Another reference}, Proceedings of Samples (2002).
+  \bibitem{r3} C. Author, \emph{Typesetting at scale}, Typography Letters 3 (2003).
+  \bibitem{r4} D. Author, \emph{Images in documents}, Imaging Review 4 (2004).
+  \bibitem{r5} E. Author, \emph{Fast engines}, Software Notes 5 (2005).
+  \bibitem{r6} F. Author, \emph{Line breaking revisited}, Algorithms 6 (2006).
+  \bibitem{r7} G. Author, \emph{Font expansion}, Type Design 7 (2007).
+  \bibitem{r8} H. Author, \emph{Margin kerning}, Type Design 8 (2008).
+  \bibitem{r9} I. Author, \emph{Colour in print}, Printing 9 (2009).
+  \bibitem{r10} J. Author, \emph{Hyperlinks}, Electronic Documents 10 (2010).
+  \bibitem{r11} K. Author, \emph{Floats}, Page Layout 11 (2011).
+  \bibitem{r12} L. Author, \emph{Benchmarks}, Measurement 12 (2012).
+\end{thebibliography}
+\end{document}

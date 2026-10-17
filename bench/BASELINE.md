@@ -75,3 +75,16 @@ Profile at 6dc159d (`tools/profile.py`): macro expansion about 36%, line
 breaking about 16% (node processing for OpenType fonts about 9% of it),
 shipout about 13%, format loading about 3%; allocation and node freeing are
 spread throughout.
+
+## Benchmark documents (`bench/docs/`)
+
+lualatex, same machine, one pass after the auxiliary files have settled
+(three passes are needed from scratch):
+
+| input | pages | wall time per pass (s) |
+|---|---|---|
+| `bench/docs/report.tex` | 127 | 2.9 |
+| `bench/docs/article.tex` | 62 | 4.0 |
+
+Both need math mode (`tabular`, the table of contents and `\maketitle` use
+it), so retex can run them once math typesetting lands.
