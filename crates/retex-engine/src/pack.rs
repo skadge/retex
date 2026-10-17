@@ -51,11 +51,22 @@ impl Engine {
         }
     }
 
+    /// Gives box `r` the direction in [`Engine::pack_dir`], if any.
+    fn take_pack_dir(&mut self, r: NodeRef) {
+        let dir = std::mem::replace(&mut self.pack_dir, -1);
+        if dir >= 0
+            && let Some(b) = self.nodes.box_data_mut(r)
+        {
+            b.dir = dir;
+        }
+    }
+
     /// Packs the hlist `p` into an hbox (`hpack`).
     pub fn hpack(&mut self, p: NodeRef, spec: PackSpec) -> NodeRef {
         self.fonts.sync_dense();
         self.last_badness = 0;
         let r = self.nodes.new_null_box(true);
+        self.take_pack_dir(r);
         let (mut h, mut d, mut x) = (0i32, 0i32, 0i32);
         let mut tot = Totals::default();
         // `q` trails behind `p`; a temporary head holds the list so that
@@ -409,6 +420,7 @@ impl Engine {
     pub fn vpackage(&mut self, p: NodeRef, spec: PackSpec, l: i32) -> NodeRef {
         self.last_badness = 0;
         let r = self.nodes.new_null_box(false);
+        self.take_pack_dir(r);
         let (mut w, mut d, mut x) = (0i32, 0i32, 0i32);
         let mut tot = Totals::default();
         let mut q = p;

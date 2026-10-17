@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Box directions given by number (bdir); only one direction per box.
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\setbox0\hbox bdir 0 {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir 1 {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir1to 5pt{\vrule width 1pt}\showbox0
+\setbox0\vbox bdir 1 {\hrule width 1pt}\showbox0
+\setbox0\vtop bdir 2 {\hrule width 1pt}\showbox0
+\setbox0\hbox bdir 3 spread 2pt {\vrule width 1pt}\showbox0
+\setbox0\hbox dir TRT bdir 0 {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir 7 {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir -1 {\vrule width 1pt}\showbox0
+\setbox0\hbox dir TRT dir TLT {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir 1 bdir 2 {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir 1 dir LTL {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir 2 {\vrule width 1pt}\showbox0
+\setbox0\hbox bdir 4 {\vrule width 1pt}\showbox0
+\end

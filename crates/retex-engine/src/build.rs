@@ -480,7 +480,9 @@ impl Engine {
     /// Scans a box specification and pushes it with a new group
     /// (`scan_spec`); `ctx` is the box context to save, if any.
     pub fn scan_spec(&mut self, c: GroupCode, ctx: Option<i64>) {
-        // LuaTeX accepts `attr <n> <v>` and `dir <dir>` before to/spread.
+        // LuaTeX accepts `attr <n> <v>` and one direction before
+        // to/spread: `dir <TLT…>` or `bdir <number>` (observed: a number
+        // outside 0..3 means TLT; a second direction is not a keyword).
         let mut dir: i64 = -1;
         loop {
             if self.scan_keyword("attr") {
@@ -489,8 +491,17 @@ impl Engine {
                 self.scan_int();
                 continue;
             }
-            if self.scan_keyword("dir") {
+            if dir < 0 && self.scan_keyword("dir") {
                 dir = i64::from(self.scan_direction_spec());
+                continue;
+            }
+            if dir < 0 && self.scan_keyword("bdir") {
+                self.scan_int();
+                dir = if (0..=3).contains(&self.cur_val) {
+                    i64::from(self.cur_val)
+                } else {
+                    0
+                };
                 continue;
             }
             break;
@@ -843,6 +854,7 @@ impl Engine {
                 };
                 self.filter_list("hpack_filter", first, g)
             };
+            self.pack_dir = dir as i8;
             self.hpack(first, spec)
         } else {
             let first = if kind == chr::VPACK || kind == chr::TPACK {
@@ -850,6 +862,7 @@ impl Engine {
             } else {
                 self.filter_list("vpack_filter", first, if vtop { "vtop" } else { "vbox" })
             };
+            self.pack_dir = dir as i8;
             let b = self.vpackage(first, spec, d);
             if vtop {
                 // Readjust the height and depth for \vtop.
@@ -866,11 +879,6 @@ impl Engine {
             }
             b
         };
-        if dir >= 0
-            && let Some(bd) = self.nodes.box_data_mut(cur_box)
-        {
-            bd.dir = dir as i8;
-        }
         if self.nodes.id(cur_box) == id::HLIST {
             self.nodes.set_subtype(cur_box, 2);
         }

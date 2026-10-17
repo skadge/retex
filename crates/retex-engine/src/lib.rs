@@ -272,6 +272,10 @@ pub struct Engine {
     pub insert_penalties: i32,
     /// `\badness`.
     pub last_badness: i32,
+    /// The direction the next box made by `hpack` or `vpackage` gets
+    /// (from `dir`/`bdir` of a box specification), or -1. It is set before
+    /// packing because over- and underfull box reports show it.
+    pub pack_dir: i8,
     /// `\randomseed`.
     pub random_seed: i32,
     /// `\lastxpos`.

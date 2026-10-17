@@ -141,7 +141,8 @@ impl Engine {
                 "A left brace was mandatory here, so I've put one in.",
                 "You might want to delete and/or insert some corrections",
                 "so that I will find a matching right brace soon.",
-                "(If you're confused by all this, try typing `I}' now.)",
+                // LuaTeX drops TeX82's parentheses around this line.
+                "If you're confused by all this, try typing `I}' now.",
             ]);
             self.back_error();
             self.cur_tok = Token::LEFT_BRACE;

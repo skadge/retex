@@ -12,6 +12,7 @@ use std::process::Command;
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
     "basics",
+    "box-bdir",
     "boxres",
     "csnames",
     "dvi-boxes",
