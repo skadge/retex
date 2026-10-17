@@ -129,7 +129,10 @@ impl Engine {
                 self.print_err("You can't use a prefix with `");
                 self.print_cmd_chr(self.cur_cmd, self.cur_chr);
                 self.printer.print_char('\'' as u32);
-                self.help(&["I'll pretend you didn't say \\long or \\outer or \\global."]);
+                self.help(&[
+                    "I'll pretend you didn't say \\long or \\outer or \\global or",
+                    "\\protected.",
+                ]);
                 self.back_error();
                 return;
             }
