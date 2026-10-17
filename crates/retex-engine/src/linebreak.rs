@@ -250,6 +250,8 @@ impl Engine {
             tail = p;
         }
         let pen = self.new_penalty_node(INF_PENALTY);
+        // Observed: subtype 2 (`linepenalty`).
+        self.nodes.set_subtype(pen, 2);
         self.nodes.link(tail, pen);
         let pfs = self.new_param_glue(glue_sub::PAR_FILL_SKIP);
         self.nodes.link(pen, pfs);
@@ -1291,6 +1293,11 @@ impl Engine {
             let q0 = q;
             if !rightskip_done {
                 let r = self.new_param_glue(glue_sub::RIGHT_SKIP);
+                // Observed: with the attributes of the node before it.
+                if !q.is_null() && q != temp_head {
+                    let a = self.nodes.attr(q).cloned();
+                    self.nodes.set_attr(r, a);
+                }
                 let n = self.nodes.next(q);
                 self.nodes.link(q, r);
                 self.nodes.link(r, n);
@@ -1358,6 +1365,11 @@ impl Engine {
             }
             if ls_nonzero {
                 let g = self.new_param_glue(glue_sub::LEFT_SKIP);
+                // Observed: with the attributes of the line's first node.
+                if !line.is_null() {
+                    let a = self.nodes.attr(line).cloned();
+                    self.nodes.set_attr(g, a);
+                }
                 self.nodes.link(g, line);
                 line = g;
             }
@@ -1446,6 +1458,8 @@ impl Engine {
                 }
                 if pen != 0 {
                     let r = self.new_penalty_node(pen);
+                    // Observed: subtype 1 (`linebreakpenalty`).
+                    self.nodes.set_subtype(r, 1);
                     self.tail_append(r);
                 }
             }

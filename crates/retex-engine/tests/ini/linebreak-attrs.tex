@@ -1,0 +1,34 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The attributes of the nodes line breaking and hyphenation make: the
+% discretionary and its hyphen take the attributes of the glyph before
+% the break, \leftskip those of the line's first node, \rightskip those
+% of the node before it (a glue break keeps the glue's own); the
+% interline and final penalties have subtypes 1 and 2.
+\font\f=cmr10 \f \hyphenchar\f=`- \lccode`a=`a \lccode`b=`b \lccode`c=`c
+\hjcode`a=`a \hjcode`b=`b \hjcode`c=`c \lefthyphenmin=1 \righthyphenmin=1
+\patterns{a1b b1c}
+\hsize=1pt \parindent=0pt \hbadness=10000 \hfuzz=16383pt \pretolerance=-1 \clubpenalty=50 \hyphenpenalty=0
+\leftskip=1pt \rightskip=1pt
+\directlua{
+  function dump(head, ind)
+    for n in node.traverse(head) do
+      local s = ind .. node.type(n.id)
+      if n.id == node.id("glyph") then s = s .. " " .. string.char(n.char) end
+      if n.id == node.id("penalty") or n.id == node.id("glue") then s = s .. "." .. n.subtype end
+      texio.write_nl(s .. " " .. tostring(node.has_attribute(n, 1)))
+      if n.id == node.id("hlist") then dump(n.head, ind .. "  ") end
+      if n.id == node.id("disc") then dump(n.pre, ind .. "  pre ") dump(n.post, ind .. "  post ") end
+    end
+  end
+}
+\attribute1=5
+\setbox0\vbox{\hskip0pt aaa\attribute1=6 \attribute1=8 bbb\attribute1=9\penalty0\attribute1=10 ccc\attribute1=7\par}
+\directlua{dump(tex.box[0].head, "")}\setbox0\box9
+\attribute1=3
+\setbox0\vbox{\hskip0pt\hbox{x}\attribute1=4 \hbox{y}\attribute1=7\par}
+\directlua{dump(tex.box[0].head, "")}\setbox0\box9
+\attribute1=1
+\setbox0\vbox{\hskip0pt a\attribute1=2 b\attribute1=3 c\attribute1=4 a\attribute1=7\par}
+\directlua{dump(tex.box[0].head, "")}\setbox0\box9
+\end

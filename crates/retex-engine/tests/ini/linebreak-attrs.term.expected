@@ -1,0 +1,80 @@
+ restricted system commands enabled.
+(./linebreak-attrs.tex
+hlist 7
+ glue.8 5
+ local_par 5
+ hlist 5
+ glue.9 5
+penalty.1 7
+glue.1 7
+hlist 7
+ glue.8 5
+ glyph a 5
+ glyph a 5
+ glyph a 5
+ glyph - 5
+ disc 5
+ glue.9 5
+glue.1 7
+hlist 7
+ glue.8 8
+ glyph b 8
+ glyph b 8
+ glyph b 8
+ penalty.0 9
+ glue.9 9
+glue.1 7
+hlist 7
+ glue.8 10
+ glyph c 10
+ glyph c 10
+ glyph c 10
+ penalty.2 7
+ glue.15 7
+ glue.9 7
+hlist 7
+ glue.8 3
+ local_par 3
+ hlist 3
+ glue.9 3
+penalty.1 7
+glue.1 7
+hlist 7
+ glue.8 3
+ hlist 3
+  glyph x 3
+ hlist 4
+  glyph y 4
+ penalty.2 7
+ glue.15 7
+ glue.9 7
+hlist 7
+ glue.8 1
+ local_par 1
+ hlist 1
+ glue.9 1
+penalty.1 7
+glue.1 7
+hlist 7
+ glue.8 1
+ glyph a 1
+ glyph - 1
+ disc 1
+ glue.9 1
+glue.1 7
+hlist 7
+ glue.8 2
+ glyph b 2
+ glyph - 2
+ disc 2
+ glue.9 2
+glue.1 7
+hlist 7
+ glue.8 3
+ glyph c 3
+ glyph a 4
+ penalty.2 7
+ glue.15 7
+ glue.9 7)
+No pages of output.
+Transcript written on linebreak-attrs.log.

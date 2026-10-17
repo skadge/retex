@@ -16,6 +16,7 @@ const MUST_PASS: &[&str] = &[
     "hyphenationmin",
     "pdf-whatsit-attrs",
     "lua-attr-lists",
+    "linebreak-attrs",
     "boxres",
     "csnames",
     "dirs-boxdefault",
