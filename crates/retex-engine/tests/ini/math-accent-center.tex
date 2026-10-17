@@ -1,0 +1,70 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\_=8 \catcode`\$=3 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5
+\font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\skewchar\teni='177 \skewchar\seveni='177 \skewchar\fivei='177
+\skewchar\tensy='60 \skewchar\sevensy='60 \skewchar\fivesy='60
+\mathcode`+="202B \mathcode`=="303D \mathcode`-="2200
+\delcode`(="028300 \delcode`)="029301 \delcode`.=0 \delcode`[="05B302 \delcode`]="05D303
+\delcode`/="02F30E \delcode`|="26A30C
+\mathcode`(="4028 \mathcode`)="5029 \mathcode`,="613B \mathcode`/="013D
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\scriptspace=0.5pt \nulldelimiterspace=1.2pt \delimiterfactor=901 \delimitershortfall=5pt
+\tenrm
+\mathchardef\sum="1350 \mathchardef\int="1352 \delcode`\{="266308 \delcode`\}="267309
+\def\sqrt{\radical"270370 }
+\setbox0\hbox{$f^2 f_2 f_2^2 V^2 V_1 P^2_1 {f}^2 \mathop{f}^2_2$}\showbox0
+% A math accent over a non-character nucleus is centered as half(w - accent width) + 1 (observed).
+\directlua{
+function showacc(tag)
+  local b = tex.box[0]
+  local function find(h)
+    for n in node.traverse(h) do
+      if (n.id == node.id("hlist") or n.id == node.id("vlist")) then
+        if n.width == 0 and n.head and n.head.id == node.id("glyph") then return n end
+        local r = find(n.head) if r then return r end
+      end
+    end
+  end
+  local a = find(b.head)
+  texio.write_nl("log", tag .. " shift=" .. (a and a.shift or "none"))
+end
+}
+\setbox0\hbox{$\mathaccent"005E{\vrule width 0sp}$}\directlua{showacc("0 5E 0")}\immediate\write-1{yw=\number\fontcharwd\textfont0"5E}
+\setbox0\hbox{$\mathaccent"005E{\vrule width 1sp}$}\directlua{showacc("0 5E 1")}\immediate\write-1{yw=\number\fontcharwd\textfont0"5E}
+\setbox0\hbox{$\mathaccent"005E{\vrule width 2sp}$}\directlua{showacc("0 5E 2")}\immediate\write-1{yw=\number\fontcharwd\textfont0"5E}
+\setbox0\hbox{$\mathaccent"005E{\vrule width 3sp}$}\directlua{showacc("0 5E 3")}\immediate\write-1{yw=\number\fontcharwd\textfont0"5E}
+\setbox0\hbox{$\mathaccent"005E{\vrule width 100001sp}$}\directlua{showacc("0 5E 100001")}\immediate\write-1{yw=\number\fontcharwd\textfont0"5E}
+\setbox0\hbox{$\mathaccent"0062{\vrule width 0sp}$}\directlua{showacc("0 62 0")}\immediate\write-1{yw=\number\fontcharwd\textfont0"62}
+\setbox0\hbox{$\mathaccent"0062{\vrule width 1sp}$}\directlua{showacc("0 62 1")}\immediate\write-1{yw=\number\fontcharwd\textfont0"62}
+\setbox0\hbox{$\mathaccent"0062{\vrule width 2sp}$}\directlua{showacc("0 62 2")}\immediate\write-1{yw=\number\fontcharwd\textfont0"62}
+\setbox0\hbox{$\mathaccent"0062{\vrule width 3sp}$}\directlua{showacc("0 62 3")}\immediate\write-1{yw=\number\fontcharwd\textfont0"62}
+\setbox0\hbox{$\mathaccent"0062{\vrule width 100001sp}$}\directlua{showacc("0 62 100001")}\immediate\write-1{yw=\number\fontcharwd\textfont0"62}
+\setbox0\hbox{$\mathaccent"0066{\vrule width 0sp}$}\directlua{showacc("0 66 0")}\immediate\write-1{yw=\number\fontcharwd\textfont0"66}
+\setbox0\hbox{$\mathaccent"0066{\vrule width 1sp}$}\directlua{showacc("0 66 1")}\immediate\write-1{yw=\number\fontcharwd\textfont0"66}
+\setbox0\hbox{$\mathaccent"0066{\vrule width 2sp}$}\directlua{showacc("0 66 2")}\immediate\write-1{yw=\number\fontcharwd\textfont0"66}
+\setbox0\hbox{$\mathaccent"0066{\vrule width 3sp}$}\directlua{showacc("0 66 3")}\immediate\write-1{yw=\number\fontcharwd\textfont0"66}
+\setbox0\hbox{$\mathaccent"0066{\vrule width 100001sp}$}\directlua{showacc("0 66 100001")}\immediate\write-1{yw=\number\fontcharwd\textfont0"66}
+\setbox0\hbox{$\mathaccent"035E{\vrule width 0sp}$}\directlua{showacc("3 5E 0")}\immediate\write-1{yw=\number\fontcharwd\textfont3"5E}
+\setbox0\hbox{$\mathaccent"035E{\vrule width 1sp}$}\directlua{showacc("3 5E 1")}\immediate\write-1{yw=\number\fontcharwd\textfont3"5E}
+\setbox0\hbox{$\mathaccent"035E{\vrule width 2sp}$}\directlua{showacc("3 5E 2")}\immediate\write-1{yw=\number\fontcharwd\textfont3"5E}
+\setbox0\hbox{$\mathaccent"035E{\vrule width 3sp}$}\directlua{showacc("3 5E 3")}\immediate\write-1{yw=\number\fontcharwd\textfont3"5E}
+\setbox0\hbox{$\mathaccent"035E{\vrule width 100001sp}$}\directlua{showacc("3 5E 100001")}\immediate\write-1{yw=\number\fontcharwd\textfont3"5E}
+\setbox0\hbox{$\mathaccent"0362{\vrule width 0sp}$}\directlua{showacc("3 62 0")}\immediate\write-1{yw=\number\fontcharwd\textfont3"62}
+\setbox0\hbox{$\mathaccent"0362{\vrule width 1sp}$}\directlua{showacc("3 62 1")}\immediate\write-1{yw=\number\fontcharwd\textfont3"62}
+\setbox0\hbox{$\mathaccent"0362{\vrule width 2sp}$}\directlua{showacc("3 62 2")}\immediate\write-1{yw=\number\fontcharwd\textfont3"62}
+\setbox0\hbox{$\mathaccent"0362{\vrule width 3sp}$}\directlua{showacc("3 62 3")}\immediate\write-1{yw=\number\fontcharwd\textfont3"62}
+\setbox0\hbox{$\mathaccent"0362{\vrule width 100001sp}$}\directlua{showacc("3 62 100001")}\immediate\write-1{yw=\number\fontcharwd\textfont3"62}
+\setbox0\hbox{$\mathaccent"0366{\vrule width 0sp}$}\directlua{showacc("3 66 0")}\immediate\write-1{yw=\number\fontcharwd\textfont3"66}
+\setbox0\hbox{$\mathaccent"0366{\vrule width 1sp}$}\directlua{showacc("3 66 1")}\immediate\write-1{yw=\number\fontcharwd\textfont3"66}
+\setbox0\hbox{$\mathaccent"0366{\vrule width 2sp}$}\directlua{showacc("3 66 2")}\immediate\write-1{yw=\number\fontcharwd\textfont3"66}
+\setbox0\hbox{$\mathaccent"0366{\vrule width 3sp}$}\directlua{showacc("3 66 3")}\immediate\write-1{yw=\number\fontcharwd\textfont3"66}
+\setbox0\hbox{$\mathaccent"0366{\vrule width 100001sp}$}\directlua{showacc("3 66 100001")}\immediate\write-1{yw=\number\fontcharwd\textfont3"66}
+nd

@@ -1300,10 +1300,10 @@ impl Engine {
             a - b
         } else if char_nucleus {
             // For a character nucleus LuaTeX follows TeX82; otherwise it
-            // centers with truncating halves (observed: w/2 - wa/2 + 1).
+            // centers one unit to the right (observed: half(w - wa) + 1).
             s + half(w - yw)
         } else {
-            s + w / 2 - yw / 2 + 1
+            s + half(w - yw) + 1
         };
         if let Some(b) = self.nodes.box_data_mut(y) {
             b.shift = shift;

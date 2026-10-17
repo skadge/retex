@@ -56,6 +56,7 @@ const MUST_PASS: &[&str] = &[
     "luatokens",
     "macros",
     "math-accents",
+    "math-accent-center",
     "math-callback",
     "math-display",
     "math-lists",
