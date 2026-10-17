@@ -1,0 +1,72 @@
+% M5 sample: a realistic figure: a block diagram with positioning, fit,
+% matrix and layers, a hand-drawn bar chart, and a tikz-cd diagram.
+\documentclass{article}
+\usepackage{tikz}
+\usepackage{tikz-cd}
+\usetikzlibrary{positioning, fit, matrix, backgrounds, shapes.geometric,
+  shapes.misc, arrows.meta}
+\begin{document}
+\section{Block diagram}
+\begin{tikzpicture}[
+    block/.style={draw, fill=blue!10, rounded corners, minimum width=2.2cm,
+      minimum height=1cm, align=center},
+    io/.style={draw, trapezium, trapezium left angle=70,
+      trapezium right angle=110, fill=green!10},
+    dec/.style={draw, diamond, aspect=2, fill=orange!20, inner sep=1pt},
+    >={Stealth[round]}, node distance=8mm and 12mm]
+  \node[io] (in) {Input};
+  \node[block, right=of in] (pre) {Pre-\\processing};
+  \node[dec, right=of pre] (ok) {valid?};
+  \node[block, right=of ok] (run) {Compute};
+  \node[block, below=of run] (log) {Log error};
+  \node[io, right=of run] (out) {Output};
+  \draw[->] (in) -- (pre);
+  \draw[->] (pre) -- (ok);
+  \draw[->] (ok) -- node[above, font=\footnotesize] {yes} (run);
+  \draw[->] (ok) |- node[near start, left, font=\footnotesize] {no} (log);
+  \draw[->] (run) -- (out);
+  \draw[->, dashed] (log.west) -| (pre.south);
+  \begin{scope}[on background layer]
+    \node[fit=(pre)(ok)(run)(log), draw=gray, dashed, fill=gray!5,
+      inner sep=3mm, label={[gray]above:Core}] {};
+  \end{scope}
+\end{tikzpicture}
+
+\section{Matrix}
+\begin{tikzpicture}
+  \matrix (m) [matrix of nodes, nodes={draw, minimum size=8mm, anchor=center},
+      column sep=-\pgflinewidth, row sep=-\pgflinewidth,
+      row 1/.style={nodes={fill=yellow!30}}] {
+    1 & 2 & 3 & 4 \\
+    5 & |[fill=red!30]| 6 & 7 & 8 \\
+    9 & 10 & 11 & |[circle]| 12 \\
+  };
+  \draw[->, thick, blue] (m-1-1.north west) -- (m-3-4.south east);
+  \node[right=5mm of m, rounded rectangle, draw] {matrix of nodes};
+\end{tikzpicture}
+
+\section{Bar chart}
+\begin{tikzpicture}[x=1cm, y=0.05cm]
+  \draw[->] (0,0) -- (6.5,0);
+  \draw[->] (0,0) -- (0,110) node[above] {Score};
+  \foreach \y in {0,25,50,75,100}
+    \draw (-0.1,\y) -- (0.1,\y) node[left=2pt, font=\scriptsize] {\y};
+  \foreach \x/\v/\c/\n in {1/40/red/Alpha, 2/85/blue/Beta,
+      3/62/green!60!black/Gamma, 4/95/orange/Delta, 5/20/purple/Eps} {
+    \fill[\c!70] (\x-0.35,0) rectangle (\x+0.35,\v);
+    \node[above, font=\scriptsize] at (\x,\v) {\v};
+    \node[below, font=\footnotesize, rotate=30, anchor=north east]
+      at (\x+0.2,0) {\n};
+  }
+  \draw[dashed, gray] (0,60) -- (6,60) node[right, font=\scriptsize] {mean};
+\end{tikzpicture}
+
+\section{Commutative diagram}
+\[
+\begin{tikzcd}
+  A \arrow[r, "f"] \arrow[d, "g"'] \arrow[dr, dashed, "h" description]
+    & B \arrow[d, "k"] \\
+  C \arrow[r, hook, "\iota"'] & D \arrow[r, two heads] & E
+\end{tikzcd}
+\]
+\end{document}

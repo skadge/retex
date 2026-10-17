@@ -1,0 +1,74 @@
+% M5 sample: transformations, scopes, \foreach, coordinate calculations
+% (calc) and clipping.
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\begin{document}
+\section{Transformations and scopes}
+\begin{tikzpicture}
+  \draw[help lines] (0,0) grid (10,3);
+  \begin{scope}[shift={(1,1)}]
+    \draw[thick] (0,0) rectangle (1,1);
+  \end{scope}
+  \begin{scope}[shift={(3.5,1.5)}, rotate=30]
+    \draw[thick, red] (-0.5,-0.5) rectangle (0.5,0.5);
+  \end{scope}
+  \begin{scope}[xshift=5cm, yshift=0.5cm, scale=1.5]
+    \draw[thick, blue] (0,0) -- (1,0) -- (0.5,1) -- cycle;
+  \end{scope}
+  \begin{scope}[xshift=8cm, yshift=1cm, xslant=0.5]
+    \draw[thick, fill=green!20] (0,0) rectangle (1,1);
+  \end{scope}
+  \begin{scope}[every path/.style={line width=1pt}, color=magenta]
+    \draw (0.5,2.5) -- (9.5,2.5);
+  \end{scope}
+\end{tikzpicture}
+
+\section{Loops}
+\begin{tikzpicture}
+  \foreach \i in {0,...,9} {
+    \fill[red!\the\numexpr\i*10\relax!blue] (\i,0) rectangle +(0.8,0.8);
+  }
+  \foreach \x/\l in {0/a,2/b,4/c,6/d} {
+    \node[draw, circle] at (\x,-1) {\l};
+  }
+  \foreach \a in {0,30,...,330}
+    \draw (8,-1.5) -- +(\a:1);
+  \foreach \x in {1,...,5}
+    \foreach \y in {1,...,3}
+      \fill[gray!\the\numexpr\x*15\relax] (\x*0.4,-3-\y*0.4) circle (0.12);
+\end{tikzpicture}
+
+\section{Coordinate calculations}
+\begin{tikzpicture}
+  \coordinate (A) at (0,0);
+  \coordinate (B) at (4,1);
+  \coordinate (C) at (2,3);
+  \draw (A) -- (B) -- (C) -- cycle;
+  \fill[red] ($(A)!0.5!(B)$) circle (2pt) node[below] {mid};
+  \draw[dashed] (C) -- ($(A)!(C)!(B)$);
+  \coordinate (G) at ($1/3*(A)+1/3*(B)+1/3*(C)$);
+  \fill[blue] (G) circle (2pt) node[right] {$G$};
+  \draw[->] (B) -- ($(B)+(1,1)$);
+  \draw[green!50!black] ($(A)!1.2!(C)$) -- ($(B)!-0.2!(C)$);
+  \foreach \p in {A,B,C} \node at ($(G)!1.25!(\p)$) {\p};
+  \draw let \p1 = ($(B)-(A)$), \n1 = {veclen(\x1,\y1)} in
+    (7,1.5) circle (\n1/4);
+\end{tikzpicture}
+
+\section{Clipping}
+\begin{tikzpicture}
+  \begin{scope}
+    \clip (0,0) circle (1.5);
+    \fill[yellow] (-2,-2) rectangle (2,2);
+    \foreach \x in {-2,-1.6,...,2}
+      \draw[blue, thick] (\x,-2) -- (\x+1,2);
+  \end{scope}
+  \draw (0,0) circle (1.5);
+  \begin{scope}[xshift=4cm]
+    \clip (-1.5,-1.5) rectangle (1.5,0.5);
+    \fill[red!30] (0,0) circle (1.4);
+    \draw[thick] (0,0) circle (1);
+  \end{scope}
+\end{tikzpicture}
+\end{document}

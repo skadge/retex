@@ -164,6 +164,14 @@ metadata).
 `cargo xtask pgf` is green: first the regression tests, then the box tests of
 every manual example (including graph drawing through real Lua), then the
 `.tpf` PDF tests. The pgf manual builds at least 10× faster than with lualatex.
+Samples (`samples/m5/`): `tikz-basics.tex` (paths, shapes, colours, line
+styles, arrows, nodes), `tikz-transforms.tex` (scopes, transformations,
+`\foreach`, `calc`, clipping), `tikz-plots.tex` (function plots, shadings,
+opacity, transparency groups, fadings, decorations, patterns) and
+`tikz-diagram.tex` (`positioning`, `fit`, `matrix`, layers, a bar chart and
+a `tikz-cd` diagram).
+**Gate:** every sample in `samples/m5/` is raster-identical to its reference,
+and the pgf suite passes every test that real luatex passes.
 
 ### M6 — Fonts and languages
 `fontspec`, a system font name database, TrueType `glyf` outlines and
@@ -188,5 +196,6 @@ the engine state taken just before the first read of an auxiliary file.
 | M1 | in progress: BibTeX/biber in the pass driver, readable default output; microtype (character protrusion and font expansion) done, raster-identical on text; fonts (fontspec) and math under way |
 | M2, M3 | not started (math core under way for M1) |
 | M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; PDF interactive features done (annotations, links, destinations, outlines, `\pdfextension` objects and dictionaries, page colour stacks), byte-identical to luatex on uncompressed test documents; `color-links.tex` waits for math (footnote, `\url`); Type 1 fonts pending |
-| M5–M7 | not started |
+| M5 | in progress: the four `samples/m5/` TikZ documents are raster-identical (about 1.4× faster than lualatex) |
+| M6, M7 | not started |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
