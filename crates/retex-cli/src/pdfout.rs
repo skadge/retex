@@ -85,7 +85,14 @@ impl PdfBackend {
         let info = InfoOptions {
             producer: "LuaTeX-1.22.0".into(),
             creator: "TeX".into(),
-            banner: "This is LuaTeX, Version 1.22.0 (TeX Live 2025/Debian)".into(),
+            banner: format!(
+                "This is {}, Version 1.22.0 (TeX Live 2025/Debian)",
+                if harfbuzz_banner(engine) {
+                    "LuaHBTeX"
+                } else {
+                    "LuaTeX"
+                }
+            ),
             date: engine.start_time.pdf_date(),
             suppress: int(156).max(0) as u32,
             extra: Vec::new(),
@@ -681,4 +688,20 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
         id = lua(&pdf.lua.trailer_id);
     }
     e.trailer_id = id;
+}
+
+/// Whether the PDF banner names LuaHBTeX: `lualatex` runs LuaHBTeX, while
+/// `luatex` (also with `--fmt=lualatex`, as l3build calls it) and ini runs
+/// are LuaTeX.
+fn harfbuzz_banner(engine: &Engine) -> bool {
+    let prog = std::env::args()
+        .next()
+        .map(|a| {
+            std::path::Path::new(&a)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    !engine.ini_version && !prog.starts_with("luatex")
 }
