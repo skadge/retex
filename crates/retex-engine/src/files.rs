@@ -563,9 +563,18 @@ impl Engine {
             // words per outline entry and ten per box resource (observed),
             // and more for threads.
             let extra = 1 + 8 * self.pdf.outlines.len() + 10 * self.box_resources.len();
+            let (objs, streams) = self.pdf.objstm_stats;
+            let compressed = if streams > 0 {
+                format!(
+                    " {objs} compressed objects within {streams} object stream{}\n",
+                    if streams == 1 { "" } else { "s" }
+                )
+            } else {
+                String::new()
+            };
             self.printer.log_raw(
                 format!(
-                    "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n \
+                    "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n{compressed} \
                      {names} named destinations out of {} (max. 131072)\n \
                      {extra} words of extra memory for PDF output out of {} (max. 100000000)\n",
                     n.max(1000),

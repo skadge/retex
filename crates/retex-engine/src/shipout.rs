@@ -125,6 +125,8 @@ pub struct Finished {
     pub size: u64,
     /// Font files embedded, printed as `<path>` (LuaTeX order).
     pub embedded: Vec<String>,
+    /// Objects written into object streams, and the number of streams.
+    pub objstm: (u32, u32),
 }
 
 /// The glue-rounding state of a box being shipped (`cur_g`, `cur_glue`).
@@ -931,6 +933,7 @@ impl Engine {
                 self.printer.print_bytes(f.as_bytes());
                 self.printer.print_char('>' as u32);
             }
+            self.pdf.objstm_stats = fin.objstm;
             self.print_output_written(&fin.file, self.total_pages, fin.size);
         }
         self.backend = Some(be);

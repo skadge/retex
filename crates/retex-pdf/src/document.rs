@@ -418,6 +418,11 @@ impl<W: Write> Document<W> {
         self.w.write_object(obj, body)
     }
 
+    /// The object-stream statistics, complete after [`Document::finish`].
+    pub fn objstm_stats(&self) -> crate::writer::ObjStmStats {
+        self.w.objstm_stats()
+    }
+
     /// Allocates the object stream the next object goes into (see
     /// [`PdfWriter::start_object_stream`]).
     pub fn start_object_stream(&mut self) {
@@ -850,6 +855,9 @@ impl<W: Write> Document<W> {
         d.extend_from_slice(b" ]");
         d.extend_from_slice(&attr);
         d.extend_from_slice(format!(" /Parent {parent}").as_bytes());
+        // Observed: the object stream the page dictionary goes into is
+        // allocated before the /Annots array it refers to.
+        self.w.start_object_stream();
         let annots = if has_annots {
             let a = self.w.alloc();
             d.extend_from_slice(format!(" /Annots {a}").as_bytes());

@@ -581,6 +581,7 @@ impl Backend for PdfBackend {
         set_extras(&mut doc, engine);
         let fonts = self.by_pdf_font.clone();
         let mut embedded: Vec<String> = self.type1_files.clone();
+        let stats = doc.objstm_stats();
         let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;
             embedded.push(lf.tex.path.to_string_lossy().into_owned());
@@ -606,6 +607,7 @@ impl Backend for PdfBackend {
         }
         let size = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
         Some(Finished {
+            objstm: stats.get(),
             file: self.display_name.clone(),
             size,
             embedded,

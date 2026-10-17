@@ -442,6 +442,8 @@ pub struct PdfState {
     pub doc: DocItems,
     /// A fatal backend error occurred: no PDF is written.
     pub fatal: bool,
+    /// Objects written into object streams and the number of streams.
+    pub objstm_stats: (u32, u32),
     /// Whether the font map note (`{…/pdftex.map}`) was printed.
     pub map_note_done: bool,
     /// Links started but not ended yet, innermost last.

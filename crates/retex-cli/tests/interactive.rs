@@ -139,3 +139,13 @@ fn missing_pages_dests_and_threads() {
 fn continued_links_end_at_the_endlink() {
     check("link-end");
 }
+
+#[test]
+fn object_streams_and_their_statistics() {
+    check("objstm");
+}
+
+#[test]
+fn no_object_streams_after_an_uncompressed_object() {
+    check("objstm-off");
+}

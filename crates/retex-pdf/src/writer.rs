@@ -138,7 +138,13 @@ pub struct PdfWriter<W: Write> {
     objstm: Option<ObjStm>,
     counter: ObjCounter,
     objstm_disabled: bool,
+    stats: ObjStmStats,
 }
+
+/// Objects written into object streams and the number of object streams,
+/// shared so that they can be read after the writer is gone (LuaTeX's
+/// "compressed objects within … object stream" statistics).
+pub type ObjStmStats = Rc<Cell<(u32, u32)>>;
 
 impl<W: Write> PdfWriter<W> {
     /// Creates a writer and writes the file header.
@@ -156,6 +162,7 @@ impl<W: Write> PdfWriter<W> {
             objstm: None,
             counter,
             objstm_disabled: false,
+            stats: ObjStmStats::default(),
         };
         let header = format!("%PDF-{}.{}\n", opts.major_version, opts.minor_version);
         w.out.write_all(header.as_bytes())?;
@@ -191,6 +198,12 @@ impl<W: Write> PdfWriter<W> {
     /// Whether object `r` has been written.
     pub fn is_written(&self, r: ObjRef) -> bool {
         !matches!(self.xref.get(r.0 as usize), None | Some(XrefEntry::Free))
+    }
+
+    /// The object-stream statistics (objects, streams), complete once the
+    /// file is finished.
+    pub fn objstm_stats(&self) -> ObjStmStats {
+        self.stats.clone()
     }
 
     /// Stops putting objects into object streams (LuaTeX does so for good
@@ -366,6 +379,9 @@ impl<W: Write> PdfWriter<W> {
         if final_newline {
             stm.data.push(b'\n');
         }
+        let (objs, streams) = self.stats.get();
+        self.stats
+            .set((objs + stm.entries.len() as u32, streams + 1));
         // The header has ten pairs per line.
         let mut header = Vec::new();
         for (i, (num, off)) in stm.entries.iter().enumerate() {

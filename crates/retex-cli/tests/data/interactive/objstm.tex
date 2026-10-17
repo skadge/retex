@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"pdfvariable", "pdffeedback", "pdfextension", "outputmode", "pagewidth", "pageheight", "numexpr"})}
+\outputmode=1
+\pdfvariable compresslevel=0 \pdfvariable objcompresslevel=2 \pdfvariable majorversion=1 \pdfvariable minorversion=7
+\pdfvariable horigin=1truein \pdfvariable vorigin=1truein
+\pagewidth=300pt \pageheight=400pt \hsize=100pt \vsize=200pt
+\def\x#1{\vrule width #1 height 7pt depth 2pt}
+\noindent\pdfextension annot {/Subtype /Text}\x{10pt}\pdfextension dest name {a} xyz\par
+\end
