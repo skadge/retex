@@ -488,10 +488,10 @@ impl Engine {
             // Input and store tokens from the next line of the file.
             let line: Vec<u8> = match self.files.read_files.get_mut(m) {
                 None | Some(ReadFile::Closed) => {
-                    if self.err.interaction > crate::error::Interaction::NonStop {
-                        // Interactive terminal reading is not supported.
-                        self.fatal_error("*** (cannot \\read from terminal in nonstop modes)");
-                    }
+                    // The (empty) line being read shows in the error
+                    // context as `<read *>` (§483).
+                    self.begin_file_reading(LineSource::Read(m as u32), Vec::new(), false);
+                    // Interactive terminal reading is not supported.
                     self.fatal_error("*** (cannot \\read from terminal in nonstop modes)");
                 }
                 Some(ReadFile::JustOpen(lines)) => {
@@ -637,6 +637,7 @@ impl Engine {
                 self.printer.close_write(n);
             }
         }
+        self.print_memory_stats();
         // Observed after a fatal error (an emergency stop): in PDF mode
         // there is no PDF file and the log ends with LuaTeX's notice; in
         // DVI mode the notice comes before the usual last lines.
@@ -716,6 +717,32 @@ impl Engine {
             self.printer.log_raw(b"\n");
         }
         self.finish_log();
+    }
+
+    /// LuaTeX's memory usage report, which ends the log when
+    /// `\tracingstats` is positive (compatibility mode only; just the
+    /// counts retex keeps).
+    fn print_memory_stats(&mut self) {
+        if self.diagnostics.is_some()
+            || !self.printer.log_opened()
+            || self.eqtb.int(crate::primitives_gen::assign_int::TRACINGSTATS) <= 0
+        {
+            return;
+        }
+        let sel = self.printer.selector;
+        if sel == Selector::TermAndLog {
+            self.printer.selector = Selector::LogOnly;
+        }
+        self.printer
+            .print_nl("Here is how much of LuaTeX's memory you used:");
+        let cs = self.hash.len();
+        self.printer.print_nl(&format!(
+            " {cs} multiletter control sequences out of 65536+600000"
+        ));
+        let fonts = self.fonts.fonts.len();
+        self.printer.print_nl(&format!(" {fonts} fonts"));
+        self.printer.print_ln();
+        self.printer.selector = sel;
     }
 
     /// Closes the log and names it on the terminal.

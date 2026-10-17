@@ -82,6 +82,7 @@ const MUST_PASS: &[&str] = &[
     "pdflib",
     "protrusion",
     "random",
+    "read-terminal",
     "resource-index",
     "runaway",
     "scantext",

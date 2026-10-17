@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+(./read-terminal.tex
+! Emergency stop.
+<read *> 
+         
+\r ->\read -1 to\x 
+                   
+l.5 \s
+      
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on read-terminal.log.
