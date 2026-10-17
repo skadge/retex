@@ -345,6 +345,8 @@ pub struct Engine {
     pub last_box_index: i32,
     /// Scratch buffer for macro arguments (reused by `macro_call`).
     pub arg_scratch: Vec<Token>,
+    /// Scratch buffer for the argument list of a macro call.
+    pub param_scratch: Vec<token::TokenList>,
     /// The file of each `\write` stream opened (see [`snapshot`]).
     pub write_paths: Vec<Option<std::path::PathBuf>>,
     /// The macro at whose expansion [`snapshot_hook`](Self::snapshot_hook)

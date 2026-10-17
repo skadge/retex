@@ -387,7 +387,9 @@ impl Engine {
             self.end_diagnostic(false);
         }
         let mut r = 0usize;
-        let mut pstack: Vec<TokenList> = Vec::new();
+        // The arguments, in a buffer reused from call to call.
+        let mut pstack: Vec<TokenList> = std::mem::take(&mut self.param_scratch);
+        pstack.clear();
         if tokens[0] != Token::END_MATCH {
             self.input.scanner_status = ScannerStatus::Matching;
             let mut unbalance: i32 = 0;
@@ -560,14 +562,15 @@ impl Engine {
                         } else {
                             Rc::from(&p[..])
                         };
-                    pstack.push(param.clone());
+                    pstack.push(param);
+                    let param = &pstack[pstack.len() - 1];
                     if self.eqtb.int(ip::TRACINGMACROS) > 0 {
                         self.begin_diagnostic();
                         self.printer.begin_line();
                         self.printer.print_char(match_chr);
                         self.printer.print_int(pstack.len() as i64);
                         self.printer.print_str("<-");
-                        self.show_token_list(&param, 0, param.len(), 1000);
+                        self.show_token_list(param, 0, param.len(), 1000);
                         self.end_diagnostic(false);
                     }
                 }
@@ -585,7 +588,8 @@ impl Engine {
             self.end_token_list();
         }
         let param_start = self.input.param_stack.len();
-        self.input.param_stack.extend(pstack);
+        self.input.param_stack.append(&mut pstack);
+        self.param_scratch = pstack;
         self.begin_macro(tokens, r + 1, self.input.warning_index, param_start);
         self.input.scanner_status = save_scanner_status;
         self.input.warning_index = save_warning_index;
