@@ -347,7 +347,7 @@ impl Content {
         let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) - self.cur * BP_DEN;
         let den = s as i128 * self.l * self.scale as i128 * BP_DEN;
         // trunc(q + 0.05·sign(q))
-        let mag = (20 * num.abs() + den) / (20 * den);
+        let mag = crate::num::div(20 * num.abs() + den, 20 * den);
         if num < 0 { -mag } else { mag }
     }
 

@@ -133,6 +133,11 @@ struct EmbeddedFont {
     /// The Type0 object, allocated at first use.
     type0: Option<ObjRef>,
     used: BTreeSet<u16>,
+    /// `used` as a bit set, for the per-glyph test.
+    used_bits: Vec<u64>,
+    /// Glyph widths by CID (`i32::MIN`: no such glyph), for the per-glyph
+    /// lookup.
+    widths: Vec<i32>,
 }
 
 struct OpenPage {
@@ -203,7 +208,8 @@ pub struct Document<W: Write> {
     w: PdfWriter<W>,
     opts: Options,
     fonts: Vec<EmbeddedFont>,
-    tex_fonts: HashMap<u32, (FontId, Sp)>,
+    /// The PDF font and size of each TeX font, by TeX font number.
+    tex_fonts: Vec<Option<(FontId, Sp)>>,
     font_order: Vec<FontId>,
     /// Leaf `Pages` nodes and their kids.
     leaves: Vec<(ObjRef, Vec<ObjRef>)>,
@@ -231,7 +237,7 @@ impl<W: Write> Document<W> {
             w: PdfWriter::with_counter(out, opts.writer, opts.counter.clone())?,
             opts,
             fonts: Vec::new(),
-            tex_fonts: HashMap::new(),
+            tex_fonts: Vec::new(),
             font_order: Vec::new(),
             leaves: Vec::new(),
             page: None,
@@ -254,11 +260,18 @@ impl<W: Write> Document<W> {
 
     /// Adds a PDF font. Nothing is written until it is used.
     pub fn add_font(&mut self, spec: FontSpec) -> FontId {
+        let n = spec.glyphs.keys().max().map_or(0, |&c| usize::from(c) + 1);
+        let mut widths = vec![i32::MIN; n];
+        for (&cid, g) in &spec.glyphs {
+            widths[usize::from(cid)] = g.width;
+        }
         self.fonts.push(EmbeddedFont {
             spec,
             res: None,
             type0: None,
             used: BTreeSet::new(),
+            used_bits: vec![0; 1024],
+            widths,
         });
         FontId(self.fonts.len() - 1)
     }
@@ -271,7 +284,11 @@ impl<W: Write> Document<W> {
             .get_mut(font.0)
             .ok_or(Error::UnknownFont(tex_font))?;
         f.res.get_or_insert(tex_font);
-        self.tex_fonts.insert(tex_font, (font, size));
+        let i = tex_font as usize;
+        if self.tex_fonts.len() <= i {
+            self.tex_fonts.resize(i + 1, None);
+        }
+        self.tex_fonts[i] = Some((font, size));
         Ok(())
     }
 
@@ -729,25 +746,31 @@ impl<W: Write> Document<W> {
     /// Places glyph `cid` of TeX font `tex_font` with its reference point at
     /// (`x`, `y`).
     pub fn glyph(&mut self, tex_font: u32, cid: u16, x: Sp, y: Sp) -> Result<(), Error> {
-        let &(fid, size) = self
+        let (fid, size) = self
             .tex_fonts
-            .get(&tex_font)
+            .get(tex_font as usize)
+            .copied()
+            .flatten()
             .ok_or(Error::UnknownFont(tex_font))?;
         let page = self.page.as_mut().ok_or(Error::NoPage)?;
         let f = &mut self.fonts[fid.0];
-        let width = f
-            .spec
-            .glyphs
-            .get(&cid)
-            .ok_or(Error::UnknownGlyph {
-                font: tex_font,
-                cid,
-            })?
-            .width;
-        if f.used.is_empty() {
-            self.font_order.push(fid);
+        let width = match f.widths.get(usize::from(cid)) {
+            Some(&w) if w != i32::MIN => w,
+            _ => {
+                return Err(Error::UnknownGlyph {
+                    font: tex_font,
+                    cid,
+                });
+            }
+        };
+        let (word, bit) = (usize::from(cid >> 6), 1u64 << (cid & 63));
+        if f.used_bits[word] & bit == 0 {
+            f.used_bits[word] |= bit;
+            if f.used.is_empty() {
+                self.font_order.push(fid);
+            }
+            f.used.insert(cid);
         }
-        f.used.insert(cid);
         if f.type0.is_none() {
             f.type0 = Some(self.w.alloc());
         }

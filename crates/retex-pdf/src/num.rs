@@ -81,9 +81,20 @@ pub(crate) fn pow10(n: u32) -> i128 {
 pub(crate) fn round_div(n: i128, d: i128) -> i128 {
     debug_assert!(d > 0);
     if n >= 0 {
-        (2 * n + d) / (2 * d)
+        div(2 * n + d, 2 * d)
     } else {
-        -((-2 * n + d) / (2 * d))
+        -div(-2 * n + d, 2 * d)
+    }
+}
+
+/// `n / d` (truncating), in 64-bit arithmetic when both operands fit: a
+/// 128-bit division is a slow library call, and positions on a page always
+/// fit.
+#[inline]
+pub(crate) fn div(n: i128, d: i128) -> i128 {
+    match (i64::try_from(n), i64::try_from(d)) {
+        (Ok(n), Ok(d)) => i128::from(n / d),
+        _ => n / d,
     }
 }
 

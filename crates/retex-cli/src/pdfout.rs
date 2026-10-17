@@ -24,7 +24,7 @@ pub struct PdfBackend {
     display_name: String,
     doc: Option<Document<BufWriter<File>>>,
     /// PDF font of each engine font, and the font data.
-    fonts: HashMap<u32, (FontId, Arc<LoadedFont>)>,
+    fonts: HashMap<u32, (FontId, Arc<LoadedFont>), retex_engine::hash::FastHash>,
     /// Font data by PDF font id (for subsetting at the end).
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
     /// The font map (`pdftex.map`), read when a TFM font is first drawn.
@@ -52,7 +52,7 @@ impl PdfBackend {
             path,
             display_name,
             doc: None,
-            fonts: HashMap::new(),
+            fonts: HashMap::default(),
             by_pdf_font: HashMap::new(),
             font_map: None,
             type1_fonts: HashMap::new(),
@@ -528,18 +528,25 @@ impl Backend for PdfBackend {
     }
 
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
-        let Some((_, lf)) = self.pdf_font(engine, font) else {
-            // A TFM font: draw it with its Type 1 font.
-            if chr < 256
-                && self.ensure_type1(engine, font)
-                && let Some(doc) = self.doc.as_mut()
-                && let Err(e) = doc.glyph8(font, chr as u8, x, y)
-            {
-                self.error = Some(e.to_string());
-            }
-            return;
+        // The common case first, without cloning the font data.
+        let gid = match self.fonts.get(&font) {
+            Some((_, lf)) => lf.tex.glyph(chr),
+            None => match self.pdf_font(engine, font) {
+                Some((_, lf)) => lf.tex.glyph(chr),
+                None => {
+                    // A TFM font: draw it with its Type 1 font.
+                    if chr < 256
+                        && self.ensure_type1(engine, font)
+                        && let Some(doc) = self.doc.as_mut()
+                        && let Err(e) = doc.glyph8(font, chr as u8, x, y)
+                    {
+                        self.error = Some(e.to_string());
+                    }
+                    return;
+                }
+            },
         };
-        let Some(gid) = lf.tex.glyph(chr) else {
+        let Some(gid) = gid else {
             return;
         };
         if let Some(doc) = self.doc.as_mut()
