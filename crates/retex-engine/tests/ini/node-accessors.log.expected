@@ -1,0 +1,68 @@
+ restricted system commands enabled.
+**node-accessors.tex
+(./node-accessors.tex
+whd 3276800 455111 0
+glue 31.999969482422 2 1
+char 97 1
+char 98 1
+glyph 97 1
+glyph 98 1
+list hlist 2 glyph
+has_glyph glyph first_glyph nil
+find_attribute 3 glyph nil
+both glyph glue
+is_char 97 97 false is_glyph 97 1
+offsets 0 0
+offsets 10 lang 0 uses true
+is_char 98 98 false is_glyph 98 1
+offsets 0 0
+offsets 10 lang 0 uses true
+glue 131072 65536 0 2 0
+effective 2228222.0 false
+glue 65536 0 0 0 0
+disc glyph nil nil 6
+rule 65536 -1073741824 -1073741824
+rule 131072 -1073741824 65536
+is_char nonglyph nil is_glyph false
+protected 256 false
+unprotected 256
+setlink true kern kern
+split nil nil
+setboth true true
+is_direct true false
+node.next true node.prev true
+setbox hlist 3276800 455111 0
+> \box1=
+\hbox(6.94444+0.0)x50.0, glue set 31.99997fil, direction TLT
+.\f a
+.\f b
+.\glue 1.0
+.\discretionary (penalty 0)
+..< \f -
+.\hbox(4.30554+0.0)x4.44444, direction TLT
+..\f c
+.\rule(*+1.0)x2.0
+
+
+! OK.
+l.67 \showboxdepth=5 \showboxbreadth=20 \showbox1 
+                                                  \showbox2
+
+> \box2=
+\hbox(6.94444+0.0)x50.0, glue set 31.99997fil, direction TLT
+.\f a
+.\f b
+.\glue 1.0
+.\discretionary (penalty 0)
+..< \f -
+.\hbox(4.30554+0.0)x4.44444, direction TLT
+..\f c
+.\rule(*+1.0)x2.0
+
+! OK.
+l.67 ...h=5 \showboxbreadth=20 \showbox1 \showbox2
+                                                  
+
+)
+No pages of output.
+

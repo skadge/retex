@@ -1,0 +1,46 @@
+\catcode`\{=1 \catcode`\}=2
+% Node properties: separate tables for node and node.direct; by default
+% properties stay when nodes are freed and are not copied; with
+% set_properties_mode(true, true) they go with their nodes (also when
+% TeX frees them) and copies inherit tables through __index.
+\directlua{
+  local D = node.direct
+  local n = node.new("glyph") local d = D.todirect(n)
+  node.setproperty(n, {a = 1})
+  local t, dt = node.get_properties_table(), D.get_properties_table()
+  texio.write_nl("[" .. tostring(t == dt) .. " " .. type(dt[d]) .. " "
+    .. tostring(D.getproperty(d).a) .. " " .. tostring(t[n].a) .. "]")
+  t[n] = {b = 2}
+  texio.write_nl("[" .. tostring(D.getproperty(d).b) .. "]")
+  local m = node.copy(n)
+  texio.write_nl("[" .. tostring(node.getproperty(m)) .. "]")
+  node.free(n)
+  texio.write_nl("[" .. type(dt[d]) .. "]")
+  D.setproperty(d, nil)
+}
+\setbox0\hbox{\kern1pt}
+\directlua{d = node.direct.getlist(node.direct.getbox(0))
+  node.direct.setproperty(d, 7)}
+\setbox0\hbox{}
+\directlua{texio.write_nl("[" .. tostring(node.direct.getproperty(d)) .. "]")}
+\directlua{
+  node.set_properties_mode(true, true)
+  local D = node.direct
+  local n = D.new("glyph") local p = {x = {1}}
+  D.setproperty(n, p)
+  local m = D.copy(n) local q = D.getproperty(m)
+  texio.write_nl("[" .. tostring(q == p) .. " " .. tostring(q.x == p.x) .. " "
+    .. tostring(getmetatable(q).__index == p) .. "]")
+  D.setproperty(n, 5)
+  texio.write_nl("[" .. tostring(D.getproperty(D.copy(n))) .. "]")
+  D.setproperty(n, {})
+  local l = D.new("hlist") D.setlist(l, n) D.setproperty(l, {})
+  D.flush_list(l)
+  texio.write_nl("[" .. tostring(D.getproperty(l)) .. " " .. tostring(D.getproperty(n)) .. "]")
+}
+\setbox0\hbox{\kern1pt}
+\directlua{d = node.direct.getlist(node.direct.getbox(0))
+  node.direct.setproperty(d, 7)}
+\setbox0\hbox{}
+\directlua{texio.write_nl("[" .. tostring(node.direct.getproperty(d)) .. "]")}
+\end

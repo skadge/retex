@@ -1022,6 +1022,11 @@ impl Engine {
             let _ = self.scan_pdf_string();
         } else if self.scan_keyword("linkstate") {
             self.scan_int();
+            let state = self.cur_val;
+            self.append_whatsit(
+                crate::nodes::whatsit_sub::PDF_LINK_STATE,
+                Whatsit::PdfLinkState { state },
+            );
         } else if self.scan_keyword("startthread") || self.scan_keyword("thread") {
             // Article threads are not written yet; the syntax is accepted.
             let _ = self.scan_pdf_rule_spec();

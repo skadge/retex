@@ -604,6 +604,7 @@ fn whatsit_subtype(w: &crate::nodes::Whatsit) -> u16 {
         Whatsit::PdfEndLink => ws::PDF_END_LINK,
         Whatsit::PdfDest { .. } => ws::PDF_DEST,
         Whatsit::PdfRefobj { .. } => ws::PDF_REFOBJ,
-        Whatsit::Other { .. } => ws::USER_DEFINED,
+        Whatsit::Other { .. } | Whatsit::UserDefined { .. } => ws::USER_DEFINED,
+        Whatsit::PdfLinkState { .. } => ws::PDF_LINK_STATE,
     }
 }

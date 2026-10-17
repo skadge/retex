@@ -624,6 +624,18 @@ pub enum Whatsit {
         /// The object number.
         objnum: i32,
     },
+    /// `\pdfextension linkstate`.
+    PdfLinkState {
+        /// The state (0 links on, 1 links off).
+        state: i32,
+    },
+    /// A `user_defined` whatsit (made from Lua).
+    UserDefined {
+        /// `user_id`.
+        user_id: i32,
+        /// The value, by type.
+        value: UserValue,
+    },
     /// Other whatsits, kept opaque for now.
     Other {
         /// Raw fields.
@@ -640,6 +652,42 @@ pub enum LateData {
     Tokens(TokenList),
     /// An already expanded string.
     Bytes(Vec<u8>),
+    /// A string set from Lua outside IniTeX, which LuaTeX keeps as a Lua
+    /// reference (observed: shown as `<lua data reference N>`).
+    Lua {
+        /// The string.
+        data: Vec<u8>,
+        /// The reference number shown.
+        reference: i32,
+    },
+}
+
+impl LateData {
+    /// The string of a [`LateData::Bytes`] or [`LateData::Lua`] value.
+    pub fn bytes(&self) -> Option<&[u8]> {
+        match self {
+            LateData::Bytes(b) | LateData::Lua { data: b, .. } => Some(b),
+            LateData::Tokens(_) => None,
+        }
+    }
+}
+
+/// The value of a `user_defined` whatsit, by its type (LuaTeX manual:
+/// `a`, `d`, `l`, `n`, `s`, `t`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum UserValue {
+    /// `d`: a number.
+    Int(i32),
+    /// `s`: a string.
+    Str(Vec<u8>),
+    /// `t`: a token list.
+    Tokens(TokenList),
+    /// `n`: a node list.
+    Nodes(NodeRef),
+    /// `l`: a Lua value, by its reference number.
+    Lua(i32),
+    /// `a`: an attribute list (not modelled).
+    Attr,
 }
 
 /// A node.
@@ -659,6 +707,31 @@ pub struct Node {
     pub data: NodeData,
 }
 
+/// What happened to a node with a Lua property (`node.setproperty`),
+/// for the Lua side to update its property table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PropEvent {
+    /// The node was freed: its property goes.
+    Flush(u32),
+    /// The node (first) was copied (second).
+    Copy(u32, u32),
+}
+
+/// LuaTeX's node properties as the engine tracks them: which nodes have
+/// one, the mode set by `node.set_properties_mode(flush, copy)`, and the
+/// frees and copies of such nodes since the Lua side last looked.
+#[derive(Debug, Clone, Default)]
+pub struct Properties {
+    /// Nodes with a property (only tracked when `flush` or `copy` is on).
+    pub nodes: std::collections::HashSet<u32>,
+    /// Properties go when their node is freed.
+    pub flush: bool,
+    /// Copies of a node get a property that inherits from the original.
+    pub copy: bool,
+    /// Pending events, oldest first.
+    pub events: Vec<PropEvent>,
+}
+
 /// The node arena.
 #[derive(Debug, Clone)]
 pub struct Nodes {
@@ -666,6 +739,8 @@ pub struct Nodes {
     free: Vec<u32>,
     /// Number of nodes in use.
     pub in_use: usize,
+    /// Lua node properties.
+    pub props: Properties,
 }
 
 impl Default for Nodes {
@@ -688,6 +763,7 @@ impl Nodes {
             }],
             free: Vec::new(),
             in_use: 0,
+            props: Properties::default(),
         }
     }
 
@@ -725,6 +801,9 @@ impl Nodes {
         self.nodes[p.0 as usize].attr = None;
         self.free.push(p.0);
         self.in_use -= 1;
+        if !self.props.nodes.is_empty() && self.props.nodes.remove(&p.0) && self.props.flush {
+            self.props.events.push(PropEvent::Flush(p.0));
+        }
     }
 
     /// The node at `p`.
@@ -934,13 +1013,18 @@ impl Nodes {
             _ => {}
         }
         self.in_use += 1;
-        if let Some(i) = self.free.pop() {
+        let q = if let Some(i) = self.free.pop() {
             self.nodes[i as usize] = node;
             NodeRef(i)
         } else {
             self.nodes.push(node);
             NodeRef(self.nodes.len() as u32 - 1)
+        };
+        if self.props.copy && self.props.nodes.contains(&p.0) {
+            self.props.nodes.insert(q.0);
+            self.props.events.push(PropEvent::Copy(p.0, q.0));
         }
+        q
     }
 
     /// A new empty box of the given type (`new_null_box`).

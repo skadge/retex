@@ -548,6 +548,41 @@ impl Engine {
             Whatsit::PdfSave => self.print_esc_str("pdfsave"),
             Whatsit::PdfRestore => self.print_esc_str("pdfrestore"),
             Whatsit::Other { fields, data } => self.display_other_whatsit(sub, fields, data),
+            Whatsit::PdfLinkState { state } => {
+                self.print_esc_str("pdflinkstate ");
+                self.printer.print_int(i64::from(*state));
+            }
+            Whatsit::UserDefined { user_id, value } => {
+                // Observed: `\whatsitID=` and the value: a number, a
+                // quoted string, a token list in braces, a node list in
+                // brackets, a Lua reference number, `<>` for attributes.
+                self.print_esc_str("whatsit");
+                self.printer.print_int(i64::from(*user_id));
+                self.printer.print_char('=' as u32);
+                match value {
+                    crate::nodes::UserValue::Int(n) | crate::nodes::UserValue::Lua(n) => {
+                        self.printer.print_int(i64::from(*n))
+                    }
+                    crate::nodes::UserValue::Str(s) => {
+                        self.printer.print_char('"' as u32);
+                        self.printer.print_bytes(s);
+                        self.printer.print_char('"' as u32);
+                    }
+                    crate::nodes::UserValue::Tokens(t) => {
+                        self.printer.print_char('{' as u32);
+                        let t = t.clone();
+                        self.show_token_list(&t, 0, t.len(), i64::MAX);
+                        self.printer.print_char('}' as u32);
+                    }
+                    crate::nodes::UserValue::Nodes(p) => {
+                        self.printer.print_char('[' as u32);
+                        let p = *p;
+                        self.show_node_list(p);
+                        self.printer.print_char(']' as u32);
+                    }
+                    crate::nodes::UserValue::Attr => self.printer.print_str("<>"),
+                }
+            }
             Whatsit::PdfAnnot { dims, data, .. } => {
                 self.print_esc_str("pdfannot");
                 self.print_pdf_dims(*dims);
@@ -774,6 +809,11 @@ impl Engine {
                 self.printer.print_char('{' as u32);
                 self.printer.print_bytes(b);
                 self.printer.print_char('}' as u32);
+            }
+            crate::nodes::LateData::Lua { reference, .. } => {
+                self.printer.print_str(" <lua data reference ");
+                self.printer.print_int(i64::from(*reference));
+                self.printer.print_char('>' as u32);
             }
         }
     }

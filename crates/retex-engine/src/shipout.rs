@@ -941,7 +941,8 @@ impl Engine {
             }
             Whatsit::PdfLiteral { mode, data, .. } => {
                 let bytes = match data {
-                    crate::nodes::LateData::Bytes(b) => b,
+                    crate::nodes::LateData::Bytes(b)
+                    | crate::nodes::LateData::Lua { data: b, .. } => b,
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
                         self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
@@ -953,7 +954,8 @@ impl Engine {
             }
             Whatsit::LateLua { data, .. } => {
                 let code = match data {
-                    crate::nodes::LateData::Bytes(b) => b,
+                    crate::nodes::LateData::Bytes(b)
+                    | crate::nodes::LateData::Lua { data: b, .. } => b,
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
                         self.lua_code(&toks)

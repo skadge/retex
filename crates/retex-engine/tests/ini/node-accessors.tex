@@ -1,0 +1,68 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% node.direct accessors and helpers (LuaTeX manual, node library).
+\font\f=cmr10 \f
+\attributedef\myattr=5
+\setbox1\hbox to 50pt{a\myattr=3 b\hskip 2pt plus 1fil\-\hbox{c}\vrule width 1pt}
+\directlua{
+  local D = node.direct
+  local function ty(n) return n and node.type(D.getid(n)) or "nil" end
+  local out = {}
+  local function say(...)
+    local t = {}
+    for i = 1, select("\string#", ...) do t[i] = tostring((select(i, ...))) end
+    table.insert(out, table.concat(t, " "))
+  end
+  local box = D.getbox(1)
+  local head = D.getlist(box)
+  say("whd", D.getwhd(box))
+  say("glue", D.getglue(box))
+  for n, c, f in D.traverse_char(head) do say("char", c, f) end
+  for n, c, f in D.traverse_glyph(head) do say("glyph", c, f) end
+  for n, i, s, l in D.traverse_list(head) do say("list", node.type(i), s, ty(l)) end
+  say("has_glyph", ty(D.has_glyph(head)), "first_glyph", ty(D.first_glyph(head)))
+  local v, n = D.find_attribute(head, 5)
+  say("find_attribute", v, ty(n), tostring(D.get_attribute(head, 5)))
+  local a, b = D.getboth(D.getnext(head))
+  say("both", ty(a), ty(b))
+  for n in D.traverse(head) do
+    local id = D.getid(n)
+    if id == node.id("glue") then
+      say("glue", D.getglue(n))
+      say("effective", D.effective_glue(n, box), tostring(D.is_zero_glue(n)))
+      D.setglue(n, 65536, 0, 0, 0, 0)
+      say("glue", D.getglue(n))
+    elseif id == node.id("disc") then
+      local pre, post, rep = D.getdisc(n)
+      say("disc", ty(pre), ty(post), ty(rep), select("\string#", D.getdisc(n, true)))
+    elseif id == node.id("rule") then
+      say("rule", D.getwhd(n))
+      D.setwhd(n, 131072, nil, 65536)
+      say("rule", D.getwhd(n))
+    elseif id == node.id("glyph") then
+      say("is_char", tostring(D.is_char(n)), tostring(D.is_char(n, font.current())),
+        tostring(D.is_char(n, 99)), "is_glyph", D.is_glyph(n))
+      say("offsets", D.getoffsets(n))
+      D.setoffsets(n, 10, 20)
+      say("offsets", D.getoffsets(n), "lang", D.getlang(n), "uses", tostring(D.uses_font(n, font.current())))
+    end
+  end
+  say("is_char nonglyph", tostring(D.is_char(box)), "is_glyph", tostring(D.is_glyph(box)))
+  local g = D.new("glyph") D.setfield(g, "char", 65)
+  D.protect_glyph(g) say("protected", D.getsubtype(g), tostring(D.is_char(g)))
+  D.unprotect_glyph(g) say("unprotected", D.getsubtype(g))
+  local k1, k2, k3 = D.new("kern"), D.new("kern"), D.new("kern")
+  say("setlink", tostring(D.setlink(k1, nil, k2, k3) == k1), ty(D.getnext(k1)), ty(D.getprev(k3)))
+  D.setsplit(k1, k2)
+  say("split", ty(D.getnext(k1)), ty(D.getprev(k2)))
+  D.setboth(k1, k3, k2)
+  say("setboth", tostring(D.getprev(k1) == k3), tostring(D.getnext(k1) == k2))
+  say("is_direct", tostring(D.is_direct(k1) == k1), tostring(D.is_direct(node.new("kern"))))
+  local nk = D.tonode(k1)
+  say("node.next", tostring(node.next(nk) == D.tonode(k2)), "node.prev", tostring(node.prev(nk) == D.tonode(k3)))
+  D.setbox(2, D.copy(box))
+  say("setbox", ty(D.getbox(2)), D.getwhd(D.getbox(2)))
+  for _, l in ipairs(out) do texio.write_nl(l) end
+}
+\showboxdepth=5 \showboxbreadth=20 \showbox1 \showbox2
+\end

@@ -1,0 +1,35 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Whatsits made from Lua: fields and how \showbox shows them.
+\outputmode=1
+\setbox0\hbox{}
+\directlua{
+
+  local list = {}
+  local function w(sub) local n = node.new("whatsit", sub) table.insert(list, n) return n end
+  local a = w("pdf_literal") a.data = "EMC" a.mode = 1
+  local b = w("pdf_literal") b.data = "BT" b.mode = 2
+  local c = w("special") c.data = "ps:mark"
+  local d = w("late_lua") d.data = "texio.write_nl('late')"
+  local e = w("user_defined") e.user_id = 42 e.type = 100 e.value = 7
+  local f = w("user_defined") f.user_id = 43 f.type = 115 f.value = "str"
+  local g = w("pdf_colorstack") g.stack = 0 g.command = 1 g.data = "1 0 0 rg"
+  local h = w("pdf_colorstack") h.stack = 0 h.command = 2
+  local i = w("pdf_save") local j = w("pdf_restore")
+  local k = w("pdf_setmatrix") k.data = "1 0 0 1"
+  local head = list[1]
+  for x = 2, \string#list do list[x - 1].next = list[x] list[x].prev = list[x - 1] end
+  tex.box[0] = node.hpack(head)
+  for _, n in ipairs(list) do
+    local fields = {}
+    for _, f in ipairs{"mode", "data", "user_id", "type", "value", "stack", "command"} do
+      local ok, v = pcall(function() return n[f] end)
+      if n.subtype == 16 and f == "data" then ok = false end
+      if ok and v ~= nil then table.insert(fields, f .. "=" .. tostring(v)) end
+    end
+    texio.write_nl(n.subtype .. ": " .. table.concat(fields, " "))
+  end
+}
+\showboxdepth=5 \showboxbreadth=20 \showbox0
+\shipout\box0
+\end

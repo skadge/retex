@@ -1,0 +1,22 @@
+ restricted system commands enabled.
+(./lua-whatsits.tex
+16: mode=1
+16: mode=2
+3: data=ps:mark
+8: data=texio.write_nl('late')
+9: user_id=42 type=100 value=7
+9: user_id=43 type=115 value=str
+29: data=1 0 0 rg stack=0 command=1
+29: data= stack=0 command=2
+31: 
+32: 
+30: data=1 0 0 1
+! OK (see the transcript file).
+l.33 \showboxdepth=5 \showboxbreadth=20 \showbox0
+                                                 
+[0
+Non-PDF special ignored!
+late])
+(see the transcript file for additional information)
+Output written on lua-whatsits.pdf (1 page, 900 bytes).
+Transcript written on lua-whatsits.log.

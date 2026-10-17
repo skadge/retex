@@ -102,7 +102,7 @@ impl UserData for LNode {
     }
 }
 
-fn to_ref(v: &Value) -> Option<NodeRef> {
+pub(crate) fn to_ref(v: &Value) -> Option<NodeRef> {
     match v {
         Value::UserData(u) => u.borrow::<LNode>().ok().map(|n| NodeRef(n.0)),
         Value::Integer(n) if *n > 0 => Some(NodeRef(*n as u32)),
@@ -110,7 +110,7 @@ fn to_ref(v: &Value) -> Option<NodeRef> {
     }
 }
 
-fn wrap(lua: &Lua, p: NodeRef, direct: bool) -> mlua::Result<Value> {
+pub(crate) fn wrap(lua: &Lua, p: NodeRef, direct: bool) -> mlua::Result<Value> {
     if p.is_null() {
         return Ok(Value::Nil);
     }
@@ -199,14 +199,18 @@ fn get_field(lua: &Lua, p: NodeRef, key: &str) -> mlua::Result<Value> {
     get_field_impl(lua, p, key, false)
 }
 
+/// A field value read under the engine borrow.
+enum R {
+    I(i64),
+    N(NodeRef),
+    F(f64),
+    S(Vec<u8>),
+    /// A Lua value kept by reference (see [`lua_ref`]).
+    L(i32),
+    Nil,
+}
+
 fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Result<Value> {
-    enum R {
-        I(i64),
-        N(NodeRef),
-        F(f64),
-        S(Vec<u8>),
-        Nil,
-    }
     let r = with_engine(lua, |e| -> R {
         let n = e.nodes.get(p);
         match key {
@@ -307,6 +311,10 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "value" => R::I((*value).into()),
                 _ => R::Nil,
             },
+            NodeData::Whatsit(w) => {
+                let w = (**w).clone();
+                whatsit_field(e, &w, key)
+            }
             NodeData::Mark { class, mark } => match key {
                 "class" => R::I((*class).into()),
                 "mark" => {
@@ -346,6 +354,65 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "shrink_order" => R::I(glue.shrink_order.into()),
                 _ => R::Nil,
             },
+            NodeData::Noad(d) => match key {
+                "nucleus" => R::N(d.nucleus),
+                "sub" => R::N(d.sub),
+                "sup" => R::N(d.sup),
+                "options" => R::I(d.options.into()),
+                "left" => R::N(d.left),
+                "degree" => R::N(d.degree),
+                "width" => R::I(d.width.into()),
+                "accent" => R::N(d.accent),
+                "bot_accent" => R::N(d.bot_accent),
+                "fraction" => R::I(d.fraction.into()),
+                _ => R::Nil,
+            },
+            NodeData::Fraction(d) => match key {
+                "width" => R::I(d.thickness.into()),
+                "num" => R::N(d.num),
+                "denom" => R::N(d.denom),
+                "left" => R::N(d.left),
+                "right" => R::N(d.right),
+                "middle" => R::N(d.middle),
+                _ => R::Nil,
+            },
+            NodeData::Fence(d) => match key {
+                "delim" => R::N(d.delim),
+                "italic" => R::I(d.italic.into()),
+                "height" => R::I(d.height.into()),
+                "depth" => R::I(d.depth.into()),
+                "options" => R::I(d.options.into()),
+                "class" => R::I(d.class.into()),
+                _ => R::Nil,
+            },
+            NodeData::Choice(c) => match key {
+                "display" => R::N(c[0]),
+                "text" => R::N(c[1]),
+                "script" => R::N(c[2]),
+                "scriptscript" => R::N(c[3]),
+                _ => R::Nil,
+            },
+            NodeData::MathChar { fam, chr } => match key {
+                "fam" => R::I((*fam).into()),
+                "char" => R::I((*chr).into()),
+                _ => R::Nil,
+            },
+            NodeData::SubList { head } => match key {
+                "head" | "list" => R::N(*head),
+                _ => R::Nil,
+            },
+            NodeData::Delim {
+                small_fam,
+                small_char,
+                large_fam,
+                large_char,
+            } => match key {
+                "small_fam" => R::I((*small_fam).into()),
+                "small_char" => R::I((*small_char).into()),
+                "large_fam" => R::I((*large_fam).into()),
+                "large_char" => R::I((*large_char).into()),
+                _ => R::Nil,
+            },
             _ => R::Nil,
         }
     })?;
@@ -354,12 +421,18 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
         R::N(n) => wrap(lua, n, direct)?,
         R::F(f) => Value::Number(f),
         R::S(s) => Value::String(lua.create_string(&s)?),
+        R::L(n) => lua_refs(lua)?.raw_get(n)?,
         R::Nil => Value::Nil,
     })
 }
 
 /// Writes field `key` of node `p`.
 fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
+    if !matches!(key, "next" | "prev" | "subtype" | "attr")
+        && with_engine(lua, |e| e.nodes.id(p) == id::WHATSIT)?
+    {
+        return set_whatsit_field(lua, p, key, v);
+    }
     let r = to_ref(&v).unwrap_or(NodeRef::NULL);
     let i = int(&v);
     let f = match &v {
@@ -473,6 +546,80 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                     *class = i as u32;
                 }
             }
+            NodeData::Noad(d) => match key {
+                "nucleus" => d.nucleus = r,
+                "sub" => d.sub = r,
+                "sup" => d.sup = r,
+                "options" => d.options = i as u32,
+                "left" => d.left = r,
+                "degree" => d.degree = r,
+                "width" => d.width = i as i32,
+                "accent" => d.accent = r,
+                "bot_accent" => d.bot_accent = r,
+                "fraction" => d.fraction = i as i32,
+                _ => {}
+            },
+            NodeData::Fraction(d) => match key {
+                "width" => d.thickness = i as i32,
+                "num" => d.num = r,
+                "denom" => d.denom = r,
+                "left" => d.left = r,
+                "right" => d.right = r,
+                "middle" => d.middle = r,
+                _ => {}
+            },
+            NodeData::Fence(d) => match key {
+                "delim" => d.delim = r,
+                "italic" => d.italic = i as i32,
+                "height" => d.height = i as i32,
+                "depth" => d.depth = i as i32,
+                "options" => d.options = i as u32,
+                "class" => d.class = i as i32,
+                _ => {}
+            },
+            NodeData::Choice(c) => match key {
+                "display" => c[0] = r,
+                "text" => c[1] = r,
+                "script" => c[2] = r,
+                "scriptscript" => c[3] = r,
+                _ => {}
+            },
+            NodeData::MathChar { fam, chr } => match key {
+                "fam" => *fam = i as u32,
+                "char" => *chr = i as u32,
+                _ => {}
+            },
+            NodeData::SubList { head } => {
+                if key == "head" || key == "list" {
+                    *head = r;
+                }
+            }
+            NodeData::Delim {
+                small_fam,
+                small_char,
+                large_fam,
+                large_char,
+            } => match key {
+                "small_fam" => *small_fam = i as u32,
+                "small_char" => *small_char = i as u32,
+                "large_fam" => *large_fam = i as u32,
+                "large_char" => *large_char = i as u32,
+                _ => {}
+            },
+            NodeData::Ins { head, .. } | NodeData::Adjust { head } => {
+                if key == "head" || key == "list" {
+                    *head = r;
+                }
+            }
+            NodeData::Math { surround, glue } => match key {
+                "surround" => *surround = i as i32,
+                "width" => glue.width = i as i32,
+                "stretch" => glue.stretch = i as i32,
+                "shrink" => glue.shrink = i as i32,
+                "stretch_order" => glue.stretch_order = i as u8,
+                "shrink_order" => glue.shrink_order = i as u8,
+                _ => {}
+            },
             _ => {}
         }
     })
@@ -496,8 +643,129 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             None => Ok(Value::Nil),
         })?,
     )?;
+    install_properties(lua, &node, &direct)?;
     node.set("direct", direct)?;
     lua.globals().set("node", node)?;
+    Ok(())
+}
+
+/// Registry key of the table holding node properties by direct number.
+const PROPERTIES_KEY: &str = "retex.node.properties";
+
+/// The property store, with the engine's pending frees and copies of
+/// nodes with properties applied (see [`retex_engine::nodes::Properties`]).
+fn properties(lua: &Lua) -> mlua::Result<Table> {
+    let store: Table = match lua.named_registry_value::<Value>(PROPERTIES_KEY)? {
+        Value::Table(t) => t,
+        _ => {
+            let t = lua.create_table()?;
+            lua.set_named_registry_value(PROPERTIES_KEY, &t)?;
+            t
+        }
+    };
+    let events = with_engine(lua, |e| std::mem::take(&mut e.nodes.props.events))?;
+    for ev in events {
+        match ev {
+            retex_engine::nodes::PropEvent::Flush(n) => store.raw_set(n, Value::Nil)?,
+            retex_engine::nodes::PropEvent::Copy(from, to) => {
+                // Observed (properties mode copy): a table is inherited
+                // through `__index`; other values are not copied.
+                let v = match store.raw_get::<Value>(from)? {
+                    Value::Table(t) => {
+                        let copy = lua.create_table()?;
+                        let mt = lua.create_table()?;
+                        mt.set("__index", t)?;
+                        copy.set_metatable(Some(mt))?;
+                        Value::Table(copy)
+                    }
+                    _ => Value::Nil,
+                };
+                if v.is_nil() {
+                    with_engine(lua, |e| e.nodes.props.nodes.remove(&to))?;
+                }
+                store.raw_set(to, v)?;
+            }
+        }
+    }
+    Ok(store)
+}
+
+fn set_property(lua: &Lua, p: NodeRef, v: Value) -> mlua::Result<()> {
+    let store = properties(lua)?;
+    with_engine(lua, |e| {
+        let props = &mut e.nodes.props;
+        if v.is_nil() {
+            props.nodes.remove(&p.0);
+        } else if props.flush || props.copy {
+            props.nodes.insert(p.0);
+        }
+    })?;
+    store.raw_set(p.0, v)
+}
+
+/// `get_properties_table`, `getproperty`, `setproperty`,
+/// `flush_properties_table` and `set_properties_mode` (LuaTeX manual
+/// §10.6.6). The tables returned by `get_properties_table` are proxies
+/// indexed by node (`node`) or direct number (`node.direct`), so that
+/// properties of freed nodes go away as in LuaTeX.
+fn install_properties(lua: &Lua, node: &Table, direct: &Table) -> mlua::Result<()> {
+    for t in [node, direct] {
+        let proxy = lua.create_table()?;
+        let mt = lua.create_table()?;
+        mt.set(
+            "__index",
+            lua.create_function(|lua, (_t, k): (Value, Value)| match to_ref(&k) {
+                Some(p) => properties(lua)?.raw_get::<Value>(p.0),
+                None => Ok(Value::Nil),
+            })?,
+        )?;
+        mt.set(
+            "__newindex",
+            lua.create_function(|lua, (_t, k, v): (Value, Value, Value)| match to_ref(&k) {
+                Some(p) => set_property(lua, p, v),
+                None => Ok(()),
+            })?,
+        )?;
+        proxy.set_metatable(Some(mt))?;
+        t.set(
+            "get_properties_table",
+            lua.create_function(move |_, ()| Ok(proxy.clone()))?,
+        )?;
+        t.set(
+            "getproperty",
+            lua.create_function(|lua, v: Value| match to_ref(&v) {
+                Some(p) => properties(lua)?.raw_get::<Value>(p.0),
+                None => Ok(Value::Nil),
+            })?,
+        )?;
+        t.set(
+            "setproperty",
+            lua.create_function(|lua, (v, x): (Value, Value)| match to_ref(&v) {
+                Some(p) => set_property(lua, p, x),
+                None => Ok(()),
+            })?,
+        )?;
+        t.set(
+            "flush_properties_table",
+            lua.create_function(|lua, ()| {
+                let store = lua.create_table()?;
+                lua.set_named_registry_value(PROPERTIES_KEY, &store)?;
+                with_engine(lua, |e| {
+                    e.nodes.props.nodes.clear();
+                    e.nodes.props.events.clear();
+                })
+            })?,
+        )?;
+        t.set(
+            "set_properties_mode",
+            lua.create_function(|lua, (flush, copy): (Option<bool>, Option<bool>)| {
+                with_engine(lua, |e| {
+                    e.nodes.props.flush = flush.unwrap_or(false);
+                    e.nodes.props.copy = copy.unwrap_or(false);
+                })
+            })?,
+        )?;
+    }
     Ok(())
 }
 
@@ -630,7 +898,12 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 }
                 _ => 0,
             };
-            let p = with_engine(lua, |e| e.nodes.alloc(t, st, new_data(t)))?;
+            let data = if t == id::WHATSIT {
+                NodeData::Whatsit(Box::new(new_whatsit(st)))
+            } else {
+                new_data(t)
+            };
+            let p = with_engine(lua, |e| e.nodes.alloc(t, st, data))?;
             wrap(lua, p, direct)
         })?,
     )?;
@@ -901,21 +1174,15 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             })?,
         )?;
     }
+    install_accessors(lua, t, direct)?;
     // Engine operations that ltluatex installs as callback defaults; the
     // real implementations come with the typesetting code.
     for name in [
         "mlist_to_hlist",
-        "hpack",
-        "vpack",
         "rangedimensions",
         "kerning",
         "ligaturing",
         "hyphenating",
-        "protect_glyphs",
-        "unprotect_glyphs",
-        "write",
-        "last_node",
-        "end_of_math",
         "flatten_discretionaries",
     ] {
         t.set(
@@ -923,6 +1190,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             lua.create_function(move |_, args: MultiValue| Ok(args))?,
         )?;
     }
+    install_list_ops(lua, t, direct)?;
     // The font of a math family in text size.
     t.set(
         "family_font",
@@ -1021,4 +1289,932 @@ fn count(e: &Engine, mut p: NodeRef, ty: Option<u8>) -> i64 {
         p = e.nodes.next(p);
     }
     n
+}
+
+/// Creates `name` in `t`.
+fn set_fn<A, R, F>(lua: &Lua, t: &Table, name: &str, f: F) -> mlua::Result<()>
+where
+    A: mlua::FromLuaMulti,
+    R: mlua::IntoLuaMulti,
+    F: Fn(&Lua, A) -> mlua::Result<R> + 'static,
+{
+    t.set(name, lua.create_function(f)?)
+}
+
+/// The glyph's character, font and subtype, if `p` is a glyph.
+fn glyph_of(e: &Engine, p: NodeRef) -> Option<(u32, u32, u16)> {
+    match &e.nodes.get(p).data {
+        NodeData::Glyph(g) => Some((g.chr, g.font, e.nodes.get(p).subtype)),
+        _ => None,
+    }
+}
+
+/// What a list iterator returns besides the node.
+type Pick = fn(&Engine, NodeRef) -> Option<Vec<Value>>;
+
+/// An iterator over the list from `start` returning, for each node that
+/// `pick` accepts, the node and the values `pick` gives.
+fn list_iterator(
+    lua: &Lua,
+    start: NodeRef,
+    direct: bool,
+    pick: Pick,
+) -> mlua::Result<(mlua::Function, Value, Value)> {
+    let iter = lua.create_function(move |lua, (_s, cur): (Value, Value)| {
+        let mut p = match to_ref(&cur) {
+            Some(c) => with_engine(lua, |e| e.nodes.next(c))?,
+            None => start,
+        };
+        let found = with_engine(lua, |e| {
+            while !p.is_null() {
+                if let Some(v) = pick(e, p) {
+                    return Some((p, v));
+                }
+                p = e.nodes.next(p);
+            }
+            None
+        })?;
+        let Some((p, vals)) = found else {
+            return Ok(MultiValue::new());
+        };
+        let mut out = vec![wrap(lua, p, direct)?];
+        out.extend(vals);
+        Ok(MultiValue::from_iter(out))
+    })?;
+    Ok((iter, Value::Nil, Value::Nil))
+}
+
+/// The `get…`/`set…` accessors and helpers of LuaTeX's `node.direct`
+/// (most are also in `node`), LuaTeX manual §10.6.
+fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
+    // Plain field accessors.
+    for (name, key) in [
+        ("data", "data"),
+        ("lang", "lang"),
+        ("fam", "fam"),
+        ("sub", "sub"),
+        ("sup", "sup"),
+        ("nucleus", "nucleus"),
+        ("shift", "shift"),
+        ("dir", "dir"),
+        ("direction", "dir"),
+        ("components", "components"),
+        ("expansion", "expansion_factor"),
+    ] {
+        set_fn(
+            lua,
+            t,
+            &format!("get{name}"),
+            move |lua, v: Value| match to_ref(&v) {
+                Some(p) => get_field_impl(lua, p, key, direct),
+                None => Ok(Value::Nil),
+            },
+        )?;
+        set_fn(
+            lua,
+            t,
+            &format!("set{name}"),
+            move |lua, (v, x): (Value, Value)| match to_ref(&v) {
+                Some(p) => set_field(lua, p, key, x),
+                None => Ok(()),
+            },
+        )?;
+    }
+    // Attribute lists are not exposed as nodes.
+    set_fn(lua, t, "getattributelist", |_, _v: Value| Ok(Value::Nil))?;
+    set_fn(lua, t, "setattributelist", |_, _v: MultiValue| Ok(()))?;
+    set_fn(lua, t, "getboth", move |lua, v: Value| {
+        let Some(p) = to_ref(&v) else {
+            return Ok((Value::Nil, Value::Nil));
+        };
+        let (pv, nx) = with_engine(lua, |e| (e.nodes.get(p).prev, e.nodes.next(p)))?;
+        Ok((wrap(lua, pv, direct)?, wrap(lua, nx, direct)?))
+    })?;
+    set_fn(
+        lua,
+        t,
+        "setboth",
+        |lua, (v, a, b): (Value, Value, Value)| {
+            if let Some(p) = to_ref(&v) {
+                let a = to_ref(&a).unwrap_or(NodeRef::NULL);
+                let b = to_ref(&b).unwrap_or(NodeRef::NULL);
+                with_engine(lua, |e| {
+                    let n = e.nodes.get_mut(p);
+                    n.prev = a;
+                    n.next = b;
+                })?;
+            }
+            Ok(())
+        },
+    )?;
+    set_fn(lua, t, "setlink", move |lua, args: MultiValue| {
+        let refs: Vec<NodeRef> = args.iter().filter_map(to_ref).collect();
+        with_engine(lua, |e| {
+            for w in refs.windows(2) {
+                e.nodes.link(w[0], w[1]);
+            }
+        })?;
+        match refs.first() {
+            Some(p) => wrap(lua, *p, direct),
+            None => Ok(Value::Nil),
+        }
+    })?;
+    set_fn(lua, t, "setsplit", |lua, (a, b): (Value, Value)| {
+        let (a, b) = (to_ref(&a), to_ref(&b));
+        with_engine(lua, |e| {
+            if let Some(a) = a {
+                e.nodes.get_mut(a).next = NodeRef::NULL;
+            }
+            if let Some(b) = b {
+                e.nodes.get_mut(b).prev = NodeRef::NULL;
+            }
+        })
+    })?;
+    set_fn(
+        lua,
+        t,
+        "getwhd",
+        move |lua, (v, ex): (Value, Option<bool>)| {
+            let Some(p) = to_ref(&v) else {
+                return Ok(MultiValue::new());
+            };
+            let mut out = Vec::new();
+            for k in ["width", "height", "depth"] {
+                out.push(get_field_impl(lua, p, k, direct)?);
+            }
+            if ex == Some(true) {
+                out.push(get_field_impl(lua, p, "expansion_factor", direct)?);
+            }
+            Ok(MultiValue::from_iter(out))
+        },
+    )?;
+    set_fn(
+        lua,
+        t,
+        "setwhd",
+        |lua, (v, w, h, d): (Value, Value, Value, Value)| {
+            if let Some(p) = to_ref(&v) {
+                for (k, x) in [("width", w), ("height", h), ("depth", d)] {
+                    if !x.is_nil() {
+                        set_field(lua, p, k, x)?;
+                    }
+                }
+            }
+            Ok(())
+        },
+    )?;
+    set_fn(
+        lua,
+        t,
+        "getdisc",
+        move |lua, (v, tails): (Value, Option<bool>)| {
+            let Some(p) = to_ref(&v) else {
+                return Ok(MultiValue::new());
+            };
+            let lists = with_engine(lua, |e| match &e.nodes.get(p).data {
+                NodeData::Disc {
+                    pre, post, replace, ..
+                } => {
+                    let l = [*pre, *post, *replace];
+                    let t = l.map(|h| if h.is_null() { h } else { e.nodes.tail_of(h) });
+                    Some((l, t))
+                }
+                _ => None,
+            })?;
+            let Some((l, tl)) = lists else {
+                return Ok(MultiValue::new());
+            };
+            let mut out = Vec::new();
+            for h in l {
+                out.push(wrap(lua, h, direct)?);
+            }
+            if tails == Some(true) {
+                for h in tl {
+                    out.push(wrap(lua, h, direct)?);
+                }
+            }
+            Ok(MultiValue::from_iter(out))
+        },
+    )?;
+    set_fn(lua, t, "setdisc", |lua, args: MultiValue| {
+        let v: Vec<Value> = args.into_iter().collect();
+        let Some(p) = v.first().and_then(to_ref) else {
+            return Ok(());
+        };
+        let get = |i: usize| v.get(i).and_then(to_ref).unwrap_or(NodeRef::NULL);
+        let (pre, post, rep) = (get(1), get(2), get(3));
+        let sub = v.get(4).filter(|x| !x.is_nil()).map(int);
+        let pen = v.get(5).filter(|x| !x.is_nil()).map(int);
+        with_engine(lua, |e| {
+            if e.nodes.id(p) != id::DISC {
+                return;
+            }
+            e.nodes.set_disc_lists(p, (pre, post, rep));
+            if let Some(s) = sub {
+                e.nodes.get_mut(p).subtype = s as u16;
+            }
+            if let (Some(x), NodeData::Disc { penalty, .. }) = (pen, &mut e.nodes.get_mut(p).data) {
+                *penalty = x as i32;
+            }
+        })
+    })?;
+    set_fn(lua, t, "getglue", |lua, v: Value| {
+        let Some(p) = to_ref(&v) else {
+            return Ok(MultiValue::new());
+        };
+        let vals: Vec<Value> = with_engine(lua, |e| match &e.nodes.get(p).data {
+            NodeData::Glue { spec: g, .. } | NodeData::Math { glue: g, .. } => vec![
+                Value::Integer(g.width.into()),
+                Value::Integer(g.stretch.into()),
+                Value::Integer(g.shrink.into()),
+                Value::Integer(g.stretch_order.into()),
+                Value::Integer(g.shrink_order.into()),
+            ],
+            // Observed order for boxes: set, order, sign.
+            NodeData::Box(b) => vec![
+                Value::Number(b.glue_set),
+                Value::Integer(b.glue_order.into()),
+                Value::Integer(b.glue_sign.into()),
+            ],
+            _ => Vec::new(),
+        })?;
+        Ok(MultiValue::from_iter(vals))
+    })?;
+    set_fn(lua, t, "setglue", |lua, args: MultiValue| {
+        let v: Vec<Value> = args.into_iter().collect();
+        let Some(p) = v.first().and_then(to_ref) else {
+            return Ok(());
+        };
+        let n = |i: usize| v.get(i).map(int).unwrap_or(0);
+        with_engine(lua, |e| {
+            let g = match &mut e.nodes.get_mut(p).data {
+                NodeData::Glue { spec, .. } => spec,
+                NodeData::Math { glue, .. } => glue,
+                _ => return,
+            };
+            g.width = n(1) as i32;
+            g.stretch = n(2) as i32;
+            g.shrink = n(3) as i32;
+            g.stretch_order = n(4) as u8;
+            g.shrink_order = n(5) as u8;
+        })
+    })?;
+    set_fn(lua, t, "is_zero_glue", |lua, v: Value| {
+        let Some(p) = to_ref(&v) else {
+            return Ok(false);
+        };
+        with_engine(lua, |e| match &e.nodes.get(p).data {
+            NodeData::Glue { spec: g, .. } | NodeData::Math { glue: g, .. } => {
+                g.width == 0 && g.stretch == 0 && g.shrink == 0
+            }
+            _ => true,
+        })
+    })?;
+    set_fn(lua, t, "getoffsets", |lua, v: Value| {
+        let Some(p) = to_ref(&v) else {
+            return Ok((Value::Nil, Value::Nil));
+        };
+        with_engine(lua, |e| match &e.nodes.get(p).data {
+            NodeData::Glyph(g) => (
+                Value::Integer(g.xoffset.into()),
+                Value::Integer(g.yoffset.into()),
+            ),
+            _ => (Value::Nil, Value::Nil),
+        })
+    })?;
+    set_fn(
+        lua,
+        t,
+        "setoffsets",
+        |lua, (v, x, y): (Value, Value, Value)| {
+            if let Some(p) = to_ref(&v) {
+                if !x.is_nil() {
+                    set_field(lua, p, "xoffset", x)?;
+                }
+                if !y.is_nil() {
+                    set_field(lua, p, "yoffset", y)?;
+                }
+            }
+            Ok(())
+        },
+    )?;
+    // is_char: the character of an unprocessed glyph (subtype below 256),
+    // false for other glyphs or another font, nil for other nodes.
+    set_fn(lua, t, "is_char", |lua, (v, f): (Value, Option<i64>)| {
+        let Some(p) = to_ref(&v) else {
+            return Ok(Value::Nil);
+        };
+        Ok(match with_engine(lua, |e| glyph_of(e, p))? {
+            Some((c, font, sub)) if sub < 256 && f.is_none_or(|f| f == i64::from(font)) => {
+                Value::Integer(c.into())
+            }
+            Some(_) => Value::Boolean(false),
+            None => Value::Nil,
+        })
+    })?;
+    set_fn(lua, t, "is_glyph", |lua, v: Value| {
+        let Some(p) = to_ref(&v) else {
+            return Ok(MultiValue::from_iter([Value::Boolean(false)]));
+        };
+        Ok(match with_engine(lua, |e| glyph_of(e, p))? {
+            Some((c, font, _)) => {
+                MultiValue::from_iter([Value::Integer(c.into()), Value::Integer(font.into())])
+            }
+            None => MultiValue::from_iter([Value::Boolean(false)]),
+        })
+    })?;
+    set_fn(lua, t, "traverse_char", move |lua, v: Value| {
+        let start = to_ref(&v).unwrap_or(NodeRef::NULL);
+        list_iterator(lua, start, direct, |e, p| match glyph_of(e, p) {
+            Some((c, f, s)) if s < 256 => {
+                Some(vec![Value::Integer(c.into()), Value::Integer(f.into())])
+            }
+            _ => None,
+        })
+    })?;
+    set_fn(lua, t, "traverse_glyph", move |lua, v: Value| {
+        let start = to_ref(&v).unwrap_or(NodeRef::NULL);
+        list_iterator(lua, start, direct, |e, p| {
+            glyph_of(e, p).map(|(c, f, _)| vec![Value::Integer(c.into()), Value::Integer(f.into())])
+        })
+    })?;
+    set_fn(lua, t, "traverse_list", move |lua, v: Value| {
+        let start = to_ref(&v).unwrap_or(NodeRef::NULL);
+        let (iter, s, c) = list_iterator(lua, start, direct, |e, p| {
+            let n = e.nodes.get(p);
+            match &n.data {
+                NodeData::Box(b) if n.id == id::HLIST || n.id == id::VLIST => Some(vec![
+                    Value::Integer(n.id.into()),
+                    Value::Integer(n.subtype.into()),
+                    // The list as a direct number, wrapped below.
+                    Value::Integer(i64::from(b.head.0)),
+                ]),
+                _ => None,
+            }
+        })?;
+        let wrapper = lua
+            .load(
+                "local iter, direct = ...
+                 return function(s, c)
+                   local n, i, st, l = iter(s, c)
+                   if n == nil then return nil end
+                   if l == 0 then l = nil elseif not direct then l = node.direct.tonode(l) end
+                   return n, i, st, l
+                 end",
+            )
+            .set_name("=[retex]")
+            .call::<mlua::Function>((iter, direct))?;
+        Ok((wrapper, s, c))
+    })?;
+    set_fn(lua, t, "has_glyph", move |lua, v: Value| {
+        let mut p = to_ref(&v).unwrap_or(NodeRef::NULL);
+        let found = with_engine(lua, |e| {
+            while !p.is_null() {
+                let i = e.nodes.id(p);
+                if i == id::GLYPH || i == id::DISC {
+                    return p;
+                }
+                p = e.nodes.next(p);
+            }
+            NodeRef::NULL
+        })?;
+        wrap(lua, found, direct)
+    })?;
+    set_fn(
+        lua,
+        t,
+        "first_glyph",
+        move |lua, (v, stop): (Value, Value)| {
+            let mut p = to_ref(&v).unwrap_or(NodeRef::NULL);
+            let stop = to_ref(&stop);
+            // Observed: the first glyph whose subtype is 1 or 257 (a plain
+            // character); `node.direct` gives 0 when there is none.
+            let found = with_engine(lua, |e| {
+                while !p.is_null() {
+                    if glyph_of(e, p).is_some_and(|(_, _, s)| s & 0xFF == 1) {
+                        return p;
+                    }
+                    if Some(p) == stop {
+                        break;
+                    }
+                    p = e.nodes.next(p);
+                }
+                NodeRef::NULL
+            })?;
+            if direct && found.is_null() {
+                return Ok(Value::Integer(0));
+            }
+            wrap(lua, found, direct)
+        },
+    )?;
+    set_fn(lua, t, "get_attribute", |lua, (v, n): (Value, i64)| {
+        let Some(p) = to_ref(&v) else {
+            return Ok(None);
+        };
+        with_engine(lua, |e| {
+            e.nodes.get(p).attr.as_ref().and_then(|l| {
+                l.iter()
+                    .find(|(k, _)| i64::from(*k) == n)
+                    .map(|x| i64::from(x.1))
+            })
+        })
+    })?;
+    set_fn(
+        lua,
+        t,
+        "find_attribute",
+        move |lua, (v, n): (Value, i64)| {
+            let mut p = to_ref(&v).unwrap_or(NodeRef::NULL);
+            let found =
+                with_engine(lua, |e| {
+                    while !p.is_null() {
+                        if let Some(x) =
+                            e.nodes.get(p).attr.as_ref().and_then(|l| {
+                                l.iter().find(|(k, _)| i64::from(*k) == n).map(|x| x.1)
+                            })
+                        {
+                            return Some((x, p));
+                        }
+                        p = e.nodes.next(p);
+                    }
+                    None
+                })?;
+            match found {
+                Some((x, p)) => Ok(MultiValue::from_iter([
+                    Value::Integer(x.into()),
+                    wrap(lua, p, direct)?,
+                ])),
+                None => Ok(MultiValue::new()),
+            }
+        },
+    )?;
+    set_fn(
+        lua,
+        t,
+        "effective_glue",
+        |lua, (g, parent): (Value, Value)| {
+            let (Some(g), Some(b)) = (to_ref(&g), to_ref(&parent)) else {
+                return Ok(Value::Nil);
+            };
+            with_engine(lua, |e| {
+                let spec = match &e.nodes.get(g).data {
+                    NodeData::Glue { spec, .. } => *spec,
+                    _ => return Value::Nil,
+                };
+                let Some(bx) = e.nodes.box_data(b) else {
+                    return Value::Number(spec.width.into());
+                };
+                let mut w = f64::from(spec.width);
+                if bx.glue_sign == 1 && spec.stretch_order == bx.glue_order {
+                    w += bx.glue_set * f64::from(spec.stretch);
+                } else if bx.glue_sign == 2 && spec.shrink_order == bx.glue_order {
+                    w -= bx.glue_set * f64::from(spec.shrink);
+                }
+                Value::Number(w.round())
+            })
+        },
+    )?;
+    for (name, protect) in [("protect_glyph", true), ("unprotect_glyph", false)] {
+        set_fn(lua, t, name, move |lua, v: Value| {
+            if let Some(p) = to_ref(&v) {
+                with_engine(lua, |e| {
+                    // Observed: protecting turns subtype 1 into 256 and
+                    // adds 256 to subtypes up to 256; unprotecting takes
+                    // 256 from subtypes above 256.
+                    if e.nodes.id(p) == id::GLYPH {
+                        let n = e.nodes.get_mut(p);
+                        let s = n.subtype;
+                        n.subtype = match (protect, s) {
+                            (true, 1) => 256,
+                            (true, s) if s <= 256 => s + 256,
+                            (false, s) if s > 256 => s - 256,
+                            (_, s) => s,
+                        };
+                    }
+                })?;
+            }
+            Ok(())
+        })?;
+    }
+    set_fn(lua, t, "uses_font", |lua, (v, f): (Value, i64)| {
+        let Some(p) = to_ref(&v) else {
+            return Ok(false);
+        };
+        with_engine(lua, |e| {
+            let uses = |e: &Engine, mut q: NodeRef| {
+                while !q.is_null() {
+                    if glyph_of(e, q).is_some_and(|(_, font, _)| i64::from(font) == f) {
+                        return true;
+                    }
+                    q = e.nodes.next(q);
+                }
+                false
+            };
+            match &e.nodes.get(p).data {
+                NodeData::Glyph(g) => i64::from(g.font) == f,
+                NodeData::Disc {
+                    pre, post, replace, ..
+                } => uses(e, *pre) || uses(e, *post) || uses(e, *replace),
+                _ => false,
+            }
+        })
+    })?;
+    set_fn(lua, t, "getbox", move |lua, n: i64| {
+        let p = with_engine(lua, |e| {
+            match e.eqtb.get(retex_engine::eqtb::Loc::Box(n as u32)) {
+                retex_engine::eqtb::Val::Node(p) => p,
+                _ => NodeRef::NULL,
+            }
+        })?;
+        wrap(lua, p, direct)
+    })?;
+    set_fn(lua, t, "setbox", |lua, args: MultiValue| {
+        let mut v: Vec<Value> = args.into_iter().collect();
+        let global = matches!(v.first(), Some(Value::String(s)) if &*s.to_str()? == "global");
+        if global {
+            v.remove(0);
+        }
+        let n = v.first().map(int).unwrap_or(0) as u32;
+        let p = v.get(1).and_then(to_ref).unwrap_or(NodeRef::NULL);
+        with_engine(lua, |e| {
+            e.define(
+                global,
+                retex_engine::eqtb::Loc::Box(n),
+                retex_engine::eqtb::Val::Node(p),
+            )
+        })
+    })?;
+    if direct {
+        // Observed: the number itself for a direct node.
+        set_fn(lua, t, "is_direct", |_, v: Value| {
+            Ok(match v {
+                Value::Integer(n) if n > 0 => Value::Integer(n),
+                _ => Value::Boolean(false),
+            })
+        })?;
+    } else {
+        for (name, next) in [("next", true), ("prev", false)] {
+            set_fn(lua, t, name, move |lua, v: Value| {
+                let Some(p) = to_ref(&v) else {
+                    return Ok(Value::Nil);
+                };
+                let q = with_engine(lua, |e| {
+                    if next {
+                        e.nodes.next(p)
+                    } else {
+                        e.nodes.get(p).prev
+                    }
+                })?;
+                wrap(lua, q, false)
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Registry key of the table of Lua values kept by reference.
+const LUA_REFS_KEY: &str = "retex.node.luarefs";
+
+fn lua_refs(lua: &Lua) -> mlua::Result<Table> {
+    match lua.named_registry_value::<Value>(LUA_REFS_KEY)? {
+        Value::Table(t) => Ok(t),
+        _ => {
+            let t = lua.create_table()?;
+            lua.set_named_registry_value(LUA_REFS_KEY, &t)?;
+            Ok(t)
+        }
+    }
+}
+
+/// Keeps a Lua value by reference; returns its number. Numbers start at
+/// 780, the first one plain LuaTeX shows (they only show in box displays).
+fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
+    let refs = lua_refs(lua)?;
+    let n = refs.raw_get::<Option<i32>>("next")?.unwrap_or(780);
+    refs.raw_set("next", n + 1)?;
+    refs.raw_set(n, v)?;
+    Ok(n)
+}
+
+/// A whatsit of subtype `sub` as `node.new` makes it.
+fn new_whatsit(sub: u16) -> retex_engine::nodes::Whatsit {
+    use retex_engine::nodes::{LateData, UserValue, Whatsit, whatsit_sub as ws};
+    match sub {
+        ws::SPECIAL => Whatsit::Special { data: Vec::new() },
+        ws::LATE_LUA => Whatsit::LateLua {
+            data: LateData::Bytes(Vec::new()),
+            name: Vec::new(),
+        },
+        ws::PDF_LITERAL | ws::PDF_LATE_LITERAL => Whatsit::PdfLiteral {
+            mode: 0,
+            data: LateData::Bytes(Vec::new()),
+            late: sub == ws::PDF_LATE_LITERAL,
+        },
+        ws::PDF_COLORSTACK => Whatsit::PdfColorstack {
+            stack: 0,
+            cmd: 0,
+            data: Vec::new(),
+        },
+        ws::PDF_SETMATRIX => Whatsit::PdfSetmatrix { data: Vec::new() },
+        ws::PDF_SAVE => Whatsit::PdfSave,
+        ws::PDF_RESTORE => Whatsit::PdfRestore,
+        ws::PDF_REFOBJ => Whatsit::PdfRefobj { objnum: 0 },
+        ws::PDF_END_LINK => Whatsit::PdfEndLink,
+        ws::SAVE_POS => Whatsit::SavePos,
+        ws::PDF_LINK_STATE => Whatsit::PdfLinkState { state: 0 },
+        ws::USER_DEFINED => Whatsit::UserDefined {
+            user_id: 0,
+            value: UserValue::Int(0),
+        },
+        _ => Whatsit::Other {
+            fields: Vec::new(),
+            data: Vec::new(),
+        },
+    }
+}
+
+/// Reads a whatsit field.
+fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) -> R {
+    use retex_engine::nodes::{LateData, UserValue, Whatsit};
+    let mut late = |d: &LateData| match d {
+        LateData::Bytes(b) | LateData::Lua { data: b, .. } => R::S(b.clone()),
+        LateData::Tokens(t) => {
+            R::S(e.print_to_string(|e| e.show_token_list(t, 0, t.len(), i64::MAX)))
+        }
+    };
+    match (w, key) {
+        (Whatsit::Special { data }, "data") => R::S(data.clone()),
+        (Whatsit::LateLua { data, .. }, "data" | "string") => late(data),
+        (Whatsit::LateLua { name, .. }, "name") => R::S(name.clone()),
+        (Whatsit::PdfLiteral { mode, .. }, "mode") => R::I((*mode).into()),
+        (Whatsit::PdfLiteral { data, .. }, "data") => late(data),
+        (Whatsit::PdfColorstack { stack, .. }, "stack") => R::I((*stack).into()),
+        (Whatsit::PdfColorstack { cmd, .. }, "command") => R::I((*cmd).into()),
+        (Whatsit::PdfColorstack { data, .. }, "data") => R::S(data.clone()),
+        (Whatsit::PdfSetmatrix { data }, "data") => R::S(data.clone()),
+        (Whatsit::PdfRefobj { objnum }, "objnum") => R::I((*objnum).into()),
+        // lualinksplit reads a link state as `objnum` with the subtype
+        // switched to pdf_refobj (the field it shares in LuaTeX).
+        (Whatsit::PdfLinkState { state }, "objnum") => R::I((*state).into()),
+        (Whatsit::UserDefined { user_id, .. }, "user_id") => R::I((*user_id).into()),
+        (Whatsit::UserDefined { value, .. }, "type") => R::I(i64::from(user_type(value))),
+        (Whatsit::UserDefined { value, .. }, "value") => match value {
+            UserValue::Int(n) => R::I((*n).into()),
+            UserValue::Str(s) => R::S(s.clone()),
+            UserValue::Tokens(t) => {
+                R::S(e.print_to_string(|e| e.show_token_list(t, 0, t.len(), i64::MAX)))
+            }
+            UserValue::Nodes(p) => R::N(*p),
+            UserValue::Lua(n) => R::L(*n),
+            UserValue::Attr => R::Nil,
+        },
+        _ => R::Nil,
+    }
+}
+
+/// The type letter of a `user_defined` value.
+fn user_type(v: &retex_engine::nodes::UserValue) -> u8 {
+    use retex_engine::nodes::UserValue;
+    match v {
+        UserValue::Int(_) => b'd',
+        UserValue::Str(_) => b's',
+        UserValue::Tokens(_) => b't',
+        UserValue::Nodes(_) => b'n',
+        UserValue::Lua(_) => b'l',
+        UserValue::Attr => b'a',
+    }
+}
+
+/// Writes a whatsit field.
+fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
+    use retex_engine::nodes::{LateData, UserValue, Whatsit};
+    let s: Option<Vec<u8>> = match &v {
+        Value::String(s) => Some(s.as_bytes().to_vec()),
+        Value::Integer(n) => Some(n.to_string().into_bytes()),
+        Value::Number(n) => Some(crate::texlib::lua_number_string(*n).into_bytes()),
+        _ => None,
+    };
+    let node = to_ref(&v);
+    let i = int(&v);
+    // The type of a user_defined node decides how `value` is stored.
+    let (is_user, utype) = with_engine(lua, |e| match &e.nodes.get(p).data {
+        NodeData::Whatsit(w) => match &**w {
+            Whatsit::UserDefined { value, .. } => (true, user_type(value)),
+            _ => (false, 0),
+        },
+        _ => (false, 0),
+    })?;
+    let lref = if is_user && key == "value" && utype == b'l' {
+        Some(lua_ref(lua, v.clone())?)
+    } else {
+        None
+    };
+    // Observed: outside IniTeX, a string set from Lua is kept as a Lua
+    // reference, and box displays show the reference.
+    let ini = with_engine(lua, |e| e.ini_version)?;
+    let lua_string = |s: Vec<u8>| -> mlua::Result<LateData> {
+        if ini {
+            Ok(LateData::Bytes(s))
+        } else {
+            let reference = lua_ref(lua, Value::String(lua.create_string(&s)?))?;
+            Ok(LateData::Lua { data: s, reference })
+        }
+    };
+    let late = match (&s, key) {
+        (Some(s), "data") => Some(lua_string(s.clone())?),
+        _ => None,
+    };
+    with_engine(lua, |e| {
+        let tokens = |e: &Engine, s: &[u8]| -> retex_engine::token::TokenList {
+            let _ = e;
+            let toks: Vec<retex_engine::token::Token> = String::from_utf8_lossy(s)
+                .chars()
+                .map(|c| {
+                    if c == ' ' {
+                        retex_engine::token::Token::SPACE
+                    } else {
+                        retex_engine::token::Token::other(c as u32)
+                    }
+                })
+                .collect();
+            std::rc::Rc::from(toks)
+        };
+        let toks = s.as_ref().map(|s| tokens(e, s));
+        let NodeData::Whatsit(w) = &mut e.nodes.get_mut(p).data else {
+            return;
+        };
+        match (&mut **w, key) {
+            (Whatsit::Special { data }, "data") => {
+                if let Some(s) = &s {
+                    *data = s.clone();
+                }
+            }
+            (Whatsit::LateLua { data, .. }, "data" | "string") => {
+                if let Some(l) = late.clone().or_else(|| s.clone().map(LateData::Bytes)) {
+                    *data = l;
+                }
+            }
+            (Whatsit::LateLua { name, .. }, "name") => {
+                if let Some(s) = &s {
+                    *name = s.clone();
+                }
+            }
+            (Whatsit::PdfLiteral { mode, .. }, "mode") => *mode = i as u8,
+            (Whatsit::PdfLiteral { data, .. }, "data") => {
+                if let Some(l) = late.clone() {
+                    *data = l;
+                }
+            }
+            (Whatsit::PdfColorstack { stack, .. }, "stack") => *stack = i as i32,
+            (Whatsit::PdfColorstack { cmd, .. }, "command") => *cmd = i as u8,
+            (Whatsit::PdfColorstack { data, .. }, "data")
+            | (Whatsit::PdfSetmatrix { data }, "data") => {
+                if let Some(s) = &s {
+                    *data = s.clone();
+                }
+            }
+            (Whatsit::PdfRefobj { objnum }, "objnum") => *objnum = i as i32,
+            (Whatsit::PdfLinkState { state }, "value" | "objnum") => *state = i as i32,
+            (Whatsit::UserDefined { user_id, .. }, "user_id") => *user_id = i as i32,
+            (Whatsit::UserDefined { value, .. }, "type") => {
+                *value = match i as u8 {
+                    b's' => UserValue::Str(Vec::new()),
+                    b't' => UserValue::Tokens(retex_engine::token::empty_list()),
+                    b'n' => UserValue::Nodes(NodeRef::NULL),
+                    b'l' => UserValue::Lua(0),
+                    b'a' => UserValue::Attr,
+                    _ => UserValue::Int(0),
+                }
+            }
+            (Whatsit::UserDefined { value, .. }, "value") => {
+                *value = match user_type(value) {
+                    b's' => UserValue::Str(s.clone().unwrap_or_default()),
+                    b't' => UserValue::Tokens(
+                        toks.clone().unwrap_or_else(retex_engine::token::empty_list),
+                    ),
+                    b'n' => UserValue::Nodes(node.unwrap_or(NodeRef::NULL)),
+                    b'l' => UserValue::Lua(lref.unwrap_or(0)),
+                    b'a' => UserValue::Attr,
+                    _ => UserValue::Int(i as i32),
+                }
+            }
+            _ => {}
+        }
+    })
+}
+
+/// `hpack`, `vpack`, `write`, `last_node`, `end_of_math`,
+/// `protect_glyphs` and `unprotect_glyphs` (LuaTeX manual §10.6).
+fn install_list_ops(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
+    use retex_engine::build::PackSpec;
+    for (name, horizontal) in [("hpack", true), ("vpack", false)] {
+        set_fn(lua, t, name, move |lua, args: MultiValue| {
+            let v: Vec<Value> = args.into_iter().collect();
+            let head = v.first().and_then(to_ref).unwrap_or(NodeRef::NULL);
+            let w = v.get(1).map(int).unwrap_or(0) as i32;
+            let exactly = matches!(v.get(2), Some(Value::String(s)) if &*s.to_str()? == "exactly");
+            let spec = if exactly {
+                PackSpec::Exactly(w)
+            } else {
+                PackSpec::Additional(w)
+            };
+            let dir = match v.get(3) {
+                Some(Value::String(s)) => match &*s.to_str()? {
+                    "TLT" => 0,
+                    "TRT" => 1,
+                    "LTL" => 2,
+                    "RTT" => 3,
+                    _ => -1,
+                },
+                Some(Value::Integer(n)) => *n as i8,
+                _ => -1,
+            };
+            let (b, badness) = with_engine(lua, |e| {
+                e.pack_dir = dir;
+                let b = if horizontal {
+                    e.hpack(head, spec)
+                } else {
+                    e.vpack(head, spec)
+                };
+                e.pack_dir = -1;
+                (b, e.last_badness)
+            })?;
+            Ok((wrap(lua, b, direct)?, Value::Integer(badness.into())))
+        })?;
+    }
+    // Appends a list to the current list.
+    set_fn(lua, t, "write", |lua, v: Value| {
+        if let Some(p) = to_ref(&v) {
+            with_engine(lua, |e| {
+                let tail = e.nodes.tail_of(p);
+                e.tail_append(p);
+                e.cur_list_mut().tail = tail;
+            })?;
+        }
+        Ok(())
+    })?;
+    // Removes the last node of the current list and returns it.
+    set_fn(lua, t, "last_node", move |lua, ()| {
+        let p = with_engine(lua, |e| {
+            let l = e.cur_list();
+            let (head, tail) = (l.head, l.tail);
+            if tail == head {
+                return NodeRef::NULL;
+            }
+            let mut q = head;
+            while e.nodes.next(q) != tail {
+                q = e.nodes.next(q);
+            }
+            e.nodes.get_mut(q).next = NodeRef::NULL;
+            let n = e.nodes.get_mut(tail);
+            n.prev = NodeRef::NULL;
+            e.cur_list_mut().tail = q;
+            tail
+        })?;
+        wrap(lua, p, direct)
+    })?;
+    // The math node that ends the formula starting at a begin math node.
+    set_fn(lua, t, "end_of_math", move |lua, v: Value| {
+        let Some(mut p) = to_ref(&v) else {
+            return Ok(Value::Nil);
+        };
+        let found = with_engine(lua, |e| {
+            if e.nodes.id(p) == id::MATH && e.nodes.subtype(p) == 0 {
+                p = e.nodes.next(p);
+            }
+            while !p.is_null() {
+                if e.nodes.id(p) == id::MATH && e.nodes.subtype(p) == 1 {
+                    return p;
+                }
+                p = e.nodes.next(p);
+            }
+            NodeRef::NULL
+        })?;
+        wrap(lua, found, direct)
+    })?;
+    for (name, protect) in [("protect_glyphs", true), ("unprotect_glyphs", false)] {
+        set_fn(lua, t, name, move |lua, (h, stop): (Value, Value)| {
+            let mut p = to_ref(&h).unwrap_or(NodeRef::NULL);
+            let stop = to_ref(&stop);
+            with_engine(lua, |e| {
+                while !p.is_null() {
+                    if e.nodes.id(p) == id::GLYPH {
+                        let n = e.nodes.get_mut(p);
+                        let s = n.subtype;
+                        n.subtype = match (protect, s) {
+                            (true, 1) => 256,
+                            (true, s) if s <= 256 => s + 256,
+                            (false, s) if s > 256 => s - 256,
+                            (_, s) => s,
+                        };
+                    }
+                    if Some(p) == stop {
+                        break;
+                    }
+                    p = e.nodes.next(p);
+                }
+            })
+        })?;
+    }
+    Ok(())
 }
