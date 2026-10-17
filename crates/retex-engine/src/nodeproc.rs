@@ -184,11 +184,11 @@ impl Engine {
     ///
     /// Observed: a word is hyphenated only if what precedes it lets a word
     /// start and what follows it lets a word end. The list start and glue
-    /// let words start; kerns, penalties, discretionaries, marks and
-    /// `\vadjust`s stop that until the next glue; other glyphs, boxes,
-    /// rules, whatsits, math and direction nodes leave it as it is. A
-    /// word followed by a discretionary, a math node or a mark is not
-    /// hyphenated. With `\automatichyphenmode` > 0 automatic
+    /// let words start; once the list has had a glyph, kerns, penalties,
+    /// discretionaries, marks and `\vadjust`s stop that until the next
+    /// glue; other glyphs, boxes, rules, whatsits, math and direction
+    /// nodes leave it as it is. A word followed by a discretionary, a math
+    /// node or a mark is not hyphenated. With `\automatichyphenmode` > 0 automatic
     /// discretionaries (from explicit hyphens) count as letting words
     /// start and end.
     fn pattern_hyphenate(&mut self, head: NodeRef) {
@@ -199,6 +199,7 @@ impl Engine {
         let mut codes: Vec<u32> = Vec::new();
         let mut pos: Vec<usize> = Vec::new();
         let mut can_start = true;
+        let mut seen_glyph = false;
         let mut p = self.nodes.next(head);
         while !p.is_null() {
             if self.nodes.is_glyph(p) && self.nodes.subtype(p) & glyph_sub::CHARACTER != 0 {
@@ -220,13 +221,15 @@ impl Engine {
                     };
                 let bounds = (can_start, end_ok);
                 self.hyphenate_run(&run, hpen, bounds, &mut word, &mut codes, &mut pos);
+                seen_glyph = true;
                 p = q;
                 continue;
             }
             match self.nodes.id(p) {
                 id::GLUE => can_start = true,
-                id::KERN | id::PENALTY | id::MARK | id::ADJUST => can_start = false,
-                id::DISC => can_start = auto_ok && self.nodes.subtype(p) == 2,
+                id::KERN | id::PENALTY | id::MARK | id::ADJUST => can_start &= !seen_glyph,
+                id::DISC if auto_ok && self.nodes.subtype(p) == 2 => can_start = true,
+                id::DISC => can_start &= !seen_glyph,
                 _ => {}
             }
             p = self.nodes.next(p);

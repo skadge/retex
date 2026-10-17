@@ -30,4 +30,12 @@
 \t{\vrule width 1pt\kern1pt}
 \t{\textdir TLT}
 \t{\kern 1pt,}
+% Before the list's first glyph nothing stops a word from starting.
+\def\s#1{\setbox0\vbox{\noindent#1abcabc\par}\showbox0 }
+\s{\kern1pt}
+\s{\penalty0 }
+\s{\hbox{}\kern1pt}
+\s{\-\kern1pt}
+\s{,\kern1pt}
+\s{\hskip1pt\penalty0 }
 \end
