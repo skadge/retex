@@ -570,6 +570,15 @@ impl Type1 {
             entries.push((name, plain[start..pos].to_vec()));
         }
         let tail = &plain[pos..];
+        let decrypt_entry = |raw: &[u8], skip: usize| -> Option<Vec<u8>> {
+            // `<skip bytes> <len> RD <data> …`
+            let rest = &raw[skip..];
+            let sp = rest.iter().position(|&c| c == b' ')?;
+            let len: usize = std::str::from_utf8(&rest[..sp]).ok()?.parse().ok()?;
+            let data_at = skip + sp + 1;
+            let rd = raw[data_at..].iter().position(|&c| c == b' ')? + data_at + 1;
+            Some(charstring_decrypt(raw.get(rd..rd + len)?, len_iv))
+        };
         // Glyphs to keep, with seac components.
         let mut wanted: BTreeSet<String> = keep.clone();
         wanted.insert(".notdef".to_owned());
@@ -594,7 +603,16 @@ impl Type1 {
         }
         let kept: Vec<&(String, Vec<u8>)> =
             entries.iter().filter(|(n, _)| wanted.contains(n)).collect();
-        let mut out = head.to_vec();
+        // Subroutines reached from the kept glyphs (0–3 are reserved for
+        // flex and hint replacement); the others become a bare `return`.
+        let head = prune_subrs(
+            head,
+            len_iv,
+            kept.iter()
+                .filter_map(|(n, raw)| decrypt_entry(raw, n.len() + 2)),
+        )
+        .unwrap_or_else(|| head.to_vec());
+        let mut out = head;
         out.extend_from_slice(format!("/CharStrings {} dict dup begin", kept.len()).as_bytes());
         for (_, raw) in kept {
             out.push(b'\n');
@@ -603,8 +621,184 @@ impl Type1 {
         out.extend_from_slice(tail);
         let mut sub = self.clone();
         sub.encrypted = eexec_encrypt(&out);
+        sub.clear = prune_encoding(&self.clear, &wanted);
         Some(sub)
     }
+}
+
+/// Drops the built-in encoding entries (`dup <code> /<name> put`) of
+/// glyphs that are not kept.
+fn prune_encoding(clear: &[u8], keep: &BTreeSet<String>) -> Vec<u8> {
+    let text = String::from_utf8_lossy(clear);
+    if !text.contains("/Encoding") || text.contains("/Encoding StandardEncoding") {
+        return clear.to_vec();
+    }
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let mut it = line.split_whitespace();
+        let drop = matches!(
+            (it.next(), it.next(), it.next(), it.next()),
+            (Some("dup"), Some(code), Some(name), Some("put"))
+                if code.parse::<u32>().is_ok()
+                    && name.strip_prefix('/').is_some_and(|n| !keep.contains(n))
+        );
+        if !drop {
+            out.push_str(line);
+        }
+    }
+    out.into_bytes()
+}
+
+/// The subroutine numbers called (op 10) in a decrypted charstring.
+fn called_subrs(cs: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut last: Option<i32> = None;
+    let mut i = 0;
+    while i < cs.len() {
+        let v = cs[i];
+        match v {
+            32..=246 => {
+                last = Some(i32::from(v) - 139);
+                i += 1;
+            }
+            247..=250 => {
+                last = cs
+                    .get(i + 1)
+                    .map(|&b| (i32::from(v) - 247) * 256 + i32::from(b) + 108);
+                i += 2;
+            }
+            251..=254 => {
+                last = cs
+                    .get(i + 1)
+                    .map(|&b| -(i32::from(v) - 251) * 256 - i32::from(b) - 108);
+                i += 2;
+            }
+            255 => {
+                last = cs
+                    .get(i + 1..i + 5)
+                    .map(|b| i32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+                i += 5;
+            }
+            10 => {
+                if let Some(n) = last.filter(|&n| n >= 0) {
+                    out.push(n as usize);
+                }
+                last = None;
+                i += 1;
+            }
+            12 => {
+                last = None;
+                i += 2;
+            }
+            _ => {
+                last = None;
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Encrypts a charstring (key 4330) with `len_iv` leading zero bytes.
+fn charstring_encrypt(plain: &[u8], len_iv: usize) -> Vec<u8> {
+    let mut r: u16 = 4330;
+    std::iter::repeat_n(0u8, len_iv)
+        .chain(plain.iter().copied())
+        .map(|p| {
+            let c = p ^ (r >> 8) as u8;
+            r = (u16::from(c).wrapping_add(r))
+                .wrapping_mul(52845)
+                .wrapping_add(22719);
+            c
+        })
+        .collect()
+}
+
+/// Replaces the subroutines not reached from `glyphs` (decrypted kept
+/// charstrings) by `return` in the part of the private dictionary before
+/// `/CharStrings`. Returns `None` if the `/Subrs` array cannot be parsed.
+fn prune_subrs(
+    head: &[u8],
+    len_iv: usize,
+    glyphs: impl Iterator<Item = Vec<u8>>,
+) -> Option<Vec<u8>> {
+    let at = find(head, b"/Subrs")?;
+    let arr = find(&head[at..], b"array")? + at + 5;
+    // Entries: dup <i> <len> RD <data> NP
+    let mut subrs: Vec<(usize, usize, usize, usize)> = Vec::new(); // (index, start, data start, end)
+    let mut pos = arr;
+    loop {
+        while pos < head.len() && head[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if !head[pos..].starts_with(b"dup ") {
+            break;
+        }
+        let start = pos;
+        pos += 4;
+        let sp = head[pos..].iter().position(|&c| c == b' ')? + pos;
+        let idx: usize = std::str::from_utf8(&head[pos..sp]).ok()?.parse().ok()?;
+        pos = sp + 1;
+        let sp = head[pos..].iter().position(|&c| c == b' ')? + pos;
+        let len: usize = std::str::from_utf8(&head[pos..sp]).ok()?.parse().ok()?;
+        pos = sp + 1;
+        let rd = head[pos..].iter().position(|&c| c == b' ')? + pos + 1;
+        let end = rd + len;
+        pos = head[end..]
+            .iter()
+            .position(|&c| c == b'\n' || c == b'\r')
+            .map_or(head.len(), |e| e + end);
+        subrs.push((idx, start, rd, end));
+        if pos >= head.len() {
+            break;
+        }
+    }
+    let data = |i: usize| -> Option<Vec<u8>> {
+        let &(_, _, rd, end) = subrs.iter().find(|s| s.0 == i)?;
+        Some(charstring_decrypt(&head[rd..end], len_iv))
+    };
+    let mut used: BTreeSet<usize> = (0..4).collect();
+    let mut todo: Vec<usize> = glyphs.flat_map(|g| called_subrs(&g)).collect();
+    while let Some(i) = todo.pop() {
+        if used.insert(i)
+            && let Some(cs) = data(i)
+        {
+            todo.extend(called_subrs(&cs));
+        }
+    }
+    for i in 0..4 {
+        if let Some(cs) = data(i) {
+            todo.extend(called_subrs(&cs));
+        }
+    }
+    while let Some(i) = todo.pop() {
+        if used.insert(i)
+            && let Some(cs) = data(i)
+        {
+            todo.extend(called_subrs(&cs));
+        }
+    }
+    let ret = charstring_encrypt(&[11], len_iv);
+    let mut out = head[..subrs.first().map_or(arr, |s| s.1)].to_vec();
+    let mut last_end = subrs.first().map_or(arr, |s| s.1);
+    for &(idx, start, rd, end) in &subrs {
+        out.extend_from_slice(&head[last_end..start]);
+        if used.contains(&idx) {
+            out.extend_from_slice(&head[start..end]);
+        } else {
+            // "dup <i> <len> RD " + new data; the RD token is kept.
+            let rd_token_start = head[start..rd - 1]
+                .iter()
+                .rposition(|&c| c == b' ')
+                .map_or(rd - 1, |p| start + p + 1);
+            out.extend_from_slice(format!("dup {idx} {} ", ret.len()).as_bytes());
+            out.extend_from_slice(&head[rd_token_start..rd]);
+            out.extend_from_slice(&ret);
+        }
+        last_end = end;
+    }
+    out.extend_from_slice(&head[last_end..]);
+    Some(out)
 }
 
 /// A six-letter subset tag derived from the glyph names kept.
