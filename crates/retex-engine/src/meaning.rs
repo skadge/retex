@@ -188,7 +188,7 @@ impl Engine {
             Cmd::LeftBrace => chr_cmd(self, "begin-group character "),
             Cmd::RightBrace => chr_cmd(self, "end-group character "),
             Cmd::MathShift => chr_cmd(self, "math shift character "),
-            Cmd::MacParam => chr_cmd(self, "macro parameter character "),
+            Cmd::MacParam if chr < 0x11_0000 => chr_cmd(self, "macro parameter character "),
             Cmd::SupMark => chr_cmd(self, "superscript character "),
             Cmd::SubMark => chr_cmd(self, "subscript character "),
             Cmd::Endv => self.printer.print_str("end of alignment template"),

@@ -1,0 +1,8 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\show\alignmark \show\aligntab
+\message{[\meaning\alignmark][\meaning\aligntab]}
+\let\x\alignmark \show\x
+\def\a#1{[#1]}\message{\a{1}}
+\directlua{local t = token.create("alignmark") texio.write_nl(t.cmdname .. " " .. t.mode) t = token.create("aligntab") texio.write_nl(t.cmdname .. " " .. t.mode)}
+\end
