@@ -14,6 +14,7 @@ const MUST_PASS: &[&str] = &[
     "basics",
     "box-bdir",
     "hyphenationmin",
+    "ignoreprimitiveerror",
     "boxres",
     "csnames",
     "dirs-boxdefault",

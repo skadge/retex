@@ -1,0 +1,72 @@
+ restricted system commands enabled.
+**ignoreprimitiveerror.tex
+(./ignoreprimitiveerror.tex A
+! Infinite glue shrinkage found in box being split.
+l.6 \message{A}\setbox2\vsplit1 to 3pt
+                                      
+The box you are \vsplitting contains some infinitely
+shrinkable glue, e.g., `\vss' or `\vskip 0pt minus 1fil'.
+Such glue doesn't belong there; but you can safely proceed,
+since the offensive shrinkability has been made finite.
+
+
+Underfull \vbox (badness 10000) detected at line 6
+
+\vbox(3.0+0.0)x0.0, direction TLT []
+
+B
+ignored error Infinite glue shrinkage found in box being split
+Underfull \vbox (badness 10000) detected at line 9
+
+\vbox(3.0+0.0)x0.0, direction TLT []
+
+C
+Overfull \vbox (2.0pt too high) detected at line 10
+
+\vbox(3.0+0.0)x0.0, direction TLT []
+
+> 1.
+l.11 \showthe\ignoreprimitiveerror
+                                  
+
+D
+! Infinite glue shrinkage found in a paragraph.
+l.13 ...e{D}\noindent x\hskip 0pt minus 1fil y\par
+                                                  
+The paragraph just ended includes some glue that has
+infinite shrinkability, e.g., `\hskip 0pt minus 1fil'.
+Such glue doesn't belong there---it allows a paragraph
+of any length to fit on one line. But it's safe to proceed,
+since the offensive shrinkability has been made finite.
+
+E [0]
+! Infinite glue shrinkage found on current page.
+l.15 ...age{E}\hbox{}\vskip 0pt minus 1fil \hbox{}
+                                                  \penalty-10000
+The page about to be output contains some infinitely
+shrinkable glue, e.g., `\vss' or `\vskip 0pt minus 1fil'.
+Such glue doesn't belong there; but you can safely proceed,
+since the offensive shrinkability has been made finite.
+
+[0] F
+! Infinite glue shrinkage found in box being split.
+l.18 \message{F}\setbox2\vsplit1 to 3pt
+                                       
+The box you are \vsplitting contains some infinitely
+shrinkable glue, e.g., `\vss' or `\vskip 0pt minus 1fil'.
+Such glue doesn't belong there; but you can safely proceed,
+since the offensive shrinkability has been made finite.
+
+
+Underfull \vbox (badness 10000) detected at line 18
+
+\vbox(3.0+0.0)x0.0, direction TLT []
+
+G
+ignored error Infinite glue shrinkage found in box being split
+Underfull \vbox (badness 10000) detected at line 21
+
+\vbox(3.0+0.0)x0.0, direction TLT []
+
+)
+Output written on ignoreprimitiveerror.dvi (2 pages, 228 bytes).

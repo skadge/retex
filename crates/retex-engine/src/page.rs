@@ -177,14 +177,22 @@ impl Engine {
                     stretch[(q.stretch_order as usize).min(4)] += q.stretch;
                     shrink += q.shrink;
                     if q.shrink_order != 0 && q.shrink != 0 {
-                        self.print_err("Infinite glue shrinkage found in box being split");
-                        self.help(&[
-                            "The box you are \\vsplitting contains some infinitely",
-                            "shrinkable glue, e.g., `\\vss' or `\\vskip 0pt minus 1fil'.",
-                            "Such glue doesn't belong there; but you can safely proceed,",
-                            "since the offensive shrinkability has been made finite.",
-                        ]);
-                        self.error();
+                        const MSG: &str = "Infinite glue shrinkage found in box being split";
+                        if self.eqtb.int(ip::IGNOREPRIMITIVEERROR) & 1 != 0 {
+                            // LuaTeX's \ignoreprimitiveerror bit 1 turns
+                            // this error (only) into a log line.
+                            self.printer.print_nl("ignored error ");
+                            self.printer.print_str(MSG);
+                        } else {
+                            self.print_err(MSG);
+                            self.help(&[
+                                "The box you are \\vsplitting contains some infinitely",
+                                "shrinkable glue, e.g., `\\vss' or `\\vskip 0pt minus 1fil'.",
+                                "Such glue doesn't belong there; but you can safely proceed,",
+                                "since the offensive shrinkability has been made finite.",
+                            ]);
+                            self.error();
+                        }
                         q.shrink_order = 0;
                         if let NodeData::Glue { spec, .. } = self.nodes.data_mut(p) {
                             spec.shrink_order = 0;
