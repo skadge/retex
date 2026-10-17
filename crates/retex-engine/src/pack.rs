@@ -35,6 +35,32 @@ impl Totals {
 }
 
 impl Engine {
+    /// With `\tracinglostchars` 4 or more (LaTeX's setting), reports glyph
+    /// `p` if its font lacks its character, as LuaTeX does each time it
+    /// measures the glyph (when packing a box and in each line-breaking
+    /// pass): `Missing character: There is no ペ (U+30DA) in font cmr10!`
+    /// on its own line, whatever `\tracingonline` (observed).
+    #[inline]
+    pub fn check_lost_char(&mut self, p: NodeRef) {
+        if self.eqtb.int(ip::TRACINGLOSTCHARS) < 4 {
+            return;
+        }
+        let NodeData::Glyph(g) = self.nodes.data(p) else {
+            return;
+        };
+        let (f, c) = (g.font, g.chr);
+        if self.fonts.char_metrics(f, c).is_some() {
+            return;
+        }
+        self.printer.print_nl("Missing character: There is no ");
+        self.printer.print_char(c);
+        self.printer.print_str(&format!(" (U+{c:04X}) in font "));
+        let name = self.font(f).name.clone();
+        self.printer.print_bytes(&name);
+        self.printer.print_char('!' as u32);
+        self.printer.print_nl("");
+    }
+
     /// The dimensions (width, height, depth) of a glyph node.
     #[inline]
     pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
@@ -79,6 +105,7 @@ impl Engine {
             let next = self.nodes.next(p);
             match self.nodes.data(p) {
                 NodeData::Glyph(_) => {
+                    self.check_lost_char(p);
                     let (w, gh, gd) = self.glyph_dimensions(p);
                     x += w;
                     if gh > h {
@@ -188,6 +215,7 @@ impl Engine {
                     // The replacement text is typeset when there is no break.
                     let mut s = *replace;
                     while !s.is_null() {
+                        self.check_lost_char(s);
                         let (w, sh, sd) = self.simple_dimensions(s);
                         x += w;
                         if sh > h {

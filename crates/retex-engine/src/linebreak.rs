@@ -430,6 +430,7 @@ impl Engine {
                         // Advance past a string of characters.
                         prev_p = cur_p;
                         while !cur_p.is_null() && self.nodes.id(cur_p) == id::GLYPH {
+                            self.check_lost_char(cur_p);
                             br.active_width[0] += self.glyph_dimensions(cur_p).0;
                             if br.expand {
                                 let f = self.glyph_font_stretch(cur_p);

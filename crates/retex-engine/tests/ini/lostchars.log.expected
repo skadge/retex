@@ -1,0 +1,34 @@
+ restricted system commands enabled.
+**lostchars.tex
+(./lostchars.tex a b
+Missing character: There is no ペ (U+30DA) in font cmr10!
+c
+Missing character: There is no  (U+0080) in font cmr10!
+d
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+e
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+[]\tfm x ÿ
+
+\hbox(4.30554+0.0)x100.0, glue set 54.83366, direction TLT []
+
+f
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+[]\tfm x ^^^^30da
+
+\hbox(6.94444+0.0)x100.0, glue set 30.5001, direction TLT []
+
+g
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+h
+Missing character: There is no ペ (U+30DA) in font cmr10!
+s
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+[0
+Missing character: There is no ÿ (U+00FF) in font cmr10!
+] t z)
+Output written on lostchars.dvi (1 page, 132 bytes).
