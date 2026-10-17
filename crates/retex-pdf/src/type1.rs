@@ -116,7 +116,10 @@ pub fn parse_encoding(text: &str) -> Vec<String> {
         .map(|l| l.split('%').next().unwrap_or(""))
         .collect::<Vec<_>>()
         .join(" ");
-    if let (Some(a), Some(b)) = (body.find('['), body.rfind(']')) {
+    let vector = body
+        .find('[')
+        .and_then(|a| Some((a, body[a..].rfind(']')? + a)));
+    if let Some((a, b)) = vector {
         for t in body[a + 1..b].split_whitespace() {
             if let Some(n) = t.strip_prefix('/') {
                 names.push(n.to_owned());
@@ -941,6 +944,9 @@ mod tests {
         let e = parse_encoding("% comment\n/X [ /a /b % c\n /c ] def\n");
         assert_eq!(&e[..3], &["a", "b", "c"]);
         assert_eq!(e.len(), 256);
+        // A ] before the [ (found by fuzzing).
+        let e = parse_encoding("] /X [ /a");
+        assert_eq!(e[0], ".notdef");
     }
 
     #[test]
