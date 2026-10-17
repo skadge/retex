@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives('', {'hyphenationmin'})}
+\message{[a:\the\hyphenationmin]}
+\hyphenationmin=5
+\message{[b:\the\hyphenationmin]}
+\language=3 \message{[c:\the\hyphenationmin]}
+\hyphenationmin=7 \message{[d:\the\hyphenationmin]}
+\language=0 \message{[e:\the\hyphenationmin]}
+{\hyphenationmin=9 } \message{[f:\the\hyphenationmin]}
+\showthe\hyphenationmin
+\end

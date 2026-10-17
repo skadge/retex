@@ -1,0 +1,10 @@
+ restricted system commands enabled.
+**hyphenationmin.tex
+(./hyphenationmin.tex [a:-1] [b:5] [c:-1] [d:7] [e:5] [f:9]
+> 9.
+l.10 \showthe\hyphenationmin
+                            
+
+)
+No pages of output.
+

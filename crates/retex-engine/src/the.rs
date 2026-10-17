@@ -119,6 +119,14 @@ impl Engine {
             return str_toks(&s);
         }
         self.get_x_token();
+        if self.cur_cmd == Cmd::HyphData && self.cur_chr == crate::hyph::codes::HYPHENATION_MIN {
+            // LuaTeX: `\the` shows the current language's value (-1 when
+            // unset), although `\hyphenationmin` is no number elsewhere.
+            let v = self
+                .language(self.cur_lang())
+                .map_or(-1, |l| l.settings.hyphenation_min);
+            return str_toks(&self.print_to_string(|e| e.printer.print_int(v.into())));
+        }
         self.scan_something_internal(ValLevel::Tok, false);
         match self.cur_val_level {
             ValLevel::Ident => {
