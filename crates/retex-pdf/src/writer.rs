@@ -328,6 +328,31 @@ impl<W: Write> PdfWriter<W> {
         self.write_stream_payload(r, entries, payload, filter)
     }
 
+    /// The compression level of streams (0: not compressed).
+    pub fn compress_level(&self) -> u32 {
+        self.opts.compress_level
+    }
+
+    /// `data` compressed as [`write_stream`](Self::write_stream) would
+    /// compress it, or `None` if streams are not compressed.
+    pub fn compress(&self, data: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+        match self.opts.compress_level {
+            0 => Ok(None),
+            level => deflate(data, level).map(Some),
+        }
+    }
+
+    /// Writes a stream whose data [`compress`](Self::compress) produced.
+    pub fn write_stream_compressed(
+        &mut self,
+        r: ObjRef,
+        entries: &[u8],
+        compressed: &[u8],
+    ) -> Result<(), Error> {
+        self.check_ref(r)?;
+        self.write_stream_payload(r, entries, compressed, true)
+    }
+
     /// Like [`write_stream`](Self::write_stream) for compressible data, but
     /// the compression runs on a worker thread while the caller goes on;
     /// the object is written at the next [`flush_deferred`](Self::flush_deferred)
