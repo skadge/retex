@@ -5,3 +5,6 @@
 /samples/**/*.pdf.retex
 /scratch
 /.claude/worktrees
+
+# Large local sample (not versioned)
+/samples/beamer-presentation/
