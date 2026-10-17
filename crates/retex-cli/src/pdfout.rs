@@ -170,6 +170,9 @@ impl PdfBackend {
 /// Descriptor values in thousandths of an em are truncated toward zero
 /// (Inter's `hhea` ascender 1984 gives `/Ascent 968`).
 fn font_spec(lf: &LoadedFont) -> FontSpec {
+    if lf.file.cff.is_none() {
+        return truetype_spec(lf);
+    }
     let file = &lf.file;
     let units_per_em = file.head.units_per_em.max(1);
     let upem = f64::from(units_per_em);
@@ -249,6 +252,64 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         },
         glyphs,
         units_per_em,
+    }
+}
+
+/// Builds the PDF font description of a font with TrueType outlines.
+///
+/// Observed in LuaTeX's output (DejaVu, Liberation, Tinos, Open Sans, Lato,
+/// Gentium, Lexend): the glyph space is in thousandths of an em whatever
+/// the units per em, and the `/W` widths are the TeX widths of the first
+/// use of the PDF font in thousandths of its size, rounded to one decimal
+/// (DejaVu Sans "1", 1303 of 2048 units: 636.2). The descriptor does not
+/// come from the font tables but from the TeX font: `Ascent` is the height
+/// of "h", `Descent` minus the depth of "y", `CapHeight` the height of "H",
+/// `XHeight` `\fontdimen5`, all in thousandths of the size, rounded;
+/// `FontBBox` is `[0 Descent 1000 Ascent]`, `ItalicAngle` 0 (also for
+/// italic fonts), and `StemV` is 50 + (w/65)² with w the `OS/2` weight
+/// class and w/65 truncated (86 for 400, 150 for 700, established by
+/// varying the weight class of one font from 1 to 1000).
+fn truetype_spec(lf: &LoadedFont) -> FontSpec {
+    let file = &lf.file;
+    let size = i64::from(lf.tex.size.max(1));
+    let em = |sp: i32| round_div(i64::from(sp) * 1000, size) as i32;
+    let mut glyphs = HashMap::new();
+    for (code, m) in lf.tex.chars() {
+        let text: String = lf
+            .tex
+            .tounicode(code)
+            .into_iter()
+            .filter_map(char::from_u32)
+            .collect();
+        let width10 = round_div(i64::from(m.width) * 10_000, size) as i32;
+        glyphs.insert(
+            m.glyph,
+            GlyphInfo {
+                width10,
+                advance: round_div(i64::from(width10), 10) as i32,
+                unicode: text,
+            },
+        );
+    }
+    let ch = |c: char| lf.tex.char(c as u32);
+    let ascent = ch('h').map_or(0, |m| em(m.height));
+    let descent = ch('y').map_or(0, |m| -em(m.depth));
+    let weight = i32::from(file.os2.as_ref().map_or(400, |o| o.weight_class));
+    FontSpec {
+        kind: FontKind::TrueType,
+        ps_name: file.postscript_name(),
+        descriptor: FontDescriptor {
+            flags: 4,
+            bbox: [0, descent, 1000, ascent],
+            italic_angle: 0,
+            ascent,
+            descent,
+            cap_height: ch('H').map_or(0, |m| em(m.height)),
+            x_height: lf.tex.params.get(4).map_or(0, |&x| em(x)),
+            stem_v: 50 + (weight / 65) * (weight / 65),
+        },
+        glyphs,
+        units_per_em: file.head.units_per_em.max(1),
     }
 }
 
@@ -716,6 +777,21 @@ impl Backend for PdfBackend {
         let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;
             embedded.push(lf.tex.path.to_string_lossy().into_owned());
+            if spec.kind == FontKind::TrueType {
+                let data = std::fs::read(&lf.tex.path).map_err(|e| e.to_string())?;
+                let index = lf
+                    .request
+                    .subfont
+                    .as_deref()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                let sub = retex_font::glyf_subset::subset_glyf(&data, index, used)
+                    .map_err(|e| e.to_string())?;
+                return Ok(FontProgram {
+                    tag: None,
+                    data: sub.data,
+                });
+            }
             let cff = lf.file.cff.as_ref().ok_or("font has no CFF outlines")?;
             let glyphs: Vec<u16> = used.iter().copied().collect();
             let sub = retex_font::cff::subset::subset_cid(cff, &spec.ps_name, &glyphs)

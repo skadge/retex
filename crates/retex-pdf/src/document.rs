@@ -44,7 +44,7 @@ use std::io::Write;
 
 use crate::Error;
 use crate::content::{Content, LiteralMode};
-use crate::font::{FontProgram, FontSpec, write_font};
+use crate::font::{FontKind, FontProgram, FontSpec, write_font};
 use crate::info::InfoOptions;
 use crate::interactive::{
     DestView, LinkAction, OutlineItem, annot_dict, dest_object, link_dict, write_name_tree,
@@ -291,8 +291,16 @@ impl<W: Write> Document<W> {
     pub fn add_font(&mut self, spec: FontSpec) -> FontId {
         let n = spec.glyphs.keys().max().map_or(0, |&c| usize::from(c) + 1);
         let mut widths = vec![i32::MIN; n];
+        // TrueType fonts are positioned with their `/W` widths, with one
+        // decimal (DejaVu Sans at 10pt: "Hello" advances 2534.6
+        // thousandths, not 2535).
+        let truetype = spec.kind == FontKind::TrueType;
         for (&cid, g) in &spec.glyphs {
-            widths[usize::from(cid)] = g.advance.saturating_mul(10);
+            widths[usize::from(cid)] = if truetype {
+                g.width10
+            } else {
+                g.advance.saturating_mul(10)
+            };
         }
         self.fonts.push(EmbeddedFont {
             spec,
@@ -894,7 +902,7 @@ impl<W: Write> Document<W> {
             page.fonts.push(fid);
         }
         let res = f.res.unwrap_or(tex_font);
-        let upem = f.spec.units_per_em;
+        let upem = f.spec.glyph_space_units();
         page.content.glyph(res, size, upem, cid, width, x, y);
         Ok(())
     }

@@ -56,13 +56,27 @@
 //! "H" and `XHeight` from `\fontdimen5` (observed for Inter, Crimson,
 //! Yinit, Font Awesome and Simple Icons).
 //!
-//! # Extension point
+//! # TrueType fonts
 //!
-//! [`FontKind`] selects the embedding scheme. Only
-//! [`FontKind::CidCff`] is implemented; TrueType (`CIDFontType2` with
-//! `FontFile2`) and Type 1 (`FontFile`) fonts report
-//! [`Error::Unsupported`](crate::Error::Unsupported) until they are added in
-//! [`write_font`].
+//! Fonts with TrueType outlines ([`FontKind::TrueType`]) have the same
+//! objects, with a `CIDFontType2` descendant that has
+//! `/CIDToGIDMap /Identity` right after its subtype, and the subset font in
+//! a `FontFile2` stream without `/Length1` (`FontFile2` replaces
+//! `FontFile3` in the descriptor):
+//!
+//! ```text
+//! 11 0 obj << /Type /Font /Subtype /CIDFontType2 /CIDToGIDMap /Identity
+//!             /BaseFont /SBRDKY+DejaVuSans /FontDescriptor 7 0 R /W 6 0 R
+//!             /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>
+//! 6 0 obj  [ 17 [ 317.9 ] 20 [ 636.2 ] 43 [ 752 ] … ]
+//! ```
+//!
+//! Whatever the font's units per em, the glyph space is in thousandths of
+//! an em: the `Tf` size is the font size, and `/W` has the widths in
+//! thousandths with one decimal, without a trailing `.0` (see
+//! [`FontSpec::glyph_space_units`] and [`widths_array`]).
+//!
+//! Type 1 fonts (`FontFile`) are not embedded through [`write_font`].
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -76,8 +90,7 @@ use crate::writer::PdfWriter;
 pub enum FontKind {
     /// CFF outlines: `Type0` + `CIDFontType0` + `FontFile3 /CIDFontType0C`.
     CidCff,
-    /// TrueType outlines: `Type0` + `CIDFontType2` + `FontFile2` (not yet
-    /// supported).
+    /// TrueType outlines: `Type0` + `CIDFontType2` + `FontFile2`.
     TrueType,
     /// Type 1 fonts: `Type1` + `FontFile` (not yet supported).
     Type1,
@@ -143,8 +156,20 @@ pub struct FontSpec {
     /// the glyph space in font units: the embedded CFF has the
     /// `FontMatrix` `[0.001 0 0 0.001 0 0]`, the `Tf` size is scaled by
     /// 1000/`units_per_em`, and `/W` and `TJ` are in font units (see
-    /// [`widths_array`]).
+    /// [`widths_array`]). TrueType fonts always use thousandths of an em
+    /// ([`FontSpec::glyph_space_units`]).
     pub units_per_em: u16,
+}
+
+impl FontSpec {
+    /// The units per em of the PDF glyph space (`/W`, `TJ`): 1000 for
+    /// TrueType fonts, the font's units per em otherwise.
+    pub fn glyph_space_units(&self) -> u16 {
+        match self.kind {
+            FontKind::TrueType => 1000,
+            _ => self.units_per_em,
+        }
+    }
 }
 
 /// The embedded font program, produced after subsetting.
@@ -174,23 +199,31 @@ pub fn subset_tag(ps_name: &str, used: &BTreeSet<u16>) -> String {
         .collect()
 }
 
-/// The `/W` array for the used CIDs. Widths are integers for fonts with
-/// 1000 units per em and have one decimal otherwise (`1412.9`, `1150.0`),
-/// as observed.
+/// The `/W` array for the used CIDs. Widths are integers for CFF fonts
+/// with 1000 units per em and have one decimal for other CFF fonts
+/// (`1412.9`, `1150.0`), as observed. TrueType fonts have one decimal
+/// without a trailing `.0` (`317.9`, `752`).
 pub fn widths_array(
     used: &BTreeSet<u16>,
     glyphs: &HashMap<u16, GlyphInfo>,
+    kind: FontKind,
     units_per_em: u16,
 ) -> Vec<u8> {
     let mut out = b"[".to_vec();
     let mut prev: Option<u16> = None;
     for &cid in used {
         let w10 = glyphs.get(&cid).map_or(0, |g| g.width10);
-        let w = if units_per_em == 1000 {
+        let sign = if w10 < 0 { "-" } else { "" };
+        let a = w10.unsigned_abs();
+        let w = if kind == FontKind::TrueType {
+            if a.is_multiple_of(10) {
+                format!("{sign}{}", a / 10)
+            } else {
+                format!("{sign}{}.{}", a / 10, a % 10)
+            }
+        } else if units_per_em == 1000 {
             crate::num::round_div(i128::from(w10), 10).to_string()
         } else {
-            let sign = if w10 < 0 { "-" } else { "" };
-            let a = w10.unsigned_abs();
             format!("{sign}{}.{}", a / 10, a % 10)
         };
         if prev.is_some_and(|p| p as u32 + 1 == cid as u32) {
@@ -293,11 +326,11 @@ pub(crate) fn write_font<W: std::io::Write>(
     program: &FontProgram,
     omit_cidset: bool,
 ) -> Result<(), Error> {
-    match spec.kind {
-        FontKind::CidCff => {}
-        FontKind::TrueType => return Err(Error::Unsupported("TrueType font embedding")),
+    let truetype = match spec.kind {
+        FontKind::CidCff => false,
+        FontKind::TrueType => true,
         FontKind::Type1 => return Err(Error::Unsupported("Type 1 font embedding")),
-    }
+    };
     let tag = match &program.tag {
         Some(t) => t.clone(),
         None => subset_tag(&spec.ps_name, used),
@@ -307,14 +340,22 @@ pub(crate) fn write_font<W: std::io::Write>(
     write_name(&mut base_name, &base);
 
     let w_ref = w.alloc();
-    w.write_object(w_ref, &widths_array(used, &spec.glyphs, spec.units_per_em))?;
+    w.write_object(
+        w_ref,
+        &widths_array(used, &spec.glyphs, spec.kind, spec.units_per_em),
+    )?;
     let fd_ref = w.alloc();
     let cidset_ref = if omit_cidset { None } else { Some(w.alloc()) };
     let file_ref = w.alloc();
     if let Some(r) = cidset_ref {
         w.write_stream(r, b"", &cid_set(used), true)?;
     }
-    w.write_stream(file_ref, b"/Subtype /CIDFontType0C", &program.data, true)?;
+    let file_attr: &[u8] = if truetype {
+        b""
+    } else {
+        b"/Subtype /CIDFontType0C"
+    };
+    w.write_stream(file_ref, file_attr, &program.data, true)?;
 
     let d = &spec.descriptor;
     let mut fd = b"<< /Type /FontDescriptor /FontName ".to_vec();
@@ -322,7 +363,7 @@ pub(crate) fn write_font<W: std::io::Write>(
     fd.extend_from_slice(
         format!(
             " /Flags {} /FontBBox [ {} {} {} {} ] /Ascent {} /CapHeight {} /Descent {} \
-             /ItalicAngle {} /StemV {} /XHeight {} /FontFile3 {file_ref}",
+             /ItalicAngle {} /StemV {} /XHeight {} /FontFile{} {file_ref}",
             d.flags,
             d.bbox[0],
             d.bbox[1],
@@ -334,6 +375,7 @@ pub(crate) fn write_font<W: std::io::Write>(
             d.italic_angle,
             d.stem_v,
             d.x_height,
+            if truetype { 2 } else { 3 },
         )
         .as_bytes(),
     );
@@ -360,7 +402,11 @@ pub(crate) fn write_font<W: std::io::Write>(
     );
     w.write_object(type0, &t0)?;
 
-    let mut cf = b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont ".to_vec();
+    let mut cf: Vec<u8> = if truetype {
+        b"<< /Type /Font /Subtype /CIDFontType2 /CIDToGIDMap /Identity /BaseFont ".to_vec()
+    } else {
+        b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont ".to_vec()
+    };
     cf.extend_from_slice(&base_name);
     cf.extend_from_slice(
         format!(
@@ -406,10 +452,13 @@ mod tests {
     fn widths_like_luatex() {
         let (used, g) = m0_glyphs();
         assert_eq!(
-            String::from_utf8(widths_array(&used, &g, 1000)).unwrap(),
+            String::from_utf8(widths_array(&used, &g, FontKind::CidCff, 1000)).unwrap(),
             "[ 47 [ 556 ] 50 [ 444 ] 62 [ 750 ] 72 [ 278 ] 81 [ 500 500 ] 96 [ 392 ] 113 [ 1028 ] ]"
         );
-        assert_eq!(widths_array(&BTreeSet::new(), &g, 1000), b"[ ]");
+        assert_eq!(
+            widths_array(&BTreeSet::new(), &g, FontKind::CidCff, 1000),
+            b"[ ]"
+        );
         // Inter (2048 units per em), as written by LuaTeX.
         let mut g = HashMap::new();
         for (cid, width10) in [(2u16, 14129), (411, 13220), (459, 20181)] {
@@ -424,8 +473,25 @@ mod tests {
         }
         let used = g.keys().copied().collect();
         assert_eq!(
-            String::from_utf8(widths_array(&used, &g, 2048)).unwrap(),
+            String::from_utf8(widths_array(&used, &g, FontKind::CidCff, 2048)).unwrap(),
             "[ 2 [ 1412.9 ] 411 [ 1322.0 ] 459 [ 2018.1 ] ]"
+        );
+        // TrueType: thousandths, one decimal, no trailing ".0" (DejaVu Sans).
+        let mut g = HashMap::new();
+        for (cid, width10) in [(17u16, 3179), (20, 6362), (43, 7520)] {
+            g.insert(
+                cid,
+                GlyphInfo {
+                    width10,
+                    advance: width10 / 10,
+                    unicode: String::new(),
+                },
+            );
+        }
+        let used = g.keys().copied().collect();
+        assert_eq!(
+            String::from_utf8(widths_array(&used, &g, FontKind::TrueType, 2048)).unwrap(),
+            "[ 17 [ 317.9 ] 20 [ 636.2 ] 43 [ 752 ] ]"
         );
     }
 
