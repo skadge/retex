@@ -2,7 +2,7 @@
 //! e-TeX tracing extensions).
 
 use crate::Engine;
-use crate::eqtb::{Eqtb, LEVEL_ONE, LEVEL_ZERO, Loc, Meaning, Val, same_val};
+use crate::eqtb::{Eqtb, LEVEL_ONE, LEVEL_ZERO, Loc, Meaning, Val};
 use crate::primitives_gen::assign_int as ip;
 use crate::token::Token;
 
@@ -143,7 +143,7 @@ impl Engine {
     /// Defines `loc` locally (`eq_define` / `eq_word_define`).
     pub fn eq_define(&mut self, loc: Loc, val: Val) {
         let tracing = self.eqtb.int(ip::TRACINGASSIGNS) > 0;
-        if same_val(&self.eqtb.get(loc), &val) {
+        if self.eqtb.holds(loc, &val) {
             if tracing {
                 self.restore_trace(loc, "reassigning");
             }

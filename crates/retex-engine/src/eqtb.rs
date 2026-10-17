@@ -519,6 +519,22 @@ impl Eqtb {
         }
     }
 
+    /// Whether `loc` holds `val` already (TeX's test for "reassigning"),
+    /// without cloning the current value.
+    pub fn holds(&self, loc: Loc, val: &Val) -> bool {
+        match (loc, val) {
+            (Loc::Cs(cs), Val::Meaning(m)) => self.meaning(cs).same_as(m),
+            (Loc::IntPar(i), Val::Int(v)) => i64::from(self.int_par[i as usize].val) == *v,
+            (Loc::Count(i), Val::Int(v)) => i64::from(self.count[i as usize].val) == *v,
+            (Loc::Dimen(i), Val::Int(v)) => i64::from(self.dimen[i as usize].val) == *v,
+            (Loc::DimenPar(i), Val::Int(v)) => i64::from(self.dimen_par[i as usize].val) == *v,
+            (Loc::Code(kind, ch), Val::Int(v)) => self.code_table(kind).get(ch) == *v,
+            (Loc::ToksPar(i), Val::Toks(t)) => Rc::ptr_eq(&self.toks_par[i as usize].val, t),
+            (Loc::Toks(i), Val::Toks(t)) => Rc::ptr_eq(&self.toks[i as usize].val, t),
+            _ => same_val(&self.get(loc), val),
+        }
+    }
+
     /// The level at which the value at `loc` was defined.
     pub fn level(&self, loc: Loc) -> u16 {
         match loc {
