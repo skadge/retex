@@ -413,8 +413,10 @@ impl Engine {
 
     /// `\pagegoal` etc. values.
     pub fn page_so_far_value(&self, m: u32) -> i32 {
-        if self.page.contents == PageContents::Empty && !self.ts.output_active && m == 0 {
-            return retex_arith::MAX_DIMEN;
+        // tex.web §421: on an empty page, outside the output routine,
+        // \pagegoal is \maxdimen and the other values are zero.
+        if self.page.contents == PageContents::Empty && !self.ts.output_active {
+            return if m == 0 { retex_arith::MAX_DIMEN } else { 0 };
         }
         self.page.so_far.get(m as usize).copied().unwrap_or(0)
     }

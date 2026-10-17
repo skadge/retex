@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% On an empty page, outside the output routine, \pagegoal is \maxdimen
+% and \pagetotal and friends are zero (tex.web, fetch page_so_far).
+\vsize=100pt \topskip=10pt \maxdepth=2pt
+\output={\message{[out \the\pagetotal]}\setbox0\box255 \deadcycles=0 }
+\message{[\the\pagegoal][\the\pagetotal]}
+\hbox{}\kern3pt
+\message{[\the\pagegoal][\the\pagetotal][\the\pagedepth]}
+\penalty-10000
+\message{[\the\pagegoal][\the\pagetotal][\the\pagedepth][\the\pagestretch]}
+\end
