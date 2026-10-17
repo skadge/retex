@@ -9,6 +9,7 @@ justification here.
 | `mlua` (features `lua53`, `vendored`) | `retex-lua` | Embeds the reference Lua 5.3 interpreter that LuaTeX uses; needed for `\directlua` and Lua packages (pgf graph drawing). |
 | `flate2` | `retex-pdf`, `retex-font`, `retex-image` | zlib compression of PDF streams, and decompression of the cross-reference, object and content streams of included PDF files; de-facto standard. |
 | `memmap2` | `retex-format` | Memory-maps the format file for zero-copy startup. |
+| `libc` | `retex-cli` | `fork`, `pipe` and `waitpid` for preamble snapshots (the standard binding to the C library; the Rust standard library has no `fork`). |
 
 Development only:
 

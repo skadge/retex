@@ -62,11 +62,25 @@ retex compiles to a fixed point by itself; users never rerun manually.
    each rerun is announced on stderr with the files that changed. (Today
    every pass also writes the PDF; skipping PDF generation in passes that
    turn out not to be final is a planned optimization.)
-6. `--passes=1` gives classic single-run behaviour. It is the default when
+6. **Preamble snapshots.** The preamble is the same in every pass: LaTeX
+   reads the auxiliary files only when the document begins. When the first
+   pass expands `\document`, the driver forks; the child finishes the pass
+   and sends its result through a pipe, the parent keeps the snapshot and
+   forks again for each further pass, which resumes there. Output files
+   open at that point are flushed before the fork and reopened, cut back
+   to their snapshot length, by each resumed pass. The snapshot is dropped
+   (complete passes follow) if a file read before it changed (except the
+   job's own PDF, see `retex-cli/src/snapshot.rs`) or if the part of a file
+   being read that was read before it changed. Snapshots are used in the
+   default output mode only; `RETEX_NO_SNAPSHOT=1` turns them off.
+   **`--watch`** keeps the snapshot after the build, polls the files the
+   build read, and rebuilds from the snapshot when they change; an edit
+   that reaches the preamble restarts the program.
+7. `--passes=1` gives classic single-run behaviour. It is the default when
    retex is invoked under the name `luatex`/`lualatex`, so tools that drive
    the passes themselves (l3build, latexmk) see standard behaviour.
 
-7. **biber and BibTeX.** If biblatex wrote a control file (`<job>.bcf`),
+8. **biber and BibTeX.** If biblatex wrote a control file (`<job>.bcf`),
    the driver runs biber when the control file or a `.bib` data source it
    names changed. Otherwise, if the job's `.aux` files name a database
    (`\bibdata`), the driver runs `bibtex` when its inputs changed since the

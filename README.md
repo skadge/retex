@@ -44,6 +44,10 @@ LuaTeX's exact terminal output instead. Run under the name `luatex` or
 `lualatex`, retex behaves like LuaTeX for tools that drive TeX themselves
 (latexmk, l3build): LuaTeX's terminal output and a single pass.
 
+`retex --watch paper.tex` stays running and rebuilds whenever a file the
+document uses changes. The preamble is processed once: rebuilds after an
+edit of the document body start where the document begins.
+
 ## Documentation
 
 * [ROADMAP.md](ROADMAP.md): milestones and status

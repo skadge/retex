@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Pass driver: later passes resume from a snapshot of the process taken at
+  `\begin{document}`, so the preamble runs once per build.
+* `--watch`: rebuild when an input file changes, from the preamble snapshot.
+* Math typesetting, microtype (protrusion and expansion), graphicx and
+  hyperref structures.
+* Faster macro expansion, font loading and PDF output.
+
 ## 0.1.0 — M0 (2026-10-16)
 
 `samples/m0.tex` (article class, "Hello World") compiles to a PDF that is
