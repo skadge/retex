@@ -1,0 +1,25 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% font.read_vf: local fonts and their sizes, raw widths, and packets as
+% command lists in sp (w/x/y/z resolved, a font selected before the
+% first character, put as push/char/pop).
+\directlua{
+local function ser(v)
+  if type(v) == "table" then
+    local p = {}
+    for _, x in ipairs(v) do p[\string#p + 1] = ser(x) end
+    return "{" .. table.concat(p, ",") .. "}"
+  end
+  return tostring(v)
+end
+for _, spec in ipairs{{"ptmr8t", 655360}, {"zptmcm7v", 1000000}, {"ptmrc8t", 786432}} do
+  local vf = font.read_vf(spec[1], spec[2])
+  texio.write_nl(vf.name .. " " .. vf.size .. " " .. vf.designsize .. " " .. vf.checksum .. " [" .. vf.header .. "]")
+  for i, f in ipairs(vf.fonts) do texio.write_nl("  font " .. i .. " " .. f.name .. " " .. f.size) end
+  for _, c in ipairs{0, 24, 27, 65, 88, 128, 200} do
+    local ch = vf.characters[c]
+    if ch then texio.write_nl("  " .. c .. " " .. ch.width .. " " .. ser(ch.commands)) end
+  end
+end
+texio.write_nl(tostring(font.read_vf("cmr10", 655360)))
+}
+\end

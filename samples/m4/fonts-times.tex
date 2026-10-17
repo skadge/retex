@@ -1,0 +1,31 @@
+% M4 sample: PostScript Times through mathptmx. The text and math fonts
+% are virtual fonts (ptmr8t.vf, ...) over raw Type 1 fonts reencoded
+% with 8r.enc, with CM symbols and Times italic for math.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\begin{document}
+\section{Times Roman}
+The quick brown fox jumps over the lazy dog. Ligatures: fine, flower,
+affluent, office; quotes ``like this'' and `that'; dashes -- and ---;
+accents: na\"ive caf\'e, \c{c}a, \^{e}tre, \aa, \ss, \o; Fifteen
+WAVE AVATAR To. \textit{Italic text, with fi and fl ligatures.}
+\textbf{Bold text} and \textbf{\textit{bold italic}}, \textsc{Small
+Caps} (faked by the font), \textsf{Helvetica sans serif} and
+\texttt{Courier typewriter}.
+
+{\small Small text} {\large Large text} {\Huge Huge}.
+
+\section{Mathematics}
+Inline math: $a^2 + b^2 = c^2$, $\alpha + \beta \le \gamma$, $x_{i,j}$
+and $\sqrt{2}$, $f(x) = \sin x + \cos y$.
+\[
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2},
+  \qquad
+  \sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}.
+\]
+\begin{equation}
+  \left( \frac{a+b}{c} \right)^{2} \ne \Gamma(\Omega) \cdot \nabla \phi
+  \times \{ A \cup B \}.
+\end{equation}
+\end{document}

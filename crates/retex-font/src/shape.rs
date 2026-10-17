@@ -68,7 +68,7 @@ const TLIG_LIGATURES: &[(&[u32], u32)] = &[
 ];
 
 /// The `tlig` single substitutions.
-const TLIG_SINGLES: &[(u32, u32)] = &[(0x60, 0x2018), (0x27, 0x2019), (0x22, 0x201D)];
+pub(crate) const TLIG_SINGLES: &[(u32, u32)] = &[(0x60, 0x2018), (0x27, 0x2019), (0x22, 0x201D)];
 
 /// One element of the input to [`Shaper::shape_items`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +111,9 @@ pub enum ShapedItem {
 pub struct Shaper {
     /// Whether the synthetic `tlig` feature is on.
     pub tlig: bool,
+    /// Whether the font is in `mode=base`, where `tlig`'s single
+    /// substitutions are part of the character table instead.
+    pub base: bool,
     /// `GSUB` lookups to apply, in order, with the alternate index to use
     /// for alternate substitutions (0 = first).
     pub gsub_lookups: Vec<(u16, u16)>,
@@ -199,7 +202,7 @@ const CACHE_MAX_LEN: usize = 48;
 const CACHE_MAX_ENTRIES: usize = 20_000;
 
 /// Whether feature `tag` is on for `request`.
-fn feature_on(request: &FontRequest, tag: &str) -> Option<u16> {
+pub(crate) fn feature_on(request: &FontRequest, tag: &str) -> Option<u16> {
     match request.feature(tag) {
         Some(FeatureValue::Bool(true)) => Some(0),
         Some(FeatureValue::Bool(false)) => None,
@@ -267,6 +270,9 @@ struct Slot {
     y_off: i32,
     /// Input index of the first character (see [`ShapedGlyph::cluster`]).
     cluster: usize,
+    /// The glyph pair kerning sees, when not `glyph`: in `mode=base`, a
+    /// character `tlig` substitutes is kerned as its own glyph.
+    kern_glyph: Option<u16>,
 }
 
 struct Run<'a> {
@@ -283,6 +289,7 @@ impl Shaper {
     pub fn new(font: &OpenTypeFont, request: &FontRequest) -> Shaper {
         Shaper {
             tlig: feature_on(request, "tlig").is_some(),
+            base: request.mode == crate::request::Mode::Base,
             gsub_lookups: font
                 .gsub
                 .as_ref()
@@ -347,6 +354,7 @@ impl Shaper {
             x_off: 0,
             y_off: 0,
             cluster,
+            kern_glyph: None,
         };
         let mut run = Run {
             font,
@@ -382,6 +390,7 @@ impl Shaper {
             x_off: 0,
             y_off: 0,
             cluster,
+            kern_glyph: None,
         };
         let mut slots = Vec::with_capacity(chars.len());
         for (i, c) in chars.into_iter().enumerate() {
@@ -402,7 +411,21 @@ impl Shaper {
             slots,
         };
         if self.tlig {
-            run.tlig();
+            run.tlig(self.base);
+        }
+        if self.base {
+            // The character table holds the base-mode substitutions
+            // (`smcp`, `tlig`'s quotes, …), but kerning sees each
+            // character's own glyph (observed: no kern between `C` and
+            // `a` with `smcp`, nor between `s` and `'` with `tlig`).
+            for slot in &mut run.slots {
+                if slot.components.is_empty()
+                    && let Some(g) = font.cmap.glyph(slot.code)
+                    && Some(g) != slot.glyph
+                {
+                    slot.kern_glyph = Some(g);
+                }
+            }
         }
         if let Some(gsub) = &font.gsub {
             for &(li, alt) in &self.gsub_lookups {
@@ -455,13 +478,26 @@ impl Run<'_> {
         }
     }
 
-    fn tlig(&mut self) {
+    /// Applies `tlig`. In `mode=base` the single substitutions are made in
+    /// the character table, so the characters keep their codes, and the
+    /// ligatures of substituted characters (` `` `, `''`, ``!` ``, ``?` ``)
+    /// are not formed: LuaTeX shows two ‘ for ` `` ` there (observed with
+    /// newtxtext's `TeXGyreTermesX` fonts), while `--` still makes –.
+    fn tlig(&mut self, base: bool) {
         let has = |c: u32| self.tex.char(c).map(|m| m.glyph);
+        let substituted = |c: u32| {
+            base && TLIG_SINGLES
+                .iter()
+                .any(|&(from, to)| from == c && has(to).is_some())
+        };
         let mut i = 0;
         while i < self.slots.len() {
             let mut matched = false;
             for &(seq, res) in TLIG_LIGATURES {
                 let Some(g) = has(res) else { continue };
+                if seq.iter().any(|&c| substituted(c)) {
+                    continue;
+                }
                 let end = i + seq.len();
                 if end <= self.slots.len()
                     && self.slots[i..end]
@@ -480,6 +516,9 @@ impl Run<'_> {
             }
             let _ = matched;
             i += 1;
+        }
+        if base {
+            return;
         }
         for i in 0..self.slots.len() {
             if !self.slots[i].components.is_empty() {
@@ -879,6 +918,7 @@ impl Run<'_> {
                     sets,
                     pairs,
                 } => {
+                    let g = self.slots[i].kern_glyph.unwrap_or(g);
                     let Some(&(start, len)) = coverage.get(g).and_then(|k| sets.get(k as usize))
                     else {
                         continue;
@@ -889,7 +929,7 @@ impl Run<'_> {
                     let Some(j) = self.next(i, flag, ms) else {
                         return;
                     };
-                    let Some(g2) = self.slots[j].glyph else {
+                    let Some(g2) = self.slots[j].kern_glyph.or(self.slots[j].glyph) else {
                         return;
                     };
                     let found = match set.binary_search_by_key(&g2, |e| e.0) {
@@ -913,13 +953,14 @@ impl Run<'_> {
                     class2_count,
                     values,
                 } => {
+                    let g = self.slots[i].kern_glyph.unwrap_or(g);
                     if coverage.get(g).is_none() {
                         continue;
                     }
                     let Some(j) = self.next(i, flag, ms) else {
                         return;
                     };
-                    let Some(g2) = self.slots[j].glyph else {
+                    let Some(g2) = self.slots[j].kern_glyph.or(self.slots[j].glyph) else {
                         return;
                     };
                     let idx =

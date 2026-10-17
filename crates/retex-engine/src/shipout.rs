@@ -335,6 +335,29 @@ impl Engine {
     /// Outputs a glyph with its reference point at TeX position (`h`,
     /// `v`).
     fn out_glyph(&self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32, ef: i32) {
+        self.out_glyph_at_depth(w, font, chr, h, v, ef, 0);
+    }
+
+    /// [`out_glyph`](Self::out_glyph) inside `depth` virtual characters.
+    #[allow(clippy::too_many_arguments)]
+    fn out_glyph_at_depth(
+        &self,
+        w: &mut Walker,
+        font: u32,
+        chr: u32,
+        h: i32,
+        v: i32,
+        ef: i32,
+        depth: u32,
+    ) {
+        if let Some(vf) = &self.font(font).vf
+            && let Some(cmds) = vf.packets.get(&chr)
+        {
+            if depth < 8 {
+                self.out_packet(w, vf, cmds, h, v, ef, depth);
+            }
+            return;
+        }
         let (x, y) = w.pos(h, v);
         if let Some(be) = w.backend.as_deref_mut() {
             if ef == 0 {
@@ -348,6 +371,56 @@ impl Engine {
         {
             let wd = crate::expansion::expanded_width(self.font_char_dimen(font, chr, 0), ef);
             d.glyph(self, font, chr, w.dvi_h + h, w.dvi_v + v, wd);
+        }
+    }
+
+    /// Runs the packet of a virtual character whose reference point is at
+    /// (`h`, `v`): characters of the local fonts and rules are output at
+    /// the positions the packet moves to (in DVI as in PDF, LuaTeX writes
+    /// the local fonts' characters, not the virtual one). Specials in
+    /// packets are dropped, as LuaTeX does.
+    #[allow(clippy::too_many_arguments)]
+    fn out_packet(
+        &self,
+        w: &mut Walker,
+        vf: &crate::fonts::VirtualFont,
+        cmds: &[retex_font::vf::Command],
+        mut h: i32,
+        mut v: i32,
+        ef: i32,
+        depth: u32,
+    ) {
+        use retex_font::vf::Command;
+        let mut f = vf.fonts.first().copied().unwrap_or(0);
+        let mut stack: Vec<(i32, i32)> = Vec::new();
+        for c in cmds {
+            match c {
+                Command::Font(i) => f = vf.fonts.get(*i).copied().unwrap_or(0),
+                Command::Char(c) => {
+                    if f != 0 && self.font(f).chars.contains_key(c) {
+                        self.out_glyph_at_depth(w, f, *c, h, v, ef, depth + 1);
+                        h = h.wrapping_add(crate::expansion::expanded_width(
+                            self.font_char_dimen(f, *c, 0),
+                            ef,
+                        ));
+                    }
+                }
+                Command::Rule { height, width } => {
+                    if *height > 0 && *width > 0 {
+                        Self::out_rule(w, h, v, *width, *height);
+                    }
+                    h = h.wrapping_add(*width);
+                }
+                Command::Right(x) => h = h.wrapping_add(*x),
+                Command::Down(y) => v = v.wrapping_add(*y),
+                Command::Push => stack.push((h, v)),
+                Command::Pop => {
+                    if let Some((sh, sv)) = stack.pop() {
+                        (h, v) = (sh, sv);
+                    }
+                }
+                Command::Special(_) => {}
+            }
         }
     }
 

@@ -1,0 +1,30 @@
+% M4 sample: newtxtext and newtxmath (T1 text through virtual fonts over
+% Type 1 fonts, and the newtx math fonts).
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext}
+\usepackage{newtxmath}
+\begin{document}
+\section{Text in newtx}
+The quick brown fox jumps over the lazy dog. Ligatures: fine, flower,
+affluent, office; quotes ``like this'' and `that'; dashes -- and ---;
+accents: na\"ive caf\'e, \c{c}a, \^{e}tre, \aa, \ss, \o, \v{s}\'{c};
+WAVE AVATAR To. Figures 0123456789. \textit{Italic text, with fi and
+fl ligatures.} \textbf{Bold text} and \textbf{\textit{bold italic}},
+\textsc{Small Caps}, \textsf{sans serif} and \texttt{typewriter}.
+
+{\small Small text} {\large Large text} {\Huge Huge}.
+
+\section{Mathematics}
+Inline math: $a^2 + b^2 = c^2$, $\alpha + \beta \le \gamma$, $x_{i,j}$
+and $\sqrt{2}$, $f(x) = \sin x + \cos y$.
+\[
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2},
+  \qquad
+  \sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}.
+\]
+\begin{equation}
+  \left( \frac{a+b}{c} \right)^{2} \ne \Gamma(\Omega) \cdot \nabla \phi
+  \times \{ A \cup B \}.
+\end{equation}
+\end{document}

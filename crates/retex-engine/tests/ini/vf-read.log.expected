@@ -1,0 +1,40 @@
+ restricted system commands enabled.
+**vf-read.tex
+(./vf-read.tex
+ptmr8t 655360 655360 1069644937 []
+ font 1 ptmr8r 655360
+ 0 349172 {{font,1},{char,30}}
+ 24 524288 {{rule,327680,327680},{special,Warning: missing glyph `perthousandzer
+o'}}
+ 27 672128 {{font,1},{char,102},{right,-16384},{char,102}}
+ 65 757069 {{font,1},{char,65}}
+ 88 757069 {{font,1},{char,88}}
+ 128 757069 {{push},{down,-146800},{right,127791},{font,1},{char,11},{pop},{char
+,65}}
+ 200 640679 {{font,1},{char,200}}
+zptmcm7v 1000000 655360 143541105 []
+ font 1 cmex10 1000000
+ font 2 cmex10 899999
+ font 3 psyr 1000000
+ font 4 psyr 1439990
+ 0 480244 {{font,1},{char,0}}
+ 24 611316 {{font,1},{char,24}}
+ 27 786432 {{font,1},{char,27}}
+ 65 917504 {{font,1},{char,65}}
+ 88 1075827 {{font,4},{char,229}}
+ptmrc8t 786432 655360 -1127750501 []
+ font 1 ptmr8r 629145
+ font 2 ptmr8r 786432
+ 0 331341 {{right,19660},{down,-70771},{font,1},{char,30},{down,70770},{right,19
+660}}
+ 24 576717 {{right,19660},{rule,393216,393216},{special,Warning: missing glyph `
+perthousandzero'},{right,19660}}
+ 27 983552 {{right,19660},{font,1},{char,70},{char,70},{right,19660}}
+ 65 809498 {{right,19660},{font,2},{char,65},{right,19660}}
+ 88 809498 {{right,19660},{font,2},{char,88},{right,19660}}
+ 128 809498 {{right,19660},{push},{down,-176160},{right,153350},{font,2},{char,1
+1},{pop},{char,65},{right,19660}}
+ 200 693108 {{right,19660},{font,2},{char,200},{right,19660}}
+nil)
+No pages of output.
+

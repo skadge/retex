@@ -162,6 +162,12 @@ pub struct Content {
     /// Horizontal scale for the next glyphs (font expansion), in
     /// thousandths.
     next_scale: i64,
+    /// Slant of the current text line, in thousandths.
+    slant: i64,
+    /// Slant (`SlantFont`) and horizontal extension (`ExtendFont`) of the
+    /// font of the next glyphs, in thousandths.
+    next_slant: i64,
+    next_extend: i64,
 }
 
 impl Content {
@@ -183,6 +189,9 @@ impl Content {
             cur: 0,
             scale: 1000,
             next_scale: 1000,
+            slant: 0,
+            next_slant: 0,
+            next_extend: 1000,
         }
     }
 
@@ -190,6 +199,13 @@ impl Content {
     /// placed next; 0 for normal glyphs.
     pub fn set_expansion(&mut self, ef: i32) {
         self.next_scale = (1_000_000 + i64::from(ef) + 500).div_euclid(1000);
+    }
+
+    /// Sets the slant and horizontal extension (thousandths) of the font
+    /// of the glyphs placed next (map file `SlantFont` and `ExtendFont`).
+    pub fn set_font_effects(&mut self, slant: i64, extend: i64) {
+        self.next_slant = slant;
+        self.next_extend = extend;
     }
 
     fn scaled(&self, sp: Sp) -> i64 {
@@ -290,23 +306,31 @@ impl Content {
             self.font = Some((res, s));
             self.need_tm = true;
         }
+        let ns = if self.next_extend == 1000 {
+            self.next_scale
+        } else {
+            (self.next_scale * self.next_extend + 500).div_euclid(1000)
+        };
         let ys = self.scaled(y);
         if self.state != State::Array
             || ys != self.line_y
             || s <= 0
-            || self.next_scale != self.scale
+            || ns != self.scale
+            || self.next_slant != self.slant
         {
             self.need_tm = true;
         }
-        let m = self.next_scale as i128;
+        let m = ns as i128;
         if self.need_tm {
             self.close_array();
             let xs = self.scaled(x);
-            if self.next_scale == 1000 {
+            if ns == 1000 && self.next_slant == 0 {
                 self.buf.extend_from_slice(b"1 0 0 1 ");
             } else {
-                write_fixed(&mut self.buf, self.next_scale, 3);
-                self.buf.extend_from_slice(b" 0 0 1 ");
+                write_fixed(&mut self.buf, ns, 3);
+                self.buf.extend_from_slice(b" 0 ");
+                write_fixed(&mut self.buf, self.next_slant, 3);
+                self.buf.extend_from_slice(b" 1 ");
             }
             self.num(xs);
             self.buf.push(b' ');
@@ -314,7 +338,8 @@ impl Content {
             self.buf.extend_from_slice(b" Tm [");
             self.state = State::Array;
             self.line_y = ys;
-            self.scale = self.next_scale;
+            self.scale = ns;
+            self.slant = self.next_slant;
             self.cur = xs as i128 * self.g * 10_000;
             self.need_tm = false;
         } else {
