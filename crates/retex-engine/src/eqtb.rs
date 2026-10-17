@@ -378,7 +378,7 @@ pub struct Eqtb {
     /// e-TeX penalty arrays (`\interlinepenalties`, …).
     pub etex_shape: Vec<Slot<Option<Rc<[i32]>>>>,
     /// Catcode tables, indexed by table number.
-    pub catcode_tables: HashMap<u32, CodeTable>,
+    pub catcode_tables: HashMap<u32, CodeTable, crate::hash::FastHash>,
     /// `\lccode`.
     pub lc: CodeTable,
     /// `\uccode`.
@@ -416,7 +416,7 @@ impl Eqtb {
         int_par[ip::ESCAPECHAR as usize].val = '\\' as i32;
         int_par[crate::backend::MAJOR_VERSION as usize].val = 1;
         int_par[ip::ENDLINECHAR as usize].val = 13;
-        let mut catcode_tables = HashMap::new();
+        let mut catcode_tables: HashMap<u32, CodeTable, crate::hash::FastHash> = HashMap::default();
         catcode_tables.insert(0, CodeTable::new(initex_catcode));
         Eqtb {
             cs: Vec::new(),
