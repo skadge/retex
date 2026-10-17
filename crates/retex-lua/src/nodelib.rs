@@ -1283,7 +1283,10 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     )?;
     t.set(
         "set_attribute",
-        lua.create_function(|lua, (v, n, val): (Value, i64, i64)| {
+        lua.create_function(|lua, (v, n, val): (Value, Value, Value)| {
+            // Observed: both numbers are read as `lua_tointeger` does,
+            // anything else being 0 (tagpdf passes nil).
+            let (n, val) = (to_integer(&n), to_integer(&val));
             if let Some(p) = to_ref(&v) {
                 with_engine(lua, |e| set_attr(e, p, n as u32, Some(val as i32)))?;
             }
@@ -1300,6 +1303,33 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         })?,
     )?;
     Ok(())
+}
+
+/// A value as `lua_tointeger` converts it: integers, floats with an
+/// integral value and strings holding one; 0 otherwise.
+fn to_integer(v: &Value) -> i64 {
+    let float = |f: f64| {
+        if f.fract() == 0.0 && f >= i64::MIN as f64 && f < i64::MAX as f64 {
+            f as i64
+        } else {
+            0
+        }
+    };
+    match v {
+        Value::Integer(n) => *n,
+        Value::Number(f) => float(*f),
+        Value::String(s) => match s.to_str() {
+            Ok(t) => {
+                let t = t.trim();
+                t.parse::<i64>()
+                    .ok()
+                    .or_else(|| t.parse::<f64>().ok().map(float))
+                    .unwrap_or(0)
+            }
+            Err(_) => 0,
+        },
+        _ => 0,
+    }
 }
 
 fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {

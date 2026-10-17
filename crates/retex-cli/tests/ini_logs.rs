@@ -17,6 +17,8 @@ const MUST_PASS: &[&str] = &[
     "pdf-whatsit-attrs",
     "lua-attr-lists",
     "linebreak-attrs",
+    "resource-attrs",
+    "lua-set-attribute",
     "boxres",
     "csnames",
     "dirs-boxdefault",

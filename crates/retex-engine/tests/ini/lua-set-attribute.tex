@@ -1,0 +1,26 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% node.set_attribute reads its numbers as lua_tointeger does: nil, other
+% strings and non-integral floats are 0 (tagpdf passes nil font ids).
+\attribute2=4
+\directlua{
+local n = node.new("glyph")
+node.set_attribute(n, 1, nil)
+texio.write_nl("A " .. tostring(node.has_attribute(n, 1)) .. " " .. tostring(node.has_attribute(n, 2)))
+node.set_attribute(n, 2, nil)
+texio.write_nl("B " .. tostring(node.has_attribute(n, 2)))
+node.set_attribute(n, 3, "7")
+texio.write_nl("C " .. tostring(node.has_attribute(n, 3)))
+local ok, e = pcall(node.set_attribute, n, 3, "x")
+texio.write_nl("D " .. tostring(ok) .. " " .. tostring(e) .. " " .. tostring(node.has_attribute(n, 3)))
+ok, e = pcall(node.set_attribute, n, 3, 2.6)
+texio.write_nl("E " .. tostring(ok) .. " " .. tostring(e) .. " " .. tostring(node.has_attribute(n, 3)))
+node.set_attribute(n, nil, 2)
+texio.write_nl("F " .. tostring(node.has_attribute(n, 0)))
+node.set_attribute(n, 2.0, 3) node.set_attribute(n, "3", 4.0)
+texio.write_nl("G " .. tostring(node.has_attribute(n, 2)) .. " " .. tostring(node.has_attribute(n, 3)))
+local d = node.direct.todirect(n)
+ok, e = pcall(node.direct.set_attribute, d, 4, nil)
+texio.write_nl("H " .. tostring(ok) .. " " .. tostring(e) .. " " .. tostring(node.direct.has_attribute(d, 4)))
+}
+\end
