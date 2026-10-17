@@ -35,6 +35,7 @@ pub mod cff;
 pub mod cmap;
 pub mod font;
 pub mod glyf;
+pub mod glyf_subset;
 pub mod layout;
 pub mod loader;
 pub mod math;
