@@ -277,6 +277,14 @@ fn run_pass(
         .iter()
         .map(|(p, data)| (normalize(p), retex_engine::files::content_hash(data)))
         .collect();
+    if std::env::var_os("RETEX_DEBUG_PASSES").is_some() {
+        for r in &engine.files.read_log {
+            eprintln!("[passes] read {} {:?}", r.path.display(), r.hash);
+        }
+        for (p, h) in &written {
+            eprintln!("[passes] wrote {} {h}", p.display());
+        }
+    }
     let mut changed = Vec::new();
     for r in &engine.files.read_log {
         let p = normalize(&r.path);

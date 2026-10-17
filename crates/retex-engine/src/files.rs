@@ -110,6 +110,25 @@ impl Engine {
         data
     }
 
+    /// Records a file lookup from Lua (`kpse.find_file`, which expl3 uses to
+    /// test whether a file exists) for the pass driver: files of the job
+    /// (relative names) are recorded with their content hash, or as absent.
+    pub fn record_probe(&mut self, name: &str, found: Option<&Path>) {
+        let path = match found {
+            Some(p) if p.is_relative() => p.to_path_buf(),
+            Some(_) => return,
+            None if !Path::new(name).is_absolute() && !name.contains("//") => PathBuf::from(name),
+            None => return,
+        };
+        if self.files.read_log.iter().any(|r| r.path == path) {
+            return;
+        }
+        let hash = found
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|d| content_hash(&d));
+        self.files.read_log.push(FileRecord { path, hash });
+    }
+
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
     pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {

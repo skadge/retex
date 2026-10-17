@@ -138,3 +138,38 @@ fn runs_bibtex_when_citations_change() {
     assert_eq!(err.matches("running bibtex").count(), 1, "stderr:\n{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn reruns_when_a_file_probed_from_lua_appears() {
+    // expl3 (LaTeX's \IfFileExists) tests for the .aux file with
+    // kpse.find_file; the driver must notice the file appearing.
+    let dir = std::env::temp_dir().join(format!("retex-probe-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("probe.tex"),
+        "\\catcode`\\{=1 \\catcode`\\}=2\n\
+         \\directlua{if kpse.find_file(\"probe.aux\") then texio.write_nl(\"[found]\") else texio.write_nl(\"[absent]\") end}\n\
+         \\immediate\\openout2=probe.aux \\immediate\\write2{x}\\immediate\\closeout2\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "probe.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("rerunning (pass 2) because probe.aux changed"),
+        "stderr:\n{err}"
+    );
+    assert!(term.contains("[found]"), "terminal:\n{term}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -28,10 +28,13 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
 
 fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> {
     with_engine(lua, |e| {
-        e.kpse
+        let found = e
+            .kpse
             .as_ref()
-            .and_then(|k| k.borrow_mut().find_file(name, fmt))
-            .map(|p| p.to_string_lossy().into_owned())
+            .and_then(|k| k.borrow_mut().find_file(name, fmt));
+        // The pass driver must see job files appear or change.
+        e.record_probe(name, found.as_deref());
+        found.map(|p| p.to_string_lossy().into_owned())
     })
 }
 
