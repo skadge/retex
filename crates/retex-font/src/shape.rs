@@ -124,7 +124,14 @@ pub struct Shaper {
 /// A cache of shaping results (cloning gives an empty cache; caches never
 /// affect equality).
 #[derive(Default)]
-pub struct ShapeCache(std::sync::Mutex<std::collections::HashMap<Vec<u32>, Vec<ShapedItem>>>);
+pub struct ShapeCache(std::sync::Mutex<CacheData>);
+
+/// What [`ShapeCache`] holds.
+#[derive(Default)]
+struct CacheData {
+    shapes: std::collections::HashMap<Vec<u32>, Vec<ShapedItem>>,
+    kerns: std::collections::HashMap<(u16, u16), i32>,
+}
 
 impl Clone for ShapeCache {
     fn clone(&self) -> Self {
@@ -252,17 +259,17 @@ impl Shaper {
         let cacheable = text.len() <= CACHE_MAX_LEN;
         if cacheable
             && let Ok(c) = self.cache.0.lock()
-            && let Some(hit) = c.get(text)
+            && let Some(hit) = c.shapes.get(text)
         {
             return hit.clone();
         }
         let input: Vec<ShapeInput> = text.iter().map(|&c| ShapeInput::Char(c)).collect();
         let out = self.shape_items(font, tex, &input);
         if cacheable && let Ok(mut c) = self.cache.0.lock() {
-            if c.len() >= CACHE_MAX_ENTRIES {
-                c.clear();
+            if c.shapes.len() >= CACHE_MAX_ENTRIES {
+                c.shapes.clear();
             }
-            c.insert(text.to_vec(), out.clone());
+            c.shapes.insert(text.to_vec(), out.clone());
         }
         out
     }
@@ -270,6 +277,22 @@ impl Shaper {
     /// The font kern (scaled points) that the `GPOS` lookups put between
     /// glyphs `left` and `right` when they are adjacent; 0 if none.
     pub fn pair_kern(&self, font: &OpenTypeFont, tex: &TexFont, left: u16, right: u16) -> i32 {
+        if let Ok(c) = self.cache.0.lock()
+            && let Some(&k) = c.kerns.get(&(left, right))
+        {
+            return k;
+        }
+        let k = self.pair_kern_uncached(font, tex, left, right);
+        if let Ok(mut c) = self.cache.0.lock() {
+            if c.kerns.len() >= CACHE_MAX_ENTRIES {
+                c.kerns.clear();
+            }
+            c.kerns.insert((left, right), k);
+        }
+        k
+    }
+
+    fn pair_kern_uncached(&self, font: &OpenTypeFont, tex: &TexFont, left: u16, right: u16) -> i32 {
         let Some(gpos) = &font.gpos else {
             return 0;
         };
