@@ -57,6 +57,7 @@ const MUST_PASS: &[&str] = &[
     "mathcodes",
     "openout",
     "pdf-mapfile",
+    "pdf-refobj-show",
     "pdfext-dvi",
     "pdflib",
     "protrusion",

@@ -1,0 +1,22 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% How \showbox shows \pdfrefobj nodes.
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=300pt \pageheight=200pt
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\pdfextension obj {<< /A 1 >>}\edef\a{\pdffeedback lastobj}
+\pdfextension obj stream attr { /B 2 } {x y z}\edef\b{\pdffeedback lastobj}
+\pdfextension obj stream {q Q}\edef\c{\pdffeedback lastobj}
+\immediate\pdfextension obj {(imm)}\edef\d{\pdffeedback lastobj}
+\pdfextension obj reserveobjnum \edef\e{\pdffeedback lastobj}
+\pdfextension obj uncompressed {[1 2]}\edef\f{\pdffeedback lastobj}
+\pdfextension obj file {refobj.tex}\edef\g{\pdffeedback lastobj}
+\pdfextension obj stream file {refobj.tex}\edef\h{\pdffeedback lastobj}
+\directlua{pdf.obj({type="stream", string="abc", attr="/C 3"})}\edef\i{\pdffeedback lastobj}
+\setbox0\hbox{\pdfextension refobj\a \pdfextension refobj\b \pdfextension refobj\c
+  \pdfextension refobj\d \pdfextension refobj\f \pdfextension refobj\g
+  \pdfextension refobj\h \pdfextension refobj\i}
+\showbox0
+\pdfextension obj useobjnum \e {(late)}
+\setbox0\hbox{\pdfextension refobj\e}
+\showbox0
+\end

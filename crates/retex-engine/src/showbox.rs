@@ -601,11 +601,36 @@ impl Engine {
                     self.print_pdf_dims(view.dims);
                 }
             }
-            Whatsit::PdfRefobj { objnum } => {
-                self.print_esc_str("pdfrefobj ");
-                self.printer.print_int(i64::from(*objnum));
-            }
+            Whatsit::PdfRefobj { objnum } => self.show_refobj(i64::from(*objnum)),
         }
+    }
+
+    /// Shows a `\pdfrefobj` node. Observed: LuaTeX shows the object's
+    /// definition while it is not written (`\pdfrefobj attr <attr> stream
+    /// file <data>`, each part only when present), else nothing after
+    /// `\pdfrefobj`.
+    fn show_refobj(&mut self, objnum: i64) {
+        self.print_esc_str("pdfrefobj");
+        let Some(obj) = i32::try_from(objnum)
+            .ok()
+            .and_then(|n| self.pdf.objects.get(&n))
+            .filter(|o| o.defined && !o.written)
+            .cloned()
+        else {
+            return;
+        };
+        if !obj.attr.is_empty() {
+            self.printer.print_str(" attr ");
+            self.printer.print_bytes(&obj.attr);
+        }
+        if obj.stream {
+            self.printer.print_str(" stream");
+        }
+        if obj.file {
+            self.printer.print_str(" file");
+        }
+        self.printer.print_char(' ' as u32);
+        self.printer.print_bytes(&obj.data);
     }
 
     /// Prints `(height+depth)xwidth` of a PDF whatsit, `*` for running
@@ -682,10 +707,7 @@ impl Engine {
         };
         match sub {
             ws::PDF_END_LINK => self.print_esc_str("pdfendlink"),
-            ws::PDF_REFOBJ => {
-                self.print_esc_str("pdfrefobj ");
-                self.printer.print_int(fields.first().copied().unwrap_or(0));
-            }
+            ws::PDF_REFOBJ => self.show_refobj(fields.first().copied().unwrap_or(0)),
             ws::PDF_DEST => {
                 let (name, kind) = split(data);
                 self.print_esc_str("pdfdest ");
