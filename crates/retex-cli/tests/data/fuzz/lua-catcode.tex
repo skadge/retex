@@ -1,0 +1,7 @@
+% Fuzzing: an invalid catcode set from Lua was stored, and reading a
+% character with it panicked. LuaTeX rejects it with a Lua error.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.catcode[97] = 1e300}\directlua{tex.catcode[98] = 16}
+\directlua{tex.catcode[-5] = 11}\directlua{tex.catcode[99] = 0/0}
+abc
+\csname end\endcsname

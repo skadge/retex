@@ -168,7 +168,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         ("mathcode", CodeT::Code(CodeKind::Math)),
         ("delcode", CodeT::Code(CodeKind::Del)),
     ] {
-        tex.set(name, code_table(lua, kind)?)?;
+        tex.set(name, code_table(lua, kind, name)?)?;
         let set = format!("set{name}");
         tex.set(
             set.clone(),
@@ -784,6 +784,17 @@ fn lua_int(v: &Value) -> i64 {
     }
 }
 
+/// A code value: an integer, or a float with an integer value (LuaTeX
+/// rejects other numbers).
+fn code_int(v: &Value, name: &str) -> mlua::Result<i64> {
+    match v {
+        Value::Number(n) if n.fract() != 0.0 || n.abs() >= 9.2e18 => Err(mlua::Error::runtime(
+            format!("bad argument #3 to '{name}' (number has no integer representation)"),
+        )),
+        v => Ok(lua_int(v)),
+    }
+}
+
 /// LuaTeX's error for a character code (or a code value) out of range, as
 /// observed: "incorrect character value N for tex.NAME()".
 fn check_char(n: i64, max: i64, name: &str) -> mlua::Result<u32> {
@@ -900,7 +911,7 @@ fn set_code(lua: &Lua, kind: CodeT, name: &str, args: MultiValue) -> mlua::Resul
     let val = match val {
         Value::Table(t) => code_from_parts(kind, t)?,
         v => {
-            let n = lua_int(v);
+            let n = code_int(v, name)?;
             match kind {
                 CodeT::Cat => i64::from(check_char(n, 15, name)?),
                 CodeT::Code(CodeKind::Lc | CodeKind::Uc) => {
@@ -916,7 +927,7 @@ fn set_code(lua: &Lua, kind: CodeT, name: &str, args: MultiValue) -> mlua::Resul
     })
 }
 
-fn code_table(lua: &Lua, kind: CodeT) -> mlua::Result<Table> {
+fn code_table(lua: &Lua, kind: CodeT, name: &'static str) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     let mt = lua.create_table()?;
     mt.set(
@@ -928,15 +939,14 @@ fn code_table(lua: &Lua, kind: CodeT) -> mlua::Result<Table> {
     )?;
     mt.set(
         "__newindex",
-        lua.create_function(move |lua, (_t, k, v): (Table, i64, Value)| {
-            let v = match &v {
-                Value::Table(t) => code_from_parts(kind, t)?,
-                v => lua_int(v),
-            };
-            with_engine(lua, |e| {
-                let loc = code_loc(e, kind, None, k as u32);
-                e.define(false, loc, Val::Int(v));
-            })
+        lua.create_function(move |lua, (_t, k, v): (Table, Value, Value)| {
+            // As tex.set<name>(k, v), with its checks.
+            set_code(
+                lua,
+                kind,
+                &format!("set{name}"),
+                MultiValue::from_iter([k, v]),
+            )
         })?,
     )?;
     t.set_metatable(Some(mt))?;
