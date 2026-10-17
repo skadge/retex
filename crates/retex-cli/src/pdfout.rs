@@ -194,7 +194,11 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
             descent: scale(file.hhea.descender.into()),
             cap_height: scale(os2.map_or(0, |o| o.cap_height.into())),
             x_height: scale(os2.map_or(0, |o| o.x_height.into())),
-            stem_v: 0,
+            // Observed in LuaTeX's PDF files: a third of the width of the
+            // full stop (all Latin Modern faces).
+            stem_v: file.cmap.glyph('.' as u32).map_or(0, |g| {
+                (f64::from(scale(i32::from(file.advance(g)))) / 3.0).round() as i32
+            }),
         },
         glyphs,
     }
@@ -747,4 +751,24 @@ fn harfbuzz_banner(engine: &Engine) -> bool {
         })
         .unwrap_or_default();
     !engine.ini_version && !prog.starts_with("luatex")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stem_v_is_a_third_of_the_full_stop() {
+        let Ok(k) = retex_kpath::Kpathsea::new(retex_kpath::Options::lualatex()) else {
+            return;
+        };
+        let mut loader = retex_font::FontLoader::new(retex_kpath::shared(k));
+        // Values written by LuaTeX 1.22.
+        for (font, stem_v) in [("lmroman10-regular", 93), ("lmroman10-italic", 102)] {
+            let Ok(lf) = loader.load(&format!("[{font}]:"), 655360) else {
+                return;
+            };
+            assert_eq!(font_spec(&lf).descriptor.stem_v, stem_v, "{font}");
+        }
+    }
 }

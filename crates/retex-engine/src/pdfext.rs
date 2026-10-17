@@ -93,7 +93,8 @@ pub struct ColorStack {
     /// Whether the stack's current value is written at the start of every
     /// page (`page` keyword).
     pub page: bool,
-    /// The literal mode of its literals (observed: `page` for stack 0,
+    /// The literal mode of its literals (observed: `direct` for stack 0,
+    /// whose literals go inside a text object without ending it;
     /// `origin` for stacks declared without `direct`).
     pub mode: u8,
     /// The initial value.
@@ -565,7 +566,7 @@ impl Engine {
         if self.pdf.colorstacks.is_empty() {
             self.pdf.colorstacks.push(ColorStack {
                 page: true,
-                mode: literal_mode::PAGE,
+                mode: literal_mode::DIRECT,
                 init: b"0 g 0 G".to_vec(),
             });
         }

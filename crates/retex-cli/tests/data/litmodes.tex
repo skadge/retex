@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Literal modes and colour-stack literals inside text objects.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=200pt
+\font\x=cmr10 \x
+\pdfextension colorstack 0 set {0 g 0 G}
+\shipout\hbox{A\pdfextension literal page{(page)}B}
+\shipout\hbox{A\pdfextension literal{(origin)}D}
+\shipout\hbox{A\pdfextension colorstack 0 push{1 0 0 rg}E\pdfextension colorstack 0 pop F}
+\shipout\hbox{A\pdfextension colorstack 0 set{0 1 0 rg}}
+\end

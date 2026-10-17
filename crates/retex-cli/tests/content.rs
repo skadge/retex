@@ -1,0 +1,82 @@
+//! Page content streams compared with LuaTeX 1.22: where literals of each
+//! mode and colour-stack literals go relative to text objects.
+//!
+//! `tests/data/litmodes.tex` draws Type 1 glyphs with literals between
+//! them. `litmodes.content.expected` holds the content streams of the PDF
+//! file `TZ=UTC SOURCE_DATE_EPOCH=0 luatex -ini` writes for it, without
+//! the lines that show glyphs (Type 1 strings are written differently).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn data(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
+}
+
+/// The page content streams of an uncompressed PDF file, without the
+/// lines with `TJ`; one stream after the other, separated by `--`.
+fn content_streams(pdf: &[u8]) -> String {
+    let text = String::from_utf8_lossy(pdf);
+    let mut out = String::new();
+    for obj in text.split("endobj") {
+        // Content streams are the streams without a /Type or /Subtype.
+        let Some(dict_end) = obj.find("stream\n") else {
+            continue;
+        };
+        let dict = &obj[..dict_end];
+        if dict.contains("/Type") || dict.contains("/Subtype") || dict.contains("/Length1") {
+            continue;
+        }
+        let body = &obj[dict_end + 7..];
+        let body = body.split("endstream").next().unwrap_or_default();
+        for line in body.lines().filter(|l| !l.contains("TJ")) {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push_str("--\n");
+    }
+    out
+}
+
+#[test]
+fn literal_modes_and_colour_stacks_in_text() {
+    let dir = std::env::temp_dir().join(format!("retex-content-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(data("litmodes.tex"), dir.join("litmodes.tex")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "litmodes.tex"])
+        .current_dir(&dir)
+        .env("TZ", "UTC")
+        .env("SOURCE_DATE_EPOCH", "0")
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join("litmodes.pdf"))
+        .unwrap_or_else(|_| panic!("no PDF:\n{}", String::from_utf8_lossy(&out.stdout)));
+    let _ = std::fs::remove_dir_all(&dir);
+    let expected = std::fs::read_to_string(data("litmodes.content.expected")).unwrap();
+    assert_eq!(content_streams(&pdf), expected);
+}
+
+/// Writes `litmodes.content.expected` from LuaTeX's PDF file (run with
+/// `cargo test -- --ignored`; needs `luatex`).
+#[test]
+#[ignore]
+fn regenerate_expected_content() {
+    let dir = std::env::temp_dir().join(format!("retex-content-gen-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(data("litmodes.tex"), dir.join("litmodes.tex")).unwrap();
+    Command::new("luatex")
+        .args(["-ini", "-interaction=nonstopmode", "litmodes.tex"])
+        .current_dir(&dir)
+        .env("TZ", "UTC")
+        .env("SOURCE_DATE_EPOCH", "0")
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join("litmodes.pdf")).unwrap();
+    std::fs::write(data("litmodes.content.expected"), content_streams(&pdf)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
