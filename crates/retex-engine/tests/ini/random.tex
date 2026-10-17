@@ -1,0 +1,65 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% METAFONT's generator behind \uniformdeviate, \normaldeviate and the tex
+% library's randomizers; math.random is Lua's own.
+\setrandomseed 42
+\message{[\the\randomseed: \uniformdeviate 1000, \uniformdeviate 1000,
+  \uniformdeviate 1000, \normaldeviate, \normaldeviate, \uniformdeviate -1000]}
+\setrandomseed -42 \message{[\the\randomseed: \uniformdeviate 1000]}
+\setrandomseed 0 \message{[\the\randomseed: \uniformdeviate 1000]}
+\setrandomseed 2147483647 \message{[\the\randomseed: \uniformdeviate 1000]}
+\setrandomseed 268435461 \message{[\the\randomseed: \uniformdeviate 1000]}
+\message{[\uniformdeviate 0, \uniformdeviate 1, \uniformdeviate 2147483647,
+  \uniformdeviate -2147483647]}
+{\setrandomseed 7 }\message{[after group: \the\randomseed]}
+\global\setrandomseed 8 \message{[\the\randomseed]}
+\count1=\normaldeviate \showthe\count1
+\directlua{
+local function p(...) texio.write_nl("term and log", table.concat({...}, " ")) end
+local function seq(n, f)
+  local t = {}
+  for i = 1, n do t[i] = tostring(f()) end
+  return table.concat(t, " ")
+end
+local function pc(f, ...)
+  local r = table.pack(pcall(f, ...))
+  return tostring(r[1]) .. "/" .. tostring(r[2])
+end
+tex.init_rand(42)
+p("uniform_rand", seq(12, function() return tex.uniform_rand(1000) end))
+tex.init_rand(42.6)
+p("init_rand(42.6)", seq(3, function() return tex.uniform_rand(1000) end))
+tex.init_rand(-42.7)
+p("init_rand(-42.7)", seq(3, function() return tex.uniform_rand(1000) end))
+for _, v in ipairs({2.5, -2.5, -2.7, 0.4, 1000.6}) do
+  tex.init_rand(42) p("uniform_rand(" .. v .. ")", seq(8, function() return tex.uniform_rand(v) end))
+end
+tex.init_rand(42)
+p("normal_rand", seq(12, function() return tex.normal_rand() end))
+tex.init_rand(42)
+p("mixed", tex.uniform_rand(1000), tex.normal_rand(1), tex.uniform_rand(1000))
+tex.init_rand(42)
+p("uniformdeviate", tex.uniformdeviate(7.0), tex.uniformdeviate("7.0"), tex.uniformdeviate(" 0x10 "),
+  tex.uniformdeviate("7.5"), tex.uniformdeviate(), tex.uniformdeviate(2^40), type(tex.uniformdeviate(9)))
+tex.init_rand(42)
+p("normaldeviate field", tex.normaldeviate, type(tex.normaldeviate))
+tex.lua_math_randomseed(42)
+p("lua_math_random()", seq(4, function() return string.format(string.char(37) .. ".17g", tex.lua_math_random()) end))
+p("lua_math_random(1000)", seq(6, function() return tex.lua_math_random(1000) end))
+p("lua_math_random(-5,5)", seq(6, function() return tex.lua_math_random(-5, 5) end))
+p("lua_math_random(2.9)", seq(4, function() return tex.lua_math_random(2.9) end))
+p("lua_math_random(1.5,4.7)", seq(4, function() return tex.lua_math_random(1.5, 4.7) end))
+p("lua_math_random(2^40,2^40)", tex.lua_math_random(2^40, 2^40), tex.lua_math_random(-2^40, 1))
+p("lua_math_random('5')", tex.lua_math_random("5"), math.type(tex.lua_math_random(3, 3)))
+p("errors", pc(tex.lua_math_random, 0.2), pc(tex.lua_math_random, 5, 3), pc(tex.lua_math_random, "x"),
+  pc(tex.lua_math_random, 1, nil), pc(tex.lua_math_random, 1, 2, 3))
+p("errors", pc(tex.init_rand, "42"), pc(tex.init_rand), pc(tex.uniform_rand, "7"), pc(tex.uniform_rand))
+p("after errors", tex.uniform_rand(1000))
+p("same generator", tostring(tex.lua_math_random == math.random), tostring(tex.lua_math_randomseed == tex.init_rand))
+math.randomseed(42)
+p("math.random", seq(10, function() return math.random(1000) end), math.random(-5, 5))
+}
+\message{[\the\randomseed, \directlua{tex.print(tex.randomseed)}, \uniformdeviate 1000]}
+\setrandomseed 42
+\directlua{texio.write_nl("term and log", math.random(1000) .. " " .. tex.uniform_rand(1000))}
+\end

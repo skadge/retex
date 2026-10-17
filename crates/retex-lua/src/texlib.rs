@@ -11,7 +11,7 @@ use retex_engine::input::{CatMode, LuaItem, LuaLineKind};
 use retex_engine::primitives_gen::Group;
 use retex_engine::scan::REG_OFFSET;
 
-use crate::{push_print, with_engine};
+use crate::{create_function_plain_errors, push_print, with_engine};
 
 /// Installs `tex` into the globals.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
@@ -248,31 +248,36 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     // Randomizers (manual §10.3.18), on the engine's generator.
-    tex.set(
-        "init_rand",
-        lua.create_function(|lua, seed: f64| {
-            with_engine(lua, |e| e.random_seed = round_tex(seed) as i32)
-        })?,
-    )?;
+    let init_rand = create_function_plain_errors(lua, |lua, v: Value| {
+        let seed = rand_arg(&v)?;
+        with_engine(lua, |e| e.randoms.init(seed))
+    })?;
+    tex.set("init_rand", init_rand.clone())?;
+    tex.set("lua_math_randomseed", init_rand)?;
     tex.set(
         "uniform_rand",
-        lua.create_function(|lua, n: f64| {
-            with_engine(lua, |e| e.uniform_deviate(round_tex(n) as i32))
+        create_function_plain_errors(lua, |lua, v: Value| {
+            let n = rand_arg(&v)?;
+            with_engine(lua, |e| e.randoms.unif_rand(n))
         })?,
     )?;
     tex.set(
         "uniformdeviate",
-        lua.create_function(|lua, n: f64| {
-            with_engine(lua, |e| e.uniform_deviate(round_tex(n) as i32))
+        lua.create_function(|lua, v: Value| {
+            // lua_tointeger: integral numbers and numeric strings, else 0;
+            // the integer is then cut to 32 bits.
+            let n = lua.coerce_integer(v)?.unwrap_or(0) as i32;
+            with_engine(lua, |e| e.randoms.unif_rand(n).to_string())
         })?,
     )?;
     tex.set(
         "normal_rand",
-        lua.create_function(|lua, ()| with_engine(lua, |e| e.normal_deviate()))?,
+        lua.create_function(|lua, _: MultiValue| with_engine(lua, |e| e.randoms.norm_rand()))?,
     )?;
-    let math: Table = lua.globals().get("math")?;
-    tex.set("lua_math_random", math.get::<Value>("random")?)?;
-    tex.set("lua_math_randomseed", math.get::<Value>("randomseed")?)?;
+    tex.set(
+        "lua_math_random",
+        create_function_plain_errors(lua, |lua, args: MultiValue| lua_math_random(lua, &args))?,
+    )?;
     tex.set("round", lua.create_function(|_, x: f64| Ok(round_tex(x)))?)?;
     tex.set(
         "scale",
@@ -363,6 +368,84 @@ return function() return setmetatable({}, mt) end
 fn round_tex(x: f64) -> i64 {
     let r = x.round();
     r.clamp(-2147483647.0, 2147483647.0) as i64
+}
+
+/// C's conversion of a double to `int` as LuaTeX's randomizers do it on
+/// x86-64: truncation, and `INT_MIN` for NaN and values out of range.
+fn c_int(x: f64) -> i32 {
+    if x > -2_147_483_649.0 && x < 2_147_483_648.0 {
+        x as i32
+    } else {
+        i32::MIN
+    }
+}
+
+/// The argument of `tex.init_rand` and `tex.uniform_rand`: a number (not a
+/// numeric string) rounded with ⌊x + ½⌋. Out of range it becomes
+/// `INT_MIN`, which LuaTeX then mishandles in ways not reproduced here.
+fn rand_arg(v: &Value) -> mlua::Result<i32> {
+    let x = match *v {
+        Value::Integer(i) => i as f64,
+        Value::Number(x) => x,
+        _ => return Err(mlua::Error::runtime("argument must be a number")),
+    };
+    Ok(c_int((x + 0.5).floor()))
+}
+
+/// `tex.lua_math_random`: Lua 5.1's `math.random` interface on LuaTeX's
+/// generator. The random number is r = `unif_rand(el_gordo)`/`el_gordo`;
+/// `(m)` gives ⌊r·m⌋ + 1 and `(m, n)` gives ⌊r·(n − m + 1)⌋ + m, as
+/// floats, with the floor converted to a C `int` (see [`c_int`]) and the
+/// bounds kept as given (`(1.5, 4.7)` can give 4.5). The number is drawn
+/// before the arguments are checked, also when they are wrong.
+fn lua_math_random(lua: &Lua, args: &MultiValue) -> mlua::Result<f64> {
+    const NAME: &str = "tex.lua_math_random";
+    let el_gordo = i32::MAX; // METAFONT's el_gordo
+    let r = f64::from(with_engine(lua, |e| e.randoms.unif_rand(el_gordo))?) / f64::from(el_gordo);
+    let check = |i: usize| -> mlua::Result<f64> {
+        let v = args.get(i).cloned().unwrap_or(Value::Nil);
+        match lua.coerce_number(v.clone())? {
+            Some(x) => Ok(x),
+            None => {
+                let got = if i < args.len() {
+                    v.type_name()
+                } else {
+                    "no value"
+                };
+                Err(mlua::Error::runtime(format!(
+                    "bad argument #{} to '{NAME}' (number expected, got {got})",
+                    i + 1
+                )))
+            }
+        }
+    };
+    let empty = |i: usize| {
+        Err(mlua::Error::runtime(format!(
+            "bad argument #{i} to '{NAME}' (interval is empty)"
+        )))
+    };
+    let bounds = match args.len() {
+        0 => None,
+        1 => {
+            let u = check(0)?;
+            if u.is_nan() || u < 1.0 {
+                return empty(1);
+            }
+            Some((1.0, u))
+        }
+        2 => {
+            let (l, u) = (check(0)?, check(1)?);
+            if l.is_nan() || u.is_nan() || l > u {
+                return empty(2);
+            }
+            Some((l, u))
+        }
+        _ => return Err(mlua::Error::runtime("wrong number of arguments")),
+    };
+    Ok(match bounds {
+        None => r,
+        Some((l, u)) => f64::from(c_int((r * (u - l + 1.0)).floor())) + l,
+    })
 }
 
 /// Collects the strings of a print call (strings, numbers or one table).
@@ -738,6 +821,13 @@ fn get_param(lua: &Lua, name: &str, all: bool) -> mlua::Result<MultiValue> {
         "jobname" => {
             let j = with_engine(lua, |e| e.job_name.clone().unwrap_or_default())?;
             Some(Value::String(lua.create_string(&j)?))
+        }
+        "randomseed" => Some(Value::Integer(with_engine(lua, |e| e.random_seed)?.into())),
+        // Reading the field draws a normal deviate, as a string (like
+        // expanding the primitive).
+        "normaldeviate" => {
+            let v = with_engine(lua, |e| e.randoms.norm_rand())?;
+            Some(Value::String(lua.create_string(v.to_string())?))
         }
         "formatname" => {
             let f = with_engine(lua, |e| e.format_name.clone())?;

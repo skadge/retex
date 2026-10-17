@@ -305,8 +305,11 @@ impl Engine {
                     .insert(n, crate::eqtb::CodeTable::new(crate::eqtb::initex_catcode));
             }
             2 => {
+                // \setrandomseed: \randomseed shows the seed's absolute
+                // value; the generator ignores its sign anyway.
                 self.scan_int();
-                self.random_seed = self.cur_val;
+                self.random_seed = self.cur_val.wrapping_abs();
+                self.randoms.init(self.cur_val);
             }
             3 => self.append_ext_whatsit(crate::nodes::Whatsit::SavePos),
             4 | 5 => {
@@ -375,23 +378,15 @@ impl Engine {
     /// Sets the direction of a box register.
     pub fn set_box_dir(&mut self, _n: u32, _d: i32) {}
 
-    /// `\uniformdeviate n`.
+    /// `\uniformdeviate n`: METAFONT's `unif_rand(n)`, between 0
+    /// (inclusive) and `n` (exclusive).
     pub fn uniform_deviate(&mut self, n: i32) -> i32 {
-        // A simple LCG until the exact generator is matched.
-        self.random_seed = self
-            .random_seed
-            .wrapping_mul(1_103_515_245)
-            .wrapping_add(12345);
-        if n == 0 {
-            0
-        } else {
-            (self.random_seed.unsigned_abs() % n.unsigned_abs()) as i32 * n.signum()
-        }
+        self.randoms.unif_rand(n)
     }
 
-    /// `\normaldeviate`.
+    /// `\normaldeviate`: METAFONT's `norm_rand`, a scaled normal deviate.
     pub fn normal_deviate(&mut self) -> i32 {
-        0
+        self.randoms.norm_rand()
     }
 
     /// LuaTeX's `\immediateassignment` / `\immediateassigned`.

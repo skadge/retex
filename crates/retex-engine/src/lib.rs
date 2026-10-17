@@ -281,8 +281,13 @@ pub struct Engine {
     /// (from `dir`/`bdir` of a box specification), or -1. It is set before
     /// packing because over- and underfull box reports show it.
     pub pack_dir: i8,
-    /// `\randomseed`.
+    /// `\randomseed`: the seed `\setrandomseed` last gave (its absolute
+    /// value), or the one chosen at startup.
     pub random_seed: i32,
+    /// The state of the random number generator (METAFONT's, see
+    /// [`retex_arith::random`]) behind `\uniformdeviate`, `\normaldeviate`
+    /// and the `tex` library's randomizers.
+    pub randoms: retex_arith::random::Randoms,
     /// `\lastxpos`.
     pub last_x_pos: i32,
     /// `\lastypos`.

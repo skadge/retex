@@ -1,0 +1,52 @@
+ restricted system commands enabled.
+**random.tex
+(./random.tex [42: 788, 356, 360, -18408, 112861, -776] [42: 788] [0: 241]
+[2147483647: 775] [268435461: 672] [0, 0, 1321679295, -1147356855]
+[after group: 7]
+! You can't use a prefix with `\setrandomseed'.
+<to be read again> 
+                   \setrandomseed 
+l.15 \global\setrandomseed
+                           8 \message{[\the\randomseed]}
+I'll pretend you didn't say \long or \outer or \global or
+\protected.
+
+[8]
+> 74364.
+l.16 \count1=\normaldeviate \showthe\count1
+                                           
+
+uniform_rand 788 356 360 48 154 905 286 377 754 921 893 58
+init_rand(42.6) 253 728 550
+init_rand(-42.7) 253 728 550
+uniform_rand(2.5) 2 1 1 0 0 0 1 1
+uniform_rand(-2.5) 0 -1 -1 0 0 0 -1 -1
+uniform_rand(-2.7) -2 -1 -1 0 0 0 -1 -1
+uniform_rand(0.4) 0 0 0 0 0 0 0 0
+uniform_rand(1000.6) 789 356 360 48 154 906 287 377
+normal_rand 90948 -63802 31008 44963 -31499 -105635 9407 -11063 7160 -88755 -651
+91 -11236
+mixed 788 -45034 48
+uniformdeviate 6 2 6 0 0 0 string
+normaldeviate field 90948 string
+lua_math_random() 0.78789869686025138 0.35589543001535134 0.35976996662084476 0.
+048266202233855707
+lua_math_random(1000) 154.0 906.0 287.0 377.0 755.0 922.0
+lua_math_random(-5,5) 4.0 -5.0 3.0 3.0 -2.0 3.0
+lua_math_random(2.9) 1.0 2.0 2.0 3.0
+lua_math_random(1.5,4.7) 2.5 4.5 3.5 3.5
+lua_math_random(2^40,2^40) 1099511627776.0 -1101659111424.0
+lua_math_random('5') 1.0 float
+errors false/bad argument #1 to 'tex.lua_math_random' (interval is empty) false/
+bad argument #2 to 'tex.lua_math_random' (interval is empty) false/bad argument 
+#1 to 'tex.lua_math_random' (number expected, got string) false/bad argument #2 
+to 'tex.lua_math_random' (number expected, got nil) false/wrong number of argume
+nts
+errors false/argument must be a number false/argument must be a number false/arg
+ument must be a number false/argument must be a number
+after errors 354
+same generator false true
+math.random 330 691 423 207 251 637 864 302 25 365 3 [8, 8, 676]
+318 788)
+No pages of output.
+

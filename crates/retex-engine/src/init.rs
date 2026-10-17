@@ -161,6 +161,7 @@ impl Engine {
             single_mac_param: false,
             pack_dir: -1,
             random_seed: 0,
+            randoms: retex_arith::random::Randoms::new(0),
             last_x_pos: 0,
             last_y_pos: 0,
             mag_set: 0,
@@ -256,7 +257,8 @@ impl Engine {
         // Date and time (local, or UTC with `-utc`).
         self.start_time = crate::clock::StartTime::new(epoch, utc);
         self.set_date_and_time();
-        self.random_seed = ((self.start_time.unix % 1_000_000) as i32).abs();
+        self.random_seed = crate::clock::startup_random_seed();
+        self.randoms.init(self.random_seed);
     }
 
     /// Sets `\time`, `\day`, `\month` and `\year` to the job's start

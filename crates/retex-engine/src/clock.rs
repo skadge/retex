@@ -89,6 +89,19 @@ impl StartTime {
     }
 }
 
+/// The random seed of a job that does not set one.
+///
+/// LuaTeX 1.22 takes the clock's microseconds times 1000 plus its seconds
+/// modulo 1000 (`\randomseed` is 720667377 at 1792245377.720667 s), also
+/// when `SOURCE_DATE_EPOCH` is set, so the default sequence differs from
+/// run to run.
+pub fn startup_random_seed() -> i32 {
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (i64::from(d.subsec_micros()) * 1000 + (d.as_secs() % 1000) as i64) as i32
+}
+
 /// The current time in seconds since the epoch.
 pub fn now() -> i64 {
     std::time::SystemTime::now()
