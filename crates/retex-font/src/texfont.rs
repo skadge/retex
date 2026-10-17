@@ -541,6 +541,112 @@ impl PartialEq for TexFont {
 /// Text for ligature glyphs (from the components of `GSUB` ligature
 /// substitutions) and for unencoded glyphs named `base.suffix` where
 /// `base` is the name of an encoded glyph.
+/// One part of an extensible math character (luaotfload's
+/// `vert_variants`/`horiz_variants` entries), in unrounded scaled points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MathPart {
+    /// The character code of the part's glyph.
+    pub code: u32,
+    /// Start connector length.
+    pub start: f64,
+    /// End connector length.
+    pub end: f64,
+    /// Full advance.
+    pub advance: f64,
+    /// Whether the part is repeatable.
+    pub extender: bool,
+}
+
+/// The math data of a character as luaotfload presents it: the next
+/// larger variant (`next`), the top accent attachment and, on the
+/// largest variant, the parts of the extensible version.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MathChar {
+    /// The next larger variant.
+    pub next: Option<u32>,
+    /// The top accent attachment point (scaled points, unrounded).
+    pub top_accent: Option<f64>,
+    /// Vertical extensible parts, bottom first.
+    pub vert: Option<Vec<MathPart>>,
+    /// Horizontal extensible parts, left first.
+    pub horiz: Option<Vec<MathPart>>,
+}
+
+impl TexFont {
+    /// The math data of the characters of a `script=math` font with a
+    /// `MATH` table (empty otherwise). As observed in luaotfload's font
+    /// tables: the size variants of a glyph other than the glyph itself
+    /// are chained through `next`, the assembly is attached to the last
+    /// variant (or to the character when there are none), and values are
+    /// scaled but not rounded.
+    pub fn math_chars(&self, font: &OpenTypeFont) -> HashMap<u32, MathChar> {
+        let mut out: HashMap<u32, MathChar> = HashMap::new();
+        let Some(m) = &font.math else {
+            return out;
+        };
+        if self.math.is_none() {
+            return out;
+        }
+        let f = self.size_f64 / f64::from(self.units_per_em);
+        let code_of = |g: u16| -> Option<u32> {
+            self.glyph_codes
+                .get(g as usize)
+                .copied()
+                .filter(|&c| c != u32::MAX)
+        };
+        for &(code, g) in &self.chars {
+            if let Some(v) = m.top_accent(g) {
+                out.entry(code).or_default().top_accent = Some(f64::from(v) * f);
+            }
+            for vertical in [true, false] {
+                let con = if vertical {
+                    m.vertical(g)
+                } else {
+                    m.horizontal(g)
+                };
+                let Some(con) = con else {
+                    continue;
+                };
+                let mut cur = code;
+                for &(vg, _) in &con.variants {
+                    if vg == g {
+                        continue;
+                    }
+                    let Some(vc) = code_of(vg) else {
+                        continue;
+                    };
+                    let e = out.entry(cur).or_default();
+                    if e.next.is_some() {
+                        break;
+                    }
+                    e.next = Some(vc);
+                    cur = vc;
+                }
+                if let Some(asm) = &con.assembly {
+                    let parts: Vec<MathPart> = asm
+                        .iter()
+                        .filter_map(|p| {
+                            Some(MathPart {
+                                code: code_of(p.glyph)?,
+                                start: f64::from(p.start) * f,
+                                end: f64::from(p.end) * f,
+                                advance: f64::from(p.full) * f,
+                                extender: p.extender,
+                            })
+                        })
+                        .collect();
+                    let e = out.entry(cur).or_default();
+                    let slot = if vertical { &mut e.vert } else { &mut e.horiz };
+                    if slot.is_none() {
+                        *slot = Some(parts);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Base mode: single and alternate substitutions of the enabled features
 /// change the glyph of a character (e.g. `+ssty=0` gives the script
 /// forms of a math font).

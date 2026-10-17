@@ -170,9 +170,40 @@ pub struct FontInfo {
     /// fonts loaded with a MATH table; they set the `\Umath…` parameters
     /// when the font is assigned to a math family.
     pub math_constants: Option<std::rc::Rc<MathConstants>>,
+    /// Per-character OpenType math data (variants, extensible parts, top
+    /// accent attachments), for math fonts.
+    pub math_chars: Option<std::rc::Rc<HashMap<u32, MathCharInfo>>>,
     /// The size requested by `\font` (positive `at` size, or minus the
     /// `scaled` factor); `i32::MIN` if not loaded by `\font`.
     pub size_spec: i32,
+}
+
+/// One part of an extensible OpenType math character (scaled points).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtPart {
+    /// The character of the part.
+    pub code: u32,
+    /// Start connector length.
+    pub start: i32,
+    /// End connector length.
+    pub end: i32,
+    /// Full advance.
+    pub advance: i32,
+    /// Whether the part is repeatable.
+    pub extender: bool,
+}
+
+/// The OpenType math data of a character.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MathCharInfo {
+    /// The next larger variant.
+    pub next: Option<u32>,
+    /// The top accent attachment point.
+    pub top_accent: Option<i32>,
+    /// Vertical extensible parts, bottom first.
+    pub vert: Option<std::rc::Rc<[ExtPart]>>,
+    /// Horizontal extensible parts, left first.
+    pub horiz: Option<std::rc::Rc<[ExtPart]>>,
 }
 
 /// Named OpenType math constants (luaotfload's `MathConstants`).
@@ -203,6 +234,7 @@ impl FontInfo {
             lig_kern: LigKernMap::default(),
             right_boundary: None,
             math_constants: None,
+            math_chars: None,
             size_spec: i32::MIN,
             data: None,
         }
@@ -693,6 +725,7 @@ impl Engine {
             lig_kern: lig_kern_table(&tfm, &scaled.kerns),
             right_boundary: tfm.bchar.map(u32::from),
             math_constants: None,
+            math_chars: None,
             size_spec: i32::MIN,
             data: Some(tfm_font_data(tfm, data)),
         })
@@ -730,6 +763,11 @@ impl Engine {
             .iter()
             .find(|s| s.next == right)
             .map(|s| s.op)
+    }
+
+    /// The OpenType math data of character `c` in font `f`, if any.
+    pub fn math_char(&self, f: u32, c: u32) -> Option<&MathCharInfo> {
+        self.font(f).math_chars.as_ref()?.get(&c)
     }
 
     /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.

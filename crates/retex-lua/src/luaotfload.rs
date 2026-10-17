@@ -265,6 +265,10 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             lig_kern: Default::default(),
             right_boundary: None,
             size_spec: i32::MIN,
+            math_chars: {
+                let mc = tex.math_chars(&font.file);
+                (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))
+            },
             math_constants: tex.math.as_ref().map(|m| {
                 Rc::new(
                     m.iter()
@@ -276,6 +280,40 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         e.register_font(info)
     })?;
     Ok(Value::Integer(i64::from(id)))
+}
+
+/// Converts the font crate's math data to the engine's, rounding the
+/// dimensions to scaled points.
+fn convert_math_chars(
+    mc: HashMap<u32, retex_font::texfont::MathChar>,
+) -> HashMap<u32, retex_engine::fonts::MathCharInfo> {
+    use retex_engine::fonts::{ExtPart, MathCharInfo};
+    let parts = |v: &Option<Vec<retex_font::texfont::MathPart>>| {
+        v.as_ref().map(|ps| {
+            ps.iter()
+                .map(|p| ExtPart {
+                    code: p.code,
+                    start: retex_font::texfont::round_sp(p.start),
+                    end: retex_font::texfont::round_sp(p.end),
+                    advance: retex_font::texfont::round_sp(p.advance),
+                    extender: p.extender,
+                })
+                .collect::<Rc<[ExtPart]>>()
+        })
+    };
+    mc.into_iter()
+        .map(|(c, m)| {
+            (
+                c,
+                MathCharInfo {
+                    next: m.next,
+                    top_accent: m.top_accent.map(retex_font::texfont::round_sp),
+                    vert: parts(&m.vert),
+                    horiz: parts(&m.horiz),
+                },
+            )
+        })
+        .collect()
 }
 
 /// The OpenType font behind engine font `f`, if any.
