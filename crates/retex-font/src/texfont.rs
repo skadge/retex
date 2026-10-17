@@ -310,6 +310,9 @@ impl TexFont {
             }
         }
         chars.sort_unstable_by_key(|&(c, _)| c);
+        if request.mode == crate::request::Mode::Base {
+            apply_base_substitutions(font, request, &mut chars);
+        }
 
         let widths: Vec<i32> = (0..n)
             .map(|g| scale(f64::from(font.advance(g as u16))))
@@ -538,6 +541,48 @@ impl PartialEq for TexFont {
 /// Text for ligature glyphs (from the components of `GSUB` ligature
 /// substitutions) and for unencoded glyphs named `base.suffix` where
 /// `base` is the name of an encoded glyph.
+/// Base mode: single and alternate substitutions of the enabled features
+/// change the glyph of a character (e.g. `+ssty=0` gives the script
+/// forms of a math font).
+fn apply_base_substitutions(font: &OpenTypeFont, request: &FontRequest, chars: &mut [(u32, u16)]) {
+    let Some(gsub) = &font.gsub else {
+        return;
+    };
+    let lookups = crate::shape::select(gsub, request);
+    for (li, alt) in lookups {
+        let Some(lookup) = gsub.lookups.get(li as usize) else {
+            continue;
+        };
+        for (_, g) in chars.iter_mut() {
+            for st in &lookup.subtables {
+                let new = match st {
+                    GsubSubtable::SingleDelta { coverage, delta } => coverage
+                        .get(*g)
+                        .map(|_| (i32::from(*g) + i32::from(*delta)).rem_euclid(65536) as u16),
+                    GsubSubtable::SingleList {
+                        coverage,
+                        substitutes,
+                    } => coverage
+                        .get(*g)
+                        .and_then(|k| substitutes.get(k as usize).copied()),
+                    GsubSubtable::Alternate {
+                        coverage,
+                        alternates,
+                    } => coverage
+                        .get(*g)
+                        .and_then(|k| alternates.get(k as usize))
+                        .and_then(|set| set.get(alt as usize).copied()),
+                    _ => None,
+                };
+                if let Some(n) = new {
+                    *g = n;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec<u32>> {
     let mut out: HashMap<u32, Vec<u32>> = HashMap::new();
     let code = |g: u16| glyph_codes.get(g as usize).copied().unwrap_or(u32::MAX);
