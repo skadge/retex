@@ -181,58 +181,72 @@ impl Engine {
 
     /// Inserts pattern discretionaries into the words of the list
     /// (LuaTeX's hyphenation pass, using `retex-hyph`).
+    ///
+    /// Observed: a word is hyphenated only if what precedes it lets a word
+    /// start and what follows it lets a word end. The list start and glue
+    /// let words start; kerns, penalties, discretionaries, marks and
+    /// `\vadjust`s stop that until the next glue; other glyphs, boxes,
+    /// rules, whatsits, math and direction nodes leave it as it is. A
+    /// word followed by a discretionary, a math node or a mark is not
+    /// hyphenated. With `\automatichyphenmode` > 0 automatic
+    /// discretionaries (from explicit hyphens) count as letting words
+    /// start and end.
     fn pattern_hyphenate(&mut self, head: NodeRef) {
         let hpen = self.eqtb.int(ip::HYPHENPENALTY);
-        let auto_mode = self.eqtb.int(ip::AUTOMATICHYPHENMODE);
+        let auto_ok = self.eqtb.int(ip::AUTOMATICHYPHENMODE) != 0;
         let mut run: Vec<NodeRef> = Vec::new();
         let mut word: Vec<NodeRef> = Vec::new();
         let mut codes: Vec<u32> = Vec::new();
         let mut pos: Vec<usize> = Vec::new();
-        let mut before = head;
+        let mut can_start = true;
         let mut p = self.nodes.next(head);
         while !p.is_null() {
-            // Collect a run of character glyphs.
-            if !(self.nodes.is_glyph(p) && self.nodes.subtype(p) & glyph_sub::CHARACTER != 0) {
-                before = p;
-                p = self.nodes.next(p);
+            if self.nodes.is_glyph(p) && self.nodes.subtype(p) & glyph_sub::CHARACTER != 0 {
+                // A run of character glyphs.
+                run.clear();
+                let mut q = p;
+                while !q.is_null()
+                    && self.nodes.is_glyph(q)
+                    && self.nodes.subtype(q) & glyph_sub::CHARACTER != 0
+                {
+                    run.push(q);
+                    q = self.nodes.next(q);
+                }
+                let end_ok = q.is_null()
+                    || match self.nodes.id(q) {
+                        id::DISC => auto_ok && self.nodes.subtype(q) == 2,
+                        id::MATH | id::MARK => false,
+                        _ => true,
+                    };
+                let bounds = (can_start, end_ok);
+                self.hyphenate_run(&run, hpen, bounds, &mut word, &mut codes, &mut pos);
+                p = q;
                 continue;
             }
-            run.clear();
-            let mut q = p;
-            while !q.is_null()
-                && self.nodes.is_glyph(q)
-                && self.nodes.subtype(q) & glyph_sub::CHARACTER != 0
-            {
-                run.push(q);
-                q = self.nodes.next(q);
+            match self.nodes.id(p) {
+                id::GLUE => can_start = true,
+                id::KERN | id::PENALTY | id::MARK | id::ADJUST => can_start = false,
+                id::DISC => can_start = auto_ok && self.nodes.subtype(p) == 2,
+                _ => {}
             }
-            let after = q;
-            // Compound words around automatic discretionaries are not
-            // hyphenated (\automatichyphenmode=0).
-            let next_to_auto = |e: &Engine, n: NodeRef| {
-                !n.is_null() && e.nodes.id(n) == id::DISC && e.nodes.subtype(n) == 2
-            };
-            let skip = auto_mode == 0 && (next_to_auto(self, before) || next_to_auto(self, after));
-            if !skip {
-                self.hyphenate_run(&run, hpen, &mut word, &mut codes, &mut pos);
-            }
-            before = self.nodes.prev(after);
-            if before.is_null() {
-                before = *run.last().unwrap_or(&head);
-            }
-            p = after;
+            p = self.nodes.next(p);
         }
     }
 
-    /// Hyphenates the words in a run of character glyphs.
+    /// Hyphenates the words in a run of character glyphs; `bounds` tells
+    /// whether words may start in the run and end at its end.
     fn hyphenate_run(
         &mut self,
         run: &[NodeRef],
         hpen: i32,
+        bounds: (bool, bool),
         word: &mut Vec<NodeRef>,
         codes: &mut Vec<u32>,
         pos: &mut Vec<usize>,
     ) {
+        if !bounds.0 {
+            return;
+        }
         let mut i = 0;
         while i < run.len() {
             // A word: glyphs of one language with non-zero hj codes.
@@ -267,6 +281,9 @@ impl Engine {
                 i += 1;
             }
             if word.len() < 2 {
+                continue;
+            }
+            if !bounds.1 && word.last() == run.last() {
                 continue;
             }
             let Some(first) = self.nodes.glyph(word[0]).cloned() else {

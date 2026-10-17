@@ -1,0 +1,1026 @@
+ restricted system commands enabled.
+**hyph-word-context.tex
+(./hyph-word-context.tex
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\rule(*+*)x1.0
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.11 \t{\vrule width 1pt}
+                         
+
+! \textfont1 is undefined (character 99).
+<argument> $c$
+              
+...
+l.12 \t{$c$}
+            
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\mathon
+..\mathoff
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.12 \t{$c$}
+            
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 113.30534fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f l
+..\f i
+..\f t
+..\f e
+..\f r
+..\f a
+..\f l
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.13 \t{\pdfextension literal{}}
+                                
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\mark{}
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.14 \t{\mark{}}
+                
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.15 \t{\vadjust{}}
+                   
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\kern0.0 (italic)
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.16 \t{\/}
+           
+
+> \box0=
+\vbox(8.88889+0.0)x200.0, direction TLT
+.\hbox(6.94444+1.94444)x200.0, glue set 136.11095fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f ,
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.17 \t{,}
+          
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\glue 1.0
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.18 \t{\hskip 1pt}
+                   
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 0
+..\glue 1.0
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.19 \t{\penalty 0 \hskip 1pt}
+                              
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\glue 1.0
+..\penalty 0
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.20 \t{\hskip 1pt\penalty 0 }
+                              
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\kern1.0
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.21 \t{\kern1pt}
+                 
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 136.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\kern1.0
+..\glue 1.0
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.22 \t{\kern1pt\hskip 1pt}
+                           
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\discretionary (penalty 0)
+...< \f -
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.23 \t{\-}
+           
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\discretionary (penalty 0)
+...< \f -
+..\glue 1.0
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.24 \t{\-\hskip 1pt}
+                     
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\glue 1.0
+..\discretionary (penalty 0)
+...< \f -
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.25 \t{\hskip 1pt\-}
+                     
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 134.44429fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\discretionary (penalty 0)
+...< \f x
+...> \f y
+...> \kern-0.27779 (font)
+...= \f z
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.26 \t{\discretionary{x}{y}{z}}
+                                
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.27 \t{\hbox{}}
+                
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\kern1.0
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.28 \t{\hbox{}\kern1pt}
+                        
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 137.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\kern1.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.29 \t{\kern1pt\hbox{}}
+                        
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 136.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\rule(*+*)x1.0
+..\kern1.0
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.30 \t{\vrule width 1pt\kern1pt}
+                                 
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 138.88873fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\begindir TLT
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\enddir TLT
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.31 \t{\textdir TLT}
+                     
+
+> \box0=
+\vbox(8.88889+0.0)x200.0, direction TLT
+.\hbox(6.94444+1.94444)x200.0, glue set 135.11095fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\kern1.0
+..\f ,
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...x {\noindent abcabc#1abcabc\par }\showbox 0 
+                                                  
+l.32 \t{\kern 1pt,}
+                   
+
+)
+No pages of output.
+

@@ -251,16 +251,8 @@ impl Engine {
         }
         let pen = self.new_penalty_node(INF_PENALTY);
         self.nodes.link(tail, pen);
-        // Directions still open end before \parfillskip (see `dirs`).
-        let mut open = Vec::new();
-        self.track_open_dirs(self.nodes.next(temp_head), pen, &mut open);
-        let mut before_pfs = pen;
-        if let Some((h, t)) = self.end_dir_nodes(&open) {
-            self.nodes.link(pen, h);
-            before_pfs = t;
-        }
         let pfs = self.new_param_glue(glue_sub::PAR_FILL_SKIP);
-        self.nodes.link(before_pfs, pfs);
+        self.nodes.link(pen, pfs);
         let last_line_fill = pfs;
         self.pop_nest();
         // LuaTeX: node processing and the pre_linebreak_filter.
@@ -1307,13 +1299,22 @@ impl Engine {
                 }
                 q = r;
             }
-            if bi + 1 < breaks.len()
-                && let Some((h, t)) = self.end_dir_nodes(&open_dirs)
-            {
-                // Close the open directions before \rightskip.
-                let p = self.find_prev_in(temp_head, q);
+            if let Some((h, t)) = self.end_dir_nodes(&open_dirs) {
+                // Close the open directions before \rightskip, or on the
+                // last line before \parfillskip (after line breaking, so
+                // that they make no breakpoint).
+                let mut at = q;
+                if bi + 1 == breaks.len() {
+                    let p = self.find_prev_in(temp_head, q);
+                    if self.nodes.id(p) == id::GLUE
+                        && self.nodes.subtype(p) == glue_sub::PAR_FILL_SKIP
+                    {
+                        at = p;
+                    }
+                }
+                let p = self.find_prev_in(temp_head, at);
                 self.nodes.link(p, h);
-                self.nodes.link(t, q);
+                self.nodes.link(t, at);
             }
             if !local_right.is_null() {
                 // The right local box goes before \rightskip (and before

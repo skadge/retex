@@ -40,6 +40,7 @@ const MUST_PASS: &[&str] = &[
     "expandglyphs",
     "firstpass",
     "fontdimen-grow",
+    "hyph-word-context",
     "images",
     "lua-hashes",
     "luadef",

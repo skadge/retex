@@ -1,0 +1,33 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Which words the hyphenation pass hyphenates: what may precede and
+% follow a word.
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\lccode`a=`a \lccode`b=`b \lccode`c=`c
+\savinghyphcodes=1 \patterns{a1b b1c} \lefthyphenmin=1 \righthyphenmin=1
+\defaulthyphenchar=`- \font\f=cmr10 \f \textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\hbadness=10000 \hsize=200pt \parindent=0pt \parfillskip=0pt plus 1fil
+\def\t#1{\setbox0\vbox{\noindent abcabc#1abcabc\par}\showbox0 }
+\t{\vrule width 1pt}
+\t{$c$}
+\t{\pdfextension literal{}}
+\t{\mark{}}
+\t{\vadjust{}}
+\t{\/}
+\t{,}
+\t{\hskip 1pt}
+\t{\penalty 0 \hskip 1pt}
+\t{\hskip 1pt\penalty 0 }
+\t{\kern1pt}
+\t{\kern1pt\hskip 1pt}
+\t{\-}
+\t{\-\hskip 1pt}
+\t{\hskip 1pt\-}
+\t{\discretionary{x}{y}{z}}
+\t{\hbox{}}
+\t{\hbox{}\kern1pt}
+\t{\kern1pt\hbox{}}
+\t{\vrule width 1pt\kern1pt}
+\t{\textdir TLT}
+\t{\kern 1pt,}
+\end
