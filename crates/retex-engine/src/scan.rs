@@ -161,8 +161,10 @@ impl Engine {
 
     /// Looks for a keyword (`scan_keyword`); letters match either case.
     pub fn scan_keyword(&mut self, s: &str) -> bool {
-        let mut matched: Vec<Token> = Vec::new();
+        // Keywords are short: the matched tokens stay on the stack.
+        let mut matched = [Token(0); 32];
         let bytes = s.as_bytes();
+        debug_assert!(bytes.len() <= matched.len());
         let mut k = 0;
         while k < bytes.len() {
             self.get_x_token();
@@ -173,12 +175,12 @@ impl Engine {
                 c
             };
             if self.cur_cs == NO_CS && (self.cur_chr == c || self.cur_chr == upper) {
-                matched.push(self.cur_tok);
+                matched[k] = self.cur_tok;
                 k += 1;
-            } else if self.cur_cmd != Cmd::Spacer || !matched.is_empty() {
+            } else if self.cur_cmd != Cmd::Spacer || k > 0 {
                 self.back_input();
-                if !matched.is_empty() {
-                    self.back_list(Rc::from(matched));
+                if k > 0 {
+                    self.back_list(Rc::from(&matched[..k]));
                 }
                 return false;
             }
