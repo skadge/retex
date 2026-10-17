@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -437,6 +437,18 @@ impl Engine {
                 .map(|t| t.raw.clone())
                 .unwrap_or_default();
             fonts.bytes(&raw);
+            match &fi.math_constants {
+                None => fonts.u(0),
+                Some(m) => {
+                    let mut kv: Vec<(&String, &i32)> = m.iter().collect();
+                    kv.sort();
+                    fonts.u(kv.len() as u64 + 1);
+                    for (k, v) in kv {
+                        fonts.bytes(k.as_bytes());
+                        fonts.i((*v).into());
+                    }
+                }
+            }
         }
         // Miscellaneous state.
         let mut misc = Writer::default();
@@ -857,6 +869,15 @@ impl Engine {
                 fi.lig_kern = crate::fonts::lig_kern_table(&tfm, &scaled.kerns);
                 fi.right_boundary = tfm.bchar.map(u32::from);
                 fi.data = Some(crate::fonts::tfm_font_data(tfm, raw.to_vec()));
+            }
+            let nm = r.u()? as usize;
+            if nm > 0 {
+                let mut m = crate::fonts::MathConstants::new();
+                for _ in 1..nm {
+                    let k = String::from_utf8_lossy(r.bytes()?).into_owned();
+                    m.insert(k, r.i32()?);
+                }
+                fi.math_constants = Some(std::rc::Rc::new(m));
             }
             self.fonts.fonts.push(fi);
             self.fonts.id_cs.push(cs);

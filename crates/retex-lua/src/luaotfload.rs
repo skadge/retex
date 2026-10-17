@@ -270,6 +270,13 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             data: Some(FontData(Rc::new(font.clone()))),
             lig_kern: Default::default(),
             right_boundary: None,
+            math_constants: tex.math.as_ref().map(|m| {
+                Rc::new(
+                    m.iter()
+                        .map(|(k, v)| ((*k).to_owned(), v.to_sp()))
+                        .collect(),
+                )
+            }),
         };
         e.register_font(info)
     })?;

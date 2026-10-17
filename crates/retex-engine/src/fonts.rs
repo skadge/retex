@@ -166,7 +166,14 @@ pub struct FontInfo {
     pub lig_kern: LigKernMap,
     /// The right boundary character (TFM's `bchar`), if any.
     pub right_boundary: Option<u32>,
+    /// The OpenType `MathConstants` (in scaled points, or percent), for
+    /// fonts loaded with a MATH table; they set the `\Umath…` parameters
+    /// when the font is assigned to a math family.
+    pub math_constants: Option<std::rc::Rc<MathConstants>>,
 }
+
+/// Named OpenType math constants (luaotfload's `MathConstants`).
+pub type MathConstants = HashMap<String, i32>;
 
 impl Default for FontInfo {
     fn default() -> Self {
@@ -192,6 +199,7 @@ impl FontInfo {
             ignore_ligatures: 0,
             lig_kern: LigKernMap::default(),
             right_boundary: None,
+            math_constants: None,
             data: None,
         }
     }
@@ -673,6 +681,7 @@ impl Engine {
             ignore_ligatures: 0,
             lig_kern: lig_kern_table(&tfm, &scaled.kerns),
             right_boundary: tfm.bchar.map(u32::from),
+            math_constants: None,
             data: Some(tfm_font_data(tfm, data)),
         })
     }

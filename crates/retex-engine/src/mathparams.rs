@@ -19,6 +19,10 @@
 //! * `\Umathspaceafterscript` is set from `\scriptspace` (globally, for all
 //!   styles still undefined) when the first formula is typeset, and never
 //!   again.
+//!
+//! A font with OpenType `MathConstants` sets the parameters of its size
+//! from them instead, whatever the family (manual table; `\Umathquad` is
+//! the font size and the limit kerns are zero).
 
 use crate::Engine;
 use crate::codes::UNDEFINED_MATH_PARAM;
@@ -235,8 +239,233 @@ impl Engine {
 
     /// Sets the math parameters from an OpenType MATH table; returns false
     /// if font `f` has none.
-    pub fn set_opentype_math_params(&mut self, _global: bool, _size: u32, _f: u32) -> bool {
-        false
+    pub fn set_opentype_math_params(&mut self, global: bool, size: u32, f: u32) -> bool {
+        let Some(mc) = self.font(f).math_constants.clone() else {
+            return false;
+        };
+        let font_size = self.font(f).size;
+        // (parameter, constant for D and D', constant for the other styles)
+        // from the LuaTeX manual's "Font-based math parameters"; a
+        // constant the font lacks leaves the parameter alone.
+        const MAP: &[(u32, &str, &str)] = &[
+            (mp::AXIS, "AxisHeight", "AxisHeight"),
+            (mp::OPERATOR_SIZE, "DisplayOperatorMinHeight", ""),
+            (
+                mp::FRACTION_DEL_SIZE,
+                "FractionDelimiterDisplayStyleSize",
+                "FractionDelimiterSize",
+            ),
+            (
+                mp::FRACTION_DENOM_DOWN,
+                "FractionDenominatorDisplayStyleShiftDown",
+                "FractionDenominatorShiftDown",
+            ),
+            (
+                mp::FRACTION_DENOM_VGAP,
+                "FractionDenominatorDisplayStyleGapMin",
+                "FractionDenominatorGapMin",
+            ),
+            (
+                mp::FRACTION_NUM_UP,
+                "FractionNumeratorDisplayStyleShiftUp",
+                "FractionNumeratorShiftUp",
+            ),
+            (
+                mp::FRACTION_NUM_VGAP,
+                "FractionNumeratorDisplayStyleGapMin",
+                "FractionNumeratorGapMin",
+            ),
+            (
+                mp::FRACTION_RULE,
+                "FractionRuleThickness",
+                "FractionRuleThickness",
+            ),
+            (
+                mp::SKEWED_FRACTION_HGAP,
+                "SkewedFractionHorizontalGap",
+                "SkewedFractionHorizontalGap",
+            ),
+            (
+                mp::SKEWED_FRACTION_VGAP,
+                "SkewedFractionVerticalGap",
+                "SkewedFractionVerticalGap",
+            ),
+            (
+                mp::LIMIT_ABOVE_BGAP,
+                "UpperLimitBaselineRiseMin",
+                "UpperLimitBaselineRiseMin",
+            ),
+            (mp::LIMIT_ABOVE_VGAP, "UpperLimitGapMin", "UpperLimitGapMin"),
+            (
+                mp::LIMIT_BELOW_BGAP,
+                "LowerLimitBaselineDropMin",
+                "LowerLimitBaselineDropMin",
+            ),
+            (mp::LIMIT_BELOW_VGAP, "LowerLimitGapMin", "LowerLimitGapMin"),
+            (
+                mp::OVER_DELIMITER_VGAP,
+                "StretchStackGapBelowMin",
+                "StretchStackGapBelowMin",
+            ),
+            (
+                mp::OVER_DELIMITER_BGAP,
+                "StretchStackTopShiftUp",
+                "StretchStackTopShiftUp",
+            ),
+            (
+                mp::UNDER_DELIMITER_VGAP,
+                "StretchStackGapAboveMin",
+                "StretchStackGapAboveMin",
+            ),
+            (
+                mp::UNDER_DELIMITER_BGAP,
+                "StretchStackBottomShiftDown",
+                "StretchStackBottomShiftDown",
+            ),
+            (
+                mp::OVERBAR_KERN,
+                "OverbarExtraAscender",
+                "OverbarExtraAscender",
+            ),
+            (
+                mp::OVERBAR_RULE,
+                "OverbarRuleThickness",
+                "OverbarRuleThickness",
+            ),
+            (mp::OVERBAR_VGAP, "OverbarVerticalGap", "OverbarVerticalGap"),
+            (
+                mp::RADICAL_KERN,
+                "RadicalExtraAscender",
+                "RadicalExtraAscender",
+            ),
+            (
+                mp::RADICAL_RULE,
+                "RadicalRuleThickness",
+                "RadicalRuleThickness",
+            ),
+            (
+                mp::RADICAL_VGAP,
+                "RadicalDisplayStyleVerticalGap",
+                "RadicalVerticalGap",
+            ),
+            (
+                mp::RADICAL_DEGREE_BEFORE,
+                "RadicalKernBeforeDegree",
+                "RadicalKernBeforeDegree",
+            ),
+            (
+                mp::RADICAL_DEGREE_AFTER,
+                "RadicalKernAfterDegree",
+                "RadicalKernAfterDegree",
+            ),
+            (
+                mp::RADICAL_DEGREE_RAISE,
+                "RadicalDegreeBottomRaisePercent",
+                "RadicalDegreeBottomRaisePercent",
+            ),
+            (
+                mp::SPACE_AFTER_SCRIPT,
+                "SpaceAfterScript",
+                "SpaceAfterScript",
+            ),
+            (
+                mp::STACK_DENOM_DOWN,
+                "StackBottomDisplayStyleShiftDown",
+                "StackBottomShiftDown",
+            ),
+            (
+                mp::STACK_NUM_UP,
+                "StackTopDisplayStyleShiftUp",
+                "StackTopShiftUp",
+            ),
+            (mp::STACK_VGAP, "StackDisplayStyleGapMin", "StackGapMin"),
+            (
+                mp::SUB_SHIFT_DOWN,
+                "SubscriptShiftDown",
+                "SubscriptShiftDown",
+            ),
+            (
+                mp::SUB_SHIFT_DROP,
+                "SubscriptBaselineDropMin",
+                "SubscriptBaselineDropMin",
+            ),
+            (
+                mp::SUB_SUP_SHIFT_DOWN,
+                "SubscriptShiftDownWithSuperscript",
+                "SubscriptShiftDownWithSuperscript",
+            ),
+            (mp::SUB_TOP_MAX, "SubscriptTopMax", "SubscriptTopMax"),
+            (
+                mp::SUB_SUP_VGAP,
+                "SubSuperscriptGapMin",
+                "SubSuperscriptGapMin",
+            ),
+            (
+                mp::SUP_BOTTOM_MIN,
+                "SuperscriptBottomMin",
+                "SuperscriptBottomMin",
+            ),
+            (
+                mp::SUP_SHIFT_DROP,
+                "SuperscriptBaselineDropMax",
+                "SuperscriptBaselineDropMax",
+            ),
+            (
+                mp::SUP_SUB_BOTTOM_MAX,
+                "SuperscriptBottomMaxWithSubscript",
+                "SuperscriptBottomMaxWithSubscript",
+            ),
+            (
+                mp::UNDERBAR_KERN,
+                "UnderbarExtraDescender",
+                "UnderbarExtraDescender",
+            ),
+            (
+                mp::UNDERBAR_RULE,
+                "UnderbarRuleThickness",
+                "UnderbarRuleThickness",
+            ),
+            (
+                mp::UNDERBAR_VGAP,
+                "UnderbarVerticalGap",
+                "UnderbarVerticalGap",
+            ),
+            (
+                mp::CONNECTOR_OVERLAP_MIN,
+                "MinConnectorOverlap",
+                "MinConnectorOverlap",
+            ),
+        ];
+        for &s in size_styles(size) {
+            let display = s < 2;
+            let cramped = s % 2 == 1;
+            for &(p, d, o) in MAP {
+                let key = if display { d } else { o };
+                if let Some(&v) = mc.get(key) {
+                    self.define_math_param(global, p, s, v);
+                }
+            }
+            let sup = if cramped {
+                "SuperscriptShiftUpCramped"
+            } else {
+                "SuperscriptShiftUp"
+            };
+            if let Some(&v) = mc.get(sup) {
+                self.define_math_param(global, mp::SUP_SHIFT_UP, s, v);
+            }
+            // Observed: without SubscriptShiftDownWithSuperscript (as in
+            // Latin Modern Math) SubscriptShiftDown is used.
+            if !mc.contains_key("SubscriptShiftDownWithSuperscript")
+                && let Some(&v) = mc.get("SubscriptShiftDown")
+            {
+                self.define_math_param(global, mp::SUB_SUP_SHIFT_DOWN, s, v);
+            }
+            // Not in the MATH table (manual, note 1).
+            self.define_math_param(global, mp::QUAD, s, font_size);
+            self.define_math_param(global, mp::LIMIT_ABOVE_KERN, s, 0);
+            self.define_math_param(global, mp::LIMIT_BELOW_KERN, s, 0);
+        }
+        true
     }
 
     /// Initializes the parameters LuaTeX sets when the first formula is

@@ -80,6 +80,14 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
         }
     }
     info.chars = chars;
+    if let Some(mc) = t.get::<Option<Table>>("MathConstants")? {
+        let mut m = retex_engine::fonts::MathConstants::new();
+        for pair in mc.pairs::<String, f64>() {
+            let (k, v) = pair?;
+            m.insert(k, v.round() as i32);
+        }
+        info.math_constants = Some(std::rc::Rc::new(m));
+    }
     info.hyphen_char = t.get::<Option<i32>>("hyphenchar")?.unwrap_or(i32::MIN);
     info.skew_char = t.get::<Option<i32>>("skewchar")?.unwrap_or(i32::MIN);
     info.kind = FontKind::OpenType;
