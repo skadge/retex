@@ -46,6 +46,12 @@ impl Engine {
         };
         self.print_font_id(f);
         self.printer.print_char(' ' as u32);
+        self.print_glyph_char(p, c);
+    }
+
+    /// Prints the character of glyph `p` (code `c`), through the
+    /// `glyph_info` callback when one is set.
+    fn print_glyph_char(&mut self, p: NodeRef, c: u32) {
         match self.run_glyph_info(p) {
             None => self.printer.print_char(c),
             Some(Some(text)) => self.printer.print_callback_bytes(&text),
@@ -69,7 +75,7 @@ impl Engine {
                             self.printer.print_char(' ' as u32);
                             self.ts.font_in_short_display = i64::from(f);
                         }
-                        self.printer.print_char(c);
+                        self.print_glyph_char(p, c);
                     }
                 }
                 NodeData::Box(_)

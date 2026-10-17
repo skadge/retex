@@ -6,4 +6,12 @@
 \setbox0\hbox{\x\char21 A}\showbox0
 \directlua{callback.register("glyph_info", function(n) return "" end)}
 \setbox0\hbox{\x\char21 A}\showbox0
+\font\x=cmr10 \setbox0\hbox{\x ffi fl A}\showbox0
+\directlua{callback.register("glyph_info", function(n) return "<" .. n.char .. ">" end)}
+\setbox0\hbox{\x ffi fl A}\showbox0
+\directlua{callback.register("glyph_info", function(n) return nil end)}
+\setbox0\hbox{\x ffi fl A}\showbox0
+\directlua{callback.register("glyph_info", function(n) return "<" .. n.char .. ">" end)}
+\hbadness=0 \setbox0\hbox to 5pt{\x ffi A}
+\hsize=20pt \parindent=0pt \tracingparagraphs=1 \setbox0\vbox{\x Affi fl ffi Aaa Bbb}
 \end
