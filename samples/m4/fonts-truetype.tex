@@ -1,0 +1,64 @@
+% M4 sample: TrueType (glyf outline) fonts, embedded by LuaTeX as
+% CIDFontType2 with a FontFile2 subset that keeps the glyph ids. DejaVu
+% Sans and Serif (2048 units per em, hinted) in four faces at several
+% sizes; accented letters are composite glyphs whose components move to
+% free glyph slots, some nested (ǟ = adieresis + macron). Josefin Sans
+% has a STAT table: its glyphs are decomposed and rewritten.
+\documentclass{article}
+\usepackage{fontspec}
+\setmainfont{DejaVuSerif.ttf}[
+  BoldFont=DejaVuSerif-Bold.ttf,
+  ItalicFont=DejaVuSerif-Italic.ttf,
+  BoldItalicFont=DejaVuSerif-BoldItalic.ttf]
+\setsansfont{DejaVuSans.ttf}[
+  BoldFont=DejaVuSans-Bold.ttf,
+  ItalicFont=DejaVuSans-Oblique.ttf,
+  BoldItalicFont=DejaVuSans-BoldOblique.ttf]
+\newfontfamily\josefin{JosefinSans-Regular.ttf}[
+  ItalicFont=JosefinSans-Italic.ttf]
+\usepackage{graphicx}
+\begin{document}
+\section{DejaVu Serif}
+The quick brown fox jumps over the lazy dog. WAVE AVATAR To, Yo, Te.
+Kerning: AVAWAY LTA ``quoted'' (parenthesised) 0123456789.
+\textit{Italic text: dialogue prosody gaze, fine flowers.}
+\textbf{Bold text} and \textbf{\textit{bold italic}}.
+
+Accents: àáâãäå èéêëìíîï òóôõöùúûüýÿ çñ ÀÁÂÃÄÅ ÈÉÊË ÇÑ ŒœÆæ ß ł Ł ő ű.
+Nested: ǖ ǘ ǚ ǜ ǟ ȭ ȫ ǻ Ǟ. \textbf{Gräßlich Übermäßig Ærø} \textit{déjà vu,
+naïve façade}.
+
+{\small Small: The quick brown fox, à la carte, crème brûlée.}
+{\footnotesize Footnote size: The quick brown fox, ångström.}
+
+{\fontsize{5.5}{6.5}\selectfont Five and a half: dialogue prosody gaze
+AVAWAY To, ÉÈÊË.}
+
+{\fontsize{14.4}{17}\selectfont Fourteen four: Ærøskøbing, Ōsaka, Łódź.}
+
+{\fontsize{24.88}{30}\selectfont Large: Å Ǻ é ǖ To}
+
+\section{DejaVu Sans}
+\sffamily
+The quick brown fox jumps over the lazy dog. WAVE AVATAR To, Yo, Te.
+\textit{Oblique: dialogue prosody gaze, fine flowers.}
+\textbf{Bold text} and \textbf{\textit{bold oblique}}.
+
+Accents: àáâãäå èéêëìíîï òóôõöùúûüýÿ çñ ÀÁÂÃÄÅ ÈÉÊË ÇÑ ő ű.
+Nested: ǖ ǘ ǚ ǜ ǟ ȭ ȫ ǻ Ǟ.
+
+{\fontsize{7.3}{9}\selectfont Seven point three: AVAWAY To ǟ ȭ.}
+{\fontsize{8.9}{10}\selectfont Eight point nine: AVAWAY To ǟ ȭ.}
+
+{\fontsize{0.33}{1}\selectfont A tiny line of text, DEF HHH abc. The
+first glyph of a line can need a TJ adjustment at this size.}
+
+\noindent\rotatebox{30}{\fontsize{6}{7}\selectfont\itshape fine-cuts ǟ}
+\quad\rotatebox{-17}{\fontsize{6}{7}\selectfont trained models}
+\quad\rotatebox{90}{\bfseries WP7 -- portfolio}
+\rmfamily
+
+\section{Josefin Sans}
+{\josefin The quick brown fox jumps over the lazy dog. àéöÅ ÇÑ ő ű.
+\textit{Italic: AVAWAY To, àéöÅ.}}
+\end{document}
