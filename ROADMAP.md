@@ -42,34 +42,14 @@ The engine already produces LuaTeX's exact output, so that is what
 compatibility mode uses; the default mode is a presentation layer on top of
 the same events.
 
-## Real-world sample
+## Real-world samples
 
-`samples/private/project/` is a second project-wide acceptance test: a
-30-page private document (`source/project.tex` with the custom class
-`its own class file`). It exercises what the pgf suite does not:
-
-* fonts: `fontspec` with OpenType text faces (newtx `ztm-*.otf`, Inter,
-  FiraMono) next to Type 1 math fonts (NewTXMI, txsys, CMR);
-* bibliography: `biblatex` with `biber`, about 1,100 entries in two `.bib`
-  files;
-* tables: `longtable`, `ltablex`, `siunitx`;
-* boxes and layout: `mdframed`, `caption`, `footmisc`, `enumitem`,
-  non-trivial macros in the class;
-* graphics: TikZ figures, `pgfgantt` Gantt charts, JPEG images;
-* PDF features: `hyperref` links, bookmarks and metadata.
-
-`output.pdf` was produced by LuaTeX 1.16.0 (TeX Live 2023). It is kept as a
-visual reference only, because package and font versions differ from the
-reference environment. The raster gate compares retex against `lualatex` +
-`biber` run in the reference environment, which needs the Debian packages
-`texlive-fonts-extra` (newtx, inter, firamono) and `biber`.
-
-The acceptance criterion: a single `retex project.tex`, started from a clean
-directory, produces the final PDF, with the pass driver running biber and
-rerunning on its own. The PDF must be raster-identical to the
-reference-environment build and generated at least 10× faster. From M1 on, the
-number of raster-identical pages is tracked as a progress metric
-(`cargo xtask oracle samples/private/project/source/project.tex`).
+Besides the samples in `samples/`, real-world documents that cannot be
+published (a private document with biblatex/biber, an ACM paper, a beamer
+deck) are kept outside the repository and used as local acceptance tests:
+a single `retex` run must produce a PDF raster-identical to the `lualatex`
+build of the same sources in the reference environment, at least 10×
+faster.
 
 ## Reference environment
 
@@ -113,11 +93,10 @@ chapters, running heads, roman/arabic page numbers, verbatim, appendix),
 `footnotes-math.tex` (`\thanks`, footnotes, `\textsuperscript`, small
 formulas in text). Math in M1 means what these need: math mode with scripts,
 fractions, radicals and big operators in traditional (TFM) fonts.
-**Gate:** every sample in `samples/m1/`, and `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
-paper: two columns, Libertine fonts, floats, BibTeX references) built with a
-single `retex article.tex` is raster-identical to the `lualatex` + `bibtex`
-reference build, at least 10× faster. (The reference build takes about 24 s:
-three lualatex runs and one bibtex run.)
+**Gate:** every sample in `samples/m1/` is raster-identical to its
+reference, and a two-column ACM paper with BibTeX references (a local
+real-world sample) built with a single `retex` run is raster-identical to
+the `lualatex` + `bibtex` reference build, at least 10× faster.
 **Automatic multi-pass compilation:** retex reruns in-process until the
 auxiliary files reach a fixed point (see `ARCHITECTURE.md`, *Pass driver*), so
 users never rerun by hand to get the table of contents or cross-references
@@ -185,8 +164,8 @@ subsetting, the full set of OpenType features, `babel`/`polyglossia`,
 `mode=harf` parity through a native shaper.
 makeindex is called from the pass driver, so its reruns are automatic too
 (BibTeX and biber already are, from M1).
-**Gate:** `samples/private/project` is accepted as described in
-*Real-world sample*.
+**Gate:** the local real-world samples are accepted as described in
+*Real-world samples*.
 
 ### M7 — Conformance at scale and performance
 Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
