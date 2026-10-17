@@ -1103,8 +1103,26 @@ impl Engine {
         if (0..65536).contains(&n) { n } else { 255 }
     }
 
+    /// With `\partokencontext` at least `level` and a paragraph in progress,
+    /// a group end that would end the paragraph directly reads the
+    /// par-token first: the right brace is put back behind it and true is
+    /// returned (pdfTeX's \partokencontext: 1 for \vbox, \vtop and
+    /// \vcenter; 2 also for \insert, \vadjust, \noalign and \valign items).
+    pub fn par_token_before_group_end(&mut self, level: i32) -> bool {
+        if self.mode != Mode::Horizontal || self.eqtb.int(ip::PARTOKENCONTEXT) < level {
+            return false;
+        }
+        self.back_input();
+        self.cur_tok = Token::cs(self.par_token_cs);
+        self.back_input();
+        true
+    }
+
     /// Ends an insertion or adjustment group (§1100).
     fn finish_insert_group(&mut self) {
+        if self.par_token_before_group_end(2) {
+            return;
+        }
         self.end_graf();
         let q = self.eqtb.glue(gp::SPLITTOPSKIP);
         let d = self.eqtb.dimen(dp::SPLITMAXDEPTH);
@@ -1644,10 +1662,16 @@ impl Engine {
                 self.package(false);
             }
             GroupCode::Vbox => {
+                if self.par_token_before_group_end(1) {
+                    return;
+                }
                 self.end_graf();
                 self.package(false);
             }
             GroupCode::Vtop => {
+                if self.par_token_before_group_end(1) {
+                    return;
+                }
                 self.end_graf();
                 self.package(true);
             }
@@ -1664,6 +1688,9 @@ impl Engine {
                 self.ins_error();
             }
             GroupCode::NoAlign => {
+                if self.par_token_before_group_end(2) {
+                    return;
+                }
                 self.end_graf();
                 self.unsave();
                 self.align_peek();

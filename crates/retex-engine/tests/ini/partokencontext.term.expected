@@ -1,0 +1,52 @@
+ restricted system commands enabled.
+(./partokencontext.tex vbox vtop vcenter vadjust insert noalign | vbox
+[par in 4] vtop [par in 5] vcenter [par in 12] vadjust insert noalign | vbox
+[par in 4] vtop [par in 5] vcenter [par in 12] vadjust [par in 11] insert
+[par in 11] noalign [par in 7] |
+! Undefined control sequence.
+l.27 ...okencontext=2 \noindent x\vadjust{d\egroup
+                                                   y}\showbox0
+[par in 11]
+> \box0=
+\vbox(17.49997+0.0)x100.0, direction TLT
+.\hbox(4.30554+0.0)x5.2778, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.2778, direction TLT
+...\tenrm x
+..\glue(\tabskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x100.0, glue set 96.94443fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\tenrm f
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x5.2778, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.2778, direction TLT
+...\tenrm y
+..\glue(\tabskip) 0.0
+
+! OK.
+l.27 ...2 \noindent x\vadjust{d\egroup y}\showbox0
+                                                  
+[par in 4]
+! You can't use `\end' in internal vertical mode.
+<recently read> \end 
+                     
+l.28 \end
+         
+)
+! Emergency stop.
+<*> partokencontext.tex
+                       
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on partokencontext.log.

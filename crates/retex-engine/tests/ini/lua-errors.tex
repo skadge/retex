@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{error("plain error")}
+\directlua{local x = nil; x.y = 1}
+\directlua{tex.getcatcode(-1)}
+\directlua{tex.getmath("foo", "text")}
+\directlua{string.rep()}
+\directlua{local function f() tex.getcatcode(-1) end f()}
+\directlua{local function f() error("inner") end f()}
+\directlua{error("noloc", 0)}
+\end

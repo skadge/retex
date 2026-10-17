@@ -1,0 +1,51 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\_=8 \catcode`\$=3 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5
+\font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \delcode`.=0
+\nulldelimiterspace=1.2pt
+% The mlist_to_hlist callback, node.mlist_to_hlist, tex.getmath and the
+% subtypes of delimiter boxes (mathchar, vextensible, vdelimiter).
+\directlua{
+local function rec(h, d)
+  for n in node.traverse(h) do
+    local t = n.subtype
+    if n.id == node.id("hlist") or n.id == node.id("vlist") then
+      if not (t == 9 or t == 11 or t == 13) then t = "_" end
+    end
+    local s = string.rep(".", d) .. node.type(n.id) .. " " .. tostring(t)
+    if n.id == node.id("hlist") or n.id == node.id("vlist") then
+      s = s .. " shift=" .. n.shift .. " w=" .. n.width .. (n.head and "" or " empty")
+      texio.write_nl("term and log", s)
+      rec(n.head, d + 1)
+    else
+      texio.write_nl("term and log", s)
+    end
+  end
+end
+callback.register("mlist_to_hlist", function(h, st, pen)
+  texio.write_nl("term and log", "CB style=" .. tostring(st) .. " pen=" .. tostring(pen))
+  local r = node.mlist_to_hlist(h, st, pen)
+  rec(r, 1)
+  return r
+end)
+texio.write_nl("term and log", "axis=" .. tex.getmath("axis", "text") .. " " .. tex.getmath("axis", "crampedscript"))
+texio.write_nl("term and log", "unset=" .. tex.getmath("stackvgap", "text") .. " " .. tostring(tex.getmath("ordordspacing", "text")))
+}
+\setbox0\hbox{$\left. x \right.$}
+\setbox0\hbox{$\left( \vcenter to 20pt{} \right)$}
+\setbox0\hbox{$\left( \vrule height 30pt depth 30pt \right)$}
+\setbox0\hbox{${a\atopwithdelims.( b}$}
+\setbox0\hbox{${a\atop b}$}
+\setbox0\hbox{$x\over y$}\showbox0
+\setbox0\hbox{$\displaystyle x$}
+\setbox0\vbox{\hsize100pt \noindent$$x\eqno y$$}
+\hsize100pt \noindent $x$\par
+\end

@@ -392,8 +392,12 @@ impl Engine {
             if self.ini_version { "  (INITEX)" } else { "" }
         );
         self.printer.term_raw(banner.as_bytes());
-        self.printer
-            .term_raw(b"\n restricted system commands enabled.\n");
+        self.printer.term_raw(b"\n");
+        let shell = self.shell_escape_banner();
+        if !shell.is_empty() {
+            self.printer.term_raw(shell.as_bytes());
+            self.printer.term_raw(b"\n");
+        }
         self.printer.term_offset = 0;
         self.printer.update_terminal();
         // The first line goes into a terminal level.

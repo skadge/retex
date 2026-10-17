@@ -1,0 +1,122 @@
+ restricted system commands enabled.
+**math-accent-center.tex
+(./math-accent-center.tex
+> \box0=
+\hbox(8.98335+2.4821)x88.03848, direction TLT
+.\mathon
+.\teni f
+.\kern1.0764 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni f
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 2
+.\teni f
+.\vbox(10.62213+0.0)x5.56253, shifted 2.4821, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.0764, direction TLT
+...\sevenrm 2
+..\kern1.59991 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 2
+.\teni V
+.\kern2.22223 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni V
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 1
+.\teni P
+.\vbox(10.62213+0.0)x5.87503, shifted 2.4821, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.3889, direction TLT
+...\sevenrm 2
+..\kern1.59991 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 1
+.\teni f
+.\kern1.0764 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\glue(\thinmuskip) 1.66663
+.\hbox(6.94444+1.94444)x4.89586, direction TLT
+..\teni f
+.\vbox(11.45552+0.0)x5.56253, shifted 2.47217, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.0764, direction TLT
+...\sevenrm 2
+..\kern2.4333 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 2
+.\mathoff
+
+! OK.
+l.23 ... V_1 P^2_1 {f}^2 \mathop{f}^2_2$}\showbox0
+                                                  
+
+0 5E 0 shift=-163839
+yw=327681
+0 5E 1 shift=-163839
+yw=327681
+0 5E 2 shift=-163838
+yw=327681
+0 5E 3 shift=-163838
+yw=327681
+0 5E 100001 shift=-113839
+yw=327681
+0 62 0 shift=-182044
+yw=364090
+0 62 1 shift=-182043
+yw=364090
+0 62 2 shift=-182043
+yw=364090
+0 62 3 shift=-182042
+yw=364090
+0 62 100001 shift=-132043
+yw=364090
+0 66 0 shift=-125610
+yw=200250
+0 66 1 shift=-125610
+yw=200250
+0 66 2 shift=-125609
+yw=200250
+0 66 3 shift=-125609
+yw=200250
+0 66 100001 shift=-75610
+yw=200250
+3 5E 0 shift=-364089
+yw=728180
+3 5E 1 shift=-364088
+yw=728180
+3 5E 2 shift=-364088
+yw=728180
+3 5E 3 shift=-364087
+yw=728180
+3 5E 100001 shift=-314088
+yw=728180
+3 62 0 shift=-182044
+yw=364090
+3 62 1 shift=-182043
+yw=364090
+3 62 2 shift=-182043
+yw=364090
+3 62 3 shift=-182042
+yw=364090
+3 62 100001 shift=-132043
+yw=364090
+3 66 0 shift=-327679
+yw=655361
+3 66 1 shift=-327679
+yw=655361
+3 66 2 shift=-327678
+yw=655361
+3 66 3 shift=-327678
+yw=655361
+3 66 100001 shift=-277679
+yw=655361
+)
+! Emergency stop.
+<*> math-accent-center.tex
+                          
+*** (job aborted, no legal \end found)
+
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+

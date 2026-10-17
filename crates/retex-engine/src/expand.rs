@@ -382,6 +382,7 @@ impl Engine {
         if self.eqtb.int(ip::TRACINGMACROS) > 0 {
             self.begin_diagnostic();
             self.printer.print_ln();
+            self.print_input_level();
             self.print_cs(self.input.warning_index);
             self.token_show_list(&tokens, 0, tokens.len(), 10_000_000);
             self.end_diagnostic(false);
@@ -566,7 +567,9 @@ impl Engine {
                     let param = &pstack[pstack.len() - 1];
                     if self.eqtb.int(ip::TRACINGMACROS) > 0 {
                         self.begin_diagnostic();
-                        self.printer.begin_line();
+                        if !self.print_input_level() {
+                            self.printer.begin_line();
+                        }
                         self.printer.print_char(match_chr);
                         self.printer.print_int(pstack.len() as i64);
                         self.printer.print_str("<-");

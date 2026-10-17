@@ -59,6 +59,17 @@ pub(crate) fn with_engine<R>(lua: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlu
 /// Registry key of the factory used by [`create_function_plain_errors`].
 const PLAIN_ERRORS_KEY: &str = "retex.plainerrors";
 
+/// Registry key of the function that records which wrapped library
+/// function raised the last error.
+const SETNAME_KEY: &str = "retex.plainerrors.setname";
+
+thread_local! {
+    /// The name (`tex.getcatcode`) of the wrapped library function that
+    /// raised the last error, for the traceback (see [`lua_error_message`]).
+    static LAST_WRAPPED_ERROR: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// Like `Lua::create_function`, but errors reach Lua code as plain
 /// strings, as `luaL_error` raises them in LuaTeX's C libraries
 /// (`pcall(pdf.obj)` returns `false, "pdf.obj() needs at least one
@@ -116,12 +127,15 @@ where
         _ => {
             let f = lua
                 .load(format!(
-                    "local f = ...
+                    "local f, setname = ...
+                     local wrapper
                      local function finish(ok, ...)
                        if ok then return ... end
+                       setname(wrapper)
                        error((...), {level})
                      end
-                     return function(...) return finish(f(...)) end"
+                     wrapper = function(...) return finish(f(...)) end
+                     return wrapper"
                 ))
                 .set_name("=[retex]")
                 .into_function()?;
@@ -129,7 +143,39 @@ where
             f
         }
     };
-    factory.call(inner)
+    let setname: mlua::Function = match lua.named_registry_value::<Value>(SETNAME_KEY)? {
+        Value::Function(f) => f,
+        _ => {
+            let f = lua
+                .load(
+                    "local set = ...
+                     return function(fn)
+                       for k, v in pairs(package.loaded) do
+                         if type(v) == 'table' then
+                           for k2, v2 in pairs(v) do
+                             if v2 == fn then
+                               local n = k .. '.' .. tostring(k2)
+                               if k == '_G' then n = tostring(k2) end
+                               set(n)
+                               return
+                             end
+                           end
+                         end
+                       end
+                       set(nil)
+                     end",
+                )
+                .set_name("=[retex]")
+                .into_function()?
+                .call::<mlua::Function>(lua.create_function(|_, n: Option<String>| {
+                    LAST_WRAPPED_ERROR.with(|c| *c.borrow_mut() = n);
+                    Ok(())
+                })?)?;
+            lua.set_named_registry_value(SETNAME_KEY, &f)?;
+            f
+        }
+    };
+    factory.call((inner, setname))
 }
 
 /// Appends an item to the current print buffer.
@@ -234,6 +280,19 @@ impl LuaTexHost {
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
             .call::<()>(output_directory)?;
+        // LuaTeX's libraries are also in package.loaded (require("tex")).
+        lua.load(
+            "for _, n in ipairs({'callback', 'fio', 'font', 'fontloader', 'gzip', 'img',
+               'kpse', 'lang', 'lua', 'md5', 'mplib', 'node', 'pdf', 'pdfe', 'pdfscanner',
+               'sha2', 'sio', 'status', 'tex', 'texio', 'token', 'unicode', 'vf', 'zip',
+               'zlib'}) do
+               if type(_G[n]) == 'table' and package.loaded[n] == nil then
+                 package.loaded[n] = _G[n]
+               end
+             end",
+        )
+        .set_name("=[retex]")
+        .exec()?;
         if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
             lua.load(PROFILER_START).set_name("=profiler").exec()?;
         }
@@ -363,6 +422,74 @@ impl LuaHost for LuaTexHost {
         }
     }
 
+    fn mlist_to_hlist(
+        &self,
+        engine: &mut Engine,
+        head: retex_engine::nodes::NodeRef,
+        style: i32,
+        penalties: bool,
+    ) -> Option<retex_engine::nodes::NodeRef> {
+        let f = callback::get(&self.lua, "mlist_to_hlist")?;
+        let name = texlib::MATH_STYLE_NAMES
+            .get(style as usize)
+            .copied()
+            .unwrap_or("text");
+        let r = self.lend(engine, |lua| {
+            let h = if head.is_null() {
+                Value::Nil
+            } else {
+                Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?)
+            };
+            f.call::<Value>((h, name, penalties))
+        });
+        match r {
+            Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => Some(retex_engine::nodes::NodeRef(n.0)),
+                Err(_) => None,
+            },
+            Ok(Value::Integer(n)) => Some(retex_engine::nodes::NodeRef(n as u32)),
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
+    fn pipe_read(&self, engine: &mut Engine, cmd: &[u8]) -> Option<Vec<u8>> {
+        let cmd = self.lua.create_string(cmd).ok()?;
+        let f: mlua::Function = self
+            .lua
+            .load(
+                "local cmd = ...
+                 local f = io.popen(cmd, 'r')
+                 if not f then return nil end
+                 local s = f:read('a')
+                 f:close()
+                 return s",
+            )
+            .set_name("=[retex]")
+            .into_function()
+            .ok()?;
+        match self.lend(engine, |_| f.call::<Value>(cmd)) {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            _ => None,
+        }
+    }
+
+    fn input_level_string(&self, engine: &mut Engine, n: i64) -> Option<Vec<u8>> {
+        let f = callback::get(&self.lua, "input_level_string")?;
+        let r = self.lend(engine, |_| f.call::<Value>(n));
+        match r {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
     fn glyph_info(&self, engine: &mut Engine, p: retex_engine::nodes::NodeRef) -> Option<Vec<u8>> {
         let f = callback::get(&self.lua, "glyph_info")?;
         let r = self.lend(engine, |lua| {
@@ -426,10 +553,57 @@ impl LuaHost for LuaTexHost {
 /// mlua's decorations.
 pub fn lua_error_message(e: &mlua::Error) -> String {
     match e {
-        mlua::Error::RuntimeError(s) | mlua::Error::SyntaxError { message: s, .. } => s.clone(),
+        mlua::Error::RuntimeError(s) => luatex_traceback(s),
+        mlua::Error::SyntaxError { message: s, .. } => s.clone(),
         mlua::Error::CallbackError { cause, .. } => lua_error_message(cause),
         other => other.to_string(),
     }
+}
+
+/// Rewrites the traceback of an error message as LuaTeX shows it: without
+/// the frame of the message handler, and with a library function wrapped
+/// by [`create_function_plain_errors`] shown as the C function it is in
+/// LuaTeX (`[C]: in function 'tex.getcatcode'`) instead of the wrapper's
+/// `error` call, its frames and the tail call.
+fn luatex_traceback(s: &str) -> String {
+    let Some(at) = s.find("\nstack traceback:\n") else {
+        return s.to_string();
+    };
+    let (head, tb) = s.split_at(at + "\nstack traceback:\n".len());
+    let lines: Vec<&str> = tb.split('\n').collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    // The message handler's own frame (`in ?`, or `in metamethod` for an
+    // error of the virtual machine).
+    if lines
+        .first()
+        .is_some_and(|l| *l == "\t[C]: in ?" || l.starts_with("\t[C]: in metamethod "))
+    {
+        i = 1;
+    }
+    while i < lines.len() {
+        let l = lines[i];
+        let next_is_wrapper = lines
+            .get(i + 1)
+            .is_some_and(|n| n.starts_with("\t[retex]:"));
+        if l == "\t[C]: in function 'error'" && next_is_wrapper {
+            let name = LAST_WRAPPED_ERROR.with(|c| c.borrow().clone());
+            out.push(match name {
+                Some(n) => format!("\t[C]: in function '{n}'"),
+                None => "\t[C]: in ?".to_string(),
+            });
+            i += 1;
+            while i < lines.len()
+                && (lines[i].starts_with("\t[retex]:") || lines[i] == "\t(...tail calls...)")
+            {
+                i += 1;
+            }
+            continue;
+        }
+        out.push(l.to_string());
+        i += 1;
+    }
+    format!("{head}{}", out.join("\n"))
 }
 
 #[cfg(test)]

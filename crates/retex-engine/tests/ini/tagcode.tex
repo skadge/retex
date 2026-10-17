@@ -1,0 +1,7 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\font\tenrm=cmr10 \font\tenex=cmex10
+\message{[\the\tagcode\tenrm`. \the\tagcode\tenrm`f \the\tagcode\tenrm`A \the\tagcode\tenrm`- \the\tagcode\tenrm`| \the\tagcode\tenex0 \the\tagcode\tenex"10 \the\tagcode\tenex"3C \the\tagcode\tenrm 200]}
+\tagcode\tenrm`A=5 \message{[\the\tagcode\tenrm`A]}
+\message{[\the\efcode\tenrm`A]}
+\end

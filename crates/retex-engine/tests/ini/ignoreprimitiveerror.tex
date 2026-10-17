@@ -1,0 +1,23 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\tracingonline1
+\font\tenrm=cmr10 \tenrm
+\setbox1\vbox{\hrule height 2pt\vskip 0pt minus 1fil\hrule height 5pt}
+\message{A}\setbox2\vsplit1 to 3pt
+\ignoreprimitiveerror=1
+\setbox1\vbox{\hrule height 2pt\vskip 0pt minus 1fil\hrule height 5pt}
+\message{B}\setbox2\vsplit1 to 3pt
+\message{C}\setbox2\vsplit1 to 3pt
+\showthe\ignoreprimitiveerror
+\hsize=100pt \parfillskip=0pt plus 1fil
+\message{D}\noindent x\hskip 0pt minus 1fil y\par
+\vsize=100pt \maxdepth=2pt
+\message{E}\hbox{}\vskip 0pt minus 1fil \hbox{}\penalty-10000
+\ignoreprimitiveerror=2
+\setbox1\vbox{\hrule height 2pt\vskip 0pt minus 1fil\hrule height 5pt}
+\message{F}\setbox2\vsplit1 to 3pt
+\ignoreprimitiveerror=3
+\setbox1\vbox{\hrule height 2pt\vskip 0pt minus 1fil\hrule height 5pt}
+\message{G}\setbox2\vsplit1 to 3pt
+
+\end

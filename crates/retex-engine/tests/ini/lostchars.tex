@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\font\tfm=cmr10 \tfm \tracinglostchars=4
+% With \tracinglostchars 4 or more, LuaTeX reports a missing character each
+% time it measures or outputs its glyph.
+\message{a}\setbox0\hbox{x^^^^30da}
+\message{b}\setbox0\hbox{\char"30DA}
+\message{c}\setbox0\hbox{\char"80}
+\message{d}\setbox0\hbox{\char"FF}
+\message{e}\setbox0\vbox{\hsize=100pt x \char"FF\par}
+\message{f}\setbox0\vbox{\hsize=100pt x ^^^^30da\par}
+\message{g}\directlua{local n = node.new("glyph") n.font = font.current() n.char = 0xFF tex.box[0] = node.hpack(n)}
+\message{h}\directlua{local n = node.new("glyph") n.font = font.current() n.char = 0x30DA tex.box[0] = node.hpack(n)}
+\message{s}\shipout\hbox{\char"FF}\message{t}\tracinglostchars=3 \setbox0\hbox{\char"FF}\message{z}
+\end

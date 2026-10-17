@@ -252,7 +252,7 @@ impl Engine {
     pub fn align_peek(&mut self) {
         loop {
             self.input.align_state = 1_000_000;
-            self.get_nonblank_noncall();
+            self.get_nonblank_or_protected();
             if self.cur_cmd == Cmd::NoAlign {
                 self.scan_left_brace();
                 self.new_save_level(GroupCode::NoAlign);
@@ -474,7 +474,7 @@ impl Engine {
             self.init_span(p);
         }
         self.input.align_state = 1_000_000;
-        self.get_nonblank_noncall();
+        self.get_nonblank_or_protected();
         self.al().cur_align = Some(p);
         self.init_col();
         false

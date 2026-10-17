@@ -609,6 +609,7 @@ impl Engine {
                         self.pdf.map_note_done = true;
                         self.print_map_file_note("pdftex.map");
                     }
+                    self.check_lost_char(p);
                     self.out_glyph(w, font, chr, cur_h + xo, base_line - yo, ef);
                     cur_h +=
                         crate::expansion::expanded_width(self.font_char_dimen(font, chr, 0), ef);

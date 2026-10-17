@@ -535,6 +535,24 @@ impl Engine {
                 if n < 5 && self.fonts.char_metrics(f, c).is_none() {
                     return 0;
                 }
+                if n == 5 {
+                    // \tagcode reads the TFM tag as flags (lig/kern 1,
+                    // list 2, extensible 4); other fonts give 0 and a
+                    // missing character -1 (observed).
+                    if self.fonts.char_metrics(f, c).is_none() {
+                        return -1;
+                    }
+                    let tag = self
+                        .tfm_of(f)
+                        .and_then(|t| t.char_info(c).map(|ci| ci.tag))
+                        .unwrap_or(0);
+                    return match tag {
+                        1 => 1,
+                        2 => 2,
+                        3 => 4,
+                        _ => 0,
+                    };
+                }
                 self.font(f).char_codes[(n - 2) as usize]
                     .get(&c)
                     .copied()

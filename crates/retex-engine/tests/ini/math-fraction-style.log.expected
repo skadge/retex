@@ -1,0 +1,65 @@
+ restricted system commands enabled.
+**math-fraction-style.tex
+(./math-fraction-style.tex
+> \box0=
+\hbox(8.98335+2.4821)x88.03848, direction TLT
+.\mathon
+.\teni f
+.\kern1.0764 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni f
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 2
+.\teni f
+.\vbox(10.62213+0.0)x5.56253, shifted 2.4821, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.0764, direction TLT
+...\sevenrm 2
+..\kern1.59991 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 2
+.\teni V
+.\kern2.22223 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni V
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 1
+.\teni P
+.\vbox(10.62213+0.0)x5.87503, shifted 2.4821, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.3889, direction TLT
+...\sevenrm 2
+..\kern1.59991 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 1
+.\teni f
+.\kern1.0764 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\glue(\thinmuskip) 1.66663
+.\hbox(6.94444+1.94444)x4.89586, direction TLT
+..\teni f
+.\vbox(11.45552+0.0)x5.56253, shifted 2.47217, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.0764, direction TLT
+...\sevenrm 2
+..\kern2.4333 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 2
+.\mathoff
+
+! OK.
+l.23 ... V_1 P^2_1 {f}^2 \mathop{f}^2_2$}\showbox0
+                                                  
+
+[0] [2] [3] [0] [2] [3] [0] [1] [2] [3] [2] [4] [5] [6] [7] [6] [7] [6] [5]
+[5] [5] [5] [5]
+! Ambiguous; you need another { and }.
+l.28 ...s a\over\s b}\Ustack{\s a\over\s b\s \over
+                                                   \s}\Ustack{\s}\s$}
+I'm ignoring this fraction specification, since I don't
+know whether a construction like `x \over y \over z'
+means `{x \over y} \over z' or `x \over {y \over z}'.
+
+[5] [5] [3])
+No pages of output.
+

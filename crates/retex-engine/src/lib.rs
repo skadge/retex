@@ -134,6 +134,30 @@ pub trait LuaHost {
         ListFilter::Keep(head)
     }
 
+    /// Calls the `mlist_to_hlist` callback on math list `head` in style
+    /// `style` (0–7); `None` if the callback failed or none is set.
+    fn mlist_to_hlist(
+        &self,
+        _engine: &mut Engine,
+        _head: nodes::NodeRef,
+        _style: i32,
+        _penalties: bool,
+    ) -> Option<nodes::NodeRef> {
+        None
+    }
+
+    /// Runs shell command `cmd` under the shell escape rules (as Lua's
+    /// `io.popen` does) and returns its output; `None` if it may not run.
+    fn pipe_read(&self, _engine: &mut Engine, _cmd: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Calls the `input_level_string` callback with input-stack depth `n`;
+    /// `None` if it returned no string.
+    fn input_level_string(&self, _engine: &mut Engine, _n: i64) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Calls the `glyph_info` callback for glyph node `p`: `Some(text)` is
     /// what to print, `None` means the callback returned no string.
     fn glyph_info(&self, _engine: &mut Engine, _p: nodes::NodeRef) -> Option<Vec<u8>> {
@@ -172,6 +196,52 @@ impl Engine {
 }
 
 impl Engine {
+    /// Converts a finished formula's math list into an hlist, through the
+    /// `mlist_to_hlist` callback when one is set (LuaTeX calls it for the
+    /// outermost list of each formula and equation number).
+    pub fn formula_to_hlist(
+        &mut self,
+        head: nodes::NodeRef,
+        style: i32,
+        penalties: bool,
+    ) -> nodes::NodeRef {
+        if let Some(h) = self.lua.clone()
+            && h.has_callback("mlist_to_hlist")
+        {
+            if let Some(r) = h.mlist_to_hlist(self, head, style, penalties) {
+                if !r.is_null() {
+                    self.nodes.set_prev(r, nodes::NodeRef::NULL);
+                }
+                return r;
+            }
+            return nodes::NodeRef::NULL;
+        }
+        self.mlist_to_hlist(head, style, penalties)
+    }
+
+    /// Prints the input level before a line of macro tracing through the
+    /// `input_level_string` callback (LaTeX's `\tracingstacklevels`);
+    /// returns false if no callback is set. A newline in the string ends
+    /// the line.
+    pub fn print_input_level(&mut self) -> bool {
+        let Some(h) = self.lua.clone() else {
+            return false;
+        };
+        if !h.has_callback("input_level_string") {
+            return false;
+        }
+        let n = self.input.stack.len().saturating_sub(1) as i64;
+        if let Some(s) = h.input_level_string(self, n) {
+            for (i, part) in s.split(|&b| b == b'\n').enumerate() {
+                if i > 0 {
+                    self.printer.print_ln();
+                }
+                self.printer.print_bytes(part);
+            }
+        }
+        true
+    }
+
     /// Runs the `glyph_info` callback for glyph `p` when one is set:
     /// `None` without a callback, `Some(None)` when it returned no string.
     pub fn run_glyph_info(&mut self, p: nodes::NodeRef) -> Option<Option<Vec<u8>>> {

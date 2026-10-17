@@ -1,0 +1,20 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+callback.register("input_level_string", function(n)
+  if tex.tracingmacros > 0 then return "\string\n[" .. n .. "]" end
+  if n > 5 then return "<" .. n .. ">" end
+  return ""
+end)
+}
+\def\a{\b\relax}
+\def\b#1{\c\relax}
+\def\c{\d\relax}
+\def\d{x}
+\tracingonline1
+\tracingmacros1 \a y
+\edef\e{\a z}
+\tracingmacros0 \a y
+\tracingcommands2 \a y \tracingcommands0
+\tracingmacros2 \a y
+\showlists
+\end
