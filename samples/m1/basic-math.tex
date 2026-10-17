@@ -1,0 +1,26 @@
+% M1 sample: text with basic mathematics (no amsmath): inline formulas,
+% displayed and numbered equations, references to equations.
+\documentclass{article}
+\begin{document}
+\section{Inline formulas}
+Let $x$ and $y$ be real numbers with $x < y$. Then $x^2 + y^2 \geq 2xy$,
+since $(x-y)^2 \geq 0$. The sequence $a_n = 1/n$ tends to $0$, and
+$\alpha + \beta = \gamma$ for angles in a triangle with $\gamma = \pi -
+\delta$. Subscripts and superscripts combine: $x_i^2$, $e^{i\pi} + 1 = 0$,
+$2^{10} = 1024$.
+
+\section{Displays}
+A displayed formula:
+\[ \sum_{k=1}^{n} k = \frac{n(n+1)}{2}. \]
+A numbered equation,
+\begin{equation}\label{eq:quad}
+  x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a},
+\end{equation}
+gives the roots of $ax^2 + bx + c$. Equation~(\ref{eq:quad}) needs
+$a \neq 0$. Another one:
+\begin{equation}
+  \int_0^1 x^2 \, dx = \frac{1}{3}.
+\end{equation}
+Greek letters and symbols: $\alpha, \beta, \Gamma, \Delta, \infty, \partial,
+\nabla, \in, \subset, \cup, \cap, \to, \Rightarrow$.
+\end{document}

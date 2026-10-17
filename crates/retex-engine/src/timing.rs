@@ -55,4 +55,6 @@ impl Accumulator {
 thread_local! {
     /// Time spent running Lua code (`\directlua`, `\luafunction`, callbacks).
     pub static LUA: Accumulator = Accumulator::default();
+    /// Time spent loading fonts in the `define_font` callback.
+    pub static FONTS: Accumulator = Accumulator::default();
 }

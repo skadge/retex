@@ -1,0 +1,13 @@
+% lualatex driver for otf-cases.tex (the font is the default
+% [lmroman10-regular]:+tlig; at 10pt). Regenerate the expected output with
+%   lualatex otf-latex && mv otf-latex.shaped otf-cases.expected
+\documentclass{article}
+\directlua{dofile('otf-dump.lua')}
+\begin{document}
+\language=255 % no patterns: only the explicit discretionaries
+\let\f\relax
+\font\lib={[LinLibertine_R.otf]:mode=node;script=latn;language=dflt;+tlig;+tnum;+lnum;} at 9pt
+\font\libb={[LinLibertine_RB.otf]:mode=node;script=latn;language=dflt;+tlig;+tnum;+lnum;} at 9pt
+\def\t#1{\setbox0\hbox{#1}\directlua{dumpbox()}}
+\input otf-cases
+\end{document}

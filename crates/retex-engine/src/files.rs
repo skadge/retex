@@ -547,6 +547,26 @@ impl Engine {
                 },
             );
             self.printer.print_ln();
+            // LuaTeX reports the objects it allocated (log only).
+            if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
+                && self.pdf.next_obj > 0
+                && self.printer.log_opened()
+            {
+                let n = self.pdf.next_obj;
+                // Named destinations are not tracked yet.
+                let names = 0;
+                // Observed: one word, plus ten per box resource.
+                let words = 1 + 10 * self.box_resources.len();
+                self.printer.log_raw(
+                    format!(
+                        "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n \
+                         {names} named destinations out of 1000 (max. 131072)\n \
+                         {words} words of extra memory for PDF output out of 10000 (max. 100000000)\n",
+                        n.max(1000)
+                    )
+                    .as_bytes(),
+                );
+            }
         }
         if self.printer.log_opened() {
             self.printer.log_raw(b"\n");

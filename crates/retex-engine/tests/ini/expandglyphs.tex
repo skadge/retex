@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \expandglyphsinfont <font> <stretch> <shrink> <step> (microtype's
+% \pdffontexpand) typesets nothing.
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\font\x=cmr10 \x
+\setbox0\hbox{A\expandglyphsinfont\x 20 20 1 B}\showbox0
+\setbox0\hbox{A\expandglyphsinfont\x 20 20 1 autoexpand B}\showbox0
+\setbox0\hbox{A\expandglyphsinfont\x 20 20 1\relax B}\showbox0
+\end

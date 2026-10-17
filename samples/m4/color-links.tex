@@ -1,0 +1,24 @@
+% M4 sample: colour (xcolor) and hyperlinks (hyperref): coloured text and
+% boxes, rules, links, bookmarks and PDF metadata.
+\documentclass{article}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=Maroon,
+  pdftitle={Colour and Links},pdfauthor={Retex Test Suite}]{hyperref}
+\begin{document}
+\tableofcontents
+\section{Colour}\label{sec:colour}
+Some \textcolor{red}{red}, \textcolor{ForestGreen}{forest green},
+\textcolor{blue!40}{light blue} and {\color[rgb]{0.6,0.2,0.8}mixed} text.
+\colorbox{yellow}{A highlighted phrase} and
+\fcolorbox{black}{SkyBlue}{a framed one}.
+{\color{gray}\rule{\linewidth}{2pt}}
+\pagecolor{white}
+
+\section{Links}\label{sec:links}
+A reference to Section~\ref{sec:colour}, a footnote\footnote{With a link
+back to Section~\ref{sec:links}.}, a URL \url{https://example.org/path?q=1}
+and a \href{https://www.ctan.org}{named link}.
+
+\subsection{Nested}
+Bookmarks follow the section structure.
+\end{document}

@@ -1,0 +1,41 @@
+ restricted system commands enabled.
+**fontdimen-grow.tex
+(./fontdimen-grow.tex
+! Font \x has only 7 fontdimen parameters.
+<recently read> \x 
+                   
+l.5 \message{[\the\fontdimen0\x
+                               ]}
+To increase the number of font parameters, you must
+use \fontdimen immediately after the \font is loaded.
+
+[0.0pt]
+! Font \x has only 7 fontdimen parameters.
+<recently read> \x 
+                   
+l.6 \message{[\the\fontdimen-1\x
+                                ]}
+To increase the number of font parameters, you must
+use \fontdimen immediately after the \font is loaded.
+
+[0.0pt] [0.0pt] [2.0pt] [1.0pt][0.0pt] [0.0pt]
+! Font \y has only 30 fontdimen parameters.
+<recently read> \y 
+                   
+l.12 \message{[\the\fontdimen0\y
+                                ]}
+To increase the number of font parameters, you must
+use \fontdimen immediately after the \font is loaded.
+
+[0.0pt]
+! Font \y has only 50 fontdimen parameters.
+<recently read> \y 
+                   
+l.14 \message{[\the\fontdimen0\y
+                                ]}
+To increase the number of font parameters, you must
+use \fontdimen immediately after the \font is loaded.
+
+[0.0pt])
+No pages of output.
+

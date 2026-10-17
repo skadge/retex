@@ -1,0 +1,30 @@
+ restricted system commands enabled.
+(./umath-style.tex
+! Missing math style, treated as \displaystyle.
+<to be read again> 
+                   0
+l.5 ...he\Umathquad\displaystyle][\the\Umathquad 0
+                                                  ][\the\Umathquad 1]}
+! Missing math style, treated as \displaystyle.
+<to be read again> 
+                   1
+l.5 ...aystyle][\the\Umathquad 0][\the\Umathquad 1
+                                                  ]}
+[5.0pt][16383.99998pt0][16383.99998pt1]
+! Missing math style, treated as \displaystyle.
+<to be read again> 
+                   3
+l.7 \message{[\the\Umathaxis 3
+                              ][\the\Umathaxis\crampedtextstyle][\the\Umatha...
+
+[16383.99998pt3][2.0pt][16383.99998pt]
+! Missing math style, treated as \displaystyle.
+<to be read again> 
+                   6
+l.9 \message{[\the\Umathfractionrule 6
+                                      ][\the\Umathfractionrule\crampedscript...
+
+[16383.99998pt6][16383.99998pt])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on umath-style.log.

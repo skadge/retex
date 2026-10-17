@@ -984,12 +984,14 @@ impl Engine {
                 }
             }
             Cmd::SetMathParam => {
-                self.scan_math_style();
+                // After a missing style LuaTeX reads an unset parameter.
+                let found = self.scan_math_style();
                 let style = self.cur_val as u32;
                 let v = self
                     .eqtb
                     .math_param
                     .get(&(m * 8 + style))
+                    .filter(|_| found)
                     .map_or(crate::codes::UNDEFINED_MATH_PARAM, |s| s.val);
                 if crate::codes::math_param_is_glue(m) {
                     self.scanned_glue(self.math_param_glue(v), ValLevel::Mu);
@@ -1193,21 +1195,23 @@ impl Engine {
         self.scan_glue(ValLevel::Mu);
     }
 
-    /// Scans a math style number 0–7 for `\Umath…` parameters.
-    pub fn scan_math_style(&mut self) {
+    /// Scans the math style of a `\Umath…` parameter: a style command
+    /// (`\displaystyle`, `\crampedtextstyle`, …), whose number (0–7) is
+    /// left in `cur_val`. Anything else is put back and reported, and
+    /// `\displaystyle` is used (as LuaTeX 1.22 does; numbers are not
+    /// accepted). Returns whether a style was found.
+    pub fn scan_math_style(&mut self) -> bool {
         self.get_nonblank_noncall();
-        self.back_input();
-        self.scan_int();
-        if self.cur_val < 0 || self.cur_val > 7 {
-            self.print_err("Bad math style (");
-            self.printer.print_int(self.cur_val.into());
-            self.printer.print_char(')' as u32);
-            self.help(&[
-                "A math style must be between 0 and 7.",
-                "I changed this one to zero.",
-            ]);
-            self.int_error_zero();
+        if self.cur_cmd == Cmd::MathStyle {
+            self.cur_val = self.cur_chr as i32;
+            return true;
         }
+        self.print_err("Missing math style, treated as ");
+        self.print_esc_str("displaystyle");
+        self.help(&["A style should have been here; I inserted `\\displaystyle'."]);
+        self.back_error();
+        self.cur_val = 0;
+        false
     }
 
     // ----- e-TeX expressions -------------------------------------------------

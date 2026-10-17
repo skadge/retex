@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% LuaTeX extends the parameters of any font when \fontdimen n is read or
+% written with n beyond the last one; only n <= 0 is an error.
+\font\x=cmr10 \font\y=cmr12
+\message{[\the\fontdimen0\x]}
+\message{[\the\fontdimen-1\x]}
+\message{[\the\fontdimen20\nullfont]}
+\fontdimen20\nullfont=2pt
+\message{[\the\fontdimen20\nullfont]}
+\fontdimen 40\x=1pt \message{[\the\fontdimen40\x][\the\fontdimen 25\x]}
+\message{[\the\fontdimen30\y]}
+\message{[\the\fontdimen0\y]}
+\fontdimen 50\y=1pt
+\message{[\the\fontdimen0\y]}
+\end

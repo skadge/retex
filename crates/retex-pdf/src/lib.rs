@@ -45,6 +45,7 @@
 //!   rules, literals, the origin), with the rounding rules.
 //! * [`font`]: `Type0`/`CIDFontType0` embedding, `/W`, `CIDSet`,
 //!   `ToUnicode`.
+//! * [`import`]: pages of PDF files as form XObjects.
 //! * [`info`]: the Info dictionary, dates and `/ID`.
 //! * [`document`]: the high-level API used by the engine.
 
@@ -53,15 +54,19 @@
 pub mod content;
 pub mod document;
 pub mod font;
+pub mod image;
+pub mod import;
 pub mod info;
 pub mod md5;
 pub mod num;
 pub mod object;
+pub mod type1;
 pub mod writer;
 
 pub use content::{Content, LiteralMode};
 pub use document::{Document, FontId, Options};
 pub use font::{FontDescriptor, FontKind, FontProgram, FontSpec, GlyphInfo};
+pub use image::ImageData;
 pub use info::InfoOptions;
 pub use num::{DecimalDigits, Sp};
 pub use object::{Obj, ObjRef};
@@ -96,6 +101,10 @@ pub enum Error {
         /// The CID.
         cid: u16,
     },
+    /// An included PDF file could not be read; the message is LuaTeX's
+    /// (for example "required page '5' does not exist").
+    #[error("{0}")]
+    Import(String),
     /// A feature that is not implemented yet.
     #[error("not supported yet: {0}")]
     Unsupported(&'static str),

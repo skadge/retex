@@ -87,6 +87,10 @@ pub enum ObjKind {
     Page,
     /// Font objects (`pdf.getfontobjnum`, `\pdffeedback fontobjnum`).
     Font,
+    /// Image XObjects (`\saveimageresource`).
+    Ximage,
+    /// Box resources (`\saveboxresource`).
+    Xform,
 }
 
 impl ObjKind {
@@ -98,6 +102,8 @@ impl ObjKind {
             ObjKind::Link => "others",
             ObjKind::Page => "page",
             ObjKind::Font => "font",
+            ObjKind::Ximage => "ximage",
+            ObjKind::Xform => "xform",
         }
     }
 }

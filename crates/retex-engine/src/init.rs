@@ -187,6 +187,13 @@ impl Engine {
             local_level: 0,
             backend_cs: HashMap::new(),
             pending_lua_tokens: None,
+            diagnostics: None,
+            output_written: None,
+            images: Vec::new(),
+            last_image_index: 0,
+            last_image_pages: 0,
+            box_resources: Vec::new(),
+            last_box_index: 0,
             input_line_for_lua: 0,
         };
         e.err.interaction = options.interaction;

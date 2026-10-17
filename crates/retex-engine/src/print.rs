@@ -67,6 +67,12 @@ pub struct Printer {
     /// from Lua (`texio`) and its own warnings run one character past
     /// `max_print_line` in the log, but not on the terminal.
     pub log_slack: usize,
+    /// Default output mode: nothing is written to the terminal, but line
+    /// positions are tracked as if it were, so the log is unchanged.
+    pub term_quiet: bool,
+    /// While `Some`, the text printed to the terminal or log is also
+    /// collected here (used to turn error messages into diagnostics).
+    pub capture: Option<Vec<u8>>,
     /// Width of error context lines.
     pub error_line: usize,
     /// Width of the first half of an error context line.
@@ -112,6 +118,8 @@ impl Printer {
             file_offset: 0,
             max_print_line: 79,
             log_slack: 0,
+            term_quiet: false,
+            capture: None,
             error_line: 79,
             half_error_line: 50,
             tally: 0,
@@ -184,7 +192,9 @@ impl Printer {
     }
 
     fn wterm(&mut self, b: &[u8]) {
-        let _ = self.term.write_all(b);
+        if !self.term_quiet {
+            let _ = self.term.write_all(b);
+        }
     }
 
     fn wlog(&mut self, b: &[u8]) {
@@ -195,6 +205,14 @@ impl Printer {
 
     /// Ends the current line (TeX's `print_ln`).
     pub fn print_ln(&mut self) {
+        if let Some(c) = self.capture.as_mut()
+            && matches!(
+                self.selector,
+                Selector::TermAndLog | Selector::TermOnly | Selector::LogOnly
+            )
+        {
+            c.push(b'\n');
+        }
         match self.selector {
             Selector::TermAndLog => {
                 self.wterm(b"\n");
@@ -264,6 +282,9 @@ impl Printer {
         }
         match self.selector {
             Selector::TermAndLog | Selector::TermOnly | Selector::LogOnly => {
+                if let Some(cap) = self.capture.as_mut() {
+                    utf8x::push(cap, c);
+                }
                 let (term, log) = match self.selector {
                     Selector::TermAndLog => (true, true),
                     Selector::TermOnly => (true, false),

@@ -12,6 +12,7 @@ use std::process::Command;
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
     "basics",
+    "boxres",
     "csnames",
     "dvi-boxes",
     "dvi-fonts",
@@ -23,6 +24,10 @@ const MUST_PASS: &[&str] = &[
     "errors",
     "etex",
     "everyeof",
+    "exhyphen",
+    "expandglyphs",
+    "fontdimen-grow",
+    "images",
     "luadef",
     "luapar",
     "luatex",
@@ -46,6 +51,7 @@ const MUST_PASS: &[&str] = &[
     "ts-ligkern",
     "ts-page",
     "ts-para",
+    "umath-style",
     "writes",
 ];
 

@@ -65,25 +65,35 @@ fn m0_hello_world() {
     assert_eq!(f.tex.name, "[lmroman10-regular]:+tlig;");
     assert_eq!(
         f.tex.params,
-        [0, 218235, 109117, 72745, 282460, 655360, 72745]
+        [0, 218235, 109117, 72745, 282460, 655360, 72745, 447611]
     );
-    let glyph = |c: u32| {
+    let glyph = |c: u32, cluster: usize| {
         ShapedItem::Glyph(ShapedGlyph {
             code: c,
             glyph: f.tex.char(c).map(|m| m.glyph),
             components: Vec::new(),
             x_offset: 0,
             y_offset: 0,
+            cluster,
         })
     };
     let hello: Vec<u32> = "Hello".chars().map(u32::from).collect();
     let world: Vec<u32> = "World".chars().map(u32::from).collect();
     assert_eq!(
         f.shaper.shape(&f.file, &f.tex, &hello),
-        hello.iter().map(|&c| glyph(c)).collect::<Vec<_>>()
+        hello
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| glyph(c, i))
+            .collect::<Vec<_>>()
     );
-    let mut expect = vec![glyph(0x57), ShapedItem::Kern(-54395)];
-    expect.extend("orld".chars().map(|c| glyph(u32::from(c))));
+    let mut expect = vec![glyph(0x57, 0), ShapedItem::Kern(-54395)];
+    expect.extend(
+        "orld"
+            .chars()
+            .enumerate()
+            .map(|(i, c)| glyph(u32::from(c), i + 1)),
+    );
     assert_eq!(f.shaper.shape(&f.file, &f.tex, &world), expect);
     // Box dimensions from \showbox: (6.94+0.22)x52.54 with a 3.33pt space.
     let mut width = f.tex.params[1];

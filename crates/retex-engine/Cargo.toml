@@ -14,6 +14,7 @@ retex-arith.workspace = true
 retex-kpath.workspace = true
 thiserror.workspace = true
 retex-hyph.workspace = true
+retex-image.workspace = true
 retex-font.workspace = true
 
 [dev-dependencies]

@@ -250,6 +250,17 @@ impl Content {
     /// at (`x`, `y`). `width` is the glyph's advance in thousandths of an em,
     /// exactly as written in the font's `/W` array.
     pub fn glyph(&mut self, res: u32, size: Sp, cid: u16, width: i32, x: Sp, y: Sp) {
+        self.glyph_code(res, size, cid, 2, width, x, y);
+    }
+
+    /// Like [`glyph`](Self::glyph) for a simple font: one byte per
+    /// character code.
+    pub fn glyph8(&mut self, res: u32, size: Sp, code: u8, width: i32, x: Sp, y: Sp) {
+        self.glyph_code(res, size, u16::from(code), 1, width, x, y);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn glyph_code(&mut self, res: u32, size: Sp, cid: u16, bytes: u8, width: i32, x: Sp, y: Sp) {
         let s = sp_to_scaled_bp(size as i64, self.size_digits);
         self.begin_text();
         if self.font != Some((res, s)) {
@@ -291,7 +302,12 @@ impl Content {
             self.buf.push(b'<');
             self.hex_open = true;
         }
-        write_hex16(&mut self.buf, cid);
+        if bytes == 1 {
+            self.buf
+                .extend_from_slice(format!("{:02X}", cid as u8).as_bytes());
+        } else {
+            write_hex16(&mut self.buf, cid);
+        }
         self.cur += width as i128 * s as i128 * self.l;
     }
 
@@ -384,6 +400,59 @@ impl Content {
         }
         self.buf.extend_from_slice(data);
         self.buf.push(b'\n');
+    }
+
+    /// Draws image XObject `/Im<n>` with its lower-left corner at
+    /// (`x`, `y`), `w` wide and `h` tall: `q w 0 0 h x y cm /Im<n> Do Q`,
+    /// with (x, y) relative to the current origin.
+    pub fn image(&mut self, n: u32, x: Sp, y: Sp, w: Sp, h: Sp) {
+        self.end_text();
+        let (tx, ty) = (self.scaled(x), self.scaled(y));
+        let (dx, dy) = (tx - self.origin.0, ty - self.origin.1);
+        // LuaTeX writes the image's size with one more decimal digit.
+        let fine = self.digits + 1;
+        let (ws, hs) = (
+            sp_to_scaled_bp(w as i64, fine),
+            sp_to_scaled_bp(h as i64, fine),
+        );
+        self.buf.extend_from_slice(b"q\n");
+        write_fixed(&mut self.buf, ws, fine);
+        self.buf.extend_from_slice(b" 0 0 ");
+        write_fixed(&mut self.buf, hs, fine);
+        self.buf.push(b' ');
+        self.num(dx);
+        self.buf.push(b' ');
+        self.num(dy);
+        self.buf
+            .extend_from_slice(format!(" cm\n/Im{n} Do\nQ\n").as_bytes());
+    }
+
+    /// Draws form XObject `/Im<n>` (an included PDF page) with the matrix
+    /// `m` (`[a b c d e f]`, `e` and `f` in bp relative to (`x`, `y`)), as
+    /// computed by [`crate::import::form_matrix`]. LuaTeX writes `a`–`d`
+    /// with 6 decimals and the translation like other positions.
+    pub fn form(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
+        self.xobject("Im", n, x, y, m);
+    }
+
+    /// Draws XObject `/<prefix><n>` with matrix `m` (whose translation is
+    /// added to (`x`, `y`)): `q a b c d x y cm /<prefix><n> Do Q`.
+    pub fn xobject(&mut self, prefix: &str, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
+        self.end_text();
+        let unit = self.l as f64;
+        let tx = self.scaled(x) + (m[4] * unit).round() as i64;
+        let ty = self.scaled(y) + (m[5] * unit).round() as i64;
+        let (dx, dy) = (tx - self.origin.0, ty - self.origin.1);
+        self.buf.extend_from_slice(b"q\n");
+        for v in &m[..4] {
+            write_fixed(&mut self.buf, (v * 1e6).round() as i64, 6);
+            self.buf.push(b' ');
+        }
+        self.num(dx);
+        self.buf.push(b' ');
+        self.num(dy);
+        self.buf
+            .extend_from_slice(format!(" cm\n/{prefix}{n} Do\nQ\n").as_bytes());
     }
 
     /// `\pdfextension save` at (`x`, `y`): an origin-mode literal `q`.

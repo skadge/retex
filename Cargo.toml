@@ -19,11 +19,13 @@ retex-lua = { path = "crates/retex-lua" }
 retex-format = { path = "crates/retex-format" }
 retex-pdf = { path = "crates/retex-pdf" }
 retex-lpeg = { path = "crates/retex-lpeg" }
+retex-image = { path = "crates/retex-image" }
 thiserror = "2.0"
 flate2 = "1.1"
 memmap2 = "0.9"
 mlua = { version = "0.11", features = ["lua53", "vendored"] }
 proptest = "1.7"
+png = "0.18"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

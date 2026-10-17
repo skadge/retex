@@ -28,7 +28,29 @@ pub mod ext {
     pub const PDF_EXTENSION: u32 = 13;
 }
 
+/// Whether `\write` stream `j` goes to the terminal (and log).
+fn j_is_terminal(j: i32, open: bool) -> bool {
+    j >= 0 && !((0..=127).contains(&j) && open)
+}
+
 impl Engine {
+    /// Records a LaTeX/package warning written to the terminal (default
+    /// output mode).
+    pub fn record_latex_warning(&mut self, text: &str) {
+        let Some((origin, message, line)) = crate::diag::parse_latex_warning(text) else {
+            return;
+        };
+        let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Warning, message);
+        d.origin = Some(origin);
+        if let Some((file, cur, _, _)) = self.source_location() {
+            d.file = Some(file);
+            d.line = Some(line.unwrap_or(cur));
+        }
+        if let Some(list) = self.diagnostics.as_mut() {
+            list.push(d);
+        }
+    }
+
     /// Extension commands (`do_extension`).
     pub fn do_extension(&mut self) {
         match self.cur_chr {
@@ -55,6 +77,14 @@ impl Engine {
                             self.pdf_extension(true);
                             return;
                         }
+                        ext::SAVE_IMAGE_RESOURCE => {
+                            self.save_image_resource(true);
+                            return;
+                        }
+                        ext::SAVE_BOX_RESOURCE => {
+                            self.save_box_resource(true);
+                            return;
+                        }
                         _ => {}
                     }
                 }
@@ -77,6 +107,10 @@ impl Engine {
                 self.append_ext_whatsit(crate::nodes::Whatsit::Special { data });
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
+            ext::SAVE_IMAGE_RESOURCE => self.save_image_resource(false),
+            ext::USE_IMAGE_RESOURCE => self.use_image_resource(),
+            ext::SAVE_BOX_RESOURCE => self.save_box_resource(false),
+            ext::USE_BOX_RESOURCE => self.use_box_resource(),
             ext::END_LOCAL_CONTROL => {}
             _ => {
                 let (c, r) = (self.cur_cmd, self.cur_chr);
@@ -218,6 +252,13 @@ impl Engine {
         }
         self.mode = old_mode;
         let old = self.printer.selector;
+        if self.diagnostics.is_some()
+            && j_is_terminal(stream, self.printer.write_open(stream as u32))
+        {
+            let text = self
+                .print_to_string(|e| e.token_show_list(&expanded, 0, expanded.len(), 10_000_000));
+            self.record_latex_warning(&String::from_utf8_lossy(&text));
+        }
         // Streams 0-127 are files; a negative stream writes to the log
         // only, any other stream (or a closed one) to the terminal and log.
         let j = stream;
@@ -271,6 +312,19 @@ impl Engine {
                     data: crate::nodes::LateData::Tokens(data),
                     name: Vec::new(),
                 });
+            }
+            6 => {
+                // \expandglyphsinfont <font> <stretch> <shrink> <step>:
+                // font expansion is not implemented, but the arguments
+                // must be consumed (microtype's \pdffontexpand).
+                self.scan_font_ident();
+                self.scan_int();
+                self.scan_int();
+                self.scan_int();
+                if self.scan_keyword("autoexpand") {
+                    self.scan_optional_space();
+                    self.luatex_warning("font expansion", "autoexpand not supported");
+                }
             }
             _ => {
                 self.scan_font_ident();
@@ -348,8 +402,14 @@ impl Engine {
     }
 
     /// The last saved box/image resource indices.
-    pub fn last_saved_resource(&self, _m: u32) -> i32 {
-        0
+    pub fn last_saved_resource(&self, m: u32) -> i32 {
+        use crate::scan::last_item as li;
+        match m {
+            li::LAST_SAVED_IMAGE_RESOURCE_INDEX => self.last_image_index,
+            li::LAST_SAVED_IMAGE_RESOURCE_PAGES => self.last_image_pages,
+            li::LAST_SAVED_BOX_RESOURCE_INDEX => self.last_box_index,
+            _ => 0,
+        }
     }
 
     /// `\luadef`: an expandable Lua call, or a non-expandable one when

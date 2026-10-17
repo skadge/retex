@@ -104,11 +104,92 @@ impl Engine {
     /// Starts an error message (`print_err`).
     pub fn print_err(&mut self, msg: &str) {
         self.printer.begin_line();
-        if self.err.file_line_error && self.print_file_line() {
-            self.printer.print_str(msg);
-        } else {
+        if !(self.err.file_line_error && self.print_file_line()) {
             self.printer.print_str("! ");
-            self.printer.print_str(msg);
+        }
+        if self.diagnostics.is_some() {
+            self.printer.capture = Some(Vec::new());
+        }
+        self.printer.print_str(msg);
+    }
+
+    /// Starts collecting a warning message (default output mode).
+    pub fn diag_capture_start(&mut self) {
+        if self.diagnostics.is_some() {
+            self.printer.capture = Some(Vec::new());
+        }
+    }
+
+    /// The innermost input file: name, line number, line text and the
+    /// reading position in it.
+    pub fn source_location(&self) -> Option<(String, u32, String, usize)> {
+        let elc = self
+            .eqtb
+            .int(crate::primitives_gen::assign_int::ENDLINECHAR);
+        self.input.stack.iter().rev().find_map(|l| match l {
+            crate::input::Level::Text(t) if t.is_input_file => {
+                let mut chars: &[u32] = &t.buf;
+                if let Some((&last, rest)) = chars.split_last()
+                    && i64::from(last) == i64::from(elc)
+                {
+                    chars = rest;
+                }
+                let text: String = chars.iter().filter_map(|&c| char::from_u32(c)).collect();
+                Some((
+                    String::from_utf8_lossy(&t.name).into_owned(),
+                    t.line.max(0) as u32,
+                    text,
+                    t.loc.min(chars.len()),
+                ))
+            }
+            _ => None,
+        })
+    }
+
+    /// Records the captured warning text as a diagnostic located at `line`
+    /// of the current file (or its current line).
+    pub fn diag_capture_warning(&mut self, line: Option<u32>) {
+        let Some(text) = self.printer.capture.take() else {
+            return;
+        };
+        let message = String::from_utf8_lossy(&text).trim().replace('\n', " ");
+        let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Warning, message);
+        if let Some((file, cur, _, _)) = self.source_location() {
+            d.file = Some(file);
+            d.line = Some(line.unwrap_or(cur));
+        }
+        if let Some(list) = self.diagnostics.as_mut() {
+            list.push(d);
+        }
+    }
+
+    /// Records the error being reported (default output mode).
+    fn record_error(&mut self) {
+        let Some(text) = self.printer.capture.take() else {
+            return;
+        };
+        let mut message = String::from_utf8_lossy(&text).trim().replace('\n', " ");
+        if message == "Undefined control sequence" && self.cur_cs != crate::hash::NO_CS {
+            let name = self.print_to_string(|e| e.print_cs(e.cur_cs));
+            message = format!(
+                "Undefined control sequence {}",
+                String::from_utf8_lossy(&name).trim_end()
+            );
+        }
+        let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Error, message);
+        if let Some((file, line, source, column)) = self.source_location() {
+            d.file = Some(file);
+            d.line = Some(line);
+            d.source = Some(source);
+            d.column = Some(column);
+        }
+        d.help = if self.err.help_owned.is_empty() {
+            self.err.help.iter().map(|s| (*s).to_owned()).collect()
+        } else {
+            self.err.help_owned.clone()
+        };
+        if let Some(list) = self.diagnostics.as_mut() {
+            list.push(d);
         }
     }
 
@@ -153,6 +234,7 @@ impl Engine {
     /// Completes an error message: prints the context and help, and
     /// interacts with the user if appropriate (`error`, §82).
     pub fn error(&mut self) {
+        self.record_error();
         if self.err.history < History::ErrorMessageIssued {
             self.err.history = History::ErrorMessageIssued;
         }

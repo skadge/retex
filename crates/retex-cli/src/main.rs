@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 mod bib;
 mod pdfout;
+mod report;
 
 use retex_engine::Engine;
 use retex_engine::error::Interaction;
@@ -28,6 +29,8 @@ struct Args {
     shell_escape: Option<u8>,
     /// `--passes=N`: maximum number of passes (1 = classic behaviour).
     passes: Option<u32>,
+    /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
+    compat: bool,
     rest: Vec<String>,
 }
 
@@ -47,6 +50,14 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
         };
         match key {
             "ini" => a.ini = true,
+            "compat" => match value.as_deref() {
+                Some("lualatex" | "luatex") => a.compat = true,
+                other => {
+                    return Err(format!(
+                        "unknown compatibility mode {other:?} (known: lualatex)"
+                    ));
+                }
+            },
             "interaction" => {
                 a.interaction = Some(match value.as_deref() {
                     Some("batchmode") => Interaction::Batch,
@@ -189,6 +200,12 @@ struct PassResult {
     /// What the pass read: (normalized path, content hash or `None` if the
     /// file did not exist).
     read: Vec<(std::path::PathBuf, Option<u64>)>,
+    /// Errors and warnings (default output mode).
+    diagnostics: Vec<retex_engine::diag::Diagnostic>,
+    /// The output file: name, pages, bytes.
+    output: Option<(String, u32, u64)>,
+    /// The log file name.
+    log: String,
 }
 
 /// Runs one pass of the job.
@@ -196,9 +213,20 @@ fn run_pass(
     args: &Args,
     opts: &Options,
     term: Box<dyn std::io::Write>,
+    friendly: bool,
 ) -> Result<PassResult, ExitCode> {
     retex_engine::timing::mark("pass: start");
+    // In the default mode nothing goes to the terminal, not even the banner.
+    let term: Box<dyn std::io::Write> = if friendly {
+        Box::new(std::io::sink())
+    } else {
+        term
+    };
     let mut engine = make_engine(opts, term);
+    if friendly {
+        engine.printer.term_quiet = true;
+        engine.diagnostics = Some(Vec::new());
+    }
     retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
         let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
@@ -218,9 +246,10 @@ fn run_pass(
             eprintln!("retex: cannot load format {}: {e}", path.display());
             return Err(ExitCode::from(1));
         }
-        // An -interaction option overrides the mode stored in the format.
-        if let Some(mode) = args.interaction {
-            engine.err.interaction = mode;
+        // An -interaction option (or the default mode's nonstop default)
+        // overrides the mode stored in the format.
+        if args.interaction.is_some() || friendly {
+            engine.err.interaction = opts.interaction;
         }
     }
     // PDF output to <jobname>.pdf (the job name is known once the first
@@ -230,6 +259,7 @@ fn run_pass(
     let run = engine.run();
     retex_engine::timing::mark("pass: run finished");
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
+    retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {
         Outcome::Ended | Outcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
@@ -266,12 +296,21 @@ fn run_pass(
         .map(|r| (normalize(&r.path), r.hash))
         .collect();
     let job = String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput")).into_owned();
+    let log = engine
+        .files
+        .log_name
+        .as_ref()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| format!("{job}.log"));
     Ok(PassResult {
         code,
         changed,
         written,
         job,
         read,
+        diagnostics: engine.diagnostics.take().unwrap_or_default(),
+        output: engine.output_written.take(),
+        log,
     })
 }
 
@@ -282,21 +321,6 @@ fn main() -> ExitCode {
             eprintln!("retex: {e}");
             return ExitCode::from(2);
         }
-    };
-    let opts = Options {
-        ini: args.ini,
-        interaction: args.interaction.unwrap_or(Interaction::ErrorStop),
-        job_name: args.job_name.clone(),
-        output_dir: args.output_dir.clone().map(Into::into),
-        first_line: args.rest.join(" "),
-        file_line_error: args.file_line_error,
-        // One date for all passes.
-        epoch: Some(
-            retex_engine::clock::source_date_epoch().unwrap_or_else(retex_engine::clock::now),
-        ),
-        utc: args.utc,
-        shell_escape: args.shell_escape.unwrap_or(2),
-        line_lengths: (79, 79, 50),
     };
     // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with
     // --passes=1: classic single-pass behaviour.
@@ -310,6 +334,29 @@ fn main() -> ExitCode {
         })
         .unwrap_or_default();
     let classic = invoked_as.starts_with("lua") || args.ini;
+    // Default mode: a quiet terminal and readable diagnostics. Classic
+    // invocations and --compat=lualatex show LuaTeX's exact output.
+    let friendly = !(classic || args.compat);
+    let started = std::time::Instant::now();
+    let opts = Options {
+        ini: args.ini,
+        interaction: args.interaction.unwrap_or(if friendly {
+            Interaction::NonStop
+        } else {
+            Interaction::ErrorStop
+        }),
+        job_name: args.job_name.clone(),
+        output_dir: args.output_dir.clone().map(Into::into),
+        first_line: args.rest.join(" "),
+        file_line_error: args.file_line_error,
+        // One date for all passes.
+        epoch: Some(
+            retex_engine::clock::source_date_epoch().unwrap_or_else(retex_engine::clock::now),
+        ),
+        utc: args.utc,
+        shell_escape: args.shell_escape.unwrap_or(2),
+        line_lengths: (79, 79, 50),
+    };
     let max_passes = args
         .passes
         .unwrap_or(if classic { 1 } else { DEFAULT_MAX_PASSES })
@@ -324,7 +371,7 @@ fn main() -> ExitCode {
         } else {
             Box::new(buffer.clone())
         };
-        let mut result = match run_pass(&args, &opts, term) {
+        let mut result = match run_pass(&args, &opts, term, friendly) {
             Ok(r) => r,
             Err(code) => return code,
         };
@@ -333,7 +380,19 @@ fn main() -> ExitCode {
         if max_passes > 1 {
             run_bibtex(&opts, &mut result);
         }
+        let present = |r: &PassResult| {
+            if friendly {
+                report::present(
+                    &r.diagnostics,
+                    r.output.as_ref(),
+                    &r.log,
+                    started.elapsed().as_secs_f64(),
+                    pass,
+                );
+            }
+        };
         if last_allowed {
+            present(&result);
             return result.code;
         }
         let oscillating = !result.changed.is_empty() && seen.contains(&result.written);
@@ -342,6 +401,7 @@ fn main() -> ExitCode {
             use std::io::Write;
             let _ = std::io::stdout().write_all(&buffer.0.borrow());
             let _ = std::io::stdout().flush();
+            present(&result);
             if oscillating {
                 eprintln!(
                     "retex: auxiliary files do not converge ({}); stopping after pass {pass}",
@@ -436,6 +496,30 @@ impl LazyPdf {
 impl retex_engine::shipout::Backend for LazyPdf {
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.get(engine).begin_page(engine, width, height);
+    }
+    fn write_image(&mut self, engine: &Engine, index: u32) {
+        self.get(engine).write_image(engine, index);
+    }
+    fn begin_box_form(
+        &mut self,
+        engine: &Engine,
+        index: u32,
+        size: (i32, i32, i32),
+        attr: &[u8],
+        resources: &[u8],
+    ) {
+        self.get(engine)
+            .begin_box_form(engine, index, size, attr, resources);
+    }
+    fn end_box_form(&mut self, engine: &Engine) {
+        self.get(engine).end_box_form(engine);
+    }
+    fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        self.get(engine)
+            .box_form(engine, index, x, y, width, height);
+    }
+    fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        self.get(engine).image(engine, index, x, y, width, height);
     }
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         self.get(engine).glyph(engine, font, chr, x, y);

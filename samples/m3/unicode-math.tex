@@ -1,0 +1,22 @@
+% M3 sample: OpenType math with unicode-math (Latin Modern Math).
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{Latin Modern Math}
+\begin{document}
+Unicode input works in math: $α + β = γ$, $∀x ∈ ℝ, ∃y ≥ x$.
+\[
+  \symbf{F} = m\symbf{a}, \qquad
+  ∇ × \symbf{E} = -\frac{∂\symbf{B}}{∂t}, \qquad
+  \symcal{L}\{f\}(s) = ∫_0^∞ e^{-st} f(t)\,dt.
+\]
+\[
+  \left( \sum_{k=0}^{∞} \frac{x^k}{k!} \right)
+  \left[ \frac{1}{1 + \frac{1}{1 + \frac{1}{x}}} \right]
+  \left\{ \sqrt{\sqrt{\sqrt{x}}} \right\}
+\]
+\[
+  \widehat{abc}, \quad \overline{xyz}, \quad \vec{v}, \quad \tilde{n},
+  \quad \mathbb{Z}/n\mathbb{Z}, \quad ℵ_0 < 2^{ℵ_0}
+\]
+Inline fraction $\frac{a}{b}$ and display style $\displaystyle\frac{a}{b}$.
+\end{document}

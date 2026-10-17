@@ -17,6 +17,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         hyphen: i32,
         skew: i32,
         file: Option<(String, String)>,
+        math: Option<Vec<(&'static str, retex_font::texfont::MathValue)>>,
     }
     let snap = with_engine(lua, |e| {
         if !e.font_exists(f as i32) {
@@ -29,6 +30,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
                 lf.tex.psname.clone(),
             )
         });
+        let math = crate::luaotfload::loaded_font(e, f).and_then(|lf| lf.tex.math.clone());
         Some(Snap {
             name: fi.name.clone(),
             size: fi.size,
@@ -38,6 +40,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             hyphen: fi.hyphen_char,
             skew: fi.skew_char,
             file,
+            math,
         })
     })?;
     let Some(s) = snap else {
@@ -78,6 +81,18 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         chars.set(c, ct)?;
     }
     t.set("characters", chars)?;
+    if let Some(m) = s.math {
+        // luaotfload's MathConstants: percentages as integers, lengths
+        // as unrounded floats.
+        let mc = lua.create_table()?;
+        for (k, v) in m {
+            match v {
+                retex_font::texfont::MathValue::Percent(p) => mc.set(k, p)?,
+                retex_font::texfont::MathValue::Scaled(x) => mc.set(k, x)?,
+            }
+        }
+        t.set("MathConstants", mc)?;
+    }
     if let Some((file, ps)) = s.file {
         t.set("filename", file)?;
         t.set("psname", ps.clone())?;

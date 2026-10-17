@@ -13,6 +13,7 @@
 | `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
 | `retex-format` | Format dump and load (mmap) |
 | `retex-pdf` | PDF backend |
+| `retex-image` | Image inclusion: PNG/JPEG headers and resolutions, PDF page boxes, data for embedding (JPEG and most PNGs are copied, not decoded) |
 | `retex-cli` | The `retex` binary, with a luatex-compatible command line |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 

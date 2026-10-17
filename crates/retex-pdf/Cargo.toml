@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 flate2.workspace = true
 thiserror.workspace = true
+retex-image.workspace = true
 
 [dev-dependencies]
-png = "0.18"
+png.workspace = true

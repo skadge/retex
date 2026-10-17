@@ -52,6 +52,51 @@ pub trait Backend {
         engine.pdf.next_obj + 1
     }
 
+    /// Starts writing box resource `index` (natural size `size` = width,
+    /// height, depth) as a form XObject; drawing goes into the form until
+    /// [`end_box_form`](Self::end_box_form).
+    fn begin_box_form(
+        &mut self,
+        _engine: &Engine,
+        _index: u32,
+        _size: (i32, i32, i32),
+        _attr: &[u8],
+        _resources: &[u8],
+    ) {
+    }
+
+    /// Finishes the box resource being written.
+    fn end_box_form(&mut self, _engine: &Engine) {}
+
+    /// Draws box resource `index` with its lower-left corner at (x, y),
+    /// scaled to `width` × `height` (height + depth).
+    fn box_form(
+        &mut self,
+        _engine: &Engine,
+        _index: u32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) {
+    }
+
+    /// Writes image resource `index` (1-based) now (`\immediate`).
+    fn write_image(&mut self, _engine: &Engine, _index: u32) {}
+
+    /// Draws image resource `index` with its lower-left corner at (x, y),
+    /// `width` wide and `height` (height + depth) tall.
+    fn image(
+        &mut self,
+        _engine: &Engine,
+        _index: u32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) {
+    }
+
     /// Writes an object created with `\pdfextension obj`.
     fn write_object(&mut self, _engine: &Engine, _obj: &crate::pdfext::PdfObject) {}
 }
@@ -246,6 +291,81 @@ impl Engine {
         }
     }
 
+    /// Draws box resource `index` with its lower-left corner at (`h`, `v`),
+    /// writing the form first if needed.
+    fn out_box_resource(
+        &mut self,
+        w: &mut Walker,
+        index: i32,
+        h: i32,
+        v: i32,
+        width: i32,
+        height: i32,
+    ) {
+        let n = index as u32;
+        let (x, y) = w.pos(h, v);
+        let Some(mut be) = w.backend.take() else {
+            return;
+        };
+        if self
+            .box_resources
+            .get((n as usize).wrapping_sub(1))
+            .is_some_and(|r| !r.written)
+        {
+            be = self.write_box_resource(be, n);
+        }
+        be.box_form(self, n, x, y, width, height);
+        w.backend = Some(be);
+    }
+
+    /// Writes box resource `n` as a form: ships its box into the form with
+    /// the box's reference point at (0, depth).
+    pub fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
+        let Some(r) = self
+            .box_resources
+            .get((n as usize).wrapping_sub(1))
+            .cloned()
+        else {
+            return be;
+        };
+        if r.written {
+            return be;
+        }
+        let mut be = be;
+        let (bw, bh, bd) = r.size;
+        be.begin_box_form(self, n, (bw, bh, bd), &r.attr, &r.resources);
+        let mut walker = Walker {
+            backend: Some(be),
+            dvi: None,
+            h_origin: 0,
+            v_origin: 0,
+            page_height: bh + bd,
+            dvi_h: 0,
+            dvi_v: 0,
+            cur_s: -1,
+            doing_leaders: false,
+        };
+        if self.nodes.id(r.list) == id::VLIST {
+            self.vlist_out(&mut walker, r.list, 0, bh);
+        } else {
+            self.hlist_out(&mut walker, r.list, 0, bh);
+        }
+        let mut be = walker.backend.take().expect("the walker keeps the backend");
+        be.end_box_form(self);
+        if let Some(res) = self.box_resources.get_mut((n as usize) - 1) {
+            res.written = true;
+        }
+        be
+    }
+
+    /// Draws image `index` with its lower-left corner at (`h`, `v`).
+    fn out_image(&self, w: &mut Walker, index: i32, h: i32, v: i32, width: i32, height: i32) {
+        let (x, y) = w.pos(h, v);
+        if let Some(be) = w.backend.as_deref_mut() {
+            be.image(self, index as u32, x, y, width, height);
+        }
+    }
+
     /// Outputs box `p` (`hlist_out` or `vlist_out`) with its reference
     /// point at (`h`, `v`).
     fn out_box(&mut self, w: &mut Walker, p: NodeRef, h: i32, v: i32) {
@@ -315,10 +435,17 @@ impl Engine {
                     width,
                     depth,
                     height,
+                    index,
                     ..
                 } => {
-                    let (wd, ht, dpt) = (*width, *height, *depth);
-                    Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                    let (wd, ht, dpt, idx) = (*width, *height, *depth, *index);
+                    if n.subtype == crate::image::IMAGE_RULE {
+                        self.out_image(w, idx, cur_h, base_line + dpt, wd, ht + dpt);
+                    } else if n.subtype == crate::image::BOX_RESOURCE_RULE {
+                        self.out_box_resource(w, idx, cur_h, base_line + dpt, wd, ht + dpt);
+                    } else {
+                        Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                    }
                     cur_h += wd;
                 }
                 NodeData::Glue { spec, leader } => {
@@ -417,12 +544,18 @@ impl Engine {
                     width,
                     depth,
                     height,
+                    index,
                     ..
                 } => {
                     let wd = if *width == RUNNING { b.width } else { *width };
                     let total = height + depth;
+                    let idx = *index;
                     cur_v += total;
-                    if total > 0 && wd > 0 {
+                    if n.subtype == crate::image::IMAGE_RULE {
+                        self.out_image(w, idx, left_edge, cur_v, wd, total);
+                    } else if n.subtype == crate::image::BOX_RESOURCE_RULE {
+                        self.out_box_resource(w, idx, left_edge, cur_v, wd, total);
+                    } else if total > 0 && wd > 0 {
                         Self::out_rule(w, left_edge, cur_v, wd, total);
                     }
                 }
@@ -747,6 +880,7 @@ impl Engine {
 
     /// Prints `Output written on NAME (N pages, B bytes).`.
     fn print_output_written(&mut self, name: &str, pages: u32, size: u64) {
+        self.output_written = Some((name.to_owned(), pages, size));
         self.printer.print_nl("Output written on ");
         self.printer.print_bytes(name.as_bytes());
         self.printer.print_str(" (");

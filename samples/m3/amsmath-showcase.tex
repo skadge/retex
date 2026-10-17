@@ -1,0 +1,60 @@
+% M3 sample: amsmath and amssymb display environments and constructions.
+\documentclass{article}
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\begin{document}
+\section{Alignments}
+\begin{align}
+  f(x) &= (x+1)^2 \label{eq:f}\\
+       &= x^2 + 2x + 1, \\
+  g(x) &= \int_{-\infty}^{x} e^{-t^2/2}\,dt \notag
+\end{align}
+\begin{gather}
+  a + b = c \\
+  \sum_{i=1}^{n} i^3 = \left(\frac{n(n+1)}{2}\right)^{2}
+\end{gather}
+\begin{multline}
+  p(x) = 3x^6 + 14x^5y + 590x^4y^2 + 19x^3y^3 \\
+  - 12x^2y^4 - 12xy^5 + 2y^6 - a^3b^3
+\end{multline}
+By \eqref{eq:f}, $f(-1) = 0$.
+
+\section{Structures}
+\[
+  |x| = \begin{cases} x & \text{if } x \geq 0,\\ -x & \text{otherwise,} \end{cases}
+  \qquad
+  A = \begin{pmatrix} a_{11} & a_{12} \\ a_{21} & a_{22} \end{pmatrix},
+  \qquad
+  \det\begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix} = -2.
+\]
+\[
+  \binom{n}{k} = \frac{n!}{k!\,(n-k)!}, \quad
+  \sqrt[3]{x^3 + y^3}, \quad
+  \overbrace{a + \cdots + a}^{n\text{ times}} = \underbrace{n \cdot a}_{\text{product}}, \quad
+  \lim_{x \to 0} \frac{\sin x}{x} = 1.
+\]
+\[
+  \prod_{\substack{p \text{ prime} \\ p \leq N}} \frac{1}{1 - p^{-s}}, \qquad
+  \bigcup_{i \in I} A_i, \qquad
+  \oint_{\partial\Omega} \omega = \int_{\Omega} d\omega, \qquad
+  \mathbb{R}, \mathbb{N}, \mathcal{L}, \mathfrak{g}.
+\]
+
+\section{Theorems}
+\begin{definition}
+A function $f\colon \mathbb{R} \to \mathbb{R}$ is \emph{convex} if
+$f(tx + (1-t)y) \leq t f(x) + (1-t) f(y)$ for all $t \in [0,1]$.
+\end{definition}
+\begin{theorem}[Jensen]
+If $f$ is convex, then $f\bigl(\mathbb{E}[X]\bigr) \leq \mathbb{E}\bigl[f(X)\bigr]$.
+\end{theorem}
+\begin{proof}
+Take a supporting line at $\mathbb{E}[X]$ and integrate.
+\end{proof}
+\begin{lemma}
+For $a, b > 0$, $\sqrt{ab} \leq \tfrac{a+b}{2}$, with equality iff $a = b$.
+\end{lemma}
+\end{document}

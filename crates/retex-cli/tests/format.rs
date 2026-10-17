@@ -33,7 +33,12 @@ fn dump_and_load_round_trip() {
         String::from_utf8_lossy(&st.stdout)
     );
     let out = Command::new(bin)
-        .args(["-fmt=mini", "-interaction=nonstopmode", "use.tex"])
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "use.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .current_dir(&dir)
         .output()

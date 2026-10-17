@@ -22,6 +22,7 @@ pub mod cmd;
 mod cmd_gen;
 pub mod codes;
 pub mod cond;
+pub mod diag;
 pub mod display;
 pub mod dvi;
 pub mod eqtb;
@@ -34,6 +35,7 @@ pub mod glue;
 pub mod hash;
 pub mod hmode;
 pub mod hyph;
+pub mod image;
 pub mod init;
 pub mod input;
 pub mod linebreak;
@@ -288,6 +290,21 @@ pub struct Engine {
     pub ts: typeset::TsState,
     /// Tokens printed from Lua waiting to be pushed as a token list.
     pub pending_lua_tokens: Option<Vec<Token>>,
+    /// Default output mode: errors and warnings recorded for the driver
+    /// (`None` in compatibility mode).
+    pub diagnostics: Option<Vec<diag::Diagnostic>>,
+    /// Image resources (`\saveimageresource`), numbered from 1.
+    pub images: Vec<image::ImageResource>,
+    /// `\lastsavedimageresourceindex`.
+    pub last_image_index: i32,
+    /// `\lastsavedimageresourcepages`.
+    pub last_image_pages: i32,
+    /// Box resources (`\saveboxresource`), numbered from 1.
+    pub box_resources: Vec<image::BoxResource>,
+    /// `\lastsavedboxresourceindex`.
+    pub last_box_index: i32,
+    /// The output file written at the end: name, pages and bytes.
+    pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.
     pub input_line_for_lua: i32,
     /// Internal tokens made by `\pdfvariable`, by variable name.

@@ -105,7 +105,15 @@ raster-identical to `samples/m0.pdf`.
 ### M1 — Text documents
 Paragraphs, sectioning, lists, footnotes, `\tableofcontents`, font switching, hyphenation, inserts and marks, text floats, two-column layout,
 OpenType text fonts through `fontspec` (Libertine/Biolinum).
-**Gate:** `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
+Samples (`samples/m1/`, each with its lualatex reference PDF):
+`text-features.tex` (two columns, table of contents, lists, footnotes,
+floats, cross-references, typography), `report-chapters.tex` (report class:
+chapters, running heads, roman/arabic page numbers, verbatim, appendix),
+`basic-math.tex` (inline and numbered displays without amsmath) and
+`footnotes-math.tex` (`\thanks`, footnotes, `\textsuperscript`, small
+formulas in text). Math in M1 means what these need: math mode with scripts,
+fractions, radicals and big operators in traditional (TFM) fonts.
+**Gate:** every sample in `samples/m1/`, and `samples/private/article/article.tex` (an ACM `acmart` `sigconf`
 paper: two columns, Libertine fonts, floats, BibTeX references) built with a
 single `retex article.tex` is raster-identical to the `lualatex` + `bibtex`
 reference build, at least 10× faster. (The reference build takes about 24 s:
@@ -118,7 +126,9 @@ the pass driver when the `.aux` citations change, and biber when biblatex's
 `.bcf` control file changes.
 `\showbox`, `\showlists` and error messages byte-identical to LuaTeX. Run
 the LaTeX kernel's own l3build `.lvt` tests as an extra log-fidelity suite.
-**Readable diagnostics:** the default output mode (see *Output modes*).
+**Readable diagnostics:** the default output mode (see *Output modes*);
+a first version is in place (errors with source location, box and LaTeX
+warnings, summary line).
 
 ### M2 — LuaTeX Lua API
 Complete `node`/`node.direct`, `token`, `tex`, `callback`, `font`, `lang`,
@@ -128,12 +138,27 @@ work: luacode, lua-ul, luacolor, pgf luamath.
 ### M3 — Math
 OpenType MATH tables (Latin Modern Math), `\Umath*` primitives, LuaTeX's
 mlist-to-hlist conversion, `amsmath`, `amssymb`, `unicode-math`.
+Samples (`samples/m3/`): `amsmath-showcase.tex` (align, gather, multline,
+cases, matrices, theorems), `unicode-math.tex` (OpenType math with Unicode
+input, stretchy delimiters, accents) and `math-layout.tex` (limits, stacked
+scripts, arrays, spacing, operator names).
+**Gate:** every sample in `samples/m3/` is raster-identical to its reference.
 
 ### M4 — Graphics and PDF backend
 `graphicx` (PNG/JPEG/PDF inclusion), `xcolor`, `hyperref` (annotations,
 outlines, destinations), `\pdfextension` objects and resources, shadings,
 patterns, transparency, `\write18` (gnuplot), `geometry`. Type 1 font
 embedding (the newtx and CM math fonts of the complex project).
+Images must be fast (a main cause of slow TeX runs): header-only probing,
+JPEG data and most PNG data copied without decoding, lazy PDF parsing,
+caching of costly conversions.
+Samples (`samples/m4/`, with local test images and the `mwe` example
+images from TeX Live): `graphics-raster.tex` (PNG/JPEG sizes, scaling,
+rotation, transparency, CMYK and palette images), `graphics-pdf.tex` (PDF
+pages, page selection, trim/clip/viewport, scaled and rotated boxes) and
+`color-links.tex` (xcolor text and boxes, hyperref links, bookmarks,
+metadata).
+**Gate:** every sample in `samples/m4/` is raster-identical to its reference.
 
 ### M5 — pgf/TikZ litmus
 `cargo xtask pgf` is green: first the regression tests, then the box tests of
@@ -160,6 +185,8 @@ the engine state taken just before the first read of an auxiliary file.
 | milestone | status |
 |---|---|
 | M0 | done (tag `v0.1.0-m0`): raster-identical m0; ~80 ms vs lualatex's ~0.45 s (5–6×), the 10× target is revisited with M1's larger documents |
-| M1 | next; gate `samples/private/article`. Automatic multi-pass is already in place |
-| M2–M7 | not started |
+| M1 | in progress: BibTeX/biber in the pass driver, readable default output; fonts (fontspec) and math under way |
+| M2, M3 | not started (math core under way for M1) |
+| M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; hyperref structures under way; Type 1 fonts pending |
+| M5–M7 | not started |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |

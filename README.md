@@ -5,7 +5,8 @@ A TeX engine written in Rust, designed as a drop-in replacement for
 with automatic multi-pass compilation, so you never rerun by hand to get
 cross-references right.
 
-**Status:** early development, Milestone 0. See [ROADMAP.md](ROADMAP.md).
+**Status:** early development; Milestone 0 is done, M1 (text documents) is in
+progress. See [ROADMAP.md](ROADMAP.md).
 
 ## Building
 
@@ -15,6 +16,33 @@ cargo build --release
 
 Requires Rust ≥ 1.93 and an installed TeX Live tree (retex reads the LaTeX
 macro files and fonts from it).
+
+## Usage
+
+```sh
+retex paper.tex
+```
+
+retex runs as many passes as the document needs, and BibTeX or biber when
+the bibliography changed, then reports errors and warnings with their source
+location:
+
+```text
+error: Undefined control sequence \foo
+  --> ./paper.tex:3:18
+  |
+3 | Some text with a \foo command that does not exist.
+  |                  ^^^^
+  = help: this command is not defined: check its spelling, or load the package that defines it
+warning (LaTeX): Reference `sec:missing' on page 1 undefined.
+  --> ./paper.tex:5
+retex: wrote paper.pdf (1 page, 7 KB) in 0.10 s, 1 pass; 1 error, 1 warning (details in paper.log)
+```
+
+The log file is always the one LuaTeX writes. `--compat=lualatex` shows
+LuaTeX's exact terminal output instead. Run under the name `luatex` or
+`lualatex`, retex behaves like LuaTeX for tools that drive TeX themselves
+(latexmk, l3build): LuaTeX's terminal output and a single pass.
 
 ## Documentation
 
