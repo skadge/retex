@@ -27,6 +27,25 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 "banner",
                 "output_active",
                 "callbacks",
+                "development_id",
+                "total_pages",
+                "log_name",
+                "shell_escape",
+                "safer_option",
+                "kpse_used",
+                "luatex_hashtype",
+                "luatex_hashchars",
+                "buf_size",
+                "hash_size",
+                "hash_extra",
+                "max_strings",
+                "nest_size",
+                "param_size",
+                "save_size",
+                "stack_size",
+                "dest_names_size",
+                "obj_tab_size",
+                "pdf_mem_size",
             ] {
                 out.set(k, get(lua, k)?)?;
             }
@@ -66,6 +85,33 @@ fn get(lua: &Lua, k: &str) -> mlua::Result<Value> {
             Value::String(lua.create_string(&name)?)
         }
         "output_active" => Value::Boolean(false),
+        "total_pages" => Value::Integer(with_engine(lua, |e| e.total_pages).unwrap_or(0).into()),
+        "log_name" => {
+            let name = with_engine(lua, |e| {
+                e.files
+                    .log_name
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned())
+            })
+            .ok()
+            .flatten();
+            match name {
+                Some(n) => Value::String(lua.create_string(&n)?),
+                None => Value::Nil,
+            }
+        }
+        // Fixed values of LuaTeX 1.22 as TeX Live configures it.
+        "safer_option" | "luadebug_option" => Value::Integer(0),
+        "kpse_used" => Value::Integer(1),
+        "luatex_hashtype" => Value::String(lua.create_string("lua")?),
+        "luatex_hashchars" => Value::Integer(6),
+        "buf_size" | "save_size" => Value::Integer(200_000),
+        "hash_size" => Value::Integer(65_536),
+        "hash_extra" => Value::Integer(600_000),
+        "max_strings" => Value::Integer(500_000),
+        "nest_size" | "dest_names_size" | "obj_tab_size" => Value::Integer(1000),
+        "param_size" => Value::Integer(20_000),
+        "stack_size" | "pdf_mem_size" => Value::Integer(10_000),
         "callbacks" => Value::Integer(0),
         _ => Value::Nil,
     })
