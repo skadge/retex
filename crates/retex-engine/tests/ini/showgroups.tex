@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6
+\catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \showgroups: each group with how it started (e-TeX show_save_groups).
+\tracingonline=1 \font\f=cmr10 \textfont0=\f \scriptfont0=\f
+\scriptscriptfont0=\f \textfont1=\f \scriptfont1=\f \scriptscriptfont1=\f
+\font\sy=cmsy10 \font\ex=cmex10
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy \textfont3=\ex
+\scriptfont3=\ex \scriptscriptfont3=\ex
+\begingroup{\setbox0\hbox to 10pt{\vbox spread 2pt{\moveright 5pt\vtop{%
+  \hbox{\raise 2pt\hbox{\showgroups}}}}}}\endgroup
+\setbox1\vbox{\halign{#\cr\showgroups\cr\noalign{\showgroups}}}
+\setbox1\hbox{\discretionary{a}{\showgroups}{}}
+\setbox1\vbox{\insert100{\showgroups}\vadjust{}\global\setbox3\vbox{\showgroups}}
+\setbox1\hbox{$a^{\showgroups}\left(\showgroups\right)$}
+\setbox1\vbox{\hsize=100pt\noindent$$a\showgroups$$}
+\setbox1\hbox{$\mathchoice{}{\showgroups}{}{}\vcenter to 3pt{\showgroups}$}
+\setbox1\vbox{\leaders\hbox{\showgroups}\vfill}
+\end

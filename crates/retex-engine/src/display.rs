@@ -5,6 +5,7 @@ use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, MU_GLUE_OFFSET, NUM_FAMILIES, Val};
 use crate::glue::Glue;
+use crate::maincontrol::Mode;
 use crate::nodes::NodeRef;
 
 impl Engine {
@@ -257,39 +258,231 @@ impl Engine {
         self.show_node_list(p);
     }
 
-    /// Shows the active groups (e-TeX `show_save_groups`, simplified).
+    /// Shows the active groups (`\showgroups`, e-TeX's `show_save_groups`):
+    /// for each group, how it started, walking the semantic nest along.
+    ///
+    /// Observed in LuaTeX: the context shown before a box is its
+    /// specification's dimension taken as a shift (`\moveright10.0pt\hbox
+    /// to10.0pt{`; `\setbox` and leaders never show), and an insert group
+    /// shows the line where it started as the insert number.
     pub fn show_save_groups(&mut self) {
+        use crate::save::{GroupCode, SaveEntry};
+        let (v_level, v_group, v_boundary) = (
+            self.save.cur_level,
+            self.save.cur_group,
+            self.save.cur_boundary,
+        );
+        // The auxiliary value `k` entries below boundary `b` (e-TeX's
+        // `saved(-1-k)`, the line being part of the boundary entry).
+        let saved = |e: &Engine, b: usize, k: usize| -> i64 {
+            match b.checked_sub(k).and_then(|i| e.save.stack.get(i)) {
+                Some(SaveEntry::Value(v)) => *v,
+                _ => 0,
+            }
+        };
+        let mode_of = |e: &Engine, p: usize| e.nest.get(p).map(|l| l.mode);
+        let mut p = self.nest.len() - 1;
+        let mut a: i32 = 1;
         self.printer.print_nl("");
         self.printer.print_ln();
-        let lvl = self.save.cur_level;
-        let mut l = lvl;
-        // Walk the boundaries from the innermost outwards.
-        let mut boundary = self.save.cur_boundary;
-        let mut group = self.save.cur_group;
-        while group != crate::save::GroupCode::BottomLevel {
-            l -= 1;
+        self.save.cur_level = self.save.cur_level.saturating_sub(1);
+        loop {
             self.printer.print_nl("### ");
-            let saved_group = self.save.cur_group;
-            let saved_level = self.save.cur_level;
-            let saved_boundary = self.save.cur_boundary;
-            self.save.cur_group = group;
-            self.save.cur_level = l;
-            self.save.cur_boundary = boundary;
             self.print_group(true);
-            self.save.cur_group = saved_group;
-            self.save.cur_level = saved_level;
-            self.save.cur_boundary = saved_boundary;
-            match self.save.stack.get(boundary) {
-                Some(crate::save::SaveEntry::Boundary {
-                    group: g,
-                    boundary: b,
-                    ..
-                }) => {
-                    group = *g;
-                    boundary = *b;
-                }
-                _ => break,
+            let group = self.save.cur_group;
+            if group == GroupCode::BottomLevel {
+                break;
             }
+            let b = self.save.cur_boundary;
+            let mut m;
+            loop {
+                m = mode_of(self, p).unwrap_or(Mode::Vertical);
+                if p > 0 {
+                    p -= 1;
+                } else {
+                    m = Mode::Vertical;
+                }
+                if m != Mode::Horizontal {
+                    break;
+                }
+            }
+            self.printer.print_str(" (");
+            // What follows the group's description: a box name (with
+            // context and specification), a brace, or nothing.
+            enum Tail {
+                Box(&'static str, bool),
+                Brace,
+                Close,
+            }
+            let tail = match group {
+                GroupCode::Simple => {
+                    p += 1;
+                    Tail::Brace
+                }
+                GroupCode::Hbox | GroupCode::AdjustedHbox => Tail::Box("hbox", true),
+                GroupCode::Vbox => Tail::Box("vbox", true),
+                GroupCode::Vtop => Tail::Box("vtop", true),
+                GroupCode::Align => {
+                    if a == 0 {
+                        a = 1;
+                        Tail::Box(
+                            if m == Mode::InternalVertical {
+                                "halign"
+                            } else {
+                                "valign"
+                            },
+                            false,
+                        )
+                    } else {
+                        if a == 1 {
+                            self.printer.print_str("align entry");
+                        } else {
+                            self.print_esc_str("cr");
+                        }
+                        if p as i32 >= a {
+                            p = (p as i32 - a) as usize;
+                        }
+                        a = 0;
+                        Tail::Close
+                    }
+                }
+                GroupCode::NoAlign => {
+                    p += 1;
+                    a = -1;
+                    self.print_esc_str("noalign");
+                    Tail::Brace
+                }
+                GroupCode::Output => {
+                    self.print_esc_str("output");
+                    Tail::Close
+                }
+                GroupCode::Math => Tail::Brace,
+                GroupCode::Disc | GroupCode::MathChoice => {
+                    self.print_esc_str(if group == GroupCode::Disc {
+                        "discretionary"
+                    } else {
+                        "mathchoice"
+                    });
+                    let n = saved(self, b, 1);
+                    for i in 1..=3 {
+                        if i <= n {
+                            self.printer.print_str("{}");
+                        }
+                    }
+                    Tail::Brace
+                }
+                GroupCode::Insert => {
+                    let n = match self.save.stack.get(b) {
+                        Some(SaveEntry::Boundary { line, .. }) => i64::from(*line),
+                        _ => 0,
+                    };
+                    if n == 255 {
+                        self.print_esc_str("vadjust");
+                    } else {
+                        self.print_esc_str("insert");
+                        self.printer.print_int(n);
+                    }
+                    Tail::Brace
+                }
+                GroupCode::Vcenter => Tail::Box("vcenter", false),
+                GroupCode::SemiSimple => {
+                    p += 1;
+                    self.print_esc_str("begingroup");
+                    Tail::Close
+                }
+                GroupCode::MathShift => {
+                    if m == Mode::DisplayMath {
+                        self.printer.print_char('$' as u32);
+                    } else if mode_of(self, p) == Some(Mode::DisplayMath) {
+                        self.print_cmd_chr(crate::cmd::Cmd::EqNo, saved(self, b, 1) as u32);
+                        self.printer.print_str(")");
+                        self.save_groups_next();
+                        continue;
+                    }
+                    self.printer.print_char('$' as u32);
+                    Tail::Close
+                }
+                GroupCode::MathLeft => {
+                    let left = self
+                        .nest
+                        .get(p + 1)
+                        .map(|l| l.delim_ptr)
+                        .is_some_and(|d| !d.is_null() && self.nodes.subtype(d) == 1);
+                    self.print_esc_str(if left { "left" } else { "middle" });
+                    Tail::Close
+                }
+                _ => Tail::Close,
+            };
+            if let Tail::Box(s, context) = tail {
+                if context {
+                    // The box context: LuaTeX shows the dimension.
+                    let i = saved(self, b, 2);
+                    match crate::build::ctx_from_i64(i) {
+                        crate::maincontrol::BoxContext::Shift(0) => {}
+                        crate::maincontrol::BoxContext::Shift(d) => {
+                            let vertical = mode_of(self, p).is_some_and(|m| {
+                                matches!(m, Mode::Vertical | Mode::InternalVertical)
+                            });
+                            let cmd = if vertical {
+                                crate::cmd::Cmd::Hmove
+                            } else {
+                                crate::cmd::Cmd::Vmove
+                            };
+                            self.print_cmd_chr(cmd, u32::from(d < 0));
+                            self.printer.print_scaled(d.abs());
+                            self.printer.print_str("pt");
+                        }
+                        crate::maincontrol::BoxContext::SetBox(n) => {
+                            self.print_esc_str("setbox");
+                            self.printer.print_int(i64::from(n));
+                            self.printer.print_char('=' as u32);
+                        }
+                        crate::maincontrol::BoxContext::GlobalSetBox(n) => {
+                            self.print_esc_str("global");
+                            self.print_esc_str("setbox");
+                            self.printer.print_int(i64::from(n));
+                            self.printer.print_char('=' as u32);
+                        }
+                        crate::maincontrol::BoxContext::Shipout => self.print_esc_str("shipout"),
+                        crate::maincontrol::BoxContext::Leaders(sub) => {
+                            self.print_cmd_chr(crate::cmd::Cmd::LeaderShip, u32::from(sub))
+                        }
+                    }
+                }
+                self.print_esc_str(s);
+                // The specification (saved(-3), saved(-2); LuaTeX keeps
+                // the direction after them).
+                let (code, d) = (saved(self, b, 3), saved(self, b, 2));
+                if d != 0 {
+                    self.printer.print_char(' ' as u32);
+                    self.printer
+                        .print_str(if code == 0 { "to" } else { "spread" });
+                    self.printer.print_scaled(d as i32);
+                    self.printer.print_str("pt");
+                }
+                self.printer.print_char('{' as u32);
+            } else if let Tail::Brace = tail {
+                self.printer.print_char('{' as u32);
+            }
+            self.printer.print_char(')' as u32);
+            self.save_groups_next();
+        }
+        self.save.cur_level = v_level;
+        self.save.cur_group = v_group;
+        self.save.cur_boundary = v_boundary;
+    }
+
+    /// Steps `show_save_groups` out to the enclosing group.
+    fn save_groups_next(&mut self) {
+        self.save.cur_level = self.save.cur_level.saturating_sub(1);
+        if let Some(crate::save::SaveEntry::Boundary {
+            group, boundary, ..
+        }) = self.save.stack.get(self.save.cur_boundary)
+        {
+            self.save.cur_group = *group;
+            self.save.cur_boundary = *boundary;
+        } else {
+            self.save.cur_group = crate::save::GroupCode::BottomLevel;
         }
     }
 }
