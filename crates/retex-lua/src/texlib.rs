@@ -576,6 +576,7 @@ fn lua_to_val(lua: &Lua, kind: Reg, v: &Value) -> mlua::Result<Val> {
         }
         Reg::Box => Val::Node(retex_engine::nodes::NodeRef(match v {
             Value::Integer(n) => *n as u32,
+            Value::UserData(u) => u.borrow::<crate::nodelib::LNode>().map_or(0, |n| n.0),
             _ => 0,
         })),
     })

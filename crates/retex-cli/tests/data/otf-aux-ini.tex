@@ -1,0 +1,12 @@
+% retex -ini driver for otf-aux.lua (see tests/otf.rs).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+}
+\font\lib={file:LinLibertine_R.otf:mode=node;script=latn;language=dflt;+tlig;} at 10pt
+\font\lm={[lmroman10-regular]:+tlig;} at 10pt
+\font\mth={[LibertinusMath-Regular.otf]:mode=base;script=math;language=dflt;} at 10pt
+\font\cm=cmr10\relax
+\directlua{dofile('otf-aux.lua')}
+\end

@@ -300,7 +300,7 @@ impl Engine {
             }
             Cmd::SetMathParam => {
                 let p = self.cur_chr;
-                self.scan_math_style();
+                let _ = self.scan_math_style();
                 let style = self.cur_val as u32;
                 self.scan_optional_equals();
                 let v = if crate::codes::math_param_is_glue(p) {

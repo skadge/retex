@@ -1,0 +1,16 @@
+% retex -ini driver for otf-cases.tex: luaotfload's define_font and node
+% processor are installed directly, without luatexbase.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+  callback.register('hpack_filter', luaotfload.node_processor)
+  dofile('otf-dump.lua')
+}
+\defaulthyphenchar=`\-
+\font\lib={[LinLibertine_R.otf]:mode=node;script=latn;language=dflt;+tlig;+tnum;+lnum;} at 9pt
+\font\libb={[LinLibertine_RB.otf]:mode=node;script=latn;language=dflt;+tlig;+tnum;+lnum;} at 9pt
+\font\f={[lmroman10-regular]:+tlig;} \f
+\def\t#1{\setbox0\hbox{#1}\directlua{dumpbox()}}
+\input otf-cases
+\end

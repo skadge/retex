@@ -40,6 +40,8 @@ pub struct OpenTypeFont {
     pub gdef: Option<Gdef>,
     /// Glyph bounding boxes from `glyf` (TrueType outlines only).
     pub glyf_bboxes: Option<Vec<Option<[i16; 4]>>>,
+    /// The `MATH` table (a malformed one is ignored).
+    pub math: Option<crate::math::MathTable>,
 }
 
 impl OpenTypeFont {
@@ -79,6 +81,7 @@ impl OpenTypeFont {
             )?),
             _ => None,
         };
+        let math = opt("MATH")?.and_then(|d| crate::math::MathTable::parse(d).ok());
         Ok(OpenTypeFont {
             directory,
             head,
@@ -94,6 +97,7 @@ impl OpenTypeFont {
             gpos,
             gdef,
             glyf_bboxes,
+            math,
         })
     }
 
@@ -167,4 +171,95 @@ impl OpenTypeFont {
             .and_then(|b| b.get(gid as usize).copied().flatten())
             .map(|b| b.map(f64::from)))
     }
+
+    /// Whether the `GSUB` or `GPOS` table has script `script` (compared
+    /// case-insensitively; `dflt` names `DFLT`), as luaotfload's
+    /// `aux.provides_script` reports it.
+    pub fn provides_script(&self, script: &str) -> bool {
+        self.find_scripts(script).next().is_some()
+    }
+
+    /// Whether `script` has language system `lang` (case-insensitive;
+    /// `dflt` is the default language system, which every script has), as
+    /// `aux.provides_language` reports it.
+    pub fn provides_language(&self, script: &str, lang: &str) -> bool {
+        if tag_eq(lang, "dflt") {
+            return self.provides_script(script);
+        }
+        self.find_scripts(script)
+            .any(|(_, s)| s.langs.iter().any(|(t, _)| tag_eq(lang, &t.as_str())))
+    }
+
+    /// Whether `feature` (case-sensitive) is enabled for `script` and
+    /// `lang` in `GSUB` or `GPOS`, as `aux.provides_feature` reports it.
+    /// A language the script does not list has no features.
+    pub fn provides_feature(&self, script: &str, lang: &str, feature: &str) -> bool {
+        let tag = crate::Tag::new(feature);
+        let mut tables: Vec<(
+            &[crate::layout::common::Feature],
+            &crate::layout::common::Script,
+        )> = Vec::new();
+        if let Some(t) = &self.gsub {
+            for s in t.scripts.iter().filter(|s| script_eq(script, s.tag)) {
+                tables.push((&t.features, s));
+            }
+        }
+        if let Some(t) = &self.gpos {
+            for s in t.scripts.iter().filter(|s| script_eq(script, s.tag)) {
+                tables.push((&t.features, s));
+            }
+        }
+        tables.into_iter().any(|(features, s)| {
+            let ls = if tag_eq(lang, "dflt") {
+                s.default.as_ref()
+            } else {
+                s.langs
+                    .iter()
+                    .find(|(t, _)| tag_eq(lang, &t.as_str()))
+                    .map(|(_, l)| l)
+            };
+            ls.is_some_and(|ls| {
+                ls.required
+                    .iter()
+                    .chain(&ls.features)
+                    .any(|&fi| features.get(fi as usize).is_some_and(|f| f.tag == tag))
+            })
+        })
+    }
+
+    fn find_scripts<'a>(
+        &'a self,
+        script: &'a str,
+    ) -> impl Iterator<Item = (usize, &'a crate::layout::common::Script)> + 'a {
+        let g = self
+            .gsub
+            .as_ref()
+            .map(|t| t.scripts.as_slice())
+            .unwrap_or(&[]);
+        let p = self
+            .gpos
+            .as_ref()
+            .map(|t| t.scripts.as_slice())
+            .unwrap_or(&[]);
+        g.iter()
+            .map(|s| (0, s))
+            .chain(p.iter().map(|s| (1, s)))
+            .filter(move |(_, s)| script_eq(script, s.tag))
+    }
+
+    /// The glyph id of the glyph named `name`.
+    pub fn glyph_by_name(&self, name: &str) -> Option<u16> {
+        (0..self.num_glyphs).find(|&g| self.glyph_name(g) == Some(name))
+    }
+}
+
+/// Compares an OpenType tag (padded with spaces) with a user-given name,
+/// ignoring case and padding.
+fn tag_eq(user: &str, tag: &str) -> bool {
+    user.trim().eq_ignore_ascii_case(tag.trim_end())
+}
+
+/// [`tag_eq`] for scripts, where `dflt` also names `DFLT`.
+fn script_eq(user: &str, tag: crate::Tag) -> bool {
+    tag_eq(user, &tag.as_str())
 }

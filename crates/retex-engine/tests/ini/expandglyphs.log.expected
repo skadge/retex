@@ -1,0 +1,35 @@
+ restricted system commands enabled.
+**expandglyphs.tex
+(./expandglyphs.tex
+> \box0=
+\hbox(6.83331+0.0)x14.58337, direction TLT
+.\x A
+.\x B
+
+! OK.
+l.7 ...{A\expandglyphsinfont\x 20 20 1 B}\showbox0
+                                                  
+
+
+warning  (font expansion): autoexpand not supported
+> \box0=
+\hbox(6.83331+0.0)x14.58337, direction TLT
+.\x A
+.\x B
+
+! OK.
+l.8 ...yphsinfont\x 20 20 1 autoexpand B}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.83331+0.0)x14.58337, direction TLT
+.\x A
+.\x B
+
+! OK.
+l.9 ...andglyphsinfont\x 20 20 1\relax B}\showbox0
+                                                  
+
+)
+No pages of output.
+

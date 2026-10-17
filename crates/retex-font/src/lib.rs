@@ -37,6 +37,7 @@ pub mod font;
 pub mod glyf;
 pub mod layout;
 pub mod loader;
+pub mod math;
 pub mod names;
 pub mod normalize;
 mod reader;

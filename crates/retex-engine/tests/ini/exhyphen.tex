@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% Explicit hyphens: which ones become automatic discretionaries.
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\font\x=cmtt10 \x \exhyphenchar=`\- \hyphenchar\x=`\-
+\def\t#1{\setbox0\hbox{#1}\showbox0 }
+\t{a-b -a a- x-y-z 1-2 a-1 1-a}
+\t{a--b a---b 1--2 16--19 a--1 1--a ab--cd}
+\t{ab1--c 1b--c a-b--c .b--c a.--c}
+\t{a\kern0pt b--c}
+\t{a--b--c--d a--b-c a-b-c--d}
+\t{(a--b) a---b---c ab--cd--ef}
+\t{\char"E9--c -- --- x-- --x 1--}
+\end

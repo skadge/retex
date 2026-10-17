@@ -24,6 +24,9 @@ const MUST_PASS: &[&str] = &[
     "errors",
     "etex",
     "everyeof",
+    "exhyphen",
+    "expandglyphs",
+    "fontdimen-grow",
     "images",
     "luadef",
     "luapar",
@@ -44,6 +47,7 @@ const MUST_PASS: &[&str] = &[
     "ts-ligkern",
     "ts-page",
     "ts-para",
+    "umath-style",
     "writes",
 ];
 

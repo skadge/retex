@@ -1,0 +1,10 @@
+% lualatex driver for otf-aux.lua. Regenerate the expected output with
+%   lualatex otf-aux-latex && mv otf-aux-latex.auxout otf-aux.expected
+\documentclass{article}
+\font\lib={file:LinLibertine_R.otf:mode=node;script=latn;language=dflt;+tlig;} at 10pt
+\font\lm={[lmroman10-regular]:+tlig;} at 10pt
+\font\mth={[LibertinusMath-Regular.otf]:mode=base;script=math;language=dflt;} at 10pt
+\font\cm=cmr10
+\begin{document}
+\directlua{dofile('otf-aux.lua')}
+\end{document}
