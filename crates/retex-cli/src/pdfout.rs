@@ -362,7 +362,8 @@ impl PdfBackend {
             page_number: suppress & 4 == 0,
             info_dict: suppress & 8 == 0,
         };
-        let form = doc.writer().alloc();
+        // The engine reserved object `n` for the image.
+        let form = retex_pdf::ObjRef(n);
         // LuaTeX prints these while shipping out; the backend cannot print
         // yet, so they are dropped.
         let _warnings = import

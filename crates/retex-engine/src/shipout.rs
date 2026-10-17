@@ -102,7 +102,7 @@ pub trait Backend {
     ) {
     }
 
-    /// Writes image resource `index` (1-based) now (`\immediate`).
+    /// Writes image resource `index` (its object number) now (`\immediate`).
     fn write_image(&mut self, _engine: &Engine, _index: u32) {}
 
     /// Draws image resource `index` with its lower-left corner at (x, y),
@@ -283,6 +283,9 @@ impl Engine {
             be.end_page(self);
             self.flush_pending_objects(be.as_mut());
             self.backend = Some(be);
+            for n in std::mem::take(&mut self.pdf.page_images) {
+                self.print_image_name(n);
+            }
         }
         if let Some(mut d) = walker.dvi.take() {
             d.end_page();
@@ -360,9 +363,8 @@ impl Engine {
             return;
         };
         if self
-            .box_resources
-            .get((n as usize).wrapping_sub(1))
-            .is_some_and(|r| !r.written)
+            .box_resource_slot(n)
+            .is_some_and(|i| !self.box_resources[i].written)
         {
             be = self.write_box_resource(be, n);
         }
@@ -373,13 +375,10 @@ impl Engine {
     /// Writes box resource `n` as a form: ships its box into the form with
     /// the box's reference point at (0, depth).
     pub fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
-        let Some(r) = self
-            .box_resources
-            .get((n as usize).wrapping_sub(1))
-            .cloned()
-        else {
+        let Some(slot) = self.box_resource_slot(n) else {
             return be;
         };
+        let r = self.box_resources[slot].clone();
         if r.written {
             return be;
         }
@@ -405,17 +404,18 @@ impl Engine {
         }
         let mut be = walker.backend.take().expect("the walker keeps the backend");
         be.end_box_form(self);
-        if let Some(res) = self.box_resources.get_mut((n as usize) - 1) {
-            res.written = true;
-        }
+        self.box_resources[slot].written = true;
         be
     }
 
     /// Draws image `index` with its lower-left corner at (`h`, `v`).
-    fn out_image(&self, w: &mut Walker, index: i32, h: i32, v: i32, width: i32, height: i32) {
+    fn out_image(&mut self, w: &mut Walker, index: i32, h: i32, v: i32, width: i32, height: i32) {
         let (x, y) = w.pos(h, v);
         if let Some(be) = w.backend.as_deref_mut() {
             be.image(self, index as u32, x, y, width, height);
+            if self.mark_image_written(index as u32) {
+                self.pdf.page_images.push(index as u32);
+            }
         }
     }
 

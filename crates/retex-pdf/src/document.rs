@@ -615,12 +615,13 @@ impl<W: Write> Document<W> {
         self.box_forms.contains_key(&n)
     }
 
-    /// Starts writing box resource `n` (natural size `w`×`h`+`d`): drawing
-    /// goes into the form until [`end_box_form`](Self::end_box_form).
+    /// Starts writing box resource `n` (natural size `w`×`h`+`d`) as object
+    /// `n`, which the engine reserved: drawing goes into the form until
+    /// [`end_box_form`](Self::end_box_form).
     /// `attr` and `resources` are extra entries for its dictionary and its
     /// resources (`\saveboxresource attr {…} resources {…}`).
     pub fn begin_box_form(&mut self, n: u32, size: (Sp, Sp, Sp), attr: &[u8], resources: &[u8]) {
-        let obj = self.w.alloc();
+        let obj = ObjRef(n);
         self.open_forms.push(OpenForm {
             n,
             obj,
@@ -650,7 +651,8 @@ impl<W: Write> Document<W> {
     }
 
     /// Finishes the innermost box resource and writes it as a form XObject
-    /// (`/BBox [0 0 w h+d]`, identity `/Matrix`, its own resources).
+    /// (`/BBox [0 0 w h+d]`, identity `/Matrix`). Its resources go into an
+    /// object of their own, allocated now, as LuaTeX does.
     pub fn end_box_form(&mut self) -> Result<(), Error> {
         let f = self.open_forms.pop().ok_or(Error::NoPage)?;
         let digits = self.opts.decimal_digits.get();
@@ -662,7 +664,13 @@ impl<W: Write> Document<W> {
             user.extend_from_slice(&f.resources);
             res.splice(0..2, user);
         }
-        let mut d = b"/Type /XObject /Subtype /Form /BBox [ 0 0 ".to_vec();
+        let res_obj = self.w.alloc();
+        let mut d = b"/Type /XObject /Subtype /Form /FormType 1".to_vec();
+        if !f.attr.is_empty() {
+            d.push(b' ');
+            d.extend_from_slice(&f.attr);
+        }
+        d.extend_from_slice(b" /BBox [ 0 0 ");
         write_fixed(&mut d, sp_to_scaled_bp(f.size.0 as i64, digits), digits);
         d.push(b' ');
         write_fixed(
@@ -670,13 +678,9 @@ impl<W: Write> Document<W> {
             sp_to_scaled_bp((f.size.1 + f.size.2) as i64, digits),
             digits,
         );
-        d.extend_from_slice(b" ] /FormType 1 /Matrix [ 1 0 0 1 0 0 ] /Resources ");
-        d.extend_from_slice(&res);
-        if !f.attr.is_empty() {
-            d.push(b' ');
-            d.extend_from_slice(&f.attr);
-        }
+        d.extend_from_slice(format!(" ] /Matrix [ 1 0 0 1 0 0 ] /Resources {res_obj}").as_bytes());
         self.w.write_stream(f.obj, &d, &data, true)?;
+        self.w.write_object(res_obj, &res)?;
         self.box_forms.insert(f.n, (f.obj, f.size));
         Ok(())
     }
@@ -818,7 +822,8 @@ impl<W: Write> Document<W> {
         self.images.contains_key(&n)
     }
 
-    /// Writes image `n` as an XObject (once; later calls do nothing).
+    /// Writes image `n` as XObject `n`, which the engine reserved (once;
+    /// later calls do nothing).
     pub fn write_image(
         &mut self,
         n: u32,
@@ -828,7 +833,7 @@ impl<W: Write> Document<W> {
         if let Some(r) = self.images.get(&n) {
             return Ok(*r);
         }
-        let r = self.w.alloc();
+        let r = ObjRef(n);
         crate::image::write_image(&mut self.w, r, img, attr)?;
         self.images.insert(n, r);
         Ok(r)

@@ -7,14 +7,22 @@
 //!   (dimensions), `attr {…}`, `named {…}`, `page n`, `colorspace n`,
 //!   `userpassword {…}`, `ownerpassword {…}` and a page box keyword
 //!   (`mediabox`, `cropbox`, `bleedbox`, `trimbox`, `artbox`), then the file
-//!   name in braces. Resources are numbered from 1.
+//!   name in braces.
+//! * A resource's index (`\lastsavedimageresourceindex`,
+//!   `\lastsavedboxresourceindex`, the number `\useimageresource` and
+//!   `\useboxresource` take) is the PDF object number reserved for it, so
+//!   `\the\lastsavedboxresourceindex\space 0 R` refers to the form (pgf's
+//!   soft masks rely on this). `pdf.getobjtype` reports `ximage` or `xform`
+//!   for it.
 //! * `\useimageresource [width…] [height…] [depth…] n` appends a rule node
 //!   of subtype 2 (shown as `\image(h+d)xw`) in any mode.
 //! * Sizes given to either command are completed from the image's natural
 //!   aspect ratio: a width alone sets height = width × h₀ / w₀; a height
 //!   (plus depth) alone sets width = (height + depth) × w₀ / h₀.
 //! * The image is written to the PDF when it is first shipped out, or at
-//!   once with `\immediate`.
+//!   once with `\immediate`. Its file name, as found, is printed as
+//!   `<path>` then: at once with `\immediate`, otherwise at the end of the
+//!   page (after the page's `\write`s), in the order of first use.
 
 use std::path::PathBuf;
 
@@ -47,6 +55,8 @@ pub struct ImageResource {
     pub natural: (i32, i32),
     /// The PDF object number reserved for the image.
     pub obj: i32,
+    /// Whether it has been written (and its name printed).
+    pub written: bool,
 }
 
 /// Explicit dimensions of `\saveimageresource`/`\useimageresource`.
@@ -186,11 +196,15 @@ impl Engine {
             size,
             natural,
             obj,
+            written: false,
         });
-        self.last_image_index = self.images.len() as i32;
+        self.last_image_index = obj;
         if immediate && let Some(mut be) = self.backend.take() {
-            be.write_image(self, self.images.len() as u32);
+            be.write_image(self, obj as u32);
             self.backend = Some(be);
+            self.mark_image_written(obj as u32);
+            self.print_image_name(obj as u32);
+            self.pdf.stream_written = true;
         }
     }
 
@@ -209,7 +223,7 @@ impl Engine {
         while self.scan_image_dims(&mut dims) {}
         self.scan_int();
         let n = self.cur_val;
-        let Some(img) = usize::try_from(n - 1).ok().and_then(|i| self.images.get(i)) else {
+        let Some(img) = self.image(n as u32) else {
             self.print_err("Invalid image resource index ");
             self.printer.print_int(i64::from(n));
             self.help(&["\\useimageresource needs a number from \\lastsavedimageresourceindex."]);
@@ -235,9 +249,42 @@ impl Engine {
         n.subtype == IMAGE_RULE && matches!(n.data, crate::nodes::NodeData::Rule { .. })
     }
 
-    /// The image resource `n` (1-based).
+    /// The image resource with index (object number) `n`.
     pub fn image(&self, n: u32) -> Option<&ImageResource> {
-        self.images.get((n as usize).checked_sub(1)?)
+        // Object numbers grow, so the list is sorted by them.
+        let i = self
+            .images
+            .binary_search_by_key(&(n as i32), |r| r.obj)
+            .ok()?;
+        self.images.get(i)
+    }
+
+    /// Records that image `n` is written; true the first time.
+    pub fn mark_image_written(&mut self, n: u32) -> bool {
+        let Ok(i) = self.images.binary_search_by_key(&(n as i32), |r| r.obj) else {
+            return false;
+        };
+        !std::mem::replace(&mut self.images[i].written, true)
+    }
+
+    /// Prints `<path>` for image `n`, as when it is written.
+    pub fn print_image_name(&mut self, n: u32) {
+        let Some(path) = self.image(n).map(|i| i.path.to_string_lossy().into_owned()) else {
+            return;
+        };
+        // Printed like a C string (log lines may reach 80 characters).
+        let mut text = b"<".to_vec();
+        text.extend_from_slice(path.as_bytes());
+        text.push(b'>');
+        self.printer.print_lua_bytes(&text);
+    }
+
+    /// The position in [`Engine::box_resources`] of the box resource with
+    /// index (object number) `n`.
+    pub fn box_resource_slot(&self, n: u32) -> Option<usize> {
+        self.box_resources
+            .binary_search_by_key(&(n as i32), |r| r.obj)
+            .ok()
     }
 }
 
@@ -283,6 +330,8 @@ pub struct BoxResource {
     pub resources: Vec<u8>,
     /// Whether the form has been written.
     pub written: bool,
+    /// The PDF object number reserved for the form (also its index).
+    pub obj: i32,
 }
 
 impl Engine {
@@ -317,7 +366,7 @@ impl Engine {
             return;
         }
         self.eqtb.boxes[n].val = NodeRef::NULL;
-        self.pdf_alloc_obj(crate::pdfext::ObjKind::Xform);
+        let obj = self.pdf_alloc_obj(crate::pdfext::ObjKind::Xform);
         let size = self
             .nodes
             .box_data(list)
@@ -328,10 +377,12 @@ impl Engine {
             attr,
             resources,
             written: false,
+            obj,
         });
-        self.last_box_index = self.box_resources.len() as i32;
+        self.last_box_index = obj;
         if immediate && let Some(be) = self.backend.take() {
-            let be = self.write_box_resource(be, self.box_resources.len() as u32);
+            let be = self.write_box_resource(be, obj as u32);
+            self.pdf.stream_written = true;
             self.backend = Some(be);
         }
     }
@@ -342,9 +393,10 @@ impl Engine {
         while self.scan_image_dims(&mut dims) {}
         self.scan_int();
         let n = self.cur_val;
-        let Some(res) = usize::try_from(n - 1)
+        let Some(res) = u32::try_from(n)
             .ok()
-            .and_then(|i| self.box_resources.get(i))
+            .and_then(|n| self.box_resource_slot(n))
+            .map(|i| &self.box_resources[i])
         else {
             self.print_err("Invalid box resource index ");
             self.printer.print_int(i64::from(n));

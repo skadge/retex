@@ -374,6 +374,9 @@ pub struct DestEntry {
 /// Document-level PDF state.
 #[derive(Clone, Debug, Default)]
 pub struct PdfState {
+    /// Images written while shipping the current page, in order of first
+    /// use: their file names are printed at the end of the page.
+    pub page_images: Vec<u32>,
     /// Objects by PDF object number.
     pub objects: std::collections::BTreeMap<i32, PdfObject>,
     /// `\pdfextension catalog` text.
@@ -444,6 +447,13 @@ pub struct PdfState {
     pub fatal: bool,
     /// Objects written into object streams and the number of streams.
     pub objstm_stats: (u32, u32),
+    /// Whether a stream (form, image or stream object) was written
+    /// immediately: with no pages, LuaTeX then fails at the end
+    /// ("already written content discarded").
+    pub stream_written: bool,
+    /// Words of extra memory LuaTeX reports for objects (see
+    /// [`Engine::pdf_define_object`]).
+    pub obj_words: usize,
     /// Whether the font map note (`{…/pdftex.map}`) was printed.
     pub map_note_done: bool,
     /// Links started but not ended yet, innermost last.
@@ -577,9 +587,17 @@ impl Engine {
 
     /// Stores object `obj`, makes it `\pdffeedback lastobj`, and writes it
     /// now if `immediate`.
+    ///
+    /// Observed: LuaTeX's "words of extra memory" grow by 5 for each
+    /// object from `\pdfextension obj` (immediate or not) and from
+    /// `pdf.obj`, but not from `pdf.immediateobj` or a reservation.
     pub fn pdf_define_object(&mut self, obj: PdfObject, immediate: bool) {
+        if !immediate {
+            self.pdf.obj_words += 5;
+        }
         let n = obj.num;
         self.pdf.last_obj = n;
+        self.pdf.stream_written |= immediate && obj.stream;
         self.pdf.objects.insert(n, obj);
         if immediate {
             self.pdf_write_object(n);
@@ -1119,6 +1137,9 @@ impl Engine {
             obj.file = true;
         }
         obj.data = self.scan_pdf_string();
+        if immediate {
+            self.pdf.obj_words += 5;
+        }
         self.pdf_define_object(obj, immediate);
     }
 

@@ -46,6 +46,7 @@ const MUST_PASS: &[&str] = &[
     "pdfext-dvi",
     "pdflib",
     "protrusion",
+    "resource-index",
     "scantext",
     "showbox-wrap",
     "texio",

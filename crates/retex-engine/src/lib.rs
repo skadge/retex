@@ -313,13 +313,15 @@ pub struct Engine {
     /// Default output mode: errors and warnings recorded for the driver
     /// (`None` in compatibility mode).
     pub diagnostics: Option<Vec<diag::Diagnostic>>,
-    /// Image resources (`\saveimageresource`), numbered from 1.
+    /// Image resources (`\saveimageresource`), in the order saved (their
+    /// indices are their object numbers).
     pub images: Vec<image::ImageResource>,
     /// `\lastsavedimageresourceindex`.
     pub last_image_index: i32,
     /// `\lastsavedimageresourcepages`.
     pub last_image_pages: i32,
-    /// Box resources (`\saveboxresource`), numbered from 1.
+    /// Box resources (`\saveboxresource`), in the order saved (their
+    /// indices are their object numbers).
     pub box_resources: Vec<image::BoxResource>,
     /// `\lastsavedboxresourceindex`.
     pub last_box_index: i32,

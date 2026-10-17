@@ -572,6 +572,11 @@ impl Engine {
                 },
             );
             self.printer.print_ln();
+            if self.pdf.stream_written
+                && self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
+            {
+                self.pdf_fatal("already written content discarded, no output file produced.");
+            }
         }
         // LuaTeX reports the objects it allocated (log only).
         if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
@@ -585,9 +590,12 @@ impl Engine {
             let n = self.pdf.max_obj();
             let names = self.pdf.named_dests();
             // The extra memory is not modelled exactly: LuaTeX uses 8
-            // words per outline entry and ten per box resource (observed),
-            // and more for threads.
-            let extra = 1 + 8 * self.pdf.outlines.len() + 10 * self.box_resources.len();
+            // words per outline entry, ten per box resource and five per
+            // object (observed), and more for threads.
+            let extra = 1
+                + 8 * self.pdf.outlines.len()
+                + 10 * self.box_resources.len()
+                + self.pdf.obj_words;
             let (objs, streams) = self.pdf.objstm_stats;
             let compressed = if streams > 0 {
                 format!(

@@ -1,0 +1,7 @@
+ restricted system commands enabled.
+(./resource-index.tex [1: xform] [3] [4: xform] [5] [6] [img 7: ximage] [8]
+[img 9: ximage] [802.7pt])
+warning  (pdf backend): no pages of output.
+! error:  (pdf backend): already written content discarded, no output file prod
+uced.
+!  ==> Fatal error occurred, no output PDF file produced!

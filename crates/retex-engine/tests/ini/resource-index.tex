@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Box and image resource indices are PDF object numbers; an immediate
+% form takes one more object for its resources.
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=300pt \pageheight=200pt
+\def\type#1{\directlua{tex.print(pdf.getobjtype(\the#1))}}
+\setbox0\hbox{\vrule width 40pt height 20pt depth 5pt}
+\immediate\saveboxresource 0 \message{[\the\lastsavedboxresourceindex: \type\lastsavedboxresourceindex]}
+\pdfextension obj {X}\message{[\pdffeedback lastobj]}
+\setbox0\hbox{\vrule width 40pt height 20pt depth 5pt}
+\saveboxresource 0 \message{[\the\lastsavedboxresourceindex: \type\lastsavedboxresourceindex]}
+\immediate\pdfextension obj {X}\message{[\pdffeedback lastobj]}
+\pdfextension obj reserveobjnum \message{[\pdffeedback lastobj]}
+\saveimageresource{example-image-c.jpg}\message{[img \the\lastsavedimageresourceindex: \type\lastsavedimageresourceindex]}
+\directlua{pdf.obj("X")}\message{[\pdffeedback lastobj]}
+\saveimageresource{example-image-b.pdf}\message{[img \the\lastsavedimageresourceindex: \type\lastsavedimageresourceindex]}
+\setbox1\hbox{\useboxresource 1 \useboxresource 4 \useimageresource 7 \useimageresource 9}
+\message{[\the\wd1]}
+\end
