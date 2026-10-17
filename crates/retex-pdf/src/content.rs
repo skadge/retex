@@ -38,7 +38,8 @@
 //!   (`hmtx`), not the `/W` widths: Inter's "H" (1522 units, `/W` 1522.1)
 //!   set 60 times at 7.005pt needs no adjustment in LuaTeX's output.
 //! * **Rule dimensions** are rounded independently of the position.
-//! * **`TJ` adjustments** are integers in thousandths of the font size. A
+//! * **`TJ` adjustments** are integers in thousandths of the font size
+//!   (also before the first glyph after a `Tm`, at tiny sizes). A
 //!   glyph inside a text line is placed relative to where the viewer will put
 //!   it after the previous glyph: the start of the line (the rounded `Tm`
 //!   position) plus the advance widths and adjustments so far, in exact
@@ -379,16 +380,18 @@ impl Content {
             self.slant = self.next_slant;
             self.cur = xs as i128 * self.g * 10_000;
             self.need_tm = false;
-        } else {
-            let t = self.adjustment(x, s);
-            if t != 0 {
-                if self.hex_open {
-                    self.buf.push(b'>');
-                    self.hex_open = false;
-                }
-                self.buf.extend_from_slice((-t).to_string().as_bytes());
-                self.cur += t * s as i128 * self.l * m * 10;
+        }
+        // Also right after `Tm`: at tiny sizes the rounding of the `Tm`
+        // position can exceed 0.95 units (observed: Latin Modern at 0.2pt
+        // and Inter at 0.33pt start lines with `[-2<0054…`).
+        let t = self.adjustment(x, s);
+        if t != 0 {
+            if self.hex_open {
+                self.buf.push(b'>');
+                self.hex_open = false;
             }
+            self.buf.extend_from_slice((-t).to_string().as_bytes());
+            self.cur += t * s as i128 * self.l * m * 10;
         }
         if !self.hex_open {
             self.buf.push(b'<');
@@ -641,6 +644,16 @@ mod tests {
             "{s}"
         );
         assert!(s.ends_with("00A1>-4<00A1>]TJ\nET\n"), "{s}");
+    }
+
+    #[test]
+    fn adjustment_right_after_tm() {
+        // At 0.2pt a unit is 0.0002bp, less than the rounding of the `Tm`
+        // position (0.0005bp).
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        c.glyph(15, 13107, 1000, 0x1b, 7500, 20, 0);
+        let s = String::from_utf8(c.finish()).unwrap();
+        assert_eq!(s, "BT\n/F15 0.19925 Tf\n1 0 0 1 0 0 Tm [-1<001B>]TJ\nET\n");
     }
 
     #[test]
