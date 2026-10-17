@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+**resource-attrs.tex
+(./resource-attrs.tex
+rule.2 5
+rule.1 5)
+warning  (pdf backend): no pages of output.
+
+PDF statistics: 2 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 11 words of extra memory for PDF output out of 10000 (max. 100000000)
+

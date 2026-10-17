@@ -1,0 +1,44 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Attribute lists from Lua: `n.attr` can be given to another node (tagpdf
+% gives its inserted space glyphs the glue's list), set to nil, and
+% node.new gives new nodes the current attributes.
+\font\f=cmr10 \f
+\setbox2\hbox{a b}
+\directlua{texio.write_nl("none: " .. type(tex.box[2].head.attr) .. " " .. type(node.new("glyph").attr))}
+\attribute1=5 \attribute2=7
+\setbox0\hbox{a b}
+\attribute1=-"7FFFFFFF \attribute2=-"7FFFFFFF
+\directlua{
+  local function show(tag, n)
+    texio.write_nl(tag .. ": " .. tostring(node.has_attribute(n, 1)) .. " " .. tostring(node.has_attribute(n, 2)))
+  end
+  local g = tex.box[0].head.next
+  show("glue", g)
+  texio.write_nl("same list: " .. tostring(g.attr == tex.box[0].head.attr))
+  local n = node.new("glyph")
+  show("new", n)
+  n.attr = g.attr
+  show("assigned", n)
+  local c = node.copy(n)
+  node.set_attribute(c, 1, 9)
+  show("copy", c) show("original", n) show("glue", g)
+  n.attr = nil
+  show("cleared", n)
+  local d = node.direct
+  local dn = d.new(node.id("kern"))
+  d.setattributelist(dn, d.getattributelist(d.todirect(g)))
+  show("direct", d.tonode(dn))
+}
+\attribute1=3
+\directlua{
+  local function show(tag, n)
+    texio.write_nl(tag .. ": " .. tostring(node.has_attribute(n, 1)))
+  end
+  for _, t in ipairs({"glyph", "glue", "kern", "hlist", "rule", "penalty", "disc", "math"}) do
+    show("new " .. t, node.new(t))
+  end
+  show("new whatsit", node.new("whatsit", "pdf_literal"))
+  show("new direct", node.direct.tonode(node.direct.new(node.id("glyph"))))
+}
+\end

@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+(./lua-set-attribute.tex
+A 0 4
+B 0
+C 7
+D true nil 0
+E true nil 0
+F 2
+G 3 4
+H true nil 0)
+No pages of output.
+Transcript written on lua-set-attribute.log.

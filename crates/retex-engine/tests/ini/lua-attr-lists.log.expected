@@ -1,0 +1,25 @@
+ restricted system commands enabled.
+**lua-attr-lists.tex
+(./lua-attr-lists.tex
+none: nil nil
+glue: 5 7
+same list: true
+new: nil nil
+assigned: 5 7
+copy: 9 7
+original: 5 7
+glue: 5 7
+cleared: nil nil
+direct: 5 7
+new glyph: 3
+new glue: 3
+new kern: 3
+new hlist: 3
+new rule: 3
+new penalty: 3
+new disc: 3
+new math: 3
+new whatsit: 3
+new direct: 3)
+No pages of output.
+

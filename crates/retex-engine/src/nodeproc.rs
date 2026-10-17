@@ -327,8 +327,14 @@ impl Engine {
                         g.chr = c as u32;
                         g.font = f;
                         g.components = NodeRef::NULL;
-                        e.nodes
-                            .alloc(id::GLYPH, glyph_sub::CHARACTER, NodeData::Glyph(g))
+                        // Observed: with the attributes of the glyph
+                        // before the break, like the discretionary.
+                        let a = e.nodes.attr(left).cloned();
+                        let n = e
+                            .nodes
+                            .alloc(id::GLYPH, glyph_sub::CHARACTER, NodeData::Glyph(g));
+                        e.nodes.set_attr(n, a);
+                        n
                     } else {
                         NodeRef::NULL
                     }

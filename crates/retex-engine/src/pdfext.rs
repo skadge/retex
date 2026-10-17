@@ -630,9 +630,8 @@ impl Engine {
 
     /// Appends a whatsit to the current list.
     fn append_whatsit(&mut self, subtype: u16, w: Whatsit) {
-        let p = self
-            .nodes
-            .alloc(id::WHATSIT, subtype, NodeData::Whatsit(Box::new(w)));
+        // Observed: like every node, it carries the current attributes.
+        let p = self.new_node(id::WHATSIT, subtype, NodeData::Whatsit(Box::new(w)));
         self.tail_append(p);
     }
 

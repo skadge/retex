@@ -242,6 +242,10 @@ impl Engine {
         };
         let p = self.nodes.new_rule(w, h, d);
         self.nodes.get_mut(p).subtype = IMAGE_RULE;
+        if self.eqtb.attrs_in_use {
+            let a = self.cur_attr();
+            self.nodes.set_attr(p, a);
+        }
         if let crate::nodes::NodeData::Rule { index, .. } = &mut self.nodes.get_mut(p).data {
             *index = n;
         }
@@ -438,6 +442,10 @@ impl Engine {
         };
         let p = self.nodes.new_rule(w, h, d);
         self.nodes.get_mut(p).subtype = BOX_RESOURCE_RULE;
+        if self.eqtb.attrs_in_use {
+            let a = self.cur_attr();
+            self.nodes.set_attr(p, a);
+        }
         if let crate::nodes::NodeData::Rule { index, .. } = &mut self.nodes.get_mut(p).data {
             *index = n;
         }

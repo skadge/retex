@@ -1,0 +1,41 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The PDF whatsits carry the current attributes, and the fields of
+% startlink and annot nodes as Lua sees them (lualinksplit and tagpdf
+% read and change them at shipout).
+\outputmode=1 \font\f=cmr10 \f
+\attributedef\A=1
+\A=5
+\setbox0\hbox{\pdfextension literal{0 g}\pdfextension startlink attr{/Border [0 0 1]}
+  user{/Subtype/Link}x\pdfextension endlink
+  \pdfextension annot width 2pt {/Subtype/Text}\pdfextension dest name{a} xyz
+  \pdfextension save\pdfextension restore\pdfextension setmatrix{1 0 0 1}
+  \pdfextension colorstack 0 push{0 g}\pdfextension linkstate 0
+  \special{x}\latelua{}\write1{}\openout2=x\closeout2\savepos}
+\directlua{
+  local out = {}
+  for n in node.traverse(tex.box[0].head) do
+    table.insert(out, node.type(n.id) .. n.subtype .. "=" .. tostring(node.has_attribute(n, 1)))
+  end
+  texio.write_nl(table.concat(out, " "))
+  local l = node.next(tex.box[0].head)
+  texio.write_nl("link: " .. type(l.link_attr) .. " [" .. l.link_attr .. "] "
+    .. l.width .. " " .. l.height .. " " .. l.depth .. " " .. type(l.objnum))
+  l.link_attr = l.link_attr .. " /StructParent 7"
+  l.width = 65536
+  l.objnum = 99
+  local c = node.copy(l)
+  texio.write_nl("copy: [" .. c.link_attr .. "] " .. c.width .. " " .. c.objnum)
+  local a = node.next(node.next(node.next(node.next(l))))
+  texio.write_nl("annot: " .. node.type(a.id) .. " [" .. a.data .. "] " .. a.width
+    .. " " .. a.height .. " " .. type(a.objnum))
+  a.data = "/Subtype/Square"
+  a.depth = 65536
+  texio.write_nl("annot: [" .. a.data .. "] " .. a.depth)
+  local s = node.new("whatsit", "pdf_start_link")
+  texio.write_nl("new: " .. s.objnum .. " " .. s.width .. " " .. s.height .. " [" .. s.link_attr .. "]")
+  s = node.new("whatsit", "pdf_annot")
+  texio.write_nl("new: " .. s.objnum .. " " .. s.width .. " [" .. s.data .. "]")
+}
+\showboxdepth=1 \showboxbreadth=3 \showbox0
+\end

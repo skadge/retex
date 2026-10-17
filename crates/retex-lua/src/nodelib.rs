@@ -121,6 +121,48 @@ pub(crate) fn wrap(lua: &Lua, p: NodeRef, direct: bool) -> mlua::Result<Value> {
     }
 }
 
+/// An attribute list as Lua sees it (`n.attr`): an opaque value that can
+/// be given to other nodes. LuaTeX returns an `attribute_list` node; here
+/// only assignment and comparison are supported.
+#[derive(Clone, Debug)]
+pub struct LAttr(pub retex_engine::nodes::AttrList);
+
+impl UserData for LAttr {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(MetaMethod::Eq, |_, this, other: mlua::AnyUserData| {
+            Ok(other
+                .borrow::<LAttr>()
+                .map(|o| o.0 == this.0)
+                .unwrap_or(false))
+        });
+        m.add_meta_method(MetaMethod::Index, |_, _, _key: Value| Ok(Value::Nil));
+        m.add_meta_method(MetaMethod::ToString, |_, _, ()| {
+            Ok("<node attribute_list>".to_string())
+        });
+    }
+}
+
+/// `n.attr`: nil for a node without attributes.
+fn attr_value(lua: &Lua, p: NodeRef) -> mlua::Result<Value> {
+    match with_engine(lua, |e| e.nodes.attr(p).cloned())? {
+        Some(a) => Ok(Value::UserData(lua.create_userdata(LAttr(a))?)),
+        None => Ok(Value::Nil),
+    }
+}
+
+/// `n.attr = v`: another node's list, or nil.
+fn set_attr_value(lua: &Lua, p: NodeRef, v: &Value) -> mlua::Result<()> {
+    let a = match v {
+        Value::UserData(u) => match u.borrow::<LAttr>() {
+            Ok(a) => Some(a.0.clone()),
+            Err(_) => return Ok(()),
+        },
+        Value::Nil => None,
+        _ => return Ok(()),
+    };
+    with_engine(lua, |e| e.nodes.set_attr(p, a))
+}
+
 /// Default data for a new node of type `t`.
 fn new_data(t: u8) -> NodeData {
     use retex_engine::glue::Glue;
@@ -211,6 +253,9 @@ enum R {
 }
 
 fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Result<Value> {
+    if key == "attr" {
+        return attr_value(lua, p);
+    }
     let r = with_engine(lua, |e| -> R {
         let n = e.nodes.get(p);
         match key {
@@ -218,7 +263,6 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
             "subtype" => return R::I(i64::from(n.subtype)),
             "next" => return R::N(n.next),
             "prev" => return R::N(n.prev),
-            "attr" => return R::Nil,
             _ => {}
         }
         match &n.data {
@@ -432,6 +476,9 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
         && with_engine(lua, |e| e.nodes.id(p) == id::WHATSIT)?
     {
         return set_whatsit_field(lua, p, key, v);
+    }
+    if key == "attr" {
+        return set_attr_value(lua, p, &v);
     }
     let r = to_ref(&v).unwrap_or(NodeRef::NULL);
     let i = int(&v);
@@ -903,7 +950,8 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             } else {
                 new_data(t)
             };
-            let p = with_engine(lua, |e| e.nodes.alloc(t, st, data))?;
+            // Observed: new nodes carry the current attributes.
+            let p = with_engine(lua, |e| e.new_node(t, st, data))?;
             wrap(lua, p, direct)
         })?,
     )?;
@@ -1266,7 +1314,10 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     )?;
     t.set(
         "set_attribute",
-        lua.create_function(|lua, (v, n, val): (Value, i64, i64)| {
+        lua.create_function(|lua, (v, n, val): (Value, Value, Value)| {
+            // Observed: both numbers are read as `lua_tointeger` does,
+            // anything else being 0 (tagpdf passes nil).
+            let (n, val) = (to_integer(&n), to_integer(&val));
             if let Some(p) = to_ref(&v) {
                 with_engine(lua, |e| set_attr(e, p, n as u32, Some(val as i32)))?;
             }
@@ -1283,6 +1334,33 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         })?,
     )?;
     Ok(())
+}
+
+/// A value as `lua_tointeger` converts it: integers, floats with an
+/// integral value and strings holding one; 0 otherwise.
+fn to_integer(v: &Value) -> i64 {
+    let float = |f: f64| {
+        if f.fract() == 0.0 && f >= i64::MIN as f64 && f < i64::MAX as f64 {
+            f as i64
+        } else {
+            0
+        }
+    };
+    match v {
+        Value::Integer(n) => *n,
+        Value::Number(f) => float(*f),
+        Value::String(s) => match s.to_str() {
+            Ok(t) => {
+                let t = t.trim();
+                t.parse::<i64>()
+                    .ok()
+                    .or_else(|| t.parse::<f64>().ok().map(float))
+                    .unwrap_or(0)
+            }
+            Err(_) => 0,
+        },
+        _ => 0,
+    }
 }
 
 fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
@@ -1411,9 +1489,21 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             },
         )?;
     }
-    // Attribute lists are not exposed as nodes.
-    set_fn(lua, t, "getattributelist", |_, _v: Value| Ok(Value::Nil))?;
-    set_fn(lua, t, "setattributelist", |_, _v: MultiValue| Ok(()))?;
+    set_fn(lua, t, "getattributelist", |lua, v: Value| {
+        match to_ref(&v) {
+            Some(p) => attr_value(lua, p),
+            None => Ok(Value::Nil),
+        }
+    })?;
+    set_fn(
+        lua,
+        t,
+        "setattributelist",
+        |lua, (v, a): (Value, Value)| match to_ref(&v) {
+            Some(p) => set_attr_value(lua, p, &a),
+            None => Ok(()),
+        },
+    )?;
     set_fn(lua, t, "getboth", move |lua, v: Value| {
         let Some(p) = to_ref(&v) else {
             return Ok((Value::Nil, Value::Nil));
@@ -1951,6 +2041,18 @@ fn new_whatsit(sub: u16) -> retex_engine::nodes::Whatsit {
         ws::PDF_RESTORE => Whatsit::PdfRestore,
         ws::PDF_REFOBJ => Whatsit::PdfRefobj { objnum: 0 },
         ws::PDF_END_LINK => Whatsit::PdfEndLink,
+        // Observed: new links and annotations have zero dimensions.
+        ws::PDF_START_LINK => Whatsit::PdfStartLink {
+            dims: [0; 3],
+            objnum: 0,
+            attr: Vec::new(),
+            action: retex_engine::pdfext::PdfAction::User(Vec::new()),
+        },
+        ws::PDF_ANNOT => Whatsit::PdfAnnot {
+            dims: [0; 3],
+            objnum: 0,
+            data: Vec::new(),
+        },
         ws::SAVE_POS => Whatsit::SavePos,
         ws::PDF_LINK_STATE => Whatsit::PdfLinkState { state: 0 },
         ws::USER_DEFINED => Whatsit::UserDefined {
@@ -1961,6 +2063,15 @@ fn new_whatsit(sub: u16) -> retex_engine::nodes::Whatsit {
             fields: Vec::new(),
             data: Vec::new(),
         },
+    }
+}
+
+/// The index of `width`, `height` or `depth` in a whatsit's dimensions.
+fn dim_index(key: &str) -> usize {
+    match key {
+        "width" => 0,
+        "height" => 1,
+        _ => 2,
     }
 }
 
@@ -1984,6 +2095,17 @@ fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) ->
         (Whatsit::PdfColorstack { data, .. }, "data") => R::S(data.clone()),
         (Whatsit::PdfSetmatrix { data }, "data") => R::S(data.clone()),
         (Whatsit::PdfRefobj { objnum }, "objnum") => R::I((*objnum).into()),
+        // Observed: `link_attr` reads as a string; running dimensions
+        // read as -2^30.
+        (Whatsit::PdfStartLink { objnum, .. } | Whatsit::PdfAnnot { objnum, .. }, "objnum") => {
+            R::I((*objnum).into())
+        }
+        (Whatsit::PdfStartLink { attr, .. }, "link_attr") => R::S(attr.clone()),
+        (Whatsit::PdfAnnot { data, .. }, "data") => R::S(data.clone()),
+        (
+            Whatsit::PdfStartLink { dims, .. } | Whatsit::PdfAnnot { dims, .. },
+            "width" | "height" | "depth",
+        ) => R::I(dims[dim_index(key)].into()),
         // lualinksplit reads a link state as `objnum` with the subtype
         // switched to pdf_refobj (the field it shares in LuaTeX).
         (Whatsit::PdfLinkState { state }, "objnum") => R::I((*state).into()),
@@ -2104,7 +2226,19 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
                     *data = s.clone();
                 }
             }
-            (Whatsit::PdfRefobj { objnum }, "objnum") => *objnum = i as i32,
+            (Whatsit::PdfRefobj { objnum }, "objnum")
+            | (Whatsit::PdfStartLink { objnum, .. }, "objnum")
+            | (Whatsit::PdfAnnot { objnum, .. }, "objnum") => *objnum = i as i32,
+            (Whatsit::PdfStartLink { attr: data, .. }, "link_attr")
+            | (Whatsit::PdfAnnot { data, .. }, "data") => {
+                if let Some(s) = &s {
+                    *data = s.clone();
+                }
+            }
+            (
+                Whatsit::PdfStartLink { dims, .. } | Whatsit::PdfAnnot { dims, .. },
+                "width" | "height" | "depth",
+            ) => dims[dim_index(key)] = i as i32,
             (Whatsit::PdfLinkState { state }, "value" | "objnum") => *state = i as i32,
             (Whatsit::UserDefined { user_id, .. }, "user_id") => *user_id = i as i32,
             (Whatsit::UserDefined { value, .. }, "type") => {
