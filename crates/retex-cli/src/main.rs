@@ -6,6 +6,12 @@
 
 use std::process::ExitCode;
 
+/// The memory allocator: TeX allocates and frees many small objects
+/// (macro arguments, nodes), which mimalloc handles faster than the
+/// system allocator.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod bib;
 mod pdfout;
 mod report;

@@ -92,50 +92,92 @@ pub enum Embed {
     Raster(Raster),
 }
 
-/// Prepares a PNG for embedding, copying its compressed data whenever the
-/// PDF can use it as is: no interlacing and no transparency.
-pub fn embed(data: &[u8]) -> Result<Embed, Error> {
+/// What the chunks of a PNG say about how to embed it.
+struct Plan<'a> {
+    width: u32,
+    height: u32,
+    bits: u8,
+    color_type: u8,
+    interlaced: bool,
+    palette: Option<&'a [u8]>,
+    transparency: bool,
+    idat: Vec<&'a [u8]>,
+}
+
+impl Plan<'_> {
+    /// Colour components of the copied data (0: has an alpha channel).
+    fn colors(&self) -> u8 {
+        match self.color_type {
+            0 | 3 => 1,
+            2 => 3,
+            _ => 0,
+        }
+    }
+
+    fn needs_decoding(&self) -> bool {
+        self.interlaced
+            || self.transparency
+            || self.colors() == 0
+            || (self.color_type == 3 && self.palette.is_none())
+    }
+}
+
+fn plan(data: &[u8]) -> Result<Plan<'_>, Error> {
     let bad = || Error::Malformed("damaged PNG file".into());
     if data.get(12..16) != Some(b"IHDR") {
         return Err(bad());
     }
-    let width = be32(data, 16).ok_or_else(bad)?;
-    let height = be32(data, 20).ok_or_else(bad)?;
-    let bits = *data.get(24).ok_or_else(bad)?;
-    let color_type = *data.get(25).ok_or_else(bad)?;
-    let interlaced = *data.get(28).ok_or_else(bad)? != 0;
-    let mut palette = None;
-    let mut transparency = false;
-    let mut idat = Vec::new();
+    let mut p = Plan {
+        width: be32(data, 16).ok_or_else(bad)?,
+        height: be32(data, 20).ok_or_else(bad)?,
+        bits: *data.get(24).ok_or_else(bad)?,
+        color_type: *data.get(25).ok_or_else(bad)?,
+        interlaced: *data.get(28).ok_or_else(bad)? != 0,
+        palette: None,
+        transparency: false,
+        idat: Vec::new(),
+    };
     let mut pos = 8;
     while let Some(len) = be32(data, pos) {
         let len = len as usize;
         let kind = data.get(pos + 4..pos + 8).ok_or_else(bad)?;
         let body = data.get(pos + 8..pos + 8 + len).ok_or_else(bad)?;
         match kind {
-            b"PLTE" => palette = Some(body.to_vec()),
-            b"tRNS" => transparency = true,
-            b"IDAT" => idat.extend_from_slice(body),
+            b"PLTE" => p.palette = Some(body),
+            b"tRNS" => p.transparency = true,
+            b"IDAT" => p.idat.push(body),
             b"IEND" => break,
             _ => {}
         }
         pos += 12 + len;
     }
-    let colors = match color_type {
-        0 | 3 => 1,
-        2 => 3,
-        _ => 0, // with an alpha channel
-    };
-    if interlaced || transparency || colors == 0 || (color_type == 3 && palette.is_none()) {
+    Ok(p)
+}
+
+/// Whether [`embed`] has to decode the image (transparency, interlacing):
+/// the costly case, worth caching.
+pub fn needs_decoding(data: &[u8]) -> Result<bool, Error> {
+    plan(data).map(|p| p.needs_decoding())
+}
+
+/// Prepares a PNG for embedding, copying its compressed data whenever the
+/// PDF can use it as is: no interlacing and no transparency.
+pub fn embed(data: &[u8]) -> Result<Embed, Error> {
+    let p = plan(data)?;
+    if p.needs_decoding() {
         return decode(data).map(Embed::Raster);
     }
     Ok(Embed::Copy(Copy {
-        width,
-        height,
-        colors,
-        bits,
-        palette: if color_type == 3 { palette } else { None },
-        idat,
+        width: p.width,
+        height: p.height,
+        colors: p.colors(),
+        bits: p.bits,
+        palette: if p.color_type == 3 {
+            p.palette.map(<[u8]>::to_vec)
+        } else {
+            None
+        },
+        idat: p.idat.concat(),
     }))
 }
 

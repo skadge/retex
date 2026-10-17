@@ -343,6 +343,15 @@ impl PdfBackend {
                     )
                     .map_err(|e| e.to_string())
                 }),
+            retex_image::Kind::Png
+                if doc.writer().compress_level() > 0
+                    && retex_image::png::needs_decoding(&data).unwrap_or(false) =>
+            {
+                compressed_png(doc.writer(), &data).and_then(|c| {
+                    doc.write_image(n, ImageData::CompressedRaster(&c), &img.attr)
+                        .map_err(|e| e.to_string())
+                })
+            }
             retex_image::Kind::Png => match retex_image::png::embed(&data) {
                 Ok(retex_image::png::Embed::Copy(c)) => doc
                     .write_image(n, ImageData::PngCopy(&c), &img.attr)
@@ -779,6 +788,41 @@ fn harfbuzz_banner(engine: &Engine) -> bool {
         })
         .unwrap_or_default();
     !engine.ini_version && !prog.starts_with("luatex")
+}
+
+/// A PNG that has to be decoded (transparency, interlacing), decoded and
+/// compressed for `w`: from the image cache (`<cache>/images`, keyed by
+/// the file content and the compression level), or made and stored
+/// there. Decoding and compressing are the costly part of embedding.
+fn compressed_png<W: std::io::Write>(
+    w: &retex_pdf::writer::PdfWriter<W>,
+    data: &[u8],
+) -> Result<retex_pdf::image::CompressedRaster, String> {
+    use retex_pdf::image::CompressedRaster;
+    let dir = crate::cache_dir().join("images");
+    let key = format!(
+        "{:016x}-{:x}-{}.img",
+        retex_engine::files::content_hash(data),
+        data.len(),
+        w.compress_level()
+    );
+    let path = dir.join(&key);
+    if let Ok(b) = std::fs::read(&path)
+        && let Some(c) = CompressedRaster::from_bytes(&b)
+    {
+        return Ok(c);
+    }
+    let raster = retex_image::png::decode(data).map_err(|e| e.to_string())?;
+    let c = CompressedRaster::new(&raster, w)
+        .map_err(|e| e.to_string())?
+        .ok_or("streams are not compressed")?;
+    // Written under a temporary name and renamed, so that concurrent runs
+    // never read a partial file.
+    let tmp = dir.join(format!("{key}.{}", std::process::id()));
+    if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&tmp, c.to_bytes()).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+    Ok(c)
 }
 
 #[cfg(test)]

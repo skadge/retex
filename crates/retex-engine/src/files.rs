@@ -19,9 +19,32 @@ pub enum ReadFile {
     /// Closed.
     Closed,
     /// Open; no line read yet.
-    JustOpen(VecDeque<Vec<u8>>),
+    JustOpen(LineReader),
     /// Open, at least one line read.
-    Normal(VecDeque<Vec<u8>>),
+    Normal(LineReader),
+}
+
+/// The lines of a file opened by `\openin`, split when they are read:
+/// files are often opened only to test that they exist.
+#[derive(Clone, Debug, Default)]
+pub struct LineReader {
+    data: Vec<u8>,
+    pos: usize,
+}
+
+impl LineReader {
+    /// Reads the lines of `data`.
+    pub fn new(data: Vec<u8>) -> Self {
+        LineReader { data, pos: 0 }
+    }
+
+    /// The next line (without its terminator), if any.
+    pub fn pop_front(&mut self) -> Option<Vec<u8>> {
+        let (line, next) = crate::input::next_line(&self.data, self.pos)?;
+        let line = line.to_vec();
+        self.pos = next;
+        Some(line)
+    }
 }
 
 /// A file that was read or written during a pass, with a content hash.
@@ -88,17 +111,6 @@ pub fn content_hash(data: &[u8]) -> u64 {
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
     h
-}
-
-/// Splits file content into lines (without line terminators).
-pub fn split_lines(data: &[u8]) -> VecDeque<Vec<u8>> {
-    let mut out = VecDeque::new();
-    let mut pos = 0;
-    while let Some((line, next)) = crate::input::next_line(data, pos) {
-        out.push_back(line.to_vec());
-        pos = next;
-    }
-    out
 }
 
 impl Engine {
@@ -402,7 +414,7 @@ impl Engine {
             if let Some(p) = self.find_input_file(&name, retex_kpath::FileFormat::Tex)
                 && let Some(data) = self.read_file_recorded(&p)
             {
-                self.files.read_files[n] = ReadFile::JustOpen(split_lines(&data));
+                self.files.read_files[n] = ReadFile::JustOpen(LineReader::new(data));
             } else {
                 self.record_absent_file(&name);
             }

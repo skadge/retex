@@ -195,6 +195,7 @@ impl Engine {
             diagnostics: None,
             output_written: None,
             arg_scratch: Vec::new(),
+            param_scratch: Vec::new(),
             write_paths: Vec::new(),
             snapshot_cs: None,
             snapshot_hook: None,

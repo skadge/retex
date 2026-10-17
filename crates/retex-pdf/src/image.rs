@@ -25,6 +25,101 @@ pub enum ImageData<'a> {
     PngCopy(&'a Copy),
     /// Decoded pixels.
     Raster(&'a Raster),
+    /// Decoded pixels, already compressed (see [`CompressedRaster`]).
+    CompressedRaster(&'a CompressedRaster),
+}
+
+/// A decoded image whose samples (and alpha channel) are compressed as
+/// [`PdfWriter::compress`] compresses them: what a [`Raster`] becomes in
+/// the PDF, ready to be cached between runs (decoding and compressing are
+/// the costly part of embedding such images).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompressedRaster {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Colour components per pixel: 1 or 3.
+    pub components: u8,
+    /// Bits per component: 8 or 16.
+    pub bits: u8,
+    /// The compressed samples.
+    pub data: Vec<u8>,
+    /// The compressed alpha channel, if any.
+    pub alpha: Option<Vec<u8>>,
+}
+
+const CACHE_MAGIC: &[u8; 8] = b"RTXIMG1\n";
+
+impl CompressedRaster {
+    /// Compresses `r` for `w`; `None` if `w` does not compress streams.
+    pub fn new<W: Write>(r: &Raster, w: &PdfWriter<W>) -> Result<Option<Self>, Error> {
+        let Some(data) = w.compress(&r.data)? else {
+            return Ok(None);
+        };
+        let alpha = match &r.alpha {
+            Some(a) => match w.compress(a)? {
+                Some(c) => Some(c),
+                None => return Ok(None),
+            },
+            None => None,
+        };
+        Ok(Some(CompressedRaster {
+            width: r.width,
+            height: r.height,
+            components: r.components,
+            bits: r.bits,
+            data,
+            alpha,
+        }))
+    }
+
+    /// Serializes the image (for a cache file).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = CACHE_MAGIC.to_vec();
+        out.extend_from_slice(&self.width.to_le_bytes());
+        out.extend_from_slice(&self.height.to_le_bytes());
+        out.push(self.components);
+        out.push(self.bits);
+        out.extend_from_slice(&(self.data.len() as u64).to_le_bytes());
+        out.extend_from_slice(&self.data);
+        if let Some(a) = &self.alpha {
+            out.extend_from_slice(&(a.len() as u64).to_le_bytes());
+            out.extend_from_slice(a);
+        }
+        out
+    }
+
+    /// Reads an image written by [`to_bytes`](Self::to_bytes).
+    pub fn from_bytes(b: &[u8]) -> Option<Self> {
+        let b = b.strip_prefix(CACHE_MAGIC.as_slice())?;
+        let u32_at = |i: usize| Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?));
+        let len_at =
+            |i: usize| usize::try_from(u64::from_le_bytes(b.get(i..i + 8)?.try_into().ok()?)).ok();
+        let (width, height) = (u32_at(0)?, u32_at(4)?);
+        let (components, bits) = (*b.get(8)?, *b.get(9)?);
+        let n = len_at(10)?;
+        let data = b.get(18..18 + n)?.to_vec();
+        let rest = &b[18 + n..];
+        let alpha = if rest.is_empty() {
+            None
+        } else {
+            let m = usize::try_from(u64::from_le_bytes(rest.get(..8)?.try_into().ok()?)).ok()?;
+            let a = rest.get(8..8 + m)?;
+            if rest.len() != 8 + m {
+                return None;
+            }
+            Some(a.to_vec())
+        };
+        Some(CompressedRaster {
+            width,
+            height,
+            components,
+            bits,
+            data,
+            alpha,
+        })
+    }
 }
 
 fn color_space(components: u8) -> &'static str {
@@ -52,6 +147,7 @@ pub fn procset(img: &ImageData<'_>) -> u8 {
         ImageData::PngCopy(c) if c.palette.is_some() => PROCSET_C | PROCSET_I,
         ImageData::PngCopy(c) => grey_or_colour(c.colors),
         ImageData::Raster(r) => grey_or_colour(r.components),
+        ImageData::CompressedRaster(r) => grey_or_colour(r.components),
     }
 }
 
@@ -129,5 +225,53 @@ pub fn write_image<W: Write>(
             );
             w.write_stream(r, entries.as_bytes(), &ras.data, true)
         }
+        ImageData::CompressedRaster(ras) => {
+            // As for `Raster`, with the compression already done.
+            let smask = match &ras.alpha {
+                Some(alpha) => {
+                    let m = w.alloc();
+                    let entries = format!(
+                        "/Type /XObject /Subtype /Image /Width {} /Height {} \
+                         /BitsPerComponent {} /ColorSpace /DeviceGray",
+                        ras.width, ras.height, ras.bits
+                    );
+                    w.write_stream_compressed(m, entries.as_bytes(), alpha)?;
+                    format!(" /SMask {m}")
+                }
+                None => String::new(),
+            };
+            let entries = format!(
+                "/Type /XObject /Subtype /Image /Width {} /Height {} /BitsPerComponent {} \
+                 /ColorSpace {}{smask}{attr}",
+                ras.width,
+                ras.height,
+                ras.bits,
+                color_space(ras.components)
+            );
+            w.write_stream_compressed(r, entries.as_bytes(), &ras.data)
+        }
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::CompressedRaster;
+
+    #[test]
+    fn compressed_rasters_round_trip() {
+        for alpha in [None, Some(vec![9, 8, 7])] {
+            let c = CompressedRaster {
+                width: 3,
+                height: 2,
+                components: 3,
+                bits: 8,
+                data: vec![1, 2, 3, 4],
+                alpha,
+            };
+            let b = c.to_bytes();
+            assert_eq!(CompressedRaster::from_bytes(&b), Some(c));
+            assert_eq!(CompressedRaster::from_bytes(&b[..b.len() - 1]), None);
+        }
+        assert_eq!(CompressedRaster::from_bytes(b"RTXIMG0\n"), None);
     }
 }
