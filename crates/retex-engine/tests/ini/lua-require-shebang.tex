@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2
+% require() through kpathsea ignores a first line starting with #, as
+% luaL_loadfile does; line numbers count it.
+\directlua{
+  local nl = string.char(10)
+  local f = io.open("luashebangmod.lua", "w")
+  f:write(string.char(35) .. "!/usr/bin/env texlua" .. nl .. "local x = 6" .. nl
+    .. "local ok, e = pcall(function() error('here') end)" .. nl
+    .. "return { v = x * 7, e = e }" .. nl)
+  f:close()
+  local m = require("luashebangmod")
+  texio.write_nl("[" .. m.v .. " " .. m.e .. "]")
+}
+\end

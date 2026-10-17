@@ -43,6 +43,7 @@ const MUST_PASS: &[&str] = &[
     "hyph-word-context",
     "images",
     "lua-hashes",
+    "lua-require-shebang",
     "luadef",
     "glyph-info",
     "luapar",

@@ -117,7 +117,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         let found = find(lua, &file, FileFormat::Lua)?.or(find(lua, &name, FileFormat::Lua)?);
         match found {
             Some(path) => {
-                let code = std::fs::read(&path).map_err(mlua::Error::external)?;
+                let mut code = std::fs::read(&path).map_err(mlua::Error::external)?;
+                // Like `luaL_loadfile`, ignore a first line starting with
+                // `#` (keeping its newline, for line numbers).
+                if code.first() == Some(&b'#') {
+                    let end = code.iter().position(|&b| b == b'\n').unwrap_or(code.len());
+                    code.drain(..end);
+                }
                 let chunk_name = format!("@{path}");
                 let f = lua.load(code).set_name(chunk_name).into_function()?;
                 Ok(MultiValue::from_iter([

@@ -1,0 +1,5 @@
+ restricted system commands enabled.
+(./lua-require-shebang.tex
+[42 ./luashebangmod.lua:3: here])
+No pages of output.
+Transcript written on lua-require-shebang.log.
