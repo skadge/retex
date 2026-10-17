@@ -20,6 +20,9 @@
   for n, c, f in D.traverse_char(head) do say("char", c, f) end
   for n, c, f in D.traverse_glyph(head) do say("glyph", c, f) end
   for n, i, s, l in D.traverse_list(head) do say("list", node.type(i), s, ty(l)) end
+  for n, a, b, c in D.traverse(head) do say("traverse", node.type(a), b, tostring(c)) end
+  for n, a, b in D.traverse_id(node.id("disc"), head) do say("traverse_id", a, tostring(b)) end
+  for n, a, b in node.traverse_id(node.id("glue"), D.tonode(head)) do say("node.traverse_id", a, tostring(b)) end
   say("has_glyph", ty(D.has_glyph(head)), "first_glyph", ty(D.first_glyph(head)))
   local v, n = D.find_attribute(head, 5)
   say("find_attribute", v, ty(n), tostring(D.get_attribute(head, 5)))

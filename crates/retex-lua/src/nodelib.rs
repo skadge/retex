@@ -1020,11 +1020,15 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                     if found.0.is_null() {
                         return Ok(MultiValue::new());
                     }
-                    Ok(MultiValue::from_iter([
-                        wrap(lua, found.0, direct)?,
-                        Value::Integer(i64::from(found.1)),
-                        Value::Integer(i64::from(found.2)),
-                    ]))
+                    // `traverse` yields node, id and subtype;
+                    // `traverse_id` node and subtype.
+                    let n = wrap(lua, found.0, direct)?;
+                    let sub = Value::Integer(i64::from(found.2));
+                    Ok(if by_id {
+                        MultiValue::from_iter([n, sub])
+                    } else {
+                        MultiValue::from_iter([n, Value::Integer(i64::from(found.1)), sub])
+                    })
                 })?;
                 Ok((iter, Value::Nil, Value::Nil))
             })?,

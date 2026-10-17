@@ -8,6 +8,14 @@ char 98 1
 glyph 97 1
 glyph 98 1
 list hlist 2 glyph
+traverse glyph 0 nil
+traverse glyph 0 nil
+traverse glue 0 nil
+traverse disc 1 nil
+traverse hlist 2 nil
+traverse rule 0 nil
+traverse_id 1 nil
+node.traverse_id 0 nil
 has_glyph glyph first_glyph nil
 find_attribute 3 glyph nil
 both glyph glue
@@ -45,7 +53,7 @@ setbox hlist 3276800 455111 0
 
 
 ! OK.
-l.67 \showboxdepth=5 \showboxbreadth=20 \showbox1 
+l.70 \showboxdepth=5 \showboxbreadth=20 \showbox1 
                                                   \showbox2
 
 > \box2=
@@ -60,7 +68,7 @@ l.67 \showboxdepth=5 \showboxbreadth=20 \showbox1
 .\rule(*+1.0)x2.0
 
 ! OK.
-l.67 ...h=5 \showboxbreadth=20 \showbox1 \showbox2
+l.70 ...h=5 \showboxbreadth=20 \showbox1 \showbox2
                                                   
 
 )
