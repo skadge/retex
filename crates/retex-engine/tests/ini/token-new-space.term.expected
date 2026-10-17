@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+(./token-new-space.tex
+> \x=macro:
+->a!b.
+l.5 ...tlua{tex.sprint(token.new(33,10))}b}\show\x
+                                                  
+[different] [same]
+[spacer 33 20971553] [!x|y])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on token-new-space.log.

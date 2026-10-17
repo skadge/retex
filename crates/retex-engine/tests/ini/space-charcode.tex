@@ -1,0 +1,20 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% \lowercase and \uppercase change the character code of space tokens
+% too; a space token with another character code is still a space
+% (catcode 10) but matches only itself in macro parameters and \ifx.
+\lccode32=`\! \lowercase{\def\x{a b}}\show\x
+\uccode32=`\A \uppercase{\def\y{a b}}\show\y
+\lccode32=32 \uccode32=32
+\lccode`\Z=32 \lowercase{\def\z{aZb}}\show\z
+\lccode`\Z=`\z
+\lccode32=`\! \lowercase{\def\bang{ }}\lccode32=32
+\def\sp{ }
+\message{[\ifx\bang\sp same\else different\fi]}
+\message{[\ifcat\bang\sp same\else different\fi]}
+\message{[\if\bang\sp same\else different\fi]}
+\def\a#1 #2.{\message{[#1|#2]}}
+\expandafter\expandafter\expandafter\a\expandafter\bang\sp x.
+\expandafter\a\bang y z.
+\edef\e{\bang\sp}\show\e
+\showboxdepth=1 \showboxbreadth=10 \setbox0\hbox{\bang}\showbox0
+\end

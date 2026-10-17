@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% token.new(c, 10) makes a space token with character code c (expl3's
+% \tex_Ucharcat:D emulation relies on it), and tex.sprint of a token
+% puts that very token in the input.
+\edef\x{a\directlua{tex.sprint(token.new(33,10))}b}\show\x
+\def\sp{ }
+\edef\y{\directlua{tex.sprint(token.new(33,10))}}
+\message{[\ifx\y\sp same\else different\fi]}
+\edef\z{\directlua{tex.sprint(token.new(32,10))}}
+\message{[\ifx\z\sp same\else different\fi]}
+\directlua{local t = token.new(33, 10)
+  texio.write_nl("[" .. t.cmdname .. " " .. t.mode .. " " .. tostring(t.tok) .. "]")}
+\def\a#1 #2.{\message{[#1|#2]}}
+\expandafter\a\y x y.
+\end

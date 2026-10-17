@@ -524,8 +524,31 @@ fn print_items(lua: &Lua, args: MultiValue, kind: LuaLineKind) -> mlua::Result<(
             v.remove(0);
         }
     }
-    // Token userdata are injected directly.
-    for s in strings_of(lua, v)? {
+    // Token userdata are injected directly (LuaTeX manual, `tex.sprint`):
+    // a space token keeps its character code, for example.
+    let (items, table): (Vec<Value>, bool) = match v.first() {
+        Some(Value::Table(t)) => (
+            t.clone()
+                .sequence_values::<Value>()
+                .collect::<Result<_, _>>()?,
+            true,
+        ),
+        _ => (v, false),
+    };
+    for item in items {
+        if let Value::UserData(u) = &item
+            && let Ok(t) = u.borrow::<crate::tokenlib::LToken>()
+        {
+            push_print(lua, LuaItem::Tokens(vec![retex_engine::token::Token(t.0)]));
+            continue;
+        }
+        let Some(s) = strings_of(lua, vec![item])?.pop() else {
+            // A table ends at its first item that is not printable.
+            if table {
+                break;
+            }
+            continue;
+        };
         push_print(
             lua,
             LuaItem::Text {
