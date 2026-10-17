@@ -1512,6 +1512,61 @@ impl Engine {
 
     // ----- token lists -------------------------------------------------------
 
+    /// Part of [`scan_toks`](Self::scan_toks): appends to `out` the tokens
+    /// of the current token list that `scan_toks` would copy unchanged
+    /// (characters other than `#`, `&` and parameters; braces, counted in
+    /// `unbalance`; control sequences that are not expandable, or protected
+    /// macros, when expanding; any but outer ones when not), and stops at
+    /// the first other token, which the general path handles. Returns the
+    /// closing brace if the list ended the body.
+    fn copy_plain_tokens(
+        &mut self,
+        out: &mut Vec<Token>,
+        unbalance: &mut i32,
+        xpand: bool,
+    ) -> Option<Token> {
+        let Some(crate::input::Level::Tokens(t)) = self.input.stack.last_mut() else {
+            return None;
+        };
+        while let Some(&tok) = t.list.get(t.loc) {
+            if tok.is_cs() {
+                let m = self.eqtb.meaning(tok.cs_id());
+                let plain = if m.cmd <= Cmd::MAX_COMMAND {
+                    !(Cmd::TabMark..=Cmd::CarRet).contains(&m.cmd)
+                } else if m.cmd.is_outer_or_special() {
+                    false
+                } else if xpand {
+                    m.cmd >= Cmd::Call && m.mac.as_ref().is_some_and(|m| m.protected)
+                } else {
+                    true
+                };
+                if !plain {
+                    return None;
+                }
+            } else {
+                match tok.cmd() {
+                    Cmd::LeftBrace => {
+                        self.input.align_state += 1;
+                        *unbalance += 1;
+                    }
+                    Cmd::RightBrace => {
+                        self.input.align_state -= 1;
+                        *unbalance -= 1;
+                        if *unbalance == 0 {
+                            t.loc += 1;
+                            return Some(tok);
+                        }
+                    }
+                    Cmd::TabMark | Cmd::CarRet | Cmd::MacParam => return None,
+                    _ => {}
+                }
+            }
+            out.push(tok);
+            t.loc += 1;
+        }
+        None
+    }
+
     /// Scans a balanced text (`scan_toks`). For macro definitions
     /// (`macro_def`), the parameter text is scanned first and the result
     /// contains match tokens, `END_MATCH` and the body. With `xpand`, the
@@ -1585,13 +1640,27 @@ impl Engine {
             // Scan and build the body.
             unbalance = 1;
             loop {
+                // Fast path: copy the plain tokens of the current token list
+                // directly (most of the body of an \edef that re-expands a
+                // long macro).
+                if let Some(end_brace) = self.copy_plain_tokens(&mut out, &mut unbalance, xpand) {
+                    self.cur_tok = end_brace;
+                    self.cur_cmd = Cmd::RightBrace;
+                    self.cur_chr = end_brace.chr();
+                    self.cur_cs = NO_CS;
+                    break 'found;
+                }
                 if xpand {
                     // Expand the next part of the input.
                     loop {
                         self.get_next();
                         if self.cur_cmd >= Cmd::Call
-                            && let Some(m) = self.eqtb.meaning(self.cur_cs).mac.clone()
-                            && m.protected
+                            && self
+                                .eqtb
+                                .meaning(self.cur_cs)
+                                .mac
+                                .as_ref()
+                                .is_some_and(|m| m.protected)
                         {
                             self.cur_cmd = Cmd::Relax;
                             self.cur_chr = crate::input::NO_EXPAND_FLAG;
