@@ -588,7 +588,10 @@ impl<W: Write> Document<W> {
         let digits = self.opts.decimal_digits.get();
         let r = self.resources_dict(&p);
         let data = p.content.finish();
-        self.w.write_stream(p.contents, b"", &data, true)?;
+        // The previous page's content stream has been compressing while
+        // this page was typeset; this one compresses during the next.
+        self.w.flush_deferred()?;
+        self.w.write_stream_deferred(p.contents, b"", data)?;
 
         if self
             .leaves

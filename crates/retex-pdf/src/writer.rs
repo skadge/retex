@@ -111,6 +111,17 @@ pub struct PdfWriter<W: Write> {
     opts: WriterOptions,
     xref: Vec<XrefEntry>,
     objstm: Option<ObjStm>,
+    /// Streams being compressed on worker threads, written by
+    /// [`flush_deferred`](Self::flush_deferred) in the order they were
+    /// started.
+    deferred: Vec<Deferred>,
+}
+
+/// A stream whose compression runs on a worker thread.
+struct Deferred {
+    r: ObjRef,
+    entries: Vec<u8>,
+    result: std::thread::JoinHandle<Result<Vec<u8>, Error>>,
 }
 
 impl<W: Write> PdfWriter<W> {
@@ -121,6 +132,7 @@ impl<W: Write> PdfWriter<W> {
             opts,
             xref: vec![XrefEntry::Free],
             objstm: None,
+            deferred: Vec::new(),
         };
         let header = format!("%PDF-{}.{}\n", opts.major_version, opts.minor_version);
         w.out.write_all(header.as_bytes())?;
@@ -226,6 +238,53 @@ impl<W: Write> PdfWriter<W> {
         } else {
             (false, data)
         };
+        self.write_stream_payload(r, entries, payload, filter)
+    }
+
+    /// Like [`write_stream`](Self::write_stream) for compressible data, but
+    /// the compression runs on a worker thread while the caller goes on;
+    /// the object is written at the next [`flush_deferred`](Self::flush_deferred)
+    /// (at the latest by [`finish`](Self::finish)), so the output does not
+    /// depend on timing.
+    pub fn write_stream_deferred(
+        &mut self,
+        r: ObjRef,
+        entries: &[u8],
+        data: Vec<u8>,
+    ) -> Result<(), Error> {
+        self.check_ref(r)?;
+        let level = self.opts.compress_level;
+        if level == 0 {
+            return self.write_stream(r, entries, &data, true);
+        }
+        let result = std::thread::spawn(move || deflate(&data, level));
+        self.deferred.push(Deferred {
+            r,
+            entries: entries.to_vec(),
+            result,
+        });
+        Ok(())
+    }
+
+    /// Writes the deferred streams, waiting for their compression.
+    pub fn flush_deferred(&mut self) -> Result<(), Error> {
+        for d in std::mem::take(&mut self.deferred) {
+            let payload = d
+                .result
+                .join()
+                .map_err(|_| Error::Io(std::io::Error::other("compression thread panicked")))??;
+            self.write_stream_payload(d.r, &d.entries, &payload, true)?;
+        }
+        Ok(())
+    }
+
+    fn write_stream_payload(
+        &mut self,
+        r: ObjRef,
+        entries: &[u8],
+        payload: &[u8],
+        filter: bool,
+    ) -> Result<(), Error> {
         self.xref[r.0 as usize] = XrefEntry::InFile(self.out.pos);
         let mut head = format!("{} 0 obj\n<< ", r.0).into_bytes();
         head.extend_from_slice(entries);
@@ -312,6 +371,7 @@ impl<W: Write> PdfWriter<W> {
     /// Finishes the file: flushes the pending object stream, writes the
     /// cross-reference section and the trailer, and returns the output.
     pub fn finish(mut self, trailer: &Trailer) -> Result<W, Error> {
+        self.flush_deferred()?;
         self.flush_objstm()?;
         let mut tdict = Vec::new();
         if let Some(root) = trailer.root {
