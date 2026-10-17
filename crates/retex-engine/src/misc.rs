@@ -351,6 +351,13 @@ impl Engine {
                 return i as i32;
             }
         }
+        // LuaTeX also takes the value of another direction parameter
+        // (`\pagedir\bodydir`, as babel does), but no number.
+        self.get_x_token();
+        if self.cur_cmd == Cmd::AssignDir {
+            return self.dir_param(self.cur_chr);
+        }
+        self.back_input();
         self.print_err("Bad direction");
         self.help(&[]);
         self.error();
