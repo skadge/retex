@@ -46,6 +46,10 @@ pub trait Backend {
         self.literal(0, &d, x, y);
     }
 
+    /// Gives up the output file: with `remove`, it is deleted (after a
+    /// fatal error), otherwise left empty (no pages), as LuaTeX does.
+    fn abandon(&mut self, _remove: bool) {}
+
     /// Prepares for writing an object whose text is still to be made
     /// (allocates the object stream it will go into, as LuaTeX does).
     fn begin_object(&mut self, _engine: &Engine) {}
@@ -907,12 +911,14 @@ impl Engine {
             // LuaTeX opened the DVI file for `pdf.obj` and leaves it empty.
             let _ = std::fs::write(self.output_path("dvi"), b"");
         }
-        if self.pdf.fatal {
-            return;
-        }
         let Some(mut be) = self.backend.take() else {
             return;
         };
+        if self.pdf.fatal || self.total_pages == 0 {
+            be.abandon(self.pdf.fatal);
+            self.backend = Some(be);
+            return;
+        }
         if self.total_pages > 0 {
             self.pdf_finish_document();
             self.flush_pending_objects(be.as_mut());
@@ -931,7 +937,7 @@ impl Engine {
     }
 
     /// The path of output file `<jobname>.<ext>` (in `-output-directory`).
-    fn output_path(&self, ext: &str) -> std::path::PathBuf {
+    pub(crate) fn output_path(&self, ext: &str) -> std::path::PathBuf {
         let job =
             String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
         let name = format!("{job}.{ext}");

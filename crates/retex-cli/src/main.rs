@@ -540,6 +540,11 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn current_page_object(&self) -> Option<i32> {
         self.inner.as_ref()?.current_page_object()
     }
+    fn abandon(&mut self, remove: bool) {
+        if let Some(b) = self.inner.as_mut() {
+            b.abandon(remove);
+        }
+    }
     fn begin_object(&mut self, engine: &Engine) {
         self.get(engine).begin_object(engine);
     }

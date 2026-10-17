@@ -427,6 +427,18 @@ impl Backend for PdfBackend {
         }
     }
 
+    fn abandon(&mut self, remove: bool) {
+        if self.doc.take().is_none() {
+            return;
+        }
+        // The buffered document is dropped; what reached the file goes.
+        let _ = if remove {
+            std::fs::remove_file(&self.path)
+        } else {
+            std::fs::write(&self.path, b"")
+        };
+    }
+
     fn begin_object(&mut self, engine: &Engine) {
         self.open(engine);
         if let Some(doc) = self.doc.as_mut() {

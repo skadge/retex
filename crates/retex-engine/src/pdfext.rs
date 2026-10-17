@@ -619,10 +619,14 @@ impl Engine {
         self.printer.print_str(msg);
         self.printer
             .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
-        self.printer.print_ln();
+        self.printer.update_terminal();
+        // Observed: LuaTeX stops right there; the log ends without a
+        // newline and the PDF file is gone.
         self.pdf.fatal = true;
         self.err.history = crate::error::History::FatalErrorStop;
-        self.jump_out();
+        let _ = std::fs::remove_file(self.output_path("pdf"));
+        self.printer.close_log();
+        std::panic::resume_unwind(Box::new(crate::error::JumpOut));
     }
 
     /// Prints a backend warning on a line of its own
