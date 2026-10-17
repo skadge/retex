@@ -26,6 +26,7 @@ const MUST_PASS: &[&str] = &[
     "everyeof",
     "exhyphen",
     "expandglyphs",
+    "firstpass",
     "fontdimen-grow",
     "images",
     "luadef",

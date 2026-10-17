@@ -180,14 +180,18 @@ fn compressed_layout_matches_m0() {
         return;
     };
     // Same object numbering as samples/m0.pdf: 15 objects, object stream 6,
-    // Info 14 written directly, xref stream 15.
+    // Info 14 written directly, xref stream 15. The order in the file may
+    // differ: page content streams are compressed on a worker thread and
+    // written later.
     let ours = build(WriterOptions::default(), &cff);
     let s = String::from_utf8_lossy(&ours);
     let objs: Vec<&str> = s
         .match_indices(" 0 obj\n")
         .map(|(i, _)| s[..i].rsplit('\n').next().unwrap_or(""))
         .collect();
-    assert_eq!(objs, ["3", "9", "10", "11", "14", "6", "15"]);
+    let mut objs = objs;
+    objs.sort_by_key(|o| o.parse::<u32>().unwrap_or(0));
+    assert_eq!(objs, ["3", "6", "9", "10", "11", "14", "15"]);
     assert!(s.contains("<< /Type /ObjStm /N 8 /First 47 /Filter /FlateDecode /Length "));
     assert!(s.contains(
         "<< /Type /XRef /Index [ 0 16 ] /Size 16 /W [ 1 2 1 ] /Root 13 0 R /Info 14 0 R /ID [ <"

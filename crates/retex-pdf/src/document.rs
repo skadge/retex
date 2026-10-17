@@ -532,7 +532,26 @@ impl<W: Write> Document<W> {
             if f.used.is_empty() {
                 continue;
             }
-            let descriptor = match &f.program {
+            // Glyph names of the characters used, for subsetting.
+            let names: BTreeSet<String> = f
+                .used
+                .iter()
+                .filter_map(|&c| match (&f.encoding, &f.program) {
+                    (Some(enc), _) => enc.get(usize::from(c)).cloned(),
+                    (None, Some(p)) => p.builtin.get(usize::from(c)).cloned().flatten(),
+                    _ => None,
+                })
+                .collect();
+            let subset = f.program.as_ref().and_then(|p| p.subset(&names));
+            let name = match &subset {
+                Some(_) => format!(
+                    "{}+{}",
+                    crate::type1::subset_tag(&names, &f.ps_name),
+                    f.ps_name
+                ),
+                None => f.ps_name.clone(),
+            };
+            let descriptor = match subset.as_ref().or(f.program.as_deref()) {
                 Some(prog) => {
                     let file = self.w.alloc();
                     let desc = self.w.alloc();
@@ -544,7 +563,7 @@ impl<W: Write> Document<W> {
                         prog.encrypted.len()
                     );
                     self.w.write_stream(file, entries.as_bytes(), &data, true)?;
-                    let d = crate::type1::descriptor(prog, &f.ps_name, &f.metrics, file);
+                    let d = crate::type1::descriptor(prog, &name, &f.metrics, file);
                     self.w.write_object(desc, &d)?;
                     Some(desc)
                 }
@@ -552,7 +571,7 @@ impl<W: Write> Document<W> {
             };
             let f = &self.type1[i];
             let body = crate::type1::font_dict(
-                &f.ps_name,
+                &name,
                 &f.used,
                 &f.metrics,
                 f.encoding.as_deref(),
@@ -832,7 +851,10 @@ impl<W: Write> Document<W> {
             (p.contents, p.page, p.resources, p.width, p.height);
         let attr = std::mem::take(&mut p.attr);
         let data = content.finish();
-        self.w.write_stream(contents, b"", &data, true)?;
+        // The previous page's content stream has been compressing while
+        // this page was typeset; this one compresses during the next.
+        self.w.flush_deferred()?;
+        self.w.write_stream_deferred(contents, b"", data)?;
         if self
             .leaves
             .last()

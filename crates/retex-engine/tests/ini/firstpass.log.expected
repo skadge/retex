@@ -1,0 +1,304 @@
+ restricted system commands enabled.
+**firstpass.tex
+(./firstpass.tex
+@firstpass
+@secondpass
+[]\tenrm ba-
+@\discretionary via @0 b=10000 p=0 d=100000000
+@@1: line 1.0- t=100000000 -> @0
+na-
+@\discretionary via @0 b=10000 p=0 d=100000000
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=100000000 -> @0
+na 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @0
+ca-
+@\discretionary via @0 b=10000 p=0 d=100000000
+@\discretionary via @1 b=10000 p=0 d=100000000
+@\discretionary via @2 b=10000 p=0 d=100000000
+@\discretionary via @3 b=10000 p=0 d=100000000
+@@4: line 1.0- t=100000000 -> @0
+ba-
+@\discretionary via @0 b=10000 p=0 d=100000000
+@\discretionary via @1 b=10000 p=0 d=100000000
+@\discretionary via @2 b=10000 p=0 d=100000000
+@\discretionary via @3 b=10000 p=0 d=100000000
+@\discretionary via @4 b=10000 p=0 d=100000000
+@@5: line 1.0- t=100000000 -> @0
+na 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@@6: line 1.0 t=100000000 -> @0
+da-
+@\discretionary via @0 b=10000 p=0 d=100000000
+@\discretionary via @1 b=10000 p=0 d=100000000
+@\discretionary via @2 b=10000 p=0 d=100000000
+@\discretionary via @3 b=10000 p=0 d=100000000
+@\discretionary via @4 b=10000 p=0 d=100000000
+@\discretionary via @5 b=10000 p=0 d=100000000
+@\discretionary via @6 b=10000 p=0 d=100000000
+@@7: line 1.0- t=100000000 -> @0
+ma 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@@8: line 1.0 t=100000000 -> @0
+ba-
+@\discretionary via @0 b=0 p=0 d=0
+@\discretionary via @1 b=936 p=0 d=876096
+@\discretionary via @2 b=7504 p=0 d=56310016
+@\discretionary via @3 b=10000 p=0 d=100000000
+@\discretionary via @4 b=10000 p=0 d=100000000
+@\discretionary via @5 b=10000 p=0 d=100000000
+@\discretionary via @6 b=10000 p=0 d=100000000
+@\discretionary via @7 b=10000 p=0 d=100000000
+@\discretionary via @8 b=10000 p=0 d=100000000
+@@9: line 1.2- t=0 -> @0
+na-
+@\discretionary via @1 b=0 p=0 d=0
+@\discretionary via @2 b=936 p=0 d=876096
+@\discretionary via @3 b=10000 p=0 d=100000000
+@\discretionary via @4 b=10000 p=0 d=100000000
+@\discretionary via @5 b=10000 p=0 d=100000000
+@\discretionary via @6 b=10000 p=0 d=100000000
+@\discretionary via @7 b=10000 p=0 d=100000000
+@\discretionary via @8 b=10000 p=0 d=100000000
+@\discretionary via @9 b=10000 p=0 d=100000000
+@@10: line 2.0- t=100000000 -> @9
+@@11: line 2.2- t=100000000 -> @1
+na 
+@ via @2 b=29 p=0 d=841
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@ via @11 b=10000 p=0 d=100000000
+@@12: line 2.0 t=100000000 -> @9
+ca-
+@\discretionary via @3 b=1 p=0 d=1
+@\discretionary via @4 b=936 p=0 d=876096
+@\discretionary via @5 b=7504 p=0 d=56310016
+@\discretionary via @6 b=10000 p=0 d=100000000
+@\discretionary via @7 b=10000 p=0 d=100000000
+@\discretionary via @8 b=10000 p=0 d=100000000
+@\discretionary via @9 b=10000 p=0 d=100000000
+@\discretionary via @10 b=10000 p=0 d=100000000
+@\discretionary via @11 b=10000 p=0 d=100000000
+@\discretionary via @12 b=10000 p=0 d=100000000
+@@13: line 2.0- t=100000000 -> @9
+ba-
+@\discretionary via @4 b=0 p=0 d=0
+@\discretionary via @5 b=936 p=0 d=876096
+@\discretionary via @6 b=10000 p=0 d=100000000
+@\discretionary via @7 b=10000 p=0 d=100000000
+@\discretionary via @8 b=10000 p=0 d=100000000
+@\discretionary via @9 b=10000 p=0 d=100000000
+@\discretionary via @10 b=10000 p=0 d=100000000
+@\discretionary via @11 b=10000 p=0 d=100000000
+@\discretionary via @12 b=10000 p=0 d=100000000
+@\discretionary via @13 b=10000 p=0 d=100000000
+@@14: line 2.0- t=100000000 -> @9
+@@15: line 2.2- t=100000000 -> @4
+na 
+@ via @5 b=29 p=0 d=841
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@ via @11 b=10000 p=0 d=100000000
+@ via @12 b=10000 p=0 d=100000000
+@ via @13 b=10000 p=0 d=100000000
+@ via @14 b=10000 p=0 d=100000000
+@ via @15 b=10000 p=0 d=100000000
+@@16: line 2.0 t=100000000 -> @9
+da-
+@\discretionary via @6 b=0 p=0 d=0
+@\discretionary via @7 b=936 p=0 d=876096
+@\discretionary via @8 b=10000 p=0 d=100000000
+@\discretionary via @9 b=10000 p=0 d=100000000
+@\discretionary via @10 b=10000 p=0 d=100000000
+@\discretionary via @11 b=10000 p=0 d=100000000
+@\discretionary via @12 b=10000 p=0 d=100000000
+@\discretionary via @13 b=10000 p=0 d=100000000
+@\discretionary via @14 b=10000 p=0 d=100000000
+@\discretionary via @15 b=10000 p=0 d=100000000
+@\discretionary via @16 b=10000 p=0 d=100000000
+@@17: line 2.0- t=100000000 -> @9
+@@18: line 2.2- t=100000000 -> @6
+ma 
+@ via @7 b=0 p=0 d=0
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@ via @11 b=10000 p=0 d=100000000
+@ via @12 b=10000 p=0 d=100000000
+@ via @13 b=10000 p=0 d=100000000
+@ via @14 b=10000 p=0 d=100000000
+@ via @15 b=10000 p=0 d=100000000
+@ via @16 b=10000 p=0 d=100000000
+@ via @17 b=10000 p=0 d=100000000
+@ via @18 b=10000 p=0 d=100000000
+@@19: line 2.0 t=100000000 -> @9
+@@20: line 2.2 t=100000000 -> @7
+ba-
+@\discretionary via @8 b=0 p=0 d=0
+@\discretionary via @9 b=936 p=0 d=876096
+@\discretionary via @10 b=7504 p=0 d=56310016
+@\discretionary via @11 b=7504 p=0 d=56310016
+@\discretionary via @12 b=10000 p=0 d=100000000
+@\discretionary via @13 b=10000 p=0 d=100000000
+@\discretionary via @14 b=10000 p=0 d=100000000
+@\discretionary via @15 b=10000 p=0 d=100000000
+@\discretionary via @16 b=10000 p=0 d=100000000
+@\discretionary via @17 b=10000 p=0 d=100000000
+@\discretionary via @18 b=10000 p=0 d=100000000
+@\discretionary via @19 b=10000 p=0 d=100000000
+@\discretionary via @20 b=10000 p=0 d=100000000
+@@21: line 2.0- t=876096 -> @9
+na-
+@\discretionary via @9 b=0 p=0 d=0
+@\discretionary via @10 b=936 p=0 d=876096
+@\discretionary via @11 b=936 p=0 d=876096
+@\discretionary via @12 b=10000 p=0 d=100000000
+@\discretionary via @13 b=10000 p=0 d=100000000
+@\discretionary via @14 b=10000 p=0 d=100000000
+@\discretionary via @15 b=10000 p=0 d=100000000
+@\discretionary via @16 b=10000 p=0 d=100000000
+@\discretionary via @17 b=10000 p=0 d=100000000
+@\discretionary via @18 b=10000 p=0 d=100000000
+@\discretionary via @19 b=10000 p=0 d=100000000
+@\discretionary via @20 b=10000 p=0 d=100000000
+@\discretionary via @21 b=10000 p=0 d=100000000
+@@22: line 2.2- t=0 -> @9
+na 
+@ via @10 b=29 p=0 d=841
+@ via @11 b=29 p=0 d=841
+@ via @12 b=10000 p=0 d=100000000
+@ via @13 b=10000 p=0 d=100000000
+@ via @14 b=10000 p=0 d=100000000
+@ via @15 b=10000 p=0 d=100000000
+@ via @16 b=10000 p=0 d=100000000
+@ via @17 b=10000 p=0 d=100000000
+@ via @18 b=10000 p=0 d=100000000
+@ via @19 b=10000 p=0 d=100000000
+@ via @20 b=10000 p=0 d=100000000
+@ via @21 b=10000 p=0 d=100000000
+@ via @22 b=10000 p=0 d=100000000
+@@23: line 3.0 t=100000000 -> @22
+fa-
+@\discretionary via @12 b=12 p=0 d=144
+@\discretionary via @13 b=1360 p=0 d=1849600
+@\discretionary via @14 b=10000 p=0 d=100000000
+@\discretionary via @15 b=10000 p=0 d=100000000
+@\discretionary via @16 b=10000 p=0 d=100000000
+@\discretionary via @17 b=10000 p=0 d=100000000
+@\discretionary via @18 b=10000 p=0 d=100000000
+@\discretionary via @19 b=10000 p=0 d=100000000
+@\discretionary via @20 b=10000 p=0 d=100000000
+@\discretionary via @21 b=10000 p=0 d=100000000
+@\discretionary via @22 b=10000 p=0 d=100000000
+@\discretionary via @23 b=10000 p=0 d=100000000
+@@24: line 3.0- t=100000000 -> @22
+la 
+@ via @12 b=20 p=0 d=400
+@ via @13 b=336 p=0 d=112896
+@ via @14 b=4699 p=0 d=22080601
+@ via @15 b=4699 p=0 d=22080601
+@ via @16 b=10000 p=0 d=100000000
+@ via @17 b=10000 p=0 d=100000000
+@ via @18 b=10000 p=0 d=100000000
+@ via @19 b=10000 p=0 d=100000000
+@ via @20 b=10000 p=0 d=100000000
+@ via @21 b=10000 p=0 d=100000000
+@ via @22 b=10000 p=0 d=100000000
+@ via @23 b=10000 p=0 d=100000000
+@ via @24 b=10000 p=0 d=100000000
+@@25: line 3.0 t=100000000 -> @22
+ga-
+@\discretionary via @14 b=1 p=0 d=1
+@\discretionary via @15 b=1 p=0 d=1
+@\discretionary via @16 b=2846 p=0 d=8099716
+@\discretionary via @17 b=10000 p=0 d=100000000
+@\discretionary via @18 b=10000 p=0 d=100000000
+@\discretionary via @19 b=10000 p=0 d=100000000
+@\discretionary via @20 b=10000 p=0 d=100000000
+@\discretionary via @21 b=10000 p=0 d=100000000
+@\discretionary via @22 b=10000 p=0 d=100000000
+@\discretionary via @23 b=10000 p=0 d=100000000
+@\discretionary via @24 b=10000 p=0 d=100000000
+@\discretionary via @25 b=10000 p=0 d=100000000
+@@26: line 3.0- t=100000000 -> @22
+la 
+@ via @14 b=32 p=0 d=1024
+@ via @15 b=32 p=0 d=1024
+@ via @16 b=1014 p=0 d=1028196
+@ via @17 b=7814 p=0 d=61058596
+@ via @18 b=7814 p=0 d=61058596
+@ via @19 b=10000 p=0 d=100000000
+@ via @20 b=10000 p=0 d=100000000
+@ via @21 b=10000 p=0 d=100000000
+@ via @22 b=10000 p=0 d=100000000
+@ via @23 b=10000 p=0 d=100000000
+@ via @24 b=10000 p=0 d=100000000
+@ via @25 b=10000 p=0 d=100000000
+@ via @26 b=10000 p=0 d=100000000
+@@27: line 3.0 t=100000000 -> @22
+ha-
+@\discretionary via @17 b=24 p=0 d=576
+@\discretionary via @18 b=24 p=0 d=576
+@\discretionary via @19 b=7221 p=0 d=52142841
+@\discretionary via @20 b=7221 p=0 d=52142841
+@\discretionary via @21 b=10000 p=0 d=100000000
+@\discretionary via @22 b=10000 p=0 d=100000000
+@\discretionary via @23 b=10000 p=0 d=100000000
+@\discretionary via @24 b=10000 p=0 d=100000000
+@\discretionary via @25 b=10000 p=0 d=100000000
+@\discretionary via @26 b=10000 p=0 d=100000000
+@\discretionary via @27 b=10000 p=0 d=100000000
+@@28: line 3.0- t=100000000 -> @22
+la 
+@\par via @17 b=0 p=-10000 d=0
+@\par via @18 b=0 p=-10000 d=0
+@\par via @19 b=0 p=-10000 d=0
+@\par via @20 b=0 p=-10000 d=0
+@\par via @21 b=0 p=-10000 d=0
+@\par via @22 b=0 p=-10000 d=0
+@\par via @23 b=0 p=-10000 d=0
+@\par via @24 b=0 p=-10000 d=0
+@\par via @25 b=0 p=-10000 d=0
+@\par via @26 b=0 p=-10000 d=0
+@\par via @27 b=0 p=-10000 d=0
+@\par via @28 b=0 p=-10000 d=0
+@@29: line 3.2- t=0 -> @22
+
+@firstpass
+[]\tenrm ba-na-na ca-ba-na da-ma ba-
+@\discretionary via @0 b=0 p=0 d=0
+@@1: line 1.2- t=0 -> @0
+na-na ca-ba-na da-ma ba-na-
+@\discretionary via @1 b=0 p=0 d=0
+@@2: line 2.2- t=0 -> @1
+na fa-la ga-la ha-la 
+@\par via @2 b=0 p=-10000 d=0
+@@3: line 3.2- t=0 -> @2
+
+)
+No pages of output.
+

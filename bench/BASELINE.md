@@ -53,3 +53,25 @@ Why the remaining tests fail with the installed luatex:
   TeX Live version or configuration difference.
 
 The gate for the candidate is: every test that passes here must pass.
+
+## Text document benchmark (2026-10-17)
+
+An article with three sections of `\lipsum[1-150]` each (82 pages, no
+math), built with `--passes=1`, pixel-identical to lualatex on all pages:
+
+| engine | wall | user CPU |
+|---|---|---|
+| lualatex (LuaHBTeX 1.22) | 1.80 s | about 2.6 s |
+| retex at 3db48c5 | 0.65 s | — |
+| retex at 6dc159d | 0.42 s | 0.45 s |
+
+Measured on a loaded machine (other builds running), so treat the ratios
+(about 4× wall, 6× CPU) rather than the absolute numbers as meaningful.
+What changed in between: direct glyph lookup for low character codes, page
+content streams compressed on worker threads, cached shaping results and
+GPOS pair kerns, a faster hash for control-sequence names.
+
+Profile at 6dc159d (`tools/profile.py`): macro expansion about 36%, line
+breaking about 16% (node processing for OpenType fonts about 9% of it),
+shipout about 13%, format loading about 3%; allocation and node freeing are
+spread throughout.
