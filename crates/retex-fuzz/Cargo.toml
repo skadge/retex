@@ -1,0 +1,17 @@
+[package]
+name = "retex-fuzz"
+description = "Fuzzing for retex: mutated fonts, images and PDF files, and random TeX input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+retex-font.workspace = true
+retex-image.workspace = true
+retex-pdf.workspace = true
+retex-hyph.workspace = true

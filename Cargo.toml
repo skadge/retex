@@ -47,6 +47,13 @@ lto = "thin"
 codegen-units = 4
 panic = "unwind"
 
+# Release optimizations with debug assertions, for fuzzing (`cargo build
+# --profile fuzz`). Integer overflow is not checked: TeX's arithmetic wraps
+# around as LuaTeX's does, and the release build is what must not crash.
+[profile.fuzz]
+inherits = "release"
+debug-assertions = true
+
 [profile.dev.package."*"]
 opt-level = 2
 
