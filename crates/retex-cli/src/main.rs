@@ -40,6 +40,10 @@ struct Args {
     compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     watch: bool,
+    /// `--version`: print the version and exit.
+    version: bool,
+    /// `--help`: print the usage and exit.
+    help: bool,
     /// `--no-aux-dir`: write auxiliary files next to the document, as
     /// LuaTeX does, instead of under `.retex/`.
     no_aux_dir: bool,
@@ -62,6 +66,8 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
         };
         match key {
             "ini" => a.ini = true,
+            "version" => a.version = true,
+            "help" => a.help = true,
             "watch" => a.watch = true,
             "no-aux-dir" => a.no_aux_dir = true,
             "compat" => match value.as_deref() {
@@ -217,6 +223,30 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
     }
     Some(dir)
 }
+
+/// The `--help` text.
+const USAGE: &str = "\
+Usage: retex [options] file.tex
+
+Compiles a LaTeX (or plain TeX) document to PDF, running as many passes as
+needed (and BibTeX or biber) to settle cross-references.
+
+Options:
+  --watch                rebuild whenever an input file changes
+  --passes=N             at most N passes (1: classic single run)
+  --compat=lualatex      LuaTeX's exact terminal output
+  --no-aux-dir           write auxiliary files next to the document
+                         (default: .retex/<job>-<hash>/)
+  -output-directory=DIR  write all output files to DIR
+  -jobname=NAME          name of the output files
+  -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
+  -shell-escape          allow \\write18 and os.execute
+  -no-shell-escape       disable them (default: restricted)
+  -ini, -fmt=NAME        build or use a format
+  --version, --help
+
+Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1.
+";
 
 /// The maximum number of passes the driver runs by default.
 const DEFAULT_MAX_PASSES: u32 = 5;
@@ -552,6 +582,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if args.version {
+        println!("retex {}", env!("CARGO_PKG_VERSION"));
+        println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");
+        return ExitCode::SUCCESS;
+    }
+    if args.help {
+        print!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with
     // --passes=1: classic single-pass behaviour.
     let invoked_as = std::env::args()
