@@ -530,6 +530,11 @@ impl Engine {
             2..=5 => {
                 self.scan_char_num();
                 let c = self.cur_val as u32;
+                // \lpcode, \rpcode and \efcode of a character that the
+                // font lacks are 0.
+                if n < 5 && self.fonts.char_metrics(f, c).is_none() {
+                    return 0;
+                }
                 self.font(f).char_codes[(n - 2) as usize]
                     .get(&c)
                     .copied()
@@ -550,8 +555,12 @@ impl Engine {
         }
     }
 
-    /// Sets `\lpcode`, `\rpcode`, `\efcode`, `\tagcode`.
+    /// Sets `\lpcode`, `\rpcode`, `\efcode`, `\tagcode`. The first three
+    /// are not set for characters that the font lacks.
     pub fn set_font_char_code(&mut self, f: u32, n: u32, c: u32, v: i32) {
+        if n < 5 && self.fonts.char_metrics(f, c).is_none() {
+            return;
+        }
         if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
             fi.char_codes[(n - 2) as usize].insert(c, v);
         }
