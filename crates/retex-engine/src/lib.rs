@@ -52,6 +52,7 @@ pub mod nodeproc;
 pub mod nodes;
 pub mod pack;
 pub mod page;
+pub mod pagenote;
 pub mod pdfext;
 pub(crate) mod pdfship;
 pub mod prefixed;

@@ -487,6 +487,9 @@ impl Engine {
                         if c <= self.page.least_cost {
                             self.page.best_break = p;
                             self.page.best_size = self.page.so_far[0];
+                            self.page.best_so_far = self.page.so_far;
+                            self.page.best_infinite = self.page.fi_stretch != 0
+                                || self.page.so_far[3..6].iter().any(|&s| s != 0);
                             self.page.least_cost = c;
                             for r in self.page.ins.iter_mut() {
                                 r.best_ins_ptr = r.last_ins_ptr;
@@ -703,6 +706,21 @@ impl Engine {
     /// Outputs the current page at the best place (`fire_up`).
     fn fire_up(&mut self, c: NodeRef) {
         let bpb = self.page.best_break;
+        if self.diagnostics.is_some() {
+            let s = self.page.best_so_far;
+            let forced = !bpb.is_null()
+                && self.nodes.id(bpb) == id::PENALTY
+                && self.nodes.penalty(bpb) <= EJECT_PENALTY;
+            self.page.last_break = Some(crate::pagenote::PageBreakInfo {
+                page: self.eqtb.count[0].val,
+                goal: s[0],
+                total: s[1],
+                stretch: s[2],
+                infinite: self.page.best_infinite,
+                forced,
+                moved: if forced { None } else { self.first_moved(bpb) },
+            });
+        }
         // Set the value of \outputpenalty.
         if !bpb.is_null() && self.nodes.id(bpb) == id::PENALTY {
             let pen = self.nodes.penalty(bpb);

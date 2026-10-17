@@ -586,6 +586,18 @@ impl Engine {
             }
             let at = (self.ts.pack_begin_line != 0).then(|| self.ts.pack_begin_line.unsigned_abs());
             self.diag_capture_warning(at);
+            // An underfull page: explain why (see `pagenote`).
+            if self.ts.output_active
+                && self.last_badness > 100
+                && self.last_badness < 1_000_000
+                && let Some((message, notes, help)) = self.underfull_page_note(self.last_badness)
+                && let Some(d) = self.diagnostics.as_mut().and_then(|l| l.last_mut())
+                && d.message.starts_with("Underfull \\vbox")
+            {
+                d.message = message;
+                d.notes = notes;
+                d.help = help;
+            }
             if !self.ts.output_active {
                 self.printer.print_ln();
             }

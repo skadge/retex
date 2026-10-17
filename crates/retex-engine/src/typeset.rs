@@ -133,6 +133,12 @@ pub struct PageState {
     pub least_cost: i32,
     /// The page goal at the best break (`best_size`).
     pub best_size: i32,
+    /// `so_far` at the best break (for [`crate::pagenote`]).
+    pub best_so_far: [i32; 8],
+    /// Whether the page had infinite stretch at the best break.
+    pub best_infinite: bool,
+    /// What the last page break left out (default output mode).
+    pub last_break: Option<crate::pagenote::PageBreakInfo>,
     /// Insertion classes on the page, in increasing class order.
     pub ins: Vec<PageIns>,
     /// `\lastskip` etc. of the page (`last_glue`); `None` if the last item
