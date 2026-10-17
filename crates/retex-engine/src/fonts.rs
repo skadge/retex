@@ -625,12 +625,12 @@ impl Engine {
                 }
             },
         };
-        if existing.is_none() && f != 0 {
+        if f != 0 && self.fonts.fonts[f as usize].size_spec == i32::MIN {
             self.fonts.fonts[f as usize].size_spec = size;
         }
-        // The identifier text is that of the control sequence used last.
-        let reused = existing.is_some();
-        if f != 0 && (reused || self.fonts.id_cs[f as usize] == self.cs.frozen_null_font) {
+        // The identifier text is that of the control sequence used last,
+        // also when the font existed already (TeX's `common_ending`).
+        if f != 0 {
             let name = self.hash.name(u).to_vec();
             let id = self.hash.new_frozen(&name);
             self.eqtb.ensure_cs(id);

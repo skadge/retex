@@ -31,6 +31,11 @@ use crate::with_engine;
 #[derive(Default)]
 pub struct FontState {
     loader: Option<retex_font::FontLoader>,
+    /// Engine font id of each loaded font (by `LoadedFont` identity):
+    /// luaotfload returns the id of a font already loaded for an
+    /// equivalent request (e.g. `Latin Modern Math/B` when there is no
+    /// bold) instead of a new font.
+    ids: HashMap<usize, u32>,
 }
 
 /// The Lua glue: the module table and `main`, which performs luaotfload's
@@ -229,6 +234,10 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         })?;
         return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
+    let key = Arc::as_ptr(&font) as usize;
+    if let Some(&id) = state.borrow().ids.get(&key) {
+        return Ok(Value::Integer(i64::from(id)));
+    }
     let id = with_engine(lua, |e| {
         let tex = &font.tex;
         let mut params = vec![0; tex.params.len() + 1];
@@ -279,6 +288,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         };
         e.register_font(info)
     })?;
+    state.borrow_mut().ids.insert(key, id);
     Ok(Value::Integer(i64::from(id)))
 }
 
