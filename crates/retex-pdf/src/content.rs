@@ -62,7 +62,9 @@
 //!   A glyph whose rounded *y* differs from the current line starts a new
 //!   `Tm`; otherwise it is appended to the `TJ` array, preceded by an
 //!   adjustment when needed. Consecutive glyphs without adjustment share a
-//!   hex string: `[<003E0032>-333<0071>]TJ`.
+//!   hex string: `[<003E0032>-333<0071>]TJ`. One-byte codes (Type 1
+//!   fonts) go in literal strings instead, printable ASCII as is and the
+//!   other bytes, `(`, `)` and `\` as octal escapes: `[(\050Con)31(ten)]TJ`.
 //! * Rules end the text object (`ET`) and are drawn as `q`, an optional
 //!   `1 0 0 1 x y cm`, then `0 0 w h re f`, then `Q`. Rules at most 1 bp
 //!   high are stroked as horizontal lines (`[] 0 d 0 J h w 0 0 m w 0 l S`,
@@ -152,7 +154,10 @@ pub struct Content {
     /// 1000 × 10^size_digits
     g: i128,
     state: State,
-    hex_open: bool,
+    /// The closing delimiter of the string open in the `TJ` array: `>`
+    /// for a hex string (two-byte codes), `)` for a literal string
+    /// (one-byte codes).
+    open: Option<u8>,
     /// Current origin in units of 10^-digits bp.
     origin: (i64, i64),
     /// Current font: (resource number, size in units of 10^-size_digits bp).
@@ -188,7 +193,7 @@ impl Content {
             l: pow10(digits.get()),
             g: 1000 * pow10(size_digits),
             state: State::Page,
-            hex_open: false,
+            open: None,
             origin: (0, 0),
             font: None,
             need_tm: true,
@@ -225,9 +230,8 @@ impl Content {
 
     fn close_array(&mut self) {
         if self.state == State::Array {
-            if self.hex_open {
-                self.buf.push(b'>');
-                self.hex_open = false;
+            if let Some(c) = self.open.take() {
+                self.buf.push(c);
             }
             self.buf.extend_from_slice(b"]TJ\n");
             self.state = State::Text;
@@ -386,20 +390,27 @@ impl Content {
         // and Inter at 0.33pt start lines with `[-2<0054…`).
         let t = self.adjustment(x, s);
         if t != 0 {
-            if self.hex_open {
-                self.buf.push(b'>');
-                self.hex_open = false;
+            if let Some(c) = self.open.take() {
+                self.buf.push(c);
             }
             self.buf.extend_from_slice((-t).to_string().as_bytes());
             self.cur += t * s as i128 * self.l * m * 10;
         }
-        if !self.hex_open {
-            self.buf.push(b'<');
-            self.hex_open = true;
+        let close = if bytes == 1 { b')' } else { b'>' };
+        if self.open != Some(close) {
+            if let Some(c) = self.open.take() {
+                self.buf.push(c);
+            }
+            self.buf.push(if bytes == 1 { b'(' } else { b'<' });
+            self.open = Some(close);
         }
         if bytes == 1 {
-            self.buf
-                .extend_from_slice(format!("{:02X}", cid as u8).as_bytes());
+            // LuaTeX writes printable ASCII as is, except the delimiters
+            // and the backslash, and every other byte as an octal escape.
+            match cid as u8 {
+                c @ 33..=126 if !matches!(c, b'(' | b')' | b'\\') => self.buf.push(c),
+                c => self.buf.extend_from_slice(format!("\\{c:03o}").as_bytes()),
+            }
         } else {
             write_hex16(&mut self.buf, cid);
         }
@@ -644,6 +655,23 @@ mod tests {
             "{s}"
         );
         assert!(s.ends_with("00A1>-4<00A1>]TJ\nET\n"), "{s}");
+    }
+
+    #[test]
+    fn one_byte_codes_in_literal_strings() {
+        // As LuaTeX writes cmr10's codes 31..41, 92 and 127.
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        let mut x = 0;
+        for code in (31..=41).chain([92, 127]) {
+            c.glyph8(15, 655360, code, 5000, x, 0);
+            x += 327680;
+        }
+        let s = String::from_utf8(c.finish()).unwrap();
+        assert_eq!(
+            s,
+            "BT\n/F15 9.96264 Tf\n1 0 0 1 0 0 Tm \
+             [(\\037\\040!\"#$%&'\\050\\051\\134\\177)]TJ\nET\n"
+        );
     }
 
     #[test]
