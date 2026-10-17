@@ -86,6 +86,8 @@ luaotfload.main = function()
     description = "ConTeXt Lua standard libraries." })
   lb.provides_module({ name = "lualibs-extended", date = "2023-07-13", version = "2.76",
     description = "ConTeXt Lua libraries -- extended collection." })
+  -- lualibs' global `utf` (luamml uses it).
+  if not utf then utf = native.lualibs_utf() end
   local cache = native.cache_dir()
   log("conf", 'Root cache directory is "' .. cache .. '".')
   local loader = kpse.find_file("fontloader-2023-12-28.lua", "lua") or "fontloader-2023-12-28.lua"
@@ -192,6 +194,41 @@ end
 return luaotfload
 "#;
 
+/// lualibs' `utf` table: the functions packages call, with the behaviour
+/// observed in lualatex (`utf.byte` gives the first code point only and
+/// nothing for an empty string; `utf.sub` counts characters as
+/// `string.sub` counts bytes).
+const UTF_LUA: &str = r#"
+local u = {}
+u.char = utf8.char
+u.len = utf8.len
+function u.byte(s)
+  if s and #s > 0 then return utf8.codepoint(s, 1) end
+end
+function u.sub(s, i, j)
+  local n = utf8.len(s) or 0
+  i = i or 1
+  j = j or -1
+  if i < 0 then i = math.max(n + i + 1, 1) elseif i == 0 then i = 1 end
+  if j < 0 then j = n + j + 1 elseif j > n then j = n end
+  if i > j then return "" end
+  local b = utf8.offset(s, i)
+  local e = utf8.offset(s, j + 1)
+  return s:sub(b, (e or #s + 1) - 1)
+end
+function u.characters(s)
+  return s:gmatch(utf8.charpattern)
+end
+function u.values(s)
+  local f = s:gmatch(utf8.charpattern)
+  return function()
+    local c = f()
+    if c then return utf8.codepoint(c) end
+  end
+end
+return u
+"#;
+
 /// Installs the `luaotfload-main` module (in `package.preload`).
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_app_data(Rc::new(RefCell::new(FontState::default())));
@@ -239,6 +276,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })
         })?,
     )?;
+    let utf = lua
+        .load(UTF_LUA)
+        .set_name("=lualibs-unicode")
+        .into_function()?;
+    native.set("lualibs_utf", utf)?;
     crate::otfaux::install(lua, &native)?;
     let loader = lua.create_function(move |lua, ()| {
         // Like `require` of the real module: it fails where luaotfload
@@ -448,3 +490,28 @@ pub fn loaded_font(e: &Engine, f: u32) -> Option<Arc<LoadedFont>> {
 }
 
 pub use crate::otfnodes::process_list;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn lualibs_utf() {
+        let lua = mlua::Lua::new();
+        let utf: mlua::Table = lua.load(super::UTF_LUA).eval().expect("utf");
+        lua.globals().set("utf", utf).expect("set");
+        let r: String = lua
+            .load(
+                r##"local o = {}
+                   local function add(...) o[#o + 1] = table.concat({...}, ",") end
+                   add(utf.char(65, 0x3B1), utf.byte("\u{3B1}b"), select("#", utf.byte("")))
+                   add(utf.len("\u{3B1}b"), utf.sub("\u{3B1}\u{3B2}c", 2, 3),
+                       utf.sub("\u{3B1}\u{3B2}c", 2), utf.sub("\u{3B1}\u{3B2}c", -1))
+                   for c in utf.characters("a\u{3B1}") do add(c) end
+                   for c in utf.values("a\u{3B1}") do add(c) end
+                   return table.concat(o, "|")"##,
+            )
+            .eval()
+            .expect("run");
+        // Observed in lualatex.
+        assert_eq!(r, "A\u{3B1},945,0|2,\u{3B2}c,\u{3B2}c,c|a|\u{3B1}|97|945");
+    }
+}
