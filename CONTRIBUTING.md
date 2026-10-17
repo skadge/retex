@@ -174,3 +174,10 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
 * **Exit code.** `--baseline` always succeeds. Otherwise the command fails if
   any test that passes in the baseline fails with the candidate (the gate in
   ROADMAP.md). `--timeout SECS` (default 1800) limits each test.
+
+## Profiling
+
+`RETEX_TIMING=1` prints phase timings (format load, Lua chunks, font
+loading) and `RETEX_LUA_PROFILE=1` samples Lua code. For the engine itself,
+`tools/profile.py` is a gdb-based sampling profiler (`perf` may not be
+permitted): see the comment at its top for usage.
