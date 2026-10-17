@@ -5,12 +5,44 @@ use std::path::Path;
 
 use mlua::{Lua, MultiValue, Table, Value};
 
+/// Records that Lua code looked at file `p`, for the pass driver: a
+/// later pass must rerun if the file changes (see `Engine::record_probe`).
+fn record(lua: &Lua, p: &str) {
+    let path = Path::new(p);
+    let found = path.is_file().then_some(path);
+    let _ = crate::with_engine(lua, |e| e.record_probe(p, found));
+}
+
+/// Makes `io.open` for reading record the file (see [`record`]).
+fn wrap_io_open(lua: &Lua) -> mlua::Result<()> {
+    let rec = lua.create_function(|lua, p: String| {
+        record(lua, &p);
+        Ok(())
+    })?;
+    lua.load(
+        r#"
+        local record = ...
+        local open = io.open
+        io.open = function(name, mode)
+          if type(name) == "string" and (mode == nil or string.sub(mode, 1, 1) == "r") then
+            record(name)
+          end
+          return open(name, mode)
+        end
+        "#,
+    )
+    .set_name("=[retex io.open]")
+    .call::<()>(rec)
+}
+
 /// Installs `lfs` (also available as `require("lfs")`).
 pub fn install(lua: &Lua) -> mlua::Result<()> {
+    wrap_io_open(lua)?;
     let t = lua.create_table()?;
     t.set(
         "attributes",
         lua.create_function(|lua, (p, req): (String, Option<String>)| {
+            record(lua, &p);
             attributes(lua, &p, req, true)
         })?,
     )?;
@@ -26,7 +58,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "isfile",
-        lua.create_function(|_, p: String| Ok(Path::new(&p).is_file()))?,
+        lua.create_function(|lua, p: String| {
+            record(lua, &p);
+            Ok(Path::new(&p).is_file())
+        })?,
     )?;
     t.set(
         "currentdir",
