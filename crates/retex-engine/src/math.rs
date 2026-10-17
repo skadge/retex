@@ -1159,6 +1159,9 @@ impl Engine {
             }
             GroupCode::MathChoice => self.build_choices(),
             GroupCode::Vcenter => {
+                if self.par_token_before_group_end(1) {
+                    return;
+                }
                 self.end_graf();
                 self.unsave();
                 let (spec, _dir) = self.pop_spec_pub();

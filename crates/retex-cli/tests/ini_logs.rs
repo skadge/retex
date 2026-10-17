@@ -66,6 +66,7 @@ const MUST_PASS: &[&str] = &[
     "mathchardef-unicode",
     "mathcodes",
     "openout",
+    "partokencontext",
     "pdf-mapfile",
     "pdf-refobj-show",
     "pdfext-dvi",
