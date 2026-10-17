@@ -321,6 +321,22 @@ impl LuaHost for LuaTexHost {
         }
     }
 
+    fn glyph_info(&self, engine: &mut Engine, p: retex_engine::nodes::NodeRef) -> Option<Vec<u8>> {
+        let f = callback::get(&self.lua, "glyph_info")?;
+        let r = self.lend(engine, |lua| {
+            let n = lua.create_userdata(nodelib::LNode(p.0))?;
+            f.call::<Value>(n)
+        });
+        match r {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
     fn dump(&self, _engine: &mut Engine) -> Vec<u8> {
         // Store the functions in `lua.bytecode` as (index, bytecode) pairs.
         let mut out = retex_engine::format::Writer::default();

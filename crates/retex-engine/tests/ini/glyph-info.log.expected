@@ -1,0 +1,33 @@
+ restricted system commands enabled.
+**glyph-info.tex
+(./glyph-info.tex
+> \box0=
+\hbox(6.94444+0.0)x12.50003, direction TLT
+.\x Aé<21>
+.\x Aé<65>
+
+! OK.
+l.4 ...x=cmr10 \setbox0\hbox{\x\char21 A}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.94444+0.0)x12.50003, direction TLT
+.\x "15
+.\x "41
+
+! OK.
+l.6 \setbox0\hbox{\x\char21 A}\showbox0
+                                       
+
+> \box0=
+\hbox(6.94444+0.0)x12.50003, direction TLT
+.\x 
+.\x 
+
+! OK.
+l.8 \setbox0\hbox{\x\char21 A}\showbox0
+                                       
+
+)
+No pages of output.
+

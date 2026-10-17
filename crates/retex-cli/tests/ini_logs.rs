@@ -29,6 +29,7 @@ const MUST_PASS: &[&str] = &[
     "fontdimen-grow",
     "images",
     "luadef",
+    "glyph-info",
     "luapar",
     "luatex",
     "luatokens",

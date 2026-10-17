@@ -349,6 +349,40 @@ impl Printer {
         self.log_slack = slack;
     }
 
+    /// Prints a string returned by a Lua callback (`glyph_info`): the log
+    /// gets the bytes as they are, the terminal shows control characters
+    /// in `^^` notation.
+    pub fn print_callback_bytes(&mut self, s: &[u8]) {
+        let (term, log) = match self.selector {
+            Selector::TermAndLog => (true, true),
+            Selector::TermOnly => (true, false),
+            Selector::LogOnly => (false, true),
+            _ => {
+                self.print_bytes(s);
+                return;
+            }
+        };
+        let mut i = 0;
+        while i < s.len() {
+            let (c, n) = utf8x::decode(s, i);
+            let unit = &s[i..i + n];
+            if log {
+                self.put_unit(unit, false, true);
+            }
+            if term {
+                if c < 32 {
+                    for b in [b'^', b'^', (c + 64) as u8] {
+                        self.put_unit(&[b], true, false);
+                    }
+                } else {
+                    self.put_unit(unit, true, false);
+                }
+            }
+            self.tally += 1;
+            i += n;
+        }
+    }
+
     /// Prints digits and other characters TeX prints one by one with
     /// `print_char` (no log slack).
     pub fn print_plain(&mut self, s: &str) {

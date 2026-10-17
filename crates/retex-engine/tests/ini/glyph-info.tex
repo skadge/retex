@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\showboxdepth=1 \showboxbreadth=10 \tracingonline=1
+\directlua{callback.register("glyph_info", function(n) return string.char(21) .. "A" .. utf8.char(233) .. "<" .. n.char .. ">" end)}
+\font\x=cmr10 \setbox0\hbox{\x\char21 A}\showbox0
+\directlua{callback.register("glyph_info", function(n) return nil end)}
+\setbox0\hbox{\x\char21 A}\showbox0
+\directlua{callback.register("glyph_info", function(n) return "" end)}
+\setbox0\hbox{\x\char21 A}\showbox0
+\end

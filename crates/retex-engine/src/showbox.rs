@@ -46,7 +46,12 @@ impl Engine {
         };
         self.print_font_id(f);
         self.printer.print_char(' ' as u32);
-        self.printer.print_char(c);
+        match self.run_glyph_info(p) {
+            None => self.printer.print_char(c),
+            Some(Some(text)) => self.printer.print_callback_bytes(&text),
+            // LuaTeX prints the character code in hexadecimal.
+            Some(None) => self.printer.print_hex(i64::from(c)),
+        }
     }
 
     /// Prints the highlights of list `p` (`short_display`).

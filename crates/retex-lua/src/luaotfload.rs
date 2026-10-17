@@ -95,7 +95,14 @@ luaotfload.main = function()
   lb.add_to_callback("hpack_filter", noop, "luaotfload.harf.finalize_hlist")
   lb.add_to_callback("wrapup_run", noop, "luaotfload.cleanup_files")
   lb.add_to_callback("finish_pdffile", noop, "luaotfload.harf.finalize_unicode")
-  lb.add_to_callback("glyph_info", noop, "luaotfload.glyphinfo")
+  -- Box displays show the character as UTF-8 (observed: "^^@" for 0
+  -- and ^^^^^^ notation beyond Unicode).
+  lb.add_to_callback("glyph_info", function(n)
+    local c = n.char
+    if c == 0 then return "^^@" end
+    if c > 0x10FFFF then return string.format("^^^^^^%06x", c) end
+    return utf8.char(c)
+  end, "luaotfload.glyphinfo")
   lb.new_attribute("luaotfload.letterspace_done")
   lb.create_callback("luaotfload.patch_font", "simple", noop)
   lb.create_callback("luaotfload.patch_font_unsafe", "simple", noop)
