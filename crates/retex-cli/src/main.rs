@@ -147,13 +147,40 @@ fn set_line_lengths(engine: &mut Engine, kpse: &retex_kpath::Kpathsea) {
     }
 }
 
-/// Creates an engine with kpathsea and Lua attached.
-fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
+/// The process environment without the search paths a job may set
+/// (`TEXINPUTS`, `LUAINPUTS`, ...): the formats in retex's cache are built
+/// from the installed TeX tree, whatever the job that needed them. l3build,
+/// for example, restricts `TEXINPUTS` to its sandbox.
+struct InstalledTreeEnv;
+
+impl retex_kpath::Env for InstalledTreeEnv {
+    fn var(&self, name: &str) -> Option<String> {
+        // Also `TEXINPUTS_lualatex` and `TEXINPUTS.lualatex`.
+        let base = name.split(['.', '_']).next().unwrap_or(name);
+        if matches!(
+            base,
+            "TEXINPUTS" | "LUAINPUTS" | "CLUAINPUTS" | "TEXFORMATS" | "TEXMFDOTDIR"
+        ) {
+            return None;
+        }
+        std::env::var(name).ok()
+    }
+}
+
+/// Creates an engine with kpathsea and Lua attached. With
+/// `installed_tree`, kpathsea ignores the search paths of the environment
+/// (see [`InstalledTreeEnv`]).
+fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bool) -> Engine {
     let mut engine = Engine::new(opts, term);
     retex_engine::timing::mark("create: engine");
     let mut kopts = retex_kpath::Options::lualatex();
     kopts.cache_dir = Some(cache_dir().join("kpse"));
-    match retex_kpath::Kpathsea::new(kopts) {
+    let kpse = if installed_tree {
+        retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv))
+    } else {
+        retex_kpath::Kpathsea::new(kopts)
+    };
+    match kpse {
         Ok(k) => {
             set_line_lengths(&mut engine, &k);
             engine.kpse = Some(retex_kpath::shared(k));
@@ -171,6 +198,7 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
 /// `base` supplies the job's date.
 fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = &std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let opts = Options {
         ini: true,
         interaction: Interaction::Batch,
@@ -183,8 +211,15 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
         shell_escape: base.shell_escape,
         line_lengths: (79, 79, 50),
     };
-    let mut engine = make_engine(&opts, Box::new(std::io::sink()));
+    let mut engine = make_engine(&opts, Box::new(std::io::sink()), true);
+    // The current directory is first on the search path: build where the
+    // job's own files (an unpacked latex.ltx, say) cannot be picked up.
+    let cwd = std::env::current_dir().ok();
+    let _ = std::env::set_current_dir(dir);
     let outcome = engine.run();
+    if let Some(cwd) = cwd {
+        let _ = std::env::set_current_dir(cwd);
+    }
     if outcome != Outcome::Dumped {
         return Err(format!(
             "building the {name} format failed; see {}",
@@ -247,6 +282,32 @@ Options:
 
 Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1.
 ";
+
+/// A format of this retex version named `name.fmt` on the format search
+/// path (`TEXFORMATS`, which starts with the current directory), as
+/// `retex -ini` writes it: test suites such as the LaTeX team's build
+/// their own formats with `luahbtex -ini` and then run
+/// `luahbtex --fmt=lualatex` in the directory of the new format. Formats
+/// of other engines (LuaTeX's own `lualatex.fmt`) are skipped, and the
+/// format cache is used instead.
+fn find_own_format(
+    kpse: &mut retex_kpath::Kpathsea,
+    name: &str,
+) -> Option<(std::path::PathBuf, Vec<u8>)> {
+    use std::io::Read;
+    let file = format!("{name}.fmt");
+    let path = kpse.find_file(&file, retex_kpath::FileFormat::Fmt)?;
+    let mut f = std::fs::File::open(&path).ok()?;
+    let mut magic = [0u8; 8];
+    f.read_exact(&mut magic).ok()?;
+    if &magic != retex_engine::format::MAGIC {
+        return None;
+    }
+    let data = std::fs::read(&path).ok()?;
+    retex_engine::format::disassemble(&data)
+        .is_ok()
+        .then_some((path, data))
+}
 
 /// The maximum number of passes the driver runs by default.
 const DEFAULT_MAX_PASSES: u32 = 5;
@@ -325,7 +386,7 @@ fn run_pass(
     } else {
         term
     };
-    let mut engine = make_engine(opts, term);
+    let mut engine = make_engine(opts, term, false);
     if friendly {
         engine.printer.term_quiet = true;
         engine.diagnostics = Some(Vec::new());
@@ -334,8 +395,19 @@ fn run_pass(
     if !args.ini {
         let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
         let dir = cache_dir();
-        let path = dir.join(format!("{name}.fmt"));
-        let data = match std::fs::read(&path) {
+        let mut path = dir.join(format!("{name}.fmt"));
+        let found = engine
+            .kpse
+            .as_ref()
+            .and_then(|k| find_own_format(&mut k.borrow_mut(), &name));
+        let cached = match found {
+            Some((p, d)) => {
+                path = p;
+                Ok(d)
+            }
+            None => std::fs::read(&path),
+        };
+        let data = match cached {
             Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
             _ => match build_format(&name, &dir, opts) {
                 Ok(d) => d,
