@@ -1,0 +1,73 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Character protrusion: \protrudechars, \lpcode, \rpcode, margin kerns,
+% \leftmarginkern, \rightmarginkern (compare with LuaTeX's box displays
+% and \tracingparagraphs).
+\tracingonline1 \showboxdepth100 \showboxbreadth10000
+\font\x=cmr10 \x
+\rpcode\x`.=500 \lpcode\x`A=300 \rpcode\x`y=200 \rpcode\x`-=700 \lpcode\x`T=100
+\lpcode\x`B=400 \rpcode\x`B=400 \lpcode\x"0C=150 \rpcode\x"0C=250
+\def\break{\penalty-10000 }
+\long\def\p#1{\setbox0\vbox{#1}\showbox0 }
+\hsize=100pt \parindent0pt \tolerance10000
+\protrudechars=1
+\p{A quick brown fox jumps over the lazy dog. A quick brown fox.}
+\protrudechars=2
+\p{\tracingparagraphs1 A quick brown fox jumps over the lazy dog. A quick brown fox.}
+\setbox2\hbox{A quick.}
+\message{[\leftmarginkern2][\rightmarginkern2]}
+\setbox0\vbox{\unvcopy0 \setbox4\lastbox \showbox4
+  \message{[\leftmarginkern4][\rightmarginkern4]}
+  \setbox4\hbox{\unhcopy4}\showbox4}
+\p{\parindent10pt A quick}
+\p{A\hfil\break B\hfil\break
+\hbox{}A\hfil\break
+\kern0pt A\hfil\break
+\penalty5 A\hfil\break
+\vrule width0pt A\hfil\break
+\vrule width0pt height0pt depth0pt A\hfil\break
+\mark{a}A\hfil\break
+\vadjust{}A\hfil\break
+\write-1{}A\hfil\break
+\special{}A\hfil\break
+\discretionary{}{}{}A\hfil\break
+\discretionary{B}{B}{B}A\hfil\break
+\hbox{B}A\hfil\break
+\hbox{\kern1pt B}A\hfil\break
+\hbox{\kern0pt B}A\hfil\break
+\vbox{\hbox{B}}A\hfil\break
+fi\hfil fi\break
+}
+\p{\hfil y\break\hfil y\kern0pt\break\hfil y\kern1pt\break\hfil y\penalty5\break\hfil y\vrule width0pt\break
+\hfil y\mark{}\break\hfil y\vadjust{}\break\hfil y\write-1{}\break\hfil y\hskip0pt\hfil\break
+\hfil y\discretionary{}{}{}\break\hfil y\discretionary{B}{B}{B}\break
+\hfil y\hbox{}\break\hfil y\hbox{B}\break\hfil y\hbox{B\kern1pt}\break \hfil y\hskip 1pt\penalty-10000
+\hfil y\kern0pt\hskip 1pt\penalty-10000 \hfil y\break}
+\p{\leftskip=5pt \rightskip=5pt A\break A\hfil\break}
+\p{\hsize=50pt B B B B B B B BB\discretionary{y-}{T}{yT}yyyyy}
+\parfillskip=0pt plus 10pt
+\def\L{\noindent\hbox to 80pt{}\hskip0pt plus 10pt }
+\long\def\p#1{\setbox0\vbox{\tracingparagraphs1 #1}\showbox0 }
+\p{\L y\discretionary{-}{}{}A\hbox to 80pt{}\par}
+\p{\L y\discretionary{}{}{}A\hbox to 80pt{}\par}
+\p{\L y\discretionary{\kern0pt}{}{}A\hbox to 80pt{}\par}
+\p{\L y\discretionary{B}{}{}A\hbox to 80pt{}\par}
+\p{\L y\discretionary{}{T}{}A\hbox to 80pt{}\par}
+\p{\L y\discretionary{-}{\kern0pt T}{}\hbox to 80pt{}\par}
+\p{\L y\discretionary{-}{\hskip0pt}{}A\hbox to 80pt{}\par}
+\p{\L y\penalty0 A\hbox to 80pt{}\par}
+\p{\L y\kern0pt\penalty0 \hskip7pt A\hbox to 80pt{}\par}
+\p{\L y\penalty5\penalty0 \kern2pt A\hbox to 80pt{}\par}
+\p{\L y\hbox{}\penalty0 \hbox{A}\hbox to 80pt{}\par}
+\p{\L y\write-1{}\penalty0 \penalty5 A\hbox to 80pt{}\par}
+\p{\L y\hskip1pt\hskip2pt A\hbox to 80pt{}\par}
+\p{\L y\kern1pt\hskip1pt A\hbox to 80pt{}\par}
+\p{\L\hbox{y}\penalty0 A\hbox to 80pt{}\par}
+\p{\L y\kern1pt\penalty0 A\hbox to 80pt{}\par}
+\p{\L y\penalty0 \hbox to 85pt{}.\par}
+\lpcode\x`B=-400 \rpcode\x`B=-400
+\p{\L B\penalty0 B\hbox to 80pt{}\par}
+\setbox2\hbox{}
+\message{[\leftmarginkern2][\rightmarginkern2]}
+\message{[\leftmarginkern3]}
+\end

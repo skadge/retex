@@ -511,6 +511,40 @@ impl Engine {
         self.succumb();
     }
 
+    /// A LuaTeX fatal error of category `category` (as LuaTeX prints them:
+    /// `! error:  (category): message`, then `!  ==> Fatal error
+    /// occurred, …`); ends the run without the transcript line.
+    pub fn luatex_fatal(&mut self, category: &str, msg: &str) -> ! {
+        self.normalize_selector();
+        self.printer.print_nl("! error:  (");
+        self.printer.print_str(category);
+        self.printer.print_str("): ");
+        self.printer.print_str(msg);
+        let pdf = self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0;
+        self.printer.print_nl(if pdf {
+            "!  ==> Fatal error occurred, bad output PDF file produced!"
+        } else {
+            "!  ==> Fatal error occurred, bad output DVI file produced!"
+        });
+        self.printer.print_ln();
+        self.err.history = History::FatalErrorStop;
+        for n in 0..128u32 {
+            if self.printer.write_open(n) {
+                self.printer.close_write(n);
+            }
+        }
+        if self.total_pages == 0 {
+            self.printer.print_str("No pages of output.");
+            self.printer.print_ln();
+        }
+        if self.printer.log_opened() {
+            self.printer.close_log();
+        }
+        self.printer.selector = Selector::TermOnly;
+        self.printer.flush();
+        std::panic::resume_unwind(Box::new(JumpOut));
+    }
+
     /// Reports that a capacity was exceeded and ends the run (`overflow`).
     pub fn overflow(&mut self, s: &str, n: i64) -> ! {
         self.normalize_selector();

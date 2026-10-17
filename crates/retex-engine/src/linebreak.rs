@@ -71,6 +71,8 @@ struct Passive {
     cur_break: NodeRef,
     prev_break: Option<usize>,
     serial: i32,
+    /// Left protrusion of the line after this break (`\protrudechars` > 1).
+    left_pw: i32,
 }
 
 /// The state of one `line_break` call.
@@ -110,6 +112,12 @@ struct Breaker {
     final_hyphen_demerits: i32,
     tracing: bool,
     no_shrink_error_yet: bool,
+    /// `\protrudechars` > 1: protrusion counts in line breaking.
+    protrude: bool,
+    /// Left protrusion of the first line.
+    first_left_pw: i32,
+    /// The list head.
+    head: NodeRef,
 }
 
 const ACTIVE: usize = 0;
@@ -281,7 +289,15 @@ impl Engine {
             final_hyphen_demerits: self.eqtb.int(ip::FINALHYPHENDEMERITS),
             tracing: self.eqtb.int(ip::TRACINGPARAGRAPHS) > 0,
             no_shrink_error_yet: true,
+            protrude: self.eqtb.int(ip::PROTRUDECHARS) > 1,
+            first_left_pw: 0,
+            head: temp_head,
         };
+        if br.protrude {
+            self.fix_back_links(temp_head);
+            let first = self.nodes.next(temp_head);
+            br.first_left_pw = self.lb_left_protrusion(None, first);
+        }
         let mut ls = self.eqtb.glue(gp::LEFTSKIP);
         let mut rs = self.eqtb.glue(gp::RIGHTSKIP);
         if ls.shrink_order != 0 && ls.shrink != 0 {
@@ -614,6 +630,7 @@ impl Engine {
         let mut prev_prev_r = ACTIVE;
         let mut old_l = 0;
         let mut line_width = 0;
+        let mut right_pw: Option<i32> = None;
         br.cur_active_width = br.active_width;
         loop {
             let r = br.items[prev_r].next;
@@ -663,10 +680,16 @@ impl Engine {
                         if br.minimal_demerits[fit_class] <= br.minimum_demerits {
                             // Insert a new active node from best_place to cur_p.
                             br.pass_number += 1;
+                            let left_pw = if br.protrude {
+                                self.lb_left_protrusion(Some(cur_p), NodeRef::NULL)
+                            } else {
+                                0
+                            };
                             br.passive.push(Passive {
                                 cur_break: cur_p,
                                 prev_break: br.best_place[fit_class],
                                 serial: br.pass_number,
+                                left_pw,
                             });
                             let pidx = br.passive.len() - 1;
                             let (short, glue) = if br.do_last_line_fit {
@@ -770,6 +793,14 @@ impl Engine {
             };
             let mut artificial_demerits = false;
             let mut shortfall = line_width - br.cur_active_width[0];
+            if br.protrude {
+                let rp = *right_pw.get_or_insert_with(|| self.lb_right_protrusion(cur_p, br.head));
+                let lp = match r_passive {
+                    Some(i) => br.passive[i].left_pw,
+                    None => br.first_left_pw,
+                };
+                shortfall += lp + rp;
+            }
             let mut g = 0i32;
             let b: i32;
             let fit_class: usize;
@@ -1105,6 +1136,7 @@ impl Engine {
         let ls = self.eqtb.glue(gp::LEFTSKIP);
         let ls_nonzero = ls.width != 0 || ls.stretch != 0 || ls.shrink != 0;
         let pardir = self.dir_param(crate::primitives_gen::assign_dir::PARDIR) as i8;
+        let protrude = self.eqtb.int(ip::PROTRUDECHARS) > 0;
         // The local boxes of the paragraph (from the last local par node
         // seen).
         let mut local_left = NodeRef::NULL;
@@ -1184,6 +1216,7 @@ impl Engine {
             } else {
                 q = self.nodes.tail_of(temp_head);
             }
+            let q0 = q;
             if !rightskip_done {
                 let r = self.new_param_glue(glue_sub::RIGHT_SKIP);
                 let n = self.nodes.next(q);
@@ -1211,6 +1244,9 @@ impl Engine {
                 self.nodes.link(p, b);
                 self.nodes.link(b, target);
             }
+            if protrude {
+                self.insert_right_margin_kern(temp_head, q0);
+            }
             // Put the \leftskip glue at the left and detach this line.
             let r = self.nodes.next(q);
             self.nodes.set_next(q, NodeRef::NULL);
@@ -1223,6 +1259,13 @@ impl Engine {
                 let b = self.nodes.copy_node(local_left);
                 self.nodes.link(b, line);
                 line = b;
+            }
+            if protrude {
+                let k = self.left_margin_kern(line);
+                if !k.is_null() {
+                    self.nodes.link(k, line);
+                    line = k;
+                }
             }
             if ls_nonzero {
                 let g = self.new_param_glue(glue_sub::LEFT_SKIP);

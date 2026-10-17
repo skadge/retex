@@ -52,6 +52,7 @@ pub mod prefixed;
 pub mod primitives;
 pub mod primitives_gen;
 pub mod print;
+pub mod protrusion;
 pub mod save;
 pub mod scan;
 pub mod shipout;

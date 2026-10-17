@@ -485,11 +485,6 @@ impl Engine {
             .find(|r| r.n == n)
             .map_or(0, |r| r.height)
     }
-
-    /// `\leftmarginkern`, `\rightmarginkern`.
-    pub fn margin_kern(&self, _n: u32, _left: bool) -> i32 {
-        0
-    }
 }
 
 /// e-TeX's `\lastnodetype` value for a node of LuaTeX type `t`: −1 none,

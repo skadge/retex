@@ -271,10 +271,13 @@ impl Engine {
             conv::LEFT_MARGIN_KERN | conv::RIGHT_MARGIN_KERN => {
                 self.scan_register_num();
                 let v = self.margin_kern(self.cur_val as u32, c == conv::LEFT_MARGIN_KERN);
-                let s = self.print_to_string(|e| {
-                    e.printer.print_scaled(v);
-                    e.printer.print_str("pt");
-                });
+                let s = match v {
+                    Some(v) => self.print_to_string(|e| {
+                        e.printer.print_scaled(v);
+                        e.printer.print_str("pt");
+                    }),
+                    None => b"0pt".to_vec(),
+                };
                 str_toks(&s)
             }
             conv::IMMEDIATE_ASSIGNMENT | conv::IMMEDIATE_ASSIGNED => {

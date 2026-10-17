@@ -144,6 +144,10 @@ fn new_data(t: u8) -> NodeData {
             expansion_factor: 0,
         },
         id::PENALTY => NodeData::Penalty { penalty: 0 },
+        id::MARGIN_KERN => NodeData::MarginKern {
+            width: 0,
+            glyph: NodeRef::NULL,
+        },
         id::GLYPH => NodeData::Glyph(Default::default()),
         id::DISC => NodeData::Disc {
             pre: NodeRef::NULL,
@@ -262,6 +266,11 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
             },
             NodeData::Penalty { penalty } => match key {
                 "penalty" => R::I((*penalty).into()),
+                _ => R::Nil,
+            },
+            NodeData::MarginKern { width, glyph } => match key {
+                "width" => R::I((*width).into()),
+                "glyph" => R::N(*glyph),
                 _ => R::Nil,
             },
             NodeData::Rule {
@@ -411,11 +420,21 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "leader" => *leader = r,
                 _ => {}
             },
-            NodeData::Kern { kern, .. } => {
+            NodeData::Kern {
+                kern,
+                expansion_factor,
+            } => {
                 if key == "kern" || key == "width" {
                     *kern = i as i32;
+                } else if key == "expansion_factor" {
+                    *expansion_factor = i as i32;
                 }
             }
+            NodeData::MarginKern { width, glyph } => match key {
+                "width" => *width = i as i32,
+                "glyph" => *glyph = r,
+                _ => {}
+            },
             NodeData::Penalty { penalty } => {
                 if key == "penalty" {
                     *penalty = i as i32;
