@@ -14,6 +14,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         dsize: i32,
         params: Vec<i32>,
         chars: Vec<(u32, retex_engine::fonts::CharMetrics)>,
+        lig_kern: retex_engine::fonts::LigKernMap,
         hyphen: i32,
         skew: i32,
         file: Option<(String, String)>,
@@ -37,6 +38,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             dsize: fi.design_size,
             params: fi.params.clone(),
             chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
+            lig_kern: fi.lig_kern.clone(),
             hyphen: fi.hyphen_char,
             skew: fi.skew_char,
             file,
@@ -78,6 +80,29 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         ct.set("depth", m.depth)?;
         ct.set("italic", m.italic)?;
         ct.set("index", m.index)?;
+        // The TFM lig/kern program as `kerns[next]` and
+        // `ligatures[next] = { char = …, type = … }`.
+        if let Some(prog) = s.lig_kern.get(&c) {
+            let kerns = lua.create_table()?;
+            let ligs = lua.create_table()?;
+            for st in prog.iter() {
+                match st.op {
+                    retex_engine::fonts::LigOp::Kern(k) => kerns.set(st.next, k)?,
+                    retex_engine::fonts::LigOp::Lig { op, chr } => {
+                        let l = lua.create_table()?;
+                        l.set("char", chr)?;
+                        l.set("type", op)?;
+                        ligs.set(st.next, l)?;
+                    }
+                }
+            }
+            if kerns.pairs::<Value, Value>().next().is_some() {
+                ct.set("kerns", kerns)?;
+            }
+            if ligs.pairs::<Value, Value>().next().is_some() {
+                ct.set("ligatures", ligs)?;
+            }
+        }
         chars.set(c, ct)?;
     }
     t.set("characters", chars)?;
