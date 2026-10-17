@@ -72,6 +72,12 @@ pub enum NoadType {
 const MATH_SPACING: &[u8; 64] = b"0234000122*4000133**3**344*0400400*000000234000111*1111112341011";
 
 impl Engine {
+    /// Whether font `f` is an OpenType math font (it has `MathConstants`),
+    /// which LuaTeX treats differently from TFM fonts.
+    pub fn is_opentype_math_font(&self, f: u32) -> bool {
+        self.font(f).math_constants.is_some()
+    }
+
     /// The spacing between atoms of classes `l` and `r` in `style`: the
     /// `\Umath…spacing` parameter when set (plain glue), otherwise TeX's
     /// table with the current `\thinmuskip`, `\medmuskip` or
@@ -108,6 +114,9 @@ pub struct MathState {
     pub size: u32,
     /// The math unit.
     pub mu: i32,
+    /// A kern to put after the operator box being converted (an OpenType
+    /// operator's italic correction, negated, before its subscript).
+    pub op_kern: i32,
 }
 
 /// The size belonging to a style.
@@ -1272,6 +1281,7 @@ impl Engine {
         let limits = self.nodes.subtype(q) == noad_sub::OP_LIMITS;
         let nuc = self.noad_field(q, Field::Nucleus);
         let mut delta = 0;
+        let mut opentype = false;
         if !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR {
             if let Some((f, c, m)) = self.fetch(nuc) {
                 let mut m = m;
@@ -1287,17 +1297,28 @@ impl Engine {
                     }
                 }
                 delta = m.italic;
+                opentype = self.is_opentype_math_font(f);
             }
             let x = self.clean_box(nuc, cs);
             let has_sub = !self.noad_field(q, Field::Sub).is_null();
             let axis = self.math_par(mp::AXIS);
             if let Some(b) = self.nodes.box_data_mut(x) {
-                if has_sub && !limits {
+                if has_sub && !limits && !opentype {
                     b.width -= delta;
                 }
                 b.shift = half(b.height - b.depth) - axis;
             }
             self.set_nucleus_box(q, x);
+            // An OpenType operator's box has no italic correction; with
+            // \nolimits the subscript moves left by it (a font kern) and
+            // a lone superscript is not moved.
+            if opentype && !limits {
+                if has_sub {
+                    self.ts.math.op_kern = -delta;
+                } else {
+                    delta = 0;
+                }
+            }
         }
         if limits {
             // Construct a box with limits above and below it.
@@ -1500,7 +1521,16 @@ impl Engine {
                 Some((f, c, m)) => {
                     delta = m.italic;
                     let p = self.new_math_glyph(f, c);
-                    if kid == id::MATH_TEXT_CHAR
+                    let has_sup = !self.noad_field(q, Field::Sup).is_null();
+                    if self.is_opentype_math_font(f) {
+                        // Observed: an OpenType math character gets its
+                        // italic correction before a character of the same
+                        // family (a "text char"), before a superscript and
+                        // in its scripts, but not otherwise.
+                        if kid == id::MATH_CHAR && !has_sup && !has_sub {
+                            delta = 0;
+                        }
+                    } else if kid == id::MATH_TEXT_CHAR
                         && self.font(f).params.get(2).copied().unwrap_or(0) != 0
                     {
                         delta = 0;
@@ -1517,6 +1547,11 @@ impl Engine {
             id::SUB_BOX => {
                 let b = self.nodes.list_ptr_kernel(nuc);
                 self.nodes.set_kernel_list(nuc, NodeRef::NULL);
+                let k = std::mem::take(&mut self.ts.math.op_kern);
+                if k != 0 && !b.is_null() {
+                    let kn = self.new_kern_node(k, kern_sub::FONT);
+                    self.nodes.link(b, kn);
+                }
                 b
             }
             id::SUB_MLIST => {
