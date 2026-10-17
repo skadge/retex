@@ -1,12 +1,13 @@
 # retex
 
 A TeX engine written in Rust, designed as a drop-in replacement for
-`lualatex`: the same output (pixel-identical PDFs), at least 10× faster, and
+`lualatex`: the same output (pixel-identical PDFs), 2× faster, and
 with automatic multi-pass compilation, so you never rerun by hand to get
 cross-references right.
 
-**Status:** early development; Milestone 0 is done, M1 (text documents) is in
-progress. See [ROADMAP.md](ROADMAP.md).
+**Status:** beta: complex TeX/LaTeX/LuaLaTex documents successfully and
+accurately compile, including eg complex TikZ, maths, graphics-heavy page. More
+testing for edge-case handling still required.
 
 ## Building
 
