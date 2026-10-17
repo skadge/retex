@@ -313,6 +313,9 @@ pub struct Engine {
     /// Text directions opened in the current box: (group level,
     /// direction), innermost last (see [`dirs`]).
     pub text_dirs: Vec<(u16, i8)>,
+    /// Box resources to write after the page or form being written, one
+    /// list per open page or form.
+    pub pending_forms: Vec<Vec<u32>>,
     /// The `text_dirs` of the enclosing boxes.
     pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
     /// Contents of files written by `\write`, for the pass driver.

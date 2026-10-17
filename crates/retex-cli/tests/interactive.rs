@@ -149,3 +149,8 @@ fn object_streams_and_their_statistics() {
 fn no_object_streams_after_an_uncompressed_object() {
     check("objstm-off");
 }
+
+#[test]
+fn box_resources_nested_and_numbered() {
+    check("forms");
+}

@@ -547,6 +547,9 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn end_box_form(&mut self, engine: &Engine) {
         self.get(engine).end_box_form(engine);
     }
+    fn close_box_form_resources(&mut self, engine: &Engine) {
+        self.get(engine).close_box_form_resources(engine);
+    }
     fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
         self.get(engine)
             .box_form(engine, index, x, y, width, height);

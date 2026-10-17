@@ -35,6 +35,26 @@ fn color_space(components: u8) -> &'static str {
     }
 }
 
+/// The `/ProcSet` entries a page using `img` gets (observed: `/ImageB`
+/// for grey images, `/ImageC` for colour ones, both `/ImageC` and
+/// `/ImageI` for indexed ones; the soft mask adds nothing).
+pub fn procset(img: &ImageData<'_>) -> u8 {
+    use crate::document::{PROCSET_B, PROCSET_C, PROCSET_I};
+    let grey_or_colour = |components: u8| {
+        if components == 1 {
+            PROCSET_B
+        } else {
+            PROCSET_C
+        }
+    };
+    match img {
+        ImageData::Jpeg { header, .. } => grey_or_colour(header.components),
+        ImageData::PngCopy(c) if c.palette.is_some() => PROCSET_C | PROCSET_I,
+        ImageData::PngCopy(c) => grey_or_colour(c.colors),
+        ImageData::Raster(r) => grey_or_colour(r.components),
+    }
+}
+
 /// Writes `img` as object `r`; `attr` holds extra dictionary entries
 /// (`\saveimageresource attr {…}`).
 pub fn write_image<W: Write>(

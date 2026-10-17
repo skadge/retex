@@ -397,9 +397,20 @@ impl Backend for PdfBackend {
         }
     }
 
-    fn box_form(&mut self, _engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+    fn close_box_form_resources(&mut self, _engine: &Engine) {
         if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.box_form(index, x, y, width, height)
+            && let Err(e) = doc.close_box_form_resources()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        let Some((res, name)) = engine.box_resource(index) else {
+            return;
+        };
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.box_form(index, name, res.size, x, y, width, height)
         {
             self.error = Some(e.to_string());
         }
@@ -415,15 +426,16 @@ impl Backend for PdfBackend {
             .image(index)
             .filter(|img| img.info.kind == retex_image::Kind::Pdf)
             .and_then(|img| Some((img.info.bbox?, img.info.rotate)));
+        let name = engine.image_name(index);
         if let Some(doc) = self.doc.as_mut()
             && doc.has_image(index)
             && let Err(e) = match pdf {
                 Some((bbox, rotate)) => {
                     let bp = |sp: i32| f64::from(sp) / 65_781.76;
                     let m = retex_pdf::import::form_matrix(bbox, rotate, bp(width), bp(height));
-                    doc.form_image(index, x, y, m)
+                    doc.form_image(index, name, x, y, m)
                 }
-                None => doc.image(index, x, y, width, height),
+                None => doc.image(index, name, x, y, width, height),
             }
         {
             self.error = Some(e.to_string());

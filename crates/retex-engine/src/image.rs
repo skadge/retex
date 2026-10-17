@@ -279,6 +279,20 @@ impl Engine {
         self.printer.print_lua_bytes(&text);
     }
 
+    /// The resource number of image `n` (`/Im<k>`: the k-th image saved).
+    pub fn image_name(&self, n: u32) -> u32 {
+        self.images
+            .binary_search_by_key(&(n as i32), |r| r.obj)
+            .map_or(n, |i| i as u32 + 1)
+    }
+
+    /// The box resource with index (object number) `n` and its resource
+    /// number (`/Fm<k>`: the k-th box resource saved).
+    pub fn box_resource(&self, n: u32) -> Option<(&BoxResource, u32)> {
+        let i = self.box_resource_slot(n)?;
+        Some((&self.box_resources[i], i as u32 + 1))
+    }
+
     /// The position in [`Engine::box_resources`] of the box resource with
     /// index (object number) `n`.
     pub fn box_resource_slot(&self, n: u32) -> Option<usize> {

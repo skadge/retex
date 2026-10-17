@@ -122,6 +122,13 @@ pub struct DocExtras {
     pub trailer_id: Vec<u8>,
 }
 
+/// `/ProcSet` entry `/ImageB` (grey images).
+pub const PROCSET_B: u8 = 1;
+/// `/ProcSet` entry `/ImageC` (colour images).
+pub const PROCSET_C: u8 = 2;
+/// `/ProcSet` entry `/ImageI` (indexed images).
+pub const PROCSET_I: u8 = 4;
+
 /// Identifies a PDF font added with [`Document::add_font`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FontId(pub usize);
@@ -149,8 +156,9 @@ struct OpenPage {
     content: Content,
     fonts: Vec<FontId>,
     extra_resources: Vec<u8>,
-    /// Images used on the page, in order of first use.
-    images: Vec<u32>,
+    /// Images used on the page, in order of first use: object number and
+    /// resource number (`/Im<n>`).
+    images: Vec<(u32, u32)>,
     /// Page attributes (`\pdfvariable pageattr`), written after `/MediaBox`.
     attr: Vec<u8>,
     /// Annotations: the object and its dictionary, or `None` for objects
@@ -165,8 +173,9 @@ struct OpenPage {
     /// Set when the contents and the page dictionary have been written:
     /// the `/Annots` array, if any.
     closed: Option<Option<ObjRef>>,
-    /// Box resources (`\saveboxresource`) used, in order of first use.
-    box_forms: Vec<u32>,
+    /// Box resources (`\saveboxresource`) used, in order of first use:
+    /// object number and resource number (`/Fm<n>`).
+    box_forms: Vec<(u32, u32)>,
     /// Type 1 fonts used, in order of first use.
     type1_fonts: Vec<usize>,
 }
@@ -214,15 +223,19 @@ pub struct Document<W: Write> {
     /// Leaf `Pages` nodes and their kids.
     leaves: Vec<(ObjRef, Vec<ObjRef>)>,
     page: Option<OpenPage>,
-    /// Image XObjects written, by image number.
-    images: HashMap<u32, ObjRef>,
+    /// Image XObjects written, by image number: the object and the
+    /// `/ProcSet` entries its use adds ([`PROCSET_B`] …).
+    images: HashMap<u32, (ObjRef, u8)>,
     /// The last page shipped: its object and size.
     last_page: Option<(ObjRef, Sp, Sp)>,
     extras: DocExtras,
-    /// Box resources written: object and natural size (w, h, d).
-    box_forms: HashMap<u32, (ObjRef, (Sp, Sp, Sp))>,
+    /// Box resources written.
+    box_forms: std::collections::HashSet<u32>,
     /// Box resources being written, innermost last.
     open_forms: Vec<OpenForm>,
+    /// Resource dictionaries of forms whose streams are written, waiting
+    /// for the forms they use (innermost last).
+    form_resources: Vec<(ObjRef, Vec<u8>)>,
     /// Type 1 fonts, and the TeX fonts drawn with them (font, size).
     type1: Vec<Type1Font>,
     tex_type1: HashMap<u32, (usize, Sp)>,
@@ -244,8 +257,9 @@ impl<W: Write> Document<W> {
             images: HashMap::new(),
             last_page: None,
             extras: DocExtras::default(),
-            box_forms: HashMap::new(),
+            box_forms: std::collections::HashSet::new(),
             open_forms: Vec::new(),
+            form_resources: Vec::new(),
             type1: Vec::new(),
             tex_type1: HashMap::new(),
             type1_by_file: HashMap::new(),
@@ -528,10 +542,6 @@ impl<W: Write> Document<W> {
     /// Sets the expansion factor (millionths of the width) of the glyphs
     /// placed next (font expansion); 0 for normal glyphs.
     pub fn set_glyph_expansion(&mut self, ef: i32) -> Result<(), Error> {
-        // CID glyphs go to the page, Type 1 glyphs to the open target.
-        if let Some(p) = self.page.as_mut() {
-            p.content.set_expansion(ef);
-        }
         self.open()?.content.set_expansion(ef);
         Ok(())
     }
@@ -612,7 +622,7 @@ impl<W: Write> Document<W> {
 
     /// Whether box resource `n` has been written.
     pub fn has_box_form(&self, n: u32) -> bool {
-        self.box_forms.contains_key(&n)
+        self.box_forms.contains(&n)
     }
 
     /// Starts writing box resource `n` (natural size `w`×`h`+`d`) as object
@@ -652,10 +662,15 @@ impl<W: Write> Document<W> {
 
     /// Finishes the innermost box resource and writes it as a form XObject
     /// (`/BBox [0 0 w h+d]`, identity `/Matrix`). Its resources go into an
-    /// object of their own, allocated now, as LuaTeX does.
+    /// object of their own, allocated now (then the objects of fonts used
+    /// for the first time), and written by
+    /// [`close_box_form_resources`](Self::close_box_form_resources) after
+    /// the forms it uses, as LuaTeX does.
     pub fn end_box_form(&mut self) -> Result<(), Error> {
         let f = self.open_forms.pop().ok_or(Error::NoPage)?;
         let digits = self.opts.decimal_digits.get();
+        let res_obj = self.w.alloc();
+        self.alloc_font_objects(&f.target.fonts);
         let mut res = self.resources_dict(&f.target);
         let data = f.target.content.finish();
         if !f.resources.is_empty() {
@@ -664,7 +679,6 @@ impl<W: Write> Document<W> {
             user.extend_from_slice(&f.resources);
             res.splice(0..2, user);
         }
-        let res_obj = self.w.alloc();
         let mut d = b"/Type /XObject /Subtype /Form /FormType 1".to_vec();
         if !f.attr.is_empty() {
             d.push(b' ');
@@ -680,15 +694,42 @@ impl<W: Write> Document<W> {
         );
         d.extend_from_slice(format!(" ] /Matrix [ 1 0 0 1 0 0 ] /Resources {res_obj}").as_bytes());
         self.w.write_stream(f.obj, &d, &data, true)?;
-        self.w.write_object(res_obj, &res)?;
-        self.box_forms.insert(f.n, (f.obj, f.size));
+        self.form_resources.push((res_obj, res));
+        self.box_forms.insert(f.n);
         Ok(())
     }
 
-    /// Draws box resource `n` with its lower-left corner at (`x`, `y`),
-    /// scaled to `w` wide and `h` tall (height + depth).
-    pub fn box_form(&mut self, n: u32, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
-        let &(_, (w0, h0, d0)) = self.box_forms.get(&n).ok_or(Error::NoPage)?;
+    /// Writes the resources of the box resource finished last.
+    pub fn close_box_form_resources(&mut self) -> Result<(), Error> {
+        let (obj, res) = self.form_resources.pop().ok_or(Error::NoPage)?;
+        self.w.write_object(obj, &res)
+    }
+
+    /// Allocates the font objects of `fonts` that have none yet: LuaTeX
+    /// numbers a font when a resource dictionary first refers to it.
+    fn alloc_font_objects(&mut self, fonts: &[FontId]) {
+        for fid in fonts {
+            if self.fonts[fid.0].type0.is_none() {
+                self.fonts[fid.0].type0 = Some(self.w.alloc());
+            }
+        }
+    }
+
+    /// Draws box resource `n` (natural size `size`, resource name
+    /// `/Fm<name>`) with its lower-left corner at (`x`, `y`), scaled to `w`
+    /// wide and `h` tall (height + depth). The form may be written later.
+    #[allow(clippy::too_many_arguments)]
+    pub fn box_form(
+        &mut self,
+        n: u32,
+        name: u32,
+        size: (Sp, Sp, Sp),
+        x: Sp,
+        y: Sp,
+        w: Sp,
+        h: Sp,
+    ) -> Result<(), Error> {
+        let (w0, h0, d0) = size;
         let ratio = |a: Sp, b: Sp| {
             if b == 0 {
                 1.0
@@ -698,9 +739,9 @@ impl<W: Write> Document<W> {
         };
         let m = [ratio(w, w0), 0.0, 0.0, ratio(h, h0 + d0), 0.0, 0.0];
         let p = self.open()?;
-        p.content.xobject("Fm", n, x, y, m);
-        if !p.box_forms.contains(&n) {
-            p.box_forms.push(n);
+        p.content.xobject("Fm", name, x, y, m);
+        if !p.box_forms.iter().any(|&(k, _)| k == n) {
+            p.box_forms.push((n, name));
         }
         Ok(())
     }
@@ -711,16 +752,6 @@ impl<W: Write> Document<W> {
         if !p.extra_resources.is_empty() {
             r.push(b' ');
             r.extend_from_slice(&p.extra_resources);
-        }
-        if !p.images.is_empty() || !p.box_forms.is_empty() {
-            r.extend_from_slice(b" /XObject <<");
-            for n in &p.images {
-                r.extend_from_slice(format!(" /Im{n} {}", self.images[n]).as_bytes());
-            }
-            for n in &p.box_forms {
-                r.extend_from_slice(format!(" /Fm{n} {}", self.box_forms[n].0).as_bytes());
-            }
-            r.extend_from_slice(b" >>");
         }
         if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
             r.extend_from_slice(b" /Font <<");
@@ -736,12 +767,33 @@ impl<W: Write> Document<W> {
             }
             r.extend_from_slice(b" >>");
         }
+        // Observed: forms, then images, each in the order of first use.
+        if !p.images.is_empty() || !p.box_forms.is_empty() {
+            r.extend_from_slice(b" /XObject <<");
+            for &(n, name) in &p.box_forms {
+                r.extend_from_slice(format!(" /Fm{name} {}", ObjRef(n)).as_bytes());
+            }
+            for (n, name) in &p.images {
+                r.extend_from_slice(format!(" /Im{name} {}", self.images[n].0).as_bytes());
+            }
+            r.extend_from_slice(b" >>");
+        }
         r.extend_from_slice(b" /ProcSet [ /PDF");
         if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
             r.extend_from_slice(b" /Text");
         }
-        if !p.images.is_empty() {
-            r.extend_from_slice(b" /ImageB /ImageC /ImageI");
+        let procset = p
+            .images
+            .iter()
+            .fold(0, |a, (n, _)| a | self.images.get(n).map_or(0, |e| e.1));
+        for (bit, name) in [
+            (PROCSET_B, " /ImageB"),
+            (PROCSET_C, " /ImageC"),
+            (PROCSET_I, " /ImageI"),
+        ] {
+            if procset & bit != 0 {
+                r.extend_from_slice(name.as_bytes());
+            }
         }
         r.extend_from_slice(b" ] >>");
         r
@@ -756,7 +808,10 @@ impl<W: Write> Document<W> {
             .copied()
             .flatten()
             .ok_or(Error::UnknownFont(tex_font))?;
-        let page = self.page.as_mut().ok_or(Error::NoPage)?;
+        let page = match self.open_forms.last_mut() {
+            Some(form) => &mut form.target,
+            None => self.page.as_mut().ok_or(Error::NoPage)?,
+        };
         let f = &mut self.fonts[fid.0];
         let width = match f.widths.get(usize::from(cid)) {
             Some(&w) if w != i32::MIN => w,
@@ -774,9 +829,6 @@ impl<W: Write> Document<W> {
                 self.font_order.push(fid);
             }
             f.used.insert(cid);
-        }
-        if f.type0.is_none() {
-            f.type0 = Some(self.w.alloc());
         }
         if !page.fonts.contains(&fid) {
             page.fonts.push(fid);
@@ -831,44 +883,53 @@ impl<W: Write> Document<W> {
         attr: &[u8],
     ) -> Result<ObjRef, Error> {
         if let Some(r) = self.images.get(&n) {
-            return Ok(*r);
+            return Ok(r.0);
         }
         let r = ObjRef(n);
+        let procset = crate::image::procset(&img);
         crate::image::write_image(&mut self.w, r, img, attr)?;
-        self.images.insert(n, r);
+        self.images.insert(n, (r, procset));
         Ok(r)
     }
 
     /// Registers an XObject written by other means (e.g. an imported PDF
     /// page) as image `n`.
     pub fn set_image(&mut self, n: u32, r: ObjRef) {
-        self.images.insert(n, r);
+        self.images.insert(n, (r, 0));
     }
 
-    /// Draws written image `n` with lower-left corner (`x`, `y`), `w` wide
-    /// and `h` tall.
-    pub fn image(&mut self, n: u32, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
+    /// Draws written image `n` (resource name `/Im<name>`) with lower-left
+    /// corner (`x`, `y`), `w` wide and `h` tall.
+    #[allow(clippy::too_many_arguments)]
+    pub fn image(&mut self, n: u32, name: u32, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
         if !self.images.contains_key(&n) {
             return Err(Error::NoPage);
         }
         let p = self.open()?;
-        p.content.image(n, x, y, w, h);
-        if !p.images.contains(&n) {
-            p.images.push(n);
+        p.content.image(name, x, y, w, h);
+        if !p.images.iter().any(|&(k, _)| k == n) {
+            p.images.push((n, name));
         }
         Ok(())
     }
 
-    /// Draws written form XObject `n` (an included PDF page) at (`x`, `y`)
-    /// with matrix `m` (see [`Content::form`]).
-    pub fn form_image(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) -> Result<(), Error> {
+    /// Draws written form XObject `n` (an included PDF page, resource name
+    /// `/Im<name>`) at (`x`, `y`) with matrix `m` (see [`Content::form`]).
+    pub fn form_image(
+        &mut self,
+        n: u32,
+        name: u32,
+        x: Sp,
+        y: Sp,
+        m: [f64; 6],
+    ) -> Result<(), Error> {
         if !self.images.contains_key(&n) {
             return Err(Error::NoPage);
         }
         let p = self.open()?;
-        p.content.form(n, x, y, m);
-        if !p.images.contains(&n) {
-            p.images.push(n);
+        p.content.form(name, x, y, m);
+        if !p.images.iter().any(|&(k, _)| k == n) {
+            p.images.push((n, name));
         }
         Ok(())
     }
@@ -888,12 +949,16 @@ impl<W: Write> Document<W> {
         let content = std::mem::replace(&mut p.content, fresh);
         let (contents, page, resources, width, height) =
             (p.contents, p.page, p.resources, p.width, p.height);
+        let fonts = p.fonts.clone();
         let attr = std::mem::take(&mut p.attr);
         let data = content.finish();
         // The previous page's content stream has been compressing while
         // this page was typeset; this one compresses during the next.
         self.w.flush_deferred()?;
         self.w.write_stream_deferred(contents, b"", data)?;
+        // Observed: the page's new fonts are numbered before its `Pages`
+        // node.
+        self.alloc_font_objects(&fonts);
         if self
             .leaves
             .last()
@@ -1253,5 +1318,69 @@ mod tests {
         assert!(s.contains("/Info 18 0 R /X 1 /ID"));
         // Objects 6 and 7 (the outline's title and action) were not written.
         assert!(s.contains("xref\n0 19\n0000000006 65535 f "));
+    }
+
+    #[test]
+    fn glyphs_in_forms_use_the_form_resources() {
+        use crate::font::{FontDescriptor, FontKind, FontSpec, GlyphInfo};
+        let opts = Options {
+            writer: WriterOptions {
+                compress_level: 0,
+                obj_compress_level: 0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let counter = opts.counter.clone();
+        let mut doc = Document::new(Vec::new(), opts).unwrap();
+        let mut glyphs = HashMap::new();
+        glyphs.insert(
+            0x3e,
+            GlyphInfo {
+                width: 750,
+                unicode: "H".into(),
+            },
+        );
+        let font = doc.add_font(FontSpec {
+            kind: FontKind::CidCff,
+            ps_name: "Test".into(),
+            descriptor: FontDescriptor {
+                flags: 4,
+                bbox: [0, 0, 1000, 1000],
+                italic_angle: 0,
+                ascent: 800,
+                descent: -200,
+                cap_height: 700,
+                x_height: 500,
+                stem_v: 90,
+            },
+            glyphs,
+        });
+        doc.define_font(15, font, 10 * PT).unwrap();
+        // A form reserved by the engine (1), written while no page is open.
+        let form = next(&counter);
+        doc.begin_box_form(form.0, (10 * PT, 7 * PT, 2 * PT), b"", b"");
+        doc.glyph(15, 0x3e, 0, 2 * PT).unwrap();
+        doc.end_box_form().unwrap();
+        doc.close_box_form_resources().unwrap();
+        doc.begin_page(100 * PT, 100 * PT).unwrap();
+        doc.box_form(form.0, 1, (10 * PT, 7 * PT, 2 * PT), 0, 0, 10 * PT, 9 * PT)
+            .unwrap();
+        doc.end_page().unwrap();
+        let out = doc
+            .finish(|_, _, _| {
+                Ok(FontProgram {
+                    tag: None,
+                    data: Vec::new(),
+                })
+            })
+            .unwrap();
+        let s = String::from_utf8_lossy(&out);
+        // The form's resources (2) come first, then the font's object (3).
+        assert!(s.contains("/Resources 2 0 R"), "{s}");
+        assert!(s.contains("2 0 obj\n<< /Font << /F15 3 0 R >> /ProcSet [ /PDF /Text ] >>"));
+        assert!(s.contains("<< /XObject << /Fm1 1 0 R >> /ProcSet [ /PDF ] >>"));
+        let form_stream = &s[s.find("1 0 obj").unwrap()..];
+        assert!(form_stream[..form_stream.find("endstream").unwrap()].contains("/F15"));
     }
 }

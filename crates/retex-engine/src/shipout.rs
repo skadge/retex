@@ -86,8 +86,12 @@ pub trait Backend {
     ) {
     }
 
-    /// Finishes the box resource being written.
+    /// Finishes the box resource being written (its content stream).
     fn end_box_form(&mut self, _engine: &Engine) {}
+
+    /// Writes the resources of the box resource finished last, after the
+    /// forms it uses.
+    fn close_box_form_resources(&mut self, _engine: &Engine) {}
 
     /// Draws box resource `index` with its lower-left corner at (x, y),
     /// scaled to `width` × `height` (height + depth).
@@ -231,6 +235,8 @@ impl Engine {
             height = b.height + b.depth + 2 * (v_origin + v_off);
         }
         let mut backend = if pdf { self.backend.take() } else { None };
+        let forms_depth = self.pending_forms.len();
+        self.pending_forms.push(Vec::new());
         if let Some(be) = backend.as_mut() {
             self.pdf.page = Default::default();
             be.begin_page(self, width, height);
@@ -280,6 +286,7 @@ impl Engine {
             self.resolve_link_actions();
             let items = std::mem::take(&mut self.pdf.page);
             be.page_items(self, &items);
+            let mut be = self.write_pending_forms(be);
             be.end_page(self);
             self.flush_pending_objects(be.as_mut());
             self.backend = Some(be);
@@ -287,6 +294,7 @@ impl Engine {
                 self.print_image_name(n);
             }
         }
+        self.pending_forms.truncate(forms_depth);
         if let Some(mut d) = walker.dvi.take() {
             d.end_page();
             self.dvi = d;
@@ -348,8 +356,9 @@ impl Engine {
         }
     }
 
-    /// Draws box resource `index` with its lower-left corner at (`h`, `v`),
-    /// writing the form first if needed.
+    /// Draws box resource `index` with its lower-left corner at (`h`, `v`).
+    /// A form not written yet is written after the page or form being
+    /// written (observed object numbering of LuaTeX).
     fn out_box_resource(
         &mut self,
         w: &mut Walker,
@@ -368,14 +377,22 @@ impl Engine {
             .box_resource_slot(n)
             .is_some_and(|i| !self.box_resources[i].written)
         {
-            be = self.write_box_resource(be, n);
+            match self.pending_forms.last_mut() {
+                Some(p) => {
+                    if !p.contains(&n) {
+                        p.push(n);
+                    }
+                }
+                None => be = self.write_box_resource(be, n),
+            }
         }
         be.box_form(self, n, x, y, width, height);
         w.backend = Some(be);
     }
 
     /// Writes box resource `n` as a form: ships its box into the form with
-    /// the box's reference point at (0, depth).
+    /// the box's reference point at (0, depth), then the forms it uses that
+    /// are not written yet, then its resources.
     pub fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
         let Some(slot) = self.box_resource_slot(n) else {
             return be;
@@ -386,6 +403,7 @@ impl Engine {
         }
         let mut be = be;
         let (bw, bh, bd) = r.size;
+        self.pending_forms.push(Vec::new());
         be.begin_box_form(self, n, (bw, bh, bd), &r.attr, &r.resources);
         let mut walker = Walker {
             backend: Some(be),
@@ -407,6 +425,17 @@ impl Engine {
         let mut be = walker.backend.take().expect("the walker keeps the backend");
         be.end_box_form(self);
         self.box_resources[slot].written = true;
+        be = self.write_pending_forms(be);
+        be.close_box_form_resources(self);
+        be
+    }
+
+    /// Writes the forms used by the page or form just finished that are
+    /// not written yet.
+    fn write_pending_forms(&mut self, mut be: Box<dyn Backend>) -> Box<dyn Backend> {
+        for n in self.pending_forms.pop().unwrap_or_default() {
+            be = self.write_box_resource(be, n);
+        }
         be
     }
 
