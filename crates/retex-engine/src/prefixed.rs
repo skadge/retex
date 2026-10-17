@@ -297,6 +297,7 @@ impl Engine {
                     Loc::MathFont(size * crate::eqtb::NUM_FAMILIES as u32 + fam),
                     Val::Int(i64::from(f)),
                 );
+                self.set_font_math_params(global, size, fam, f as u32);
             }
             Cmd::SetMathParam => {
                 let p = self.cur_chr;
@@ -306,6 +307,9 @@ impl Engine {
                 let v = if crate::codes::math_param_is_glue(p) {
                     self.scan_glue(ValLevel::Mu);
                     self.store_math_param_glue(self.cur_glue)
+                } else if p == crate::mathparams::mp::RADICAL_DEGREE_RAISE {
+                    self.scan_int();
+                    self.cur_val
                 } else {
                     self.scan_normal_dimen();
                     self.cur_val
@@ -561,7 +565,7 @@ impl Engine {
     }
 
     /// Scans `class family char` for `\Umathcode` and `\Umathchardef`.
-    fn scan_umath_triple(&mut self) -> i64 {
+    pub(crate) fn scan_umath_triple(&mut self) -> i64 {
         self.scan_int();
         let class = self.cur_val;
         self.scan_math_family();

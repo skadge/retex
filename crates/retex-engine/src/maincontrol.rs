@@ -113,6 +113,9 @@ pub struct ListState {
     pub incompleat_noad: NodeRef,
     /// Math style (math modes).
     pub math_style: i32,
+    /// The most recent `\left` or `\middle` fence of a math left group
+    /// (e-TeX's `delim_ptr`).
+    pub delim_ptr: NodeRef,
 }
 
 /// The `\prevdepth` value that suppresses interline glue
@@ -144,6 +147,7 @@ impl Engine {
             clang: 0,
             incompleat_noad: NodeRef::NULL,
             math_style: 0,
+            delim_ptr: NodeRef::NULL,
         };
         self.nest.push(cl);
         self.mode = mode;

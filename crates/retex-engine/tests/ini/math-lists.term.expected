@@ -1,0 +1,510 @@
+ restricted system commands enabled.
+(./math-lists.tex
+
+### math mode entered at line 24
+\mathord
+.\fam1 x
+^\fam0 2
+\mathbin
+.\fam0 +
+\mathord
+.\fam1 y
+_\fam1 i
+\mathrel
+.\fam0 =
+\mathord
+.\fam1 z
+### restricted horizontal mode entered at line 24
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.24 \setbox0\hbox{$x^2+y_i=z\showlists
+                                       $}
+> \box0=
+\hbox(8.14003+1.94444)x49.07916, direction TLT
+.\mathon
+.\teni x
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\tenrm +
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\teni y
+.\hbox(4.63193+0.0)x3.32928, shifted 1.49998, direction TLT
+..\seveni i
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\tenrm =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\teni z
+.\kern0.4398 (italic)
+.\mathoff
+
+! OK.
+l.25 \showbox0
+              
+
+### math mode entered at line 26
+\mathord
+.\fam1 b
+this will be denominator of:
+\fraction, thickness = default
+\\mathop\nolimits
+\.\fam3 P
+\^\fam0 1
+\\mathpunct
+\.\mathpunct
+\..\fam1 ;
+\\mathinner
+\.\fam1 x
+\\underline
+\.\fam1 x
+\\overline
+\.\fam1 y
+\\vcenter
+\.\vbox(0.0+0.0)x0.0, direction TLT
+\\mathchoice
+\D\mathord
+\D.\fam1 a
+\T\mathord
+\T.\fam1 b
+\S\mathord
+\S.\fam1 c
+\s\mathord
+\s.\fam1 d
+\\displaystyle
+\\mkern3.0mu
+\\glue(\mskip) 1.0mu plus 2.0mu
+\\glue(\nonscript)
+\\penalty 3
+\\discretionary (penalty 0)
+\.< \tenrm a
+\.> \tenrm b
+\\mathord
+\.\hbox(6.83331+0.0)x7.50002, direction TLT
+\..\tenrm A
+\\mathord
+\.\fam1 a
+### restricted horizontal mode entered at line 26
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.26 ...etionary{a}{b}{}\hbox{A}a\over b\showlists
+                                                  $}
+> \box0=
+\hbox(13.85008+3.44841)x51.19144, direction TLT
+.\mathon
+.\hbox(13.85008+3.44841)x51.19144, direction TLT
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+..\vbox(13.85008+3.44841)x48.79144, direction TLT
+...\hbox(7.50005+3.25006)x48.79144, direction TLT
+....\hbox(0.0+10.00012)x10.55559, shifted -6.75006, direction TLT
+.....\tenex P
+....\hbox(3.22221+0.0)x3.90283, shifted -4.27783, direction TLT
+.....\fiverm 1
+....\hbox(0.80556+1.3611)x2.375, direction TLT
+.....\seveni ;
+....\seveni x
+....\vbox(3.01389+1.9999)x4.53473, direction TLT
+.....\hbox(3.01389+0.0)x4.53473, direction TLT
+......\seveni x
+.....\kern1.19994 (font)
+.....\rule(0.39998+0.0)x*
+....\vbox(5.01378+1.3611)x4.30675, direction TLT
+.....\kern0.39998 (font)
+.....\rule(0.39998+0.0)x*
+.....\kern1.19994 (font)
+.....\hbox(3.01389+1.3611)x4.30675, direction TLT
+......\seveni y
+....\vbox(1.75+-1.75)x0.0, direction TLT
+....\seveni c
+....\kern1.66663 (italic)
+....\glue 0.55554 plus 1.11108
+....\glue(\nonscript)
+....\penalty 3
+....\discretionary (penalty 0)
+.....< \tenrm a
+.....> \tenrm b
+....\hbox(6.83331+0.0)x7.50002, direction TLT
+.....\tenrm A
+....\teni a
+...\kern0.39998 (font)
+...\rule(0.39998+0.0)x*
+...\kern0.88731 (font)
+...\hbox(4.8611+0.0)x48.79144, glue set 22.63739fil, direction TLT
+....\glue 0.0 plus 1.0fil minus 1.0fil
+....\seveni b
+....\glue 0.0 plus 1.0fil minus 1.0fil
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\mathoff
+
+! OK.
+l.27 \showbox0
+              
+> \box0=
+\hbox(8.51389+5.3611)x66.53613, direction TLT
+.\mathon
+.\hbox(8.00272+2.39725)x14.04863, direction TLT
+..\hbox(0.39998+9.6)x8.33336, shifted -7.20276, direction TLT
+...\tensy p
+..\vbox(8.00272+0.0)x5.71527, direction TLT
+...\kern0.39998 (font)
+...\rule(0.39998+0.0)x*
+...\kern2.89722 (font)
+...\hbox(4.30554+0.0)x5.71527, direction TLT
+....\teni x
+.\vbox(5.67776+0.0)x5.28589, direction TLT
+..\hbox(5.67776+0.0)x0.0, shifted 0.14294, direction TLT
+...\tenrm ^^V
+..\kern-4.30554 (font)
+..\hbox(4.30554+0.0)x5.28589, direction TLT
+...\teni a
+.\hbox(7.45119+3.44841)x6.73764, direction TLT
+..\hbox(7.45119+3.44841)x6.73764, direction TLT
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+...\vbox(7.45119+3.44841)x4.33765, direction TLT
+....\hbox(3.01389+0.0)x4.33765, direction TLT
+.....\seveni a
+....\kern3.02461 (font)
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\hbox(8.51389+5.3611)x6.73764, direction TLT
+..\hbox(8.51389+5.3611)x6.73764, direction TLT
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+...\vbox(8.51389+5.3611)x4.33765, direction TLT
+....\hbox(3.01389+0.0)x4.33765, direction TLT
+.....\seveni a
+....\kern2.0 (font)
+....\rule(2.0+0.0)x*
+....\kern2.0 (font)
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\hbox(8.50005+3.8611)x13.50436, direction TLT
+..\hbox(8.50005+3.8611)x13.50436, direction TLT
+...\hbox(0.39998+11.60013)x4.58336, shifted -8.10007, direction TLT
+....\tenex 
+
+...\vbox(7.01389+3.8611)x4.33765, direction TLT
+....\hbox(3.01389+0.0)x4.33765, direction TLT
+.....\seveni a
+....\kern1.0 (font)
+....\rule(1.0+0.0)x*
+....\kern1.0 (font)
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.39998+11.60013)x4.58336, shifted -8.10007, direction TLT
+....\tenex ^^A
+.\glue(\thinmuskip) 1.66663
+.\hbox(7.5+2.5)x18.55534, direction TLT
+..\hbox(7.5+2.5)x3.8889, direction TLT
+...\tenrm (
+..\teni a
+..\hbox(7.5+2.5)x3.8889, direction TLT
+...\tenrm )
+..\teni b
+..\hbox(0.0+0.0)x1.2, direction TLT
+.\mathoff
+
+! OK.
+l.29 \showbox0
+              
+
+### math mode entered at line 30
+\Umathaccent\fam1 ^^V
+.\fam1 x
+\Umathaccent bottom\fam1 ^^V
+.\fam1 x
+\Umathaccent both\fam1 ^^V fixed \fam1 ^^W
+.\fam1 x
+\Umathaccent fixed \fam1 ^^V
+.\fam1 x
+\Umathaccent\fam0 ^^V
+.\fam1 x
+\Umathaccent overlay\fam0 ^^V
+.\fam1 x
+### restricted horizontal mode entered at line 30
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.30 ... \Umathaccent overlay 0 0 "16 x \showlists
+                                                  $}
+
+### math mode entered at line 31
+\mathord
+.\fraction, thickness = default
+.\\mathord
+.\.\fam1 a
+./\mathord
+./.\fam1 b
+\mathord
+.\fraction, thickness = default
+.\\mathord
+.\.\fam1 a
+./\mathord
+./.\fam1 n
+./\mathord
+./.\fam1 o
+./\mathord
+./.\fam1 r
+./\mathord
+./.\fam1 u
+./\mathord
+./.\fam1 l
+./\mathord
+./.\fam1 e
+./\mathord
+./.\fam1 b
+### restricted horizontal mode entered at line 31
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.31 ...x{${a\over b} {a\over norule b} \showlists
+                                                  $}
+
+### math mode entered at line 32
+\mathord
+.\fam1 x
+^\fam0 1
+_\fam0 2
+\mathord
+.\fam1 y
+^\fam0 1
+_\fam0 2
+\mathop
+.\fam1  
+\mathord
+.\fam1 a
+\mathord
+.\fam3 a
+\mathopen
+.\fam1 (
+\mathopen
+.\fam1 b
+### restricted horizontal mode entered at line 32
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.32 ...ter 4 1 "28 \delimiter "4162362 \showlists
+                                                  $}
+
+### math mode entered at line 33
+\crampeddisplaystyle
+\crampedtextstyle
+\crampedscriptstyle
+\crampedscriptscriptstyle
+\textstyle
+\scriptstyle
+\scriptscriptstyle
+\displaystyle
+### restricted horizontal mode entered at line 33
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.33 ...scriptscriptstyle \displaystyle \showlists
+                                                  $}
+
+### math mode entered at line 34
+\mathop\limits
+.\fam1 x
+\mathop\nolimits
+.\fam1 x
+\mathop
+.\fam1 x
+\mathop\nolimits
+.\fam1 x
+### restricted horizontal mode entered at line 34
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.34 ...mits \mathop{x}\limits\nolimits \showlists
+                                                  $}
+
+### math mode entered at line 35
+\mathord
+.\fraction, thickness = default
+.\\mathord
+.\.\fam1 a
+./\mathord
+./.\fam1 b
+\mathchoice
+\mathord
+.{}
+\mathord
+.\fam1 x
+_{}
+### restricted horizontal mode entered at line 35
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.35 ...hchoice{}{}{}{} \mathord{} x_{} \showlists
+                                                  $}
+! Ambiguous; you need another { and }.
+l.36 \setbox0\hbox{$x\over y\over
+                                  z\showlists$}
+
+### math mode entered at line 36
+\mathord
+.\fam1 y
+\mathord
+.\fam1 z
+this will be denominator of:
+\fraction, thickness = default
+\\mathord
+\.\fam1 x
+### restricted horizontal mode entered at line 36
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.36 \setbox0\hbox{$x\over y\over z\showlists
+                                             $}
+! Double superscript.
+l.37 \setbox0\hbox{$x^1^
+                        2 x_1_2 \limits \mathchar"8000 a\right) {\left( \rig...
+
+! Double subscript.
+l.37 \setbox0\hbox{$x^1^2 x_1_
+                              2 \limits \mathchar"8000 a\right) {\left( \rig...
+
+! Limit controls must follow a math operator.
+l.37 \setbox0\hbox{$x^1^2 x_1_2 \limits
+                                        \mathchar"8000 a\right) {\left( \rig...
+
+! Undefined control sequence.
+l.37 ...\hbox{$x^1^2 x_1_2 \limits \mathchar"8000 
+                                                  a\right) {\left( \right]$}...
+
+! Extra \right.
+l.37 ...^1^2 x_1_2 \limits \mathchar"8000 a\right)
+                                                   {\left( \right]$}\showbox0
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.37 ...s \mathchar"8000 a\right) {\left( \right]$
+                                                  }\showbox0
+> \box0=
+\hbox(8.14003+2.5)x41.32764, direction TLT
+.\mathon
+.\teni x
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 1
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni x
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 1
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 2
+.\teni a
+.\hbox(7.5+2.5)x6.66669, direction TLT
+..\hbox(7.5+2.5)x6.66669, direction TLT
+...\hbox(7.5+2.5)x3.8889, direction TLT
+....\tenrm (
+...\hbox(7.5+2.5)x2.77779, direction TLT
+....\tenrm ]
+.\mathoff
+
+! OK.
+l.37 ...r"8000 a\right) {\left( \right]$}\showbox0
+                                                  
+! You can't use `\eqno' in math mode.
+l.38 \setbox0\hbox{$x\eqno
+                           y$}
+! Please use \mathaccent for accents in math mode.
+<recently read> \accent 
+                        
+l.39 \setbox0\hbox{$\accent
+                           "16 x$}
+! Undefined control sequence.
+<to be read again> 
+                   }
+l.40 \setbox0\hbox{\mathchar"141 \mathchar"8000}
+                                                \showbox0
+> \box0=
+\hbox(6.83331+0.0)x7.50002, direction TLT
+.\teni A
+
+! OK.
+l.40 ...box{\mathchar"141 \mathchar"8000}\showbox0
+                                                  
+
+Overfull \hbox (7.50002pt too wide) in paragraph at lines 41--41
+[]\teni A
+
+\hbox(6.83331+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\teni A
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(6.83331+0.0)x0.0, direction TLT
+.\hbox(6.83331+0.0)x0.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\teni A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.41 \setbox0\vbox{\mathchar"141}\showbox0
+                                          
+> \box0=
+\hbox(6.94444+1.94444)x31.80565, direction TLT
+.\mathon
+.\tenrm ^^K
+.\tenrm A
+.\kern-1.11113 (font)
+.\tenrm V
+.\kern0.13887 (italic)
+.\teni f
+.\kern1.0764 (italic)
+.\teni f
+.\kern1.0764 (italic)
+.\mathoff
+
+! OK.
+l.42 ...box0\hbox{$\fam0 ff AV \fam1 ff$}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-lists.log.

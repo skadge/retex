@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use mlua::Table;
-use retex_engine::fonts::{CharMetrics, FontInfo, FontKind};
+use retex_engine::fonts::{CharMetrics, FontInfo, FontKind, LigKernStep, LigOp};
 
 /// Builds a [`FontInfo`] from a Lua font table.
 pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
@@ -65,9 +65,43 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
                     index: ct.get::<Option<u32>>("index")?.unwrap_or(c as u32),
                 },
             );
+            // `ligatures[next] = { char, type }` and `kerns[next]`.
+            let mut steps = Vec::new();
+            if let Some(l) = ct.get::<Option<Table>>("ligatures")? {
+                for pair in l.pairs::<i64, Table>() {
+                    let (next, lt) = pair?;
+                    let chr = lt.get::<Option<u32>>("char")?.unwrap_or(0);
+                    let op = lt.get::<Option<u8>>("type")?.unwrap_or(0);
+                    steps.push(LigKernStep {
+                        next: next as u32,
+                        op: LigOp::Lig { op, chr },
+                    });
+                }
+            }
+            if let Some(k) = ct.get::<Option<Table>>("kerns")? {
+                for pair in k.pairs::<i64, i32>() {
+                    let (next, amount) = pair?;
+                    steps.push(LigKernStep {
+                        next: next as u32,
+                        op: LigOp::Kern(amount),
+                    });
+                }
+            }
+            if !steps.is_empty() {
+                steps.sort_by_key(|st| st.next);
+                info.lig_kern.insert(c as u32, steps.into_boxed_slice());
+            }
         }
     }
     info.chars = chars;
+    if let Some(mc) = t.get::<Option<Table>>("MathConstants")? {
+        let mut m = retex_engine::fonts::MathConstants::new();
+        for pair in mc.pairs::<String, f64>() {
+            let (k, v) = pair?;
+            m.insert(k, v.round() as i32);
+        }
+        info.math_constants = Some(std::rc::Rc::new(m));
+    }
     info.hyphen_char = t.get::<Option<i32>>("hyphenchar")?.unwrap_or(i32::MIN);
     info.skew_char = t.get::<Option<i32>>("skewchar")?.unwrap_or(i32::MIN);
     info.kind = FontKind::OpenType;

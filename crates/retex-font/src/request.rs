@@ -208,6 +208,12 @@ impl FontRequest {
     }
 
     fn add_feature(&mut self, item: &str) -> Result<(), Error> {
+        // `+ssty=0` (as unicode-math writes it) is `ssty=0`.
+        if let Some(k) = item.strip_prefix('+')
+            && k.contains('=')
+        {
+            return self.add_feature(k);
+        }
         let (key, value) = if let Some(k) = item.strip_prefix('+') {
             (k.to_string(), FeatureValue::Bool(true))
         } else if let Some(k) = item.strip_prefix('-') {

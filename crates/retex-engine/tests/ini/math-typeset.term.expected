@@ -1,0 +1,443 @@
+ restricted system commands enabled.
+(./math-typeset.tex
+> \box0=
+\hbox(8.98335+2.4821)x88.03848, direction TLT
+.\mathon
+.\teni f
+.\kern1.0764 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni f
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 2
+.\teni f
+.\vbox(10.62213+0.0)x5.56253, shifted 2.4821, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.0764, direction TLT
+...\sevenrm 2
+..\kern1.59991 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 2
+.\teni V
+.\kern2.22223 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\teni V
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998, direction TLT
+..\sevenrm 1
+.\teni P
+.\vbox(10.62213+0.0)x5.87503, shifted 2.4821, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.3889, direction TLT
+...\sevenrm 2
+..\kern1.59991 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 1
+.\teni f
+.\kern1.0764 (italic)
+.\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+..\sevenrm 2
+.\glue(\thinmuskip) 1.66663
+.\hbox(6.94444+1.94444)x4.89586, direction TLT
+..\teni f
+.\vbox(11.45552+0.0)x5.56253, shifted 2.47217, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 1.0764, direction TLT
+...\sevenrm 2
+..\kern2.4333 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 2
+.\mathoff
+
+! OK.
+l.23 ... V_1 P^2_1 {f}^2 \mathop{f}^2_2$}\showbox0
+                                                  
+> \box0=
+\hbox(21.12231+15.789)x76.46806, direction TLT
+.\mathon
+.\vbox(16.51393+12.79865)x14.44447, direction TLT
+..\kern1.0 (font)
+..\hbox(3.01389+0.0)x14.44447, glue set 4.75058fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\seveni n
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern1.99998 (font)
+..\hbox(10.50006+5.50006)x14.44447, direction TLT
+...\hbox(1.0+15.00012)x14.44447, shifted -9.50006, direction TLT
+....\tenex X
+..\kern1.66666 (font)
+..\hbox(4.63193+0.0)x14.44447, glue set 0.74507fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\seveni i
+...\sevenrm =
+...\sevenrm 1
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern1.0 (font)
+.\glue(\thinmuskip) 1.66663
+.\teni x
+.\hbox(4.63193+0.0)x3.32928, shifted 1.49998, direction TLT
+..\seveni i
+.\glue(\thinmuskip) 1.66663
+.\vbox(21.12231+15.789)x10.00002, direction TLT
+..\kern1.0 (font)
+..\hbox(4.51111+0.0)x10.00002, glue set 3.00694fil, shifted 2.22223, direction 
+TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\sevenrm 1
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern1.99998 (font)
+..\hbox(13.61122+8.61124)x10.00002, direction TLT
+...\hbox(0.0+22.22246)x10.00002, shifted -13.61122, direction TLT
+....\tenex Z
+..\kern1.66666 (font)
+..\hbox(4.51111+0.0)x10.00002, glue set 3.00694fil, shifted -2.22223, direction
+ TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\sevenrm 0
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern1.0 (font)
+.\glue(\thinmuskip) 1.66663
+.\hbox(0.0+22.22246)x5.55557, shifted -13.61122, direction TLT
+..\tenex Z
+.\vbox(24.76135+0.0)x8.93057, shifted 9.11122, direction TLT
+..\hbox(4.51111+0.0)x4.48613, shifted 4.44444, direction TLT
+...\sevenrm 1
+..\kern15.73914 (font)
+..\hbox(4.51111+0.0)x4.48613, direction TLT
+...\sevenrm 0
+.\glue(\thinmuskip) 1.66663
+.\vbox(10.50006+5.50006)x14.44447, direction TLT
+..\hbox(10.50006+5.50006)x14.44447, direction TLT
+...\hbox(1.0+15.00012)x14.44447, shifted -9.50006, direction TLT
+....\tenex X
+.\glue(\thinmuskip) 1.66663
+.\teni x
+.\mathoff
+
+! OK.
+l.24 ...\int\nolimits_0^1 \sum\limits x$}\showbox0
+                                                  
+! Undefined control sequence.
+l.25 ...ule height 20pt depth 10pt \right) \left\{
+                                                   \vrule height 5pt \right....
+
+! Missing delimiter (. inserted).
+<to be read again> 
+                   \vrule 
+l.25 ...ght 20pt depth 10pt \right) \left\{ \vrule
+                                                   height 5pt \right. \left....
+
+! Undefined control sequence.
+l.25 ...vrule height 5pt \right. \left. x \right\}
+                                                  $}\showbox0
+! Missing delimiter (. inserted).
+<to be read again> 
+                   $
+l.25 ...rule height 5pt \right. \left. x \right\}$
+                                                  }\showbox0
+> \box0=
+\hbox(20.50017+15.50017)x32.14853, direction TLT
+.\mathon
+.\hbox(20.50017+15.50017)x17.90002, direction TLT
+..\vbox(36.00034+0.0)x8.75002, shifted 15.50017, direction TLT
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\tenex 0
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\tenex @
+..\rule(20.0+10.0)x0.4
+..\vbox(36.00034+0.0)x8.75002, shifted 15.50017, direction TLT
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\tenex 1
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\tenex A
+.\glue(\thinmuskip) 1.66663
+.\hbox(5.0+0.0)x2.79999, direction TLT
+..\hbox(0.0+0.0)x1.2, direction TLT
+..\rule(5.0+*)x0.4
+..\hbox(0.0+0.0)x1.2, direction TLT
+.\glue(\thinmuskip) 1.66663
+.\hbox(4.30554+0.0)x8.11526, direction TLT
+..\hbox(0.0+0.0)x1.2, direction TLT
+..\teni x
+..\hbox(0.0+0.0)x1.2, direction TLT
+.\mathoff
+
+! OK.
+l.25 ...t 5pt \right. \left. x \right\}$}\showbox0
+                                                  
+> \box0=
+\hbox(33.85013+2.5502)x39.05284, direction TLT
+.\mathon
+.\hbox(8.00272+2.39725)x14.04863, direction TLT
+..\hbox(0.39998+9.6)x8.33336, shifted -7.20276, direction TLT
+...\tensy p
+..\vbox(8.00272+0.0)x5.71527, direction TLT
+...\kern0.39998 (font)
+...\rule(0.39998+0.0)x*
+...\kern2.89722 (font)
+...\hbox(4.30554+0.0)x5.71527, direction TLT
+....\teni x
+.\hbox(33.85013+2.5502)x10.95558, direction TLT
+..\vbox(36.00035+0.0)x10.55559, shifted 2.5502, direction TLT
+...\hbox(0.39998+5.60007)x10.55559, direction TLT
+....\tenex v
+...\hbox(0.0+6.00006)x10.55559, direction TLT
+....\tenex u
+...\hbox(0.0+6.00006)x10.55559, direction TLT
+....\tenex u
+...\hbox(0.0+18.00018)x10.55559, direction TLT
+....\tenex t
+..\vbox(33.85013+0.0)x0.4, direction TLT
+...\kern0.39998 (font)
+...\rule(0.39998+0.0)x*
+...\kern3.05017 (font)
+...\hbox(30.0+0.0)x0.4, direction TLT
+....\rule(30.0+*)x0.4
+.\hbox(8.49092+1.90904)x14.04863, direction TLT
+..\hbox(0.39998+9.6)x8.33336, shifted -7.69096, direction TLT
+...\tensy p
+..\vbox(8.49092+0.0)x5.71527, direction TLT
+...\kern0.39998 (font)
+...\rule(0.39998+0.0)x*
+...\kern3.38542 (font)
+...\hbox(4.30554+0.0)x5.71527, direction TLT
+....\teni x
+.\mathoff
+
+! OK.
+l.26 ...ht 30pt} \displaystyle \sqrt{x}$}\showbox0
+                                                  
+> \box0=
+\hbox(14.5001+11.44444)x43.06583, direction TLT
+.\mathon
+.\hbox(11.07062+6.85951)x7.68588, direction TLT
+..\hbox(11.07062+6.85951)x7.68588, direction TLT
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+...\vbox(11.07062+6.85951)x5.28589, direction TLT
+....\hbox(4.30554+0.0)x5.28589, direction TLT
+.....\teni a
+....\kern4.06508 (font)
+....\rule(0.39998+0.0)x*
+....\kern2.21507 (font)
+....\hbox(6.94444+0.0)x5.28589, glue set 0.49712fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\teni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\hbox(13.80554+11.44444)x7.68588, direction TLT
+..\hbox(13.80554+11.44444)x7.68588, direction TLT
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+...\vbox(13.80554+11.44444)x5.28589, direction TLT
+....\hbox(4.30554+0.0)x5.28589, direction TLT
+.....\teni a
+....\kern6.0 (font)
+....\rule(2.0+0.0)x*
+....\kern6.0 (font)
+....\hbox(6.94444+0.0)x5.28589, glue set 0.49712fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\teni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\hbox(11.07062+6.85951)x7.68588, direction TLT
+..\hbox(11.07062+6.85951)x7.68588, direction TLT
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+...\vbox(11.07062+6.85951)x5.28589, direction TLT
+....\hbox(4.30554+0.0)x5.28589, direction TLT
+.....\teni a
+....\kern6.68015 (font)
+....\hbox(6.94444+0.0)x5.28589, glue set 0.49712fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\teni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\hbox(14.5001+9.50012)x20.00818, direction TLT
+..\hbox(14.5001+9.50012)x20.00818, direction TLT
+...\hbox(0.39998+23.60025)x7.36115, shifted -14.10013, direction TLT
+....\tenex ^^R
+...\vbox(11.07062+6.85951)x5.28589, direction TLT
+....\hbox(4.30554+0.0)x5.28589, direction TLT
+.....\teni a
+....\kern6.68015 (font)
+....\hbox(6.94444+0.0)x5.28589, glue set 0.49712fil, direction TLT
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\teni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.39998+23.60025)x7.36115, shifted -14.10013, direction TLT
+....\tenex ^^S
+.\mathoff
+
+! OK.
+l.27 ...\atop b} {a\atopwithdelims() b}$}\showbox0
+                                                  
+> \box0=
+\hbox(9.58334+0.0)x30.7801, direction TLT
+.\mathon
+.\vbox(5.67776+0.0)x5.71527, direction TLT
+..\hbox(5.67776+0.0)x0.0, shifted 0.63542, direction TLT
+...\tenrm ^^V
+..\kern-4.30554 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\teni x
+.\vbox(6.94444+0.0)x5.28589, direction TLT
+..\hbox(6.94444+0.0)x0.0, shifted 0.14294, direction TLT
+...\tenrm ^
+..\kern-4.30554 (font)
+..\hbox(4.30554+0.0)x5.28589, direction TLT
+...\teni a
+.\vbox(9.58334+0.0)x9.57755, direction TLT
+..\hbox(6.94444+0.0)x0.0, shifted 2.28879, direction TLT
+...\tenrm ^
+..\kern-4.30554 (font)
+..\hbox(6.94444+0.0)x9.57755, direction TLT
+...\teni a
+...\teni b
+.\vbox(8.14003+0.0)x10.2014, direction TLT
+..\kern2.46227 (font)
+..\hbox(5.67776+0.0)x0.0, shifted 0.63542, direction TLT
+...\tenrm ^^V
+..\kern-8.14003 (font)
+..\hbox(8.14003+0.0)x10.2014, direction TLT
+...\teni x
+...\hbox(4.51111+0.0)x4.48613, shifted -3.62892, direction TLT
+....\sevenrm 2
+.\mathoff
+
+! OK.
+l.28 ..."705E {ab} \mathaccent"7016 x^2$}\showbox0
+                                                  
+> \box0=
+\hbox(6.9512+3.44841)x41.5723, direction TLT
+.\mathon
+.\teni x
+.\glue(\thinmuskip) 1.66663
+.\hbox(6.9512+3.44841)x6.73764, direction TLT
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+..\vbox(6.9512+3.44841)x4.33765, direction TLT
+...\hbox(3.01389+0.0)x4.33765, direction TLT
+....\seveni a
+...\kern1.23732 (font)
+...\rule(0.39998+0.0)x*
+...\kern0.88731 (font)
+...\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil, direction TLT
+....\glue 0.0 plus 1.0fil minus 1.0fil
+....\seveni b
+....\glue 0.0 plus 1.0fil minus 1.0fil
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\glue(\thinmuskip) 1.66663
+.\teni x
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\hbox(3.66875+0.0)x7.7778, direction TLT
+..\tenrm =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\hbox(6.9512+3.44841)x6.73764, direction TLT
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+..\vbox(6.9512+3.44841)x4.33765, direction TLT
+...\hbox(3.01389+0.0)x4.33765, direction TLT
+....\seveni a
+...\kern1.23732 (font)
+...\rule(0.39998+0.0)x*
+...\kern0.88731 (font)
+...\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil, direction TLT
+....\glue 0.0 plus 1.0fil minus 1.0fil
+....\seveni b
+....\glue 0.0 plus 1.0fil minus 1.0fil
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\mathoff
+
+! OK.
+l.29 ...}{a\over b}{a\over b}{a\over b}$}\showbox0
+                                                  
+> \box0=
+\hbox(4.30554+1.94444)x27.25928, direction TLT
+.\mathon
+.\seveni x
+.\glue(\nonscript)
+.\seveni y
+.\kern0.25116 (italic)
+.\glue(\nonscript)
+.\seveni z
+.\kern0.28703 (italic)
+.\teni x
+.\glue(\nonscript)
+.\glue 3.33325
+.\teni y
+.\kern0.35878 (italic)
+.\mathoff
+
+! OK.
+l.30 ...xtstyle x\nonscript\mskip 6mu y$}\showbox0
+                                                  
+> \box0=
+\hbox(4.30554+0.0)x24.76387, direction TLT
+.\mathon, surrounded 2.0
+.\teni x
+.\mathoff, surrounded 2.0
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\mathon, glued 3.0 plus 1.0
+.\teni x
+.\mathoff, glued 3.0 plus 1.0
+
+! OK.
+l.31 ...athsurroundskip=3pt plus 1pt $x$}\showbox0
+                                                  
+> \box0=
+\hbox(10.46223+1.49998)x37.70386, direction TLT
+.\mathon
+.\teni x
+.\hbox(6.83331+0.0)x8.00002, shifted -3.62892, direction TLT
+..\tenrm A
+.\teni x
+.\hbox(4.84009+2.4095)x6.77214, shifted -3.62892, direction TLT
+..\hbox(0.0+0.0)x1.2, shifted -1.75, direction TLT
+..\vbox(4.84009+2.4095)x3.87215, direction TLT
+...\hbox(2.15277+0.0)x3.87215, direction TLT
+....\fivei a
+...\kern0.73732 (font)
+...\rule(0.39998+0.0)x*
+...\kern0.48729 (font)
+...\hbox(3.47221+0.0)x3.87215, glue set 0.35274fil, direction TLT
+....\glue 0.0 plus 1.0fil minus 1.0fil
+....\fivei b
+....\glue 0.0 plus 1.0fil minus 1.0fil
+..\hbox(0.0+0.0)x1.2, shifted -1.75, direction TLT
+.\teni x
+.\hbox(4.30554+0.0)x5.78589, shifted 1.49998, direction TLT
+..\teni a
+.\mathoff
+
+! OK.
+l.32 ...^{a\over b} x_{\displaystyle a}$}\showbox0
+                                                  
+> \box0=
+\hbox(7.5+2.5)x90.67114, direction TLT
+.\mathon
+.\tensy 
+
+.\teni x
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\tenrm +
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\tensy 
+
+.\teni y
+.\kern0.35878 (italic)
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\tenrm =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\tenrm (
+.\tensy 
+
+.\teni z
+.\kern0.4398 (italic)
+.\tenrm )
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\tenrm +
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\teni x
+.\mathoff
+
+! OK.
+l.33 ...box0\hbox{$-x + -y = (-z) {}+ x$}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-typeset.log.

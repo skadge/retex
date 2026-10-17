@@ -193,7 +193,10 @@ fn build(e: &mut Engine, items: &[ShapedItem], src: &[NodeRef]) -> Vec<NodeRef> 
                         tail = n;
                     }
                     data.components = ch;
-                    subtype = glyph_sub::LIGATURE | PROTECTED;
+                    // luaotfload keeps the components but does not mark
+                    // the glyph as a ligature (observed subtype 256), so
+                    // box displays show no "(ligature …)".
+                    subtype = PROTECTED;
                 }
                 let n = e.nodes.alloc(id::GLYPH, subtype, NodeData::Glyph(data));
                 e.nodes.get_mut(n).attr = attr;

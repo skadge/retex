@@ -122,11 +122,15 @@ impl PdfBackend {
         }
         let lf = retex_lua::luaotfload::loaded_font(engine, f)?;
         let doc = self.doc.as_mut()?;
-        // Reuse the PDF font if another size of the same font file exists.
+        // Reuse the PDF font if another size of the same font file with
+        // the same glyphs exists (LuaTeX embeds a math font once per set
+        // of substitutions such as +ssty=0, as observed).
         let existing = self
             .by_pdf_font
             .iter()
-            .find(|(_, other)| Arc::ptr_eq(&other.file, &lf.file))
+            .find(|(_, other)| {
+                Arc::ptr_eq(&other.file, &lf.file) && other.tex.same_glyph_mapping(&lf.tex)
+            })
             .map(|(id, _)| *id);
         let id = match existing {
             Some(id) => id,
@@ -250,10 +254,12 @@ impl PdfBackend {
         };
         let size = fi.size.max(1);
         let em = |sp: i32| (f64::from(sp) * 1000.0 / f64::from(size)).round() as i32;
+        // Widths in tenths of a unit (LuaTeX writes one decimal).
+        let em10 = |sp: i32| (f64::from(sp) * 10000.0 / f64::from(size)).round() as i32;
         let mut metrics = retex_pdf::type1::SimpleMetrics::default();
         for (&c, m) in &fi.chars {
             if c < 256 {
-                metrics.widths.insert(c as u8, em(m.width));
+                metrics.widths.insert(c as u8, em10(m.width));
             }
         }
         let ch = |c: char| fi.chars.get(&(c as u32));

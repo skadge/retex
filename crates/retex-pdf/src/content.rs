@@ -154,7 +154,8 @@ pub struct Content {
     /// Rounded y of the current text line.
     line_y: i64,
     /// Horizontal position of the viewer's text cursor, in units of
-    /// 1/(l·g·1000) bp.
+    /// 1/(10·1000·l·g) bp (glyph widths come in tenths of a unit, and are
+    /// scaled by the expansion in thousandths).
     cur: i128,
     /// Horizontal scale of the current text line, in thousandths.
     scale: i64,
@@ -267,11 +268,12 @@ impl Content {
     /// at (`x`, `y`). `width` is the glyph's advance in thousandths of an em,
     /// exactly as written in the font's `/W` array.
     pub fn glyph(&mut self, res: u32, size: Sp, cid: u16, width: i32, x: Sp, y: Sp) {
-        self.glyph_code(res, size, cid, 2, width, x, y);
+        self.glyph_code(res, size, cid, 2, width * 10, x, y);
     }
 
     /// Like [`glyph`](Self::glyph) for a simple font: one byte per
-    /// character code.
+    /// character code, with `width` in tenths of a unit (LuaTeX writes the
+    /// `/Widths` of Type 1 fonts with one decimal).
     pub fn glyph8(&mut self, res: u32, size: Sp, code: u8, width: i32, x: Sp, y: Sp) {
         self.glyph_code(res, size, u16::from(code), 1, width, x, y);
     }
@@ -313,7 +315,7 @@ impl Content {
             self.state = State::Array;
             self.line_y = ys;
             self.scale = self.next_scale;
-            self.cur = xs as i128 * self.g * 1000;
+            self.cur = xs as i128 * self.g * 10_000;
             self.need_tm = false;
         } else {
             let t = self.adjustment(x, s);
@@ -323,7 +325,7 @@ impl Content {
                     self.hex_open = false;
                 }
                 self.buf.extend_from_slice((-t).to_string().as_bytes());
-                self.cur += t * s as i128 * self.l * m;
+                self.cur += t * s as i128 * self.l * m * 10;
             }
         }
         if !self.hex_open {
@@ -342,10 +344,10 @@ impl Content {
     /// The `TJ` adjustment (in thousandths of the font size, positive to the
     /// right) that brings the text cursor closest to `x` by LuaTeX's rule.
     fn adjustment(&self, x: Sp, s: i64) -> i128 {
-        // q = (target - cur) / (s·l·m), with target = x·7200·l·g·1000 /
+        // q = (target - cur) / (s·l·m), with target = x·7200·l·g·10000 /
         // BP_DEN and m the horizontal scale in thousandths.
-        let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) - self.cur * BP_DEN;
-        let den = s as i128 * self.l * self.scale as i128 * BP_DEN;
+        let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) * 10 - self.cur * BP_DEN;
+        let den = s as i128 * self.l * self.scale as i128 * BP_DEN * 10;
         // trunc(q + 0.05·sign(q))
         let mag = crate::num::div(20 * num.abs() + den, 20 * den);
         if num < 0 { -mag } else { mag }

@@ -1,0 +1,38 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\_=8 \catcode`\$=3 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5
+\font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\skewchar\teni='177 \skewchar\seveni='177 \skewchar\fivei='177
+\skewchar\tensy='60 \skewchar\sevensy='60 \skewchar\fivesy='60
+\mathcode`+="202B \mathcode`=="303D \mathcode`-="2200
+\delcode`(="028300 \delcode`)="029301 \delcode`.=0 \delcode`[="05B302 \delcode`]="05D303
+\delcode`/="02F30E \delcode`|="26A30C
+\mathcode`(="4028 \mathcode`)="5029 \mathcode`,="613B \mathcode`/="013D
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\scriptspace=0.5pt \nulldelimiterspace=1.2pt \delimiterfactor=901 \delimitershortfall=5pt
+\tenrm
+\setbox1\hbox to 10.00002pt{\hskip 0pt plus 1fil}
+\setbox3\hbox to 10.00002pt{\hskip 0pt plus 1pt}
+\setbox5\hbox to 10.00002pt{\hskip 0pt minus 21pt}
+\setbox0\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+\hbox{\raise1pt\copy1\raise1pt\copy3 \raise1pt\copy5
+}}}}}}}
+\showbox0
+\count1=0
+\setbox0\hbox{\hskip 1pt plus 1fil minus 2fill}
+\def\wrap{\setbox0\hbox{\hskip 1pt plus 1fil minus 2fill\box0}\advance\count1 1 \ifnum\count1<62 \expandafter\wrap\fi}
+\wrap
+\showbox0
+\end

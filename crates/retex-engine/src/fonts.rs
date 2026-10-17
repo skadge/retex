@@ -168,7 +168,48 @@ pub struct FontInfo {
     pub right_boundary: Option<u32>,
     /// Font expansion parameters (`\expandglyphsinfont`), if expandable.
     pub expansion: Option<crate::expansion::FontExpansion>,
+    /// The OpenType `MathConstants` (in scaled points, or percent), for
+    /// fonts loaded with a MATH table; they set the `\Umath…` parameters
+    /// when the font is assigned to a math family.
+    pub math_constants: Option<std::rc::Rc<MathConstants>>,
+    /// Per-character OpenType math data (variants, extensible parts, top
+    /// accent attachments), for math fonts.
+    pub math_chars: Option<std::rc::Rc<HashMap<u32, MathCharInfo>>>,
+    /// The size requested by `\font` (positive `at` size, or minus the
+    /// `scaled` factor); `i32::MIN` if not loaded by `\font`.
+    pub size_spec: i32,
 }
+
+/// One part of an extensible OpenType math character (scaled points).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtPart {
+    /// The character of the part.
+    pub code: u32,
+    /// Start connector length.
+    pub start: i32,
+    /// End connector length.
+    pub end: i32,
+    /// Full advance.
+    pub advance: i32,
+    /// Whether the part is repeatable.
+    pub extender: bool,
+}
+
+/// The OpenType math data of a character.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MathCharInfo {
+    /// The next larger variant.
+    pub next: Option<u32>,
+    /// The top accent attachment point.
+    pub top_accent: Option<i32>,
+    /// Vertical extensible parts, bottom first.
+    pub vert: Option<std::rc::Rc<[ExtPart]>>,
+    /// Horizontal extensible parts, left first.
+    pub horiz: Option<std::rc::Rc<[ExtPart]>>,
+}
+
+/// Named OpenType math constants (luaotfload's `MathConstants`).
+pub type MathConstants = HashMap<String, i32>;
 
 impl Default for FontInfo {
     fn default() -> Self {
@@ -194,6 +235,9 @@ impl FontInfo {
             ignore_ligatures: 0,
             lig_kern: LigKernMap::default(),
             right_boundary: None,
+            math_constants: None,
+            math_chars: None,
+            size_spec: i32::MIN,
             data: None,
             expansion: None,
         }
@@ -542,16 +586,19 @@ impl Engine {
             -1000
         };
         self.files.name_in_progress = false;
-        // Reuse an identical font if one is loaded.
-        let existing = self.fonts.fonts.iter().enumerate().skip(1).find(|(_, fi)| {
-            fi.name == name
-                && (fi.size == size
-                    || (size < 0
-                        && retex_arith::xn_over_d(fi.design_size, -size, 1000).map(|r| r.quotient)
-                            == Ok(fi.size)))
-        });
+        // Reuse a font loaded with the same name and size request (LuaTeX
+        // compares the requests: `at 10pt` does not reuse a font loaded at
+        // its design size of 10pt).
+        let existing = self
+            .fonts
+            .fonts
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|(_, fi)| fi.name == name && fi.size_spec == size)
+            .map(|(i, _)| i);
         let f = match existing {
-            Some((i, _)) => i as u32,
+            Some(i) => i as u32,
             None => match self.load_font(&name, size) {
                 Some(f) => f,
                 None => {
@@ -581,8 +628,12 @@ impl Engine {
                 }
             },
         };
-        // The identifier text is that of the control sequence used.
-        if f != 0 && self.fonts.id_cs[f as usize] == self.cs.frozen_null_font {
+        if f != 0 && self.fonts.fonts[f as usize].size_spec == i32::MIN {
+            self.fonts.fonts[f as usize].size_spec = size;
+        }
+        // The identifier text is that of the control sequence used last,
+        // also when the font existed already (TeX's `common_ending`).
+        if f != 0 {
             let name = self.hash.name(u).to_vec();
             let id = self.hash.new_frozen(&name);
             self.eqtb.ensure_cs(id);
@@ -677,6 +728,9 @@ impl Engine {
             ignore_ligatures: 0,
             lig_kern: lig_kern_table(&tfm, &scaled.kerns),
             right_boundary: tfm.bchar.map(u32::from),
+            math_constants: None,
+            math_chars: None,
+            size_spec: i32::MIN,
             data: Some(tfm_font_data(tfm, data)),
             expansion: None,
         })
@@ -714,6 +768,11 @@ impl Engine {
             .iter()
             .find(|s| s.next == right)
             .map(|s| s.op)
+    }
+
+    /// The OpenType math data of character `c` in font `f`, if any.
+    pub fn math_char(&self, f: u32, c: u32) -> Option<&MathCharInfo> {
+        self.font(f).math_chars.as_ref()?.get(&c)
     }
 
     /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.
@@ -758,7 +817,7 @@ impl Engine {
 
 /// Converts a TFM lig/kern program into per-character steps (only the
 /// first instruction for each right character counts, §545).
-fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKernMap {
+pub(crate) fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKernMap {
     let nl = tfm.lig_kern.len();
     let read = |start: usize| -> Vec<LigKernStep> {
         let mut steps: Vec<LigKernStep> = Vec::new();

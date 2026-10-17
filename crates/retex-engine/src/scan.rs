@@ -247,6 +247,9 @@ impl Engine {
             }
         } else if self.cur_cmd.is_internal() {
             self.scan_something_internal(ValLevel::Int, false);
+        } else if self.cur_cmd == Cmd::MathStyle {
+            // LuaTeX: the style commands are numbers (0-7).
+            self.cur_val = self.cur_chr as i32;
         } else {
             // A numeric constant.
             let mut radix: i64 = 10;
@@ -797,7 +800,7 @@ impl Engine {
                     dc::LCCODE => self.eqtb.lc.get(c),
                     dc::UCCODE => self.eqtb.uc.get(c),
                     dc::SFCODE => self.eqtb.sf.get(c),
-                    _ => self.eqtb.math.get(c),
+                    _ => i64::from(crate::codes::math_code_report(self.eqtb.math.get(c))),
                 };
                 self.scanned(v as i32, ValLevel::Int);
             }
@@ -809,7 +812,7 @@ impl Engine {
             Cmd::ExtdefMathCode => {
                 self.scan_char_num();
                 let v = self.eqtb.math.get(self.cur_val as u32);
-                self.scanned(v as i32, ValLevel::Int);
+                self.scanned(crate::codes::math_code_report(v), ValLevel::Int);
             }
             Cmd::ToksRegister | Cmd::AssignToks | Cmd::DefFamily | Cmd::SetFont | Cmd::DefFont => {
                 if level != ValLevel::Tok {
@@ -991,7 +994,18 @@ impl Engine {
                     .filter(|_| found)
                     .map_or(crate::codes::UNDEFINED_MATH_PARAM, |s| s.val);
                 if crate::codes::math_param_is_glue(m) {
-                    self.scanned_glue(self.math_param_glue(v), ValLevel::Mu);
+                    // An unset spacing shows TeX's default for the pair.
+                    let g = if found && v == crate::codes::UNDEFINED_MATH_PARAM {
+                        let (l, r) = ((m - 49) / 8, (m - 49) % 8);
+                        self.math_spacing(l, r, style)
+                            .map_or(crate::glue::Glue::ZERO, |(g, _)| g)
+                    } else {
+                        self.math_param_glue(v)
+                    };
+                    self.scanned_glue(g, ValLevel::Mu);
+                } else if m == crate::mathparams::mp::RADICAL_DEGREE_RAISE {
+                    // A percentage.
+                    self.scanned(v, ValLevel::Int);
                 } else {
                     self.scanned(v, ValLevel::Dimen);
                 }

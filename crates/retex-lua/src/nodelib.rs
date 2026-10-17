@@ -917,13 +917,22 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "last_node",
         "end_of_math",
         "flatten_discretionaries",
-        "family_font",
     ] {
         t.set(
             name,
             lua.create_function(move |_, args: MultiValue| Ok(args))?,
         )?;
     }
+    // The font of a math family in text size.
+    t.set(
+        "family_font",
+        lua.create_function(|lua, fam: i64| {
+            if !(0..retex_engine::eqtb::NUM_FAMILIES as i64).contains(&fam) {
+                return Ok(0);
+            }
+            with_engine(lua, |e| i64::from(e.fam_fnt(fam as u32, 0)))
+        })?,
+    )?;
     t.set(
         "dimensions",
         lua.create_function(|lua, args: MultiValue| {

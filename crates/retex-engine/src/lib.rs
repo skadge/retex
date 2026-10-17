@@ -42,8 +42,11 @@ pub mod input;
 pub mod linebreak;
 pub mod maincontrol;
 pub mod math;
+pub mod mathdisplay;
+pub mod mathparams;
 pub mod meaning;
 pub mod misc;
+pub mod mlist;
 pub mod nodeproc;
 pub mod nodes;
 pub mod pack;
@@ -127,6 +130,12 @@ pub trait LuaHost {
     ) -> ListFilter {
         ListFilter::Keep(head)
     }
+
+    /// Calls the `glyph_info` callback for glyph node `p`: `Some(text)` is
+    /// what to print, `None` means the callback returned no string.
+    fn glyph_info(&self, _engine: &mut Engine, _p: nodes::NodeRef) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 /// Result of a node-list filter callback.
@@ -155,6 +164,17 @@ impl Engine {
         match self.lua.clone() {
             Some(h) if h.has_callback(callback) => h.list_filter(self, callback, head, group),
             _ => ListFilter::Keep(head),
+        }
+    }
+}
+
+impl Engine {
+    /// Runs the `glyph_info` callback for glyph `p` when one is set:
+    /// `None` without a callback, `Some(None)` when it returned no string.
+    pub fn run_glyph_info(&mut self, p: nodes::NodeRef) -> Option<Option<Vec<u8>>> {
+        match self.lua.clone() {
+            Some(h) if h.has_callback("glyph_info") => Some(h.glyph_info(self, p)),
+            _ => None,
         }
     }
 }
@@ -327,6 +347,9 @@ pub struct Engine {
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.
     pub math_glues: Vec<glue::Glue>,
+    /// Whether the parameters set by the first formula are initialized
+    /// (see [`mathparams`]).
+    pub math_params_initialized: bool,
 }
 
 impl std::fmt::Debug for Engine {

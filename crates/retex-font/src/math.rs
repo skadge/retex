@@ -1,12 +1,11 @@
 //! The OpenType `MATH` table (OpenType specification, "MATH — The
 //! Mathematical Typesetting Table").
 //!
-//! Only what font loading needs is read so far: the `MathConstants`
-//! subtable, the italic corrections of `MathGlyphInfo` (luaotfload uses
-//! them as the characters' italic corrections, whatever the request) and
-//! the `minConnectorOverlap` of `MathVariants`. Top accent attachments,
-//! math kerns and the variant and assembly tables come with math
-//! typesetting (M3).
+//! Read: the `MathConstants` subtable, the italic corrections and top
+//! accent attachments of `MathGlyphInfo` (luaotfload uses the italic
+//! corrections whatever the request) and the glyph constructions of
+//! `MathVariants` (size variants and assemblies). Math kerns are not read
+//! yet.
 //!
 //! luaotfload exposes the constants in the font's `MathConstants` table
 //! under the names in [`CONSTANT_NAMES`], plus three that are not in the
@@ -97,6 +96,12 @@ pub struct MathTable {
     pub min_connector_overlap: u16,
     /// Italic corrections (design units) by glyph id, sorted.
     pub italics: Vec<(u16, i16)>,
+    /// Top accent attachment points (design units) by glyph id, sorted.
+    pub top_accents: Vec<(u16, i16)>,
+    /// Vertical glyph constructions by glyph id, sorted.
+    pub vertical: Vec<(u16, GlyphConstruction)>,
+    /// Horizontal glyph constructions by glyph id, sorted.
+    pub horizontal: Vec<(u16, GlyphConstruction)>,
 }
 
 impl MathTable {
@@ -135,10 +140,23 @@ impl MathTable {
         } else {
             Vec::new()
         };
+        let top_accents = if glyph_info_off != 0 {
+            parse_top_accents(data, glyph_info_off).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let (vertical, horizontal) = if variants_off != 0 {
+            parse_variants(data, variants_off).unwrap_or_default()
+        } else {
+            (Vec::new(), Vec::new())
+        };
         Ok(MathTable {
             constants,
             min_connector_overlap,
             italics,
+            top_accents,
+            vertical,
+            horizontal,
         })
     }
 
@@ -160,14 +178,63 @@ impl MathTable {
     }
 }
 
-/// Reads `MathItalicsCorrectionInfo` from the `MathGlyphInfo` table at
-/// `off`.
-fn parse_italics(data: &[u8], off: usize) -> Result<Vec<(u16, i16)>, Error> {
-    let ic = Reader::at(data, off)?.u16()? as usize;
-    if ic == 0 {
-        return Ok(Vec::new());
+/// One part of a glyph assembly (`GlyphPart`), in design units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GlyphPart {
+    /// The glyph.
+    pub glyph: u16,
+    /// Length of the connector at the start of the part.
+    pub start: u16,
+    /// Length of the connector at the end of the part.
+    pub end: u16,
+    /// The full advance of the part.
+    pub full: u16,
+    /// Whether the part can be repeated.
+    pub extender: bool,
+}
+
+/// A `MathGlyphConstruction`: size variants and an optional assembly.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GlyphConstruction {
+    /// Variant glyphs with their advance in the direction of growth,
+    /// smallest first.
+    pub variants: Vec<(u16, u16)>,
+    /// The parts of the extensible assembly, bottom (or left) first.
+    pub assembly: Option<Vec<GlyphPart>>,
+    /// The italic correction of the assembly (design units).
+    pub assembly_italic: i16,
+}
+
+impl MathTable {
+    /// The top accent attachment of glyph `g` (design units), if any.
+    pub fn top_accent(&self, g: u16) -> Option<i16> {
+        self.top_accents
+            .binary_search_by_key(&g, |&(x, _)| x)
+            .ok()
+            .map(|i| self.top_accents[i].1)
     }
-    let base = off + ic;
+
+    /// The vertical construction of glyph `g`, if any.
+    pub fn vertical(&self, g: u16) -> Option<&GlyphConstruction> {
+        self.vertical
+            .binary_search_by_key(&g, |(x, _)| *x)
+            .ok()
+            .map(|i| &self.vertical[i].1)
+    }
+
+    /// The horizontal construction of glyph `g`, if any.
+    pub fn horizontal(&self, g: u16) -> Option<&GlyphConstruction> {
+        self.horizontal
+            .binary_search_by_key(&g, |(x, _)| *x)
+            .ok()
+            .map(|i| &self.horizontal[i].1)
+    }
+}
+
+/// Reads a coverage-indexed array of `MathValueRecord`s at `base`
+/// (coverage offset, count, records), as in `MathItalicsCorrectionInfo`
+/// and `MathTopAccentAttachment`.
+fn parse_value_records(data: &[u8], base: usize) -> Result<Vec<(u16, i16)>, Error> {
     let mut r = Reader::at(data, base)?;
     let cov = Coverage::parse(data, base + r.u16()? as usize)?;
     let n = r.u16()? as usize;
@@ -179,6 +246,96 @@ fn parse_italics(data: &[u8], off: usize) -> Result<Vec<(u16, i16)>, Error> {
     let mut out: Vec<(u16, i16)> = cov.glyphs().into_iter().zip(values).collect();
     out.sort_unstable_by_key(|&(g, _)| g);
     Ok(out)
+}
+
+/// Reads `MathTopAccentAttachment` from the `MathGlyphInfo` table at `off`.
+fn parse_top_accents(data: &[u8], off: usize) -> Result<Vec<(u16, i16)>, Error> {
+    let mut r = Reader::at(data, off)?;
+    r.skip(2)?;
+    let ta = r.u16()? as usize;
+    if ta == 0 {
+        return Ok(Vec::new());
+    }
+    parse_value_records(data, off + ta)
+}
+
+/// Reads one `MathGlyphConstruction` at `off`.
+fn parse_construction(data: &[u8], off: usize) -> Result<GlyphConstruction, Error> {
+    let mut r = Reader::at(data, off)?;
+    let assembly_off = r.u16()? as usize;
+    let n = r.u16()? as usize;
+    let mut variants = Vec::with_capacity(n.min(data.len() / 4));
+    for _ in 0..n {
+        variants.push((r.u16()?, r.u16()?));
+    }
+    let mut assembly = None;
+    let mut assembly_italic = 0;
+    if assembly_off != 0 {
+        let mut a = Reader::at(data, off + assembly_off)?;
+        assembly_italic = a.i16()?;
+        a.skip(2)?;
+        let np = a.u16()? as usize;
+        let mut parts = Vec::with_capacity(np.min(data.len() / 10));
+        for _ in 0..np {
+            parts.push(GlyphPart {
+                glyph: a.u16()?,
+                start: a.u16()?,
+                end: a.u16()?,
+                full: a.u16()?,
+                extender: a.u16()? & 1 != 0,
+            });
+        }
+        assembly = Some(parts);
+    }
+    Ok(GlyphConstruction {
+        variants,
+        assembly,
+        assembly_italic,
+    })
+}
+
+type Constructions = Vec<(u16, GlyphConstruction)>;
+
+/// Reads the vertical and horizontal constructions of `MathVariants` at
+/// `off`.
+fn parse_variants(data: &[u8], off: usize) -> Result<(Constructions, Constructions), Error> {
+    let mut r = Reader::at(data, off)?;
+    r.skip(2)?;
+    let vcov = r.u16()? as usize;
+    let hcov = r.u16()? as usize;
+    let nv = r.u16()? as usize;
+    let nh = r.u16()? as usize;
+    let read = |cov: usize, n: usize, r: &mut Reader<'_>| -> Result<Constructions, Error> {
+        let mut offs = Vec::with_capacity(n.min(data.len() / 2));
+        for _ in 0..n {
+            offs.push(r.u16()? as usize);
+        }
+        if cov == 0 {
+            return Ok(Vec::new());
+        }
+        let glyphs = Coverage::parse(data, off + cov)?.glyphs();
+        let mut out = Vec::with_capacity(offs.len());
+        for (g, o) in glyphs.into_iter().zip(offs) {
+            if o != 0 {
+                out.push((g, parse_construction(data, off + o)?));
+            }
+        }
+        out.sort_by_key(|(g, _)| *g);
+        Ok(out)
+    };
+    let v = read(vcov, nv, &mut r)?;
+    let h = read(hcov, nh, &mut r)?;
+    Ok((v, h))
+}
+
+/// Reads `MathItalicsCorrectionInfo` from the `MathGlyphInfo` table at
+/// `off`.
+fn parse_italics(data: &[u8], off: usize) -> Result<Vec<(u16, i16)>, Error> {
+    let ic = Reader::at(data, off)?.u16()? as usize;
+    if ic == 0 {
+        return Ok(Vec::new());
+    }
+    parse_value_records(data, off + ic)
 }
 
 #[cfg(test)]

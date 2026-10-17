@@ -1352,6 +1352,7 @@ impl Engine {
                 self.expand_line(line, cur_width);
             }
             let just_box = self.hpack(line, PackSpec::Exactly(cur_width));
+            self.ts.just_box = just_box;
             self.nodes.set_subtype(just_box, 1);
             if let Some(b) = self.nodes.box_data_mut(just_box) {
                 b.shift = cur_indent;

@@ -14,6 +14,9 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         dsize: i32,
         params: Vec<i32>,
         chars: Vec<(u32, retex_engine::fonts::CharMetrics)>,
+        lig_kern: retex_engine::fonts::LigKernMap,
+        math_chars:
+            Option<std::rc::Rc<std::collections::HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
         hyphen: i32,
         skew: i32,
         file: Option<(String, String)>,
@@ -38,6 +41,8 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             dsize: fi.design_size,
             params: fi.params.clone(),
             chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
+            lig_kern: fi.lig_kern.clone(),
+            math_chars: fi.math_chars.clone(),
             hyphen: fi.hyphen_char,
             skew: fi.skew_char,
             file,
@@ -85,6 +90,54 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         ct.set("depth", m.depth)?;
         ct.set("italic", m.italic)?;
         ct.set("index", m.index)?;
+        // The TFM lig/kern program as `kerns[next]` and
+        // `ligatures[next] = { char = …, type = … }`.
+        if let Some(prog) = s.lig_kern.get(&c) {
+            let kerns = lua.create_table()?;
+            let ligs = lua.create_table()?;
+            for st in prog.iter() {
+                match st.op {
+                    retex_engine::fonts::LigOp::Kern(k) => kerns.set(st.next, k)?,
+                    retex_engine::fonts::LigOp::Lig { op, chr } => {
+                        let l = lua.create_table()?;
+                        l.set("char", chr)?;
+                        l.set("type", op)?;
+                        ligs.set(st.next, l)?;
+                    }
+                }
+            }
+            if kerns.pairs::<Value, Value>().next().is_some() {
+                ct.set("kerns", kerns)?;
+            }
+            if ligs.pairs::<Value, Value>().next().is_some() {
+                ct.set("ligatures", ligs)?;
+            }
+        }
+        if let Some(mi) = s.math_chars.as_ref().and_then(|m| m.get(&c)) {
+            if let Some(n) = mi.next {
+                ct.set("next", n)?;
+            }
+            if let Some(t) = mi.top_accent {
+                ct.set("top_accent", t)?;
+            }
+            for (key, parts) in [("vert_variants", &mi.vert), ("horiz_variants", &mi.horiz)] {
+                if let Some(ps) = parts {
+                    let pt = lua.create_table()?;
+                    for (i, p) in ps.iter().enumerate() {
+                        let e = lua.create_table()?;
+                        e.set("glyph", p.code)?;
+                        e.set("start", p.start)?;
+                        e.set("end", p.end)?;
+                        e.set("advance", p.advance)?;
+                        if p.extender {
+                            e.set("extender", 1)?;
+                        }
+                        pt.set(i + 1, e)?;
+                    }
+                    ct.set(key, pt)?;
+                }
+            }
+        }
         chars.set(c, ct)?;
     }
     t.set("characters", chars)?;

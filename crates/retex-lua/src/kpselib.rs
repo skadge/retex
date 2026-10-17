@@ -55,7 +55,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             };
             match find(lua, &name, fmt)? {
                 Some(p) => Ok(Value::String(lua.create_string(&p)?)),
-                None => Ok(Value::Nil),
+                None => {
+                    with_engine(lua, |e| e.record_absent_file(&name))?;
+                    Ok(Value::Nil)
+                }
             }
         })?,
     )?;

@@ -31,7 +31,10 @@ use crate::with_engine;
 #[derive(Default)]
 pub struct FontState {
     loader: Option<retex_font::FontLoader>,
-    /// Engine font id of each loaded font (by `LoadedFont` identity).
+    /// Engine font id of each loaded font (by `LoadedFont` identity):
+    /// luaotfload returns the id of a font already loaded for an
+    /// equivalent request (e.g. `Latin Modern Math/B` when there is no
+    /// bold) instead of a new font.
     ids: HashMap<usize, u32>,
 }
 
@@ -95,7 +98,14 @@ luaotfload.main = function()
   lb.add_to_callback("hpack_filter", noop, "luaotfload.harf.finalize_hlist")
   lb.add_to_callback("wrapup_run", noop, "luaotfload.cleanup_files")
   lb.add_to_callback("finish_pdffile", noop, "luaotfload.harf.finalize_unicode")
-  lb.add_to_callback("glyph_info", noop, "luaotfload.glyphinfo")
+  -- Box displays show the character as UTF-8 (observed: "^^@" for 0
+  -- and ^^^^^^ notation beyond Unicode).
+  lb.add_to_callback("glyph_info", function(n)
+    local c = n.char
+    if c == 0 then return "^^@" end
+    if c > 0x10FFFF then return string.format("^^^^^^%06x", c) end
+    return utf8.char(c)
+  end, "luaotfload.glyphinfo")
   lb.new_attribute("luaotfload.letterspace_done")
   lb.create_callback("luaotfload.patch_font", "simple", noop)
   lb.create_callback("luaotfload.patch_font_unsafe", "simple", noop)
@@ -267,11 +277,57 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             lig_kern: Default::default(),
             right_boundary: None,
             expansion: None,
+            size_spec: i32::MIN,
+            math_chars: {
+                let mc = tex.math_chars(&font.file);
+                (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))
+            },
+            math_constants: tex.math.as_ref().map(|m| {
+                Rc::new(
+                    m.iter()
+                        .map(|(k, v)| ((*k).to_owned(), v.to_sp()))
+                        .collect(),
+                )
+            }),
         };
         e.register_font(info)
     })?;
     state.borrow_mut().ids.insert(key, id);
     Ok(Value::Integer(i64::from(id)))
+}
+
+/// Converts the font crate's math data to the engine's, rounding the
+/// dimensions to scaled points.
+fn convert_math_chars(
+    mc: HashMap<u32, retex_font::texfont::MathChar>,
+) -> HashMap<u32, retex_engine::fonts::MathCharInfo> {
+    use retex_engine::fonts::{ExtPart, MathCharInfo};
+    let parts = |v: &Option<Vec<retex_font::texfont::MathPart>>| {
+        v.as_ref().map(|ps| {
+            ps.iter()
+                .map(|p| ExtPart {
+                    code: p.code,
+                    start: retex_font::texfont::round_sp(p.start),
+                    end: retex_font::texfont::round_sp(p.end),
+                    advance: retex_font::texfont::round_sp(p.advance),
+                    extender: p.extender,
+                })
+                .collect::<Rc<[ExtPart]>>()
+        })
+    };
+    mc.into_iter()
+        .map(|(c, m)| {
+            (
+                c,
+                MathCharInfo {
+                    next: m.next,
+                    top_accent: m.top_accent.map(retex_font::texfont::round_sp),
+                    vert: parts(&m.vert),
+                    horiz: parts(&m.horiz),
+                },
+            )
+        })
+        .collect()
 }
 
 /// The OpenType font behind engine font `f`, if any.

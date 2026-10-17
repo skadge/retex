@@ -46,7 +46,18 @@ impl Engine {
         };
         self.print_font_id(f);
         self.printer.print_char(' ' as u32);
-        self.printer.print_char(c);
+        self.print_glyph_char(p, c);
+    }
+
+    /// Prints the character of glyph `p` (code `c`), through the
+    /// `glyph_info` callback when one is set.
+    fn print_glyph_char(&mut self, p: NodeRef, c: u32) {
+        match self.run_glyph_info(p) {
+            None => self.printer.print_char(c),
+            Some(Some(text)) => self.printer.print_callback_bytes(&text),
+            // LuaTeX prints the character code in hexadecimal.
+            Some(None) => self.printer.print_hex(i64::from(c)),
+        }
     }
 
     /// Prints the highlights of list `p` (`short_display`).
@@ -64,7 +75,7 @@ impl Engine {
                             self.printer.print_char(' ' as u32);
                             self.ts.font_in_short_display = i64::from(f);
                         }
-                        self.printer.print_char(c);
+                        self.print_glyph_char(p, c);
                     }
                 }
                 NodeData::Box(_)
@@ -346,11 +357,15 @@ impl Engine {
                     self.printer.print_str(" (right margin)");
                 }
             }
-            NodeData::Math { surround, .. } => {
+            NodeData::Math { surround, glue } => {
                 let w = *surround;
+                let g = *glue;
                 self.print_esc_str("math");
                 self.printer.print_str(if sub == 0 { "on" } else { "off" });
-                if w != 0 {
+                if g.width != 0 || g.stretch != 0 || g.shrink != 0 {
+                    self.printer.print_str(", glued ");
+                    self.print_spec(&g, None);
+                } else if w != 0 {
                     self.printer.print_str(", surrounded ");
                     self.printer.print_scaled(w);
                 }
@@ -452,6 +467,11 @@ impl Engine {
             }
             NodeData::Temp | NodeData::Other(_) => {
                 self.printer.print_str("Unknown node type!");
+            }
+            _ => {
+                if !self.display_math_node(p) {
+                    self.printer.print_str("Unknown node type!");
+                }
             }
         }
     }

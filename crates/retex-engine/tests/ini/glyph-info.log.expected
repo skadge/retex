@@ -1,0 +1,144 @@
+ restricted system commands enabled.
+**glyph-info.tex
+(./glyph-info.tex
+> \box0=
+\hbox(6.94444+0.0)x12.50003, direction TLT
+.\x Aé<21>
+.\x Aé<65>
+
+! OK.
+l.4 ...x=cmr10 \setbox0\hbox{\x\char21 A}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.94444+0.0)x12.50003, direction TLT
+.\x "15
+.\x "41
+
+! OK.
+l.6 \setbox0\hbox{\x\char21 A}\showbox0
+                                       
+
+> \box0=
+\hbox(6.94444+0.0)x12.50003, direction TLT
+.\x 
+.\x 
+
+! OK.
+l.8 \setbox0\hbox{\x\char21 A}\showbox0
+                                       
+
+> \box0=
+\hbox(6.94444+0.0)x28.0556, direction TLT
+.\x  (ligature )
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x  (ligature )
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x 
+
+! OK.
+l.9 ...x=cmr10 \setbox0\hbox{\x ffi fl A}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.94444+0.0)x28.0556, direction TLT
+.\x <14> (ligature <102><102><105>)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x <13> (ligature <102><108>)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x <65>
+
+! OK.
+l.11 \setbox0\hbox{\x ffi fl A}\showbox0
+                                        
+
+> \box0=
+\hbox(6.94444+0.0)x28.0556, direction TLT
+.\x "E (ligature "66"66"69)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x "D (ligature "66"6C)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x "41
+
+! OK.
+l.13 \setbox0\hbox{\x ffi fl A}\showbox0
+                                        
+
+
+Overfull \hbox (13.05559pt too wide) detected at line 15
+\x <102><102><105> <65>
+
+\hbox(6.94444+0.0)x5.0, glue set - 1.0, direction TLT
+.\x <14> (ligature <102><102><105>)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x <65>
+
+@firstpass
+@secondpass
+[]\x <65><102><102><105> 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+<102><108> 
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 2.0 t=200000000 -> @1
+<102><102><105> 
+@ via @1 b=460 p=0 d=211600
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 2.0 t=100211600 -> @1
+<65><97><97> 
+@ via @3 b=10000 p=0 d=100000000
+@@4: line 3.0 t=200211600 -> @3
+<66><98><98>
+@\par via @4 b=10000 p=-10000 d=*
+@@5: line 4.0- t=200211600 -> @4
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+[]\x <65><102><102><105>
+
+\hbox(6.94444+0.0)x20.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x <65>
+.\x <14> (ligature <102><102><105>)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 460) in paragraph at lines 16--16
+\x <102><108> <102><102><105>
+
+\hbox(6.94444+0.0)x20.0, glue set 1.66666, direction TLT
+.\x <13> (ligature <102><108>)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x <14> (ligature <102><102><105>)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\x <65><97><97>
+
+\hbox(6.83331+0.0)x20.0, direction TLT
+.\x <65>
+.\x <97>
+.\x <97>
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\x <66><98><98>
+
+\hbox(6.94444+0.0)x20.0, direction TLT
+.\x <66>
+.\x <98>
+.\x <98>
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+)
+No pages of output.
+

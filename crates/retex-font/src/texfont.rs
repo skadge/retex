@@ -328,6 +328,9 @@ impl TexFont {
             }
         }
         chars.sort_unstable_by_key(|&(c, _)| c);
+        if request.mode == crate::request::Mode::Base {
+            apply_base_substitutions(font, request, &mut chars);
+        }
 
         let widths: Vec<i32> = (0..n)
             .map(|g| scale(f64::from(font.advance(g as u16))))
@@ -448,6 +451,12 @@ impl TexFont {
             .map(|(_, v)| *v)
     }
 
+    /// Whether `other` maps every character to the same glyph (fonts of
+    /// one file that differ only in the size or in math parameters).
+    pub fn same_glyph_mapping(&self, other: &TexFont) -> bool {
+        self.chars == other.chars
+    }
+
     /// The glyph id of character `code`.
     pub fn glyph(&self, code: u32) -> Option<u16> {
         if let Some(&g) = self.low.get(code as usize) {
@@ -560,6 +569,154 @@ impl PartialEq for TexFont {
 /// Text for ligature glyphs (from the components of `GSUB` ligature
 /// substitutions) and for unencoded glyphs named `base.suffix` where
 /// `base` is the name of an encoded glyph.
+/// One part of an extensible math character (luaotfload's
+/// `vert_variants`/`horiz_variants` entries), in unrounded scaled points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MathPart {
+    /// The character code of the part's glyph.
+    pub code: u32,
+    /// Start connector length.
+    pub start: f64,
+    /// End connector length.
+    pub end: f64,
+    /// Full advance.
+    pub advance: f64,
+    /// Whether the part is repeatable.
+    pub extender: bool,
+}
+
+/// The math data of a character as luaotfload presents it: the next
+/// larger variant (`next`), the top accent attachment and, on the
+/// largest variant, the parts of the extensible version.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MathChar {
+    /// The next larger variant.
+    pub next: Option<u32>,
+    /// The top accent attachment point (scaled points, unrounded).
+    pub top_accent: Option<f64>,
+    /// Vertical extensible parts, bottom first.
+    pub vert: Option<Vec<MathPart>>,
+    /// Horizontal extensible parts, left first.
+    pub horiz: Option<Vec<MathPart>>,
+}
+
+impl TexFont {
+    /// The math data of the characters of a `script=math` font with a
+    /// `MATH` table (empty otherwise). As observed in luaotfload's font
+    /// tables: the size variants of a glyph other than the glyph itself
+    /// are chained through `next`, the assembly is attached to the last
+    /// variant (or to the character when there are none), and values are
+    /// scaled but not rounded.
+    pub fn math_chars(&self, font: &OpenTypeFont) -> HashMap<u32, MathChar> {
+        let mut out: HashMap<u32, MathChar> = HashMap::new();
+        let Some(m) = &font.math else {
+            return out;
+        };
+        if self.math.is_none() {
+            return out;
+        }
+        let f = self.size_f64 / f64::from(self.units_per_em);
+        let code_of = |g: u16| -> Option<u32> {
+            self.glyph_codes
+                .get(g as usize)
+                .copied()
+                .filter(|&c| c != u32::MAX)
+        };
+        for &(code, g) in &self.chars {
+            if let Some(v) = m.top_accent(g) {
+                out.entry(code).or_default().top_accent = Some(f64::from(v) * f);
+            }
+            for vertical in [true, false] {
+                let con = if vertical {
+                    m.vertical(g)
+                } else {
+                    m.horizontal(g)
+                };
+                let Some(con) = con else {
+                    continue;
+                };
+                let mut cur = code;
+                for &(vg, _) in &con.variants {
+                    if vg == g {
+                        continue;
+                    }
+                    let Some(vc) = code_of(vg) else {
+                        continue;
+                    };
+                    let e = out.entry(cur).or_default();
+                    if e.next.is_some() {
+                        break;
+                    }
+                    e.next = Some(vc);
+                    cur = vc;
+                }
+                if let Some(asm) = &con.assembly {
+                    let parts: Vec<MathPart> = asm
+                        .iter()
+                        .filter_map(|p| {
+                            Some(MathPart {
+                                code: code_of(p.glyph)?,
+                                start: f64::from(p.start) * f,
+                                end: f64::from(p.end) * f,
+                                advance: f64::from(p.full) * f,
+                                extender: p.extender,
+                            })
+                        })
+                        .collect();
+                    let e = out.entry(cur).or_default();
+                    let slot = if vertical { &mut e.vert } else { &mut e.horiz };
+                    if slot.is_none() {
+                        *slot = Some(parts);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Base mode: single and alternate substitutions of the enabled features
+/// change the glyph of a character (e.g. `+ssty=0` gives the script
+/// forms of a math font).
+fn apply_base_substitutions(font: &OpenTypeFont, request: &FontRequest, chars: &mut [(u32, u16)]) {
+    let Some(gsub) = &font.gsub else {
+        return;
+    };
+    let lookups = crate::shape::select(gsub, request);
+    for (li, alt) in lookups {
+        let Some(lookup) = gsub.lookups.get(li as usize) else {
+            continue;
+        };
+        for (_, g) in chars.iter_mut() {
+            for st in &lookup.subtables {
+                let new = match st {
+                    GsubSubtable::SingleDelta { coverage, delta } => coverage
+                        .get(*g)
+                        .map(|_| (i32::from(*g) + i32::from(*delta)).rem_euclid(65536) as u16),
+                    GsubSubtable::SingleList {
+                        coverage,
+                        substitutes,
+                    } => coverage
+                        .get(*g)
+                        .and_then(|k| substitutes.get(k as usize).copied()),
+                    GsubSubtable::Alternate {
+                        coverage,
+                        alternates,
+                    } => coverage
+                        .get(*g)
+                        .and_then(|k| alternates.get(k as usize))
+                        .and_then(|set| set.get(alt as usize).copied()),
+                    _ => None,
+                };
+                if let Some(n) = new {
+                    *g = n;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec<u32>> {
     let mut out: HashMap<u32, Vec<u32>> = HashMap::new();
     let code = |g: u16| glyph_codes.get(g as usize).copied().unwrap_or(u32::MAX);

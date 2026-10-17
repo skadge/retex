@@ -1,0 +1,43 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\_=8 \catcode`\$=3 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=100 \showboxbreadth=100 \tracingonline1
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5
+\font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\skewchar\teni='177 \skewchar\seveni='177 \skewchar\fivei='177
+\skewchar\tensy='60 \skewchar\sevensy='60 \skewchar\fivesy='60
+\mathcode`+="202B \mathcode`=="303D \mathcode`-="2200
+\delcode`(="028300 \delcode`)="029301 \delcode`.=0 \delcode`[="05B302 \delcode`]="05D303
+\delcode`/="02F30E \delcode`|="26A30C
+\mathcode`(="4028 \mathcode`)="5029 \mathcode`,="613B \mathcode`/="013D
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\scriptspace=0.5pt \nulldelimiterspace=1.2pt \delimiterfactor=901 \delimitershortfall=5pt
+\tenrm
+% Noad display (\showlists) and the hlists made from them (\showbox).
+% LuaTeX prints uninitialized memory in some delimiter displays, so
+% fences and radicals are only shown after conversion.
+\setbox0\hbox{$x^2+y_i=z\showlists$}
+\showbox0
+\setbox0\hbox{$\mathchar"1350\nolimits^1 \mathpunct{,}\mathinner{x}\underline{x}\overline{y}\vcenter{}\mathchoice{a}{b}{c}{d}\displaystyle\mkern3mu\mskip 1mu plus 2mu\nonscript\penalty3 \discretionary{a}{b}{}\hbox{A}a\over b\showlists$}
+\showbox0
+\setbox0\hbox{$\radical"270370 {x}\mathaccent"7016 a {a\atop b}{a\above 2pt b}{a\abovewithdelims() 1pt b}\left(a\middle) b\right.$}
+\showbox0
+\setbox0\hbox{$\Umathaccent 0 1 "16 x \Umathaccent bottom 0 1 "16 x \Umathaccent both 0 1 "16 fixed 0 1 "17 x \Umathaccent fixed 0 1 "16 x \Umathaccent top 7 0 "16 x \Umathaccent overlay 0 0 "16 x \showlists$}
+\setbox0\hbox{${a\over b} {a\over norule b} \showlists$}
+\setbox0\hbox{$x\Usuperscript 1\Usubscript 2 y\Unosuperscript 1\Unosubscript 2 \Umathchar 1 1 "20 \mathchar"7161 \fam3 \mathchar"7161 \Udelimiter 4 1 "28 \delimiter "4162362 \showlists$}
+\setbox0\hbox{$\crampeddisplaystyle \crampedtextstyle \crampedscriptstyle \crampedscriptscriptstyle \textstyle \scriptstyle \scriptscriptstyle \displaystyle \showlists$}
+\setbox0\hbox{$\mathop{x}\limits \mathop{x}\nolimits \mathop{x}\displaylimits \mathop{x}\limits\nolimits \showlists$}
+\setbox0\hbox{$\Ustack{a\over b} \mathchoice{}{}{}{} \mathord{} x_{} \showlists$}
+\setbox0\hbox{$x\over y\over z\showlists$}
+\setbox0\hbox{$x^1^2 x_1_2 \limits \mathchar"8000 a\right) {\left( \right]$}\showbox0
+\setbox0\hbox{$x\eqno y$}
+\setbox0\hbox{$\accent"16 x$}
+\setbox0\hbox{\mathchar"141 \mathchar"8000}\showbox0
+\setbox0\vbox{\mathchar"141}\showbox0
+\setbox0\hbox{$\fam0 ff AV \fam1 ff$}\showbox0
+\end

@@ -820,7 +820,7 @@ pub fn subset_tag(names: &BTreeSet<String>, ps_name: &str) -> String {
 /// Metrics the PDF font needs from the TeX side.
 #[derive(Clone, Debug, Default)]
 pub struct SimpleMetrics {
-    /// Advance widths in thousandths of an em, by character code.
+    /// Advance widths in tenths of a thousandth of an em, by character code.
     pub widths: HashMap<u8, i32>,
     /// Ascent, descent, cap height and x-height in thousandths of an em.
     pub ascent: i32,
@@ -854,7 +854,12 @@ pub fn font_dict(
         } else {
             0
         };
-        d.push_str(&format!(" {w}"));
+        // Tenths of a unit, written with one decimal when needed.
+        if w % 10 == 0 {
+            d.push_str(&format!(" {}", w / 10));
+        } else {
+            d.push_str(&format!(" {}.{}", w / 10, (w % 10).abs()));
+        }
     }
     d.push_str(" ]");
     if let Some(r) = descriptor {

@@ -850,7 +850,7 @@ impl Engine {
         let (start, n) = if l + first_count <= half {
             (0, l + first_count)
         } else {
-            self.printer.print_str("...");
+            self.printer.print_plain("...");
             (l + first_count - half + 3, half)
         };
         let buf = self.printer.trick_buf.clone();
@@ -874,7 +874,7 @@ impl Engine {
         }
         self.print_raw_bytes(&bytes);
         if m + n > error_line {
-            self.printer.print_str("...");
+            self.printer.print_plain("...");
         }
     }
 

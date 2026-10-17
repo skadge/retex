@@ -1,0 +1,118 @@
+ restricted system commands enabled.
+(./math-params.tex [\Umathordbinspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathordopspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathopordspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathordinnerspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathinnerordspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathrelrelspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathbinbinspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathopopspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathpunctordspacing : 0.0mu| 0.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 7.0mu plus 1.0mu| 7.0mu plus 1.0mu| 0.0mu| 0.0mu]
+[\Umathordopspacing : 2.0mu| 2.0mu| 2.0mu| 2.0mu]
+[\Umathordrelspacing : 9.0mu| 9.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 1.0mu| 1.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 7.0mu plus 1.0mu| 11.0mu| 0.0mu| 0.0mu]
+[\Umathordbinspacing : 3.0mu| 7.0mu plus 1.0mu| 0.0mu| 0.0mu] [1073741823]
+[70]
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.29 \setbox0\hbox{$a+b=c \mathop
+                                 {x}y$}\showbox0
+! Extra }, or forgotten $.
+l.29 \setbox0\hbox{$a+b=c \mathop{x}y$}
+                                       \showbox0
+! OK (see the transcript file).
+l.29 \setbox0\hbox{$a+b=c \mathop{x}y$}\showbox0
+                                                
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.35 \setbox0\hbox{$a+b=c x\mathop
+                                  {x}y$}\showbox0
+! Extra }, or forgotten $.
+l.35 \setbox0\hbox{$a+b=c x\mathop{x}y$}
+                                        \showbox0
+! OK (see the transcript file).
+l.35 \setbox0\hbox{$a+b=c x\mathop{x}y$}\showbox0
+                                                 
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.36 \setbox0\hbox{$\scriptstyle
+                                 a+b=c\mathop{x}y$}\showbox0
+! Extra }, or forgotten $.
+l.36 ...box0\hbox{$\scriptstyle a+b=c\mathop{x}y$}
+                                                  \showbox0
+! OK (see the transcript file).
+l.36 ...{$\scriptstyle a+b=c\mathop{x}y$}\showbox0
+                                                  
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.38 \setbox0\hbox{$\scriptstyle
+                                 a+b$}\showbox0
+! Extra }, or forgotten $.
+l.38 \setbox0\hbox{$\scriptstyle a+b$}
+                                      \showbox0
+! OK (see the transcript file).
+l.38 \setbox0\hbox{$\scriptstyle a+b$}\showbox0
+                                               
+[11.0mu][1.0mu plus 1.0fil][0.0mu]
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.40 \end
+         
+! Missing } inserted.
+<inserted text> 
+                }
+...
+l.40 \end
+         
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-params.log.

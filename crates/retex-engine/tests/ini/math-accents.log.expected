@@ -1,0 +1,76 @@
+ restricted system commands enabled.
+**math-accents.tex
+(./math-accents.tex
+> \box0=
+\hbox(4.30554+6.24998)x5.71527, direction TLT
+.\mathon
+.\vbox(8.61108+1.94444)x5.71527, shifted 4.30554, direction TLT
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\teni x
+..\hbox(4.30554+1.94444)x0.0, shifted -0.1551, direction TLT
+...\teni ^^V
+.\mathoff
+
+! OK.
+l.21 ...{$\Umathaccent bottom 0 1 "16 x$}\showbox0
+                                                  
+
+> \box0=
+\hbox(4.30554+8.19443)x16.06717, direction TLT
+.\mathon
+.\vbox(10.55553+1.94444)x16.06717, shifted 6.24998, direction TLT
+..\hbox(4.30554+1.94444)x16.06717, direction TLT
+...\teni x
+...\teni y
+...\kern0.35878 (italic)
+...\teni z
+...\kern0.4398 (italic)
+..\hbox(4.30554+1.94444)x0.0, shifted 5.02086, direction TLT
+...\teni ^^V
+.\mathoff
+
+! OK.
+l.22 ...mathaccent bottom 0 1 "16 {xyz}$}\showbox0
+                                                  
+
+> \box0=
+\hbox(6.24998+6.24998)x5.71527, direction TLT
+.\mathon
+.\vbox(10.55553+1.94444)x5.71527, shifted 4.30554, direction TLT
+..\vbox(6.24998+0.0)x5.71527, direction TLT
+...\hbox(4.30554+1.94444)x0.0, shifted 0.12268, direction TLT
+....\teni ^^V
+...\kern-4.30554 (font)
+...\hbox(4.30554+0.0)x5.71527, direction TLT
+....\teni x
+..\hbox(4.30554+1.94444)x0.0, shifted -0.15509, direction TLT
+...\teni ^^V
+.\mathoff
+
+! OK.
+l.23 ...thaccent both 0 1 "16 0 1 "16 x$}\showbox0
+                                                  
+
+> \box0=
+\hbox(8.14003+8.73209)x10.2014, direction TLT
+.\mathon
+.\vbox(14.92767+1.94444)x10.2014, shifted 6.78764, direction TLT
+..\hbox(8.14003+2.4821)x10.2014, direction TLT
+...\teni x
+...\vbox(10.62213+0.0)x4.48613, shifted 2.4821, direction TLT
+....\hbox(4.51111+0.0)x4.48613, direction TLT
+.....\sevenrm 2
+....\kern1.59991 (font)
+....\hbox(4.51111+0.0)x4.48613, direction TLT
+.....\sevenrm 3
+..\hbox(4.30554+1.94444)x0.0, shifted -0.1551, direction TLT
+...\teni ^^V
+.\mathoff
+
+! OK.
+l.24 ...mathaccent bottom 0 1 "16 x^2_3$}\showbox0
+                                                  
+
+)
+No pages of output.
+

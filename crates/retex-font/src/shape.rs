@@ -203,10 +203,9 @@ fn feature_on(request: &FontRequest, tag: &str) -> Option<u16> {
     match request.feature(tag) {
         Some(FeatureValue::Bool(true)) => Some(0),
         Some(FeatureValue::Bool(false)) => None,
-        Some(FeatureValue::Value(v)) => match v.parse::<u16>() {
-            Ok(n) if n >= 1 => Some(n - 1),
-            _ => Some(0),
-        },
+        // Observed with `ssty`: `=0` selects the first alternate, `=1` the
+        // second, and an index past the last one substitutes nothing.
+        Some(FeatureValue::Value(v)) => Some(v.parse::<u16>().unwrap_or(0)),
         None => DEFAULT_FEATURES.contains(&tag).then_some(0),
     }
 }
@@ -225,7 +224,9 @@ fn lang_tag(s: Option<&str>) -> Tag {
     }
 }
 
-fn select<S>(t: &LayoutTable<S>, request: &FontRequest) -> Vec<(u16, u16)> {
+/// The lookups of the features enabled by `request` in table `t`, with
+/// the alternate index for each, sorted by lookup index.
+pub(crate) fn select<S>(t: &LayoutTable<S>, request: &FontRequest) -> Vec<(u16, u16)> {
     let script = script_tag(request.script.as_deref());
     let lang = lang_tag(request.language.as_deref());
     let Some(ls) = t.lang_sys(script, lang) else {
@@ -619,9 +620,8 @@ impl Run<'_> {
                     alternates,
                 } => {
                     if let Some(set) = coverage.get(g).and_then(|k| alternates.get(k as usize))
-                        && !set.is_empty()
+                        && let Some(&a) = set.get(alt as usize)
                     {
-                        let a = set[(alt as usize).min(set.len() - 1)];
                         self.set_glyph(i, a);
                         return 0;
                     }
