@@ -1,0 +1,20 @@
+ restricted system commands enabled.
+(./tex-set-registers.tex
+[mycount mydimen myattr 0]
+[mytoks]
+[true nil]
+[true mychar]
+[true nil]
+> 0.
+l.20 \showthe\count10 
+                      \showthe\dimen11 \showthe\toks13
+> 0.0pt.
+l.20 \showthe\count10 \showthe\dimen11 
+                                       \showthe\toks13
+> .
+l.20 ...e\count10 \showthe\dimen11 \showthe\toks13
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on tex-set-registers.log.

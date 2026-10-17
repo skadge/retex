@@ -1,0 +1,21 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% tex.set and tex.get accept the names of \countdef-style registers.
+\countdef\mycount=10 \dimendef\mydimen=11 \skipdef\myskip=12
+\toksdef\mytoks=13 \attributedef\myattr=14 \chardef\mychar=65
+\directlua{
+  tex.set("mycount", 5) tex.set("mydimen", 65536) tex.set("myattr", 3)
+  tex.set("global", "mycount", 6)
+  texio.write_nl("[" .. tex.get("mycount") .. " " .. tex.get("mydimen") .. " "
+    .. tex.get("myattr") .. " " .. tostring(tex.count.mycount) .. "]")
+  tex.set("mytoks", "abc")
+  texio.write_nl("[" .. tex.get("mytoks") .. "]")
+  local ok, e = pcall(tex.set, "mychar", 1)
+  texio.write_nl("[" .. tostring(ok) .. " " .. tostring(e) .. "]")
+  ok, e = pcall(tex.get, "mychar")
+  texio.write_nl("[" .. tostring(ok) .. " " .. tostring(e) .. "]")
+  ok, e = pcall(tex.set, "nosuchthing", 1)
+  texio.write_nl("[" .. tostring(ok) .. " " .. tostring(e) .. "]")
+}
+\showthe\count10 \showthe\dimen11 \showthe\toks13
+\end

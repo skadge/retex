@@ -979,8 +979,12 @@ fn get_param(lua: &Lua, name: &str, all: bool) -> mlua::Result<MultiValue> {
     if let Some(v) = fixed {
         return Ok(MultiValue::from_iter([v]));
     }
+    // Observed: for a name that is not a parameter LuaTeX gives the name
+    // back.
     let Some(p) = retex_engine::primitives::lookup(name.as_bytes()) else {
-        return Ok(MultiValue::new());
+        return Ok(MultiValue::from_iter([Value::String(
+            lua.create_string(name)?,
+        )]));
     };
     let v = with_engine(lua, |e| match p.cmd {
         Cmd::AssignInt => Some(Val::Int(e.eqtb.int(p.chr).into())),
@@ -1018,10 +1022,10 @@ fn get_param(lua: &Lua, name: &str, all: bool) -> mlua::Result<MultiValue> {
 
 /// Sets a parameter by primitive name.
 fn set_param(lua: &Lua, global: bool, name: &str, v: Value) -> mlua::Result<()> {
+    // Observed: LuaTeX ignores names that are not parameters (also
+    // \countdef-style register names).
     let Some(p) = retex_engine::primitives::lookup(name.as_bytes()) else {
-        return Err(mlua::Error::runtime(format!(
-            "tex.set: unknown parameter '{name}'"
-        )));
+        return Ok(());
     };
     let int = |v: &Value| match v {
         Value::Integer(n) => *n,
