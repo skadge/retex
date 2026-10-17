@@ -3,7 +3,7 @@
 //! Node userdata ([`LNode`]) and direct integers both refer to nodes in the
 //! engine's arena. Type ids, subtypes and field names come from the data
 //! recorded from LuaTeX's own `node` library
-//! (`retex-engine/data/luatex-node-types.txt`).
+//! ([`retex_engine::nodes::LUATEX_NODE_TYPES`]).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -27,7 +27,7 @@ struct TypeInfo {
 fn info() -> &'static TypeInfo {
     static T: OnceLock<TypeInfo> = OnceLock::new();
     T.get_or_init(|| {
-        let data = include_str!("../../retex-engine/data/luatex-node-types.txt");
+        let data = retex_engine::nodes::LUATEX_NODE_TYPES;
         let mut ti = TypeInfo {
             names: HashMap::new(),
             ids: HashMap::new(),

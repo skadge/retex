@@ -10,6 +10,11 @@ use std::rc::Rc;
 use crate::glue::Glue;
 use crate::token::TokenList;
 
+/// LuaTeX's node types, fields and subtypes, as `node.types()`,
+/// `node.fields()` and `node.subtypes()` report them
+/// (`data/luatex-node-types.txt`, see `data/README.md`).
+pub const LUATEX_NODE_TYPES: &str = include_str!("../data/luatex-node-types.txt");
+
 /// A reference to a node in the node arena; `NodeRef::NULL` is the empty
 /// list.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord)]
