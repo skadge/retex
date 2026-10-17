@@ -81,6 +81,7 @@ const MUST_PASS: &[&str] = &[
     "showbox-wrap",
     "tagcode",
     "texio",
+    "token-scan-argument",
     "tracing",
     "ts-align",
     "ts-boxes",

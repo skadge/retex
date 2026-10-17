@@ -558,8 +558,39 @@ fn scan_string(e: &mut Engine) -> Vec<u8> {
 }
 
 /// `token.scan_argument`: a braced text or a single token, as a string.
+///
+/// Observed in LuaTeX: spaces and `\relax` are skipped; a macro gives its
+/// replacement text, as if it were braced (expanded unless `expand` is
+/// false); other expandable commands are expanded when `expand` is true.
 fn scan_argument(e: &mut Engine, expand: bool) -> Vec<u8> {
-    e.get_nonblank_noncall();
+    loop {
+        e.get_token();
+        if e.cur_cmd == Cmd::Spacer || e.cur_cmd == Cmd::Relax {
+            continue;
+        }
+        if e.cur_cmd >= Cmd::Call
+            && e.cur_cs != NO_CS
+            && let Some(m) = e.eqtb.meaning(e.cur_cs).mac.clone()
+        {
+            let start = m
+                .tokens
+                .iter()
+                .position(|t| *t == Token::END_MATCH)
+                .map_or(0, |i| i + 1);
+            let mut l = Vec::with_capacity(m.tokens.len() - start + 2);
+            l.push(Token::LEFT_BRACE);
+            l.extend_from_slice(&m.tokens[start..]);
+            l.push(Token::RIGHT_BRACE);
+            e.back_list(std::rc::Rc::from(l));
+            e.get_token();
+            break;
+        }
+        if expand && e.cur_cmd.is_expandable() {
+            e.expand();
+            continue;
+        }
+        break;
+    }
     if e.cur_cmd == Cmd::LeftBrace {
         e.back_input();
         let toks = if expand {

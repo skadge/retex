@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% token.scan_argument on macros, \relax and braces.
+\def\e{}\def\f{abc}\def\g{{ab}c}\def\h{\f d}\let\r\relax
+\def\t#1{\directlua{token.put_next(token.create'#1') texio.write_nl("#1=[" .. token.scan_argument() .. "]")}}
+\setbox0\hbox{\t e X\relax}
+\setbox0\hbox{\t f X\relax}
+\setbox0\hbox{\t g X\relax}
+\setbox0\hbox{\t h X\relax}
+\setbox0\hbox{\t r X\relax}
+\directlua{token.put_next(token.create'f') texio.write_nl("noexp=[" .. token.scan_argument(false) .. "]")}
+\setbox0\hbox{\directlua{token.put_next(token.create'e') texio.write_nl("noexp e=[" .. token.scan_argument(false) .. "]")}Y}
+\end

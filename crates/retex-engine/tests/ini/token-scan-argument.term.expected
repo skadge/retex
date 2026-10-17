@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+(./token-scan-argument.tex
+e=[]
+f=[abc]
+g=[{ab}c]
+h=[abcd]
+r=[X]
+noexp=[abc]
+noexp e=[])
+No pages of output.
+Transcript written on token-scan-argument.log.
