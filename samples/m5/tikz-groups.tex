@@ -1,0 +1,47 @@
+% M5 sample: text inside PDF forms: transparency groups with nodes, fadings
+% made from text, saved box resources, and pictures nested in nodes.
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{fadings, shadows, shapes.geometric, positioning}
+\begin{document}
+\section{Transparency groups with text}
+\begin{tikzpicture}
+  \begin{scope}[transparency group, opacity=0.6]
+    \fill[red] (0,0) circle (1);
+    \fill[blue] (1,0) circle (1);
+    \node[font=\bfseries] at (0.5,0) {Grouped text};
+  \end{scope}
+  \begin{scope}[xshift=4cm, transparency group=knockout, opacity=0.8]
+    \node[draw, fill=yellow, circular drop shadow] at (0,0) {Knockout};
+    \node[draw, fill=green!40, rotate=20] at (1.5,0.3) {\itshape italic};
+  \end{scope}
+  \node[draw, fill=white, drop shadow] at (8,0) {Shadowed node};
+\end{tikzpicture}
+
+\section{Fadings}
+\begin{tikzfadingfrompicture}[name=tikz]
+  \node[text=transparent!0] {\Huge\bfseries TikZ};
+\end{tikzfadingfrompicture}
+\begin{tikzpicture}
+  \fill[path fading=east, red] (0,0) rectangle (3,1);
+  \shade[left color=blue, right color=green, path fading=tikz]
+    (4,-0.5) rectangle (8,1.5);
+  \node[fill=orange, path fading=north, minimum width=2cm] at (10,0.5)
+    {Faded node};
+\end{tikzpicture}
+
+\section{Saved boxes}
+\setbox0\hbox{\tikz\draw[thick, ->] (0,0) -- node[above] {saved} (2,0);}
+\saveboxresource0
+\edef\saved{\the\lastsavedboxresourceindex}
+Once \useboxresource\saved, twice \useboxresource\saved\ and scaled
+\useboxresource width 3cm \saved.
+
+\section{Pictures in nodes}
+\begin{tikzpicture}
+  \node[draw, rounded corners, fill=blue!10] (a) {%
+    \tikz\fill[red, opacity=0.5] (0,0) circle (0.3) node[black] {in};};
+  \node[draw, diamond, right=2cm of a.east, anchor=west] (b) {outer};
+  \draw[->] (a) -- (b);
+\end{tikzpicture}
+\end{document}
