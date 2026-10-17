@@ -170,6 +170,9 @@ pub struct FontInfo {
     /// fonts loaded with a MATH table; they set the `\Umath…` parameters
     /// when the font is assigned to a math family.
     pub math_constants: Option<std::rc::Rc<MathConstants>>,
+    /// The size requested by `\font` (positive `at` size, or minus the
+    /// `scaled` factor); `i32::MIN` if not loaded by `\font`.
+    pub size_spec: i32,
 }
 
 /// Named OpenType math constants (luaotfload's `MathConstants`).
@@ -200,6 +203,7 @@ impl FontInfo {
             lig_kern: LigKernMap::default(),
             right_boundary: None,
             math_constants: None,
+            size_spec: i32::MIN,
             data: None,
         }
     }
@@ -547,16 +551,19 @@ impl Engine {
             -1000
         };
         self.files.name_in_progress = false;
-        // Reuse an identical font if one is loaded.
-        let existing = self.fonts.fonts.iter().enumerate().skip(1).find(|(_, fi)| {
-            fi.name == name
-                && (fi.size == size
-                    || (size < 0
-                        && retex_arith::xn_over_d(fi.design_size, -size, 1000).map(|r| r.quotient)
-                            == Ok(fi.size)))
-        });
+        // Reuse a font loaded with the same name and size request (LuaTeX
+        // compares the requests: `at 10pt` does not reuse a font loaded at
+        // its design size of 10pt).
+        let existing = self
+            .fonts
+            .fonts
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|(_, fi)| fi.name == name && fi.size_spec == size)
+            .map(|(i, _)| i);
         let f = match existing {
-            Some((i, _)) => i as u32,
+            Some(i) => i as u32,
             None => match self.load_font(&name, size) {
                 Some(f) => f,
                 None => {
@@ -586,8 +593,12 @@ impl Engine {
                 }
             },
         };
-        // The identifier text is that of the control sequence used.
-        if f != 0 && self.fonts.id_cs[f as usize] == self.cs.frozen_null_font {
+        if existing.is_none() && f != 0 {
+            self.fonts.fonts[f as usize].size_spec = size;
+        }
+        // The identifier text is that of the control sequence used last.
+        let reused = existing.is_some();
+        if f != 0 && (reused || self.fonts.id_cs[f as usize] == self.cs.frozen_null_font) {
             let name = self.hash.name(u).to_vec();
             let id = self.hash.new_frozen(&name);
             self.eqtb.ensure_cs(id);
@@ -682,6 +693,7 @@ impl Engine {
             lig_kern: lig_kern_table(&tfm, &scaled.kerns),
             right_boundary: tfm.bchar.map(u32::from),
             math_constants: None,
+            size_spec: i32::MIN,
             data: Some(tfm_font_data(tfm, data)),
         })
     }

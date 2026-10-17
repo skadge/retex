@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 7;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -851,6 +851,7 @@ impl Engine {
                 };
                 fi.chars.insert(c, m);
             }
+            // Fonts from the format are not reused by \font (observed).
             fi.hyphen_char = r.i32()?;
             fi.skew_char = r.i32()?;
             fi.kind = match r.byte()? {
