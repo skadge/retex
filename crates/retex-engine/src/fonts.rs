@@ -144,7 +144,7 @@ pub struct FontInfo {
     /// Font parameters; `params[k]` is `\fontdimen k` (index 0 unused).
     pub params: Vec<i32>,
     /// Character metrics.
-    pub chars: HashMap<u32, CharMetrics>,
+    pub chars: HashMap<u32, CharMetrics, crate::hash::FastHash>,
     /// `\hyphenchar`.
     pub hyphen_char: i32,
     /// `\skewchar`.
@@ -183,7 +183,7 @@ impl FontInfo {
             design_size: 0,
             checksum: 0,
             params: vec![0; 8],
-            chars: HashMap::new(),
+            chars: HashMap::default(),
             hyphen_char: '-' as i32,
             skew_char: -1,
             kind: FontKind::Null,
@@ -645,7 +645,8 @@ impl Engine {
         let scaled = tfm.scaled(size);
         let mut params = vec![0; scaled.params.len() + 1];
         params[1..].copy_from_slice(&scaled.params);
-        let mut chars = HashMap::with_capacity(scaled.chars.len());
+        let mut chars =
+            HashMap::with_capacity_and_hasher(scaled.chars.len(), crate::hash::FastHash::default());
         for (c, m) in &scaled.chars {
             chars.insert(
                 u32::from(*c),

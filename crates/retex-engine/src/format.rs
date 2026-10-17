@@ -827,7 +827,7 @@ impl Engine {
             let np = r.u()? as usize;
             fi.params = (0..np).map(|_| r.i32()).collect::<Result<_, _>>()?;
             let nc = r.u()? as usize;
-            fi.chars = HashMap::with_capacity(nc);
+            fi.chars = HashMap::with_capacity_and_hasher(nc, crate::hash::FastHash::default());
             for _ in 0..nc {
                 let c = r.u32()?;
                 let m = CharMetrics {

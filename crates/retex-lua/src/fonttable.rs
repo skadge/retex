@@ -37,7 +37,7 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
         }
     }
     info.params = params;
-    let mut chars = HashMap::new();
+    let mut chars: HashMap<_, _, retex_engine::hash::FastHash> = HashMap::default();
     if let Some(cs) = t.get::<Option<Table>>("characters")? {
         for pair in cs.pairs::<i64, Table>() {
             let (c, ct) = pair?;

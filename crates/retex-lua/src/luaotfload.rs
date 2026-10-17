@@ -234,7 +234,10 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         for (i, p) in tex.params.iter().enumerate() {
             params[i + 1] = *p;
         }
-        let mut chars = HashMap::with_capacity(tex.num_chars());
+        let mut chars = HashMap::with_capacity_and_hasher(
+            tex.num_chars(),
+            retex_engine::hash::FastHash::default(),
+        );
         for (code, m) in tex.chars() {
             chars.insert(
                 code,

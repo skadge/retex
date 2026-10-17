@@ -129,9 +129,51 @@ pub struct ShapeCache(std::sync::Mutex<CacheData>);
 /// What [`ShapeCache`] holds.
 #[derive(Default)]
 struct CacheData {
-    shapes: std::collections::HashMap<Vec<u32>, Vec<ShapedItem>>,
-    kerns: std::collections::HashMap<(u16, u16), i32>,
+    shapes: std::collections::HashMap<Vec<u32>, Vec<ShapedItem>, QuickHash>,
+    kerns: std::collections::HashMap<(u16, u16), i32, QuickHash>,
 }
+
+/// A fast multiply-rotate hash for the cache keys (character codes and
+/// glyph pairs); SipHash's collision resistance is not needed here.
+#[derive(Default, Clone, Copy)]
+struct QuickHasher(u64);
+
+impl std::hash::Hasher for QuickHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            self.write_u64(u64::from_le_bytes([
+                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7],
+            ]));
+        }
+        let mut last = bytes.len() as u64;
+        for (i, &b) in chunks.remainder().iter().enumerate() {
+            last ^= u64::from(b) << (8 * (i + 1));
+        }
+        self.write_u64(last);
+    }
+    #[inline]
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    #[inline]
+    fn write_u32(&mut self, n: u32) {
+        self.write_u64(u64::from(n));
+    }
+    #[inline]
+    fn write_u16(&mut self, n: u16) {
+        self.write_u64(u64::from(n));
+    }
+    #[inline]
+    fn write_usize(&mut self, n: usize) {
+        self.write_u64(n as u64);
+    }
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+}
+
+type QuickHash = std::hash::BuildHasherDefault<QuickHasher>;
 
 impl Clone for ShapeCache {
     fn clone(&self) -> Self {
