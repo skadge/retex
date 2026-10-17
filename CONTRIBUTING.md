@@ -163,7 +163,10 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
   for `--baseline`. The candidate is called exactly like luatex:
   `CMD --fmt=lualatex -interaction=nonstopmode -shell-escape -utc
   -jobname=NAME "\input NAME.lvt"`. So the candidate must accept luatex's
-  command line and run single-pass.
+  command line and run single-pass; the default candidate is
+  `target/release/retex --compat=lualatex --passes=1`. l3build sets
+  `max_print_line=9999` in the environment, which the engine reads through
+  kpathsea like luatex.
 * **Output.** The command prints a per-test table, including the baseline
   status when there is one. It writes JSON with each test's status, time and
   failure reason (first TeX error, missing gnuplot, size of the difference).

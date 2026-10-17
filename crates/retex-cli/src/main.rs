@@ -105,6 +105,28 @@ fn cache_dir() -> std::path::PathBuf {
     base.join("retex").join(env!("CARGO_PKG_VERSION"))
 }
 
+/// Takes `max_print_line`, `error_line` and `half_error_line` from
+/// kpathsea (texmf.cnf or the environment), as luatex does; l3build sets
+/// `max_print_line=9999`. Values outside TeX's limits (tex.web §14: error
+/// lines of at most 255 characters, a half error line between 30 and the
+/// error line minus 15, print lines of at least 60) are ignored.
+fn set_line_lengths(engine: &mut Engine, kpse: &retex_kpath::Kpathsea) {
+    let var = |name| {
+        kpse.var_value(name)
+            .and_then(|v| v.trim().parse::<usize>().ok())
+    };
+    let p = &mut engine.printer;
+    if let Some(n) = var("max_print_line").filter(|&n| n >= 60) {
+        p.max_print_line = n;
+    }
+    if let Some(n) = var("error_line").filter(|&n| (45..=255).contains(&n)) {
+        p.error_line = n;
+    }
+    if let Some(n) = var("half_error_line").filter(|&n| n >= 30) {
+        p.half_error_line = n.min(p.error_line - 15);
+    }
+}
+
 /// Creates an engine with kpathsea and Lua attached.
 fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
     let mut engine = Engine::new(opts, term);
@@ -112,7 +134,10 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>) -> Engine {
     let mut kopts = retex_kpath::Options::lualatex();
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     match retex_kpath::Kpathsea::new(kopts) {
-        Ok(k) => engine.kpse = Some(retex_kpath::shared(k)),
+        Ok(k) => {
+            set_line_lengths(&mut engine, &k);
+            engine.kpse = Some(retex_kpath::shared(k));
+        }
         Err(e) => eprintln!("retex: kpathsea: {e}"),
     }
     retex_engine::timing::mark("create: kpathsea");

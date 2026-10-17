@@ -133,9 +133,15 @@ pub fn run(mut args: Args) -> Result<bool> {
     let engine = if baseline {
         None
     } else {
-        let spec =
-            engine.unwrap_or_else(|| root.join("target/release/retex").to_string_lossy().into());
-        let e = EngineCmd::parse(&spec, &cwd)?;
+        // l3build reads the log of one run, as luatex writes it, and does
+        // its own reruns: retex runs in compatibility mode, single-pass.
+        let e = match engine {
+            Some(spec) => EngineCmd::parse(&spec, &cwd)?,
+            None => EngineCmd {
+                program: root.join("target/release/retex").to_string_lossy().into(),
+                args: vec!["--compat=lualatex".into(), "--passes=1".into()],
+            },
+        };
         e.check_exists()?;
         Some(e)
     };
