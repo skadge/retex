@@ -141,6 +141,9 @@ impl PdfBackend {
             self.error = Some(e.to_string());
             return None;
         }
+        if let Some(&(res, obj)) = engine.pdf.fonts.get(&f) {
+            doc.preset_font(id, res, retex_pdf::ObjRef(obj as u32));
+        }
         self.fonts.insert(f, (id, lf.clone()));
         Some((id, lf))
     }

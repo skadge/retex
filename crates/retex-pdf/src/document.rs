@@ -275,6 +275,18 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
+    /// Gives PDF font `font` the resource number and `Type0` object that
+    /// TeX was told about before the font was used (`\pdffeedback
+    /// fontname`, `fontobjnum`).
+    pub fn preset_font(&mut self, font: FontId, res: u32, obj: ObjRef) {
+        if let Some(f) = self.fonts.get_mut(font.0)
+            && f.type0.is_none()
+        {
+            f.res = Some(res);
+            f.type0 = Some(obj);
+        }
+    }
+
     /// Begins a page of the given size (`\pagewidth`, `\pageheight`).
     pub fn begin_page(&mut self, width: Sp, height: Sp) -> Result<(), Error> {
         self.begin_page_as(width, height, None)
@@ -697,10 +709,12 @@ impl<W: Write> Document<W> {
                 cid,
             })?
             .width;
+        if f.used.is_empty() {
+            self.font_order.push(fid);
+        }
         f.used.insert(cid);
         if f.type0.is_none() {
             f.type0 = Some(self.w.alloc());
-            self.font_order.push(fid);
         }
         if !page.fonts.contains(&fid) {
             page.fonts.push(fid);
