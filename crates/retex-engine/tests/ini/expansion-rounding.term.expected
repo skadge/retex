@@ -1,0 +1,69 @@
+ restricted system commands enabled.
+(./expansion-rounding.tex
+2005133: -500 -500 -500 -500 -500 -500 -500 -500 -500 -500 | sign 0 set 0.00000
+ badness 10000
+2005134: -499 -499 -499 -499 -499 -499 -499 -499 -499 -499 | sign 0 set 1.00000
+ badness 1000000
+6003376: 499 499 499 499 499 499 499 499 499 499 | sign 0 set 0.00000 badness 1
+0000
+6003377: 500 500 500 500 500 500 500 500 500 500 | sign 0 set 1.00000 badness 1
+000000
+4082299: 19 19 19 19 19 19 19 19 19 19 | sign 0 set 0.00000 badness 10000
+4082300: 20 20 20 20 20 20 20 20 20 20 | sign 0 set 1.00000 badness 1000000
+3926210: -20 -20 -20 -20 -20 -20 -20 -20 -20 -20 | sign 0 set 0.00000 badness 1
+0000
+3926211: -19 -19 -19 -19 -19 -19 -19 -19 -19 -19 | sign 0 set 1.00000 badness 1
+000000
+100000: -20 k-917 -20 k-917 -20 k-917 -20 | sign 0 set 1.00000 badness 1000000
+4000000: 20 k-918 20 k-918 20 k-918 20 | sign 0 set 0.00000 badness 10000
+100000: -20 k-687 -10 k-687 -20 k-687 -10 | sign 0 set 1.00000 badness 1000000
+4000000: 20 k-688 10 k-688 20 k-688 10 | sign 0 set 0.00000 badness 10000
+100000: 0 k-456 -20 k-456 0 k-456 -20 | sign 0 set 1.00000 badness 1000000
+4000000: 0 k-456 20 k-456 0 k-456 20 | sign 0 set 0.00000 badness 10000
+100000: -20 k916 -20 k916 -20 k916 -20 | sign 0 set 1.00000 badness 1000000
+4000000: 20 k917 20 k917 20 k917 20 | sign 0 set 0.00000 badness 10000
+4006232: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 10000
+4006233: 1 1 1 1 1 1 1 1 1 1 | sign 0 set 1.00000 badness 1000000
+4084250: 20 20 20 20 20 20 20 20 20 20 | sign 0 set 1.00000 badness 1000000
+4005231: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 10000
+4005232: 0 0 0 0 0 1 1 1 1 1 | sign 0 set 1.00000 badness 1000000
+4006232: 0 0 0 0 0 1 1 1 1 1 | sign 0 set 1.00000 badness 1000000
+4006233: -1 -1 -1 -1 -1 1 1 1 1 1 | sign 0 set 0.00000 badness 10000
+1000000: -497 -497 -497 -497 -497 -497 -497 -497 -497 -497 | sign 0 set 1.00000
+ badness 1000000
+40042500: 994 994 994 994 994 994 994 994 994 994 | sign 0 set 0.00000 badness 
+10000
+4010288: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 10000
+4010289: 3 3 3 3 3 3 3 3 3 3 | sign 0 set 1.00000 badness 1000000
+1000000: -18 -18 -18 -18 -18 -18 -18 -18 -18 -18 | sign 0 set 1.00000 badness 1
+000000
+4010216: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 10000
+4010217: 4 4 4 4 4 4 4 4 4 4 | sign 0 set 1.00000 badness 1000000
+3998285: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 1.00000 badness 1000000
+3998284: -4 -4 -4 -4 -4 -4 -4 -4 -4 -4 | sign 0 set 0.00000 badness 10000
+Tight \hbox (badness 0) in paragraph at lines 106--106
+[]\i CCCCC CCCCC
+
+\hbox(6.10352+0.0)x61.09938, glue set - 0.13667, direction TLT []
+
+4004209: 0 0 0 0 0 0 0 0 0 0 | sign 2 set 0.13667 badness 0
+4004210: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 0
+4004290: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 0
+Loose \hbox (badness 0) in paragraph at lines 109--109
+[]\i CCCCC CCCCC
+
+\hbox(6.10352+0.0)x61.10063, glue set 0.13667, direction TLT []
+
+4004291: 0 0 0 0 0 0 0 0 0 0 | sign 1 set 0.13667 badness 0
+4004290: 0 0 0 0 0 0 0 0 0 0 | sign 1 set 0.00061 badness 0
+4004210: 0 0 0 0 0 0 0 0 0 0 | sign 0 set 0.00000 badness 0
+> \box0=
+\vbox(6.10352+0.0)x61.10062, direction TLT []
+
+! OK.
+l.112 ...x0\vbox{\hsize=4004290sp \T\par}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on expansion-rounding.log.

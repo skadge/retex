@@ -1377,10 +1377,18 @@ impl Engine {
                 }
             };
             self.start_adjust_lists();
-            if adjust_spacing {
-                self.expand_line(line, cur_width);
-            }
-            let just_box = self.hpack(line, PackSpec::Exactly(cur_width));
+            // A line whose expansion ratio rounds to 0 keeps its natural
+            // glue (see `expand_line`).
+            let natural = adjust_spacing && self.expand_line(line, cur_width);
+            let just_box = if natural {
+                let b = self.hpack(line, PackSpec::Additional(0));
+                if let Some(bd) = self.nodes.box_data_mut(b) {
+                    bd.width = cur_width;
+                }
+                b
+            } else {
+                self.hpack(line, PackSpec::Exactly(cur_width))
+            };
             self.ts.just_box = just_box;
             self.nodes.set_subtype(just_box, 1);
             if let Some(b) = self.nodes.box_data_mut(just_box) {

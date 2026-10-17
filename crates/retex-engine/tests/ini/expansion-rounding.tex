@@ -1,0 +1,114 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Rounding in font expansion, with fonts of chosen widths and kerns: the
+% font "tf-<wA>-<wB>-<k>" has characters A and B of widths wA and wB (sp)
+% with the kern k between them (none if 0), and C of width wA. Each test
+% line typesets a one-line paragraph at a width in sp and shows the
+% factors of its glyphs (in thousandths), the expansion of its kerns (sp),
+% its glue setting and the badness.
+\begingroup \catcode`\%=12
+\directlua{
+callback.register("define_font", function(name, size)
+  local wa, wb, k = name:match("^tf.(%d+).(%d+).(-?%d+)$")
+  if not wa then return font.read_tfm(name, size) end
+  wa, wb, k = tonumber(wa), tonumber(wb), tonumber(k)
+  local ka, kb
+  if k \string~= 0 then ka = {[66] = k, [65] = k} kb = {[65] = k} end
+  return {
+    name = name, size = 655360, designsize = 655360, type = "real",
+    parameters = {slant = 0, space = 0, space_stretch = 0, space_shrink = 0,
+      x_height = 300000, quad = 655360, extra_space = 0},
+    characters = {
+      [65] = {width = wa, height = 400000, depth = 0, kerns = ka},
+      [66] = {width = wb, height = 400000, depth = 0, kerns = kb},
+      [67] = {width = wa, height = 400000, depth = 0},
+    },
+  }
+end)
+function efs(w, bad)
+  for l in node.traverse(tex.box[0].list) do
+    if l.id == node.id("hlist") then
+      local s = {}
+      for n in node.traverse(l.list) do
+        if n.id == node.id("glyph") then s[\string#s+1] = n.expansion_factor // 1000
+        elseif n.id == node.id("kern") then s[\string#s+1] = "k" .. n.expansion_factor end
+      end
+      texio.write_nl(w .. ": " .. table.concat(s, " ") .. " | sign " .. l.glue_sign
+        .. " set " .. string.format("%.5f", l.glue_set) .. " badness " .. bad)
+    end
+  end
+end}
+\endgroup
+\parindent0pt \tolerance10000 \parfillskip0pt \adjustspacing2
+\hbadness10000 \hfuzz16383pt \tracingonline1
+\def\t#1#2{\setbox0\vbox{\hsize=#1sp #2\par\xdef\b{\the\badness}}%
+  \directlua{efs(#1, \b)}}
+% A glyph's stretch and shrink are the differences between its width and
+% its width expanded to the limit (rounded): 400425 sp at 50% gives
+% 200213 sp of stretch, 200212 sp of shrink. The factor changes where the
+% ratio, rounded to thousandths, reaches 999.
+\font\a=tf-400425-400425-0 \a \expandglyphsinfont\a 500 500 1
+\t{2005133}{CCCCCCCCCC}
+\t{2005134}{CCCCCCCCCC}
+\t{6003376}{CCCCCCCCCC}
+\t{6003377}{CCCCCCCCCC}
+% With an \efcode, that amount is scaled and rounded again.
+\font\b=tf-400425-400476-0 \b \expandglyphsinfont\b 20 20 1 \efcode\b`C=999
+\t{4082299}{CCCCCCCCCC}
+\t{4082300}{CCCCCCCCCC}
+\t{3926210}{CCCCCCCCCC}
+\t{3926211}{CCCCCCCCCC}
+% Kerns likewise (-917.5 sp at 2%: 917 sp of shrink, 918 sp of stretch),
+% scaled by the integer mean of the \efcode s of their neighbours.
+\font\c=tf-400425-400475--45875 \c \expandglyphsinfont\c 20 20 1
+\t{100000}{ABAB}
+\t{4000000}{ABAB}
+\efcode\c`A=999 \efcode\c`B=500
+\t{100000}{ABAB}
+\t{4000000}{ABAB}
+\efcode\c`A=-5 \efcode\c`B=1000
+\t{100000}{ABAB}
+\t{4000000}{ABAB}
+\font\d=tf-400425-400475-45825 \d \expandglyphsinfont\d 20 20 1
+\t{100000}{ABAB}
+\t{4000000}{ABAB}
+% \efcode s above 1000 widen the stretch but not the factor; negative ones
+% give no stretch, and a factor of the other sign.
+\font\e=tf-400425-400477-0 \e \expandglyphsinfont\e 20 20 1 \efcode\e`C=1500
+\t{4006232}{CCCCCCCCCC}
+\t{4006233}{CCCCCCCCCC}
+\t{4084250}{CCCCCCCCCC}
+\efcode\e`A=-500 \efcode\e`C=1000
+\t{4005231}{AAAAACCCCC}
+\t{4005232}{AAAAACCCCC}
+\t{4006232}{AAAAACCCCC}
+\t{4006233}{AAAAACCCCC}
+% The stretch limit is at most 1000, the shrink limit at most 500, both
+% rounded down to multiples of the step; the factor is rounded to
+% thousandths, then to a multiple of the step.
+\font\f=tf-400425-400478-0 \f \expandglyphsinfont\f 1500 600 7
+\t{1000000}{CCCCCCCCCC}
+\t{40042500}{CCCCCCCCCC}
+\font\g=tf-400427-400425-0 \g \expandglyphsinfont\g 20 20 3
+\t{4010288}{CCCCCCCCCC}
+\t{4010289}{CCCCCCCCCC}
+\t{1000000}{CCCCCCCCCC}
+\font\h=tf-400425-400479-0 \h \expandglyphsinfont\h 20 20 4
+\t{4010216}{CCCCCCCCCC}
+\t{4010217}{CCCCCCCCCC}
+\t{3998285}{CCCCCCCCCC}
+\t{3998284}{CCCCCCCCCC}
+% A line whose ratio rounds to 0 keeps its natural glue, with badness 0
+% (but not one with infinite stretch that stretches).
+\hbadness-1
+\font\i=tf-400425-400480-0 \i \expandglyphsinfont\i 20 20 1
+\def\T{CCCCC\hskip0pt plus 300sp minus 300sp CCCCC}
+\t{4004209}{\T}
+\t{4004210}{\T}
+\t{4004290}{\T}
+\t{4004291}{\T}
+\t{4004290}{\hskip0pt plus 1fil\T}
+\t{4004210}{\hskip0pt plus 1fil\T}
+\setbox0\vbox{\hsize=4004290sp \T\par}\showbox0
+\hbadness10000
+\end

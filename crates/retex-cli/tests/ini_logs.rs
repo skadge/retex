@@ -37,6 +37,7 @@ const MUST_PASS: &[&str] = &[
     "everyeof",
     "exhyphen",
     "expansion",
+    "expansion-rounding",
     "expandglyphs",
     "firstpass",
     "fontdimen-grow",

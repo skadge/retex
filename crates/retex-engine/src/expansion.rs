@@ -10,30 +10,44 @@
 //! expansion*; Hàn Thế Thành's thesis, chapter 4).
 //!
 //! The arithmetic below was established by black-box tests against LuaTeX
-//! 1.22:
+//! 1.22 (fonts with chosen widths and kerns, lines swept across rounding
+//! boundaries one sp at a time):
 //!
-//! * A glyph of width *w* with `\efcode` *e* (default 1000) can stretch by
-//!   round(*w*·stretch·*e*/10⁶) and shrink by round(*w*·shrink·*e*/10⁶). A
-//!   font kern between two glyphs of an expandable font contributes
-//!   round(*k*·limit·*ē*/10⁶), where *ē* is the integer mean of the two
-//!   `\efcode`s. Since kerns are usually negative, they reduce both the
-//!   stretchability and the shrinkability of the line.
+//! * `\expandglyphsinfont` limits the stretch to 1000 and the shrink to
+//!   500, and rounds both down to multiples of the step.
+//! * A glyph of width *w* with `\efcode` *e* (default 1000) can stretch
+//!   by round(*s*·*e*/1000), where *s* = round(*w*·(1000 + stretch)/1000)
+//!   − *w* is the stretch of the glyph at the font's limit; it can shrink
+//!   by round(*s*′·*e*/1000), *s*′ = *w* − round(*w*·(1000 − shrink)/1000).
+//!   Rounding the expanded width rather than the difference matters for
+//!   halves: 400425 sp at 50% stretches by 200213 sp but shrinks by
+//!   200212 sp. A negative `\efcode` counts as 0 here; one above 1000
+//!   counts in full.
+//! * A font kern between two glyphs of an expandable font contributes the
+//!   same amounts computed from the kern *k* and the integer mean *ē* of
+//!   the two `\efcode`s (truncated, not limited to 0…1000): −45875 sp at
+//!   2% stretches by −918 sp and shrinks by −917 sp. Since kerns are
+//!   usually negative, they reduce both the stretchability and the
+//!   shrinkability of the line.
 //! * With `\adjustspacing` ≥ 2 the line breaker adds these amounts to the
 //!   line's stretch and shrink: the shortfall is first taken up by font
 //!   expansion and only the remainder by glue (badness 0 when expansion
 //!   suffices). With 3, kerns do not take part.
 //! * When a line of a paragraph is packaged (any `\adjustspacing` > 0), the
 //!   ratio *r* = round(1000·shortfall/total font stretch or shrink), at most
-//!   1000 in magnitude, sets each glyph's factor to
-//!   round(*r*·limit·*e*/(10⁶·step))·step·1000 (negative when shrinking),
-//!   and each expandable kern's `expansion_factor` (an amount in sp) to its
+//!   1000 in magnitude, sets each glyph's factor in thousandths to
+//!   round(round(*r*·limit·*e*/10⁶)/step)·step (negative when shrinking,
+//!   with the glyph's own `\efcode`, at most the limit in magnitude), and
+//!   each expandable kern's `expansion_factor` (an amount in sp) to its
 //!   full stretch amount when the line stretches, or its full shrink amount
 //!   when it shrinks, whatever the ratio. The glue then takes up the rest.
-//!   A line with infinitely stretchable glue is not expanded when it
-//!   stretches (it is when it shrinks). Explicit `\hbox`es are never
-//!   expanded.
-//! * An expanded glyph is round(*w*·factor/10⁶) wider; a kern is wider by
-//!   its `expansion_factor`. `\showbox` shows neither.
+//!   If *r* is 0 (the shortfall is within half a thousandth of the font
+//!   stretch or shrink), nothing is expanded and the line keeps its
+//!   natural glue, with badness 0 and no warning. A line with infinitely
+//!   stretchable glue is not expanded when it stretches (it is when it
+//!   shrinks). Explicit `\hbox`es are never expanded.
+//! * An expanded glyph is round(*w*·(10⁶ + factor)/10⁶) wide; a kern is
+//!   wider by its `expansion_factor`. `\showbox` shows neither.
 
 use crate::Engine;
 use crate::nodes::{NodeData, NodeRef, id, kern_sub};
@@ -49,6 +63,37 @@ pub struct FontExpansion {
     pub shrink: i32,
     /// Step, in thousandths.
     pub step: i32,
+}
+
+impl FontExpansion {
+    /// The expansion parameters given to `\expandglyphsinfont`, if they
+    /// make the font expandable. The stretch limit is at most 1000, the
+    /// shrink limit at most 500, and both are rounded down to multiples
+    /// of the step.
+    pub fn new(stretch: i32, shrink: i32, step: i32) -> Option<FontExpansion> {
+        let step = step.clamp(0, 1000);
+        if step == 0 {
+            return None;
+        }
+        let limit = |l: i32, max: i32| l.clamp(0, max) / step * step;
+        let e = FontExpansion {
+            stretch: limit(stretch, 1000),
+            shrink: limit(shrink, 500),
+            step,
+        };
+        (e.stretch > 0 || e.shrink > 0).then_some(e)
+    }
+
+    /// The stretch and shrink of a glyph or font kern of width `w` with
+    /// `\efcode` `e`: the difference between `w` expanded to the font's
+    /// limit and `w`, scaled by `e`/1000.
+    fn amounts(self, w: i32, e: i64) -> FontStretch {
+        let full = |limit: i32| i64::from(expanded_width(w, limit * 1000)) - i64::from(w);
+        FontStretch {
+            stretch: round_div(full(self.stretch) * e, 1000) as i32,
+            shrink: round_div(-full(-self.shrink) * e, 1000) as i32,
+        }
+    }
 }
 
 /// Width `w` expanded by `ef` millionths.
@@ -84,17 +129,9 @@ impl Engine {
 
     /// `\expandglyphsinfont f stretch shrink step`.
     pub fn set_font_expansion(&mut self, f: u32, stretch: i32, shrink: i32, step: i32) {
-        let e = FontExpansion {
-            stretch: stretch.clamp(0, 1000),
-            shrink: shrink.clamp(0, 1000),
-            step: step.clamp(0, 1000),
-        };
+        let e = FontExpansion::new(stretch, shrink, step);
         if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
-            fi.expansion = if (e.stretch > 0 || e.shrink > 0) && e.step > 0 {
-                Some(e)
-            } else {
-                None
-            };
+            fi.expansion = e;
         }
     }
 
@@ -106,12 +143,10 @@ impl Engine {
         let Some(x) = self.font_expansion(g.font) else {
             return FontStretch::default();
         };
-        let e = i64::from(self.ef_code(g.font, g.chr));
-        let w = i64::from(self.font_char_dimen(g.font, g.chr, 0));
-        FontStretch {
-            stretch: round_div(w * i64::from(x.stretch) * e, 1_000_000) as i32,
-            shrink: round_div(w * i64::from(x.shrink) * e, 1_000_000) as i32,
-        }
+        // A negative \efcode gives no stretch or shrink (but still a factor).
+        let e = i64::from(self.ef_code(g.font, g.chr).max(0));
+        let w = self.font_char_dimen(g.font, g.chr, 0);
+        x.amounts(w, e)
     }
 
     /// The stretch and shrink of kern `k` between nodes `prev` and `next`
@@ -136,11 +171,7 @@ impl Engine {
             return FontStretch::default();
         };
         let mean = i64::from((self.ef_code(a.font, a.chr) + self.ef_code(b.font, b.chr)) / 2);
-        let kw = i64::from(*kern);
-        FontStretch {
-            stretch: round_div(kw * i64::from(x.stretch) * mean, 1_000_000) as i32,
-            shrink: round_div(kw * i64::from(x.shrink) * mean, 1_000_000) as i32,
-        }
+        x.amounts(*kern, mean)
     }
 
     /// Font stretch and shrink of the list `p` (a discretionary text):
@@ -163,8 +194,10 @@ impl Engine {
     }
 
     /// Expands the glyphs of a line of a paragraph (the hlist `list`) so
-    /// that it gets closer to width `width`, before it is packaged.
-    pub(crate) fn expand_line(&mut self, list: NodeRef, width: i32) {
+    /// that it gets closer to width `width`, before it is packaged. Returns
+    /// true if the line is to be left at its natural size (its glue not
+    /// set), which LuaTeX does when the expansion ratio rounds to 0.
+    pub(crate) fn expand_line(&mut self, list: NodeRef, width: i32) -> bool {
         let kerns = self.eqtb.int(ip::ADJUSTSPACING) != 3;
         // Natural width with unexpanded glyphs and kerns, and the font
         // stretch and shrink.
@@ -242,25 +275,28 @@ impl Engine {
             p = next;
         }
         if !any {
-            return;
+            return false;
         }
         let x = i64::from(width) - nat;
         if x > 0 && infinite_stretch {
             // Infinitely stretchable glue takes it all (the last line of a
             // paragraph): no expansion.
-            return;
+            return false;
         }
         let (ratio, total) = if x > 0 {
             (1, fs.stretch)
         } else if x < 0 {
             (-1, fs.shrink)
         } else {
-            return;
+            return false;
         };
         if total <= 0 {
-            return;
+            return false;
         }
         let r = (round_div(x.abs() * 1000, i64::from(total))).min(1000) * ratio;
+        if r == 0 {
+            return true;
+        }
         let mut prev = NodeRef::NULL;
         let mut p = list;
         while !p.is_null() {
@@ -292,6 +328,7 @@ impl Engine {
             prev = p;
             p = next;
         }
+        false
     }
 
     /// Sets the expansion factor of glyph `p` for the ratio `r`
@@ -306,9 +343,10 @@ impl Engine {
         let limit = i64::from(if stretching { e.stretch } else { e.shrink });
         let code = i64::from(self.ef_code(f, c));
         let step = i64::from(e.step);
-        let n = round_div(r * limit * code, 1_000_000 * step);
+        // The factor in thousandths, then rounded to a multiple of the step.
+        let n = round_div(round_div(r * limit * code, 1_000_000), step) * step;
         if let NodeData::Glyph(g) = self.nodes.data_mut(p) {
-            g.expansion_factor = (n * step * 1000) as i32;
+            g.expansion_factor = (n.clamp(-limit, limit) * 1000) as i32;
         }
     }
 
@@ -351,7 +389,32 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
-    use super::expanded_width;
+    use super::{FontExpansion, FontStretch, expanded_width};
+
+    #[test]
+    fn limits() {
+        let e = |a, b, c| FontExpansion::new(a, b, c).map(|e| (e.stretch, e.shrink, e.step));
+        assert_eq!(e(20, 20, 1), Some((20, 20, 1)));
+        assert_eq!(e(1500, 600, 7), Some((994, 497, 7)));
+        assert_eq!(e(20, 20, 3), Some((18, 18, 3)));
+        assert_eq!(e(20, 0, 20), Some((20, 0, 20)));
+        assert_eq!(e(20, 20, 0), None);
+        assert_eq!(e(0, 0, 1), None);
+    }
+
+    #[test]
+    fn amounts() {
+        let x = |a, b| FontExpansion::new(a, b, 1).unwrap();
+        let st = |stretch, shrink| FontStretch { stretch, shrink };
+        // Halves: the expanded widths are rounded, not the differences.
+        assert_eq!(x(500, 500).amounts(400_425, 1000), st(200_213, 200_212));
+        assert_eq!(x(20, 20).amounts(-45_875, 1000), st(-918, -917));
+        assert_eq!(x(20, 20).amounts(45_875, 1000), st(918, 917));
+        // The \efcode scales the rounded amounts.
+        assert_eq!(x(20, 20).amounts(400_425, 999), st(8001, 8000));
+        assert_eq!(x(20, 20).amounts(-45_875, 749), st(-688, -687));
+        assert_eq!(x(20, 20).amounts(345_886, 1000), st(6918, 6918));
+    }
 
     #[test]
     fn expanded_widths() {
