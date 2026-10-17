@@ -198,10 +198,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         && let retex_font::FontSource::Any(base) = &req.source
     {
         let id = with_engine(lua, |e| {
-            e.load_tfm(base.as_bytes(), size).map(|mut info| {
-                info.name = name.as_bytes().to_vec();
-                e.register_font(info)
-            })
+            e.load_tfm_font(base.as_bytes(), size, name.as_bytes())
         })?;
         if let Some(i) = id {
             return Ok(Value::Integer(i64::from(i)));
@@ -227,10 +224,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         let plain = name.strip_prefix("file:").unwrap_or(name);
         let plain = plain.split(':').next().unwrap_or(plain).to_owned();
         let id = with_engine(lua, |e| {
-            e.load_tfm(plain.as_bytes(), size).map(|mut info| {
-                info.name = name.as_bytes().to_vec();
-                e.register_font(info)
-            })
+            e.load_tfm_font(plain.as_bytes(), size, name.as_bytes())
         })?;
         return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
@@ -278,6 +272,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             right_boundary: None,
             expansion: None,
             size_spec: i32::MIN,
+            vf: None,
             math_chars: {
                 let mc = tex.math_chars(&font.file);
                 (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))

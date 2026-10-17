@@ -178,7 +178,24 @@ pub struct FontInfo {
     /// The size requested by `\font` (positive `at` size, or minus the
     /// `scaled` factor); `i32::MIN` if not loaded by `\font`.
     pub size_spec: i32,
+    /// How to draw the characters, for a TFM font that has a virtual
+    /// font (`.vf`) of the same name.
+    pub vf: Option<std::rc::Rc<VirtualFont>>,
 }
+
+/// The drawing instructions of a virtual font at the size it was loaded
+/// at: shipping out a character runs its packet instead of drawing it.
+#[derive(Debug, Default)]
+pub struct VirtualFont {
+    /// The engine font of each local font (0, the null font, if it could
+    /// not be loaded).
+    pub fonts: Vec<u32>,
+    /// The packet of each character, in sp.
+    pub packets: HashMap<u32, Box<[retex_font::vf::Command]>, crate::hash::FastHash>,
+}
+
+/// How deeply virtual fonts may refer to other virtual fonts.
+const VF_MAX_DEPTH: u32 = 8;
 
 /// One part of an extensible OpenType math character (scaled points).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +257,7 @@ impl FontInfo {
             size_spec: i32::MIN,
             data: None,
             expansion: None,
+            vf: None,
         }
     }
 }
@@ -660,8 +678,7 @@ impl Engine {
             size,
         };
         if self.fonts.loader.is_none() {
-            let info = self.load_tfm(name, size)?;
-            return Some(self.register_font(info));
+            return self.load_tfm_font(name, size, name);
         }
         let mut loader = self.fonts.loader.take()?;
         let info = loader.load(&req);
@@ -733,7 +750,76 @@ impl Engine {
             size_spec: i32::MIN,
             data: Some(tfm_font_data(tfm, data)),
             expansion: None,
+            vf: None,
         })
+    }
+
+    /// Loads TFM font `tfm_name` at `size` and registers it under the name
+    /// `font_name` (what `\fontname` shows). If there is a virtual font of
+    /// the same name, its local fonts are loaded too (observed in LuaTeX:
+    /// right after the font, in definition order, reusing a loaded TFM font
+    /// of the same name and size) and its packets are attached.
+    pub fn load_tfm_font(&mut self, tfm_name: &[u8], size: i32, font_name: &[u8]) -> Option<u32> {
+        self.load_tfm_font_at_depth(tfm_name, size, font_name, 0)
+    }
+
+    fn load_tfm_font_at_depth(
+        &mut self,
+        tfm_name: &[u8],
+        size: i32,
+        font_name: &[u8],
+        depth: u32,
+    ) -> Option<u32> {
+        let mut info = self.load_tfm(tfm_name, size)?;
+        info.name = font_name.to_vec();
+        let size = info.size;
+        let f = self.register_font(info);
+        if depth < VF_MAX_DEPTH {
+            self.attach_virtual_font(f, tfm_name, size, depth);
+        }
+        Some(f)
+    }
+
+    /// Reads the VF file `name` for font `f` (loaded at `size`), if there
+    /// is one, and loads its local fonts.
+    fn attach_virtual_font(&mut self, f: u32, name: &[u8], size: i32, depth: u32) {
+        let name_s = String::from_utf8_lossy(name).into_owned();
+        let Some(path) = self.kpse.as_ref().and_then(|k| {
+            k.borrow_mut()
+                .find_file(&name_s, retex_kpath::FileFormat::Vf)
+        }) else {
+            return;
+        };
+        let Some(data) = self.read_file_recorded(&path) else {
+            return;
+        };
+        let Ok(vf) = retex_font::vf::Vf::parse(&data) else {
+            return;
+        };
+        let mut fonts = Vec::with_capacity(vf.fonts.len());
+        for (i, lf) in vf.fonts.iter().enumerate() {
+            let lsize = vf.font_size(i, size);
+            let lname = lf.name.as_bytes();
+            let existing = (1..self.fonts.fonts.len()).find(|&g| {
+                let fi = &self.fonts.fonts[g];
+                fi.kind == FontKind::Tfm && fi.size == lsize && fi.name == lname
+            });
+            let id = match existing {
+                Some(g) => g as u32,
+                None => self
+                    .load_tfm_font_at_depth(lname, lsize, lname, depth + 1)
+                    .unwrap_or(0),
+            };
+            fonts.push(id);
+        }
+        let mut packets =
+            HashMap::with_capacity_and_hasher(vf.packets.len(), crate::hash::FastHash::default());
+        for &c in vf.packets.keys() {
+            if let Some(cmds) = vf.commands(c, size) {
+                packets.insert(c, cmds.into_boxed_slice());
+            }
+        }
+        self.fonts.fonts[f as usize].vf = Some(std::rc::Rc::new(VirtualFont { fonts, packets }));
     }
 
     /// The lig/kern instruction of font `f` for the pair (`left`, `right`).

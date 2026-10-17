@@ -67,6 +67,46 @@ pub struct Tfm {
     pub bchar_label: Option<usize>,
 }
 
+/// TeX's fixed-point multiplication of `fix_word`s by a size
+/// (`store_scaled`, §571–§572), extended to fix_words of any magnitude
+/// (virtual font packets can move by more than 16 design units).
+#[derive(Clone, Copy, Debug)]
+pub struct FixScaler {
+    z: i64,
+    alpha: i64,
+    beta: i64,
+}
+
+impl FixScaler {
+    /// A scaler for size `z` (sp, nonnegative).
+    pub fn new(z: i32) -> FixScaler {
+        // Replace z by z' and compute alpha, beta (§572).
+        let mut z = i64::from(z.max(0));
+        let mut alpha: i64 = 16;
+        while z >= 0o40000000 {
+            z /= 2;
+            alpha += alpha;
+        }
+        let beta: i64 = 256 / alpha;
+        FixScaler {
+            z,
+            alpha: alpha * z,
+            beta,
+        }
+    }
+
+    /// `w` (a fix_word: 20 fraction bits) times the size, in sp. For the
+    /// values a TFM file can hold (first byte 0 or 255) this is exactly
+    /// TeX's `store_scaled`.
+    pub fn scale(&self, w: i32) -> i32 {
+        let [a, b, c, d] = w.to_be_bytes();
+        let (b, c, d) = (i64::from(b), i64::from(c), i64::from(d));
+        let z = self.z;
+        let sw = ((((d * z) / 256) + (c * z)) / 256 + (b * z)) / self.beta;
+        (sw + i64::from(a as i8) * self.alpha) as i32
+    }
+}
+
 /// Metrics at a given size.
 #[derive(Clone, Debug)]
 pub struct ScaledTfm {
@@ -221,27 +261,8 @@ impl Tfm {
                 .map(|r| r.quotient)
                 .unwrap_or(self.design_size)
         };
-        // Replace z by z' and compute alpha, beta (§572).
-        let mut z = i64::from(z0);
-        let mut alpha: i64 = 16;
-        while z >= 0o40000000 {
-            z /= 2;
-            alpha += alpha;
-        }
-        let beta: i64 = 256 / alpha;
-        let alpha = alpha * z;
-        let store = |w: u32| -> i32 {
-            let [a, b, c, d] = w.to_be_bytes();
-            let (b, c, d) = (i64::from(b), i64::from(c), i64::from(d));
-            let sw = ((((d * z) / 256) + (c * z)) / 256 + (b * z)) / beta;
-            (if a == 0 {
-                sw
-            } else if a == 255 {
-                sw - alpha
-            } else {
-                0
-            }) as i32
-        };
+        let scaler = FixScaler::new(z0);
+        let store = |w: u32| scaler.scale(w as i32);
         let mut chars = Vec::new();
         for (k, ci) in self.chars.iter().enumerate() {
             if ci.width_index == 0 {

@@ -47,6 +47,7 @@ pub mod shape;
 pub mod texfont;
 pub mod tfm;
 mod unicode_tables;
+pub mod vf;
 
 pub use font::OpenTypeFont;
 pub use loader::{FontLoader, LoadedFont};

@@ -188,6 +188,85 @@ struct CharsSnap {
         Option<std::rc::Rc<std::collections::HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
 }
 
+/// `font.read_vf(name, size)`: the virtual font `name` loaded at `size`,
+/// as LuaTeX reports it (observed with LuaTeX 1.22): `name`, `checksum`
+/// (signed), `designsize`, `size`, `header` (the preamble comment),
+/// `fonts` (`{ name = …, size = … }` in definition order) and
+/// `characters`, each with its `width` as the raw fix_word of the VF file
+/// and its `commands` in sp (see [`retex_font::vf::Vf::commands`]).
+/// Returns nothing if there is no such file.
+fn read_vf(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
+    use retex_font::vf::Command;
+    let data = with_engine(lua, |e| {
+        let path = e
+            .kpse
+            .as_ref()?
+            .borrow_mut()
+            .find_file(name, retex_kpath::FileFormat::Vf)?;
+        e.read_file_recorded(&path)
+    })?;
+    let Some(vf) = data.and_then(|d| retex_font::vf::Vf::parse(&d).ok()) else {
+        return Ok(Value::Nil);
+    };
+    let t = lua.create_table()?;
+    t.set("name", name)?;
+    t.set("checksum", vf.checksum as i32)?;
+    t.set("designsize", vf.design_size_sp())?;
+    t.set("size", size)?;
+    t.set("header", lua.create_string(&vf.comment)?)?;
+    let fonts = lua.create_table()?;
+    for (i, f) in vf.fonts.iter().enumerate() {
+        let ft = lua.create_table()?;
+        ft.set("name", f.name.as_str())?;
+        ft.set("size", vf.font_size(i, size))?;
+        fonts.set(i + 1, ft)?;
+    }
+    t.set("fonts", fonts)?;
+    let chars = lua.create_table()?;
+    for (&c, p) in &vf.packets {
+        let ct = lua.create_table()?;
+        ct.set("width", p.width)?;
+        let cmds = lua.create_table()?;
+        for (k, cmd) in vf.commands(c, size).unwrap_or_default().iter().enumerate() {
+            let e = lua.create_table()?;
+            match cmd {
+                Command::Font(i) => {
+                    e.push("font")?;
+                    e.push(i + 1)?;
+                }
+                Command::Char(ch) => {
+                    e.push("char")?;
+                    e.push(*ch)?;
+                }
+                Command::Rule { height, width } => {
+                    e.push("rule")?;
+                    e.push(*height)?;
+                    e.push(*width)?;
+                }
+                Command::Right(x) => {
+                    e.push("right")?;
+                    e.push(*x)?;
+                }
+                Command::Down(y) => {
+                    e.push("down")?;
+                    e.push(*y)?;
+                }
+                Command::Push => e.push("push")?,
+                Command::Pop => e.push("pop")?,
+                Command::Special(s) => {
+                    e.push("special")?;
+                    e.push(lua.create_string(s)?)?;
+                }
+            }
+            cmds.set(k + 1, e)?;
+        }
+        ct.set("commands", cmds)?;
+        chars.set(c, ct)?;
+    }
+    t.set("characters", chars)?;
+    Ok(Value::Table(t))
+}
+
 /// Installs `font`.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
@@ -245,6 +324,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             };
             let info = crate::fonttable::font_from_table(&tbl)?;
             with_engine(lua, |e| i64::from(e.register_font(info)))
+        })?,
+    )?;
+    t.set(
+        "read_vf",
+        lua.create_function(|lua, (name, size): (mlua::String, i64)| {
+            read_vf(lua, &name.to_str()?, size as i32)
         })?,
     )?;
     t.set("frozen", lua.create_function(|_, _f: i64| Ok(false))?)?;

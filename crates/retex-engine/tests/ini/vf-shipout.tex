@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% Virtual fonts: \font loads the local fonts of the VF right after the
+% font, reusing a TFM font of the same name and size; shipout writes the
+% characters of the local fonts (packets with moves, rules, push/pop and
+% fonts at other sizes); specials in packets are dropped.
+\font\x=ptmr8t
+\font\y=zptmcm7v
+\font\z=ptmr8r
+\message{[\fontname\x] \directlua{tex.print(font.max())} \fontname\z}
+\font\w=zptmcm7t at 12pt
+\message{\directlua{tex.print(font.max())}}
+\shipout\hbox{\x A\char24 B\char27 \y \char0 \char88 \x C\w a\char0 \char40 }
+\end
