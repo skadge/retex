@@ -524,6 +524,9 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         self.get(engine).glyph(engine, font, chr, x, y);
     }
+    fn glyph_expanded(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32, ef: i32) {
+        self.get(engine).glyph_expanded(engine, font, chr, x, y, ef);
+    }
     fn rule(&mut self, x: i32, y: i32, width: i32, height: i32) {
         if let Some(b) = self.inner.as_mut() {
             b.rule(x, y, width, height);
