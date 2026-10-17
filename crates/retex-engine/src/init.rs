@@ -254,13 +254,19 @@ impl Engine {
         }
         // Date and time (local, or UTC with `-utc`).
         self.start_time = crate::clock::StartTime::new(epoch, utc);
+        self.set_date_and_time();
+        self.random_seed = ((self.start_time.unix % 1_000_000) as i32).abs();
+    }
+
+    /// Sets `\time`, `\day`, `\month` and `\year` to the job's start
+    /// (`fix_date_and_time`), also after a format brought its own values.
+    fn set_date_and_time(&mut self) {
         let c = self.start_time.civil();
         use pg::assign_int as ip;
         self.eqtb.int_par[ip::TIME as usize].val = (c.hour * 60 + c.minute) as i32;
         self.eqtb.int_par[ip::DAY as usize].val = c.day as i32;
         self.eqtb.int_par[ip::MONTH as usize].val = c.month as i32;
         self.eqtb.int_par[ip::YEAR as usize].val = c.year as i32;
-        self.random_seed = ((self.start_time.unix % 1_000_000) as i32).abs();
     }
 
     fn init_known_cs(&mut self) {
@@ -496,6 +502,8 @@ impl Engine {
                 self.undump_engine(bytes)?;
             }
         }
+        // The date of the job, not of the format.
+        self.set_date_and_time();
         crate::timing::mark("format: engine state loaded");
         if let Some(h) = self.lua.clone() {
             for (name, bytes) in &sections {

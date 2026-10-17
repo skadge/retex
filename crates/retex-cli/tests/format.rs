@@ -1,4 +1,5 @@
-//! Dumping a format with `-ini … \dump` and using it in a normal run.
+//! Dumping a format with `-ini … \dump` and using it in a normal run. The
+//! date is the job's, not the format's.
 
 use std::process::Command;
 
@@ -18,12 +19,14 @@ fn dump_and_load_round_trip() {
         dir.join("use.tex"),
         "\\message{[\\hello{World}][\\the\\count42][\\the\\toks3][\\meaning\\x]\
          [\\expandafter\\meaning\\csname a@b\\endcsname][\\the\\catcode`\\{]}\
-         \\message{[\\directlua{tex.print(lang.patterns(lang.new(0)))}]}\\csname end\\endcsname\n",
+         \\message{[\\directlua{tex.print(lang.patterns(lang.new(0)))}]}\
+         \\message{[\\the\\time/\\the\\day/\\the\\month/\\the\\year]}\\csname end\\endcsname\n",
     )
     .unwrap();
     let bin = env!("CARGO_BIN_EXE_retex");
     let st = Command::new(bin)
         .args(["-ini", "-interaction=nonstopmode", "mini.ini"])
+        .env("SOURCE_DATE_EPOCH", "0")
         .current_dir(&dir)
         .output()
         .unwrap();
@@ -36,16 +39,20 @@ fn dump_and_load_round_trip() {
         .args([
             "--compat=lualatex",
             "-fmt=mini",
+            "-utc",
             "-interaction=nonstopmode",
             "use.tex",
         ])
         .env("RETEX_CACHE", &dir)
+        .env("SOURCE_DATE_EPOCH", "1790000000")
         .current_dir(&dir)
         .output()
         .unwrap();
     let term = String::from_utf8_lossy(&out.stdout);
     assert!(
-        term.contains("[Hello World!][7][abc][\\char\"41][macro:->x][1]") && term.contains("[a1b]"),
+        term.contains("[Hello World!][7][abc][\\char\"41][macro:->x][1]")
+            && term.contains("[a1b]")
+            && term.contains("[853/21/9/2026]"),
         "unexpected output:\n{term}"
     );
     let _ = std::fs::remove_dir_all(&dir);
