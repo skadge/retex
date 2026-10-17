@@ -1,0 +1,21 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Tracing: LuaTeX does not trace changes of its character code tables;
+% with \tracingmacros>1 the token lists TeX inserts are shown.
+\tracingonline=1 \tracingassigns=1 \tracingrestores=1
+{\lccode`X=32 \uccode`X=33 \catcode`X=12 \sfcode`X=999 \mathcode`X=5 \delcode`X=7 \count1=5 }
+\tracingassigns=0 \tracingrestores=0
+\font\f=cmr10 \f \textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\textfont1=\f \scriptfont1=\f \scriptscriptfont1=\f
+\font\sy=cmsy10 \font\ex=cmex10
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\tracingmacros=2 \everypar{\relax}\everyhbox{\relax}\everyvbox{\relax}
+\everymath{\relax}\everydisplay{\relax}\everycr{\noalign{}}
+\def\a{\relax}
+\setbox0\hbox{x$y$}
+\setbox0\vbox{\hsize=100pt \noindent x\a $$y$$ \halign{#\cr x\cr}}
+\output={\setbox0\box255 \deadcycles=0 }
+\vsize=100pt \hbox{}\mark{m}\write-1{w}\penalty-10000
+\tracingmacros=0
+\end

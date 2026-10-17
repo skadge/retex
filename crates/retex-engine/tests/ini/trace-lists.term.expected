@@ -1,0 +1,30 @@
+ restricted system commands enabled.
+(./trace-lists.tex{changing \tracingrestores=0}
+{into \tracingrestores=1}
+{reassigning \nolocalwhatsits=0}
+{reassigning \nolocaldirs=0}
+{changing \count1=0}
+{into \count1=5}
+{restoring \count1=0}
+{changing \tracingassigns=1}
+{into \tracingassigns=0}
+\everyhbox->\relax 
+\everymath->\relax 
+\everyvbox->\relax 
+\everypar->\relax 
+
+\a ->\relax 
+
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+\f x
+
+\hbox(4.30554+0.0)x100.0, direction TLT []
+
+\everydisplay->\relax 
+\everycr->\noalign {}
+\everycr->\noalign {}
+\everyhbox->\relax 
+\output->{\setbox 0\box 255 \deadcycles =0 }
+)
+No pages of output.
+Transcript written on trace-lists.log.

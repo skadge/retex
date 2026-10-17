@@ -384,8 +384,13 @@ impl Engine {
         self.end_diagnostic(false);
     }
 
-    /// Traces an assignment or restoration (`restore_trace`).
+    /// Traces an assignment or restoration (`restore_trace`). Observed:
+    /// LuaTeX does not trace its character code tables (\catcode,
+    /// \lccode, \uccode, \sfcode, \mathcode, \delcode).
     pub fn restore_trace(&mut self, loc: Loc, s: &str) {
+        if matches!(loc, Loc::Cat { .. } | Loc::Code(..)) {
+            return;
+        }
         self.begin_diagnostic();
         self.printer.print_char('{' as u32);
         self.printer.print_str(s);

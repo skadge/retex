@@ -384,6 +384,35 @@ impl Engine {
 
     /// Pushes a token list onto the input stack (`begin_token_list`).
     pub fn begin_token_list(&mut self, list: TokenList, kind: TokKind) {
+        // tex.web §323: with \tracingmacros>1, token lists that TeX
+        // inserts itself are shown (`\everypar->...`).
+        let name = match kind {
+            TokKind::OutputText => Some("output"),
+            TokKind::EveryParText => Some("everypar"),
+            TokKind::EveryMathText => Some("everymath"),
+            TokKind::EveryDisplayText => Some("everydisplay"),
+            TokKind::EveryHboxText => Some("everyhbox"),
+            TokKind::EveryVboxText => Some("everyvbox"),
+            TokKind::EveryJobText => Some("everyjob"),
+            TokKind::EveryCrText => Some("everycr"),
+            TokKind::EveryEofText => Some("everyeof"),
+            TokKind::MarkText => Some("mark"),
+            TokKind::WriteText => Some("write"),
+            _ => None,
+        };
+        if let Some(name) = name
+            && self
+                .eqtb
+                .int(crate::primitives_gen::assign_int::TRACINGMACROS)
+                > 1
+        {
+            self.begin_diagnostic();
+            self.printer.print_nl("");
+            self.print_esc_str(name);
+            self.printer.print_str("->");
+            self.token_show_list(&list, 0, list.len(), 10_000_000);
+            self.end_diagnostic(false);
+        }
         self.input.stack.push(Level::Tokens(TokLevel {
             list,
             loc: 0,
