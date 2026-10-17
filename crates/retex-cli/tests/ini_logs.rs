@@ -61,6 +61,7 @@ const MUST_PASS: &[&str] = &[
     "math-accent-center",
     "math-callback",
     "math-display",
+    "math-fraction-style",
     "math-lists",
     "math-params",
     "math-typeset",

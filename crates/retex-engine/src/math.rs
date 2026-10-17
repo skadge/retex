@@ -1041,6 +1041,10 @@ impl Engine {
         }
         let n = self.new_node(id::FRACTION, 0, NodeData::Fraction(Box::new(fr)));
         self.cur_list_mut().incompleat_noad = n;
+        // The denominator is read in the cramped style (observed with
+        // \mathstyle; in \Ustack this gives the denominator style).
+        let st = cramped_style(self.cur_list().math_style);
+        self.cur_list_mut().math_style = st;
     }
 
     /// The `noaxis`/`exact` options of `\Uskewed`.
