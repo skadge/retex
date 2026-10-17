@@ -236,6 +236,12 @@ pub struct Document<W: Write> {
     /// Resource dictionaries of forms whose streams are written, waiting
     /// for the forms they use (innermost last).
     form_resources: Vec<(ObjRef, Vec<u8>)>,
+    /// The resource dictionary of the page ended last, waiting likewise.
+    page_resources: Option<(ObjRef, Vec<u8>)>,
+    /// Whether [`end_page`](Self::end_page) leaves the page's resources to
+    /// [`close_page_resources`](Self::close_page_resources), so that the
+    /// forms the page uses can be written before them (LuaTeX's order).
+    pub defer_page_resources: bool,
     /// Type 1 fonts, and the TeX fonts drawn with them (font, size).
     type1: Vec<Type1Font>,
     tex_type1: HashMap<u32, (usize, Sp)>,
@@ -260,6 +266,8 @@ impl<W: Write> Document<W> {
             box_forms: std::collections::HashSet::new(),
             open_forms: Vec::new(),
             form_resources: Vec::new(),
+            page_resources: None,
+            defer_page_resources: false,
             type1: Vec::new(),
             tex_type1: HashMap::new(),
             type1_by_file: HashMap::new(),
@@ -1039,9 +1047,24 @@ impl<W: Write> Document<W> {
             self.w.write_object(*obj, body)?;
         }
 
-        self.w.write_object(p.resources, &r)?;
+        if self.defer_page_resources {
+            // Written by `close_page_resources`, after the forms the page
+            // uses (or when the next page ends or the document is finished).
+            self.close_page_resources()?;
+            self.page_resources = Some((p.resources, r));
+        } else {
+            self.w.write_object(p.resources, &r)?;
+        }
         self.last_page = Some((p.page, p.width, p.height));
         Ok(p.page)
+    }
+
+    /// Writes the resources of the page ended last.
+    pub fn close_page_resources(&mut self) -> Result<(), Error> {
+        match self.page_resources.take() {
+            Some((obj, res)) => self.w.write_object(obj, &res),
+            None => Ok(()),
+        }
     }
 
     /// Finishes the document and returns the output.
@@ -1056,6 +1079,7 @@ impl<W: Write> Document<W> {
         if self.page.is_some() {
             return Err(Error::PageOpen);
         }
+        self.close_page_resources()?;
         let Some((last_page, last_w, last_h)) = self.last_page else {
             return Err(Error::NoPages);
         };

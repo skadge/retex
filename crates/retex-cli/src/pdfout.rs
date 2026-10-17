@@ -108,7 +108,12 @@ impl PdfBackend {
         };
         match File::create(&self.path) {
             Ok(f) => match Document::new(BufWriter::new(f), opts) {
-                Ok(d) => self.doc = Some(d),
+                Ok(mut d) => {
+                    // The engine writes the forms a page uses before the
+                    // page's resources (`close_page_resources`).
+                    d.defer_page_resources = true;
+                    self.doc = Some(d);
+                }
                 Err(e) => self.error = Some(e.to_string()),
             },
             Err(e) => self.error = Some(format!("{}: {e}", self.path.display())),
@@ -396,6 +401,14 @@ impl Backend for PdfBackend {
     fn end_box_form(&mut self, _engine: &Engine) {
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.end_box_form()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn close_page_resources(&mut self, _engine: &Engine) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.close_page_resources()
         {
             self.error = Some(e.to_string());
         }

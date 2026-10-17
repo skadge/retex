@@ -317,6 +317,9 @@ pub struct Engine {
     /// Box resources to write after the page or form being written, one
     /// list per open page or form.
     pub pending_forms: Vec<Vec<u32>>,
+    /// Objects referred to (`\pdfextension refobj`) in the box resources
+    /// being written, one list per open form.
+    pub form_objects: Vec<Vec<pdfext::PdfObject>>,
     /// The `text_dirs` of the enclosing boxes.
     pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
     /// Contents of files written by `\write`, for the pass driver.

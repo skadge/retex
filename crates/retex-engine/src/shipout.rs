@@ -93,6 +93,10 @@ pub trait Backend {
     /// forms it uses.
     fn close_box_form_resources(&mut self, _engine: &Engine) {}
 
+    /// Writes the resources of the page ended last, after the forms it
+    /// uses.
+    fn close_page_resources(&mut self, _engine: &Engine) {}
+
     /// Draws box resource `index` with its lower-left corner at (x, y),
     /// scaled to `width` × `height` (height + depth).
     fn box_form(
@@ -286,8 +290,11 @@ impl Engine {
             self.resolve_link_actions();
             let items = std::mem::take(&mut self.pdf.page);
             be.page_items(self, &items);
-            let mut be = self.write_pending_forms(be);
+            // Observed order: the page's own objects, the forms it uses,
+            // its resources.
             be.end_page(self);
+            let mut be = self.write_pending_forms(be);
+            be.close_page_resources(self);
             self.flush_pending_objects(be.as_mut());
             self.backend = Some(be);
             for n in std::mem::take(&mut self.pdf.page_images) {
@@ -404,6 +411,7 @@ impl Engine {
         let mut be = be;
         let (bw, bh, bd) = r.size;
         self.pending_forms.push(Vec::new());
+        self.form_objects.push(Vec::new());
         be.begin_box_form(self, n, (bw, bh, bd), &r.attr, &r.resources);
         let mut walker = Walker {
             backend: Some(be),
@@ -425,6 +433,9 @@ impl Engine {
         let mut be = walker.backend.take().expect("the walker keeps the backend");
         be.end_box_form(self);
         self.box_resources[slot].written = true;
+        for obj in self.form_objects.pop().unwrap_or_default() {
+            be.write_object(self, &obj);
+        }
         be = self.write_pending_forms(be);
         be.close_box_form_resources(self);
         be

@@ -4,16 +4,19 @@
 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
 \pagewidth=300pt \pageheight=400pt
 % Box resources: object numbers, nested forms written after the form or
-% page using them, resources objects, /Fm names and attributes.
+% page using them, resources objects, /Fm names, attributes and objects
+% referred to inside forms.
 \def\x#1{\vrule width #1 height 7pt depth 2pt}
 \setbox0\hbox{\x{5pt}\pdfextension literal{1 0 0 rg}\x{3pt}}
 \saveboxresource resources {/Extra 1} 0
 \edef\a{\the\lastsavedboxresourceindex}
-\setbox0\hbox{\useboxresource\a\kern2pt\x{4pt}}
+\pdfextension obj {(in b)}
+\setbox0\hbox{\useboxresource\a\kern2pt\pdfextension refobj\pdffeedback lastobj\x{4pt}}
 \immediate\saveboxresource attr {/Group << /S /Transparency >>} 0
 \edef\b{\the\lastsavedboxresourceindex}
 \immediate\pdfextension obj {(after b)}
-\setbox0\vbox{\hrule width 10pt height 3pt\hbox{\useboxresource\a}}
+\pdfextension obj stream {(in c)}
+\setbox0\vbox{\hrule width 10pt height 3pt\hbox{\useboxresource\a}\pdfextension refobj\pdffeedback lastobj}
 \saveboxresource 0
 \edef\c{\the\lastsavedboxresourceindex}
 \setbox0\hbox{\useboxresource\c\useboxresource width 20pt \a}

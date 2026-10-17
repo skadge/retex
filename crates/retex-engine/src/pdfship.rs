@@ -253,10 +253,16 @@ impl Engine {
         self.pdf.page.dests.push((objnum, named, pos));
     }
 
-    /// `\pdfextension refobj`: the object goes out with the page.
+    /// `\pdfextension refobj`: the object goes out with the page or box
+    /// resource (observed: right after its content stream).
     pub(crate) fn ship_refobj(&mut self, w: &Walker, n: i32) {
         if !w.page {
-            self.pdf_write_object(n);
+            if let Some(obj) = self.pdf_take_page_object(n) {
+                match self.form_objects.last_mut() {
+                    Some(list) => list.push(obj),
+                    None => self.pdf.pending.push(obj),
+                }
+            }
             return;
         }
         if let Some(obj) = self.pdf_take_page_object(n) {
