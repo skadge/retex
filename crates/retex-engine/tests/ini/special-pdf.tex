@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% In PDF mode, `pdf:` specials are literals; the others are ignored at
+% shipout with a warning.
+\outputmode=1 \pdfvariable compresslevel=0
+\shipout\hbox{\special{}\special{foo}\special{pdf:bar}\hbox{\special{inner}}}
+\message{[after]}\shipout\hbox{\special{x}}
+\shipout\vbox{\special{v}\hbox{\special{h}}}
+\end

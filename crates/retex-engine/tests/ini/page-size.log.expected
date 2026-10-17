@@ -1,0 +1,33 @@
+ restricted system commands enabled.
+**page-size.tex
+(./page-size.tex
+Underfull \hbox (badness 10000) detected at line 5
+|[]
+
+\hbox(20.0+5.0)x100.0, direction TLT []
+
+[0]
+Underfull \hbox (badness 10000) detected at line 6
+|[]
+
+\hbox(20.0+5.0)x100.0, direction TLT []
+
+[0]
+Underfull \hbox (badness 10000) detected at line 7
+|[]
+
+\hbox(20.0+5.0)x100.0, direction TLT []
+
+[0]
+Underfull \hbox (badness 10000) detected at line 8
+|[]
+
+\hbox(20.0+5.0)x100.0, direction TLT []
+
+[0])
+Output written on page-size.pdf (4 pages, 2072 bytes).
+
+PDF statistics: 15 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+

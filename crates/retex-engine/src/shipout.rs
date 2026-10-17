@@ -232,11 +232,14 @@ impl Engine {
         let v_off = self.eqtb.dimen(dp::VOFFSET);
         let mut width = self.eqtb.dimen(dp::PAGEWIDTH);
         let mut height = self.eqtb.dimen(dp::PAGEHEIGHT);
+        // Observed: without \pagewidth (\pageheight), the page is the box
+        // plus 1in and the offset on each side, whatever the origin.
+        const ONE_INCH: i32 = 4_736_286;
         if width <= 0 {
-            width = b.width + 2 * (h_origin + h_off);
+            width = b.width + 2 * (ONE_INCH + h_off);
         }
         if height <= 0 {
-            height = b.height + b.depth + 2 * (v_origin + v_off);
+            height = b.height + b.depth + 2 * (ONE_INCH + v_off);
         }
         let mut backend = if pdf { self.backend.take() } else { None };
         let forms_depth = self.pending_forms.len();
@@ -914,6 +917,26 @@ impl Engine {
             Whatsit::Special { data } => {
                 if let Some(d) = w.dvi.as_mut() {
                     d.special(w.dvi_h + h, w.dvi_v + v, &data);
+                } else if let Some(be) = w.backend.as_deref_mut() {
+                    // Observed in PDF mode: `pdf:` specials (any case) are
+                    // literals, with an optional mode keyword; every other
+                    // special is dropped with a warning.
+                    if data.len() >= 4 && data[..4].eq_ignore_ascii_case(b"pdf:") {
+                        let rest = &data[4..];
+                        let (mode, text) = [
+                            (&b"direct:"[..], 2),
+                            (b"page:", 1),
+                            (b"raw:", 3),
+                            (b"text:", 4),
+                            (b"origin:", 0),
+                        ]
+                        .iter()
+                        .find_map(|(k, m)| rest.strip_prefix(*k).map(|t| (*m, t)))
+                        .unwrap_or((crate::pdfext::literal_mode::ORIGIN, rest));
+                        be.literal(mode, text, x, y);
+                    } else {
+                        self.printer.print_nl("Non-PDF special ignored!");
+                    }
                 }
             }
             Whatsit::PdfLiteral { mode, data, .. } => {

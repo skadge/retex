@@ -1,0 +1,9 @@
+% Without \pagewidth and \pageheight, the page is the box plus 1in and
+% the offset on each side, whatever \pdfvariable horigin and vorigin.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1 \pdfvariable compresslevel=0 \shipout\hbox to 100pt{\vrule height 20pt depth 5pt\pdfextension literal{A}}
+\pdfvariable horigin=10pt \pdfvariable vorigin=20pt \shipout\hbox to 100pt{\vrule height 20pt depth 5pt\pdfextension literal{B}}
+\hoffset=3pt \voffset=4pt \shipout\hbox to 100pt{\vrule height 20pt depth 5pt\pdfextension literal{C}}
+\pagewidth=200pt \pageheight=300pt \shipout\hbox to 100pt{\vrule height 20pt depth 5pt\pdfextension literal{D}}
+\end
