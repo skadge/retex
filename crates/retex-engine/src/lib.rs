@@ -146,6 +146,12 @@ pub trait LuaHost {
         None
     }
 
+    /// Runs shell command `cmd` under the shell escape rules (as Lua's
+    /// `io.popen` does) and returns its output; `None` if it may not run.
+    fn pipe_read(&self, _engine: &mut Engine, _cmd: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Calls the `input_level_string` callback with input-stack depth `n`;
     /// `None` if it returned no string.
     fn input_level_string(&self, _engine: &mut Engine, _n: i64) -> Option<Vec<u8>> {

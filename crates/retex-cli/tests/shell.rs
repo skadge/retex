@@ -97,3 +97,53 @@ fn disabled() {
         ]
     );
 }
+
+/// Runs `retex -ini` with option `opt` on a file that reads pipes
+/// (`\openin1=|"cmd"`); returns the `PIPE` lines of the log.
+fn run_pipes(tag: &str, opt: Option<&str>) -> Vec<String> {
+    let dir = std::env::temp_dir().join(format!("retex-pipe-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.tex"), PIPE_TEST).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+    cmd.arg("-ini");
+    if let Some(o) = opt {
+        cmd.arg(o);
+    }
+    cmd.args(["-interaction=nonstopmode", "t.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("t.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    log.lines()
+        .filter_map(|l| l.strip_prefix("PIPE "))
+        .map(str::to_owned)
+        .collect()
+}
+
+const PIPE_TEST: &str = r#"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\t#1{\openin1=#1
+\ifeof1 \immediate\write-1{PIPE eof}\else
+\read1 to\x \immediate\write-1{PIPE [\meaning\x]}\fi \closein1}
+\t{|"kpsewhich -var-value=TEXMFDOTDIR"}
+\t{"|kpsewhich -var-value=TEXMFDOTDIR"}
+\t{|"echo hi"}
+\end
+"#;
+
+#[test]
+fn pipes_follow_the_shell_escape_mode() {
+    assert_eq!(
+        run_pipes("default", None),
+        ["[macro:->. ]", "[macro:->. ]", "eof"]
+    );
+    assert_eq!(
+        run_pipes("on", Some("-shell-escape")),
+        ["[macro:->. ]", "[macro:->. ]", "[macro:->hi ]"]
+    );
+    assert_eq!(
+        run_pipes("off", Some("-no-shell-escape")),
+        ["eof", "eof", "eof"]
+    );
+}

@@ -226,15 +226,32 @@ impl Engine {
         name
     }
 
+    /// The output of the command of a file name `|command` (a pipe), when
+    /// shell escape allows running it.
+    fn read_pipe(&mut self, name: &[u8]) -> Option<Vec<u8>> {
+        let cmd = name.strip_prefix(b"|")?;
+        if self.shell_escape == 0 {
+            return None;
+        }
+        let host = self.lua.clone()?;
+        host.pipe_read(self, cmd)
+    }
+
     /// `\input` (`start_input`).
     pub fn start_input(&mut self) {
         let name = self.scan_file_name();
         let name_str = String::from_utf8_lossy(&name).into_owned();
-        let found = match self.find_input_file(&name_str, retex_kpath::FileFormat::Tex) {
-            Some(p) => p,
-            None => self.prompt_file_name(&name, "input file name", ".tex"),
+        let (found, data) = if let Some(out) = self.read_pipe(&name) {
+            // `\input|"command"` reads the command's output.
+            (PathBuf::from(&name_str), out)
+        } else {
+            let found = match self.find_input_file(&name_str, retex_kpath::FileFormat::Tex) {
+                Some(p) => p,
+                None => self.prompt_file_name(&name, "input file name", ".tex"),
+            };
+            let data = self.read_file_recorded(&found).unwrap_or_default();
+            (found, data)
         };
-        let data = self.read_file_recorded(&found).unwrap_or_default();
         if !self.printer.log_opened() && self.job_name.is_some() {
             self.open_log_file();
         }
@@ -342,9 +359,14 @@ impl Engine {
         // Print the banner line, including the date and time.
         let banner = self.log_banner();
         self.printer.log_raw(banner.as_bytes());
-        self.printer
-            .log_raw(b"\n restricted system commands enabled.");
-        self.printer.file_offset = " restricted system commands enabled.".len();
+        let shell = self.shell_escape_banner();
+        if shell.is_empty() {
+            self.printer.file_offset = banner.len();
+        } else {
+            self.printer.log_raw(b"\n");
+            self.printer.log_raw(shell.as_bytes());
+            self.printer.file_offset = shell.len();
+        }
         self.printer.selector = Selector::LogOnly;
         self.printer.print_nl("**");
         let line = self.files.command_line.clone();
@@ -358,6 +380,16 @@ impl Engine {
     }
 
     /// The first line of the log file.
+    /// The line after the banner that tells the shell escape mode (none
+    /// when it is disabled).
+    pub fn shell_escape_banner(&self) -> &'static str {
+        match self.shell_escape {
+            0 => "",
+            1 => " system commands enabled.",
+            _ => " restricted system commands enabled.",
+        }
+    }
+
     fn log_banner(&self) -> String {
         let c = self.start_time.civil();
         const MONTHS: [&str; 12] = [
@@ -421,6 +453,12 @@ impl Engine {
         if c != 0 {
             self.scan_optional_equals();
             let name = self.scan_file_name();
+            if name.first() == Some(&b'|') {
+                if let Some(out) = self.read_pipe(&name) {
+                    self.files.read_files[n] = ReadFile::JustOpen(LineReader::new(out));
+                }
+                return;
+            }
             let name = String::from_utf8_lossy(&name).into_owned();
             if let Some(p) = self.find_input_file(&name, retex_kpath::FileFormat::Tex)
                 && let Some(data) = self.read_file_recorded(&p)

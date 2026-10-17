@@ -397,6 +397,27 @@ impl LuaHost for LuaTexHost {
         }
     }
 
+    fn pipe_read(&self, engine: &mut Engine, cmd: &[u8]) -> Option<Vec<u8>> {
+        let cmd = self.lua.create_string(cmd).ok()?;
+        let f: mlua::Function = self
+            .lua
+            .load(
+                "local cmd = ...
+                 local f = io.popen(cmd, 'r')
+                 if not f then return nil end
+                 local s = f:read('a')
+                 f:close()
+                 return s",
+            )
+            .set_name("=[retex]")
+            .into_function()
+            .ok()?;
+        match self.lend(engine, |_| f.call::<Value>(cmd)) {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            _ => None,
+        }
+    }
+
     fn input_level_string(&self, engine: &mut Engine, n: i64) -> Option<Vec<u8>> {
         let f = callback::get(&self.lua, "input_level_string")?;
         let r = self.lend(engine, |_| f.call::<Value>(n));
