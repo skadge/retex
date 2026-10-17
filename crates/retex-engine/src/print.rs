@@ -177,6 +177,13 @@ impl Printer {
         self.write_files[n] = Some(w);
     }
 
+    /// The `\write` streams that are open.
+    pub fn open_write_streams(&self) -> Vec<u32> {
+        (0..self.write_files.len() as u32)
+            .filter(|&n| self.write_files[n as usize].is_some())
+            .collect()
+    }
+
     /// Closes `\write` stream `n`.
     pub fn close_write(&mut self, n: u32) {
         if let Some(slot) = self.write_files.get_mut(n as usize)

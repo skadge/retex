@@ -171,10 +171,7 @@ impl VerticalMetrics {
         };
         *cell.get_or_init(|| {
             // An outline that cannot be interpreted counts as empty.
-            let bbox = self
-                .cff
-                .as_ref()
-                .and_then(|c| c.control_box(g).ok().flatten());
+            let bbox = self.cff.as_ref().and_then(|c| c.cached_control_box(g));
             self.metrics_of_bbox(g as usize, bbox)
         })
     }
@@ -770,11 +767,12 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
         }
     }
     if !wanted.is_empty() {
+        let bases: std::collections::HashSet<&str> = wanted.iter().map(|&(b, _)| b).collect();
         let mut found: HashMap<&str, u32> = HashMap::new();
         for (g, &c) in glyph_codes.iter().enumerate() {
             if c < PRIVATE_BASE
                 && let Some(n) = font.glyph_name(g as u16)
-                && wanted.iter().any(|(b, _)| *b == n)
+                && bases.contains(n)
             {
                 found.entry(n).or_insert(c);
             }

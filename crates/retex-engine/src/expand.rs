@@ -45,11 +45,19 @@ impl Engine {
     /// Gets the next token, expanding macros and other expandable commands
     /// (`get_x_token`).
     pub fn get_x_token(&mut self) {
+        self.get_next();
+        if self.cur_cmd > Cmd::MAX_COMMAND {
+            self.get_x_token_expanding();
+        } else {
+            self.cur_tok = self.make_cur_tok();
+        }
+    }
+
+    /// [`get_x_token`](Self::get_x_token) once an expandable token has been
+    /// read.
+    #[inline(never)]
+    fn get_x_token_expanding(&mut self) {
         loop {
-            self.get_next();
-            if self.cur_cmd <= Cmd::MAX_COMMAND {
-                break;
-            }
             if self.cur_cmd >= Cmd::Call {
                 if self.cur_cmd < Cmd::EndTemplate {
                     self.macro_call();
@@ -60,6 +68,10 @@ impl Engine {
                 }
             } else {
                 self.expand();
+            }
+            self.get_next();
+            if self.cur_cmd <= Cmd::MAX_COMMAND {
+                break;
             }
         }
         self.cur_tok = self.make_cur_tok();
@@ -341,6 +353,23 @@ impl Engine {
 
     /// Calls a user macro (`macro_call`, §389).
     pub fn macro_call(&mut self) {
+        self.check_snapshot();
+        // Fast path: a macro without parameters, not traced.
+        if let Some(mac) = &self.eqtb.meaning(self.cur_cs).mac
+            && mac.tokens[0] == Token::END_MATCH
+            && self.eqtb.int(ip::TRACINGMACROS) <= 0
+        {
+            let tokens = mac.tokens.clone();
+            while let Some(Level::Tokens(t)) = self.input.stack.last() {
+                if t.loc < t.list.len() || t.kind == TokKind::VTemplate {
+                    break;
+                }
+                self.end_token_list();
+            }
+            let param_start = self.input.param_stack.len();
+            self.begin_macro(tokens, 1, self.cur_cs, param_start);
+            return;
+        }
         let save_scanner_status = self.input.scanner_status;
         let save_warning_index = self.input.warning_index;
         self.input.warning_index = self.cur_cs;

@@ -81,6 +81,44 @@ impl Engine {
 
     /// Performs an assignment, possibly prefixed (`prefixed_command`).
     pub fn prefixed_command(&mut self) {
+        // Fast path: the most common assignments, without prefixes and
+        // with `\globaldefs` zero, skip the general machinery.
+        if self.cur_cmd != Cmd::Prefix && self.eqtb.int(pg::assign_int::GLOBALDEFS) == 0 {
+            match self.cur_cmd {
+                Cmd::Let => self.let_command(false),
+                Cmd::DefCharCode => self.def_char_code(false),
+                Cmd::Register | Cmd::Advance | Cmd::Multiply | Cmd::Divide => {
+                    self.do_register_command(false)
+                }
+                Cmd::AssignInt => self.assign_int_command(false),
+                _ => return self.prefixed_command_general(),
+            }
+            if self.after_token.0 != 0 {
+                self.cur_tok = self.after_token;
+                self.back_input();
+                self.after_token = Token(0);
+            }
+            return;
+        }
+        self.prefixed_command_general();
+    }
+
+    /// `\count`-like and integer parameter assignments.
+    fn assign_int_command(&mut self, global: bool) {
+        let p = self.cur_chr;
+        self.scan_optional_equals();
+        self.scan_int();
+        let loc = if p >= REG_OFFSET {
+            Loc::Count(p - REG_OFFSET)
+        } else {
+            Loc::IntPar(p)
+        };
+        self.assign_int_param(global, loc, self.cur_val);
+    }
+
+    /// [`prefixed_command`](Self::prefixed_command) in general.
+    #[inline(never)]
+    fn prefixed_command_general(&mut self) {
         let mut a: u32 = 0;
         while self.cur_cmd == Cmd::Prefix {
             if a & self.cur_chr == 0 {
@@ -190,17 +228,7 @@ impl Engine {
             }
             Cmd::ToksRegister | Cmd::AssignToks => self.assign_toks(global),
             Cmd::Combinetoks => self.combine_toks(),
-            Cmd::AssignInt => {
-                let p = self.cur_chr;
-                self.scan_optional_equals();
-                self.scan_int();
-                let loc = if p >= REG_OFFSET {
-                    Loc::Count(p - REG_OFFSET)
-                } else {
-                    Loc::IntPar(p)
-                };
-                self.assign_int_param(global, loc, self.cur_val);
-            }
+            Cmd::AssignInt => self.assign_int_command(global),
             Cmd::AssignAttr => {
                 let p = self.cur_chr - REG_OFFSET.min(self.cur_chr);
                 self.scan_optional_equals();

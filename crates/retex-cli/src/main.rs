@@ -9,13 +9,15 @@ use std::process::ExitCode;
 mod bib;
 mod pdfout;
 mod report;
+mod snapshot;
+mod watch;
 
 use retex_engine::Engine;
 use retex_engine::error::Interaction;
 use retex_engine::init::{Options, Outcome};
 
 /// Parsed command-line arguments.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Args {
     ini: bool,
     interaction: Option<Interaction>,
@@ -31,6 +33,8 @@ struct Args {
     passes: Option<u32>,
     /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
     compat: bool,
+    /// `--watch`: rebuild whenever an input file changes.
+    watch: bool,
     rest: Vec<String>,
 }
 
@@ -50,6 +54,7 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
         };
         match key {
             "ini" => a.ini = true,
+            "watch" => a.watch = true,
             "compat" => match value.as_deref() {
                 Some("lualatex" | "luatex") => a.compat = true,
                 other => {
@@ -215,7 +220,8 @@ fn normalize(p: &std::path::Path) -> std::path::PathBuf {
 
 /// What a finished pass tells the driver.
 struct PassResult {
-    code: ExitCode,
+    /// The exit code.
+    code: u8,
     /// Files read whose content changed during the pass (by path).
     changed: Vec<std::path::PathBuf>,
     /// Hashes of everything written, for oscillation detection.
@@ -231,6 +237,8 @@ struct PassResult {
     output: Option<(String, u32, u64)>,
     /// The log file name.
     log: String,
+    /// Further files the job depends on (images), for `--watch`.
+    watched: Vec<std::path::PathBuf>,
 }
 
 /// Runs one pass of the job.
@@ -239,7 +247,8 @@ fn run_pass(
     opts: &Options,
     term: Box<dyn std::io::Write>,
     friendly: bool,
-) -> Result<PassResult, ExitCode> {
+    hook: Option<retex_engine::snapshot::Hook>,
+) -> Result<PassResult, u8> {
     retex_engine::timing::mark("pass: start");
     // In the default mode nothing goes to the terminal, not even the banner.
     let term: Box<dyn std::io::Write> = if friendly {
@@ -263,13 +272,13 @@ fn run_pass(
                 Ok(d) => d,
                 Err(e) => {
                     eprintln!("retex: {e}");
-                    return Err(ExitCode::from(1));
+                    return Err(1);
                 }
             },
         };
         if let Err(e) = engine.load_format(&data) {
             eprintln!("retex: cannot load format {}: {e}", path.display());
-            return Err(ExitCode::from(1));
+            return Err(1);
         }
         // An -interaction option (or the default mode's nonstop default)
         // overrides the mode stored in the format.
@@ -280,6 +289,11 @@ fn run_pass(
     // PDF output to <jobname>.pdf (the job name is known once the first
     // file is read, so the backend resolves its path lazily).
     engine.backend = Some(Box::new(LazyPdf::default()));
+    if let Some(hook) = hook {
+        // LaTeX's \document: the preamble is over.
+        engine.snapshot_cs = engine.hash.lookup(b"document");
+        engine.snapshot_hook = Some(hook);
+    }
     retex_engine::timing::mark("pass: format loaded");
     let run = engine.run();
     retex_engine::timing::mark("pass: run finished");
@@ -288,12 +302,12 @@ fn run_pass(
     let code = match run {
         Outcome::Ended | Outcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
-                ExitCode::SUCCESS
+                0
             } else {
-                ExitCode::from(1)
+                1
             }
         }
-        Outcome::Aborted => ExitCode::from(1),
+        Outcome::Aborted => 1,
     };
     // Compare what was read with what was written.
     let written: std::collections::HashMap<std::path::PathBuf, u64> = engine
@@ -335,7 +349,9 @@ fn run_pass(
         .as_ref()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| format!("{job}.log"));
+    let watched = engine.files.watched.iter().map(|p| normalize(p)).collect();
     Ok(PassResult {
+        watched,
         code,
         changed,
         written,
@@ -345,6 +361,141 @@ fn run_pass(
         output: engine.output_written.take(),
         log,
     })
+}
+
+/// The pass driver: runs passes until the auxiliary files settle.
+#[derive(Clone)]
+struct Driver {
+    args: Args,
+    opts: Options,
+    /// The default output mode (not `--compat`).
+    friendly: bool,
+    started: std::time::Instant,
+    max_passes: u32,
+    /// The number of the current pass, from 1.
+    pass: u32,
+    /// What earlier passes wrote, for oscillation detection.
+    seen: Vec<Vec<(std::path::PathBuf, u64)>>,
+    /// `--watch`.
+    watch: bool,
+    /// The files the last pass of the last build depended on.
+    inputs: Vec<std::path::PathBuf>,
+}
+
+/// What the driver does after a pass.
+enum Next {
+    /// The job is over, with this exit code.
+    Done(u8),
+    /// Another pass is needed.
+    Rerun,
+}
+
+impl Driver {
+    /// Runs the passes; returns the exit code. With `snapshots`, later
+    /// passes resume from a snapshot taken at `\begin{document}` (see
+    /// [`snapshot`]).
+    fn run(&mut self, snapshots: bool) -> u8 {
+        loop {
+            let last_allowed = self.pass == self.max_passes;
+            let buffer = Buffer::default();
+            let term: Box<dyn std::io::Write> = if last_allowed {
+                Box::new(std::io::BufWriter::new(std::io::stdout()))
+            } else {
+                Box::new(buffer.clone())
+            };
+            let hook = (snapshots && self.pass == 1 && !last_allowed)
+                .then(|| snapshot::hook(self.clone()));
+            let result = match run_pass(&self.args, &self.opts, term, self.friendly, hook) {
+                Ok(r) => r,
+                Err(code) => return code,
+            };
+            if snapshot::is_resumed() {
+                // A pass resumed from a snapshot: the process holding the
+                // snapshot decides what comes next.
+                snapshot::send_result(&result);
+            }
+            match self.after_pass(result, &buffer.0.borrow()) {
+                Next::Done(code) => return code,
+                Next::Rerun => {}
+            }
+        }
+    }
+
+    /// Prepares the driver for a new build (`--watch`).
+    fn new_build(&mut self) {
+        self.pass = 1;
+        self.seen.clear();
+        self.started = std::time::Instant::now();
+    }
+
+    /// Decides what follows a pass; `buffered` is the terminal output of a
+    /// pass that was not known to be the last.
+    fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
+        let last_allowed = self.pass == self.max_passes;
+        // Bibliography: run BibTeX when its inputs changed; a new .bbl
+        // that differs from what the pass read calls for another pass.
+        if self.max_passes > 1 {
+            run_bibtex(&self.opts, &mut result);
+        }
+        let present = |r: &PassResult, pass: u32| {
+            if self.friendly {
+                report::present(
+                    &r.diagnostics,
+                    r.output.as_ref(),
+                    &r.log,
+                    self.started.elapsed().as_secs_f64(),
+                    pass,
+                );
+            }
+        };
+        let done = |d: &mut Driver, r: &PassResult| {
+            d.inputs = r.read.iter().map(|(p, _)| p.clone()).collect();
+            d.inputs.extend(r.watched.iter().cloned());
+            Next::Done(r.code)
+        };
+        if last_allowed {
+            present(&result, self.pass);
+            return done(self, &result);
+        }
+        let oscillating = !result.changed.is_empty() && self.seen.contains(&result.written);
+        if result.changed.is_empty() || oscillating {
+            // This pass is final: show its output.
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(buffered);
+            let _ = std::io::stdout().flush();
+            present(&result, self.pass);
+            if oscillating {
+                eprintln!(
+                    "retex: auxiliary files do not converge ({}); stopping after pass {}",
+                    result
+                        .changed
+                        .iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    self.pass
+                );
+            }
+            return done(self, &result);
+        }
+        self.seen.push(result.written);
+        self.pass += 1;
+        eprintln!(
+            "retex: rerunning (pass {}) because {} changed",
+            self.pass,
+            result
+                .changed
+                .iter()
+                .map(|p| p
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        Next::Rerun
+    }
 }
 
 fn main() -> ExitCode {
@@ -370,7 +521,6 @@ fn main() -> ExitCode {
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);
-    let started = std::time::Instant::now();
     let opts = Options {
         ini: args.ini,
         interaction: args.interaction.unwrap_or(if friendly {
@@ -394,75 +544,30 @@ fn main() -> ExitCode {
         .passes
         .unwrap_or(if classic { 1 } else { DEFAULT_MAX_PASSES })
         .max(1);
-    let mut seen: Vec<Vec<(std::path::PathBuf, u64)>> = Vec::new();
-    let mut pass = 1;
+    // Snapshots need the default output mode: a resumed pass does not
+    // repeat the preamble's terminal output.
+    let snapshots = friendly && std::env::var_os("RETEX_NO_SNAPSHOT").is_none();
+    let mut driver = Driver {
+        args,
+        opts,
+        friendly,
+        started: std::time::Instant::now(),
+        max_passes,
+        pass: 1,
+        seen: Vec::new(),
+        watch: false,
+        inputs: Vec::new(),
+    };
+    driver.watch = driver.args.watch && friendly;
+    let code = driver.run(snapshots);
+    if !driver.watch {
+        return ExitCode::from(code);
+    }
+    // Without a snapshot (it was not taken), each build runs completely.
     loop {
-        let last_allowed = pass == max_passes;
-        let buffer = Buffer::default();
-        let term: Box<dyn std::io::Write> = if last_allowed {
-            Box::new(std::io::BufWriter::new(std::io::stdout()))
-        } else {
-            Box::new(buffer.clone())
-        };
-        let mut result = match run_pass(&args, &opts, term, friendly) {
-            Ok(r) => r,
-            Err(code) => return code,
-        };
-        // Bibliography: run BibTeX when its inputs changed; a new .bbl
-        // that differs from what the pass read calls for another pass.
-        if max_passes > 1 {
-            run_bibtex(&opts, &mut result);
-        }
-        let present = |r: &PassResult| {
-            if friendly {
-                report::present(
-                    &r.diagnostics,
-                    r.output.as_ref(),
-                    &r.log,
-                    started.elapsed().as_secs_f64(),
-                    pass,
-                );
-            }
-        };
-        if last_allowed {
-            present(&result);
-            return result.code;
-        }
-        let oscillating = !result.changed.is_empty() && seen.contains(&result.written);
-        if result.changed.is_empty() || oscillating {
-            // This pass is final: show its output.
-            use std::io::Write;
-            let _ = std::io::stdout().write_all(&buffer.0.borrow());
-            let _ = std::io::stdout().flush();
-            present(&result);
-            if oscillating {
-                eprintln!(
-                    "retex: auxiliary files do not converge ({}); stopping after pass {pass}",
-                    result
-                        .changed
-                        .iter()
-                        .map(|p| p.display().to_string())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-            }
-            return result.code;
-        }
-        seen.push(result.written);
-        pass += 1;
-        eprintln!(
-            "retex: rerunning (pass {pass}) because {} changed",
-            result
-                .changed
-                .iter()
-                .map(|p| p
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        watch::wait(&watch::Stamps::of(&driver.inputs));
+        driver.new_build();
+        driver.run(snapshots);
     }
 }
 

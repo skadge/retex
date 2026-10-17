@@ -525,6 +525,7 @@ dependencies = [
 name = "retex-cli"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "retex-engine",
  "retex-font",
  "retex-image",

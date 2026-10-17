@@ -152,6 +152,11 @@ impl Engine {
         let info = found
             .as_ref()
             .map(|p| retex_image::probe_file(p, page, page_box));
+        if let Some(p) = &found
+            && !self.files.watched.contains(p)
+        {
+            self.files.watched.push(p.clone());
+        }
         let (path, info) = match (found, info) {
             (Some(p), Some(Ok(i))) => (p, i),
             (_, Some(Err(e))) => {

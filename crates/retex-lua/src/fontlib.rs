@@ -13,10 +13,6 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         size: i32,
         dsize: i32,
         params: Vec<i32>,
-        chars: Vec<(u32, retex_engine::fonts::CharMetrics)>,
-        lig_kern: retex_engine::fonts::LigKernMap,
-        math_chars:
-            Option<std::rc::Rc<std::collections::HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
         hyphen: i32,
         skew: i32,
         file: Option<(String, String)>,
@@ -40,9 +36,6 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             size: fi.size,
             dsize: fi.design_size,
             params: fi.params.clone(),
-            chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
-            lig_kern: fi.lig_kern.clone(),
-            math_chars: fi.math_chars.clone(),
             hyphen: fi.hyphen_char,
             skew: fi.skew_char,
             file,
@@ -82,6 +75,51 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         }
     }
     t.set("parameters", p)?;
+    // The character table is large: it is built when first used.
+    let meta = lua.create_table()?;
+    meta.set(
+        "__index",
+        lua.create_function(move |lua, (t, k): (Table, Value)| {
+            if matches!(&k, Value::String(k) if k.as_bytes() == b"characters".as_slice()) {
+                let chars = characters_table(lua, f)?;
+                t.raw_set("characters", chars.clone())?;
+                return Ok(Value::Table(chars));
+            }
+            Ok(Value::Nil)
+        })?,
+    )?;
+    t.set_metatable(Some(meta))?;
+    if let Some(m) = s.math {
+        // luaotfload's MathConstants: percentages as integers, lengths
+        // as unrounded floats.
+        let mc = lua.create_table()?;
+        for (k, v) in m {
+            match v {
+                retex_font::texfont::MathValue::Percent(p) => mc.set(k, p)?,
+                retex_font::texfont::MathValue::Scaled(x) => mc.set(k, x)?,
+            }
+        }
+        t.set("MathConstants", mc)?;
+    }
+    if let Some((file, ps)) = s.file {
+        t.set("filename", file)?;
+        t.set("psname", ps.clone())?;
+        t.set("fullname", ps)?;
+        t.set("format", "opentype")?;
+    }
+    Ok(Some(t))
+}
+
+/// The `characters` table of font `f`.
+fn characters_table(lua: &Lua, f: u32) -> mlua::Result<Table> {
+    let s = with_engine(lua, |e| {
+        let fi = e.font(f);
+        CharsSnap {
+            chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
+            lig_kern: fi.lig_kern.clone(),
+            math_chars: fi.math_chars.clone(),
+        }
+    })?;
     let chars = lua.create_table()?;
     for (c, m) in s.chars {
         let ct = lua.create_table()?;
@@ -140,26 +178,14 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         }
         chars.set(c, ct)?;
     }
-    t.set("characters", chars)?;
-    if let Some(m) = s.math {
-        // luaotfload's MathConstants: percentages as integers, lengths
-        // as unrounded floats.
-        let mc = lua.create_table()?;
-        for (k, v) in m {
-            match v {
-                retex_font::texfont::MathValue::Percent(p) => mc.set(k, p)?,
-                retex_font::texfont::MathValue::Scaled(x) => mc.set(k, x)?,
-            }
-        }
-        t.set("MathConstants", mc)?;
-    }
-    if let Some((file, ps)) = s.file {
-        t.set("filename", file)?;
-        t.set("psname", ps.clone())?;
-        t.set("fullname", ps)?;
-        t.set("format", "opentype")?;
-    }
-    Ok(Some(t))
+    Ok(chars)
+}
+
+struct CharsSnap {
+    chars: Vec<(u32, retex_engine::fonts::CharMetrics)>,
+    lig_kern: retex_engine::fonts::LigKernMap,
+    math_chars:
+        Option<std::rc::Rc<std::collections::HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
 }
 
 /// Installs `font`.
@@ -243,6 +269,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok((iter, state))
         })?,
     )?;
+    // `font.each()` is the documented name of the iterator.
+    t.set("each", t.get::<mlua::Function>("fonts")?)?;
     lua.globals().set("font", t)?;
     Ok(())
 }

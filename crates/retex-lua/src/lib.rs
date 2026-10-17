@@ -21,6 +21,7 @@ mod callback;
 mod compat;
 mod extras;
 mod fontlib;
+mod fontloaderlib;
 mod fonttable;
 mod kpselib;
 mod langlib;
@@ -177,6 +178,7 @@ impl LuaTexHost {
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
         fontlib::install(&lua)?;
+        fontloaderlib::install(&lua)?;
         pdflib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;

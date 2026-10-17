@@ -569,7 +569,46 @@ impl Engine {
 
     /// Sets `cur_cmd`, `cur_chr` and `cur_cs` to the next token
     /// (`get_next`).
+    #[inline]
     pub fn get_next(&mut self) {
+        // Fast path: the next token of a token list, when it needs none of
+        // the special handling below (parameters, the end of the list,
+        // outer macros, \noexpand markers, alignment entries).
+        if let Some(Level::Tokens(t)) = self.input.stack.last_mut()
+            && let Some(&tok) = t.list.get(t.loc)
+        {
+            if tok.is_cs() {
+                let cs = tok.cs_id();
+                let m = self.eqtb.meaning(cs);
+                if m.cmd < Cmd::TabMark || (m.cmd > Cmd::CarRet && !m.cmd.is_outer_or_special()) {
+                    t.loc += 1;
+                    self.cur_cs = cs;
+                    self.cur_cmd = m.cmd;
+                    self.cur_chr = m.chr;
+                    return;
+                }
+            } else {
+                let cmd = tok.cmd();
+                if cmd > Cmd::CarRet || cmd < Cmd::MathShift {
+                    t.loc += 1;
+                    match cmd {
+                        Cmd::LeftBrace => self.input.align_state += 1,
+                        Cmd::RightBrace => self.input.align_state -= 1,
+                        _ => {}
+                    }
+                    self.cur_cs = NO_CS;
+                    self.cur_cmd = cmd;
+                    self.cur_chr = tok.chr();
+                    return;
+                }
+            }
+        }
+        self.get_next_slow();
+    }
+
+    /// [`get_next`](Self::get_next) for everything but the fast path.
+    #[inline(never)]
+    fn get_next_slow(&mut self) {
         'restart: loop {
             self.cur_cs = NO_CS;
             let Some(top) = self.input.stack.last_mut() else {

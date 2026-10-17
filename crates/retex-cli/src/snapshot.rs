@@ -1,0 +1,417 @@
+//! Preamble snapshots: later passes resume where LaTeX begins the
+//! document instead of running the preamble again.
+//!
+//! Everything a pass does before `\begin{document}` is the same in every
+//! pass, as long as the files it read are unchanged: LaTeX reads the
+//! auxiliary files only when the document begins. When the engine reaches
+//! that point in the first pass ([`Engine::snapshot_hook`]), the process
+//! forks. The child finishes the pass and sends its result through a
+//! pipe; the parent keeps the snapshot. For each further pass it forks
+//! again, and the new child continues from the snapshot. The parent never
+//! returns into its own engine: it runs the driver and exits.
+//!
+//! Output files open at the snapshot (the log, `\openout` streams) are
+//! flushed before the fork and reopened by each resumed pass, cut back to
+//! their length at the snapshot. The snapshot is not used (the driver
+//! falls back to complete passes) if a file read before it has changed,
+//! or if a file written before it no longer starts with what was written.
+//! The job's own PDF is the exception: what a package learns about the
+//! previous output in the preamble (hyperxmp's approximate byte count)
+//! comes from the output that existed when the snapshot was taken.
+//! No snapshot is taken if pages were shipped out or other threads run.
+
+#![allow(unsafe_code)] // audited: see ARCHITECTURE.md
+
+use std::io::{Read, Write};
+use std::os::fd::FromRawFd;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use retex_engine::Engine;
+use retex_engine::diag::{Diagnostic, Severity};
+use retex_engine::files::content_hash;
+
+use crate::{Driver, Next, PassResult};
+
+/// In a pass resumed from a snapshot: the pipe to the process holding it.
+static RESULT_PIPE: AtomicI32 = AtomicI32::new(-1);
+
+/// Whether this process is a pass resumed from (or continuing after) a
+/// snapshot.
+pub fn is_resumed() -> bool {
+    RESULT_PIPE.load(Ordering::Relaxed) >= 0
+}
+
+fn debug() -> bool {
+    std::env::var_os("RETEX_DEBUG_PASSES").is_some()
+}
+
+/// Sends the pass result to the process holding the snapshot and exits.
+pub fn send_result(result: &PassResult) -> ! {
+    let fd = RESULT_PIPE.load(Ordering::Relaxed);
+    // SAFETY: the descriptor is the write end of the pipe created before
+    // the fork, owned by this process and used only here.
+    let mut pipe = unsafe { std::fs::File::from_raw_fd(fd) };
+    let _ = pipe.write_all(&encode(result));
+    drop(pipe);
+    let _ = std::io::stdout().flush();
+    std::process::exit(0)
+}
+
+/// The snapshot hook for the first pass, driving later passes with
+/// `driver`.
+pub fn hook(driver: Driver) -> retex_engine::snapshot::Hook {
+    Box::new(move |engine| take(engine, driver))
+}
+
+/// Files the preamble read (with their hash, `None` if absent) and wrote
+/// (with the length and hash of what was written).
+struct Inputs {
+    read: Vec<(PathBuf, Option<u64>)>,
+    written: Vec<(PathBuf, usize, u64)>,
+}
+
+impl Inputs {
+    /// The first input that differs on disk now, if any.
+    fn changed(&self) -> Option<&PathBuf> {
+        for (p, h) in &self.read {
+            if std::fs::read(p).ok().map(|d| content_hash(&d)) != *h {
+                return Some(p);
+            }
+        }
+        for (p, len, h) in &self.written {
+            match std::fs::read(p) {
+                Ok(d) if d.len() >= *len && content_hash(&d[..*len]) == *h => {}
+                _ => return Some(p),
+            }
+        }
+        None
+    }
+}
+
+/// The number of threads of this process (1 if unknown).
+fn threads() -> usize {
+    std::fs::read_dir("/proc/self/task").map_or(1, |d| d.count())
+}
+
+fn take(engine: &mut Engine, mut driver: Driver) {
+    if engine.total_pages > 0 || threads() != 1 {
+        return;
+    }
+    let outputs = engine.snapshot_outputs();
+    // The job's own PDF is left out: packages may look at the previous
+    // output (hyperxmp records its size as an approximate byte count),
+    // and it changes with every pass.
+    let own_pdf = format!(
+        "{}.pdf",
+        String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
+    );
+    // The files being read are checked separately (see
+    // `Engine::reloaded_inputs`).
+    let open: Vec<PathBuf> = engine
+        .open_input_files()
+        .iter()
+        .map(|p| crate::normalize(p))
+        .collect();
+    let inputs = Inputs {
+        read: engine
+            .files
+            .read_log
+            .iter()
+            .filter(|r| {
+                r.path
+                    .file_name()
+                    .is_none_or(|n| n.to_string_lossy() != own_pdf)
+                    && !open.contains(&crate::normalize(&r.path))
+            })
+            .map(|r| (r.path.clone(), r.hash))
+            .collect(),
+        written: engine
+            .written_sink
+            .borrow()
+            .iter()
+            .map(|(p, d)| (p.clone(), d.len(), content_hash(d)))
+            .collect(),
+    };
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    // SAFETY: flushing all C streams (Lua's io library) so that the child
+    // does not inherit unwritten buffers.
+    unsafe { libc::fflush(std::ptr::null_mut()) };
+    if debug() {
+        eprintln!("[passes] snapshot at \\begin{{document}}");
+    }
+    let mut first = true;
+    // New contents of the files being read, for the next resumed pass.
+    let mut reload = None;
+    loop {
+        let mut fds = [0; 2];
+        // SAFETY: plain system calls; the child continues with a copy of
+        // this single-threaded process.
+        let pid = unsafe {
+            if libc::pipe(fds.as_mut_ptr()) != 0 {
+                -1
+            } else {
+                libc::fork()
+            }
+        };
+        if pid < 0 {
+            if first {
+                return; // no snapshot: the pass continues normally
+            }
+            give_up(&mut driver);
+        }
+        if pid == 0 {
+            // SAFETY: closing the read end, which the child does not use.
+            unsafe { libc::close(fds[0]) };
+            RESULT_PIPE.store(fds[1], Ordering::Relaxed);
+            if !first && debug() {
+                eprintln!("[passes] pass {} resumes from the snapshot", driver.pass);
+            }
+            if let Err(e) = engine.resume_outputs(&outputs) {
+                eprintln!("retex: cannot reopen output files: {e}");
+                std::process::exit(1);
+            }
+            if let Some(r) = reload.take() {
+                engine.reload_inputs(r);
+            }
+            return;
+        }
+        first = false;
+        // SAFETY: closing the write end in the parent; the read end becomes
+        // a File that closes it when dropped.
+        let mut data = Vec::new();
+        unsafe {
+            libc::close(fds[1]);
+            let _ = std::fs::File::from_raw_fd(fds[0]).read_to_end(&mut data);
+            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        }
+        let Some(result) = decode(&data) else {
+            eprintln!("retex: pass {} ended abnormally", driver.pass);
+            std::process::exit(1);
+        };
+        match driver.after_pass(result, &[]) {
+            Next::Rerun => {}
+            Next::Done(code) => {
+                if !driver.watch {
+                    let _ = std::io::stdout().flush();
+                    std::process::exit(i32::from(code));
+                }
+                crate::watch::wait(&crate::watch::Stamps::of(&driver.inputs));
+                driver.new_build();
+            }
+        }
+        // The next pass resumes from the snapshot if what was read before
+        // it is unchanged; the files being read may have grown or changed
+        // after the part already read.
+        let usable = match inputs.changed() {
+            Some(p) => Err(p.clone()),
+            None => engine.reloaded_inputs(),
+        };
+        match usable {
+            Ok(r) => reload = Some(r),
+            Err(p) => {
+                if debug() {
+                    eprintln!("[passes] snapshot not usable: {} changed", p.display());
+                }
+                give_up(&mut driver);
+            }
+        }
+    }
+}
+
+/// Continues without the snapshot: with `--watch`, starts again (taking a
+/// new snapshot); otherwise runs the remaining passes completely.
+fn give_up(driver: &mut Driver) -> ! {
+    if driver.watch {
+        crate::watch::restart();
+    }
+    let code = driver.run(false);
+    let _ = std::io::stdout().flush();
+    std::process::exit(i32::from(code))
+}
+
+// ---------------------------------------------------------------------
+// Pass results through the pipe
+
+struct Enc(Vec<u8>);
+
+impl Enc {
+    fn u64(&mut self, v: u64) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+    fn bytes(&mut self, b: &[u8]) {
+        self.u64(b.len() as u64);
+        self.0.extend_from_slice(b);
+    }
+    fn str(&mut self, s: &str) {
+        self.bytes(s.as_bytes());
+    }
+    fn path(&mut self, p: &std::path::Path) {
+        use std::os::unix::ffi::OsStrExt;
+        self.bytes(p.as_os_str().as_bytes());
+    }
+    fn opt<T>(&mut self, v: &Option<T>, f: impl FnOnce(&mut Self, &T)) {
+        match v {
+            Some(x) => {
+                self.0.push(1);
+                f(self, x);
+            }
+            None => self.0.push(0),
+        }
+    }
+}
+
+struct Dec<'a>(&'a [u8]);
+
+impl Dec<'_> {
+    fn take(&mut self, n: usize) -> Option<&[u8]> {
+        if self.0.len() < n {
+            return None;
+        }
+        let (a, b) = self.0.split_at(n);
+        self.0 = b;
+        Some(a)
+    }
+    fn u8(&mut self) -> Option<u8> {
+        self.take(1).map(|b| b[0])
+    }
+    fn u64(&mut self) -> Option<u64> {
+        self.take(8)
+            .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+    }
+    fn bytes(&mut self) -> Option<Vec<u8>> {
+        let n = usize::try_from(self.u64()?).ok()?;
+        self.take(n).map(<[u8]>::to_vec)
+    }
+    fn str(&mut self) -> Option<String> {
+        String::from_utf8(self.bytes()?).ok()
+    }
+    fn path(&mut self) -> Option<PathBuf> {
+        use std::os::unix::ffi::OsStringExt;
+        Some(PathBuf::from(std::ffi::OsString::from_vec(self.bytes()?)))
+    }
+    fn opt<T>(&mut self, f: impl FnOnce(&mut Self) -> Option<T>) -> Option<Option<T>> {
+        match self.u8()? {
+            0 => Some(None),
+            _ => f(self).map(Some),
+        }
+    }
+    fn vec<T>(&mut self, mut f: impl FnMut(&mut Self) -> Option<T>) -> Option<Vec<T>> {
+        let n = self.u64()?;
+        (0..n).map(|_| f(self)).collect()
+    }
+}
+
+fn encode(r: &PassResult) -> Vec<u8> {
+    let mut e = Enc(Vec::new());
+    e.0.push(r.code);
+    e.u64(r.changed.len() as u64);
+    for p in &r.changed {
+        e.path(p);
+    }
+    e.u64(r.written.len() as u64);
+    for (p, h) in &r.written {
+        e.path(p);
+        e.u64(*h);
+    }
+    e.str(&r.job);
+    e.u64(r.read.len() as u64);
+    for (p, h) in &r.read {
+        e.path(p);
+        e.opt(h, |e, h| e.u64(*h));
+    }
+    e.u64(r.diagnostics.len() as u64);
+    for d in &r.diagnostics {
+        e.0.push(match d.severity {
+            Severity::Error => 0,
+            Severity::Warning => 1,
+        });
+        e.opt(&d.origin, |e, s| e.str(s));
+        e.str(&d.message);
+        e.opt(&d.file, |e, s| e.str(s));
+        e.opt(&d.line, |e, l| e.u64(u64::from(*l)));
+        e.opt(&d.source, |e, s| e.str(s));
+        e.opt(&d.column, |e, c| e.u64(*c as u64));
+        e.u64(d.help.len() as u64);
+        for h in &d.help {
+            e.str(h);
+        }
+    }
+    e.opt(&r.output, |e, (name, pages, bytes)| {
+        e.str(name);
+        e.u64(u64::from(*pages));
+        e.u64(*bytes);
+    });
+    e.str(&r.log);
+    e.u64(r.watched.len() as u64);
+    for p in &r.watched {
+        e.path(p);
+    }
+    e.0
+}
+
+fn decode(data: &[u8]) -> Option<PassResult> {
+    let mut d = Dec(data);
+    let code = d.u8()?;
+    let changed = d.vec(Dec::path)?;
+    let written = d.vec(|d| Some((d.path()?, d.u64()?)))?;
+    let job = d.str()?;
+    let read = d.vec(|d| Some((d.path()?, d.opt(Dec::u64)?)))?;
+    let diagnostics = d.vec(|d| {
+        let severity = match d.u8()? {
+            0 => Severity::Error,
+            _ => Severity::Warning,
+        };
+        let mut x = Diagnostic::new(severity, String::new());
+        x.origin = d.opt(Dec::str)?;
+        x.message = d.str()?;
+        x.file = d.opt(Dec::str)?;
+        x.line = d.opt(|d| d.u64().map(|l| l as u32))?;
+        x.source = d.opt(Dec::str)?;
+        x.column = d.opt(|d| d.u64().map(|c| c as usize))?;
+        x.help = d.vec(Dec::str)?;
+        Some(x)
+    })?;
+    let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
+    let log = d.str()?;
+    let watched = d.vec(Dec::path)?;
+    Some(PassResult {
+        watched,
+        code,
+        changed,
+        written,
+        job,
+        read,
+        diagnostics,
+        output,
+        log,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn results_round_trip() {
+        let mut diag = Diagnostic::new(Severity::Warning, "Overfull \\hbox");
+        diag.file = Some("./a.tex".into());
+        diag.line = Some(12);
+        diag.help = vec!["one".into(), "two".into()];
+        let r = PassResult {
+            code: 1,
+            changed: vec!["/x/a.aux".into()],
+            written: vec![("/x/a.aux".into(), 42)],
+            job: "a".into(),
+            read: vec![("/x/a.tex".into(), Some(7)), ("/x/a.toc".into(), None)],
+            diagnostics: vec![diag],
+            output: Some(("a.pdf".into(), 3, 1234)),
+            log: "a.log".into(),
+            watched: vec!["/x/f.png".into()],
+        };
+        let back = decode(&encode(&r)).unwrap();
+        assert_eq!(encode(&back), encode(&r));
+        assert!(decode(&encode(&r)[..20]).is_none());
+    }
+}

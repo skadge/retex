@@ -10,8 +10,14 @@ license.workspace = true
 name = "retex"
 path = "src/main.rs"
 
-[lints]
-workspace = true
+[lints.rust]
+# One audited unsafe site: fork and pipe for preamble snapshots (see
+# ARCHITECTURE.md, "Audited unsafe sites").
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
 
 [dependencies]
 retex-engine.workspace = true
@@ -20,3 +26,4 @@ retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true
 retex-image.workspace = true
+libc.workspace = true

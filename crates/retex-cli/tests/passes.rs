@@ -173,3 +173,133 @@ fn reruns_when_a_file_probed_from_lua_appears() {
     assert!(term.contains("[found]"), "terminal:\n{term}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn later_passes_resume_from_the_preamble_snapshot() {
+    let dir = std::env::temp_dir().join(format!("retex-snapshot-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // A format with LaTeX's hook point, \document.
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{\\message{[document]}}\n\\dump\n",
+    )
+    .unwrap();
+    let st = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(st.status.success() || dir.join("snap.fmt").exists());
+    // The preamble opens a stream that the body keeps writing to; the body
+    // converges like the document of `reruns_until_aux_files_converge`.
+    std::fs::write(
+        dir.join("doc.tex"),
+        "\\immediate\\openout3=pre.txt \\immediate\\write3{preamble}\n\
+         \\message{[preamble]}\n\
+         \\document\n\
+         \\immediate\\openin1=test.aux\n\
+         \\ifeof1 \\count1=0 \\else \\read1 to \\x \\count1=\\x \\closein1 \\fi\n\
+         \\ifnum\\count1<3 \\advance\\count1 1 \\fi\n\
+         \\immediate\\write3{body \\the\\count1}\\immediate\\closeout3\n\
+         \\immediate\\openout2=test.aux \\immediate\\write2{\\the\\count1}\\immediate\\closeout2\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let run = |snapshots: bool| {
+        for f in ["test.aux", "pre.txt", "doc.log"] {
+            let _ = std::fs::remove_file(dir.join(f));
+        }
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+        cmd.args(["-fmt=snap", "doc.tex"])
+            .env("RETEX_CACHE", &dir)
+            .env("RETEX_DEBUG_PASSES", "1")
+            .env("SOURCE_DATE_EPOCH", "1700000000")
+            .current_dir(&dir);
+        if !snapshots {
+            cmd.env("RETEX_NO_SNAPSHOT", "1");
+        }
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
+        (err, read("doc.log"), read("pre.txt"), read("test.aux"))
+    };
+    let (err, log, pre, aux) = run(true);
+    assert_eq!(
+        err.matches("resumes from the snapshot").count(),
+        3,
+        "stderr:\n{err}"
+    );
+    assert_eq!(pre, "preamble\nbody 3\n");
+    assert_eq!(aux, "3\n");
+    let (err2, log2, pre2, aux2) = run(false);
+    assert!(!err2.contains("resumes"), "stderr:\n{err2}");
+    assert_eq!((log, pre, aux), (log2, pre2, aux2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn watch_rebuilds_from_the_snapshot() {
+    let dir = std::env::temp_dir().join(format!("retex-watch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    let st = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(st.status.success() || dir.join("snap.fmt").exists());
+    let doc = |preamble: &str, body: &str| {
+        format!(
+            "\\def\\pre{{{preamble}}}\n\\document\n\
+             \\immediate\\openout2=out.txt \\immediate\\write2{{\\pre/{body}}}\\immediate\\closeout2\n\
+             \\csname end\\endcsname\n"
+        )
+    };
+    std::fs::write(dir.join("doc.tex"), doc("p1", "b1")).unwrap();
+    let err_file = dir.join("stderr.txt");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--watch", "-fmt=snap", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .env("RETEX_DEBUG_PASSES", "1")
+        .current_dir(&dir)
+        .stderr(std::fs::File::create(&err_file).unwrap())
+        .spawn()
+        .unwrap();
+    let wait_for = |n: usize| {
+        for _ in 0..300 {
+            let err = std::fs::read_to_string(&err_file).unwrap_or_default();
+            if err.matches("watching").count() >= n {
+                return err;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!(
+            "timeout; stderr:\n{}",
+            std::fs::read_to_string(&err_file).unwrap()
+        );
+    };
+    let out = || std::fs::read_to_string(dir.join("out.txt")).unwrap_or_default();
+    wait_for(1);
+    assert_eq!(out(), "p1/b1\n");
+    // A body edit: the rebuild resumes from the snapshot.
+    std::fs::write(dir.join("doc.tex"), doc("p1", "b2")).unwrap();
+    let err = wait_for(2);
+    assert!(err.contains("resumes from the snapshot"), "stderr:\n{err}");
+    assert_eq!(out(), "p1/b2\n");
+    // A preamble edit: the program starts again.
+    std::fs::write(dir.join("doc.tex"), doc("p2", "b2")).unwrap();
+    let err = wait_for(3);
+    assert!(err.contains("snapshot not usable"), "stderr:\n{err}");
+    assert_eq!(out(), "p2/b2\n");
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
