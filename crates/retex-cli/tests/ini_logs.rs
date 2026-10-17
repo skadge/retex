@@ -15,6 +15,7 @@ const MUST_PASS: &[&str] = &[
     "box-bdir",
     "hyphenationmin",
     "pdf-whatsit-attrs",
+    "lua-attr-lists",
     "boxres",
     "csnames",
     "dirs-boxdefault",
