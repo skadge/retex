@@ -114,6 +114,33 @@ impl Engine {
         }
     }
 
+    /// Gets the next non-blank token, expanding everything except
+    /// protected macros (e-TeX's `get_x_or_protected` loop, used where an
+    /// alignment looks for `\noalign` or `\omit`).
+    pub fn get_nonblank_or_protected(&mut self) {
+        loop {
+            self.get_token();
+            if self.cur_cmd <= Cmd::MAX_COMMAND {
+                if self.cur_cmd == Cmd::Spacer {
+                    continue;
+                }
+                return;
+            }
+            if self.cur_cmd >= Cmd::Call
+                && self.cur_cmd < Cmd::EndTemplate
+                && self
+                    .eqtb
+                    .meaning(self.cur_cs)
+                    .mac
+                    .as_ref()
+                    .is_some_and(|m| m.protected)
+            {
+                return;
+            }
+            self.expand();
+        }
+    }
+
     /// Gets the next non-blank non-relax non-call token (§404).
     pub fn get_nonblank_nonrelax_noncall(&mut self) {
         loop {

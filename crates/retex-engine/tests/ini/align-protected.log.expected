@@ -1,0 +1,79 @@
+ restricted system commands enabled.
+**align-protected.tex
+(./align-protected.tex
+! Misplaced \omit.
+\b ->\omit 
+           
+l.11 \setbox0\vbox{\halign{(#)&[#]\cr \a x&\b
+                                              y\cr \b z& \a w\cr \c\cr \d{u}...
+I expect to see \omit only after tab marks or the \cr of
+an alignment. Proceed, and I'll ignore this case.
+
+! Misplaced \omit.
+\b ->\omit 
+           
+l.11 ...x0\vbox{\halign{(#)&[#]\cr \a x&\b y\cr \b
+                                                   z& \a w\cr \c\cr \d{u}&\d...
+I expect to see \omit only after tab marks or the \cr of
+an alignment. Proceed, and I'll ignore this case.
+
+! Misplaced \noalign.
+\c ->\noalign 
+              {\kern 1pt}
+l.11 ...n{(#)&[#]\cr \a x&\b y\cr \b z& \a w\cr \c
+                                                  \cr \d{u}&\d v\cr}}
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+
+> \box0=
+\vbox(40.0+0.0)x24.16675, direction TLT
+.\hbox(7.5+2.5)x24.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x13.33337, direction TLT
+...\tenrm x
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x10.83337, direction TLT
+...\tenrm [
+...\tenrm y
+...\tenrm ]
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.5+2.5)x24.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x13.33337, direction TLT
+...\tenrm (
+...\tenrm z
+...\tenrm )
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x10.83337, direction TLT
+...\tenrm w
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.5+2.5)x24.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x13.33337, direction TLT
+...\tenrm (
+...\kern1.0
+...\tenrm )
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.5+2.5)x24.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x13.33337, direction TLT
+...\tenrm (
+...\tenrm u
+...\tenrm )
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x10.83337, direction TLT
+...\tenrm [
+...\tenrm v
+...\tenrm ]
+..\glue(\tabskip) 0.0
+
+! OK.
+l.12 \showbox0
+              
+
+)
+No pages of output.
+
