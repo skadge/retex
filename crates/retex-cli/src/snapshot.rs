@@ -106,6 +106,13 @@ fn take(engine: &mut Engine, mut driver: Driver) {
         "{}.pdf",
         String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
     );
+    // The files being read are checked separately (see
+    // `Engine::reloaded_inputs`).
+    let open: Vec<PathBuf> = engine
+        .open_input_files()
+        .iter()
+        .map(|p| crate::normalize(p))
+        .collect();
     let inputs = Inputs {
         read: engine
             .files
@@ -115,6 +122,7 @@ fn take(engine: &mut Engine, mut driver: Driver) {
                 r.path
                     .file_name()
                     .is_none_or(|n| n.to_string_lossy() != own_pdf)
+                    && !open.contains(&crate::normalize(&r.path))
             })
             .map(|r| (r.path.clone(), r.hash))
             .collect(),
@@ -134,6 +142,8 @@ fn take(engine: &mut Engine, mut driver: Driver) {
         eprintln!("[passes] snapshot at \\begin{{document}}");
     }
     let mut first = true;
+    // New contents of the files being read, for the next resumed pass.
+    let mut reload = None;
     loop {
         let mut fds = [0; 2];
         // SAFETY: plain system calls; the child continues with a copy of
@@ -149,7 +159,7 @@ fn take(engine: &mut Engine, mut driver: Driver) {
             if first {
                 return; // no snapshot: the pass continues normally
             }
-            std::process::exit(i32::from(driver.run(false)));
+            give_up(&mut driver);
         }
         if pid == 0 {
             // SAFETY: closing the read end, which the child does not use.
@@ -161,6 +171,9 @@ fn take(engine: &mut Engine, mut driver: Driver) {
             if let Err(e) = engine.resume_outputs(&outputs) {
                 eprintln!("retex: cannot reopen output files: {e}");
                 std::process::exit(1);
+            }
+            if let Some(r) = reload.take() {
+                engine.reload_inputs(r);
             }
             return;
         }
@@ -177,21 +190,45 @@ fn take(engine: &mut Engine, mut driver: Driver) {
             eprintln!("retex: pass {} ended abnormally", driver.pass);
             std::process::exit(1);
         };
-        let code = match driver.after_pass(result, &[]) {
-            Next::Done(code) => code,
-            Next::Rerun => match inputs.changed() {
-                None => continue,
-                Some(p) => {
-                    if debug() {
-                        eprintln!("[passes] snapshot not usable: {} changed", p.display());
-                    }
-                    driver.run(false)
+        match driver.after_pass(result, &[]) {
+            Next::Rerun => {}
+            Next::Done(code) => {
+                if !driver.watch {
+                    let _ = std::io::stdout().flush();
+                    std::process::exit(i32::from(code));
                 }
-            },
+                crate::watch::wait(&crate::watch::Stamps::of(&driver.inputs));
+                driver.new_build();
+            }
+        }
+        // The next pass resumes from the snapshot if what was read before
+        // it is unchanged; the files being read may have grown or changed
+        // after the part already read.
+        let usable = match inputs.changed() {
+            Some(p) => Err(p.clone()),
+            None => engine.reloaded_inputs(),
         };
-        let _ = std::io::stdout().flush();
-        std::process::exit(i32::from(code));
+        match usable {
+            Ok(r) => reload = Some(r),
+            Err(p) => {
+                if debug() {
+                    eprintln!("[passes] snapshot not usable: {} changed", p.display());
+                }
+                give_up(&mut driver);
+            }
+        }
     }
+}
+
+/// Continues without the snapshot: with `--watch`, starts again (taking a
+/// new snapshot); otherwise runs the remaining passes completely.
+fn give_up(driver: &mut Driver) -> ! {
+    if driver.watch {
+        crate::watch::restart();
+    }
+    let code = driver.run(false);
+    let _ = std::io::stdout().flush();
+    std::process::exit(i32::from(code))
 }
 
 // ---------------------------------------------------------------------
@@ -307,6 +344,10 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.u64(*bytes);
     });
     e.str(&r.log);
+    e.u64(r.watched.len() as u64);
+    for p in &r.watched {
+        e.path(p);
+    }
     e.0
 }
 
@@ -334,7 +375,9 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     })?;
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
     let log = d.str()?;
+    let watched = d.vec(Dec::path)?;
     Some(PassResult {
+        watched,
         code,
         changed,
         written,
@@ -365,6 +408,7 @@ mod tests {
             diagnostics: vec![diag],
             output: Some(("a.pdf".into(), 3, 1234)),
             log: "a.log".into(),
+            watched: vec!["/x/f.png".into()],
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

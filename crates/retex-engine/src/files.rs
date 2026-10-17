@@ -50,6 +50,9 @@ pub struct FileState {
     pub command_line: Vec<u8>,
     /// The log file name, once opened.
     pub log_name: Option<PathBuf>,
+    /// Further files the job depends on that the pass driver does not
+    /// compare between passes (images), for `--watch`.
+    pub watched: Vec<PathBuf>,
 }
 
 impl Default for FileState {
@@ -62,6 +65,7 @@ impl Default for FileState {
             written: HashMap::new(),
             command_line: Vec::new(),
             log_name: None,
+            watched: Vec::new(),
         }
     }
 }

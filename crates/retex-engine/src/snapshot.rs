@@ -10,11 +10,17 @@
 
 use std::io::{Seek, SeekFrom};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use crate::Engine;
+use crate::input::{Level, LineSource};
 
 /// The snapshot hook (see [`Engine::snapshot_hook`]).
 pub type Hook = Box<dyn FnOnce(&mut Engine)>;
+
+/// New contents of the input files being read (see
+/// [`Engine::reloaded_inputs`]).
+pub struct Reload(Vec<(usize, Rc<[u8]>)>);
 
 /// An output file open when the snapshot was taken.
 #[derive(Clone, Debug)]
@@ -76,6 +82,56 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// The input files being read, from the outermost.
+    pub fn open_input_files(&self) -> Vec<PathBuf> {
+        self.file_levels().map(|(_, path, _, _)| path).collect()
+    }
+
+    /// The text levels reading files: stack index, path, content and
+    /// number of bytes read.
+    fn file_levels(&self) -> impl Iterator<Item = (usize, PathBuf, &[u8], usize)> {
+        self.input
+            .stack
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| match l {
+                Level::Text(t) => match &t.source {
+                    LineSource::File { data, pos } => {
+                        let path = PathBuf::from(String::from_utf8_lossy(&t.name).into_owned());
+                        Some((i, path, &data[..], *pos))
+                    }
+                    _ => None,
+                },
+                Level::Tokens(_) => None,
+            })
+    }
+
+    /// Reads the input files being read again, for a process resumed from
+    /// a snapshot after they were edited (`--watch`): the part already read
+    /// must be unchanged; the rest may differ. Returns the first file
+    /// whose read part changed (or that cannot be read) as the error.
+    pub fn reloaded_inputs(&self) -> Result<Reload, PathBuf> {
+        let mut out = Vec::new();
+        for (i, path, data, pos) in self.file_levels() {
+            match std::fs::read(&path) {
+                Ok(new) if new.get(..pos) == data.get(..pos) => out.push((i, Rc::from(new))),
+                _ => return Err(path),
+            }
+        }
+        Ok(Reload(out))
+    }
+
+    /// Continues reading the input files with the contents of `reload`.
+    pub fn reload_inputs(&mut self, reload: Reload) {
+        for (i, new) in reload.0 {
+            if let Some(Level::Text(t)) = self.input.stack.get_mut(i)
+                && let LineSource::File { data, .. } = &mut t.source
+            {
+                *data = new;
+            }
+        }
     }
 
     /// Runs the snapshot hook if `cs` is the control sequence it waits for.

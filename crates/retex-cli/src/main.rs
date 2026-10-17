@@ -10,6 +10,7 @@ mod bib;
 mod pdfout;
 mod report;
 mod snapshot;
+mod watch;
 
 use retex_engine::Engine;
 use retex_engine::error::Interaction;
@@ -32,6 +33,8 @@ struct Args {
     passes: Option<u32>,
     /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
     compat: bool,
+    /// `--watch`: rebuild whenever an input file changes.
+    watch: bool,
     rest: Vec<String>,
 }
 
@@ -51,6 +54,7 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
         };
         match key {
             "ini" => a.ini = true,
+            "watch" => a.watch = true,
             "compat" => match value.as_deref() {
                 Some("lualatex" | "luatex") => a.compat = true,
                 other => {
@@ -208,6 +212,8 @@ struct PassResult {
     output: Option<(String, u32, u64)>,
     /// The log file name.
     log: String,
+    /// Further files the job depends on (images), for `--watch`.
+    watched: Vec<std::path::PathBuf>,
 }
 
 /// Runs one pass of the job.
@@ -318,7 +324,9 @@ fn run_pass(
         .as_ref()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| format!("{job}.log"));
+    let watched = engine.files.watched.iter().map(|p| normalize(p)).collect();
     Ok(PassResult {
+        watched,
         code,
         changed,
         written,
@@ -343,6 +351,10 @@ struct Driver {
     pass: u32,
     /// What earlier passes wrote, for oscillation detection.
     seen: Vec<Vec<(std::path::PathBuf, u64)>>,
+    /// `--watch`.
+    watch: bool,
+    /// The files the last pass of the last build depended on.
+    inputs: Vec<std::path::PathBuf>,
 }
 
 /// What the driver does after a pass.
@@ -384,6 +396,13 @@ impl Driver {
         }
     }
 
+    /// Prepares the driver for a new build (`--watch`).
+    fn new_build(&mut self) {
+        self.pass = 1;
+        self.seen.clear();
+        self.started = std::time::Instant::now();
+    }
+
     /// Decides what follows a pass; `buffered` is the terminal output of a
     /// pass that was not known to be the last.
     fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
@@ -404,9 +423,14 @@ impl Driver {
                 );
             }
         };
+        let done = |d: &mut Driver, r: &PassResult| {
+            d.inputs = r.read.iter().map(|(p, _)| p.clone()).collect();
+            d.inputs.extend(r.watched.iter().cloned());
+            Next::Done(r.code)
+        };
         if last_allowed {
             present(&result, self.pass);
-            return Next::Done(result.code);
+            return done(self, &result);
         }
         let oscillating = !result.changed.is_empty() && self.seen.contains(&result.written);
         if result.changed.is_empty() || oscillating {
@@ -427,7 +451,7 @@ impl Driver {
                     self.pass
                 );
             }
-            return Next::Done(result.code);
+            return done(self, &result);
         }
         self.seen.push(result.written);
         self.pass += 1;
@@ -506,8 +530,20 @@ fn main() -> ExitCode {
         max_passes,
         pass: 1,
         seen: Vec::new(),
+        watch: false,
+        inputs: Vec::new(),
     };
-    ExitCode::from(driver.run(snapshots))
+    driver.watch = driver.args.watch && friendly;
+    let code = driver.run(snapshots);
+    if !driver.watch {
+        return ExitCode::from(code);
+    }
+    // Without a snapshot (it was not taken), each build runs completely.
+    loop {
+        watch::wait(&watch::Stamps::of(&driver.inputs));
+        driver.new_build();
+        driver.run(snapshots);
+    }
 }
 
 /// Files LaTeX packages write for external tools only, whose changes do
