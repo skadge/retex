@@ -1609,6 +1609,17 @@ impl Engine {
         }
         self.input.warning_index = self.cur_cs;
         let mut out: Vec<Token> = Vec::new();
+        // The tokens scanned so far are shown if the text runs away; they
+        // stay in `runaway_list` while more input is read.
+        let saved_runaway = std::mem::take(&mut self.runaway_list);
+        macro_rules! runaway {
+            ($e:expr) => {{
+                self.runaway_list = std::mem::take(&mut out);
+                let r = $e;
+                out = std::mem::take(&mut self.runaway_list);
+                r
+            }};
+        }
         let mut unbalance: i32;
         let mut t: u32 = 0x30; // zero_token: next parameter number
         let mut hash_brace = Token(0);
@@ -1617,7 +1628,7 @@ impl Engine {
                 // Scan and build the parameter part; `#{` ends it early
                 // (§476) and the body follows.
                 'params: loop {
-                    self.get_token();
+                    runaway!(self.get_token());
                     if self.cur_tok.0 < Token::RIGHT_BRACE.0 & !0x1F_FFFF | 0x1F_FFFF
                         && !self.cur_tok.is_cs()
                         && self.cur_cmd <= Cmd::RightBrace
@@ -1627,7 +1638,7 @@ impl Engine {
                     if self.cur_cmd == Cmd::MacParam && !self.cur_tok.is_cs() {
                         // A parameter, or #{.
                         let s = Token::match_token(self.cur_chr);
-                        self.get_token();
+                        runaway!(self.get_token());
                         if self.cur_cmd == Cmd::LeftBrace && !self.cur_tok.is_cs() {
                             hash_brace = self.cur_tok;
                             out.push(self.cur_tok);
@@ -1682,7 +1693,7 @@ impl Engine {
                 if xpand {
                     // Expand the next part of the input.
                     loop {
-                        self.get_next();
+                        runaway!(self.get_next());
                         if self.cur_cmd >= Cmd::Call
                             && self
                                 .eqtb
@@ -1699,15 +1710,15 @@ impl Engine {
                             break;
                         }
                         if self.cur_cmd != Cmd::The {
-                            self.expand();
+                            runaway!(self.expand());
                         } else {
-                            let list = self.the_toks();
+                            let list = runaway!(self.the_toks());
                             out.extend_from_slice(&list);
                         }
                     }
-                    self.x_token();
+                    runaway!(self.x_token());
                 } else {
-                    self.get_token();
+                    runaway!(self.get_token());
                 }
                 if self.cur_tok.is_cs()
                     || self.cur_cmd > Cmd::MacParam
@@ -1725,9 +1736,9 @@ impl Engine {
                     // Look for parameter number or ##.
                     let s = self.cur_tok;
                     if xpand {
-                        self.get_x_token();
+                        runaway!(self.get_x_token());
                     } else {
-                        self.get_token();
+                        runaway!(self.get_token());
                     }
                     if self.cur_cmd != Cmd::MacParam || self.cur_tok.is_cs() {
                         let c = self.cur_tok;
@@ -1751,6 +1762,7 @@ impl Engine {
             }
         }
         self.input.scanner_status = ScannerStatus::Normal;
+        self.runaway_list = saved_runaway;
         if hash_brace.0 != 0 {
             out.push(hash_brace);
         }

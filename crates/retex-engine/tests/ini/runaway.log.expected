@@ -1,0 +1,259 @@
+ restricted system commands enabled.
+**runaway.tex
+(./runaway.tex
+Runaway text?
+ab 
+! Forbidden control sequence found while scanning text of \message.
+<inserted text> 
+                }
+...
+l.7 \message{ab \o
+                   cd}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+ab  
+! Too many }'s.
+l.7 \message{ab \o cd}
+                      
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway definition?
+#1x->ab 
+! Forbidden control sequence found while scanning definition of \a.
+<inserted text> 
+                }
+...
+l.8 \def\a#1x{ab \o
+                    cd}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Too many }'s.
+l.8 \def\a#1x{ab \o cd}
+                       
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway definition?
+->abXX
+! Forbidden control sequence found while scanning definition of \b.
+<inserted text> 
+                }
+...
+l.9 \edef\b{ab\x \o
+                    cd}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Too many }'s.
+l.9 \edef\b{ab\x \o cd}
+                       
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway argument?
+{ab{c}d
+! Forbidden control sequence found while scanning use of \m.
+<inserted text> 
+                \par 
+...
+l.10 \m{ab{c}d\o
+                }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Too many }'s.
+l.10 \m{ab{c}d\o}
+                 
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway argument?
+ab{c}d
+! Forbidden control sequence found while scanning use of \d.
+<inserted text> 
+                \par 
+...
+l.11 \d ab{c}d\o
+                .
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+Runaway argument?
+ab{c}d 
+! Paragraph ended before \d was complete.
+<to be read again> 
+                   \par 
+l.13 
+     
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+
+Runaway argument?
+{ab 
+! Paragraph ended before \m was complete.
+<to be read again> 
+                   \par 
+l.16 
+     
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+
+! Too many }'s.
+l.17 c}
+       
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway argument?
+ab
+! Forbidden control sequence found while scanning use of \d.
+<inserted text> 
+                \par 
+...
+l.18 \edef\b{\d ab\o
+                    }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+Runaway definition?
+->
+! Forbidden control sequence found while scanning definition of \b.
+<inserted text> 
+                }
+...
+l.18 \edef\b{\d ab\o
+                    }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Too many }'s.
+l.18 \edef\b{\d ab\o}
+                     
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway argument?
+{ab
+! Forbidden control sequence found while scanning use of \m.
+<inserted text> 
+                \par 
+...
+l.19 \edef\b{\x\m{ab\o
+                      }}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+Runaway definition?
+->XX
+! Forbidden control sequence found while scanning definition of \b.
+<inserted text> 
+                }
+...
+l.19 \edef\b{\x\m{ab\o
+                      }}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Too many }'s.
+l.19 \edef\b{\x\m{ab\o}
+                       }
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+! Too many }'s.
+l.19 \edef\b{\x\m{ab\o}}
+                        
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway text?
+ab
+! Forbidden control sequence found while scanning text of \toks.
+<inserted text> 
+                }
+...
+l.20 \toks0{ab\o
+                }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Too many }'s.
+l.20 \toks0{ab\o}
+                 
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway preamble?
+! Forbidden control sequence found while scanning preamble of \halign.
+<inserted text> 
+                \cr }
+...
+l.21 \halign{#\o
+                \cr}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+! Misplaced \cr.
+l.21 \halign{#\o\cr
+                   }
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+
+! Too many }'s.
+l.21 \halign{#\o\cr}
+                    
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+)
+Runaway text?
+ab 
+! File ended while scanning text of \message.
+<inserted text> 
+                }
+<*> runaway.tex
+               
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+
+ab 
+! Emergency stop.
+<*> runaway.tex
+               
+*** (job aborted, no legal \end found)
+
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+

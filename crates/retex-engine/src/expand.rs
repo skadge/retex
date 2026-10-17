@@ -370,6 +370,17 @@ impl Engine {
             self.begin_macro(tokens, 1, self.cur_cs, param_start);
             return;
         }
+        // The argument being scanned is kept in `runaway_list` while
+        // tokens are read, to be shown if it runs away; an enclosing
+        // scan's list is put back afterwards.
+        let saved_runaway = std::mem::take(&mut self.runaway_list);
+        self.macro_call_with_args();
+        self.runaway_list = saved_runaway;
+    }
+
+    /// [`macro_call`](Self::macro_call) for a macro with parameters or
+    /// traced.
+    fn macro_call_with_args(&mut self) {
         let save_scanner_status = self.input.scanner_status;
         let save_warning_index = self.input.warning_index;
         self.input.warning_index = self.cur_cs;
@@ -420,7 +431,9 @@ impl Engine {
                     r += 1;
                 }
                 'cont: loop {
+                    self.runaway_list = std::mem::take(&mut p);
                     self.get_token();
+                    p = std::mem::take(&mut self.runaway_list);
                     if self.cur_tok == tokens[r] {
                         r += 1;
                         if is_match_or_end(tokens[r]) {
@@ -500,7 +513,9 @@ impl Engine {
                             unbalance = 1;
                             loop {
                                 p.push(self.cur_tok);
+                                self.runaway_list = std::mem::take(&mut p);
                                 self.get_token();
+                                p = std::mem::take(&mut self.runaway_list);
                                 if self.cur_tok == par_token && self.long_state != Cmd::LongCall {
                                     self.runaway_list = p;
                                     self.report_runaway_argument();

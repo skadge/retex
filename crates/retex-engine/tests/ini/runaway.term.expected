@@ -1,0 +1,152 @@
+ restricted system commands enabled.
+(./runaway.tex
+Runaway text?
+ab 
+! Forbidden control sequence found while scanning text of \message.
+<inserted text> 
+                }
+...
+l.7 \message{ab \o
+                   cd}
+ab  
+! Too many }'s.
+l.7 \message{ab \o cd}
+                      
+Runaway definition?
+#1x->ab 
+! Forbidden control sequence found while scanning definition of \a.
+<inserted text> 
+                }
+...
+l.8 \def\a#1x{ab \o
+                    cd}
+! Too many }'s.
+l.8 \def\a#1x{ab \o cd}
+                       
+Runaway definition?
+->abXX
+! Forbidden control sequence found while scanning definition of \b.
+<inserted text> 
+                }
+...
+l.9 \edef\b{ab\x \o
+                    cd}
+! Too many }'s.
+l.9 \edef\b{ab\x \o cd}
+                       
+Runaway argument?
+{ab{c}d
+! Forbidden control sequence found while scanning use of \m.
+<inserted text> 
+                \par 
+...
+l.10 \m{ab{c}d\o
+                }
+! Too many }'s.
+l.10 \m{ab{c}d\o}
+                 
+Runaway argument?
+ab{c}d
+! Forbidden control sequence found while scanning use of \d.
+<inserted text> 
+                \par 
+...
+l.11 \d ab{c}d\o
+                .
+Runaway argument?
+ab{c}d 
+! Paragraph ended before \d was complete.
+<to be read again> 
+                   \par 
+l.13 
+     
+Runaway argument?
+{ab 
+! Paragraph ended before \m was complete.
+<to be read again> 
+                   \par 
+l.16 
+     
+! Too many }'s.
+l.17 c}
+       
+Runaway argument?
+ab
+! Forbidden control sequence found while scanning use of \d.
+<inserted text> 
+                \par 
+...
+l.18 \edef\b{\d ab\o
+                    }
+Runaway definition?
+->
+! Forbidden control sequence found while scanning definition of \b.
+<inserted text> 
+                }
+...
+l.18 \edef\b{\d ab\o
+                    }
+! Too many }'s.
+l.18 \edef\b{\d ab\o}
+                     
+Runaway argument?
+{ab
+! Forbidden control sequence found while scanning use of \m.
+<inserted text> 
+                \par 
+...
+l.19 \edef\b{\x\m{ab\o
+                      }}
+Runaway definition?
+->XX
+! Forbidden control sequence found while scanning definition of \b.
+<inserted text> 
+                }
+...
+l.19 \edef\b{\x\m{ab\o
+                      }}
+! Too many }'s.
+l.19 \edef\b{\x\m{ab\o}
+                       }
+! Too many }'s.
+l.19 \edef\b{\x\m{ab\o}}
+                        
+Runaway text?
+ab
+! Forbidden control sequence found while scanning text of \toks.
+<inserted text> 
+                }
+...
+l.20 \toks0{ab\o
+                }
+! Too many }'s.
+l.20 \toks0{ab\o}
+                 
+Runaway preamble?
+! Forbidden control sequence found while scanning preamble of \halign.
+<inserted text> 
+                \cr }
+...
+l.21 \halign{#\o
+                \cr}
+! Misplaced \cr.
+l.21 \halign{#\o\cr
+                   }
+! Too many }'s.
+l.21 \halign{#\o\cr}
+                    
+)
+Runaway text?
+ab 
+! File ended while scanning text of \message.
+<inserted text> 
+                }
+<*> runaway.tex
+               
+ab 
+! Emergency stop.
+<*> runaway.tex
+               
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on runaway.log.

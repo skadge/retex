@@ -1,0 +1,22 @@
+% Runaway texts, definitions and arguments show what was scanned.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \tracingonline1
+\outer\def\o{}
+\def\m#1{}
+\def\d#1.{}
+\def\x{XX}
+\message{ab \o cd}
+\def\a#1x{ab \o cd}
+\edef\b{ab\x \o cd}
+\m{ab{c}d\o}
+\d ab{c}d\o.
+\d ab{c}d
+
+.
+\m{ab
+
+c}
+\edef\b{\d ab\o}
+\edef\b{\x\m{ab\o}}
+\toks0{ab\o}
+\halign{#\o\cr}
+\message{ab

@@ -83,6 +83,7 @@ const MUST_PASS: &[&str] = &[
     "protrusion",
     "random",
     "resource-index",
+    "runaway",
     "scantext",
     "showbox-wrap",
     "tagcode",
