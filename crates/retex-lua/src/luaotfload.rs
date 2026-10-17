@@ -55,6 +55,12 @@ luaotfload.version = luaotfload.version or "3.29"
 luaotfload.letterspace = luaotfload.letterspace or
   { keepligature = true, keeptogether = false, keepwordspacing = false }
 luaotfload.features = luaotfload.features or { defaults = {}, global = {} }
+-- The colour interface of luaotfload's colors module (l3backend checks
+-- for set_transparent_colorstack before hooking into parse_color).
+function luaotfload.add_colorscheme() end
+function luaotfload.set_colorhandler() end
+function luaotfload.set_transparenthandler() end
+function luaotfload.set_transparent_colorstack() end
 local aux = luaotfload.aux or {}
 luaotfload.aux = aux
 for _, k in ipairs{"provides_script", "provides_language", "provides_feature",
@@ -82,10 +88,63 @@ luaotfload.main = function()
   log("conf", 'Root cache directory is "' .. cache .. '".')
   local loader = kpse.find_file("fontloader-2023-12-28.lua", "lua") or "fontloader-2023-12-28.lua"
   log("init", 'Loading fontloader "fontloader-2023-12-28.lua" from kpse-resolved path "' .. loader .. '".')
+  -- As the fontloader does: node properties are flushed with their
+  -- nodes and inherited by copies, for good.
+  node.direct.set_properties_mode(true, true)
+  function node.direct.set_properties_mode() end
   lb.new_attribute("luaotfload@noligature")
   log("init", "Context OpenType loader version 3.134")
-  lb.add_to_callback("pre_linebreak_filter", native.node_processor, "luaotfload.node_processor")
-  lb.add_to_callback("hpack_filter", native.node_processor, "luaotfload.node_processor")
+  -- luaotfload's node processor runs the pre_shaping_filter and
+  -- post_shaping_filter callbacks around the shaping. They are only
+  -- called once something is added to them.
+  if not lb.callbacktypes.pre_shaping_filter then
+    lb.create_callback("pre_shaping_filter", "list")
+    lb.create_callback("post_shaping_filter", "reverselist")
+  end
+  local shape = native.node_processor
+  local dispatch = shape
+  local call_callback = lb.call_callback
+  local function with_shaping_filters(head, groupcode, _, _, direction)
+    if not direction then
+      direction = tex.get("textdirection")
+    else
+      direction = direction == "TRT" and 1 or 0
+    end
+    local result = call_callback("pre_shaping_filter", head, groupcode, direction)
+    if result == false then
+      return false
+    elseif result ~= true then
+      head = result
+    end
+    result = shape(head, groupcode)
+    if result == false then
+      node.flush_list(head)
+      return nil
+    elseif result ~= true then
+      head = result
+    end
+    result = call_callback("post_shaping_filter", head, groupcode, direction)
+    if result == false then
+      node.flush_list(head)
+      return nil
+    elseif result == true then
+      return head
+    else
+      return result
+    end
+  end
+  local add_to_callback = lb.add_to_callback
+  function lb.add_to_callback(name, ...)
+    if name == "pre_shaping_filter" or name == "post_shaping_filter" then
+      dispatch = with_shaping_filters
+    end
+    return add_to_callback(name, ...)
+  end
+  local function node_processor(head, groupcode, size, packtype, direction)
+    return dispatch(head, groupcode, size, packtype, direction)
+  end
+  lb.add_to_callback("pre_linebreak_filter", node_processor, "luaotfload.node_processor")
+  lb.add_to_callback("hpack_filter", node_processor, "luaotfload.node_processor")
   lb.add_to_callback("glyph_stream_provider", noop, "luaotfload.glyph_stream")
   lb.add_to_callback("define_font", native.define_font, "luaotfload.define_font")
   lb.new_attribute("luaotfload_color_attribute")
@@ -116,7 +175,9 @@ luaotfload.main = function()
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.aux.set_capheight")
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.aux.set_xheight")
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.rewrite_fontname")
+  lb.create_callback("luaotfload.split_color", "exclusive", noop)
   lb.create_callback("luaotfload.parse_color", "exclusive", noop)
+  lb.create_callback("luaotfload.parse_transparent", "exclusive", noop)
   return true
 end
 return luaotfload
@@ -182,6 +243,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let package: mlua::Table = lua.globals().get("package")?;
     let preload: mlua::Table = package.get("preload")?;
     preload.set("luaotfload-main", loader)?;
+    // retex stands in for luahbtex, whose `luaharfbuzz` module packages
+    // probe for (expl3's \c_sys_engine_exec_str is `luahbtex` when
+    // `require 'luaharfbuzz'` succeeds). Shaping is native, so the module
+    // only has the version information; its classes are empty.
+    let harfbuzz = lua
+        .load(
+            r#"local hb = { shapers = function() return "graphite2", "ot", "fallback" end,
+                            version = function() return "12.3.2" end }
+               for _, k in ipairs{"Blob", "Buffer", "Direction", "Face", "Feature", "Font",
+                                  "Language", "Script", "Tag", "Variation", "ot", "unicode"} do
+                 hb[k] = {}
+               end
+               return function() return hb end"#,
+        )
+        .set_name("=[luaharfbuzz]")
+        .call::<mlua::Function>(())?;
+    preload.set("luaharfbuzz", harfbuzz)?;
     Ok(())
 }
 
