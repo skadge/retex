@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \scantokens splits its string at \newlinechar; a final \newlinechar
+% does not start another (empty) line, and an empty string has no line.
+\everyeof{\noexpand}\endlinechar=`\Z \newlinechar=`\|%
+\edef\x{\scantokens{a|}}\show\x%
+\edef\x{\scantokens{|a}}\show\x%
+\edef\x{\scantokens{a||}}\show\x%
+\edef\x{\scantokens{|}}\show\x%
+\edef\x{\scantokens{||}}\show\x%
+\edef\x{\scantokens{}}\show\x%
+\edef\x{\scantokens{a|b}}\show\x%
+\endlinechar=13 %
+\edef\x{\scantokens{a|}}\show\x
+\edef\x{\scantokens{|a}}\show\x
+\edef\x{\scantokens{}}\show\x
+\end

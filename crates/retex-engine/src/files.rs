@@ -540,15 +540,25 @@ impl Engine {
     pub fn pseudo_start(&mut self, text_tokens: bool) {
         let list = self.scan_general_text();
         let s = self.print_to_string(|e| e.show_token_list(&list, 0, list.len(), i64::MAX));
-        // Split at the new-line character.
+        // Split at the new-line character. As in etex.ch, each line ends
+        // at a new-line character or at the end of the string, so a final
+        // new-line character starts no further line and an empty string
+        // has no line at all.
         let nl = self.eqtb.int(pg::assign_int::NEWLINECHAR);
         let mut lines: VecDeque<Vec<u8>> = VecDeque::new();
-        if (0..128).contains(&nl) {
-            for part in s.split(|&b| i32::from(b) == nl) {
-                lines.push_back(part.to_vec());
-            }
-        } else {
-            lines.push_back(s);
+        let mut rest = s.as_slice();
+        while !rest.is_empty() {
+            let end = if (0..128).contains(&nl) {
+                rest.iter().position(|&b| i32::from(b) == nl)
+            } else {
+                None
+            };
+            let (line, tail) = match end {
+                Some(i) => (&rest[..i], &rest[i + 1..]),
+                None => (rest, &rest[rest.len()..]),
+            };
+            lines.push_back(line.to_vec());
+            rest = tail;
         }
         let tracing = self.eqtb.int(pg::assign_int::TRACINGSCANTOKENS) > 0 && !text_tokens;
         self.begin_file_reading(

@@ -1,0 +1,66 @@
+ restricted system commands enabled.
+**scantokens-lines.tex
+(./scantokens-lines.tex
+> \x=macro:
+->aZ.
+l.6 \edef\x{\scantokens{a
+}}\show\x
+                                   %
+
+> \x=macro:
+->ZaZ.
+l.7 \edef\x{\scantokens{
+a}}\show\x
+                                   %
+
+> \x=macro:
+->aZZ.
+l.8 \edef\x{\scantokens{a
+
+}}\show\x
+                                    %
+
+> \x=macro:
+->Z.
+l.9 \edef\x{\scantokens{
+}}\show\x
+                                  %
+
+> \x=macro:
+->ZZ.
+l.10 \edef\x{\scantokens{
+
+}}\show\x
+                                    %
+
+> \x=macro:
+->.
+l.11 \edef\x{\scantokens{}}\show\x
+                                  %
+
+> \x=macro:
+->aZbZ.
+l.12 \edef\x{\scantokens{a
+b}}\show\x
+                                     %
+
+> \x=macro:
+->a .
+l.14 \edef\x{\scantokens{a
+}}\show\x
+                                    
+
+> \x=macro:
+->\par a .
+l.15 \edef\x{\scantokens{
+a}}\show\x
+                                    
+
+> \x=macro:
+->.
+l.16 \edef\x{\scantokens{}}\show\x
+                                  
+
+)
+No pages of output.
+
