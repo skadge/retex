@@ -120,4 +120,7 @@ mechanism.
   or closed explicitly, and the child continues with its own copy of the
   engine.
 
+* `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
+  C functions (`libmimalloc-sys`).
+
 All other crates use `#![forbid(unsafe_code)]`.

@@ -27,4 +27,4 @@ retex-pdf.workspace = true
 retex-font.workspace = true
 retex-image.workspace = true
 libc.workspace = true
-mimalloc.workspace = true
+libmimalloc-sys.workspace = true
