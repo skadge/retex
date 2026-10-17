@@ -1310,7 +1310,16 @@ impl Engine {
         self.nodes.link(p, x);
         self.nodes.link(y, p);
         let y = self.vpack(y, PackSpec::NATURAL);
-        let xw = self.nodes.box_data(x).map_or(0, |b| b.width);
+        let mut xw = self.nodes.box_data(x).map_or(0, |b| b.width);
+        // Observed: an OpenType accent on a character includes the
+        // character's italic correction unless it ends the list.
+        if opentype
+            && !self.nodes.next(q).is_null()
+            && let Some((nf, nc)) = nuc_char
+            && self.nodes.id(nuc) == id::MATH_CHAR
+        {
+            xw += self.fonts.char_metrics(nf, nc).map_or(0, |m| m.italic);
+        }
         let yh = self.nodes.box_data(y).map_or(0, |b| b.height);
         if let Some(b) = self.nodes.box_data_mut(y) {
             b.width = xw;
