@@ -1315,30 +1315,31 @@ impl Engine {
         let mut first = true;
         let mut negative_next = false;
         loop {
-            // A term.
+            // A term. As in etex.ch, each operator token is read once: the
+            // token after a term is the next operator (a back_input there
+            // would change the error context of the expression's end).
             let mut t = self.scan_expr_factor(l, err, depth);
-            // Multiplicative operators.
+            self.get_nonblank_noncall();
             loop {
-                self.get_nonblank_noncall();
                 if self.cur_tok == Token::other('*' as u32) {
                     self.scan_int_factor(err, depth);
                     let f = self.cur_val;
-                    // Look for a following '/' to combine into scaling.
+                    // A following '/' combines into scaling.
                     self.get_nonblank_noncall();
                     if self.cur_tok == Token::other('/' as u32) {
                         self.scan_int_factor(err, depth);
                         let d = self.cur_val;
                         t = self.expr_scale(t, f, d, l, err);
+                        self.get_nonblank_noncall();
                     } else {
-                        self.back_input();
                         t = self.expr_mult(t, f, l, err);
                     }
                 } else if self.cur_tok == Token::other('/' as u32) {
                     self.scan_int_factor(err, depth);
                     let d = self.cur_val;
                     t = self.expr_div(t, d, l, err);
+                    self.get_nonblank_noncall();
                 } else {
-                    self.back_input();
                     break;
                 }
             }
@@ -1348,14 +1349,15 @@ impl Engine {
             } else {
                 e = self.expr_add(e, t, l, negative_next, max(l), err);
             }
-            self.get_nonblank_noncall();
             if self.cur_tok == Token::other('+' as u32) {
                 negative_next = false;
             } else if self.cur_tok == Token::other('-' as u32) {
                 negative_next = true;
             } else {
-                // End of expression: an optional \relax is absorbed.
-                if self.cur_cmd != Cmd::Relax {
+                // End of expression: an optional \relax is absorbed, but
+                // only at the outer level (etex.ch: inside parentheses it
+                // is the token that is missing a `)`).
+                if self.cur_cmd != Cmd::Relax || depth > 0 {
                     self.back_input();
                 }
                 return e;

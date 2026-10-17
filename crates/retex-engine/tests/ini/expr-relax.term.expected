@@ -1,0 +1,61 @@
+ restricted system commands enabled.
+(./expr-relax.tex
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.5 \message{[\the\numexpr 0+(1+2\relax
+                                        x]}
+[3x]
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.6 \message{[\the\dimexpr (1pt+2pt\relax
+                                          y]}
+[3.0pty]
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.7 \message{[\the\numexpr (1+(2*3\relax
+                                        )\relax z]}
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.7 \message{[\the\numexpr (1+(2*3\relax
+                                        )\relax z]}
+[7)\relax z]
+! Arithmetic overflow.
+<recently read> \relax 
+                       
+l.9 \a{2147483647+1}
+                    
+! Arithmetic overflow.
+<recently read> \relax 
+                       
+...
+l.11 \b{2147483647*2}
+                     
+! Arithmetic overflow.
+<recently read> \relax 
+                       
+l.12 \count255=\numexpr 2147483647+1\relax
+                                          
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.13 \message{[\the\numexpr 7*(3\relax
+                                      ]}
+[21]
+! Arithmetic overflow.
+\c #1->\count 255=\numexpr #1\relax 
+                                    
+l.15 \c{5/\z}
+             
+! Arithmetic overflow.
+\c #1->\count 255=\numexpr #1\relax 
+                                    
+l.16 \c{3*\z/\z}
+                
+[23][2.25pt])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on expr-relax.log.

@@ -1,0 +1,86 @@
+ restricted system commands enabled.
+**expr-relax.tex
+(./expr-relax.tex
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.5 \message{[\the\numexpr 0+(1+2\relax
+                                        x]}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+
+[3x]
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.6 \message{[\the\dimexpr (1pt+2pt\relax
+                                          y]}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+
+[3.0pty]
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.7 \message{[\the\numexpr (1+(2*3\relax
+                                        )\relax z]}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.7 \message{[\the\numexpr (1+(2*3\relax
+                                        )\relax z]}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+
+[7)\relax z]
+! Arithmetic overflow.
+<recently read> \relax 
+                       
+l.9 \a{2147483647+1}
+                    
+I can't evaluate this expression,
+since the result is out of range.
+
+! Arithmetic overflow.
+<recently read> \relax 
+                       
+...
+l.11 \b{2147483647*2}
+                     
+I can't evaluate this expression,
+since the result is out of range.
+
+! Arithmetic overflow.
+<recently read> \relax 
+                       
+l.12 \count255=\numexpr 2147483647+1\relax
+                                          
+I can't evaluate this expression,
+since the result is out of range.
+
+! Missing ) inserted for expression.
+<to be read again> 
+                   \relax 
+l.13 \message{[\the\numexpr 7*(3\relax
+                                      ]}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+
+[21]
+! Arithmetic overflow.
+\c #1->\count 255=\numexpr #1\relax 
+                                    
+l.15 \c{5/\z}
+             
+I can't evaluate this expression,
+since the result is out of range.
+
+! Arithmetic overflow.
+\c #1->\count 255=\numexpr #1\relax 
+                                    
+l.16 \c{3*\z/\z}
+                
+I can't evaluate this expression,
+since the result is out of range.
+
+[23][2.25pt])
+No pages of output.
+

@@ -1,0 +1,18 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% e-TeX expressions: a \relax inside parentheses is missing a `)'; only
+% the outer level absorbs it. Error contexts after an overflow.
+\message{[\the\numexpr 0+(1+2\relax x]}
+\message{[\the\dimexpr (1pt+2pt\relax y]}
+\message{[\the\numexpr (1+(2*3\relax)\relax z]}
+\def\a#1{\count255=\numexpr #1\relax}
+\a{2147483647+1}
+\def\b#1{\count255=\numexpr #1\relax\relax}
+\b{2147483647*2}
+\count255=\numexpr 2147483647+1\relax
+\message{[\the\numexpr 7*(3\relax]}
+\countdef\z=200 \z=0 \def\c#1{\count255=\numexpr #1\relax}
+\c{5/\z}
+\c{3*\z/\z}
+\message{[\the\numexpr 7*3/2*2+1\relax][\the\dimexpr 3pt*3/4\relax]}
+\end
