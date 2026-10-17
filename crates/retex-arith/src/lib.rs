@@ -14,6 +14,8 @@
 
 use std::fmt;
 
+pub mod random;
+
 /// One point in scaled units (2¹⁶ sp).
 pub const UNITY: i32 = 0x1_0000;
 /// Two points in scaled units, used by decimal rounding (§102).
