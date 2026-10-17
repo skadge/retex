@@ -116,7 +116,38 @@ pub struct Shaper {
     pub gsub_lookups: Vec<(u16, u16)>,
     /// `GPOS` lookups to apply, in order.
     pub gpos_lookups: Vec<u16>,
+    /// Results of [`shape`](Shaper::shape) by character sequence: running
+    /// text repeats words constantly.
+    pub cache: ShapeCache,
 }
+
+/// A cache of shaping results (cloning gives an empty cache; caches never
+/// affect equality).
+#[derive(Default)]
+pub struct ShapeCache(std::sync::Mutex<std::collections::HashMap<Vec<u32>, Vec<ShapedItem>>>);
+
+impl Clone for ShapeCache {
+    fn clone(&self) -> Self {
+        ShapeCache::default()
+    }
+}
+
+impl PartialEq for ShapeCache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for ShapeCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ShapeCache")
+    }
+}
+
+/// Longest character sequence whose shaping is cached.
+const CACHE_MAX_LEN: usize = 48;
+/// Number of cached sequences after which the cache is cleared.
+const CACHE_MAX_ENTRIES: usize = 20_000;
 
 /// Whether feature `tag` is on for `request`.
 fn feature_on(request: &FontRequest, tag: &str) -> Option<u16> {
@@ -212,13 +243,28 @@ impl Shaper {
                 .as_ref()
                 .map(|t| select(t, request).into_iter().map(|(l, _)| l).collect())
                 .unwrap_or_default(),
+            cache: ShapeCache::default(),
         }
     }
 
     /// Shapes a run of characters.
     pub fn shape(&self, font: &OpenTypeFont, tex: &TexFont, text: &[u32]) -> Vec<ShapedItem> {
+        let cacheable = text.len() <= CACHE_MAX_LEN;
+        if cacheable
+            && let Ok(c) = self.cache.0.lock()
+            && let Some(hit) = c.get(text)
+        {
+            return hit.clone();
+        }
         let input: Vec<ShapeInput> = text.iter().map(|&c| ShapeInput::Char(c)).collect();
-        self.shape_items(font, tex, &input)
+        let out = self.shape_items(font, tex, &input);
+        if cacheable && let Ok(mut c) = self.cache.0.lock() {
+            if c.len() >= CACHE_MAX_ENTRIES {
+                c.clear();
+            }
+            c.insert(text.to_vec(), out.clone());
+        }
+        out
     }
 
     /// The font kern (scaled points) that the `GPOS` lookups put between
