@@ -754,6 +754,29 @@ impl Engine {
         b
     }
 
+    /// For a nucleus that is a list of one accent noad on a character
+    /// (possibly accented itself), that character's font and code.
+    fn nested_accent_char(&mut self, k: NodeRef) -> Option<(u32, u32)> {
+        if k.is_null() || self.nodes.id(k) != id::SUB_MLIST {
+            return None;
+        }
+        let l = self.nodes.list_ptr_kernel(k);
+        if l.is_null()
+            || !self.nodes.next(l).is_null()
+            || self.noad_type(l) != Some(NoadType::Accent)
+        {
+            return None;
+        }
+        let n = self.noad_field(l, Field::Nucleus);
+        if n.is_null() {
+            return None;
+        }
+        if self.nodes.id(n) == id::MATH_CHAR {
+            return self.fetch(n).map(|(f, c, _)| (f, c));
+        }
+        self.nested_accent_char(n)
+    }
+
     /// The vertical extensible parts of OpenType math character `c`.
     fn vert_parts(&self, f: u32, c: u32) -> Option<std::rc::Rc<[crate::fonts::ExtPart]>> {
         self.math_char(f, c)?.vert.clone()
@@ -1150,10 +1173,12 @@ impl Engine {
         // Compute the amount of skew.
         let mut s = 0;
         let nuc = self.noad_field(q, Field::Nucleus);
+        let mut nuc_char = None;
         if !nuc.is_null()
             && self.nodes.id(nuc) == id::MATH_CHAR
             && let Some((nf, nc, _)) = self.fetch(nuc)
         {
+            nuc_char = Some((nf, nc));
             let sk = self.font(nf).skew_char;
             if sk >= 0
                 && let Some(LigOp::Kern(k)) = self.lig_kern_step(nf, nc, sk as u32)
@@ -1162,7 +1187,16 @@ impl Engine {
             }
         }
         let st = cramped_style(self.ts.math.style);
-        let char_nucleus = !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR;
+        let mut char_nucleus = !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR;
+        if nuc_char.is_none()
+            && self.is_opentype_math_font(f)
+            && let Some(fc) = self.nested_accent_char(nuc)
+        {
+            // An accent on an accented character attaches like one on the
+            // character (observed with \hat{\hat{x}}).
+            nuc_char = Some(fc);
+            char_nucleus = true;
+        }
         let mut x = self.clean_box(nuc, st);
         let (w, mut h) = self
             .nodes
@@ -1190,7 +1224,17 @@ impl Engine {
             }
         }
         let _ = i;
-        let xh = self.x_height(f);
+        let opentype = self.is_opentype_math_font(f);
+        // OpenType fonts lower the accent by at most AccentBaseHeight.
+        let xh = if opentype {
+            self.font(f)
+                .math_constants
+                .as_ref()
+                .and_then(|m| m.get("AccentBaseHeight").copied())
+                .unwrap_or_else(|| self.x_height(f))
+        } else {
+            self.x_height(f)
+        };
         let mut delta = if h < xh { h } else { xh };
         let sup = self.noad_field(q, Field::Sup);
         let sub = self.noad_field(q, Field::Sub);
@@ -1216,14 +1260,31 @@ impl Engine {
         }
         let y = self.char_box(f, c);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
-        if let Some(b) = self.nodes.box_data_mut(y) {
+        let shift = if opentype {
+            // Top accent attachments: that of a character nucleus (else
+            // half its width) minus that of the accent (else half its
+            // width).
+            let a = if char_nucleus {
+                nuc_char
+                    .and_then(|(nf, nc)| self.math_char(nf, nc).and_then(|m| m.top_accent))
+                    .unwrap_or(half(w))
+            } else {
+                half(w)
+            };
+            let b = self
+                .math_char(f, c)
+                .and_then(|m| m.top_accent)
+                .unwrap_or(half(yw));
+            a - b
+        } else if char_nucleus {
             // For a character nucleus LuaTeX follows TeX82; otherwise it
             // centers with truncating halves (observed: w/2 - wa/2 + 1).
-            b.shift = if char_nucleus {
-                s + half(w - yw)
-            } else {
-                s + w / 2 - yw / 2 + 1
-            };
+            s + half(w - yw)
+        } else {
+            s + w / 2 - yw / 2 + 1
+        };
+        if let Some(b) = self.nodes.box_data_mut(y) {
+            b.shift = shift;
             b.width = 0;
         }
         let p = self.new_kern_node(-delta, kern_sub::FONT);
@@ -1258,28 +1319,96 @@ impl Engine {
             Some(n) => std::mem::replace(&mut n.bot_accent, NodeRef::NULL),
             None => return,
         };
-        let Some((f, c, _)) = self.fetch(bot) else {
+        let Some((f, mut c, _)) = self.fetch(bot) else {
             self.nodes.flush_list(bot);
             return;
         };
         self.nodes.flush_list(bot);
+        let fixed = matches!(
+            self.nodes.subtype(q),
+            crate::nodes::accent_sub::FIXED_BOTTOM | crate::nodes::accent_sub::FIXED_BOTH
+        );
         let nuc = self.noad_field(q, Field::Nucleus);
-        let x = self.clean_box(nuc, self.ts.math.style);
-        let w = self.nodes.box_data(x).map_or(0, |b| b.width);
+        let char_nucleus = !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR;
+        let nuc_char = if char_nucleus {
+            self.fetch(nuc).map(|(nf, nc, _)| (nf, nc))
+        } else {
+            None
+        };
+        // As for top accents, the scripts of a character go inside.
+        let sup = self.noad_field(q, Field::Sup);
+        let sub = self.noad_field(q, Field::Sub);
+        let x = if char_nucleus && (!sup.is_null() || !sub.is_null()) {
+            let n = self.new_noad(noad_sub::ORD);
+            let nk = self.take_field(q, Field::Nucleus);
+            let a = self.take_field(q, Field::Sup);
+            let b = self.take_field(q, Field::Sub);
+            self.set_noad_field(n, Field::Nucleus, nk);
+            self.set_noad_field(n, Field::Sup, a);
+            self.set_noad_field(n, Field::Sub, b);
+            let k = self.new_sub_list(true, n);
+            self.set_noad_field(q, Field::Nucleus, k);
+            self.clean_box(k, self.ts.math.style)
+        } else {
+            self.clean_box(nuc, self.ts.math.style)
+        };
+        let (bw, xh) = self
+            .nodes
+            .box_data(x)
+            .map_or((0, 0), |b| (b.width, b.height));
+        // The accent is centred on the character itself, not on the box
+        // with its scripts (observed).
+        let w = match nuc_char {
+            Some((nf, nc)) => self.fonts.char_metrics(nf, nc).map_or(bw, |m| {
+                if self.is_opentype_math_font(nf) {
+                    m.width
+                } else {
+                    m.width + m.italic
+                }
+            }),
+            None => bw,
+        };
+        // Switch to a wider accent if available, as for top accents.
+        if !fixed {
+            loop {
+                let (tag, rem) = self.char_tag(f, c);
+                if tag != 2 {
+                    break;
+                }
+                match self.fonts.char_metrics(f, rem) {
+                    Some(m) if m.width <= w => c = rem,
+                    _ => break,
+                }
+            }
+        }
         let y = self.char_box(f, c);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
+        let shift = if self.is_opentype_math_font(f) {
+            let a = nuc_char
+                .filter(|_| self.noad_field(q, Field::Sup).is_null())
+                .and_then(|(nf, nc)| self.math_char(nf, nc).and_then(|m| m.top_accent))
+                .unwrap_or(half(w));
+            let b = self
+                .math_char(f, c)
+                .and_then(|m| m.top_accent)
+                .unwrap_or(half(yw));
+            a - b
+        } else if nuc_char.is_some() {
+            half(w - yw)
+        } else {
+            w / 2 - yw / 2 + 1
+        };
         if let Some(b) = self.nodes.box_data_mut(y) {
-            b.shift = half(w - yw);
+            b.shift = shift;
             b.width = 0;
         }
         self.nodes.link(x, y);
+        // Observed: the nucleus and the accent are packed naturally and
+        // the box is lowered so that the nucleus keeps its baseline.
         let v = self.vpack(x, PackSpec::NATURAL);
-        let xh = self.nodes.box_data(x).map_or(0, |b| b.height);
         if let Some(b) = self.nodes.box_data_mut(v) {
-            let tot = b.height + b.depth;
-            b.height = xh;
-            b.depth = tot - xh;
-            b.width = w;
+            b.shift = b.height - xh;
+            b.width = bw;
         }
         self.set_nucleus_box(q, v);
     }
