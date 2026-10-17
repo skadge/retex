@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Image and box resource nodes carry the current attributes.
+\outputmode=1 \pagewidth=400pt \pageheight=400pt
+\saveimageresource{example-image.png}
+\setbox0\hbox{x}\saveboxresource 0
+\attribute1=5
+\setbox1\hbox{\useimageresource\lastsavedimageresourceindex
+  \useboxresource\lastsavedboxresourceindex}
+\directlua{for n in node.traverse(tex.box[1].head) do
+  texio.write_nl(node.type(n.id) .. "." .. n.subtype .. " " .. tostring(node.has_attribute(n, 1)))
+end}
+\end
