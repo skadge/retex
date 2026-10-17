@@ -1039,24 +1039,37 @@ impl Engine {
             .nodes
             .box_data(y)
             .map_or((0, 0), |b| (b.height, b.depth));
-        // TeX82 assumes the sign's height is the rule thickness. LuaTeX
-        // gives an extensible sign its whole size as height, so measure it
-        // from its topmost piece and convert.
-        let top_h = if self.nodes.id(y) == id::VLIST {
-            let h = self.nodes.list_ptr(y);
-            self.nodes.box_data(h).map_or(yh, |b| b.height)
+        let theta = if let Some(th) = theta {
+            // With \Umathradicalrule set (OpenType fonts): the sign's whole
+            // size counts, and its top is put at the top of the rule.
+            let delta = yh + yd - th - (xh + xd + clr);
+            if delta > 0 {
+                clr += half(delta);
+            }
+            if let Some(b) = self.nodes.box_data_mut(y) {
+                b.shift = yh - (xh + clr + th);
+            }
+            th
         } else {
-            yh
+            // TeX82 assumes the sign's height is the rule thickness. LuaTeX
+            // gives an extensible sign its whole size as height, so measure
+            // it from its topmost piece and convert.
+            let top_h = if self.nodes.id(y) == id::VLIST {
+                let h = self.nodes.list_ptr(y);
+                self.nodes.box_data(h).map_or(yh, |b| b.height)
+            } else {
+                yh
+            };
+            let eq_depth = yh + yd - top_h;
+            let delta = eq_depth - (xh + xd + clr);
+            if delta > 0 {
+                clr += half(delta);
+            }
+            if let Some(b) = self.nodes.box_data_mut(y) {
+                b.shift = -(xh + clr) + (yh - top_h);
+            }
+            top_h
         };
-        let theta = theta.unwrap_or(top_h);
-        let eq_depth = yh + yd - top_h;
-        let delta = eq_depth - (xh + xd + clr);
-        if delta > 0 {
-            clr += half(delta);
-        }
-        if let Some(b) = self.nodes.box_data_mut(y) {
-            b.shift = -(xh + clr) + (yh - top_h);
-        }
         let top = if self.math_par_opt(mp::RADICAL_RULE).is_some() {
             kern
         } else {
@@ -1078,13 +1091,19 @@ impl Engine {
             let before = self.math_par(mp::RADICAL_DEGREE_BEFORE);
             let after = self.math_par(mp::RADICAL_DEGREE_AFTER);
             let raise = self.math_par(mp::RADICAL_DEGREE_RAISE);
-            let (yh2, yd2) = self
+            let (yh2, yd2, ys) = self
                 .nodes
                 .box_data(y)
-                .map_or((0, 0), |b| (b.height, b.depth));
+                .map_or((0, 0, 0), |b| (b.height, b.depth, b.shift));
             let ytot = yh2 + yd2;
             let shift = retex_arith::xn_over_d(ytot, raise, 100).map_or(0, |r| r.quotient);
-            if let Some(b) = self.nodes.box_data_mut(r) {
+            // The degree's baseline is `raise` percent of the sign's size
+            // above the sign's bottom.
+            if self.math_par_opt(mp::RADICAL_RULE).is_some() {
+                if let Some(b) = self.nodes.box_data_mut(r) {
+                    b.shift = -(shift - (yd2 + ys));
+                }
+            } else if let Some(b) = self.nodes.box_data_mut(r) {
                 b.shift = -(shift - yd2 + b.shift.min(0));
             }
             let _ = rh;
