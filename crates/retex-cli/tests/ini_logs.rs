@@ -47,6 +47,7 @@ const MUST_PASS: &[&str] = &[
     "fontdimen-grow",
     "hyph-word-context",
     "images",
+    "lua-errors",
     "lua-hashes",
     "lua-require-shebang",
     "luadef",

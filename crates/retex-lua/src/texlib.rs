@@ -65,7 +65,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
 
-    tex.set("getmath", lua.create_function(get_math)?)?;
+    tex.set("getmath", create_function_caller_errors(lua, get_math)?)?;
 
     tex.set(
         "primitives",

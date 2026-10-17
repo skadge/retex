@@ -496,8 +496,19 @@ impl Engine {
 
     /// Reports a Lua error the way LuaTeX does.
     pub fn lua_error(&mut self, msg: &str) {
-        self.print_err("LuaTeX error ");
-        self.printer.print_str(msg);
+        if self.diagnostics.is_some() {
+            self.print_err("LuaTeX error ");
+            self.printer.print_str(msg);
+        } else {
+            // LuaTeX prints the message and its traceback as they are,
+            // without "! " or a line break first (observed).
+            for (i, part) in msg.split('\n').enumerate() {
+                if i > 0 {
+                    self.printer.print_ln();
+                }
+                self.printer.print_str(part);
+            }
+        }
         self.help(&[
             "The lua interpreter ran into a problem, so the",
             "remainder of this lua chunk will be ignored.",
