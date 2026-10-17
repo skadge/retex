@@ -16,6 +16,7 @@ use crate::{create_function_caller_errors, create_function_plain_errors, push_pr
 /// Installs `tex` into the globals.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let tex = lua.create_table()?;
+    crate::nestlib::install(lua, &tex)?;
 
     tex.set(
         "enableprimitives",

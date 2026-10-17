@@ -28,6 +28,7 @@ mod langlib;
 mod lfslib;
 mod lualib;
 pub mod luaotfload;
+mod nestlib;
 pub mod nodelib;
 mod otfaux;
 mod otfnodes;

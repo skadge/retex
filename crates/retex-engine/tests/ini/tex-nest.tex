@@ -1,0 +1,43 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7
+% tex.nest: the semantic nest from Lua (mode, head, tail, ptr, ...).
+\directlua{
+  function shownest(tag)
+    local top = tex.nest.top
+    local out = {tag, "ptr=" .. tex.nest.ptr, "mode=" .. top.mode,
+      "modeline=" .. top.modeline}
+    local h, t = top.head, top.tail
+    table.insert(out, "head=" .. (h and node.type(h.id) or "nil"))
+    table.insert(out, "tail=" .. (t and node.type(t.id) or "nil"))
+    table.insert(out, "same=" .. tostring(h == t))
+    table.insert(out, "headnext=" .. tostring(h and h.next and node.type(h.next.id)))
+    table.insert(out, "pg=" .. top.prevgraf)
+    if top.mode == 1 or top.mode == -1 then
+      table.insert(out, "pd=" .. top.prevdepth)
+    elseif math.abs(top.mode) < 200 then
+      table.insert(out, "sf=" .. top.spacefactor)
+    end
+    table.insert(out, "same0=" .. tostring(tex.nest[tex.nest.ptr].mode == top.mode))
+    texio.write_nl(table.concat(out, " "))
+  end
+  local m = tex.getmodevalues()
+  local k = {} for i, v in pairs(m) do table.insert(k, i .. "=" .. v) end
+  table.sort(k)
+  texio.write_nl(table.concat(k, " "))
+}
+\font\f=cmr10 \f
+\directlua{shownest("v")}
+\setbox0\vbox{\kern1pt\directlua{shownest("iv")}}
+\setbox0\hbox{a\kern2pt\directlua{shownest("rh")}}
+\hsize=100pt \parindent=5pt
+x\directlua{shownest("h")
+  local outer = tex.nest[tex.nest.ptr - 1]
+  texio.write_nl("outer mode=" .. outer.mode .. " " .. node.type(outer.tail.id))}
+\par
+\setbox0\hbox{$x\directlua{shownest("m")}$}
+\setbox0\vbox{\hsize=100pt\noindent$$\directlua{shownest("dm")}$$\par}
+\setbox0\hbox{\kern3pt\directlua{
+  local top = tex.nest.top
+  local k = node.new("kern") k.kern = 65536
+  top.tail.next = k k.prev = top.tail top.tail = k}\kern4pt}
+\showboxdepth=5 \showboxbreadth=20 \showbox0
+\end

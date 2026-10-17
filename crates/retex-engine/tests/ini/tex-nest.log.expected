@@ -1,0 +1,43 @@
+ restricted system commands enabled.
+**tex-nest.tex
+(./tex-nest.tex
+0=unset 134=horizontal 1=vertical 267=math
+v ptr=0 mode=1 modeline=0 head=temp tail=temp same=true headnext=nil pg=0 pd=-65
+536000 same0=true
+iv ptr=1 mode=-1 modeline=29 head=temp tail=temp same=true headnext=nil pg=0 pd=
+-65536000 same0=true
+rh ptr=1 mode=-134 modeline=30 head=temp tail=glyph same=false headnext=glyph pg
+=0 sf=1000 same0=true
+h ptr=1 mode=134 modeline=32 head=temp tail=glyph same=false headnext=local_par 
+pg=0 sf=1000 same0=true
+outer mode=1 temp
+Underfull \hbox (badness 10000) in paragraph at lines 32--35
+[]\f x
+
+\hbox(4.30554+0.0)x100.0, direction TLT []
+
+m ptr=2 mode=-267 modeline=36 head=temp tail=noad same=false headnext=noad pg=0 
+same0=true
+! \textfont1 is undefined (character 120).
+l.36 \setbox0\hbox{$x\directlua{shownest("m")}$
+                                               }
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+
+dm ptr=2 mode=267 modeline=37 head=temp tail=temp same=true headnext=nil pg=0 sa
+me0=true
+> \box0=
+\hbox(0.0+0.0)x8.0, direction TLT
+.\kern1.0 (font)
+.\kern3.0
+.\kern4.0
+
+
+! OK.
+l.42 \showboxdepth=5 \showboxbreadth=20 \showbox0
+                                                 
+
+[0])
+Output written on tex-nest.dvi (1 page, 184 bytes).
