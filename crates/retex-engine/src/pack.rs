@@ -65,7 +65,7 @@ impl Engine {
     pub fn hpack(&mut self, p: NodeRef, spec: PackSpec) -> NodeRef {
         self.fonts.sync_dense();
         self.last_badness = 0;
-        let r = self.nodes.new_null_box(true);
+        let r = self.new_null_box_node(true);
         self.take_pack_dir(r);
         let (mut h, mut d, mut x) = (0i32, 0i32, 0i32);
         let mut tot = Totals::default();
@@ -419,7 +419,7 @@ impl Engine {
     /// (`vpackage`).
     pub fn vpackage(&mut self, p: NodeRef, spec: PackSpec, l: i32) -> NodeRef {
         self.last_badness = 0;
-        let r = self.nodes.new_null_box(false);
+        let r = self.new_null_box_node(false);
         self.take_pack_dir(r);
         let (mut w, mut d, mut x) = (0i32, 0i32, 0i32);
         let mut tot = Totals::default();

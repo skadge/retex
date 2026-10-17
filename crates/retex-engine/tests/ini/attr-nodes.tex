@@ -1,0 +1,28 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Which nodes get the current attributes when they are made: boxes get
+% the values current when they are packed (after the group).
+\font\f=cmr10 \f \textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\attributedef\A=1
+\directlua{
+  function show(tag, head)
+    local out = {}
+    for n in node.traverse(head) do
+      table.insert(out, node.type(n.id) .. "=" .. tostring(node.has_attribute(n, 1)))
+    end
+    texio.write_nl(tag .. ": " .. table.concat(out, " "))
+  end
+}
+\A=5
+\setbox0\hbox{\A=7 x\hskip1pt\kern1pt\penalty5 \vrule\special{s}\hbox{y}\discretionary{a}{b}{c}}
+\directlua{show("box", tex.box[0]) show("list", tex.box[0].head)}
+\A=6
+\setbox0\vbox{\A=8 \hsize=100pt \noindent x\par}
+\directlua{show("vbox", tex.box[0]) show("vlist", tex.box[0].head) show("line", tex.box[0].head.head)}
+\setbox0\hbox{\A=9 $x$}
+\directlua{show("math", tex.box[0].head)}
+\A=4
+\directlua{local b = node.hpack(node.new("kern")) show("hpack", b)}
+\setbox0\vbox{\kern1pt}\setbox2\vsplit0 to 0pt
+\directlua{show("vsplit", tex.box[2])}
+\end
