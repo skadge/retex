@@ -53,6 +53,21 @@ pub const fn math_char(code: i64) -> u32 {
     (code & 0x1F_FFFF) as u32
 }
 
+/// Flag on a `\mathchardef` value (`math_given`) that came from a number
+/// of `"8000` or more: the rest is a packed math code (see
+/// [`crate::scan`]'s `scan_math_given`).
+pub const MATH_GIVEN_PACKED: u32 = 1 << 31;
+
+/// The number `\the` reports for a `math_given` value: TeX's
+/// class·`"1000` + family·`"100` + character, without masking.
+pub const fn math_given_report(g: u32) -> i32 {
+    if g & MATH_GIVEN_PACKED == 0 {
+        return g as i32;
+    }
+    let code = (g & !MATH_GIVEN_PACKED) as i64;
+    (math_class(code) * 0x1000 + math_fam(code) * 0x100 + math_char(code)) as i32
+}
+
 /// The internal math code meaning "math active" (TeX's `"8000`). LuaTeX
 /// reports it as `8·2²¹` (which is also the packed code of family 1,
 /// character 0), but keeps the two apart internally.

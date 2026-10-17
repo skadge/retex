@@ -1,0 +1,7 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% A map file is read (and announced) at once.
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=300pt \pageheight=200pt
+\message{[a]}\pdfextension mapfile{pdftex.map}\message{[b]}
+\shipout\hbox{\vrule width 10pt height 10pt}
+\end

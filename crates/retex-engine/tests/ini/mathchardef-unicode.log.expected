@@ -1,0 +1,73 @@
+ restricted system commands enabled.
+**mathchardef-unicode.tex
+(./mathchardef-unicode.tex [6291514] [\mathchar"303A][12346]
+[\mathchar"7123][28963] [\mathchar"303A][12346] [\mathchar"[500][148736]
+[\mathchar"8000][32768]
+! Invalid math code during > 0x8000 mathcode fallback.
+l.13 \mathchardef\f=134217727 
+                              \message{[\meaning\f][\the\f]}
+I'm going to use 0 instead of that illegal code value.
+
+[\mathchar"0000][0]
+! Bad mathchar (-1).
+l.14 \mathchardef\g=-1 
+                       \message{[\meaning\g][\the\g]}
+I'm going to use 0 instead of that illegal code value.
+
+[\mathchar"0000][0] [\Umathchar"2"03"01D401][54645761] [6291514][31577088]
+[\mathchar"7F3A][32570]
+! Invalid math code during > 0x8000 mathcode fallback.
+l.18 \mathchardef\b=1114112 
+                            \message{[\meaning\b][\the\b]}
+I'm going to use 0 instead of that illegal code value.
+
+[\mathchar"0000][0] [\mathchar"8001][32769] [\mathchar"7FFF][32767]
+[\mathchar"0100][256] [\mathchar"4000][16384]
+! Bad mathchar (-1).
+l.23 \setbox0\hbox{$\mathchar6291514 \mathchar-1 
+                                                 \mathaccent6291514 x$}
+I'm going to use 0 instead of that illegal code value.
+
+! \textfont0 is undefined (character 58).
+l.23 ...r6291514 \mathchar-1 \mathaccent6291514 x$
+                                                  }
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+
+! \textfont0 is undefined (character 0).
+l.23 ...r6291514 \mathchar-1 \mathaccent6291514 x$
+                                                  }
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+
+! \textfont0 is undefined (character 58).
+l.23 ...r6291514 \mathchar-1 \mathaccent6291514 x$
+                                                  }
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+
+! \textfont1 is undefined (character 120).
+l.23 ...r6291514 \mathchar-1 \mathaccent6291514 x$
+                                                  }
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+
+
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.24 \showlists
+               
+
+)
+No pages of output.
+

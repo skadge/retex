@@ -301,17 +301,19 @@ impl Engine {
         }
     }
 
-    /// Prints LuaTeX's note about reading the font map file at the first
-    /// page: `{/path/pdftex.map}`.
-    fn print_map_file_note(&mut self) {
-        let path = self.kpse.as_ref().and_then(|k| {
-            k.borrow_mut()
-                .find_file("pdftex.map", retex_kpath::FileFormat::Map)
-        });
+    /// Prints LuaTeX's note about reading font map file `name`
+    /// (`{/path/pdftex.map}`), when it exists.
+    pub(crate) fn print_map_file_note(&mut self, name: &str) {
+        let path = self
+            .kpse
+            .as_ref()
+            .and_then(|k| k.borrow_mut().find_file(name, retex_kpath::FileFormat::Map));
         if let Some(path) = path {
-            self.printer.print_char('{' as u32);
-            self.printer.print_bytes(path.to_string_lossy().as_bytes());
-            self.printer.print_char('}' as u32);
+            // Printed like a C string (log lines up to 80 characters).
+            let mut text = b"{".to_vec();
+            text.extend_from_slice(path.to_string_lossy().as_bytes());
+            text.push(b'}');
+            self.printer.print_lua_bytes(&text);
         }
     }
 
@@ -489,7 +491,7 @@ impl Engine {
                         // Observed: LuaTeX reads the map file when the
                         // first character is output.
                         self.pdf.map_note_done = true;
-                        self.print_map_file_note();
+                        self.print_map_file_note("pdftex.map");
                     }
                     self.out_glyph(w, font, chr, cur_h + xo, base_line - yo, ef);
                     cur_h +=
@@ -950,10 +952,13 @@ impl Engine {
         if self.total_pages > 0
             && let Some(fin) = be.finish(self)
         {
+            // Observed: printed one after the other like C strings (log
+            // lines up to 80 characters), right after what came before.
             for f in &fin.embedded {
-                self.printer.print_nl("<");
-                self.printer.print_bytes(f.as_bytes());
-                self.printer.print_char('>' as u32);
+                let mut text = b"<".to_vec();
+                text.extend_from_slice(f.as_bytes());
+                text.push(b'>');
+                self.printer.print_lua_bytes(&text);
             }
             self.pdf.objstm_stats = fin.objstm;
             self.print_output_written(&fin.file, self.total_pages, fin.size);

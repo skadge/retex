@@ -372,19 +372,37 @@ impl Engine {
         self.scan_int();
     }
 
-    /// Scans a 15-bit math character (`scan_fifteen_bit_int`).
-    pub fn scan_fifteen_bit_int(&mut self) {
+    /// Scans a math character for `\mathchardef`, `\mathchar` and
+    /// `\mathaccent` (`scan_fifteen_bit_int`) and returns it as a
+    /// `math_given` value; `cur_val` is the number `\the` reports.
+    ///
+    /// Observed in LuaTeX 1.22: numbers above `"8000` (math active) are read as packed
+    /// math codes (class·2²¹ + family·2²⁴ + character, what `\mathcode`
+    /// reports for `\Umathcode`s), so `\mathchardef\x\mathcode`c` works;
+    /// a character beyond U+10FFFF is an "Invalid math code during >
+    /// 0x8000 mathcode fallback", a negative number a "Bad mathchar".
+    pub fn scan_math_given(&mut self) -> u32 {
         self.scan_int();
-        if (self.cur_val < 0 || self.cur_val > 0o77777) && self.cur_val != 0x8000 {
+        let v = self.cur_val;
+        let g = if v < 0 {
             self.print_err("Bad mathchar (");
-            self.printer.print_int(self.cur_val.into());
+            self.printer.print_int(v.into());
             self.printer.print_char(')' as u32);
-            self.help(&[
-                "A mathchar number must be between 0 and 32767.",
-                "I changed this one to zero.",
-            ]);
-            self.int_error_zero();
+            0
+        } else if v <= 0x8000 {
+            return v as u32;
+        } else if crate::codes::math_char(v.into()) > 0x10FFFF {
+            self.print_err("Invalid math code during > 0x8000 mathcode fallback");
+            0
+        } else {
+            v as u32 | crate::codes::MATH_GIVEN_PACKED
+        };
+        if g == 0 {
+            self.help(&["I'm going to use 0 instead of that illegal code value."]);
+            self.error();
         }
+        self.cur_val = crate::codes::math_given_report(g);
+        g
     }
 
     /// Scans a 27-bit delimiter code (`scan_twenty_seven_bit_int`).
@@ -954,8 +972,11 @@ impl Engine {
                 };
                 self.scanned(v, ValLevel::Dimen);
             }
-            Cmd::CharGiven | Cmd::MathGiven | Cmd::XmathGiven => {
+            Cmd::CharGiven | Cmd::XmathGiven => {
                 self.scanned(self.cur_chr as i32, ValLevel::Int);
+            }
+            Cmd::MathGiven => {
+                self.scanned(crate::codes::math_given_report(self.cur_chr), ValLevel::Int);
             }
             Cmd::AssignFontDimen => {
                 let v = self.find_font_dimen(false);

@@ -541,8 +541,8 @@ impl Engine {
             }
             shorthand::MATH_CHAR_DEF => {
                 // Kept in TeX's 15-bit form, as LuaTeX shows and reads it.
-                self.scan_fifteen_bit_int();
-                Meaning::prim(Cmd::MathGiven, self.cur_val as u32)
+                let g = self.scan_math_given();
+                Meaning::prim(Cmd::MathGiven, g)
             }
             shorthand::UMATH_CHAR_DEF => {
                 let code = self.scan_umath_triple();

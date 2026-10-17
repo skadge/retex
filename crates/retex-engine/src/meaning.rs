@@ -215,7 +215,18 @@ impl Engine {
             }
             Cmd::MathGiven => {
                 self.print_esc_str("mathchar");
-                self.printer.print_str(&format!("\"{chr:04X}"));
+                // Four "hex digits" of the reported value; the first is not
+                // limited to 15 (observed: `\mathchar"[500`).
+                let v = crate::codes::math_given_report(chr) as u32;
+                self.printer.print_char('"' as u32);
+                for d in [v / 0x1000, (v >> 8) & 0xF, (v >> 4) & 0xF, v & 0xF] {
+                    let c = if d < 10 {
+                        '0' as u32 + d
+                    } else {
+                        'A' as u32 + d - 10
+                    };
+                    self.printer.print_char(c);
+                }
             }
             Cmd::XmathGiven => {
                 self.print_esc_str("Umathchar");

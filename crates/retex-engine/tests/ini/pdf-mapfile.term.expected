@@ -1,0 +1,5 @@
+ restricted system commands enabled.
+(./pdf-mapfile.tex [a]{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map} [b]
+[0])
+Output written on pdf-mapfile.pdf (1 page, 893 bytes).
+Transcript written on pdf-mapfile.log.

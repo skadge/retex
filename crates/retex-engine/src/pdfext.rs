@@ -995,7 +995,26 @@ impl Engine {
         } else if self.scan_keyword("fontattr") {
             self.scan_int();
             let _ = self.scan_pdf_string();
-        } else if self.scan_keyword("mapfile") || self.scan_keyword("mapline") {
+        } else if self.scan_keyword("mapfile") {
+            let s = self.scan_pdf_string();
+            // Observed: the map file is read at once (`{path}` in the log),
+            // after the default one for `+` and `=`, and the default one is
+            // then not announced at the first page. (Reading a file twice
+            // warns about each duplicate entry; that is not reproduced.)
+            if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+                let text = String::from_utf8_lossy(&s).trim().to_owned();
+                let prefix = text.chars().next().filter(|c| matches!(c, '+' | '-' | '='));
+                let name = text.trim_start_matches(['+', '-', '=']);
+                if prefix != Some('-') {
+                    if prefix.is_some() && !self.pdf.map_note_done {
+                        self.print_map_file_note("pdftex.map");
+                    }
+                    self.print_map_file_note(name);
+                    self.pdf.map_note_done = true;
+                }
+            }
+            self.pdf.map_entries.push(s);
+        } else if self.scan_keyword("mapline") {
             let s = self.scan_pdf_string();
             self.pdf.map_entries.push(s);
         } else if self.scan_keyword("includechars") {

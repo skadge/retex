@@ -1,0 +1,25 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+% \mathchardef takes the values \mathcode returns, also Unicode ones.
+\Umathcode`:="3 "0 "3A
+\message{[\the\mathcode`:]}
+\mathchardef\a\mathcode`: \message{[\meaning\a][\the\a]}
+\mathchardef\b="7123 \message{[\meaning\b][\the\b]}
+\mathchardef\c=6291514 \message{[\meaning\c][\the\c]}
+\Umathcode`;="7 "1 "1D400
+\mathchardef\d\mathcode`; \message{[\meaning\d][\the\d]}
+\mathchardef\e="8000 \message{[\meaning\e][\the\e]}
+\mathchardef\f=134217727 \message{[\meaning\f][\the\f]}
+\mathchardef\g=-1 \message{[\meaning\g][\the\g]}
+\Umathchardef\h="2 "3 "1D401 \message{[\meaning\h][\the\h]}
+\message{[\the\Umathcode`:][\the\Umathcode`;]}
+\mathchardef\a=2130706490 \message{[\meaning\a][\the\a]}
+\mathchardef\b=1114112 \message{[\meaning\b][\the\b]}
+\mathchardef\d=32769 \message{[\meaning\d][\the\d]}
+\mathchardef\e="7FFF \message{[\meaning\e][\the\e]}
+\mathchardef\f=16777216 \message{[\meaning\f][\the\f]}
+\mathchardef\g=1073741824 \message{[\meaning\g][\the\g]}
+\setbox0\hbox{$\mathchar6291514 \mathchar-1 \mathaccent6291514 x$}
+\showlists
+\end

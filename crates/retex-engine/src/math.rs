@@ -74,6 +74,15 @@ pub struct MathChar {
 }
 
 impl MathChar {
+    /// A `math_given` value (see [`Engine::scan_math_given`]).
+    pub fn from_given(g: u32) -> MathChar {
+        if g & crate::codes::MATH_GIVEN_PACKED != 0 {
+            MathChar::from_packed(i64::from(g & !crate::codes::MATH_GIVEN_PACKED))
+        } else {
+            MathChar::from_classic(g as i32)
+        }
+    }
+
     /// Decodes TeX's 15-bit form (`"8000` is math active).
     pub fn from_classic(c: i32) -> MathChar {
         if c >= 0x8000 {
@@ -422,7 +431,7 @@ impl Engine {
                 self.set_math_char(mc);
             }
             Cmd::MathGiven => {
-                let mc = MathChar::from_classic(self.cur_chr as i32);
+                let mc = MathChar::from_given(self.cur_chr);
                 self.set_math_char(mc);
             }
             Cmd::XmathGiven => {
@@ -575,8 +584,8 @@ impl Engine {
     fn scan_math_char_num(&mut self) -> MathChar {
         match self.cur_chr {
             0 => {
-                self.scan_fifteen_bit_int();
-                MathChar::from_classic(self.cur_val)
+                let g = self.scan_math_given();
+                MathChar::from_given(g)
             }
             1 => {
                 let v = self.scan_umath_triple();
@@ -682,7 +691,7 @@ impl Engine {
                     self.cur_cmd = Cmd::CharGiven;
                 }
                 Cmd::MathCharNum => break self.scan_math_char_num(),
-                Cmd::MathGiven => break MathChar::from_classic(self.cur_chr as i32),
+                Cmd::MathGiven => break MathChar::from_given(self.cur_chr),
                 Cmd::XmathGiven => break MathChar::from_packed(i64::from(self.cur_chr)),
                 Cmd::DelimNum => break self.scan_delim_num_char(),
                 _ => {
@@ -843,8 +852,8 @@ impl Engine {
             let v = self.scan_umath_triple();
             MathChar::from_packed(v)
         } else {
-            self.scan_fifteen_bit_int();
-            MathChar::from_classic(self.cur_val)
+            let g = self.scan_math_given();
+            MathChar::from_given(g)
         };
         let fam = if mc.class == 8 {
             0
@@ -1340,7 +1349,7 @@ impl Engine {
     pub fn math_char_in_text(&mut self) {
         let mc = match self.cur_cmd {
             Cmd::MathCharNum => self.scan_math_char_num(),
-            Cmd::MathGiven => MathChar::from_classic(self.cur_chr as i32),
+            Cmd::MathGiven => MathChar::from_given(self.cur_chr),
             _ => MathChar::from_packed(i64::from(self.cur_chr)),
         };
         if mc.class >= 8 {
