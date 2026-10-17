@@ -35,6 +35,8 @@ pub struct Diagnostic {
     pub column: Option<usize>,
     /// Help text.
     pub help: Vec<String>,
+    /// Explanations of the cause, shown before the help.
+    pub notes: Vec<String>,
 }
 
 impl Diagnostic {
@@ -49,6 +51,7 @@ impl Diagnostic {
             source: None,
             column: None,
             help: Vec::new(),
+            notes: Vec::new(),
         }
     }
 }

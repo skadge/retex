@@ -337,6 +337,10 @@ fn encode(r: &PassResult) -> Vec<u8> {
         for h in &d.help {
             e.str(h);
         }
+        e.u64(d.notes.len() as u64);
+        for n in &d.notes {
+            e.str(n);
+        }
     }
     e.opt(&r.output, |e, (name, pages, bytes)| {
         e.str(name);
@@ -371,6 +375,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         x.source = d.opt(Dec::str)?;
         x.column = d.opt(|d| d.u64().map(|c| c as usize))?;
         x.help = d.vec(Dec::str)?;
+        x.notes = d.vec(Dec::str)?;
         Some(x)
     })?;
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;

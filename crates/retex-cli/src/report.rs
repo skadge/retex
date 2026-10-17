@@ -123,6 +123,14 @@ fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
             );
         }
     }
+    for n in &d.notes {
+        let _ = writeln!(out, "  {} {n}", s.paint("1;36", "= note:"));
+    }
+    if d.severity == Severity::Warning {
+        for h in &d.help {
+            let _ = writeln!(out, "  {} {h}", s.paint("1;36", "= help:"));
+        }
+    }
     if d.severity == Severity::Error {
         let help = match known_help(&d.message) {
             Some(h) => Some(h.to_owned()),
