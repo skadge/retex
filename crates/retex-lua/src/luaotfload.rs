@@ -57,12 +57,6 @@ luaotfload.version = luaotfload.version or "3.29"
 luaotfload.letterspace = luaotfload.letterspace or
   { keepligature = true, keeptogether = false, keepwordspacing = false }
 luaotfload.features = luaotfload.features or { defaults = {}, global = {} }
--- The colour interface of luaotfload's colors module (l3backend checks
--- for set_transparent_colorstack before hooking into parse_color).
-function luaotfload.add_colorscheme() end
-function luaotfload.set_colorhandler() end
-function luaotfload.set_transparenthandler() end
-function luaotfload.set_transparent_colorstack() end
 local aux = luaotfload.aux or {}
 luaotfload.aux = aux
 for _, k in ipairs{"provides_script", "provides_language", "provides_feature",
@@ -183,6 +177,13 @@ luaotfload.main = function()
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.aux.set_capheight")
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.aux.set_xheight")
   lb.add_to_callback("luaotfload.patch_font", noop, "luaotfload.rewrite_fontname")
+  -- The colour interface of luaotfload's colors module, set up by
+  -- main() (l3backend checks for set_transparent_colorstack before
+  -- hooking into parse_color).
+  function luaotfload.add_colorscheme() end
+  function luaotfload.set_colorhandler() end
+  function luaotfload.set_transparenthandler() end
+  function luaotfload.set_transparent_colorstack() end
   lb.create_callback("luaotfload.split_color", "exclusive", noop)
   lb.create_callback("luaotfload.parse_color", "exclusive", noop)
   lb.create_callback("luaotfload.parse_transparent", "exclusive", noop)
@@ -240,6 +241,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     crate::otfaux::install(lua, &native)?;
     let loader = lua.create_function(move |lua, ()| {
+        // Like `require` of the real module: it fails where luaotfload
+        // cannot be found (l3build sandboxes without the search tree).
+        let kpse: mlua::Table = lua.globals().get("kpse")?;
+        let find: mlua::Function = kpse.get("find_file")?;
+        if find.call::<Value>(("luaotfload-main.lua", "lua"))?.is_nil() {
+            return Err(mlua::Error::runtime("module 'luaotfload-main' not found"));
+        }
         let f = lua
             .load(MAIN_LUA)
             .set_name("=luaotfload-main")
