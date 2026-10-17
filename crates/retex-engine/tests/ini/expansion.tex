@@ -1,0 +1,59 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Font expansion: \adjustspacing, \expandglyphsinfont, \efcode. The box
+% displays show the effect through the glue settings; the Lua lines show
+% the expansion factors of glyphs and kerns.
+\tracingonline1 \showboxdepth100 \showboxbreadth10000
+\font\x=cmr10 \x
+\font\y=cmr10 at 10.5pt
+\font\z=cmr10 at 11pt
+\expandglyphsinfont\x 20 20 1
+\expandglyphsinfont\y 10 30 1
+\expandglyphsinfont\z 20 20 5
+\directlua{
+function efs(b)
+  for l in node.traverse(tex.box[b].list) do
+    if l.id == node.id("hlist") then
+      local s = {}
+      for n in node.traverse(l.list) do
+        if n.id == node.id("glyph") then s[\string#s+1] = n.expansion_factor
+        elseif n.id == node.id("kern") then s[\string#s+1] = "k" .. n.expansion_factor end
+      end
+      texio.write_nl(table.concat(s, " "))
+    end
+  end
+end}
+\long\def\p#1{\setbox0\vbox{#1}\showbox0 \directlua{efs(0)}}
+\hsize=100pt \parindent0pt \tolerance10000
+\adjustspacing=2
+\p{\tracingparagraphs1 A quick brown fox jumps over the lazy dog. A quick brown fox.}
+\setbox2\hbox to 40pt{A quick.}\showbox2
+\adjustspacing=1
+\p{\tracingparagraphs1 A quick brown fox jumps over the lazy dog. A quick brown fox.}
+\adjustspacing=2
+\p{\efcode\x`o=500 \efcode\x`k=0 \efcode\x`w=333
+  A quick brown fox jumps over the lazy dog. A quick brown fox.}
+\parfillskip=0pt plus 1pt \hbadness10000
+\p{\hsize=71pt Aquickbrownfox\par \hsize=69.8pt Aquickbrownfox\par
+  \hsize=70.2pt Aqu\raise1pt\hbox{ick} brown\par \hsize=80pt Aquickbrownfox}
+\p{\y \hsize=71pt Aquickbrownfox\par \hsize=70pt Aquickbrownfox}
+\adjustspacing=3
+\p{\y \hsize=71pt Aquickbrownfox\par \hsize=70pt Aquickbrownfox}
+\adjustspacing=2
+\p{\z \hsize=75pt Aquickbrownfox\par \hsize=76.5pt Aquickbrownfox\par
+  \hsize=77.5pt Aquickbrownfox\par \hsize=74pt Aquickbrownfox}
+% Rounding of the ratio to thousandths (the factor changes between these).
+\p{\hsize=4692788sp Aquickbrownfox\par \hsize=4692792sp Aquickbrownfox\par
+  \hsize=4558732sp Aquickbrownfox\par \hsize=4558728sp Aquickbrownfox}
+% Expansion and protrusion together.
+\protrudechars=2 \rpcode\x`y=200 \lpcode\x`A=300 \parfillskip=0pt plus 10pt
+\p{\tracingparagraphs1 \noindent\hbox to 80pt{}\hskip0pt plus 10pt y\penalty0 A\hbox to 80pt{}\par}
+\p{\tracingparagraphs1 \hsize=50pt \pretolerance-1 \hyphenpenalty0 \lefthyphenmin1
+  \righthyphenmin1 \hyphenchar\x=`- B B B B BB\discretionary{y-}{T}{yT}yyyy\par}
+% Infinite stretch prevents expansion, infinite shrink does not.
+\protrudechars=0
+\p{\hsize=80pt \parfillskip=0pt plus 1fil Aquickbrownfox\par
+  \parfillskip=0pt plus 1fil Aquick brown fox jumps over the lazy dog\par
+  \parfillskip=0pt minus 1fil \hsize=60pt Aquickbrownfox\par
+  \parfillskip=0pt \hsize=60pt Aquickbrownfox\hskip 0pt minus 1fil\par}
+\end

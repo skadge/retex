@@ -894,7 +894,10 @@ impl Nodes {
             NodeData::Unset { b, .. } => b.width,
             NodeData::Rule { width, .. } => *width,
             NodeData::Glue { spec, .. } => spec.width,
-            NodeData::Kern { kern, .. } => *kern,
+            NodeData::Kern {
+                kern,
+                expansion_factor,
+            } => *kern + *expansion_factor,
             NodeData::Math { surround, glue } => {
                 if glue.width != 0 || glue.stretch != 0 || glue.shrink != 0 {
                     glue.width

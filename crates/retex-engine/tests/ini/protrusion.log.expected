@@ -1,0 +1,2623 @@
+ restricted system commands enabled.
+**protrusion.tex
+(./protrusion.tex
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+[]\x A quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 4.48483, direction TLT
+.\kern-3.0 (left margin)
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 3323) in paragraph at lines 14--14
+\x jumps over the lazy
+
+\hbox(6.94444+1.94444)x100.0, glue set 3.21666, direction TLT
+.\x j
+.\x u
+.\x m
+.\x p
+.\x s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x o
+.\kern-0.27779 (font)
+.\x v
+.\kern-0.27779 (font)
+.\x e
+.\x r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x t
+.\x h
+.\x e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x l
+.\x a
+.\x z
+.\x y
+.\kern-2.0 (right margin)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 2261) in paragraph at lines 14--14
+\x dog. A quick brown
+
+\hbox(6.94444+1.94444)x100.0, glue set 2.82872, direction TLT
+.\x d
+.\x o
+.\x g
+.\x .
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+\x fox.
+
+\hbox(6.94444+0.0)x100.0, direction TLT
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\kern-5.00002 (right margin)
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(33.6111+0.0)x100.0, direction TLT
+.\hbox(6.94444+1.94444)x100.0, glue set 4.48483, direction TLT
+..\kern-3.0 (left margin)
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 3.21666, direction TLT
+..\x j
+..\x u
+..\x m
+..\x p
+..\x s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x o
+..\kern-0.27779 (font)
+..\x v
+..\kern-0.27779 (font)
+..\x e
+..\x r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x t
+..\x h
+..\x e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x l
+..\x a
+..\x z
+..\x y
+..\kern-2.0 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 2.82872, direction TLT
+..\x d
+..\x o
+..\x g
+..\x .
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x100.0, direction TLT
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\x .
+..\penalty 10000
+..\kern-5.00002 (right margin)
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.14 ...mps over the lazy dog. A quick brown fox.}
+                                                  
+
+@firstpass
+@secondpass
+[]\x A 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+quick 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=100000000 -> @0
+brown 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @0
+fox 
+@ via @0 b=10000 p=0 d=100000000
+@ via @1 b=10000 p=0 d=100000000
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@@4: line 1.0 t=100000000 -> @0
+jumps 
+@ via @1 b=0 p=0 d=0
+@ via @2 b=10000 p=0 d=100000000
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@@5: line 2.2 t=100000000 -> @1
+over 
+@ via @2 b=129 p=0 d=16641
+@ via @3 b=10000 p=0 d=100000000
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@@6: line 2.0 t=100016641 -> @2
+the 
+@ via @3 b=5077 p=0 d=25775929
+@ via @4 b=10000 p=0 d=100000000
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@@7: line 2.0 t=125775929 -> @3
+lazy 
+@ via @3 b=0 p=0 d=0
+@ via @4 b=3323 p=0 d=11042329
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@@8: line 2.2 t=100000000 -> @3
+dog. 
+@ via @4 b=19 p=0 d=361
+@ via @5 b=10000 p=0 d=100000000
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@@9: line 2.3 t=100000361 -> @4
+A 
+@ via @5 b=494 p=0 d=244036
+@ via @6 b=10000 p=0 d=100000000
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@@10: line 3.0 t=100244036 -> @5
+quick 
+@ via @6 b=87 p=0 d=7569
+@ via @7 b=10000 p=0 d=100000000
+@ via @8 b=10000 p=0 d=100000000
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@@11: line 3.1 t=100024210 -> @6
+brown 
+@ via @8 b=2261 p=0 d=5112121
+@ via @9 b=10000 p=0 d=100000000
+@ via @10 b=10000 p=0 d=100000000
+@ via @11 b=10000 p=0 d=100000000
+@@12: line 3.0 t=105112121 -> @8
+fox.
+@\par via @9 b=6047 p=-10000 d=36566209
+@\par via @10 b=10000 p=-10000 d=100000000
+@\par via @11 b=10000 p=-10000 d=100000000
+@\par via @12 b=10000 p=-10000 d=100000000
+@@13: line 3.0- t=136566570 -> @9
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+[]\x A quick brown fox
+
+\hbox(6.94444+1.94444)x100.0, glue set 4.48483, direction TLT
+.\kern-3.0 (left margin)
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\glue(\rightskip) 0.0
+
+
+Tight \hbox (badness 19) in paragraph at lines 16--16
+\x jumps over the lazy dog.
+
+\hbox(6.94444+1.94444)x100.0, glue set - 0.5813, direction TLT
+.\x j
+.\x u
+.\x m
+.\x p
+.\x s
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x o
+.\kern-0.27779 (font)
+.\x v
+.\kern-0.27779 (font)
+.\x e
+.\x r
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x t
+.\x h
+.\x e
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x l
+.\x a
+.\x z
+.\x y
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x d
+.\x o
+.\x g
+.\x .
+.\kern-5.00002 (right margin)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\x A quick brown fox.
+
+\hbox(6.94444+1.94444)x100.0, glue set 4.92943, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\kern-5.00002 (right margin)
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(26.66666+0.0)x100.0, direction TLT
+.\hbox(6.94444+1.94444)x100.0, glue set 4.48483, direction TLT
+..\kern-3.0 (left margin)
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set - 0.5813, direction TLT
+..\x j
+..\x u
+..\x m
+..\x p
+..\x s
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x o
+..\kern-0.27779 (font)
+..\x v
+..\kern-0.27779 (font)
+..\x e
+..\x r
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x t
+..\x h
+..\x e
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x l
+..\x a
+..\x z
+..\x y
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x d
+..\x o
+..\x g
+..\x .
+..\kern-5.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+1.94444)x100.0, glue set 4.92943, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x b
+..\x r
+..\x o
+..\kern-0.27779 (font)
+..\x w
+..\x n
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\x f
+..\x o
+..\kern-0.27779 (font)
+..\x x
+..\x .
+..\penalty 10000
+..\kern-5.00002 (right margin)
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.16 ...mps over the lazy dog. A quick brown fox.}
+                                                  
+
+[0pt][0pt]
+> \box4=
+\hbox(6.94444+1.94444)x100.0, glue set 4.92943, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\kern-5.00002 (right margin)
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+! OK.
+l.19 ...\vbox{\unvcopy0 \setbox4\lastbox \showbox4
+                                                  
+
+[-3.0pt][-5.00002pt]
+> \box4=
+\hbox(6.94444+1.94444)x83.36127, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x b
+.\x r
+.\x o
+.\kern-0.27779 (font)
+.\x w
+.\x n
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\x f
+.\x o
+.\kern-0.27779 (font)
+.\x x
+.\x .
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+! OK.
+<to be read again> 
+                   }
+l.21   \setbox4\hbox{\unhcopy4}\showbox4}
+                                         
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\x A quick
+
+\hbox(6.94444+1.94444)x100.0, glue set 33.70078, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x10.0, direction TLT
+.\x A
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x q
+.\x u
+.\x i
+.\x c
+.\kern-0.27779 (font)
+.\x k
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(8.88889+0.0)x100.0, direction TLT
+.\hbox(6.94444+1.94444)x100.0, glue set 33.70078, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x10.0, direction TLT
+..\x A
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x q
+..\x u
+..\x i
+..\x c
+..\kern-0.27779 (font)
+..\x k
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.22 \p{\parindent10pt A quick}
+                               
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 40--40
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(123.11076+0.0)x100.0, direction TLT
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 96.91664fil, direction TLT
+..\kern-4.0 (left margin)
+..\x B
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 92.49998fil, direction TLT
+..\rule(*+*)x0.0
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\rule(0.0+0.0)x0.0
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\mark{a}
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\write-{}
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\special{}
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 95.49998fil, direction TLT
+..\kern-3.0 (left margin)
+..\discretionary (penalty 0)
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 85.41663fil, direction TLT
+..\discretionary (penalty 0)
+...< \x B
+...> \x B
+...= \x B
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 89.41663fil, direction TLT
+..\kern-4.0 (left margin)
+..\hbox(6.83331+0.0)x7.08336, direction TLT
+...\x B
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 84.41663fil, direction TLT
+..\hbox(6.83331+0.0)x8.08336, direction TLT
+...\kern1.0
+...\x B
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 89.41663fil, direction TLT
+..\kern-4.0 (left margin)
+..\hbox(6.83331+0.0)x7.08336, direction TLT
+...\kern0.0
+...\x B
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 85.41663fil, direction TLT
+..\vbox(6.83331+0.0)x7.08336, direction TLT
+...\hbox(6.83331+0.0)x7.08336, direction TLT
+....\x B
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x100.0, glue set 92.88885fil, direction TLT
+..\kern-1.5 (left margin)
+..\x ^^L (ligature fi)
+..\glue 0.0 plus 1.0fil
+..\x ^^L (ligature fi)
+..\kern-2.5 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.40 }
+      
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern0.0
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern1.0
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\penalty 5
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y|
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\rule(*+*)x0.0
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y[]
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\write-{}
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern-2.0 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x yBB
+
+\hbox(6.83331+1.94444)x100.0, direction TLT
+.\x y
+.\discretionary (penalty 0)
+..< \x B
+..> \x B
+..= \x B
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y[]
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y[]
+
+\hbox(6.83331+1.94444)x100.0, direction TLT
+.\x y
+.\hbox(6.83331+0.0)x7.08336, direction TLT
+..\x B
+.\kern-4.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y[]
+
+\hbox(6.83331+1.94444)x100.0, direction TLT
+.\x y
+.\hbox(6.83331+0.0)x8.08336, direction TLT
+..\x B
+..\kern1.0
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern-2.0 (right margin)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern-2.0 (right margin)
+.\kern0.0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+\x y
+
+\hbox(4.30554+1.94444)x100.0, direction TLT
+.\x y
+.\kern-2.0 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 45--45
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(113.83305+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 96.7222fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\glue 0.0 plus 1.0fil
+..\x y
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern0.0
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern1.0
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\penalty 5
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\rule(*+*)x0.0
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\mark{}
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\write-{}
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, glue set 94.7222fil, direction TLT
+..\x y
+..\glue 0.0
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern-2.0 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+1.94444)x100.0, direction TLT
+..\x y
+..\discretionary (penalty 0)
+...< \x B
+...> \x B
+...= \x B
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+1.94444)x100.0, direction TLT
+..\x y
+..\hbox(6.83331+0.0)x7.08336, direction TLT
+...\x B
+..\kern-4.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+1.94444)x100.0, direction TLT
+..\x y
+..\hbox(6.83331+0.0)x8.08336, direction TLT
+...\x B
+...\kern1.0
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern-2.0 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern-2.0 (right margin)
+..\kern0.0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+1.94444)x100.0, direction TLT
+..\x y
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.45 ...0pt\hskip 1pt\penalty-10000 \hfil y\break}
+                                                  
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 46--46
+ []\x A 
+
+\hbox(6.83331+0.0)x100.0, direction TLT
+.\glue(\leftskip) 5.0
+.\kern-3.0 (left margin)
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x A
+.\penalty -10000
+.\glue(\rightskip) 5.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 46--46
+  
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\glue(\leftskip) 5.0
+.\glue(\rightskip) 5.0
+
+> \box0=
+\vbox(13.66663+0.0)x100.0, direction TLT
+.\hbox(6.83331+0.0)x100.0, direction TLT
+..\glue(\leftskip) 5.0
+..\kern-3.0 (left margin)
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x A
+..\penalty -10000
+..\glue(\rightskip) 5.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 85.49998fil, direction TLT
+..\glue(\leftskip) 5.0
+..\kern-3.0 (left margin)
+..\x A
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 5.0
+.\glue(\baselineskip) 0.0
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\glue(\leftskip) 5.0
+..\glue(\rightskip) 5.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.46 ...p=5pt \rightskip=5pt A\break A\hfil\break}
+                                                  
+
+
+Underfull \hbox (badness 6094) in paragraph at lines 47--47
+[]\x B B B B
+
+\hbox(6.83331+0.0)x50.0, glue set 3.9373, direction TLT
+.\kern-4.0 (left margin)
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\x B
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x B
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x B
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x B
+.\kern-4.0 (right margin)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 271) in paragraph at lines 47--47
+\x B B B BBy-
+
+\hbox(6.83331+1.94444)x50.0, glue set 1.39583, direction TLT
+.\kern-4.0 (left margin)
+.\x B
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x B
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x B
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\x B
+.\x B
+.\x y
+.\x -
+.\kern-7.00002 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 47--47
+\x Tyyyyy
+
+\hbox(6.83331+1.94444)x50.0, direction TLT
+.\kern-1.0 (left margin)
+.\x T
+.\kern-0.27779 (font)
+.\x y
+.\x y
+.\x y
+.\x y
+.\x y
+.\penalty 10000
+.\kern-2.0 (right margin)
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(24.38882+0.0)x50.0, direction TLT
+.\hbox(6.83331+0.0)x50.0, glue set 3.9373, direction TLT
+..\kern-4.0 (left margin)
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\kern-4.0 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+1.94444)x50.0, glue set 1.39583, direction TLT
+..\kern-4.0 (left margin)
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+..\x B
+..\x B
+..\x y
+..\x -
+..\kern-7.00002 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+1.94444)x50.0, direction TLT
+..\kern-1.0 (left margin)
+..\x T
+..\kern-0.27779 (font)
+..\x y
+..\x y
+..\x y
+..\x y
+..\x y
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p #1->\setbox 0\vbox {#1}\showbox 0 
+                                     
+l.47 ... B B B B BB\discretionary{y-}{T}{yT}yyyyy}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y-
+@\discretionary via @0 b=621 p=0 d=385641
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=385641 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=195 p=-10000 d=38025
+@@3: line 2.0- t=423666 -> @2
+
+
+Underfull \hbox (badness 621) in paragraph at lines 51--51
+[] \x y-
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.83888, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\x -
+.\kern-7.00002 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 51--51
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.83888, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\x -
+..\kern-7.00002 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.51 ...\discretionary{-}{}{}A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\discretionary via @0 b=465 p=0 d=216225
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=216225 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 52--52
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern-2.0 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 52--52
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.52 ...y\discretionary{}{}{}A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\discretionary via @0 b=318 p=0 d=101124
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=101124 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=195 p=-10000 d=38025
+@@3: line 2.0- t=139149 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 53--53
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern0.0
+.\kern-2.0 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 53--53
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern0.0
+..\kern-2.0 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.53 ...tionary{\kern0pt}{}{}A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x yB
+@\discretionary via @0 b=157 p=0 d=24649
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=24649 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=195 p=-10000 d=38025
+@@3: line 2.0- t=62674 -> @2
+
+
+Underfull \hbox (badness 157) in paragraph at lines 54--54
+[] \x yB
+
+\hbox(6.83331+1.94444)x100.0, glue set 1.16388, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\x B
+.\kern-4.0 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 54--54
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(15.61107+0.0)x100.0, direction TLT
+.\hbox(6.83331+1.94444)x100.0, glue set 1.16388, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\x B
+..\kern-4.0 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.54 ...\discretionary{B}{}{}A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x yT
+@\discretionary via @0 b=465 p=0 d=216225
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=216225 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=36 p=-10000 d=1296
+@@3: line 2.1- t=217521 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 55--55
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern-2.0 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Loose \hbox (badness 36) in paragraph at lines 55--55
+\x TA[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 0.7111, direction TLT
+.\kern-1.0 (left margin)
+.\x T
+.\kern-0.83334 (font)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 0.7111, direction TLT
+..\kern-1.0 (left margin)
+..\x T
+..\kern-0.83334 (font)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.55 ...\discretionary{}{T}{}A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y-T
+@\discretionary via @0 b=621 p=0 d=385641
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=385641 -> @0
+[] 
+@\par via @1 b=318 p=-10000 d=101124
+@\par via @2 b=208 p=-10000 d=43264
+@@3: line 2.0- t=428905 -> @2
+
+
+Underfull \hbox (badness 621) in paragraph at lines 56--56
+[] \x y-
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.83888, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\x -
+.\kern-7.00002 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 261) in paragraph at lines 56--56
+\x T[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.37778, direction TLT
+.\kern-1.0 (left margin)
+.\kern0.0
+.\x T
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.83888, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\x -
+..\kern-7.00002 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.37778, direction TLT
+..\kern-1.0 (left margin)
+..\kern0.0
+..\x T
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.56 ...onary{-}{\kern0pt T}{}\hbox to 80pt{}\par}
+                                                  
+
+! Improper discretionary list.
+<recently read> }
+                 
+...
+l.57 ...onary{-}{\hskip0pt}{}A\hbox to 80pt{}\par}
+                                                  
+Discretionary lists must contain only boxes and kerns.
+
+The following discretionary sublist has been deleted:
+\glue 0.0
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y-
+@\discretionary via @0 b=621 p=0 d=385641
+@\discretionary via @1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=385641 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=195 p=-10000 d=38025
+@@3: line 2.0- t=423666 -> @2
+
+
+Underfull \hbox (badness 621) in paragraph at lines 57--57
+[] \x y-
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.83888, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\x -
+.\kern-7.00002 (right margin)
+.\discretionary (penalty 0)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 57--57
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.83888, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\x -
+..\kern-7.00002 (right margin)
+..\discretionary (penalty 0)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.57 ...onary{-}{\hskip0pt}{}A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 58--58
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 58--58
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.58 \p{\L y\penalty0 A\hbox to 80pt{}\par}
+                                           
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+ A[] 
+@\par via @1 b=0 p=-10000 d=0
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 59--59
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern0.0
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 59--59
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern0.0
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.59 ...t\penalty0 \hskip7pt A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\penalty via @0 b=465 p=5 d=216250
+@\penalty via @1 b=10000 p=5 d=100000025
+@@2: line 1.0 t=216250 -> @0
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@\penalty via @2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=216225 -> @0
+A[] 
+@\par via @1 b=14 p=-10000 d=196
+@\par via @2 b=371 p=-10000 d=137641
+@\par via @3 b=371 p=-10000 d=137641
+@@4: line 2.0- t=353866 -> @3
+
+
+Underfull \hbox (badness 465) in paragraph at lines 60--60
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\penalty 5
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 60--60
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\penalty 5
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.60 ...y5\penalty0 \kern2pt A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y[]
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+[][] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 61--61
+[] \x y[]
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 61--61
+[][] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\hbox(6.83331+0.0)x7.50002, direction TLT
+..\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\hbox(6.83331+0.0)x7.50002, direction TLT
+...\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.61 ...ox{}\penalty0 \hbox{A}\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y[]
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+@\penalty via @0 b=465 p=5 d=216250
+@\penalty via @1 b=10000 p=5 d=100000025
+@\penalty via @2 b=10000 p=5 d=100000025
+@@3: line 1.0 t=216250 -> @0
+A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=371 p=-10000 d=137641
+@\par via @3 b=371 p=-10000 d=137641
+@@4: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 62--62
+[] \x y[]
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\write-{}
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 62--62
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\write-{}
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.62 ...}\penalty0 \penalty5 A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y 
+@ via @0 b=465 p=0 d=216225
+@ via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+ A[] 
+@\par via @1 b=7 p=-10000 d=49
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 63--63
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern-2.0 (right margin)
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 63--63
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.63 ... y\hskip1pt\hskip2pt A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\kern via @0 b=465 p=0 d=216225
+@\kern via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+ A[] 
+@\par via @1 b=14 p=-10000 d=196
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 64--64
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern-2.0 (right margin)
+.\kern0.0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 64--64
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\kern0.0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.64 ...L y\kern1pt\hskip1pt A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+[]
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+\x A[] 
+@\par via @1 b=37 p=-10000 d=1369
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=353866 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 65--65
+[] []
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\hbox(4.30554+1.94444)x5.2778, direction TLT
+..\x y
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 65--65
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\hbox(4.30554+1.94444)x5.2778, direction TLT
+...\x y
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.65 \p{\L\hbox{y}\penalty0 A\hbox to 80pt{}\par}
+                                                 
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\penalty via @0 b=257 p=0 d=66049
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=66049 -> @0
+A[] 
+@\par via @1 b=24 p=-10000 d=576
+@\par via @2 b=371 p=-10000 d=137641
+@@3: line 2.0- t=203690 -> @2
+
+
+Underfull \hbox (badness 257) in paragraph at lines 66--66
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.37222, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern1.0
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 371) in paragraph at lines 66--66
+\x A[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+.\kern-3.0 (left margin)
+.\x A
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.0833+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.37222, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern1.0
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 1.55, direction TLT
+..\kern-3.0 (left margin)
+..\x A
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.66 ...L y\kern1pt\penalty0 A\hbox to 80pt{}\par}
+                                                  
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x y
+@\penalty via @0 b=465 p=0 d=216225
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=216225 -> @0
+[]. 
+@\par via @1 b=33 p=-10000 d=1089
+@\par via @2 b=181 p=-10000 d=32761
+@@3: line 2.0- t=248986 -> @2
+
+
+Underfull \hbox (badness 465) in paragraph at lines 67--67
+[] \x y
+
+\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x y
+.\kern-2.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Underfull \hbox (badness 509) in paragraph at lines 67--67
+[]\x . 
+
+\hbox(1.05554+0.0)x100.0, glue set 1.72223, direction TLT
+.\hbox(0.0+0.0)x85.0, direction TLT
+.\x .
+.\penalty 10000
+.\kern-5.00002 (right margin)
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(7.30553+0.0)x100.0, direction TLT
+.\hbox(4.30554+1.94444)x100.0, glue set 1.67223, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x y
+..\kern-2.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(1.05554+0.0)x100.0, glue set 1.72223, direction TLT
+..\hbox(0.0+0.0)x85.0, direction TLT
+..\x .
+..\penalty 10000
+..\kern-5.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.67 \p{\L y\penalty0 \hbox to 85pt{}.\par}
+                                           
+
+@firstpass
+@secondpass
+[] 
+@ via @0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @0
+\x B
+@\penalty via @0 b=70 p=0 d=4900
+@\penalty via @1 b=10000 p=0 d=100000000
+@@2: line 1.1 t=4900 -> @0
+B[] 
+@\par via @1 b=1 p=-10000 d=1
+@\par via @2 b=70 p=-10000 d=4900
+@@3: line 2.1- t=9800 -> @2
+
+
+Loose \hbox (badness 70) in paragraph at lines 69--69
+[] \x B
+
+\hbox(6.83331+0.0)x100.0, glue set 0.89166, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\glue 0.0 plus 10.0
+.\x B
+.\kern4.0 (right margin)
+.\penalty 0
+.\glue(\rightskip) 0.0
+
+
+Loose \hbox (badness 70) in paragraph at lines 69--69
+\x B[] 
+
+\hbox(6.83331+0.0)x100.0, glue set 0.89166, direction TLT
+.\kern4.0 (left margin)
+.\x B
+.\hbox(0.0+0.0)x80.0, direction TLT
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 10.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(13.66663+0.0)x100.0, direction TLT
+.\hbox(6.83331+0.0)x100.0, glue set 0.89166, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\glue 0.0 plus 10.0
+..\x B
+..\kern4.0 (right margin)
+..\penalty 0
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x100.0, glue set 0.89166, direction TLT
+..\kern4.0 (left margin)
+..\x B
+..\hbox(0.0+0.0)x80.0, direction TLT
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 10.0
+..\glue(\rightskip) 0.0
+
+! OK.
+\p ... 0\vbox {\tracingparagraphs 1 #1}\showbox 0 
+                                                  
+l.69 \p{\L B\penalty0 B\hbox to 80pt{}\par}
+                                           
+
+[0pt][0pt]
+! error:  (marginkern): a non-empty hbox expected
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.

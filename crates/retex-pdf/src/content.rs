@@ -63,6 +63,10 @@
 //!   are stroked as vertical lines. Rules with a non-positive width or total
 //!   height produce nothing.
 //! * Literals depend on their mode, see [`LiteralMode`].
+//! * **Expanded glyphs** (font expansion) are drawn with a horizontally
+//!   scaled text matrix `a 0 0 1 x y Tm`, *a* = 1 + factor/10⁶ written with
+//!   three decimals. A change of *a* starts a new `Tm`. Inside such a line
+//!   the advances and `TJ` adjustments are scaled by *a*.
 //!
 //! # The origin
 //!
@@ -150,8 +154,13 @@ pub struct Content {
     /// Rounded y of the current text line.
     line_y: i64,
     /// Horizontal position of the viewer's text cursor, in units of
-    /// 1/(l·g) bp.
+    /// 1/(l·g·1000) bp.
     cur: i128,
+    /// Horizontal scale of the current text line, in thousandths.
+    scale: i64,
+    /// Horizontal scale for the next glyphs (font expansion), in
+    /// thousandths.
+    next_scale: i64,
 }
 
 impl Content {
@@ -171,7 +180,15 @@ impl Content {
             need_tm: true,
             line_y: 0,
             cur: 0,
+            scale: 1000,
+            next_scale: 1000,
         }
+    }
+
+    /// Sets the expansion factor (millionths of the width) of the glyphs
+    /// placed next; 0 for normal glyphs.
+    pub fn set_expansion(&mut self, ef: i32) {
+        self.next_scale = (1_000_000 + i64::from(ef) + 500).div_euclid(1000);
     }
 
     fn scaled(&self, sp: Sp) -> i64 {
@@ -272,20 +289,31 @@ impl Content {
             self.need_tm = true;
         }
         let ys = self.scaled(y);
-        if self.state != State::Array || ys != self.line_y || s <= 0 {
+        if self.state != State::Array
+            || ys != self.line_y
+            || s <= 0
+            || self.next_scale != self.scale
+        {
             self.need_tm = true;
         }
+        let m = self.next_scale as i128;
         if self.need_tm {
             self.close_array();
             let xs = self.scaled(x);
-            self.buf.extend_from_slice(b"1 0 0 1 ");
+            if self.next_scale == 1000 {
+                self.buf.extend_from_slice(b"1 0 0 1 ");
+            } else {
+                write_fixed(&mut self.buf, self.next_scale, 3);
+                self.buf.extend_from_slice(b" 0 0 1 ");
+            }
             self.num(xs);
             self.buf.push(b' ');
             self.num(ys);
             self.buf.extend_from_slice(b" Tm [");
             self.state = State::Array;
             self.line_y = ys;
-            self.cur = xs as i128 * self.g;
+            self.scale = self.next_scale;
+            self.cur = xs as i128 * self.g * 1000;
             self.need_tm = false;
         } else {
             let t = self.adjustment(x, s);
@@ -295,7 +323,7 @@ impl Content {
                     self.hex_open = false;
                 }
                 self.buf.extend_from_slice((-t).to_string().as_bytes());
-                self.cur += t * s as i128 * self.l;
+                self.cur += t * s as i128 * self.l * m;
             }
         }
         if !self.hex_open {
@@ -308,15 +336,16 @@ impl Content {
         } else {
             write_hex16(&mut self.buf, cid);
         }
-        self.cur += width as i128 * s as i128 * self.l;
+        self.cur += width as i128 * s as i128 * self.l * m;
     }
 
     /// The `TJ` adjustment (in thousandths of the font size, positive to the
     /// right) that brings the text cursor closest to `x` by LuaTeX's rule.
     fn adjustment(&self, x: Sp, s: i64) -> i128 {
-        // q = (target - cur) / (s·l), with target = x·7200·l·g / BP_DEN.
-        let num = sp_to_bp_times_den(x as i64, self.l * self.g) - self.cur * BP_DEN;
-        let den = s as i128 * self.l * BP_DEN;
+        // q = (target - cur) / (s·l·m), with target = x·7200·l·g·1000 /
+        // BP_DEN and m the horizontal scale in thousandths.
+        let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) - self.cur * BP_DEN;
+        let den = s as i128 * self.l * self.scale as i128 * BP_DEN;
         // trunc(q + 0.05·sign(q))
         let mag = (20 * num.abs() + den) / (20 * den);
         if num < 0 { -mag } else { mag }
@@ -497,6 +526,30 @@ mod tests {
     use super::*;
 
     const PT: Sp = 65536;
+
+    #[test]
+    fn expanded_glyphs_scale_the_text_matrix() {
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        c.set_expansion(20_000);
+        a(&mut c, 72 * PT, 700 * PT);
+        // 7.5pt wide, expanded by 2%: the next glyph follows without a
+        // TJ adjustment.
+        a(&mut c, 72 * PT + 7 * PT + 42598, 700 * PT);
+        c.set_expansion(-11_000);
+        a(&mut c, 90 * PT, 700 * PT);
+        c.set_expansion(0);
+        a(&mut c, 100 * PT, 700 * PT);
+        let t = text(c);
+        assert!(
+            t.contains("1.02 0 0 1 71.731 697.385 Tm [<001B001B>]TJ\n"),
+            "{t}"
+        );
+        assert!(t.contains("\n0.989 0 0 1 "), "{t}");
+        assert!(
+            t.contains("\n1 0 0 1 99.626 697.385 Tm [<001B>]TJ\n"),
+            "{t}"
+        );
+    }
 
     fn text(c: Content) -> String {
         String::from_utf8(c.finish()).unwrap()

@@ -508,6 +508,17 @@ impl<W: Write> Document<W> {
         self.tex_type1.insert(tex_font, (i, size));
     }
 
+    /// Sets the expansion factor (millionths of the width) of the glyphs
+    /// placed next (font expansion); 0 for normal glyphs.
+    pub fn set_glyph_expansion(&mut self, ef: i32) -> Result<(), Error> {
+        // CID glyphs go to the page, Type 1 glyphs to the open target.
+        if let Some(p) = self.page.as_mut() {
+            p.content.set_expansion(ef);
+        }
+        self.open()?.content.set_expansion(ef);
+        Ok(())
+    }
+
     /// Places character `code` of a Type 1-drawn TeX font.
     pub fn glyph8(&mut self, tex_font: u32, code: u8, x: Sp, y: Sp) -> Result<(), Error> {
         let &(i, size) = self

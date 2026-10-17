@@ -314,13 +314,17 @@ impl Engine {
                 });
             }
             6 => {
-                // \expandglyphsinfont <font> <stretch> <shrink> <step>:
-                // font expansion is not implemented, but the arguments
-                // must be consumed (microtype's \pdffontexpand).
+                // \expandglyphsinfont <font> <stretch> <shrink> <step>
+                // (microtype's \pdffontexpand).
                 self.scan_font_ident();
+                let f = self.cur_val as u32;
                 self.scan_int();
+                let stretch = self.cur_val;
                 self.scan_int();
+                let shrink = self.cur_val;
                 self.scan_int();
+                let step = self.cur_val;
+                self.set_font_expansion(f, stretch, shrink, step);
                 if self.scan_keyword("autoexpand") {
                     self.scan_optional_space();
                     self.luatex_warning("font expansion", "autoexpand not supported");

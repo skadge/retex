@@ -20,6 +20,12 @@ pub trait Backend {
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32);
     /// Draws character `chr` of font `font` with its origin at (x, y).
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32);
+    /// Draws a glyph expanded horizontally by `ef` millionths of its width
+    /// (font expansion; `ef` is never 0).
+    fn glyph_expanded(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32, ef: i32) {
+        let _ = ef;
+        self.glyph(engine, font, chr, x, y);
+    }
     /// Draws a filled rule with its lower-left corner at (x, y).
     fn rule(&mut self, x: i32, y: i32, width: i32, height: i32);
     /// Emits a literal (`\pdfextension literal`) at (x, y).
@@ -308,15 +314,19 @@ impl Engine {
 
     /// Outputs a glyph with its reference point at TeX position (`h`,
     /// `v`).
-    fn out_glyph(&self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32) {
+    fn out_glyph(&self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32, ef: i32) {
         let (x, y) = w.pos(h, v);
         if let Some(be) = w.backend.as_deref_mut() {
-            be.glyph(self, font, chr, x, y);
+            if ef == 0 {
+                be.glyph(self, font, chr, x, y);
+            } else {
+                be.glyph_expanded(self, font, chr, x, y, ef);
+            }
         }
         if let Some(d) = w.dvi.as_mut()
             && self.font(font).chars.contains_key(&chr)
         {
-            let wd = self.font_char_dimen(font, chr, 0);
+            let wd = crate::expansion::expanded_width(self.font_char_dimen(font, chr, 0), ef);
             d.glyph(self, font, chr, w.dvi_h + h, w.dvi_v + v, wd);
         }
     }
@@ -473,15 +483,17 @@ impl Engine {
             let n = self.nodes.get(p);
             match &n.data {
                 NodeData::Glyph(g) => {
-                    let (font, chr, xo, yo) = (g.font, g.chr, g.xoffset, g.yoffset);
+                    let (font, chr, xo, yo, ef) =
+                        (g.font, g.chr, g.xoffset, g.yoffset, g.expansion_factor);
                     if !self.pdf.map_note_done && w.backend.is_some() {
                         // Observed: LuaTeX reads the map file when the
                         // first character is output.
                         self.pdf.map_note_done = true;
                         self.print_map_file_note();
                     }
-                    self.out_glyph(w, font, chr, cur_h + xo, base_line - yo);
-                    cur_h += self.font_char_dimen(font, chr, 0);
+                    self.out_glyph(w, font, chr, cur_h + xo, base_line - yo, ef);
+                    cur_h +=
+                        crate::expansion::expanded_width(self.font_char_dimen(font, chr, 0), ef);
                 }
                 NodeData::Box(inner) => {
                     let (iw, shift, head) = (inner.width, inner.shift, inner.head);
@@ -515,7 +527,10 @@ impl Engine {
                     }
                     cur_h += wd;
                 }
-                NodeData::Kern { kern, .. } => cur_h += kern,
+                NodeData::Kern {
+                    kern,
+                    expansion_factor,
+                } => cur_h += kern + expansion_factor,
                 NodeData::Math { surround, glue } => {
                     let g = *glue;
                     cur_h += surround;
@@ -532,11 +547,18 @@ impl Engine {
                     let mut q = r;
                     while !q.is_null() {
                         if let NodeData::Glyph(g) = &self.nodes.get(q).data {
-                            let (font, chr) = (g.font, g.chr);
-                            self.out_glyph(w, font, chr, cur_h, base_line);
-                            cur_h += self.font_char_dimen(font, chr, 0);
-                        } else if let NodeData::Kern { kern, .. } = &self.nodes.get(q).data {
-                            cur_h += kern;
+                            let (font, chr, ef) = (g.font, g.chr, g.expansion_factor);
+                            self.out_glyph(w, font, chr, cur_h, base_line, ef);
+                            cur_h += crate::expansion::expanded_width(
+                                self.font_char_dimen(font, chr, 0),
+                                ef,
+                            );
+                        } else if let NodeData::Kern {
+                            kern,
+                            expansion_factor,
+                        } = &self.nodes.get(q).data
+                        {
+                            cur_h += kern + expansion_factor;
                         }
                         q = self.nodes.next(q);
                     }

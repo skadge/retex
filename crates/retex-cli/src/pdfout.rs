@@ -549,6 +549,18 @@ impl Backend for PdfBackend {
         }
     }
 
+    fn glyph_expanded(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32, ef: i32) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.set_glyph_expansion(ef)
+        {
+            self.error = Some(e.to_string());
+        }
+        self.glyph(engine, font, chr, x, y);
+        if let Some(doc) = self.doc.as_mut() {
+            let _ = doc.set_glyph_expansion(0);
+        }
+    }
+
     fn rule(&mut self, x: i32, y: i32, width: i32, height: i32) {
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.rule(x, y, width, height)

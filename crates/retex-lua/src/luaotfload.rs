@@ -266,6 +266,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             data: Some(FontData(Rc::new(font.clone()))),
             lig_kern: Default::default(),
             right_boundary: None,
+            expansion: None,
         };
         e.register_font(info)
     })?;

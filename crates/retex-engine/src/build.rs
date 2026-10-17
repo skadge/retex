@@ -1239,6 +1239,11 @@ impl Engine {
             self.nodes.free(p);
             l
         };
+        let list = if t == id::HLIST {
+            self.strip_margin_kerns(list)
+        } else {
+            list
+        };
         if !list.is_null() {
             let tail = self.cur_list().tail;
             self.nodes.link(tail, list);

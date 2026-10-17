@@ -18,6 +18,20 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
     info.design_size = t.get::<Option<i32>>("designsize")?.unwrap_or(655360);
     info.checksum = t.get::<Option<i64>>("checksum")?.unwrap_or(0) as u32;
     let mut params = vec![0; 8];
+    // stretch, shrink and step replace a later \expandglyphsinfont.
+    if let (Some(st), Some(sh), Some(sp)) = (
+        t.get::<Option<i32>>("stretch")?,
+        t.get::<Option<i32>>("shrink")?,
+        t.get::<Option<i32>>("step")?,
+    ) && (st > 0 || sh > 0)
+        && sp > 0
+    {
+        info.expansion = Some(retex_engine::expansion::FontExpansion {
+            stretch: st,
+            shrink: sh,
+            step: sp,
+        });
+    }
     if let Some(p) = t.get::<Option<Table>>("parameters")? {
         let names = [
             "slant",

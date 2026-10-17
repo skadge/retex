@@ -185,7 +185,7 @@ the engine state taken just before the first read of an auxiliary file.
 | milestone | status |
 |---|---|
 | M0 | done (tag `v0.1.0-m0`): raster-identical m0; ~80 ms vs lualatex's ~0.45 s (5–6×), the 10× target is revisited with M1's larger documents |
-| M1 | in progress: BibTeX/biber in the pass driver, readable default output; fonts (fontspec) and math under way |
+| M1 | in progress: BibTeX/biber in the pass driver, readable default output; microtype (character protrusion and font expansion) done, raster-identical on text; fonts (fontspec) and math under way |
 | M2, M3 | not started (math core under way for M1) |
 | M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; PDF interactive features done (annotations, links, destinations, outlines, `\pdfextension` objects and dictionaries, page colour stacks), byte-identical to luatex on uncompressed test documents; `color-links.tex` waits for math (footnote, `\url`); Type 1 fonts pending |
 | M5–M7 | not started |
