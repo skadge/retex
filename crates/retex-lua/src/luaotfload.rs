@@ -36,6 +36,8 @@ pub struct FontState {
     /// equivalent request (e.g. `Latin Modern Math/B` when there is no
     /// bold) instead of a new font.
     ids: HashMap<usize, u32>,
+    /// Whether the log tells that the font name database was loaded.
+    db_announced: bool,
 }
 
 /// The Lua glue: the module table and `main`, which performs luaotfload's
@@ -286,6 +288,28 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         })?;
         if let Some(i) = id {
             return Ok(Value::Integer(i64::from(i)));
+        }
+    }
+    // luaotfload loads its font name database for the first font that is
+    // no TeX metric file (also for file lookups) and says so in the log.
+    {
+        if !state.borrow().db_announced {
+            state.borrow_mut().db_announced = true;
+            let dir = with_engine(lua, |e| {
+                e.kpse
+                    .as_ref()
+                    .and_then(|k| k.borrow().var_value("TEXMFVAR"))
+                    .map(|v| format!("{v}/luatex-cache/generic/names"))
+                    .unwrap_or_default()
+            })?;
+            let texio: mlua::Table = lua.globals().get("texio")?;
+            let write: mlua::Function = texio.get("write_nl")?;
+            write.call::<()>((
+                "log",
+                format!(
+                    "luaotfload | db : Font names database loaded from {dir}/luaotfload-names.luc.gz"
+                ),
+            ))?;
         }
     }
     let loaded: Result<Arc<LoadedFont>, String> = with_engine(lua, |e| {
