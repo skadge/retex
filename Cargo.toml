@@ -7,19 +7,23 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
 license = "CC0-1.0"
-repository = "https://github.com/retex/retex"
+repository = "https://gitlab.com/severin-lemaignan/retex"
+homepage = "https://gitlab.com/severin-lemaignan/retex"
+readme = "README.md"
+keywords = ["tex", "latex", "luatex", "typesetting", "pdf"]
+categories = ["text-processing", "command-line-utilities"]
 
 [workspace.dependencies]
-retex-arith = { path = "crates/retex-arith" }
-retex-kpath = { path = "crates/retex-kpath" }
-retex-font = { path = "crates/retex-font" }
-retex-hyph = { path = "crates/retex-hyph" }
-retex-engine = { path = "crates/retex-engine" }
-retex-lua = { path = "crates/retex-lua" }
-retex-format = { path = "crates/retex-format" }
-retex-pdf = { path = "crates/retex-pdf" }
-retex-lpeg = { path = "crates/retex-lpeg" }
-retex-image = { path = "crates/retex-image" }
+retex-arith = { path = "crates/retex-arith", version = "0.1.0" }
+retex-kpath = { path = "crates/retex-kpath", version = "0.1.0" }
+retex-font = { path = "crates/retex-font", version = "0.1.0" }
+retex-hyph = { path = "crates/retex-hyph", version = "0.1.0" }
+retex-engine = { path = "crates/retex-engine", version = "0.1.0" }
+retex-lua = { path = "crates/retex-lua", version = "0.1.0" }
+retex-format = { path = "crates/retex-format", version = "0.1.0" }
+retex-pdf = { path = "crates/retex-pdf", version = "0.1.0" }
+retex-lpeg = { path = "crates/retex-lpeg", version = "0.1.0" }
+retex-image = { path = "crates/retex-image", version = "0.1.0" }
 thiserror = "2.0"
 flate2 = "1.1"
 memmap2 = "0.9"
