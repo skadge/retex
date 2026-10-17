@@ -141,7 +141,19 @@ fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Ou
         return Outcome::Unchanged;
     }
     eprintln!("retex: running {tool} {job}");
-    let out = Command::new(tool).arg(job).current_dir(dir).output();
+    let mut cmd = Command::new(tool);
+    cmd.arg(job).current_dir(dir);
+    if dir != Path::new(".") {
+        // The tool runs in the output directory; the document's own
+        // databases and styles are in the current one.
+        if let Ok(cwd) = std::env::current_dir() {
+            for var in ["BIBINPUTS", "BSTINPUTS"] {
+                let old = std::env::var(var).unwrap_or_default();
+                cmd.env(var, format!("{}:{old}", cwd.display()));
+            }
+        }
+    }
+    let out = cmd.output();
     match out {
         // BibTeX exits with 1 for warnings; biber with 0.
         Ok(o) if o.status.code().is_some_and(|c| c <= 1) => {

@@ -133,7 +133,9 @@ impl Engine {
         let path = match found {
             Some(p) if p.is_relative() => p.to_path_buf(),
             Some(_) => return,
-            None if !Path::new(name).is_absolute() && !name.contains("//") => PathBuf::from(name),
+            None if !Path::new(name).is_absolute() && !name.contains("//") => {
+                self.absent_path(name)
+            }
             None => return,
         };
         if self.files.read_log.iter().any(|r| r.path == path) {
@@ -145,11 +147,20 @@ impl Engine {
         self.files.read_log.push(FileRecord { path, hash });
     }
 
+    /// Where a job file `name` that was not found would appear: in the
+    /// output directory, where the job writes its files, if there is one.
+    fn absent_path(&self, name: &str) -> PathBuf {
+        match &self.files.output_dir {
+            Some(d) if Path::new(name).is_relative() => d.join(name),
+            _ => PathBuf::from(name),
+        }
+    }
+
     /// Records that file `name` was looked for and not found, so that the
     /// pass driver reruns when this pass writes it (e.g. the `.aux` file
     /// LaTeX tests for with `\filesize`).
     pub fn record_absent_file(&mut self, name: &str) {
-        let p = PathBuf::from(name);
+        let p = self.absent_path(name);
         if !self.files.read_log.iter().any(|r| r.path == p) {
             self.files.read_log.push(FileRecord {
                 path: p,

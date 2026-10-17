@@ -28,10 +28,20 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
 
 fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> {
     with_engine(lua, |e| {
-        let found = e
-            .kpse
+        // Files the job wrote are in the output directory (as for TeX's
+        // own file lookup).
+        let in_output = e
+            .files
+            .output_dir
             .as_ref()
-            .and_then(|k| k.borrow_mut().find_file(name, fmt));
+            .filter(|_| std::path::Path::new(name).is_relative())
+            .map(|d| d.join(name))
+            .filter(|p| p.is_file());
+        let found = in_output.or_else(|| {
+            e.kpse
+                .as_ref()
+                .and_then(|k| k.borrow_mut().find_file(name, fmt))
+        });
         // The pass driver must see job files appear or change.
         e.record_probe(name, found.as_deref());
         found.map(|p| p.to_string_lossy().into_owned())
