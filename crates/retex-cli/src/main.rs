@@ -577,7 +577,9 @@ fn main() -> ExitCode {
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
-            None if friendly && !args.no_aux_dir => aux_dir(&args),
+            // External programs (-shell-escape) expect LuaTeX's file
+            // layout: auxiliary files stay next to the document.
+            None if friendly && !args.no_aux_dir && args.shell_escape != Some(1) => aux_dir(&args),
             None => None,
         },
         first_line: args.rest.join(" "),

@@ -47,7 +47,8 @@ LuaTeX's exact terminal output instead. Run under the name `luatex` or
 Only the PDF is written next to the document: the auxiliary files (`.aux`,
 `.log`, `.toc`, `.bbl`, …) go to a hidden directory, `.retex/<job>-<hash>/`
 (one per document, ignored by git). `--no-aux-dir` keeps them next to the
-document; `--output-directory` and `--compat=lualatex` behave as in LuaTeX.
+document, as do `-shell-escape` (external programs expect LuaTeX's file
+layout), `--output-directory` and `--compat=lualatex`.
 
 `retex --watch paper.tex` stays running and rebuilds whenever a file the
 document uses changes. The preamble is processed once: rebuilds after an
