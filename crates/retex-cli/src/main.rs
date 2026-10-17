@@ -41,6 +41,9 @@ struct Args {
     compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     watch: bool,
+    /// `--no-aux-dir`: write auxiliary files next to the document, as
+    /// LuaTeX does, instead of under `.retex/`.
+    no_aux_dir: bool,
     rest: Vec<String>,
 }
 
@@ -61,6 +64,7 @@ fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
         match key {
             "ini" => a.ini = true,
             "watch" => a.watch = true,
+            "no-aux-dir" => a.no_aux_dir = true,
             "compat" => match value.as_deref() {
                 Some("lualatex" | "luatex") => a.compat = true,
                 other => {
@@ -185,6 +189,36 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
     std::fs::read(dir.join(format!("{name}.fmt"))).map_err(|e| e.to_string())
 }
 
+/// The directory for the auxiliary files of the job in the default mode:
+/// `.retex/<job>-<hash>`, where the hash identifies the main file by its
+/// absolute path (one directory per document, kept from build to build).
+/// `None` if the main file cannot be determined from the command line.
+fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    let first = args.rest.first()?;
+    if first.starts_with(['\\', '&']) {
+        return None;
+    }
+    let file = [PathBuf::from(first), PathBuf::from(format!("{first}.tex"))]
+        .into_iter()
+        .find(|p| p.is_file())?;
+    let abs = std::fs::canonicalize(&file).ok()?;
+    let job = match &args.job_name {
+        Some(j) => j.clone(),
+        None => file.file_stem()?.to_string_lossy().into_owned(),
+    };
+    let hash = retex_engine::files::content_hash(abs.to_string_lossy().as_bytes());
+    let root = Path::new(".retex");
+    let dir = root.join(format!("{job}-{:08x}", hash as u32));
+    std::fs::create_dir_all(&dir).ok()?;
+    // Keep the directory out of version control.
+    let ignore = root.join(".gitignore");
+    if !ignore.exists() {
+        let _ = std::fs::write(&ignore, "*\n");
+    }
+    Some(dir)
+}
+
 /// The maximum number of passes the driver runs by default.
 const DEFAULT_MAX_PASSES: u32 = 5;
 
@@ -294,7 +328,14 @@ fn run_pass(
     }
     // PDF output to <jobname>.pdf (the job name is known once the first
     // file is read, so the backend resolves its path lazily).
-    engine.backend = Some(Box::new(LazyPdf::default()));
+    // With auxiliary files under `.retex/`, the PDF still goes to the
+    // current directory.
+    let pdf_dir = (args.output_dir.is_none() && opts.output_dir.is_some())
+        .then(|| std::path::PathBuf::from("."));
+    engine.backend = Some(Box::new(LazyPdf {
+        inner: None,
+        pdf_dir,
+    }));
     if let Some(hook) = hook {
         // LaTeX's \document: the preamble is over.
         engine.snapshot_cs = engine.hash.lookup(b"document");
@@ -535,7 +576,11 @@ fn main() -> ExitCode {
             Interaction::ErrorStop
         }),
         job_name: args.job_name.clone(),
-        output_dir: args.output_dir.clone().map(Into::into),
+        output_dir: match &args.output_dir {
+            Some(d) => Some(d.into()),
+            None if friendly && !args.no_aux_dir => aux_dir(&args),
+            None => None,
+        },
         first_line: args.rest.join(" "),
         file_line_error: args.file_line_error,
         // One date for all passes.
@@ -620,6 +665,9 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
 #[derive(Default)]
 struct LazyPdf {
     inner: Option<pdfout::PdfBackend>,
+    /// The directory of the PDF file if not the output directory (the
+    /// current one when auxiliary files go under `.retex/`).
+    pdf_dir: Option<std::path::PathBuf>,
 }
 
 impl LazyPdf {
@@ -628,9 +676,9 @@ impl LazyPdf {
             let job = String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
                 .into_owned();
             let name = format!("{job}.pdf");
-            let path = match &engine.files.output_dir {
-                Some(d) => d.join(&name),
-                None => std::path::PathBuf::from(&name),
+            let path = match (&self.pdf_dir, &engine.files.output_dir) {
+                (Some(d), _) | (None, Some(d)) => d.join(&name),
+                (None, None) => std::path::PathBuf::from(&name),
             };
             pdfout::PdfBackend::new(path, name)
         })

@@ -212,7 +212,7 @@ fn later_passes_resume_from_the_preamble_snapshot() {
             let _ = std::fs::remove_file(dir.join(f));
         }
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
-        cmd.args(["-fmt=snap", "doc.tex"])
+        cmd.args(["--no-aux-dir", "-fmt=snap", "doc.tex"])
             .env("RETEX_CACHE", &dir)
             .env("RETEX_DEBUG_PASSES", "1")
             .env("SOURCE_DATE_EPOCH", "1700000000")
@@ -266,7 +266,7 @@ fn watch_rebuilds_from_the_snapshot() {
     std::fs::write(dir.join("doc.tex"), doc("p1", "b1")).unwrap();
     let err_file = dir.join("stderr.txt");
     let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "-fmt=snap", "doc.tex"])
+        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         .current_dir(&dir)
@@ -301,5 +301,44 @@ fn watch_rebuilds_from_the_snapshot() {
     assert_eq!(out(), "p2/b2\n");
     let _ = child.kill();
     let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn auxiliary_files_go_to_a_hidden_directory() {
+    let dir = std::env::temp_dir().join(format!("retex-auxdir-{}", std::process::id()));
+    setup(&dir);
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-fmt=mini", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    // Nothing next to the document but the hidden directory.
+    assert!(
+        !dir.join("test.aux").exists() && !dir.join("doc.log").exists(),
+        "stderr:\n{err}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join(".retex/.gitignore")).unwrap(),
+        "*\n"
+    );
+    let aux: Vec<_> = std::fs::read_dir(dir.join(".retex"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    assert_eq!(aux.len(), 1);
+    let name = aux[0].file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.starts_with("doc-"), "{name}");
+    // Later passes read back what earlier ones wrote there.
+    assert_eq!(
+        std::fs::read_to_string(aux[0].join("test.aux")).unwrap(),
+        "3\n"
+    );
+    let log = std::fs::read_to_string(aux[0].join("doc.log")).unwrap();
+    assert!(log.contains("[seen 3]"), "log:\n{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
