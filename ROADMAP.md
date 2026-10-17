@@ -159,7 +159,9 @@ pages, page selection, trim/clip/viewport, scaled and rotated boxes) and
 `color-links.tex` (xcolor text and boxes, hyperref links, bookmarks,
 metadata), and `fonts-times.tex`, `fonts-newtx.tex` and
 `fonts-palatino.tex` (mathptmx, newtxtext/newtxmath and mathpazo:
-virtual fonts over Type 1 fonts).
+virtual fonts over Type 1 fonts), and `fonts-upem.tex` (OpenType fonts
+with 1024, 2000 and 2048 units per em: Inter at several sizes, Crimson,
+Merriweather Sans).
 **Gate:** every sample in `samples/m4/` is raster-identical to its reference.
 
 ### M5 — pgf/TikZ litmus
