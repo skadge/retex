@@ -203,12 +203,30 @@ impl Engine {
     // ----- integers ---------------------------------------------------------
 
     /// Scans a signed integer into `cur_val` (`scan_int`).
+    #[inline]
     pub fn scan_int(&mut self) {
+        self.get_nonblank_noncall();
+        // Fast path: an internal quantity without a sign.
+        if self.cur_cmd.is_internal() {
+            self.scan_something_internal(ValLevel::Int, false);
+        } else {
+            self.scan_int_from_first();
+        }
+    }
+
+    /// [`scan_int`](Self::scan_int) once the first non-blank token has been
+    /// read.
+    #[inline(never)]
+    fn scan_int_from_first(&mut self) {
         let mut ok_so_far = true;
         // Get the next non-blank non-sign token.
         let mut negative = false;
+        let mut first = true;
         loop {
-            self.get_nonblank_noncall();
+            if !first {
+                self.get_nonblank_noncall();
+            }
+            first = false;
             if self.cur_tok == Token::other('-' as u32) {
                 negative = !negative;
                 self.cur_tok = Token::other('+' as u32);

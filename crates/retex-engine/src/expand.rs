@@ -45,11 +45,19 @@ impl Engine {
     /// Gets the next token, expanding macros and other expandable commands
     /// (`get_x_token`).
     pub fn get_x_token(&mut self) {
+        self.get_next();
+        if self.cur_cmd > Cmd::MAX_COMMAND {
+            self.get_x_token_expanding();
+        } else {
+            self.cur_tok = self.make_cur_tok();
+        }
+    }
+
+    /// [`get_x_token`](Self::get_x_token) once an expandable token has been
+    /// read.
+    #[inline(never)]
+    fn get_x_token_expanding(&mut self) {
         loop {
-            self.get_next();
-            if self.cur_cmd <= Cmd::MAX_COMMAND {
-                break;
-            }
             if self.cur_cmd >= Cmd::Call {
                 if self.cur_cmd < Cmd::EndTemplate {
                     self.macro_call();
@@ -60,6 +68,10 @@ impl Engine {
                 }
             } else {
                 self.expand();
+            }
+            self.get_next();
+            if self.cur_cmd <= Cmd::MAX_COMMAND {
+                break;
             }
         }
         self.cur_tok = self.make_cur_tok();
