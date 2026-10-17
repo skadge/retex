@@ -215,3 +215,26 @@ fn loading_is_fast() {
     let limit = if cfg!(debug_assertions) { 20 } else { 1 };
     assert!(per.as_millis() < limit, "loading took {per:?}");
 }
+
+#[test]
+fn monospaced_fonts_have_rigid_spaces() {
+    // \fontdimen2, 3, 4 and 7 at 10pt, from LuaTeX: monospaced fonts get
+    // no stretch, shrink or extra space.
+    let Some(mut k) = common::kpse() else {
+        return;
+    };
+    for (name, expected) in [
+        ("lmmono10-regular", [344064, 0, 0, 0]),
+        ("lmmonoprop10-regular", [229376, 114688, 76459, 76459]),
+    ] {
+        let Some(path) = common::find_font(&mut k, name) else {
+            return;
+        };
+        let data = std::fs::read(&path).expect("read");
+        let font = OpenTypeFont::parse(&data, 0).expect("parse");
+        let req = FontRequest::parse(&format!("[{name}]:")).expect("request");
+        let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+        let p = &tex.params;
+        assert_eq!([p[1], p[2], p[3], p[6]], expected, "{name}");
+    }
+}

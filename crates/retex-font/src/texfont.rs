@@ -27,10 +27,12 @@
 //! * **Parameters.** `\fontdimen1` (slant) is `−tan(italicAngle)` (an
 //!   unscaled factor, so `0.25` is 16384 sp); `\fontdimen2` (space) is the
 //!   advance of U+0020; `\fontdimen3` and `\fontdimen4` (stretch and
-//!   shrink) are a half and a third of it; `\fontdimen5` (x-height) is the
-//!   `OS/2` `sxHeight`, or the height of `x` when that is zero;
-//!   `\fontdimen6` (quad) is the em (the size); `\fontdimen7` (extra space)
-//!   is a third of the space. Fractions are taken before rounding.
+//!   shrink) are a half and a third of it, or zero for a monospaced font
+//!   (`post` `isFixedPitch` set, or PANOSE proportion 9); `\fontdimen5`
+//!   (x-height) is the `OS/2` `sxHeight`, or the height of `x` when that
+//!   is zero; `\fontdimen6` (quad) is the em (the size); `\fontdimen7`
+//!   (extra space) is a third of the space, or zero when monospaced.
+//!   Fractions are taken before rounding.
 //! * **`\fontdimen8`** is the cap height (`OS/2` `sCapHeight`), as with
 //!   XeTeX; so OpenType fonts have 8 parameters.
 //! * **Math fonts.** With `script=math` and a `MATH` table, the font gets
@@ -370,14 +372,18 @@ impl TexFont {
         };
         let slant = -(italic_angle.to_radians().tan());
         let cap_height = font.os2.map_or(0, |o| o.cap_height);
+        // Monospaced fonts get rigid spaces and no extra space.
+        let mono = font.post.as_ref().is_some_and(|p| p.is_fixed_pitch)
+            || font.os2.is_some_and(|o| o.panose_proportion == 9);
+        let flex = if mono { 0.0 } else { 1.0 };
         let mut params = vec![
             round_sp(slant * 65536.0),
             round_sp(space),
-            round_sp(space / 2.0),
-            round_sp(space / 3.0),
+            round_sp(flex * space / 2.0),
+            round_sp(flex * space / 3.0),
             scale(x_height_units),
             size,
-            round_sp(space / 3.0),
+            round_sp(flex * space / 3.0),
             scale(f64::from(cap_height)),
         ];
         let math = match (&font.math, request.script.as_deref()) {

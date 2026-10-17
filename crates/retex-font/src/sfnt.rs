@@ -250,6 +250,8 @@ pub struct Os2 {
     pub width_class: u16,
     /// Embedding permissions (`fsType`).
     pub fs_type: u16,
+    /// PANOSE proportion (`bProportion`; 9 = monospaced).
+    pub panose_proportion: u8,
     /// Font selection flags.
     pub fs_selection: u16,
     /// Typographic ascender.
@@ -277,6 +279,8 @@ impl Os2 {
         let weight_class = r.u16()?;
         let width_class = r.u16()?;
         let fs_type = r.u16()?;
+        r.seek(35)?;
+        let panose_proportion = r.u8()?;
         r.seek(62)?;
         let fs_selection = r.u16()?;
         r.seek(68)?;
@@ -297,6 +301,7 @@ impl Os2 {
             weight_class,
             width_class,
             fs_type,
+            panose_proportion,
             fs_selection,
             typo_ascender,
             typo_descender,
