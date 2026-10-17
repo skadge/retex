@@ -1,0 +1,25 @@
+% M4 sample: Palatino through mathpazo (virtual fonts over Type 1, with
+% the pazo math fonts) and real small caps from a separate font.
+\documentclass{article}
+\usepackage[OT1]{fontenc}
+\usepackage[sc]{mathpazo}
+\begin{document}
+\section{Palatino}
+The quick brown fox jumps over the lazy dog. Ligatures: fine, flower,
+affluent, office; quotes ``like this'' and `that'; dashes -- and ---;
+accents: na\"ive caf\'e, \c{c}a, \^{e}tre, \aa, \ss, \o; WAVE AVATAR
+To. \textit{Italic text, with fi and fl ligatures.} \textbf{Bold text}
+and \textsc{Real Small Caps}.
+
+\section{Mathematics}
+Inline math: $a^2 + b^2 = c^2$, $\alpha + \beta \le \gamma$, $x_{i,j}$
+and $\sqrt{2}$, $f(x) = \sin x + \cos y$.
+\[
+  \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2},
+  \qquad
+  \sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}.
+\]
+\begin{equation}
+  \left( \frac{a+b}{c} \right)^{2} \ne \Gamma(\Omega) \cdot \nabla \phi.
+\end{equation}
+\end{document}
