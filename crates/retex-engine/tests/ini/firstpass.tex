@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% LuaTeX's first pass ignores discretionaries made by hyphenation but
+% tries explicit ones (\-): at this width the first paragraph needs a
+% second pass, the second does not.
+\font\tenrm=cmr10 \tenrm
+\lccode`a=`a \lccode`b=`b \lccode`c=`c \lccode`d=`d \lccode`f=`f
+\lccode`g=`g \lccode`h=`h \lccode`l=`l \lccode`m=`m \lccode`n=`n
+\patterns{1ba 1ca 1da 1fa 1ga 1ha 1la 1ma 1na}
+\lefthyphenmin=1 \righthyphenmin=1 \hyphenchar\tenrm=`-
+\tracingparagraphs=1 \tracingonline=1 \pretolerance=100 \tolerance=10000
+\hsize=110pt \parindent=0pt \parfillskip=0pt plus 1fil
+\setbox0\vbox{banana cabana dama banana cabana dama banana fala gala hala}
+\setbox0\vbox{ba\-na\-na ca\-ba\-na da\-ma ba\-na\-na ca\-ba\-na da\-ma ba\-na\-na fa\-la ga\-la ha\-la}
+\end

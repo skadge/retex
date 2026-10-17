@@ -436,10 +436,17 @@ impl Engine {
                     id::DISC => {
                         let (pre, _post, rep) = self.nodes.disc_lists(cur_p);
                         let pen = self.nodes.penalty(cur_p);
-                        br.disc_width = self.list_width(pre);
-                        br.active_width[0] += br.disc_width;
-                        self.try_break(&mut br, cur_p, pen, true);
-                        br.active_width[0] -= br.disc_width;
+                        // LuaTeX hyphenates before breaking lines; its first
+                        // pass ignores the discretionaries hyphenation made
+                        // (subtypes 3–5), like TeX82's first pass, which
+                        // runs before hyphenation.
+                        let from_hyphenation = self.nodes.subtype(cur_p) >= 3;
+                        if br.second_pass || !from_hyphenation {
+                            br.disc_width = self.list_width(pre);
+                            br.active_width[0] += br.disc_width;
+                            self.try_break(&mut br, cur_p, pen, true);
+                            br.active_width[0] -= br.disc_width;
+                        }
                         br.active_width[0] += self.list_width(rep);
                     }
                     id::MATH => {
