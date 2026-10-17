@@ -146,6 +146,12 @@ pub trait LuaHost {
         None
     }
 
+    /// Calls the `input_level_string` callback with input-stack depth `n`;
+    /// `None` if it returned no string.
+    fn input_level_string(&self, _engine: &mut Engine, _n: i64) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Calls the `glyph_info` callback for glyph node `p`: `Some(text)` is
     /// what to print, `None` means the callback returned no string.
     fn glyph_info(&self, _engine: &mut Engine, _p: nodes::NodeRef) -> Option<Vec<u8>> {
@@ -205,6 +211,29 @@ impl Engine {
             return nodes::NodeRef::NULL;
         }
         self.mlist_to_hlist(head, style, penalties)
+    }
+
+    /// Prints the input level before a line of macro tracing through the
+    /// `input_level_string` callback (LaTeX's `\tracingstacklevels`);
+    /// returns false if no callback is set. A newline in the string ends
+    /// the line.
+    pub fn print_input_level(&mut self) -> bool {
+        let Some(h) = self.lua.clone() else {
+            return false;
+        };
+        if !h.has_callback("input_level_string") {
+            return false;
+        }
+        let n = self.input.stack.len().saturating_sub(1) as i64;
+        if let Some(s) = h.input_level_string(self, n) {
+            for (i, part) in s.split(|&b| b == b'\n').enumerate() {
+                if i > 0 {
+                    self.printer.print_ln();
+                }
+                self.printer.print_bytes(part);
+            }
+        }
+        true
     }
 
     /// Runs the `glyph_info` callback for glyph `p` when one is set:

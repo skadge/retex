@@ -397,6 +397,19 @@ impl LuaHost for LuaTexHost {
         }
     }
 
+    fn input_level_string(&self, engine: &mut Engine, n: i64) -> Option<Vec<u8>> {
+        let f = callback::get(&self.lua, "input_level_string")?;
+        let r = self.lend(engine, |_| f.call::<Value>(n));
+        match r {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
     fn glyph_info(&self, engine: &mut Engine, p: retex_engine::nodes::NodeRef) -> Option<Vec<u8>> {
         let f = callback::get(&self.lua, "glyph_info")?;
         let r = self.lend(engine, |lua| {
