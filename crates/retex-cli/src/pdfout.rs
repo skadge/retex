@@ -628,8 +628,11 @@ impl Backend for PdfBackend {
         for o in &items.objects {
             r = r.and_then(|_| doc.add_page_object(obj(o.num), raw_object(engine, o)));
         }
-        for (n, named, pos) in &items.dests {
-            r = r.and_then(|_| doc.add_dest(obj(*n), dest_view(*pos), *named));
+        for (n, named, pos, structure) in &items.dests {
+            r = r.and_then(|_| match structure {
+                Some(e) => doc.add_struct_dest(obj(*n), obj(*e), dest_view(*pos)),
+                None => doc.add_dest(obj(*n), dest_view(*pos), *named),
+            });
         }
         if let Err(e) = r {
             self.error = Some(e.to_string());

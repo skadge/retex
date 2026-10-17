@@ -990,9 +990,11 @@ impl Engine {
                 self.ship_start_link(w, ctx, h, v, dims, objnum, &attr, &action)
             }
             Whatsit::PdfEndLink if !w.doing_leaders => self.ship_end_link(w, h, v),
-            Whatsit::PdfDest { id, view } if !w.doing_leaders => {
-                self.ship_dest(w, ctx, h, v, &id, &view)
-            }
+            Whatsit::PdfDest {
+                id,
+                view,
+                structure,
+            } if !w.doing_leaders => self.ship_dest(w, ctx, h, v, &id, &view, structure),
             Whatsit::SavePos => {
                 self.last_x_pos = x;
                 self.last_y_pos = y;

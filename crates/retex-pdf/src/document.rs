@@ -430,6 +430,21 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
+    /// Adds a structure destination of the current page: the array
+    /// `[ elem 0 R /XYZ … ]` (observed), written with the page.
+    pub fn add_struct_dest(
+        &mut self,
+        obj: ObjRef,
+        elem: ObjRef,
+        view: DestView,
+    ) -> Result<(), Error> {
+        let digits = self.opts.decimal_digits.get();
+        let p = self.real_page()?;
+        let d = dest_object(elem, view, false, digits);
+        p.dests.push((obj, d));
+        Ok(())
+    }
+
     /// Writes `obj` together with the current page (`\pdfextension refobj`).
     pub fn add_page_object(&mut self, obj: ObjRef, raw: RawObject) -> Result<(), Error> {
         let p = self.real_page()?;

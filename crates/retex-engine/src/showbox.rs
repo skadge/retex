@@ -604,7 +604,8 @@ impl Engine {
                 self.print_pdf_action(action);
             }
             Whatsit::PdfEndLink => self.print_esc_str("pdfendlink"),
-            Whatsit::PdfDest { id, view } => {
+            // Observed: a structure destination shows as an ordinary one.
+            Whatsit::PdfDest { id, view, .. } => {
                 use crate::pdfext::{DestId, DestKind};
                 self.print_esc_str("pdfdest ");
                 match id {
@@ -690,7 +691,28 @@ impl Engine {
                 self.printer.print_char('}' as u32);
                 return;
             }
-            PdfAction::Goto { file, target, .. } => (file, target, true),
+            PdfAction::Goto {
+                file,
+                target,
+                structure,
+                ..
+            } => {
+                // Observed: `struct name{…} goto name{…}`.
+                match structure {
+                    Some(ActionTarget::Name(n)) => {
+                        self.printer.print_str("struct name{");
+                        self.printer.print_bytes(n);
+                        self.printer.print_str("} ");
+                    }
+                    Some(ActionTarget::Num(n)) => {
+                        self.printer.print_str("struct num");
+                        self.printer.print_int(i64::from(*n));
+                        self.printer.print_char(' ' as u32);
+                    }
+                    _ => {}
+                }
+                (file, target, true)
+            }
             PdfAction::Thread { file, target } => (file, target, false),
         };
         if let Some(f) = file {

@@ -240,10 +240,13 @@ pub enum ActionTarget {
 pub enum PdfAction {
     /// `user {…}`.
     User(Vec<u8>),
-    /// `goto [file {…}] …`.
+    /// `goto [file {…}] [struct …] …`.
     Goto {
         /// `file {…}`.
         file: Option<Vec<u8>>,
+        /// `struct name {…}` or `struct num n`: the structure destination
+        /// (`/SD`).
+        structure: Option<ActionTarget>,
         /// The target.
         target: ActionTarget,
         /// `newwindow` (true) or `nonewwindow` (false).
@@ -338,8 +341,9 @@ pub struct PageItems {
     pub annots: Vec<(i32, Option<AnnotBody>)>,
     /// Link rectangles, in the order they were started.
     pub links: Vec<LinkPiece>,
-    /// Destinations: object number, whether named, view.
-    pub dests: Vec<(i32, bool, DestPos)>,
+    /// Destinations: object number, whether named, view, and for a
+    /// structure destination the structure element's object.
+    pub dests: Vec<(i32, bool, DestPos, Option<i32>)>,
     /// Objects to write with the page (`\pdfextension refobj`).
     pub objects: Vec<PdfObject>,
     /// Page attributes: the TeX and the Lua text.
@@ -435,6 +439,8 @@ pub struct PdfState {
     pub dests: HashMap<DestId, DestEntry>,
     /// Destination identifiers in the order their numbers were allocated.
     pub dest_order: Vec<DestId>,
+    /// Structure destinations by identifier (`\pdfextension dest struct`).
+    pub struct_dests: HashMap<DestId, DestEntry>,
     /// Threads referred to by actions: identifier and object number.
     pub threads: Vec<(DestId, i32)>,
     /// The interactive items of the page being shipped.
@@ -522,6 +528,23 @@ impl Engine {
             },
         );
         self.pdf.dest_order.push(id.clone());
+        n
+    }
+
+    /// The object number of structure destination `id`, allocated on
+    /// first use.
+    pub fn pdf_struct_dest_obj(&mut self, id: &DestId) -> i32 {
+        if let Some(d) = self.pdf.struct_dests.get(id) {
+            return d.objnum;
+        }
+        let n = self.pdf_alloc_obj(ObjKind::Other);
+        self.pdf.struct_dests.insert(
+            id.clone(),
+            DestEntry {
+                objnum: n,
+                defined: false,
+            },
+        );
         n
     }
 
@@ -678,6 +701,23 @@ impl Engine {
         } else {
             None
         };
+        // LuaTeX 1.22: `goto struct name {…}` or `struct num n` names the
+        // structure destination of the link.
+        let structure = if goto && self.scan_keyword("struct") {
+            if self.scan_keyword("name") {
+                Some(ActionTarget::Name(self.scan_pdf_string()))
+            } else if self.scan_keyword("num") {
+                self.scan_int();
+                Some(ActionTarget::Num(self.cur_val))
+            } else {
+                self.print_err("identifier type missing");
+                self.help(&[]);
+                self.error();
+                return None;
+            }
+        } else {
+            None
+        };
         let target = if goto && self.scan_keyword("page") {
             self.scan_int();
             let page = self.cur_val;
@@ -711,6 +751,7 @@ impl Engine {
         Some(if goto {
             PdfAction::Goto {
                 file,
+                structure,
                 target,
                 new_window,
             }
@@ -732,9 +773,21 @@ impl Engine {
         match action {
             PdfAction::User(u) => return u.clone(),
             PdfAction::Goto {
-                file: None, target, ..
+                file: None,
+                target,
+                structure,
+                ..
             } => {
                 d.extend_from_slice(b"/S /GoTo /D ");
+                // Observed: ` /SD n 0 R` after the destination.
+                let sd = structure.as_ref().map(|s| {
+                    let id = match s {
+                        ActionTarget::Name(n) => DestId::Name(n.clone()),
+                        ActionTarget::Num(n) => DestId::Num(*n),
+                        ActionTarget::Page(..) => DestId::Num(0),
+                    };
+                    self.pdf_struct_dest_obj(&id)
+                });
                 match target {
                     ActionTarget::Name(n) => {
                         self.pdf_dest_obj(&DestId::Name(n.clone()));
@@ -751,11 +804,15 @@ impl Engine {
                         d.extend_from_slice(b" ]");
                     }
                 }
+                if let Some(o) = sd {
+                    d.extend_from_slice(format!(" /SD {o} 0 R").as_bytes());
+                }
             }
             PdfAction::Goto {
                 file: Some(f),
                 target,
                 new_window,
+                ..
             } => {
                 d.extend_from_slice(b"/F ");
                 string(&mut d, f);
@@ -1049,9 +1106,12 @@ impl Engine {
 
     /// `\pdfextension dest …`.
     fn pdf_dest_cmd(&mut self) {
-        if self.scan_keyword("struct") {
+        let structure = if self.scan_keyword("struct") {
             self.scan_int();
-        }
+            Some(self.cur_val)
+        } else {
+            None
+        };
         let id = if self.scan_keyword("num") {
             self.scan_int();
             DestId::Num(self.cur_val)
@@ -1093,7 +1153,14 @@ impl Engine {
             self.help(&[]);
             self.error();
         }
-        self.append_whatsit(whatsit_sub::PDF_DEST, Whatsit::PdfDest { id, view });
+        self.append_whatsit(
+            whatsit_sub::PDF_DEST,
+            Whatsit::PdfDest {
+                id,
+                view,
+                structure,
+            },
+        );
     }
 
     /// `\pdfextension outline …`.

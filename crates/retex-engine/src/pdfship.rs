@@ -207,6 +207,7 @@ impl Engine {
     }
 
     /// `\pdfextension dest` at (`h`, `v`).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn ship_dest(
         &mut self,
         w: &Walker,
@@ -215,11 +216,26 @@ impl Engine {
         v: i32,
         id: &DestId,
         view: &DestView,
+        structure: Option<i32>,
     ) {
         if !w.page {
             return;
         }
-        if self.pdf.dests.get(id).is_some_and(|d| d.defined) {
+        // A structure destination: an array starting with the structure
+        // element, kept apart from the named and numbered destinations.
+        let objnum = if structure.is_some() {
+            if self.pdf.struct_dests.get(id).is_some_and(|d| d.defined) {
+                return;
+            }
+            let n = self.pdf_struct_dest_obj(id);
+            if let Some(d) = self.pdf.struct_dests.get_mut(id) {
+                d.defined = true;
+            }
+            n
+        } else {
+            0
+        };
+        if structure.is_none() && self.pdf.dests.get(id).is_some_and(|d| d.defined) {
             let what = match id {
                 DestId::Name(n) => format!("name '{}'", String::from_utf8_lossy(n)),
                 DestId::Num(n) => format!("num '{n}'"),
@@ -227,10 +243,15 @@ impl Engine {
             self.pdf_warning(&format!("ignoring duplicate destination with the {what}"));
             return;
         }
-        let objnum = self.pdf_dest_obj(id);
-        if let Some(d) = self.pdf.dests.get_mut(id) {
-            d.defined = true;
-        }
+        let objnum = if structure.is_some() {
+            objnum
+        } else {
+            let n = self.pdf_dest_obj(id);
+            if let Some(d) = self.pdf.dests.get_mut(id) {
+                d.defined = true;
+            }
+            n
+        };
         let (x, y) = w.pos(h, v);
         let pos = match view.kind {
             DestKind::Xyz => DestPos::Xyz {
@@ -249,8 +270,8 @@ impl Engine {
                 DestPos::FitR(Self::whatsit_rect(w, ctx, h, v, view.dims, m))
             }
         };
-        let named = matches!(id, DestId::Name(_));
-        self.pdf.page.dests.push((objnum, named, pos));
+        let named = matches!(id, DestId::Name(_)) && structure.is_none();
+        self.pdf.page.dests.push((objnum, named, pos, structure));
     }
 
     /// `\pdfextension refobj`: the object goes out with the page or box

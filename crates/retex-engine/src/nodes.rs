@@ -618,6 +618,9 @@ pub enum Whatsit {
         id: crate::pdfext::DestId,
         /// The view.
         view: crate::pdfext::DestView,
+        /// `struct n`: a structure destination for structure element
+        /// object `n`.
+        structure: Option<i32>,
     },
     /// `\pdfextension refobj`.
     PdfRefobj {

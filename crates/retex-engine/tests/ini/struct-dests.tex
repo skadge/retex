@@ -1,0 +1,20 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Structure destinations (dest struct n) and links to them (goto struct
+% name/num): shown as ordinary destinations, and kept apart from them
+% (no duplicate warning); the link shows its structure target.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=100pt \pageheight=100pt \showboxdepth=5 \showboxbreadth=10
+\immediate\pdfextension obj {<</Type/StructElem>>}
+\edef\se{\pdffeedback lastobj}\def\sp{ }
+\setbox0\hbox{%
+\pdfextension dest name {X} xyz\relax
+\pdfextension dest struct \se\sp name {X} xyz\relax
+\pdfextension dest struct \se\sp num 5 fit\relax
+\pdfextension startlink goto struct name {X} name {X}\relax
+\vrule width 10pt height 10pt\pdfextension endlink
+\pdfextension startlink goto struct num 5 name {X}\relax
+\vrule width 10pt height 10pt\pdfextension endlink}
+\showbox0
+\shipout\box0
+\end

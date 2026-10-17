@@ -1,0 +1,28 @@
+ restricted system commands enabled.
+**struct-dests.tex
+(./struct-dests.tex
+> \box0=
+\hbox(10.0+0.0)x20.0, direction TLT
+.\pdfdest name{X} xyz
+.\pdfdest name{X} xyz
+.\pdfdest num5 fit
+.\pdfstartlink(*+*)x* action struct name{X} goto name{X}
+.\rule(10.0+*)x10.0
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfstartlink(*+*)x* action struct num5 goto name{X}
+.\rule(10.0+*)x10.0
+.\pdfendlink
+
+
+! OK.
+l.18 \showbox0
+              
+
+[0])
+Output written on struct-dests.pdf (1 page, 1690 bytes).
+
+PDF statistics: 15 PDF objects out of 1000 (max. 8388607)
+ 1 named destinations out of 1000 (max. 131072)
+ 6 words of extra memory for PDF output out of 10000 (max. 100000000)
+
