@@ -1,0 +1,61 @@
+% Right boundary kerns (ecrm1000 has boundary char 0x17): after which
+% nodes LuaTeX adds them, and that unboxed lists get them again.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\tracingonline=1 \showboxdepth=10 \showboxbreadth=100
+\font\e=ecrm1000 \e \font\r=cmr10
+\def\t#1{\setbox0\hbox{#1}\showbox0 }
+\t{``x'' y}
+\t{``x''}
+\t{x'' y}
+\t{x^^11 y}
+\t{x' y}
+\t{x''\relax y}
+\t{x''\kern1pt y}
+\t{x''{} y}
+\t{x'''y}
+\t{x''\char"11 y}
+\t{--- y}
+\t{f. y}
+\t{f.}
+\t{ fi}
+\t{x^^11\penalty5 y}
+\t{x^^11\vrule y}
+\t{x^^11\hbox{} y}
+\t{x^^11\-y}
+\t{x^^11\discretionary{^^11}{^^11}{^^11}y}
+\t{x^^11\r y}
+\t{x^^11\noboundary y}
+\t{x^^11\noboundary}
+\t{x^^11\special{a}y}
+\t{x^^11\char"17 y}
+\t{x^^11^^11^^11}
+\t{^^11}
+\t{x^^11\/ y}
+\t{\noboundary ^^11}
+\t{\r A\noboundary V}
+\t{\r f\noboundary i}
+\t{x^^11\noboundary\kern1pt}
+\t{x^^11\noboundary\noboundary}
+\t{x^^11\boundary1 }
+\t{x^^11\wordboundary}
+\t{x^^11\protrusionboundary1 }
+\t{\r A\boundary1 V}
+\t{x^^11\-}
+\t{x^^11\discretionary{}{}{}}
+\setbox1\hbox{}
+\t{x^^11\unhcopy1}
+\t{x^^11\vadjust{}}
+\t{x^^11\mark{}}
+\setbox1\hbox{x^^11}
+\t{\unhcopy1}
+\t{\unhcopy1 y}
+\setbox1\hbox{\r A}
+\t{\unhcopy1\r V}
+\setbox1\hbox{\r f}
+\t{\unhcopy1\r i}
+\t{^^11^^11}
+\hsize=100pt \parfillskip=0pt plus 1fil
+\setbox0\vbox{\noindent x^^11\par}\showbox0
+\setbox0\vbox{\noindent x^^11 x\par}\showbox0
+\setbox0\vbox{\noindent x^^11 \par}\showbox0
+\end

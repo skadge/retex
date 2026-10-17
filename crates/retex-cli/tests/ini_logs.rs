@@ -90,6 +90,7 @@ const MUST_PASS: &[&str] = &[
     "tracing",
     "ts-align",
     "ts-boxes",
+    "ts-boundary",
     "ts-errors",
     "ts-hyph",
     "ts-ligkern",

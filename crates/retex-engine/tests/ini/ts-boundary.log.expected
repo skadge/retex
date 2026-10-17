@@ -1,0 +1,656 @@
+ restricted system commands enabled.
+**ts-boundary.tex
+(./ts-boundary.tex
+> \box0=
+\hbox(6.8872+1.94397)x21.38367, direction TLT
+.\e ^^P (ligature ``)
+.\e x
+.\e ^^Q (ligature '')
+.\kern0.83313 (font)
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.7 \t{``x'' y}
+               
+
+> \box0=
+\hbox(6.8872+0.0)x12.77466, direction TLT
+.\e ^^P (ligature ``)
+.\e x
+.\e ^^Q (ligature '')
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.8 \t{``x''}
+             
+
+> \box0=
+\hbox(6.8872+1.94397)x18.05115, direction TLT
+.\e x
+.\e ^^Q (ligature '')
+.\kern0.83313 (font)
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.9 \t{x'' y}
+             
+
+> \box0=
+\hbox(6.8872+1.94397)x18.05115, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.10 \t{x^^11 y}
+                
+
+> \box0=
+\hbox(6.8872+1.94397)x16.6626, direction TLT
+.\e x
+.\e '
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.11 \t{x' y}
+             
+
+> \box0=
+\hbox(6.8872+1.94397)x13.8855, direction TLT
+.\e x
+.\e ^^Q (ligature '')
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.12 \t{x''\relax y}
+                    
+
+> \box0=
+\hbox(6.8872+1.94397)x15.71863, direction TLT
+.\e x
+.\e ^^Q (ligature '')
+.\kern0.83313 (font)
+.\kern1.0
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.13 \t{x''\kern1pt y}
+                      
+
+> \box0=
+\hbox(6.8872+1.94397)x18.05115, direction TLT
+.\e x
+.\e ^^Q (ligature '')
+.\kern0.83313 (font)
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.14 \t{x''{} y}
+                
+
+> \box0=
+\hbox(6.8872+1.94397)x17.77344, direction TLT
+.\e x
+.\e ^^Q (ligature '')
+.\kern1.11084 (font)
+.\e '
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.15 \t{x'''y}
+              
+
+> \box0=
+\hbox(6.8872+1.94397)x18.32886, direction TLT
+.\e x
+.\e ^^Q (ligature '')
+.\kern1.11084 (font)
+.\e ^^Q
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.16 \t{x''\char"11 y}
+                      
+
+> \box0=
+\hbox(4.3045+1.94397)x18.60657, direction TLT
+.\e ^^V (ligature ---)
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.17 \t{--- y}
+              
+
+> \box0=
+\hbox(6.8872+1.94397)x14.44092, direction TLT
+.\e f
+.\e .
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.18 \t{f. y}
+             
+
+> \box0=
+\hbox(6.8872+0.0)x5.83191, direction TLT
+.\e f
+.\e .
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.19 \t{f.}
+           
+
+> \box0=
+\hbox(6.8872+0.0)x8.88672, direction TLT
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e ^^\ (ligature fi)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.20 \t{ fi}
+            
+
+> \box0=
+\hbox(6.8872+1.94397)x14.71863, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\penalty 5
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.21 \t{x^^11\penalty5 y}
+                         
+
+> \box0=
+\hbox(6.8872+1.94397)x15.11862, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\rule(*+*)x0.4
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.22 \t{x^^11\vrule y}
+                      
+
+> \box0=
+\hbox(6.8872+1.94397)x18.05115, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.23 \t{x^^11\hbox{} y}
+                       
+
+> \box0=
+\hbox(6.8872+1.94397)x13.8855, direction TLT
+.\e x
+.\e ^^Q
+.\discretionary (penalty 0)
+..< \e -
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.24 \t{x^^11\-y}
+                 
+
+> \box0=
+\hbox(6.8872+1.94397)x18.32886, direction TLT
+.\e x
+.\e ^^Q
+.\discretionary (penalty 0)
+..< \kern1.11084 (font)
+..< \e ^^Q
+..> \e ^^Q
+..= \kern1.11084 (font)
+..= \e ^^Q
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.25 \t{x^^11\discretionary{^^11}{^^11}{^^11}y}
+                                               
+
+> \box0=
+\hbox(6.8872+1.94444)x13.88681, direction TLT
+.\e x
+.\e ^^Q
+.\r y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.26 \t{x^^11\r y}
+                  
+
+> \box0=
+\hbox(6.8872+1.94397)x13.8855, direction TLT
+.\e x
+.\e ^^Q
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.27 \t{x^^11\noboundary y}
+                           
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.28 \t{x^^11\noboundary}
+                         
+
+> \box0=
+\hbox(6.8872+1.94397)x14.71863, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\special{a}
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.29 \t{x^^11\special{a}y}
+                          
+
+> \box0=
+\hbox(6.8872+1.94397)x14.71863, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\e ^^W
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.30 \t{x^^11\char"17 y}
+                        
+
+> \box0=
+\hbox(6.8872+0.0)x18.32886, direction TLT
+.\e x
+.\e ^^Q
+.\kern1.11084 (font)
+.\e ^^Q
+.\kern1.11084 (font)
+.\e ^^Q
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.31 \t{x^^11^^11^^11}
+                      
+
+> \box0=
+\hbox(6.8872+0.0)x4.16565, direction TLT
+.\e ^^Q
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.32 \t{^^11}
+             
+
+> \box0=
+\hbox(6.8872+1.94397)x18.05115, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\kern0.0 (italic)
+.\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.33 \t{x^^11\/ y}
+                  
+
+> \box0=
+\hbox(6.8872+0.0)x4.16565, direction TLT
+.\e ^^Q
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.34 \t{\noboundary ^^11}
+                         
+
+> \box0=
+\hbox(6.83331+0.0)x13.8889, direction TLT
+.\r A
+.\kern-1.11113 (font)
+.\r V
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.35 \t{\r A\noboundary V}
+                          
+
+> \box0=
+\hbox(6.94444+0.0)x5.83336, direction TLT
+.\r f
+.\r i
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.36 \t{\r f\noboundary i}
+                          
+
+> \box0=
+\hbox(6.8872+0.0)x9.60901, direction TLT
+.\e x
+.\e ^^Q
+.\kern1.0
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.37 \t{x^^11\noboundary\kern1pt}
+                                 
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.38 \t{x^^11\noboundary\noboundary}
+                                    
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.39 \t{x^^11\boundary1 }
+                         
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.40 \t{x^^11\wordboundary}
+                           
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.41 \t{x^^11\protrusionboundary1 }
+                                   
+
+> \box0=
+\hbox(6.83331+0.0)x13.8889, direction TLT
+.\r A
+.\kern-1.11113 (font)
+.\r V
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.42 \t{\r A\boundary1 V}
+                         
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+.\discretionary (penalty 0)
+..< \e -
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.43 \t{x^^11\-}
+                
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e x
+.\e ^^Q
+.\discretionary (penalty 0)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.44 \t{x^^11\discretionary{}{}{}}
+                                  
+
+> \box0=
+\hbox(6.8872+0.0)x9.44214, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.46 \t{x^^11\unhcopy1}
+                       
+
+> \box0=
+\hbox(6.8872+0.0)x9.44214, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\vadjust
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.47 \t{x^^11\vadjust{}}
+                        
+
+> \box0=
+\hbox(6.8872+0.0)x9.44214, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\mark{}
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.48 \t{x^^11\mark{}}
+                     
+
+> \box0=
+\hbox(6.8872+0.0)x10.27527, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.50 \t{\unhcopy1}
+                  
+
+> \box0=
+\hbox(6.8872+1.94397)x15.55176, direction TLT
+.\e x
+.\e ^^Q
+.\kern0.83313 (font)
+.\kern0.83313 (font)
+.\e y
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.51 \t{\unhcopy1 y}
+                    
+
+> \box0=
+\hbox(6.83331+0.0)x13.8889, direction TLT
+.\r A
+.\kern-1.11113 (font)
+.\r V
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.53 \t{\unhcopy1\r V}
+                      
+
+> \box0=
+\hbox(6.94444+0.0)x5.55557, direction TLT
+.\r ^^L (ligature fi)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.55 \t{\unhcopy1\r i}
+                      
+
+> \box0=
+\hbox(6.8872+0.0)x8.60901, direction TLT
+.\e ^^Q
+.\kern1.11084 (font)
+.\e ^^Q
+.\kern0.83313 (font)
+
+! OK.
+\t #1->\setbox 0\hbox {#1}\showbox 0 
+                                     
+l.56 \t{^^11^^11}
+                 
+
+> \box0=
+\vbox(6.8872+0.0)x100.0, direction TLT
+.\hbox(6.8872+0.0)x100.0, glue set 90.55786fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\e x
+..\e ^^Q
+..\kern0.83313 (font)
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+l.58 \setbox0\vbox{\noindent x^^11\par}\showbox0
+                                                
+
+> \box0=
+\vbox(6.8872+0.0)x100.0, direction TLT
+.\hbox(6.8872+0.0)x100.0, glue set 81.94885fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\e x
+..\e ^^Q
+..\kern0.83313 (font)
+..\glue(\spaceskip) 3.33252 plus 1.66626 minus 1.11084
+..\e x
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+l.59 \setbox0\vbox{\noindent x^^11 x\par}\showbox0
+                                                  
+
+> \box0=
+\vbox(6.8872+0.0)x100.0, direction TLT
+.\hbox(6.8872+0.0)x100.0, glue set 90.55786fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\e x
+..\e ^^Q
+..\kern0.83313 (font)
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+l.60 \setbox0\vbox{\noindent x^^11 \par}\showbox0
+                                                 
+
+)
+No pages of output.
+

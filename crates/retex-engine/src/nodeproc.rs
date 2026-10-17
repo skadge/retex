@@ -453,6 +453,12 @@ impl Engine {
                     // `last` is the final glyph of the run; it may be
                     // followed by a discretionary.
                     let n = self.nodes.next(last);
+                    if main
+                        && (n.is_null()
+                            || !matches!(self.nodes.id(n), id::GLYPH | id::DISC | id::BOUNDARY))
+                    {
+                        self.right_boundary_kern(last);
+                    }
                     if !n.is_null() && self.nodes.id(n) == id::DISC {
                         let (np, nd) = self.lig_disc(last_prev, last, n);
                         prev = np;
@@ -472,6 +478,26 @@ impl Engine {
                     p = self.nodes.next(p);
                 }
             }
+        }
+    }
+
+    /// Appends the font kern between glyph `p` and its font's right
+    /// boundary character, if there is one. Observed: LuaTeX applies it
+    /// in the main list when the next node is not a glyph, a
+    /// discretionary or a boundary node (`\noboundary`, `\boundary`, ...),
+    /// even after a font kern (an unboxed list gets a second one).
+    fn right_boundary_kern(&mut self, p: NodeRef) {
+        let Some((f, l)) = self.nodes.glyph(p).map(|g| (g.font, g.chr)) else {
+            return;
+        };
+        let Some(b) = self.font(f).right_boundary else {
+            return;
+        };
+        if let Some(k) = self.kern_between(f, l, b) {
+            let kn = self.font_kern(k, p);
+            let n = self.nodes.next(p);
+            self.nodes.link(p, kn);
+            self.nodes.link(kn, n);
         }
     }
 
