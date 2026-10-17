@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2
+% A file name with spaces is shown in double quotes when the file is
+% opened. A missing file ends the run (in DVI mode) with LuaTeX's notice.
+\immediate\openout1="file name.tex"
+\immediate\write1{\noexpand\message{[in]}}
+\immediate\closeout1
+\immediate\openout1=plain.tex
+\immediate\write1{\noexpand\message{[plain]}}
+\immediate\closeout1
+\input "file name"
+\input{file name}
+\input "file name.tex"
+\input plain
+\input "plain"
+\input nonexist
+\end

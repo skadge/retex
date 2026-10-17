@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+(./missing-file-pdf.tex [0]
+! I can't find file `nonexist.sty'.
+l.7 \input nonexist.sty
+                       
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.7 \input nonexist.sty
+                       
+!  ==> Fatal error occurred, no output PDF file produced!
+Transcript written on missing-file-pdf.log.

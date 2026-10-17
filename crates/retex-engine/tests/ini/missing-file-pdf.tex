@@ -1,0 +1,8 @@
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% After a fatal error in PDF mode there is no PDF file and the log ends
+% with LuaTeX's notice.
+\outputmode=1
+\shipout\hbox{\vrule width 1pt}
+\input nonexist.sty
+\end

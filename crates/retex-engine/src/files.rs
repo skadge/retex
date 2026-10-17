@@ -247,15 +247,20 @@ impl Engine {
             self.open_log_file();
         }
         let display = found.to_string_lossy().into_owned().into_bytes();
-        if self.printer.term_offset + display.len() > self.printer.max_print_line.saturating_sub(2)
-        {
+        // Observed: LuaTeX shows a name with spaces in double quotes.
+        let shown = if display.contains(&b' ') {
+            [&b"\""[..], &display, b"\""].concat()
+        } else {
+            display.clone()
+        };
+        if self.printer.term_offset + shown.len() > self.printer.max_print_line.saturating_sub(2) {
             self.printer.print_ln();
         } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
             self.printer.print_char(' ' as u32);
         }
         self.printer.print_char('(' as u32);
         self.input.open_parens += 1;
-        self.printer.print_bytes(&display);
+        self.printer.print_bytes(&shown);
         self.printer.update_terminal();
         let source = LineSource::File {
             data: Rc::from(data),
@@ -305,14 +310,9 @@ impl Engine {
             self.show_context();
         }
         self.printer.print_ln();
+        // Observed: LuaTeX does not mention the default extension.
         self.printer
-            .print_str("(Press Enter to retry, or Control-D to exit");
-        if !e.is_empty() {
-            self.printer.print_str("; default file extension is `");
-            self.printer.print_str(e);
-            self.printer.print_str("'");
-        }
-        self.printer.print_str(")");
+            .print_str("(Press Enter to retry, or Control-D to exit)");
         self.printer.print_nl("Please type another ");
         self.printer.print_str(s);
         self.fatal_error("*** (job aborted, file error in nonstop mode)");
@@ -599,6 +599,26 @@ impl Engine {
                 self.printer.close_write(n);
             }
         }
+        // Observed after a fatal error (an emergency stop): in PDF mode
+        // there is no PDF file and the log ends with LuaTeX's notice; in
+        // DVI mode the notice comes before the usual last lines.
+        let pdf_mode = self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0;
+        let fatal = self.err.history == crate::error::History::FatalErrorStop && !self.pdf.fatal;
+        if fatal && pdf_mode {
+            self.pdf.fatal = true;
+            self.finish_output();
+            self.printer
+                .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
+            self.printer.print_ln();
+            let _ = std::fs::remove_file(self.output_path("pdf"));
+            self.finish_log();
+            return;
+        }
+        if fatal {
+            self.printer
+                .print_nl("!  ==> Fatal error occurred, bad output DVI file produced!");
+            self.printer.print_ln();
+        }
         self.finish_output();
         if self.total_pages == 0 {
             self.printer.print_nl(
@@ -656,6 +676,13 @@ impl Engine {
         }
         if self.printer.log_opened() {
             self.printer.log_raw(b"\n");
+        }
+        self.finish_log();
+    }
+
+    /// Closes the log and names it on the terminal.
+    fn finish_log(&mut self) {
+        if self.printer.log_opened() {
             self.printer.close_log();
             self.printer.selector = Selector::TermOnly;
             if let Some(name) = self.files.log_name.clone() {

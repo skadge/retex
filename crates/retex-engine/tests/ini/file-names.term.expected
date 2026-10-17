@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+(./file-names.tex ("./file name.tex" [in]) ("./file name.tex" [in])
+("./file name.tex" [in]) (./plain.tex [plain]) (./plain.tex [plain])
+! I can't find file `nonexist'.
+l.15 \input nonexist
+                    
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.15 \input nonexist
+                    
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on file-names.log.
