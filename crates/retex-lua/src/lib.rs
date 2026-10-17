@@ -363,6 +363,40 @@ impl LuaHost for LuaTexHost {
         }
     }
 
+    fn mlist_to_hlist(
+        &self,
+        engine: &mut Engine,
+        head: retex_engine::nodes::NodeRef,
+        style: i32,
+        penalties: bool,
+    ) -> Option<retex_engine::nodes::NodeRef> {
+        let f = callback::get(&self.lua, "mlist_to_hlist")?;
+        let name = texlib::MATH_STYLE_NAMES
+            .get(style as usize)
+            .copied()
+            .unwrap_or("text");
+        let r = self.lend(engine, |lua| {
+            let h = if head.is_null() {
+                Value::Nil
+            } else {
+                Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?)
+            };
+            f.call::<Value>((h, name, penalties))
+        });
+        match r {
+            Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => Some(retex_engine::nodes::NodeRef(n.0)),
+                Err(_) => None,
+            },
+            Ok(Value::Integer(n)) => Some(retex_engine::nodes::NodeRef(n as u32)),
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
     fn glyph_info(&self, engine: &mut Engine, p: retex_engine::nodes::NodeRef) -> Option<Vec<u8>> {
         let f = callback::get(&self.lua, "glyph_info")?;
         let r = self.lend(engine, |lua| {

@@ -22,8 +22,8 @@ use crate::fonts::LigOp;
 use crate::math::{Field, cramped_style, denom_style, half, num_style, sub_style, sup_style};
 use crate::mathparams::mp;
 use crate::nodes::{
-    DEFAULT_CODE, NodeData, NodeRef, fence_sub, glue_sub, id, kern_sub, noad_opt, noad_sub,
-    radical_sub,
+    DEFAULT_CODE, NodeData, NodeRef, fence_sub, glue_sub, id, kern_sub, list_sub, noad_opt,
+    noad_sub, radical_sub,
 };
 use crate::primitives_gen::{assign_dimen as dp, assign_int as ip};
 
@@ -512,6 +512,7 @@ impl Engine {
             bd.depth = m.depth;
             bd.head = g;
         }
+        self.nodes.set_subtype(b, list_sub::MATH_CHAR);
         b
     }
 
@@ -738,6 +739,7 @@ impl Engine {
                 if let Some(bd) = self.nodes.box_data_mut(b) {
                     bd.width = nds;
                 }
+                self.nodes.set_subtype(b, list_sub::V_DELIMITER);
                 if !shift {
                     return b;
                 }
@@ -931,6 +933,7 @@ impl Engine {
             bd.height = w;
             bd.depth = 0;
         }
+        self.nodes.set_subtype(b, list_sub::V_EXTENSIBLE);
         b
     }
 
@@ -1539,9 +1542,12 @@ impl Engine {
         // Put the fraction into a box with its delimiters.
         let dsize = self.math_par(mp::FRACTION_DEL_SIZE);
         let size = self.ts.math.size;
-        let lx = self.var_delimiter(left, size, dsize, true);
+        // A null delimiter given explicitly (`\atopwithdelims..`) stays
+        // on the baseline; a missing one (`\atop`) is centered on the axis
+        // (observed).
+        let lx = self.var_delimiter(left, size, dsize, left.is_null());
         self.nodes.link(lx, v);
-        let rz = self.var_delimiter(right, size, dsize, true);
+        let rz = self.var_delimiter(right, size, dsize, right.is_null());
         self.nodes.link(v, rz);
         let h = self.hpack_quiet(lx);
         self.set_new_hlist(q, h);

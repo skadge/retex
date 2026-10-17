@@ -65,6 +65,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
 
+    tex.set("getmath", lua.create_function(get_math)?)?;
+
     tex.set(
         "primitives",
         lua.create_function(|lua, ()| {
@@ -1063,4 +1065,68 @@ fn set_param(lua: &Lua, global: bool, name: &str, v: Value) -> mlua::Result<()> 
             e.int_param_changed(i);
         }
     })
+}
+
+/// LuaTeX's math style names, by style number.
+pub(crate) const MATH_STYLE_NAMES: [&str; 8] = [
+    "display",
+    "crampeddisplay",
+    "text",
+    "crampedtext",
+    "script",
+    "crampedscript",
+    "scriptscript",
+    "crampedscriptscript",
+];
+
+/// `tex.getmath(name, style)`: the value of `\Umath<name>` in style
+/// `style` (a style name), as `\the` reads it; an unset spacing glue
+/// gives `nil`.
+fn get_math(lua: &Lua, (name, style): (String, Value)) -> mlua::Result<MultiValue> {
+    let param = format!("Umath{name}");
+    let m = retex_engine::primitives_gen::PRIMITIVES
+        .iter()
+        .find(|p| p.cmd == Cmd::SetMathParam && p.name == param)
+        .map(|p| p.chr)
+        .ok_or_else(|| {
+            mlua::Error::runtime(format!(
+                "bad argument #1 to 'getmath' (invalid option '{name}')"
+            ))
+        })?;
+    let s = match &style {
+        Value::String(s) => {
+            let s = s.to_str()?.to_string();
+            MATH_STYLE_NAMES
+                .iter()
+                .position(|n| *n == s)
+                .ok_or_else(|| {
+                    mlua::Error::runtime(format!(
+                        "bad argument #2 to 'getmath' (invalid option '{s}')"
+                    ))
+                })?
+        }
+        other => {
+            let s = lua_int(other);
+            return Err(mlua::Error::runtime(format!(
+                "bad argument #2 to 'getmath' (invalid option '{s}')"
+            )));
+        }
+    } as u32;
+    let (v, g) = with_engine(lua, |e| {
+        let v = e.math_param_value(m, s);
+        (v, e.math_param_glue(v))
+    })?;
+    if retex_engine::codes::math_param_is_glue(m) {
+        if v == retex_engine::codes::UNDEFINED_MATH_PARAM {
+            return Ok(MultiValue::from_iter([Value::Nil]));
+        }
+        return Ok(MultiValue::from_iter([
+            Value::Integer(g.width.into()),
+            Value::Integer(g.stretch.into()),
+            Value::Integer(g.shrink.into()),
+            mlua::IntoLua::into_lua(g.stretch_order, lua)?,
+            mlua::IntoLua::into_lua(g.shrink_order, lua)?,
+        ]));
+    }
+    Ok(MultiValue::from_iter([Value::Integer(v.into())]))
 }

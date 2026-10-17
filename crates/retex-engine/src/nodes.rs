@@ -104,6 +104,17 @@ pub mod glue_sub {
     pub const G_LEADERS: u16 = 103;
 }
 
+/// Subtypes of hlist and vlist nodes that math typesetting gives the boxes
+/// it builds (LuaTeX's `mathchar`, `vextensible`, `vdelimiter`).
+pub mod list_sub {
+    /// A box holding one math character.
+    pub const MATH_CHAR: u16 = 9;
+    /// A vertical extensible delimiter.
+    pub const V_EXTENSIBLE: u16 = 11;
+    /// A null (empty) delimiter.
+    pub const V_DELIMITER: u16 = 13;
+}
+
 /// Kern subtypes.
 #[allow(missing_docs)]
 pub mod kern_sub {

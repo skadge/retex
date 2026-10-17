@@ -1177,8 +1177,35 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     install_accessors(lua, t, direct)?;
     // Engine operations that ltluatex installs as callback defaults; the
     // real implementations come with the typesetting code.
-    for name in [
+    // node.mlist_to_hlist(head, style, penalties): the engine's conversion.
+    t.set(
         "mlist_to_hlist",
+        lua.create_function(move |lua, args: MultiValue| {
+            let v: Vec<Value> = args.into_iter().collect();
+            let head = v.first().and_then(to_ref).unwrap_or(NodeRef::NULL);
+            let style = match v.get(1) {
+                Some(Value::String(s)) => {
+                    let s = s.to_str()?.to_string();
+                    crate::texlib::MATH_STYLE_NAMES
+                        .iter()
+                        .position(|n| *n == s)
+                        .unwrap_or(2) as i32
+                }
+                Some(Value::Integer(n)) => (*n as i32).clamp(0, 7),
+                _ => 2,
+            };
+            let pen = matches!(v.get(2), Some(Value::Boolean(true)));
+            if head.is_null() {
+                return Ok(Value::Nil);
+            }
+            let r = with_engine(lua, |e| e.mlist_to_hlist(head, style, pen))?;
+            if r.is_null() {
+                return Ok(Value::Nil);
+            }
+            wrap(lua, r, direct)
+        })?,
+    )?;
+    for name in [
         "rangedimensions",
         "kerning",
         "ligaturing",

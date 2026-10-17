@@ -134,6 +134,18 @@ pub trait LuaHost {
         ListFilter::Keep(head)
     }
 
+    /// Calls the `mlist_to_hlist` callback on math list `head` in style
+    /// `style` (0–7); `None` if the callback failed or none is set.
+    fn mlist_to_hlist(
+        &self,
+        _engine: &mut Engine,
+        _head: nodes::NodeRef,
+        _style: i32,
+        _penalties: bool,
+    ) -> Option<nodes::NodeRef> {
+        None
+    }
+
     /// Calls the `glyph_info` callback for glyph node `p`: `Some(text)` is
     /// what to print, `None` means the callback returned no string.
     fn glyph_info(&self, _engine: &mut Engine, _p: nodes::NodeRef) -> Option<Vec<u8>> {
@@ -172,6 +184,29 @@ impl Engine {
 }
 
 impl Engine {
+    /// Converts a finished formula's math list into an hlist, through the
+    /// `mlist_to_hlist` callback when one is set (LuaTeX calls it for the
+    /// outermost list of each formula and equation number).
+    pub fn formula_to_hlist(
+        &mut self,
+        head: nodes::NodeRef,
+        style: i32,
+        penalties: bool,
+    ) -> nodes::NodeRef {
+        if let Some(h) = self.lua.clone()
+            && h.has_callback("mlist_to_hlist")
+        {
+            if let Some(r) = h.mlist_to_hlist(self, head, style, penalties) {
+                if !r.is_null() {
+                    self.nodes.set_prev(r, nodes::NodeRef::NULL);
+                }
+                return r;
+            }
+            return nodes::NodeRef::NULL;
+        }
+        self.mlist_to_hlist(head, style, penalties)
+    }
+
     /// Runs the `glyph_info` callback for glyph `p` when one is set:
     /// `None` without a callback, `Some(None)` when it returned no string.
     pub fn run_glyph_info(&mut self, p: nodes::NodeRef) -> Option<Option<Vec<u8>>> {

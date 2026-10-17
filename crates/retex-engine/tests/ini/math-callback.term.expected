@@ -1,0 +1,142 @@
+ restricted system commands enabled.
+(./math-callback.tex
+axis=163840 114688
+unset=78639 nil
+CB style=text pen=false
+.hlist _ shift=0 w=531842
+..hlist 13 shift=0 w=78643 empty
+..glyph 256
+..hlist 13 shift=0 w=78643 empty
+CB style=text pen=false
+.hlist _ shift=0 w=964840
+..hlist 9 shift=-924066 w=482420
+...glyph 256
+..vlist _ shift=0 w=0 empty
+..hlist 9 shift=-924066 w=482420
+...glyph 256
+CB style=text pen=false
+.hlist _ shift=0 w=1173096
+..vlist 11 shift=1998869 w=573441
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+..rule 0
+..vlist 11 shift=1998869 w=573441
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+...hlist 9 shift=0 w=573441
+....glyph 256
+CB style=text pen=false
+.hlist _ shift=0 w=663290
+..hlist _ shift=0 w=663290
+...hlist 13 shift=0 w=78643 empty
+...vlist _ shift=0 w=284272
+....hlist _ shift=0 w=284272
+.....glyph 256
+....kern 0
+....hlist _ shift=0 w=284272
+.....glue 0
+.....glyph 256
+.....glue 0
+...hlist 9 shift=-530846 w=300375
+....glyph 256
+CB style=text pen=false
+.hlist _ shift=0 w=441558
+..hlist _ shift=0 w=441558
+...hlist 13 shift=-163840 w=78643 empty
+...vlist _ shift=0 w=284272
+....hlist _ shift=0 w=284272
+.....glyph 256
+....kern 0
+....hlist _ shift=0 w=284272
+.....glue 0
+.....glyph 256
+.....glue 0
+...hlist 13 shift=-163840 w=78643 empty
+CB style=text pen=false
+.hlist _ shift=0 w=454474
+..hlist 13 shift=-163840 w=78643 empty
+..vlist _ shift=0 w=297188
+...hlist _ shift=0 w=297188
+....glyph 256
+...kern 0
+...rule 0
+...kern 0
+...hlist _ shift=0 w=297188
+....glue 0
+....glyph 256
+....kern 0
+....glue 0
+..hlist 13 shift=-163840 w=78643 empty
+> \box0=
+\hbox(6.9512+4.80951)x6.93472, direction TLT
+.\mathon
+.\hbox(6.9512+4.80951)x6.93472, direction TLT
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+..\vbox(6.9512+4.80951)x4.53473, direction TLT
+...\hbox(3.01389+0.0)x4.53473, direction TLT
+....\seveni x
+...\kern1.23732 (font)
+...\rule(0.39998+0.0)x*
+...\kern2.73453 (font)
+...\hbox(3.01389+1.3611)x4.53473, glue set 0.114fil, direction TLT
+....\glue 0.0 plus 1.0fil minus 1.0fil
+....\seveni y
+....\kern0.25116 (font)
+....\glue 0.0 plus 1.0fil minus 1.0fil
+..\hbox(0.0+0.0)x1.2, shifted -2.5, direction TLT
+.\mathoff
+
+! OK.
+l.47 \setbox0\hbox{$x\over y$}\showbox0
+                                       
+CB style=text pen=false
+.glyph 256
+CB style=text pen=false
+.glyph 256
+.kern 3
+CB style=display pen=false
+.glyph 256
+CB style=text pen=true
+.glyph 256
+Underfull \hbox (badness 10000) in paragraph at lines 50--50
+$\teni x$
+
+\hbox(4.30554+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\mathon
+.\teni x
+.\mathoff
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+[0])
+(see the transcript file for additional information)
+Output written on math-callback.dvi (1 page, 184 bytes).
+Transcript written on math-callback.log.

@@ -1382,7 +1382,7 @@ impl Engine {
         if self.mode == Mode::DisplayMath && m == Mode::Math {
             // The end of an equation number.
             self.check_dollar_follows();
-            let hl = self.mlist_to_hlist(p, 2, false);
+            let hl = self.formula_to_hlist(p, 2, false);
             a = self.hpack(hl, PackSpec::NATURAL);
             self.unsave();
             if self.pop_saved() == 1 {
@@ -1424,7 +1424,7 @@ impl Engine {
             .eqtb
             .glue(crate::primitives_gen::assign_glue::MATHSURROUNDSKIP);
         let pen = self.mode == Mode::Horizontal;
-        let hl = self.mlist_to_hlist(p, 2, pen);
+        let hl = self.formula_to_hlist(p, 2, pen);
         self.unsave();
         // A formula whose direction differs from the text's is wrapped in
         // direction nodes (see `dirs`).
@@ -1474,7 +1474,7 @@ impl Engine {
     /// Places a finished display (§1199–§1205).
     fn finish_displayed_math(&mut self, p: NodeRef, a: NodeRef, l: bool) {
         use crate::nodes::glue_sub as gs;
-        let hl = self.mlist_to_hlist(p, 0, false);
+        let hl = self.formula_to_hlist(p, 0, false);
         let adj_head = self.nodes.new_temp();
         self.ts.adjust_tail = Some(adj_head);
         let mut b = self.hpack(hl, PackSpec::NATURAL);
