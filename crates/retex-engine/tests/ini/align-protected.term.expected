@@ -1,0 +1,63 @@
+ restricted system commands enabled.
+(./align-protected.tex
+! Misplaced \omit.
+\po ->\omit 
+            
+l.8 ...x0\vbox{\halign{[#]&(#)\cr \o a&\o b\cr \po
+                                                   c&\po d\cr \n \pn x&y\cr}}
+! Misplaced \omit.
+\po ->\omit 
+            
+l.8 ...x{\halign{[#]&(#)\cr \o a&\o b\cr \po c&\po
+                                                   d\cr \n \pn x&y\cr}}
+! Misplaced \noalign.
+\pn ->\noalign 
+               {\kern 2pt}
+l.8 ...]&(#)\cr \o a&\o b\cr \po c&\po d\cr \n \pn
+                                                   x&y\cr}}
+> \box0=
+\vbox(27.94444+0.0)x26.16675, direction TLT
+.\hbox(6.94444+0.0)x26.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x12.83337, direction TLT
+...\f a
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x13.33337, direction TLT
+...\f b
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(7.5+2.5)x26.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x12.83337, direction TLT
+...\f [
+...\f c
+...\f ]
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x13.33337, direction TLT
+...\f (
+...\f d
+...\f )
+..\glue(\tabskip) 0.0
+.\kern1.0
+.\glue(\lineskip) 0.0
+.\hbox(7.5+2.5)x26.16675, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x12.83337, direction TLT
+...\f [
+...\kern2.0
+...\f x
+...\f ]
+..\glue(\tabskip) 0.0
+..\hbox(7.5+2.5)x13.33337, direction TLT
+...\f (
+...\f y
+...\f )
+..\glue(\tabskip) 0.0
+
+! OK.
+l.9 \showbox0
+             
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on align-protected.log.

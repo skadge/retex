@@ -93,6 +93,30 @@ impl Engine {
         self.cur_tok = self.make_cur_tok();
     }
 
+    /// Like [`get_x_token`](Self::get_x_token), but protected macros are
+    /// not expanded (e-TeX's `get_x_or_protected`, used where an alignment
+    /// looks for `\omit`, `\noalign` or the end of the alignment).
+    pub fn get_x_or_protected(&mut self) {
+        loop {
+            self.get_token();
+            if self.cur_cmd <= Cmd::MAX_COMMAND {
+                return;
+            }
+            if self.cur_cmd >= Cmd::Call
+                && self.cur_cmd < Cmd::EndTemplate
+                && self
+                    .eqtb
+                    .meaning(self.cur_cs)
+                    .mac
+                    .as_ref()
+                    .is_some_and(|m| m.protected)
+            {
+                return;
+            }
+            self.expand();
+        }
+    }
+
     /// Expands the current (expandable) command (`expand`).
     pub fn expand(&mut self) {
         let cv = self.cur_val;

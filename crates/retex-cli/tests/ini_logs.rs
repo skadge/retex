@@ -19,6 +19,7 @@ const MUST_PASS: &[&str] = &[
     "linebreak-attrs",
     "resource-attrs",
     "lua-set-attribute",
+    "align-protected",
     "boxres",
     "csnames",
     "dirs-boxdefault",
