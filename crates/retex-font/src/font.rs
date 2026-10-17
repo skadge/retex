@@ -153,7 +153,10 @@ impl OpenTypeFont {
     /// interpreted count as empty.
     pub fn glyph_bboxes(&self) -> Vec<Option<[f64; 4]>> {
         (0..self.num_glyphs)
-            .map(|g| self.glyph_bbox(g).ok().flatten())
+            .map(|g| match &self.cff {
+                Some(c) => c.cached_control_box(g),
+                None => self.glyph_bbox(g).ok().flatten(),
+            })
             .collect()
     }
 

@@ -171,6 +171,9 @@ pub struct Cff {
     pub fd_array: Vec<(Dict, PrivateDict)>,
     /// The font DICT index of each glyph (CID-keyed fonts).
     pub fd_select: Vec<u8>,
+    /// Control boxes computed so far (see [`Cff::cached_control_box`]),
+    /// shared by all sizes of the font.
+    control_boxes: Vec<std::sync::OnceLock<Option<[f64; 4]>>>,
 }
 
 impl Cff {
@@ -238,6 +241,7 @@ impl Cff {
             private,
             fd_array,
             fd_select,
+            control_boxes: (0..n).map(|_| std::sync::OnceLock::new()).collect(),
         })
     }
 
@@ -318,6 +322,15 @@ impl Cff {
         let mut b = charstring::ControlBox::default();
         self.outline(gid, &mut b)?;
         Ok(b.get())
+    }
+
+    /// [`control_box`](Self::control_box), computed once per glyph; a
+    /// charstring that cannot be interpreted counts as empty.
+    pub fn cached_control_box(&self, gid: u16) -> Option<[f64; 4]> {
+        match self.control_boxes.get(usize::from(gid)) {
+            Some(cell) => *cell.get_or_init(|| self.control_box(gid).ok().flatten()),
+            None => self.control_box(gid).ok().flatten(),
+        }
     }
 
     /// The control box and the exact bounding box of glyph `gid` (see
