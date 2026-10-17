@@ -78,6 +78,45 @@ pub fn chars(bytes: &[u8]) -> Vec<u32> {
     out
 }
 
+/// Marks, in a decoded input line, a byte that does not start a valid
+/// UTF-8 sequence: `RAW_BYTE | b`. The tokenizer reports it (LuaTeX's
+/// "String contains an invalid utf-8 sequence") and error contexts show
+/// the byte itself.
+pub const RAW_BYTE: u32 = 0x12_0000;
+
+/// Whether `c` is a [`RAW_BYTE`] marker.
+#[inline]
+pub fn is_raw(c: u32) -> bool {
+    c & !0xFF == RAW_BYTE
+}
+
+/// Decodes an input line like [`chars`], but marks the bytes of invalid
+/// sequences with [`RAW_BYTE`].
+pub fn chars_marking_invalid(bytes: &[u8]) -> Vec<u32> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let (c, n) = decode(bytes, i);
+        if n == 1 && c >= 0x80 {
+            out.push(RAW_BYTE | c);
+        } else {
+            out.push(c);
+        }
+        i += n;
+    }
+    out
+}
+
+/// Appends the bytes of input-line entry `c` to `out`: a [`RAW_BYTE`]
+/// marker stands for its byte, any other value for its encoding.
+pub fn push_entry(out: &mut Vec<u8>, c: u32) {
+    if is_raw(c) {
+        out.push((c & 0xFF) as u8);
+    } else {
+        push(out, c);
+    }
+}
+
 /// If `bytes` encodes exactly one character, returns it.
 pub fn single_char(bytes: &[u8]) -> Option<u32> {
     if bytes.is_empty() {

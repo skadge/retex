@@ -1,0 +1,31 @@
+% Invalid UTF-8 input: the error, the three bytes replaced by U+FFFD
+% and how error contexts show such bytes.
+\catcode`\{=1 \catcode`\}=2 \showboxdepth=10 \showboxbreadth=100 \tracingonline1 \errorcontextlines=0
+\font\f=cmr10 \f
+\def\s{\showbox0 }
+\setbox0\hbox{a” b
+}\s
+\setbox0\hbox{a”b
+}\s
+\setbox0\hbox{a”•b
+}\s
+\setbox0\hbox{a”•–b
+}\s
+\setbox0\hbox{aß”b
+}\s
+\setbox0\hbox{aÖ “b
+}\s
+\setbox0\hbox{aÖ “”b
+}\s
+\setbox0\hbox{aÖ b“c
+}\s
+\setbox0\hbox{aÿb
+}\s
+\setbox0\hbox{aøbcdef
+}\s
+\setbox0\hbox{í a}\s
+\setbox0\hbox{xí a} % the first char of the section arg. is in latin1 encoding and more
+\s
+\message{aÖ “x” ßxyz}
+\message{í}XYZ
+\end

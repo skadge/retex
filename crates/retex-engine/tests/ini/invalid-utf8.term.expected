@@ -1,0 +1,200 @@
+ restricted system commands enabled.
+(./invalid-utf8.tex
+! String contains an invalid utf-8 sequence.
+l.6 \setbox0\hbox{a
+                    b
+> \box0=
+\hbox(4.30554+0.0)x8.33334, direction TLT
+.\f a
+.\f ï¿½
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+\s ->\showbox 0 
+                
+l.7 }\s
+       
+! String contains an invalid utf-8 sequence.
+l.8 \setbox0\hbox{a
+                   b
+> \box0=
+\hbox(4.30554+0.0)x5.00002, direction TLT
+.\f a
+.\f ï¿½
+
+! OK.
+\s ->\showbox 0 
+                
+l.9 }\s
+       
+! String contains an invalid utf-8 sequence.
+l.10 \setbox0\hbox{a
+                    b
+> \box0=
+\hbox(4.30554+0.0)x8.33334, direction TLT
+.\f a
+.\f ï¿½
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+\s ->\showbox 0 
+                
+l.11 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.12 \setbox0\hbox{a
+                    b
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\f ï¿½
+.\f b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+\s ->\showbox 0 
+                
+l.13 }\s
+        
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\f ß”
+.\f b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+\s ->\showbox 0 
+                
+l.15 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.16 \setbox0\hbox{a
+                    Ö  b
+> \box0=
+\hbox(6.94444+0.0)x13.88892, direction TLT
+.\f a
+.\f ï¿½
+.\f b
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+\s ->\showbox 0 
+                
+l.17 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.18 \setbox0\hbox{a
+                    Ö  b
+! String contains an invalid utf-8 sequence.
+l.18 \setbox0\hbox{aÖ  
+                       b
+> \box0=
+\hbox(4.30554+0.0)x5.00002, direction TLT
+.\f a
+.\f ï¿½
+.\f ï¿½
+
+! OK.
+\s ->\showbox 0 
+                
+l.19 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.20 \setbox0\hbox{a
+                    Ö  bc
+! String contains an invalid utf-8 sequence.
+l.20 \setbox0\hbox{aÖ  b
+                       c
+> \box0=
+\hbox(4.30554+0.0)x5.00002, direction TLT
+.\f a
+.\f ï¿½
+.\f ï¿½
+
+! OK.
+\s ->\showbox 0 
+                
+l.21 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.22 \setbox0\hbox{a
+                    b
+> \box0=
+\hbox(4.30554+0.0)x5.00002, direction TLT
+.\f a
+.\f ï¿½
+
+! OK.
+\s ->\showbox 0 
+                
+l.23 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.24 \setbox0\hbox{a
+                    bcdef
+> \box0=
+\hbox(6.94444+0.0)x21.38893, direction TLT
+.\f a
+.\f ï¿½
+.\f d
+.\f e
+.\f f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+
+! OK.
+\s ->\showbox 0 
+                
+l.25 }\s
+        
+! String contains an invalid utf-8 sequence.
+l.26 \setbox0\hbox{
+                   í a a}\s
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\f ï¿½
+
+! OK.
+\s ->\showbox 0 
+                
+l.26 \setbox0\hbox{í a a}\s
+                         
+! String contains an invalid utf-8 sequence.
+l.27 \setbox0\hbox{x
+                    í a a} % the first char of the section arg. is in latin1 e.
+..
+> \box0=
+\hbox(4.30554+0.0)x5.2778, direction TLT
+.\f x
+.\f ï¿½
+
+! OK.
+\s ->\showbox 0 
+                
+l.28 \s
+       
+! String contains an invalid utf-8 sequence.
+l.29 \message{a
+               Ö  x ßxxyz}
+! String contains an invalid utf-8 sequence.
+l.29 \message{aÖ  x
+                    ßxxyz}
+aï¿½xï¿½xyz
+! String contains an invalid utf-8 sequence.
+l.30 \message{
+              í}X}XYZ
+)
+Runaway text?
+ï¿½YZ \end 
+! File ended while scanning text of \message.
+<inserted text> 
+                }
+<*> invalid-utf8.tex
+                    
+ï¿½YZ \end 
+! Emergency stop.
+<*> invalid-utf8.tex
+                    
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on invalid-utf8.log.

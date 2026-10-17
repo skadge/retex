@@ -310,7 +310,7 @@ pub fn decode_line(bytes: &[u8]) -> Vec<u32> {
     while end > 0 && bytes[end - 1] == b' ' {
         end -= 1;
     }
-    utf8x::chars(&bytes[..end])
+    utf8x::chars_marking_invalid(&bytes[..end])
 }
 
 fn is_hex(c: u32) -> bool {
@@ -743,6 +743,11 @@ impl Engine {
                     continue;
                 }
             };
+            let c = if utf8x::is_raw(c) {
+                self.invalid_utf8_sequence()
+            } else {
+                c
+            };
             self.cur_chr = c;
             // `reswitch`
             let mut c = c;
@@ -857,6 +862,33 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Reports the invalid byte just read from the current line and
+    /// skips it with the bytes that follow it, three in all (observed:
+    /// LuaTeX replaces that many bytes, up to the end of the line, by
+    /// U+FFFD, which is returned).
+    #[cold]
+    fn invalid_utf8_sequence(&mut self) -> u32 {
+        // The context shows the line up to the invalid byte.
+        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+            t.loc -= 1;
+        }
+        self.print_err("String contains an invalid utf-8 sequence");
+        self.help(&[
+            "A funny symbol that I can't read has just been (re)read.",
+            "Just continue, I'll change it to 0xFFFD.",
+        ]);
+        self.error();
+        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+            let mut bytes = 0;
+            while bytes < 3 && t.loc < t.buf.len() {
+                let c = t.buf[t.loc];
+                bytes += if utf8x::is_raw(c) { 1 } else { utf8x::len(c) };
+                t.loc += 1;
+            }
+        }
+        0xFFFD
     }
 
     /// The category code of `c` under a line's catcode regime.

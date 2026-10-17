@@ -768,7 +768,29 @@ impl Engine {
                     if i == t.loc {
                         self.set_trick_count();
                     }
-                    self.printer.print_char(t.buf[i]);
+                    let c = t.buf[i];
+                    if crate::utf8x::is_raw(c) {
+                        // Observed: an invalid byte that looks like the
+                        // start of a sequence is shown with the bytes that
+                        // would complete it; other ones are not shown.
+                        let n = match c & 0xFF {
+                            0xC2..=0xDF => 2,
+                            0xE0..=0xEF => 3,
+                            0xF0..=0xF4 => 4,
+                            _ => 0,
+                        };
+                        let mut bytes = Vec::new();
+                        for &e in t.buf.get(i..j).unwrap_or_default() {
+                            if bytes.len() >= n {
+                                break;
+                            }
+                            crate::utf8x::push_entry(&mut bytes, e);
+                        }
+                        bytes.truncate(n);
+                        self.printer.pseudo_unit(&bytes);
+                    } else {
+                        self.printer.print_char(c);
+                    }
                 }
             }
             Level::Tokens(t) => {
@@ -816,7 +838,9 @@ impl Engine {
         self.printer.selector = Selector::Pseudo;
         self.printer.trick_count = 1_000_000;
         self.printer.trick_buf.clear();
-        self.printer.trick_buf.resize(self.printer.error_line, b' ');
+        self.printer
+            .trick_buf
+            .resize(self.printer.error_line, vec![b' ']);
         l
     }
 
@@ -856,7 +880,7 @@ impl Engine {
         let buf = self.printer.trick_buf.clone();
         let mut bytes = Vec::new();
         for q in start..first_count {
-            bytes.push(buf[q % error_line]);
+            bytes.extend_from_slice(&buf[q % error_line]);
         }
         self.print_raw_bytes(&bytes);
         self.printer.print_ln();
@@ -870,7 +894,7 @@ impl Engine {
         };
         bytes.clear();
         for q in first_count..p_end {
-            bytes.push(buf[q % error_line]);
+            bytes.extend_from_slice(&buf[q % error_line]);
         }
         self.print_raw_bytes(&bytes);
         if m + n > error_line {
@@ -884,9 +908,8 @@ impl Engine {
         let mut i = 0;
         while i < bytes.len() {
             let (c, n) = crate::utf8x::decode(bytes, i);
-            if c < 32 && c != 9 && c != 10 && c != 13 {
-                // A raw control byte inside the buffer: print as is.
-                self.printer.print_char(c);
+            if n == 1 && c >= 0x80 {
+                self.printer.print_raw_byte(c as u8);
             } else {
                 self.printer.print_char(c);
             }

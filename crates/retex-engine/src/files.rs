@@ -725,7 +725,10 @@ impl Engine {
     fn print_memory_stats(&mut self) {
         if self.diagnostics.is_some()
             || !self.printer.log_opened()
-            || self.eqtb.int(crate::primitives_gen::assign_int::TRACINGSTATS) <= 0
+            || self
+                .eqtb
+                .int(crate::primitives_gen::assign_int::TRACINGSTATS)
+                <= 0
         {
             return;
         }

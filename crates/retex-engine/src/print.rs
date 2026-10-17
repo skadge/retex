@@ -80,8 +80,9 @@ pub struct Printer {
     /// Characters printed so far in the current pseudo-print or other
     /// counted operation (TeX's `tally`).
     pub tally: usize,
-    /// Buffer for pseudo printing (bytes).
-    pub trick_buf: Vec<u8>,
+    /// Buffer for pseudo printing: one entry per counted position, a byte
+    /// or the bytes of an invalid input byte shown with its successors.
+    pub trick_buf: Vec<Vec<u8>>,
     /// Limit of pseudo-printed characters to keep.
     pub trick_count: usize,
     /// The tally at the start of the second line of pseudo printing.
@@ -330,15 +331,51 @@ impl Printer {
         self.tally += 1;
     }
 
-    fn pseudo_byte(&mut self, b: u8) {
+    /// Prints byte `b` as it is (a byte of invalid UTF-8 input).
+    pub fn print_raw_byte(&mut self, b: u8) {
+        let (term, log) = match self.selector {
+            Selector::TermAndLog => (true, true),
+            Selector::TermOnly => (true, false),
+            Selector::LogOnly => (false, true),
+            _ => (false, false),
+        };
+        if term || log {
+            if term {
+                self.put_unit(&[b], true, false);
+            }
+            if log {
+                if b >= 0xC0 {
+                    // Observed: in the log, a byte that starts a sequence
+                    // takes no column.
+                    self.wlog(&[b]);
+                } else {
+                    self.put_unit(&[b], false, true);
+                }
+            }
+            return;
+        }
+        match self.selector {
+            Selector::Pseudo => self.pseudo_unit(&[b]),
+            Selector::NewString => self.cur_string.push(b),
+            _ => {}
+        }
+    }
+
+    /// Pseudo-prints `bytes` (possibly none) as they are, counted as one
+    /// position: how LuaTeX shows an invalid byte of an input line.
+    pub fn pseudo_unit(&mut self, bytes: &[u8]) {
         if self.tally < self.trick_count {
             let i = self.tally % self.error_line;
             if self.trick_buf.len() <= i {
-                self.trick_buf.resize(i + 1, b' ');
+                self.trick_buf.resize(i + 1, vec![b' ']);
             }
-            self.trick_buf[i] = b;
+            self.trick_buf[i] = bytes.to_vec();
         }
         self.tally += 1;
+    }
+
+    fn pseudo_byte(&mut self, b: u8) {
+        self.pseudo_unit(&[b]);
     }
 
     /// Prints an ASCII string (e.g. a fixed message).

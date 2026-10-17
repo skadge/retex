@@ -55,6 +55,7 @@ const MUST_PASS: &[&str] = &[
     "images",
     "lostchars",
     "lua-errors",
+    "invalid-utf8",
     "lua-hashes",
     "lua-require-shebang",
     "lua-runtoks",
@@ -136,7 +137,10 @@ fn run(name: &str) -> Output {
         .env("FORCE_SOURCE_DATE", "1")
         .output()
         .unwrap();
-    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    // Logs may hold invalid UTF-8 (the invalid-utf8 fixture).
+    let log = std::fs::read(dir.join(format!("{name}.log")))
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
     let term = String::from_utf8_lossy(&out.stdout).into_owned();
     let dvi = std::fs::read(dir.join(format!("{name}.dvi"))).ok();
     let _ = std::fs::remove_dir_all(&dir);
@@ -203,10 +207,14 @@ fn ini_fixtures_match_luatex() {
     let mut failures = Vec::new();
     for name in &names {
         let out = run(name);
-        let exp_log =
-            std::fs::read_to_string(fixtures_dir().join(format!("{name}.log.expected"))).unwrap();
-        let exp_term =
-            std::fs::read_to_string(fixtures_dir().join(format!("{name}.term.expected"))).unwrap();
+        let exp_log = String::from_utf8_lossy(
+            &std::fs::read(fixtures_dir().join(format!("{name}.log.expected"))).unwrap(),
+        )
+        .into_owned();
+        let exp_term = String::from_utf8_lossy(
+            &std::fs::read(fixtures_dir().join(format!("{name}.term.expected"))).unwrap(),
+        )
+        .into_owned();
         let exp_dvi = std::fs::read(fixtures_dir().join(format!("{name}.dvi.expected"))).ok();
         let d = first_diff(&exp_log, &out.log)
             .map(|d| format!("log {d}"))
