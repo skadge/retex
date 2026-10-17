@@ -190,6 +190,12 @@ struct Type1Font {
     encoding: Option<Vec<String>>,
     metrics: crate::type1::SimpleMetrics,
     used: BTreeSet<u8>,
+    /// `SlantFont` and `ExtendFont` of the map line, in thousandths.
+    slant: i64,
+    extend: i64,
+    /// Fonts with the same font file and encoding share the embedded
+    /// program and descriptor (observed): the index of the first one.
+    group: usize,
 }
 
 /// A box resource being written (`\saveboxresource`): drawing goes into
@@ -245,8 +251,9 @@ pub struct Document<W: Write> {
     /// Type 1 fonts, and the TeX fonts drawn with them (font, size).
     type1: Vec<Type1Font>,
     tex_type1: HashMap<u32, (usize, Sp)>,
-    /// Type 1 fonts by (font file, encoding file), for sharing.
-    type1_by_file: HashMap<(String, String), usize>,
+    /// Type 1 fonts by font file, encoding file, slant and extension, for
+    /// sharing.
+    type1_by_file: HashMap<(String, String, i64, i64), usize>,
 }
 
 impl<W: Write> Document<W> {
@@ -515,22 +522,34 @@ impl<W: Write> Document<W> {
     }
 
     /// Draws TeX font `tex_font` (at `size`) with a Type 1 font. TeX fonts
-    /// with the same font file and encoding (`key`) share one PDF font.
+    /// with the same font file and encoding (`key`) and the same `slant`
+    /// and `extend` (thousandths; map file `SlantFont`, `ExtendFont`)
+    /// share one PDF font; those differing only by slant or extension
+    /// share the embedded font program (observed in LuaTeX).
     #[allow(clippy::too_many_arguments)]
     pub fn define_type1(
         &mut self,
         tex_font: u32,
         size: Sp,
         key: (String, String),
+        (slant, extend): (i64, i64),
         ps_name: &str,
         program: Option<std::sync::Arc<crate::type1::Type1>>,
         encoding: Option<Vec<String>>,
         metrics: crate::type1::SimpleMetrics,
     ) {
+        let group = self
+            .type1_by_file
+            .iter()
+            .filter(|((f, e, _, _), _)| *f == key.0 && *e == key.1)
+            .map(|(_, &i)| i)
+            .min();
+        let key = (key.0, key.1, slant, extend);
         let i = match self.type1_by_file.get(&key) {
             Some(&i) => i,
             None => {
                 let obj = self.w.alloc();
+                let n = self.type1.len();
                 self.type1.push(Type1Font {
                     res: tex_font,
                     obj,
@@ -539,6 +558,9 @@ impl<W: Write> Document<W> {
                     encoding,
                     metrics,
                     used: BTreeSet::new(),
+                    slant,
+                    extend,
+                    group: group.map_or(n, |g| self.type1[g].group),
                 });
                 self.type1_by_file.insert(key, self.type1.len() - 1);
                 self.type1.len() - 1
@@ -563,8 +585,11 @@ impl<W: Write> Document<W> {
         let f = &mut self.type1[i];
         f.used.insert(code);
         let (res, width) = (f.res, f.metrics.widths.get(&code).copied().unwrap_or(0));
+        let (slant, extend) = (f.slant, f.extend);
         let p = self.open()?;
+        p.content.set_font_effects(slant, extend);
         p.content.glyph8(res, size, code, width, x, y);
+        p.content.set_font_effects(0, 1000);
         if !p.type1_fonts.contains(&i) {
             p.type1_fonts.push(i);
         }
@@ -573,48 +598,60 @@ impl<W: Write> Document<W> {
 
     /// Writes the Type 1 fonts (at the end of the document).
     fn write_type1_fonts(&mut self) -> Result<(), Error> {
+        // The embedded program and descriptor of each group, written with
+        // its first font.
+        let mut written: HashMap<usize, (String, Option<ObjRef>)> = HashMap::new();
         for i in 0..self.type1.len() {
             let f = &self.type1[i];
             if f.used.is_empty() {
                 continue;
             }
-            // Glyph names of the characters used, for subsetting.
-            let names: BTreeSet<String> = f
-                .used
-                .iter()
-                .filter_map(|&c| match (&f.encoding, &f.program) {
-                    (Some(enc), _) => enc.get(usize::from(c)).cloned(),
-                    (None, Some(p)) => p.builtin.get(usize::from(c)).cloned().flatten(),
-                    _ => None,
-                })
-                .collect();
-            let subset = f.program.as_ref().and_then(|p| p.subset(&names));
-            let name = match &subset {
-                Some(_) => format!(
-                    "{}+{}",
-                    crate::type1::subset_tag(&names, &f.ps_name),
-                    f.ps_name
-                ),
-                None => f.ps_name.clone(),
-            };
-            let descriptor = match subset.as_ref().or(f.program.as_deref()) {
-                Some(prog) => {
-                    let file = self.w.alloc();
-                    let desc = self.w.alloc();
-                    let mut data = prog.clear.clone();
-                    data.extend_from_slice(&prog.encrypted);
-                    let entries = format!(
-                        "/Length1 {} /Length2 {} /Length3 0",
-                        prog.clear.len(),
-                        prog.encrypted.len()
+            let group = f.group;
+            if let std::collections::hash_map::Entry::Vacant(slot) = written.entry(group) {
+                // Glyph names of the characters used by the group, for
+                // subsetting.
+                let mut names: BTreeSet<String> = BTreeSet::new();
+                for g in self.type1.iter().filter(|g| g.group == group) {
+                    names.extend(
+                        g.used
+                            .iter()
+                            .filter_map(|&c| match (&g.encoding, &g.program) {
+                                (Some(enc), _) => enc.get(usize::from(c)).cloned(),
+                                (None, Some(p)) => p.builtin.get(usize::from(c)).cloned().flatten(),
+                                _ => None,
+                            }),
                     );
-                    self.w.write_stream(file, entries.as_bytes(), &data, true)?;
-                    let d = crate::type1::descriptor(prog, &name, &f.metrics, file);
-                    self.w.write_object(desc, &d)?;
-                    Some(desc)
                 }
-                None => None,
-            };
+                let subset = f.program.as_ref().and_then(|p| p.subset(&names));
+                let name = match &subset {
+                    Some(_) => format!(
+                        "{}+{}",
+                        crate::type1::subset_tag(&names, &f.ps_name),
+                        f.ps_name
+                    ),
+                    None => f.ps_name.clone(),
+                };
+                let descriptor = match subset.as_ref().or(f.program.as_deref()) {
+                    Some(prog) => {
+                        let file = self.w.alloc();
+                        let desc = self.w.alloc();
+                        let mut data = prog.clear.clone();
+                        data.extend_from_slice(&prog.encrypted);
+                        let entries = format!(
+                            "/Length1 {} /Length2 {} /Length3 0",
+                            prog.clear.len(),
+                            prog.encrypted.len()
+                        );
+                        self.w.write_stream(file, entries.as_bytes(), &data, true)?;
+                        let d = crate::type1::descriptor(prog, &name, &f.metrics, file);
+                        self.w.write_object(desc, &d)?;
+                        Some(desc)
+                    }
+                    None => None,
+                };
+                slot.insert((name, descriptor));
+            }
+            let (name, descriptor) = written[&group].clone();
             let f = &self.type1[i];
             let body = crate::type1::font_dict(
                 &name,

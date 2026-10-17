@@ -284,7 +284,22 @@ impl PdfBackend {
             entry.encoding.clone().unwrap_or_default(),
         );
         let doc = self.doc.as_mut()?;
-        doc.define_type1(f, fi.size, key, &entry.ps_name, program, encoding, metrics);
+        let thousandths =
+            |v: Option<f64>, default: f64| (v.unwrap_or(default) * 1000.0).round() as i64;
+        let effects = (
+            thousandths(entry.slant, 0.0),
+            thousandths(entry.extend, 1.0),
+        );
+        doc.define_type1(
+            f,
+            fi.size,
+            key,
+            effects,
+            &entry.ps_name,
+            program,
+            encoding,
+            metrics,
+        );
         Some(())
     }
 

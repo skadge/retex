@@ -253,10 +253,7 @@ impl Type1 {
             let mut rest = &text[..];
             while let Some(i) = rest.find("dup ") {
                 rest = &rest[i + 4..];
-                let mut it = rest.split_whitespace();
-                if let (Some(code), Some(name), Some(put)) = (it.next(), it.next(), it.next())
-                    && put == "put"
-                    && let (Ok(c), Some(n)) = (code.parse::<usize>(), name.strip_prefix('/'))
+                if let Some((c, n)) = encoding_entry(rest)
                     && c < 256
                 {
                     builtin[c] = Some(n.to_owned());
@@ -284,6 +281,21 @@ impl Type1 {
             builtin,
         })
     }
+}
+
+/// Parses `<code> /<name> put` (what follows `dup ` in a built-in
+/// encoding); the name may follow the code without a space, as in
+/// `dup 0/degree put` (newtx fonts).
+fn encoding_entry(s: &str) -> Option<(usize, &str)> {
+    let s = s.trim_start();
+    let digits = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    let code = s[..digits].parse().ok()?;
+    let s = s[digits..].trim_start().strip_prefix('/')?;
+    let end = s
+        .find(|c: char| c.is_whitespace() || "/[]{}()<>%".contains(c))
+        .unwrap_or(s.len());
+    let (name, rest) = s.split_at(end);
+    rest.trim_start().starts_with("put").then_some((code, name))
 }
 
 /// Encrypts eexec data (key 55665), the inverse of [`eexec_decrypt`].
@@ -954,6 +966,14 @@ mod tests {
         let text = String::from_utf8_lossy(&eexec_decrypt(&sub.encrypted)).into_owned();
         assert!(text.contains("/CharStrings 5 dict dup begin"));
         assert!(text.contains("/H ") && !text.contains("/W "));
+    }
+
+    #[test]
+    fn encoding_entries() {
+        assert_eq!(encoding_entry("0/degree put"), Some((0, "degree")));
+        assert_eq!(encoding_entry("72 /H put\n"), Some((72, "H")));
+        assert_eq!(encoding_entry("x /H put"), None);
+        assert_eq!(encoding_entry("7 /H def"), None);
     }
 
     #[test]
