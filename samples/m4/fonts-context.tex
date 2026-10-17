@@ -1,0 +1,19 @@
+% Contextual OpenType substitutions see across interword spaces (luaotfload
+% node mode): Inter's calt keeps the default ")" in "(A) virtual" but uses
+% the capital form when a kern, a penalty or a tie interrupts the text.
+\documentclass{article}
+\usepackage{fontspec}
+\usepackage{inter}
+\pagestyle{empty}
+\begin{document}
+\sffamily\fontsize{24}{30}\selectfont
+(A) virtual world\par
+(A)virtual\par
+(A) VIRTUAL\par
+(A)\kern1pt virtual\par
+(A)~virtual\par
+(A)\hskip 3pt virtual\par
+(A)\penalty0\ virtual\par
+(B) 1, (C).\par
+[X] y [X] Y\par
+\end{document}

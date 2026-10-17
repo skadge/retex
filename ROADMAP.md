@@ -161,7 +161,8 @@ metadata), and `fonts-times.tex`, `fonts-newtx.tex` and
 `fonts-palatino.tex` (mathptmx, newtxtext/newtxmath and mathpazo:
 virtual fonts over Type 1 fonts), and `fonts-upem.tex` (OpenType fonts
 with 1024, 2000 and 2048 units per em: Inter at several sizes, Crimson,
-Merriweather Sans).
+Merriweather Sans), and `fonts-context.tex` (contextual substitutions that
+see across interword spaces: Inter's `calt`).
 **Gate:** every sample in `samples/m4/` is raster-identical to its reference.
 
 ### M5 — pgf/TikZ litmus
