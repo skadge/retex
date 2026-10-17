@@ -66,6 +66,8 @@ pub struct Options {
     pub decimal_digits: DecimalDigits,
     /// `\pdfvariable omitcidset`.
     pub omit_cidset: bool,
+    /// No `/ProcSet` in resource dictionaries (`\pdfvariable omitprocset`).
+    pub omit_procset: bool,
     /// Info dictionary and `/ID`.
     pub info: InfoOptions,
     /// Where object numbers come from (shared with the engine).
@@ -846,6 +848,10 @@ impl<W: Write> Document<W> {
             }
             r.extend_from_slice(b" >>");
         }
+        if self.opts.omit_procset {
+            r.extend_from_slice(b" >>");
+            return r;
+        }
         r.extend_from_slice(b" /ProcSet [ /PDF");
         if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
             r.extend_from_slice(b" /Text");
@@ -1403,6 +1409,33 @@ mod tests {
         assert!(s.contains("/Info 18 0 R /X 1 /ID"));
         // Objects 6 and 7 (the outline's title and action) were not written.
         assert!(s.contains("xref\n0 19\n0000000006 65535 f "));
+    }
+
+    #[test]
+    fn omit_procset() {
+        // As LuaTeX writes an empty page of a PDF 2.0 file.
+        let opts = Options {
+            writer: WriterOptions {
+                compress_level: 0,
+                obj_compress_level: 0,
+                ..Default::default()
+            },
+            omit_procset: true,
+            ..Default::default()
+        };
+        let mut doc = Document::new(Vec::new(), opts).unwrap();
+        doc.begin_page(100 * PT, 100 * PT).unwrap();
+        doc.end_page().unwrap();
+        let out = doc
+            .finish(|_, _, _| {
+                Ok(FontProgram {
+                    tag: None,
+                    data: Vec::new(),
+                })
+            })
+            .unwrap();
+        let s = String::from_utf8_lossy(&out);
+        assert!(s.contains("1 0 obj\n<< >>\n"), "{s}");
     }
 
     #[test]

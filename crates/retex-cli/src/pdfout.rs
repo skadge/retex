@@ -103,6 +103,8 @@ impl PdfBackend {
             writer,
             decimal_digits: DecimalDigits::new(i64::from(int(bk::DECIMAL_DIGITS))),
             omit_cidset: int(157) != 0,
+            // Observed: PDF 2.0 files have no `/ProcSet` either.
+            omit_procset: int(163) != 0 || major >= 2,
             info,
             counter: engine.pdf.counter.clone(),
         };
