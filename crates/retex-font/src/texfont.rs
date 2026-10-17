@@ -676,6 +676,23 @@ impl TexFont {
 /// change the glyph of a character (e.g. `+ssty=0` gives the script
 /// forms of a math font).
 fn apply_base_substitutions(font: &OpenTypeFont, request: &FontRequest, chars: &mut [(u32, u16)]) {
+    // `tlig`'s single substitutions come first (see `Shaper`).
+    if crate::shape::feature_on(request, "tlig").is_some() {
+        let glyph = |chars: &[(u32, u16)], c: u32| {
+            chars
+                .binary_search_by_key(&c, |&(k, _)| k)
+                .ok()
+                .map(|i| chars[i].1)
+        };
+        for &(from, to) in crate::shape::TLIG_SINGLES {
+            if let (Ok(i), Some(g)) = (
+                chars.binary_search_by_key(&from, |&(k, _)| k),
+                glyph(chars, to),
+            ) {
+                chars[i].1 = g;
+            }
+        }
+    }
     let Some(gsub) = &font.gsub else {
         return;
     };
