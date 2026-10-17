@@ -188,6 +188,7 @@ impl Engine {
             pending_lua_tokens: None,
             diagnostics: None,
             output_written: None,
+            arg_scratch: Vec::new(),
             images: Vec::new(),
             last_image_index: 0,
             last_image_pages: 0,

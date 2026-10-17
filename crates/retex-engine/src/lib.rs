@@ -301,6 +301,8 @@ pub struct Engine {
     pub box_resources: Vec<image::BoxResource>,
     /// `\lastsavedboxresourceindex`.
     pub last_box_index: i32,
+    /// Scratch buffer for macro arguments (reused by `macro_call`).
+    pub arg_scratch: Vec<Token>,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.

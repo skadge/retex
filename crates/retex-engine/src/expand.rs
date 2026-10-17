@@ -372,8 +372,10 @@ impl Engine {
             }
             let par_token = Token::cs(self.cs.par);
             loop {
-                // One parameter (or the leading compulsory delimiter).
-                let mut p: Vec<Token> = Vec::new();
+                // One parameter (or the leading compulsory delimiter). The
+                // scratch buffer is reused from call to call.
+                let mut p: Vec<Token> = std::mem::take(&mut self.arg_scratch);
+                p.clear();
                 let s: Option<usize>;
                 let mut match_chr = 0u32;
                 let mut m = 0i32;
@@ -523,13 +525,12 @@ impl Engine {
                 // found:
                 if s.is_some() {
                     // Tidy up the parameter just scanned.
-                    let param: Vec<Token> =
+                    let param: TokenList =
                         if m == 1 && p.last().is_some_and(|&t| is_brace(t)) && rbrace_ptr > 0 {
-                            p[1..rbrace_ptr].to_vec()
+                            Rc::from(&p[1..rbrace_ptr])
                         } else {
-                            p
+                            Rc::from(&p[..])
                         };
-                    let param: TokenList = Rc::from(param);
                     pstack.push(param.clone());
                     if self.eqtb.int(ip::TRACINGMACROS) > 0 {
                         self.begin_diagnostic();
@@ -541,6 +542,7 @@ impl Engine {
                         self.end_diagnostic(false);
                     }
                 }
+                self.arg_scratch = p;
                 if tokens[r] == Token::END_MATCH {
                     break;
                 }
