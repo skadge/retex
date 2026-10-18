@@ -116,6 +116,35 @@ impl Engine {
                 if let Some(e) = other {
                     self.save.stack.push(e);
                 }
+                self.pop_saved_below()
+            }
+        }
+    }
+
+    /// The topmost auxiliary value of the current group when other entries
+    /// lie above it: a definition made while the value was waiting (the
+    /// `\csname` of `\hbox\csname\relax}` defines a control sequence
+    /// while the box specification is scanned) saves the old meaning
+    /// there. As in TeX, that entry stays and is restored when the
+    /// enclosing group ends.
+    #[cold]
+    fn pop_saved_below(&mut self) -> i64 {
+        let found = self
+            .save
+            .stack
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e, SaveEntry::Boundary { .. }))
+            .position(|e| matches!(e, SaveEntry::Value(_)));
+        match found {
+            Some(k) => {
+                let i = self.save.stack.len() - 1 - k;
+                match self.save.stack.remove(i) {
+                    SaveEntry::Value(v) => v,
+                    _ => 0,
+                }
+            }
+            None => {
                 debug_assert!(false, "save stack out of sync");
                 0
             }
