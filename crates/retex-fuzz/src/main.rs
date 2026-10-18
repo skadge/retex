@@ -7,20 +7,24 @@
 //!   their stack or run out of memory, and regenerates the input that
 //!   killed them from the random state the worker recorded before running
 //!   it.
-//! * `retex-fuzz tex [SECONDS] [JOBS]` runs random TeX input through the
-//!   `retex` binary ([`texgen`]).
-//!   Lua chunks come from [`luagen`].
+//! * `retex-fuzz tex [SECONDS] [JOBS]` runs random ini-mode TeX input
+//!   through the `retex` binary ([`texgen`], with Lua chunks from
+//!   [`luagen`] and OpenType fonts from [`fontgen`]), and
+//!   `retex-fuzz latex [SECONDS] [JOBS]` random LaTeX documents
+//!   ([`latexgen`]); [`runner`] runs them.
 //! * `retex-fuzz repro TARGET FILE` runs one input in this process, and
-//!   `retex-fuzz gen [SEED]` prints a random TeX document.
+//!   `retex-fuzz gen [tex|latex] [SEED]` prints a random document.
 //!
 //! Findings go to `target/fuzz-findings/<target>/`: the input (`crash-<hash>.bin`
 //! or `.tex`) and what happened (`.txt`). Build with
 //! `cargo build --profile fuzz -p retex-fuzz -p retex`, which keeps
-//! debug assertions and overflow checks.
+//! debug assertions.
 
 mod fontgen;
+mod latexgen;
 mod luagen;
 mod mutate;
+mod runner;
 mod targets;
 mod texgen;
 
@@ -81,14 +85,23 @@ fn main() -> ExitCode {
         }
         Some("gen") => {
             // A generated document, for inspection.
-            let seed = arg(1).and_then(|s| s.parse().ok()).unwrap_or(1u64) | 1;
-            print!("{}", texgen::document(&mut Rng(seed)));
+            let seed = arg(2).and_then(|s| s.parse().ok()).unwrap_or(1u64) | 1;
+            let doc = match arg(1) {
+                Some("latex") => latexgen::document(&mut Rng(seed)).0,
+                _ => texgen::document(&mut Rng(seed)),
+            };
+            print!("{doc}");
             ExitCode::SUCCESS
         }
-        Some("tex") => {
+        Some(m @ ("tex" | "latex")) => {
+            let mode = if m == "tex" {
+                &texgen::MODE
+            } else {
+                &latexgen::MODE
+            };
             let secs = arg(1).and_then(|s| s.parse().ok()).unwrap_or(60);
             let jobs = arg(2).and_then(|s| s.parse().ok()).unwrap_or(4);
-            texgen::fuzz(&out_dir(), Duration::from_secs(secs), jobs)
+            runner::fuzz(mode, &out_dir(), Duration::from_secs(secs), jobs)
         }
         _ => usage(),
     }
@@ -97,7 +110,8 @@ fn main() -> ExitCode {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: retex-fuzz parsers [SECONDS] [TARGET...]\n       \
-         retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz repro TARGET FILE\n       retex-fuzz gen [SEED]"
+         retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz latex [SECONDS] [JOBS]\n       \
+         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex] [SEED]"
     );
     ExitCode::FAILURE
 }

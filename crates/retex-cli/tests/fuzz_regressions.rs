@@ -1,6 +1,7 @@
 //! Inputs found by fuzzing (`crates/retex-fuzz`) that crashed or hung
 //! retex: each must now run to its end without a panic, a signal or a
-//! timeout. Errors are fine.
+//! timeout. Errors are fine. Inputs run in ini mode, those whose first
+//! line is `% format: latex` with the LaTeX format.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -28,8 +29,14 @@ fn fuzz_inputs_do_not_crash() {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy(input, dir.join("fuzz.tex")).unwrap();
+        // Inputs from `retex-fuzz latex` use the LaTeX format.
+        let latex = std::fs::read(input)
+            .unwrap()
+            .starts_with(b"% format: latex");
+        let ini: &[&str] = if latex { &[] } else { &["-ini"] };
         let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
-            .args(["-ini", "-interaction=batchmode", "fuzz.tex"])
+            .args(ini)
+            .args(["-interaction=batchmode", "fuzz.tex"])
             .env("RETEX_NO_SNAPSHOT", "1")
             .current_dir(&dir)
             .stdin(Stdio::null())

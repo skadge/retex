@@ -5,20 +5,11 @@
 //! primitives (definitions, expansion, conditionals, registers, boxes,
 //! alignments, math, paragraphs, pages, `\scantokens`, Lua chunks from
 //! [`crate::luagen`]), with random characters and unbalanced braces mixed
-//! in. `retex` runs it in batch mode in a scratch directory. A panic (exit code 101, or
-//! "panicked" in its output) or a signal is a crash. A timeout is a hang
-//! only if LuaTeX finishes the same input in time.
+//! in. [`crate::runner`] runs them.
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
 
 use crate::mutate::Rng;
-
-/// The time limit of one run.
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 const PREAMBLE: &str = "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6 \\catcode`\\$=3 \
 \\catcode`\\&=4 \\catcode`\\^=7 \\catcode`\\_=8 \\catcode`\\~=13 \\catcode`\\^^I=10\n\
@@ -826,6 +817,21 @@ fn statement(rng: &mut Rng, depth: usize, out: &mut String) {
     }
 }
 
+/// A short statement for a LaTeX document.
+pub fn statement_for_latex(rng: &mut Rng, out: &mut String) {
+    statement(rng, 1, out);
+}
+
+/// The ini-mode documents for [`crate::runner`].
+pub const MODE: crate::runner::Mode = crate::runner::Mode {
+    name: "tex",
+    generate: |rng| (document(rng), Vec::new()),
+    args: &["-ini"],
+    reference: "luatex",
+    timeout: std::time::Duration::from_secs(10),
+    twice: |_| false,
+};
+
 /// A statement with an OpenType font loaded through luaotfload.
 fn opentype(rng: &mut Rng, out: &mut String) {
     let name = rng.word(&["\\o", "\\p", "\\rm"]);
@@ -936,123 +942,4 @@ pub fn document(rng: &mut Rng) -> String {
     }
     out.push_str("\n\\end\n");
     out
-}
-
-/// How one run ended.
-enum Outcome {
-    Fine,
-    Crash(String),
-    Timeout,
-}
-
-/// Runs `cmd` on `doc` in `dir` with a time limit.
-fn run(cmd: &Path, extra: &[&str], dir: &Path, doc: &str) -> Outcome {
-    let _ = std::fs::remove_dir_all(dir);
-    let _ = std::fs::create_dir_all(dir);
-    let _ = std::fs::write(dir.join("fuzz.tex"), doc);
-    let child = Command::new("timeout")
-        .args(["-s", "KILL", &TIMEOUT.as_secs().to_string()])
-        .arg(cmd)
-        .args(extra)
-        .args(["-ini", "-interaction=batchmode", "fuzz.tex"])
-        .current_dir(dir)
-        .env("RETEX_NO_SNAPSHOT", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output();
-    let Ok(out) = child else {
-        return Outcome::Fine;
-    };
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    if out.status.code() == Some(137) || out.status.code() == Some(124) {
-        return Outcome::Timeout;
-    }
-    let panicked = stderr.contains("panicked") || stdout.contains("panicked");
-    // Through `timeout`, a signal shows as 128 + its number.
-    let signal = out.status.code().is_none_or(|c| c > 128);
-    if panicked || out.status.code() == Some(101) || signal {
-        let msg = stderr.lines().find(|l| l.contains("panicked")).map_or_else(
-            || format!("{}\n{stderr}", out.status),
-            |l| format!("{l}\n{stderr}"),
-        );
-        return Outcome::Crash(msg);
-    }
-    Outcome::Fine
-}
-
-/// The `retex` binary built with the fuzz profile (or release).
-fn retex_binary() -> Option<PathBuf> {
-    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
-    ["fuzz/retex", "release/retex"]
-        .iter()
-        .map(|p| target.join(p))
-        .find(|p| p.exists())
-}
-
-/// Runs random documents for `duration` on `jobs` threads.
-pub fn fuzz(out: &Path, duration: Duration, jobs: usize) -> ExitCode {
-    let Some(retex) = retex_binary() else {
-        eprintln!("build retex first: cargo build --profile fuzz -p retex");
-        return ExitCode::FAILURE;
-    };
-    println!("fuzzing {}", retex.display());
-    let found_dir = out.join("tex");
-    let end = Instant::now() + duration;
-    let runs = AtomicUsize::new(0);
-    let found = AtomicUsize::new(0);
-    let base = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(1, |d| d.as_nanos() as u64);
-    std::thread::scope(|s| {
-        for j in 0..jobs {
-            let (retex, found_dir, runs, found) = (&retex, &found_dir, &runs, &found);
-            s.spawn(move || {
-                let mut rng = Rng((base ^ (j as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)) | 1);
-                let dir =
-                    std::env::temp_dir().join(format!("retex-fuzz-{}-{j}", std::process::id()));
-                while Instant::now() < end {
-                    let doc = document(&mut rng);
-                    runs.fetch_add(1, Ordering::Relaxed);
-                    match run(retex, &[], &dir, &doc) {
-                        Outcome::Fine => {}
-                        Outcome::Crash(msg) => {
-                            if crate::save(found_dir, "crash", "tex", doc.as_bytes(), &msg) {
-                                println!("tex: {}", msg.lines().next().unwrap_or(""));
-                                found.fetch_add(1, Ordering::Relaxed);
-                            }
-                        }
-                        Outcome::Timeout => {
-                            // A hang only if LuaTeX finishes.
-                            if let Outcome::Fine = run(Path::new("luatex"), &[], &dir, &doc)
-                                && crate::save(
-                                    found_dir,
-                                    "hang",
-                                    "tex",
-                                    doc.as_bytes(),
-                                    "timeout; luatex finishes",
-                                )
-                            {
-                                println!("tex: hang");
-                                found.fetch_add(1, Ordering::Relaxed);
-                            }
-                        }
-                    }
-                }
-                let _ = std::fs::remove_dir_all(&dir);
-            });
-        }
-    });
-    let found = found.load(Ordering::Relaxed);
-    println!(
-        "tex: {} documents, {found} new finding(s) in {}",
-        runs.load(Ordering::Relaxed),
-        found_dir.display()
-    );
-    if found == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
 }
