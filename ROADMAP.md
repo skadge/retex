@@ -352,8 +352,10 @@ documents, profiled with natives on (`RETEX_MACRO_PROFILE`, `perf`):
 - two ACM articles (acmart, biblatex, fontspec, unicode-math; 38 G and 57 G);
 - an 82-slide beamer deck with TikZ (95 G).
 
-In all of them, macro expansion is well over 85% of the time; typesetting,
-fonts and PDF writing are a few percent each. In order:
+Self time (`perf`) of the proposal and the first article: expansion 65% and
+77%, memory allocation 12% and 7% (mostly token lists of macro arguments),
+typesetting 8% and 5%, Lua 2–3%, fonts 2%, PDF writing 0–1%. So macro
+processing is roughly three quarters or more of the time. In order:
 
 | # | macros | measured | where | difficulty |
 |---|---|---|---|---|
