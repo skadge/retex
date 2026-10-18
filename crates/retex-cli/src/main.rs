@@ -120,8 +120,13 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
         retex_kpath::Kpathsea::new(kopts)
     };
     match kpse {
-        Ok(k) => {
+        Ok(mut k) => {
             set_line_lengths(&mut engine, &k);
+            // LuaTeX sets TEXMF_OUTPUT_DIRECTORY from -output-directory,
+            // which matters to the checks of openout_any.
+            if let Some(d) = &opts.output_dir {
+                k.set_output_directory(Some(d.to_string_lossy().into_owned()));
+            }
             engine.kpse = Some(retex_kpath::shared(k));
         }
         Err(e) => eprintln!("retex: kpathsea: {e}"),
@@ -839,6 +844,14 @@ fn run_main() -> ExitCode {
     });
     if args.shell_escape.is_none() {
         args.shell_escape = configured_shell_escape(&args);
+    }
+    // As with LuaTeX, TEXMF_OUTPUT_DIRECTORY stands for -output-directory
+    // when the option is not given (only from the environment, not
+    // texmf.cnf).
+    if args.output_dir.is_none() {
+        args.output_dir = std::env::var("TEXMF_OUTPUT_DIRECTORY")
+            .ok()
+            .filter(|d| !d.is_empty());
     }
     if args.version {
         println!("retex {}", env!("CARGO_PKG_VERSION"));

@@ -167,3 +167,45 @@ fn no_font_map_for_missing_characters() {
     assert!(String::from_utf8_lossy(&b.stdout).contains("pdftex.map"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Runs `retex -ini -shell-escape` in `dir` with `TEXMF_OUTPUT_DIRECTORY`
+/// set to `env`, and the options `args`.
+fn retex_tod(dir: &Path, env: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-shell-escape"])
+        .args(args)
+        .env("TEXMF_OUTPUT_DIRECTORY", env)
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn texmf_output_directory_from_the_environment() {
+    // Observed with LuaTeX: without -output-directory, the variable is the
+    // output directory; with it, Lua and the commands run see the option.
+    let d = dir("tod");
+    std::fs::create_dir_all(d.join("env")).unwrap();
+    std::fs::create_dir_all(d.join("opt")).unwrap();
+    std::fs::write(
+        d.join("o.tex"),
+        format!(
+            "{PLAIN}\\immediate\\openout1=x.txt \\immediate\\closeout1
+\\directlua{{texio.write_nl('log', 'GETENV ' .. tostring(os.getenv('TEXMF_OUTPUT_DIRECTORY')))
+os.execute('echo \"SHELL $TEXMF_OUTPUT_DIRECTORY\"')}}\\end\n"
+        ),
+    )
+    .unwrap();
+    let out = retex_tod(&d, "env", &["o.tex"]);
+    assert!(d.join("env/x.txt").is_file());
+    let log = std::fs::read_to_string(d.join("env/o.log")).unwrap();
+    assert!(log.contains("GETENV env"), "{log}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("SHELL env\n"));
+    let out = retex_tod(&d, "env", &["-output-directory=opt", "o.tex"]);
+    assert!(d.join("opt/x.txt").is_file());
+    let log = std::fs::read_to_string(d.join("opt/o.log")).unwrap();
+    assert!(log.contains("GETENV opt"), "{log}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("SHELL opt\n"));
+    let _ = std::fs::remove_dir_all(&d);
+}

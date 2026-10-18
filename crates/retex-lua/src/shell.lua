@@ -68,6 +68,11 @@ end
 function os.getenv(key)
   local v = env_set[key]
   if v ~= nil then return v or nil end
+  -- LuaTeX sets TEXMF_OUTPUT_DIRECTORY from -output-directory.
+  if key == "TEXMF_OUTPUT_DIRECTORY" then
+    local dir = output_directory()
+    if dir then return dir end
+  end
   return getenv(key)
 end
 
@@ -91,9 +96,11 @@ local function with_output_directory(cmd)
   table.sort(unset)
   table.sort(prefix)
   prefix = { table.concat(unset), table.concat(prefix) }
+  -- Exported too, so that `$TEXMF_OUTPUT_DIRECTORY` in the command line
+  -- has the value.
   local dir = output_directory()
-  if dir then
-    prefix[#prefix + 1] = "TEXMF_OUTPUT_DIRECTORY=" .. quote(dir) .. " "
+  if dir and env_set.TEXMF_OUTPUT_DIRECTORY == nil then
+    prefix[#prefix + 1] = "export TEXMF_OUTPUT_DIRECTORY=" .. quote(dir) .. "; "
   end
   return table.concat(prefix) .. cmd
 end
