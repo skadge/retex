@@ -218,7 +218,8 @@ const CALLBACK_FUNCTIONS: &[&str] = &[
 ];
 
 /// Arguments to `node.direct` functions: direct nodes and numbers that
-/// are not nodes.
+/// are not nodes. (Small numbers are nodes of the engine's own lists,
+/// and linking them makes cycles that loop forever.)
 const DIRECTS: &[&str] = &[
     "D1",
     "D2",
@@ -226,8 +227,6 @@ const DIRECTS: &[&str] = &[
     "D2",
     "0",
     "-1",
-    "1",
-    "7",
     "123456789",
     "2^40",
     "1.5",
