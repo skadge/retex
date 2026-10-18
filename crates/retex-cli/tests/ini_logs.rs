@@ -11,6 +11,7 @@ use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
+    "lua-mlist-empty",
     "lua-node-subtype",
     "lua-filter-nil",
     "lua-prelinebreak-empty",

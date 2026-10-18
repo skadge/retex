@@ -199,13 +199,17 @@ impl Engine {
 impl Engine {
     /// Converts a finished formula's math list into an hlist, through the
     /// `mlist_to_hlist` callback when one is set (LuaTeX calls it for the
-    /// outermost list of each formula and equation number).
+    /// outermost list of each formula and equation number; observed: not
+    /// for an empty one).
     pub fn formula_to_hlist(
         &mut self,
         head: nodes::NodeRef,
         style: i32,
         penalties: bool,
     ) -> nodes::NodeRef {
+        if head.is_null() {
+            return nodes::NodeRef::NULL;
+        }
         if let Some(h) = self.lua.clone()
             && h.has_callback("mlist_to_hlist")
         {

@@ -1,0 +1,16 @@
+% The mlist_to_hlist callbacks are not called for an empty formula.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3
+\directlua{
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    texio.write_nl("CB " .. tostring(h) .. " " .. style)
+    return node.mlist_to_hlist(h, style, pen)
+  end)
+  callback.register("pre_mlist_to_hlist_filter", function(h, style)
+    texio.write_nl("PRE " .. tostring(h) .. " " .. style)
+    return true
+  end)
+}
+\setbox0\hbox{$$}
+\setbox0\hbox{$\relax$}
+\setbox0\vbox{$$ $$}
+\end
