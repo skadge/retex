@@ -1,0 +1,11 @@
+% Fuzzing: token.create(-1) made a character token in the range of
+% control sequences, which panicked when its name was looked up, and
+% token.new(65, 200) a token with no command (a panic too). Characters
+% out of range are now character 0 and commands out of range other_char.
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+  token.put_next(token.create(-1)) texio.write_nl(tostring(token.scan_csname()))
+  local t = token.create(2^40, 12) texio.write_nl(t.cmdname)
+  t = token.new(65, 200) texio.write_nl(t.cmdname)
+  t = token.new(-1, 11) texio.write_nl(t.cmdname)}
+\csname end\endcsname
