@@ -1,0 +1,13 @@
+% \inputlineno in Lua output: each printed line, tex.sprint string or token
+% item is a line, counted from 1; tex.runtoks output is a level of its own.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{
+  local b = string.char(92)
+  local function m(s) return b .. "message{[" .. s .. " " .. b .. "the" .. b .. "inputlineno]}" end
+  tex.print(m("p1"), m("p2"), m("p3"))
+  tex.sprint(m("s1")) tex.sprint(token.create("relax")) tex.sprint(m("s2"))
+  tex.runtoks(function() tex.print(m("r1"), m("r2")) end)
+}
+\message{[after \the\inputlineno]}
+\end

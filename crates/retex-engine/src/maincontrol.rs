@@ -270,6 +270,13 @@ impl Engine {
                 self.app_explicit_space();
                 Next::BigSwitch
             }
+            // Observed: in local control (`tex.runtoks`), a space in
+            // vertical mode appends an interword space, as in horizontal
+            // mode.
+            (K::Vertical, Cmd::Spacer) if self.local_level > 0 => {
+                self.append_normal_space();
+                Next::BigSwitch
+            }
             (_, Cmd::Relax) | (K::Vertical | K::Math, Cmd::Spacer) => Next::BigSwitch,
             (K::Math, Cmd::Boundary) => Next::BigSwitch,
             (_, Cmd::IgnoreSpaces) => {

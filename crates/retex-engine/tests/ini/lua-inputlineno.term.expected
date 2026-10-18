@@ -1,0 +1,5 @@
+ restricted system commands enabled.
+(./lua-inputlineno.tex [p1 1] [p2 2] [p3 3] [s1 4] [s2 6] [r1 1] [r2 2]
+[after 12] [0])
+Output written on lua-inputlineno.dvi (1 page, 132 bytes).
+Transcript written on lua-inputlineno.log.
