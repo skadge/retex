@@ -3,7 +3,8 @@
 //! and every 64th call samples the macros being expanded on the input
 //! stack (inclusive counts). The report, written at the end of the run,
 //! groups both by package prefix (`\pgfmath…`, `\__fp_…`, `\@…`) to show
-//! which TeX-coded libraries the time goes to.
+//! which TeX-coded libraries the time goes to; `<file>.tsv` lists every
+//! macro (calls, inclusive samples, name).
 //!
 //! Inclusive counts are a lower bound: a macro whose last token calls
 //! another macro leaves the input stack before the callee runs (TeX's
@@ -192,5 +193,12 @@ impl Engine {
             );
         }
         let _ = std::fs::write(&p.path, out);
+        // Every macro, for further analysis: calls, inclusive samples, name.
+        let mut tsv = String::from("calls\tinclusive\tname\n");
+        for (n, c) in &calls {
+            let incl = p.inclusive.get(c).copied().unwrap_or(0);
+            let _ = writeln!(tsv, "{n}\t{incl}\t\\{}", name(self, *c));
+        }
+        let _ = std::fs::write(format!("{}.tsv", p.path), tsv);
     }
 }

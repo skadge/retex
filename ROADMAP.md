@@ -346,6 +346,34 @@ samples, a lower bound for the inclusive cost):
 | siunitx number parsing and formatting | tables with `S` columns | not yet measured | medium |
 | expl3 kernel micro-macros (`\use_i:nn`, `\exp_args:N…`, conditional endings) | everywhere | 2–3% of calls each | better served by stage 1 (generic) |
 
+**Priorities from real documents.** One pass of each of four real-world
+documents, profiled with natives on (`RETEX_MACRO_PROFILE`, `perf`):
+- a 30-page EU project proposal (35 G instructions);
+- two ACM articles (acmart, biblatex, fontspec, unicode-math; 38 G and 57 G);
+- an 82-slide beamer deck with TikZ (95 G).
+
+In all of them, macro expansion is well over 85% of the time; typesetting,
+fonts and PDF writing are a few percent each. In order:
+
+| # | macros | measured | where | difficulty |
+|---|---|---|---|---|
+| 1 | hyperxmp `\hyxmp@add@to@xml`: a `\loop` setting `\lccode` of all 65536 characters on each of ~130 calls | **62%** of the article (38.2 → 14.3 G without the loop), **37%** of the other ACM article | every document loading hyperxmp (acmart and other publisher classes) | simple: the same assignments done in one engine operation, then `\lowercase` and the two `\xdef`s |
+| 2 | xcolor colour handling: `\colorlet` (`\XC@col@rlet`), `\XC@splitcolor`, `\XC@edef` with `\in@` and `\@onelevel@sanitize` (over a million helper calls) | **36%** inclusive of the beamer deck; 2–4% of the others | beamer (colour themes re-set colours constantly), TikZ | medium: xcolor's colour models and expressions |
+| 3 | pgf lengths and points: `\pgfmathsetlength` (beyond `\pgfmathparse`), `\pgf@process`, `\pgfpoint` | **28%**, 22%, 19% inclusive of the beamer deck; 10% and 10% of the proposal; 4–5% of the article | every TikZ picture, beamer's TikZ themes | medium; builds on the pgfmath native |
+| 4 | key-value processing: `\__keys_set:nnn`, `\keyval_parse:NNn` (l3keys), `\XKV@setkeys` (xkeyval), `\setkeys` (keyval) | 21% + 16% inclusive of the article; 8% + 6% of the other ACM article; 4% + 4% of the proposal | package options, fontspec, `\includegraphics`, almost every modern package | medium (the parsing) to hard (l3keys' handlers) |
+| 5 | fontspec font family setup (`\__fontspec_set_family:NnnN`, mostly via #4) and unicode-math `\setmathfont` | 32% and 19% of the article, 13% and 8% of the other | documents with `\setmainfont` and the like (preamble: once per build with snapshots) | hard; mostly through #4 and expl3 `prop`/`clist` mapping |
+| 6 | pgfmath functions (`sin`, `veclen`, `atan2`, …) and pgf's direct calls into them | 8% of the beamer deck's calls, 3% of the proposal's | TikZ | medium (in progress) |
+| 7 | biblatex internals: `\blx@listloop`, etoolbox `\etb@forlistloop`, `\ifblank` (105–124k calls), l3text `\text_titlecase`/sentence case | 15%, 12%, 3%, 9% inclusive (ACM articles, proposal) | documents with biblatex | `\ifblank` simple; the loops medium; l3text case mapping medium |
+| 8 | microtype `\MT@setupfont` | 6% of both ACM articles | documents with microtype | medium |
+| 9 | expl3 and LaTeX kernel micro-macros (`\use_i:nn`, `\@firstoftwo`, `\@gobble`, `\__prg_TF_true:w`, …) | 1–3% of calls each, everywhere | everywhere | generic: stage 1 (precompiled macro bodies) |
+
+Two costs that look large in the profiles are not native targets: graphicx's
+`\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
+counts because the content they wrap (a scaled figure, a footnote) is
+typeset inside them. Beamer's navigation bar (`\insertnavigation`,
+`\slideentry`), quadratic in the number of slides, is 60–70% inclusive in
+the deck, but its cost is #2 and #3 inside it.
+
 The first prototypes are the arithmetic core of `\pgfmathparse` and the basic
 operations of `\fp_eval:n`. Both fall back to TeX for anything outside
 their subset.
