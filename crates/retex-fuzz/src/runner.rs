@@ -5,6 +5,7 @@
 //! timeout is a hang only if the reference engine (luatex or lualatex)
 //! finishes the same input in time.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,32 +37,62 @@ enum Outcome {
     Timeout,
 }
 
-/// Runs `cmd` on `doc` (already in `dir/fuzz.tex`) with a time limit.
+/// Kills process group `pgid` (the engine and processes it forked, such
+/// as the holder of a preamble snapshot).
+fn kill_group(pgid: u32) {
+    let _ = Command::new("kill")
+        .args(["-s", "KILL", "--", &format!("-{pgid}")])
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Runs `cmd` on `dir/fuzz.tex` with a time limit. The engine runs in its
+/// own process group, which is killed at the end, and its output goes to
+/// files, so that a forked process cannot outlive the run or keep it
+/// waiting.
 fn run(cmd: &Path, args: &[&str], dir: &Path, timeout: Duration) -> Outcome {
-    let child = Command::new("timeout")
-        .args(["-s", "KILL", &timeout.as_secs().to_string()])
-        .arg(cmd)
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    let (Ok(out), Ok(err)) = (
+        File::create(dir.join("stdout.txt")),
+        File::create(dir.join("stderr.txt")),
+    ) else {
+        return Outcome::Fine;
+    };
+    let Ok(mut child) = Command::new(cmd)
         .args(args)
         .args(["-interaction=batchmode", "fuzz.tex"])
         .current_dir(dir)
+        .process_group(0)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output();
-    let Ok(out) = child else {
+        .stdout(out)
+        .stderr(err)
+        .spawn()
+    else {
         return Outcome::Fine;
     };
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    if out.status.code() == Some(137) || out.status.code() == Some(124) {
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) if start.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => break None,
+        }
+    };
+    kill_group(child.id());
+    let Some(status) = status else {
+        let _ = child.wait();
         return Outcome::Timeout;
-    }
+    };
+    let read = |f: &str| {
+        String::from_utf8_lossy(&std::fs::read(dir.join(f)).unwrap_or_default()).into_owned()
+    };
+    let (stdout, stderr) = (read("stdout.txt"), read("stderr.txt"));
     let panicked = stderr.contains("panicked") || stdout.contains("panicked");
-    // Through `timeout`, a signal shows as 128 + its number.
-    let signal = out.status.code().is_none_or(|c| c > 128);
-    if panicked || out.status.code() == Some(101) || signal {
+    if panicked || status.code() == Some(101) || status.signal().is_some() {
         let msg = stderr.lines().find(|l| l.contains("panicked")).map_or_else(
-            || format!("{}\n{stderr}", out.status),
+            || format!("{status}\n{stderr}"),
             |l| format!("{l}\n{stderr}"),
         );
         return Outcome::Crash(msg);
