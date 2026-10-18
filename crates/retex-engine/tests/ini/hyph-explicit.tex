@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Words next to explicit hyphens that stay hyphens are not hyphenated.
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\lccode`a=`a \lccode`b=`b \lccode`c=`c
+\savinghyphcodes=1 \patterns{a1b b1c} \lefthyphenmin=1 \righthyphenmin=1
+\defaulthyphenchar=`- \font\f=cmr10 \f \exhyphenchar=`-
+\hbadness=10000 \hsize=200pt \parindent=0pt \parfillskip=0pt plus 1fil
+\def\t#1{\setbox0\vbox{\noindent #1\par}\showbox0 }
+\t{x --abcabc x -abcabc x (-abcabc x -(abcabc}
+\t{x abcabc-- x abcabc- x abcabc-) x abcabc)-}
+\t{x abc-abc x a--abcabc}
+% With an hj code for the hyphen, as LaTeX gives it.
+\hjcode`-=`-
+\t{x --abcabc x -abcabc x abcabc-- x abcabc-}
+\end

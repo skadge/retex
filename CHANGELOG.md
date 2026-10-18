@@ -13,6 +13,8 @@
   in LuaTeX, also where the sign's height differs from it (newtxmath);
   the parts of OpenType extensible delimiters are as high as their glyphs
   (Libertinus Math).
+* Hyphenation: a word next to an explicit hyphen that stays a hyphen
+  (`--word` after a space, `word--`) is not hyphenated, as in LuaTeX.
 * The `start_page_number` and `stop_page_number` callbacks.
 * `os.setenv` sets variables for `os.getenv` and the commands run;
   `os.tmpdir` follows LuaTeX's manual.
