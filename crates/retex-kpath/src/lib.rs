@@ -20,11 +20,13 @@ mod cnf;
 mod db;
 mod expand;
 mod format;
+mod safe;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub use format::FileFormat;
+pub use safe::{Access, Refusal};
 
 /// A kpathsea instance shared by several users (engine, font loader).
 pub type Shared = std::rc::Rc<std::cell::RefCell<Kpathsea>>;
@@ -128,6 +130,8 @@ pub struct Kpathsea {
     paths: HashMap<FileFormat, Vec<String>>,
     /// Where parsed databases are cached.
     cache_dir: Option<PathBuf>,
+    /// `TEXMF_OUTPUT_DIRECTORY` as set by the engine, if it was.
+    output_directory: Option<Option<String>>,
 }
 
 impl std::fmt::Debug for Kpathsea {
@@ -180,6 +184,7 @@ impl Kpathsea {
             dirs: DirCache::default(),
             paths: HashMap::new(),
             cache_dir,
+            output_directory: None,
         };
         let t0 = std::time::Instant::now();
         kpse.load_cnf()?;

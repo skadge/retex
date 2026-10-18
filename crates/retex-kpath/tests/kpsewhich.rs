@@ -179,6 +179,76 @@ fn empty_environment_values_count_as_unset() {
     );
 }
 
+/// Whether `kpsewhich -OPTION=name` accepts `name` (its exit status).
+fn kpsewhich_accepts(env: &[(&'static str, String)], option: &str, name: &str) -> bool {
+    Command::new("kpsewhich")
+        .args(["-progname=lualatex", "-engine=luahbtex"])
+        .arg(format!("-{option}={name}"))
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+#[test]
+fn safe_names_as_kpsewhich() {
+    use retex_kpath::Access;
+    if !available() {
+        return;
+    }
+    let base = Kpathsea::new(Options::lualatex()).unwrap();
+    let var = base.var_value("TEXMFVAR").unwrap_or_default();
+    let sysvar = base.var_value("TEXMFSYSVAR").unwrap_or_default();
+    let names = [
+        "x".to_owned(),
+        "./x".into(),
+        ".x".into(),
+        "a/.x".into(),
+        "..x".into(),
+        "../x".into(),
+        "a/../x".into(),
+        "a/..".into(),
+        "/tmp".into(),
+        "/tmp/x".into(),
+        "/tmp/.x".into(),
+        "/tmp/a/..".into(),
+        "/tmp/a/../x".into(),
+        "/tmpx/y".into(),
+        format!("{var}/x"),
+        format!("{var}/.x"),
+        format!("{var}/../x"),
+        format!("{var}x"),
+        format!("{sysvar}/x"),
+    ];
+    let settings: Vec<Vec<(&'static str, String)>> = vec![
+        vec![],
+        vec![("openout_any", "a".into()), ("openin_any", "r".into())],
+        vec![("openout_any", "n".into()), ("openin_any", "p".into())],
+        vec![("openout_any", "z".into()), ("openin_any", "".into())],
+        vec![("TEXMFOUTPUT", "/tmp".into()), ("openin_any", "p".into())],
+        vec![("TEXMFOUTPUT", "/tmp/".into())],
+        vec![("TEXMF_OUTPUT_DIRECTORY", "/tmp".into())],
+    ];
+    for env in &settings {
+        let kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+        for name in &names {
+            for (option, access, extended) in [
+                ("safe-out-name", Access::Write, false),
+                ("safe-extended-out-name", Access::Write, true),
+                ("safe-in-name", Access::Read, false),
+                ("safe-extended-in-name", Access::Read, true),
+            ] {
+                assert_eq!(
+                    kpse.name_ok(name, access, extended).is_ok(),
+                    kpsewhich_accepts(env, option, name),
+                    "-{option}={name} with {env:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn extra_colon_in_environment_adds_cnf_path() {
     if !available() {
