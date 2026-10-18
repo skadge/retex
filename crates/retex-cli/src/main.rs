@@ -579,7 +579,13 @@ fn run_pass(
     }
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
-        let code = match std::fs::read(file) {
+        // Not found as given, the script is looked for in LUATEXDIR
+        // (LuaTeX manual, "Using LuaTeX").
+        let read = std::fs::read(file).or_else(|e| match std::env::var_os("LUATEXDIR") {
+            Some(dir) if !dir.is_empty() => std::fs::read(std::path::Path::new(&dir).join(file)),
+            _ => Err(e),
+        });
+        let code = match read {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("retex: cannot open the Lua initialization script {file}: {e}");

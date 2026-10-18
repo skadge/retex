@@ -138,6 +138,18 @@ fn lua_init_script_and_standalone_lua() {
     let out = retex(&d, &["-ini", "--lua=init.lua", "v.tex"]);
     let term = String::from_utf8_lossy(&out.stdout);
     assert!(term.contains("(./v.tex<p>])"), "{term}");
+    // A script not found as given is looked for in LUATEXDIR.
+    std::fs::create_dir_all(d.join("job")).unwrap();
+    std::fs::copy(d.join("v.tex"), d.join("job/v.tex")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "--lua=init.lua", "v.tex"])
+        .env("LUATEXDIR", &d)
+        .current_dir(d.join("job"))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("(./v.tex<p>])"), "{term}");
     // --luaconly compiles, --luaonly runs (with luac's own options).
     std::fs::write(d.join("s.lua"), "print('ran', arg[1])\n").unwrap();
     let c = retex(&d, &["--luaconly", "-s", "-o", "s.luc", "s.lua"]);
