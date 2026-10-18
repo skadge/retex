@@ -29,7 +29,13 @@ struct AuxBib {
 }
 
 /// Collects the BibTeX lines of `aux` and of the `.aux` files it inputs.
-fn read_aux(aux: &Path, out: &mut AuxBib, depth: usize) {
+/// Each file is read once: an `.aux` file that inputs itself (several
+/// times) made the reading exponential.
+fn read_aux(aux: &Path, out: &mut AuxBib, seen: &mut Vec<PathBuf>) {
+    if seen.iter().any(|p| p == aux) || seen.len() >= 64 {
+        return;
+    }
+    seen.push(aux.to_path_buf());
     let Ok(text) = std::fs::read(aux) else {
         return;
     };
@@ -52,11 +58,9 @@ fn read_aux(aux: &Path, out: &mut AuxBib, depth: usize) {
         } else if let Some(a) = arg("\\bibstyle") {
             out.lines.push(format!("bibstyle:{a}"));
             out.style = Some(a.trim().to_owned());
-        } else if let Some(a) = arg("\\@input")
-            && depth < 16
-        {
+        } else if let Some(a) = arg("\\@input") {
             let p = aux.parent().unwrap_or(Path::new(".")).join(a);
-            read_aux(&p, out, depth + 1);
+            read_aux(&p, out, seen);
         }
     }
 }
@@ -172,7 +176,7 @@ fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Ou
 fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
     let aux = dir.join(format!("{job}.aux"));
     let mut bib = AuxBib::default();
-    read_aux(&aux, &mut bib, 0);
+    read_aux(&aux, &mut bib, &mut Vec::new());
     if bib.databases.is_empty() {
         return Outcome::Unchanged;
     }
@@ -222,7 +226,7 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("b.aux"), "\\citation{z}\n\\bibcite{x}{1}\n").unwrap();
         let mut bib = AuxBib::default();
-        read_aux(&dir.join("a.aux"), &mut bib, 0);
+        read_aux(&dir.join("a.aux"), &mut bib, &mut Vec::new());
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(
             bib.lines,
@@ -235,5 +239,21 @@ mod tests {
         );
         assert_eq!(bib.databases, ["refs", "more"]);
         assert_eq!(bib.style.as_deref(), Some("plain"));
+    }
+
+    /// Found by fuzzing: an `.aux` file inputting itself many times.
+    #[test]
+    fn aux_inputting_itself() {
+        let dir = std::env::temp_dir().join(format!("retex-bibaux2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.aux"),
+            format!("\\citation{{x}}\n{}", "\\@input{a.aux}\n".repeat(15)),
+        )
+        .unwrap();
+        let mut bib = AuxBib::default();
+        read_aux(&dir.join("a.aux"), &mut bib, &mut Vec::new());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(bib.lines, ["citation:x"]);
     }
 }
