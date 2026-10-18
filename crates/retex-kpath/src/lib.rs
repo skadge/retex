@@ -203,8 +203,7 @@ impl Kpathsea {
 
     fn load_cnf(&mut self) -> Result<(), Error> {
         let raw = self
-            .env
-            .var("TEXMFCNF")
+            .getenv("TEXMFCNF")
             .map(|v| expand::expand_default(&v, DEFAULT_TEXMFCNF))
             .unwrap_or_else(|| DEFAULT_TEXMFCNF.to_owned());
         let expanded = self.expand_vars(&raw);
@@ -285,15 +284,21 @@ impl Kpathsea {
         Some(self.expand_vars(&raw))
     }
 
+    /// The environment's value of `name`. As with kpathsea, an empty value
+    /// counts as unset (`TEXMFHOME= kpsewhich -var-value=TEXMFHOME` prints
+    /// the value from texmf.cnf).
+    fn getenv(&self, name: &str) -> Option<String> {
+        self.env.var(name).filter(|v| !v.is_empty())
+    }
+
     /// The environment's value of `name` (`name.progname`, `name_progname`
     /// or `name`).
     fn env_var(&self, name: &str) -> Option<String> {
         let dotted = format!("{name}.{}", self.progname);
         let underscored = format!("{name}_{}", self.progname);
-        self.env
-            .var(&dotted)
-            .or_else(|| self.env.var(&underscored))
-            .or_else(|| self.env.var(name))
+        self.getenv(&dotted)
+            .or_else(|| self.getenv(&underscored))
+            .or_else(|| self.getenv(name))
     }
 
     /// The value of `name` from texmf.cnf or the built-in values.
@@ -327,10 +332,9 @@ impl Kpathsea {
         let dotted = format!("{name}.{}", self.progname);
         let underscored = format!("{name}_{}", self.progname);
         let value = self
-            .env
-            .var(&dotted)
-            .or_else(|| self.env.var(&underscored))
-            .or_else(|| self.env.var(name))
+            .getenv(&dotted)
+            .or_else(|| self.getenv(&underscored))
+            .or_else(|| self.getenv(name))
             .or_else(|| self.cnf.get(name, &self.progname).map(str::to_owned))
             .or_else(|| self.builtins.get(name).cloned())?;
         // A value starting with `~` refers to the home directory.
@@ -346,7 +350,7 @@ impl Kpathsea {
         if let Some(rest) = s.strip_prefix('~')
             && (rest.is_empty() || rest.starts_with('/'))
         {
-            let home = self.env.var("HOME").unwrap_or_default();
+            let home = self.getenv("HOME").unwrap_or_default();
             return format!("{home}{rest}");
         }
         s.to_owned()

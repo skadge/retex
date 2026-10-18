@@ -156,6 +156,30 @@ fn selfauto_variables_ignore_the_environment() {
 }
 
 #[test]
+fn empty_environment_values_count_as_unset() {
+    if !available() {
+        return;
+    }
+    let env = vec![
+        ("TEXMFHOME", String::new()),
+        ("openin_any", String::new()),
+        ("TEXINPUTS", String::new()),
+    ];
+    let mut kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+    for var in ["TEXMFHOME", "openin_any"] {
+        assert_eq!(
+            kpse.var_value(var).unwrap_or_default(),
+            kpsewhich_with(&env, &["-var-value", var]),
+            "variable {var}"
+        );
+    }
+    assert_eq!(
+        kpse.find_file("article.cls", FileFormat::Tex),
+        Some(PathBuf::from(kpsewhich_with(&env, &["article.cls"])))
+    );
+}
+
+#[test]
 fn extra_colon_in_environment_adds_cnf_path() {
     if !available() {
         return;
