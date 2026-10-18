@@ -1,6 +1,6 @@
 //! Native l3fp: `\__fp_parse:n` (the expression parser and evaluator) for
 //! decimal literals, `+`, `-`, `*`, `/`, unary signs, parentheses, `abs`,
-//! `min`, `max` and `round` (with one or two arguments), and
+//! `min`, `max`, `round` (with one or two arguments) and `sqrt`, and
 //! `\__fp_to_decimal_dispatch:w` (the conversion to `\fp_eval:n`'s output
 //! format, see [`TO_DECIMAL`]).
 //!
@@ -308,6 +308,28 @@ impl Fp {
         Some(best)
     }
 
+    /// `sqrt`, correctly rounded (as l3fp's, verified on random values);
+    /// `sqrt(-0)` is `-0`, negative values (l3fp's invalid operation)
+    /// decline.
+    fn sqrt(self) -> Option<Fp> {
+        match self.exact()? {
+            z @ Fp::Zero { .. } => Some(z),
+            Fp::Normal { neg: true, .. } => None,
+            Fp::Normal { mant, exp, .. } => {
+                // mant × 10^(exp-16), with an even power of ten and 36 or
+                // 37 digits: the root has 18 or 19.
+                let mut e = i64::from(exp) - i64::from(PREC) - 20;
+                let mut m = u128::from(mant) * pow10(20);
+                if e % 2 != 0 {
+                    m *= 10;
+                    e -= 1;
+                }
+                let r = m.isqrt();
+                round(false, r, e / 2, r * r != m)
+            }
+        }
+    }
+
     /// `round(self, places)`: to the nearest multiple of `10^-places`, ties
     /// to even. A non-zero value rounded to zero is an underflow zero.
     fn round_to(self, places: i64) -> Option<Fp> {
@@ -518,6 +540,7 @@ impl Parser {
         self.depth -= 1;
         match (&name[..], &args[..]) {
             (b"abs", &[x]) => x.with_sign(false),
+            (b"sqrt", &[x]) => x.sqrt(),
             (b"min", _) => Fp::min_max(&args, false),
             (b"max", _) => Fp::min_max(&args, true),
             (b"round", &[x]) => x.round_to(0),
@@ -937,6 +960,10 @@ mod tests {
         assert_eq!(show("round(5,-1)"), "00u");
         assert_eq!(show("round(9999999999999999,-1)"), "10{17}1000000000000000");
         assert_eq!(show("round((1+2)/7, 2+1)"), "10{0}4290000000000000");
+        assert_eq!(show("sqrt(2)"), "10{1}1414213562373095");
+        assert_eq!(show("sqrt(-0)"), "02");
+        assert_eq!(show("sqrt(1e-999)"), "10{-499}3162277660168379");
+        assert_eq!(show("sqrt(-1)"), "decline");
     }
 
     #[test]

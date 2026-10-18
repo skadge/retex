@@ -116,11 +116,11 @@ fn expr(r: &mut Rng, depth: u32, out: &mut String) {
         out.push_str(r.pick(&["4", "8", "0.4", "2.5", "1.6", "0.5", "0.125", "3", "1.5"]));
     } else if k < 70 {
         // Functions; zeros of both signs for the ties of min and max.
-        let f = r.pick(&["abs", "min", "max", "round", "round", "max", "min"]);
+        let f = r.pick(&["abs", "min", "max", "round", "round", "max", "min", "sqrt"]);
         out.push_str(f);
         out.push('(');
         let n = match f {
-            "abs" => 1,
+            "abs" | "sqrt" => 1,
             "round" => 1 + r.below(2),
             _ => 1 + r.below(4),
         };
@@ -314,6 +314,15 @@ const EDGE: &[&str] = &[
     "abs(1)(2)",
     "(1,2)",
     "sqrt(2)",
+    "sqrt(-0)",
+    "sqrt(0)",
+    "sqrt(-1)",
+    "sqrt(4)*2",
+    "sqrt(1e-9999)",
+    "sqrt(1e9989)",
+    "sqrt(round(0.4))",
+    "sqrt(9999999999999999)",
+    "sqrt(1.000000000000001)",
     "sin(1)",
     "exp(1)",
     "pi",
