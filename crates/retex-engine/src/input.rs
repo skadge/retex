@@ -697,10 +697,17 @@ impl Engine {
                                 Cmd::RightBrace => self.input.align_state -= 1,
                                 Cmd::CarRet => {
                                     // out_param: insert the macro parameter.
-                                    let p = self.input.param_stack
-                                        [t.param_start + self.cur_chr as usize - 1]
-                                        .clone();
-                                    self.begin_token_list(p, TokKind::Parameter);
+                                    // Lua code can make out_param tokens
+                                    // outside macros (token.set_macro with
+                                    // a character of category 5); they
+                                    // stand for no parameter and vanish.
+                                    let p = (self.cur_chr as usize)
+                                        .checked_sub(1)
+                                        .and_then(|i| self.input.param_stack.get(t.param_start + i))
+                                        .cloned();
+                                    if let Some(p) = p {
+                                        self.begin_token_list(p, TokKind::Parameter);
+                                    }
                                     continue 'restart;
                                 }
                                 _ => {}
