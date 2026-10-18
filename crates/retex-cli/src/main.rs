@@ -57,6 +57,47 @@ fn set_line_lengths(engine: &mut Engine, kpse: &retex_kpath::Kpathsea) {
     }
 }
 
+/// The answer `E` at an error, as web2c's TeX does it after the run: the
+/// command `TEXEDIT` (by default `vi +%d '%s'`) runs through the shell
+/// with `%d` replaced by the line number and `%s` by the file name (each
+/// at most once; a second one is fatal, observed).
+fn call_edit(editor: Option<&str>, file: &str, line: i32) {
+    let editor = editor.unwrap_or("vi +%d '%s'");
+    let mut cmd = String::new();
+    let (mut line_done, mut file_done) = (false, false);
+    let mut rest = editor;
+    while let Some(i) = rest.find('%') {
+        cmd.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let (done, value) = match after.as_bytes().first() {
+            Some(b'd') => (&mut line_done, line.to_string()),
+            Some(b's') => (&mut file_done, file.to_owned()),
+            _ => {
+                cmd.push('%');
+                rest = after;
+                continue;
+            }
+        };
+        if *done {
+            let program = std::env::args().next().unwrap_or_else(|| "retex".into());
+            eprintln!(
+                "{program}: fatal: call_edit: `%{}' appears twice in editor command: `{}'.",
+                &after[..1],
+                &after[1..]
+            );
+            std::process::exit(1);
+        }
+        *done = true;
+        cmd.push_str(&value);
+        rest = &after[1..];
+    }
+    cmd.push_str(rest);
+    let _ = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&cmd)
+        .status();
+}
+
 /// The shell escape mode set by the `shell_escape` variable of texmf.cnf
 /// or the environment, used without a command-line option: `t`, `y` or
 /// `1` (or any value starting so) enable it, `p` restricts it, anything
@@ -572,6 +613,14 @@ fn run_pass(
     retex_engine::timing::mark("pass: format loaded");
     let run = engine.run();
     retex_engine::timing::mark("pass: run finished");
+    if let Some((file, line)) = engine.edit_request.take() {
+        let editor = engine
+            .kpse
+            .as_ref()
+            .and_then(|k| k.borrow().var_value("TEXEDIT"))
+            .filter(|e| !e.is_empty());
+        call_edit(editor.as_deref(), &String::from_utf8_lossy(&file), line);
+    }
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
     retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {

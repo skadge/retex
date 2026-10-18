@@ -381,6 +381,7 @@ impl Engine {
                         self.printer.print_bytes(&name);
                         self.printer.print_str(" at line ");
                         self.printer.print_int(line.into());
+                        self.edit_request = Some((name, line));
                         self.err.interaction = Interaction::Scroll;
                         self.jump_out();
                     }

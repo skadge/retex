@@ -169,6 +169,38 @@ fn no_font_map_for_missing_characters() {
 }
 
 #[test]
+fn texedit_runs_at_the_end_after_e() {
+    use std::io::Write;
+    let d = dir("texedit");
+    std::fs::write(d.join("e.tex"), format!("{PLAIN}\n\\undefined\n\\end\n")).unwrap();
+    // Observed with LuaTeX: the command runs through the shell after the
+    // log is complete, with %d and %s replaced.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "e.tex"])
+        .env(
+            "TEXEDIT",
+            "echo \"EDIT %d %s\" > edited.txt; tail -c 4 e.log >> edited.txt",
+        )
+        .current_dir(&d)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"e\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        term.contains("You want to edit file ./e.tex at line 2"),
+        "{term}"
+    );
+    let edited = std::fs::read_to_string(d.join("edited.txt")).unwrap();
+    assert!(edited.starts_with("EDIT 2 ./e.tex\n"), "{edited}");
+    let log = std::fs::read_to_string(d.join("e.log")).unwrap();
+    assert!(edited.ends_with(&log[log.len() - 4..]));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn texmfoutput_when_the_current_directory_is_read_only() {
     use std::os::unix::fs::PermissionsExt;
     let d = dir("texmfoutput");
