@@ -57,6 +57,27 @@ fn set_line_lengths(engine: &mut Engine, kpse: &retex_kpath::Kpathsea) {
     }
 }
 
+/// The shell escape mode set by the `shell_escape` variable of texmf.cnf
+/// or the environment, used without a command-line option: `t`, `y` or
+/// `1` (or any value starting so) enable it, `p` restricts it, anything
+/// else disables it (observed with LuaTeX; `P` disables it).
+fn configured_shell_escape(args: &Args) -> Option<u8> {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    if let Some(p) = &args.progname {
+        kopts.progname = p.clone();
+    }
+    kopts.cnf_lines = args.cnf_lines.clone();
+    let value = retex_kpath::Kpathsea::new(kopts)
+        .ok()?
+        .var_value("shell_escape")?;
+    Some(match value.bytes().next() {
+        Some(b't' | b'y' | b'1') => 1,
+        Some(b'p') => 2,
+        _ => 0,
+    })
+}
+
 /// The process environment without the search paths a job may set
 /// (`TEXINPUTS`, `LUAINPUTS`, ...): the formats in retex's cache are built
 /// from the installed TeX tree, whatever the job that needed them. l3build,
@@ -775,7 +796,7 @@ fn main() -> ExitCode {
 }
 
 fn run_main() -> ExitCode {
-    let args = match parse_args(std::env::args().skip(1)) {
+    let mut args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("retex: {e}");
@@ -816,6 +837,9 @@ fn run_main() -> ExitCode {
         cnf_lines: args.cnf_lines.clone(),
         safer: args.safer,
     });
+    if args.shell_escape.is_none() {
+        args.shell_escape = configured_shell_escape(&args);
+    }
     if args.version {
         println!("retex {}", env!("CARGO_PKG_VERSION"));
         println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");
