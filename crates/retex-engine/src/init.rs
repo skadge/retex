@@ -170,6 +170,7 @@ impl Engine {
             breadth_max: 0,
             par_token_cs: NO_CS,
             dump_requested: false,
+            macro_profile: crate::macroprof::MacroProfile::from_env(),
             start_time: crate::clock::StartTime::default(),
             page: crate::typeset::PageState::default(),
             lua_functions: HashMap::new(),
@@ -367,6 +368,7 @@ impl Engine {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_inner();
         }));
+        self.write_macro_profile();
         match result {
             Ok(()) => {
                 if self.dump_requested {

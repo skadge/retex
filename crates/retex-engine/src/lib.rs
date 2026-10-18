@@ -41,6 +41,7 @@ pub mod image;
 pub mod init;
 pub mod input;
 pub mod linebreak;
+pub mod macroprof;
 pub mod maincontrol;
 pub mod math;
 pub mod mathdisplay;
@@ -375,6 +376,8 @@ pub struct Engine {
     pub par_token_cs: CsId,
     /// Whether `\dump` ended the run.
     pub dump_requested: bool,
+    /// The macro profiler (`RETEX_MACRO_PROFILE`).
+    pub macro_profile: Option<Box<macroprof::MacroProfile>>,
     /// The job's start time (`\time`, the banner, the PDF creation date).
     pub start_time: clock::StartTime,
     /// The page builder.
