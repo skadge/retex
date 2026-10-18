@@ -224,6 +224,19 @@ impl Engine {
         self.local_level -= 1;
     }
 
+    /// LuaTeX's fatal error for a node freed twice (Lua code can put a
+    /// node in two lists, or link a list into a loop).
+    #[inline]
+    pub fn check_double_free(&mut self) {
+        if let Some((t, p)) = self.nodes.double_free {
+            let name = crate::nodes::type_name(t);
+            self.luatex_fatal(
+                "nodes",
+                &format!("attempt to double-free {name} node {p}, ignored"),
+            );
+        }
+    }
+
     fn main_loop(&mut self) {
         loop {
             // big_switch:
@@ -234,7 +247,10 @@ impl Engine {
                     self.show_cur_cmd_chr();
                 }
                 match self.dispatch() {
-                    Next::BigSwitch => break,
+                    Next::BigSwitch => {
+                        self.check_double_free();
+                        break;
+                    }
                     Next::Reswitch => continue,
                     Next::Return => return,
                 }

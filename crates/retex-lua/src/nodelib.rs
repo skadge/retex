@@ -1069,7 +1069,10 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "free",
         lua.create_function(|lua, v: Value| {
             if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.free(p))?;
+                with_engine(lua, |e| {
+                    e.nodes.free(p);
+                    e.check_double_free();
+                })?;
             }
             Ok(())
         })?,
@@ -1078,7 +1081,10 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "flush_node",
         lua.create_function(|lua, v: Value| {
             if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.free(p))?;
+                with_engine(lua, |e| {
+                    e.nodes.free(p);
+                    e.check_double_free();
+                })?;
             }
             Ok(())
         })?,
@@ -1087,7 +1093,10 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "flush_list",
         lua.create_function(|lua, v: Value| {
             if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.flush_list(p))?;
+                with_engine(lua, |e| {
+                    e.nodes.flush_list(p);
+                    e.check_double_free();
+                })?;
             }
             Ok(())
         })?,
@@ -1116,7 +1125,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "tail",
         lua.create_function(move |lua, v: Value| match to_ref(&v) {
             Some(p) => {
-                let q = with_engine(lua, |e| e.nodes.tail_of(p))?;
+                let q = with_engine(lua, |e| tail(e, p))?;
                 wrap(lua, q, direct)
             }
             None => Ok(Value::Nil),
@@ -1488,8 +1497,22 @@ fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
     };
 }
 
+/// Ends the run for a list that Lua code linked into a loop: walking it
+/// would never end (LuaTeX hangs).
+fn circular(e: &mut Engine) -> ! {
+    e.luatex_fatal("nodes", "circular node list")
+}
+
+/// The last node of the list `p` (`node.tail`).
+fn tail(e: &mut Engine, p: NodeRef) -> NodeRef {
+    match e.nodes.bounded_tail(p) {
+        Some(t) => t,
+        None => circular(e),
+    }
+}
+
 fn slide(e: &mut Engine, mut p: NodeRef) -> NodeRef {
-    loop {
+    for _ in 0..e.nodes.capacity() {
         let n = e.nodes.next(p);
         if n.is_null() {
             return p;
@@ -1497,11 +1520,17 @@ fn slide(e: &mut Engine, mut p: NodeRef) -> NodeRef {
         e.nodes.get_mut(n).prev = p;
         p = n;
     }
+    circular(e)
 }
 
-fn count(e: &Engine, mut p: NodeRef, ty: Option<u8>) -> i64 {
+fn count(e: &mut Engine, mut p: NodeRef, ty: Option<u8>) -> i64 {
     let mut n = 0;
+    let mut left = e.nodes.capacity();
     while !p.is_null() {
+        if left == 0 {
+            circular(e);
+        }
+        left -= 1;
         if ty.is_none_or(|t| e.nodes.id(p) == t) {
             n += 1;
         }
@@ -2470,7 +2499,7 @@ fn install_list_ops(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     set_fn(lua, t, "write", |lua, v: Value| {
         if let Some(p) = to_ref(&v) {
             with_engine(lua, |e| {
-                let tail = e.nodes.tail_of(p);
+                let tail = tail(e, p);
                 e.tail_append(p);
                 e.cur_list_mut().tail = tail;
             })?;
