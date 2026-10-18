@@ -171,6 +171,7 @@ impl Engine {
             par_token_cs: NO_CS,
             dump_requested: false,
             exec_context: false,
+            one_step: false,
             macro_profile: crate::macroprof::MacroProfile::from_env(),
             start_time: crate::clock::StartTime::default(),
             page: crate::typeset::PageState::default(),

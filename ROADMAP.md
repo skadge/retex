@@ -328,6 +328,8 @@ The mechanism is in `retex-engine/src/native.rs`:
 - an implementation can decline before changing anything, so the TeX code
   runs;
 - assignments only happen where main control would execute the body;
+- expandable ones do not run under a single expansion step
+  (`\expandafter`), where the body itself would be visible;
 - nothing runs while tracing;
 - `RETEX_NO_NATIVE=1` gives the reference for differential tests.
 
@@ -356,6 +358,17 @@ macro calls drop by 23% (pgfmath from 45% to 31% of them), and the m5
 samples run 5–15% faster. Next: the functions (`sin`, `cos`, `veclen`,
 `atan2`, …), which pgf also calls directly (`\pgfmathveclen@`,
 `\pgfmathdivide@`), and `\pgfmathsetlength`/`\pgfmathsetmacro`.
+
+`l3fp` status (`native/l3fp.rs`): `\__fp_parse:n` evaluates literals,
+`+ - * /`, signs, parentheses, `abs`, `min`, `max`, `round` and `sqrt`
+natively (correctly rounded, as l3fp), and `\__fp_to_decimal_dispatch:w`
+formats the result: `\fp_eval:n` takes 4 macro calls instead of about 300,
+and a document of basic `\fpeval`s runs 7× faster. Next: variables
+(`\l_..._fp` tuples), comparisons, and the transcendental functions. On
+random arguments `exp` and `ln` (3000 values) agree with correct rounding,
+but `sin` differs once in 1500: exact results need l3fp's own fixed-point
+algorithms (`l3fp-extended`, `l3fp-expo`, `l3fp-trig`) reproduced step by
+step.
 
 Independent of the stages:
 - **Lua calls**: register engine access once instead of creating an mlua

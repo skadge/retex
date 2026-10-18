@@ -424,6 +424,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             with_engine(lua, |e| {
                 e.get_next();
                 if e.cur_cmd.is_expandable() {
+                    e.one_step = true;
                     e.expand();
                 } else {
                     e.cur_tok = e.make_cur_tok();
