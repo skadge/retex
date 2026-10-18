@@ -53,6 +53,99 @@ use crate::Engine;
 use crate::primitives_gen::assign_int as ip;
 use crate::token::{CS_TOKEN_FLAG, Macro, Token, TokenList};
 
+/// The input after a native macro's arguments, from
+/// [`Engine::native_following_subst`]: the tokens of the token lists on
+/// top of the input stack, in reading order, read on demand.
+pub struct Following {
+    /// The tokens read so far, macro parameters replaced.
+    tokens: Vec<Token>,
+    /// For each token, the level it comes from (0: the top of the input
+    /// stack) and the index in that level's list just after it.
+    origin: Vec<(usize, usize)>,
+    /// Where reading goes on: level and index.
+    depth: usize,
+    next: usize,
+    /// No more token lists to read.
+    done: bool,
+}
+
+impl Following {
+    /// Token `i`, reading on as needed.
+    pub fn get(&mut self, e: &Engine, i: usize) -> Option<Token> {
+        while i >= self.tokens.len() && !self.done {
+            self.fill(e);
+        }
+        self.tokens.get(i).copied()
+    }
+
+    /// Reads up to a chunk more tokens.
+    fn fill(&mut self, e: &Engine) {
+        let stack = &e.input.stack;
+        let Some(level) = stack.len().checked_sub(self.depth + 1).map(|k| &stack[k]) else {
+            self.done = true;
+            return;
+        };
+        let crate::input::Level::Tokens(t) = level else {
+            self.done = true;
+            return;
+        };
+        if matches!(
+            t.kind,
+            crate::input::TokKind::VTemplate | crate::input::TokKind::UTemplate
+        ) {
+            self.done = true;
+            return;
+        }
+        if self.depth == 0 && self.next == 0 && self.tokens.is_empty() {
+            self.next = t.loc;
+        }
+        if self.next >= t.list.len() {
+            self.depth += 1;
+            self.next = match stack.len().checked_sub(self.depth + 1).map(|k| &stack[k]) {
+                Some(crate::input::Level::Tokens(t)) => t.loc,
+                _ => 0,
+            };
+            return;
+        }
+        let end = (self.next + 32).min(t.list.len());
+        for k in self.next..end {
+            let tok = t.list[k];
+            if !tok.is_cs() && tok.cmd() == crate::cmd::Cmd::CarRet {
+                let Some(p) = e
+                    .input
+                    .param_stack
+                    .get(t.param_start + tok.chr() as usize - 1)
+                else {
+                    self.done = true;
+                    return;
+                };
+                self.tokens.extend_from_slice(p);
+                self.origin
+                    .extend(std::iter::repeat_n((self.depth, k + 1), p.len()));
+            } else {
+                self.tokens.push(tok);
+                self.origin.push((self.depth, k + 1));
+            }
+        }
+        self.next = end;
+    }
+
+    /// Whether consuming the first `n` tokens ends at the end of a token
+    /// of the lists (not inside a parameter's tokens). The tokens must
+    /// have been read.
+    pub fn count(&mut self, e: &Engine, n: usize) -> Option<()> {
+        if n == 0 {
+            return Some(());
+        }
+        let _ = self.get(e, n);
+        if n >= self.tokens.len() || self.origin[n] != self.origin[n - 1] {
+            Some(())
+        } else {
+            None
+        }
+    }
+}
+
 /// A native implementation of one macro definition.
 pub struct Native {
     /// The macro's usual name, for diagnostics and `RETEX_NATIVE_DEBUG`.
@@ -77,6 +170,7 @@ pub static NATIVES: &[Native] = &[
     hyperxmp::ADD_TO_XML,
     xcolor::COL_RLET,
     xcolor::COLORLET,
+    xcolor::COLOR,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
@@ -228,51 +322,35 @@ impl Engine {
         }
     }
 
-    /// The rest of the current token list, as
-    /// [`native_following`](Self::native_following), with macro parameters
-    /// replaced by their tokens, and for each token the index of the token
-    /// of the list it comes from. `None` outside a token list or for a
+    /// The tokens that follow in the input, as TeX would read them, across
+    /// the token lists on top of the input stack (macro parameters
+    /// replaced), up to the first level that is not a token list or is a
     /// u/v template.
-    pub fn native_following_subst(&self) -> Option<(Vec<Token>, Vec<usize>)> {
-        let crate::input::Level::Tokens(t) = self.input.stack.last()? else {
-            return None;
-        };
-        if matches!(
-            t.kind,
-            crate::input::TokKind::VTemplate | crate::input::TokKind::UTemplate
-        ) {
-            return None;
-        }
-        let rest = &t.list[t.loc..];
-        let mut out = Vec::with_capacity(rest.len());
-        let mut origin = Vec::with_capacity(rest.len());
-        for (k, &tok) in rest.iter().enumerate() {
-            if !tok.is_cs() && tok.cmd() == crate::cmd::Cmd::CarRet {
-                let p = self
-                    .input
-                    .param_stack
-                    .get(t.param_start + tok.chr() as usize - 1)?;
-                out.extend_from_slice(p);
-                origin.extend(std::iter::repeat_n(k, p.len()));
-            } else {
-                out.push(tok);
-                origin.push(k);
-            }
-        }
-        Some((out, origin))
+    pub fn native_following_subst(&self) -> Option<Following> {
+        Some(Following {
+            tokens: Vec::new(),
+            origin: Vec::new(),
+            depth: 0,
+            next: 0,
+            done: false,
+        })
     }
 
-    /// The number of tokens of the current list to skip to consume the
-    /// first `n` tokens of [`native_following_subst`]'s list, if they end
-    /// at the end of a token of the list (not inside a parameter's tokens).
-    pub fn native_subst_count(tokens: &[Token], origin: &[usize], n: usize) -> Option<usize> {
+    /// Consumes the first `n` tokens of a [`Following`] (which must end at
+    /// the end of a token of the lists, see [`Following::count`]): ends the
+    /// lists they use up, and moves on in the last one.
+    pub fn native_consume(&mut self, f: &Following, n: usize) {
         if n == 0 {
-            return Some(0);
+            return;
         }
-        if n < tokens.len() && origin[n] == origin[n - 1] {
-            return None;
+        let (depth, loc) = f.origin[n - 1];
+        for _ in 0..depth {
+            self.end_token_list();
         }
-        Some(origin[n - 1] + 1)
+        if let Some(crate::input::Level::Tokens(t)) = self.input.stack.last_mut() {
+            debug_assert!(loc <= t.list.len());
+            t.loc = loc;
+        }
     }
 
     /// Consumes the first `n` tokens of

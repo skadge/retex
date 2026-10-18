@@ -31,6 +31,21 @@ const HEAD: &str = r"\documentclass{article}
 \colorlet{c3}{red}
 ";
 
+/// `\color` with a name, in many states.
+const COLOR_BODY: &str = r"\def\K#1{\color{#1}\edef\L{\expandafter\string\lastnamedcs}\R
+  \W{K #1: [\meaning\current@color] [\meaning\XC@@tmp]
+  [\expandafter\meaning\csname\@backslashchar color@.\endcsname]
+  [\meaning\XC@current@color] [\meaning\ifXC@@tst] [\L]}}
+\K{red} x \K{a} y \K{o o} z {\K{blue} w} v \K{.} u \K{red!50} t \K{undefinedcolor} s
+\def\KK{\color[rgb]{0,1,0}}\KK r {\K{c3} q} p
+\def\KS{\color {red}}\KS o \def\KT{\color\cl}\KT n
+{\blendcolors{!50!white}\K{red} m} {\blendcolors*{!20!black}\K{blue} l}
+{\tracingcolors=3 \K{red} k} {\tracingcolors=2 \K{blue} j}
+{\afterassignment\relax\K{red} i}
+\setbox0\hbox{\K{red}h}\box0
+\textcolor{a}{text} \textcolor{blue}{more}
+";
+
 const BODY: &str = r"\C{a}{red}
 \colorlet{\nm}{\cl}\edef\L{\expandafter\string\lastnamedcs}\S{b}
 \C{c}{\csname cl\endcsname}
@@ -100,8 +115,27 @@ fn native_colorlet_matches_tex_code() {
     }
     let base = std::env::temp_dir().join(format!("retex-xcolor-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
+    for tikz in [false, true] {
+        compare(&base, tikz);
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+fn compare(base: &Path, tikz: bool) {
     let mut doc = String::from(HEAD);
+    if tikz {
+        // pgf's xxcolor: \XC@mcolor applies colour mixins.
+        doc = doc.replace("\\usepackage{xcolor}", "\\usepackage{tikz}");
+    }
     doc.push_str(BODY);
+    doc.push_str(COLOR_BODY);
+    if tikz {
+        doc.push_str("\\begin{colormixin}{50!white}");
+        doc.push_str(COLOR_BODY);
+        doc.push_str("\\begin{colormixin}{30!black}");
+        doc.push_str(COLOR_BODY);
+        doc.push_str("\\end{colormixin}\\end{colormixin}");
+    }
     // The same in a group, and with many names.
     writeln!(doc, "{{{BODY}}}").unwrap();
     for i in 0..200 {
@@ -113,6 +147,7 @@ fn native_colorlet_matches_tex_code() {
         .unwrap();
     }
     doc.push_str("\\immediate\\closeout\\out\n\\end{document}\n");
+    let base = base.join(if tikz { "tikz" } else { "xcolor" });
     let (dn, dr) = (base.join("n"), base.join("r"));
     for d in [&dn, &dr] {
         std::fs::create_dir_all(d).unwrap();
@@ -129,6 +164,8 @@ fn native_colorlet_matches_tex_code() {
     }
     let ran = debug.matches("XC@col@rlet native").count();
     assert!(ran > 200, "the native code ran {ran} times");
+    let ran = debug.matches("[native] color native").count();
+    assert!(ran > 10, "the native \\color ran {ran} times");
     assert!(
         reference.contains("n199: ["),
         "no results:\n{reference:.3000}"
