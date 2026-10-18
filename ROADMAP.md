@@ -421,6 +421,11 @@ errors and blank keys decline. The ACM articles drop from 14.7 to 14.2 G and
 from 36.6 to 36.1 G; the proposal is at 35.0 G (38.5 G without natives).
 Next: l3keys' `\__keys_set_keyval:nn` and the key handlers, xkeyval.
 
+Status of #3, first part (`native/pgfsys.rs`): pgf's PDF protocol, the
+`\pgf@sys@bp` and `\pgfsysprotocol@literal` behind every path element, is
+native: beamer deck 34.9 to 31.8 G, m5 samples 7–21% fewer instructions than
+without natives.
+
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
 counts because the content they wrap (a scaled figure, a footnote) is

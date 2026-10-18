@@ -48,6 +48,7 @@ mod l3fp;
 mod l3keyval;
 mod pgfdim;
 mod pgfmath;
+mod pgfsys;
 mod xcolor;
 mod xcolormix;
 
@@ -175,6 +176,8 @@ pub static NATIVES: &[Native] = &[
     xcolor::COLORLET,
     xcolor::COLOR,
     xcolor::MCOLOR,
+    pgfsys::BP,
+    pgfsys::LITERAL,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
