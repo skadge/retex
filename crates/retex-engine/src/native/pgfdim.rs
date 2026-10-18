@@ -193,7 +193,7 @@ pub fn print(v: i32) -> Vec<u8> {
 
 /// `\pgfmath@returnone\pgfmath@x`: `\pgfmath@x\pgfmath@x` re-checks the
 /// range, then the value is printed.
-fn returnone(x: i32) -> R<Vec<u8>> {
+pub fn returnone(x: i32) -> R<Vec<u8>> {
     if i64::from(x).abs() >= DIMEN_LIMIT {
         return Err(Decline);
     }
@@ -201,7 +201,7 @@ fn returnone(x: i32) -> R<Vec<u8>> {
 }
 
 /// Reads an integer as `\count=<s>\relax` does (the whole string).
-fn scan_int(s: &[u8]) -> R<i64> {
+pub fn scan_int(s: &[u8]) -> R<i64> {
     let mut i = 0;
     let mut negative = false;
     while i < s.len() && (s[i] == b'+' || s[i] == b'-') {
@@ -228,7 +228,7 @@ fn scan_int(s: &[u8]) -> R<i64> {
 
 /// `\divide<count>by<n>` / `\divide<dimen>by<n>`: truncation towards
 /// zero; zero is an arithmetic overflow.
-fn tex_divide(x: i64, n: i64) -> R<i64> {
+pub fn tex_divide(x: i64, n: i64) -> R<i64> {
     if n == 0 {
         return Err(Decline);
     }
@@ -237,7 +237,7 @@ fn tex_divide(x: i64, n: i64) -> R<i64> {
 }
 
 /// `\multiply<count>by<n>`, with TeX's overflow check.
-fn tex_multiply(x: i64, n: i64) -> R<i64> {
+pub fn tex_multiply(x: i64, n: i64) -> R<i64> {
     let p = x * n;
     if p.abs() > INFINITY {
         return Err(Decline);
@@ -246,20 +246,31 @@ fn tex_multiply(x: i64, n: i64) -> R<i64> {
 }
 
 /// Splits `\the` output (`-12.345`) at the point.
-fn split_point(s: &[u8]) -> (&[u8], &[u8]) {
+pub fn split_point(s: &[u8]) -> (&[u8], &[u8]) {
     let p = s.iter().position(|&c| c == b'.').unwrap_or(s.len());
     (&s[..p], s.get(p + 1..).unwrap_or(&[]))
 }
 
 /// `\c@pgfmath@counta\the\dimen\relax` with `\afterassignment`
 /// `\pgfmath@xa`: the integer part (a count) and the fraction (`.ddd pt`).
-fn int_and_fraction(v: i32) -> R<(i64, i32)> {
+pub fn int_and_fraction(v: i32) -> R<(i64, i32)> {
     let s = print(v);
     let (int, frac) = split_point(&s);
     let i = scan_int(int)?;
     let mut f = vec![b'.'];
     f.extend_from_slice(frac);
     Ok((i, scan_pt(&f)?))
+}
+
+/// `\advance<dimen>by<dimen>`. TeX does not check the sum; here a sum
+/// outside the range of dimensions declines (the TeX code would report an
+/// error later, or compute with a value no dimension can hold).
+pub fn adv(x: i32, y: i32) -> R<i32> {
+    let r = i64::from(x) + i64::from(y);
+    if r.abs() >= DIMEN_LIMIT {
+        return Err(Decline);
+    }
+    Ok(r as i32)
 }
 
 /// `\pgfmathadd@`.
@@ -330,7 +341,7 @@ pub fn reciprocal(a: &[u8]) -> R<Vec<u8>> {
 }
 
 /// `\dimen=\count pt`: an internal integer followed by `pt`.
-fn count_pt(c: i64) -> R<i32> {
+pub fn count_pt(c: i64) -> R<i32> {
     let negative = c < 0;
     attach_fraction(c.abs(), 0, negative)
 }

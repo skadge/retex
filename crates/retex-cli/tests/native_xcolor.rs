@@ -35,7 +35,12 @@ const HEAD: &str = r"\documentclass{article}
 const COLOR_BODY: &str = r"\def\K#1{\color{#1}\edef\L{\expandafter\string\lastnamedcs}\R
   \W{K #1: [\meaning\current@color] [\meaning\XC@@tmp]
   [\expandafter\meaning\csname\@backslashchar color@.\endcsname]
-  [\meaning\XC@current@color] [\meaning\ifXC@@tst] [\L]}}
+  [\meaning\XC@current@color] [\meaning\ifXC@@tst] [\L] [\the\dimen@]
+  [\expandafter\meaning\csname\@backslashchar color@#1\endcsname]
+  [\ifdefined\XC@countmixins\the\XC@countmixins\fi] [\meaning\iterate]
+  [\expandafter\meaning\csname\@backslashchar color@XC@mixtmp\endcsname]}}
+\K{red!50!blue} a \K{black!30} b \K{cyan!20} c \K{red!50!black!50} d
+\K{blue!50!cyan} e \K{red!0.5} f {\dimen@=3pt \K{red!50!green} g}
 \K{red} x \K{a} y \K{o o} z {\K{blue} w} v \K{.} u \K{red!50} t \K{undefinedcolor} s
 \def\KK{\color[rgb]{0,1,0}}\KK r {\K{c3} q} p
 \def\KS{\color {red}}\KS o \def\KT{\color\cl}\KT n
@@ -79,6 +84,23 @@ const BODY: &str = r"\C{a}{red}
 \colorlet\nm{red}\R\S{b}
 \colorlet{F} {red}\relax\R\S{F}
 \C{red}{B}
+\C{m1}{red!50}\C{m2}{red!30!blue}\C{m3}{black!25}\C{m4}{red!50!black}
+\C{m5}{.}\C{m6}{a!12.5!b}\C{m7}{gray!50!red}\C{m8}{cyan!50!magenta}
+\C{m9}{cyan!50}\C{m10}{cyan!50!red}\C{m11}{red!50!blue!50!green!20}
+\C{m12}{m11!33.333!m3}\C{m13}{red!0.1}\C{m14}{red!99.99!blue}
+\C{m15}{white!50!black}\C{m16}{black!50!white}\C{m17}{green!50!black!50}
+\C{m18}{red!50!undefinedcolor}\C{m19}{red!100}\C{m20}{red!0!blue}
+\C{m21}{-red!50}\C{m22}{red!-50}\C{m23}{o o!50!red}\C{m24}{m 24!50}
+\color{red!50!blue} x\C{m25}{.}\color{black!12} y\C{m26}{.!50!white}
+{\globalcolorstrue\C{m27}{red!50}}\S{m27}{\xglobal\C{m28}{red!50}}\S{m28}
+\definecolor{dd}{rgb}{0.123456,0.5,1}\C{m29}{dd!50}\C{m30}{dd}
+\definecolor{ee}{gray}{0.33333}\C{m31}{ee!50!dd}\C{m32}{dd!50!ee}
+\definecolor{ff}{cmyk}{0.1,0.2,0.3,0.4}\C{m33}{ff!50}\C{m34}{ff!50!ee}
+\def\N#1#2{\colorlet[named]{#1}{#2}\edef\L{\expandafter\string\lastnamedcs}\R\S{#1}}
+\N{n1}{red}\N{n2}{dd}\N{n3}{red!50}\N{n4}{undefinedcolor}\N{n5}{.}
+\definecolor[named]{nn}{rgb}{0.5,0.25,1}\N{n6}{nn}\N{n7}{nn!50}
+\def\P#1#2{\expandafter\colorlet\expandafter[\@firstofone{named}]{#1}{#2}\R\S{#1}}
+\P{n8}{blue}
 \textcolor{a}{text} \color{b} more text \color{o o} and \color{z} more
 ";
 
@@ -118,14 +140,19 @@ fn native_colorlet_matches_tex_code() {
     for tikz in [false, true] {
         compare(&base, tikz);
     }
-    let _ = std::fs::remove_dir_all(&base);
+    if std::env::var_os("RETEX_KEEP_TEST").is_none() {
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
 
 fn compare(base: &Path, tikz: bool) {
     let mut doc = String::from(HEAD);
     if tikz {
         // pgf's xxcolor: \XC@mcolor applies colour mixins.
-        doc = doc.replace("\\usepackage{xcolor}", "\\usepackage{tikz}");
+        doc = doc.replace(
+            "\\usepackage{xcolor}",
+            "\\usepackage{tikz}\\usepackage{xxcolor}",
+        );
     }
     doc.push_str(BODY);
     doc.push_str(COLOR_BODY);

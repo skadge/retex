@@ -386,7 +386,14 @@ there: `\colorlet{…}{.}` (8 900 calls, through `\extractcolorspec` and
 `\XC@definecolor`). The native `\pgfmathparse` now also runs with
 ragged2e's code in the `selectfont` hook (beamer): 74.2 to 52.8 G. `\colorlet`
 itself (its two `\@testopt`s, with the `\reserved@…` and `\@let@token`
-state they leave) is native too: 50.1 G.
+state they leave) is native too: 50.1 G. Colour expressions are native too
+(`native/xcolormix.rs`): `\XC@split` mixing (`red!50!blue`, `.`,
+`black!25`) in the rgb, gray and cmyk models with xcolor's dimension
+arithmetic, `\XC@definecolor`'s normalization and driver text, `\color` of
+names and expressions, `\colorlet[named]`, and pgf's colour mixins
+(xxcolor's `\XC@mcolor`): 34.9 G (94.3 G without natives). Complements,
+functions, model lists and conversions other than from gray still run as
+TeX.
 
 Status of #4 (`native/l3keyval.rs`): expl3's `\keyval_parse:nnn` (behind
 `\keys_set:nn`, `\SetKeys`, package options) is native: commas and equals

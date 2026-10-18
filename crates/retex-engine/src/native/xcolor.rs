@@ -27,6 +27,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::deps::{self, Deps};
+use super::xcolormix;
 use super::{Following, Native};
 use crate::Engine;
 use crate::cmd::Cmd;
@@ -115,18 +116,35 @@ fn decline<T>(reason: &str) -> Option<T> {
 /// The assignments of a plain `\colorlet`.
 struct Plan {
     name: Vec<u8>,
-    meaning: Meaning,
+    action: Action,
     global: bool,
-    color_cs: CsId,
     xglobal: CsId,
     empty: Meaning,
 }
 
+/// What `\XC@col@rlet` does to the colour.
+enum Action {
+    /// `\let` it to an existing colour (whose macro is the `\lastnamedcs`).
+    Let(Meaning, CsId),
+    /// `\XC@definecolor[]{<name>}{<mod>}{<clr>}`: the macro's body (with
+    /// the end of match) and the name's text for `\@testopt`'s state.
+    Define(Vec<Token>, Vec<u8>, Vec<Token>),
+}
+
 fn run(e: &mut Engine, args: &[TokenList]) -> bool {
-    if !args[0].is_empty() || !args[2].is_empty() {
+    if !args[2].is_empty() {
         return why("type or model");
     }
-    match plan(e, &args[1], &args[3]) {
+    // The type: none, or `named` (pgf's \pgfutil@colorlet).
+    if !args[0].is_empty()
+        && deps::edef(e, &args[0])
+            .and_then(|t| deps::sanitized(&t))
+            .as_deref()
+            != Some(b"named")
+    {
+        return why("type or model");
+    }
+    match plan(e, &args[0], &args[1], &args[3]) {
         Some(p) => {
             commit(e, p);
             true
@@ -136,7 +154,7 @@ fn run(e: &mut Engine, args: &[TokenList]) -> bool {
 }
 
 /// What `\XC@col@rlet[]{name}[]{color}` would do, or `None` to decline.
-fn plan(e: &Engine, name: &[Token], color: &[Token]) -> Option<Plan> {
+fn plan(e: &Engine, cls: &[Token], name: &[Token], color: &[Token]) -> Option<Plan> {
     if e.eqtb.int(ip::GLOBALDEFS) != 0 || e.after_token.0 != 0 {
         return None;
     }
@@ -177,21 +195,43 @@ fn plan(e: &Engine, name: &[Token], color: &[Token]) -> Option<Plan> {
     let (Some(name), Some(color)) = (text(name), text(color)) else {
         return decline("expansion");
     };
-    // \XC@info: a plain colour name.
+    let mut nname = b"\\color@".to_vec();
+    nname.extend_from_slice(&name);
+    let global = global_colors || xglobal_is_global;
+    let xglobal_plan = |action| {
+        Some(Plan {
+            name: nname.clone(),
+            action,
+            global,
+            xglobal,
+            empty: e.eqtb.meaning(empty).clone(),
+        })
+    };
+    // The type, as \edef\@@cls{#1} has it.
+    let cls_text = deps::edef(e, cls)?;
+    // \XC@info: a plain colour name, or an expression (`.`, mixes).
     if color.is_empty()
         || color[0] == b'-'
         || color.iter().any(|c| b">:!/".contains(c))
         || color == b"."
         || color[0] == b' '
     {
-        if super::debug() {
-            eprintln!(
-                "[native] XC@col@rlet: [{}] [{}]",
-                String::from_utf8_lossy(&name),
-                String::from_utf8_lossy(&color)
-            );
+        // \extractcolorspec, then \XC@definecolor.
+        if !mix_ok(e) {
+            return decline("colour expression: settings");
         }
-        return decline("not a plain colour name");
+        let Some(spec) = xcolormix::split(e, &color) else {
+            if super::debug() {
+                eprintln!(
+                    "[native] XC@col@rlet: [{}] [{}]",
+                    String::from_utf8_lossy(&name),
+                    String::from_utf8_lossy(&color)
+                );
+            }
+            return decline("colour expression");
+        };
+        let body = xcolormix::definition(e, &spec)?;
+        return xglobal_plan(Action::Define(body, name, cls_text));
     }
     // \@ifundefinedcolor: \color@<colour> must exist and not be \relax.
     let mut cname = b"\\color@".to_vec();
@@ -204,23 +244,181 @@ fn plan(e: &Engine, name: &[Token], color: &[Token]) -> Option<Plan> {
     if relax.is_none_or(|r| deps::absent(&cm, &r)) {
         return decline("undefined colour");
     }
-    let mut nname = b"\\color@".to_vec();
-    nname.extend_from_slice(&name);
-    Some(Plan {
-        name: nname,
-        meaning: cm,
-        global: global_colors || xglobal_is_global,
-        color_cs: ccs,
-        xglobal,
-        empty: e.eqtb.meaning(empty).clone(),
-    })
+    if !cls_text.is_empty() {
+        // [named]: \@secondoffive of the colour (its class) must differ,
+        // then \extractcolorspec and \XC@definecolor[named].
+        let [c, ..] = xcolormix::xcolor_args(e, ccs)?;
+        if !c.is_empty() || !mix_ok(e) {
+            return decline("named colour of a class");
+        }
+        let spec = xcolormix::named_spec(e, &color)?;
+        let body = xcolormix::definition(e, &spec)?;
+        return xglobal_plan(Action::Define(body, name, cls_text));
+    }
+    xglobal_plan(Action::Let(cm, ccs))
+}
+
+/// The macros of colour expressions and \XC@definecolor.
+const MIX_NAMES: &[&str] = &[
+    "XC@definecolor",
+    "XC@definec@lor",
+    "XC@getmodclr",
+    "XC@mdef",
+    "XC@getmod",
+    "XC@g@tm@d",
+    "XC@getm@d",
+    "XC@getclr",
+    "XC@clean",
+    "XC@cle@n",
+    "XC@coremodel",
+    "XC@ifxcase",
+    "XC@calc@",
+    "XC@calcN",
+    "XC@calcR",
+    "XC@c@lcN",
+    "XC@c@lcR",
+    "XC@c@@cR",
+    "color@rgb",
+    "c@lor@@rgb",
+    "c@lor@arg",
+    "color@gray",
+    "color@cmyk",
+    "c@lor@@cmyk",
+    "@namedef",
+    "@nameuse",
+    "extractcolorspec",
+    "extractcolorspecs",
+    "XC@split",
+    "XC@split@i",
+    "XC@split@ii",
+    "XC@split@vi",
+    "XC@split@vii",
+    "XC@split@viii",
+    "XC@func",
+    "@xcolor@",
+    "@xcolor@@",
+    "XC@inflate",
+    "XC@mix",
+    "XC@mix@",
+    "XC@vec",
+    "XC@vec@@",
+    "rrshift",
+    "rshift",
+    "rshift@",
+    "rshift@@",
+    "strip@pt",
+    "rem@pt",
+    "convertcolorspec",
+    "XC@cnv@gray",
+    "XC@clr@rgb@white",
+    "XC@clr@gray@white",
+    "XC@clr@cmyk@white",
+    "@ifxempty",
+    "@@ifxempty",
+    "remove@to@nnil",
+    "XC@tgt@mod",
+    "XC@mod@named",
+    "XC@mod@ps",
+    "XC@mod@ignore",
+    "XC@mod@rgb",
+    "XC@mod@gray",
+    "XC@mod@cmyk",
+    "@ifundefinedmodel",
+    "color@ignore",
+    "p@",
+    "z@",
+    "maxdimen",
+    "dimen@",
+    "toks@",
+    "@tempdima",
+    "@tempdimb",
+    "@undeclaredcolor",
+    "XC@undeclaredcolor",
+    "XC@declaredcolor",
+    "colornameprefix",
+    "define@color@named",
+    "c@lor@@named",
+    "color@named",
+    "@thirdoffive",
+];
+
+const MIX_KNOWN: &[u64] = &[0x7c59_a498_4e98_8ab1];
+
+thread_local! {
+    static MIX_DEPS: RefCell<Deps> = RefCell::new(Deps::new("xcolor mix", MIX_NAMES, MIX_KNOWN));
+}
+
+/// Whether colour expressions and definitions follow the subset's path:
+/// known macros, no target model (`\ifconvertcolorsD`), no PostScript
+/// prologue (`\XC@@xcp@`), model lists allowed (`\ifXC@@getmod`), and
+/// `\p@` one point.
+fn mix_ok(e: &Engine) -> bool {
+    if !MIX_DEPS.with(|d| d.borrow_mut().check(e)) {
+        return false;
+    }
+    let lookup = |n: &[u8]| e.hash.lookup(n);
+    let is_if = |n: &[u8], chr: u32| {
+        lookup(n).is_some_and(|id| {
+            let m = e.eqtb.meaning(id);
+            m.cmd == Cmd::IfTest && m.chr == chr && m.mac.is_none()
+        })
+    };
+    let p_at = lookup(b"p@").map(|id| e.eqtb.meaning(id));
+    let p_ok = p_at.is_some_and(|m| {
+        m.cmd == Cmd::AssignDimen
+            && m.chr >= crate::scan::REG_OFFSET
+            && e.eqtb.dimen[(m.chr - crate::scan::REG_OFFSET) as usize].val == 65536
+    });
+    let xcp = lookup(b"XC@@xcp@")
+        .and_then(|id| deps::plain_body(e, id))
+        .and_then(deps::sanitized);
+    p_ok && is_if(b"ifconvertcolorsD", 15)
+        && is_if(b"ifXC@@getmod", 14)
+        && xcp.as_deref() == Some(b"-1")
 }
 
 fn commit(e: &mut Engine, p: Plan) {
     let ncs = e.hash.lookup_or_insert(&p.name);
-    e.define(p.global, Loc::Cs(ncs), Val::Meaning(p.meaning));
+    match p.action {
+        Action::Let(m, ccs) => {
+            e.define(p.global, Loc::Cs(ncs), Val::Meaning(m));
+            e.last_cs_name = ccs;
+        }
+        Action::Define(body, name, cls) => {
+            let m = Meaning {
+                cmd: Cmd::Call,
+                chr: 0,
+                mac: Some(Rc::new(Macro::new(false, Rc::from(body)))),
+            };
+            e.define(p.global, Loc::Cs(ncs), Val::Meaning(m));
+            // \XC@definecolor's \@testopt, before {<mod>}{<clr>}.
+            if let (Some(def), Some(prefix)) = (
+                e.hash.lookup(b"XC@definec@lor"),
+                e.hash.lookup(b"colornameprefix"),
+            ) {
+                let other = |c: u8| Token::other(u32::from(c));
+                let mut a = vec![Token::cs(def), other(b'[')];
+                a.extend_from_slice(&cls);
+                a.extend([other(b']'), Token::LEFT_BRACE]);
+                a.extend(
+                    name.iter()
+                        .map(|&c| if c == b' ' { Token::SPACE } else { other(c) }),
+                );
+                a.push(Token::RIGHT_BRACE);
+                let mut b = a.clone();
+                b.extend([
+                    other(b'['),
+                    Token::LEFT_BRACE,
+                    Token::cs(prefix),
+                    Token::RIGHT_BRACE,
+                    other(b']'),
+                ]);
+                let _ = ifnextchar_state(e, Token::LEFT_BRACE, a, b);
+            }
+            e.last_cs_name = ncs;
+        }
+    }
     e.eq_define(Loc::Cs(p.xglobal), Val::Meaning(p.empty));
-    e.last_cs_name = p.color_cs;
     if super::debug() {
         eprintln!("[native] XC@col@rlet native");
     }
@@ -354,7 +552,7 @@ fn run_colorlet(e: &mut Engine, _args: &[TokenList]) -> bool {
     if f.count(e, i).is_none() {
         return why("arguments end inside a parameter");
     }
-    let Some(p) = plan(e, &name, &color) else {
+    let Some(p) = plan(e, &[], &name, &color) else {
         return false;
     };
     let lookup = |n: &[u8]| e.hash.lookup(n);
@@ -610,28 +808,88 @@ fn run_color(e: &mut Engine, _args: &[TokenList]) -> bool {
     };
     let mut cname = b"\\color@".to_vec();
     cname.extend_from_slice(&name);
-    let Some(ccs) = lookup(&cname) else {
-        return why("color: undefined");
+    let relax_m = match lookup(b"relax") {
+        Some(r) => e.eqtb.meaning(r).clone(),
+        None => return false,
     };
-    let cm = e.eqtb.meaning(ccs).clone();
-    let Some((_, drv)) = xcolor_type(e, &cm, xcolor_at) else {
-        if super::debug() {
-            eprintln!(
-                "[native] color: {} is {:?}",
-                String::from_utf8_lossy(&name),
-                cm.cmd
-            );
+    let ccs = lookup(&cname);
+    let undefined = ccs.is_none_or(|c| deps::absent(e.eqtb.meaning(c), &relax_m));
+    // What \@declaredcolor and \XC@undeclaredcolor leave: \XC@current@color,
+    // \current@color, \ifXC@@tst, and for an expression the \relax that
+    // \XC@type's \csname defines and the \dimen@ of the driver's checks.
+    let (cm, current, tst_true, create, dimen) = if undefined {
+        // \XC@type 0: \XC@split, \@undeclaredcolor, \XC@undeclaredcolor.
+        if !mix_ok(e) {
+            return why("color: expression settings");
         }
-        return why("color: not an xcolor colour");
+        let Some(spec) = xcolormix::split(e, &name) else {
+            return why("color: expression");
+        };
+        if !xcolormix::in_range(&spec) {
+            return why("color: component out of range");
+        }
+        let drv = xcolormix::driver_text(&spec);
+        let mut body = vec![
+            Token::END_MATCH,
+            Token::cs(xcolor_at),
+            Token::LEFT_BRACE,
+            Token::RIGHT_BRACE,
+            Token::LEFT_BRACE,
+        ];
+        body.extend_from_slice(&drv);
+        body.push(Token::RIGHT_BRACE);
+        body.push(Token::LEFT_BRACE);
+        body.extend(
+            spec.model
+                .name()
+                .iter()
+                .map(|&c| Token::other(u32::from(c))),
+        );
+        body.push(Token::RIGHT_BRACE);
+        body.push(Token::LEFT_BRACE);
+        body.extend(xcolormix::clr_tokens(&spec));
+        body.push(Token::RIGHT_BRACE);
+        let cm = Meaning {
+            cmd: Cmd::Call,
+            chr: 0,
+            mac: Some(Rc::new(Macro::new(false, Rc::from(body)))),
+        };
+        let Some(dreg) = lookup(b"dimen@")
+            .map(|id| e.eqtb.meaning(id))
+            .filter(|m| m.cmd == Cmd::AssignDimen && m.chr >= crate::scan::REG_OFFSET)
+            .map(|m| m.chr - crate::scan::REG_OFFSET)
+        else {
+            return false;
+        };
+        let Some(dval) = xcolormix::last_arg_dimen(&spec) else {
+            return false;
+        };
+        let create = ccs.is_none_or(|c| e.eqtb.meaning(c).cmd == Cmd::UndefinedCs);
+        (cm, drv, true, create, Some((dreg, dval)))
+    } else {
+        let ccs = ccs.expect("defined");
+        let cm = e.eqtb.meaning(ccs).clone();
+        let Some((_, drv)) = xcolor_type(e, &cm, xcolor_at) else {
+            if super::debug() {
+                eprintln!(
+                    "[native] color: {} is {:?}",
+                    String::from_utf8_lossy(&name),
+                    cm.cmd
+                );
+            }
+            return why("color: not an xcolor colour");
+        };
+        // \edef\current@color{\XC@current@color}: the driver text.
+        let Some(current) = deps::edef(e, &drv) else {
+            return why("color: driver text");
+        };
+        (cm, current, false, false, None)
     };
-    // \edef\current@color{\XC@current@color}: the driver text.
-    let Some(current) = deps::edef(e, &drv) else {
-        return why("color: driver text");
-    };
-    let (Some(tmp), Some(tst), Some(iffalse), Some(cur), Some(curcolor), Some(dot)) = (
+    let (Some(tmp), Some(tst), Some(iffalse), Some(iftrue), Some(cur), Some(curcolor), Some(dot)) = (
         lookup(b"XC@@tmp"),
         lookup(b"ifXC@@tst"),
         lookup(b"iffalse"),
+        lookup(b"iftrue"),
         lookup(b"XC@current@color"),
         lookup(b"current@color"),
         lookup(b"\\color@."),
@@ -692,8 +950,18 @@ fn run_color(e: &mut Engine, _args: &[TokenList]) -> bool {
         })
         .collect();
     e.eq_define(Loc::Cs(tmp), Val::Meaning(mac(text)));
-    let f = e.eqtb.meaning(iffalse).clone();
+    if create {
+        let c = e.hash.lookup_or_insert(&cname);
+        e.eq_define(Loc::Cs(c), Val::Meaning(relax_m));
+    }
+    let f = e
+        .eqtb
+        .meaning(if tst_true { iftrue } else { iffalse })
+        .clone();
     e.eq_define(Loc::Cs(tst), Val::Meaning(f));
+    if let Some((reg, v)) = dimen {
+        e.eq_define(Loc::Dimen(reg), Val::Int(i64::from(v)));
+    }
     e.eq_define(Loc::Cs(cur), Val::Meaning(cm.clone()));
     e.eq_define(Loc::Cs(curcolor), Val::Meaning(mac(current)));
     e.eq_define(Loc::Cs(dot), Val::Meaning(cm));
@@ -701,6 +969,226 @@ fn run_color(e: &mut Engine, _args: &[TokenList]) -> bool {
     e.native_insert(tail);
     if super::debug() {
         eprintln!("[native] color native");
+    }
+    true
+}
+
+// ----- pgf's colour mixins (xxcolor) -------------------------------------
+
+/// `\XC@mcolor` as pgf's xxcolor defines it (run by `\XC@display` for
+/// every `\color`):
+///
+/// ```tex
+/// \ifnum\XC@nummixins>0%
+///   \colorlet{XC@mixtmp}{.}%
+///   \applycolormixins{XC@mixtmp}%
+///   \pgfutil@namelet{current@color}{\string\color@XC@mixtmp}%
+/// \fi
+/// ```
+///
+/// With mixins (pgf defines one, `\colorcurrentmixin`, which the
+/// `colormixin` environment sets), it redefines the current colour as
+/// `XC@mixtmp`, mixes each mixin into it, and lets `\current@color` be the
+/// result. The native implementation computes the colour definitions with
+/// [`xcolormix`] and leaves what the last `\colorlet` leaves (the
+/// `\@testopt` state), `\XC@countmixins` at the number of mixins and
+/// `\iterate` let to `\relax` (`\applycolormixins`' `\loop`). It only runs
+/// when colours are defined locally (no `\ifglobalcolors`, no `\xglobal`).
+pub(super) const MCOLOR: Native = Native {
+    name: "XC@mcolor",
+    fingerprints: &[(53, 0x8437_fdaf_72cc_7fa7)],
+    executes: true,
+    run: run_mcolor,
+};
+
+const MCOLOR_NAMES: &[&str] = &[
+    "colorlet",
+    "XC@colorlet",
+    "XC@col@rlet",
+    "applycolormixins",
+    "loop",
+    "repeat",
+    "pgfutil@namelet",
+    "pgfutil@@namelet",
+    "XC@nummixins",
+    "XC@countmixins",
+];
+
+const MCOLOR_KNOWN: &[u64] = &[0xaa4e_78a1_29fa_46a9];
+
+thread_local! {
+    static MCOLOR_DEPS: RefCell<Deps> =
+        RefCell::new(Deps::new("mcolor", MCOLOR_NAMES, MCOLOR_KNOWN));
+}
+
+fn count_reg(e: &Engine, name: &[u8]) -> Option<u32> {
+    let m = e.eqtb.meaning(e.hash.lookup(name)?);
+    (m.cmd == Cmd::AssignInt && m.chr >= crate::scan::REG_OFFSET && m.mac.is_none())
+        .then(|| m.chr - crate::scan::REG_OFFSET)
+}
+
+fn letters(s: &[u8]) -> Vec<Token> {
+    s.iter()
+        .map(|&c| {
+            if c.is_ascii_alphabetic() || c == b'@' {
+                Token::letter(u32::from(c))
+            } else {
+                Token::other(u32::from(c))
+            }
+        })
+        .collect()
+}
+
+fn run_mcolor(e: &mut Engine, _args: &[TokenList]) -> bool {
+    if e.eqtb.int(ip::GLOBALDEFS) != 0 || e.after_token.0 != 0 {
+        return false;
+    }
+    let (Some(nmix), Some(cmix)) = (
+        count_reg(e, b"XC@nummixins"),
+        count_reg(e, b"XC@countmixins"),
+    ) else {
+        return why("mcolor: registers");
+    };
+    if !MCOLOR_DEPS.with(|d| d.borrow_mut().check(e))
+        || !COLORLET_DEPS.with(|d| d.borrow_mut().check(e))
+        || !DEPS.with(|d| d.borrow_mut().check(e))
+    {
+        return why("mcolor dependencies");
+    }
+    let n = e.eqtb.count[nmix as usize].val;
+    if n <= 0 {
+        // \ifnum is false: nothing happens (\colorlet is only expanded
+        // up to \@ifnextchar's first \let, which is skipped).
+        return true;
+    }
+    if n > 16 || !mix_ok(e) {
+        return why("mcolor: settings");
+    }
+    let lookup = |n: &[u8]| e.hash.lookup(n);
+    let (
+        Some(tracing),
+        Some(globalcolors),
+        Some(xglobal),
+        Some(empty),
+        Some(iterate),
+        Some(relax),
+        Some(curcolor),
+    ) = (
+        lookup(b"XC@tracing"),
+        lookup(b"ifglobalcolors"),
+        lookup(b"xglobal@"),
+        lookup(b"@empty"),
+        lookup(b"iterate"),
+        lookup(b"relax"),
+        lookup(b"current@color"),
+    )
+    else {
+        return false;
+    };
+    match deps::plain_body(e, tracing).and_then(deps::sanitized) {
+        Some(t) if t == b"0" || t == b"1" => {}
+        _ => return why("mcolor: tracing"),
+    }
+    let gm = e.eqtb.meaning(globalcolors);
+    let local = gm.cmd == Cmd::IfTest
+        && gm.chr == 15
+        && gm.mac.is_none()
+        && e.eqtb.meaning(xglobal).same_as(e.eqtb.meaning(empty));
+    if !local || e.eqtb.int(ip::ESCAPECHAR) != i32::from(b'\\') {
+        return why("mcolor: global colours");
+    }
+    // \colorlet{XC@mixtmp}{.}.
+    let Some(spec0) = xcolormix::split(e, b".") else {
+        return why("mcolor: current colour");
+    };
+    let Some(body0) = xcolormix::definition(e, &spec0) else {
+        return false;
+    };
+    let mut current = xcolormix::normalized(&spec0);
+    let mut body = body0;
+    // The last \colorlet: defined (the name, sanitized) or let.
+    let mut last_define = true;
+    for k in 0..n {
+        // XC@mixtmp\csname XC@mixin@<k>\endcsname, \XC@edef'd.
+        let (Some(csname), Some(endcsname)) = (lookup(b"csname"), lookup(b"endcsname")) else {
+            return false;
+        };
+        let mut toks = letters(b"XC@mixtmp");
+        toks.push(Token::cs(csname));
+        toks.extend(letters(b"XC@mixin@"));
+        toks.extend(k.to_string().bytes().map(|b| Token::other(u32::from(b))));
+        toks.push(Token::cs(endcsname));
+        let Some(color) = deps::edef(e, &toks).and_then(|t| deps::sanitized(&t)) else {
+            return why("mcolor: mixin");
+        };
+        if color == b"XC@mixtmp" {
+            last_define = false;
+            continue;
+        }
+        if !color.contains(&b'!') {
+            return why("mcolor: mixin form");
+        }
+        let Some(spec) = xcolormix::split_over(e, &color, Some((b"XC@mixtmp", &current))) else {
+            return why("mcolor: mixin expression");
+        };
+        let Some(b) = xcolormix::definition(e, &spec) else {
+            return false;
+        };
+        body = b;
+        current = xcolormix::normalized(&spec);
+        last_define = true;
+    }
+    let (Some(rlet), Some(def), Some(prefix)) = (
+        lookup(b"XC@col@rlet"),
+        lookup(b"XC@definec@lor"),
+        lookup(b"colornameprefix"),
+    ) else {
+        return false;
+    };
+    // Commit.
+    let mixtmp = e.hash.lookup_or_insert(b"\\color@XC@mixtmp");
+    let m = Meaning {
+        cmd: Cmd::Call,
+        chr: 0,
+        mac: Some(Rc::new(Macro::new(false, Rc::from(body)))),
+    };
+    e.eq_define(Loc::Cs(mixtmp), Val::Meaning(m.clone()));
+    if last_define {
+        let other = |c: u8| Token::other(u32::from(c));
+        let mut a = vec![Token::cs(def), other(b'['), other(b']'), Token::LEFT_BRACE];
+        a.extend(b"XC@mixtmp".iter().map(|&c| other(c)));
+        a.push(Token::RIGHT_BRACE);
+        let mut b = a.clone();
+        b.extend([
+            other(b'['),
+            Token::LEFT_BRACE,
+            Token::cs(prefix),
+            Token::RIGHT_BRACE,
+            other(b']'),
+        ]);
+        let _ = ifnextchar_state(e, Token::LEFT_BRACE, a, b);
+    } else {
+        // \colorlet's second \@testopt: \XC@col@rlet[]{XC@mixtmp}.
+        let other = |c: u8| Token::other(u32::from(c));
+        let mut a = vec![Token::cs(rlet), other(b'['), other(b']'), Token::LEFT_BRACE];
+        a.extend(letters(b"XC@mixtmp"));
+        a.push(Token::RIGHT_BRACE);
+        let mut b = a.clone();
+        b.extend([
+            other(b'['),
+            Token::LEFT_BRACE,
+            Token::RIGHT_BRACE,
+            other(b']'),
+        ]);
+        let _ = ifnextchar_state(e, Token::LEFT_BRACE, a, b);
+    }
+    e.eq_define(Loc::Count(cmix), Val::Int(i64::from(n)));
+    let rm = e.eqtb.meaning(relax).clone();
+    e.eq_define(Loc::Cs(iterate), Val::Meaning(rm));
+    e.eq_define(Loc::Cs(curcolor), Val::Meaning(m));
+    e.last_cs_name = mixtmp;
+    if super::debug() {
+        eprintln!("[native] mcolor native");
     }
     true
 }

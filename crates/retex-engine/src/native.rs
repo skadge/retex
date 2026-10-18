@@ -49,6 +49,7 @@ mod l3keyval;
 mod pgfdim;
 mod pgfmath;
 mod xcolor;
+mod xcolormix;
 
 use crate::Engine;
 use crate::primitives_gen::assign_int as ip;
@@ -173,6 +174,7 @@ pub static NATIVES: &[Native] = &[
     xcolor::COL_RLET,
     xcolor::COLORLET,
     xcolor::COLOR,
+    xcolor::MCOLOR,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
