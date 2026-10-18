@@ -250,6 +250,67 @@ fn safe_names_as_kpsewhich() {
 }
 
 #[test]
+fn casefolding_search_as_kpsewhich() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-case-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for d in ["a/deep/er", "b", "sub"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    for f in [
+        "a/deep/er/Bar.TEX",
+        "b/bar.tex",
+        "b/BOTH.tex",
+        "a/both.tex",
+        "b/Foo",
+        "b/foo.tex",
+        "b/sub/Deep.tex",
+        "b/ÉTÉ.tex",
+    ] {
+        let p = dir.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "").unwrap();
+    }
+    let path = format!("{0}/a//:{0}/b", dir.display());
+    let abs_name = format!("{}/b/FOO.TEX", dir.display());
+    let names = [
+        "BAR.tex",
+        "bar.tex",
+        "Both.tex",
+        "both.TEX",
+        "Foo",
+        "FOO",
+        "sub/deep.tex",
+        "SUB/Deep.tex",
+        "été.tex",
+        "ARTICLE.CLS",
+        &abs_name,
+    ];
+    for setting in ["1", "0"] {
+        let env = vec![
+            ("TEXINPUTS", path.clone()),
+            ("texmf_casefold_search", setting.to_owned()),
+        ];
+        let mut kpse =
+            Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+        for name in names {
+            let got = kpse
+                .find_file(name, FileFormat::Tex)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            assert_eq!(
+                got,
+                kpsewhich_with(&env, &[name]),
+                "{name}, texmf_casefold_search={setting}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn extra_colon_in_environment_adds_cnf_path() {
     if !available() {
         return;

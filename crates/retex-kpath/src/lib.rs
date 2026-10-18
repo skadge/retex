@@ -16,6 +16,7 @@
 
 #![forbid(unsafe_code)]
 
+mod casefold;
 mod cnf;
 mod db;
 mod expand;
@@ -132,6 +133,9 @@ pub struct Kpathsea {
     cache_dir: Option<PathBuf>,
     /// `TEXMF_OUTPUT_DIRECTORY` as set by the engine, if it was.
     output_directory: Option<Option<String>>,
+    /// Whether names not found are looked for in other cases
+    /// (`texmf_casefold_search`).
+    casefold: bool,
 }
 
 impl std::fmt::Debug for Kpathsea {
@@ -185,9 +189,11 @@ impl Kpathsea {
             paths: HashMap::new(),
             cache_dir,
             output_directory: None,
+            casefold: false,
         };
         let t0 = std::time::Instant::now();
         kpse.load_cnf()?;
+        kpse.casefold = casefold::enabled(kpse.var_value("texmf_casefold_search").as_deref());
         let t1 = std::time::Instant::now();
         kpse.load_dbs()?;
         if std::env::var_os("RETEX_KPSE_TIMING").is_some() {
@@ -404,7 +410,15 @@ impl Kpathsea {
         let candidates = candidate_names(name, format);
         // Absolute and explicitly relative names bypass the search path.
         if is_absolute_or_explicit_relative(name) {
-            return candidates.iter().map(PathBuf::from).find(|p| p.is_file());
+            let exact = candidates.iter().map(PathBuf::from).find(|p| p.is_file());
+            if exact.is_some() || !self.casefold {
+                return exact;
+            }
+            return candidates.iter().find_map(|c| {
+                let p = Path::new(c);
+                let dir = p.parent().filter(|d| !d.as_os_str().is_empty())?;
+                casefold::find(dir, p.file_name()?.to_str()?)
+            });
         }
         let path = self.search_path(format).to_vec();
         for elt in &path {
@@ -435,11 +449,21 @@ impl Kpathsea {
         } else if db_only {
             return None;
         }
-        for dir in self.dirs.expand(elt) {
+        let dirs = self.dirs.expand(elt);
+        for dir in &dirs {
             for name in names {
-                let candidate = Path::new(&dir).join(name);
+                let candidate = Path::new(dir).join(name);
                 if candidate.is_file() {
                     return Some(candidate);
+                }
+            }
+        }
+        if self.casefold {
+            for dir in &dirs {
+                for name in names {
+                    if let Some(found) = casefold::find(Path::new(dir), name) {
+                        return Some(found);
+                    }
                 }
             }
         }
