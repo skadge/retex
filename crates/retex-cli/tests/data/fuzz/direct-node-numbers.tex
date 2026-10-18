@@ -1,0 +1,9 @@
+% Fuzzing: node.direct functions take any number as a node, and numbers
+% outside the node arena panicked (LuaTeX crashes too).
+\catcode`\{=1 \catcode`\}=2
+\directlua{local d = node.direct
+  print(d.getid(99999999), d.getnext(123456789))
+  d.setnext(77777777, 88888888) d.setfield(55555555, "char", 65)
+  print(d.getfield(55555555, "char"), d.getsubtype(66666666))
+  d.free(99999999) d.flush_list(99999998)}
+\csname end\endcsname

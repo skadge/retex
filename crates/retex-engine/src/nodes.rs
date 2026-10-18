@@ -721,6 +721,20 @@ pub struct Node {
     pub data: NodeData,
 }
 
+impl Node {
+    /// A temporary node, like the null node.
+    fn temp() -> Node {
+        Node {
+            id: id::TEMP,
+            subtype: 0,
+            next: NodeRef::NULL,
+            prev: NodeRef::NULL,
+            attr: None,
+            data: NodeData::Temp,
+        }
+    }
+}
+
 /// What happened to a node with a Lua property (`node.setproperty`),
 /// for the Lua side to update its property table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -750,6 +764,9 @@ pub struct Properties {
 #[derive(Debug, Clone)]
 pub struct Nodes {
     nodes: Vec<Node>,
+    /// Where writes to nodes outside the arena go: Lua code can name any
+    /// number as a direct node.
+    sink: Node,
     free: Vec<u32>,
     /// Number of nodes in use.
     pub in_use: usize,
@@ -767,17 +784,30 @@ impl Nodes {
     /// An arena with only the null node.
     pub fn new() -> Self {
         Nodes {
-            nodes: vec![Node {
-                id: id::TEMP,
-                subtype: 0,
-                next: NodeRef::NULL,
-                prev: NodeRef::NULL,
-                attr: None,
-                data: NodeData::Temp,
-            }],
+            nodes: vec![Node::temp()],
+            sink: Node::temp(),
             free: Vec::new(),
             in_use: 0,
             props: Properties::default(),
+        }
+    }
+
+    /// The node at `p`; the null node if `p` is outside the arena.
+    #[inline]
+    fn at(&self, p: NodeRef) -> &Node {
+        self.nodes.get(p.0 as usize).unwrap_or(&self.nodes[0])
+    }
+
+    /// The node at `p`, mutably; a scratch node if `p` is outside the
+    /// arena.
+    #[inline]
+    fn at_mut(&mut self, p: NodeRef) -> &mut Node {
+        match self.nodes.get_mut(p.0 as usize) {
+            Some(n) => n,
+            None => {
+                self.sink = Node::temp();
+                &mut self.sink
+            }
         }
     }
 
@@ -808,11 +838,11 @@ impl Nodes {
 
     /// Frees a single node (not its sublists).
     pub fn free(&mut self, p: NodeRef) {
-        if p.is_null() {
+        if p.is_null() || p.0 as usize >= self.nodes.len() {
             return;
         }
-        self.nodes[p.0 as usize].data = NodeData::Temp;
-        self.nodes[p.0 as usize].attr = None;
+        self.at_mut(p).data = NodeData::Temp;
+        self.at_mut(p).attr = None;
         self.free.push(p.0);
         self.in_use -= 1;
         if !self.props.nodes.is_empty() && self.props.nodes.remove(&p.0) && self.props.flush {
@@ -823,39 +853,39 @@ impl Nodes {
     /// The node at `p`.
     #[inline]
     pub fn get(&self, p: NodeRef) -> &Node {
-        &self.nodes[p.0 as usize]
+        self.at(p)
     }
 
     /// The node at `p`, mutably.
     #[inline]
     pub fn get_mut(&mut self, p: NodeRef) -> &mut Node {
-        &mut self.nodes[p.0 as usize]
+        self.at_mut(p)
     }
 
     /// The type id of `p`.
     #[inline]
     pub fn id(&self, p: NodeRef) -> u8 {
-        self.nodes[p.0 as usize].id
+        self.at(p).id
     }
 
     /// The `next` link of `p`.
     #[inline]
     pub fn next(&self, p: NodeRef) -> NodeRef {
-        self.nodes[p.0 as usize].next
+        self.at(p).next
     }
 
     /// Links `q` after `p` (sets `p.next` and `q.prev`).
     #[inline]
     pub fn link(&mut self, p: NodeRef, q: NodeRef) {
-        self.nodes[p.0 as usize].next = q;
+        self.at_mut(p).next = q;
         if !q.is_null() {
-            self.nodes[q.0 as usize].prev = p;
+            self.at_mut(q).prev = p;
         }
     }
 
     /// The box data of an hlist/vlist node.
     pub fn box_data(&self, p: NodeRef) -> Option<&BoxData> {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Box(b) => Some(b),
             NodeData::Unset { b, .. } => Some(b),
             _ => None,
@@ -864,7 +894,7 @@ impl Nodes {
 
     /// The box data of an hlist/vlist node, mutably.
     pub fn box_data_mut(&mut self, p: NodeRef) -> Option<&mut BoxData> {
-        match &mut self.nodes[p.0 as usize].data {
+        match &mut self.at_mut(p).data {
             NodeData::Box(b) => Some(b),
             NodeData::Unset { b, .. } => Some(b),
             _ => None,
@@ -892,7 +922,7 @@ impl Nodes {
         loop {
             while !p.is_null() {
                 let next = self.next(p);
-                match &self.nodes[p.0 as usize].data {
+                match &self.at(p).data {
                     NodeData::Box(b) => stack.push(b.head),
                     NodeData::Unset { b, .. } => stack.push(b.head),
                     NodeData::Ins { head, .. } | NodeData::Adjust { head } => stack.push(*head),
@@ -964,7 +994,7 @@ impl Nodes {
 
     /// Copies one node with its sublists; the copy's links are null.
     pub fn copy_node(&mut self, p: NodeRef) -> NodeRef {
-        let mut node = self.nodes[p.0 as usize].clone();
+        let mut node = self.at(p).clone();
         node.next = NodeRef::NULL;
         node.prev = NodeRef::NULL;
         match &mut node.data {
@@ -1143,55 +1173,55 @@ impl Nodes {
     /// The type-specific data of `p`.
     #[inline]
     pub fn data(&self, p: NodeRef) -> &NodeData {
-        &self.nodes[p.0 as usize].data
+        &self.at(p).data
     }
 
     /// The type-specific data of `p`, mutably.
     #[inline]
     pub fn data_mut(&mut self, p: NodeRef) -> &mut NodeData {
-        &mut self.nodes[p.0 as usize].data
+        &mut self.at_mut(p).data
     }
 
     /// The subtype of `p`.
     #[inline]
     pub fn subtype(&self, p: NodeRef) -> u16 {
-        self.nodes[p.0 as usize].subtype
+        self.at(p).subtype
     }
 
     /// Sets the subtype of `p`.
     #[inline]
     pub fn set_subtype(&mut self, p: NodeRef, s: u16) {
-        self.nodes[p.0 as usize].subtype = s;
+        self.at_mut(p).subtype = s;
     }
 
     /// The `prev` link of `p`.
     #[inline]
     pub fn prev(&self, p: NodeRef) -> NodeRef {
-        self.nodes[p.0 as usize].prev
+        self.at(p).prev
     }
 
     /// Sets only the `next` link of `p`.
     #[inline]
     pub fn set_next(&mut self, p: NodeRef, q: NodeRef) {
-        self.nodes[p.0 as usize].next = q;
+        self.at_mut(p).next = q;
     }
 
     /// Sets only the `prev` link of `p`.
     #[inline]
     pub fn set_prev(&mut self, p: NodeRef, q: NodeRef) {
-        self.nodes[p.0 as usize].prev = q;
+        self.at_mut(p).prev = q;
     }
 
     /// Whether `p` is a glyph node.
     #[inline]
     pub fn is_glyph(&self, p: NodeRef) -> bool {
-        self.nodes[p.0 as usize].id == id::GLYPH
+        self.at(p).id == id::GLYPH
     }
 
     /// The glyph data of a glyph node.
     #[inline]
     pub fn glyph(&self, p: NodeRef) -> Option<&GlyphData> {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Glyph(g) => Some(g),
             _ => None,
         }
@@ -1200,7 +1230,7 @@ impl Nodes {
     /// The glyph data of a glyph node, mutably.
     #[inline]
     pub fn glyph_mut(&mut self, p: NodeRef) -> Option<&mut GlyphData> {
-        match &mut self.nodes[p.0 as usize].data {
+        match &mut self.at_mut(p).data {
             NodeData::Glyph(g) => Some(g),
             _ => None,
         }
@@ -1209,7 +1239,7 @@ impl Nodes {
     /// The glue specification of a glue node.
     #[inline]
     pub fn glue_spec(&self, p: NodeRef) -> Glue {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Glue { spec, .. } => *spec,
             NodeData::Math { glue, .. } => *glue,
             _ => Glue::ZERO,
@@ -1220,7 +1250,7 @@ impl Nodes {
     /// margin kerns, unset nodes); zero otherwise. Glyph widths need the
     /// font and are not handled here.
     pub fn width(&self, p: NodeRef) -> i32 {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Box(b) => b.width,
             NodeData::Unset { b, .. } => b.width,
             NodeData::Rule { width, .. } => *width,
@@ -1243,7 +1273,7 @@ impl Nodes {
 
     /// The penalty of a penalty node (0 for other nodes).
     pub fn penalty(&self, p: NodeRef) -> i32 {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Penalty { penalty } => *penalty,
             NodeData::Disc { penalty, .. } => *penalty,
             _ => 0,
@@ -1252,7 +1282,7 @@ impl Nodes {
 
     /// The (pre, post, replace) lists of a discretionary.
     pub fn disc_lists(&self, p: NodeRef) -> (NodeRef, NodeRef, NodeRef) {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Disc {
                 pre, post, replace, ..
             } => (*pre, *post, *replace),
@@ -1264,7 +1294,7 @@ impl Nodes {
     pub fn set_disc_lists(&mut self, p: NodeRef, l: (NodeRef, NodeRef, NodeRef)) {
         if let NodeData::Disc {
             pre, post, replace, ..
-        } = &mut self.nodes[p.0 as usize].data
+        } = &mut self.at_mut(p).data
         {
             *pre = l.0;
             *post = l.1;
@@ -1272,14 +1302,14 @@ impl Nodes {
         }
         for q in [l.0, l.1, l.2] {
             if !q.is_null() {
-                self.nodes[q.0 as usize].prev = NodeRef::NULL;
+                self.at_mut(q).prev = NodeRef::NULL;
             }
         }
     }
 
     /// The list of a box, unset node, insertion or adjust node.
     pub fn list_ptr(&self, p: NodeRef) -> NodeRef {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Box(b) => b.head,
             NodeData::Unset { b, .. } => b.head,
             NodeData::Ins { head, .. } | NodeData::Adjust { head } => *head,
@@ -1289,7 +1319,7 @@ impl Nodes {
 
     /// Sets the list of a box, unset node, insertion or adjust node.
     pub fn set_list_ptr(&mut self, p: NodeRef, l: NodeRef) {
-        match &mut self.nodes[p.0 as usize].data {
+        match &mut self.at_mut(p).data {
             NodeData::Box(b) => b.head = l,
             NodeData::Unset { b, .. } => b.head = l,
             NodeData::Ins { head, .. } | NodeData::Adjust { head } => *head = l,
@@ -1300,19 +1330,19 @@ impl Nodes {
     /// The attribute list of `p`.
     #[inline]
     pub fn attr(&self, p: NodeRef) -> Option<&AttrList> {
-        self.nodes[p.0 as usize].attr.as_ref()
+        self.at(p).attr.as_ref()
     }
 
     /// Sets the attribute list of `p`.
     #[inline]
     pub fn set_attr(&mut self, p: NodeRef, a: Option<AttrList>) {
-        self.nodes[p.0 as usize].attr = a;
+        self.at_mut(p).attr = a;
     }
 
     /// The noad fields of a noad, radical or accent node.
     #[inline]
     pub fn noad(&self, p: NodeRef) -> Option<&NoadData> {
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::Noad(n) => Some(n),
             _ => None,
         }
@@ -1321,7 +1351,7 @@ impl Nodes {
     /// The noad fields of a noad, radical or accent node, mutably.
     #[inline]
     pub fn noad_mut(&mut self, p: NodeRef) -> Option<&mut NoadData> {
-        match &mut self.nodes[p.0 as usize].data {
+        match &mut self.at_mut(p).data {
             NodeData::Noad(n) => Some(n),
             _ => None,
         }
@@ -1332,7 +1362,7 @@ impl Nodes {
         if p.is_null() {
             return NodeRef::NULL;
         }
-        match &self.nodes[p.0 as usize].data {
+        match &self.at(p).data {
             NodeData::SubList { head } => *head,
             _ => NodeRef::NULL,
         }
@@ -1343,14 +1373,14 @@ impl Nodes {
         if p.is_null() {
             return;
         }
-        if let NodeData::SubList { head } = &mut self.nodes[p.0 as usize].data {
+        if let NodeData::SubList { head } = &mut self.at_mut(p).data {
             *head = l;
         }
     }
 
     /// Whether `p` is a noad that can carry scripts (`scripts_allowed`).
     pub fn scripts_allowed(&self, p: NodeRef) -> bool {
-        matches!(self.nodes[p.0 as usize].data, NodeData::Noad(_))
+        matches!(self.at(p).data, NodeData::Noad(_))
             && matches!(self.id(p), id::NOAD | id::RADICAL | id::ACCENT)
     }
 
