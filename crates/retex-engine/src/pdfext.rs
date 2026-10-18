@@ -690,10 +690,7 @@ impl Engine {
         } else if self.scan_keyword("thread") {
             false
         } else {
-            self.print_err("Action type missing");
-            self.help(&[]);
-            self.error();
-            return None;
+            self.pdf_fatal("action type missing");
         };
         let file = if self.scan_keyword("file") {
             Some(self.scan_pdf_string())
@@ -709,10 +706,7 @@ impl Engine {
                 self.scan_int();
                 Some(ActionTarget::Num(self.cur_val))
             } else {
-                self.print_err("identifier type missing");
-                self.help(&[]);
-                self.error();
-                return None;
+                self.pdf_fatal("identifier type missing");
             }
         } else {
             None
@@ -730,10 +724,7 @@ impl Engine {
             self.scan_int();
             ActionTarget::Num(self.cur_val)
         } else {
-            self.print_err("identifier type missing");
-            self.help(&[]);
-            self.error();
-            return None;
+            self.pdf_fatal("identifier type missing");
         };
         let new_window = if self.scan_keyword("newwindow") {
             Some(true)
@@ -1117,10 +1108,7 @@ impl Engine {
         } else if self.scan_keyword("name") {
             DestId::Name(self.scan_pdf_string())
         } else {
-            self.print_err("identifier type missing");
-            self.help(&[]);
-            self.error();
-            return;
+            self.pdf_fatal("identifier type missing");
         };
         let mut view = DestView {
             kind: DestKind::Xyz,
@@ -1148,9 +1136,7 @@ impl Engine {
         } else if self.scan_keyword("fit") {
             view.kind = DestKind::Fit;
         } else {
-            self.print_err("destination type missing");
-            self.help(&[]);
-            self.error();
+            self.pdf_fatal("destination type missing");
         }
         self.append_whatsit(
             whatsit_sub::PDF_DEST,
