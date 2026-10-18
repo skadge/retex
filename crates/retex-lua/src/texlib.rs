@@ -104,11 +104,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "cprint",
         lua.create_function(|lua, args: MultiValue| {
             let mut it = args.into_iter();
+            // A category outside 0..15 makes other characters, and a
+            // number with a fraction is 0 (observed).
             let cat = match it.next() {
-                Some(Value::Integer(n)) => n as u8,
-                Some(Value::Number(n)) => n as u8,
+                Some(Value::Integer(n)) => n,
+                Some(Value::Number(n)) if n.fract() == 0.0 => n as i64,
+                Some(Value::Number(_)) => 0,
                 _ => 12,
             };
+            let cat = u8::try_from(cat).ok().filter(|&c| c <= 15).unwrap_or(12);
             for s in strings_of(lua, it.collect())? {
                 push_print(
                     lua,
