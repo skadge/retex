@@ -102,6 +102,11 @@ impl UserData for LNode {
     }
 }
 
+/// The Lua name of node type `t` (`glyph`).
+pub(crate) fn type_name(t: u8) -> String {
+    info().names.get(&t).cloned().unwrap_or_default()
+}
+
 pub(crate) fn to_ref(v: &Value) -> Option<NodeRef> {
     match v {
         Value::UserData(u) => u.borrow::<LNode>().ok().map(|n| NodeRef(n.0)),

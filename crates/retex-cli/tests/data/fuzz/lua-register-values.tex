@@ -1,0 +1,9 @@
+% Fuzzing: tex.box[0] = 1 put an arbitrary node (or a glyph) in a box
+% register, and other wrong values were taken as zero, so that retex ran
+% on where LuaTeX stops: they are fatal errors (box and skip registers)
+% or Lua errors (other nodes; counts, dimensions, token lists).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.box[0] = node.new("glyph")}\showbox0
+\directlua{tex.count[3] = "x"}\directlua{tex.toks[3] = 5}
+\directlua{tex.box[0] = 1}\showbox0
+\csname end\endcsname

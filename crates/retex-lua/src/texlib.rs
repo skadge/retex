@@ -674,8 +674,11 @@ fn glue_table(lua: &Lua, g: &Glue) -> mlua::Result<Table> {
     Ok(t)
 }
 
-fn lua_to_glue(v: &Value) -> Glue {
-    match v {
+/// A glue value: a number (a fixed width), a table of glue fields or a
+/// node with a glue specification. Other values are a fatal error, as in
+/// LuaTeX.
+fn lua_to_glue(lua: &Lua, v: &Value) -> mlua::Result<Glue> {
+    Ok(match v {
         Value::Integer(n) => Glue::fixed(*n as i32),
         Value::Number(n) => Glue::fixed(*n as i32),
         Value::Table(t) => Glue {
@@ -685,8 +688,12 @@ fn lua_to_glue(v: &Value) -> Glue {
             stretch_order: t.get("stretch_order").unwrap_or(0),
             shrink_order: t.get("shrink_order").unwrap_or(0),
         },
-        _ => Glue::ZERO,
-    }
+        Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+            let p = retex_engine::nodes::NodeRef(u.borrow::<crate::nodelib::LNode>()?.0);
+            with_engine(lua, |e| e.nodes.glue_spec(p))?
+        }
+        other => return Err(not_a_node(lua, other)),
+    })
 }
 
 /// Splits an optional leading `"global"` argument off.
@@ -708,23 +715,61 @@ fn lua_to_val(lua: &Lua, kind: Reg, v: &Value) -> mlua::Result<Val> {
                 let s = s.to_str()?.to_owned();
                 with_engine(lua, |e| e.dimen_from_string(&s))?
             }
-            _ => 0,
+            _ => {
+                return Err(mlua::Error::runtime(match kind {
+                    Reg::Count => "unsupported count value type",
+                    Reg::Dimen => "unsupported dimen value type",
+                    _ => "unsupported attribute value type",
+                }));
+            }
         }),
-        Reg::Skip | Reg::MuSkip => Val::Glue(lua_to_glue(v)),
+        Reg::Skip | Reg::MuSkip => Val::Glue(lua_to_glue(lua, v)?),
         Reg::Toks => {
-            let s = match v {
-                Value::String(s) => s.as_bytes().to_vec(),
-                _ => Vec::new(),
+            let Value::String(s) = v else {
+                return Err(mlua::Error::runtime("unsupported value type"));
             };
-            let toks = retex_engine::the::str_toks(&s);
+            let toks = retex_engine::the::str_toks(&s.as_bytes());
             Val::Toks(Rc::from(toks))
         }
-        Reg::Box => Val::Node(retex_engine::nodes::NodeRef(match v {
-            Value::Integer(n) => *n as u32,
-            Value::UserData(u) => u.borrow::<crate::nodelib::LNode>().map_or(0, |n| n.0),
-            _ => 0,
-        })),
+        Reg::Box => Val::Node(lua_to_box(lua, v)?),
     })
+}
+
+/// A box register's new value: a list node, or void for `nil` and
+/// booleans (observed). Other nodes are a Lua error and other values a
+/// fatal error, as in LuaTeX.
+fn lua_to_box(lua: &Lua, v: &Value) -> mlua::Result<retex_engine::nodes::NodeRef> {
+    use retex_engine::nodes::{NodeRef, id};
+    match v {
+        Value::Nil | Value::Boolean(_) => Ok(NodeRef::NULL),
+        Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+            let p = NodeRef(u.borrow::<crate::nodelib::LNode>()?.0);
+            let t = with_engine(lua, |e| e.nodes.id(p))?;
+            if matches!(t, id::HLIST | id::VLIST) {
+                Ok(p)
+            } else {
+                Err(mlua::Error::runtime(format!(
+                    "setbox: incompatible node type ({})",
+                    crate::nodelib::type_name(t)
+                )))
+            }
+        }
+        other => Err(not_a_node(lua, other)),
+    }
+}
+
+/// LuaTeX's fatal error for a value that should have been a node; ends
+/// the run.
+fn not_a_node(lua: &Lua, v: &Value) -> mlua::Error {
+    // Lua's own type name: integers are numbers.
+    let ty = match v {
+        Value::Integer(_) => "number",
+        _ => v.type_name(),
+    };
+    let msg = format!("lua <node> expected, not an object with type {ty}");
+    match with_engine(lua, |e| e.luatex_fatal("node lib", &msg)) {
+        Err(e) => e,
+    }
 }
 
 fn set_register(lua: &Lua, kind: Reg, args: MultiValue) -> mlua::Result<()> {
@@ -1052,10 +1097,10 @@ fn set_param(lua: &Lua, global: bool, name: &str, v: Value) -> mlua::Result<()> 
             };
             (Loc::DimenPar(p.chr), Val::Int(d))
         }
-        Cmd::AssignGlue => (Loc::GluePar(p.chr), Val::Glue(lua_to_glue(&v))),
+        Cmd::AssignGlue => (Loc::GluePar(p.chr), Val::Glue(lua_to_glue(lua, &v)?)),
         Cmd::AssignMuGlue => (
             Loc::GluePar(p.chr + MU_GLUE_OFFSET),
-            Val::Glue(lua_to_glue(&v)),
+            Val::Glue(lua_to_glue(lua, &v)?),
         ),
         Cmd::AssignToks => (Loc::ToksPar(p.chr), lua_to_val(lua, Reg::Toks, &v)?),
         _ => {
