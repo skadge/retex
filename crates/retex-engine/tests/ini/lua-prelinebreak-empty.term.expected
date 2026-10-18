@@ -1,0 +1,8 @@
+ restricted system commands enabled.
+(./lua-prelinebreak-empty.tex
+! This can't happen (weird par dir).
+l.6 \setbox4\vbox{cd\par
+                        }
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on lua-prelinebreak-empty.log.

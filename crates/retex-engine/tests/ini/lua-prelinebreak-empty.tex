@@ -1,0 +1,8 @@
+% A pre_linebreak_filter that empties the paragraph stops LuaTeX.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \hsize=100pt
+\directlua{callback.register("pre_linebreak_filter", function(h) return false end)}
+\setbox4\vbox{cd\par}
+\message{after}
+\end

@@ -1,0 +1,4 @@
+% \pdffeedback xformname gives the index of a saved box resource.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}\outputmode=1
+\setbox0\hbox{a}\saveboxresource0 \edef\i{\the\lastsavedboxresourceindex}\setbox0\hbox{b}\saveboxresource0 \edef\j{\the\lastsavedboxresourceindex}\message{[\i:\pdffeedback xformname\i][\j:\pdffeedback xformname\j]}\message{[after \pdffeedback xformname\i]}\end

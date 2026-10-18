@@ -1,0 +1,13 @@
+% The style of a style node reads as its name; it is set by name or number.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{
+  local n = node.new("style")
+  texio.write_nl("new: " .. tostring(n.style))
+  n.style = 3 texio.write_nl("3: " .. tostring(n.style))
+  n.style = "script" texio.write_nl("script: " .. tostring(n.style))
+  local d = node.direct.todirect(n)
+  texio.write_nl("direct: " .. tostring(node.direct.getfield(d, "style")))
+  node.free(n)
+}
+\end

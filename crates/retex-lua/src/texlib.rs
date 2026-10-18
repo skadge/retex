@@ -247,13 +247,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Some(Value::Function(f)) => {
                     // Run the function, then execute locally all that was
                     // printed and not read yet (observed: also what was
-                    // printed before the call).
+                    // printed before the call, first). The function's
+                    // output is a level of its own: its lines count from 1
+                    // for `\inputlineno` (observed).
+                    crate::defer_printed(lua);
                     let r = f.call::<()>(());
+                    let before = crate::take_deferred(lua);
                     let items = crate::take_printed(lua);
                     r?;
                     with_engine(lua, |e| {
                         e.push_local_marker();
                         e.push_lua_output(items);
+                        e.push_lua_output(before);
                         e.run_local_loop();
                     })
                 }

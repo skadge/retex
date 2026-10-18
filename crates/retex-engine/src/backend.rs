@@ -176,6 +176,17 @@ impl Engine {
                     }
                 }
             }
+            Some("xformname") => {
+                // The name number of a saved box resource (observed: its
+                // index); an unknown one is fatal, as in LuaTeX.
+                self.scan_int();
+                let n = self.cur_val;
+                if n <= 0 || n as usize > self.box_resources.len() {
+                    self.pdf_fatal("cannot find referenced object");
+                } else {
+                    n.to_string().into_bytes()
+                }
+            }
             Some("pageref") => {
                 self.scan_int();
                 let page = self.cur_val;

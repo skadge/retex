@@ -614,6 +614,10 @@ impl Engine {
                         t.catmode = catmode;
                         t.loc = 0;
                         t.sync.1 += 1;
+                        // Observed: each printed line, `tex.sprint` string
+                        // or token item is a line of the Lua level for
+                        // `\inputlineno`, counted from 1.
+                        t.line += 1;
                         if kind == LuaLineKind::Sprint {
                             t.buf = utf8x::chars(&text);
                             t.state = LexState::MidLine;
@@ -631,6 +635,7 @@ impl Engine {
                     Some(LuaItem::Tokens(toks)) => {
                         t.buf.clear();
                         t.loc = 0;
+                        t.line += 1;
                         self.pending_lua_tokens = Some(toks);
                         return true;
                     }

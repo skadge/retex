@@ -663,9 +663,13 @@ impl Engine {
                 NodeData::Glyph(g) => {
                     let (font, chr, xo, yo, ef) =
                         (g.font, g.chr, g.xoffset, g.yoffset, g.expansion_factor);
-                    if !self.pdf.map_note_done && w.backend.is_some() {
+                    if !self.pdf.map_note_done
+                        && w.backend.is_some()
+                        && self.fonts.char_metrics(font, chr).is_some()
+                    {
                         // Observed: LuaTeX reads the map file when the
-                        // first character is output.
+                        // first character is output; a character missing
+                        // from its font (in \nullfont, say) is not.
                         self.pdf.map_note_done = true;
                         self.print_map_file_note("pdftex.map");
                     }

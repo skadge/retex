@@ -1,0 +1,9 @@
+ restricted system commands enabled.
+**pdf-xformname.tex
+(./pdf-xformname.tex [1:1][2:2] [after 1])
+warning  (pdf backend): no pages of output.
+
+PDF statistics: 2 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 21 words of extra memory for PDF output out of 10000 (max. 100000000)
+

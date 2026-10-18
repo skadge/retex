@@ -97,7 +97,7 @@ impl Engine {
     }
 
     /// Appends a normal interword space (§1041).
-    fn append_normal_space(&mut self) {
+    pub(crate) fn append_normal_space(&mut self) {
         let ss = self.eqtb.glue(gp::SPACESKIP);
         let g = if is_zero(&ss) {
             self.font_glue(self.eqtb.cur_font.val)

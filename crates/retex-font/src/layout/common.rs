@@ -107,6 +107,17 @@ pub enum ClassDef {
 }
 
 impl ClassDef {
+    /// The class definition at `base + off`; a null offset (0) is an
+    /// empty definition (every glyph in class 0), as the OpenType
+    /// specification allows for context subtables.
+    pub fn parse_at(data: &[u8], base: usize, off: u16) -> Result<ClassDef, Error> {
+        if off == 0 {
+            Ok(ClassDef::Empty)
+        } else {
+            ClassDef::parse(data, base + off as usize)
+        }
+    }
+
     /// Parses a class definition table at `offset` of `data`; offset 0
     /// means no table.
     pub fn parse(data: &[u8], offset: usize) -> Result<ClassDef, Error> {
@@ -261,15 +272,27 @@ impl<S> LayoutTable<S> {
         let script_off = r.u16()? as usize;
         let feature_off = r.u16()? as usize;
         let lookup_off = r.u16()? as usize;
-        let scripts = parse_scripts(data, script_off)?;
-        let features = parse_features(data, feature_off)?;
+        // A null offset (0) means the list is absent (some Noto fonts have
+        // no lookup list).
+        let scripts = if script_off == 0 {
+            Vec::new()
+        } else {
+            parse_scripts(data, script_off)?
+        };
+        let features = if feature_off == 0 {
+            Vec::new()
+        } else {
+            parse_features(data, feature_off)?
+        };
         let mut lookups = Vec::new();
-        let mut r = Reader::at(data, lookup_off)?;
-        let n = r.u16()?;
-        crate::reader::charge(n)?;
-        for _ in 0..n {
-            let off = lookup_off + r.u16()? as usize;
-            lookups.push(parse_lookup(data, off, extension_type, parse_subtable)?);
+        if lookup_off != 0 {
+            let mut r = Reader::at(data, lookup_off)?;
+            let n = r.u16()?;
+            crate::reader::charge(n)?;
+            for _ in 0..n {
+                let off = lookup_off + r.u16()? as usize;
+                lookups.push(parse_lookup(data, off, extension_type, parse_subtable)?);
+            }
         }
         Ok(LayoutTable {
             scripts,
@@ -565,7 +588,7 @@ impl Context {
             1 | 2 => {
                 let coverage = Coverage::parse(data, offset + r.u16()? as usize)?;
                 let class_def = if format == 2 {
-                    ClassDef::parse(data, offset + r.u16()? as usize)?
+                    ClassDef::parse_at(data, offset, r.u16()?)?
                 } else {
                     ClassDef::Empty
                 };
@@ -637,9 +660,9 @@ impl Context {
                 let coverage = Coverage::parse(data, offset + r.u16()? as usize)?;
                 let (bt, inp, la) = if format == 2 {
                     (
-                        ClassDef::parse(data, offset + r.u16()? as usize)?,
-                        ClassDef::parse(data, offset + r.u16()? as usize)?,
-                        ClassDef::parse(data, offset + r.u16()? as usize)?,
+                        ClassDef::parse_at(data, offset, r.u16()?)?,
+                        ClassDef::parse_at(data, offset, r.u16()?)?,
+                        ClassDef::parse_at(data, offset, r.u16()?)?,
                     )
                 } else {
                     (ClassDef::Empty, ClassDef::Empty, ClassDef::Empty)
