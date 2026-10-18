@@ -310,6 +310,44 @@ So the plan is staged, and each stage is measured before the next one starts:
    their replay loop. Compile hot traces with Cranelift, keeping the same
    guards and fallback.
 
+**Native libraries come before the stages.** `RETEX_MACRO_PROFILE` shows two
+different situations:
+- **No dominant library.** In an ordinary LaTeX document (`report.tex`), the
+  cost is spread flat over thousands of tiny expl3 and LaTeX kernel macros
+  (`\use_none:n`, `\use_i:nn`, `\__prg_TF_true:w`, `\exp_args:N…`). Only
+  the generic stages help there.
+- **One dominant library.** When a document uses a heavy TeX-coded library,
+  that library dominates, and a native implementation of it is the
+  largest single win. These libraries are LaTeX package files, readable
+  under the clean-room rules, so their algorithms and rounding can be
+  reproduced exactly. No relaxation of output is needed.
+
+The mechanism is in `retex-engine/src/native.rs`:
+- one specific *definition* is replaced, recognized by a fingerprint of its
+  tokens;
+- an implementation can decline before changing anything, so the TeX code
+  runs;
+- assignments only happen where main control would execute the body;
+- nothing runs while tracing;
+- `RETEX_NO_NATIVE=1` gives the reference for differential tests.
+
+Candidates, by measured benefit (share of macro calls, and of input-stack
+samples, a lower bound for the inclusive cost):
+
+| library | where it dominates | measured | difficulty |
+|---|---|---|---|
+| `pgfmath` (`\pgfmathparse`, `\pgfmathsetlength`, functions) | TikZ plots, decorations, any computed coordinate | 45% of calls, ≥40% inclusive (`tikz-plots.tex`) | parser and TeX-dimension arithmetic; exact by construction |
+| `l3fp` (`\fp_eval:n`, `\fpeval`, `\fp_set:Nn`) | siunitx rounding, l3draw, documents computing with `\fpeval` | 49% of calls, ≥57% inclusive (fp-heavy test) | 16-digit decimal, specified; transcendental functions follow l3fp's algorithms |
+| pgf transformations (`\pgf@process`, `\pgftransformcm`, `\pgfpoint…`) | every TikZ picture | ≥13% inclusive (`tikz-plots.tex`) | small fixed set of dimension operations |
+| `pgfkeys` | every TikZ option list | 10% of calls | handlers and search paths; medium |
+| `l3keys`, `keyval` | package options, `\includegraphics`, siunitx and tcolorbox options | a few % in ordinary documents | medium to hard (many handlers) |
+| siunitx number parsing and formatting | tables with `S` columns | not yet measured | medium |
+| expl3 kernel micro-macros (`\use_i:nn`, `\exp_args:N…`, conditional endings) | everywhere | 2–3% of calls each | better served by stage 1 (generic) |
+
+The first prototypes are the arithmetic core of `\pgfmathparse` and the basic
+operations of `\fp_eval:n`. Both fall back to TeX for anything outside
+their subset.
+
 Independent of the stages:
 - **Lua calls**: register engine access once instead of creating an mlua
   `scope` per call. This is about 8% of `report.tex`.
