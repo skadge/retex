@@ -1,0 +1,4 @@
+ restricted system commands enabled.
+(./pdf-xformname-unknown.tex
+! error:  (pdf backend): cannot find referenced object
+!  ==> Fatal error occurred, no output PDF file produced!

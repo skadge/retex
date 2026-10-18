@@ -146,3 +146,24 @@ fn lua_init_script_and_standalone_lua() {
     assert_eq!(String::from_utf8_lossy(&r.stdout).trim(), "ran\tx");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn no_font_map_for_missing_characters() {
+    // LuaTeX reads (and announces) the font map with the first character
+    // it outputs; a character missing from \nullfont is not output.
+    let d = dir("mapnote");
+    let pre = format!(
+        "{PLAIN}\\directlua{{tex.enableprimitives('',tex.extraprimitives())}}\\outputmode=1 "
+    );
+    std::fs::write(d.join("a.tex"), format!("{pre}\\shipout\\hbox{{a}}\\end\n")).unwrap();
+    std::fs::write(
+        d.join("b.tex"),
+        format!("{pre}\\font\\f=cmr10 \\f\\shipout\\hbox{{a}}\\end\n"),
+    )
+    .unwrap();
+    let a = retex(&d, &["-ini", "-interaction=nonstopmode", "a.tex"]);
+    let b = retex(&d, &["-ini", "-interaction=nonstopmode", "b.tex"]);
+    assert!(!String::from_utf8_lossy(&a.stdout).contains("pdftex.map"));
+    assert!(String::from_utf8_lossy(&b.stdout).contains("pdftex.map"));
+    let _ = std::fs::remove_dir_all(&d);
+}
