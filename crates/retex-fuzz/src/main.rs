@@ -71,7 +71,8 @@ fn main() -> ExitCode {
             ) else {
                 return usage();
             };
-            worker(t, seed, Duration::from_secs(secs))
+            let slot = arg(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+            worker(t, seed, Duration::from_secs(secs), slot)
         }
         Some("repro") => {
             let (Some(t), Some(file)) = (arg(1).and_then(Target::from_name), arg(2)) else {
@@ -155,6 +156,24 @@ fn kpsewhich(name: &str) -> Option<PathBuf> {
     (!s.is_empty()).then(|| PathBuf::from(s))
 }
 
+/// Installed fonts with these file names, through `fc-list`.
+fn system_fonts(names: &[&str]) -> Vec<PathBuf> {
+    let Ok(out) = Command::new("fc-list").args(["-f", "%{file}\\n"]).output() else {
+        return Vec::new();
+    };
+    let list = String::from_utf8_lossy(&out.stdout);
+    let mut found: Vec<PathBuf> = names
+        .iter()
+        .filter_map(|n| {
+            list.lines()
+                .find(|l| Path::new(l).file_name().is_some_and(|f| f == *n))
+                .map(PathBuf::from)
+        })
+        .collect();
+    found.dedup();
+    found
+}
+
 /// Files in `dir` with extension `ext`, smallest first, at most `n`.
 fn files_with_ext(dir: &Path, ext: &str, max_size: u64, n: usize) -> Vec<PathBuf> {
     let mut found: Vec<(u64, PathBuf)> = std::fs::read_dir(dir)
@@ -177,14 +196,28 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
     let tex =
         |names: &[&str]| -> Vec<PathBuf> { names.iter().filter_map(|n| kpsewhich(n)).collect() };
     let paths: Vec<PathBuf> = match target {
-        Target::Otf => tex(&[
-            "lmmono10-regular.otf",
-            "lmroman10-regular.otf",
-            "texgyrepagella-regular.otf",
-            "latinmodern-math.otf",
-            "DejaVuSans.ttf",
-            "DejaVuSansMono.ttf",
-        ]),
+        Target::Otf => {
+            let mut v = tex(&[
+                "lmmono10-regular.otf",
+                "lmroman10-regular.otf",
+                "texgyrepagella-regular.otf",
+                "latinmodern-math.otf",
+                "texgyretermes-math.otf",
+                "DejaVuSans.ttf",
+                "DejaVuSansMono.ttf",
+            ]);
+            // Complex scripts, a math font with TrueType outlines and
+            // variable fonts (CFF2 and TrueType), where installed.
+            v.extend(system_fonts(&[
+                "NotoSansHebrew-Regular.ttf",
+                "NotoNaskhArabic-Regular.ttf",
+                "NotoSansDevanagari-Regular.ttf",
+                "NotoSansMath-Regular.ttf",
+                "Cantarell-VF.otf",
+                "Ubuntu[wdth,wght].ttf",
+            ]));
+            v
+        }
         Target::Tfm => tex(&["cmr10.tfm", "cmmi10.tfm", "cmex10.tfm", "ptmr8r.tfm"]),
         Target::Vf => tex(&["ptmr7t.vf", "pplr7t.vf", "ptmb7t.vf"]),
         Target::Type1 => tex(&["cmr10.pfb", "cmmi10.pfb"]),
@@ -234,20 +267,27 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
     out
 }
 
-/// The input made from random state `rng`.
-fn input(rng: &mut Rng, seeds: &[Vec<u8>]) -> Vec<u8> {
+/// The input for `target` made from random state `rng`.
+fn input(rng: &mut Rng, target: Target, seeds: &[Vec<u8>]) -> Vec<u8> {
     let mut data = rng.pick(seeds).clone();
     let other = rng.pick(seeds);
-    mutate(rng, &mut data, other);
+    if target == Target::Otf && !rng.one_in(3) {
+        mutate::mutate_sfnt(rng, &mut data, other);
+    } else {
+        mutate(rng, &mut data, other);
+    }
     data
 }
 
 // ---------------------------------------------------------------------------
 // Supervisor
 
-/// The file where a worker records its random state.
-fn state_file(target: Target) -> PathBuf {
-    out_dir().join(target.name()).join("current")
+/// The file where a worker records its random state; `slot` tells
+/// workers for the same target apart (`parsers 60 otf otf`).
+fn state_file(target: Target, slot: usize) -> PathBuf {
+    out_dir()
+        .join(target.name())
+        .join(format!("current-{slot}"))
 }
 
 fn supervise(targets: &[Target], duration: Duration) -> ExitCode {
@@ -261,10 +301,11 @@ fn supervise(targets: &[Target], duration: Duration) -> ExitCode {
     std::thread::scope(|s| {
         let handles: Vec<_> = targets
             .iter()
-            .map(|&t| {
+            .enumerate()
+            .map(|(slot, &t)| {
                 seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1) | 1;
                 let (exe, start) = (&exe, seed);
-                s.spawn(move || supervise_target(exe, t, start, end))
+                s.spawn(move || supervise_target(exe, t, start, end, slot))
             })
             .collect();
         for h in handles {
@@ -281,7 +322,7 @@ fn supervise(targets: &[Target], duration: Duration) -> ExitCode {
 
 /// Runs workers for `target` until `end`; returns the number of new
 /// findings from workers that died.
-fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant) -> usize {
+fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant, slot: usize) -> usize {
     let seeds = seeds(target);
     let dir = out_dir().join(target.name());
     let mut found = 0;
@@ -300,6 +341,7 @@ fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant) -> 
                 target.name(),
                 &seed.to_string(),
                 &secs.to_string(),
+                &slot.to_string(),
             ])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -327,11 +369,11 @@ fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant) -> 
         } else {
             format!("worker died: {}", out.status)
         };
-        if let Ok(bytes) = std::fs::read(state_file(target))
+        if let Ok(bytes) = std::fs::read(state_file(target, slot))
             && let Ok(state) = <[u8; 8]>::try_from(bytes.as_slice())
         {
             let mut rng = Rng(u64::from_le_bytes(state));
-            let data = input(&mut rng, &seeds);
+            let data = input(&mut rng, target, &seeds);
             let kind = if what == "hang" { "hang" } else { "crash" };
             if save(&dir, kind, "bin", &data, &what) {
                 println!("{}: {what}", target.name());
@@ -352,7 +394,7 @@ thread_local! {
     static PANIC: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-fn worker(target: Target, seed: u64, duration: Duration) -> ExitCode {
+fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCode {
     std::panic::set_hook(Box::new(|info| {
         let msg = info
             .payload()
@@ -365,7 +407,7 @@ fn worker(target: Target, seed: u64, duration: Duration) -> ExitCode {
     }));
     let seeds = seeds(target);
     let dir = out_dir().join(target.name());
-    let state = File::create(state_file(target)).expect("state file");
+    let state = File::create(state_file(target, slot)).expect("state file");
     // The watchdog: the time (in ms since `start`) the current input began.
     static BEGAN: AtomicU64 = AtomicU64::new(u64::MAX);
     let start = Instant::now();
@@ -386,7 +428,7 @@ fn worker(target: Target, seed: u64, duration: Duration) -> ExitCode {
     let (mut runs, mut found) = (0u64, 0u64);
     while start.elapsed() < duration {
         let _ = state.write_at(&rng.0.to_le_bytes(), 0);
-        let data = input(&mut rng, &seeds);
+        let data = input(&mut rng, target, &seeds);
         BEGAN.store(start.elapsed().as_millis() as u64, Ordering::Relaxed);
         let result = std::panic::catch_unwind(|| target.run(&data));
         BEGAN.store(u64::MAX, Ordering::Relaxed);
