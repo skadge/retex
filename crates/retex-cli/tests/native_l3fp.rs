@@ -139,6 +139,41 @@ fn expr(r: &mut Rng, depth: u32, out: &mut String) {
             }
         }
         out.push(')');
+    } else if k < 76 {
+        // Variables and constants (\T sets \l_tmpb_fp itself).
+        out.push_str(r.pick(&[
+            "\\l_tmpa_fp",
+            "\\l_va_fp",
+            "\\l_vb_fp",
+            "\\l_vz_fp",
+            "\\l_vn_fp",
+            "\\c_pi_fp",
+            "\\c_one_fp",
+            "\\c_zero_fp",
+        ]));
+    } else if k < 82 {
+        // Comparisons, chained sometimes.
+        expr_atom(r, depth - 1, out);
+        for _ in 0..1 + r.below(2) {
+            out.push_str(r.pick(&[
+                "<", ">", "=", "<=", ">=", "!=", "!<", "!>", "<>", "==", "=<",
+            ]));
+            out.push_str(sp(r));
+            expr_atom(r, depth - 1, out);
+        }
+    } else if k < 86 {
+        expr_atom(r, depth - 1, out);
+        out.push_str(r.pick(&["&&", "||"]));
+        expr_atom(r, depth - 1, out);
+    } else if k < 89 {
+        expr_atom(r, depth - 1, out);
+        out.push('?');
+        expr_atom(r, depth - 1, out);
+        out.push(':');
+        expr_atom(r, depth - 1, out);
+    } else if k < 91 {
+        out.push('!');
+        expr_atom(r, depth - 1, out);
     } else {
         // Operands of a binary operator are parenthesized, except for
         // literals: the precedences are tested by the literals' chains.
@@ -348,6 +383,11 @@ const PREAMBLE: &str = r"\documentclass{article}
 \iow_new:N \g_o_iow
 \iow_open:Nn \g_o_iow {\jobname.out}
 \fp_set:Nn \l_tmpa_fp { 1.5 }
+\fp_new:N \l_va_fp \fp_set:Nn \l_va_fp { 123456789.123456789 }
+\fp_new:N \l_vb_fp \fp_set:Nn \l_vb_fp { 1/3 }
+\fp_new:N \l_vz_fp \fp_set:Nn \l_vz_fp { -0 }
+\fp_new:N \l_vn_fp \fp_set:Nn \l_vn_fp { -7e300 }
+\int_new:N \g_cmp_int
 \int_set:Nn \l_tmpa_int { 7 }
 \cs_new:Npn \refparse #1
   {
@@ -389,10 +429,25 @@ const PREAMBLE: &str = r"\documentclass{article}
           \exp_after:wN \exp_after:wN \exp_after:wN { \fp_eval:n {#1} }
       }
     \tl_set:Ne \l_tmpb_tl { \exp_not:f { \refparse {#1} } }
-    \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl { \int_gincr:N \g_bad_int }
+    \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl
+      {
+        \int_gincr:N \g_bad_int
+        \iow_now:Ne \g_o_iow { BAD: ~ \tl_to_str:n {#1} }
+      }
+    \iow_now:Ne \g_o_iow
+      {
+        cmp:~\fp_compare:nTF {#1} {T} {F}
+        \fp_compare:nNnTF {#1} < {1} {<} {}
+        \fp_compare:nNnTF {#1} = {\l_tmpa_fp} {=} {}
+        \fp_compare:nNnTF {\l_vb_fp} > {#1} {>} {}
+      }
     \tl_set:Ne \l_tmpa_tl { \fp_eval:n {#1} }
     \tl_set:Ne \l_tmpb_tl { \refeval {#1} }
-    \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl { \int_gincr:N \g_bad_int }
+    \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl
+      {
+        \int_gincr:N \g_bad_int
+        \iow_now:Ne \g_o_iow { BAD: ~ \tl_to_str:n {#1} }
+      }
   }
 ";
 
@@ -489,7 +544,7 @@ fn native_l3fp_matches_the_tex_code() {
 
     let (tex, _) = run(&dir, false);
     let (native, debug) = run(&dir, true);
-    let lines = EDGE.len() + 3 + random + 4 + 3 + 2;
+    let lines = 2 * (EDGE.len() + 3 + random + 4 + 3) + 2;
     assert_eq!(
         tex.lines().count(),
         lines,

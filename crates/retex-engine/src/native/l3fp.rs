@@ -370,14 +370,27 @@ enum Lex {
     Slash,
     Open,
     Close,
+    /// `<`, `=`, `>`, `!`, `?`, `:`, `&`, `|`.
+    Lt,
+    Eq,
+    Gt,
+    Excl,
+    Quest,
+    Colon,
+    Amp,
+    Pipe,
+    /// A floating point variable or constant (`\l_tmpa_fp`, `\c_pi_fp`).
+    Value(Fp),
 }
 
-/// The tokens of `toks`, or `None` if one is outside the subset.
-fn lex(toks: &[Token]) -> Option<Vec<Lex>> {
+/// The tokens of `toks`, or `None` if one is outside the subset. With an
+/// engine, control sequences that are fp variables are values.
+fn lex(e: Option<&Engine>, toks: &[Token]) -> Option<Vec<Lex>> {
     let mut out = Vec::with_capacity(toks.len());
     for &t in toks {
         if t.is_cs() {
-            return None;
+            out.push(Lex::Value(variable(e?, t)?));
+            continue;
         }
         let c = t.chr();
         let cmd = t.cmd_code();
@@ -403,14 +416,75 @@ fn lex(toks: &[Token]) -> Option<Vec<Lex>> {
                 '(' => Lex::Open,
                 ')' => Lex::Close,
                 ',' => Lex::Comma,
+                '<' => Lex::Lt,
+                '=' => Lex::Eq,
+                '>' => Lex::Gt,
+                '!' => Lex::Excl,
+                '?' => Lex::Quest,
+                ':' => Lex::Colon,
+                '&' => Lex::Amp,
+                '|' => Lex::Pipe,
                 _ => return None,
             }
+        } else if cmd == Cmd::TabMark as u32 && c == u32::from(b'&') {
+            Lex::Amp
         } else {
             return None;
         };
         out.push(l);
     }
     Some(out)
+}
+
+/// The value of an fp variable: a parameterless macro whose body is a
+/// finite value's tuple (zeros with `\s__fp_exact`).
+fn variable(e: &Engine, t: Token) -> Option<Fp> {
+    let m = e.eqtb.meaning(t.cs_id());
+    if m.cmd != Cmd::Call {
+        return None;
+    }
+    let mac = m.mac.as_ref()?;
+    if mac.protected {
+        return None;
+    }
+    let body = mac.tokens.strip_prefix(&[Token::END_MATCH])?;
+    let s_fp = e.hash.lookup(b"s__fp").map(Token::cs)?;
+    let (&first, rest) = body.split_first()?;
+    if first != s_fp {
+        return None;
+    }
+    let (v, n) = read_tuple(e, rest)?;
+    if n != rest.len() {
+        return None;
+    }
+    if let Fp::Zero { under: false, .. } | Fp::Normal { .. } = v {
+        // A zero read back carries \s__fp_exact or \s__fp_underflow: only
+        // the exact marker is a plain zero.
+        if let Fp::Zero { .. } = v
+            && rest.get(3) != e.hash.lookup(b"s__fp_exact").map(Token::cs).as_ref()
+        {
+            return None;
+        }
+        return Some(v);
+    }
+    None
+}
+
+/// `1` or `0`, as l3fp's `\c_one_fp` and `\c_zero_fp`.
+fn truth(b: bool) -> Fp {
+    if b {
+        Fp::Normal {
+            neg: false,
+            mant: 1_000_000_000_000_000,
+            exp: 1,
+        }
+    } else {
+        Fp::zero(false)
+    }
+}
+
+fn is_zero(v: Fp) -> bool {
+    matches!(v, Fp::Zero { .. })
 }
 
 struct Parser {
@@ -422,6 +496,102 @@ struct Parser {
 impl Parser {
     fn peek(&self) -> Option<Lex> {
         self.lex.get(self.pos).copied()
+    }
+
+    /// `?:` (precedences 4 and 3), right to left.
+    fn ternary(&mut self) -> Option<Fp> {
+        let c = self.or()?;
+        if self.peek() != Some(Lex::Quest) {
+            return Some(c);
+        }
+        self.pos += 1;
+        let a = self.ternary()?;
+        if self.peek()? != Lex::Colon {
+            return None; // l3fp's missing-colon error
+        }
+        self.pos += 1;
+        let b = self.ternary()?;
+        Some(if is_zero(c.exact()?) { b } else { a })
+    }
+
+    /// `||` (precedence 5): the first value unless it is zero.
+    fn or(&mut self) -> Option<Fp> {
+        let mut v = self.and()?;
+        while self.peek() == Some(Lex::Pipe) {
+            self.pos += 1;
+            if self.peek()? != Lex::Pipe {
+                return None;
+            }
+            self.pos += 1;
+            let w = self.and()?;
+            v = if is_zero(v.exact()?) { w } else { v };
+        }
+        Some(v)
+    }
+
+    /// `&&` (precedence 6): the first value if it is zero.
+    fn and(&mut self) -> Option<Fp> {
+        let mut v = self.comparison()?;
+        while self.peek() == Some(Lex::Amp) {
+            self.pos += 1;
+            if self.peek()? != Lex::Amp {
+                return None;
+            }
+            self.pos += 1;
+            let w = self.comparison()?;
+            v = if is_zero(v.exact()?) { v } else { w };
+        }
+        Some(v)
+    }
+
+    /// The relation after a value: the flags for less, equal, greater
+    /// (`!` first negates), as `\__fp_parse_compare:NNNNNNN` collects them.
+    fn relation(&mut self) -> Option<Option<[bool; 3]>> {
+        let (mut set, mut flags) = match self.peek() {
+            Some(Lex::Excl) => {
+                self.pos += 1;
+                (false, [true; 3])
+            }
+            Some(Lex::Lt | Lex::Eq | Lex::Gt) => (true, [false; 3]),
+            _ => return Some(None),
+        };
+        let mut any = false;
+        loop {
+            match self.peek() {
+                Some(Lex::Lt) => flags[0] = set,
+                Some(Lex::Eq) => flags[1] = set,
+                Some(Lex::Gt) => flags[2] = set,
+                Some(Lex::Quest) => {} // unordered: never for finite values
+                _ => break,
+            }
+            any = true;
+            self.pos += 1;
+            let _ = &mut set;
+        }
+        if !any {
+            return None; // `!` alone: l3fp's error
+        }
+        Some(Some(flags))
+    }
+
+    /// Comparisons (precedence 7), chained as l3fp chains them.
+    fn comparison(&mut self) -> Option<Fp> {
+        let mut a = self.sum()?;
+        let mut result: Option<bool> = None;
+        while let Some(flags) = self.relation()? {
+            let b = self.sum()?;
+            let holds = match a.exact()?.cmp(b.exact()?) {
+                Ordering::Less => flags[0],
+                Ordering::Equal => flags[1],
+                Ordering::Greater => flags[2],
+            };
+            result = Some(result.unwrap_or(true) && holds);
+            a = b;
+        }
+        Some(match result {
+            Some(r) => truth(r),
+            None => a,
+        })
     }
 
     fn sum(&mut self) -> Option<Fp> {
@@ -471,6 +641,16 @@ impl Parser {
                     neg = !neg;
                     minus = true;
                 }
+                Lex::Excl => {
+                    // `!` (precedence 12, like the signs): 1 for zero, else 0.
+                    self.pos += 1;
+                    let v = self.unary()?.exact()?;
+                    let r = truth(is_zero(v));
+                    return match (neg, minus) {
+                        (true, _) => r.neg(),
+                        _ => Some(r),
+                    };
+                }
                 _ => break,
             }
             self.pos += 1;
@@ -491,7 +671,7 @@ impl Parser {
                     return None;
                 }
                 self.pos += 1;
-                let v = self.sum()?;
+                let v = self.ternary()?;
                 if self.peek()? != Lex::Close {
                     return None;
                 }
@@ -501,6 +681,17 @@ impl Parser {
             }
             Lex::Digit(_) | Lex::Dot => self.number(),
             Lex::Letter(..) => self.function(),
+            Lex::Value(v) => {
+                self.pos += 1;
+                // Juxtaposition after a variable is l3fp's business.
+                if matches!(
+                    self.peek(),
+                    Some(Lex::Digit(_) | Lex::Dot | Lex::Letter(..) | Lex::Open | Lex::Value(_))
+                ) {
+                    return None;
+                }
+                Some(v)
+            }
             _ => None,
         }
     }
@@ -525,12 +716,12 @@ impl Parser {
         if self.depth > DEPTH_LIMIT {
             return None;
         }
-        let mut args = vec![self.sum()?];
+        let mut args = vec![self.ternary()?];
         loop {
             match self.peek()? {
                 Lex::Comma => {
                     self.pos += 1;
-                    args.push(self.sum()?);
+                    args.push(self.ternary()?);
                 }
                 Lex::Close => break,
                 _ => return None,
@@ -618,7 +809,7 @@ impl Parser {
         // Juxtaposition (`2(3)`, `1.2.3`, `1e5e3`) is l3fp's business.
         if matches!(
             self.peek(),
-            Some(Lex::Digit(_) | Lex::Dot | Lex::Letter(..) | Lex::Open)
+            Some(Lex::Digit(_) | Lex::Dot | Lex::Letter(..) | Lex::Open | Lex::Value(_))
         ) {
             return None;
         }
@@ -655,13 +846,13 @@ fn places(n: Fp) -> Option<i64> {
 }
 
 /// Evaluates an expression of the subset; `None` to decline.
-fn eval(toks: &[Token]) -> Option<Fp> {
+fn eval(e: Option<&Engine>, toks: &[Token]) -> Option<Fp> {
     let mut p = Parser {
-        lex: lex(toks)?,
+        lex: lex(e, toks)?,
         pos: 0,
         depth: 0,
     };
-    let v = p.sum()?;
+    let v = p.ternary()?;
     (p.pos == p.lex.len()).then_some(v)
 }
 
@@ -703,7 +894,7 @@ fn tuple(e: &Engine, v: Fp) -> Option<Vec<Token>> {
 }
 
 fn parse(e: &mut Engine, args: &[TokenList]) -> bool {
-    let Some(toks) = eval(&args[0]).and_then(|v| tuple(e, v)) else {
+    let Some(toks) = eval(Some(e), &args[0]).and_then(|v| tuple(e, v)) else {
         return false;
     };
     e.native_insert(toks);
@@ -881,7 +1072,7 @@ mod tests {
     /// The value as l3fp's `\tl_to_str`'d tuple, without the control
     /// sequences.
     fn show(s: &str) -> String {
-        match eval(&lexed(s)) {
+        match eval(None, &lexed(s)) {
             None => "decline".into(),
             Some(Fp::Zero { neg, under }) => {
                 format!(
@@ -931,7 +1122,7 @@ mod tests {
 
     #[test]
     fn decimal_format() {
-        let d = |s: &str| decimal(eval(&lexed(s)).unwrap());
+        let d = |s: &str| decimal(eval(None, &lexed(s)).unwrap());
         assert_eq!(d("-0"), "-0");
         assert_eq!(d("0"), "0");
         assert_eq!(d("1.5*2+3/7"), "3.428571428571429");
@@ -978,6 +1169,31 @@ mod tests {
     }
 
     #[test]
+    fn comparisons_and_logic() {
+        let one = "10{1}1000000000000000";
+        assert_eq!(show("1<2"), one);
+        assert_eq!(show("2<1"), "00");
+        assert_eq!(show("1<3<2"), "00");
+        assert_eq!(show("1<=1>=1"), one);
+        assert_eq!(show("1!=1"), "00");
+        assert_eq!(show("1!<2"), "00");
+        assert_eq!(show("1<>2"), one);
+        assert_eq!(show("-0=0"), one);
+        assert_eq!(show("1+2<4*1"), one);
+        assert_eq!(show("0&&3"), "00");
+        assert_eq!(show("-0&&5"), "02");
+        assert_eq!(show("2&&3"), "10{1}3000000000000000");
+        assert_eq!(show("2||3"), "10{1}2000000000000000");
+        assert_eq!(show("-0||-0"), "02");
+        assert_eq!(show("1?2:3?4:5"), "10{1}2000000000000000");
+        assert_eq!(show("0?2:0?4:5"), "10{1}5000000000000000");
+        assert_eq!(show("!0"), one);
+        assert_eq!(show("!-0+1"), "10{1}2000000000000000");
+        assert_eq!(show("-!0"), "12{1}1000000000000000");
+        assert_eq!(show("2*!0"), "10{1}2000000000000000");
+    }
+
+    #[test]
     fn declines() {
         for s in [
             "",
@@ -1006,7 +1222,11 @@ mod tests {
             "round(0.4)+1",
             "max()",
             "exp(1)",
-            "1<2",
+            "1!2",
+            "1?2",
+            "1&2",
+            "1|2",
+            "!",
             "1em",
             "(1",
             "1)",
