@@ -242,6 +242,8 @@ fn build(e: &mut Engine, items: &[ShapedItem], src: &[NodeRef]) -> Vec<NodeRef> 
             ShapedItem::Kern(k) => {
                 let attr = e.nodes.get(last_src).attr.clone();
                 let n = e.nodes.new_kern(*k, kern_sub::FONT);
+                // luaotfload copies its kerns: they get the current line.
+                e.nodes.sync_as_copied(n);
                 e.nodes.get_mut(n).attr = attr;
                 out.push(n);
             }

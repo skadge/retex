@@ -344,13 +344,15 @@ Options:
   -draftmode             typeset without writing the PDF
   -output-format=dvi     write DVI instead of PDF
   -recorder              list the files read and written in <job>.fls
+  -synctex=1             write <job>.synctex.gz for editors and viewers
+                         (-1: uncompressed <job>.synctex)
   -lua=FILE              run a Lua initialization script
   -safer                 disable Lua functions that run programs or open files
   --luaonly FILE ARGS    run a Lua script (like texlua)
   --version, --help
 
 Every other luatex option is accepted too (see `luatex --help`); the ones
-with no meaning for retex (-synctex, -kpathsea-debug, -mktex, -socket, ...)
+with no meaning for retex (-kpathsea-debug, -mktex, -socket, ...)
 are ignored. As with luatex, options may be abbreviated, a value may follow
 as the next argument, and unknown options are reported and skipped.
 
@@ -527,6 +529,8 @@ fn run_pass(
     // current directory.
     let pdf_dir = (args.output_dir.is_none() && opts.output_dir.is_some())
         .then(|| std::path::PathBuf::from("."));
+    // The SyncTeX file goes next to the PDF.
+    engine.synctex.dir = pdf_dir.clone();
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,

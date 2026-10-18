@@ -1,0 +1,269 @@
+ restricted system commands enabled.
+**hyph-explicit.tex
+(./hyph-explicit.tex
+> \box0=
+\vbox(10.0+0.0)x200.0, direction TLT
+.\hbox(7.5+2.5)x200.0, glue set 10.55516fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f { (ligature --)
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\discretionary (penalty 0)
+...< \f -
+...= \f -
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f (
+..\discretionary (penalty 0)
+...< \f -
+...= \f -
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\discretionary (penalty 0)
+...< \f -
+...= \f -
+..\f (
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.10 ... --abcabc x -abcabc x (-abcabc x -(abcabc}
+                                                  
+
+> \box0=
+\vbox(10.0+0.0)x200.0, direction TLT
+.\hbox(7.5+2.5)x200.0, glue set 10.55516fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f { (ligature --)
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f -
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\discretionary (penalty 0)
+...< \f -
+...= \f -
+..\f )
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f )
+..\f -
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.11 ... abcabc-- x abcabc- x abcabc-) x abcabc)-}
+                                                  
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 104.99979fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\discretionary (penalty 0)
+...< \f -
+...= \f -
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\discretionary (penalty 0)
+...< \f { (ligature --)
+...= \f { (ligature --)
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.12 \t{x abc-abc x a--abcabc}
+                              
+
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 16.66628fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f { (ligature --)
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\discretionary (penalty 0)
+...< \f -
+...= \f -
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f { (ligature --)
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f x
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f -
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.15 \t{x --abcabc x -abcabc x abcabc-- x abcabc-}
+                                                  
+
+)
+No pages of output.
+

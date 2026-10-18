@@ -260,6 +260,11 @@ impl Engine {
             let lang = u32::from(g0.lang);
             word.clear();
             codes.clear();
+            // Observed: a word next to or with an explicit hyphen that did
+            // not become a discretionary (`--word` after a space, `word--`;
+            // LaTeX gives the hyphen an hj code) is not hyphenated.
+            let ex = self.eqtb.int(ip::EXHYPHENCHAR);
+            let mut with_hyphen = false;
             while i < run.len() {
                 let Some(g) = self.nodes.glyph(run[i]) else {
                     break;
@@ -274,16 +279,19 @@ impl Engine {
                 };
                 if code == 0 {
                     if word.is_empty() {
+                        with_hyphen = ex > 0 && c == ex as u32;
                         i += 1;
                         continue;
                     }
+                    with_hyphen |= ex > 0 && c == ex as u32;
                     break;
                 }
+                with_hyphen |= ex > 0 && c == ex as u32;
                 word.push(run[i]);
                 codes.push(code);
                 i += 1;
             }
-            if word.len() < 2 {
+            if word.len() < 2 || with_hyphen {
                 continue;
             }
             if !bounds.1 && word.last() == run.last() {

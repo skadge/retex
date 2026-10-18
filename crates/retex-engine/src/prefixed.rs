@@ -489,6 +489,8 @@ impl Engine {
     pub fn int_param_changed(&mut self, i: u32) {
         if i == pg::assign_int::NEWLINECHAR {
             self.printer.new_line_char = self.eqtb.int(i);
+        } else if i == pg::assign_int::SYNCTEX {
+            self.synctex_changed();
         }
     }
 

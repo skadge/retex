@@ -772,6 +772,34 @@ pub struct Nodes {
     pub in_use: usize,
     /// Lua node properties.
     pub props: Properties,
+    /// SyncTeX fields of the nodes, while SyncTeX is on (see
+    /// [`SyncFields`]).
+    pub sync: Option<Box<SyncFields>>,
+}
+
+/// The SyncTeX fields (input tag and line) of the nodes, kept beside the
+/// arena while SyncTeX is on, so that runs without it pay nothing.
+///
+/// As LuaTeX's `node.direct.get_synctex_fields` shows, a node gets the
+/// current tag and line when it is made, except glyphs and kerns, which get
+/// none; a copy keeps the fields of its original, except kerns and math
+/// nodes, which get the current ones (observed).
+#[derive(Debug, Clone, Default)]
+pub struct SyncFields {
+    /// The tag and line of the input being read.
+    pub cur: (u32, i32),
+    fields: Vec<(u32, i32)>,
+}
+
+impl SyncFields {
+    #[inline]
+    fn set(&mut self, i: u32, f: (u32, i32)) {
+        let i = i as usize;
+        if i >= self.fields.len() {
+            self.fields.resize(i + 1, (0, 0));
+        }
+        self.fields[i] = f;
+    }
 }
 
 impl Default for Nodes {
@@ -789,6 +817,43 @@ impl Nodes {
             free: Vec::new(),
             in_use: 0,
             props: Properties::default(),
+            sync: None,
+        }
+    }
+
+    /// Starts keeping SyncTeX fields (for nodes made from now on).
+    pub fn enable_sync(&mut self) {
+        if self.sync.is_none() {
+            self.sync = Some(Box::default());
+        }
+    }
+
+    /// The SyncTeX tag and line of `p`, (0, 0) if it has none.
+    #[inline]
+    pub fn sync_fields(&self, p: NodeRef) -> (u32, i32) {
+        self.sync
+            .as_ref()
+            .and_then(|s| s.fields.get(p.0 as usize).copied())
+            .unwrap_or((0, 0))
+    }
+
+    /// Sets the SyncTeX tag and line of `p` (when SyncTeX is on).
+    pub fn set_sync_fields(&mut self, p: NodeRef, f: (u32, i32)) {
+        if p.0 as usize >= self.nodes.len() {
+            return;
+        }
+        if let Some(s) = self.sync.as_deref_mut() {
+            s.set(p.0, f);
+        }
+    }
+
+    /// Sets the SyncTeX fields of `p`, a node just made by font
+    /// processing that LuaTeX's Lua code makes by copying (kerns from
+    /// OpenType positioning): the current tag and line.
+    pub fn sync_as_copied(&mut self, p: NodeRef) {
+        if let Some(s) = self.sync.as_deref_mut() {
+            let cur = s.cur;
+            s.set(p.0, cur);
         }
     }
 
@@ -827,13 +892,22 @@ impl Nodes {
             data,
         };
         self.in_use += 1;
-        if let Some(i) = self.free.pop() {
+        let p = if let Some(i) = self.free.pop() {
             self.nodes[i as usize] = node;
             NodeRef(i)
         } else {
             self.nodes.push(node);
             NodeRef(self.nodes.len() as u32 - 1)
+        };
+        if let Some(s) = self.sync.as_deref_mut() {
+            let f = if id == id::KERN || id == id::GLYPH {
+                (0, 0)
+            } else {
+                s.cur
+            };
+            s.set(p.0, f);
         }
+        p
     }
 
     /// Frees a single node (not its sublists).
@@ -1067,6 +1141,15 @@ impl Nodes {
         if self.props.copy && self.props.nodes.contains(&p.0) {
             self.props.nodes.insert(q.0);
             self.props.events.push(PropEvent::Copy(p.0, q.0));
+        }
+        if self.sync.is_some() {
+            let id = self.at(q).id;
+            let f = if id == id::KERN || id == id::MATH {
+                self.sync.as_ref().map_or((0, 0), |s| s.cur)
+            } else {
+                self.sync_fields(p)
+            };
+            self.set_sync_fields(q, f);
         }
         q
     }

@@ -286,6 +286,10 @@ impl Engine {
             d.begin_page(self, (b.width, b.height, b.depth), (h_off, v_off));
             Some(d)
         };
+        let sync = self.synctex_recording();
+        if sync {
+            self.synctex_begin_page((h_origin + h_off, v_origin + v_off));
+        }
         let mut walker = Walker {
             backend,
             dvi,
@@ -297,6 +301,7 @@ impl Engine {
             cur_s: -1,
             doing_leaders: false,
             page: true,
+            sync,
         };
         let cur_h = 0;
         let cur_v = b.height;
@@ -329,6 +334,9 @@ impl Engine {
         if let Some(mut d) = walker.dvi.take() {
             d.end_page();
             self.dvi = d;
+        }
+        if sync {
+            self.synctex_end_page();
         }
         self.total_pages += 1;
     }
@@ -518,6 +526,10 @@ impl Engine {
         self.pending_forms.push(Vec::new());
         self.form_objects.push(Vec::new());
         be.begin_box_form(self, n, (bw, bh, bd), &r.attr, &r.resources);
+        let sync = self.synctex_recording();
+        if sync {
+            self.synctex_begin_form(bh + bd);
+        }
         let mut walker = Walker {
             backend: Some(be),
             dvi: None,
@@ -529,6 +541,7 @@ impl Engine {
             cur_s: -1,
             doing_leaders: false,
             page: false,
+            sync,
         };
         if self.nodes.id(r.list) == id::VLIST {
             self.vlist_out(&mut walker, r.list, 0, bh);
@@ -542,6 +555,10 @@ impl Engine {
             be.write_object(self, &obj);
         }
         be = self.write_pending_forms(be);
+        // Observed: the forms this one uses are written inside its sheet.
+        if sync {
+            self.synctex_end_form();
+        }
         be.close_box_form_resources(self);
         be
     }
@@ -624,10 +641,19 @@ impl Engine {
         if !w.doing_leaders {
             self.ship_continue_links(w, &ctx);
         }
+        if w.sync {
+            let f = self.sync_of(this_box);
+            self.synctex
+                .box_open(true, f, cur_h, cur_v, [b.width, b.height, b.depth]);
+        }
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
+            if w.sync {
+                self.sync_hlist_node(p, cur_h, base_line);
+            }
             let n = self.nodes.get(p);
+            let n_id = n.id;
             match &n.data {
                 NodeData::Glyph(g) => {
                     let (font, chr, xo, yo, ef) =
@@ -647,6 +673,11 @@ impl Engine {
                     let (iw, shift, head) = (inner.width, inner.shift, inner.head);
                     if !head.is_null() {
                         self.out_box(w, p, cur_h, base_line + shift);
+                    } else if w.sync {
+                        let size = [iw, inner.height, inner.depth];
+                        let f = self.sync_of(p);
+                        self.synctex
+                            .void_box(n_id == id::HLIST, f, cur_h, base_line, size);
                     }
                     cur_h += iw;
                 }
@@ -666,21 +697,45 @@ impl Engine {
                         Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
                     }
                     cur_h += wd;
+                    if w.sync {
+                        let f = self.sync_of(p);
+                        self.synctex.rule(f, cur_h, base_line, [wd, ht, dpt]);
+                    }
                 }
                 NodeData::Glue { spec, leader } => {
                     let (spec, leader, sub) = (*spec, *leader, n.subtype);
                     let wd = gs.advance(&spec);
+                    let box_leaders = sub >= glue_sub::A_LEADERS
+                        && !leader.is_null()
+                        && self.nodes.id(leader) != id::RULE;
                     if sub >= glue_sub::A_LEADERS && !leader.is_null() {
                         self.hlist_leaders(w, leader, sub, cur_h, left_edge, base_line, wd, &b);
                     }
                     cur_h += wd;
+                    if w.sync && !box_leaders {
+                        let f = self.sync_of(p);
+                        self.synctex.glue(f, cur_h, base_line);
+                    }
                 }
                 NodeData::Kern {
                     kern,
                     expansion_factor,
-                } => cur_h += kern + expansion_factor,
+                } => {
+                    let wd = kern + expansion_factor;
+                    if w.sync {
+                        // Observed: the width recorded is the kern's,
+                        // without font expansion.
+                        let f = self.sync_of(p);
+                        self.synctex.kern(f, *kern);
+                    }
+                    cur_h += wd;
+                }
                 NodeData::Math { surround, glue } => {
                     let g = *glue;
+                    if w.sync {
+                        let f = self.sync_of(p);
+                        self.synctex.math(f, cur_h, base_line);
+                    }
                     cur_h += surround;
                     if g != Glue::ZERO {
                         cur_h += gs.advance(&g);
@@ -697,6 +752,9 @@ impl Engine {
                         if let NodeData::Glyph(g) = &self.nodes.get(q).data {
                             let (font, chr, ef) = (g.font, g.chr, g.expansion_factor);
                             self.out_glyph(w, font, chr, cur_h, base_line, ef);
+                            if w.sync {
+                                self.synctex.glyph();
+                            }
                             cur_h += crate::expansion::expanded_width(
                                 self.font_char_dimen(font, chr, 0),
                                 ef,
@@ -706,7 +764,13 @@ impl Engine {
                             expansion_factor,
                         } = &self.nodes.get(q).data
                         {
-                            cur_h += kern + expansion_factor;
+                            let wd = kern + expansion_factor;
+                            if w.sync {
+                                self.synctex.end_run(cur_h, base_line);
+                                let f = self.sync_of(q);
+                                self.synctex.kern(f, *kern);
+                            }
+                            cur_h += wd;
                         }
                         q = self.nodes.next(q);
                     }
@@ -718,7 +782,23 @@ impl Engine {
         if !w.doing_leaders {
             self.ship_end_box_links(w, &ctx);
         }
+        if w.sync {
+            self.synctex.end_run(cur_h, base_line);
+            let f = self.sync_of(this_box);
+            self.synctex.box_close(true, f, cur_h, base_line);
+        }
         Self::leave_box(w);
+    }
+
+    /// SyncTeX before node `p` of an hlist: a glyph continues a run of
+    /// glyphs, the nodes that do not end one leave it, others end it.
+    #[inline]
+    fn sync_hlist_node(&mut self, p: NodeRef, cur_h: i32, base_line: i32) {
+        match self.nodes.id(p) {
+            id::GLYPH => self.synctex.glyph(),
+            id::MARK | id::INS | id::ADJUST | id::BOUNDARY | id::LOCAL_PAR => {}
+            _ => self.synctex.end_run(cur_h, base_line),
+        }
     }
 
     /// A rule in an hlist whose left end is at `cur_h` (TeX's `fin_rule`
@@ -763,6 +843,11 @@ impl Engine {
         };
         let mut cur_v = cur_v - b.height;
         let top_edge = cur_v;
+        if w.sync {
+            let f = self.sync_of(this_box);
+            self.synctex
+                .box_open(false, f, cur_h, cur_v, [b.width, b.height, b.depth]);
+        }
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
@@ -773,6 +858,12 @@ impl Engine {
                         (inner.height, inner.depth, inner.shift, inner.head);
                     if head.is_null() {
                         cur_v += ih + idp;
+                        if w.sync {
+                            let size = [inner.width, ih, idp];
+                            let hlist = n.id == id::HLIST;
+                            let f = self.sync_of(p);
+                            self.synctex.void_box(hlist, f, left_edge, cur_v, size);
+                        }
                     } else {
                         cur_v += ih;
                         self.out_box(w, p, left_edge + shift, cur_v);
@@ -813,6 +904,10 @@ impl Engine {
                 _ => {}
             }
             p = next;
+        }
+        if w.sync {
+            let f = self.sync_of(this_box);
+            self.synctex.box_close(false, f, left_edge, cur_v);
         }
         Self::leave_box(w);
     }
@@ -1213,6 +1308,8 @@ pub(crate) struct Walker {
     /// Whether this is a page (not a box resource): annotations, links
     /// and destinations belong to pages.
     pub(crate) page: bool,
+    /// Whether SyncTeX records this sheet.
+    sync: bool,
 }
 
 impl Walker {
