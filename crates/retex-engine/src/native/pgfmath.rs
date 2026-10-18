@@ -221,7 +221,33 @@ const FONT: &[&str] = &[
 /// The known combined fingerprints of each group.
 const FAST_OK: &[u64] = &[0x186b_fc2b_dc27_6b81];
 const SLOW_OK: &[u64] = &[0x5ad4_8ed5_2d53_a3d7];
-const FONT_OK: &[u64] = &[0x983c_00c6_ea54_f492];
+const FONT_OK: &[u64] = &[0x983c_00c6_ea54_f492, FONT_RAGGED];
+
+/// The `selectfont` hook with ragged2e's code in it (beamer): it then also
+/// runs `\@raggedtwoe@everyselectfont`, which is `\relax` or sets
+/// `\spaceskip` (locally, inside `\pgfmathparse`'s group). Its macros are
+/// checked by a further group ([`RAGGED`]).
+const FONT_RAGGED: u64 = 0x823c_261e_cf2b_cd21;
+
+/// What ragged2e's hook code runs.
+const RAGGED_NAMES: &[&str] = &[
+    "@raggedtwoe@everyselectfont",
+    "@raggedtwoe@everyselectfont@active",
+    "if@raggedtwoe@spaceskip",
+    "spaceskip",
+    "fontdimen",
+    "font",
+    "thr@@",
+    "tw@",
+    "z@",
+    "ifdim",
+    "else",
+    "fi",
+    "relax",
+];
+
+/// `\@raggedtwoe@everyselectfont` is `\relax` or the active code.
+const RAGGED_OK: &[u64] = &[0xcd97_13c2_b85a_57eb, 0x6a4c_7fbe_2f8b_6a95];
 
 /// Control sequences checked on each call (not fingerprinted).
 #[derive(Clone, Copy)]
@@ -327,11 +353,13 @@ struct Group {
     ids: Vec<CsId>,
     snap: Vec<Meaning>,
     ok: bool,
+    fp: u64,
 }
 
 struct State {
     groups: Vec<Group>,
     misc: Vec<CsId>,
+    ragged: super::deps::Deps,
 }
 
 thread_local! {
@@ -384,6 +412,7 @@ impl State {
                     names,
                     snap: Vec::new(),
                     ok: false,
+                    fp: 0,
                 }
             })
             .collect();
@@ -391,7 +420,11 @@ impl State {
             .iter()
             .map(|n| e.hash.lookup_or_insert(n.as_bytes()))
             .collect();
-        State { groups, misc }
+        State {
+            groups,
+            misc,
+            ragged: super::deps::Deps::new("pgfmath ragged2e", RAGGED_NAMES, RAGGED_OK),
+        }
     }
 
     /// Whether group `g` has its known definitions.
@@ -414,6 +447,7 @@ impl State {
             _ => FONT_OK,
         };
         gr.ok = known.contains(&fp);
+        gr.fp = fp;
         if super::debug() {
             let changed = gr
                 .ids
@@ -421,9 +455,23 @@ impl State {
                 .zip(&gr.snap)
                 .position(|(&id, m)| !e.eqtb.meaning(id).same_as(m));
             if let Some(k) = changed {
+                let m = e.eqtb.meaning(gr.ids[k]);
+                let mut body = String::new();
+                if let Some(mac) = &m.mac {
+                    for t in mac.tokens.iter() {
+                        if t.is_cs() {
+                            body.push('\\');
+                            body.push_str(&String::from_utf8_lossy(e.hash.name(t.cs_id())));
+                            body.push(' ');
+                        } else {
+                            body.push(char::from_u32(t.chr()).unwrap_or('?'));
+                        }
+                    }
+                }
                 eprintln!(
-                    "[native] pgfmath: \\{} changed",
-                    String::from_utf8_lossy(&gr.names[k])
+                    "[native] pgfmath: \\{} changed: {:?} {body}",
+                    String::from_utf8_lossy(&gr.names[k]),
+                    m.cmd
                 );
             }
             eprintln!(
@@ -1167,6 +1215,7 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     let id = |m: M| misc[m as usize];
     if !st.check(e, 1)
         || !st.check(e, 2)
+        || (st.groups[2].fp == FONT_RAGGED && !st.ragged.check(e))
         || !same(e, id(M::IfOctal), id(M::IfTrue))
         || !same(e, id(M::PostParse), id(M::Relax))
     {

@@ -196,7 +196,7 @@ fn expr(r: &mut Rng, depth: u32) -> String {
     e
 }
 
-fn document(exprs: &[String]) -> String {
+fn document(exprs: &[String], ragged: bool) -> String {
     let mut doc = String::from(
         "\\documentclass{article}\n\\usepackage{tikz}\n\\makeatletter\n\
          \\newdimen\\mylen \\mylen=3.7pt \\newcount\\mycnt \\mycnt=-7\n\
@@ -210,7 +210,20 @@ fn document(exprs: &[String]) -> String {
          \\meaning\\font@name\\space\\expandafter\\string\\lastnamedcs}\\par}\n\
          \\begin{document}\n\\scrollmode\n",
     );
+    if ragged {
+        // ragged2e's code in the selectfont hook, inactive and active.
+        doc = doc.replace(
+            "\\usepackage{tikz}",
+            "\\usepackage{tikz}\\usepackage{ragged2e}",
+        );
+    }
     for (i, e) in exprs.iter().enumerate() {
+        if ragged && i % 2 == 1 {
+            doc.push_str(&format!(
+                "{{\\RaggedRight\\relax\\T{{{e}}}\\immediate\\write\\out{{\\the\\spaceskip}}}}\n"
+            ));
+            continue;
+        }
         doc.push_str(&match i % 3 {
             0 => format!("\\T{{{e}}}\n"),
             // In a picture (\nullfont: the parser selects the font again).
@@ -250,9 +263,12 @@ fn native_pgfmathparse_matches_tex_code() {
     let mut r = Rng(42);
     let mut chunks: Vec<Vec<String>> = vec![FIXED.iter().map(|s| s.to_string()).collect()];
     chunks.push((0..200).map(|_| expr(&mut r, 0)).collect());
+    // With ragged2e (its code in the selectfont hook).
+    chunks.push(chunks[0].clone());
+    chunks.push((0..100).map(|_| expr(&mut r, 0)).collect());
     let mut compared = 0;
     for (k, exprs) in chunks.iter().enumerate() {
-        let doc = document(exprs);
+        let doc = document(exprs, k >= 2);
         for name in [format!("n{k}"), format!("r{k}")] {
             std::fs::write(dir.join(format!("{name}.tex")), &doc).unwrap();
         }
@@ -266,6 +282,12 @@ fn native_pgfmathparse_matches_tex_code() {
             log.contains("pgfmath native:"),
             "the native code never ran:\n{log}"
         );
+        if k >= 2 {
+            assert!(
+                log.contains("ragged2e dependencies: 0x6a4c7fbe2f8b6a95 matched"),
+                "ragged2e's active hook code was not seen"
+            );
+        }
         assert!(!reference.is_empty(), "no results");
         for (i, (a, b)) in native.lines().zip(reference.lines()).enumerate() {
             assert_eq!(a, b, "document {k}, line {}", i + 1);

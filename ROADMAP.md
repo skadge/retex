@@ -383,8 +383,8 @@ macros, `\xglobal@` reset, `\lastnamedcs`) is native; colour expressions
 (`red!50`, `.`), models and types still run as TeX. The beamer deck drops
 from 94.4 to 74.2 G instructions per pass, with identical PDF and log. Next
 there: `\colorlet{…}{.}` (8 900 calls, through `\extractcolorspec` and
-`\XC@definecolor`), and pgfmath in beamer, which declines because beamer
-puts code into the `selectfont` hook.
+`\XC@definecolor`). The native `\pgfmathparse` now also runs with
+ragged2e's code in the `selectfont` hook (beamer): 74.2 to 52.8 G.
 
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive

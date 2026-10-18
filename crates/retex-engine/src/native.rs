@@ -181,6 +181,17 @@ impl Engine {
         } else {
             one_step
         } {
+            if debug() {
+                eprintln!(
+                    "[native] \\{}: {}",
+                    n.name,
+                    if n.executes {
+                        "not executed by main control"
+                    } else {
+                        "single expansion step"
+                    }
+                );
+            }
             return false;
         }
         for p in [
@@ -193,6 +204,9 @@ impl Engine {
             ip::TRACINGNESTING,
         ] {
             if self.eqtb.int(p) > 0 {
+                if debug() {
+                    eprintln!("[native] \\{}: tracing", n.name);
+                }
                 return false;
             }
         }

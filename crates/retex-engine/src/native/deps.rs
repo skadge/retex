@@ -16,9 +16,10 @@ pub struct Deps {
     label: &'static str,
     names: &'static [&'static str],
     known: &'static [u64],
-    ids: Vec<CsId>,
+    ids: Vec<Option<CsId>>,
     snap: Vec<Meaning>,
     ok: bool,
+    undef: Meaning,
 }
 
 /// Whether a meaning counts as absent for `\ifx\csname…\endcsname\relax`
@@ -43,6 +44,7 @@ impl Deps {
             ids: Vec::new(),
             snap: Vec::new(),
             ok: false,
+            undef: Meaning::UNDEFINED,
         }
     }
 
@@ -55,7 +57,7 @@ impl Deps {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |b: u8| h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
         for &id in &self.ids {
-            let m = e.eqtb.meaning(id);
+            let m = id.map_or(&self.undef, |id| e.eqtb.meaning(id));
             if absent(m, &relax) {
                 eat(0xAA);
             } else if let Some(mac) = &m.mac {
@@ -78,20 +80,22 @@ impl Deps {
     }
 
     /// Whether every control sequence has its known meaning.
-    pub fn check(&mut self, e: &mut Engine) -> bool {
-        if self.ids.is_empty() {
+    pub fn check(&mut self, e: &Engine) -> bool {
+        if self.ids.len() != self.names.len() || self.ids.iter().any(Option::is_none) {
             self.ids = self
                 .names
                 .iter()
-                .map(|n| e.hash.lookup_or_insert(n.as_bytes()))
+                .map(|n| e.hash.lookup(n.as_bytes()))
                 .collect();
         }
+        let undef = self.undef.clone();
+        let meaning = |id: Option<CsId>| id.map_or(&undef, |id| e.eqtb.meaning(id));
         if self.snap.len() == self.ids.len()
             && self
                 .ids
                 .iter()
                 .zip(&self.snap)
-                .all(|(&id, m)| e.eqtb.meaning(id).same_as(m))
+                .all(|(&id, m)| meaning(id).same_as(m))
         {
             return self.ok;
         }
@@ -102,7 +106,7 @@ impl Deps {
                 .ids
                 .iter()
                 .zip(&self.snap)
-                .position(|(&id, m)| !e.eqtb.meaning(id).same_as(m))
+                .position(|(&id, m)| !meaning(id).same_as(m))
             {
                 eprintln!("[native] {}: \\{} changed", self.label, self.names[k]);
             }
@@ -112,11 +116,7 @@ impl Deps {
                 if self.ok { "matched" } else { "no match" }
             );
         }
-        self.snap = self
-            .ids
-            .iter()
-            .map(|&id| e.eqtb.meaning(id).clone())
-            .collect();
+        self.snap = self.ids.iter().map(|&id| meaning(id).clone()).collect();
         self.ok
     }
 }
