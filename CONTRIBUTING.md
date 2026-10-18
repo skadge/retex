@@ -178,6 +178,11 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
   `target/pgf-work/out/CONFIG/`. With `--filter REGEX` (matched against
   `CONFIG/NAME`), only the matching tests run, and only their entries in the
   existing JSON file are updated.
+* **Font subset tags.** A test whose difference file shows nothing but
+  different font subset tags (the six letters in `/BaseFont /ABCDEF+Name`
+  and their forms in ToUnicode CMaps) gets status `pass-tags`. It counts as
+  passing, also for the gate, and the summary shows it separately. luatex's
+  rule for choosing the tags is unknown; they do not affect rendering.
 * **Exit code.** `--baseline` always succeeds. Otherwise the command fails if
   any test that passes in the baseline fails with the candidate (the gate in
   ROADMAP.md). `--timeout SECS` (default 1800) limits each test.

@@ -365,8 +365,16 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
         },
     );
     let summary = summarize(&outcomes);
-    for (config, (pass, fail, timeout)) in &summary {
-        println!("{config:40} {pass:4} passed, {fail:4} failed, {timeout:3} timed out");
+    for (config, c) in &summary {
+        let tags = if c.pass_tags > 0 {
+            format!("; +{} pass except font subset tags", c.pass_tags)
+        } else {
+            String::new()
+        };
+        println!(
+            "{config:40} {:4} passed, {:4} failed, {:3} timed out{tags}",
+            c.pass, c.fail, c.timeout
+        );
     }
     println!("wall time {wall:.1} s with {jobs} worker(s)");
 
@@ -415,6 +423,7 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     for t in all.values() {
         let status = match t["status"].as_str() {
             Some("pass") => "pass",
+            Some(PASS_TAGS) => PASS_TAGS,
             Some("timeout") => "timeout",
             _ => "fail",
         };
@@ -435,19 +444,26 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     // Gate: every test that passes with the real luatex must pass.
     let Some(base) = previous else {
         println!("no bench/{name}-baseline.json: run `cargo xtask {name} --baseline` first");
-        return Ok(outcomes.iter().all(|o| o.status == "pass"));
+        return Ok(outcomes.iter().all(|o| is_pass(o.status)));
     };
     let base_pass: HashMap<String, bool> = test_entries(Some(&base))
-        .map(|(id, t)| (id, t["status"] == "pass"))
+        .map(|(id, t)| (id, t["status"].as_str().is_some_and(is_pass)))
         .collect();
     let regressions: Vec<&Outcome> = outcomes
         .iter()
-        .filter(|o| o.status != "pass" && base_pass.get(&o.test.id()) == Some(&true))
+        .filter(|o| !is_pass(o.status) && base_pass.get(&o.test.id()) == Some(&true))
         .collect();
-    let passing = outcomes.iter().filter(|o| o.status == "pass").count();
+    let passing = outcomes.iter().filter(|o| is_pass(o.status)).count();
+    let tags = outcomes.iter().filter(|o| o.status == PASS_TAGS).count();
+    let luatex = outcomes
+        .iter()
+        .filter(|o| base_pass.get(&o.test.id()) == Some(&true))
+        .count();
     println!(
-        "candidate passes {passing}/{} selected tests; {} test(s) that pass with luatex fail",
+        "candidate passes {passing}/{} selected tests ({} outright, +{tags} passing except \
+         font subset tags); luatex passes {luatex}; {} test(s) that pass with luatex fail",
         outcomes.len(),
+        passing - tags,
         regressions.len()
     );
     Ok(regressions.is_empty())
@@ -727,6 +743,12 @@ fn run_one(
         Some(124) | Some(137) | None => {
             ("timeout", format!("killed after {} s", timeout.as_secs()))
         }
+        Some(_) if has_diff && only_subset_tags_differ(&terminal, &diff, &test.name) => (
+            PASS_TAGS,
+            "output matches the reference once font subset tags \
+             (ABCDEF+ prefixes and their CMap forms) are normalised"
+                .to_string(),
+        ),
         Some(_) => ("fail", failure_reason(&terminal, &log, &diff, has_diff)),
     };
     Ok(Outcome {
@@ -735,6 +757,108 @@ fn run_one(
         seconds: outcome.elapsed.as_secs_f64(),
         reason,
     })
+}
+
+/// Status of a test whose only difference from the reference is in font
+/// subset tags. It counts as a pass, but is reported separately.
+pub const PASS_TAGS: &str = "pass-tags";
+
+/// Whether a status counts as passing (`pass` or [`PASS_TAGS`]).
+fn is_pass(status: &str) -> bool {
+    status == "pass" || status == PASS_TAGS
+}
+
+/// Whether a failed check differs from its reference only in font subset
+/// tags: of the difference files that l3build lists (observed terminal
+/// output: `Check failed with difference files` followed by `  - PATH`
+/// lines, which also name the files left in the sandbox by earlier tests),
+/// this test has exactly one, its `.luatex.diff`, and [`diff_is_tags_only`]
+/// holds for it.
+fn only_subset_tags_differ(terminal: &Path, diff: &Path, name: &str) -> bool {
+    let term = fs::read(terminal)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let Some((_, listed)) = term.split_once("Check failed with difference files") else {
+        return false;
+    };
+    let prefix = format!("{name}.");
+    let files: Vec<&str> = listed
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("- "))
+        .map(|f| f.rsplit('/').next().unwrap_or(f))
+        .filter(|f| f.starts_with(&prefix))
+        .collect();
+    if files != [format!("{name}.luatex.diff")] {
+        return false;
+    }
+    fs::read(diff).is_ok_and(|b| diff_is_tags_only(&String::from_utf8_lossy(&b)))
+}
+
+/// Replaces font subset tags by a placeholder: six uppercase letters before
+/// `+` in a font name (`/BaseFont /ABCDEF+LMRoman10-Regular`), and the forms
+/// that luatex writes in a ToUnicode CMap (observed: `(TeX-ABCDEF-Name-0)`,
+/// `/TeX-Identity-ABCDEF-Name`, `TeX ABCDEF-Name 0`, `/Ordering
+/// (ABCDEF-Name)`).
+fn normalise_subset_tags(line: &str) -> String {
+    use std::sync::LazyLock;
+    static PLUS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(^|[^A-Za-z0-9])[A-Z]{6}\+").expect("regex"));
+    static CMAP: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(TeX-Identity-|TeX-|TeX |\()[A-Z]{6}-").expect("regex"));
+    let line = PLUS.replace_all(line, "${1}******+");
+    CMAP.replace_all(&line, "${1}******-").into_owned()
+}
+
+/// Whether a context diff (`diff -c`, the format of l3build's difference
+/// files, observed) differs only in font subset tags: every hunk shows both
+/// sides, and the two sides are equal line by line once tags are normalised.
+/// Anything unexpected (another format, a one-sided hunk, an unknown line)
+/// keeps the test a failure.
+fn diff_is_tags_only(diff: &str) -> bool {
+    #[derive(PartialEq)]
+    enum Part {
+        Header,
+        Old,
+        New,
+    }
+    let mut lines = diff.lines();
+    if !lines.next().is_some_and(|l| l.starts_with("*** "))
+        || !lines.next().is_some_and(|l| l.starts_with("--- "))
+    {
+        return false;
+    }
+    let mut hunks = 0;
+    let (mut old, mut new) = (Vec::new(), Vec::new());
+    let mut part = Part::Header;
+    let finish = |old: &mut Vec<String>, new: &mut Vec<String>| {
+        let ok = !old.is_empty() && *old == *new;
+        old.clear();
+        new.clear();
+        ok
+    };
+    for line in lines {
+        if line == "***************" {
+            if hunks > 0 && !(part == Part::New && finish(&mut old, &mut new)) {
+                return false;
+            }
+            hunks += 1;
+            part = Part::Header;
+        } else if line.starts_with("*** ") && line.ends_with(" ****") && part == Part::Header {
+            part = Part::Old;
+        } else if line.starts_with("--- ") && line.ends_with(" ----") && part == Part::Old {
+            part = Part::New;
+        } else if line.starts_with("\\ ") {
+            // `\ No newline at end of file`.
+        } else {
+            let target = match (&part, line.get(..2)) {
+                (Part::Old, Some("  " | "! " | "- ")) => &mut old,
+                (Part::New, Some("  " | "! " | "+ ")) => &mut new,
+                _ => return false,
+            };
+            target.push(normalise_subset_tags(&line[2..]));
+        }
+    }
+    hunks > 0 && part == Part::New && finish(&mut old, &mut new)
 }
 
 /// A short explanation of a failure, from the terminal output and the log.
@@ -797,14 +921,14 @@ fn print_table(outcomes: &[Outcome], baseline: Option<&Value>) {
     println!();
     if baseline.is_some() {
         println!(
-            "{:width$}  {:7}  {:>8}  luatex",
+            "{:width$}  {:9}  {:>8}  luatex",
             "test", "result", "time (s)"
         );
     } else {
-        println!("{:width$}  {:7}  {:>8}", "test", "result", "time (s)");
+        println!("{:width$}  {:9}  {:>8}", "test", "result", "time (s)");
     }
     for o in outcomes {
-        let mut line = format!("{:width$}  {:7}  {:>8.1}", o.test.id(), o.status, o.seconds);
+        let mut line = format!("{:width$}  {:9}  {:>8.1}", o.test.id(), o.status, o.seconds);
         if baseline.is_some() {
             line.push_str(&format!(
                 "  {}",
@@ -816,8 +940,17 @@ fn print_table(outcomes: &[Outcome], baseline: Option<&Value>) {
     println!();
 }
 
-fn summarize(outcomes: &[Outcome]) -> BTreeMap<String, (usize, usize, usize)> {
-    let mut m: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+/// Per-group counts of the summary.
+#[derive(Default)]
+struct Counts {
+    pass: usize,
+    pass_tags: usize,
+    fail: usize,
+    timeout: usize,
+}
+
+fn summarize(outcomes: &[Outcome]) -> BTreeMap<String, Counts> {
+    let mut m: BTreeMap<String, Counts> = BTreeMap::new();
     for o in outcomes {
         let key = if o.test.module.is_empty() {
             o.test.config.clone()
@@ -826,9 +959,10 @@ fn summarize(outcomes: &[Outcome]) -> BTreeMap<String, (usize, usize, usize)> {
         };
         let e = m.entry(key).or_default();
         match o.status {
-            "pass" => e.0 += 1,
-            "timeout" => e.2 += 1,
-            _ => e.1 += 1,
+            "pass" => e.pass += 1,
+            PASS_TAGS => e.pass_tags += 1,
+            "timeout" => e.timeout += 1,
+            _ => e.fail += 1,
         }
     }
     m
@@ -909,5 +1043,65 @@ mod tests {
             assert!(c.iter().all(|x| x.group() == c[0].group()));
         }
         assert_eq!(chunks.len(), 4);
+    }
+
+    const HEAD: &str = "*** ./build/test/t.tpf\tdate\n--- ./build/test/t.luatex.pdf\tdate\n";
+
+    #[test]
+    fn tag_only_diff_passes() {
+        let diff = format!(
+            "{HEAD}***************\n\
+             *** 5,9 ****\n\
+             \x20 endobj\n\
+             ! << /Type /FontDescriptor /FontName /WWFETY+LMRoman10-Regular /Flags 4 >>\n\
+             ! %%BeginResource: CMap (TeX-WWFETY-LMRoman10-Regular-0)\n\
+             ! /Ordering (WWFETY-LMRoman10-Regular)\n\
+             \x20 endobj\n\
+             --- 5,9 ----\n\
+             \x20 endobj\n\
+             ! << /Type /FontDescriptor /FontName /OOCGDN+LMRoman10-Regular /Flags 4 >>\n\
+             ! %%BeginResource: CMap (TeX-OOCGDN-LMRoman10-Regular-0)\n\
+             ! /Ordering (OOCGDN-LMRoman10-Regular)\n\
+             \x20 endobj\n\
+             ***************\n\
+             *** 20,22 ****\n\
+             ! /CMapName /TeX-Identity-WWFETY-LMRoman10-Regular def\n\
+             ! %%Title: (TeX-WWFETY-LMRoman10-Regular-0 TeX WWFETY-LMRoman10-Regular 0)\n\
+             \x20 /CMapType 2 def\n\
+             --- 20,22 ----\n\
+             ! /CMapName /TeX-Identity-OOCGDN-LMRoman10-Regular def\n\
+             ! %%Title: (TeX-OOCGDN-LMRoman10-Regular-0 TeX OOCGDN-LMRoman10-Regular 0)\n\
+             \x20 /CMapType 2 def\n"
+        );
+        assert!(diff_is_tags_only(&diff));
+    }
+
+    #[test]
+    fn tag_and_other_change_fails() {
+        let diff = format!(
+            "{HEAD}***************\n\
+             *** 5,7 ****\n\
+             \x20 endobj\n\
+             ! << /BaseFont /WWFETY+LMRoman10-Regular >>\n\
+             ! << /Length 4545 >>\n\
+             --- 5,7 ----\n\
+             \x20 endobj\n\
+             ! << /BaseFont /OOCGDN+LMRoman10-Regular >>\n\
+             ! << /Length 4549 >>\n"
+        );
+        assert!(!diff_is_tags_only(&diff));
+        // A one-sided hunk (lines added or removed) is never tags only.
+        let added = format!(
+            "{HEAD}***************\n*** 1,2 ****\n--- 1,3 ----\n\
+             \x20 a\n+ /BaseFont /WWFETY+X\n\x20 b\n"
+        );
+        assert!(!diff_is_tags_only(&added));
+        // A six-letter word that is not a tag is not normalised.
+        let word = format!(
+            "{HEAD}***************\n*** 1 ****\n! WARN TEX-MC-ABCDEF-NO-KIDS\n\
+             --- 1 ----\n! WARN TEX-MC-UVWXYZ-NO-KIDS\n"
+        );
+        assert!(!diff_is_tags_only(&word));
+        assert!(!diff_is_tags_only(""));
     }
 }
