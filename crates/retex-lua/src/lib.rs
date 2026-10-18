@@ -347,6 +347,20 @@ impl LuaTexHost {
     }
 }
 
+/// LuaTeX's fatal error for a callback that returns something other than
+/// a node (observed for a number, a string and a table): a number taken
+/// as a direct node could be any node, and lists would get cycles.
+fn not_a_node(engine: &mut Engine, v: &Value) -> ! {
+    let ty = match v {
+        Value::Integer(_) => "number",
+        _ => v.type_name(),
+    };
+    engine.luatex_fatal(
+        "node lib",
+        &format!("lua <node> expected, not an object with type {ty}"),
+    )
+}
+
 /// `p`, or the empty list if a callback freed it (`node.flush_list(h)
 /// return h`): the engine would use the freed nodes, whose places new
 /// nodes take (a box would contain itself). LuaTeX crashes.
@@ -440,8 +454,8 @@ impl LuaHost for LuaTexHost {
                 Ok(n) => retex_engine::nodes::NodeRef(n.0),
                 Err(_) => head,
             },
-            Ok(Value::Integer(n)) => retex_engine::nodes::NodeRef(n as u32),
-            Ok(_) => head,
+            Ok(Value::Nil | Value::Boolean(true)) => head,
+            Ok(other) => not_a_node(engine, &other),
             Err(e) => {
                 engine.lua_error(&lua_error_message(&e));
                 head
@@ -475,7 +489,9 @@ impl LuaHost for LuaTexHost {
                 Ok(n) => Some(retex_engine::nodes::NodeRef(n.0)),
                 Err(_) => None,
             },
-            Ok(Value::Integer(n)) => Some(retex_engine::nodes::NodeRef(n as u32)),
+            Ok(v @ (Value::Integer(_) | Value::Number(_) | Value::String(_) | Value::Table(_))) => {
+                not_a_node(engine, &v)
+            }
             Ok(_) => None,
             Err(e) => {
                 engine.lua_error(&lua_error_message(&e));

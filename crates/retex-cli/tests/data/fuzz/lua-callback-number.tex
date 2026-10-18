@@ -1,0 +1,9 @@
+% Fuzzing: an hpack_filter returning 42 made node 42 of the arena the
+% box's list, whatever it was, and the box got a cycle that shipping out
+% followed until the stack overflowed. LuaTeX stops with the fatal error
+% "lua <node> expected, not an object with type number"; so does retex.
+\catcode`\{=1 \catcode`\}=2
+\font\rm=cmr10 \rm
+\directlua{callback.register("hpack_filter", function(h) return 42 end)}
+\setbox0\hbox{x}\shipout\box0
+\csname end\endcsname
