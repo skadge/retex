@@ -350,19 +350,19 @@ impl Kpathsea {
             // An environment value's extra colon (leading, trailing or
             // doubled) stands for the value from texmf.cnf (kpathsea
             // manual, "Default expansion").
+            // The environment comes first, for all the format's variables
+            // (`TEXFONTS` for any font format), then texmf.cnf.
             let mut raw = None;
-            for var in info.env_vars {
-                if let Some(env) = self.env_var(var) {
-                    let below = self
-                        .cnf_var(var)
-                        .unwrap_or_else(|| info.default_path.to_owned());
-                    raw = Some(expand::expand_default(&self.expand_tilde(&env), &below));
-                    break;
-                }
-                if let Some(v) = self.raw_var(var) {
-                    raw = Some(v);
-                    break;
-                }
+            if let Some(env) = info.env_vars.iter().find_map(|v| self.env_var(v)) {
+                let below = info
+                    .env_vars
+                    .iter()
+                    .find_map(|v| self.cnf_var(v))
+                    .unwrap_or_else(|| info.default_path.to_owned());
+                raw = Some(expand::expand_default(&self.expand_tilde(&env), &below));
+            }
+            if raw.is_none() {
+                raw = info.env_vars.iter().find_map(|v| self.raw_var(v));
             }
             let raw = raw.unwrap_or_else(|| info.default_path.to_owned());
             let expanded = self.expand_vars(&raw);
