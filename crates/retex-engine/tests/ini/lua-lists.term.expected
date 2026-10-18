@@ -1,0 +1,28 @@
+ restricted system commands enabled.
+(./lua-lists.tex
+lists table
+page_ins_head: nil
+contrib_head: nil
+page_head: nil
+temp_head: nil
+hold_head: nil
+adjust_head: nil
+pre_adjust_head: nil
+align_head: nil
+page_disc: nil
+split_disc: nil
+align list 0 records 0
+lists table
+page_ins_head: nil
+contrib_head: nil
+page_head: nil
+temp_head: nil
+hold_head: nil
+adjust_head: nil
+pre_adjust_head: nil
+align_head: glue 12
+page_disc: nil
+split_disc: nil
+align list 7 records 3)
+No pages of output.
+Transcript written on lua-lists.log.

@@ -1,0 +1,18 @@
+% tex.lists: the lists after the engine's heads; align_head holds the preamble.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\def\p{\directlua{
+  local l = tex.lists
+  texio.write_nl("lists " .. type(l))
+  for _, k in ipairs{"page_ins_head", "contrib_head", "page_head", "temp_head", "hold_head", "adjust_head", "pre_adjust_head", "align_head", "page_disc", "split_disc"} do
+    local n = l[k]
+    texio.write_nl(k .. ": " .. (n and (node.type(n.id) .. " " .. tostring(n.subtype)) or "nil"))
+  end
+  local c = 0
+  for n in node.traverse(l.align_head) do c = c + 1 end
+  texio.write_nl("align list " .. c .. " records " .. node.count(node.id("align_record"), l.align_head))
+}}
+\p
+\tabskip=1pt
+\setbox0\vbox{\halign{#\p&#\tabskip=2pt&#\cr x&y&z\cr}}
+\end

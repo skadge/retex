@@ -1,0 +1,16 @@
+ restricted system commands enabled.
+**align-pack-filters.tex
+(./align-pack-filters.tex
+hpack align_set head=glyph nest=4 top=temp
+hpack align_set head=glyph nest=4 top=temp
+hpack fin_row head=glue nest=3 top=temp
+hpack align_set head=glyph nest=4 top=temp
+hpack fin_row head=glue nest=3 top=temp
+vpack vbox head=hlist nest=1
+hpack adjusted_hbox head=glyph nest=5 top=temp
+vpack align_set head=hlist nest=4
+vpack fin_row head=glue nest=3
+vpack preamble head=glue nest=2
+hpack hbox head=vlist nest=1 top=temp)
+No pages of output.
+
