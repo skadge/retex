@@ -1,0 +1,12 @@
+% Fuzzing: token.scan_argument() on a macro with parameters read the
+% macro's replacement text, whose #1 referred to a parameter that did not
+% exist (a panic). LuaTeX calls the macro, which takes its arguments from
+% what follows (observed: "Argument of \z has an extra }").
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\z#1{[#1]}
+\def\y#1#2{(#2)}
+\directlua{texio.write_nl("A:" .. token.scan_argument())}\z{q}
+\directlua{texio.write_nl("B:" .. token.scan_argument(false))}\z{q}
+\directlua{texio.write_nl("C:" .. token.scan_argument())}\y
+\directlua{texio.write_nl("D:" .. token.scan_argument())}{\z{w}}
+\csname end\endcsname

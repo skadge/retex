@@ -1,0 +1,10 @@
+% Fuzzing: \csname in a box specification defines a control sequence
+% after \hbox has saved its box kind, so the save stack held that
+% definition's restore entry above the kind, and the end of the box found
+% it instead of the kind (a debug assertion; release builds used kind 0).
+% The kind is now found below such entries, which stay for the enclosing
+% group, as in TeX.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\Ustartmath\hbox\csname\relax}
+\csname end\endcsname

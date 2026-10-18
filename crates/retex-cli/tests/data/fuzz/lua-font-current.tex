@@ -1,0 +1,8 @@
+% Fuzzing: font.current(-1) made font 4294967295 current, and the next
+% \fontdimen of the current font indexed the font table out of range.
+% LuaTeX ignores a negative id and rejects an id of no font
+% ("expected a valid font id").
+\catcode`\{=1 \catcode`\}=2
+\directlua{font.current(-1) print(pcall(font.current, 9999))}
+\fontdimen2\font=1pt \showthe\fontdimen2\font
+\csname end\endcsname

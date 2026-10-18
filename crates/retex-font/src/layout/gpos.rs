@@ -147,6 +147,7 @@ fn mark_array(data: &[u8], offset: usize) -> Result<Vec<MarkRecord>, Error> {
     let mut r = Reader::at(data, offset)?;
     let n = r.u16()?;
     let mut out = Vec::with_capacity(n as usize);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         let class = r.u16()?;
         let ao = r.u16()? as usize;
@@ -163,6 +164,7 @@ fn anchor_matrix(
     r: &mut Reader<'_>,
 ) -> Result<Vec<Option<Anchor>>, Error> {
     let mut row = Vec::with_capacity(classes);
+    crate::reader::charge(classes)?;
     for _ in 0..classes {
         let o = r.u16()? as usize;
         row.push(if o == 0 {
@@ -187,6 +189,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
                 2 => {
                     let n = r.u16()?;
                     let mut v = Vec::with_capacity(n as usize);
+                    crate::reader::charge(n)?;
                     for _ in 0..n {
                         v.push(ValueRecord::parse(&mut r, vf)?);
                     }
@@ -206,6 +209,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
                     let n = r.u16()?;
                     let mut sets = Vec::with_capacity(n as usize);
                     let mut pairs = Vec::new();
+                    crate::reader::charge(n)?;
                     for _ in 0..n {
                         let so = offset + r.u16()? as usize;
                         let mut s = Reader::at(data, so)?;
@@ -222,6 +226,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
                                 (u16::from_be_bytes([c[0], c[1]]), v, ValueRecord::default())
                             }));
                         } else {
+                            crate::reader::charge(m)?;
                             for _ in 0..m {
                                 let g = s.u16()?;
                                 let v1 = ValueRecord::parse(&mut s, vf1)?;
@@ -244,6 +249,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
                     let class2_count = r.u16()?;
                     let total = c1 as usize * class2_count as usize;
                     let mut values = Vec::with_capacity(total);
+                    crate::reader::charge(total)?;
                     for _ in 0..total {
                         let v1 = ValueRecord::parse(&mut r, vf1)?;
                         let v2 = ValueRecord::parse(&mut r, vf2)?;
@@ -265,6 +271,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
             let coverage = Coverage::parse(data, offset + r.u16()? as usize)?;
             let n = r.u16()?;
             let mut anchors = Vec::with_capacity(n as usize);
+            crate::reader::charge(n)?;
             for _ in 0..n {
                 let en = r.u16()? as usize;
                 let ex = r.u16()? as usize;
@@ -292,6 +299,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
             let mut b = Reader::at(data, bo)?;
             let n = b.u16()?;
             let mut base_anchors = Vec::with_capacity(n as usize);
+            crate::reader::charge(n)?;
             for _ in 0..n {
                 base_anchors.push(anchor_matrix(data, bo, classes, &mut b)?);
             }
@@ -312,11 +320,13 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
             let mut l = Reader::at(data, lo)?;
             let n = l.u16()?;
             let mut lig_anchors = Vec::with_capacity(n as usize);
+            crate::reader::charge(n)?;
             for _ in 0..n {
                 let ao = lo + l.u16()? as usize;
                 let mut a = Reader::at(data, ao)?;
                 let comps = a.u16()?;
                 let mut lig = Vec::with_capacity(comps as usize);
+                crate::reader::charge(comps)?;
                 for _ in 0..comps {
                     lig.push(anchor_matrix(data, ao, classes, &mut a)?);
                 }

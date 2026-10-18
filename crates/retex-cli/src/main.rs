@@ -748,7 +748,30 @@ impl Driver {
     }
 }
 
+/// The stack size of the thread that runs the engine. TeX's procedures
+/// recurse over nested boxes (shipping out, copying, freeing), and boxes
+/// can nest deeper than the main thread's stack allows: LuaTeX ships out
+/// 20000 nested boxes. The memory is only reserved; pages are used as
+/// the stack grows.
+const ENGINE_STACK: usize = 256 << 20;
+
 fn main() -> ExitCode {
+    let engine = std::thread::Builder::new()
+        .name("main".to_owned())
+        .stack_size(ENGINE_STACK)
+        .spawn(|| {
+            snapshot::ON_ENGINE_THREAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            run_main()
+        });
+    match engine.map(std::thread::JoinHandle::join) {
+        Ok(Ok(code)) => code,
+        Ok(Err(panic)) => std::panic::resume_unwind(panic),
+        // No thread: run here.
+        Err(_) => run_main(),
+    }
+}
+
+fn run_main() -> ExitCode {
     let args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {

@@ -160,11 +160,10 @@ impl Engine {
                 self.scan_font_ident();
                 let f = self.cur_val.max(0) as u32;
                 if f == 0 {
-                    // A fatal error in LuaTeX.
-                    self.print_err(&format!("invalid font identifier when asking '{k}'"));
-                    self.help(&[]);
-                    self.error();
-                    return self.ins_list(Rc::from(crate::the::str_toks(b"0")));
+                    // A fatal error, as in LuaTeX, which names fontobjnum
+                    // 'objnum' (observed).
+                    let k = if k == "fontobjnum" { "objnum" } else { k };
+                    self.pdf_fatal(&format!("invalid font identifier when asking '{k}'"));
                 }
                 match k {
                     "fontname" => self.pdf_font(f).0.to_string().into_bytes(),
@@ -181,10 +180,7 @@ impl Engine {
                 self.scan_int();
                 let page = self.cur_val;
                 if page <= 0 {
-                    self.print_err("invalid page number when asking 'pageref'");
-                    self.help(&[]);
-                    self.error();
-                    b"0".to_vec()
+                    self.pdf_fatal("invalid page number when asking 'pageref'");
                 } else {
                     self.pdf_page_ref(page).to_string().into_bytes()
                 }

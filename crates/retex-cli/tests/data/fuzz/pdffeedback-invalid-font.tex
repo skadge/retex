@@ -1,0 +1,9 @@
+% Fuzzing: \pdffeedback fontobjnum of no font (here after "Missing font
+% identifier") was an ordinary error in retex, and the input then looped
+% forever through \x, while LuaTeX stops with the fatal error "(pdf
+% backend): invalid font identifier when asking 'objnum'"; likewise for
+% fontname, fontsize and an invalid pageref. These are now fatal.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives('',tex.extraprimitives())}
+\outputmode=1
+\protected\edef\x{\pdffeedback fontobjnum\char65}\edef\x{\x}}\x

@@ -1,0 +1,11 @@
+% Fuzzing: \leftghost scanned a character number, so "\leftghost\show\def"
+% gave "Missing number" and went on to \def, which led to an endless
+% loop, while LuaTeX 1.22 reads the next token (expanding macros) and
+% appends nothing (observed: "\leftghost 65x" gives "5x").
+\catcode`\{=1 \catcode`\}=2 \directlua{tex.enableprimitives("",tex.extraprimitives())}\font\rm=cmr10 \rm \showboxdepth=10 \showboxbreadth=100
+\setbox0\hbox{\leftghost 65x}\showbox0
+\setbox0\hbox{\leftghost\char66 x}\showbox0
+\setbox0\hbox{\rightghost\relax x}\showbox0
+\par
+\leftghost
+\def\c##{\c\relax}\c126

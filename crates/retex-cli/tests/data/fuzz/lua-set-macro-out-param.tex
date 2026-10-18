@@ -1,0 +1,10 @@
+% Fuzzing: token.set_macro tokenizes its text with the current catcodes,
+% and a character of category 5 becomes an out_param token (LuaTeX makes
+% one too: \show gives "#!"). Expanding the macro read parameter 34 of a
+% macro with none and panicked; such tokens now vanish.
+\catcode`\{=1 \catcode`\}=2
+\catcode`\#=5
+\directlua{token.set_macro("b", "a" .. string.char(35) .. "b", "global")}
+\catcode`\#=6
+\show\b \message{[\b]}
+\csname end\endcsname

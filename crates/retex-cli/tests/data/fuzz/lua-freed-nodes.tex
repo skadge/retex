@@ -1,0 +1,18 @@
+% Fuzzing: an hpack_filter that flushes the list and returns it made the
+% engine pack freed nodes; the box took the place of the freed glyph and
+% contained itself, and shipping it out overflowed the stack (LuaTeX
+% crashes). A freed list returned by a callback is now the empty list.
+% Freeing a node twice put it in the free list twice, so that two new
+% nodes shared one place; the second free is now ignored.
+\catcode`\{=1 \catcode`\}=2
+\font\rm=cmr10 \rm
+\directlua{local n = node.new("glyph") node.free(n) node.free(n)
+  local a, b = node.new("kern"), node.new("penalty")
+  texio.write_nl(tostring(a == b) .. " " .. a.id .. " " .. b.id)}
+\directlua{callback.register("hpack_filter",
+  function(h) if h then node.flush_list(h) end return h end)}
+\setbox0\hbox{x}\shipout\box0
+\directlua{callback.register("hpack_filter",
+  function(h) if h then node.flush_list(h) end return true end)}
+\shipout\hbox{y}
+\csname end\endcsname

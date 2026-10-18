@@ -116,6 +116,35 @@ impl Engine {
                 if let Some(e) = other {
                     self.save.stack.push(e);
                 }
+                self.pop_saved_below()
+            }
+        }
+    }
+
+    /// The topmost auxiliary value of the current group when other entries
+    /// lie above it: a definition made while the value was waiting (the
+    /// `\csname` of `\hbox\csname\relax}` defines a control sequence
+    /// while the box specification is scanned) saves the old meaning
+    /// there. As in TeX, that entry stays and is restored when the
+    /// enclosing group ends.
+    #[cold]
+    fn pop_saved_below(&mut self) -> i64 {
+        let found = self
+            .save
+            .stack
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e, SaveEntry::Boundary { .. }))
+            .position(|e| matches!(e, SaveEntry::Value(_)));
+        match found {
+            Some(k) => {
+                let i = self.save.stack.len() - 1 - k;
+                match self.save.stack.remove(i) {
+                    SaveEntry::Value(v) => v,
+                    _ => 0,
+                }
+            }
+            None => {
                 debug_assert!(false, "save stack out of sync");
                 0
             }
@@ -1517,20 +1546,12 @@ impl Engine {
         self.tail_append(p);
     }
 
-    /// `\leftghost`, `\rightghost`.
+    /// `\leftghost`, `\rightghost`: LuaTeX 1.22 reads the next token,
+    /// expanding macros, and appends nothing (observed: `\leftghost 65x`
+    /// gives "5x", `\leftghost\char66` typesets "66", a macro loses its
+    /// first token).
     fn append_ghost(&mut self) {
-        let right = self.cur_chr == 1;
-        self.scan_char_num();
-        let f = self.eqtb.cur_font.val;
-        let g = self.new_char_node(f, self.cur_val as u32);
-        let sub = crate::nodes::glyph_sub::GHOST
-            | if right {
-                crate::nodes::glyph_sub::RIGHT
-            } else {
-                crate::nodes::glyph_sub::LEFT
-            };
-        self.nodes.set_subtype(g, sub);
-        self.tail_append(g);
+        self.get_x_token();
     }
 
     /// `\localleftbox{…}`, `\localrightbox{…}`.

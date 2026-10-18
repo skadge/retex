@@ -71,7 +71,14 @@ pub mod id {
     pub const PAGE_INSERT: u8 = 33;
     pub const SPLIT_INSERT: u8 = 34;
     pub const TEMP: u8 = 41;
+    /// A freed node (in the arena's free list).
+    pub const FREE: u8 = 255;
 }
+
+/// The deepest nesting of boxes that is copied and shipped out (TeX
+/// builds at most 1000 levels at a time, LuaTeX ships out 20000 boxes
+/// nested in each other, and Lua code can make a box contain itself).
+pub const MAX_NESTING: u32 = 50_000;
 
 /// Glue subtypes (LuaTeX numbering).
 #[allow(missing_docs)]
@@ -764,6 +771,8 @@ pub struct Properties {
 #[derive(Debug, Clone)]
 pub struct Nodes {
     nodes: Vec<Node>,
+    /// The nesting depth of [`Nodes::copy_list`].
+    copy_depth: u32,
     /// Where writes to nodes outside the arena go: Lua code can name any
     /// number as a direct node.
     sink: Node,
@@ -813,6 +822,7 @@ impl Nodes {
     pub fn new() -> Self {
         Nodes {
             nodes: vec![Node::temp()],
+            copy_depth: 0,
             sink: Node::temp(),
             free: Vec::new(),
             in_use: 0,
@@ -912,9 +922,12 @@ impl Nodes {
 
     /// Frees a single node (not its sublists).
     pub fn free(&mut self, p: NodeRef) {
-        if p.is_null() || p.0 as usize >= self.nodes.len() {
+        // Lua code can free a node twice (LuaTeX corrupts its memory);
+        // a node in the free list twice would be allocated twice.
+        if p.is_null() || p.0 as usize >= self.nodes.len() || self.is_free(p) {
             return;
         }
+        self.at_mut(p).id = id::FREE;
         self.at_mut(p).data = NodeData::Temp;
         self.at_mut(p).attr = None;
         self.free.push(p.0);
@@ -922,6 +935,12 @@ impl Nodes {
         if !self.props.nodes.is_empty() && self.props.nodes.remove(&p.0) && self.props.flush {
             self.props.events.push(PropEvent::Flush(p.0));
         }
+    }
+
+    /// Whether `p` was freed (and not allocated again).
+    #[inline]
+    pub fn is_free(&self, p: NodeRef) -> bool {
+        self.at(p).id == id::FREE
     }
 
     /// The node at `p`.
@@ -1053,6 +1072,12 @@ impl Nodes {
     pub fn copy_list(&mut self, mut p: NodeRef) -> NodeRef {
         let mut head = NodeRef::NULL;
         let mut tail = NodeRef::NULL;
+        // Lists nested deeper than this are cut off: only Lua code makes
+        // them, with a box that contains itself (LuaTeX crashes).
+        if self.copy_depth >= MAX_NESTING {
+            return head;
+        }
+        self.copy_depth += 1;
         while !p.is_null() {
             let q = self.copy_node(p);
             if head.is_null() {
@@ -1063,6 +1088,7 @@ impl Nodes {
             tail = q;
             p = self.next(p);
         }
+        self.copy_depth -= 1;
         head
     }
 

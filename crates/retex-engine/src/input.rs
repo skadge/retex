@@ -211,6 +211,21 @@ pub enum ScannerStatus {
 /// `stack_size`, observed).
 const INPUT_STACK_SIZE: usize = 10_000;
 
+/// LuaTeX's limit on nested text input levels (`max_in_open`, observed:
+/// "text input levels=15").
+pub const MAX_IN_OPEN: usize = 15;
+
+/// Whether a text level counts towards [`MAX_IN_OPEN`]: files,
+/// `\scantokens` pseudo-files and `\read` streams, but not the terminal
+/// or lines printed from Lua.
+fn counts_as_open(source: &LineSource) -> bool {
+    match source {
+        LineSource::File { .. } | LineSource::Read(_) => true,
+        LineSource::Lines { pseudo, .. } => *pseudo,
+        _ => false,
+    }
+}
+
 /// The input stack.
 #[derive(Debug)]
 pub struct InputState {
@@ -230,6 +245,9 @@ pub struct InputState {
     pub force_eof: bool,
     /// Line number of the most recent `\read` line, etc.
     pub last_line: i32,
+    /// Text levels open on files, `\scantokens` pseudo-files and `\read`
+    /// streams (TeX's `in_open`).
+    pub in_open: usize,
 }
 
 impl Default for InputState {
@@ -243,6 +261,7 @@ impl Default for InputState {
             open_parens: 0,
             force_eof: false,
             last_line: 0,
+            in_open: 0,
         }
     }
 }
@@ -514,8 +533,13 @@ impl Engine {
         }
     }
 
-    /// Pushes a text level reading `source`.
+    /// Pushes a text level reading `source`. Files, pseudo-files and
+    /// `\read` streams nest at most [`MAX_IN_OPEN`] deep, as in LuaTeX.
     pub fn begin_file_reading(&mut self, source: LineSource, name: Vec<u8>, is_input_file: bool) {
+        if counts_as_open(&source) {
+            self.check_in_open();
+            self.input.in_open += 1;
+        }
         self.push_input(Level::Text(Box::new(TextLevel {
             state: LexState::NewLine,
             buf: Vec::new(),
@@ -533,13 +557,21 @@ impl Engine {
         self.sync_input_changed();
     }
 
+    /// Stops if no further file can be opened (`begin_file_reading`
+    /// checks this before `\input` shows the file name).
+    pub(crate) fn check_in_open(&mut self) {
+        if self.input.in_open >= MAX_IN_OPEN {
+            self.overflow("text input levels", MAX_IN_OPEN as i64);
+        }
+    }
+
     /// Pops the current text level (`end_file_reading`).
     pub fn end_file_reading(&mut self) {
         let lvl = self.input.stack.pop();
         if let Some(Level::Text(t)) = lvl
-            && let LineSource::Read(n) = t.source
+            && counts_as_open(&t.source)
         {
-            let _ = n;
+            self.input.in_open = self.input.in_open.saturating_sub(1);
         }
         self.sync_input_changed();
     }
@@ -708,10 +740,17 @@ impl Engine {
                                 Cmd::RightBrace => self.input.align_state -= 1,
                                 Cmd::CarRet => {
                                     // out_param: insert the macro parameter.
-                                    let p = self.input.param_stack
-                                        [t.param_start + self.cur_chr as usize - 1]
-                                        .clone();
-                                    self.begin_token_list(p, TokKind::Parameter);
+                                    // Lua code can make out_param tokens
+                                    // outside macros (token.set_macro with
+                                    // a character of category 5); they
+                                    // stand for no parameter and vanish.
+                                    let p = (self.cur_chr as usize)
+                                        .checked_sub(1)
+                                        .and_then(|i| self.input.param_stack.get(t.param_start + i))
+                                        .cloned();
+                                    if let Some(p) = p {
+                                        self.begin_token_list(p, TokKind::Parameter);
+                                    }
                                     continue 'restart;
                                 }
                                 _ => {}

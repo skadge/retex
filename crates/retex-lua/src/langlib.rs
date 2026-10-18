@@ -173,7 +173,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "hyphenate",
-        lua.create_function(|_, _args: MultiValue| Ok(true))?,
+        // The list must be a node (observed: lang.hyphenate(nil) is
+        // LuaTeX's fatal "lua <node> expected").
+        lua.create_function(|lua, args: MultiValue| {
+            let first = args.front().cloned().unwrap_or(Value::Nil);
+            if crate::nodelib::to_ref(&first).is_none() || matches!(first, Value::Integer(_)) {
+                return Err(crate::texlib::not_a_node(lua, &first));
+            }
+            Ok(true)
+        })?,
     )?;
     lua.globals().set("lang", t)?;
     Ok(())

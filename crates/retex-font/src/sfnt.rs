@@ -404,6 +404,10 @@ pub fn parse_name(data: &[u8]) -> Result<Vec<NameRecord>, Error> {
     let storage = r.u16()? as usize;
     let strings = slice_from(data, storage)?;
     let mut out = Vec::with_capacity(count as usize);
+    // Records may share their strings, but a malformed table can make
+    // 65535 records of the same 64 KiB string (4 GiB of names): records
+    // beyond a few times the string storage are left out.
+    let mut budget = strings.len().saturating_mul(4).saturating_add(1 << 16);
     for _ in 0..count {
         let platform_id = r.u16()?;
         let encoding_id = r.u16()?;
@@ -414,6 +418,10 @@ pub fn parse_name(data: &[u8]) -> Result<Vec<NameRecord>, Error> {
         let Some(bytes) = strings.get(offset..offset + length) else {
             continue;
         };
+        let Some(rest) = budget.checked_sub(length) else {
+            break;
+        };
+        budget = rest;
         let value = if platform_id == 0 || platform_id == 3 {
             let units: Vec<u16> = bytes
                 .chunks_exact(2)
@@ -432,4 +440,30 @@ pub fn parse_name(data: &[u8]) -> Result<Vec<NameRecord>, Error> {
         });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shared_name_strings_have_a_budget() {
+        // 5000 records, all naming the same 60000-byte string: 300 MB of
+        // names without the budget.
+        let n: u16 = 5000;
+        let len: u16 = 60000;
+        let storage = 6 + 12 * usize::from(n);
+        let mut t = Vec::new();
+        for v in [0, n, storage as u16] {
+            t.extend_from_slice(&v.to_be_bytes());
+        }
+        for _ in 0..n {
+            for v in [1u16, 0, 0, 4, len, 0] {
+                t.extend_from_slice(&v.to_be_bytes());
+            }
+        }
+        t.resize(storage + usize::from(len), b'x');
+        let start = std::time::Instant::now();
+        let names = super::parse_name(&t).unwrap();
+        assert!(names.len() < 10, "{} names", names.len());
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    }
 }

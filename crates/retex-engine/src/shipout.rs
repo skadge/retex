@@ -586,6 +586,11 @@ impl Engine {
     /// Outputs box `p` (`hlist_out` or `vlist_out`) with its reference
     /// point at (`h`, `v`).
     fn out_box(&mut self, w: &mut Walker, p: NodeRef, h: i32, v: i32) {
+        // A box that contains itself (made by Lua code) is not followed
+        // forever (LuaTeX crashes).
+        if w.cur_s >= crate::nodes::MAX_NESTING as i32 {
+            return;
+        }
         if self.nodes.id(p) == id::VLIST {
             self.vlist_out(w, p, h, v);
         } else {

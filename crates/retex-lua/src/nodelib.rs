@@ -696,8 +696,64 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     install_properties(lua, &node, &direct)?;
+    require_nodes(lua, &node)?;
     node.set("direct", direct)?;
     lua.globals().set("node", node)?;
+    Ok(())
+}
+
+/// Functions of the `node` library whose first argument must be a node:
+/// anything else is LuaTeX's fatal error "lua <node> expected, not an
+/// object with type nil" (observed with nil, and for hpack and copy_list
+/// with a number; copy_list, like tail, accepts nil). Here such values
+/// were taken as no node, and the run went on where LuaTeX stops.
+const NODE_ARGUMENT: &[(&str, bool)] = &[
+    ("hpack", false),
+    ("vpack", false),
+    ("write", false),
+    ("remove", false),
+    ("kerning", false),
+    ("ligaturing", false),
+    ("mlist_to_hlist", false),
+    ("has_attribute", false),
+    ("set_attribute", false),
+    ("unset_attribute", false),
+    ("first_glyph", false),
+    ("protect_glyphs", false),
+    ("flatten_discretionaries", false),
+    ("rangedimensions", false),
+    ("is_char", false),
+    ("copy_list", true),
+];
+
+/// Wraps the functions of [`NODE_ARGUMENT`] (the `bool`: nil is fine).
+fn require_nodes(lua: &Lua, node: &Table) -> mlua::Result<()> {
+    for &(name, nil_ok) in NODE_ARGUMENT {
+        let Ok(f) = node.get::<mlua::Function>(name) else {
+            continue;
+        };
+        let checked = lua.create_function(move |lua, args: MultiValue| {
+            let first = args.front().cloned().unwrap_or(Value::Nil);
+            let is_node = matches!(&first, Value::UserData(u) if u.is::<LNode>());
+            let fine = is_node || (nil_ok && first.is_nil());
+            if !fine {
+                return Err(crate::texlib::not_a_node(lua, &first));
+            }
+            f.call::<MultiValue>(args)
+        })?;
+        node.set(name, checked)?;
+    }
+    // node.dimensions takes glue settings before the node: only nil is
+    // checked.
+    if let Ok(f) = node.get::<mlua::Function>("dimensions") {
+        let checked = lua.create_function(move |lua, args: MultiValue| {
+            if args.front().is_none_or(Value::is_nil) {
+                return Err(crate::texlib::not_a_node(lua, &Value::Nil));
+            }
+            f.call::<MultiValue>(args)
+        })?;
+        node.set("dimensions", checked)?;
+    }
     Ok(())
 }
 

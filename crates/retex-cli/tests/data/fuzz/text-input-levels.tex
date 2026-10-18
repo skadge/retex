@@ -1,0 +1,7 @@
+% Fuzzing: retex had no limit on nested files and \scantokens
+% pseudo-files, so a file that inputs itself (\input{fuzz} in a LaTeX
+% document) nested until the input stack was full, rereading and
+% retypesetting it thousands of times. LuaTeX stops with "TeX capacity
+% exceeded, sorry [text input levels=15]".
+\catcode`\{=1 \catcode`\}=2
+\input fuzz
