@@ -319,6 +319,11 @@ impl Engine {
                             }
                         }
                         self.eqtb.set(loc, old, level);
+                        // Parameters with side effects (\newlinechar is
+                        // cached by the printer) follow restores too.
+                        if let Loc::IntPar(i) = loc {
+                            self.int_param_changed(i);
+                        }
                         if tracing {
                             self.restore_trace(loc, "restoring");
                         }

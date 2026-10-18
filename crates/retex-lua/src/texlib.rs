@@ -104,20 +104,42 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "cprint",
         lua.create_function(|lua, args: MultiValue| {
             let mut it = args.into_iter();
+            // A category outside 0..15 makes other characters, and a
+            // number with a fraction is 0 (observed).
             let cat = match it.next() {
-                Some(Value::Integer(n)) => n as u8,
-                Some(Value::Number(n)) => n as u8,
+                Some(Value::Integer(n)) => n,
+                Some(Value::Number(n)) if n.fract() == 0.0 => n as i64,
+                Some(Value::Number(_)) => 0,
                 _ => 12,
             };
-            for s in strings_of(lua, it.collect())? {
-                push_print(
-                    lua,
-                    LuaItem::Text {
-                        text: s,
-                        kind: LuaLineKind::Sprint,
-                        catmode: CatMode::Single(cat),
-                    },
-                );
+            let cat = u8::try_from(cat).ok().filter(|&c| c <= 15).unwrap_or(12);
+            // Token userdata are injected directly, as with `tex.sprint`
+            // (luamml closes a `\tagpdfsetup` argument with brace tokens).
+            let args: Vec<Value> = it.collect();
+            let items: Vec<Value> = match args.first() {
+                Some(Value::Table(t)) => t
+                    .clone()
+                    .sequence_values::<Value>()
+                    .collect::<Result<_, _>>()?,
+                _ => args,
+            };
+            for item in items {
+                if let Value::UserData(u) = &item
+                    && let Ok(t) = u.borrow::<crate::tokenlib::LToken>()
+                {
+                    push_print(lua, LuaItem::Tokens(vec![retex_engine::token::Token(t.0)]));
+                    continue;
+                }
+                for s in strings_of(lua, vec![item])? {
+                    push_print(
+                        lua,
+                        LuaItem::Text {
+                            text: s,
+                            kind: LuaLineKind::Sprint,
+                            catmode: CatMode::Single(cat),
+                        },
+                    );
+                }
             }
             Ok(())
         })?,
@@ -586,12 +608,34 @@ enum Reg {
     Box,
 }
 
-/// Resolves a register key: a number or the name of a `\countdef`-like
-/// control sequence.
-fn reg_index(lua: &Lua, kind: Reg, k: &Value) -> mlua::Result<u32> {
+/// The error for a register number out of range, as LuaTeX words it
+/// (observed): "incorrect count index", "incorrect index specification
+/// for tex.getbox()".
+fn bad_reg_index(kind: Reg, set: bool) -> mlua::Error {
+    let what = if set { "set" } else { "get" };
+    mlua::Error::runtime(match kind {
+        Reg::Count => "incorrect count index".to_owned(),
+        Reg::Dimen => "incorrect dimen index".to_owned(),
+        Reg::Skip => "incorrect skip index".to_owned(),
+        Reg::MuSkip => "incorrect muskip index".to_owned(),
+        Reg::Attr => "incorrect attribute index".to_owned(),
+        Reg::Toks => format!("incorrect index specification for tex.{what}toks()"),
+        Reg::Box => format!("incorrect index specification for tex.{what}box()"),
+    })
+}
+
+/// Resolves a register key: a number (0 to 65535) or the name of a
+/// `\countdef`-like control sequence. `set`: for an assignment.
+fn reg_index(lua: &Lua, kind: Reg, k: &Value, set: bool) -> mlua::Result<u32> {
+    let number = |n: i64| {
+        u32::try_from(n)
+            .ok()
+            .filter(|&n| (n as usize) < retex_engine::eqtb::NUM_REGISTERS)
+            .ok_or_else(|| bad_reg_index(kind, set))
+    };
     match k {
-        Value::Integer(n) => Ok(*n as u32),
-        Value::Number(n) => Ok(*n as u32),
+        Value::Integer(n) => number(*n),
+        Value::Number(n) => number(*n as i64),
         Value::String(s) => {
             let name = s.as_bytes().to_vec();
             let r = with_engine(lua, |e| {
@@ -637,7 +681,7 @@ fn reg_loc(kind: Reg, n: u32) -> Loc {
 }
 
 fn get_register(lua: &Lua, kind: Reg, k: Value) -> mlua::Result<Value> {
-    let n = reg_index(lua, kind, &k)?;
+    let n = reg_index(lua, kind, &k, false)?;
     let v = with_engine(lua, |e| e.eqtb.get(reg_loc(kind, n)))?;
     val_to_lua(lua, v)
 }
@@ -760,7 +804,7 @@ fn lua_to_box(lua: &Lua, v: &Value) -> mlua::Result<retex_engine::nodes::NodeRef
 
 /// LuaTeX's fatal error for a value that should have been a node; ends
 /// the run.
-fn not_a_node(lua: &Lua, v: &Value) -> mlua::Error {
+pub(crate) fn not_a_node(lua: &Lua, v: &Value) -> mlua::Error {
     // Lua's own type name: integers are numbers.
     let ty = match v {
         Value::Integer(_) => "number",
@@ -777,7 +821,7 @@ fn set_register(lua: &Lua, kind: Reg, args: MultiValue) -> mlua::Result<()> {
     if v.len() < 2 {
         return Err(mlua::Error::runtime("register and value expected"));
     }
-    let n = reg_index(lua, kind, &v[0])?;
+    let n = reg_index(lua, kind, &v[0], true)?;
     let val = lua_to_val(lua, kind, &v[1])?;
     with_engine(lua, |e| e.define(global, reg_loc(kind, n), val))
 }
@@ -792,7 +836,7 @@ fn register_table(lua: &Lua, kind: Reg) -> mlua::Result<Table> {
     mt.set(
         "__newindex",
         lua.create_function(move |lua, (_t, k, v): (Table, Value, Value)| {
-            let n = reg_index(lua, kind, &k)?;
+            let n = reg_index(lua, kind, &k, true)?;
             let val = lua_to_val(lua, kind, &v)?;
             with_engine(lua, |e| e.define(false, reg_loc(kind, n), val))
         })?,

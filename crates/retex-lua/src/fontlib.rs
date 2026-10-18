@@ -280,14 +280,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "current",
+        // As observed: a negative id is ignored, an id of no font is an
+        // error, and the current font is returned in every case.
         lua.create_function(|lua, f: Option<i64>| {
-            with_engine(lua, |e| match f {
-                Some(f) => {
-                    e.eqtb.cur_font.val = f as u32;
-                    None
-                }
-                None => Some(i64::from(e.eqtb.cur_font.val)),
-            })
+            let ok = with_engine(lua, |e| match f {
+                Some(f) if f >= 0 => match usize::try_from(f) {
+                    Ok(i) if i < e.fonts.fonts.len() => {
+                        e.eqtb.cur_font.val = i as u32;
+                        true
+                    }
+                    _ => false,
+                },
+                _ => true,
+            })?;
+            if !ok {
+                return Err(mlua::Error::runtime("expected a valid font id"));
+            }
+            with_engine(lua, |e| i64::from(e.eqtb.cur_font.val))
         })?,
     )?;
     t.set(

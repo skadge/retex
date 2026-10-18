@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+* Every `luatex` command-line option is accepted, parsed as luatex parses
+  them (values as the next argument, abbreviations, unknown options
+  reported and skipped). New: `-halt-on-error`, `-draftmode`,
+  `-output-format`, `-output-comment`, `-recorder` (`.fls` files for
+  latexmk), `-lua`, `-safer`, `-progname`, `-cnf-line`, `--luaonly`,
+  `--luaconly`.
+* SyncTeX: `-synctex=1` (or `\synctex=1` in the document) writes
+  `<job>.synctex.gz` next to the PDF, with the records lualatex writes
+  (byte-identical on the samples, paths aside), so forward and inverse
+  search give the same results. A negative `-synctex` value gives an
+  uncompressed `<job>.synctex`; `-synctex=0` forbids SyncTeX. With
+  automatic passes the file comes from the last pass. `node.direct`'s
+  `get_synctex_fields` and `set_synctex_fields`. `tools/synctex-compare.py`
+  compares retex's file with lualatex's through the `synctex` tool.
+* Math: the kern above a radical's rule is the default rule thickness, as
+  in LuaTeX, also where the sign's height differs from it (newtxmath);
+  the parts of OpenType extensible delimiters are as high as their glyphs
+  (Libertinus Math).
+* OpenType fonts loaded in base mode (fontspec's `Renderer=Basic`, as
+  with acmart's Libertine) kern in math too, as luaotfload's lig/kern
+  program makes them do (not OpenType math fonts).
+* Hyphenation: a word next to an explicit hyphen that stays a hyphen
+  (`--word` after a space, `word--`) is not hyphenated, as in LuaTeX.
+* The `start_page_number` and `stop_page_number` callbacks.
+* `os.setenv` sets variables for `os.getenv` and the commands run;
+  `os.tmpdir` follows LuaTeX's manual.
+* Subset-tag normalisation in the l3build suites (`pass-tags`).
+* Crash fixes from fuzzing (`crates/retex-fuzz`).
+
 ## 0.9.0 — beta (2026-10-17)
 
 First public release. Complex LaTeX documents compile to PDFs that are

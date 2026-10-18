@@ -175,11 +175,30 @@ Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
 parallel font and PDF work. Faster reruns: resume a pass from a snapshot of
 the engine state taken just before the first read of an auxiliary file.
 
+## 1.0 gates
+
+1.0 is tagged when:
+
+1. **Conformance**: every test that real luatex passes in the latex2e, l3
+   and pgf suites also passes with retex.
+2. **Command line**: every `luatex` option is accepted and has its effect
+   (done; see CHANGELOG).
+3. **SyncTeX**: `-synctex=1` writes a `.synctex.gz` file with which
+   forward and inverse search (`synctex view`, `synctex edit`, as editors
+   use them) give the same results as lualatex's file on every sample
+   in `samples/m1`–`m5` and the local real-world samples, and that is
+   byte-identical to lualatex's (paths normalized) on simple documents.
+   The format comes from `man 5 synctex` and lualatex's observed output
+   (done: no search differs and the files are byte-identical on all of
+   them; `tools/synctex-compare.py`).
+
 ## After 1.0
 
-1.0 is tagged when every test that real luatex passes in the latex2e, l3
-and pgf suites also passes with retex. After that, three larger features,
-in this order.
+First three larger features (P1–P3), in this order; then features that go
+beyond what lualatex offers (P4–P13), using what only an engine that knows
+its own state, can snapshot it and is fast enough to rerun constantly can
+do. Suggested order for those: P8 (small, and useful for P3 itself), P4
+and P5, P6, then P7, P9 and P10.
 
 ### P1 — Native SVG images
 `\includegraphics{figure.svg}` works directly: no Inkscape, no
@@ -448,6 +467,119 @@ Independent of the stages:
   10% for stage 1, and progress towards 10× lualatex for the whole
   section.
 
+### P4 — Sub-second rebuilds and live preview
+An edit on page 40 of a 200-page document should not retypeset 39 pages.
+
+- **Page checkpoints**: extend the preamble snapshot to a snapshot at every
+  page shipped out.
+- **Resuming**: after an edit, resume from the last checkpoint before the
+  first changed input line, and typeset until the state and output
+  converge with the previous build (same page contents, same writes to
+  the auxiliary files). Then reuse the remaining pages.
+- **Preview**: `--watch` gets a small built-in preview server that pushes
+  the new PDF (or just the changed pages) to a browser tab.
+
+The snapshots, the pass driver and `--watch` already exist; the new parts
+are cheap per-page checkpoints and a sound convergence test.
+**Gate**: output identical to a full build on every sample after random
+edits; edits late in `bench/docs/report.tex` rebuild in under 0.3 s.
+
+### P5 — Automatic caching of expensive figures
+TikZ "externalization", but automatic, exact and without `-shell-escape`.
+
+- **Fingerprints**: a `tikzpicture`, a pgfplots axis or a scaled box gets a
+  fingerprint: its input tokens and the definitions, registers and fonts
+  it used, recorded with guards in the same way as native macros.
+- **Reuse**: on a rebuild, a matching fingerprint reuses the typeset box
+  (nodes, including the PDF resources it needs) instead of recomputing
+  it.
+- **Invalidation**: any change to something it depended on invalidates it.
+
+**Gate**: identical output with and without the cache on the m5 samples
+and pgf suite documents; a text-only edit in a TikZ-heavy document skips
+all its pictures.
+
+### P6 — Syntax highlighting without shell escape
+minted (and `\inputminted`, `\mint`) highlighted natively, without Python,
+Pygments or `-shell-escape`.
+
+- **Implementation**: a Rust highlighter (syntect or tree-sitter grammars)
+  producing the token classes and the `.pygtex`-style macros minted
+  expects.
+- **Compatibility**: output close to Pygments by default; pixel-identical
+  to lualatex with Pygments for the languages and styles where the
+  lexers agree.
+- **Why**: minted is one of the most common reasons for `-shell-escape`,
+  and it breaks with Python changes (`latexminted` under Python 3.14).
+
+### P7 — A language server driven by the engine
+An LSP server (`retex lsp`) that runs the document in the background and
+answers from the engine's own knowledge, not from guesses based on syntax:
+
+- diagnostics with exact positions as one types;
+- go to definition for any macro (where it was last defined, file and
+  line);
+- completion of labels, citations and macros as the engine sees them;
+- hover showing a macro's definition and expansion, or a counter's value;
+- forward and inverse search, through SyncTeX.
+
+It builds on the friendly diagnostics, P4's checkpoints and SyncTeX's
+source positions.
+
+### P8 — Profiling and explaining documents
+- `retex profile doc.tex`: which packages and macros take the time, from
+  `RETEX_MACRO_PROFILE` (it found hyperxmp's lccode loop at 62% of an ACM
+  article).
+- `retex explain '\macro' doc.tex`: the definition, where it was made
+  (file and line), and a readable expansion trace.
+- Later, a step-through macro debugger.
+
+Small for the first two; package authors and power users have no
+equivalent.
+
+### P9 — retex as a library and a math renderer
+- A stable Rust API (`retex::Session`) to typeset documents and snippets,
+  with Python bindings.
+- A fast formula-to-SVG/PDF path from a warm format snapshot, at
+  millisecond latency, for documentation tools (mdBook, Sphinx, Jupyter,
+  static site generators): real TeX output instead of MathJax
+  approximations.
+- Needs an SVG page output (shared with P1's work).
+
+### P10 — WebAssembly build
+retex compiled to WebAssembly, with P2's package fetcher and a browser
+storage cache, so LaTeX runs entirely in a browser or an editor extension,
+offline once cached.
+
+- Snapshots need an in-memory replacement for `fork`.
+- The file system and kpathsea need an abstraction.
+- The binary size must be kept down.
+
+### P11 — Reproducible builds
+- `retex.lock` pins the TeX Live snapshot (P2), the packages and the fonts
+  a document used.
+- `retex build --locked` produces the same PDF bytes anywhere: dates from
+  the lock or `SOURCE_DATE_EPOCH`, stable document IDs.
+
+For publishers, CI pipelines and archiving. Small once P2 exists.
+
+### P12 — Accessibility checks
+With LaTeX's tagging (latex-lab), the engine knows the document's
+structure tree. retex checks it against the PDF/UA requirements and
+reports the problems as friendly diagnostics:
+- missing alternative text;
+- skipped heading levels;
+- tables without headers;
+- untagged content.
+
+These checks are becoming a legal requirement in public-sector and
+academic publishing.
+
+### P13 — Colour fonts and emoji
+COLR/CPAL (versions 0 and 1) and SVG-in-OpenType glyphs, embedded as PDF
+graphics. LuaTeX handles them poorly. Partly shared with P1's SVG
+rendering.
+
 ## Status
 
 | milestone | status |
@@ -458,5 +590,6 @@ Independent of the stages:
 | M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; PDF interactive features done (annotations, links, destinations, outlines, `\pdfextension` objects and dictionaries, page colour stacks), byte-identical to luatex on uncompressed test documents; `color-links.tex` waits for math (footnote, `\url`); Type 1 and virtual fonts done: the three `fonts-*.tex` samples are pixel-identical |
 | M5 | in progress: the five `samples/m5/` TikZ documents are raster-identical (about 1.4× faster than lualatex: loading TikZ is 3× faster, drawing about as fast); `cargo xtask pgf` passes 100 of the 111 tests luatex passes. Left: graph drawing needs LuaTeX's random generator (3 tests), Type 1/virtual fonts (1), the `.tpf` PDF tests differ only in font subset tags (6, plus image objects in one) |
 | M6, M7 | not started |
-| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution |
+| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros under way on branch `perf-native`) |
+| P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |

@@ -15,6 +15,16 @@ use crate::with_engine;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LToken(pub u32);
 
+/// A character code from Lua: a number that is no character would make a
+/// token in the range of control sequences (LuaTeX makes some token or
+/// other); it is character 0 here.
+fn valid_char(c: i64) -> u32 {
+    u32::try_from(c)
+        .ok()
+        .filter(|&c| c <= 0x10_FFFF)
+        .unwrap_or(0)
+}
+
 impl UserData for LToken {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(MetaMethod::Index, |lua, this, key: String| {
@@ -141,7 +151,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 // and 15 an other character, and any other command code a
                 // token with that command (e.g. char_given), as in LuaTeX.
                 Value::Integer(c) => {
-                    let c = *c as u32;
+                    let c = valid_char(*c);
                     let cmd = cat.unwrap_or_else(|| i64::from(e.eqtb.catcode(c)));
                     Some(match cmd {
                         13 => Token::cs(
@@ -176,7 +186,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "new",
         lua.create_function(|lua, (chr, cmd): (i64, i64)| {
-            wrap(lua, Token::char(Cmd::from_u8(cmd as u8), chr as u32))
+            // Out of range, a command is other_char and a character 0
+            // (LuaTeX makes some token or other).
+            let cmd = usize::try_from(cmd)
+                .ok()
+                .and_then(|i| Cmd::ALL.get(i))
+                .copied()
+                .unwrap_or(Cmd::OtherChar);
+            wrap(lua, Token::char(cmd, valid_char(chr)))
         })?,
     )?;
     t.set(
@@ -563,7 +580,7 @@ fn scan_string(e: &mut Engine) -> Vec<u8> {
 /// Observed in LuaTeX: spaces and `\relax` are skipped; a macro gives its
 /// replacement text, as if it were braced (expanded unless `expand` is
 /// false); other expandable commands are expanded when `expand` is true.
-fn scan_argument(e: &mut Engine, expand: bool) -> Vec<u8> {
+fn scan_argument(e: &mut Engine, mut expand: bool) -> Vec<u8> {
     loop {
         e.get_token();
         if e.cur_cmd == Cmd::Spacer || e.cur_cmd == Cmd::Relax {
@@ -578,6 +595,17 @@ fn scan_argument(e: &mut Engine, expand: bool) -> Vec<u8> {
                 .iter()
                 .position(|t| *t == Token::END_MATCH)
                 .map_or(0, |i| i + 1);
+            if start > 1 {
+                // A macro with parameters is called in braces, and reads
+                // its arguments from what follows (observed: "Argument of
+                // \z has an extra }"). Its replacement text alone would
+                // refer to parameters that do not exist.
+                let l = [Token::LEFT_BRACE, e.cur_tok, Token::RIGHT_BRACE];
+                e.back_list(std::rc::Rc::from(l));
+                e.get_token();
+                expand = true;
+                break;
+            }
             let mut l = Vec::with_capacity(m.tokens.len() - start + 2);
             l.push(Token::LEFT_BRACE);
             l.extend_from_slice(&m.tokens[start..]);

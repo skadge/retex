@@ -78,6 +78,15 @@ pub struct Options {
     pub shell_escape: u8,
     /// `max_print_line`, `error_line`, `half_error_line`.
     pub line_lengths: (usize, usize, usize),
+    /// `-halt-on-error`.
+    pub halt_on_error: bool,
+    /// `-output-comment`: the DVI preamble comment (else LuaTeX's dated
+    /// one).
+    pub output_comment: Option<String>,
+    /// Initial values of integer parameters, set after the format is
+    /// loaded (`-output-format` sets `\outputmode`, `-draftmode`
+    /// `\draftmode`, `-synctex` `\synctex`).
+    pub int_params: Vec<(u32, i32)>,
 }
 
 impl Default for Options {
@@ -93,6 +102,9 @@ impl Default for Options {
             utc: false,
             shell_escape: 2,
             line_lengths: (79, 79, 50),
+            halt_on_error: false,
+            output_comment: None,
+            int_params: Vec::new(),
         }
     }
 }
@@ -173,6 +185,8 @@ impl Engine {
             exec_context: false,
             one_step: false,
             macro_profile: crate::macroprof::MacroProfile::from_env(),
+            start_ints: options.int_params.clone(),
+            output_comment: options.output_comment.clone(),
             start_time: crate::clock::StartTime::default(),
             page: crate::typeset::PageState::default(),
             lua_functions: HashMap::new(),
@@ -186,6 +200,7 @@ impl Engine {
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
             math_params_initialized: false,
+            synctex: Default::default(),
             ts: crate::typeset::TsState::default(),
             total_pages: 0,
             colorstack_values: HashMap::new(),
@@ -212,6 +227,7 @@ impl Engine {
         };
         e.err.interaction = options.interaction;
         e.err.file_line_error = options.file_line_error;
+        e.err.halt_on_error = options.halt_on_error;
         e.files.output_dir = options.output_dir.clone();
         e.files.command_line = options.first_line.clone().into_bytes();
         e.init_params(options.epoch, options.utc);
@@ -390,6 +406,17 @@ impl Engine {
     }
 
     fn run_inner(&mut self) {
+        for (i, v) in std::mem::take(&mut self.start_ints) {
+            self.eqtb.set(
+                crate::eqtb::Loc::IntPar(i),
+                crate::eqtb::Val::Int(i64::from(v)),
+                crate::eqtb::LEVEL_ONE,
+            );
+            if i == crate::primitives_gen::assign_int::SYNCTEX {
+                self.synctex.option = Some(v);
+            }
+        }
+        self.synctex_changed();
         let banner = format!(
             "This is retex, Version {} (LuaTeX 1.22.0 compatible){}",
             env!("CARGO_PKG_VERSION"),

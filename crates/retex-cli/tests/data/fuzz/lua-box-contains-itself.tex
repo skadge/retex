@@ -1,0 +1,7 @@
+% Fuzzing: Lua code can make a box its own list (n.list = n); copying or
+% shipping out such a box recursed until the stack overflowed (LuaTeX
+% crashes). Copies and shipping out now stop at 50000 nested boxes.
+\catcode`\{=1 \catcode`\}=2
+\directlua{local n = node.new("hlist") n.list = n tex.box[0] = n}
+\setbox1\copy0 \shipout\box0
+\csname end\endcsname

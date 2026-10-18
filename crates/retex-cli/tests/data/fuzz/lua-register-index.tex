@@ -1,0 +1,12 @@
+% Fuzzing: register numbers outside 0..65535 in tex.count[-1],
+% tex.setdimen(70000, ...) and the like indexed out of range and panicked.
+% LuaTeX raises Lua errors ("incorrect count index").
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+  for _, f in ipairs({
+    function() return tex.count[-1] end, function() tex.dimen[65536] = 1 end,
+    function() return tex.skip[2^31] end, function() tex.setcount(-1, 5) end,
+    function() return tex.toks[-1] end, function() tex.settoks(70000, "x") end,
+    function() return tex.getbox(-5) end, function() tex.attribute[-1] = 1 end,
+  }) do texio.write_nl(tostring(pcall(f))) end}
+\csname end\endcsname

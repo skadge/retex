@@ -7,7 +7,7 @@ justification here.
 |---|---|---|
 | `thiserror` | libraries | Derives typed error enums; de-facto standard, no runtime cost. |
 | `mlua` (features `lua53`, `vendored`) | `retex-lua` | Embeds the reference Lua 5.3 interpreter that LuaTeX uses; needed for `\directlua` and Lua packages (pgf graph drawing). |
-| `flate2` | `retex-pdf`, `retex-font`, `retex-image` | zlib compression of PDF streams, and decompression of the cross-reference, object and content streams of included PDF files; de-facto standard. |
+| `flate2` | `retex-pdf`, `retex-font`, `retex-image`, `retex-engine` | zlib compression of PDF streams and of SyncTeX files (gzip), and decompression of the cross-reference, object and content streams of included PDF files; de-facto standard. |
 | `memmap2` | `retex-format` | Memory-maps the format file for zero-copy startup. |
 | `libmimalloc-sys` (no default features) | `retex-cli` | The mimalloc memory allocator (C library and its Rust binding), used as the global allocator (`retex-cli/src/alloc.rs`). TeX allocates and frees many small objects (macro arguments, token lists, nodes); mimalloc (Microsoft's allocator, widely used) makes `bench/docs/report.tex` about 14% faster than the system allocator. |
 | `libc` | `retex-cli` | `fork`, `pipe` and `waitpid` for preamble snapshots (the standard binding to the C library; the Rust standard library has no `fork`). |

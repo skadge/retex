@@ -1,0 +1,8 @@
+% Fuzzing: tex.cprint with a category outside 0..15 made tokens with an
+% invalid command code (tex.cprint(-1, "x") panicked, tex.cprint(99, "x")
+% gave a primitive). LuaTeX makes other characters (observed).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.cprint(-1, "x") tex.cprint(2^31, "{") tex.cprint(99, "}")
+  tex.cprint(300, "y") tex.cprint(16, string.char(92) .. "end")}
+\showlists
+\csname end\endcsname

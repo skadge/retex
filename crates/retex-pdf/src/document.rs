@@ -1166,14 +1166,10 @@ impl<W: Write> Document<W> {
                 font: f.spec.ps_name.clone(),
                 msg,
             })?;
-            write_font(
-                &mut self.w,
-                type0,
-                &f.spec,
-                &f.used,
-                &program,
-                self.opts.omit_cidset,
-            )?;
+            // Observed: LuaTeX writes no `/CIDSet` in PDF 2.0 files (where
+            // it is deprecated), as with `omitcidset`.
+            let omit_cidset = self.opts.omit_cidset || self.w.options().major_version >= 2;
+            write_font(&mut self.w, type0, &f.spec, &f.used, &program, omit_cidset)?;
         }
 
         // Page tree: (object, kids, page count) per node, level by level.

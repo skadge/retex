@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+**lua-cprint-tokens.tex
+(./lua-cprint-tokens.tex
+> \x=macro:
+->A {B} C=D(true) x.
+l.5 \show\x
+           
+
+)
+No pages of output.
+

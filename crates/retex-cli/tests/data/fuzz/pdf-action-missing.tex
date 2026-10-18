@@ -1,0 +1,8 @@
+% format: latex
+% Fuzzing: \pdfextension outline without an action ("count" comes after
+% it) was an ordinary error in retex, and LaTeX then typeset the rest,
+% which loops forever (in lualatex too). LuaTeX stops with "(pdf backend):
+% action type missing", and likewise for a missing identifier or
+% destination type; so does retex.
+\documentclass{article}
+\begin{document}\pdfextension outline count -5 goto name{x}{y}\vcenter spread -16383.99pt{\begin{tabular}{}\end{document}\begin{description}\end{document}

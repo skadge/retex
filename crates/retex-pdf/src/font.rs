@@ -34,7 +34,8 @@
 //!   consecutive CIDs, always in the `c [ w1 w2 … ]` form (never
 //!   `c_first c_last w`, even for equal widths).
 //! * `/CIDSet` is a bitmap of the used CIDs, most significant bit first,
-//!   `max_cid / 8 + 1` bytes long. CID 0 is not marked unless used.
+//!   `max_cid / 8 + 1` bytes long. CID 0 is not marked unless used. There is
+//!   none with `\pdfvariable omitcidset` or in PDF 2.0 files.
 //! * The `ToUnicode` CMap has the exact text produced by [`to_unicode_cmap`]:
 //!   `bfchar` blocks of at most 100 entries, sorted by CID, the target
 //!   Unicode string as UTF-16BE (several code points for ligatures).

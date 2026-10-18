@@ -105,9 +105,27 @@ fn otf(data: &[u8]) {
         let _ = retex_font::cff::subset::subset_cid(cff, "Fuzz-Regular", &gids);
     }
     let _ = retex_font::glyf_subset::subset_glyf(data, 0, &few);
+    if let Some(math) = &font.math {
+        for g in 0..font.num_glyphs.min(64) {
+            let _ = (math.italic(g), math.top_accent(g));
+            let _ = (math.vertical(g), math.horizontal(g));
+        }
+        let _ = math.constant("AxisHeight");
+    }
+    for (script, lang, feature) in [("latn", "dflt", "liga"), ("arab", "ARA ", "init")] {
+        let _ = font.provides_feature(script, lang, feature);
+    }
+    let _ = font.glyph_by_name("f_i");
+    let _ = font.postscript_name();
+    // Shaping in several scripts: the request names the script, and the
+    // text has Latin ligatures and kerning pairs, Arabic joining, Indic
+    // reordering, Hebrew marks and math characters.
     for raw in [
         "file:fuzz.otf",
         "file:fuzz.otf:mode=node;+liga;+kern;+smcp;script=latn",
+        "file:fuzz.otf:mode=node;script=arab;+init;+medi;+fina;+rlig;+calt;+mark",
+        "file:fuzz.otf:mode=node;script=deva;language=HIN;+abvs;+blws;+pres",
+        "file:fuzz.otf:mode=base;script=math;+ssty=1;+dtls",
     ] {
         let Ok(req) = FontRequest::parse(raw) else {
             continue;
@@ -115,7 +133,7 @@ fn otf(data: &[u8]) {
         for size in [10 * 65536, 655, 100 * 65536] {
             if let Ok(tex) = TexFont::new(&font, &req, "fuzz.otf".into(), size) {
                 let shaper = Shaper::new(&font, &req);
-                let text: Vec<u32> = "fi ffl Wave AVATAR “quotes” x²̃ ᾅ ﬀ"
+                let text: Vec<u32> = "fi ffl Wave AVATAR “quotes” x²̃ ᾅ ﬀ لا سلام नमस्ते क्षि שָׁלוֹם ∑√𝑥"
                     .chars()
                     .map(u32::from)
                     .collect();

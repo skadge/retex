@@ -18,7 +18,8 @@
 //! The job's own PDF is the exception: what a package learns about the
 //! previous output in the preamble (hyperxmp's approximate byte count)
 //! comes from the output that existed when the snapshot was taken.
-//! No snapshot is taken if pages were shipped out or other threads run.
+//! No snapshot is taken if pages were shipped out or other threads run
+//! (besides the main thread waiting for the engine's).
 
 #![allow(unsafe_code)] // audited: see ARCHITECTURE.md
 
@@ -94,8 +95,19 @@ fn threads() -> usize {
     std::fs::read_dir("/proc/self/task").map_or(1, |d| d.count())
 }
 
+/// Whether the engine runs on its own thread while the main thread only
+/// waits for it ([`crate::ENGINE_STACK`]): that thread holds no locks, so
+/// forking is as safe as in a single-threaded process.
+pub static ON_ENGINE_THREAD: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn take(engine: &mut Engine, mut driver: Driver) {
-    if engine.total_pages > 0 || threads() != 1 {
+    let own = if ON_ENGINE_THREAD.load(Ordering::Relaxed) {
+        2
+    } else {
+        1
+    };
+    if engine.total_pages > 0 || threads() != own {
         return;
     }
     let outputs = engine.snapshot_outputs();
@@ -147,7 +159,7 @@ fn take(engine: &mut Engine, mut driver: Driver) {
     loop {
         let mut fds = [0; 2];
         // SAFETY: plain system calls; the child continues with a copy of
-        // this single-threaded process.
+        // this process's only working thread (see `take`).
         let pid = unsafe {
             if libc::pipe(fds.as_mut_ptr()) != 0 {
                 -1
@@ -352,6 +364,7 @@ fn encode(r: &PassResult) -> Vec<u8> {
     for p in &r.watched {
         e.path(p);
     }
+    e.opt(&r.format, |e, p| e.path(p));
     e.0
 }
 
@@ -381,7 +394,9 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
     let log = d.str()?;
     let watched = d.vec(Dec::path)?;
+    let format = d.opt(Dec::path)?;
     Some(PassResult {
+        format,
         watched,
         code,
         changed,
@@ -414,6 +429,7 @@ mod tests {
             output: Some(("a.pdf".into(), 3, 1234)),
             log: "a.log".into(),
             watched: vec!["/x/f.png".into()],
+            format: Some("/x/lualatex.fmt".into()),
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

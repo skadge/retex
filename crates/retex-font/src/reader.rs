@@ -5,6 +5,39 @@
 
 use crate::Error;
 
+thread_local! {
+    /// The work left for parsing the current table, if limited (see
+    /// [`with_budget`]).
+    static BUDGET: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with a work budget of `units`. Tables whose offsets point to
+/// shared subtables (as font compilers make them) can make the parser
+/// visit the same data many times: a malformed table can do that billions
+/// of times. Each counted loop of the parser [`charge`]s its count, and
+/// the parse fails when the budget is exhausted.
+pub(crate) fn with_budget<R>(units: usize, f: impl FnOnce() -> R) -> R {
+    let prev = BUDGET.with(|b| b.replace(Some(units)));
+    let r = f();
+    BUDGET.with(|b| b.set(prev));
+    r
+}
+
+/// Charges a loop over `n` items (and the visit itself) to the budget.
+pub(crate) fn charge(n: impl TryInto<usize>) -> Result<(), Error> {
+    let n = n.try_into().unwrap_or(usize::MAX);
+    BUDGET.with(|b| match b.get() {
+        None => Ok(()),
+        Some(left) => match left.checked_sub(n.saturating_add(1)) {
+            Some(rest) => {
+                b.set(Some(rest));
+                Ok(())
+            }
+            None => Err(Error::Malformed("table too complex (shared subtables)")),
+        },
+    })
+}
+
 /// A cursor over a byte slice that reads big-endian integers.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Reader<'a> {

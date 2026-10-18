@@ -1,0 +1,401 @@
+//! The command line, parsed as `luatex` parses it (GNU `getopt_long`, as
+//! observed): options start with one or two dashes; a value follows `=` or
+//! is the next argument; an unambiguous prefix of an option name is
+//! enough; an unknown option is reported and skipped; options end at `--`
+//! or at the first argument that is not an option, and the remaining
+//! arguments form the first input line.
+//!
+//! Every option `luatex --help` lists is accepted, plus the ones it accepts
+//! without listing them (`-8bit`, `-etex`, `-translate-file`,
+//! `-default-translate-file`, `-enable-write18`, `-disable-write18`) and
+//! retex's own. Options with no meaning for retex (DVI page limits,
+//! kpathsea debugging, `mktex` generation, sockets, …) are accepted and
+//! ignored.
+
+use retex_engine::error::Interaction;
+
+/// What the program does.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Typeset (the usual case).
+    #[default]
+    Typeset,
+    /// `--credits`: print the credits and exit.
+    Credits,
+    /// `--luaonly`: run a Lua file (the first remaining argument) with the
+    /// others as its `arg` table, then exit.
+    LuaOnly,
+    /// `--luaconly`: byte-compile Lua files (`luac`'s arguments), then exit.
+    LuaCOnly,
+    /// `--luahashchars`: print the bits used by Lua's string hashing.
+    LuaHashChars,
+}
+
+/// The output format (`--output-format`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputFormat {
+    /// DVI.
+    Dvi,
+    /// PDF.
+    Pdf,
+}
+
+/// Parsed command-line arguments.
+#[derive(Clone, Debug, Default)]
+pub struct Args {
+    pub mode: Mode,
+    pub ini: bool,
+    pub interaction: Option<Interaction>,
+    pub job_name: Option<String>,
+    pub output_dir: Option<String>,
+    pub fmt: Option<String>,
+    pub file_line_error: bool,
+    /// `-utc`: date the job in UTC instead of local time.
+    pub utc: bool,
+    /// `-shell-escape` (1), `-no-shell-escape` (0), `-shell-restricted` (2).
+    pub shell_escape: Option<u8>,
+    /// `-halt-on-error`: stop at the first error.
+    pub halt_on_error: bool,
+    /// `-draftmode`: typeset, but write no PDF file.
+    pub draftmode: bool,
+    /// `-output-format`.
+    pub output_format: Option<OutputFormat>,
+    /// `-output-comment`: the DVI file's comment.
+    pub output_comment: Option<String>,
+    /// `-progname`: kpathsea's program name.
+    pub progname: Option<String>,
+    /// `-cnf-line`: extra configuration lines, in order.
+    pub cnf_lines: Vec<String>,
+    /// `-recorder`: write the `.fls` file of files read and written.
+    pub recorder: bool,
+    /// `-lua`: a Lua initialization script.
+    pub lua_init: Option<String>,
+    /// `-safer`: disable Lua functions that run programs or change files.
+    pub safer: bool,
+    /// `-synctex`: the initial `\synctex` value.
+    pub synctex: Option<i64>,
+    /// `--passes=N`: maximum number of passes (1 = classic behaviour).
+    pub passes: Option<u32>,
+    /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
+    pub compat: bool,
+    /// `--watch`: rebuild whenever an input file changes.
+    pub watch: bool,
+    /// `--version`: print the version and exit.
+    pub version: bool,
+    /// `--help`: print the usage and exit.
+    pub help: bool,
+    /// `--no-aux-dir`: write auxiliary files next to the document, as
+    /// LuaTeX does, instead of under `.retex/`.
+    pub no_aux_dir: bool,
+    /// Problems with the command line that do not stop the run (unknown
+    /// options), as `luatex` reports them.
+    pub warnings: Vec<String>,
+    pub rest: Vec<String>,
+}
+
+/// Whether an option takes a value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arg {
+    No,
+    Required,
+}
+
+/// The options: (name, value).
+const OPTIONS: &[(&str, Arg)] = &[
+    // luatex --help
+    ("cnf-line", Arg::Required),
+    ("credits", Arg::No),
+    ("debug-format", Arg::No),
+    ("draftmode", Arg::No),
+    ("check-dvi-total-pages", Arg::No),
+    ("no-check-dvi-total-pages", Arg::No),
+    ("file-line-error", Arg::No),
+    ("no-file-line-error", Arg::No),
+    ("file-line-error-style", Arg::No),
+    ("no-file-line-error-style", Arg::No),
+    ("fmt", Arg::Required),
+    ("halt-on-error", Arg::No),
+    ("help", Arg::No),
+    ("ini", Arg::No),
+    ("interaction", Arg::Required),
+    ("jobname", Arg::Required),
+    ("kpathsea-debug", Arg::Required),
+    ("lua", Arg::Required),
+    ("luadebug", Arg::No),
+    ("mktex", Arg::Required),
+    ("no-mktex", Arg::Required),
+    ("nosocket", Arg::No),
+    ("no-socket", Arg::No),
+    ("socket", Arg::No),
+    ("output-comment", Arg::Required),
+    ("output-directory", Arg::Required),
+    ("output-format", Arg::Required),
+    ("progname", Arg::Required),
+    ("recorder", Arg::No),
+    ("safer", Arg::No),
+    ("shell-escape", Arg::No),
+    ("no-shell-escape", Arg::No),
+    ("shell-restricted", Arg::No),
+    ("synctex", Arg::Required),
+    ("utc", Arg::No),
+    ("version", Arg::No),
+    ("luaonly", Arg::No),
+    ("luaconly", Arg::No),
+    ("luahashchars", Arg::No),
+    // Accepted by luatex without being listed.
+    ("8bit", Arg::No),
+    ("etex", Arg::No),
+    ("translate-file", Arg::Required),
+    ("default-translate-file", Arg::Required),
+    ("enable-write18", Arg::No),
+    ("disable-write18", Arg::No),
+    // retex's own.
+    ("compat", Arg::Required),
+    ("passes", Arg::Required),
+    ("watch", Arg::No),
+    ("no-aux-dir", Arg::No),
+];
+
+/// The option named `key`: an exact name, or the only one it is a prefix
+/// of.
+fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
+    if let Some(&o) = OPTIONS.iter().find(|(n, _)| *n == key) {
+        return Ok(o);
+    }
+    let matches: Vec<_> = OPTIONS.iter().filter(|(n, _)| n.starts_with(key)).collect();
+    match matches.as_slice() {
+        [o] => Ok(**o),
+        [] => Err("unrecognized".to_owned()),
+        _ => Err(format!(
+            "ambiguous; possibilities: {}",
+            matches
+                .iter()
+                .map(|(n, _)| format!("'--{n}'"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )),
+    }
+}
+
+/// Parses the arguments after the program name. Errors are bad values of
+/// known options (an unknown interaction mode, a non-number for
+/// `--passes`); unknown options are only warnings.
+pub fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut a = Args::default();
+    let mut raw = raw.peekable();
+    while let Some(arg) = raw.next() {
+        if arg == "--" {
+            a.rest.extend(raw.by_ref());
+            break;
+        }
+        if !arg.starts_with('-') || arg == "-" {
+            a.rest.push(arg);
+            a.rest.extend(raw.by_ref());
+            break;
+        }
+        let opt = arg.strip_prefix("--").unwrap_or(&arg[1..]);
+        let (key, inline) = match opt.split_once('=') {
+            Some((k, v)) => (k, Some(v.to_owned())),
+            None => (opt, None),
+        };
+        let (name, kind) = match lookup(key) {
+            Ok(o) => o,
+            Err(why) if why == "unrecognized" => {
+                a.warnings.push(format!("unrecognized option '{arg}'"));
+                continue;
+            }
+            Err(why) => {
+                a.warnings.push(format!("option '{arg}' is {why}"));
+                continue;
+            }
+        };
+        let value = match (kind, inline) {
+            (Arg::No, Some(_)) => {
+                a.warnings
+                    .push(format!("option '--{name}' doesn't allow an argument"));
+                continue;
+            }
+            (Arg::No, None) => None,
+            (Arg::Required, Some(v)) => Some(v),
+            (Arg::Required, None) => match raw.next() {
+                Some(v) => Some(v),
+                None => {
+                    a.warnings
+                        .push(format!("option '--{name}' requires an argument"));
+                    continue;
+                }
+            },
+        };
+        apply(&mut a, name, value)?;
+        // The arguments after `--luaonly` and `--luaconly` belong to the
+        // script or to luac.
+        if matches!(a.mode, Mode::LuaOnly | Mode::LuaCOnly) {
+            a.rest.extend(raw.by_ref());
+            break;
+        }
+    }
+    Ok(a)
+}
+
+/// Records option `name` with its value.
+fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> {
+    let v = || value.clone().unwrap_or_default();
+    match name {
+        "ini" => a.ini = true,
+        "version" => a.version = true,
+        "help" => a.help = true,
+        "credits" => a.mode = Mode::Credits,
+        "luaonly" => a.mode = Mode::LuaOnly,
+        "luaconly" => a.mode = Mode::LuaCOnly,
+        "luahashchars" => a.mode = Mode::LuaHashChars,
+        "watch" => a.watch = true,
+        "no-aux-dir" => a.no_aux_dir = true,
+        "compat" => match v().as_str() {
+            "lualatex" | "luatex" => a.compat = true,
+            other => {
+                return Err(format!(
+                    "unknown compatibility mode {other:?} (known: lualatex)"
+                ));
+            }
+        },
+        "interaction" => {
+            a.interaction = Some(match v().as_str() {
+                "batchmode" => Interaction::Batch,
+                "nonstopmode" => Interaction::NonStop,
+                "scrollmode" => Interaction::Scroll,
+                "errorstopmode" => Interaction::ErrorStop,
+                other => return Err(format!("bad interaction mode {other:?}")),
+            })
+        }
+        "jobname" => a.job_name = value,
+        "output-directory" => a.output_dir = value,
+        "fmt" => a.fmt = value,
+        "passes" => {
+            a.passes = Some(v().parse().map_err(|_| "--passes needs a number")?);
+        }
+        "file-line-error" | "file-line-error-style" => a.file_line_error = true,
+        "no-file-line-error" | "no-file-line-error-style" => a.file_line_error = false,
+        "utc" => a.utc = true,
+        "shell-escape" | "enable-write18" => a.shell_escape = Some(1),
+        "no-shell-escape" | "disable-write18" => a.shell_escape = Some(0),
+        "shell-restricted" => a.shell_escape = Some(2),
+        "halt-on-error" => a.halt_on_error = true,
+        "draftmode" => a.draftmode = true,
+        "output-format" => {
+            a.output_format = Some(match v().as_str() {
+                "dvi" => OutputFormat::Dvi,
+                "pdf" => OutputFormat::Pdf,
+                // luatex: "bad output format" and PDF.
+                other => {
+                    a.warnings.push(format!("bad output format '{other}'"));
+                    OutputFormat::Pdf
+                }
+            })
+        }
+        "output-comment" => a.output_comment = value,
+        "progname" => a.progname = value,
+        "cnf-line" => a.cnf_lines.push(v()),
+        "recorder" => a.recorder = true,
+        "lua" => a.lua_init = value,
+        "safer" => a.safer = true,
+        "synctex" => a.synctex = Some(v().trim().parse().unwrap_or(0)),
+        // No effect in retex: DVI page limits, format and path debugging,
+        // mktex generation, sockets, the Lua debug library (always
+        // loaded), 8-bit and encoding settings of other engines.
+        _ => {}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Args {
+        parse_args(args.iter().map(|s| (*s).to_owned())).unwrap()
+    }
+
+    #[test]
+    fn luatex_style_options() {
+        let a = parse(&[
+            "-ini",
+            "-utc",
+            "--interaction=nonstopmode",
+            "-jobname=x",
+            "\\input",
+            "f",
+        ]);
+        assert!(a.ini);
+        assert!(a.utc);
+        assert_eq!(a.interaction, Some(Interaction::NonStop));
+        assert_eq!(a.job_name.as_deref(), Some("x"));
+        assert_eq!(a.rest, vec!["\\input", "f"]);
+    }
+
+    #[test]
+    fn values_prefixes_and_unknown_options() {
+        // A value may be the next argument; a unique prefix is enough.
+        let a = parse(&["--jobname", "foo", "--job=bar", "-halt", "--bogus", "t.tex"]);
+        assert_eq!(a.job_name.as_deref(), Some("bar"));
+        assert!(a.halt_on_error);
+        assert_eq!(a.warnings, vec!["unrecognized option '--bogus'"]);
+        assert_eq!(a.rest, vec!["t.tex"]);
+        // Ambiguous prefixes and misplaced values are reported and skipped.
+        let a = parse(&["--o=x", "-ini=1", "t"]);
+        assert!(a.warnings[0].starts_with("option '--o=x' is ambiguous"));
+        assert_eq!(a.warnings[1], "option '--ini' doesn't allow an argument");
+        assert!(!a.ini);
+        // luac's options after --luaconly are not ours.
+        let a = parse(&["--luaconly", "-s", "-o", "x.luc", "f.lua"]);
+        assert_eq!(a.mode, Mode::LuaCOnly);
+        assert_eq!(a.rest, vec!["-s", "-o", "x.luc", "f.lua"]);
+        assert!(a.warnings.is_empty());
+        // Options end at `--` and at the first non-option.
+        let a = parse(&["--", "-ini"]);
+        assert_eq!(a.rest, vec!["-ini"]);
+        let a = parse(&["t.tex", "--jobname=late"]);
+        assert_eq!(a.job_name, None);
+        assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn every_luatex_option_is_accepted() {
+        for o in [
+            "-cnf-line=x=1",
+            "-debug-format",
+            "-draftmode",
+            "-check-dvi-total-pages",
+            "-no-check-dvi-total-pages",
+            "-file-line-error-style",
+            "-no-file-line-error-style",
+            "-kpathsea-debug=0",
+            "-lua=init.lua",
+            "-luadebug",
+            "-mktex=tfm",
+            "-no-mktex=tfm",
+            "-nosocket",
+            "-no-socket",
+            "-socket",
+            "-output-comment=x",
+            "-output-format=dvi",
+            "-progname=foo",
+            "-recorder",
+            "-safer",
+            "-synctex=1",
+            "-8bit",
+            "-etex",
+            "-translate-file=x",
+            "-default-translate-file=x",
+            "-enable-write18",
+            "-disable-write18",
+        ] {
+            let a = parse(&[o, "t.tex"]);
+            assert!(a.warnings.is_empty(), "{o}: {:?}", a.warnings);
+            assert_eq!(a.rest, vec!["t.tex"], "{o}");
+        }
+        let a = parse(&["-enable-write18", "-output-format=dvi", "-synctex=-1"]);
+        assert_eq!(a.shell_escape, Some(1));
+        assert_eq!(a.output_format, Some(OutputFormat::Dvi));
+        assert_eq!(a.synctex, Some(-1));
+    }
+}

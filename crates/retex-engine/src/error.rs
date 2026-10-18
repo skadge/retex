@@ -77,6 +77,8 @@ pub struct ErrorState {
     pub old_setting: Option<Selector>,
     /// Whether `file:line:error` style messages are requested.
     pub file_line_error: bool,
+    /// `-halt-on-error`: the first error ends the run.
+    pub halt_on_error: bool,
     /// Whether a `\par` should not be inserted (`OK_to_interrupt`).
     pub interrupt: bool,
 }
@@ -95,6 +97,7 @@ impl Default for ErrorState {
             no_new_control_sequence: true,
             old_setting: None,
             file_line_error: false,
+            halt_on_error: false,
             interrupt: false,
         }
     }
@@ -240,6 +243,9 @@ impl Engine {
         }
         self.printer.print_char('.' as u32);
         self.show_context();
+        if self.err.halt_on_error {
+            self.halt_on_error_stop();
+        }
         if self.err.interaction == Interaction::ErrorStop {
             // No interactive terminal support: behave like scroll mode, but
             // a real terminal session would ask the user here.
@@ -542,6 +548,38 @@ impl Engine {
         }
         self.printer.selector = Selector::TermOnly;
         self.printer.flush();
+        std::panic::resume_unwind(Box::new(JumpOut));
+    }
+
+    /// Ends the run after the first error with `-halt-on-error`: as
+    /// LuaTeX does, without the help text, with its fatal-error line, and
+    /// with the transcript line.
+    fn halt_on_error_stop(&mut self) -> ! {
+        let pdf = self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0;
+        self.printer.print_nl(if pdf {
+            "!  ==> Fatal error occurred, bad output PDF file produced!"
+        } else {
+            "!  ==> Fatal error occurred, bad output DVI file produced!"
+        });
+        self.printer.print_ln();
+        self.err.history = History::FatalErrorStop;
+        for n in 0..128u32 {
+            if self.printer.write_open(n) {
+                self.printer.close_write(n);
+            }
+        }
+        if self.total_pages == 0 {
+            self.printer.print_str("No pages of output.");
+            self.printer.print_ln();
+        }
+        // Observed: the log (only) ends with an empty line.
+        if self.printer.log_opened() {
+            let sel = self.printer.selector;
+            self.printer.selector = Selector::LogOnly;
+            self.printer.print_ln();
+            self.printer.selector = sel;
+        }
+        self.finish_log();
         std::panic::resume_unwind(Box::new(JumpOut));
     }
 

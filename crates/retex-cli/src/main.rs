@@ -1,8 +1,8 @@
 //! The `retex` command-line program.
 //!
-//! The command line follows `luatex`'s conventions: options start with one
-//! or two dashes (`-ini`, `--interaction=nonstopmode`, `-jobname=x`), and
-//! the remaining arguments form the first input line.
+//! The command line follows `luatex`'s conventions ([`cmdline`]): options
+//! start with one or two dashes (`-ini`, `--interaction=nonstopmode`,
+//! `-jobname=x`), and the remaining arguments form the first input line.
 
 use std::process::ExitCode;
 
@@ -12,106 +12,16 @@ static GLOBAL: alloc::MiMalloc = alloc::MiMalloc;
 
 mod alloc;
 mod bib;
+mod cmdline;
 mod pdfout;
 mod report;
 mod snapshot;
 mod watch;
 
+use cmdline::{Args, Mode, parse_args};
 use retex_engine::Engine;
 use retex_engine::error::Interaction;
 use retex_engine::init::{Options, Outcome};
-
-/// Parsed command-line arguments.
-#[derive(Clone, Debug, Default)]
-struct Args {
-    ini: bool,
-    interaction: Option<Interaction>,
-    job_name: Option<String>,
-    output_dir: Option<String>,
-    fmt: Option<String>,
-    file_line_error: bool,
-    /// `-utc`: date the job in UTC instead of local time.
-    utc: bool,
-    /// `-shell-escape` (1), `-no-shell-escape` (0), `-shell-restricted` (2).
-    shell_escape: Option<u8>,
-    /// `--passes=N`: maximum number of passes (1 = classic behaviour).
-    passes: Option<u32>,
-    /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
-    compat: bool,
-    /// `--watch`: rebuild whenever an input file changes.
-    watch: bool,
-    /// `--version`: print the version and exit.
-    version: bool,
-    /// `--help`: print the usage and exit.
-    help: bool,
-    /// `--no-aux-dir`: write auxiliary files next to the document, as
-    /// LuaTeX does, instead of under `.retex/`.
-    no_aux_dir: bool,
-    rest: Vec<String>,
-}
-
-fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
-    let mut a = Args::default();
-    let mut rest_started = false;
-    for arg in raw {
-        if rest_started || !arg.starts_with('-') || arg == "-" {
-            rest_started = true;
-            a.rest.push(arg);
-            continue;
-        }
-        let opt = arg.trim_start_matches('-');
-        let (key, value) = match opt.split_once('=') {
-            Some((k, v)) => (k, Some(v.to_owned())),
-            None => (opt, None),
-        };
-        match key {
-            "ini" => a.ini = true,
-            "version" => a.version = true,
-            "help" => a.help = true,
-            "watch" => a.watch = true,
-            "no-aux-dir" => a.no_aux_dir = true,
-            "compat" => match value.as_deref() {
-                Some("lualatex" | "luatex") => a.compat = true,
-                other => {
-                    return Err(format!(
-                        "unknown compatibility mode {other:?} (known: lualatex)"
-                    ));
-                }
-            },
-            "interaction" => {
-                a.interaction = Some(match value.as_deref() {
-                    Some("batchmode") => Interaction::Batch,
-                    Some("nonstopmode") => Interaction::NonStop,
-                    Some("scrollmode") => Interaction::Scroll,
-                    Some("errorstopmode") => Interaction::ErrorStop,
-                    other => return Err(format!("bad interaction mode {other:?}")),
-                })
-            }
-            "jobname" => a.job_name = value,
-            "output-directory" => a.output_dir = value,
-            "fmt" => a.fmt = value,
-            "file-line-error" => a.file_line_error = true,
-            "passes" => {
-                a.passes = Some(
-                    value
-                        .as_deref()
-                        .and_then(|v| v.parse().ok())
-                        .ok_or("--passes needs a number")?,
-                )
-            }
-            "no-file-line-error" => a.file_line_error = false,
-            // Accepted for compatibility; no effect yet.
-            "utc" => a.utc = true,
-            "shell-escape" => a.shell_escape = Some(1),
-            "no-shell-escape" => a.shell_escape = Some(0),
-            "shell-restricted" => a.shell_escape = Some(2),
-            "recorder" | "halt-on-error" | "synctex" | "lua" | "progname" | "output-format"
-            | "draftmode" | "nosocket" | "socket" | "8bit" | "etex" => {}
-            _ => return Err(format!("unknown option -{key}")),
-        }
-    }
-    Ok(a)
-}
 
 /// The directory where retex keeps its own format files.
 fn cache_dir() -> std::path::PathBuf {
@@ -175,6 +85,14 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
     retex_engine::timing::mark("create: engine");
     let mut kopts = retex_kpath::Options::lualatex();
     kopts.cache_dir = Some(cache_dir().join("kpse"));
+    // The job's own settings; formats in the cache are built without them.
+    let job = JOB_SETTINGS.get().filter(|_| !installed_tree);
+    if let Some(s) = job {
+        if let Some(p) = &s.progname {
+            kopts.progname = p.clone();
+        }
+        kopts.cnf_lines = s.cnf_lines.clone();
+    }
     let kpse = if installed_tree {
         retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv))
     } else {
@@ -188,11 +106,152 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
         Err(e) => eprintln!("retex: kpathsea: {e}"),
     }
     retex_engine::timing::mark("create: kpathsea");
-    if let Err(e) = retex_lua::LuaTexHost::attach(&mut engine) {
-        eprintln!("retex: cannot initialize Lua: {e}");
+    match retex_lua::LuaTexHost::attach(&mut engine) {
+        Ok(host) => {
+            if job.is_some_and(|s| s.safer)
+                && let Err(e) = host.make_safer()
+            {
+                eprintln!("retex: -safer: {e}");
+            }
+        }
+        Err(e) => eprintln!("retex: cannot initialize Lua: {e}"),
     }
     engine
 }
+
+/// `-recorder`: writes `<job>.fls` (in the output directory), listing the
+/// working directory and the files the job read and wrote, in LuaTeX's
+/// format (`PWD`, `INPUT`, `OUTPUT` lines). Files that did not exist are
+/// left out.
+fn write_recorder(opts: &Options, r: &PassResult) {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let mut out = format!("PWD {}\n", cwd.display());
+    let show = |p: &std::path::Path| -> String {
+        p.strip_prefix(&cwd)
+            .map(|rel| rel.display().to_string())
+            .unwrap_or_else(|_| p.display().to_string())
+    };
+    if let Some(f) = &r.format {
+        out += &format!("INPUT {}\n", show(f));
+    }
+    for (p, hash) in &r.read {
+        if hash.is_some() {
+            out += &format!("INPUT {}\n", show(p));
+        }
+    }
+    for p in &r.watched {
+        out += &format!("INPUT {}\n", show(p));
+    }
+    out += &format!("OUTPUT {}\n", r.log);
+    for (p, _) in &r.written {
+        out += &format!("OUTPUT {}\n", show(p));
+    }
+    if let Some((name, _, _)) = &r.output {
+        out += &format!("OUTPUT {name}\n");
+    }
+    let dir = opts.output_dir.clone().unwrap_or_default();
+    let path = dir.join(format!("{}.fls", r.job));
+    if let Err(e) = std::fs::write(&path, out) {
+        eprintln!("retex: cannot write {}: {e}", path.display());
+    }
+}
+
+/// Settings of the job from the command line that apply to every engine
+/// it creates (not to the formats built for the cache).
+struct JobSettings {
+    /// `-progname`.
+    progname: Option<String>,
+    /// `-cnf-line`.
+    cnf_lines: Vec<String>,
+    /// `-safer`.
+    safer: bool,
+}
+
+static JOB_SETTINGS: std::sync::OnceLock<JobSettings> = std::sync::OnceLock::new();
+
+/// Integer parameters set from the command line when the job starts.
+fn start_int_params(args: &Args) -> Vec<(u32, i32)> {
+    use retex_engine::primitives_gen::assign_int as ip;
+    let mut v = Vec::new();
+    if let Some(f) = args.output_format {
+        v.push((ip::OUTPUTMODE, i32::from(f == cmdline::OutputFormat::Pdf)));
+    }
+    if args.draftmode {
+        v.push((ip::DRAFTMODE, 1));
+    }
+    if let Some(n) = args.synctex {
+        v.push((
+            ip::SYNCTEX,
+            n.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        ));
+    }
+    v
+}
+
+/// `--luaonly`: runs the Lua script given as the first remaining argument,
+/// with the others in its `arg` table, as `texlua` does.
+fn run_lua_only(args: &Args) -> ExitCode {
+    let Some(script) = args.rest.first() else {
+        eprintln!("retex: no script file given");
+        return ExitCode::from(1);
+    };
+    let code = match std::fs::read(script) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("retex: cannot open {script}: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let opts = Options::default();
+    let mut engine = Engine::new(&opts, Box::new(std::io::stdout()));
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    if let Ok(k) = retex_kpath::Kpathsea::new(kopts) {
+        engine.kpse = Some(retex_kpath::shared(k));
+    }
+    let host = match retex_lua::LuaTexHost::attach(&mut engine) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("retex: cannot initialize Lua: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    if args.safer {
+        let _ = host.make_safer();
+    }
+    let _ = host.set_script_args(script, &args.rest[1..]);
+    // A shebang line is skipped, as Lua's standalone interpreter does.
+    let code = if code.starts_with(b"#") {
+        let nl = code.iter().position(|&b| b == b'\n').unwrap_or(code.len());
+        let mut c = b"--".to_vec();
+        c.extend_from_slice(&code[nl..]);
+        c
+    } else {
+        code
+    };
+    let Some(lua) = engine.lua.clone() else {
+        return ExitCode::from(1);
+    };
+    match lua.run(&mut engine, script, &code) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("retex: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+const CREDITS: &str = "\
+retex: a TeX engine in Rust, compatible with LuaTeX 1.22 (lualatex),
+written from tex.web, etex.ch, mf.web, LuaTeX's documentation and the
+observed behaviour of LuaTeX. Released under CC0.
+
+LuaTeX, whose behaviour retex reproduces, is a ConTeXt community project
+by Hans Hagen, Hartmut Henkel, Taco Hoekwater, Luigi Scarso and others.
+TeX was written by Donald E. Knuth; e-TeX by Peter Breitenlohner and the
+NTS team. Lua is by Roberto Ierusalimschy, Waldemar Celes and Luiz Henrique
+de Figueiredo.
+";
 
 /// Builds format `name` from `name.ini` into the cache directory.
 /// `base` supplies the job's date.
@@ -210,6 +269,9 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
         utc: base.utc,
         shell_escape: base.shell_escape,
         line_lengths: (79, 79, 50),
+        halt_on_error: false,
+        output_comment: None,
+        int_params: Vec::new(),
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()), true);
     // The current directory is first on the search path: build where the
@@ -278,7 +340,21 @@ Options:
   -shell-escape          allow \\write18 and os.execute
   -no-shell-escape       disable them (default: restricted)
   -ini, -fmt=NAME        build or use a format
+  -halt-on-error         stop at the first error
+  -draftmode             typeset without writing the PDF
+  -output-format=dvi     write DVI instead of PDF
+  -recorder              list the files read and written in <job>.fls
+  -synctex=1             write <job>.synctex.gz for editors and viewers
+                         (-1: uncompressed <job>.synctex)
+  -lua=FILE              run a Lua initialization script
+  -safer                 disable Lua functions that run programs or open files
+  --luaonly FILE ARGS    run a Lua script (like texlua)
   --version, --help
+
+Every other luatex option is accepted too (see `luatex --help`); the ones
+with no meaning for retex (-kpathsea-debug, -mktex, -socket, ...)
+are ignored. As with luatex, options may be abbreviated, a value may follow
+as the next argument, and unknown options are reported and skipped.
 
 Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1.
 ";
@@ -369,6 +445,8 @@ struct PassResult {
     log: String,
     /// Further files the job depends on (images), for `--watch`.
     watched: Vec<std::path::PathBuf>,
+    /// The format file loaded, for `-recorder`.
+    format: Option<std::path::PathBuf>,
 }
 
 /// Runs one pass of the job.
@@ -387,6 +465,7 @@ fn run_pass(
         term
     };
     let mut engine = make_engine(opts, term, false);
+    let mut format_path = None;
     if friendly {
         engine.printer.term_quiet = true;
         engine.diagnostics = Some(Vec::new());
@@ -426,6 +505,23 @@ fn run_pass(
         if args.interaction.is_some() || friendly {
             engine.err.interaction = opts.interaction;
         }
+        format_path = Some(path);
+    }
+    // `-lua=FILE`: an initialization script, run before the job starts.
+    if let Some(file) = &args.lua_init {
+        let code = match std::fs::read(file) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("retex: cannot open the Lua initialization script {file}: {e}");
+                return Err(1);
+            }
+        };
+        if let Some(lua) = engine.lua.clone()
+            && let Err(e) = lua.run(&mut engine, file, &code)
+        {
+            eprintln!("retex: {file}: {e}");
+            return Err(1);
+        }
     }
     // PDF output to <jobname>.pdf (the job name is known once the first
     // file is read, so the backend resolves its path lazily).
@@ -433,6 +529,8 @@ fn run_pass(
     // current directory.
     let pdf_dir = (args.output_dir.is_none() && opts.output_dir.is_some())
         .then(|| std::path::PathBuf::from("."));
+    // The SyncTeX file goes next to the PDF.
+    engine.synctex.dir = pdf_dir.clone();
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,
@@ -499,6 +597,7 @@ fn run_pass(
         .unwrap_or_else(|| format!("{job}.log"));
     let watched = engine.files.watched.iter().map(|p| normalize(p)).collect();
     Ok(PassResult {
+        format: format_path,
         watched,
         code,
         changed,
@@ -599,6 +698,9 @@ impl Driver {
         let done = |d: &mut Driver, r: &PassResult| {
             d.inputs = r.read.iter().map(|(p, _)| p.clone()).collect();
             d.inputs.extend(r.watched.iter().cloned());
+            if d.args.recorder {
+                write_recorder(&d.opts, r);
+            }
             Next::Done(r.code)
         };
         if last_allowed {
@@ -646,7 +748,30 @@ impl Driver {
     }
 }
 
+/// The stack size of the thread that runs the engine. TeX's procedures
+/// recurse over nested boxes (shipping out, copying, freeing), and boxes
+/// can nest deeper than the main thread's stack allows: LuaTeX ships out
+/// 20000 nested boxes. The memory is only reserved; pages are used as
+/// the stack grows.
+const ENGINE_STACK: usize = 256 << 20;
+
 fn main() -> ExitCode {
+    let engine = std::thread::Builder::new()
+        .name("main".to_owned())
+        .stack_size(ENGINE_STACK)
+        .spawn(|| {
+            snapshot::ON_ENGINE_THREAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            run_main()
+        });
+    match engine.map(std::thread::JoinHandle::join) {
+        Ok(Ok(code)) => code,
+        Ok(Err(panic)) => std::panic::resume_unwind(panic),
+        // No thread: run here.
+        Err(_) => run_main(),
+    }
+}
+
+fn run_main() -> ExitCode {
     let args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
@@ -654,6 +779,40 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    for w in &args.warnings {
+        eprintln!("retex: {w}");
+    }
+    match args.mode {
+        Mode::Typeset => {}
+        Mode::Credits => {
+            print!("{CREDITS}");
+            return ExitCode::SUCCESS;
+        }
+        Mode::LuaHashChars => {
+            // Lua 5.3's LUAI_HASHLIMIT.
+            println!(
+                "This is retex, Version {} (LuaTeX 1.22.0 compatible)",
+                env!("CARGO_PKG_VERSION")
+            );
+            println!(" Number of bits used by the hash function (retex): 5");
+            return ExitCode::SUCCESS;
+        }
+        Mode::LuaCOnly => {
+            return match retex_lua::luac(&args.rest) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("retex: {e}");
+                    ExitCode::from(1)
+                }
+            };
+        }
+        Mode::LuaOnly => return run_lua_only(&args),
+    }
+    let _ = JOB_SETTINGS.set(JobSettings {
+        progname: args.progname.clone(),
+        cnf_lines: args.cnf_lines.clone(),
+        safer: args.safer,
+    });
     if args.version {
         println!("retex {}", env!("CARGO_PKG_VERSION"));
         println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");
@@ -702,6 +861,9 @@ fn main() -> ExitCode {
         utc: args.utc,
         shell_escape: args.shell_escape.unwrap_or(2),
         line_lengths: (79, 79, 50),
+        halt_on_error: args.halt_on_error,
+        output_comment: args.output_comment.clone(),
+        int_params: start_int_params(&args),
     };
     let max_passes = args
         .passes
@@ -788,10 +950,19 @@ impl LazyPdf {
             let job = String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
                 .into_owned();
             let name = format!("{job}.pdf");
-            let path = match (&self.pdf_dir, &engine.files.output_dir) {
+            let mut path = match (&self.pdf_dir, &engine.files.output_dir) {
                 (Some(d), _) | (None, Some(d)) => d.join(&name),
                 (None, None) => std::path::PathBuf::from(&name),
             };
+            // `-draftmode`: write to a scratch file, removed at the end, so
+            // that an existing PDF stays as it is.
+            if engine
+                .eqtb
+                .int(retex_engine::primitives_gen::assign_int::DRAFTMODE)
+                > 0
+            {
+                path.set_extension("pdf.draft");
+            }
             pdfout::PdfBackend::new(path, name)
         })
     }
@@ -887,32 +1058,5 @@ impl retex_engine::shipout::Backend for LazyPdf {
     }
     fn finish(&mut self, engine: &mut Engine) -> Option<retex_engine::shipout::Finished> {
         self.inner.as_mut()?.finish(engine)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn luatex_style_options() {
-        let a = parse_args(
-            [
-                "-ini",
-                "-utc",
-                "--interaction=nonstopmode",
-                "-jobname=x",
-                "\\input",
-                "f",
-            ]
-            .into_iter()
-            .map(String::from),
-        )
-        .unwrap();
-        assert!(a.ini);
-        assert!(a.utc);
-        assert_eq!(a.interaction, Some(Interaction::NonStop));
-        assert_eq!(a.job_name.as_deref(), Some("x"));
-        assert_eq!(a.rest, vec!["\\input", "f"]);
     }
 }

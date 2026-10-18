@@ -1,0 +1,9 @@
+% Fuzzing: Lua code can set the space factor to zero, and the next space
+% divided its shrink by zero and panicked (LuaTeX dies of SIGFPE). The
+% shrink now stays as it is.
+\catcode`\{=1 \catcode`\}=2
+\font\rm=cmr10 \rm
+a\directlua{tex.nest[tex.nest.ptr].spacefactor = 0} b
+\directlua{tex.nest[tex.nest.ptr].spacefactor = -5} c
+\directlua{tex.nest[tex.nest.ptr].spacefactor = 2^31} d\showlists
+\csname end\endcsname

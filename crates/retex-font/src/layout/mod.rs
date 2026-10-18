@@ -18,12 +18,78 @@ pub type Gsub = LayoutTable<GsubSubtable>;
 /// A parsed `GPOS` table.
 pub type Gpos = LayoutTable<GposSubtable>;
 
+/// The parsing work allowed for a table of `len` bytes (see
+/// [`crate::reader::with_budget`]): real fonts share subtables, but they
+/// need far less than this (at most a few units per byte).
+pub(crate) fn budget(len: usize) -> usize {
+    len.saturating_mul(8).saturating_add(1 << 18)
+}
+
 /// Parses a `GSUB` table.
 pub fn parse_gsub(data: &[u8]) -> Result<Gsub, crate::Error> {
-    LayoutTable::parse(data, 7, gsub::parse)
+    crate::reader::with_budget(budget(data.len()), || {
+        LayoutTable::parse(data, 7, gsub::parse)
+    })
 }
 
 /// Parses a `GPOS` table.
 pub fn parse_gpos(data: &[u8]) -> Result<Gpos, crate::Error> {
-    LayoutTable::parse(data, 9, gpos::parse)
+    crate::reader::with_budget(budget(data.len()), || {
+        LayoutTable::parse(data, 9, gpos::parse)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    /// A `GSUB` table whose scripts all share one script table, whose
+    /// languages all share one language system of `n` features.
+    fn shared_gsub(n: u16) -> Vec<u8> {
+        let mut t = Vec::new();
+        let be = |t: &mut Vec<u8>, v: u16| t.extend_from_slice(&v.to_be_bytes());
+        // Header: version 1.0, script list at 10, no features or lookups.
+        for v in [1, 0, 10, 0, 0] {
+            be(&mut t, v);
+        }
+        let script = 2 + 6 * n;
+        be(&mut t, n);
+        for _ in 0..n {
+            t.extend_from_slice(b"latn");
+            be(&mut t, script);
+        }
+        // The script table: no default, n languages, all the same.
+        let lang = 4 + 6 * n;
+        be(&mut t, 0);
+        be(&mut t, n);
+        for _ in 0..n {
+            t.extend_from_slice(b"DEU ");
+            be(&mut t, lang);
+        }
+        // The language system: n features.
+        be(&mut t, 0);
+        be(&mut t, 0xFFFF);
+        be(&mut t, n);
+        for i in 0..n {
+            be(&mut t, i);
+        }
+        // An empty lookup list.
+        let lookups = t.len() as u16;
+        t[8..10].copy_from_slice(&lookups.to_be_bytes());
+        be(&mut t, 0);
+        t
+    }
+
+    #[test]
+    fn shared_subtables_have_a_budget() {
+        // 3000 scripts × 3000 languages × 3000 features: 2.7e10 copies
+        // without the budget.
+        let start = std::time::Instant::now();
+        assert!(matches!(
+            super::parse_gsub(&shared_gsub(3000)),
+            Err(crate::Error::Malformed(_))
+        ));
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        // A little sharing is fine.
+        let gsub = super::parse_gsub(&shared_gsub(10)).unwrap();
+        assert_eq!(gsub.scripts.len(), 10);
+    }
 }

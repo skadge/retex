@@ -51,6 +51,10 @@ Only the PDF is written next to the document: the auxiliary files (`.aux`,
 document, as do `-shell-escape` (external programs expect LuaTeX's file
 layout), `--output-directory` and `--compat=lualatex`.
 
+`retex -synctex=1 paper.tex` writes `paper.synctex.gz` next to the PDF for
+forward and inverse search in editors and viewers (the same records as
+lualatex's).
+
 `retex --watch paper.tex` stays running and rebuilds whenever a file the
 document uses changes. The preamble is processed once: rebuilds after an
 edit of the document body start where the document begins.

@@ -275,6 +275,7 @@ impl Engine {
         } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
             self.printer.print_char(' ' as u32);
         }
+        self.check_in_open();
         self.printer.print_char('(' as u32);
         self.input.open_parens += 1;
         self.printer.print_bytes(&shown);
@@ -284,6 +285,7 @@ impl Engine {
             pos: 0,
         };
         self.begin_file_reading(source, display, true);
+        self.synctex_input_opened(&found);
         // Read the first line of the new file.
         self.read_first_line();
     }
@@ -304,6 +306,7 @@ impl Engine {
                 _ => None,
             };
             t.line = 1;
+            t.sync.1 = 1;
             t.buf = line.unwrap_or_default();
             if (0..=0x10_FFFF).contains(&end_line_char) {
                 t.buf.push(end_line_char as u32);
@@ -311,6 +314,7 @@ impl Engine {
             t.loc = 0;
             t.state = crate::input::LexState::NewLine;
         }
+        self.sync_input_changed();
     }
 
     /// Asks for a file name after a lookup failure (`prompt_file_name`). In
@@ -716,6 +720,7 @@ impl Engine {
         if self.printer.log_opened() {
             self.printer.log_raw(b"\n");
         }
+        self.finish_synctex();
         self.finish_log();
     }
 
@@ -749,7 +754,7 @@ impl Engine {
     }
 
     /// Closes the log and names it on the terminal.
-    fn finish_log(&mut self) {
+    pub(crate) fn finish_log(&mut self) {
         if self.printer.log_opened() {
             self.printer.close_log();
             self.printer.selector = Selector::TermOnly;

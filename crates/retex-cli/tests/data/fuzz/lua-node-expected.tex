@@ -1,0 +1,7 @@
+% Fuzzing: node.hpack(nil) returned an empty box in retex, so the run went
+% on to \a, defined as itself, and looped forever; LuaTeX stops with the
+% fatal error "(node lib): lua <node> expected, not an object with type
+% nil", as for node.write, node.remove, lang.hyphenate and other functions
+% given no node (observed). retex now does the same.
+\catcode`\{=1 \catcode`\}=2
+\directlua{token.set_macro("a", string.char(92) .. "a") N4 = node.hpack(N3)}\a

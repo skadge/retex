@@ -96,6 +96,9 @@ pub struct Options {
     pub selfautoloc: Option<PathBuf>,
     /// A directory where parsed `ls-R` databases are cached between runs.
     pub cache_dir: Option<PathBuf>,
+    /// Configuration lines given on the command line (`-cnf-line`); they
+    /// take precedence over the `texmf.cnf` files.
+    pub cnf_lines: Vec<String>,
 }
 
 impl Options {
@@ -106,6 +109,7 @@ impl Options {
             engine: "luahbtex".into(),
             selfautoloc: None,
             cache_dir: None,
+            cnf_lines: Vec::new(),
         }
     }
 }
@@ -161,8 +165,13 @@ impl Kpathsea {
         builtins.insert("progname".to_owned(), options.progname.clone());
         builtins.insert("engine".to_owned(), options.engine.clone());
 
+        let mut cnf = Cnf::default();
+        // The first definition of a variable wins.
+        for line in &options.cnf_lines {
+            cnf.parse(line);
+        }
         let mut kpse = Kpathsea {
-            cnf: Cnf::default(),
+            cnf,
             env,
             progname: options.progname,
             engine: options.engine,

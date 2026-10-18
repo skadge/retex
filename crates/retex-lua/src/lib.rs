@@ -326,6 +326,91 @@ impl LuaTexHost {
         engine.lua = Some(host.clone() as Rc<dyn LuaHost>);
         Ok(host)
     }
+
+    /// `-safer`, as observed with LuaTeX: the functions that run programs
+    /// or change or open files return `nil` without doing anything, and
+    /// `debug.traceback` is removed.
+    pub fn make_safer(&self) -> mlua::Result<()> {
+        self.lua.load(SAFER).set_name("=[retex]").exec()
+    }
+
+    /// Sets the global `arg` table of a standalone script (`--luaonly`):
+    /// the script at index 0, its arguments from 1.
+    pub fn set_script_args(&self, script: &str, args: &[String]) -> mlua::Result<()> {
+        let t = self.lua.create_table()?;
+        t.set(0, script)?;
+        for (i, a) in args.iter().enumerate() {
+            t.set(i as i64 + 1, a.as_str())?;
+        }
+        self.lua.globals().set("arg", t)
+    }
+}
+
+const SAFER: &str = "local function none() return nil end
+for _, f in ipairs({'execute', 'remove', 'rename'}) do os[f] = none end
+os.tempdir = none
+io.popen = none
+io.open = none
+io.tmpfile = none
+if lfs then
+  for _, f in ipairs({'mkdir', 'chdir', 'rmdir', 'touch'}) do lfs[f] = none end
+end
+if debug then debug.traceback = nil end";
+
+/// `--luaconly`: compiles Lua files to bytecode, with `luac`'s options
+/// `-o name` (default `texluac.out`), `-s` (strip debug information), `-p`
+/// (parse only) and `-v` (version). Combining several files into one chunk
+/// and listings (`-l`) are not supported.
+pub fn luac(args: &[String]) -> Result<(), String> {
+    let mut out = "texluac.out".to_owned();
+    let (mut strip, mut parse_only) = (false, false);
+    let mut files = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-o" => out = it.next().ok_or("'-o' needs argument")?.clone(),
+            "-s" => strip = true,
+            "-p" => parse_only = true,
+            "-v" => println!("Lua 5.3.6  Copyright (C) 1994-2020 Lua.org, PUC-Rio"),
+            "-l" => return Err("listings (-l) are not supported".to_owned()),
+            "--" => files.extend(it.by_ref().cloned()),
+            s if s.starts_with('-') && s != "-" => {
+                return Err(format!("unrecognized option '{s}'"));
+            }
+            _ => files.push(a.clone()),
+        }
+    }
+    if files.is_empty() {
+        return Err("no input files given".to_owned());
+    }
+    if files.len() > 1 && !parse_only {
+        return Err("combining several files into one chunk is not supported".to_owned());
+    }
+    let lua = Lua::new();
+    let mut chunks = Vec::new();
+    for f in &files {
+        let code = if f == "-" {
+            let mut v = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::stdin(), &mut v).map_err(|e| e.to_string())?;
+            v
+        } else {
+            std::fs::read(f).map_err(|e| format!("cannot open {f}: {e}"))?
+        };
+        let func = lua
+            .load(code)
+            .set_name(format!("@{f}"))
+            .into_function()
+            .map_err(|e| e.to_string())?;
+        chunks.push(func);
+    }
+    if parse_only {
+        return Ok(());
+    }
+    let Some(main) = chunks.pop() else {
+        return Ok(());
+    };
+    let bytes = main.dump(strip);
+    std::fs::write(&out, bytes).map_err(|e| format!("cannot write {out}: {e}"))
 }
 
 impl LuaTexHost {
@@ -344,6 +429,31 @@ impl LuaTexHost {
             lua.set_named_registry_value(ENGINE_KEY, prev)?;
             r
         })
+    }
+}
+
+/// LuaTeX's fatal error for a callback that returns something other than
+/// a node (observed for a number, a string and a table): a number taken
+/// as a direct node could be any node, and lists would get cycles.
+fn not_a_node(engine: &mut Engine, v: &Value) -> ! {
+    let ty = match v {
+        Value::Integer(_) => "number",
+        _ => v.type_name(),
+    };
+    engine.luatex_fatal(
+        "node lib",
+        &format!("lua <node> expected, not an object with type {ty}"),
+    )
+}
+
+/// `p`, or the empty list if a callback freed it (`node.flush_list(h)
+/// return h`): the engine would use the freed nodes, whose places new
+/// nodes take (a box would contain itself). LuaTeX crashes.
+fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes::NodeRef {
+    if engine.nodes.is_free(p) {
+        retex_engine::nodes::NodeRef::NULL
+    } else {
+        p
     }
 }
 
@@ -423,19 +533,20 @@ impl LuaHost for LuaTexHost {
             };
             f.call::<Value>((h, group))
         });
-        match r {
-            Ok(Value::Boolean(false)) => ListFilter::Flush,
+        let r = match r {
+            Ok(Value::Boolean(false)) => return ListFilter::Flush,
             Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
-                Ok(n) => ListFilter::Keep(retex_engine::nodes::NodeRef(n.0)),
-                Err(_) => ListFilter::Keep(head),
+                Ok(n) => retex_engine::nodes::NodeRef(n.0),
+                Err(_) => head,
             },
-            Ok(Value::Integer(n)) => ListFilter::Keep(retex_engine::nodes::NodeRef(n as u32)),
-            Ok(_) => ListFilter::Keep(head),
+            Ok(Value::Nil | Value::Boolean(true)) => head,
+            Ok(other) => not_a_node(engine, &other),
             Err(e) => {
                 engine.lua_error(&lua_error_message(&e));
-                ListFilter::Keep(head)
+                head
             }
-        }
+        };
+        ListFilter::Keep(live(engine, r))
     }
 
     fn mlist_to_hlist(
@@ -458,18 +569,21 @@ impl LuaHost for LuaTexHost {
             };
             f.call::<Value>((h, name, penalties))
         });
-        match r {
+        let r = match r {
             Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
                 Ok(n) => Some(retex_engine::nodes::NodeRef(n.0)),
                 Err(_) => None,
             },
-            Ok(Value::Integer(n)) => Some(retex_engine::nodes::NodeRef(n as u32)),
+            Ok(v @ (Value::Integer(_) | Value::Number(_) | Value::String(_) | Value::Table(_))) => {
+                not_a_node(engine, &v)
+            }
             Ok(_) => None,
             Err(e) => {
                 engine.lua_error(&lua_error_message(&e));
                 None
             }
-        }
+        };
+        r.map(|p| live(engine, p))
     }
 
     fn pipe_read(&self, engine: &mut Engine, cmd: &[u8]) -> Option<Vec<u8>> {

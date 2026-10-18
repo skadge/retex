@@ -100,6 +100,11 @@ fn parse_format4(data: &[u8], offset: usize) -> Result<Vec<(u32, u16)>, Error> {
         if start > end {
             continue;
         }
+        // Segments of a real table do not overlap, so they map at most
+        // 65536 characters; overlapping ones could map 2^31.
+        if out.len() + usize::from(end - start) > 0x10000 {
+            return Err(Error::Malformed("cmap format 4 maps too many characters"));
+        }
         for c in start..=end {
             if c == 0xFFFF {
                 break;
@@ -163,4 +168,43 @@ fn parse_format14(data: &[u8], offset: usize) -> Result<HashMap<(u32, u32), u16>
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    /// A format 4 subtable whose `n` segments all map characters 1 to
+    /// 0xFFFE.
+    fn overlapping_format4(n: u16) -> Vec<u8> {
+        let mut t = Vec::new();
+        let be = |t: &mut Vec<u8>, v: u16| t.extend_from_slice(&v.to_be_bytes());
+        for v in [4, 0, 0, 2 * n, 0, 0, 0] {
+            be(&mut t, v);
+        }
+        for _ in 0..n {
+            be(&mut t, 0xFFFE); // ends
+        }
+        be(&mut t, 0);
+        for _ in 0..n {
+            be(&mut t, 1); // starts
+        }
+        for _ in 0..n {
+            be(&mut t, 1); // deltas
+        }
+        for _ in 0..n {
+            be(&mut t, 0); // range offsets
+        }
+        t
+    }
+
+    #[test]
+    fn overlapping_format4_segments_are_malformed() {
+        // 1000 segments of 65534 characters: 65 million mappings.
+        assert!(super::parse_format4(&overlapping_format4(1000), 0).is_err());
+        assert_eq!(
+            super::parse_format4(&overlapping_format4(1), 0)
+                .unwrap()
+                .len(),
+            0xFFFE
+        );
+    }
 }

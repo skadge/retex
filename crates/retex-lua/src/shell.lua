@@ -55,10 +55,47 @@ end
 -- With an output directory, commands get it in TEXMF_OUTPUT_DIRECTORY, as
 -- TeX Live's engines set it for the programs they run (minted, for one,
 -- looks for its files there).
+-- os.setenv: the variables set are kept here (false for unset), seen by
+-- os.getenv and exported to the commands run; the process environment
+-- itself is not changed. Like LuaTeX's, it returns nil.
+local env_set, getenv = {}, os.getenv
+
+function os.setenv(key, value)
+  env_set[key] = value ~= nil and tostring(value) or false
+  return nil
+end
+
+function os.getenv(key)
+  local v = env_set[key]
+  if v ~= nil then return v or nil end
+  return getenv(key)
+end
+
+local function quote(s)
+  return "'" .. gsub(s, "'", "'\\''") .. "'"
+end
+
 local function with_output_directory(cmd)
+  -- `unset K;` and `export K=v;` before the command.
+  local unset, prefix = {}, {}
+  for k, v in pairs(env_set) do
+    if find(k, "^[%a_][%w_]*$") then
+      if v then
+        -- Exported, so that the command line itself can use it ($K).
+        prefix[#prefix + 1] = "export " .. k .. "=" .. quote(v) .. "; "
+      else
+        unset[#unset + 1] = "unset " .. k .. "; "
+      end
+    end
+  end
+  table.sort(unset)
+  table.sort(prefix)
+  prefix = { table.concat(unset), table.concat(prefix) }
   local dir = output_directory()
-  if not dir then return cmd end
-  return "TEXMF_OUTPUT_DIRECTORY='" .. gsub(dir, "'", "'\\''") .. "' " .. cmd
+  if dir then
+    prefix[#prefix + 1] = "TEXMF_OUTPUT_DIRECTORY=" .. quote(dir) .. " "
+  end
+  return table.concat(prefix) .. cmd
 end
 
 local function wait_status(ok, how, code)

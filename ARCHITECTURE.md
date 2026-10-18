@@ -99,6 +99,19 @@ Later: makeindex the same way; and snapshot the engine state just before the fir
 read of a recorded file, so reruns restart from there instead of from the
 beginning (M7).
 
+## SyncTeX
+
+`retex-engine/src/synctex.rs` writes the SyncTeX file. While `\synctex` is
+nonzero, the node arena keeps each node's input tag and line in a side
+table (`nodes::SyncFields`), filled when nodes are made or copied with the
+current tag and line, which the input layer updates as lines are read;
+without SyncTeX nothing is kept. The shipout traversal (`hlist_out`,
+`vlist_out`, box resources) calls the writer, which formats the records in
+memory (gzip-compressed as it goes) and writes `<job>.synctex.gz` next to
+the PDF at the end of the run. Which nodes LuaTeX records, where and with
+which line, comes from its files; the module documentation lists the
+rules.
+
 ## Lua bridge
 
 `retex-lua` owns the `mlua::Lua` state. When the engine runs `\directlua`,
@@ -115,8 +128,9 @@ mechanism.
   use.
 
 * `retex-cli`, module `snapshot`: `fork`, `pipe`, `waitpid` and `fflush`
-  through `libc` for preamble snapshots. The process is single-threaded
-  when it forks (checked), each descriptor is owned by exactly one `File`
+  through `libc` for preamble snapshots. Only the engine's thread works
+  when the process forks (checked: the main thread just waits for it to
+  end), each descriptor is owned by exactly one `File`
   or closed explicitly, and the child continues with its own copy of the
   engine.
 

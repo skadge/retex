@@ -67,6 +67,7 @@ pub mod scan;
 pub mod shipout;
 pub mod showbox;
 pub mod snapshot;
+pub mod synctex;
 pub mod the;
 pub mod timing;
 pub mod token;
@@ -388,6 +389,11 @@ pub struct Engine {
     pub one_step: bool,
     /// The macro profiler (`RETEX_MACRO_PROFILE`).
     pub macro_profile: Option<Box<macroprof::MacroProfile>>,
+    /// Integer parameters set from the command line when the job starts
+    /// ([`init::Options::int_params`]).
+    pub start_ints: Vec<(u32, i32)>,
+    /// `-output-comment`.
+    pub output_comment: Option<String>,
     /// The job's start time (`\time`, the banner, the PDF creation date).
     pub start_time: clock::StartTime,
     /// The page builder.
@@ -468,6 +474,8 @@ pub struct Engine {
     /// Whether the parameters set by the first formula are initialized
     /// (see [`mathparams`]).
     pub math_params_initialized: bool,
+    /// SyncTeX output.
+    pub synctex: synctex::Synctex,
 }
 
 impl std::fmt::Debug for Engine {
