@@ -367,6 +367,14 @@ fonts and PDF writing are a few percent each. In order:
 | 8 | microtype `\MT@setupfont` | 6% of both ACM articles | documents with microtype | medium |
 | 9 | expl3 and LaTeX kernel micro-macros (`\use_i:nn`, `\@firstoftwo`, `\@gobble`, `\__prg_TF_true:w`, …) | 1–3% of calls each, everywhere | everywhere | generic: stage 1 (precompiled macro bodies) |
 
+Status of #1 (`native/hyperxmp.rs`): `\hyxmp@add@to@xml` is native. The
+loop's 65 536 `\lccode` assignments are one engine operation
+(`Engine::define_codes_identity`, one save-stack entry that restores the
+changed characters as the individual entries would, global assignments in
+the group included); `\lowercase` and the two `\xdef`s still run as TeX.
+The ACM article drops from 38.2 to 14.7 G instructions per pass, the other
+from 57.4 to 36.6 G; PDFs and logs are identical with and without natives.
+
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
 counts because the content they wrap (a scaled figure, a footnote) is

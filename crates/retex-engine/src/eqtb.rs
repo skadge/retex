@@ -275,6 +275,37 @@ impl CodeTable {
         true
     }
 
+    /// `\lccode c = c` (or the like) for every `c < upto`, at level `cur`
+    /// (above level one, in a group where no character has been assigned
+    /// yet): the bulk form of that many local assignments. Returns the
+    /// table as it was, from which the save-stack entry restores exactly the
+    /// characters whose value changed.
+    pub fn define_identity(&mut self, upto: u32, cur: u16) -> CodeTable {
+        let old = self.clone();
+        for c in 0..upto {
+            if self.get(c) != i64::from(c) {
+                self.page_mut(c)[c as usize % PAGE] = Slot {
+                    val: i64::from(c),
+                    level: cur,
+                };
+            }
+        }
+        old
+    }
+
+    /// Undoes [`define_identity`](Self::define_identity) at the end of
+    /// the group, as the individual save-stack entries would: every
+    /// character it changed gets its old value and level back, unless it
+    /// has been assigned globally since.
+    pub fn restore_identity(&mut self, old: &CodeTable, upto: u32) {
+        for c in 0..upto {
+            let val = old.get(c);
+            if val != i64::from(c) && self.level(c) != LEVEL_ONE {
+                self.set(c, val, old.level(c));
+            }
+        }
+    }
+
     /// Sets value and level for `c`.
     pub fn set(&mut self, c: u32, val: i64, level: u16) {
         self.page_mut(c)[c as usize % PAGE] = Slot { val, level };

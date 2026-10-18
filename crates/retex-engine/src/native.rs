@@ -42,6 +42,7 @@
 
 use std::sync::OnceLock;
 
+mod hyperxmp;
 mod l3fp;
 mod pgfdim;
 mod pgfmath;
@@ -67,7 +68,12 @@ pub struct Native {
 }
 
 /// The registry.
-pub static NATIVES: &[Native] = &[pgfmath::PARSE, l3fp::PARSE, l3fp::TO_DECIMAL];
+pub static NATIVES: &[Native] = &[
+    pgfmath::PARSE,
+    l3fp::PARSE,
+    l3fp::TO_DECIMAL,
+    hyperxmp::ADD_TO_XML,
+];
 
 /// The token counts that occur in the registry, sorted: a macro of any
 /// other length is not looked up further.
