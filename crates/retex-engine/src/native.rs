@@ -45,6 +45,7 @@ use std::sync::OnceLock;
 mod deps;
 mod hyperxmp;
 mod l3fp;
+mod l3keyval;
 mod pgfdim;
 mod pgfmath;
 mod xcolor;
@@ -167,6 +168,7 @@ pub static NATIVES: &[Native] = &[
     pgfmath::PARSE,
     l3fp::PARSE,
     l3fp::TO_DECIMAL,
+    l3keyval::PARSE,
     hyperxmp::ADD_TO_XML,
     xcolor::COL_RLET,
     xcolor::COLORLET,

@@ -388,6 +388,13 @@ ragged2e's code in the `selectfont` hook (beamer): 74.2 to 52.8 G. `\colorlet`
 itself (its two `\@testopt`s, with the `\reserved@…` and `\@let@token`
 state they leave) is native too: 50.1 G.
 
+Status of #4 (`native/l3keyval.rs`): expl3's `\keyval_parse:nnn` (behind
+`\keys_set:nn`, `\SetKeys`, package options) is native: commas and equals
+signs of category 12 and 13, trimming and brace stripping as l3keyval does;
+errors and blank keys decline. The ACM articles drop from 14.7 to 14.2 G and
+from 36.6 to 36.1 G; the proposal is at 35.0 G (38.5 G without natives).
+Next: l3keys' `\__keys_set_keyval:nn` and the key handlers, xkeyval.
+
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
 counts because the content they wrap (a scaled figure, a footnote) is
