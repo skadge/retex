@@ -788,7 +788,7 @@ impl Engine {
     /// height plus depth at least `v`, as LuaTeX does (observed with Latin
     /// Modern Math): each extender is repeated the smallest number of
     /// times that lets the parts, overlapping by at least `overlap`, reach
-    /// `v`; the parts are boxes as high as their advance, separated by
+    /// `v`; the parts are boxes as high as their glyphs, separated by
     /// glue that removes the largest overlap the connectors allow and
     /// stretches back to the smallest; the vbox is set to `v`.
     fn ot_extensible_box(&mut self, f: u32, c: u32, v: i32, overlap: i32) -> NodeRef {
@@ -846,9 +846,12 @@ impl Engine {
                 .unwrap_or_default();
             let b = self.new_null_box_node(true);
             let gl = self.new_math_glyph(f, p.code);
+            // Observed: the box is as high as the glyph (height plus
+            // depth), not as its advance in the assembly, where they differ
+            // (Libertinus Math).
             if let Some(bd) = self.nodes.box_data_mut(b) {
                 bd.width = m.width;
-                bd.height = p.advance;
+                bd.height = m.height + m.depth;
                 bd.depth = 0;
                 bd.head = gl;
             }
@@ -1073,12 +1076,10 @@ impl Engine {
             }
             top_h
         };
-        let top = if self.math_par_opt(mp::RADICAL_RULE).is_some() {
-            kern
-        } else {
-            theta
-        };
-        let ob = self.overbar(x, clr, theta, top);
+        // The kern above the rule is \Umathradicalkern, the default rule
+        // thickness for traditional fonts, even where the sign's height
+        // (the rule) differs from it (observed with newtxmath).
+        let ob = self.overbar(x, clr, theta, kern);
         self.nodes.link(y, ob);
         let deg = self.noad_field(q, Field::Degree);
         let list = if deg.is_null() {

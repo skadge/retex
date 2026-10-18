@@ -9,6 +9,10 @@
   latexmk), `-lua`, `-safer`, `-progname`, `-cnf-line`, `--luaonly`,
   `--luaconly`. `-synctex` sets `\synctex` but no SyncTeX file is written
   yet.
+* Math: the kern above a radical's rule is the default rule thickness, as
+  in LuaTeX, also where the sign's height differs from it (newtxmath);
+  the parts of OpenType extensible delimiters are as high as their glyphs
+  (Libertinus Math).
 * The `start_page_number` and `stop_page_number` callbacks.
 * `os.setenv` sets variables for `os.getenv` and the commands run;
   `os.tmpdir` follows LuaTeX's manual.
