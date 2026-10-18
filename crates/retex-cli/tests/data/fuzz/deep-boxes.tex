@@ -1,0 +1,8 @@
+% Fuzzing: shipping out 20000 nested boxes overflowed the main thread's
+% stack (LuaTeX ships them out). The engine now runs on a thread with a
+% larger stack.
+\catcode`\{=1 \catcode`\}=2
+\font\rm=cmr10 \rm \setbox0\hbox{x}\count1=0
+\def\r{\ifnum\count1<20000 \advance\count1 1 \setbox0\hbox{\box0}\expandafter\r\fi}
+\r \setbox1\copy0 \shipout\box0
+\csname end\endcsname
