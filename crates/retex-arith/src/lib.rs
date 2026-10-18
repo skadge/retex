@@ -211,8 +211,12 @@ pub fn x_over_n_unchecked(mut x: i32, mut n: i32) -> DivResult {
 /// `xn_over_d` (§107): computes `x*n/d` for `0 ≤ n, d ≤ 2¹⁶`, truncating
 /// towards zero. TeX simulates 48-bit arithmetic with 15-bit pieces; this is
 /// a direct transcription of that algorithm so that overflow is detected in
-/// exactly the same cases.
+/// exactly the same cases. Division by zero is an overflow (Lua code can
+/// set a space factor of zero, for instance).
 pub fn xn_over_d(x: i32, n: i32, d: i32) -> Result<DivResult, Overflow> {
+    if d == 0 {
+        return Err(Overflow);
+    }
     const B: i64 = 0o100000; // 2^15
     let positive = x >= 0;
     let x = i64::from(x).abs();
@@ -412,6 +416,12 @@ mod tests {
         for (v, s) in cases {
             assert_eq!(Scaled(v).to_tex_string(), s, "value {v}");
         }
+    }
+
+    #[test]
+    fn xn_over_d_by_zero_overflows() {
+        assert!(xn_over_d(UNITY, 1000, 0).is_err());
+        assert!(xn_over_d(-UNITY, 0, 0).is_err());
     }
 
     #[test]
