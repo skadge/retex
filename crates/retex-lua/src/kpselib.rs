@@ -9,7 +9,8 @@ use crate::with_engine;
 /// Maps kpathsea format names to [`FileFormat`].
 pub fn format_by_name(s: &str) -> Option<FileFormat> {
     Some(match s {
-        "tex" | "other text files" => FileFormat::Tex,
+        "tex" => FileFormat::Tex,
+        "other text files" => FileFormat::Text,
         "lua" => FileFormat::Lua,
         "opentype fonts" => FileFormat::OpenType,
         "truetype fonts" => FileFormat::TrueType,

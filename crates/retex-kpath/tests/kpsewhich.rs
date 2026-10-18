@@ -311,6 +311,66 @@ fn casefolding_search_as_kpsewhich() {
 }
 
 #[test]
+fn more_variables_of_formats() {
+    if !available() {
+        return;
+    }
+    // A texmf.cnf without the first variables of the formats, so that the
+    // second ones (kpsewhich --help-formats) apply.
+    let dir = std::env::temp_dir().join(format!("retex-kpath-vars-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("cnf")).unwrap();
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    std::fs::create_dir_all(dir.join("texmf/lualatex/x")).unwrap();
+    std::fs::write(
+        dir.join("cnf/texmf.cnf"),
+        format!("TEXMF = {}/texmf\n", dir.display()),
+    )
+    .unwrap();
+    for f in [
+        "files/b.bib",
+        "files/z.fmt",
+        "files/t.txt",
+        "texmf/lualatex/x/u.txt",
+    ] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let files = dir.join("files").display().to_string();
+    let base = vec![("TEXMFCNF", dir.join("cnf").display().to_string())];
+    let cases: &[(&'static str, &str, FileFormat, &str)] = &[
+        ("TEXBIB", "b.bib", FileFormat::Bib, "bib"),
+        ("TEXMFINI", "z", FileFormat::Fmt, "fmt"),
+        (
+            "LUALATEXINPUTS",
+            "t.txt",
+            FileFormat::Text,
+            "other text files",
+        ),
+        // Unset: `.:$TEXMF/$progname//`.
+        (
+            "LUALATEXINPUTS_UNSET",
+            "u.txt",
+            FileFormat::Text,
+            "other text files",
+        ),
+    ];
+    for (var, name, fmt, kfmt) in cases {
+        let mut env = base.clone();
+        env.push((var, files.clone()));
+        let mut kpse =
+            Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+        let got = kpse
+            .find_file(name, *fmt)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let expected = kpsewhich_with(&env, &[&format!("-format={kfmt}"), name]);
+        assert!(!expected.is_empty(), "{var}: {name} not found by kpsewhich");
+        assert_eq!(got, expected, "{var}: {name}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn extra_colon_in_environment_adds_cnf_path() {
     if !available() {
         return;

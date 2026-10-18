@@ -55,7 +55,7 @@ impl FileFormat {
                     ".lua", ".luatex", ".luc", ".luctex", ".texlua", ".texluc", ".tlu",
                 ],
             ),
-            FileFormat::Fmt => (&["TEXFORMATS"], &[".fmt"]),
+            FileFormat::Fmt => (&["TEXFORMATS", "TEXMFINI"], &[".fmt"]),
             FileFormat::Tfm => (&["TFMFONTS"], &[".tfm"]),
             FileFormat::OpenType => (&["OPENTYPEFONTS"], &[".otf", ".OTF"]),
             FileFormat::TrueType => (&["TTFONTS"], &[".ttf", ".ttc", ".TTF", ".TTC", ".dfont"]),
@@ -63,15 +63,38 @@ impl FileFormat {
             FileFormat::Enc => (&["ENCFONTS"], &[".enc"]),
             FileFormat::Map => (&["TEXFONTMAPS"], &[".map"]),
             FileFormat::Vf => (&["VFFONTS"], &[".vf"]),
-            FileFormat::Bib => (&["BIBINPUTS"], &[".bib"]),
+            FileFormat::Bib => (&["BIBINPUTS", "TEXBIB"], &[".bib"]),
             FileFormat::Bst => (&["BSTINPUTS"], &[".bst"]),
             FileFormat::Pict => (&["TEXPICTS", "TEXINPUTS"], &[]),
-            FileFormat::Text => (&["TEXINPUTS"], &[]),
+            // See [`FileFormat::variables`].
+            FileFormat::Text => (&[], &[]),
+        };
+        // The paths compiled into kpathsea for the variables texmf.cnf
+        // does not set (`kpsewhich -show-path`).
+        let default_path = match self {
+            FileFormat::Text => ".:$TEXMF/$progname//",
+            _ => ".",
         };
         FormatInfo {
             env_vars,
-            default_path: ".",
+            default_path,
             suffixes,
+        }
+    }
+
+    /// The variables holding the search path for program `progname`, in
+    /// order of precedence. For "other text files" it is the program name
+    /// in capitals followed by `INPUTS` (`LUALATEXINPUTS`; `kpsewhich
+    /// -progname=lualatex --help-formats`).
+    pub fn variables(self, progname: &str) -> Vec<String> {
+        match self {
+            FileFormat::Text => vec![format!("{}INPUTS", progname.to_ascii_uppercase())],
+            _ => self
+                .info()
+                .env_vars
+                .iter()
+                .map(|v| (*v).to_owned())
+                .collect(),
         }
     }
 }

@@ -376,7 +376,7 @@ impl Kpathsea {
             // doubled) stands for the value from texmf.cnf (kpathsea
             // manual, "Default expansion").
             let mut raw = None;
-            for var in info.env_vars {
+            for var in &format.variables(&self.progname) {
                 if let Some(env) = self.env_var(var) {
                     let below = self
                         .cnf_var(var)
