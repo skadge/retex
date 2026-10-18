@@ -1,0 +1,13 @@
+% A list callback returning nil discards the list, as false does.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \hsize=100pt \baselineskip=12pt
+\directlua{callback.register("hpack_filter", function(h) return nil end)}
+\setbox0\hbox{ab}\message{[\the\wd0]}
+\directlua{callback.register("hpack_filter", nil)}
+\directlua{callback.register("vpack_filter", function(h) end)}
+\setbox2\vbox{\hrule height 3pt}\message{[\the\ht2]}
+\directlua{callback.register("vpack_filter", nil)}
+\directlua{callback.register("post_linebreak_filter", function(h) return nil end)}
+\setbox4\vbox{cd\par}\message{[\the\ht4]}
+\end

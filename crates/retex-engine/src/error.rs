@@ -605,7 +605,7 @@ impl Engine {
             self.print_err("This can't happen (");
             self.printer.print_str(s);
             self.printer.print_char(')' as u32);
-            self.help(&["I'm broken. Please show this to someone who can fix can fix"]);
+            self.help(&["I'm broken. Please show this to someone who can fix"]);
         } else {
             self.print_err("I can't go on meeting you like this");
             self.help(&[
