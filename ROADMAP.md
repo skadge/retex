@@ -437,14 +437,21 @@ The first prototypes are the arithmetic core of `\pgfmathparse` and the basic
 operations of `\fp_eval:n`. Both fall back to TeX for anything outside
 their subset.
 
-Status of `\pgfmathparse` (`native/pgfmath.rs`): numbers, units, registers,
-`+ - * / ^` and parentheses run natively, with exactly the digits of the TeX
-code (differential tests against `RETEX_NO_NATIVE=1`); functions,
-comparisons and everything else still run the TeX code. On `tikz-plots.tex`
-macro calls drop by 23% (pgfmath from 45% to 31% of them), and the m5
-samples run 5–15% faster. Next: the functions (`sin`, `cos`, `veclen`,
-`atan2`, …), which pgf also calls directly (`\pgfmathveclen@`,
-`\pgfmathdivide@`), and `\pgfmathsetlength`/`\pgfmathsetmacro`.
+Status of pgfmath (`native/pgfmath.rs`, `native/pgffunc.rs`):
+`\pgfmathparse` runs natively for numbers, units, registers, all operators
+(comparisons, `&&`, `||`, `!`, `?:`, postfix `!` and `r`), lists, scientific
+notation and the functions sin, cos, tan, atan, asin, acos, atan2, veclen,
+sqrt, abs, min, max, mod, round, floor, ceil, exp, ln, pow, deg, rad,
+factorial, pi, e, rnd and rand (pgf's own generator), in degrees and
+radians, with exactly the digits of the TeX code: the functions are
+transcribed with TeX dimension arithmetic and pgf's tables. The function
+macros pgf calls directly (`\pgfmathsin@`, `\pgfmathveclen@`,
+`\pgfmathatan2@`, `\pgfmathdivide@`, … 19 of them) are natives too.
+Differential tests: 5 428 random expressions and 4 000 direct calls
+identical (`RETEX_PGFMATH_CASES=4000`). The m5 samples now take 70–93% of
+the instructions they take without natives (`tikz-plots.tex` 0.70). Next:
+`\pgfmathsetlength` and `\pgfpoint`, and the preamble, where LaTeX's hook
+initialization makes `\pgfmathparse` decline.
 
 `l3fp` status (`native/l3fp.rs`): `\__fp_parse:n` evaluates literals,
 `+ - * /`, signs, parentheses, `abs`, `min`, `max`, `round` and `sqrt`
