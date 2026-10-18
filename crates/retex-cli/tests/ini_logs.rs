@@ -11,6 +11,9 @@ use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
+    "math-node-attrs",
+    "math-node-attrs-2",
+    "math-delimiter-over",
     "lua-accent-fields",
     "lua-mlist-empty",
     "lua-node-subtype",

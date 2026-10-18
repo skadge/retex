@@ -1,0 +1,45 @@
+% \Uoverdelimiter and friends: order, styles, gaps and baselines.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10
+\font\mis=cmmi7 \font\miss=cmmi5
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mis \scriptscriptfont1=\miss
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\directlua{
+  local function dump(h, ind)
+    for n in node.traverse(h) do
+      local s = ind .. node.type(n.id) .. " " .. tostring(n.subtype)
+      if n.id == node.id("glyph") then s = s .. " c=" .. n.char .. " f=" .. n.font end
+      if n.id == node.id("hlist") or n.id == node.id("vlist") then
+        s = s .. " w=" .. n.width .. " h=" .. n.height .. " d=" .. n.depth .. " s=" .. n.shift
+      end
+      if n.id == node.id("kern") then s = s .. " " .. n.kern end
+      if n.id == node.id("glue") then s = s .. " " .. n.width .. "+" .. n.stretch .. "-" .. n.shrink end
+      texio.write_nl(s)
+      if n.id == node.id("hlist") or n.id == node.id("vlist") then dump(n.list, ind .. "  ") end
+    end
+  end
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    texio.write_nl("=== " .. style)
+    local r = node.mlist_to_hlist(h, style, pen)
+    dump(r, "")
+    return r
+  end)
+}
+\def\t#1{\setbox0\hbox{$#1$}}
+\def\all{\t{\Uoverdelimiter"0"28 {a}}\t{\Uunderdelimiter"0"28 {a}}\t{\Udelimiterover"0"28 {a}}\t{\Udelimiterunder"0"28 {a}}%
+\t{\Uoverdelimiter"3"7A {\mathchar"013A}}\t{\Udelimiterunder"3"7A {\mathchar"013A}}\t{\Uoverdelimiter"0"28 {a_b}}\t{\Udelimiterover"0"28 {a_b}}}
+\Umathoverdelimitervgap\textstyle=1pt \Umathunderdelimitervgap\textstyle=2pt
+\Umathoverdelimiterbgap\textstyle=3pt \Umathunderdelimiterbgap\textstyle=4pt
+\all
+\Umathoverdelimitervgap\textstyle=1pt \Umathunderdelimitervgap\textstyle=2pt
+\Umathoverdelimiterbgap\textstyle=20pt \Umathunderdelimiterbgap\textstyle=30pt
+\all
+\Umathoverdelimitervgap\textstyle=7pt \Umathunderdelimitervgap\textstyle=9pt
+\Umathoverdelimiterbgap\textstyle=0pt \Umathunderdelimiterbgap\textstyle=0pt
+\all
+\t{\scriptstyle\Uoverdelimiter"0"28 {a}}
+\t{\scriptstyle\Udelimiterover"0"28 {a}}
+\end

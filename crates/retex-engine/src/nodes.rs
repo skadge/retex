@@ -120,6 +120,36 @@ pub mod list_sub {
     pub const V_EXTENSIBLE: u16 = 11;
     /// A null (empty) delimiter.
     pub const V_DELIMITER: u16 = 13;
+    /// A delimiter above its nucleus (`\Uoverdelimiter`, `\Udelimiterover`).
+    pub const OVER_DELIMITER: u16 = 14;
+    /// A delimiter below its nucleus.
+    pub const UNDER_DELIMITER: u16 = 15;
+    /// The numerator of a fraction.
+    pub const NUMERATOR: u16 = 16;
+    /// The denominator of a fraction.
+    pub const DENOMINATOR: u16 = 17;
+    /// An operator with limits.
+    pub const LIMITS: u16 = 18;
+    /// A fraction.
+    pub const FRACTION: u16 = 19;
+    /// The nucleus of a noad.
+    pub const NUCLEUS: u16 = 20;
+    /// A superscript.
+    pub const SUP: u16 = 21;
+    /// A subscript.
+    pub const SUB: u16 = 22;
+    /// The degree of a radical.
+    pub const DEGREE: u16 = 23;
+    /// A superscript and a subscript.
+    pub const SCRIPTS: u16 = 24;
+    /// An overline.
+    pub const OVER: u16 = 25;
+    /// An underline.
+    pub const UNDER: u16 = 26;
+    /// An accented nucleus.
+    pub const ACCENT: u16 = 27;
+    /// A radical.
+    pub const RADICAL: u16 = 28;
 }
 
 /// Kern subtypes.

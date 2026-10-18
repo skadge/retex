@@ -210,6 +210,10 @@ pub struct TsState {
     pub disc_ptr: [NodeRef; 4],
     /// Cached current attribute list: (generation, list).
     pub attr_cache: Option<(u64, Option<AttrList>)>,
+    /// The attributes new nodes get instead of the current ones, while
+    /// `mlist_to_hlist` builds nodes for a noad (LuaTeX gives them the
+    /// attributes of the noad or kernel they come from).
+    pub attr_override: Option<Option<AttrList>>,
     /// Alignment state.
     pub align: crate::align::AlignState,
     /// Stretch and shrink totals of the most recent `hpack`/`vpack`.
@@ -288,11 +292,21 @@ impl Engine {
     /// Allocates a node carrying the current attributes.
     pub fn new_node(&mut self, id: u8, subtype: u16, data: crate::nodes::NodeData) -> NodeRef {
         let p = self.nodes.alloc(id, subtype, data);
-        if self.eqtb.attrs_in_use {
+        self.give_new_attr(p);
+        p
+    }
+
+    /// Gives new node `p` the current attributes, or those of the noad
+    /// `mlist_to_hlist` is building nodes for.
+    #[inline]
+    pub fn give_new_attr(&mut self, p: NodeRef) {
+        if let Some(a) = &self.ts.attr_override {
+            let a = a.clone();
+            self.nodes.set_attr(p, a);
+        } else if self.eqtb.attrs_in_use {
             let a = self.cur_attr();
             self.nodes.set_attr(p, a);
         }
-        p
     }
 
     /// `\spacefactor`, `\prevdepth` (`alter_aux`).

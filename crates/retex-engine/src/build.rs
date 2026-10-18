@@ -213,10 +213,7 @@ impl Engine {
     /// An empty box (`new_null_box`) with the current attributes.
     pub fn new_null_box_node(&mut self, hlist: bool) -> NodeRef {
         let p = self.nodes.new_null_box(hlist);
-        if self.eqtb.attrs_in_use {
-            let a = self.cur_attr();
-            self.nodes.set_attr(p, a);
-        }
+        self.give_new_attr(p);
         p
     }
 

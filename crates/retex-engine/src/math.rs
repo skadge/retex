@@ -942,7 +942,10 @@ impl Engine {
             t_nonempty = !self.noad_field(tail, field).is_null();
         }
         if target.is_null() || t_nonempty {
+            // Observed: the new noad's nucleus is an empty sub-list.
             let n = self.new_noad(noad_sub::ORD);
+            let k = self.new_sub_list(true, NodeRef::NULL);
+            self.set_noad_field(n, Field::Nucleus, k);
             self.tail_append(n);
             target = n;
             if t_nonempty {
