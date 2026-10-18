@@ -214,6 +214,9 @@ pub struct TsState {
     /// `mlist_to_hlist` builds nodes for a noad (LuaTeX gives them the
     /// attributes of the noad or kernel they come from).
     pub attr_override: Option<Option<AttrList>>,
+    /// The attributes of the boxes being built (indexed from the save
+    /// stack).
+    pub box_attrs: Vec<Option<AttrList>>,
     /// Alignment state.
     pub align: crate::align::AlignState,
     /// Stretch and shrink totals of the most recent `hpack`/`vpack`.

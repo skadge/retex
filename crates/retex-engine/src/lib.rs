@@ -408,6 +408,9 @@ pub struct Engine {
     pub form_objects: Vec<Vec<pdfext::PdfObject>>,
     /// The `text_dirs` of the enclosing boxes.
     pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
+    /// The math and text directions outside the open formulas, with the
+    /// save level of each formula's group.
+    pub outer_math_dirs: Vec<(u16, i32, i32)>,
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
     /// State of the typesetting routines.

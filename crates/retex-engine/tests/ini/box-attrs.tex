@@ -1,0 +1,16 @@
+% A box gets the attributes current where it begins, and those of attr.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\rm=cmr10 \rm
+\def\sh#1{\directlua{texio.write_nl("#1: box=" .. tostring(node.get_attribute(tex.box[0], 1)) .. " head=" .. tostring(tex.box[0].head and node.get_attribute(tex.box[0].head, 1)))}}
+\attribute1=5 \setbox0\hbox{\global\attribute1=7 x}\sh{global}
+\attribute1=5 \setbox0\hbox{\attribute1=6 x}\sh{local}
+\attribute1=5 \setbox0\hbox{x\global\attribute1=7 }\sh{global-after}
+\attribute1=5 \setbox0\vbox{\global\attribute1=7 x}\sh{vbox}
+\attribute1=5 \setbox0\hbox to 10pt{\global\attribute1=7 x}\sh{to}
+\attribute1=5 \setbox0\hbox{\directlua{tex.setattribute("global", 1, 8)}x}\sh{lua}
+\attribute1=5 \setbox0\hbox{\directlua{tex.attribute[1]=9}x}\sh{lualocal}
+\attribute1=5 \setbox0\hbox attr 1 3 {x}\sh{kw}
+\attribute1=5 \setbox0\hbox attr 2=4 to 5pt{x}\sh{kw2}
+\attribute1=5 \setbox0\vtop{\global\attribute1=7 x}\sh{vtop}
+\end

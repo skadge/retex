@@ -1394,6 +1394,7 @@ impl Engine {
             self.check_dollar_follows();
             let hl = self.formula_to_hlist(p, 2, false);
             a = self.hpack(hl, PackSpec::NATURAL);
+            self.take_outer_math_dirs();
             self.unsave();
             if self.pop_saved() == 1 {
                 l = true;
@@ -1411,6 +1412,22 @@ impl Engine {
             }
             self.finish_displayed_math(p, a, l);
         }
+    }
+
+    /// The math and text directions outside the formula whose group is
+    /// the current one.
+    fn take_outer_math_dirs(&mut self) -> Option<(i32, i32)> {
+        let level = self.save.cur_level;
+        while let Some(&(l, m, t)) = self.outer_math_dirs.last() {
+            if l < level {
+                break;
+            }
+            self.outer_math_dirs.pop();
+            if l == level {
+                return Some((m, t));
+            }
+        }
+        None
     }
 
     /// Checks that a second `$` ends a display.
@@ -1434,12 +1451,16 @@ impl Engine {
             .eqtb
             .glue(crate::primitives_gen::assign_glue::MATHSURROUNDSKIP);
         let pen = self.mode == Mode::Horizontal;
-        let hl = self.formula_to_hlist(p, 2, pen);
-        self.unsave();
+        // As in TeX, the formula's group ends last: the opening math node
+        // is the tail while the mlist_to_hlist callback runs (luamml reads
+        // it), and the nodes take the attributes inside the formula.
         // A formula whose direction differs from the text's is wrapped in
         // direction nodes (see `dirs`).
-        let math_dir = self.dir_param(crate::primitives_gen::assign_dir::MATHDIR);
-        let text_dir = self.dir_param(crate::primitives_gen::assign_dir::TEXTDIR);
+        // The directions are those outside the formula.
+        let (math_dir, text_dir) = self.take_outer_math_dirs().unwrap_or((
+            self.dir_param(crate::primitives_gen::assign_dir::MATHDIR),
+            self.dir_param(crate::primitives_gen::assign_dir::TEXTDIR),
+        ));
         let wrap = (math_dir != text_dir).then(|| math_dir.rem_euclid(4) as i8);
         let b = self.new_math_node(ms, mg, 0);
         self.tail_append(b);
@@ -1447,6 +1468,7 @@ impl Engine {
             let p = self.new_dir_node(d, false);
             self.tail_append(p);
         }
+        let hl = self.formula_to_hlist(p, 2, pen);
         let tail = self.cur_list().tail;
         self.nodes.link(tail, hl);
         let mut t = tail;
@@ -1461,6 +1483,7 @@ impl Engine {
         let e = self.new_math_node(ms, mg, 1);
         self.tail_append(e);
         self.cur_list_mut().space_factor = 1000;
+        self.unsave();
     }
 
     /// A math node with `\mathsurround` and `\mathsurroundskip`.
@@ -1484,6 +1507,7 @@ impl Engine {
     /// Places a finished display (§1199–§1205).
     fn finish_displayed_math(&mut self, p: NodeRef, a: NodeRef, l: bool) {
         use crate::nodes::glue_sub as gs;
+        self.take_outer_math_dirs();
         let hl = self.formula_to_hlist(p, 0, false);
         let adj_head = self.nodes.new_temp();
         self.ts.adjust_tail = Some(adj_head);

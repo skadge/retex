@@ -1,0 +1,10 @@
+ restricted system commands enabled.
+(./math-node-order.tex
+tail: math 0 a1=2
+glyph 0 a1=1
+math 0 a1=2 surround=65536
+glyph 256 a1=2
+math 1 a1=9 surround=65536
+after: 1)
+No pages of output.
+Transcript written on math-node-order.log.
