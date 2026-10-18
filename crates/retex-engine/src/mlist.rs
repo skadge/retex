@@ -1684,7 +1684,31 @@ impl Engine {
         if !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR {
             if let Some((f, c, m)) = self.fetch(nuc) {
                 let mut m = m;
-                if cs < 2 {
+                if cs < 2 && self.is_opentype_math_font(f) {
+                    // Observed (TeX Gyre Termes Math): the first variant
+                    // at least DisplayOperatorMinHeight high (height plus
+                    // depth), else the largest.
+                    let target = self.math_par(mp::OPERATOR_SIZE);
+                    let mut c = c;
+                    let mut guard = 0;
+                    while m.height + m.depth < target && guard < 64 {
+                        guard += 1;
+                        let (tag, rem) = self.char_tag(f, c);
+                        let Some(m2) = self
+                            .fonts
+                            .char_metrics(f, rem)
+                            .copied()
+                            .filter(|_| tag == 2)
+                        else {
+                            break;
+                        };
+                        m = m2;
+                        c = rem;
+                    }
+                    if let NodeData::MathChar { chr, .. } = self.nodes.data_mut(nuc) {
+                        *chr = c;
+                    }
+                } else if cs < 2 {
                     let (tag, rem) = self.char_tag(f, c);
                     if tag == 2
                         && let Some(m2) = self.fonts.char_metrics(f, rem).copied()
