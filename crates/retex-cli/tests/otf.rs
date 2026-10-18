@@ -139,3 +139,45 @@ fn fonts_in_the_fontconfig_directories() {
     assert!(!log.contains("not loadable"), "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn names_cache_in_texmfcache() {
+    // Observed with lualatex: luaotfload's cache is in the first writable
+    // directory of TEXMFCACHE (one that openout_any accepts: here in
+    // TEXMFVAR).
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-cache", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for d in ["var/c", "job"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    std::fs::write(
+        dir.join("job/c.tex"),
+        r"\catcode`\{=1 \catcode`\}=2
+\directlua{
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+}
+\font\a={file:lmroman10-regular.otf}
+\end
+",
+    )
+    .unwrap();
+    let var = dir.join("var");
+    let cache = var.join("c");
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "c.tex"])
+        .env("TEXMFVAR", &var)
+        .env("TEXMFCACHE", format!("/nonexistent:{}", cache.display()))
+        .current_dir(dir.join("job"))
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("job/c.log"))
+        .unwrap_or_default()
+        .replace('\n', "");
+    let expected = format!(
+        "Font names database loaded from {}/luatex-cache/generic/names/",
+        cache.display()
+    );
+    assert!(log.contains(&expected), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
