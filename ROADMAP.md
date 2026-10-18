@@ -420,6 +420,10 @@ signs of category 12 and 13, trimming and brace stripping as l3keyval does;
 errors and blank keys decline. The ACM articles drop from 14.7 to 14.2 G and
 from 36.6 to 36.1 G; the proposal is at 35.0 G (38.5 G without natives).
 Next: l3keys' `\__keys_set_keyval:nn` and the key handlers, xkeyval.
+expl3's `\__tl_trim_spaces:nn` (behind `\tl_trim_spaces:n`, l3clist and
+l3keyval; `native/l3tl.rs`) is native too: the ACM articles 14.3 to 14.1 G
+and 35.4 to 35.2 G, the proposal 33.1 to 33.0 G; 5 000 random lists
+identical (`RETEX_TRIM_CASES=5000`).
 
 Status of #3, first part (`native/pgfsys.rs`): pgf's PDF protocol, the
 `\pgf@sys@bp` and `\pgfsysprotocol@literal` behind every path element, is

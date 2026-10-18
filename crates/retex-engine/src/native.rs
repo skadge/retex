@@ -47,6 +47,7 @@ mod etoolbox;
 mod hyperxmp;
 mod l3fp;
 mod l3keyval;
+mod l3tl;
 mod latex;
 mod pgfdim;
 mod pgffunc;
@@ -206,6 +207,7 @@ pub static NATIVES: &[Native] = &[
     pgflength::ADDTOLENGTH,
     etoolbox::IFBLANK,
     etoolbox::NOTBLANK,
+    l3tl::TRIM_SPACES,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
