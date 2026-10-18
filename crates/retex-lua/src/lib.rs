@@ -572,7 +572,9 @@ impl LuaHost for LuaTexHost {
                 Ok(n) => retex_engine::nodes::NodeRef(n.0),
                 Err(_) => head,
             },
-            Ok(Value::Nil | Value::Boolean(true)) => head,
+            // Observed: nil (or no value) discards the list, as false does.
+            Ok(Value::Nil) => return ListFilter::Flush,
+            Ok(Value::Boolean(true)) => head,
             Ok(other) => not_a_node(engine, &other),
             Err(e) => {
                 engine.lua_error(&lua_error_message(&e));

@@ -41,6 +41,31 @@ pub fn parse_gpos(data: &[u8]) -> Result<Gpos, crate::Error> {
 
 #[cfg(test)]
 mod tests {
+    /// A `GSUB` with a script but no lookup list (null offset), as in
+    /// several Noto fonts (NotoSansTagalog): it parses, with no lookups.
+    #[test]
+    fn null_lookup_list() {
+        let data = [
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x1c, 0x00, 0x00, 0x00, 0x01, 0x74, 0x67,
+            0x6c, 0x67, 0x00, 0x08, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00,
+            0x00, 0x00,
+        ];
+        let gsub = super::parse_gsub(&data).expect("parses");
+        assert!(gsub.lookups.is_empty());
+        assert_eq!(gsub.scripts.len(), 1);
+    }
+
+    /// A null class definition offset in a context subtable is an empty
+    /// definition, not the subtable itself read as one.
+    #[test]
+    fn null_class_def_offset() {
+        let data = [0x00, 0x02, 0x00, 0x00];
+        assert!(matches!(
+            super::common::ClassDef::parse_at(&data, 2, 0),
+            Ok(super::common::ClassDef::Empty)
+        ));
+    }
+
     /// A `GSUB` table whose scripts all share one script table, whose
     /// languages all share one language system of `n` features.
     fn shared_gsub(n: u16) -> Vec<u8> {

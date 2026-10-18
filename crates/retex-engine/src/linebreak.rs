@@ -260,7 +260,13 @@ impl Engine {
         // LuaTeX: node processing and the pre_linebreak_filter.
         let first = self.nodes.next(temp_head);
         let first = self.node_process_list(first, crate::nodeproc::Context::Paragraph);
+        let had_list = !first.is_null();
         let first = self.filter_list("pre_linebreak_filter", first, "");
+        if had_list && first.is_null() {
+            // Observed: a callback that empties the paragraph (returning
+            // false or nil) removes its local_par node, and LuaTeX stops.
+            self.confusion("weird par dir");
+        }
         self.nodes.link(temp_head, first);
         if first.is_null() {
             self.nodes.set_next(temp_head, NodeRef::NULL);

@@ -243,8 +243,8 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GposSubtabl
                     })
                 }
                 2 => {
-                    let class1 = ClassDef::parse(data, offset + r.u16()? as usize)?;
-                    let class2 = ClassDef::parse(data, offset + r.u16()? as usize)?;
+                    let class1 = ClassDef::parse_at(data, offset, r.u16()?)?;
+                    let class2 = ClassDef::parse_at(data, offset, r.u16()?)?;
                     let c1 = r.u16()?;
                     let class2_count = r.u16()?;
                     let total = c1 as usize * class2_count as usize;
