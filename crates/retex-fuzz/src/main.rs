@@ -9,13 +9,16 @@
 //!   it.
 //! * `retex-fuzz tex [SECONDS] [JOBS]` runs random TeX input through the
 //!   `retex` binary ([`texgen`]).
-//! * `retex-fuzz repro TARGET FILE` runs one input in this process.
+//!   Lua chunks come from [`luagen`].
+//! * `retex-fuzz repro TARGET FILE` runs one input in this process, and
+//!   `retex-fuzz gen [SEED]` prints a random TeX document.
 //!
 //! Findings go to `target/fuzz-findings/<target>/`: the input (`crash-<hash>.bin`
 //! or `.tex`) and what happened (`.txt`). Build with
 //! `cargo build --profile fuzz -p retex-fuzz -p retex`, which keeps
 //! debug assertions and overflow checks.
 
+mod luagen;
 mod mutate;
 mod targets;
 mod texgen;
@@ -75,6 +78,12 @@ fn main() -> ExitCode {
             println!("no crash ({:.2?})", start.elapsed());
             ExitCode::SUCCESS
         }
+        Some("gen") => {
+            // A generated document, for inspection.
+            let seed = arg(1).and_then(|s| s.parse().ok()).unwrap_or(1u64) | 1;
+            print!("{}", texgen::document(&mut Rng(seed)));
+            ExitCode::SUCCESS
+        }
         Some("tex") => {
             let secs = arg(1).and_then(|s| s.parse().ok()).unwrap_or(60);
             let jobs = arg(2).and_then(|s| s.parse().ok()).unwrap_or(4);
@@ -87,7 +96,7 @@ fn main() -> ExitCode {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: retex-fuzz parsers [SECONDS] [TARGET...]\n       \
-         retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz repro TARGET FILE"
+         retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz repro TARGET FILE\n       retex-fuzz gen [SEED]"
     );
     ExitCode::FAILURE
 }

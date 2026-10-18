@@ -3,9 +3,9 @@
 //! Each input is an ini-mode document: catcodes, LuaTeX's primitives, a TFM
 //! font and PDF output, then random statements built from a vocabulary of
 //! primitives (definitions, expansion, conditionals, registers, boxes,
-//! alignments, math, paragraphs, pages, `\scantokens`, `\directlua`), with
-//! random characters and unbalanced braces mixed in. `retex` runs it in
-//! batch mode in a scratch directory. A panic (exit code 101, or
+//! alignments, math, paragraphs, pages, `\scantokens`, Lua chunks from
+//! [`crate::luagen`]), with random characters and unbalanced braces mixed
+//! in. `retex` runs it in batch mode in a scratch directory. A panic (exit code 101, or
 //! "panicked" in its output) or a signal is a crash. A timeout is a hang
 //! only if LuaTeX finishes the same input in time.
 
@@ -413,7 +413,7 @@ fn statement(rng: &mut Rng, depth: usize, out: &mut String) {
         }
     };
     let name = *rng.pick(NAMES);
-    match rng.below(26) {
+    match rng.below(30) {
         0..=5 => out.push_str(rng.word(ATOMS)),
         6 => out.push_str(&text(rng)),
         7 => {
@@ -601,6 +601,27 @@ fn statement(rng: &mut Rng, depth: usize, out: &mut String) {
                 ]),
                 rng.pick(&["1", "-1", "2^31", "nil", "'x'", "{}", "0/0", "1e300"])
             );
+        }
+        25 | 26 => {
+            let _ = write!(out, "\\directlua{{{}}}", crate::luagen::chunk(rng));
+        }
+        27 => {
+            let _ = write!(out, "\\latelua{{{}}}", crate::luagen::chunk(rng));
+        }
+        28 => {
+            // A callback, then material that calls it.
+            let _ = write!(out, "\\directlua{{{}}}", crate::luagen::callback(rng));
+            out.push_str(rng.word(&[
+                "x\\par",
+                "\\hbox{x}",
+                "\\vbox{x}",
+                "$x^2\\over y$",
+                "$$x$$",
+                "fi x\\-y\\penalty-10000\\par",
+                "\\shipout\\hbox{x}",
+                "\\vbox{\\hsize=1pt x x x}",
+            ]));
+            sub(rng, out);
         }
         _ => {
             // Characters straight from the generator.
