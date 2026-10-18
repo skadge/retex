@@ -1,5 +1,6 @@
 //! Native l3fp: `\__fp_parse:n` (the expression parser and evaluator) for
-//! decimal literals, `+`, `-`, `*`, `/`, unary signs and parentheses, and
+//! decimal literals, `+`, `-`, `*`, `/`, unary signs, parentheses, `abs`,
+//! `min`, `max` and `round` (with one or two arguments), and
 //! `\__fp_to_decimal_dispatch:w` (the conversion to `\fp_eval:n`'s output
 //! format, see [`TO_DECIMAL`]).
 //!
@@ -33,12 +34,20 @@
 //!   `1000`).
 //! - Exponents `e`/`E` (letters or other characters) take one optional
 //!   sign.
+//! - `abs` clears the sign (`abs(-0)` is `0`). `min` and `max` return the
+//!   first of equal arguments (`max(-0, 0)` is `-0`). `round(x, n)` rounds
+//!   to a multiple of `10^-n` (an integer `n`, 0 by default), ties to even;
+//!   a non-zero `x` rounded to zero gives l3fp's `\s__fp_underflow` zero
+//!   (no flag), which is only handled natively as the final result (signs
+//!   and arithmetic on it are left to l3fp).
 //!
 //! Everything else declines (returns `false` before any change), so the TeX
 //! code runs and gives its own result or error: control sequences
-//! (variables, constants, `\c_pi_fp`), other characters (functions,
-//! comparisons, `^`, `**`, units, `,`), juxtaposition (`2(3)`, `(2)3`,
-//! `1.2.3`), malformed numbers (`.`, `1e`, `1e+-3`), empty operands,
+//! (variables, constants, `\c_pi_fp`), other functions and words (`sin`,
+//! `pi`, units), function names with spaces or without parentheses
+//! (`abs 3`), wrong argument counts, other characters (comparisons, `^`,
+//! `**`, tuples), juxtaposition (`2(3)`, `(2)3`, `1.2.3`, `2abs(1)`),
+//! malformed numbers (`.`, `1e`, `1e+-3`), empty operands,
 //! division by zero, and results or literals near the overflow and
 //! underflow thresholds (l3fp raises flags or errors there). Deeply nested
 //! parentheses decline too, so TeX's own capacity limits still apply.
@@ -66,6 +75,8 @@
 //! an error message whose context shows those levels would differ. The
 //! result is consumed by l3fp's own macros, which raise no errors on it.
 
+use std::cmp::Ordering;
+
 use super::Native;
 use crate::Engine;
 use crate::cmd::Cmd;
@@ -91,16 +102,13 @@ const DEPTH_LIMIT: u32 = 100;
 /// A finite l3fp value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fp {
-    Zero {
-        neg: bool,
-    },
+    /// `under`: a non-zero value rounded to zero by `round`, which l3fp
+    /// marks `\s__fp_underflow` (without raising the flag). Such a zero is
+    /// only handled natively as the final result.
+    Zero { neg: bool, under: bool },
     /// `0.m × 10^exp` with `m` the 16 digits of `mant`
     /// (`10^15 <= mant < 10^16`).
-    Normal {
-        neg: bool,
-        mant: u64,
-        exp: i32,
-    },
+    Normal { neg: bool, mant: u64, exp: i32 },
 }
 
 const fn pow10(n: u32) -> u128 {
@@ -116,7 +124,7 @@ fn digits(v: u128) -> u32 {
 fn round(neg: bool, v: u128, e: i64, sticky: bool) -> Option<Fp> {
     if v == 0 {
         debug_assert!(!sticky);
-        return Some(Fp::Zero { neg });
+        return Some(Fp::zero(neg));
     }
     let d = digits(v);
     let (mut m, mut e) = if d > PREC {
@@ -146,20 +154,29 @@ fn round(neg: bool, v: u128, e: i64, sticky: bool) -> Option<Fp> {
 }
 
 impl Fp {
-    fn neg(self) -> Fp {
-        match self {
-            Fp::Zero { neg } => Fp::Zero { neg: !neg },
-            Fp::Normal { neg, mant, exp } => Fp::Normal {
-                neg: !neg,
-                mant,
-                exp,
-            },
-        }
+    const fn zero(neg: bool) -> Fp {
+        Fp::Zero { neg, under: false }
+    }
+
+    /// `self`, unless it is an underflow zero (see [`Fp::Zero`]).
+    fn exact(self) -> Option<Fp> {
+        (!matches!(self, Fp::Zero { under: true, .. })).then_some(self)
+    }
+
+    fn with_sign(self, neg: bool) -> Option<Fp> {
+        Some(match self.exact()? {
+            Fp::Zero { .. } => Fp::zero(neg),
+            Fp::Normal { mant, exp, .. } => Fp::Normal { neg, mant, exp },
+        })
+    }
+
+    fn neg(self) -> Option<Fp> {
+        self.with_sign(!self.is_neg())
     }
 
     fn add(self, other: Fp) -> Option<Fp> {
-        match (self, other) {
-            (Fp::Zero { neg: a }, Fp::Zero { neg: b }) => Some(Fp::Zero { neg: a && b }),
+        match (self.exact()?, other.exact()?) {
+            (Fp::Zero { neg: a, .. }, Fp::Zero { neg: b, .. }) => Some(Fp::zero(a && b)),
             (Fp::Zero { .. }, x) | (x, Fp::Zero { .. }) => Some(x),
             (
                 Fp::Normal {
@@ -193,7 +210,7 @@ impl Fp {
                 let vb = i128::from(mb);
                 let v = if na { -va } else { va } + if nb { -vb } else { vb };
                 if v == 0 {
-                    return Some(Fp::Zero { neg: false });
+                    return Some(Fp::zero(false));
                 }
                 round(
                     v < 0,
@@ -206,7 +223,7 @@ impl Fp {
     }
 
     fn mul(self, other: Fp) -> Option<Fp> {
-        match (self, other) {
+        match (self.exact()?, other.exact()?) {
             (
                 Fp::Normal {
                     neg: na,
@@ -224,9 +241,7 @@ impl Fp {
                 i64::from(ea) + i64::from(eb) - 2 * i64::from(PREC),
                 false,
             ),
-            (a, b) => Some(Fp::Zero {
-                neg: a.is_neg() != b.is_neg(),
-            }),
+            (a, b) => Some(Fp::zero(a.is_neg() != b.is_neg())),
         }
     }
 
@@ -235,12 +250,12 @@ impl Fp {
             neg: nb,
             mant: mb,
             exp: eb,
-        } = other
+        } = other.exact()?
         else {
             return None; // division by zero: l3fp's error and flag
         };
-        match self {
-            Fp::Zero { neg } => Some(Fp::Zero { neg: neg != nb }),
+        match self.exact()? {
+            Fp::Zero { neg, .. } => Some(Fp::zero(neg != nb)),
             Fp::Normal {
                 neg: na,
                 mant: ma,
@@ -256,8 +271,66 @@ impl Fp {
 
     fn is_neg(self) -> bool {
         match self {
-            Fp::Zero { neg } | Fp::Normal { neg, .. } => neg,
+            Fp::Zero { neg, .. } | Fp::Normal { neg, .. } => neg,
         }
+    }
+
+    /// The order of the values (`-0 = +0`).
+    fn cmp(self, other: Fp) -> std::cmp::Ordering {
+        // A key increasing with the value: (sign class, magnitude).
+        let key = |v: Fp| match v {
+            Fp::Zero { .. } => (0, 0, 0),
+            Fp::Normal { neg, mant, exp } => {
+                if neg {
+                    (-1, -i64::from(exp), -(mant as i64))
+                } else {
+                    (1, i64::from(exp), mant as i64)
+                }
+            }
+        };
+        key(self).cmp(&key(other))
+    }
+
+    /// `min` (`max` if `max`) of `args`: the first of equal values, as
+    /// l3fp (`max(-0, 0)` is `-0`).
+    fn min_max(args: &[Fp], max: bool) -> Option<Fp> {
+        let mut best = args.first()?.exact()?;
+        for &a in &args[1..] {
+            let o = a.exact()?.cmp(best);
+            if o == if max {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            } {
+                best = a;
+            }
+        }
+        Some(best)
+    }
+
+    /// `round(self, places)`: to the nearest multiple of `10^-places`, ties
+    /// to even. A non-zero value rounded to zero is an underflow zero.
+    fn round_to(self, places: i64) -> Option<Fp> {
+        let Fp::Normal { neg, mant, exp } = self.exact()? else {
+            return Some(self);
+        };
+        // The number of digits kept.
+        let k = i64::from(exp) + places;
+        if k >= i64::from(PREC) {
+            return Some(self);
+        }
+        let under = Fp::Zero { neg, under: true };
+        if k < 0 {
+            return Some(under);
+        }
+        let p = 10u64.pow(PREC - k as u32);
+        let (q, r) = (mant / p, mant % p);
+        let half = p / 2;
+        let q = q + u64::from(r > half || (r == half && q % 2 == 1));
+        if q == 0 {
+            return Some(under);
+        }
+        round(neg, u128::from(q), i64::from(exp) - k, false)
     }
 }
 
@@ -266,7 +339,9 @@ impl Fp {
 enum Lex {
     Digit(u8),
     Dot,
-    E,
+    /// A letter (category 11 or 12), and whether a space follows it.
+    Letter(u8, bool),
+    Comma,
     Plus,
     Minus,
     Star,
@@ -285,9 +360,17 @@ fn lex(toks: &[Token]) -> Option<Vec<Lex>> {
         let c = t.chr();
         let cmd = t.cmd_code();
         if cmd == Cmd::Spacer as u32 && c == u32::from(b' ') {
+            if let Some(Lex::Letter(_, space)) = out.last_mut() {
+                *space = true;
+            }
             continue;
         }
-        let l = if cmd == Cmd::OtherChar as u32 {
+        let letter = u8::try_from(c).ok().filter(u8::is_ascii_alphabetic);
+        let l = if let Some(c) = letter
+            && (cmd == Cmd::Letter as u32 || cmd == Cmd::OtherChar as u32)
+        {
+            Lex::Letter(c, false)
+        } else if cmd == Cmd::OtherChar as u32 {
             match char::from_u32(c)? {
                 d @ '0'..='9' => Lex::Digit(d as u8 - b'0'),
                 '.' => Lex::Dot,
@@ -297,11 +380,9 @@ fn lex(toks: &[Token]) -> Option<Vec<Lex>> {
                 '/' => Lex::Slash,
                 '(' => Lex::Open,
                 ')' => Lex::Close,
-                'e' | 'E' => Lex::E,
+                ',' => Lex::Comma,
                 _ => return None,
             }
-        } else if cmd == Cmd::Letter as u32 && (c == u32::from(b'e') || c == u32::from(b'E')) {
-            Lex::E
         } else {
             return None;
         };
@@ -331,7 +412,7 @@ impl Parser {
                 }
                 Some(Lex::Minus) => {
                     self.pos += 1;
-                    v = v.add(self.product()?.neg())?;
+                    v = v.add(self.product()?.neg()?)?;
                 }
                 _ => return Some(v),
             }
@@ -360,16 +441,24 @@ impl Parser {
 
     fn unary(&mut self) -> Option<Fp> {
         let mut neg = false;
+        let mut minus = false;
         loop {
             match self.peek()? {
                 Lex::Plus => {}
-                Lex::Minus => neg = !neg,
+                Lex::Minus => {
+                    neg = !neg;
+                    minus = true;
+                }
                 _ => break,
             }
             self.pos += 1;
         }
         let v = self.primary()?;
-        Some(if neg { v.neg() } else { v })
+        match (neg, minus) {
+            (true, _) => v.neg(),
+            (false, true) => v.exact(),
+            (false, false) => Some(v),
+        }
     }
 
     fn primary(&mut self) -> Option<Fp> {
@@ -389,6 +478,50 @@ impl Parser {
                 Some(v)
             }
             Lex::Digit(_) | Lex::Dot => self.number(),
+            Lex::Letter(..) => self.function(),
+            _ => None,
+        }
+    }
+
+    /// `abs`, `min`, `max` or `round`, followed directly by its
+    /// parenthesized arguments.
+    fn function(&mut self) -> Option<Fp> {
+        let start = self.pos;
+        let mut name = Vec::new();
+        while let Some(Lex::Letter(c, space)) = self.peek() {
+            if space {
+                return None; // l3fp's reading of spaced words is not checked
+            }
+            name.push(c);
+            self.pos += 1;
+        }
+        if self.peek()? != Lex::Open || self.pos - start > 5 {
+            return None;
+        }
+        self.pos += 1;
+        self.depth += 1;
+        if self.depth > DEPTH_LIMIT {
+            return None;
+        }
+        let mut args = vec![self.sum()?];
+        loop {
+            match self.peek()? {
+                Lex::Comma => {
+                    self.pos += 1;
+                    args.push(self.sum()?);
+                }
+                Lex::Close => break,
+                _ => return None,
+            }
+        }
+        self.pos += 1;
+        self.depth -= 1;
+        match (&name[..], &args[..]) {
+            (b"abs", &[x]) => x.with_sign(false),
+            (b"min", _) => Fp::min_max(&args, false),
+            (b"max", _) => Fp::min_max(&args, true),
+            (b"round", &[x]) => x.round_to(0),
+            (b"round", &[x, n]) => x.round_to(places(n)?),
             _ => None,
         }
     }
@@ -430,7 +563,7 @@ impl Parser {
             return None; // `.` alone: l3fp reads it as 0
         }
         let mut exp: i64 = 0;
-        if self.peek() == Some(Lex::E) {
+        if let Some(Lex::Letter(b'e' | b'E', _)) = self.peek() {
             self.pos += 1;
             let neg = match self.peek()? {
                 Lex::Plus => {
@@ -462,12 +595,12 @@ impl Parser {
         // Juxtaposition (`2(3)`, `1.2.3`, `1e5e3`) is l3fp's business.
         if matches!(
             self.peek(),
-            Some(Lex::Digit(_) | Lex::Dot | Lex::E | Lex::Open)
+            Some(Lex::Digit(_) | Lex::Dot | Lex::Letter(..) | Lex::Open)
         ) {
             return None;
         }
         if m == 0 {
-            return Some(Fp::Zero { neg: false });
+            return Some(Fp::zero(false));
         }
         // Scale may be large for very long literals: keep the exponent
         // range check in `round` meaningful.
@@ -476,6 +609,25 @@ impl Parser {
             return None;
         }
         round(false, m, e, sticky)
+    }
+}
+
+/// `round`'s number of places: an integer, here at most 1000 in absolute
+/// value.
+fn places(n: Fp) -> Option<i64> {
+    match n.exact()? {
+        Fp::Zero { .. } => Some(0),
+        Fp::Normal { neg, mant, exp } => {
+            if !(1..=4).contains(&exp) {
+                return None;
+            }
+            let p = 10u64.pow(PREC - exp as u32);
+            if mant % p != 0 {
+                return None;
+            }
+            let v = (mant / p) as i64;
+            (v <= 1000).then_some(if neg { -v } else { v })
+        }
     }
 }
 
@@ -501,8 +653,13 @@ fn tuple(e: &Engine, v: Fp) -> Option<Vec<Token>> {
     let mut out = Vec::with_capacity(36);
     out.extend([s_fp, chk]);
     match v {
-        Fp::Zero { neg } => {
-            out.extend([digit(0), sign(neg), cs(b"s__fp_exact")?]);
+        Fp::Zero { neg, under } => {
+            let marker = cs(if under {
+                b"s__fp_underflow"
+            } else {
+                b"s__fp_exact"
+            })?;
+            out.extend([digit(0), sign(neg), marker]);
         }
         Fp::Normal { neg, mant, exp } => {
             out.extend([digit(1), sign(neg), Token::LEFT_BRACE]);
@@ -578,7 +735,12 @@ fn read_tuple(e: &Engine, toks: &[Token]) -> Option<(Fp, usize)> {
     };
     let sep = cs(b"__fp_sep:")?;
     match other(ty)? {
-        0x30 => (next()? == cs(b"s__fp_exact")? && next()? == sep).then_some((Fp::Zero { neg }, 5)),
+        0x30 => {
+            // `\__fp_to_decimal:w` ignores the marker.
+            let m = next()?;
+            let ok = m == cs(b"s__fp_exact")? || m == cs(b"s__fp_underflow")?;
+            (ok && next()? == sep).then_some((Fp::zero(neg), 5))
+        }
         0x31 => {
             let mut n = 3;
             if !lbrace(next()?) {
@@ -635,7 +797,7 @@ fn read_tuple(e: &Engine, toks: &[Token]) -> Option<(Fp, usize)> {
 /// negative zero.
 fn decimal(v: Fp) -> String {
     match v {
-        Fp::Zero { neg } => if neg { "-0" } else { "0" }.into(),
+        Fp::Zero { neg, .. } => if neg { "-0" } else { "0" }.into(),
         Fp::Normal { neg, mant, exp } => {
             let digits = mant.to_string();
             let mut s = String::from(if neg { "-" } else { "" });
@@ -698,7 +860,13 @@ mod tests {
     fn show(s: &str) -> String {
         match eval(&lexed(s)) {
             None => "decline".into(),
-            Some(Fp::Zero { neg }) => format!("0{}", if neg { 2 } else { 0 }),
+            Some(Fp::Zero { neg, under }) => {
+                format!(
+                    "0{}{}",
+                    if neg { 2 } else { 0 },
+                    if under { "u" } else { "" }
+                )
+            }
             Some(Fp::Normal { neg, mant, exp }) => {
                 format!("1{}{{{exp}}}{mant}", if neg { 2 } else { 0 })
             }
@@ -754,6 +922,24 @@ mod tests {
     }
 
     #[test]
+    fn functions() {
+        assert_eq!(show("abs(-0)"), "00");
+        assert_eq!(show("-abs(-2)"), "12{1}2000000000000000");
+        assert_eq!(show("max(-0,0)"), "02");
+        assert_eq!(show("min(0,-0)"), "00");
+        assert_eq!(show("min(3,1,2)"), "10{1}1000000000000000");
+        assert_eq!(show("round(2.5)"), "10{1}2000000000000000");
+        assert_eq!(show("round(3.5)"), "10{1}4000000000000000");
+        assert_eq!(show("round(-0.4)"), "02u");
+        assert_eq!(show("+round(0.4)"), "00u");
+        assert_eq!(show("round(1.2345,2)"), "10{1}1230000000000000");
+        assert_eq!(show("round(25,-1)"), "10{2}2000000000000000");
+        assert_eq!(show("round(5,-1)"), "00u");
+        assert_eq!(show("round(9999999999999999,-1)"), "10{17}1000000000000000");
+        assert_eq!(show("round((1+2)/7, 2+1)"), "10{0}4290000000000000");
+    }
+
+    #[test]
     fn signed_zeros() {
         assert_eq!(show("-0"), "02");
         assert_eq!(show("0*-1"), "02");
@@ -783,7 +969,16 @@ mod tests {
             "1e10000",
             "1e-10001",
             "1e9990*10",
-            "abs(1)",
+            "abs 3",
+            "abs (1)",
+            "ABS(1)",
+            "abs(1,2)",
+            "round(1,2,3)",
+            "round(1,0.5)",
+            "-round(0.4)",
+            "round(0.4)+1",
+            "max()",
+            "exp(1)",
             "1<2",
             "1em",
             "(1",

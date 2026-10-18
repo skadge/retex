@@ -114,6 +114,31 @@ fn expr(r: &mut Rng, depth: u32, out: &mut String) {
         out.push_str(&((1 + r.below(9)).to_string() + &r.digits(15)));
         out.push_str(r.pick(&["*", "/"]));
         out.push_str(r.pick(&["4", "8", "0.4", "2.5", "1.6", "0.5", "0.125", "3", "1.5"]));
+    } else if k < 70 {
+        // Functions; zeros of both signs for the ties of min and max.
+        let f = r.pick(&["abs", "min", "max", "round", "round", "max", "min"]);
+        out.push_str(f);
+        out.push('(');
+        let n = match f {
+            "abs" => 1,
+            "round" => 1 + r.below(2),
+            _ => 1 + r.below(4),
+        };
+        for i in 0..n {
+            if i > 0 {
+                out.push(',');
+                out.push_str(sp(r));
+            }
+            if f == "round" && i == 1 {
+                let places = r.below(41) as i64 - 20;
+                out.push_str(&places.to_string());
+            } else if f != "round" && r.chance(30) {
+                out.push_str(r.pick(&["0", "-0", "+0", "0*-1", "1-1"]));
+            } else {
+                expr(r, depth - 1, out);
+            }
+        }
+        out.push(')');
     } else {
         // Operands of a binary operator are parenthesized, except for
         // literals: the precedences are tested by the literals' chains.
@@ -229,11 +254,65 @@ const EDGE: &[&str] = &[
     "1=1",
     "1!=2",
     "1?2:3",
+    // Functions.
+    "abs(-0)",
+    "abs(-3.5)",
+    "-abs(-2)",
+    "abs(-3)*2",
+    "abs(min(-1,-2))",
+    "max(-0,0)",
+    "max(0,-0)",
+    "min(0,-0)",
+    "min(-0,0)",
+    "max(-1,-0,0,-0)",
+    "min(1,0,-0,0)",
+    "max(1)",
+    "min(3,1,2)",
+    "max(2,3)*min(4,5)",
     "round(2.5)",
+    "round(3.5)",
+    "round(-2.5)",
+    "round(0.5)",
+    "round(-0.5)",
+    "round(-0.4)",
     "round(2.345, 2)",
-    "abs(-3)",
-    "max(1,2)",
-    "min(1, 2, -3)",
+    "round(1.2355,3)",
+    "round(15,-1)",
+    "round(25,-1)",
+    "round(5, -1)",
+    "round(123.456,-5)",
+    "round(9999999999999999,-1)",
+    "round(0.000123456789,20)",
+    "round(1,1000)",
+    "round(1,-1000)",
+    "round(1,1001)",
+    "round((1+2)/7, 2+1)",
+    "round(2.5, -0)",
+    "round(0)",
+    "round(-0, 3)",
+    "round(0.4)+1",
+    "-round(0.4)",
+    "--round(0.4)",
+    "+round(0.4)",
+    "(round(-0.4))",
+    "round(0.4)*2",
+    "max(round(0.4),1)",
+    "abs(round(-0.4))",
+    "round(round(0.4))",
+    // Functions outside the subset.
+    "abs 3",
+    "abs (1)",
+    "a b s(1)",
+    "ABS(1)",
+    "max()",
+    "abs(1,2)",
+    "round(1,2,3)",
+    "round(1.5, 0.5)",
+    "round(1, 1e9)",
+    "trunc(1.5)",
+    "2abs(1)",
+    "abs(1)(2)",
+    "(1,2)",
     "sqrt(2)",
     "sin(1)",
     "exp(1)",
@@ -380,15 +459,28 @@ fn native_l3fp_matches_the_tex_code() {
     }
     // Outside expl3 syntax: real spaces, and LaTeX's \fpeval.
     doc.push_str("\\ExplSyntaxOff\n");
-    for e in ["1 + 2 * 3", " - ( 0.5 - 0.25 ) / 4e2 ", "1 000 000 * 3"] {
+    for e in [
+        "1 + 2 * 3",
+        " - ( 0.5 - 0.25 ) / 4e2 ",
+        "1 000 000 * 3",
+        "round( 2.5 , 1 )",
+    ] {
         writeln!(doc, "\\T{{{e}}}\\noindent\\par").unwrap();
+    }
+    // Category 12 letters.
+    for e in ["1e3*2", "round(2.5)", "max(1, 2E1)"] {
+        writeln!(
+            doc,
+            "\\ExplSyntaxOn\\exp_args:Ne\\T{{\\tl_to_str:n{{{e}}}}}\\ExplSyntaxOff"
+        )
+        .unwrap();
     }
     doc.push_str(POSTAMBLE);
     std::fs::write(dir.join("fp.tex"), &doc).unwrap();
 
     let (tex, _) = run(&dir, false);
     let (native, debug) = run(&dir, true);
-    let lines = EDGE.len() + 3 + random + 3 + 2;
+    let lines = EDGE.len() + 3 + random + 4 + 3 + 2;
     assert_eq!(
         tex.lines().count(),
         lines,
