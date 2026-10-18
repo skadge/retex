@@ -196,17 +196,37 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(t)
         })?,
     )?;
-    os.set(
-        "setenv",
-        lua.create_function(|_, (_k, _v): (String, Option<String>)| Ok(true))?,
-    )?;
+    // os.setenv is defined in shell.lua.
     os.set(
         "tmpdir",
-        lua.create_function(|_, ()| {
-            let d = std::env::temp_dir().join(format!("luatex.{}", std::process::id()));
-            Ok(std::fs::create_dir_all(&d)
-                .ok()
-                .map(|_| d.to_string_lossy().into_owned()))
+        lua.create_function(|_, template: Option<String>| {
+            // LuaTeX's manual: a new directory in the current directory,
+            // named after the template (default `luatex.XXXXXX`) with the
+            // X's replaced by a unique string.
+            let template = template.unwrap_or_else(|| "luatex.XXXXXX".to_owned());
+            let Some(stem) = template.strip_suffix("XXXXXX") else {
+                return Ok((None, Some("Invalid argument to os.tmpdir()")));
+            };
+            const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            let mut seed = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_nanos() as u64)
+                ^ u64::from(std::process::id()) << 32;
+            for _ in 0..100 {
+                let mut name = stem.to_owned();
+                for _ in 0..6 {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    name.push(char::from(CHARS[(seed % CHARS.len() as u64) as usize]));
+                }
+                match std::fs::create_dir(&name) {
+                    Ok(()) => return Ok((Some(name), None)),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(_) => return Ok((None, Some("Could not create a directory"))),
+                }
+            }
+            Ok((None, Some("Could not create a directory")))
         })?,
     )?;
     os.set(
