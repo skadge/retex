@@ -352,6 +352,7 @@ fn encode(r: &PassResult) -> Vec<u8> {
     for p in &r.watched {
         e.path(p);
     }
+    e.opt(&r.format, |e, p| e.path(p));
     e.0
 }
 
@@ -381,7 +382,9 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
     let log = d.str()?;
     let watched = d.vec(Dec::path)?;
+    let format = d.opt(Dec::path)?;
     Some(PassResult {
+        format,
         watched,
         code,
         changed,
@@ -414,6 +417,7 @@ mod tests {
             output: Some(("a.pdf".into(), 3, 1234)),
             log: "a.log".into(),
             watched: vec!["/x/f.png".into()],
+            format: Some("/x/lualatex.fmt".into()),
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

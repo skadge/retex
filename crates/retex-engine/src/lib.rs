@@ -375,6 +375,11 @@ pub struct Engine {
     pub par_token_cs: CsId,
     /// Whether `\dump` ended the run.
     pub dump_requested: bool,
+    /// Integer parameters set from the command line when the job starts
+    /// ([`init::Options::int_params`]).
+    pub start_ints: Vec<(u32, i32)>,
+    /// `-output-comment`.
+    pub output_comment: Option<String>,
     /// The job's start time (`\time`, the banner, the PDF creation date).
     pub start_time: clock::StartTime,
     /// The page builder.

@@ -181,14 +181,16 @@ impl DviWriter {
         let int = |i: u32| engine.eqtb.int(i);
         let two = |n: i32| format!("{:02}", n.unsigned_abs() % 100);
         let time = int(ip::TIME);
-        let comment = format!(
-            " LuaTeX output {}.{}.{}:{}{}",
-            int(ip::YEAR),
-            two(int(ip::MONTH)),
-            two(int(ip::DAY)),
-            two(time / 60),
-            two(time % 60)
-        );
+        let comment = engine.output_comment.clone().unwrap_or_else(|| {
+            format!(
+                " LuaTeX output {}.{}.{}:{}{}",
+                int(ip::YEAR),
+                two(int(ip::MONTH)),
+                two(int(ip::DAY)),
+                two(time / 60),
+                two(time % 60)
+            )
+        });
         let c = &comment.as_bytes()[..comment.len().min(255)];
         self.out(c.len() as u8);
         self.buf.extend_from_slice(c);

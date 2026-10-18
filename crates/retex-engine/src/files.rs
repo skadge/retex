@@ -749,7 +749,7 @@ impl Engine {
     }
 
     /// Closes the log and names it on the terminal.
-    fn finish_log(&mut self) {
+    pub(crate) fn finish_log(&mut self) {
         if self.printer.log_opened() {
             self.printer.close_log();
             self.printer.selector = Selector::TermOnly;

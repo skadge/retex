@@ -178,6 +178,21 @@ impl GlueState {
 }
 
 impl Engine {
+    /// Calls the page-number callback `name` if one is registered; whether
+    /// it was.
+    fn page_number_callback(&mut self, name: &str) -> bool {
+        let Some(lua) = self.lua.clone() else {
+            return false;
+        };
+        if !lua.has_callback(name) {
+            return false;
+        }
+        if let Err(e) = lua.call_simple(self, name) {
+            self.lua_error(&e);
+        }
+        true
+    }
+
     /// Ships box `p` out (`ship_out`).
     pub fn ship_out(&mut self, p: NodeRef) {
         self.pdf.page_annots.clear();
@@ -187,31 +202,37 @@ impl Engine {
             self.printer.print_ln();
             self.printer.print_str("Completed box being shipped out");
         }
-        if self.printer.term_offset > self.printer.max_print_line.saturating_sub(9) {
-            self.printer.print_ln();
-        } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
-            self.printer.print_char(' ' as u32);
-        }
-        self.printer.print_char('[' as u32);
-        let mut j = 9;
-        while j > 0 && self.eqtb.count[j].val == 0 {
-            j -= 1;
-        }
-        for k in 0..=j {
-            self.printer.print_int(self.eqtb.count[k].val.into());
-            if k < j {
-                self.printer.print_char('.' as u32);
+        // The `start_page_number` callback replaces ` [` and the page
+        // numbers, `stop_page_number` the closing `]` (observed).
+        if !self.page_number_callback("start_page_number") {
+            if self.printer.term_offset > self.printer.max_print_line.saturating_sub(9) {
+                self.printer.print_ln();
+            } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
+                self.printer.print_char(' ' as u32);
+            }
+            self.printer.print_char('[' as u32);
+            let mut j = 9;
+            while j > 0 && self.eqtb.count[j].val == 0 {
+                j -= 1;
+            }
+            for k in 0..=j {
+                self.printer.print_int(self.eqtb.count[k].val.into());
+                if k < j {
+                    self.printer.print_char('.' as u32);
+                }
             }
         }
         self.printer.update_terminal();
         if tracing {
-            self.printer.print_char(']' as u32);
+            if !self.page_number_callback("stop_page_number") {
+                self.printer.print_char(']' as u32);
+            }
             self.begin_diagnostic();
             self.show_box(p);
             self.end_diagnostic(true);
         }
         self.ship_box(p);
-        if !tracing {
+        if !tracing && !self.page_number_callback("stop_page_number") {
             self.printer.print_char(']' as u32);
         }
         self.dead_cycles = 0;
@@ -1092,6 +1113,18 @@ impl Engine {
         if self.pdf.fatal || self.total_pages == 0 {
             be.abandon(self.pdf.fatal);
             self.backend = Some(be);
+            return;
+        }
+        if self.eqtb.int(ip::DRAFTMODE) > 0 && self.eqtb.int(ip::OUTPUTMODE) > 0 {
+            // `-draftmode`: the document is typeset but no PDF is written
+            // (the backend wrote to a scratch file, removed here). LuaTeX
+            // prints this warning; unlike LuaTeX, which empties an
+            // existing PDF file, retex leaves it as it is.
+            be.abandon(true);
+            self.backend = Some(be);
+            self.printer
+                .print_nl("warning  (pdf backend): draftmode enabled, not changing output pdf");
+            self.printer.print_ln();
             return;
         }
         if self.total_pages > 0 {
