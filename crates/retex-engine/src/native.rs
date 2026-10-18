@@ -49,6 +49,7 @@ mod l3keyval;
 mod latex;
 mod pgfdim;
 mod pgffunc;
+mod pgflength;
 mod pgfmath;
 mod pgfsys;
 mod xcolor;
@@ -200,6 +201,8 @@ pub static NATIVES: &[Native] = &[
     pgfmath::MOD,
     pgfmath::EXP,
     pgfmath::POW,
+    pgflength::SETLENGTH,
+    pgflength::ADDTOLENGTH,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any

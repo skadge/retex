@@ -424,7 +424,10 @@ Next: l3keys' `\__keys_set_keyval:nn` and the key handlers, xkeyval.
 Status of #3, first part (`native/pgfsys.rs`): pgf's PDF protocol, the
 `\pgf@sys@bp` and `\pgfsysprotocol@literal` behind every path element, is
 native: beamer deck 34.9 to 31.8 G, m5 samples 7–21% fewer instructions than
-without natives.
+without natives. `\pgfmathsetlength` and `\pgfmathaddtolength` with a parsed
+expression (`native/pgflength.rs`: the `\pgfmath@onquick` test, the native
+`\pgfmathparse`, the register assignment) are native too: beamer deck 31.9
+to 31.5 G; 5 000 random cases identical (`RETEX_PGFLENGTH_CASES=5000`).
 
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
@@ -457,8 +460,12 @@ initialization makes `\pgfmathparse` decline.
 `+ - * /`, signs, parentheses, `abs`, `min`, `max`, `round` and `sqrt`
 natively (correctly rounded, as l3fp), and `\__fp_to_decimal_dispatch:w`
 formats the result: `\fp_eval:n` takes 4 macro calls instead of about 300,
-and a document of basic `\fpeval`s runs 7× faster. Next: variables
-(`\l_..._fp` tuples), comparisons, and the transcendental functions. On
+and a document of basic `\fpeval`s runs 7× faster. Variables and constants
+(`\l_..._fp`, `\c_pi_fp`), comparisons (`<`, `=`, `>`, `!`, combined and
+chained), `&&`, `||`, `?:` and `!` are native too, with l3fp's precedences,
+so `\fp_compare:nTF` and `\fp_compare:nNnTF` run natively; differential
+test: 5 000 random expressions identical (`RETEX_L3FP_CASES=5000`). Next:
+the transcendental functions. On
 random arguments `exp` and `ln` (3000 values) agree with correct rounding,
 but `sin` differs once in 1500: exact results need l3fp's own fixed-point
 algorithms (`l3fp-extended`, `l3fp-expo`, `l3fp-trig`) reproduced step by

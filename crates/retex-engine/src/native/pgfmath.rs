@@ -1425,11 +1425,25 @@ fn lex(e: &Engine, tokens: &[Token], scratch: (u32, u32)) -> Option<Vec<Tk>> {
 }
 
 fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
+    let Some(arg) = collect_arg(e) else {
+        return false;
+    };
+    parse(e, arg, true, &|_, _| true).is_some()
+}
+
+/// Whether the caller can use a result (checked before anything changes).
+pub(super) type Accept<'a> = &'a dyn Fn(&Engine, &[Token]) -> bool;
+
+/// `\pgfmathparse{<arg>}`: on success (and if `accept` takes the result),
+/// the assignments are made, the result's tokens returned, and with
+/// `consume` the argument is consumed from the input and `\ignorespaces`
+/// put back (else `arg` was read already, and nothing is put back).
+fn parse(e: &mut Engine, mut arg: Arg, consume: bool, accept: Accept) -> Option<Vec<Token>> {
     if e.eqtb.int(ip::GLOBALDEFS) != 0
         || e.after_token.0 != 0
         || e.eqtb.int(ip::ESCAPECHAR) != i32::from(b'\\')
     {
-        return false;
+        return None;
     }
     STATE.with(|st| {
         let mut st = st.borrow_mut();
@@ -1438,21 +1452,18 @@ fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
         }
         let st = st.as_mut().unwrap();
         if !st.check(e, 0) {
-            return false;
+            return None;
         }
         let misc = st.misc.clone();
         let id = |m: M| misc[m as usize];
         if !same(e, id(M::IfFloat), id(M::IfFalse)) {
-            return false;
+            return None;
         }
-        let Some(mut arg) = collect_arg(e) else {
-            return false;
-        };
         let Some(expanded) = expand_arg(e, &arg.tokens, &misc) else {
             if super::debug() {
                 eprintln!("[native] pgfmath declines (expansion)");
             }
-            return false;
+            return None;
         };
         arg.tokens = expanded;
         // The fast path: digits and points only.
@@ -1493,15 +1504,18 @@ fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
             };
             eprintln!("[native] pgfmath {what}: {text}");
         }
-        let Some((result, units, loops, seed, last_cs, font_name)) = outcome else {
-            return false;
-        };
-        // Commit: consume the argument, then the assignments.
-        for _ in 0..arg.pops {
-            e.end_token_list();
+        let (result, units, loops, seed, last_cs, font_name) = outcome?;
+        if !accept(e, &result) {
+            return None;
         }
-        if let Some(Level::Tokens(t)) = e.input.stack.last_mut() {
-            t.loc = arg.loc;
+        // Commit: consume the argument, then the assignments.
+        if consume {
+            for _ in 0..arg.pops {
+                e.end_token_list();
+            }
+            if let Some(Level::Tokens(t)) = e.input.stack.last_mut() {
+                t.loc = arg.loc;
+            }
         }
         let truth = |b: bool| {
             e.eqtb
@@ -1531,14 +1545,36 @@ fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
             );
         }
         let mut body = vec![Token::END_MATCH];
-        body.extend(result);
+        body.extend_from_slice(&result);
         e.eq_define(Loc::Cs(id(M::Result)), macro_val(body));
         if let Some(cs) = last_cs {
             e.last_cs_name = cs;
         }
-        e.native_insert(vec![Token::cs(id(M::IgnoreSpaces))]);
-        true
+        if consume {
+            e.native_insert(vec![Token::cs(id(M::IgnoreSpaces))]);
+        }
+        Some(result)
     })
+}
+
+/// `\pgfmathparse{<tokens>}` for a caller that read the argument itself
+/// ([`super::pgflength`]): the result's tokens, with the assignments made,
+/// or `None` with nothing changed.
+pub(super) fn parse_tokens(
+    e: &mut Engine,
+    tokens: Vec<Token>,
+    accept: Accept,
+) -> Option<Vec<Token>> {
+    parse(
+        e,
+        Arg {
+            tokens,
+            pops: 0,
+            loc: 0,
+        },
+        false,
+        accept,
+    )
 }
 
 fn why<T>(reason: &str) -> Option<T> {
