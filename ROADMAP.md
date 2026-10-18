@@ -348,6 +348,15 @@ The first prototypes are the arithmetic core of `\pgfmathparse` and the basic
 operations of `\fp_eval:n`. Both fall back to TeX for anything outside
 their subset.
 
+Status of `\pgfmathparse` (`native/pgfmath.rs`): numbers, units, registers,
+`+ - * / ^` and parentheses run natively, with exactly the digits of the TeX
+code (differential tests against `RETEX_NO_NATIVE=1`); functions,
+comparisons and everything else still run the TeX code. On `tikz-plots.tex`
+macro calls drop by 23% (pgfmath from 45% to 31% of them), and the m5
+samples run 5–15% faster. Next: the functions (`sin`, `cos`, `veclen`,
+`atan2`, …), which pgf also calls directly (`\pgfmathveclen@`,
+`\pgfmathdivide@`), and `\pgfmathsetlength`/`\pgfmathsetmacro`.
+
 Independent of the stages:
 - **Lua calls**: register engine access once instead of creating an mlua
   `scope` per call. This is about 8% of `report.tex`.

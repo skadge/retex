@@ -31,6 +31,9 @@
 
 use std::sync::OnceLock;
 
+mod pgfdim;
+mod pgfmath;
+
 use crate::Engine;
 use crate::primitives_gen::assign_int as ip;
 use crate::token::{CS_TOKEN_FLAG, Macro, Token, TokenList};
@@ -52,7 +55,7 @@ pub struct Native {
 }
 
 /// The registry.
-pub static NATIVES: &[Native] = &[];
+pub static NATIVES: &[Native] = &[pgfmath::PARSE];
 
 /// The token counts that occur in the registry, sorted: a macro of any
 /// other length is not looked up further.
