@@ -321,7 +321,10 @@ impl Engine {
         };
         set(self, cs.frozen_cr, prim("cr"));
         set(self, cs.frozen_end_group, prim("endgroup"));
-        set(self, cs.frozen_right, prim("right"));
+        // Observed: the `\right` that LuaTeX inserts for a missing one
+        // acts as `\Umiddle`, so the formula stays open (`$\left($$`
+        // repeats the error until there are 100).
+        set(self, cs.frozen_right, prim("Umiddle"));
         set(self, cs.frozen_fi, prim("fi"));
         set(self, cs.frozen_relax, prim("relax"));
         set(self, cs.frozen_special, prim("special"));
@@ -539,6 +542,12 @@ impl Engine {
         }
         // The date of the job, not of the format.
         self.set_date_and_time();
+        // Formats written by earlier versions have a frozen `\right` that
+        // acts as `\right`.
+        let p = crate::primitives::lookup(b"Umiddle").expect("primitive");
+        let id = self.cs.frozen_right;
+        self.eqtb.ensure_cs(id);
+        self.eqtb.cs[id.0 as usize].val = Meaning::prim(p.cmd, p.chr);
         crate::timing::mark("format: engine state loaded");
         if let Some(h) = self.lua.clone() {
             for (name, bytes) in &sections {

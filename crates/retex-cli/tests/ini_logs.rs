@@ -15,6 +15,7 @@ const MUST_PASS: &[&str] = &[
     "lua-linebreak",
     "glyph-yoffset-box",
     "font-not-loadable",
+    "math-left-missing-right",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",
