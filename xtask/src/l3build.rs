@@ -367,12 +367,12 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     let summary = summarize(&outcomes);
     for (config, c) in &summary {
         let tags = if c.pass_tags > 0 {
-            format!(" (+{} except subset tags)", c.pass_tags)
+            format!("; +{} pass except font subset tags", c.pass_tags)
         } else {
             String::new()
         };
         println!(
-            "{config:40} {:4} passed{tags}, {:4} failed, {:3} timed out",
+            "{config:40} {:4} passed, {:4} failed, {:3} timed out{tags}",
             c.pass, c.fail, c.timeout
         );
     }
