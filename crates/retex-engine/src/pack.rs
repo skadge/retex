@@ -61,7 +61,9 @@ impl Engine {
         self.printer.print_nl("");
     }
 
-    /// The dimensions (width, height, depth) of a glyph node.
+    /// The dimensions (width, height, depth) of a glyph node. Observed:
+    /// the `yoffset` raises or lowers the height, but only a raised glyph
+    /// has a smaller depth; a lowered one keeps its depth.
     #[inline]
     pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
@@ -69,7 +71,7 @@ impl Engine {
                 Some(m) => (
                     crate::expansion::expanded_width(m.width, g.expansion_factor),
                     m.height + g.yoffset,
-                    m.depth - g.yoffset,
+                    m.depth - g.yoffset.max(0),
                 ),
                 None => (0, 0, 0),
             },
