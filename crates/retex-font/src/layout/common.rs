@@ -31,6 +31,7 @@ impl Coverage {
         match format {
             1 => {
                 let mut v = Vec::with_capacity(n);
+                crate::reader::charge(n)?;
                 for _ in 0..n {
                     v.push(r.u16()?);
                 }
@@ -38,6 +39,7 @@ impl Coverage {
             }
             2 => {
                 let mut v = Vec::with_capacity(n);
+                crate::reader::charge(n)?;
                 for _ in 0..n {
                     v.push((r.u16()?, r.u16()?, r.u16()?));
                 }
@@ -117,6 +119,7 @@ impl ClassDef {
                 let start = r.u16()?;
                 let n = r.u16()? as usize;
                 let mut classes = Vec::with_capacity(n);
+                crate::reader::charge(n)?;
                 for _ in 0..n {
                     classes.push(r.u16()?);
                 }
@@ -125,6 +128,7 @@ impl ClassDef {
             2 => {
                 let n = r.u16()? as usize;
                 let mut v = Vec::with_capacity(n);
+                crate::reader::charge(n)?;
                 for _ in 0..n {
                     v.push((r.u16()?, r.u16()?, r.u16()?));
                 }
@@ -262,6 +266,7 @@ impl<S> LayoutTable<S> {
         let mut lookups = Vec::new();
         let mut r = Reader::at(data, lookup_off)?;
         let n = r.u16()?;
+        crate::reader::charge(n)?;
         for _ in 0..n {
             let off = lookup_off + r.u16()? as usize;
             lookups.push(parse_lookup(data, off, extension_type, parse_subtable)?);
@@ -310,6 +315,7 @@ fn parse_lang_sys(data: &[u8], offset: usize) -> Result<LangSys, Error> {
     let req = r.u16()?;
     let n = r.u16()?;
     let mut features = Vec::with_capacity(n as usize);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         features.push(r.u16()?);
     }
@@ -331,6 +337,7 @@ fn parse_scripts(data: &[u8], offset: usize) -> Result<Vec<Script>, Error> {
     let mut r = Reader::at(data, offset)?;
     let n = r.u16()?;
     let mut out = Vec::with_capacity(n as usize);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         let t = tag(&mut r)?;
         let soff = offset + r.u16()? as usize;
@@ -343,6 +350,7 @@ fn parse_scripts(data: &[u8], offset: usize) -> Result<Vec<Script>, Error> {
         };
         let m = s.u16()?;
         let mut langs = Vec::with_capacity(m as usize);
+        crate::reader::charge(m)?;
         for _ in 0..m {
             let lt = tag(&mut s)?;
             let loff = soff + s.u16()? as usize;
@@ -364,6 +372,7 @@ fn parse_features(data: &[u8], offset: usize) -> Result<Vec<Feature>, Error> {
     let mut r = Reader::at(data, offset)?;
     let n = r.u16()?;
     let mut out = Vec::with_capacity(n as usize);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         let t = tag(&mut r)?;
         let foff = offset + r.u16()? as usize;
@@ -371,6 +380,7 @@ fn parse_features(data: &[u8], offset: usize) -> Result<Vec<Feature>, Error> {
         let params = f.u16()? as usize;
         let m = f.u16()?;
         let mut lookups = Vec::with_capacity(m as usize);
+        crate::reader::charge(m)?;
         for _ in 0..m {
             lookups.push(f.u16()?);
         }
@@ -416,6 +426,7 @@ fn parse_lookup<S>(
     let flag = r.u16()?;
     let n = r.u16()?;
     let mut offsets = Vec::with_capacity(n as usize);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         offsets.push(offset + r.u16()? as usize);
     }
@@ -512,6 +523,7 @@ pub enum Context {
 
 fn u16_array(r: &mut Reader<'_>, n: usize) -> Result<Vec<u16>, Error> {
     let mut v = Vec::with_capacity(n);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         v.push(r.u16()?);
     }
@@ -520,6 +532,7 @@ fn u16_array(r: &mut Reader<'_>, n: usize) -> Result<Vec<u16>, Error> {
 
 fn lookup_records(r: &mut Reader<'_>, n: usize) -> Result<Vec<LookupRecord>, Error> {
     let mut v = Vec::with_capacity(n);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         v.push(LookupRecord {
             sequence_index: r.u16()?,
@@ -536,6 +549,7 @@ fn coverages(
     n: usize,
 ) -> Result<Vec<Coverage>, Error> {
     let mut v = Vec::with_capacity(n);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         v.push(Coverage::parse(data, base + r.u16()? as usize)?);
     }
@@ -557,6 +571,7 @@ impl Context {
                 };
                 let nsets = r.u16()?;
                 let mut rule_sets = Vec::with_capacity(nsets as usize);
+                crate::reader::charge(nsets)?;
                 for _ in 0..nsets {
                     let so = r.u16()? as usize;
                     let mut rules = Vec::new();
@@ -564,6 +579,7 @@ impl Context {
                         let so = offset + so;
                         let mut s = Reader::at(data, so)?;
                         let nr = s.u16()?;
+                        crate::reader::charge(nr)?;
                         for _ in 0..nr {
                             let ro = so + s.u16()? as usize;
                             let mut rr = Reader::at(data, ro)?;
@@ -630,6 +646,7 @@ impl Context {
                 };
                 let nsets = r.u16()?;
                 let mut rule_sets = Vec::with_capacity(nsets as usize);
+                crate::reader::charge(nsets)?;
                 for _ in 0..nsets {
                     let so = r.u16()? as usize;
                     let mut rules = Vec::new();
@@ -637,6 +654,7 @@ impl Context {
                         let so = offset + so;
                         let mut s = Reader::at(data, so)?;
                         let nr = s.u16()?;
+                        crate::reader::charge(nr)?;
                         for _ in 0..nr {
                             let ro = so + s.u16()? as usize;
                             let mut rr = Reader::at(data, ro)?;
@@ -709,6 +727,10 @@ pub struct Gdef {
 impl Gdef {
     /// Parses a `GDEF` table.
     pub fn parse(data: &[u8]) -> Result<Gdef, Error> {
+        crate::reader::with_budget(super::budget(data.len()), || Self::parse_unlimited(data))
+    }
+
+    fn parse_unlimited(data: &[u8]) -> Result<Gdef, Error> {
         let mut r = Reader::new(data);
         let _major = r.u16()?;
         let minor = r.u16()?;
@@ -723,6 +745,7 @@ impl Gdef {
                 let mut m = Reader::at(data, ms)?;
                 let _format = m.u16()?;
                 let n = m.u16()?;
+                crate::reader::charge(n)?;
                 for _ in 0..n {
                     let o = m.u32()? as usize;
                     mark_sets.push(Coverage::parse(data, ms + o)?);

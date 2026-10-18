@@ -71,11 +71,13 @@ pub enum GsubSubtable {
 fn arrays_at(data: &[u8], base: usize, r: &mut Reader<'_>) -> Result<Vec<Vec<u16>>, Error> {
     let n = r.u16()?;
     let mut out = Vec::with_capacity(n as usize);
+    crate::reader::charge(n)?;
     for _ in 0..n {
         let o = base + r.u16()? as usize;
         let mut s = Reader::at(data, o)?;
         let m = s.u16()?;
         let mut v = Vec::with_capacity(m as usize);
+        crate::reader::charge(m)?;
         for _ in 0..m {
             v.push(s.u16()?);
         }
@@ -99,6 +101,7 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GsubSubtabl
                 2 => {
                     let n = r.u16()?;
                     let mut substitutes = Vec::with_capacity(n as usize);
+                    crate::reader::charge(n)?;
                     for _ in 0..n {
                         substitutes.push(r.u16()?);
                     }
@@ -131,16 +134,19 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GsubSubtabl
             let coverage = Coverage::parse(data, offset + r.u16()? as usize)?;
             let n = r.u16()?;
             let mut sets = Vec::with_capacity(n as usize);
+            crate::reader::charge(n)?;
             for _ in 0..n {
                 let so = offset + r.u16()? as usize;
                 let mut s = Reader::at(data, so)?;
                 let m = s.u16()?;
                 let mut set = Vec::with_capacity(m as usize);
+                crate::reader::charge(m)?;
                 for _ in 0..m {
                     let lo = so + s.u16()? as usize;
                     let mut l = Reader::at(data, lo)?;
                     let glyph = l.u16()?;
                     let count = l.u16()? as usize;
+                    crate::reader::charge(count)?;
                     let mut components = Vec::with_capacity(count.saturating_sub(1));
                     for _ in 1..count {
                         components.push(l.u16()?);
@@ -158,16 +164,19 @@ pub(crate) fn parse(data: &[u8], offset: usize, kind: u16) -> Result<GsubSubtabl
             let coverage = Coverage::parse(data, offset + r.u16()? as usize)?;
             let nb = r.u16()?;
             let mut backtrack = Vec::new();
+            crate::reader::charge(nb)?;
             for _ in 0..nb {
                 backtrack.push(Coverage::parse(data, offset + r.u16()? as usize)?);
             }
             let na = r.u16()?;
             let mut lookahead = Vec::new();
+            crate::reader::charge(na)?;
             for _ in 0..na {
                 lookahead.push(Coverage::parse(data, offset + r.u16()? as usize)?);
             }
             let n = r.u16()?;
             let mut substitutes = Vec::with_capacity(n as usize);
+            crate::reader::charge(n)?;
             for _ in 0..n {
                 substitutes.push(r.u16()?);
             }
