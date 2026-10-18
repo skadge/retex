@@ -43,6 +43,7 @@
 use std::sync::OnceLock;
 
 mod deps;
+mod etoolbox;
 mod hyperxmp;
 mod l3fp;
 mod l3keyval;
@@ -203,6 +204,8 @@ pub static NATIVES: &[Native] = &[
     pgfmath::POW,
     pgflength::SETLENGTH,
     pgflength::ADDTOLENGTH,
+    etoolbox::IFBLANK,
+    etoolbox::NOTBLANK,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any

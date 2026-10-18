@@ -429,6 +429,11 @@ expression (`native/pgflength.rs`: the `\pgfmath@onquick` test, the native
 `\pgfmathparse`, the register assignment) are native too: beamer deck 31.9
 to 31.5 G; 5 000 random cases identical (`RETEX_PGFLENGTH_CASES=5000`).
 
+Status of #7, first part (`native/etoolbox.rs`): etoolbox's `\ifblank` and
+`\notblank` are native (expandable; 5 000 random arguments identical,
+`RETEX_IFBLANK_CASES=5000`): the second ACM article 36.0 to 35.4 G, the
+proposal 33.9 to 33.1 G.
+
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
 counts because the content they wrap (a scaled figure, a footnote) is
