@@ -175,6 +175,156 @@ Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
 parallel font and PDF work. Faster reruns: resume a pass from a snapshot of
 the engine state taken just before the first read of an auxiliary file.
 
+## After 1.0
+
+1.0 is tagged when every test that real luatex passes in the latex2e, l3
+and pgf suites also passes with retex. After that, three larger features,
+in this order.
+
+### P1 — Native SVG images
+`\includegraphics{figure.svg}` works directly: no Inkscape, no
+`-shell-escape`, and no `svg` package conversion step. lualatex cannot do
+this, so there is no reference to be pixel-identical to; the reference is
+the SVG renderer in a web browser (and Inkscape's PDF export).
+
+- **Parsing**: the `usvg` crate (the de facto Rust SVG parser and
+  normalizer; MIT/Apache). It resolves CSS, `use`, units, transforms and
+  inheritance, and converts text to paths (through `fontdb`, from the
+  system fonts and the TeX font directories). This needs a justified
+  entry in DEPENDENCIES.md.
+- **PDF output**: retex's own writer, not a PDF crate. Each SVG becomes a
+  form XObject, like an included PDF page, so the image cache, `\includegraphics`
+  options (`width`, `angle`, `trim`, `clip`) and box resources all apply
+  unchanged. Paths, fills, strokes, dashes, opacity, clipping
+  and nested groups map directly to PDF operators. Linear and radial gradients
+  map to shading patterns; masks to soft masks. Embedded raster images go
+  through the existing PNG/JPEG paths. Filters (blur, drop shadows) have no
+  PDF equivalent: they are rasterized at 300 dpi (`resvg`, the companion
+  renderer) and included as an image, with a note in the log.
+- **LaTeX side**: `.svg` is added to graphicx's extension list (the
+  `\Gin@extensions` of the luatex driver) and gets a graphics rule, so
+  `\includegraphics{figure}` also finds `figure.svg`. When the document
+  loads the `svg` package, retex handles `\includesvg` natively too.
+  The package's Inkscape call is not run, and its `inkscapelatex` text
+  mode is approximated by drawing SVG text with the document's fonts.
+- **Tests**: a corpus of SVG files (SVG 1.1 test suite subset, real-world
+  figures from matplotlib, draw.io, Inkscape and TikZ's own SVG output)
+  compared at 300 dpi against Chromium/resvg renderings, within a small
+  tolerance. Gate: 98% of the corpus within tolerance, and no crash on the
+  fuzzer's SVG target.
+
+### P2 — Missing packages fetched on demand
+When the document needs a file that is not installed, retex fetches the TeX
+Live package that contains it, caches it, and goes on. A plain
+`cargo install retex` is then enough to compile most documents.
+
+- **Source**: TeX Live's per-package archives (`<package>.tar.xz` on a CTAN
+  mirror's `systems/texlive/tlnet/archive/`), not CTAN's `.dtx` sources.
+  The index `texlive.tlpdb` maps every runtime file to its package and
+  gives checksums.
+- **Version pinning**: one dated TeX Live snapshot (the yearly frozen
+  release, or a dated tlnet archive) per retex release. Mixing kernel and
+  package versions breaks LaTeX, and pinning keeps output reproducible,
+  which pixel-identity needs anyway.
+- **Bootstrap**: on first use, a core set (latex-base, l3kernel,
+  l3backend, Latin Modern, hyph-utf8, graphics, tools, about 30–50 MB),
+  then the format, built and cached as today.
+- **On demand**: a failed lookup in `retex-kpath` asks the package index.
+  The archive is downloaded, verified against the index's checksum and
+  unpacked into `~/.cache/retex/texlive-<year>/`. Then the lookup is retried in
+  the same run, so no rerun is needed. Font requests by family name (fontspec)
+  need a family-to-file index, generated from TeX Live and shipped with
+  retex.
+- **Control**: `--offline` (never fetch), `retex fetch <package>`
+  (prefetch), and clear errors without network. A system TeX Live, when
+  present, keeps precedence, and the two trees are never mixed within one
+  document unless asked.
+- **Out of scope**: programs that packages call (Pygments for minted,
+  Inkscape, gnuplot); BibTeX and biber are already built in.
+
+### P3 — Faster macro execution
+The goal is 10× lualatex on real documents. Today retex is about 2.4×
+faster on `bench/docs/report.tex` (2.55 s against 6.25 s for one lualatex
+pass) and about 0.7× on an expl3-heavy real-world document. A callgrind
+profile of `report.tex` (7.3 G instructions) shows where the time goes:
+
+| inclusive | where |
+|---|---|
+| 90% | expansion (`expand`): everything below is mostly inside it |
+| 32% | `macro_call`: matching parameters, building argument lists, pushing the replacement |
+| 30% | `scan_toks`: `\def`, `\edef` and `\xdef` bodies (expl3 `\tl_set:Nx`, `\cs_set:Npx`) |
+| 18% | `conv_toks`: `\string`, `\detokenize`, `\meaning` and similar conversions |
+| 14% | conditionals |
+| 11% | Lua calls; about 8% of the total is in mlua's `scope` and call overhead, not in Lua code |
+| 12% | shipout; 6% is deflate compression |
+| 6.5% | line breaking |
+
+In self time: `macro_call` and its argument handling take about 15%,
+`get_next` about 10%, and allocation plus memcpy/memset about 6%. Most of
+that is per-call `Vec` allocation and moving of token lists.
+
+A JIT that compiles macros to machine code is the end of a path, not the
+start. TeX's semantics leave little to compile statically:
+- the meaning of every control sequence can change at any assignment;
+- catcodes change how text becomes tokens;
+- a macro can read tokens beyond its own arguments (`\futurelet`, delimited
+  parameters, `\afterassignment`);
+- `\tracingmacros` and errors must reproduce LuaTeX's log exactly.
+
+So the plan is staged, and each stage is measured before the next one starts:
+
+1. **Precompiled macro bodies (bytecode)**: at `\def` time, a macro is
+   stored as a parameter-matching program and a replacement text with
+   argument slots.
+   - The matching program covers undelimited arguments, delimiters with the
+     precomputed backtracking table of TeX §392, and the `\par` checks for
+     non-`\long` macros.
+   - Arguments become slices of one per-expansion arena instead of separate
+     `Vec`s.
+   - The replacement is pushed as a reference to the shared body plus the
+     argument slices, with no copy.
+
+   This targets the 15% in `macro_call` and most of the allocation, with
+   no change in semantics. It is the "bytecode" the rest builds on.
+2. **Inline caches and superinstructions**: each call site in a stored
+   body caches the meaning it last resolved, guarded by a per-entry version
+   number that every `eqtb` assignment to that entry increments.
+   - Frequent primitive sequences get one fused operation. Candidates come
+     from a profile of expl3 and LaTeX kernel code: `\expandafter` chains,
+     `\csname…\endcsname`, `\ifx` and `\if…` tests followed by `\fi`/`\else`
+     skipping, and the expl3 conditional and `\exp_args:N…` idioms.
+   - A guard failure falls back to the general path.
+3. **Expansion traces (tracing JIT)**: for hot macros, record what one
+   expansion did, as long as it was *pure*: only expansion, no
+   assignments, no input-file reads, no Lua, no tracing or error output.
+   - The record is the sequence of primitive steps and the resulting token
+     list, keyed by the macro and the shape of its arguments, and guarded
+     by the versions of every control sequence it consulted and by the
+     catcode regime if it ran `\string`/`\detokenize`.
+   - Later calls with matching guards replay the trace, or reuse its result
+     when the arguments are identical; any mismatch, active tracing or
+     error falls back to the interpreter.
+   - This is where most of expl3's cost is: deep chains of expandable
+     macros whose definitions never change after the preamble.
+4. **Native code**: only if traces still leave a significant share of the time in
+   their replay loop. Compile hot traces with Cranelift, keeping the same
+   guards and fallback.
+
+Independent of the stages:
+- **Lua calls**: register engine access once instead of creating an mlua
+  `scope` per call. This is about 8% of `report.tex`.
+- **Parallel PDF work**: compress page streams and fonts on worker threads
+  (deflate is 6%).
+- **Preamble snapshots**: already done (`snapshot.rs`); they remove the
+  preamble from every rerun.
+
+**Gate for each stage**:
+- every suite, sample and ini-log test stays identical (the CI's tests
+  check this);
+- `bench/` and the expl3-heavy samples get measurably faster: at least
+  10% for stage 1, and progress towards 10× lualatex for the whole
+  section.
+
 ## Status
 
 | milestone | status |
@@ -185,4 +335,5 @@ the engine state taken just before the first read of an auxiliary file.
 | M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; PDF interactive features done (annotations, links, destinations, outlines, `\pdfextension` objects and dictionaries, page colour stacks), byte-identical to luatex on uncompressed test documents; `color-links.tex` waits for math (footnote, `\url`); Type 1 and virtual fonts done: the three `fonts-*.tex` samples are pixel-identical |
 | M5 | in progress: the five `samples/m5/` TikZ documents are raster-identical (about 1.4× faster than lualatex: loading TikZ is 3× faster, drawing about as fast); `cargo xtask pgf` passes 100 of the 111 tests luatex passes. Left: graph drawing needs LuaTeX's random generator (3 tests), Type 1/virtual fonts (1), the `.tpf` PDF tests differ only in font subset tags (6, plus image objects in one) |
 | M6, M7 | not started |
+| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
