@@ -20,12 +20,24 @@ pub struct Deps {
     snap: Vec<Meaning>,
     ok: bool,
     undef: Meaning,
+    /// The size of the hash table when the ids were looked up.
+    hash_len: usize,
 }
 
 /// Whether a meaning counts as absent for `\ifx\csname…\endcsname\relax`
 /// tests.
 pub fn absent(m: &Meaning, relax: &Meaning) -> bool {
     m.cmd == Cmd::UndefinedCs || (m.cmd == relax.cmd && m.chr == relax.chr && m.mac.is_none())
+}
+
+/// Whether two meanings are the same for a dependency snapshot: the same,
+/// or both absent (undefined, or the primitive `\relax` that a `\csname`
+/// leaves inside a group), which fingerprints alike.
+pub fn snap_eq(a: &Meaning, b: &Meaning) -> bool {
+    let gone = |m: &Meaning| {
+        m.cmd == Cmd::UndefinedCs || (m.cmd == Cmd::Relax && m.chr == 1_114_112 && m.mac.is_none())
+    };
+    a.same_as(b) || (gone(a) && gone(b))
 }
 
 fn is_register(m: &Meaning) -> bool {
@@ -45,6 +57,7 @@ impl Deps {
             snap: Vec::new(),
             ok: false,
             undef: Meaning::UNDEFINED,
+            hash_len: 0,
         }
     }
 
@@ -81,7 +94,10 @@ impl Deps {
 
     /// Whether every control sequence has its known meaning.
     pub fn check(&mut self, e: &Engine) -> bool {
-        if self.ids.len() != self.names.len() || self.ids.iter().any(Option::is_none) {
+        if self.ids.len() != self.names.len()
+            || (self.hash_len != e.hash.len() && self.ids.iter().any(Option::is_none))
+        {
+            self.hash_len = e.hash.len();
             self.ids = self
                 .names
                 .iter()
@@ -95,7 +111,7 @@ impl Deps {
                 .ids
                 .iter()
                 .zip(&self.snap)
-                .all(|(&id, m)| meaning(id).same_as(m))
+                .all(|(&id, m)| snap_eq(meaning(id), m))
         {
             return self.ok;
         }
@@ -106,7 +122,7 @@ impl Deps {
                 .ids
                 .iter()
                 .zip(&self.snap)
-                .position(|(&id, m)| !meaning(id).same_as(m))
+                .position(|(&id, m)| !snap_eq(meaning(id), m))
             {
                 eprintln!("[native] {}: \\{} changed", self.label, self.names[k]);
             }

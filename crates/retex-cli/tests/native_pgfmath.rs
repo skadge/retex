@@ -410,3 +410,110 @@ fn native_pgfmathparse_matches_tex_code() {
     eprintln!("{compared} expressions identical");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The function macros called directly (`\pgfmathsin@{…}`, as pgf does),
+/// with arguments that are numbers, macros, registers through
+/// `\pgf@sys@tonumber`, and arguments that read what the function changes.
+#[test]
+fn native_pgfmath_functions_called_directly() {
+    if !have("pgfmathparser.code.tex") || !have("article.cls") {
+        eprintln!("pgf not installed; skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pgfmathfn-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut r = Rng(7);
+    let cases: usize = std::env::var("RETEX_PGFMATH_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(240);
+    let arg = |r: &mut Rng| -> String {
+        match r.below(8) {
+            0 => r
+                .pick(&[
+                    "\\pgf@sys@tonumber\\pgf@x",
+                    "\\pgfmath@tonumber{\\pgf@y}",
+                    "\\pgf@sys@tonumber\\pgf@xa",
+                    "\\pgfmathresult",
+                    "\\mynum",
+                    "\\the\\count@",
+                    "\\pgf@sys@tonumber\\pgf@xc",
+                    "\\pgf@sys@tonumber\\pgf@ya",
+                ])
+                .into(),
+            1 => format!("-{}.{}", r.below(10), r.below(1000)),
+            2 => format!("{}.{}", r.below(400), r.below(100)),
+            _ => number(r),
+        }
+    };
+    let funcs: &[(&str, usize)] = &[
+        ("sin", 1),
+        ("cos", 1),
+        ("tan", 1),
+        ("atan", 1),
+        ("atan2", 2),
+        ("veclen", 2),
+        ("divide", 2),
+        ("multiply", 2),
+        ("reciprocal", 1),
+        ("add", 2),
+        ("subtract", 2),
+        ("abs", 1),
+        ("deg", 1),
+        ("ln", 1),
+        ("sqrt", 1),
+        ("round", 1),
+        ("mod", 2),
+        ("exp", 1),
+        ("pow", 2),
+    ];
+    let mut chunks: Vec<Vec<String>> = Vec::new();
+    for _ in 0..cases.div_ceil(40) {
+        chunks.push(
+            (0..40)
+                .map(|_| {
+                    let (f, n) = funcs[r.below(funcs.len() as u64) as usize];
+                    let mut call = format!("\\csname pgfmath{f}@\\endcsname");
+                    for _ in 0..n {
+                        call.push_str(&format!("{{{}}}", arg(&mut r)));
+                    }
+                    call
+                })
+                .collect(),
+        );
+    }
+    let mut compared = 0;
+    for (k, calls) in chunks.iter().enumerate() {
+        let mut doc = String::from(
+            "\\documentclass{article}\n\\usepackage{tikz}\n\\makeatletter\n\
+             \\def\\mynum{2.5}\\newwrite\\out \\immediate\\openout\\out=\\jobname.res\n\
+             \\def\\T#1{\\pgf@x=12.5pt \\pgf@y=-3.25pt \\pgf@xa=0.75pt \\pgf@xc=1.5pt \
+             \\pgf@ya=7pt \\count@=3 \\def\\pgfmathresult{1.5}#1\
+             \\immediate\\write\\out{[\\detokenize{#1}] [\\meaning\\pgfmathresult] \
+             \\meaning\\pgfmathloop@temp\\space\\expandafter\\string\\lastnamedcs\\space\
+             \\the\\pgf@x\\space\\the\\pgf@y}}\n\\begin{document}\n\\scrollmode\n",
+        );
+        for c in calls {
+            doc.push_str(&format!("\\T{{{c}}}\n"));
+        }
+        doc.push_str("\\immediate\\closeout\\out\n\\end{document}\n");
+        for name in [format!("n{k}"), format!("r{k}")] {
+            std::fs::write(dir.join(format!("{name}.tex")), &doc).unwrap();
+        }
+        let (native, log) = run(&dir, &format!("n{k}"), true);
+        let (reference, _) = run(&dir, &format!("r{k}"), false);
+        eprintln!(
+            "document {k}: {} native",
+            log.matches("pgfmath function native").count()
+        );
+        assert!(!reference.is_empty(), "no results");
+        for (i, (a, b)) in native.lines().zip(reference.lines()).enumerate() {
+            assert_eq!(a, b, "document {k}, line {}", i + 1);
+        }
+        assert_eq!(native.lines().count(), reference.lines().count());
+        compared += reference.lines().count();
+    }
+    eprintln!("{compared} calls identical");
+    let _ = std::fs::remove_dir_all(&dir);
+}

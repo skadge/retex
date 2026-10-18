@@ -552,7 +552,7 @@ impl State {
                 .ids
                 .iter()
                 .zip(&gr.snap)
-                .all(|(&id, m)| e.eqtb.meaning(id).same_as(m))
+                .all(|(&id, m)| super::deps::snap_eq(e.eqtb.meaning(id), m))
         {
             return gr.ok;
         }
@@ -570,7 +570,7 @@ impl State {
                 .ids
                 .iter()
                 .zip(&gr.snap)
-                .position(|(&id, m)| !e.eqtb.meaning(id).same_as(m));
+                .position(|(&id, m)| !super::deps::snap_eq(e.eqtb.meaning(id), m));
             if let Some(k) = changed {
                 let m = e.eqtb.meaning(gr.ids[k]);
                 let mut body = String::new();
@@ -1635,3 +1635,423 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     }
     Some((p.result?, p.units, p.fx.loop_temp, p.fx.seed, font_name))
 }
+
+// ----- the function macros, called directly ----------------------------------
+
+/// How a function's TeX code reads its arguments, which decides what the
+/// arguments may contain (they are expanded once, before the native
+/// computation):
+#[derive(Clone, Copy)]
+enum Reads {
+    /// Each argument once, at the start, in order, the first into the
+    /// named register (`\pgfmath@x=#1pt`): a later argument must not read
+    /// that register.
+    Start(&'static str),
+    /// Several times, after the function changed the named registers and
+    /// macros at its own group level (the functions it calls change
+    /// nothing else that remains): the arguments must not read them.
+    Forbid(&'static [&'static str], &'static [&'static str]),
+}
+
+/// `\pgfmath<f>@{…}` as pgf calls it (`\pgfmathsin@{\pgf@angle}`,
+/// `\pgfmathveclen@{\pgf@sys@tonumber\pgf@x}{…}`): the function's
+/// result in `\pgfmathresult` (locally), and the global state it leaves.
+fn run_entry(e: &mut Engine, args: &[TokenList], func: &[u8], reads: Reads) -> bool {
+    if e.eqtb.int(ip::GLOBALDEFS) != 0 || e.after_token.0 != 0 {
+        return false;
+    }
+    STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        if st.is_none() {
+            *st = Some(State::new(e));
+        }
+        let st = st.as_mut().unwrap();
+        if !st.check(e, 1) || !st.funcs.check(e) {
+            return why::<()>("function dependencies").is_some();
+        }
+        let misc = st.misc.clone();
+        let id = |m: M| misc[m as usize];
+        if !same(e, id(M::IfFloat), id(M::IfFalse)) {
+            return false;
+        }
+        let Some(rad) = trig_format(e) else {
+            return false;
+        };
+        if func == b"pow" && !same(e, id(M::PgfX), id(M::PgfmathX)) {
+            return false;
+        }
+        let forbidden = match reads {
+            Reads::Start(r) => e
+                .hash
+                .lookup(r.as_bytes())
+                .map(|cs| e.eqtb.meaning(cs))
+                .filter(|m| m.cmd == Cmd::AssignDimen && m.chr >= REG_OFFSET)
+                .map(|m| m.chr - REG_OFFSET),
+            Reads::Forbid(..) => None,
+        };
+        let reg_of = |n: &str| {
+            e.hash
+                .lookup(n.as_bytes())
+                .map(|cs| e.eqtb.meaning(cs))
+                .filter(|m| {
+                    matches!(m.cmd, Cmd::AssignDimen | Cmd::AssignInt) && m.chr >= REG_OFFSET
+                })
+                .map(|m| (m.cmd, m.chr - REG_OFFSET))
+        };
+        let mut texts = Vec::with_capacity(args.len());
+        for (k, a) in args.iter().enumerate() {
+            let Some((text, read, used)) = expand_value(e, a, &misc) else {
+                if super::debug() {
+                    let shown: String = a
+                        .iter()
+                        .map(|t| {
+                            if t.is_cs() {
+                                format!("\\{} ", String::from_utf8_lossy(e.hash.name(t.cs_id())))
+                            } else {
+                                char::from_u32(t.chr()).unwrap_or('?').to_string()
+                            }
+                        })
+                        .collect();
+                    eprintln!("[native] pgfmath function argument: {shown}");
+                }
+                return why::<()>("function arguments").is_some();
+            };
+            match reads {
+                Reads::Forbid(regs, macros)
+                    if regs
+                        .iter()
+                        .any(|r| reg_of(r).is_some_and(|r| read.contains(&r)))
+                        || macros.iter().any(|m| {
+                            e.hash
+                                .lookup(m.as_bytes())
+                                .is_some_and(|c| used.contains(&c))
+                        }) =>
+                {
+                    if super::debug() {
+                        eprintln!(
+                            "[native] pgfmath argument of {} reads what it changes",
+                            String::from_utf8_lossy(func)
+                        );
+                    }
+                    return why::<()>("function arguments").is_some();
+                }
+                Reads::Start(_)
+                    if k > 0
+                        && forbidden.is_some_and(|f| read.contains(&(Cmd::AssignDimen, f))) =>
+                {
+                    return why::<()>("function arguments").is_some();
+                }
+                _ => {}
+            }
+            texts.push(text);
+        }
+        let refs: Vec<&[u8]> = texts.iter().map(Vec::as_slice).collect();
+        let mut fx = Fx::new(e, rad);
+        let Some(Ok(result)) = fx.call(func, &refs) else {
+            return why::<()>("function").is_some();
+        };
+        let (loops, seed, last) = (fx.loop_temp, fx.seed, fx.last_cs);
+        // Commit.
+        let digits = |v: i64| {
+            std::iter::once(Token::END_MATCH)
+                .chain(v.to_string().bytes().map(|c| Token::other(u32::from(c))))
+                .collect::<Vec<_>>()
+        };
+        if let Some(v) = loops {
+            e.geq_define(Loc::Cs(id(M::LoopTemp)), macro_val(digits(v)));
+        }
+        if let Some(z) = seed
+            && let Some(cs) = e.hash.lookup(b"pgfmath@rnd@z")
+        {
+            e.geq_define(Loc::Cs(cs), macro_val(digits(z)));
+        }
+        let mut body = vec![Token::END_MATCH];
+        body.extend(value_tokens(&result));
+        e.eq_define(Loc::Cs(id(M::Result)), macro_val(body));
+        if let Some(cs) = last {
+            e.last_cs_name = cs;
+        }
+        if super::debug() {
+            eprintln!("[native] pgfmath function native");
+        }
+        true
+    })
+}
+
+/// The text of a function argument as `\pgfmath@x#1pt` expands it:
+/// characters, parameterless macros, `\the` of a register, and
+/// `\pgf@sys@tonumber`/`\pgfmath@tonumber` of a register; with the
+/// dimension registers read.
+type Expanded = (Vec<u8>, Vec<(Cmd, u32)>, Vec<CsId>);
+
+fn expand_value(e: &Engine, tokens: &[Token], misc: &[CsId]) -> Option<Expanded> {
+    let tonumber = e.hash.lookup(b"pgf@sys@tonumber")?;
+    let tonumber_m = e.eqtb.meaning(tonumber);
+    let the = e.eqtb.meaning(misc[M::The as usize]);
+    let mut out = Vec::new();
+    let mut read = Vec::new();
+    let mut used = Vec::new();
+    let mut stack: Vec<(TokenList, usize)> = vec![(Rc::from(tokens), 0)];
+    let mut budget = 200;
+    // The next token, from the innermost list.
+    fn next(stack: &mut Vec<(TokenList, usize)>) -> Option<Token> {
+        loop {
+            let (list, k) = stack.last_mut()?;
+            if *k < list.len() {
+                *k += 1;
+                return Some(list[*k - 1]);
+            }
+            stack.pop();
+        }
+    }
+    let register = |t: Token| -> Option<(Cmd, u32)> {
+        if !t.is_cs() {
+            return None;
+        }
+        let m = e.eqtb.meaning(t.cs_id());
+        (matches!(m.cmd, Cmd::AssignDimen | Cmd::AssignInt)
+            && m.chr >= REG_OFFSET
+            && m.mac.is_none())
+        .then(|| (m.cmd, m.chr - REG_OFFSET))
+    };
+    while let Some(t) = next(&mut stack) {
+        if !t.is_cs() {
+            if t.chr() > 0x7F
+                || !(t.cmd_code() == Cmd::OtherChar as u32 || t.cmd_code() == Cmd::Letter as u32)
+            {
+                return None;
+            }
+            out.push(t.chr() as u8);
+            continue;
+        }
+        budget -= 1;
+        if budget == 0 {
+            return None;
+        }
+        let m = e.eqtb.meaning(t.cs_id());
+        if m.same_as(tonumber_m) {
+            // \pgf@sys@tonumber#1: \the of one register, braced or not.
+            let mut a = next(&mut stack)?;
+            let braced = !a.is_cs() && a.cmd_code() == Cmd::LeftBrace as u32;
+            if braced {
+                a = next(&mut stack)?;
+            }
+            let (cmd, r) = register(a)?;
+            if cmd != Cmd::AssignDimen {
+                return None;
+            }
+            if braced {
+                let close = next(&mut stack)?;
+                if close.is_cs() || close.cmd_code() != Cmd::RightBrace as u32 {
+                    return None;
+                }
+            }
+            read.push((cmd, r));
+            out.extend(pgfdim::print(e.eqtb.dimen[r as usize].val));
+            continue;
+        }
+        if m.cmd == the.cmd && m.chr == the.chr && m.mac.is_none() {
+            let (cmd, r) = register(next(&mut stack)?)?;
+            read.push((cmd, r));
+            if cmd == Cmd::AssignDimen {
+                out.extend(pgfdim::print(e.eqtb.dimen[r as usize].val));
+                out.extend_from_slice(b"pt");
+            } else {
+                out.extend(e.eqtb.count[r as usize].val.to_string().bytes());
+            }
+            continue;
+        }
+        if m.cmd == Cmd::Call {
+            let mac = m.mac.as_ref()?;
+            if mac.protected || mac.tokens.first() != Some(&Token::END_MATCH) || stack.len() > 50 {
+                return None;
+            }
+            used.push(t.cs_id());
+            stack.push((Rc::from(&mac.tokens[1..]), 0));
+            continue;
+        }
+        return None;
+    }
+    Some((out, read, used))
+}
+
+macro_rules! entry {
+    ($konst:ident, $fun:ident, $name:literal, $fp:expr, $func:literal, $reads:expr) => {
+        fn $fun(e: &mut Engine, args: &[TokenList]) -> bool {
+            run_entry(e, args, $func, $reads)
+        }
+        pub(super) const $konst: Native = Native {
+            name: $name,
+            fingerprints: &[$fp],
+            executes: true,
+            run: $fun,
+        };
+    };
+}
+
+const X: Reads = Reads::Start("pgfmath@x");
+
+entry!(
+    SIN,
+    run_sin,
+    "pgfmathsin@",
+    (188, 0x7f41_5edd_ac18_71f9),
+    b"sin",
+    X
+);
+entry!(
+    COS,
+    run_cos,
+    "pgfmathcos@",
+    (179, 0xc52a_c096_84e7_c2e9),
+    b"cos",
+    X
+);
+entry!(
+    TAN,
+    run_tan,
+    "pgfmathtan@",
+    (38, 0xc8cf_062d_88fa_33ee),
+    b"tan",
+    X
+);
+entry!(
+    ATAN,
+    run_atan,
+    "pgfmathatan@",
+    (131, 0x65a4_adfd_6839_2fe4),
+    b"atan",
+    X
+);
+entry!(
+    ATAN2,
+    run_atan2,
+    "pgfmathatan2@",
+    (219, 0x63ba_c77d_42d4_6159),
+    b"atan2",
+    Reads::Forbid(
+        &["pgfmath@x", "pgfmath@y"],
+        &[
+            "pgfmathresult",
+            "pgfmath@tempa",
+            "pgfmath@tempb",
+            "pgfmath@trig@format@choice",
+            "pgfmath@trig@format@choice@@",
+        ]
+    )
+);
+entry!(
+    VECLEN,
+    run_veclen,
+    "pgfmathveclen@",
+    (271, 0xc355_4783_250e_c9d5),
+    b"veclen",
+    X
+);
+entry!(
+    DIVIDE,
+    run_divide,
+    "pgfmathdivide@",
+    (203, 0x034b_477c_9dde_beb3),
+    b"divide",
+    X
+);
+entry!(
+    MULTIPLY,
+    run_multiply,
+    "pgfmathmultiply@",
+    (26, 0xaacb_c9a3_0388_e69f),
+    b"multiply",
+    X
+);
+entry!(
+    RECIPROCAL,
+    run_reciprocal,
+    "pgfmathreciprocal@",
+    (112, 0x6baf_94b2_cb7b_2d93),
+    b"reciprocal",
+    X
+);
+entry!(
+    ADD,
+    run_add,
+    "pgfmathadd@",
+    (24, 0x5505_faf2_0e55_69bf),
+    b"add",
+    X
+);
+entry!(
+    SUBTRACT,
+    run_subtract,
+    "pgfmathsubtract@",
+    (25, 0xc754_66a2_8a12_a775),
+    b"subtract",
+    X
+);
+entry!(
+    ABS,
+    run_abs,
+    "pgfmathabs@",
+    (23, 0x7c55_4502_c26b_a71c),
+    b"abs",
+    X
+);
+entry!(
+    DEG,
+    run_deg,
+    "pgfmathdeg@",
+    (14, 0x2471_36e1_4722_f547),
+    b"deg",
+    X
+);
+entry!(
+    LN,
+    run_ln,
+    "pgfmathln@",
+    (903, 0xdfd0_811d_160a_71d3),
+    b"ln",
+    X
+);
+entry!(
+    SQRT,
+    run_sqrt,
+    "pgfmathsqrt@",
+    (191, 0x91da_4d71_d356_f310),
+    b"sqrt",
+    X
+);
+entry!(
+    ROUND,
+    run_round,
+    "pgfmathround@",
+    (64, 0xe5ce_dc5b_5f09_dc87),
+    b"round",
+    X
+);
+entry!(
+    MOD,
+    run_mod,
+    "pgfmathmod@",
+    (31, 0x0f9a_74b9_6bce_58fb),
+    b"mod",
+    Reads::Start("pgfmath@xa")
+);
+entry!(
+    EXP,
+    run_exp,
+    "pgfmathexp@",
+    (105, 0x2d1b_80ed_aab6_1707),
+    b"exp",
+    Reads::Forbid(&["pgfmath@xc"], &[])
+);
+entry!(
+    POW,
+    run_pow,
+    "pgfmathpow@",
+    (155, 0xe438_b7ff_ef07_21c2),
+    b"pow",
+    Reads::Forbid(
+        &["pgfmath@x", "pgfmath@xa", "pgfmath@xb", "c@pgfmath@counta"],
+        &["pgfmathresult"]
+    )
+);
