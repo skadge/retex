@@ -1,0 +1,169 @@
+//! Native implementations of macros from TeX-coded libraries (`pgfmath`,
+//! `l3fp`, …).
+//!
+//! A native implementation replaces one specific *definition* of a macro,
+//! recognized by a fingerprint of its parameter text and body, so a package
+//! version with a different definition, or a document that redefines the
+//! macro, simply runs the TeX code. Each [`Macro`] object is looked up once,
+//! on its first call (the result is cached in [`Macro::native`]); the
+//! lookup is by definition, so `\let` copies are recognized too.
+//!
+//! A native implementation runs after the macro's arguments have been
+//! scanned, instead of the macro's body. It must leave exactly the state the
+//! body would have left (assignments, registers, the tokens it puts back
+//! into the input), or return `false` *before changing anything*, and the
+//! body runs as usual. That makes partial implementations safe: anything
+//! unusual falls back to TeX.
+//!
+//! Implementations that perform assignments ([`Native::executes`]) only run
+//! where TeX would execute the body: when main control fetches the macro
+//! (not inside `\edef`, `\message`, `\csname`, a number being scanned, …).
+//! No native implementation runs while tracing is on, so logs stay
+//! identical. An implementation that expands tokens itself must clear
+//! [`Engine::exec_context`] while doing so.
+//!
+//! `RETEX_NATIVE_DEBUG=1` prints, for each first call of a macro whose
+//! *name* is registered, its fingerprint and whether it matched: the way to
+//! obtain fingerprints for a new package version.
+
+use std::sync::OnceLock;
+
+use crate::Engine;
+use crate::primitives_gen::assign_int as ip;
+use crate::token::{CS_TOKEN_FLAG, Macro, Token, TokenList};
+
+/// A native implementation of one macro definition.
+pub struct Native {
+    /// The macro's usual name, for diagnostics and `RETEX_NATIVE_DEBUG`.
+    pub name: &'static str,
+    /// The definitions it implements: (number of tokens of parameter text,
+    /// end-of-match and body; fingerprint).
+    pub fingerprints: &'static [(usize, u64)],
+    /// Whether it performs assignments or other non-expandable actions
+    /// (else it only puts tokens back into the input, like an expandable
+    /// macro).
+    pub executes: bool,
+    /// Runs the implementation on the scanned arguments; `false` to let
+    /// the TeX definition run instead (with nothing changed).
+    pub run: fn(&mut Engine, &[TokenList]) -> bool,
+}
+
+/// The registry.
+pub static NATIVES: &[Native] = &[];
+
+/// The token counts that occur in the registry, sorted: a macro of any
+/// other length is not looked up further.
+fn lengths() -> &'static [usize] {
+    static L: OnceLock<Vec<usize>> = OnceLock::new();
+    L.get_or_init(|| {
+        let mut v: Vec<usize> = NATIVES
+            .iter()
+            .flat_map(|n| n.fingerprints.iter().map(|f| f.0))
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    })
+}
+
+fn debug() -> bool {
+    static D: OnceLock<bool> = OnceLock::new();
+    *D.get_or_init(|| std::env::var_os("RETEX_NATIVE_DEBUG").is_some())
+}
+
+impl Engine {
+    /// The fingerprint of a macro definition: FNV-1a over its tokens,
+    /// control sequences by name (so it does not depend on the format or on
+    /// the order in which names were created).
+    pub fn macro_fingerprint(&self, mac: &Macro) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |b: u8| h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+        eat(u8::from(mac.protected));
+        for t in mac.tokens.iter() {
+            if t.0 >= CS_TOKEN_FLAG {
+                eat(0xFF);
+                for &b in self.hash.name(crate::hash::CsId(t.0 - CS_TOKEN_FLAG)) {
+                    eat(b);
+                }
+                eat(0xFE);
+            } else {
+                for b in t.0.to_le_bytes() {
+                    eat(b);
+                }
+            }
+        }
+        h
+    }
+
+    /// The registry index of the native implementation of `mac`, if any.
+    #[inline]
+    pub(crate) fn native_of(&self, mac: &Macro, cs: crate::hash::CsId) -> Option<usize> {
+        match mac.native.get() {
+            1 => None,
+            0 => self.native_lookup(mac, cs),
+            n => Some(n as usize - 2),
+        }
+    }
+
+    #[cold]
+    fn native_lookup(&self, mac: &Macro, cs: crate::hash::CsId) -> Option<usize> {
+        let len = mac.tokens.len();
+        let named = debug()
+            .then(|| {
+                let name = String::from_utf8_lossy(self.hash.name(cs)).into_owned();
+                NATIVES.iter().any(|n| n.name == name).then_some(name)
+            })
+            .flatten();
+        if lengths().binary_search(&len).is_err() && named.is_none() {
+            mac.native.set(1);
+            return None;
+        }
+        let fp = self.macro_fingerprint(mac);
+        let found = NATIVES
+            .iter()
+            .position(|n| n.fingerprints.contains(&(len, fp)));
+        if let Some(name) = named {
+            eprintln!(
+                "[native] \\{name}: ({len}, 0x{fp:016x}) {}",
+                if found.is_some() {
+                    "matched"
+                } else {
+                    "no match"
+                }
+            );
+        }
+        mac.native.set(found.map_or(1, |i| i as u16 + 2));
+        found
+    }
+
+    /// Runs native implementation `i` on `args`; whether it handled the
+    /// call.
+    pub(crate) fn run_native(&mut self, i: usize, args: &[TokenList]) -> bool {
+        let n = &NATIVES[i];
+        if n.executes && !self.exec_context {
+            return false;
+        }
+        for p in [
+            ip::TRACINGMACROS,
+            ip::TRACINGCOMMANDS,
+            ip::TRACINGASSIGNS,
+            ip::TRACINGIFS,
+            ip::TRACINGGROUPS,
+            ip::TRACINGRESTORES,
+            ip::TRACINGNESTING,
+        ] {
+            if self.eqtb.int(p) > 0 {
+                return false;
+            }
+        }
+        (n.run)(self, args)
+    }
+
+    /// Puts `tokens` back into the input, to be read next (what an
+    /// expandable macro's result does).
+    pub fn native_insert(&mut self, tokens: Vec<Token>) {
+        if !tokens.is_empty() {
+            self.begin_token_list(TokenList::from(tokens), crate::input::TokKind::Inserted);
+        }
+    }
+}

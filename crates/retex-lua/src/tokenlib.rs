@@ -633,10 +633,7 @@ fn set_macro(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
         let m = Meaning {
             cmd: Cmd::Call,
             chr: 0,
-            mac: Some(Rc::new(Macro {
-                protected: false,
-                tokens: Rc::from(toks),
-            })),
+            mac: Some(Rc::new(Macro::new(false, Rc::from(toks)))),
         };
         e.define(global, Loc::Cs(cs), Val::Meaning(m));
     })

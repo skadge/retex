@@ -67,7 +67,11 @@ impl Engine {
                     break;
                 }
             } else {
+                // Primitive expansion (\expandafter, \csname, \ifnum, …)
+                // may expand macros whose bodies are not executed.
+                let exec = std::mem::replace(&mut self.exec_context, false);
                 self.expand();
+                self.exec_context = exec;
             }
             self.get_next();
             if self.cur_cmd <= Cmd::MAX_COMMAND {
@@ -386,6 +390,7 @@ impl Engine {
     fn macro_call_with_args(&mut self) {
         let save_scanner_status = self.input.scanner_status;
         let save_warning_index = self.input.warning_index;
+        let save_cs = self.cur_cs;
         self.input.warning_index = self.cur_cs;
         let Some(mac) = self.eqtb.meaning(self.cur_cs).mac.clone() else {
             self.input.scanner_status = save_scanner_status;
@@ -607,6 +612,15 @@ impl Engine {
                 break;
             }
             self.end_token_list();
+        }
+        if let Some(i) = self.native_of(&mac, save_cs)
+            && self.run_native(i, &pstack)
+        {
+            pstack.clear();
+            self.param_scratch = pstack;
+            self.input.scanner_status = save_scanner_status;
+            self.input.warning_index = save_warning_index;
+            return;
         }
         let param_start = self.input.param_stack.len();
         self.input.param_stack.append(&mut pstack);

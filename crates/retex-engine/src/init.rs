@@ -170,6 +170,7 @@ impl Engine {
             breadth_max: 0,
             par_token_cs: NO_CS,
             dump_requested: false,
+            exec_context: false,
             macro_profile: crate::macroprof::MacroProfile::from_env(),
             start_time: crate::clock::StartTime::default(),
             page: crate::typeset::PageState::default(),
@@ -543,10 +544,7 @@ impl Engine {
         self.eqtb.cs[cs.0 as usize].val = Meaning {
             cmd: Cmd::Call,
             chr: 0,
-            mac: Some(Rc::new(crate::token::Macro {
-                protected: false,
-                tokens: Rc::from(toks),
-            })),
+            mac: Some(Rc::new(crate::token::Macro::new(false, Rc::from(toks)))),
         };
     }
 }

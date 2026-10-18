@@ -115,13 +115,37 @@ pub fn empty_list() -> TokenList {
 }
 
 /// A macro definition.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Macro {
     /// e-TeX `\protected` flag.
     pub protected: bool,
     /// Parameter text (match tokens), the `END_MATCH` token, then the body.
     pub tokens: TokenList,
+    /// The native implementation of this definition, found on first call
+    /// ([`crate::native`]): 0 = not looked up yet, 1 = none, else the
+    /// registry index + 2.
+    pub native: std::cell::Cell<u16>,
 }
+
+impl Macro {
+    /// A macro with parameter text and body `tokens`.
+    pub fn new(protected: bool, tokens: TokenList) -> Macro {
+        Macro {
+            protected,
+            tokens,
+            native: std::cell::Cell::new(0),
+        }
+    }
+}
+
+// Equality (`\ifx`) is by definition only, not by the native lookup cache.
+impl PartialEq for Macro {
+    fn eq(&self, other: &Macro) -> bool {
+        self.protected == other.protected && self.tokens == other.tokens
+    }
+}
+
+impl Eq for Macro {}
 
 #[cfg(test)]
 mod tests {

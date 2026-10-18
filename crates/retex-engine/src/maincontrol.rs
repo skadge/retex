@@ -227,7 +227,9 @@ impl Engine {
     fn main_loop(&mut self) {
         loop {
             // big_switch:
+            self.exec_context = true;
             self.get_x_token();
+            self.exec_context = false;
             loop {
                 // reswitch:
                 if self.eqtb.int(pg::assign_int::TRACINGCOMMANDS) > 0 {
