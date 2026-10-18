@@ -367,11 +367,20 @@ impl Engine {
             && self.eqtb.int(ip::TRACINGMACROS) <= 0
         {
             let tokens = mac.tokens.clone();
+            // A native implementation (`crate::native`); 1 = known to
+            // have none.
+            let native = (mac.native.get() != 1).then(|| Rc::clone(mac));
             while let Some(Level::Tokens(t)) = self.input.stack.last() {
                 if t.loc < t.list.len() || t.kind == TokKind::VTemplate {
                     break;
                 }
                 self.end_token_list();
+            }
+            if let Some(mac) = native
+                && let Some(i) = self.native_of(&mac, self.cur_cs)
+                && self.run_native(i, &[])
+            {
+                return;
             }
             let param_start = self.input.param_stack.len();
             self.begin_macro(tokens, 1, self.cur_cs, param_start);
