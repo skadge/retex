@@ -112,6 +112,49 @@ impl retex_kpath::Env for TexInputs {
     }
 }
 
+/// The process environment with some variables set.
+struct With(Vec<(&'static str, String)>);
+
+impl retex_kpath::Env for With {
+    fn var(&self, name: &str) -> Option<String> {
+        match self.0.iter().find(|(k, _)| *k == name) {
+            Some((_, v)) => Some(v.clone()),
+            None => std::env::var(name).ok(),
+        }
+    }
+}
+
+/// `kpsewhich` (for `lualatex`) run with the variables of `env` set.
+fn kpsewhich_with(env: &[(&'static str, String)], args: &[&str]) -> String {
+    let out = Command::new("kpsewhich")
+        .args(["-progname=lualatex", "-engine=luahbtex"])
+        .args(args)
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+#[test]
+fn selfauto_variables_ignore_the_environment() {
+    if !available() {
+        return;
+    }
+    let env = vec![
+        ("SELFAUTOLOC", "/nonexistent/bin".to_owned()),
+        ("SELFAUTODIR", "/nonexistent".to_owned()),
+        ("SELFAUTOPARENT", "/".to_owned()),
+    ];
+    let kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+    for var in ["SELFAUTOLOC", "SELFAUTODIR", "SELFAUTOPARENT"] {
+        assert_eq!(
+            kpse.var_value(var).unwrap_or_default(),
+            kpsewhich_with(&env, &["-var-value", var]),
+            "variable {var}"
+        );
+    }
+}
+
 #[test]
 fn extra_colon_in_environment_adds_cnf_path() {
     if !available() {

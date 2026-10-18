@@ -310,8 +310,18 @@ impl Kpathsea {
     /// (`NAME.progname`, `NAME_progname`, `NAME`), then the configuration
     /// files (`NAME.progname`, `NAME`), then built-in variables.
     fn raw_var(&self, name: &str) -> Option<String> {
-        // kpathsea exports these itself, so they beat texmf.cnf.
-        if matches!(name, "progname" | "engine") {
+        // kpathsea sets these itself, so they beat the environment and
+        // texmf.cnf (observed: `SELFAUTOLOC=/x kpsewhich
+        // -var-value=SELFAUTOLOC` prints kpsewhich's own directory).
+        if matches!(
+            name,
+            "progname"
+                | "engine"
+                | "SELFAUTOLOC"
+                | "SELFAUTODIR"
+                | "SELFAUTOPARENT"
+                | "SELFAUTOGRANDPARENT"
+        ) {
             return self.builtins.get(name).cloned();
         }
         let dotted = format!("{name}.{}", self.progname);
