@@ -54,7 +54,9 @@ pub type Fields = (u32, i32);
 /// Where the SyncTeX data goes while the job runs.
 enum Sink {
     Plain(Vec<u8>),
-    Gz(flate2::write::GzEncoder<Vec<u8>>),
+    /// The compressor and the bytes not given to it yet (it is fed large
+    /// chunks: one write per record is slow).
+    Gz(flate2::write::GzEncoder<Vec<u8>>, Vec<u8>),
 }
 
 /// The file being written.
@@ -75,8 +77,12 @@ impl Out {
         self.size += self.line.len() as u64;
         match &mut self.sink {
             Sink::Plain(v) => v.extend_from_slice(&self.line),
-            Sink::Gz(g) => {
-                let _ = g.write_all(&self.line);
+            Sink::Gz(g, pending) => {
+                pending.extend_from_slice(&self.line);
+                if pending.len() >= 1 << 16 {
+                    let _ = g.write_all(pending);
+                    pending.clear();
+                }
             }
         }
         self.line.clear();
@@ -164,10 +170,10 @@ impl Synctex {
         let files = &self.files;
         self.out.get_or_insert_with(|| {
             let sink = if compressed {
-                Sink::Gz(flate2::write::GzEncoder::new(
+                Sink::Gz(
+                    flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()),
                     Vec::new(),
-                    flate2::Compression::default(),
-                ))
+                )
             } else {
                 Sink::Plain(Vec::new())
             };
@@ -369,7 +375,10 @@ impl Synctex {
         out.emit(false);
         match out.sink {
             Sink::Plain(v) => Some((v, false)),
-            Sink::Gz(g) => g.finish().ok().map(|v| (v, true)),
+            Sink::Gz(mut g, pending) => {
+                let _ = g.write_all(&pending);
+                g.finish().ok().map(|v| (v, true))
+            }
         }
     }
 }
