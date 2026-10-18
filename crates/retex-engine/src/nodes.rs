@@ -75,6 +75,11 @@ pub mod id {
     pub const FREE: u8 = 255;
 }
 
+/// The deepest nesting of boxes that is copied and shipped out (TeX
+/// builds at most 1000 levels at a time, LuaTeX ships out 20000 boxes
+/// nested in each other, and Lua code can make a box contain itself).
+pub const MAX_NESTING: u32 = 50_000;
+
 /// Glue subtypes (LuaTeX numbering).
 #[allow(missing_docs)]
 pub mod glue_sub {
@@ -766,6 +771,8 @@ pub struct Properties {
 #[derive(Debug, Clone)]
 pub struct Nodes {
     nodes: Vec<Node>,
+    /// The nesting depth of [`Nodes::copy_list`].
+    copy_depth: u32,
     /// Where writes to nodes outside the arena go: Lua code can name any
     /// number as a direct node.
     sink: Node,
@@ -787,6 +794,7 @@ impl Nodes {
     pub fn new() -> Self {
         Nodes {
             nodes: vec![Node::temp()],
+            copy_depth: 0,
             sink: Node::temp(),
             free: Vec::new(),
             in_use: 0,
@@ -990,6 +998,12 @@ impl Nodes {
     pub fn copy_list(&mut self, mut p: NodeRef) -> NodeRef {
         let mut head = NodeRef::NULL;
         let mut tail = NodeRef::NULL;
+        // Lists nested deeper than this are cut off: only Lua code makes
+        // them, with a box that contains itself (LuaTeX crashes).
+        if self.copy_depth >= MAX_NESTING {
+            return head;
+        }
+        self.copy_depth += 1;
         while !p.is_null() {
             let q = self.copy_node(p);
             if head.is_null() {
@@ -1000,6 +1014,7 @@ impl Nodes {
             tail = q;
             p = self.next(p);
         }
+        self.copy_depth -= 1;
         head
     }
 
