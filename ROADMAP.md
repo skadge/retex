@@ -188,7 +188,9 @@ the engine state taken just before the first read of an auxiliary file.
    use them) give the same results as lualatex's file on every sample
    in `samples/m1`–`m5` and the local real-world samples, and that is
    byte-identical to lualatex's (paths normalized) on simple documents.
-   The format comes from `man 5 synctex` and lualatex's observed output.
+   The format comes from `man 5 synctex` and lualatex's observed output
+   (done: no search differs and the files are byte-identical on all of
+   them; `tools/synctex-compare.py`).
 
 ## After 1.0
 

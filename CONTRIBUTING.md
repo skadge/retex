@@ -114,6 +114,23 @@ driven the same way, and so is any candidate given `--external-passes`.
 directories and prints their paths. `--timeout SECS` (default 600) limits
 each run.
 
+### SyncTeX
+
+```sh
+tools/synctex-compare.py samples/m1/*.tex          # forward and inverse search
+tools/synctex-compare.py --bytes samples/m1/basic-math.tex   # and the files
+```
+
+The script compiles each document with `lualatex -synctex=1` (rerun until
+the `.aux` file settles, with BibTeX or biber) and with
+`target/release/retex -synctex=1`, then runs `synctex view` for every line
+of the document's own input files and `synctex edit` for a grid of points
+(`--grid 12x16`) on each page, with both files, and reports the queries
+whose answers differ. `--bytes` also compares the uncompressed files (the
+output directories, which have names of the same length, replaced by a
+placeholder). `--env VAR=VALUE` sets the environment of both engines,
+`--keep` keeps the output directories.
+
 ### Benchmarks
 
 ```sh

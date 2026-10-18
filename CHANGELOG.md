@@ -14,7 +14,8 @@
   search give the same results. A negative `-synctex` value gives an
   uncompressed `<job>.synctex`; `-synctex=0` forbids SyncTeX. With
   automatic passes the file comes from the last pass. `node.direct`'s
-  `get_synctex_fields` and `set_synctex_fields`.
+  `get_synctex_fields` and `set_synctex_fields`. `tools/synctex-compare.py`
+  compares retex's file with lualatex's through the `synctex` tool.
 * Math: the kern above a radical's rule is the default rule thickness, as
   in LuaTeX, also where the sign's height differs from it (newtxmath);
   the parts of OpenType extensible delimiters are as high as their glyphs
