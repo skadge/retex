@@ -1,0 +1,6 @@
+% tex.cprint passes token objects through, as tex.sprint does.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\x{}\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{local lb = token.create(string.byte"{", 1) local rb = token.create(string.byte"}", 2) tex.runtoks(function() tex.sprint(-2, token.create("gdef"), token.create("x"), lb, "A {B} C=", "D") tex.cprint(12, "(true) x", rb) end)}
+\show\x
+\end

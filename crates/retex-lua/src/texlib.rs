@@ -113,15 +113,33 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 _ => 12,
             };
             let cat = u8::try_from(cat).ok().filter(|&c| c <= 15).unwrap_or(12);
-            for s in strings_of(lua, it.collect())? {
-                push_print(
-                    lua,
-                    LuaItem::Text {
-                        text: s,
-                        kind: LuaLineKind::Sprint,
-                        catmode: CatMode::Single(cat),
-                    },
-                );
+            // Token userdata are injected directly, as with `tex.sprint`
+            // (luamml closes a `\tagpdfsetup` argument with brace tokens).
+            let args: Vec<Value> = it.collect();
+            let items: Vec<Value> = match args.first() {
+                Some(Value::Table(t)) => t
+                    .clone()
+                    .sequence_values::<Value>()
+                    .collect::<Result<_, _>>()?,
+                _ => args,
+            };
+            for item in items {
+                if let Value::UserData(u) = &item
+                    && let Ok(t) = u.borrow::<crate::tokenlib::LToken>()
+                {
+                    push_print(lua, LuaItem::Tokens(vec![retex_engine::token::Token(t.0)]));
+                    continue;
+                }
+                for s in strings_of(lua, vec![item])? {
+                    push_print(
+                        lua,
+                        LuaItem::Text {
+                            text: s,
+                            kind: LuaLineKind::Sprint,
+                            catmode: CatMode::Single(cat),
+                        },
+                    );
+                }
             }
             Ok(())
         })?,
