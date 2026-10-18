@@ -579,7 +579,7 @@ fn scan_string(e: &mut Engine) -> Vec<u8> {
 /// Observed in LuaTeX: spaces and `\relax` are skipped; a macro gives its
 /// replacement text, as if it were braced (expanded unless `expand` is
 /// false); other expandable commands are expanded when `expand` is true.
-fn scan_argument(e: &mut Engine, expand: bool) -> Vec<u8> {
+fn scan_argument(e: &mut Engine, mut expand: bool) -> Vec<u8> {
     loop {
         e.get_token();
         if e.cur_cmd == Cmd::Spacer || e.cur_cmd == Cmd::Relax {
@@ -594,6 +594,17 @@ fn scan_argument(e: &mut Engine, expand: bool) -> Vec<u8> {
                 .iter()
                 .position(|t| *t == Token::END_MATCH)
                 .map_or(0, |i| i + 1);
+            if start > 1 {
+                // A macro with parameters is called in braces, and reads
+                // its arguments from what follows (observed: "Argument of
+                // \z has an extra }"). Its replacement text alone would
+                // refer to parameters that do not exist.
+                let l = [Token::LEFT_BRACE, e.cur_tok, Token::RIGHT_BRACE];
+                e.back_list(std::rc::Rc::from(l));
+                e.get_token();
+                expand = true;
+                break;
+            }
             let mut l = Vec::with_capacity(m.tokens.len() - start + 2);
             l.push(Token::LEFT_BRACE);
             l.extend_from_slice(&m.tokens[start..]);
