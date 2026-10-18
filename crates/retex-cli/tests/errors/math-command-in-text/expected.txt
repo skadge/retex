@@ -1,0 +1,9 @@
+retex: rerunning (pass 2) because main.aux changed
+error: \frac can only be used in math mode
+  --> ./main.tex:3:19
+  |
+3 | Half is \frac{1}{2} of one.
+  |                   ^
+  │ help: put it in a formula: $\frac{1}{2}$ (or \(\frac{1}{2}\))
+
+retex: wrote main.pdf (1 page, 19 KB) in <time> s, 2 passes; 1 error, 0 warnings (details in .retex/main-<hash>/main.log)

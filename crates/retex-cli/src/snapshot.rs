@@ -353,7 +353,14 @@ fn encode(r: &PassResult) -> Vec<u8> {
         for n in &d.notes {
             e.str(n);
         }
+        e.u64(d.facts.len() as u64);
+        for (k, v) in &d.facts {
+            e.str(k);
+            e.str(v);
+        }
     }
+    e.u64(r.shown as u64);
+    e.0.push(u8::from(r.prompted));
     e.opt(&r.output, |e, (name, pages, bytes)| {
         e.str(name);
         e.u64(u64::from(*pages));
@@ -389,8 +396,11 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         x.column = d.opt(|d| d.u64().map(|c| c as usize))?;
         x.help = d.vec(Dec::str)?;
         x.notes = d.vec(Dec::str)?;
+        x.facts = d.vec(|d| Some((d.str()?, d.str()?)))?;
         Some(x)
     })?;
+    let shown = d.u64()? as usize;
+    let prompted = d.u8()? != 0;
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
     let log = d.str()?;
     let watched = d.vec(Dec::path)?;
@@ -404,6 +414,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         job,
         read,
         diagnostics,
+        shown,
+        prompted,
         output,
         log,
     })
@@ -419,6 +431,7 @@ mod tests {
         diag.file = Some("./a.tex".into());
         diag.line = Some(12);
         diag.help = vec!["one".into(), "two".into()];
+        diag.facts = vec![("token".into(), "_".into())];
         let r = PassResult {
             code: 1,
             changed: vec!["/x/a.aux".into()],
@@ -426,6 +439,8 @@ mod tests {
             job: "a".into(),
             read: vec![("/x/a.tex".into(), Some(7)), ("/x/a.toc".into(), None)],
             diagnostics: vec![diag],
+            shown: 1,
+            prompted: true,
             output: Some(("a.pdf".into(), 3, 1234)),
             log: "a.log".into(),
             watched: vec!["/x/f.png".into()],

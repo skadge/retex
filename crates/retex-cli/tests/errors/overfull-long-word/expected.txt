@@ -1,0 +1,11 @@
+retex: rerunning (pass 2) because main.aux changed
+warning: the spaces of 3 lines of this paragraph are stretched too far
+  --> ./main.tex:3:14
+  |
+3 | \parbox{4cm}{Our results use the supercalifragilisticexpialidociousmethod for everything.}
+  |              ^
+  = note: the lines: “Our results use the”, “supercalifragilisticexpi-”, “alidociousmethod for”
+  = note: the column is only 113.8pt wide
+  │ help: in narrow boxes and columns, \raggedright avoids stretched lines
+
+retex: wrote main.pdf (1 page, 5 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)

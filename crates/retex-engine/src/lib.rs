@@ -16,6 +16,7 @@
 
 pub mod align;
 pub mod backend;
+mod boxnote;
 pub mod build;
 pub mod clock;
 pub mod cmd;
@@ -256,6 +257,10 @@ impl Engine {
 /// A one-shot callback into the host, run with the engine borrowed.
 pub type EngineHook = Box<dyn FnOnce(&mut Engine)>;
 
+/// Shows diagnostics before the terminal is read (see
+/// [`Engine::prompt_hook`]).
+pub type PromptHook = Box<dyn FnMut(&[diag::Diagnostic], &str) -> bool>;
+
 /// The global state of a TeX run.
 pub struct Engine {
     /// Control-sequence names.
@@ -413,6 +418,15 @@ pub struct Engine {
     /// Default output mode: errors and warnings recorded for the driver
     /// (`None` in compatibility mode).
     pub diagnostics: Option<Vec<diag::Diagnostic>>,
+    /// Default output mode, interactive: shows the diagnostics recorded
+    /// since the last prompt, and the prompt, before the terminal is read.
+    /// Returns `false` if it showed nothing (the error only repeats one
+    /// already reported): TeX then goes on without asking.
+    pub prompt_hook: Option<PromptHook>,
+    /// The number of diagnostics the prompt hook has shown.
+    pub diagnostics_shown: usize,
+    /// Whether the terminal was read (an error or a `\read` prompt).
+    pub prompted: bool,
     /// Image resources (`\saveimageresource`), in the order saved (their
     /// indices are their object numbers).
     pub images: Vec<image::ImageResource>,

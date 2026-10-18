@@ -70,6 +70,9 @@ pub struct Printer {
     /// Default output mode: nothing is written to the terminal, but line
     /// positions are tracked as if it were, so the log is unchanged.
     pub term_quiet: bool,
+    /// While the terminal is quiet: the text of its current line (a
+    /// prompt such as `Enter file name: `), shown when the terminal is read.
+    pub quiet_line: Vec<u8>,
     /// While `Some`, the text printed to the terminal or log is also
     /// collected here (used to turn error messages into diagnostics).
     pub capture: Option<Vec<u8>>,
@@ -120,6 +123,7 @@ impl Printer {
             max_print_line: 79,
             log_slack: 0,
             term_quiet: false,
+            quiet_line: Vec::new(),
             capture: None,
             error_line: 79,
             half_error_line: 50,
@@ -202,6 +206,11 @@ impl Printer {
     fn wterm(&mut self, b: &[u8]) {
         if !self.term_quiet {
             let _ = self.term.write_all(b);
+        } else {
+            match b.iter().rposition(|&c| c == b'\n') {
+                Some(i) => self.quiet_line = b[i + 1..].to_vec(),
+                None => self.quiet_line.extend_from_slice(b),
+            }
         }
     }
 

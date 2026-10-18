@@ -4,6 +4,7 @@
 //! start with one or two dashes (`-ini`, `--interaction=nonstopmode`,
 //! `-jobname=x`), and the remaining arguments form the first input line.
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 /// The memory allocator (see [`alloc`]).
@@ -13,6 +14,7 @@ static GLOBAL: alloc::MiMalloc = alloc::MiMalloc;
 mod alloc;
 mod bib;
 mod cmdline;
+mod explain;
 mod pdfout;
 mod report;
 mod snapshot;
@@ -439,6 +441,10 @@ struct PassResult {
     read: Vec<(std::path::PathBuf, Option<u64>)>,
     /// Errors and warnings (default output mode).
     diagnostics: Vec<retex_engine::diag::Diagnostic>,
+    /// How many of them were shown at a terminal prompt.
+    shown: usize,
+    /// Whether the pass read from the terminal.
+    prompted: bool,
     /// The output file: name, pages, bytes.
     output: Option<(String, u32, u64)>,
     /// The log file name.
@@ -458,8 +464,12 @@ fn run_pass(
     hook: Option<retex_engine::snapshot::Hook>,
 ) -> Result<PassResult, u8> {
     retex_engine::timing::mark("pass: start");
-    // In the default mode nothing goes to the terminal, not even the banner.
-    let term: Box<dyn std::io::Write> = if friendly {
+    // In the default mode nothing goes to the terminal, not even the
+    // banner, except TeX's error dialog when it is interactive.
+    let interactive = friendly && opts.interaction == Interaction::ErrorStop;
+    let term: Box<dyn std::io::Write> = if interactive {
+        Box::new(std::io::stdout())
+    } else if friendly {
         Box::new(std::io::sink())
     } else {
         term
@@ -469,6 +479,9 @@ fn run_pass(
     if friendly {
         engine.printer.term_quiet = true;
         engine.diagnostics = Some(Vec::new());
+    }
+    if interactive {
+        engine.prompt_hook = Some(Box::new(report::before_prompt));
     }
     retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
@@ -605,6 +618,8 @@ fn run_pass(
         job,
         read,
         diagnostics: engine.diagnostics.take().unwrap_or_default(),
+        shown: engine.diagnostics_shown,
+        prompted: engine.prompted,
         output: engine.output_written.take(),
         log,
     })
@@ -688,6 +703,7 @@ impl Driver {
             if self.friendly {
                 report::present(
                     &r.diagnostics,
+                    r.shown,
                     r.output.as_ref(),
                     &r.log,
                     self.started.elapsed().as_secs_f64(),
@@ -726,6 +742,15 @@ impl Driver {
                     self.pass
                 );
             }
+            return done(self, &result);
+        }
+        if result.prompted {
+            // The pass asked questions on the terminal: another pass
+            // would ask them again. Fix the errors, then run again.
+            present(&result, self.pass);
+            eprintln!(
+                "retex: not rerunning after an interactive error; run again once it is fixed"
+            );
             return done(self, &result);
         }
         self.seen.push(result.written);
@@ -779,6 +804,9 @@ fn run_main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
+        explain::set_main_file(first);
+    }
     for w in &args.warnings {
         eprintln!("retex: {w}");
     }
@@ -839,11 +867,15 @@ fn run_main() -> ExitCode {
     let friendly = !(classic || args.compat);
     let opts = Options {
         ini: args.ini,
-        interaction: args.interaction.unwrap_or(if friendly {
-            Interaction::NonStop
-        } else {
-            Interaction::ErrorStop
-        }),
+        // The default mode is interactive on a terminal, as LuaTeX, and
+        // never waits for input otherwise.
+        interaction: args
+            .interaction
+            .unwrap_or(if friendly && !std::io::stdin().is_terminal() {
+                Interaction::NonStop
+            } else {
+                Interaction::ErrorStop
+            }),
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),

@@ -1,0 +1,9 @@
+retex: rerunning (pass 2) because main.aux changed
+warning: undefined reference `sec:result`
+  --> ./main.tex:4:27
+  |
+4 | See Section~\ref{sec:result}.
+  |                           ^
+  │ help: did you mean `sec:results`? (\label{sec:results} in ./main.tex, line 3)
+
+retex: wrote main.pdf (1 page, 7 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)

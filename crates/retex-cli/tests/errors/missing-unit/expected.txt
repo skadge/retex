@@ -1,0 +1,10 @@
+retex: rerunning (pass 2) because main.aux changed
+error: missing unit
+  --> ./main.tex:3:15
+  |
+3 | Text\hspace{10} more.
+  |               ^
+  = note: a length needs a unit: pt, mm, cm, in, em, ex, bp, …
+  │ help: write e.g. 10pt instead of 10 (0 needs a unit too: 0pt)
+
+retex: wrote main.pdf (1 page, 4 KB) in <time> s, 2 passes; 1 error, 0 warnings (details in .retex/main-<hash>/main.log)

@@ -1,0 +1,10 @@
+retex: running bibtex main
+retex: rerunning (pass 2) because main.aux, main.bbl changed
+warning: undefined citation `knuth84`
+  --> ./main.tex:3:25
+  |
+3 | As shown by \cite{knuth84}.
+  |                         ^
+  │ help: did you mean `knuth1984`?
+
+retex: wrote main.pdf (1 page, 7 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)

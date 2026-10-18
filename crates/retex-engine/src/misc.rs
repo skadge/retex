@@ -37,6 +37,23 @@ impl Engine {
     /// Records a LaTeX/package warning written to the terminal (default
     /// output mode).
     pub fn record_latex_warning(&mut self, text: &str) {
+        // LaTeX also reports some errors this way, before asking on the
+        // terminal (a missing file: "! LaTeX Error: File `x.sty' not
+        // found.", then "Enter file name:").
+        if let Some((origin, message)) = crate::diag::parse_latex_typed_error(text) {
+            let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Error, message);
+            d.origin = Some(origin);
+            if let Some((file, line, source, column)) = self.source_location() {
+                d.file = Some(file);
+                d.line = Some(line);
+                d.source = Some(source);
+                d.column = Some(column);
+            }
+            if let Some(list) = self.diagnostics.as_mut() {
+                list.push(d);
+            }
+            return;
+        }
         let Some((origin, message, line)) = crate::diag::parse_latex_warning(text) else {
             return;
         };

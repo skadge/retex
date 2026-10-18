@@ -37,6 +37,11 @@ pub struct Diagnostic {
     pub help: Vec<String>,
     /// Explanations of the cause, shown before the help.
     pub notes: Vec<String>,
+    /// What the engine knew when the problem arose, for the explanations
+    /// of the default output mode: `similar` (defined commands close to an
+    /// undefined one), `token` (the token that caused a "Missing $"),
+    /// `math_line` (where the current formula began), …
+    pub facts: Vec<(String, String)>,
 }
 
 impl Diagnostic {
@@ -52,8 +57,40 @@ impl Diagnostic {
             column: None,
             help: Vec::new(),
             notes: Vec::new(),
+            facts: Vec::new(),
         }
     }
+
+    /// The fact named `key`.
+    pub fn fact(&self, key: &str) -> Option<&str> {
+        self.facts
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// The Levenshtein distance between `a` and `b`, or `None` if it is more
+/// than `max` (cheap to reject).
+pub fn edit_distance_within(a: &[u8], b: &[u8], max: usize) -> Option<usize> {
+    if a.len().abs_diff(b.len()) > max {
+        return None;
+    }
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut cur = vec![i; b.len() + 1];
+        let mut row_min = cur[0];
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+            row_min = row_min.min(cur[j]);
+        }
+        if row_min > max {
+            return None;
+        }
+        prev = cur;
+    }
+    (prev[b.len()] <= max).then_some(prev[b.len()])
 }
 
 /// Parses a LaTeX-style warning written to the terminal, such as
@@ -102,6 +139,21 @@ pub fn parse_latex_warning(text: &str) -> Option<(String, String, Option<u32>)> 
     Some((head.to_owned(), message, line))
 }
 
+/// Parses an error that LaTeX writes to the terminal instead of raising
+/// it with `\errmessage`: `! LaTeX Error: File `x.sty' not found.` and
+/// the like (`! Package P Error: …`, `! Class C Error: …`). Returns the
+/// origin (`LaTeX`, `Package P`, …) and the first line of the message.
+pub fn parse_latex_typed_error(text: &str) -> Option<(String, String)> {
+    let line = text.trim_start_matches('\n').lines().next()?.trim();
+    let rest = line.strip_prefix("! ")?;
+    let (head, message) = rest.split_once(" Error: ")?;
+    let first_word = head.split(' ').next()?;
+    if !matches!(first_word, "LaTeX" | "Package" | "Class") {
+        return None;
+    }
+    Some((head.to_owned(), message.trim().to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,5 +182,19 @@ mod tests {
             ))
         );
         assert_eq!(parse_latex_warning("Some other message"), None);
+    }
+
+    #[test]
+    fn latex_typed_errors() {
+        assert_eq!(
+            parse_latex_typed_error(
+                "\n! LaTeX Error: File `beamerthemex.sty' not found.\n\nType X to quit"
+            ),
+            Some((
+                "LaTeX".to_owned(),
+                "File `beamerthemex.sty' not found.".to_owned()
+            ))
+        );
+        assert_eq!(parse_latex_typed_error("LaTeX Warning: x"), None);
     }
 }

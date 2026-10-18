@@ -1,0 +1,10 @@
+retex: rerunning (pass 2) because main.aux changed
+warning: table wider than the text by 146.1pt
+  --> ./main.tex:3:1
+  |
+3 | \begin{tabular}{lll}
+  | ^^^^^^
+  │ help: let long cells wrap with p{width} columns (or tabularx's X columns), use a smaller font
+  │       (\small), or scale the table with \resizebox{\linewidth}{!}{…}
+
+retex: wrote main.pdf (1 page, 5 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)

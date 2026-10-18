@@ -29,37 +29,6 @@ impl Style {
     }
 }
 
-/// A help text for well-known messages, replacing TeX's (which refers to
-/// TeX's own error display).
-fn known_help(message: &str) -> Option<&'static str> {
-    if message.starts_with("Undefined control sequence") {
-        return Some(
-            "this command is not defined: check its spelling, or load the package that defines it",
-        );
-    }
-    if message.starts_with("LaTeX Error: File `") && message.ends_with("not found.") {
-        return Some("the file is not installed, or not on TeX's search path");
-    }
-    if message.starts_with("Missing $ inserted") {
-        return Some("math-only material (^, _, \\alpha, ...) must be inside $...$ or \\(...\\)");
-    }
-    if message.starts_with("LaTeX Error: Environment ") && message.ends_with("undefined.") {
-        return Some(
-            "this environment is not defined: check its name, or load the package that defines it",
-        );
-    }
-    None
-}
-
-/// TeX help lines that carry no information outside TeX's own display.
-fn useless_help(help: &[String]) -> bool {
-    let joined = help.join(" ");
-    joined.contains("Hercule Poirot")
-        || joined.contains("See the LaTeX manual or LaTeX Companion")
-        || joined.contains("Try typing  <return>")
-        || joined.is_empty()
-}
-
 /// The span to mark in `source`: the control sequence ending at `column`,
 /// or the character before it.
 fn marker(source: &str, column: usize) -> (usize, usize) {
@@ -123,29 +92,105 @@ fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
             );
         }
     }
+    let width = text_width();
     for n in &d.notes {
-        let _ = writeln!(out, "  {} {n}", s.paint("1;36", "= note:"));
-    }
-    if d.severity == Severity::Warning {
-        for h in &d.help {
-            let _ = writeln!(out, "  {} {h}", s.paint("1;36", "= help:"));
+        for (i, l) in wrap(n, width.saturating_sub(10)).iter().enumerate() {
+            let lead = if i == 0 {
+                s.paint("1;36", "= note:")
+            } else {
+                "       ".to_owned()
+            };
+            let _ = writeln!(out, "  {lead} {l}");
         }
     }
-    if d.severity == Severity::Error {
-        let help = match known_help(&d.message) {
-            Some(h) => Some(h.to_owned()),
-            None if !useless_help(&d.help) => Some(d.help.join(" ")),
-            None => None,
-        };
-        if let Some(h) = help {
-            let _ = writeln!(out, "  {} {h}", s.paint("1;36", "= help:"));
+    // Help: a block marked by a bar, its first line headed `help:`.
+    let bar = s.paint("1;33", "│");
+    for (k, h) in d.help.iter().enumerate() {
+        for (i, l) in wrap(h, width.saturating_sub(12)).iter().enumerate() {
+            let lead = if k == 0 && i == 0 {
+                format!("{} ", s.paint("1;33", "help:"))
+            } else {
+                "      ".to_owned()
+            };
+            let _ = writeln!(out, "  {bar} {lead}{l}");
         }
     }
+    let _ = writeln!(out);
+}
+
+/// The width to wrap notes and help at: the terminal's (`COLUMNS`), at
+/// most 100.
+fn text_width() -> usize {
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(100usize)
+        .clamp(40, 100)
+}
+
+/// `text` broken into lines of at most `width` characters, at spaces.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut cur = String::new();
+    for word in text.split(' ') {
+        if !cur.is_empty() && cur.chars().count() + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut cur));
+        }
+        if !cur.is_empty() {
+            cur.push(' ');
+        }
+        cur.push_str(word);
+    }
+    lines.push(cur);
+    lines
+}
+
+/// The errors shown at terminal prompts: (message, file, line).
+static SHOWN: std::sync::Mutex<std::collections::BTreeSet<ErrorKey>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// An error's message, file and line.
+type ErrorKey = (String, Option<String>, Option<u32>);
+
+/// The prompt hook of an interactive run: shows the diagnostics recorded
+/// since the last prompt, then what the terminal is waiting for.
+pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
+    let s = Style::new();
+    let mut out = std::io::stderr().lock();
+    let mut shown = crate::explain::explain(diagnostics, &crate::explain::Context::current());
+    // Errors already shown at an earlier prompt are not shown again.
+    {
+        let mut seen = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+        shown.retain(|d| {
+            let key = (d.message.clone(), d.file.clone(), d.line);
+            d.severity != Severity::Error || seen.insert(key)
+        });
+    }
+    for d in &shown {
+        write_one(&mut out, &s, d);
+    }
+    let error_shown = shown.iter().any(|d| d.severity == Severity::Error);
+    if prompt.is_empty() && !error_shown {
+        // The error repeats one already reported: no need to ask.
+        return false;
+    }
+    if prompt.is_empty() {
+        let _ = writeln!(
+            out,
+            "  {} press Enter to continue, X to stop, H for TeX's own help, I<text> to insert <text>",
+            s.paint("1;36", "=")
+        );
+    } else {
+        let _ = write!(out, "{prompt}");
+    }
+    let _ = out.flush();
+    true
 }
 
 /// Writes all diagnostics and the summary line to stderr.
 pub fn present(
     diagnostics: &[Diagnostic],
+    shown: usize,
     output: Option<&(String, u32, u64)>,
     log: &str,
     seconds: f64,
@@ -153,14 +198,31 @@ pub fn present(
 ) {
     let s = Style::new();
     let mut out = std::io::stderr().lock();
-    for d in diagnostics {
+    // Those shown at a terminal prompt are only counted.
+    let ctx = crate::explain::Context::current();
+    let shown = shown.min(diagnostics.len());
+    let before = crate::explain::explain(&diagnostics[..shown], &ctx);
+    let explained = crate::explain::explain(&diagnostics[shown..], &ctx);
+    for d in &explained {
         write_one(&mut out, &s, d);
     }
-    let errors = diagnostics
-        .iter()
-        .filter(|d| d.severity == Severity::Error)
-        .count();
-    let warnings = diagnostics.len() - errors;
+    // The run ended at a question asked on the terminal (in nonstop mode).
+    if diagnostics.iter().any(|d| {
+        d.message == "Emergency stop"
+            && d.help
+                .iter()
+                .any(|h| h.contains("cannot \\read from terminal"))
+    }) {
+        let _ = writeln!(
+            out,
+            "{}: the run stopped after the last error, where TeX asked a question on the \
+             terminal; fix the error, or run retex in a terminal to answer it",
+            s.paint("1;31", "retex")
+        );
+    }
+    let all = || before.iter().chain(&explained);
+    let errors = all().filter(|d| d.severity == Severity::Error).count();
+    let warnings = all().count() - errors;
     let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
     let wrote = match output {
         Some((name, pages, bytes)) => format!(
@@ -206,13 +268,13 @@ mod tests {
         d.line = Some(12);
         d.source = Some("Some text \\foo bar".into());
         d.column = Some(14);
+        d.help = vec!["did you mean \\fo?".into()];
         let mut out = Vec::new();
         write_one(&mut out, &Style { color: false }, &d);
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "error: Undefined control sequence \\foo\n  --> ./f.tex:12:11\n   |\n12 | Some \
-             text \\foo bar\n   |           ^^^^\n  = help: this command is not defined: check \
-             its spelling, or load the package that defines it\n"
+             text \\foo bar\n   |           ^^^^\n  │ help: did you mean \\fo?\n\n"
         );
     }
 }

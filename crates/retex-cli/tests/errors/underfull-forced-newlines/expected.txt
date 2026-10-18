@@ -1,0 +1,11 @@
+retex: rerunning (pass 2) because main.aux changed
+warning: empty line made by `\\`
+  --> ./main.tex:4:2
+  |
+4 | \\
+  |  ^
+  = note: `\\` twice in a row, or `\\` at the end of a paragraph, makes a line with nothing on it
+  │ help: for space between lines use \medskip, \bigskip or \vspace{…}; for a new paragraph leave
+  │       a blank line instead of `\\`
+
+retex: wrote main.pdf (1 page, 4 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)
