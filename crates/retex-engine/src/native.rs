@@ -22,6 +22,9 @@
 //! identical. An implementation that expands tokens itself must clear
 //! [`Engine::exec_context`] while doing so.
 //!
+//! `RETEX_NO_NATIVE=1` disables all native implementations: the reference
+//! for differential tests (output with and without must be identical).
+//!
 //! `RETEX_NATIVE_DEBUG=1` prints, for each first call of a macro whose
 //! *name* is registered, its fingerprint and whether it matched: the way to
 //! obtain fingerprints for a new package version.
@@ -56,6 +59,9 @@ pub static NATIVES: &[Native] = &[];
 fn lengths() -> &'static [usize] {
     static L: OnceLock<Vec<usize>> = OnceLock::new();
     L.get_or_init(|| {
+        if std::env::var_os("RETEX_NO_NATIVE").is_some() {
+            return Vec::new();
+        }
         let mut v: Vec<usize> = NATIVES
             .iter()
             .flat_map(|n| n.fingerprints.iter().map(|f| f.0))
@@ -114,7 +120,13 @@ impl Engine {
                 NATIVES.iter().any(|n| n.name == name).then_some(name)
             })
             .flatten();
-        if lengths().binary_search(&len).is_err() && named.is_none() {
+        if lengths().binary_search(&len).is_err() {
+            if let Some(name) = named {
+                eprintln!(
+                    "[native] \\{name}: ({len}, 0x{:016x}) no match",
+                    self.macro_fingerprint(mac)
+                );
+            }
             mac.native.set(1);
             return None;
         }
