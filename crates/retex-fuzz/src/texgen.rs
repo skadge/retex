@@ -826,12 +826,113 @@ fn statement(rng: &mut Rng, depth: usize, out: &mut String) {
     }
 }
 
+/// A statement with an OpenType font loaded through luaotfload.
+fn opentype(rng: &mut Rng, out: &mut String) {
+    let name = rng.word(&["\\o", "\\p", "\\rm"]);
+    match rng.below(8) {
+        0..=2 => {
+            let _ = write!(
+                out,
+                "\\font{name}={{{}}}{} {name} {}",
+                crate::fontgen::spec(rng),
+                crate::fontgen::size(rng),
+                crate::fontgen::text(rng)
+            );
+        }
+        3 => {
+            let _ = write!(
+                out,
+                "{name} {}\\par{}",
+                crate::fontgen::text(rng),
+                rng.word(&["", "\\showlists", "\\showbox0", "\\shipout\\hbox{x}"])
+            );
+        }
+        4 => {
+            // An OpenType math font in all families.
+            let _ = write!(
+                out,
+                "\\font\\m={{{}}}{} \\textfont0=\\m \\scriptfont0=\\m \\textfont1=\\m \
+                 \\textfont2=\\m \\scriptfont2=\\m \\textfont3=\\m \\scriptscriptfont3=\\m \
+                 \\Umathcode`x=0 1 `x ${}$",
+                rng.word(&[
+                    "file:latinmodern-math.otf",
+                    "file:texgyretermes-math.otf:mode=base;script=math",
+                    "name:Noto Sans Math",
+                    "file:lmroman10-regular.otf",
+                ]),
+                crate::fontgen::size(rng),
+                rng.word(&[
+                    "x^2_3",
+                    r"\Umathchar 1 0 `x",
+                    r#"\Uradical 0 "221A {x}"#,
+                    r#"\Uroot 0 "221A {3}{x}"#,
+                    r#"\Uleft 0 "28 x \Uright 0 "29"#,
+                    r#"\Uoverdelimiter 0 "23DE{xx}"#,
+                    r#"\Umathaccent 0 0 "302 {x}"#,
+                    r#"\Umathchar 1 0 "222B\limits^a_b"#,
+                    r#"\Udelimiter 4 0 "7B x \over y"#,
+                    r"{x\over y}\mathchoice{a}{b}{c}{d}",
+                    r#"\Uhextensible 0 "2190"#,
+                    r"\Ustack{x \atop y}",
+                ])
+            );
+        }
+        5 => {
+            let _ = write!(
+                out,
+                "\\showthe\\fontdimen{} {name}",
+                rng.word(&["1", "2", "6", "7", "8", "22", "99"])
+            );
+        }
+        6 => {
+            let _ = write!(
+                out,
+                "\\directlua{{pcall(function() local f = font.getfont(font.id('{}')) \
+                 if f then {} end end)}}",
+                &name[1..],
+                rng.word(&[
+                    "for k in pairs(f.characters) do local c = f.characters[k] end",
+                    "f.characters[65] = nil",
+                    "f.size = -1",
+                    "font.setfont(font.id('o'), f)",
+                    "texio.write_nl(tostring(f.name))",
+                    "local x = f.parameters.quad",
+                    "local x = f.resources",
+                ])
+            );
+        }
+        _ => {
+            let _ = write!(
+                out,
+                "\\setbox0\\hbox{{{name} {}}}\\showbox0 \\wd0",
+                crate::fontgen::text(rng)
+            );
+        }
+    }
+}
+
 /// A random document.
 pub fn document(rng: &mut Rng) -> String {
-    let mut out = String::from(PREAMBLE);
+    let otf = rng.one_in(3);
+    let mut out = if otf {
+        // The font loader needs plain TeX's allocation macros and
+        // ltluatex's callback management.
+        PREAMBLE.replacen(
+            "extraprimitives())}\n",
+            "extraprimitives())}\n\\input plain \\input ltluatex\n\
+             \\directlua{require('luaotfload-main') luaotfload.main()}\n",
+            1,
+        )
+    } else {
+        PREAMBLE.to_owned()
+    };
     let n = 5 + rng.below(60);
     for _ in 0..n {
-        statement(rng, 3, &mut out);
+        if otf && rng.one_in(4) {
+            opentype(rng, &mut out);
+        } else {
+            statement(rng, 3, &mut out);
+        }
     }
     out.push_str("\n\\end\n");
     out

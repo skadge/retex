@@ -18,6 +18,7 @@
 //! `cargo build --profile fuzz -p retex-fuzz -p retex`, which keeps
 //! debug assertions and overflow checks.
 
+mod fontgen;
 mod luagen;
 mod mutate;
 mod targets;
