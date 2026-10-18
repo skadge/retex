@@ -168,6 +168,50 @@ fn no_font_map_for_missing_characters() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+#[test]
+fn texmfoutput_when_the_current_directory_is_read_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("texmfoutput");
+    let ro = d.join("ro");
+    std::fs::create_dir_all(&ro).unwrap();
+    std::fs::create_dir_all(d.join("out")).unwrap();
+    std::fs::write(
+        ro.join("m.tex"),
+        format!("{PLAIN}\\immediate\\openout1=w.txt \\immediate\\closeout1 \\end\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o555)).unwrap();
+    if std::fs::write(ro.join("probe"), "").is_ok() {
+        // Running as root: the directory stays writable.
+        let _ = std::fs::remove_dir_all(&d);
+        return;
+    }
+    // Observed with LuaTeX: the log and the files written after it go to
+    // TEXMFOUTPUT; without it the log cannot be written, which is fatal.
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "m.tex"])
+        .env("TEXMFOUTPUT", d.join("out"))
+        .current_dir(&ro)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(d.join("out/m.log").is_file());
+    assert!(d.join("out/w.txt").is_file());
+    let out = retex(&ro, &["-ini", "-interaction=nonstopmode", "m.tex"]);
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        term.contains(
+            "! I can't write on file `m.log'.\nPlease type another transcript file name\n\
+             ! Emergency stop\n"
+        ),
+        "{term}"
+    );
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Runs `retex -ini -shell-escape` in `dir` with `TEXMF_OUTPUT_DIRECTORY`
 /// set to `env`, and the options `args`.
 fn retex_tod(dir: &Path, env: &str, args: &[&str]) -> Output {

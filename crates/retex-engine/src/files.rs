@@ -378,14 +378,30 @@ impl Engine {
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
         }
-        match std::fs::File::create(&path) {
+        let mut file = std::fs::File::create(&path);
+        // Without an output directory, a log that cannot be written in the
+        // current directory goes to TEXMFOUTPUT, and so do the files
+        // written after it (web2c manual, "Output file location").
+        if file.is_err()
+            && self.files.output_dir.is_none()
+            && let Some(dir) = self
+                .kpse
+                .as_ref()
+                .and_then(|k| k.borrow().var_value("TEXMFOUTPUT"))
+                .filter(|d| !d.is_empty())
+        {
+            let dir = PathBuf::from(dir);
+            file = std::fs::File::create(dir.join(&name));
+            if file.is_ok() {
+                path = dir.join(&name);
+                self.files.output_dir = Some(dir);
+            }
+        }
+        match file {
             Ok(f) => self
                 .printer
                 .set_log(Box::new(std::io::BufWriter::with_capacity(1 << 16, f))),
-            Err(_) => {
-                // TeX would prompt; without a log we continue silently.
-                self.printer.set_log(Box::new(std::io::sink()));
-            }
+            Err(_) => self.prompt_file_name(name.as_bytes(), "transcript file name", ".log"),
         }
         self.files.log_name = Some(path);
         // Print the banner line, including the date and time.
@@ -683,7 +699,11 @@ impl Engine {
             self.finish_output();
             self.printer
                 .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
-            self.printer.print_ln();
+            // Observed: without a log (it could not be written) the line
+            // is left open.
+            if self.printer.log_opened() {
+                self.printer.print_ln();
+            }
             let _ = std::fs::remove_file(self.output_path("pdf"));
             self.finish_log();
             return;
