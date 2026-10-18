@@ -345,6 +345,7 @@ impl Engine {
                 *self.nodes.get_mut(q) = crate::nodes::Node {
                     data: NodeData::Style { style: st },
                     id: id::STYLE,
+                    subtype: u16::from(st),
                     ..self.nodes.get(q).clone()
                 };
                 if !p.is_null() {

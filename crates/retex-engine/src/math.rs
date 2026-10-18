@@ -211,7 +211,7 @@ impl Engine {
 
     /// A new style node.
     pub fn new_style(&mut self, s: u8) -> NodeRef {
-        self.new_node(id::STYLE, 0, NodeData::Style { style: s })
+        self.new_node(id::STYLE, u16::from(s), NodeData::Style { style: s })
     }
 
     /// The kernel in field `f` of noad `p`.

@@ -244,6 +244,13 @@ fn int(v: &Value) -> i64 {
 
 /// Reads field `key` of node `p`.
 fn get_field(lua: &Lua, p: NodeRef, key: &str) -> mlua::Result<Value> {
+    // Observed: nodes of the types without subtypes read their subtype
+    // field as nil (getsubtype, getfield and traverse give 0).
+    if key == "subtype"
+        && matches!(with_engine(lua, |e| e.nodes.id(p))?, 9 | 30..=32 | 35..=37 | 39 | 41..=49)
+    {
+        return Ok(Value::Nil);
+    }
     get_field_impl(lua, p, key, false)
 }
 
@@ -524,6 +531,9 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 n.prev = r;
                 return;
             }
+            // Observed: a style node's subtype follows its style and
+            // cannot be set.
+            "subtype" if n.id == id::STYLE => return,
             "subtype" => {
                 n.subtype = i as u16;
                 return;
@@ -653,6 +663,7 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
             NodeData::Style { style } => {
                 if key == "style" {
                     *style = style_value as u8;
+                    n.subtype = u16::from(*style);
                 }
             }
             NodeData::Choice(c) => match key {
@@ -1034,6 +1045,11 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             };
             let data = if t == id::WHATSIT {
                 NodeData::Whatsit(Box::new(new_whatsit(st)))
+            } else if t == id::STYLE {
+                // Observed: a style node's subtype is its style.
+                NodeData::Style {
+                    style: st.min(7) as u8,
+                }
             } else {
                 new_data(t)
             };
