@@ -1,0 +1,128 @@
+% tex.linebreak(head, params): the broken list and an info table, with
+% parameters from the table or from the current values.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \hsize=100pt \baselineskip=12pt \parindent=10pt \tolerance=10000
+\lefthyphenmin=1 \righthyphenmin=1
+\directlua{
+function show(h)
+  for n in node.traverse(h) do
+    local s = node.type(n.id) .. "/" .. n.subtype
+    if n.id == node.id("hlist") then
+      s = s .. " w=" .. n.width .. " h=" .. n.height .. " d=" .. n.depth
+        .. " shift=" .. n.shift .. " gs=" .. math.floor(n.glue_set * 100000 + 0.5)
+        .. " go=" .. n.glue_order .. " gsign=" .. n.glue_sign
+      local t = {}
+      for m in node.traverse(n.list) do
+        t[\string#t+1] = node.type(m.id) .. "/" .. tostring(m.subtype)
+          .. (m.id == node.id("glyph") and ("(" .. utf8.char(m.char) .. ")") or "")
+          .. (m.id == node.id("glue") and ("(" .. m.width .. ")") or "")
+      end
+      s = s .. " [" .. table.concat(t, " ") .. "]"
+    elseif n.id == node.id("glue") then s = s .. " w=" .. n.width
+    elseif n.id == node.id("penalty") then s = s .. " p=" .. n.penalty end
+    texio.write_nl(s)
+  end
+end
+function info(i)
+  texio.write_nl("prevdepth=" .. i.prevdepth .. " prevgraf=" .. i.prevgraf
+    .. " looseness=" .. i.looseness .. " demerits=" .. i.demerits)
+end
+function prep(b)
+  local h = node.copy_list(tex.box[b].list)
+  local p = node.new("penalty") p.penalty = 10000
+  node.insert_after(h, node.tail(h), p)
+  local g = node.new("glue", 15) g.stretch = 65536 g.stretch_order = 2
+  node.insert_after(h, p, g)
+  return h
+end
+function run(b, s)
+  texio.write_nl("--- " .. b .. " " .. (s or "nil"))
+  local params = s and load("return " .. s)()
+  local r, i = tex.linebreak(prep(b), params)
+  show(r) info(i)
+end
+function pens(s)
+  local params = load("return " .. s)()
+  local r = tex.linebreak(prep(4), params)
+  local t = {}
+  for n in node.traverse(r) do
+    if n.id == node.id("penalty") then t[\string#t+1] = n.penalty
+    elseif n.id == node.id("hlist") then t[\string#t+1] = "L" end
+  end
+  texio.write_nl(s .. ": " .. table.concat(t, " "))
+end
+}
+\setbox0\hbox{Some words in a paragraph that will be broken into several lines of text here.}
+\setbox2\hbox{Hyph\-en\-ation of unbe\-liev\-ably extra\-ordi\-nary con\-sti\-tu\-tional words}
+\setbox4\hbox{Some words in a paragraph that will be broken into several lines of text here. And more words to have a longer paragraph with six or seven lines.}
+\setbox6\hbox{\hskip 0pt minus 1fil a b}
+% The current list's \prevdepth starts the interline glue; neither
+% \prevdepth nor \prevgraf change.
+\prevdepth=5pt \prevgraf=2
+\directlua{run(0)}
+\showthe\prevdepth \showthe\prevgraf
+\prevdepth=-1000pt
+\directlua{run(0)}
+\noindent\directlua{tex.nest[tex.nest.ptr].prevdepth = 4*65536 run(0)}\par
+\directlua{run(2, "{hsize=60*65536}")}
+\directlua{run(2, "{hsize=60*65536, brokenpenalty=77, hyphenpenalty=10000}")}
+\directlua{run(0, "{hangindent=20*65536, hangafter=-2}")}
+\directlua{run(0, "{hangindent=-20*65536, hangafter=1}")}
+\directlua{run(0, "{parshape={{0,50*65536},{10*65536,70*65536},{5*65536,90*65536}}}")}
+\directlua{run(0, "{parshape={}, hangafter=1, hangindent=30*65536}")}
+\directlua{run(0, "{leftskip=node.new('glue_spec'), rightskip=node.new('glue_spec')}")}
+\directlua{local l = node.new("glue_spec") l.width = 7*65536
+  local r = node.new("glue") r.width = 3*65536 r.stretch = 65536
+  texio.write_nl("--- leftskip, rightskip")
+  local h, i = tex.linebreak(prep(0), {leftskip=l, rightskip=r}) show(h) info(i)}
+\directlua{run(0, "{tolerance=100, pretolerance=-1, emergencystretch=20*65536}")}
+\directlua{run(4, "{tolerance=100}")}
+\directlua{run(0, "{pardir='TRT', hsize=12.7*65536}")}
+\directlua{run(0, "{pardir=1, hsize='12'}")}
+\directlua{run(0, "{adjdemerits=100000, linepenalty=1000, looseness=-1}")}
+\directlua{run(4, "{looseness=1}")}
+\directlua{run(4, "{looseness=3}")}
+\directlua{run(6)}
+% \lastlinefit has no effect.
+\lastlinefit=1000
+\directlua{run(0)}
+\directlua{run(0, "{lastlinefit=500}")}
+\lastlinefit=0
+\directlua{run(0, "{tracingparagraphs=1, pretolerance=100}")}
+% Penalties: club and widow tables are arrays of values, numbers replace
+% the arrays; an interline table gives no penalties.
+\directlua{pens("{}")}
+\directlua{pens("{interlinepenalty=1000}")}
+\directlua{pens("{interlinepenalty={1,2,3,4,5,6,7,8}}")}
+\directlua{pens("{clubpenalty={7}}")}
+\directlua{pens("{clubpenalty={100,200}}")}
+\directlua{pens("{widowpenalty={1,2,3,4,5,6,7,8}}")}
+\directlua{pens("{widowpenalty={100,200}}")}
+\clubpenalty=33 \widowpenalty=44 \interlinepenalty=55 \brokenpenalty=66
+\directlua{pens("{}")}
+\directlua{pens("{clubpenalty={}, interlinepenalty={}}")}
+\directlua{pens("{interlinepenalty=5, clubpenalty=6, widowpenalty=7}")}
+\clubpenalty=0 \widowpenalty=0 \interlinepenalty=0 \brokenpenalty=0
+\interlinepenalties=2 11 12 \clubpenalties=2 100 200 \widowpenalties=3 1 2 3
+\directlua{pens("{}")}
+\directlua{pens("{interlinepenalty=5}")}
+\directlua{pens("{interlinepenalty={1000}}")}
+\directlua{pens("{clubpenalty=5, widowpenalty=6}")}
+\interlinepenalties=0 \clubpenalties=0 \widowpenalties=0
+% In a pre_linebreak_filter: the paragraph's lines are reported.
+\directlua{callback.register("pre_linebreak_filter", function(h)
+  texio.write_nl("--- pre_linebreak_filter")
+  local r, i = tex.linebreak(node.copy_list(h), {hsize=50*65536})
+  show(r) info(i)
+  return true
+end)}
+\setbox8\vbox{\prevdepth=3pt Some words in a paragraph that will be broken.\par}
+\showbox8
+\directlua{callback.register("pre_linebreak_filter", nil)}
+% Errors.
+\directlua{texio.write_nl(tostring(pcall(tex.linebreak, prep(0), {pardir="XYZ"})))}
+\directlua{local h = node.new("glue") local r, i = tex.linebreak(h) show(r) info(i)}
+\directlua{local h = node.new("penalty") local r, i = tex.linebreak(h) show(r) info(i)}
+\directlua{local h = node.copy_list(tex.box[0].list) pcall(tex.linebreak, h)}
+\end

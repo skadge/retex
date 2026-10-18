@@ -285,7 +285,13 @@ impl LuaTexHost {
         // mlua requires `unsafe` to load the debug library, which can break
         // Lua's own invariants but not Rust's memory safety outside Lua.
         #[allow(unsafe_code)]
-        let lua = unsafe { Lua::unsafe_new_with(mlua::StdLib::ALL, mlua::LuaOptions::new()) };
+        let lua = unsafe {
+            Lua::unsafe_new_with(
+                mlua::StdLib::ALL,
+                // LuaTeX's fatal errors end the run inside `pcall` too.
+                mlua::LuaOptions::new().catch_rust_panics(false),
+            )
+        };
         lua.set_app_data(PrintStack::default());
         retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;

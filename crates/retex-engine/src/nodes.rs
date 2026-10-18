@@ -70,6 +70,9 @@ pub mod id {
     pub const ALIGN_RECORD: u8 = 30;
     pub const PAGE_INSERT: u8 = 33;
     pub const SPLIT_INSERT: u8 = 34;
+    /// A glue specification made by Lua code (`node.new("glue_spec")`);
+    /// its data is that of a glue node.
+    pub const GLUE_SPEC: u8 = 39;
     pub const TEMP: u8 = 41;
     /// A freed node (in the arena's free list).
     pub const FREE: u8 = 255;

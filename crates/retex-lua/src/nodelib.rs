@@ -95,9 +95,30 @@ impl UserData for LNode {
                 .unwrap_or(false))
         });
         m.add_meta_method(MetaMethod::ToString, |lua, this, ()| {
-            let t = with_engine(lua, |e| e.nodes.id(NodeRef(this.0)))?;
+            let p = NodeRef(this.0);
+            let (t, sub, prev, next) = with_engine(lua, |e| {
+                (
+                    e.nodes.id(p),
+                    e.nodes.subtype(p),
+                    e.nodes.prev(p),
+                    e.nodes.next(p),
+                )
+            })?;
             let name = info().names.get(&t).cloned().unwrap_or_default();
-            Ok(format!("<node {} < {} > nil : {} 0>", 0, this.0, name))
+            // As LuaTeX: `<node prev < this > next : type subtype>`.
+            let num = |q: NodeRef| {
+                if q.is_null() {
+                    "nil".to_owned()
+                } else {
+                    q.0.to_string()
+                }
+            };
+            Ok(format!(
+                "<node {:>6} < {:>6} > {:>6} : {name} {sub}>",
+                num(prev),
+                this.0,
+                num(next)
+            ))
         });
     }
 }
@@ -182,7 +203,7 @@ fn new_data(t: u8) -> NodeData {
             left: 0,
             right: 0,
         },
-        id::GLUE => NodeData::Glue {
+        id::GLUE | id::GLUE_SPEC => NodeData::Glue {
             spec: Glue::ZERO,
             leader: NodeRef::NULL,
         },
@@ -266,6 +287,8 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
         let n = e.nodes.get(p);
         match key {
             "id" => return R::I(i64::from(n.id)),
+            // Observed: local_par nodes have no subtype field.
+            "subtype" if n.id == id::LOCAL_PAR => return R::Nil,
             "subtype" => return R::I(i64::from(n.subtype)),
             "next" => return R::N(n.next),
             "prev" => return R::N(n.prev),

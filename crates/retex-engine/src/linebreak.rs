@@ -17,6 +17,8 @@
 
 #![allow(clippy::needless_range_loop)]
 
+use std::rc::Rc;
+
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::glue::Glue;
@@ -178,6 +180,78 @@ impl Breaker {
     }
 }
 
+/// The parameters of line breaking: the current values of TeX's
+/// parameters for a paragraph, or those given to `tex.linebreak`.
+#[derive(Clone, Debug)]
+pub struct ParParams {
+    /// `\pretolerance`.
+    pub pretolerance: i32,
+    /// `\tolerance`.
+    pub tolerance: i32,
+    /// `\looseness`.
+    pub looseness: i32,
+    /// `\adjdemerits`.
+    pub adj_demerits: i32,
+    /// `\linepenalty`.
+    pub line_penalty: i32,
+    /// `\lastlinefit`.
+    pub last_line_fit: i32,
+    /// `\doublehyphendemerits`.
+    pub double_hyphen_demerits: i32,
+    /// `\finalhyphendemerits`.
+    pub final_hyphen_demerits: i32,
+    /// `\hangafter`.
+    pub hang_after: i32,
+    /// `\hangindent`.
+    pub hang_indent: i32,
+    /// `\hsize`.
+    pub hsize: i32,
+    /// `\emergencystretch`.
+    pub emergency_stretch: i32,
+    /// `\brokenpenalty`.
+    pub broken_penalty: i32,
+    /// `\protrudechars`.
+    pub protrude_chars: i32,
+    /// `\adjustspacing`.
+    pub adjust_spacing: i32,
+    /// `\tracingparagraphs`.
+    pub tracing_paragraphs: i32,
+    /// `\interlinepenalty`.
+    pub interline_penalty: i32,
+    /// `\clubpenalty`.
+    pub club_penalty: i32,
+    /// The penalty before the last line (`\widowpenalty` or
+    /// `\displaywidowpenalty`).
+    pub widow_penalty: i32,
+    /// `\interlinepenalties` (values, without their count).
+    pub interline_penalties: Option<Rc<[i32]>>,
+    /// `\clubpenalties`.
+    pub club_penalties: Option<Rc<[i32]>>,
+    /// `\widowpenalties` or `\displaywidowpenalties`.
+    pub widow_penalties: Option<Rc<[i32]>>,
+    /// `\leftskip`.
+    pub left_skip: Glue,
+    /// `\rightskip`.
+    pub right_skip: Glue,
+    /// `\parshape`: indentation and width of each line.
+    pub par_shape: Option<Rc<[i32]>>,
+    /// `\pardir`.
+    pub par_dir: i8,
+}
+
+/// What `tex.linebreak` reports about a paragraph it broke.
+#[derive(Clone, Copy, Debug)]
+pub struct LineBreakInfo {
+    /// The depth of the last line.
+    pub prev_depth: i32,
+    /// The number of lines.
+    pub prev_graf: i32,
+    /// The actual looseness.
+    pub looseness: i32,
+    /// The total demerits of the chosen breaks.
+    pub demerits: i32,
+}
+
 impl Engine {
     /// Width of a node in a discretionary text.
     fn disc_node_width(&self, s: NodeRef) -> i32 {
@@ -271,6 +345,109 @@ impl Engine {
         if first.is_null() {
             self.nodes.set_next(temp_head, NodeRef::NULL);
         }
+        let params = self.par_params(final_widow_penalty, display);
+        let old_tail = self.cur_list().tail;
+        self.break_paragraph(temp_head, Some(last_line_fill), &params);
+        if self.has_callback("post_linebreak_filter") {
+            let first = self.nodes.next(old_tail);
+            self.nodes.set_next(old_tail, NodeRef::NULL);
+            let first = self.filter_list("post_linebreak_filter", first, "");
+            self.cur_list_mut().tail = old_tail;
+            if !first.is_null() {
+                self.nodes.link(old_tail, first);
+                let t = self.nodes.tail_of(first);
+                self.cur_list_mut().tail = t;
+            }
+        }
+        self.nodes.free(temp_head);
+        self.ts.pack_begin_line = 0;
+    }
+
+    /// The line breaking parameters of a paragraph: the current values,
+    /// with `widow_penalty` (`\widowpenalty` or `\displaywidowpenalty`)
+    /// before the last line.
+    pub fn par_params(&self, widow_penalty: i32, display: bool) -> ParParams {
+        let array = |k: u32| self.eqtb.etex_shape[k as usize].val.clone();
+        ParParams {
+            pretolerance: self.eqtb.int(ip::PRETOLERANCE),
+            tolerance: self.eqtb.int(ip::TOLERANCE),
+            looseness: self.eqtb.int(ip::LOOSENESS),
+            adj_demerits: self.eqtb.int(ip::ADJDEMERITS),
+            line_penalty: self.eqtb.int(ip::LINEPENALTY),
+            last_line_fit: self.eqtb.int(ip::LASTLINEFIT),
+            double_hyphen_demerits: self.eqtb.int(ip::DOUBLEHYPHENDEMERITS),
+            final_hyphen_demerits: self.eqtb.int(ip::FINALHYPHENDEMERITS),
+            hang_after: self.eqtb.int(ip::HANGAFTER),
+            hang_indent: self.eqtb.dimen(dp::HANGINDENT),
+            hsize: self.eqtb.dimen(dp::HSIZE),
+            emergency_stretch: self.eqtb.dimen(dp::EMERGENCYSTRETCH),
+            broken_penalty: self.eqtb.int(ip::BROKENPENALTY),
+            protrude_chars: self.eqtb.int(ip::PROTRUDECHARS),
+            adjust_spacing: self.eqtb.int(ip::ADJUSTSPACING),
+            tracing_paragraphs: self.eqtb.int(ip::TRACINGPARAGRAPHS),
+            interline_penalty: self.eqtb.int(ip::INTERLINEPENALTY),
+            club_penalty: self.eqtb.int(ip::CLUBPENALTY),
+            widow_penalty,
+            interline_penalties: array(es::INTERLINEPENALTIES),
+            club_penalties: array(es::CLUBPENALTIES),
+            widow_penalties: array(if display {
+                es::DISPLAYWIDOWPENALTIES
+            } else {
+                es::WIDOWPENALTIES
+            }),
+            left_skip: self.eqtb.glue(gp::LEFTSKIP),
+            right_skip: self.eqtb.glue(gp::RIGHTSKIP),
+            par_shape: self.eqtb.par_shape.val.clone(),
+            par_dir: self.dir_param(crate::primitives_gen::assign_dir::PARDIR) as i8,
+        }
+    }
+
+    /// `tex.linebreak`: breaks the list `head` (which should end with
+    /// the `\parfillskip` glue) into lines with parameters `p`, and
+    /// returns the vertical list of lines, with interline glue and
+    /// penalties, and what the breaking found. The list is neither
+    /// hyphenated nor given to callbacks; the current list's
+    /// `\prevdepth` starts the interline glue, and line numbers start
+    /// at 1 (observed).
+    pub fn lua_line_break(&mut self, head: NodeRef, p: &ParParams) -> (NodeRef, LineBreakInfo) {
+        if self.nodes.id(self.nodes.tail_of(head)) == id::GLYPH {
+            // Observed: LuaTeX's check of the list end.
+            self.luatex_fatal("linebreak", "invalid list tail, probably missing glue");
+        }
+        self.fonts.sync_dense();
+        let prev_depth = self.cur_list().prev_depth;
+        self.push_nest(crate::maincontrol::Mode::InternalVertical);
+        self.cur_list_mut().prev_depth = prev_depth;
+        let temp_head = self.nodes.new_temp();
+        self.nodes.link(temp_head, head);
+        let (looseness, demerits) = self.break_paragraph(temp_head, None, p);
+        self.nodes.free(temp_head);
+        let list_head = self.cur_list().head;
+        let lines = self.nodes.next(list_head);
+        self.nodes.set_next(list_head, NodeRef::NULL);
+        if !lines.is_null() {
+            self.nodes.set_prev(lines, NodeRef::NULL);
+        }
+        let info = LineBreakInfo {
+            prev_depth: self.cur_list().prev_depth,
+            prev_graf: self.cur_list().prev_graf,
+            looseness,
+            demerits,
+        };
+        self.pop_nest();
+        (lines, info)
+    }
+
+    /// Breaks the list after `temp_head` into lines with parameters `p`
+    /// and appends them to the current vertical list. `last_line_fill`
+    /// is the `\parfillskip` glue, for `\lastlinefit`. Returns the actual
+    /// looseness and the total demerits of the chosen breaks.
+    fn break_paragraph(
+        &mut self,
+        temp_head: NodeRef,
+        last_line_fill: Option<NodeRef>,
+        p: &ParParams,
+    ) -> (i32, i32) {
         let mut br = Breaker {
             items: vec![Item {
                 next: ACTIVE,
@@ -299,23 +476,23 @@ impl Engine {
             second_width: 0,
             first_indent: 0,
             second_indent: 0,
-            par_shape: self.eqtb.par_shape.val.clone(),
+            par_shape: p.par_shape.clone(),
             printed_node: temp_head,
             pass_number: 0,
             do_last_line_fit: false,
             fill_width: [0; 4],
-            last_line_fit: self.eqtb.int(ip::LASTLINEFIT),
-            adj_demerits: self.eqtb.int(ip::ADJDEMERITS),
-            line_penalty: self.eqtb.int(ip::LINEPENALTY),
-            double_hyphen_demerits: self.eqtb.int(ip::DOUBLEHYPHENDEMERITS),
-            final_hyphen_demerits: self.eqtb.int(ip::FINALHYPHENDEMERITS),
-            tracing: self.eqtb.int(ip::TRACINGPARAGRAPHS) > 0,
+            last_line_fit: p.last_line_fit,
+            adj_demerits: p.adj_demerits,
+            line_penalty: p.line_penalty,
+            double_hyphen_demerits: p.double_hyphen_demerits,
+            final_hyphen_demerits: p.final_hyphen_demerits,
+            tracing: p.tracing_paragraphs > 0,
             no_shrink_error_yet: true,
-            protrude: self.eqtb.int(ip::PROTRUDECHARS) > 1,
+            protrude: p.protrude_chars > 1,
             first_left_pw: 0,
             head: temp_head,
-            expand: self.eqtb.int(ip::ADJUSTSPACING) > 1,
-            expand_kerns: self.eqtb.int(ip::ADJUSTSPACING) == 2,
+            expand: p.adjust_spacing > 1,
+            expand_kerns: p.adjust_spacing == 2,
         };
         if br.expand && !br.protrude {
             self.fix_back_links(temp_head);
@@ -325,8 +502,8 @@ impl Engine {
             let first = self.nodes.next(temp_head);
             br.first_left_pw = self.lb_left_protrusion(None, first);
         }
-        let mut ls = self.eqtb.glue(gp::LEFTSKIP);
-        let mut rs = self.eqtb.glue(gp::RIGHTSKIP);
+        let mut ls = p.left_skip;
+        let mut rs = p.right_skip;
         if ls.shrink_order != 0 && ls.shrink != 0 {
             ls = self.finite_shrink(&mut br, ls);
         }
@@ -338,7 +515,9 @@ impl Engine {
         br.background[1 + (rs.stretch_order as usize).min(4)] += rs.stretch;
         br.background[6] = ls.shrink + rs.shrink;
         // Check for special treatment of the last line (\lastlinefit).
-        if br.last_line_fit > 0 {
+        if let Some(last_line_fill) = last_line_fill
+            && br.last_line_fit > 0
+        {
             let q = self.nodes.glue_spec(last_line_fill);
             if q.stretch > 0 && q.stretch_order > 0 && br.background[2..6].iter().all(|&v| v == 0) {
                 br.do_last_line_fit = true;
@@ -347,9 +526,9 @@ impl Engine {
             }
         }
         // Line lengths.
-        let hsize = self.eqtb.dimen(dp::HSIZE);
-        let hang_indent = self.eqtb.dimen(dp::HANGINDENT);
-        let hang_after = self.eqtb.int(ip::HANGAFTER);
+        let hsize = p.hsize;
+        let hang_indent = p.hang_indent;
+        let hang_after = p.hang_after;
         match &br.par_shape {
             None => {
                 if hang_indent == 0 {
@@ -378,14 +557,14 @@ impl Engine {
                 br.second_width = s[2 * (n as usize - 1) + 1];
             }
         }
-        br.easy_line = if self.eqtb.int(ip::LOOSENESS) == 0 {
+        br.easy_line = if p.looseness == 0 {
             br.last_special_line
         } else {
             i32::MAX - 1
         };
         // Find optimal breakpoints.
-        br.threshold = self.eqtb.int(ip::PRETOLERANCE);
-        let emergency = self.eqtb.dimen(dp::EMERGENCYSTRETCH);
+        br.threshold = p.pretolerance;
+        let emergency = p.emergency_stretch;
         if br.threshold >= 0 {
             if br.tracing {
                 self.begin_diagnostic();
@@ -394,7 +573,7 @@ impl Engine {
             br.second_pass = false;
             br.final_pass = false;
         } else {
-            br.threshold = self.eqtb.int(ip::TOLERANCE);
+            br.threshold = p.tolerance;
             br.second_pass = true;
             br.final_pass = emergency <= 0;
             if br.tracing {
@@ -402,9 +581,10 @@ impl Engine {
             }
         }
         let prev_graf = self.cur_list().prev_graf;
-        let looseness = self.eqtb.int(ip::LOOSENESS);
+        let looseness = p.looseness;
         let best_bet: usize;
         let best_line: i32;
+        let mut actual_looseness = 0;
         loop {
             if br.threshold > INF_BAD {
                 br.threshold = INF_BAD;
@@ -584,6 +764,7 @@ impl Engine {
                     }
                     bl = br.line_number(bb2);
                     if actual == looseness || br.final_pass {
+                        actual_looseness = actual;
                         best_bet = bb2;
                         best_line = bl;
                         break;
@@ -596,7 +777,7 @@ impl Engine {
                 if br.tracing {
                     self.printer.print_nl("@secondpass");
                 }
-                br.threshold = self.eqtb.int(ip::TOLERANCE);
+                br.threshold = p.tolerance;
                 br.second_pass = true;
                 br.final_pass = emergency <= 0;
             } else {
@@ -611,7 +792,13 @@ impl Engine {
             self.end_diagnostic(true);
             self.normalize_selector();
         }
-        if br.do_last_line_fit {
+        let demerits = match br.items[best_bet].entry {
+            Entry::Active { total_demerits, .. } => total_demerits,
+            _ => 0,
+        };
+        if let Some(last_line_fill) = last_line_fill
+            && br.do_last_line_fit
+        {
             // Adjust the final line of the paragraph.
             if let Entry::Active { short, glue, .. } = br.items[best_bet].entry {
                 if short == 0 {
@@ -623,29 +810,9 @@ impl Engine {
             }
         }
         // Break the paragraph at the chosen breakpoints.
-        let old_tail = self.cur_list().tail;
-        self.post_line_break(
-            &mut br,
-            best_bet,
-            best_line,
-            temp_head,
-            final_widow_penalty,
-            display,
-        );
-        if self.has_callback("post_linebreak_filter") {
-            let first = self.nodes.next(old_tail);
-            self.nodes.set_next(old_tail, NodeRef::NULL);
-            let first = self.filter_list("post_linebreak_filter", first, "");
-            self.cur_list_mut().tail = old_tail;
-            if !first.is_null() {
-                self.nodes.link(old_tail, first);
-                let t = self.nodes.tail_of(first);
-                self.cur_list_mut().tail = t;
-            }
-        }
+        self.post_line_break(&mut br, best_bet, best_line, temp_head, p);
         br.clean_up();
-        self.nodes.free(temp_head);
-        self.ts.pack_begin_line = 0;
+        (actual_looseness, demerits)
     }
 
     fn find_prev_in(&self, head: NodeRef, q: NodeRef) -> NodeRef {
@@ -1185,8 +1352,7 @@ impl Engine {
         best_bet: usize,
         best_line: i32,
         temp_head: NodeRef,
-        final_widow_penalty: i32,
-        display: bool,
+        p: &ParParams,
     ) {
         // Reverse the links of the relevant passive nodes.
         let mut breaks: Vec<NodeRef> = Vec::new();
@@ -1201,11 +1367,11 @@ impl Engine {
         breaks.reverse();
         let prev_graf = self.cur_list().prev_graf;
         let mut cur_line = prev_graf + 1;
-        let ls = self.eqtb.glue(gp::LEFTSKIP);
+        let ls = p.left_skip;
         let ls_nonzero = ls.width != 0 || ls.stretch != 0 || ls.shrink != 0;
-        let pardir = self.dir_param(crate::primitives_gen::assign_dir::PARDIR) as i8;
-        let protrude = self.eqtb.int(ip::PROTRUDECHARS) > 0;
-        let adjust_spacing = self.eqtb.int(ip::ADJUSTSPACING) > 0;
+        let pardir = p.par_dir;
+        let protrude = p.protrude_chars > 0;
+        let adjust_spacing = p.adjust_spacing > 0;
         // The local boxes of the paragraph (from the last local par node
         // seen).
         let mut local_left = NodeRef::NULL;
@@ -1249,7 +1415,7 @@ impl Engine {
             if !q.is_null() {
                 match self.nodes.id(q) {
                     id::GLUE => {
-                        let rs = self.eqtb.glue(gp::RIGHTSKIP);
+                        let rs = p.right_skip;
                         if let NodeData::Glue { spec, leader } = self.nodes.data_mut(q) {
                             *spec = rs;
                             let l = std::mem::take(leader);
@@ -1299,7 +1465,7 @@ impl Engine {
             }
             let q0 = q;
             if !rightskip_done {
-                let r = self.new_param_glue(glue_sub::RIGHT_SKIP);
+                let r = self.new_glue_node(p.right_skip, glue_sub::RIGHT_SKIP);
                 // Observed: with the attributes of the node before it.
                 if !q.is_null() && q != temp_head {
                     let a = self.nodes.attr(q).cloned();
@@ -1371,7 +1537,7 @@ impl Engine {
                 }
             }
             if ls_nonzero {
-                let g = self.new_param_glue(glue_sub::LEFT_SKIP);
+                let g = self.new_glue_node(ls, glue_sub::LEFT_SKIP);
                 // Observed: with the attributes of the line's first node.
                 if !line.is_null() {
                     let a = self.nodes.attr(line).cloned();
@@ -1399,6 +1565,9 @@ impl Engine {
             // A line whose expansion ratio rounds to 0 keeps its natural
             // glue (see `expand_line`).
             let natural = adjust_spacing && self.expand_line(line, cur_width);
+            // The line has the paragraph's direction while it is packed
+            // (observed in the box shown by an overfull line warning).
+            self.pack_dir = pardir;
             let just_box = if natural {
                 let b = self.hpack(line, PackSpec::Additional(0));
                 if let Some(bd) = self.nodes.box_data_mut(b) {
@@ -1424,14 +1593,14 @@ impl Engine {
             self.ts.pre_adjust_tail = None;
             // Append a penalty node, if a nonzero penalty is appropriate.
             if cur_line + 1 != best_line {
-                let mut pen = match &self.eqtb.etex_shape[es::INTERLINEPENALTIES as usize].val {
+                let mut pen = match &p.interline_penalties {
                     Some(a) if !a.is_empty() => {
                         let n = a.len() as i32;
                         a[(cur_line.min(n) - 1).max(0) as usize]
                     }
-                    _ => self.eqtb.int(ip::INTERLINEPENALTY),
+                    _ => p.interline_penalty,
                 };
-                match &self.eqtb.etex_shape[es::CLUBPENALTIES as usize].val {
+                match &p.club_penalties {
                     Some(a) if !a.is_empty() => {
                         let n = a.len() as i32;
                         let r = (cur_line - prev_graf).min(n);
@@ -1439,16 +1608,11 @@ impl Engine {
                     }
                     _ => {
                         if cur_line == prev_graf + 1 {
-                            pen += self.eqtb.int(ip::CLUBPENALTY);
+                            pen += p.club_penalty;
                         }
                     }
                 }
-                let wp_shape = if display {
-                    es::DISPLAYWIDOWPENALTIES
-                } else {
-                    es::WIDOWPENALTIES
-                };
-                match &self.eqtb.etex_shape[wp_shape as usize].val {
+                match &p.widow_penalties {
                     Some(a) if !a.is_empty() => {
                         let n = a.len() as i32;
                         let r = (best_line - cur_line - 1).min(n);
@@ -1456,12 +1620,12 @@ impl Engine {
                     }
                     _ => {
                         if cur_line + 2 == best_line {
-                            pen += final_widow_penalty;
+                            pen += p.widow_penalty;
                         }
                     }
                 }
                 if disc_break {
-                    pen += self.eqtb.int(ip::BROKENPENALTY);
+                    pen += p.broken_penalty;
                 }
                 if pen != 0 {
                     let r = self.new_penalty_node(pen);
