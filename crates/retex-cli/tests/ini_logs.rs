@@ -11,6 +11,7 @@ use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
+    "newlinechar-restore",
     "align-protected",
     "basics",
     "box-bdir",
