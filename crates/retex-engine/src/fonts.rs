@@ -883,6 +883,31 @@ impl Engine {
             .map(|s| s.op)
     }
 
+    /// The kern between characters `left` and `right` of an OpenType font
+    /// loaded in base mode: luaotfload turns its `GPOS` kerns into a TeX
+    /// lig/kern program, which math uses between ordinary characters (text
+    /// is shaped by the luaotfload replacement).
+    #[cold]
+    pub fn base_mode_kern(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+        let fi = self.font(f);
+        // Observed: not between the characters of OpenType math fonts.
+        if fi.kind != FontKind::OpenType || fi.math_constants.is_some() {
+            return None;
+        }
+        let lf = fi
+            .data
+            .as_ref()?
+            .0
+            .downcast_ref::<std::sync::Arc<retex_font::loader::LoadedFont>>()?;
+        if lf.request.mode != retex_font::request::Mode::Base {
+            return None;
+        }
+        let l = u16::try_from(fi.chars.get(&left)?.index).ok()?;
+        let r = u16::try_from(fi.chars.get(&right)?.index).ok()?;
+        let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
+        (k != 0).then_some(LigOp::Kern(k))
+    }
+
     /// The OpenType math data of character `c` in font `f`, if any.
     pub fn math_char(&self, f: u32, c: u32) -> Option<&MathCharInfo> {
         self.font(f).math_chars.as_ref()?.get(&c)

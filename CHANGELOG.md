@@ -13,6 +13,9 @@
   in LuaTeX, also where the sign's height differs from it (newtxmath);
   the parts of OpenType extensible delimiters are as high as their glyphs
   (Libertinus Math).
+* OpenType fonts loaded in base mode (fontspec's `Renderer=Basic`, as
+  with acmart's Libertine) kern in math too, as luaotfload's lig/kern
+  program makes them do (not OpenType math fonts).
 * Hyphenation: a word next to an explicit hyphen that stays a hyphen
   (`--word` after a space, `word--`) is not hyphenated, as in LuaTeX.
 * The `start_page_number` and `stop_page_number` callbacks.
