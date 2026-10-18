@@ -26,6 +26,7 @@
 //! * When two discretionaries follow each other directly, nothing is
 //!   shaped across them (`W\-\-o` gets no kern).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use retex_engine::Engine;
@@ -194,7 +195,18 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
 
 /// Builds nodes for shaped `items`; `src[i]` is the original glyph node of
 /// input character `i`, whose data and attributes the new glyph inherits.
-fn build(e: &mut Engine, items: &[ShapedItem], src: &[NodeRef]) -> Vec<NodeRef> {
+///
+/// A glyph that comes from a single source glyph reuses that node (once;
+/// `reused` collects them), as luaotfload changes glyph nodes in place: the
+/// node keeps its identity, so Lua properties set before shaping survive
+/// (tagpdf marks discretionary hyphens in `pre_shaping_filter` and rewrites
+/// them in `post_shaping_filter`).
+fn build(
+    e: &mut Engine,
+    items: &[ShapedItem],
+    src: &[NodeRef],
+    reused: &mut HashSet<NodeRef>,
+) -> Vec<NodeRef> {
     let mut out = Vec::with_capacity(items.len());
     let Some(&last_src) = src.last() else {
         return out;
@@ -235,8 +247,16 @@ fn build(e: &mut Engine, items: &[ShapedItem], src: &[NodeRef]) -> Vec<NodeRef> 
                     // box displays show no "(ligature …)".
                     subtype = PROTECTED;
                 }
-                let n = e.nodes.alloc(id::GLYPH, subtype, NodeData::Glyph(data));
-                e.nodes.get_mut(n).attr = attr;
+                let n = if data.components.is_null() && reused.insert(s) {
+                    let node = e.nodes.get_mut(s);
+                    node.subtype = subtype;
+                    node.data = NodeData::Glyph(data);
+                    s
+                } else {
+                    let n = e.nodes.alloc(id::GLYPH, subtype, NodeData::Glyph(data));
+                    e.nodes.get_mut(n).attr = attr;
+                    n
+                };
                 out.push(n);
             }
             ShapedItem::Kern(k) => {
@@ -273,11 +293,14 @@ fn link_all(e: &mut Engine, nodes: &[NodeRef]) -> NodeRef {
     nodes.first().copied().unwrap_or(NodeRef::NULL)
 }
 
-/// Frees glyph nodes (each a single node in some list).
-fn free_glyphs(e: &mut Engine, nodes: &[NodeRef]) {
+/// Frees glyph nodes (each a single node in some list), except those
+/// reused by [`build`].
+fn free_glyphs(e: &mut Engine, nodes: &[NodeRef], reused: &HashSet<NodeRef>) {
     for &n in nodes {
-        e.nodes.get_mut(n).next = NodeRef::NULL;
-        e.nodes.flush_list(n);
+        if !reused.contains(&n) {
+            e.nodes.get_mut(n).next = NodeRef::NULL;
+            e.nodes.flush_list(n);
+        }
     }
 }
 
@@ -327,9 +350,10 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         }
         return first;
     }
-    let new = build(e, &items, run);
+    let mut reused = HashSet::new();
+    let new = build(e, &items, run, &mut reused);
     let new_first = splice(e, first, last, &new);
-    free_glyphs(e, run);
+    free_glyphs(e, run, &reused);
     new_first
 }
 
@@ -477,18 +501,19 @@ fn shape_disc_run(
     // Build the new list.
     let mut out: Vec<NodeRef> = Vec::new();
     let mut pos = 0usize;
+    let mut reused = HashSet::new();
     for (i, pc) in pieces.iter().enumerate() {
-        out.extend(build(e, &u[pos..pc.lo], &usrc));
-        let pre = build(e, &pc.pre.0, &pc.pre.1);
-        let post = build(e, &pc.post.0, &pc.post.1);
-        let rep = build(e, &u[pc.lo..pc.hi], &usrc);
+        out.extend(build(e, &u[pos..pc.lo], &usrc, &mut reused));
+        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused);
+        let post = build(e, &pc.post.0, &pc.post.1, &mut reused);
+        let rep = build(e, &u[pc.lo..pc.hi], &usrc, &mut reused);
         let d = run.discs[i];
         let lists = [link_all(e, &pre), link_all(e, &post), link_all(e, &rep)];
         set_disc_lists(e, d, lists);
         out.push(d);
         pos = pc.hi;
     }
-    out.extend(build(e, &u[pos..], &usrc));
+    out.extend(build(e, &u[pos..], &usrc, &mut reused));
     // Free the old glyphs, then splice.
     let first = run.segs[0][0];
     let last = run
@@ -498,11 +523,11 @@ fn shape_disc_run(
         .unwrap_or(*run.discs.last().expect("a discretionary"));
     let new_first = splice(e, first, last, &out);
     for seg in &run.segs {
-        free_glyphs(e, seg);
+        free_glyphs(e, seg, &reused);
     }
     for l in &run.lists {
         for part in l {
-            free_glyphs(e, part);
+            free_glyphs(e, part, &reused);
         }
     }
     Some(new_first)
