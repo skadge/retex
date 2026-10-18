@@ -1,0 +1,8 @@
+% Fuzzing: token.scan_keyword with a keyword of more than 32 characters
+% overran the buffer of matched tokens and panicked.
+\catcode`\{=1 \catcode`\}=2
+\directlua{texio.write_nl(tostring(token.scan_keyword(string.rep("ab", 20))))}%
+ABABABABABABABABABABABABABABABABABABABAB
+\directlua{texio.write_nl(tostring(token.scan_keyword(string.rep("ab", 20))))}%
+ABABABABABABABABABABABABABABABABABABABAX
+\csname end\endcsname

@@ -192,7 +192,10 @@ impl Engine {
         // Keywords are short: the matched tokens stay on the stack.
         let mut matched = [Token(0); 32];
         let bytes = s.as_bytes();
-        debug_assert!(bytes.len() <= matched.len());
+        if bytes.len() > matched.len() {
+            // A long keyword from Lua (`token.scan_keyword`).
+            return self.scan_long_keyword(bytes);
+        }
         let mut k = 0;
         while k < bytes.len() {
             self.get_x_token();
@@ -209,6 +212,28 @@ impl Engine {
                 self.back_input();
                 if k > 0 {
                     self.back_list(Rc::from(&matched[..k]));
+                }
+                return false;
+            }
+        }
+        true
+    }
+
+    /// [`Engine::scan_keyword`] for keywords too long for its buffer.
+    #[cold]
+    fn scan_long_keyword(&mut self, bytes: &[u8]) -> bool {
+        let mut matched = Vec::new();
+        while matched.len() < bytes.len() {
+            self.get_x_token();
+            let b = bytes[matched.len()];
+            let c = u32::from(b);
+            let upper = if b.is_ascii_lowercase() { c - 32 } else { c };
+            if self.cur_cs == NO_CS && (self.cur_chr == c || self.cur_chr == upper) {
+                matched.push(self.cur_tok);
+            } else if self.cur_cmd != Cmd::Spacer || !matched.is_empty() {
+                self.back_input();
+                if !matched.is_empty() {
+                    self.back_list(Rc::from(matched));
                 }
                 return false;
             }
