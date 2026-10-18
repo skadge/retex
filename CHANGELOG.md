@@ -7,8 +7,13 @@
   reported and skipped). New: `-halt-on-error`, `-draftmode`,
   `-output-format`, `-output-comment`, `-recorder` (`.fls` files for
   latexmk), `-lua`, `-safer`, `-progname`, `-cnf-line`, `--luaonly`,
-  `--luaconly`. `-synctex` sets `\synctex` but no SyncTeX file is written
-  yet.
+  `--luaconly`.
+* SyncTeX: `-synctex=1` (or `\synctex=1` in the document) writes
+  `<job>.synctex.gz` next to the PDF, with the records lualatex writes
+  (byte-identical on the samples, paths aside), so forward and inverse
+  search give the same results. A negative `-synctex` value gives an
+  uncompressed `<job>.synctex`; `-synctex=0` forbids SyncTeX. With
+  automatic passes the file comes from the last pass.
 * Math: the kern above a radical's rule is the default rule thickness, as
   in LuaTeX, also where the sign's height differs from it (newtxmath);
   the parts of OpenType extensible delimiters are as high as their glyphs

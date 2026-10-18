@@ -527,6 +527,8 @@ fn run_pass(
     // current directory.
     let pdf_dir = (args.output_dir.is_none() && opts.output_dir.is_some())
         .then(|| std::path::PathBuf::from("."));
+    // The SyncTeX file goes next to the PDF.
+    engine.synctex.dir = pdf_dir.clone();
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,

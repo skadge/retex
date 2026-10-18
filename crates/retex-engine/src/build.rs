@@ -434,6 +434,9 @@ impl Engine {
             (NULL_FLAG, 26214, 0)
         };
         let (mut left, mut right) = (0, 0);
+        // The rule is made before its dimensions are scanned: it has the
+        // input line of `\hrule`/`\vrule` (observed in SyncTeX files).
+        let sync = self.nodes.sync.as_ref().map(|s| s.cur);
         loop {
             if self.scan_keyword("width") {
                 self.scan_normal_dimen();
@@ -462,7 +465,7 @@ impl Engine {
             }
             break;
         }
-        self.new_node(
+        let p = self.new_node(
             id::RULE,
             0,
             NodeData::Rule {
@@ -474,7 +477,11 @@ impl Engine {
                 left,
                 right,
             },
-        )
+        );
+        if let Some(f) = sync {
+            self.nodes.set_sync_fields(p, f);
+        }
+        p
     }
 
     /// Scans a box specification and pushes it with a new group

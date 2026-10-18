@@ -33,3 +33,6 @@ retex-font.workspace = true
 retex-image.workspace = true
 libc.workspace = true
 libmimalloc-sys.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true

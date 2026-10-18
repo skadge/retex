@@ -65,6 +65,7 @@ pub mod scan;
 pub mod shipout;
 pub mod showbox;
 pub mod snapshot;
+pub mod synctex;
 pub mod the;
 pub mod timing;
 pub mod token;
@@ -460,6 +461,8 @@ pub struct Engine {
     /// Whether the parameters set by the first formula are initialized
     /// (see [`mathparams`]).
     pub math_params_initialized: bool,
+    /// SyncTeX output.
+    pub synctex: synctex::Synctex,
 }
 
 impl std::fmt::Debug for Engine {

@@ -21,6 +21,7 @@ thiserror.workspace = true
 retex-hyph.workspace = true
 retex-image.workspace = true
 retex-font.workspace = true
+flate2.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

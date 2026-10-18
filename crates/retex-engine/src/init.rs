@@ -197,6 +197,7 @@ impl Engine {
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),
             math_params_initialized: false,
+            synctex: Default::default(),
             ts: crate::typeset::TsState::default(),
             total_pages: 0,
             colorstack_values: HashMap::new(),
@@ -407,7 +408,11 @@ impl Engine {
                 crate::eqtb::Val::Int(i64::from(v)),
                 crate::eqtb::LEVEL_ONE,
             );
+            if i == crate::primitives_gen::assign_int::SYNCTEX {
+                self.synctex.option = Some(v);
+            }
         }
+        self.synctex_changed();
         let banner = format!(
             "This is retex, Version {} (LuaTeX 1.22.0 compatible){}",
             env!("CARGO_PKG_VERSION"),

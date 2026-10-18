@@ -161,6 +161,9 @@ pub struct TextLevel {
     pub if_depth: usize,
     /// The catcode regime of the current line.
     pub catmode: CatMode,
+    /// The SyncTeX tag and line of this level: those of the file, or tag
+    /// 0 and the number of lines read for other text (observed).
+    pub sync: (u32, i32),
 }
 
 /// A token-list input level.
@@ -525,7 +528,9 @@ impl Engine {
             grp_boundary: self.save.cur_boundary,
             if_depth: self.cond.stack.len(),
             catmode: CatMode::Current,
+            sync: (0, 0),
         })));
+        self.sync_input_changed();
     }
 
     /// Pops the current text level (`end_file_reading`).
@@ -536,6 +541,7 @@ impl Engine {
         {
             let _ = n;
         }
+        self.sync_input_changed();
     }
 
     /// Reads the next line of the current text level into its buffer,
@@ -575,9 +581,11 @@ impl Engine {
                     }) => {
                         t.catmode = catmode;
                         t.loc = 0;
+                        t.sync.1 += 1;
                         if kind == LuaLineKind::Sprint {
                             t.buf = utf8x::chars(&text);
                             t.state = LexState::MidLine;
+                            self.sync_input_changed();
                             return true;
                         }
                         t.buf = decode_line(&text);
@@ -585,6 +593,7 @@ impl Engine {
                         if !last && (0..=0x10_FFFF).contains(&end_line_char) {
                             t.buf.push(end_line_char as u32);
                         }
+                        self.sync_input_changed();
                         return true;
                     }
                     Some(LuaItem::Tokens(toks)) => {
@@ -604,6 +613,8 @@ impl Engine {
         }
         t.loc = 0;
         t.line += 1;
+        t.sync.1 = t.line;
+        self.sync_input_changed();
         true
     }
 
