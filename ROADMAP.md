@@ -377,6 +377,15 @@ the group included); `\lowercase` and the two `\xdef`s still run as TeX.
 The ACM article drops from 38.2 to 14.7 G instructions per pass, the other
 from 57.4 to 36.6 G; PDFs and logs are identical with and without natives.
 
+Status of #2 (`native/xcolor.rs`): `\colorlet{<name>}{<colour>}` with a
+plain colour name (the `\XC@col@rlet` fast path: a `\let` of the two colour
+macros, `\xglobal@` reset, `\lastnamedcs`) is native; colour expressions
+(`red!50`, `.`), models and types still run as TeX. The beamer deck drops
+from 94.4 to 74.2 G instructions per pass, with identical PDF and log. Next
+there: `\colorlet{…}{.}` (8 900 calls, through `\extractcolorspec` and
+`\XC@definecolor`), and pgfmath in beamer, which declines because beamer
+puts code into the `selectfont` hook.
+
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
 counts because the content they wrap (a scaled figure, a footnote) is

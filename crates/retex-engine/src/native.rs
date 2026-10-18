@@ -42,10 +42,12 @@
 
 use std::sync::OnceLock;
 
+mod deps;
 mod hyperxmp;
 mod l3fp;
 mod pgfdim;
 mod pgfmath;
+mod xcolor;
 
 use crate::Engine;
 use crate::primitives_gen::assign_int as ip;
@@ -73,6 +75,7 @@ pub static NATIVES: &[Native] = &[
     l3fp::PARSE,
     l3fp::TO_DECIMAL,
     hyperxmp::ADD_TO_XML,
+    xcolor::COL_RLET,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
