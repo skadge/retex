@@ -24,7 +24,9 @@ const HEAD: &str = r"\documentclass{article}
 \def\W#1{\immediate\write\out{#1}}
 \def\S#1{\W{#1: [\expandafter\meaning\csname\@backslashchar color@#1\endcsname]
   [\meaning\xglobal@] [\L]}}
-\def\C#1#2{\colorlet{#1}{#2}\edef\L{\expandafter\string\lastnamedcs}\S{#1}}
+\def\C#1#2{\colorlet{#1}{#2}\edef\L{\expandafter\string\lastnamedcs}\R\S{#1}}
+\def\R{\edef\L{\L|\meaning\reserved@a|\meaning\reserved@b|\meaning\reserved@c
+  |\meaning\reserved@d|\meaning\@let@token}}
 \def\nm{b}\def\cl{blue}\newcount\n \n=3 \def\cname{c3}
 \colorlet{c3}{red}
 ";
@@ -57,6 +59,10 @@ const BODY: &str = r"\C{a}{red}
 \C{A}{B}
 \C{red}{blue}
 \C{B}{red}
+\colorlet {D} {red}\R\S{D}
+\colorlet{E}\cl\R\S{E}
+\colorlet\nm{red}\R\S{b}
+\colorlet{F} {red}\relax\R\S{F}
 \C{red}{B}
 \textcolor{a}{text} \color{b} more text \color{o o} and \color{z} more
 ";
@@ -132,5 +138,7 @@ fn native_colorlet_matches_tex_code() {
     }
     assert_eq!(native.lines().count(), reference.lines().count());
     assert!(pdf_n == pdf_r, "the PDFs differ");
-    let _ = std::fs::remove_dir_all(&base);
+    if std::env::var_os("RETEX_KEEP_TEST").is_none() {
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

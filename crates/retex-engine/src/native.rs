@@ -76,6 +76,7 @@ pub static NATIVES: &[Native] = &[
     l3fp::TO_DECIMAL,
     hyperxmp::ADD_TO_XML,
     xcolor::COL_RLET,
+    xcolor::COLORLET,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
@@ -225,6 +226,53 @@ impl Engine {
             }
             _ => None,
         }
+    }
+
+    /// The rest of the current token list, as
+    /// [`native_following`](Self::native_following), with macro parameters
+    /// replaced by their tokens, and for each token the index of the token
+    /// of the list it comes from. `None` outside a token list or for a
+    /// u/v template.
+    pub fn native_following_subst(&self) -> Option<(Vec<Token>, Vec<usize>)> {
+        let crate::input::Level::Tokens(t) = self.input.stack.last()? else {
+            return None;
+        };
+        if matches!(
+            t.kind,
+            crate::input::TokKind::VTemplate | crate::input::TokKind::UTemplate
+        ) {
+            return None;
+        }
+        let rest = &t.list[t.loc..];
+        let mut out = Vec::with_capacity(rest.len());
+        let mut origin = Vec::with_capacity(rest.len());
+        for (k, &tok) in rest.iter().enumerate() {
+            if !tok.is_cs() && tok.cmd() == crate::cmd::Cmd::CarRet {
+                let p = self
+                    .input
+                    .param_stack
+                    .get(t.param_start + tok.chr() as usize - 1)?;
+                out.extend_from_slice(p);
+                origin.extend(std::iter::repeat_n(k, p.len()));
+            } else {
+                out.push(tok);
+                origin.push(k);
+            }
+        }
+        Some((out, origin))
+    }
+
+    /// The number of tokens of the current list to skip to consume the
+    /// first `n` tokens of [`native_following_subst`]'s list, if they end
+    /// at the end of a token of the list (not inside a parameter's tokens).
+    pub fn native_subst_count(tokens: &[Token], origin: &[usize], n: usize) -> Option<usize> {
+        if n == 0 {
+            return Some(0);
+        }
+        if n < tokens.len() && origin[n] == origin[n - 1] {
+            return None;
+        }
+        Some(origin[n - 1] + 1)
     }
 
     /// Consumes the first `n` tokens of
