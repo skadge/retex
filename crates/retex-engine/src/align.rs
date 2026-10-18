@@ -225,6 +225,7 @@ impl Engine {
             while self.cur_chr == SPAN_CODE && self.cur_cmd == Cmd::TabMark {
                 self.get_token();
                 if self.cur_cmd > Cmd::MAX_COMMAND {
+                    self.one_step = true;
                     self.expand();
                     self.get_token();
                 }

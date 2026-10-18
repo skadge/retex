@@ -380,6 +380,12 @@ pub struct Engine {
     /// Whether a macro expanded now would have its body executed by main
     /// control (see [`native`]).
     pub exec_context: bool,
+    /// Whether the next [`expand`](Engine::expand) is a single expansion
+    /// step whose result is not expanded further (`\expandafter`, `\span`
+    /// in a preamble, Lua's `token.expand`): expandable native
+    /// implementations do not run there (see [`native`]). `expand` clears
+    /// it on entry.
+    pub one_step: bool,
     /// The macro profiler (`RETEX_MACRO_PROFILE`).
     pub macro_profile: Option<Box<macroprof::MacroProfile>>,
     /// The job's start time (`\time`, the banner, the PDF creation date).

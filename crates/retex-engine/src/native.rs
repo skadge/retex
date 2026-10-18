@@ -18,6 +18,17 @@
 //! Implementations that perform assignments ([`Native::executes`]) only run
 //! where TeX would execute the body: when main control fetches the macro
 //! (not inside `\edef`, `\message`, `\csname`, a number being scanned, …).
+//!
+//! Expandable implementations put their final result back into the input,
+//! where TeX would put the body and expand it further. They do not run
+//! where the body is not expanded further: a single expansion step
+//! (`\expandafter`, `\span` in a preamble, Lua's `token.expand`; see
+//! [`Engine::one_step`]), where the body itself is the observable result.
+//! Everywhere else the next token of the body is expanded at once, so an
+//! implementation is correct if the body's full expansion is
+//! self-contained (it consumes nothing after the call) and produces its
+//! whole result before its first unexpandable token is seen; each
+//! implementation documents why its macro qualifies.
 //! No native implementation runs while tracing is on, so logs stay
 //! identical. An implementation that expands tokens itself must clear
 //! [`Engine::exec_context`] while doing so.
@@ -149,10 +160,14 @@ impl Engine {
     }
 
     /// Runs native implementation `i` on `args`; whether it handled the
-    /// call.
-    pub(crate) fn run_native(&mut self, i: usize, args: &[TokenList]) -> bool {
+    /// call. `one_step` if the macro's body would not be expanded further.
+    pub(crate) fn run_native(&mut self, i: usize, args: &[TokenList], one_step: bool) -> bool {
         let n = &NATIVES[i];
-        if n.executes && !self.exec_context {
+        if if n.executes {
+            !self.exec_context
+        } else {
+            one_step
+        } {
             return false;
         }
         for p in [
