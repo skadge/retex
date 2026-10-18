@@ -40,6 +40,7 @@ use std::rc::Rc;
 
 use super::Native;
 use super::pgfdim::{self, Decline, R, Unit};
+use super::pgffunc::{self, Fx};
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Meaning, Val};
@@ -229,6 +230,120 @@ const FONT_OK: &[u64] = &[0x983c_00c6_ea54_f492, FONT_RAGGED];
 /// checked by a further group ([`RAGGED`]).
 const FONT_RAGGED: u64 = 0x823c_261e_cf2b_cd21;
 
+/// The macros of the functions ([`super::pgffunc`]) and of the parser's
+/// handling of functions, operators and scientific notation.
+const FUNC_NAMES: &[&str] = &[
+    "pgfmathsin@",
+    "pgfmathcos@",
+    "pgfmathtan@",
+    "pgfmathatan@",
+    "pgfmathatan2@",
+    "pgfmathasin@",
+    "pgfmathacos@",
+    "pgfmathveclen@",
+    "pgfmathsqrt@",
+    "pgfmathabs@",
+    "pgfmathmin@",
+    "pgfmathmax@",
+    "pgfmathmin@@",
+    "pgfmathmin@@@",
+    "pgfmathmax@@",
+    "pgfmathmax@@@",
+    "pgfmathmod@",
+    "pgfmathround@",
+    "pgfmathfloor@",
+    "pgfmathfloor@collect@remainder",
+    "pgfmathceil@",
+    "pgfmathexp@",
+    "pgfmathln@",
+    "pgfmathdeg@",
+    "pgfmathrad@",
+    "pgfmathpi@",
+    "pgfmathe@",
+    "pgfmathrnd@",
+    "pgfmathrand@",
+    "pgfmathrnd@@",
+    "pgfmathrand@@",
+    "pgfmathgeneratepseudorandomnumber",
+    "pgfmath@rnd@m",
+    "pgfmath@rnd@a",
+    "pgfmath@rnd@r",
+    "pgfmath@rnd@q",
+    "pgfmathgreater@",
+    "pgfmathless@",
+    "pgfmathequal@",
+    "pgfmathnotequal@",
+    "pgfmathnotless@",
+    "pgfmathnotgreater@",
+    "pgfmathand@",
+    "pgfmathor@",
+    "pgfmathnot@",
+    "pgfmathifthenelse@",
+    "pgfmathfactorial@",
+    "pgfmathtrue@",
+    "pgfmathfalse@",
+    "pgfmath@scale@rad@to@deg",
+    "pgfmath@scale@deg@to@rad",
+    "pgfmath@gobbletilpgfmath@",
+    "pgfmath@multiply@thousand",
+    "pgfmath@table@lookup",
+    "pgfmath@table@lookup@",
+    "pgfmath@sqrt@",
+    "pgfmath@@sqrt@",
+    "pgfmath@@@sqrt@",
+    "pgfmath@sqrt@end",
+    "pgfmath@collect@",
+    "pgfmath@@collect@",
+    "pgfmath@startgroup@",
+    "pgfmath@parse@function",
+    "pgfmath@parse@@function",
+    "pgfmath@parse@@@function",
+    "pgfmath@parse@@@@function",
+    "pgfmath@parse@function@",
+    "pgfmath@parse@prefix@operator",
+    "pgfmath@parse@exponent",
+    "pgfmath@parse@@exponent",
+    "pgfmathscientific",
+    "pgfmath@scientific@@",
+    "pgfmath@scientific@@@",
+    "pgfmath@in@",
+    "pgfmath@gobbleone",
+    "pgfmath@xc",
+    "pgfmath@yc",
+    "pgfmath@yb",
+    "c@pgfmath@countc",
+    "c@pgfmath@countd",
+    "pgfmath@operator@@@process",
+    "pgfmath@function@@@process",
+    "pgfmath@function@@@@process",
+    "pgfmath@operator@@@@process",
+];
+
+const FUNC_OK: &[u64] = &[0x3a92_90a9_077c_3dec];
+
+/// `\pgfmath@trig@format@choice`: whether trigonometric functions work in
+/// radians (`1`) or degrees (`0`).
+fn trig_format(e: &Engine) -> Option<bool> {
+    let cs = e.hash.lookup(b"pgfmath@trig@format@choice")?;
+    match plain_body(e, cs)? {
+        [t] if !t.is_cs() && t.chr() == u32::from(b'0') => Some(false),
+        [t] if !t.is_cs() && t.chr() == u32::from(b'1') => Some(true),
+        _ => None,
+    }
+}
+
+/// A value as tokens: braces of category 1 and 2, the rest other
+/// characters.
+fn value_tokens(v: &[u8]) -> Vec<Token> {
+    v.iter()
+        .map(|&c| match c {
+            b'{' => Token::LEFT_BRACE,
+            b'}' => Token::RIGHT_BRACE,
+            _ => Token::other(u32::from(c)),
+        })
+        .collect()
+}
+
 /// What ragged2e's hook code runs.
 const RAGGED_NAMES: &[&str] = &[
     "@raggedtwoe@everyselectfont",
@@ -360,6 +475,7 @@ struct State {
     groups: Vec<Group>,
     misc: Vec<CsId>,
     ragged: super::deps::Deps,
+    funcs: super::deps::Deps,
 }
 
 thread_local! {
@@ -424,6 +540,7 @@ impl State {
             groups,
             misc,
             ragged: super::deps::Deps::new("pgfmath ragged2e", RAGGED_NAMES, RAGGED_OK),
+            funcs: super::deps::Deps::new("pgfmath functions", FUNC_NAMES, FUNC_OK),
         }
     }
 
@@ -579,34 +696,14 @@ fn collect_arg(e: &Engine) -> Option<Arg> {
 enum Tk {
     /// A character (ASCII) and its category.
     Ch(u8, u8),
+    /// A space token.
+    Space,
     /// A dimension register: value, name.
     Dimen(i32, CsId),
     /// A count register: value, name.
     Count(i32, CsId),
     /// One of the `@` appended by `\pgfmathparse@@`.
     End,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Op {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Pow,
-    Open,
-    Neg,
-}
-
-impl Op {
-    fn precedence(self) -> i32 {
-        match self {
-            Op::Add | Op::Sub | Op::Neg => 500,
-            Op::Mul | Op::Div => 700,
-            Op::Pow => 900,
-            Op::Open => 5,
-        }
-    }
 }
 
 struct Parser<'a> {
@@ -619,14 +716,18 @@ struct Parser<'a> {
     next: Tk,
     number: Vec<u8>,
     octal: bool,
-    ops: Vec<Op>,
+    /// The operation stack: operator and function names, as pgfmath
+    /// pushes them (`+`, `neg`, `(`, `sin`, `==`, …).
+    ops: Vec<Vec<u8>>,
+    /// The operand stack: values as pgfmath keeps them (strings, with
+    /// braces for lists).
     vals: Vec<Vec<u8>>,
     result: Option<Vec<u8>>,
     units: bool,
-    loops: u32,
     pow_used: bool,
     font: u32,
     name: Vec<u8>,
+    fx: Fx<'a>,
 }
 
 fn is_numeric(c: u8) -> bool {
@@ -634,7 +735,19 @@ fn is_numeric(c: u8) -> bool {
 }
 
 impl Parser<'_> {
+    /// The next token, after spaces (`\pgfmath@parse@ifbgroup` skips them,
+    /// and undelimited arguments do).
     fn fetch(&mut self) -> R<Tk> {
+        loop {
+            let t = self.fetch_raw()?;
+            if t != Tk::Space {
+                return Ok(t);
+            }
+        }
+    }
+
+    /// The next token, spaces included (`\futurelet`).
+    fn fetch_raw(&mut self) -> R<Tk> {
         if let Some(t) = self.pending.take() {
             return Ok(t);
         }
@@ -643,10 +756,15 @@ impl Parser<'_> {
         Ok(t)
     }
 
+    fn peek_raw(&self) -> Option<Tk> {
+        self.pending.or_else(|| self.s.get(self.i).copied())
+    }
+
     /// `\string` of an expression token, appended to `out`.
     fn string(&self, t: Tk, out: &mut Vec<u8>) {
         match t {
             Tk::Ch(c, _) => out.push(c),
+            Tk::Space => out.push(b' '),
             Tk::End => out.push(b'@'),
             Tk::Dimen(_, cs) | Tk::Count(_, cs) => {
                 out.push(b'\\');
@@ -655,9 +773,7 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether `\csname <prefix><parts>\endcsname` is defined (not
-    /// `\relax`).
-    fn table(&mut self, prefix: &str, mid: &[u8], parts: &[Tk], suffix: &str) -> bool {
+    fn table_cs(&mut self, prefix: &str, mid: &[u8], parts: &[Tk], suffix: &str) -> Option<CsId> {
         let mut name = std::mem::take(&mut self.name);
         name.clear();
         name.extend_from_slice(prefix.as_bytes());
@@ -666,12 +782,64 @@ impl Parser<'_> {
             self.string(t, &mut name);
         }
         name.extend_from_slice(suffix.as_bytes());
-        let r = match self.e.hash.lookup(&name) {
-            None => false,
-            Some(id) => !absent(self.e.eqtb.meaning(id), self.relax),
-        };
+        let r = self
+            .e
+            .hash
+            .lookup(&name)
+            .filter(|&id| !absent(self.e.eqtb.meaning(id), self.relax));
         self.name = name;
         r
+    }
+
+    /// Whether `\csname <prefix><parts>\endcsname` is defined (not
+    /// `\relax`).
+    fn table(&mut self, prefix: &str, mid: &[u8], parts: &[Tk], suffix: &str) -> bool {
+        self.table_cs(prefix, mid, parts, suffix).is_some()
+    }
+
+    /// The text of a table entry (a parameterless macro of letters and
+    /// other characters).
+    fn table_text(&mut self, prefix: &str, mid: &[u8], suffix: &str) -> R<Vec<u8>> {
+        let cs = self.table_cs(prefix, mid, &[], suffix).ok_or(Decline)?;
+        let m = self.e.eqtb.meaning(cs);
+        if m.cmd != Cmd::Call {
+            return Err(Decline);
+        }
+        let body = plain_body(self.e, cs).ok_or(Decline)?;
+        let mut out = Vec::with_capacity(body.len());
+        for &t in body {
+            if t.is_cs()
+                || t.chr() > 0x7F
+                || !(t.cmd_code() == Cmd::OtherChar as u32 || t.cmd_code() == Cmd::Letter as u32)
+            {
+                return Err(Decline);
+            }
+            out.push(t.chr() as u8);
+        }
+        Ok(out)
+    }
+
+    /// `\pgfmath@operation@<name>@<what>` as a number (`\ifnum` of it).
+    fn op_number(&mut self, name: &[u8], what: &str) -> R<i64> {
+        let text = self.table_text("pgfmath@operation@", name, what)?;
+        pgfdim::scan_int(&text)
+    }
+
+    /// Whether the body of `\pgfmath@operation@<t>@<what>` is `\ifx`-equal
+    /// to a macro holding the token `t` (pgfmath's `\pgfmath@token`).
+    fn op_is(&mut self, t: Tk, what: &str) -> bool {
+        let Some(cs) = self.table_cs("pgfmath@operation@", b"", &[t], what) else {
+            return false;
+        };
+        let Some(body) = plain_body(self.e, cs) else {
+            return false;
+        };
+        match (t, body) {
+            (Tk::Ch(c, cat), [b]) => {
+                !b.is_cs() && b.chr() == u32::from(c) && b.cmd_code() == u32::from(cat)
+            }
+            _ => false,
+        }
     }
 
     /// `\pgfmath@parse@@operand`.
@@ -681,26 +849,75 @@ impl Parser<'_> {
             match t {
                 Tk::Ch(b'+', 12) => continue,
                 Tk::Ch(b'-', 12) => {
-                    self.ops.push(Op::Neg);
-                    continue;
-                }
-                Tk::Ch(b'(', 12) => {
-                    self.ops.push(Op::Open);
+                    self.ops.push(b"neg".to_vec());
                     continue;
                 }
                 _ => {}
             }
-            if self.table("pgfmath@operation@", b"", &[t], "@prefix") {
-                return Err(Decline); // another prefix operator
+            if self.op_is(t, "@prefix") {
+                // \pgfmath@parse@prefix@operator
+                match t {
+                    Tk::Ch(b'!', 12) => self.ops.push(b"not".to_vec()),
+                    Tk::Ch(b'(', 12) => self.ops.push(b"(".to_vec()),
+                    _ => return Err(Decline), // quotes, `<`, `[`
+                }
+                continue;
             }
             if self.table("pgfmath@token@functional@", b"", &[t], "") {
-                return Err(Decline); // a function
+                return self.function(t);
             }
             self.number.clear();
             self.octal = matches!(t, Tk::Ch(b'0', _));
             self.next = t;
             return self.parse_number();
         }
+    }
+
+    /// `\pgfmath@parse@function` …: the name, then `\pgfmath@parse@@@@function`.
+    fn function(&mut self, first: Tk) -> R<()> {
+        let mut name = Vec::new();
+        self.string(first, &mut name);
+        // \pgfmath@parse@ifbgroup skips spaces after the first character;
+        // \pgfmath@parse@function@ (\futurelet) does not after the others.
+        let mut first_step = true;
+        let token = loop {
+            if first_step {
+                while self.peek_raw() == Some(Tk::Space) {
+                    self.fetch_raw()?;
+                }
+                first_step = false;
+            }
+            match self.peek_raw() {
+                Some(Tk::Space) => break None,
+                None => return Err(Decline),
+                Some(_) => {}
+            }
+            let t = self.fetch_raw()?;
+            if self.table("pgfmath@token@functional@", b"", &[t], "")
+                || self.table("pgfmath@token@number@", b"", &[t], "")
+            {
+                self.string(t, &mut name);
+            } else {
+                break Some(t);
+            }
+        };
+        if !self.table("pgfmath@function@", &name, &[], "") {
+            return Err(Decline); // unknown function: pgfmath's error
+        }
+        let arity = self.op_number(&name, "@arity")?;
+        if arity == 0 {
+            let r = self.fx.call(&name, &[]).ok_or(Decline)??;
+            self.push_val(r);
+            if let Some(t) = token {
+                self.pending = Some(t);
+            }
+            return self.parse_two_operator();
+        }
+        self.ops.push(name);
+        if let Some(t) = token {
+            self.pending = Some(t);
+        }
+        self.operand()
     }
 
     fn push_val(&mut self, v: Vec<u8>) {
@@ -759,10 +976,11 @@ impl Parser<'_> {
                         self.push_val(pgfdim::print(d));
                         return self.parse_two_operator();
                     }
-                    if self.table("pgfmath@token@unit@", b"", &[token], "")
-                        || self.table("pgfmath@token@exponent@", b"", &[token], "")
-                    {
+                    if self.table("pgfmath@token@unit@", b"", &[token], "") {
                         return Err(Decline);
+                    }
+                    if self.table("pgfmath@token@exponent@", b"", &[token], "") {
+                        return self.exponent();
                     }
                     let number = std::mem::take(&mut self.number);
                     let base = self.table("pgfmath@base@", &number, &[token], "");
@@ -779,6 +997,47 @@ impl Parser<'_> {
                 }
             }
         }
+    }
+
+    /// `\pgfmath@parse@exponent`: `\pgfmath@count` reads an integer from
+    /// `\pgfmath@token@next` and the rest of the input, then
+    /// `\pgfmathscientific`.
+    fn exponent(&mut self) -> R<()> {
+        // scan_int: spaces and signs, then digits of category 12, then one
+        // optional space.
+        let mut negative = false;
+        let mut t = self.next;
+        loop {
+            match t {
+                Tk::Space => {}
+                Tk::Ch(b'+', 12) => {}
+                Tk::Ch(b'-', 12) => negative = !negative,
+                _ => break,
+            }
+            t = self.fetch_raw()?;
+        }
+        let mut digits = Vec::new();
+        while let Tk::Ch(c, 12) = t {
+            if !c.is_ascii_digit() {
+                break;
+            }
+            digits.push(c);
+            t = self.fetch_raw()?;
+        }
+        if digits.is_empty() {
+            return Err(Decline); // Missing number, or a register
+        }
+        if t != Tk::Space {
+            self.pending = Some(t);
+        }
+        let mut n = pgfdim::scan_int(&digits)?;
+        if negative {
+            n = -n;
+        }
+        let number = std::mem::take(&mut self.number);
+        let r = self.fx.scientific(&number, n)?;
+        self.push_val(r);
+        self.parse_two_operator()
     }
 
     /// `\pgfmath@parse@operator`: one more token.
@@ -799,71 +1058,161 @@ impl Parser<'_> {
     /// `\pgfmath@parse@@@operator`.
     fn operator(&mut self) -> R<()> {
         let (token, next) = (self.token, self.next);
-        if self.table("pgfmath@operator@", b"", &[token, next], "")
-            || !self.table("pgfmath@operator@", b"", &[token], "")
-        {
+        if self.table("pgfmath@operator@", b"", &[token, next], "") {
+            let mut op = Vec::new();
+            self.string(token, &mut op);
+            self.string(next, &mut op);
+            self.process(&op)?;
+            return self.operand();
+        }
+        if !self.table("pgfmath@operator@", b"", &[token], "") {
             return Err(Decline);
         }
-        let op = match token {
-            Tk::End => None,
-            Tk::Ch(b')', 12) => None,
-            Tk::Ch(c, _) => Some(match c {
-                b'+' => Op::Add,
-                b'-' => Op::Sub,
-                b'*' => Op::Mul,
-                b'/' => Op::Div,
-                b'^' => Op::Pow,
-                _ => return Err(Decline),
-            }),
-            _ => return Err(Decline),
-        };
-        let precedence = match (op, token) {
-            (Some(o), _) => o.precedence(),
-            (None, Tk::End) => 0,
-            _ => 4,
-        };
-        // \pgfmath@operation@process.
-        while let Some(&top) = self.ops.last() {
-            if precedence > top.precedence() {
+        let mut op = Vec::new();
+        self.string(token, &mut op);
+        self.process(&op)?;
+        if token == Tk::End {
+            return Ok(());
+        }
+        if self.op_is(token, "@postfix") {
+            if next == Tk::Ch(b'[', 12) {
+                return Err(Decline);
+            }
+            return self.parse_operator();
+        }
+        self.pending = Some(next);
+        self.operand()
+    }
+
+    /// `\pgfmath@operation@process{op}`.
+    fn process(&mut self, op: &[u8]) -> R<()> {
+        let prec = self.op_number(op, "@precedence")?;
+        // \pgfmath@operation@@process.
+        while let Some(top) = self.ops.last().cloned() {
+            if prec > self.op_number(&top, "@precedence")? {
                 break;
             }
-            self.ops.pop();
-            let a = self.vals.pop().ok_or(Decline)?;
-            let r = match top {
-                Op::Neg => pgfdim::neg(&a)?,
-                Op::Open => a,
-                _ => {
-                    let b = self.vals.pop().ok_or(Decline)?;
-                    match top {
-                        Op::Add => pgfdim::add(&b, &a)?,
-                        Op::Sub => pgfdim::subtract(&b, &a)?,
-                        Op::Mul => pgfdim::multiply(&b, &a)?,
-                        Op::Div => pgfdim::divide(&b, &a)?,
-                        _ => {
-                            self.pow_used = true;
-                            let (r, loops) = pgfdim::pow(&b, &a)?;
-                            if loops > 0 {
-                                self.loops = loops;
-                            }
-                            r
-                        }
-                    }
-                }
+            let r = if self.table("pgfmath@operator@", &top, &[], "") {
+                self.operator_process()?
+            } else {
+                self.function_process()?
             };
             self.push_val(r);
-            if top == Op::Open && op.is_none() && token != Tk::End {
-                break; // the group `()` is closed
+            let mut pair = top.clone();
+            pair.extend_from_slice(op);
+            if self.table("pgfmath@token@group@", &pair, &[], "") {
+                break;
             }
         }
-        match op {
-            Some(o) => {
-                self.ops.push(o);
-                self.pending = Some(next);
-                self.operand()
-            }
-            None if token == Tk::End => Ok(()),
-            None => self.parse_operator(),
+        if !self.table("pgfmath@token@specials@", op, &[], "") {
+            self.ops.push(op.to_vec());
         }
+        Ok(())
+    }
+
+    /// `\pgfmath@operator@@@process`.
+    fn operator_process(&mut self) -> R<Vec<u8>> {
+        let op = self.ops.pop().ok_or(Decline)?;
+        let a = self.vals.pop().ok_or(Decline)?;
+        let arity = self.op_number(&op, "@arity")?;
+        let name = self.table_text("pgfmath@operation@", &op, "@name")?;
+        match arity {
+            1 => self.apply(&name, &[&a]),
+            2 => {
+                let b = self.vals.pop().ok_or(Decline)?;
+                self.apply(&name, &[&b, &a])
+            }
+            3 => {
+                let b = self.vals.pop().ok_or(Decline)?;
+                let rest = pgffunc::split_args(&a).ok_or(Decline)?;
+                if rest.len() != 2 {
+                    return Err(Decline);
+                }
+                self.apply(&name, &[&b, rest[0], rest[1]])
+            }
+            _ => Err(Decline),
+        }
+    }
+
+    /// `\pgfmath@function@@@process`.
+    fn function_process(&mut self) -> R<Vec<u8>> {
+        let f = self.ops.last().cloned().ok_or(Decline)?;
+        if self.op_number(&f, "@arity")? <= 0 {
+            return Err(Decline);
+        }
+        self.ops.pop();
+        let o = self.vals.pop().ok_or(Decline)?;
+        let arity = self.op_number(&f, "@arity")?;
+        if arity > 1 && arity <= 9 {
+            let args = pgffunc::split_args(&o).ok_or(Decline)?;
+            if args.len() as i64 != arity {
+                return Err(Decline);
+            }
+            self.apply(&f, &args)
+        } else {
+            self.apply(&f, &[&o])
+        }
+    }
+
+    /// `\pgfmath<name>@` on its arguments: the internal functions of the
+    /// parser, or [`Fx::call`].
+    fn apply(&mut self, name: &[u8], args: &[&[u8]]) -> R<Vec<u8>> {
+        match (name, args) {
+            // \pgfmath@protected@edef\pgfmathresult{#1}: plain text.
+            (b"@startgroup", [a]) => Ok(a.to_vec()),
+            (b"@collect", [a, b]) => {
+                let mut r = match strip(a)? {
+                    (s, true) if s == *a => s,
+                    (s, _) => braced(&s),
+                };
+                let (s, _) = strip(b)?;
+                r.extend(braced(&s));
+                Ok(r)
+            }
+            (b"@@collect", [a, b]) => {
+                let mut r = braced(a);
+                r.extend(braced(b));
+                Ok(r)
+            }
+            (b"pow", _) => {
+                self.pow_used = true;
+                self.fx.call(name, args).ok_or(Decline)?
+            }
+            _ => self.fx.call(name, args).ok_or(Decline)?,
+        }
+    }
+}
+
+fn braced(s: &[u8]) -> Vec<u8> {
+    let mut r = Vec::with_capacity(s.len() + 2);
+    r.push(b'{');
+    r.extend_from_slice(s);
+    r.push(b'}');
+    r
+}
+
+/// `\pgfmath@bgroup@strip`: the value without enclosing groups, and
+/// whether `\pgfmath@token@let` ends up as `\bgroup` (the value is still
+/// several groups). Values with braces in other places decline.
+fn strip(s: &[u8]) -> R<(Vec<u8>, bool)> {
+    let mut s = s;
+    loop {
+        if s.first() != Some(&b'{') {
+            if s.iter().any(|&c| c == b'{' || c == b'}') {
+                return Err(Decline);
+            }
+            return Ok((s.to_vec(), false));
+        }
+        let groups = pgffunc::split_args(s).ok_or(Decline)?;
+        let whole = groups.len() == 1 && groups[0].len() + 2 == s.len();
+        if !whole {
+            // Several groups: kept as they are.
+            if groups.iter().map(|g| g.len() + 2).sum::<usize>() != s.len() {
+                return Err(Decline);
+            }
+            return Ok((s.to_vec(), true));
+        }
+        s = &s[1..s.len() - 1];
     }
 }
 
@@ -1062,16 +1411,14 @@ fn lex(e: &Engine, tokens: &[Token], scratch: (u32, u32)) -> Option<Vec<Tk>> {
         let ok = match cat {
             10 => c == b' ',
             11 => c.is_ascii_alphabetic(),
-            12 => c.is_ascii_alphanumeric() || b".+-*/^()".contains(&c),
+            12 => c.is_ascii_alphanumeric() || b".+-*/^()<>=!?:,&|".contains(&c),
             7 => c == b'^',
             _ => false,
         };
         if !ok {
             return None;
         }
-        if cat != 10 {
-            s.push(Tk::Ch(c, cat));
-        }
+        s.push(if cat == 10 { Tk::Space } else { Tk::Ch(c, cat) });
     }
     s.extend([Tk::End; 4]);
     Some(s)
@@ -1121,11 +1468,11 @@ fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
                     .lookup(format!("pgfmath@token@numeric@{}", t.chr() as u8 as char).as_bytes())
                     .unwrap_or(crate::hash::NO_CS)
             });
-            Some((arg.tokens.clone(), false, 0, last, None))
+            Some((arg.tokens.clone(), false, None, None, last, None))
         } else {
-            slow(e, st, &misc, &arg.tokens).map(|(r, units, loops, font_name)| {
-                let r = r.into_iter().map(|c| Token::other(u32::from(c))).collect();
-                (r, units, loops, Some(id(M::Specials)), font_name)
+            slow(e, st, &misc, &arg.tokens).map(|(r, units, loops, seed, font_name)| {
+                let r = value_tokens(&r);
+                (r, units, loops, seed, Some(id(M::Specials)), font_name)
             })
         };
         if super::debug() {
@@ -1146,7 +1493,7 @@ fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
             };
             eprintln!("[native] pgfmath {what}: {text}");
         }
-        let Some((result, units, loops, last_cs, font_name)) = outcome else {
+        let Some((result, units, loops, seed, last_cs, font_name)) = outcome else {
             return false;
         };
         // Commit: consume the argument, then the assignments.
@@ -1164,16 +1511,18 @@ fn run_parse(e: &mut Engine, _args: &[TokenList]) -> bool {
         let (u, f) = (truth(units), truth(false));
         e.geq_define(Loc::Cs(id(M::UnitsDeclared)), Val::Meaning(u));
         e.geq_define(Loc::Cs(id(M::MathUnitsDeclared)), Val::Meaning(f));
-        if loops > 0 {
-            let body = std::iter::once(Token::END_MATCH)
-                .chain(
-                    (loops + 1)
-                        .to_string()
-                        .bytes()
-                        .map(|c| Token::other(u32::from(c))),
-                )
-                .collect::<Vec<_>>();
-            e.geq_define(Loc::Cs(id(M::LoopTemp)), macro_val(body));
+        let digits = |v: i64| {
+            std::iter::once(Token::END_MATCH)
+                .chain(v.to_string().bytes().map(|c| Token::other(u32::from(c))))
+                .collect::<Vec<_>>()
+        };
+        if let Some(v) = loops {
+            e.geq_define(Loc::Cs(id(M::LoopTemp)), macro_val(digits(v)));
+        }
+        if let Some(z) = seed
+            && let Some(cs) = e.hash.lookup(b"pgfmath@rnd@z")
+        {
+            e.geq_define(Loc::Cs(cs), macro_val(digits(z)));
         }
         if let Some(x) = font_name {
             e.geq_define(
@@ -1207,9 +1556,9 @@ fn macro_val(tokens: Vec<Token>) -> Val {
     })
 }
 
-/// The slow path: result digits, units flag, `\pgfmathloop` iterations,
-/// new `\font@name`.
-type Slow = (Vec<u8>, bool, u32, Option<CsId>);
+/// The slow path: result text, units flag, the value `\pgfmathloop` left
+/// in `\pgfmathloop@temp`, the random seed, new `\font@name`.
+type Slow = (Vec<u8>, bool, Option<i64>, Option<i64>, Option<CsId>);
 
 fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<Slow> {
     let id = |m: M| misc[m as usize];
@@ -1223,6 +1572,12 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     }
     let Some((font, font_name)) = selectfont_font(e, misc) else {
         return why("selectfont");
+    };
+    if !st.funcs.check(e) {
+        return why("function dependencies");
+    }
+    let Some(rad) = trig_format(e) else {
+        return why("trig format");
     };
     let reg = |m: M| e.eqtb.meaning(id(m)).chr.wrapping_sub(REG_OFFSET);
     let Some(s) = lex(e, tokens, (reg(M::PgfmathDimen), reg(M::PgfmathCount))) else {
@@ -1245,10 +1600,10 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
         vals: Vec::new(),
         result: None,
         units: false,
-        loops: 0,
         pow_used: false,
         font,
         name: Vec::new(),
+        fx: Fx::new(e, rad),
     };
     if let Some(&t) = tokens
         .iter()
@@ -1278,5 +1633,5 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     if p.pow_used && !same(e, id(M::PgfX), id(M::PgfmathX)) {
         return None;
     }
-    Some((p.result?, p.units, p.loops, font_name))
+    Some((p.result?, p.units, p.fx.loop_temp, p.fx.seed, font_name))
 }

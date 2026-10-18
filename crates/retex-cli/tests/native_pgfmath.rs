@@ -109,6 +109,11 @@ const FIXED: &[&str] = &[
     "1mu",
 ];
 
+thread_local! {
+    /// Whether random expressions contain functions.
+    static FUNCTIONS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A small deterministic generator (a linear congruential one).
 struct Rng(u64);
 
@@ -154,7 +159,78 @@ fn number(r: &mut Rng) -> String {
     }
 }
 
+/// A function call, a constant, a comparison or a conditional.
+fn function(r: &mut Rng, depth: u32) -> String {
+    let small = |r: &mut Rng| format!("{}.{}", r.below(10), r.below(1000));
+    let arg = |r: &mut Rng| {
+        if depth < 2 && r.below(3) == 0 {
+            expr(r, depth + 1)
+        } else {
+            match r.below(4) {
+                0 => small(r),
+                1 => format!("-{}", small(r)),
+                2 => format!("{}.{}", r.below(400), r.below(100)),
+                _ => number(r),
+            }
+        }
+    };
+    match r.below(34) {
+        0 => format!("sin({})", arg(r)),
+        1 => format!("cos({})", arg(r)),
+        2 => format!("tan({})", arg(r)),
+        3 => format!("atan({})", arg(r)),
+        4 => format!("atan2({},{})", arg(r), arg(r)),
+        5 => format!("veclen({},{})", arg(r), arg(r)),
+        6 => format!("sqrt({})", arg(r)),
+        7 => format!("abs({})", arg(r)),
+        8 => format!("min({},{},{})", arg(r), arg(r), arg(r)),
+        9 => format!("max({},{})", arg(r), arg(r)),
+        10 => format!("mod({},{})", arg(r), arg(r)),
+        11 => format!("round({})", arg(r)),
+        12 => format!("floor({})", arg(r)),
+        13 => format!("ceil({})", arg(r)),
+        14 => format!("exp({})", small(r)),
+        15 => format!("ln({})", arg(r)),
+        16 => format!(
+            "pow({},{})",
+            small(r),
+            r.pick(&["2", "3", "0.5", "1.5", "-1", "-0.5"])
+        ),
+        17 => format!("deg({})", small(r)),
+        18 => format!("rad({})", arg(r)),
+        19 => r
+            .pick(&["pi", "e", "rnd", "rand", "true", "false", "pi*2", "2*pi"])
+            .into(),
+        20 => format!(
+            "{}{}{}",
+            arg(r),
+            r.pick(&["<", ">", "==", "!=", "<=", ">="]),
+            arg(r)
+        ),
+        21 => format!("{}?{}:{}", arg(r), arg(r), arg(r)),
+        22 => format!("!{}", arg(r)),
+        23 => format!("{}{}{}", arg(r), r.pick(&["&&", "||"]), arg(r)),
+        24 => format!(
+            "{}e{}",
+            small(r),
+            r.pick(&["1", "2", "-1", "-3", "+2", "0", "-5"])
+        ),
+        25 => format!("{}!", r.below(8)),
+        26 => format!("{} r", small(r)),
+        27 => format!("sin {}", small(r)),
+        28 => format!("asin({})", r.pick(&["0.5", "-0.25", "1", "0", "0.123"])),
+        29 => format!("acos({})", r.pick(&["0.5", "-0.25", "1", "0", "0.987"])),
+        30 => format!("max({})", arg(r)),
+        31 => format!("veclen({},{})*{}", arg(r), arg(r), small(r)),
+        32 => format!("(1,{})", arg(r)),
+        _ => format!("cos({})*sin({})", arg(r), arg(r)),
+    }
+}
+
 fn operand(r: &mut Rng, depth: u32) -> String {
+    if FUNCTIONS.with(|f| f.get()) && depth < 3 && r.below(3) == 0 {
+        return function(r, depth);
+    }
     match r.below(20) {
         0 | 1 if depth < 3 => format!("({})", expr(r, depth + 1)),
         2 | 3 => format!("-{}", operand(r, depth)),
@@ -207,8 +283,8 @@ fn document(exprs: &[String], ragged: bool) -> String {
          \\def\\T#1{\\leavevmode\\pgfmathparse{#1}\\immediate\\write\\out{[\\detokenize{#1}] \
          [\\meaning\\pgfmathresult] \\ifpgfmathunitsdeclared U\\else N\\fi\
          \\ifpgfmathmathunitsdeclared M\\else -\\fi\\space\\meaning\\pgfmathloop@temp\\space\
-         \\meaning\\font@name\\space\\expandafter\\string\\lastnamedcs}\\par}\n\
-         \\begin{document}\n\\scrollmode\n",
+         \\meaning\\font@name\\space\\expandafter\\string\\lastnamedcs\\space\\pgfmath@rnd@z}\\par}\n\
+         \\begin{document}\n\\scrollmode\\pgfmathsetseed{4242}\n",
     );
     if ragged {
         // ragged2e's code in the selectfont hook, inactive and active.
@@ -240,7 +316,8 @@ fn run(dir: &Path, name: &str, native: bool) -> (String, String) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
     cmd.args(["--no-aux-dir", "--passes=1", &format!("{name}.tex")])
         .current_dir(dir)
-        .env("RETEX_NATIVE_DEBUG", "1");
+        .env("RETEX_NATIVE_DEBUG", "1")
+        .env("SOURCE_DATE_EPOCH", "0");
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
@@ -266,9 +343,31 @@ fn native_pgfmathparse_matches_tex_code() {
     // With ragged2e (its code in the selectfont hook).
     chunks.push(chunks[0].clone());
     chunks.push((0..100).map(|_| expr(&mut r, 0)).collect());
+    // Functions (RETEX_PGFMATH_CASES=<n> for more), in degrees and then
+    // in radians.
+    FUNCTIONS.with(|f| f.set(true));
+    let cases: usize = std::env::var("RETEX_PGFMATH_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(240);
+    let first_function_chunk = chunks.len();
+    for _ in 0..cases.div_ceil(40) {
+        chunks.push((0..40).map(|_| expr(&mut r, 0)).collect());
+    }
+    let radians = chunks.len();
+    for _ in 0..(cases / 4).div_ceil(40) {
+        chunks.push((0..40).map(|_| expr(&mut r, 0)).collect());
+    }
+    let _ = first_function_chunk;
     let mut compared = 0;
     for (k, exprs) in chunks.iter().enumerate() {
-        let doc = document(exprs, k >= 2);
+        let mut doc = document(exprs, k == 2 || k == 3);
+        if k >= radians {
+            doc = doc.replace(
+                "\\begin{document}",
+                "\\pgfkeys{/pgf/trig format=rad}\\begin{document}",
+            );
+        }
         for name in [format!("n{k}"), format!("r{k}")] {
             std::fs::write(dir.join(format!("{name}.tex")), &doc).unwrap();
         }
@@ -282,13 +381,26 @@ fn native_pgfmathparse_matches_tex_code() {
             log.contains("pgfmath native:"),
             "the native code never ran:\n{log}"
         );
-        if k >= 2 {
+        if k == 2 || k == 3 {
             assert!(
                 log.contains("ragged2e dependencies: 0x6a4c7fbe2f8b6a95 matched"),
                 "ragged2e's active hook code was not seen"
             );
         }
         assert!(!reference.is_empty(), "no results");
+        eprintln!(
+            "document {k}: {} native, {} declined",
+            log.matches("pgfmath native:").count(),
+            log.matches("pgfmath declined:").count()
+        );
+        if std::env::var_os("RETEX_SHOW_DECLINES").is_some() {
+            for l in log
+                .lines()
+                .filter(|l| l.contains("pgfmath declined:") || l.contains("pgfmath declines ("))
+            {
+                eprintln!("  {l}");
+            }
+        }
         for (i, (a, b)) in native.lines().zip(reference.lines()).enumerate() {
             assert_eq!(a, b, "document {k}, line {}", i + 1);
         }

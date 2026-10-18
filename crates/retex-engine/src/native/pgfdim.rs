@@ -273,6 +273,59 @@ pub fn adv(x: i32, y: i32) -> R<i32> {
     Ok(r as i32)
 }
 
+/// `\advance<count>by<n>` (declining outside the range of integers).
+pub fn cadv(x: i64, y: i64) -> R<i64> {
+    let r = x + y;
+    if r.abs() > INFINITY {
+        return Err(Decline);
+    }
+    Ok(r)
+}
+
+/// `\multiply<dimen>by<n>`: `nx_plus_y`, an arithmetic overflow beyond
+/// `2^30 - 1`.
+pub fn dmul(x: i32, n: i64) -> R<i32> {
+    let n = i32::try_from(n).map_err(|_| Decline)?;
+    arith::nx_plus_y(n, x, 0).map_err(|_| Decline)
+}
+
+/// `\divide<dimen>by<n>`.
+pub fn ddiv(x: i32, n: i64) -> R<i32> {
+    Ok(tex_divide(i64::from(x), n)? as i32)
+}
+
+/// The integer part of `\the<dimen>` as a count reads it (`-0.5pt` is 0).
+pub fn int_part(x: i32) -> i64 {
+    let v = i64::from(x).abs() / i64::from(UNITY);
+    if x < 0 { -v } else { v }
+}
+
+/// `\count=<s>` where the integer is followed by other text: the value and
+/// the number of bytes it takes (signs and digits).
+pub fn scan_int_prefix(s: &[u8]) -> R<(i64, usize)> {
+    let mut i = 0;
+    let mut negative = false;
+    while i < s.len() && (s[i] == b'+' || s[i] == b'-') {
+        if s[i] == b'-' {
+            negative = !negative;
+        }
+        i += 1;
+    }
+    let start = i;
+    let mut v: i64 = 0;
+    while i < s.len() && s[i].is_ascii_digit() {
+        v = v * 10 + i64::from(s[i] - b'0');
+        if v > INFINITY {
+            return Err(Decline);
+        }
+        i += 1;
+    }
+    if i == start {
+        return Err(Decline); // Missing number (or an octal/hex/char prefix)
+    }
+    Ok((if negative { -v } else { v }, i))
+}
+
 /// `\pgfmathadd@`.
 pub fn add(a: &[u8], b: &[u8]) -> R<Vec<u8>> {
     let x = scan_pt(a)?;
@@ -448,40 +501,6 @@ pub fn divide(a: &[u8], b: &[u8]) -> R<Vec<u8>> {
     }
 }
 
-/// `\pgfmathpow@` for integer exponents. Also returns the number of
-/// iterations of its `\pgfmathloop`, which leaves `\pgfmathloop@temp`
-/// globally set to that number plus one.
-pub fn pow(a: &[u8], b: &[u8]) -> R<(Vec<u8>, u32)> {
-    let mut xa = scan_pt(a)?;
-    let xb = scan_pt(b)?;
-    let mut iterations = 0;
-    let x = if xa == 0 {
-        if xb == 0 { UNITY } else { 0 }
-    } else {
-        let (mut n, frac) = int_and_fraction(xb)?;
-        if n < 0 {
-            n = -n;
-            xa = scan_pt(&reciprocal(a)?)?;
-        }
-        if frac != 0 {
-            return Err(Decline); // \pgfmathln@ and \pgfmathexp@
-        }
-        let mut x = UNITY;
-        while n > 0 {
-            if n % 2 != 0 {
-                x = scan_factor(&print(x), xa)?;
-            }
-            if n > 1 {
-                xa = scan_factor(&print(xa), xa)?;
-            }
-            n /= 2;
-            iterations += 1;
-        }
-        x
-    };
-    Ok((returnone(x)?, iterations))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -511,7 +530,6 @@ mod tests {
         assert_eq!(s(divide(b"10", b"4")), "2.5");
         assert_eq!(s(divide(b"1", b"0.5")), "2.0");
         assert_eq!(s(neg(b"-2")), "2.0");
-        assert_eq!(pow(b"2", b"10").map(|p| p.1), Ok(4));
         assert_eq!(divide(b"1", b"0"), Err(Decline));
     }
 }

@@ -48,6 +48,7 @@ mod l3fp;
 mod l3keyval;
 mod latex;
 mod pgfdim;
+mod pgffunc;
 mod pgfmath;
 mod pgfsys;
 mod xcolor;
