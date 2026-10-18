@@ -1510,20 +1510,12 @@ impl Engine {
         self.tail_append(p);
     }
 
-    /// `\leftghost`, `\rightghost`.
+    /// `\leftghost`, `\rightghost`: LuaTeX 1.22 reads the next token,
+    /// expanding macros, and appends nothing (observed: `\leftghost 65x`
+    /// gives "5x", `\leftghost\char66` typesets "66", a macro loses its
+    /// first token).
     fn append_ghost(&mut self) {
-        let right = self.cur_chr == 1;
-        self.scan_char_num();
-        let f = self.eqtb.cur_font.val;
-        let g = self.new_char_node(f, self.cur_val as u32);
-        let sub = crate::nodes::glyph_sub::GHOST
-            | if right {
-                crate::nodes::glyph_sub::RIGHT
-            } else {
-                crate::nodes::glyph_sub::LEFT
-            };
-        self.nodes.set_subtype(g, sub);
-        self.tail_append(g);
+        self.get_x_token();
     }
 
     /// `\localleftbox{…}`, `\localrightbox{…}`.
