@@ -46,6 +46,7 @@ mod deps;
 mod hyperxmp;
 mod l3fp;
 mod l3keyval;
+mod latex;
 mod pgfdim;
 mod pgfmath;
 mod pgfsys;
@@ -178,6 +179,7 @@ pub static NATIVES: &[Native] = &[
     xcolor::MCOLOR,
     pgfsys::BP,
     pgfsys::LITERAL,
+    latex::IFNEXTCHAR,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
