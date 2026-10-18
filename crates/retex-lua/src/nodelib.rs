@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use mlua::{Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods, Value};
 use retex_engine::Engine;
-use retex_engine::nodes::{NodeData, NodeRef, id};
+use retex_engine::nodes::{NodeData, NodeRef, id, noad_opt};
 
 use crate::with_engine;
 
@@ -419,7 +419,10 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "left" => R::N(d.left),
                 "degree" => R::N(d.degree),
                 "width" => R::I(d.width.into()),
-                "accent" => R::N(d.accent),
+                // Observed: top_accent is accent; an overlay accent
+                // reads as overlay_accent only.
+                "accent" | "top_accent" if d.options & noad_opt::OVERLAY == 0 => R::N(d.accent),
+                "overlay_accent" if d.options & noad_opt::OVERLAY != 0 => R::N(d.accent),
                 "bot_accent" => R::N(d.bot_accent),
                 "fraction" => R::I(d.fraction.into()),
                 _ => R::Nil,
@@ -637,7 +640,14 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "left" => d.left = r,
                 "degree" => d.degree = r,
                 "width" => d.width = i as i32,
-                "accent" => d.accent = r,
+                "accent" | "top_accent" => {
+                    d.accent = r;
+                    d.options &= !noad_opt::OVERLAY;
+                }
+                "overlay_accent" => {
+                    d.accent = r;
+                    d.options |= noad_opt::OVERLAY;
+                }
                 "bot_accent" => d.bot_accent = r,
                 "fraction" => d.fraction = i as i32,
                 _ => {}

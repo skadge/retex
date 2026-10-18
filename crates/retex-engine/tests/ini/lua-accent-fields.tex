@@ -1,0 +1,28 @@
+% Accent noads: top_accent is accent; an overlay accent reads as overlay_accent only.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\directlua{
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    for n in node.traverse(h) do
+      if n.id == node.id("accent") then
+        local function c(x) return x and (node.type(x.id) .. ":" .. x.char) or "nil" end
+        texio.write_nl("ACC sub=" .. n.subtype .. " accent=" .. c(n.accent) .. " top=" .. c(n.top_accent)
+          .. " bot=" .. c(n.bot_accent) .. " overlay=" .. c(n.overlay_accent)
+          .. " fraction=" .. tostring(n.fraction))
+        local d = node.direct.todirect(n)
+        texio.write_nl("ACC direct " .. tostring(node.direct.getfield(d, "accent") ~= nil) .. " " .. tostring(node.direct.getfield(d, "top_accent") ~= nil))
+      end
+    end
+    return node.mlist_to_hlist(h, style, pen)
+  end)
+}
+\setbox0\hbox{$\mathaccent"7015 a$}
+\setbox0\hbox{$\Umathaccent bottom "0"1"16 a$}
+\setbox0\hbox{$\Umathaccent both "0"1"15 "0"1"16 a$}
+\setbox0\hbox{$\Umathaccent overlay "0"1"17 a$}
+\end

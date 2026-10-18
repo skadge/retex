@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+(./lua-accent-fields.tex
+ACC sub=0 accent=math_char:21 top=math_char:21 bot=nil overlay=nil fraction=0
+ACC direct true true
+ACC sub=0 accent=nil top=nil bot=math_char:22 overlay=nil fraction=0
+ACC direct false false
+ACC sub=0 accent=math_char:21 top=math_char:21 bot=math_char:22 overlay=nil fra
+ction=0
+ACC direct true true
+ACC sub=0 accent=nil top=nil bot=nil overlay=math_char:23 fraction=0
+ACC direct false false)
+No pages of output.
+Transcript written on lua-accent-fields.log.
