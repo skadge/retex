@@ -499,6 +499,9 @@ impl Engine {
                     x += d + *kern;
                     d = 0;
                 }
+                // Observed: LuaTeX stops at a glyph in a vertical list
+                // (Lua code can give `node.vpack` one).
+                NodeData::Glyph(_) => self.confusion("vpack"),
                 _ => {}
             }
             q = self.nodes.next(q);
