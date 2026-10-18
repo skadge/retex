@@ -586,12 +586,34 @@ enum Reg {
     Box,
 }
 
-/// Resolves a register key: a number or the name of a `\countdef`-like
-/// control sequence.
-fn reg_index(lua: &Lua, kind: Reg, k: &Value) -> mlua::Result<u32> {
+/// The error for a register number out of range, as LuaTeX words it
+/// (observed): "incorrect count index", "incorrect index specification
+/// for tex.getbox()".
+fn bad_reg_index(kind: Reg, set: bool) -> mlua::Error {
+    let what = if set { "set" } else { "get" };
+    mlua::Error::runtime(match kind {
+        Reg::Count => "incorrect count index".to_owned(),
+        Reg::Dimen => "incorrect dimen index".to_owned(),
+        Reg::Skip => "incorrect skip index".to_owned(),
+        Reg::MuSkip => "incorrect muskip index".to_owned(),
+        Reg::Attr => "incorrect attribute index".to_owned(),
+        Reg::Toks => format!("incorrect index specification for tex.{what}toks()"),
+        Reg::Box => format!("incorrect index specification for tex.{what}box()"),
+    })
+}
+
+/// Resolves a register key: a number (0 to 65535) or the name of a
+/// `\countdef`-like control sequence. `set`: for an assignment.
+fn reg_index(lua: &Lua, kind: Reg, k: &Value, set: bool) -> mlua::Result<u32> {
+    let number = |n: i64| {
+        u32::try_from(n)
+            .ok()
+            .filter(|&n| (n as usize) < retex_engine::eqtb::NUM_REGISTERS)
+            .ok_or_else(|| bad_reg_index(kind, set))
+    };
     match k {
-        Value::Integer(n) => Ok(*n as u32),
-        Value::Number(n) => Ok(*n as u32),
+        Value::Integer(n) => number(*n),
+        Value::Number(n) => number(*n as i64),
         Value::String(s) => {
             let name = s.as_bytes().to_vec();
             let r = with_engine(lua, |e| {
@@ -637,7 +659,7 @@ fn reg_loc(kind: Reg, n: u32) -> Loc {
 }
 
 fn get_register(lua: &Lua, kind: Reg, k: Value) -> mlua::Result<Value> {
-    let n = reg_index(lua, kind, &k)?;
+    let n = reg_index(lua, kind, &k, false)?;
     let v = with_engine(lua, |e| e.eqtb.get(reg_loc(kind, n)))?;
     val_to_lua(lua, v)
 }
@@ -777,7 +799,7 @@ fn set_register(lua: &Lua, kind: Reg, args: MultiValue) -> mlua::Result<()> {
     if v.len() < 2 {
         return Err(mlua::Error::runtime("register and value expected"));
     }
-    let n = reg_index(lua, kind, &v[0])?;
+    let n = reg_index(lua, kind, &v[0], true)?;
     let val = lua_to_val(lua, kind, &v[1])?;
     with_engine(lua, |e| e.define(global, reg_loc(kind, n), val))
 }
@@ -792,7 +814,7 @@ fn register_table(lua: &Lua, kind: Reg) -> mlua::Result<Table> {
     mt.set(
         "__newindex",
         lua.create_function(move |lua, (_t, k, v): (Table, Value, Value)| {
-            let n = reg_index(lua, kind, &k)?;
+            let n = reg_index(lua, kind, &k, true)?;
             let val = lua_to_val(lua, kind, &v)?;
             with_engine(lua, |e| e.define(false, reg_loc(kind, n), val))
         })?,
