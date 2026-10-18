@@ -175,11 +175,24 @@ Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
 parallel font and PDF work. Faster reruns: resume a pass from a snapshot of
 the engine state taken just before the first read of an auxiliary file.
 
+## 1.0 gates
+
+1.0 is tagged when:
+
+1. **Conformance**: every test that real luatex passes in the latex2e, l3
+   and pgf suites also passes with retex.
+2. **Command line**: every `luatex` option is accepted and has its effect
+   (done; see CHANGELOG).
+3. **SyncTeX**: `-synctex=1` writes a `.synctex.gz` file with which
+   forward and inverse search (`synctex view`, `synctex edit`, as editors
+   use them) give the same results as lualatex's file on every sample
+   in `samples/m1`–`m5` and the local real-world samples, and that is
+   byte-identical to lualatex's (paths normalized) on simple documents.
+   The format comes from `man 5 synctex` and lualatex's observed output.
+
 ## After 1.0
 
-1.0 is tagged when every test that real luatex passes in the latex2e, l3
-and pgf suites also passes with retex. After that, three larger features,
-in this order.
+Three larger features, in this order.
 
 ### P1 — Native SVG images
 `\includegraphics{figure.svg}` works directly: no Inkscape, no
