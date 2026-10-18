@@ -786,7 +786,7 @@ fn lua_to_box(lua: &Lua, v: &Value) -> mlua::Result<retex_engine::nodes::NodeRef
 
 /// LuaTeX's fatal error for a value that should have been a node; ends
 /// the run.
-fn not_a_node(lua: &Lua, v: &Value) -> mlua::Error {
+pub(crate) fn not_a_node(lua: &Lua, v: &Value) -> mlua::Error {
     // Lua's own type name: integers are numbers.
     let ty = match v {
         Value::Integer(_) => "number",
