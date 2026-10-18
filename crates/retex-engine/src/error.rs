@@ -616,7 +616,7 @@ impl Engine {
         self.succumb();
     }
 
-    fn succumb(&mut self) -> ! {
+    pub(crate) fn succumb(&mut self) -> ! {
         if self.err.interaction == Interaction::ErrorStop {
             self.err.interaction = Interaction::Scroll;
         }

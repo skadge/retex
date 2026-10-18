@@ -594,6 +594,36 @@ impl LuaHost for LuaTexHost {
         ListFilter::Keep(live(engine, r))
     }
 
+    fn linebreak_filter(
+        &self,
+        engine: &mut Engine,
+        head: retex_engine::nodes::NodeRef,
+        display: bool,
+    ) -> Option<retex_engine::nodes::NodeRef> {
+        let f = callback::get(&self.lua, "linebreak_filter")?;
+        let r = self.lend(engine, |lua| {
+            let h = if head.is_null() {
+                Value::Nil
+            } else {
+                Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?)
+            };
+            f.call::<Value>((h, display))
+        });
+        // Observed: anything but a node means the built-in line breaking.
+        let r = match r {
+            Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => Some(retex_engine::nodes::NodeRef(n.0)),
+                Err(_) => None,
+            },
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        };
+        r.map(|p| live(engine, p)).filter(|p| !p.is_null())
+    }
+
     fn mlist_to_hlist(
         &self,
         engine: &mut Engine,

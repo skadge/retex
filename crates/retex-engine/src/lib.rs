@@ -135,6 +135,18 @@ pub trait LuaHost {
         ListFilter::Keep(head)
     }
 
+    /// Calls the `linebreak_filter` callback on paragraph `head`
+    /// (`display`: a display follows): `Some(list)` if it returned a node
+    /// list, which replaces line breaking; `None` otherwise.
+    fn linebreak_filter(
+        &self,
+        _engine: &mut Engine,
+        _head: nodes::NodeRef,
+        _display: bool,
+    ) -> Option<nodes::NodeRef> {
+        None
+    }
+
     /// Calls the `mlist_to_hlist` callback on math list `head` in style
     /// `style` (0–7); `None` if the callback failed or none is set.
     fn mlist_to_hlist(

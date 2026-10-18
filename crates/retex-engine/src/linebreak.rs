@@ -302,8 +302,10 @@ impl Engine {
     /// `\displaywidowpenalty`).
     pub fn line_break(&mut self, final_widow_penalty: i32) {
         self.fonts.sync_dense();
-        let display = final_widow_penalty == self.eqtb.int(ip::DISPLAYWIDOWPENALTY)
-            && final_widow_penalty != self.eqtb.int(ip::WIDOWPENALTY);
+        // A display interrupts the paragraph: `$$` was just read. The
+        // callbacks then get the group code `math_shift` (observed).
+        let display = self.cur_cmd == crate::cmd::Cmd::MathShift;
+        let group = if display { "math_shift" } else { "" };
         self.ts.pack_begin_line = self.cur_list().mode_line;
         // Get ready to start: move the list to temp_head and append the
         // \parfillskip glue.
@@ -335,7 +337,7 @@ impl Engine {
         let first = self.nodes.next(temp_head);
         let first = self.node_process_list(first, crate::nodeproc::Context::Paragraph);
         let had_list = !first.is_null();
-        let first = self.filter_list("pre_linebreak_filter", first, "");
+        let first = self.filter_list("pre_linebreak_filter", first, group);
         if had_list && first.is_null() {
             // Observed: a callback that empties the paragraph (returning
             // false or nil) removes its local_par node, and LuaTeX stops.
@@ -345,13 +347,41 @@ impl Engine {
         if first.is_null() {
             self.nodes.set_next(temp_head, NodeRef::NULL);
         }
-        let params = self.par_params(final_widow_penalty, display);
         let old_tail = self.cur_list().tail;
-        self.break_paragraph(temp_head, Some(last_line_fill), &params);
+        let replaced = match self.lua.clone() {
+            Some(h) if h.has_callback("linebreak_filter") => {
+                let first = self.nodes.next(temp_head);
+                h.linebreak_filter(self, first, display)
+            }
+            _ => None,
+        };
+        if let Some(list) = replaced {
+            // The callback's list goes to the vertical list as it is;
+            // `\prevdepth` and `\prevgraf` stay (observed).
+            let mut p = list;
+            while !p.is_null() && self.nodes.id(p) != id::HLIST {
+                p = self.nodes.next(p);
+            }
+            if p.is_null() {
+                self.print_err("Invalid linebreak_filter");
+                self.help(&[
+                    "A linebreaking routine should return a non-empty list of nodes",
+                    "and at least one of those has to be a \\hbox.",
+                    "Sorry, I cannot recover from this.",
+                ]);
+                self.succumb();
+            }
+            self.nodes.link(old_tail, list);
+            let t = self.nodes.tail_of(list);
+            self.cur_list_mut().tail = t;
+        } else {
+            let params = self.par_params(final_widow_penalty, display);
+            self.break_paragraph(temp_head, Some(last_line_fill), &params);
+        }
         if self.has_callback("post_linebreak_filter") {
             let first = self.nodes.next(old_tail);
             self.nodes.set_next(old_tail, NodeRef::NULL);
-            let first = self.filter_list("post_linebreak_filter", first, "");
+            let first = self.filter_list("post_linebreak_filter", first, group);
             self.cur_list_mut().tail = old_tail;
             if !first.is_null() {
                 self.nodes.link(old_tail, first);

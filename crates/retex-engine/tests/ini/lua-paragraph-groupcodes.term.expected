@@ -1,0 +1,90 @@
+ restricted system commands enabled.
+(./lua-paragraph-groupcodes.tex
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+[]\f A
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+[]\f B
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 15--15
+[]\f C
+POST []
+PRE [math_shift]
+LBF [true]
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+[]\f D
+POST [math_shift]
+! \textfont1 is undefined (character 120).
+l.16 \setbox0\vbox{D $$x$$
+                           E\par}
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 16--16
+\f E
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+[]\f F
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 18--18
+[]\f G
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+[]\f H
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]\f I
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+[]\f J
+POST []
+! You can't use `\vadjust' in vertical mode.
+l.22 \vadjust
+             {K\par}
+[0]
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\f K
+POST []
+! Misplaced \noalign.
+l.23 \setbox0\vbox{\noalign
+                           {L\par}}
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\f L
+POST []
+! Missing # inserted in alignment preamble.
+<to be read again> 
+                   \cr 
+l.24 \halign{#\cr
+                 \noalign{M\par}\vbox{N\par}\cr}
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\f M
+POST []
+PRE []
+LBF [false]
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\f N
+POST [] [0] [0] [0])
+(see the transcript file for additional information)
+Output written on lua-paragraph-groupcodes.dvi (4 pages, 368 bytes).
+Transcript written on lua-paragraph-groupcodes.log.
