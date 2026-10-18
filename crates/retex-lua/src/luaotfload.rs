@@ -90,6 +90,9 @@ luaotfload.main = function()
   if not utf then utf = native.lualibs_utf() end
   local cache = native.cache_dir()
   log("conf", 'Root cache directory is "' .. cache .. '".')
+  -- As luaotfload does before loading the fontloader, which wants the
+  -- attribute with index zero to be zero.
+  tex.attribute[0] = 0
   local loader = kpse.find_file("fontloader-2023-12-28.lua", "lua") or "fontloader-2023-12-28.lua"
   log("init", 'Loading fontloader "fontloader-2023-12-28.lua" from kpse-resolved path "' .. loader .. '".')
   -- As the fontloader does: node properties are flushed with their
