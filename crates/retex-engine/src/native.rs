@@ -42,6 +42,8 @@
 
 use std::sync::OnceLock;
 
+mod l3fp;
+
 use crate::Engine;
 use crate::primitives_gen::assign_int as ip;
 use crate::token::{CS_TOKEN_FLAG, Macro, Token, TokenList};
@@ -63,7 +65,7 @@ pub struct Native {
 }
 
 /// The registry.
-pub static NATIVES: &[Native] = &[];
+pub static NATIVES: &[Native] = &[l3fp::PARSE, l3fp::TO_DECIMAL];
 
 /// The token counts that occur in the registry, sorted: a macro of any
 /// other length is not looked up further.
@@ -184,6 +186,31 @@ impl Engine {
             }
         }
         (n.run)(self, args)
+    }
+
+    /// The rest of the token list being read after the macro's arguments,
+    /// if the input comes from a token list: for implementations whose TeX
+    /// code goes on to read more than its parameters (with further
+    /// macros). It may contain macro-parameter tokens (`out_param`), which
+    /// match no character or control sequence.
+    pub fn native_following(&self) -> Option<&[Token]> {
+        match self.input.stack.last()? {
+            crate::input::Level::Tokens(t) if t.kind != crate::input::TokKind::VTemplate => {
+                Some(&t.list[t.loc..])
+            }
+            _ => None,
+        }
+    }
+
+    /// Consumes the first `n` tokens of
+    /// [`native_following`](Self::native_following), which must hold
+    /// balanced braces and no macro-parameter tokens: reading them would
+    /// have no other effect.
+    pub fn native_skip(&mut self, n: usize) {
+        if let Some(crate::input::Level::Tokens(t)) = self.input.stack.last_mut() {
+            debug_assert!(t.loc + n <= t.list.len());
+            t.loc += n;
+        }
     }
 
     /// Puts `tokens` back into the input, to be read next (what an
