@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+* Every `luatex` command-line option is accepted, parsed as luatex parses
+  them (values as the next argument, abbreviations, unknown options
+  reported and skipped). New: `-halt-on-error`, `-draftmode`,
+  `-output-format`, `-output-comment`, `-recorder` (`.fls` files for
+  latexmk), `-lua`, `-safer`, `-progname`, `-cnf-line`, `--luaonly`,
+  `--luaconly`. `-synctex` sets `\synctex` but no SyncTeX file is written
+  yet.
+* The `start_page_number` and `stop_page_number` callbacks.
+* `os.setenv` sets variables for `os.getenv` and the commands run;
+  `os.tmpdir` follows LuaTeX's manual.
+* Subset-tag normalisation in the l3build suites (`pass-tags`).
+* Crash fixes from fuzzing (`crates/retex-fuzz`).
+
 ## 0.9.0 — beta (2026-10-17)
 
 First public release. Complex LaTeX documents compile to PDFs that are
