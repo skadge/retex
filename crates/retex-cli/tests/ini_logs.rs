@@ -13,6 +13,8 @@ use std::process::Command;
 const MUST_PASS: &[&str] = &[
     "lua-filter-nil",
     "lua-linebreak",
+    "glyph-yoffset-box",
+    "font-not-loadable",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",

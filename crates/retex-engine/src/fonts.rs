@@ -646,21 +646,33 @@ impl Engine {
             Some(i) => i as u32,
             None => match self.load_font(&name, size) {
                 Some(f) => f,
+                None if self
+                    .eqtb
+                    .int(crate::primitives_gen::assign_int::SUPPRESSFONTNOTFOUNDERROR)
+                    > 0 =>
+                {
+                    0
+                }
                 None => {
                     self.print_err("Font ");
                     self.sprint_cs(u);
                     self.printer.print_char('=' as u32);
                     self.printer.print_bytes(&name);
                     if size >= 0 {
+                        // Observed: a whole size has no fraction (`at 12pt`).
                         self.printer.print_str(" at ");
-                        self.printer.print_scaled(size);
+                        if size % retex_arith::UNITY == 0 {
+                            self.printer.print_int(i64::from(size / retex_arith::UNITY));
+                        } else {
+                            self.printer.print_scaled(size);
+                        }
                         self.printer.print_str("pt");
                     } else if size != -1000 {
                         self.printer.print_str(" scaled ");
                         self.printer.print_int(i64::from(-size));
                     }
                     self.printer
-                        .print_str(" not loadable: Metric (TFM) file not found");
+                        .print_str(" not loadable: metric data not found or bad");
                     self.help(&[
                         "I wasn't able to read the size data for this font,",
                         "so I will ignore the font specification.",

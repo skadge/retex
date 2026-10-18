@@ -542,6 +542,10 @@ impl LuaHost for LuaTexHost {
             Ok(Value::Integer(n)) if n > 0 => Some(n as u32),
             Ok(Value::Number(n)) if n > 0.0 => Some(n as u32),
             Ok(Value::Table(t)) => {
+                if matches!(t.raw_get::<Value>("name"), Ok(Value::Nil)) {
+                    engine
+                        .luatex_fatal("font", &format!("lua-loaded font '{next_id}' has no name!"));
+                }
                 let info = fonttable::font_from_table(&t).ok()?;
                 Some(engine.register_font(info))
             }
