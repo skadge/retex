@@ -215,6 +215,7 @@ fn new_data(t: u8) -> NodeData {
             mark: retex_engine::token::empty_list(),
         },
         id::DIR => NodeData::Dir { dir: 0, level: 0 },
+        id::STYLE => NodeData::Style { style: 0 },
         id::LOCAL_PAR => NodeData::LocalPar {
             pen_inter: 0,
             pen_broken: 0,
@@ -434,6 +435,18 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "class" => R::I(d.class.into()),
                 _ => R::Nil,
             },
+            // Observed: the style of a style node reads as its name.
+            NodeData::Style { style } => match key {
+                "style" => R::S(
+                    crate::texlib::MATH_STYLE_NAMES
+                        .get(usize::from(*style))
+                        .copied()
+                        .unwrap_or("display")
+                        .as_bytes()
+                        .to_vec(),
+                ),
+                _ => R::Nil,
+            },
             NodeData::Choice(c) => match key {
                 "display" => R::N(c[0]),
                 "text" => R::N(c[1]),
@@ -487,6 +500,14 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
     }
     let r = to_ref(&v).unwrap_or(NodeRef::NULL);
     let i = int(&v);
+    // A style is set by name or by number.
+    let style_value = match &v {
+        Value::String(name) => crate::texlib::MATH_STYLE_NAMES
+            .iter()
+            .position(|n| n.as_bytes() == name.as_bytes().as_ref())
+            .unwrap_or(0) as i64,
+        _ => i.clamp(0, 7),
+    };
     let f = match &v {
         Value::Number(x) => *x,
         Value::Integer(x) => *x as f64,
@@ -629,6 +650,11 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "class" => d.class = i as i32,
                 _ => {}
             },
+            NodeData::Style { style } => {
+                if key == "style" {
+                    *style = style_value as u8;
+                }
+            }
             NodeData::Choice(c) => match key {
                 "display" => c[0] = r,
                 "text" => c[1] = r,
