@@ -108,6 +108,9 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
     retex_engine::timing::mark("create: kpathsea");
     match retex_lua::LuaTexHost::attach(&mut engine) {
         Ok(host) => {
+            if let Err(e) = host.check_io_names() {
+                eprintln!("retex: {e}");
+            }
             if job.is_some_and(|s| s.safer)
                 && let Err(e) = host.make_safer()
             {

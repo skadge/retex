@@ -2,7 +2,7 @@
 //! finds Lua modules through kpathsea.
 
 use mlua::{Lua, MultiValue, Table, Value};
-use retex_kpath::FileFormat;
+use retex_kpath::{Access, FileFormat};
 
 use crate::with_engine;
 
@@ -46,6 +46,38 @@ fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> 
         e.record_probe(name, found.as_deref());
         found.map(|p| p.to_string_lossy().into_owned())
     })
+}
+
+/// `io.open` and `io.lines` check names as LuaTeX's do when it typesets
+/// (observed): a name refused by the extended `openout_any` check (modes
+/// with `w`, `a` or `+`) or `openin_any` check (reading) is not opened, and
+/// `io.lines` then raises an error whose value is nil. `io.open` returns
+/// a single nil when it fails, refused or not, without the message and
+/// error number of standard Lua.
+const CHECKED_IO: &str = r#"
+local find, open, lines = string.find, io.open, io.lines
+local out_ok, in_ok = kpse.out_name_ok_silent_extended, kpse.in_name_ok_silent_extended
+function io.open(name, mode)
+  if type(name) == "string" then
+    if type(mode) == "string" and find(mode, "[wa+]") then
+      if not out_ok(name) then return nil end
+    elseif not in_ok(name) then
+      return nil
+    end
+  end
+  local f = open(name, mode)
+  if f then return f end
+  return nil
+end
+function io.lines(name, ...)
+  if type(name) == "string" and not in_ok(name) then error() end
+  return lines(name, ...)
+end
+"#;
+
+/// Makes `io.open` and `io.lines` check file names (see [`CHECKED_IO`]).
+pub fn check_io_names(lua: &Lua) -> mlua::Result<()> {
+    lua.load(CHECKED_IO).set_name("=[retex io checks]").exec()
 }
 
 /// Installs `kpse` and the kpathsea-based `require` searcher.
@@ -104,6 +136,29 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })
         })?,
     )?;
+    // The name checks of `openin_any` and `openout_any`; the plain ones
+    // print kpathsea's warning when they refuse a name.
+    for (field, access, extended) in [
+        ("in_name_ok", Access::Read, false),
+        ("out_name_ok", Access::Write, false),
+        ("in_name_ok_silent_extended", Access::Read, true),
+        ("out_name_ok_silent_extended", Access::Write, true),
+    ] {
+        t.set(
+            field,
+            lua.create_function(move |lua, name: String| {
+                with_engine(lua, |e| {
+                    if extended {
+                        e.kpse
+                            .as_ref()
+                            .is_none_or(|k| k.borrow().name_ok(&name, access, true).is_ok())
+                    } else {
+                        e.name_ok(&name, access)
+                    }
+                })
+            })?,
+        )?;
+    }
     t.set(
         "set_program_name",
         lua.create_function(|_, _a: MultiValue| Ok(()))?,

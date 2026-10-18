@@ -169,6 +169,23 @@ impl Engine {
         }
     }
 
+    /// Whether file `name` may be opened for `access` (kpathsea's
+    /// `openin_any` and `openout_any`); if not, kpathsea's warning goes to
+    /// the standard error stream, as with LuaTeX. Names are checked as
+    /// given, before any output directory or search path applies.
+    pub fn name_ok(&self, name: &str, access: retex_kpath::Access) -> bool {
+        let Some(k) = &self.kpse else {
+            return true;
+        };
+        let refusal = match k.borrow().name_ok(name, access, false) {
+            Ok(()) => return true,
+            Err(r) => r,
+        };
+        let program = std::env::args().next().unwrap_or_else(|| "retex".into());
+        eprint!("\n{program}: {}\n", refusal.message(name));
+        false
+    }
+
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
     pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {
@@ -245,7 +262,11 @@ impl Engine {
             // `\input|"command"` reads the command's output.
             (PathBuf::from(&name_str), out)
         } else {
-            let found = match self.find_input_file(&name_str, retex_kpath::FileFormat::Tex) {
+            let allowed = self.name_ok(&name_str, retex_kpath::Access::Read);
+            let found = match allowed
+                .then(|| self.find_input_file(&name_str, retex_kpath::FileFormat::Tex))
+                .flatten()
+            {
                 Some(p) => p,
                 None => self.prompt_file_name(&name, "input file name", ".tex"),
             };
@@ -331,9 +352,12 @@ impl Engine {
             self.show_context();
         }
         self.printer.print_ln();
-        // Observed: LuaTeX does not mention the default extension.
-        self.printer
-            .print_str("(Press Enter to retry, or Control-D to exit)");
+        // Observed: LuaTeX does not mention the default extension, and
+        // offers to retry only for input files.
+        if s == "input file name" {
+            self.printer
+                .print_str("(Press Enter to retry, or Control-D to exit)");
+        }
         self.printer.print_nl("Please type another ");
         self.printer.print_str(s);
         self.fatal_error("*** (job aborted, file error in nonstop mode)");
@@ -346,7 +370,11 @@ impl Engine {
             self.job_name = Some(b"texput".to_vec());
         }
         let job = String::from_utf8_lossy(self.job_name.as_ref().unwrap()).into_owned();
-        let mut path = PathBuf::from(format!("{job}.log"));
+        let name = format!("{job}.log");
+        if !self.name_ok(&name, retex_kpath::Access::Write) {
+            self.prompt_file_name(name.as_bytes(), "transcript file name", ".log");
+        }
+        let mut path = PathBuf::from(&name);
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
         }
@@ -464,6 +492,9 @@ impl Engine {
                 return;
             }
             let name = String::from_utf8_lossy(&name).into_owned();
+            if !self.name_ok(&name, retex_kpath::Access::Read) {
+                return;
+            }
             if let Some(p) = self.find_input_file(&name, retex_kpath::FileFormat::Tex)
                 && let Some(data) = self.read_file_recorded(&p)
             {

@@ -360,6 +360,13 @@ impl LuaTexHost {
         Ok(host)
     }
 
+    /// Makes `io.open` and `io.lines` honour `openin_any` and
+    /// `openout_any`, as LuaTeX does when it typesets (not in `texlua`
+    /// scripts, observed).
+    pub fn check_io_names(&self) -> mlua::Result<()> {
+        kpselib::check_io_names(&self.lua)
+    }
+
     /// `-safer`, as observed with LuaTeX: the functions that run programs
     /// or change or open files return `nil` without doing anything, and
     /// `debug.traceback` is removed.
