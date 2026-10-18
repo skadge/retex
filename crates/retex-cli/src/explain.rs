@@ -162,8 +162,11 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
             tables_and_floats,
             references,
             boxes,
+            pages,
             fonts,
+            font_shapes,
             shell_escape,
+            pdf_strings,
         ];
         if !rules.iter().any(|r| r(&mut d, ctx, &mut st)) {
             split_long(&mut d);
@@ -171,6 +174,19 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         }
         if d.severity == Severity::Error {
             st.errors += 1;
+        }
+        // Tokens removed from the same PDF string: one warning.
+        if let Some(tok) = d.fact("pdfstring_token").map(str::to_owned)
+            && let Some(prev) = out.iter_mut().find(|p| {
+                p.fact("pdfstring_token").is_some() && p.file == d.file && p.line == d.line
+            })
+        {
+            if let Some(note) = prev.notes.first_mut()
+                && !note.contains(&format!("`{tok}`"))
+            {
+                note.push_str(&format!(", `{tok}`"));
+            }
+            continue;
         }
         // The same error again (a package retrying): counted once.
         if let Some(prev) = out
@@ -236,21 +252,36 @@ fn merge_box_warnings(diags: Vec<Diagnostic>) -> Vec<Diagnostic> {
             if let Some(prev) = out.iter_mut().rev().find(|p| {
                 p.fact("box") == Some("stretched") && paragraph_of(p).as_ref() == Some(&par)
             }) {
-                let line = d
-                    .notes
-                    .iter()
-                    .find_map(|n| n.strip_prefix("the line: "))
-                    .map(str::to_owned);
-                if let (Some(line), Some(note)) = (
-                    line,
-                    prev.notes
+                if let Some(line) = d.notes.iter().find_map(|n| n.strip_prefix("the line: ")) {
+                    let mut lines: Vec<String> = prev
+                        .fact("lines")
+                        .map(|l| l.split('\u{1}').map(str::to_owned).collect())
+                        .unwrap_or_else(|| {
+                            prev.notes
+                                .iter()
+                                .find_map(|n| n.strip_prefix("the line: "))
+                                .map(str::to_owned)
+                                .into_iter()
+                                .collect()
+                        });
+                    lines.push(line.to_owned());
+                    prev.facts.retain(|(k, _)| k != "lines");
+                    prev.facts.push(("lines".to_owned(), lines.join("\u{1}")));
+                    let n = lines.len();
+                    prev.message = format!("the spaces of {n} lines here are stretched too far");
+                    let shown = lines[..n.min(3)].join(", ");
+                    let more = if n > 3 {
+                        format!(" and {} more", n - 3)
+                    } else {
+                        String::new()
+                    };
+                    if let Some(note) = prev
+                        .notes
                         .iter_mut()
-                        .find(|n| n.starts_with("the line: ") || n.starts_with("the lines: ")),
-                ) {
-                    *note = format!("{}, {line}", note.replacen("the line: ", "the lines: ", 1));
-                    let n = note.matches(", “").count() + 1;
-                    prev.message =
-                        format!("the spaces of {n} lines of this paragraph are stretched too far");
+                        .find(|x| x.starts_with("the line: ") || x.starts_with("the lines: "))
+                    {
+                        *note = format!("the lines: {shown}{more}");
+                    }
                 }
                 continue;
             }
@@ -334,7 +365,9 @@ fn split_long(d: &mut Diagnostic) {
 
 /// Whether `d` only repeats an earlier failure.
 fn follows_on(d: &Diagnostic, st: &mut State) -> bool {
-    if d.message == "There were multiply-defined labels" {
+    if d.message == "There were multiply-defined labels"
+        || d.message.starts_with("Some font shapes were not available")
+    {
         return true;
     }
     if d.severity == Severity::Warning && !d.message.starts_with("Empty `thebibliography'") {
@@ -2817,6 +2850,203 @@ fn shell_escape(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
         return true;
     }
     false
+}
+
+/// hyperref's "Token not allowed in a PDF string".
+fn pdf_strings(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Token not allowed in a PDF string") else {
+        return false;
+    };
+    let tok = rest
+        .split_once("removing `")
+        .and_then(|(_, t)| t.strip_suffix('\''))
+        .unwrap_or("")
+        .to_owned();
+    rewrite(
+        d,
+        "a title contains commands that cannot go into the PDF bookmarks",
+    );
+    if let (Some(file), Some(line)) = (d.file.clone(), d.line)
+        && let Some(text) = ctx.source(&file)
+        && let Some(src) = line_of(&text, line)
+        && let Some(end) = [
+            "\\section",
+            "\\subsection",
+            "\\chapter",
+            "\\title",
+            "\\begin{frame}",
+            "\\frametitle",
+            "\\part",
+            "\\caption",
+        ]
+        .iter()
+        .find_map(|c| find_after(src, c, 0))
+    {
+        locate(d, ctx, &file, line, end);
+    }
+    d.notes
+        .push(format!("hyperref leaves out of the bookmark text: `{tok}`"));
+    d.help.push(
+        "give the bookmarks a plain-text version: \\texorpdfstring{<as typeset>}{<plain text>}, \
+         e.g. \\section{The \\texorpdfstring{$\\alpha$}{alpha} case}"
+            .to_owned(),
+    );
+    d.facts.push(("pdfstring_token".to_owned(), tok));
+    true
+}
+
+/// Whether the document is a Beamer presentation.
+fn is_beamer(ctx: &Context) -> bool {
+    ctx.main_file()
+        .and_then(|f| ctx.source(&f))
+        .is_some_and(|t| {
+            t.lines()
+                .take(50)
+                .any(|l| l.contains("\\documentclass") && l.contains("{beamer}"))
+        })
+}
+
+/// The Beamer frame containing line `line` of `text`: the line of its
+/// `\begin{frame}` and its title, if any.
+fn frame_at(text: &str, line: u32) -> Option<(u32, Option<String>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut n = (line as usize).min(lines.len());
+    while n > 0 {
+        n -= 1;
+        if let Some(i) = lines[n].find("\\begin{frame}") {
+            let rest = &lines[n][i + "\\begin{frame}".len()..];
+            let rest = if rest.starts_with('[') {
+                rest.split_once(']').map_or("", |(_, r)| r)
+            } else {
+                rest
+            };
+            let title = rest
+                .strip_prefix('{')
+                .and_then(|r| r.split_once('}'))
+                .map(|(t, _)| t.to_owned())
+                .or_else(|| {
+                    lines[n..(line as usize).min(lines.len())]
+                        .iter()
+                        .find_map(|l| {
+                            l.split_once("\\frametitle{")
+                                .and_then(|(_, r)| r.split_once('}'))
+                                .map(|(t, _)| t.to_owned())
+                        })
+                });
+            return Some((n as u32 + 1, title.filter(|t| !t.trim().is_empty())));
+        }
+    }
+    None
+}
+
+/// "Overfull \vbox": slides and pages too full.
+fn pages(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Overfull \\vbox (") else {
+        return false;
+    };
+    let amount: f64 = rest
+        .split("pt")
+        .next()
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(0.0);
+    let pt = format!("{amount:.1}pt");
+    let output = rest.contains("while \\output is active");
+    let line = d.line;
+    if is_beamer(ctx)
+        && let (Some(file), Some(line)) = (d.file.clone(), line)
+        && let Some(text) = ctx.source(&file)
+        && let Some((begin, title)) = frame_at(&text, line)
+    {
+        rewrite(
+            d,
+            match &title {
+                Some(t) => format!("slide “{t}” is {pt} too tall"),
+                None => format!("a slide is {pt} too tall"),
+            },
+        );
+        if let Some(src) = line_of(&text, begin)
+            && let Some(end) = find_after(src, "\\begin{frame}", 0)
+        {
+            locate(d, ctx, &file, begin, end);
+        }
+        d.notes
+            .push("its content runs off the bottom of the slide".to_owned());
+        if amount < 1.0 {
+            d.notes
+                .push("by less than 1pt: barely visible, usually safe to ignore".to_owned());
+        }
+        d.help.push(
+            "shorten it or split it into two frames; or let beamer scale it down: \
+             \\begin{frame}[shrink=5] (or [allowframebreaks] to continue on more slides)"
+                .to_owned(),
+        );
+        return true;
+    }
+    if output {
+        rewrite(d, format!("the page content is {pt} taller than the page"));
+        d.help.push(
+            "an image or table is probably too tall: scale it, e.g. \
+             \\includegraphics[height=0.8\\textheight]{…}"
+                .to_owned(),
+        );
+    } else {
+        rewrite(d, format!("box content is {pt} taller than the box"));
+        d.help.push("a minipage or \\parbox with a fixed height holds too much: make it taller or put less in it".to_owned());
+    }
+    true
+}
+
+/// "Font shape `X' undefined using `Y' instead".
+fn font_shapes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Font shape `") else {
+        return false;
+    };
+    let Some((wanted, tail)) = rest.split_once("' undefined") else {
+        return false;
+    };
+    let used = tail
+        .split_once('`')
+        .and_then(|(_, r)| r.split_once('\''))
+        .map(|(u, _)| u.to_owned());
+    let wanted = wanted.to_owned();
+    let mut parts = wanted.split('/');
+    let (enc, family) = (
+        parts.next().unwrap_or("").to_owned(),
+        parts.next().unwrap_or("").to_owned(),
+    );
+    rewrite(
+        d,
+        match &used {
+            Some(u) => format!("font shape `{wanted}` is not available; `{u}` is used instead"),
+            None => format!("font shape `{wanted}` is not available"),
+        },
+    );
+    if family.ends_with("(0)") && enc != "TU" {
+        let name = family.trim_end_matches("(0)");
+        d.notes.push(format!(
+            "{name} is loaded with fontspec, which provides it in the TU encoding only; here it is \
+             asked for in {enc}, most likely for math (a theme or package that takes the math \
+             fonts from the text font)"
+        ));
+        if is_beamer(ctx) {
+            d.help.push(
+                "\\usefonttheme{professionalfonts} keeps beamer from changing the math fonts"
+                    .to_owned(),
+            );
+        }
+        d.help
+            .push("to typeset math with OpenType fonts, load unicode-math".to_owned());
+    } else {
+        d.notes.push(format!(
+            "the {family} fonts have no such series or shape in the {enc} encoding"
+        ));
+        d.help.push(
+            "check the \\fontseries/\\fontshape asked for (e.g. bold small caps), or use a font \
+             package that provides it"
+                .to_owned(),
+        );
+    }
+    true
 }
 
 #[cfg(test)]

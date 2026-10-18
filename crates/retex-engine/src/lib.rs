@@ -423,6 +423,9 @@ pub struct Engine {
     /// Returns `false` if it showed nothing (the error only repeats one
     /// already reported): TeX then goes on without asking.
     pub prompt_hook: Option<PromptHook>,
+    /// Default output mode: called when a page is shipped or a file opened,
+    /// to show progress and the errors recorded so far.
+    pub progress_hook: Option<fn(&mut Engine)>,
     /// The number of diagnostics the prompt hook has shown.
     pub diagnostics_shown: usize,
     /// Whether the terminal was read (an error or a `\read` prompt).

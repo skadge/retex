@@ -1,10 +1,10 @@
+retex 0.9.0 · main.tex
 error: package `nonexistentpackage` not found
   --> ./main.tex:2:30
   |
 2 | \usepackage{nonexistentpackage}
   |                              ^
-  = note: \usepackage{nonexistentpackage} loads the file nonexistentpackage.sty, which retex cannot
-          find
+  │ \usepackage{nonexistentpackage} loads the file nonexistentpackage.sty, which retex cannot find
   │ help: check the spelling; if it belongs to a TeX Live package that is not installed, `tlmgr
   │       search --global --file nonexistentpackage.sty` names the package to install
 

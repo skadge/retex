@@ -210,6 +210,7 @@ impl Engine {
             pending_lua_tokens: None,
             diagnostics: None,
             prompt_hook: None,
+            progress_hook: None,
             diagnostics_shown: 0,
             prompted: false,
             output_written: None,

@@ -16,6 +16,7 @@ mod bib;
 mod cmdline;
 mod explain;
 mod pdfout;
+mod progress;
 mod report;
 mod snapshot;
 mod watch;
@@ -441,8 +442,9 @@ struct PassResult {
     read: Vec<(std::path::PathBuf, Option<u64>)>,
     /// Errors and warnings (default output mode).
     diagnostics: Vec<retex_engine::diag::Diagnostic>,
-    /// How many of them were shown at a terminal prompt.
-    shown: usize,
+    /// The errors shown while the job ran (at terminal prompts, as they
+    /// happened), this pass and earlier ones.
+    shown_errors: Vec<report::ErrorKey>,
     /// Whether the pass read from the terminal.
     prompted: bool,
     /// The output file: name, pages, bytes.
@@ -454,6 +456,32 @@ struct PassResult {
     /// The format file loaded, for `-recorder`.
     format: Option<std::path::PathBuf>,
 }
+
+/// The engine's progress hook (default output mode): the pages shipped,
+/// the errors so far.
+fn on_progress(engine: &mut Engine) {
+    progress::set_pages(engine.total_pages);
+    if let Some(d) = &engine.diagnostics {
+        report::live(d);
+    }
+}
+
+/// `os.execute` that writes the command's output to the log (default
+/// output mode). Without shell escape, `os.execute` and `io.popen` are not
+/// there, and nothing changes.
+const QUIET_EXECUTE: &str = "
+local execute, popen = os.execute, io.popen
+if execute and popen then
+  os.execute = function(cmd)
+    if cmd == nil then return execute() end
+    local f = popen(cmd, 'r')
+    if not f then return execute(cmd) end
+    local out = f:read('a')
+    if out and #out > 0 then texio.write_nl('log', out) end
+    return f:close()
+  end
+end
+";
 
 /// Runs one pass of the job.
 fn run_pass(
@@ -482,6 +510,10 @@ fn run_pass(
     }
     if interactive {
         engine.prompt_hook = Some(Box::new(report::before_prompt));
+    }
+    if friendly {
+        report::new_pass();
+        engine.progress_hook = Some(on_progress);
     }
     retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
@@ -519,6 +551,14 @@ fn run_pass(
             engine.err.interaction = opts.interaction;
         }
         format_path = Some(path);
+    }
+    // Default mode: what shell commands print (minted's `which pygmentize`)
+    // goes to the log, not to the terminal.
+    if friendly
+        && let Some(lua) = engine.lua.clone()
+        && let Err(e) = lua.run(&mut engine, "=[retex]", QUIET_EXECUTE.as_bytes())
+    {
+        eprintln!("retex: {e}");
     }
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
@@ -618,7 +658,7 @@ fn run_pass(
         job,
         read,
         diagnostics: engine.diagnostics.take().unwrap_or_default(),
-        shown: engine.diagnostics_shown,
+        shown_errors: report::shown_errors(),
         prompted: engine.prompted,
         output: engine.output_written.take(),
         log,
@@ -688,12 +728,17 @@ impl Driver {
         self.pass = 1;
         self.seen.clear();
         self.started = std::time::Instant::now();
+        if self.friendly {
+            progress::enable();
+            progress::start_pass(1, "");
+        }
     }
 
     /// Decides what follows a pass; `buffered` is the terminal output of a
     /// pass that was not known to be the last.
     fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
         let last_allowed = self.pass == self.max_passes;
+        report::add_shown(&result.shown_errors);
         // Bibliography: run BibTeX when its inputs changed; a new .bbl
         // that differs from what the pass read calls for another pass.
         if self.max_passes > 1 {
@@ -703,7 +748,6 @@ impl Driver {
             if self.friendly {
                 report::present(
                     &r.diagnostics,
-                    r.shown,
                     r.output.as_ref(),
                     &r.log,
                     self.started.elapsed().as_secs_f64(),
@@ -731,6 +775,7 @@ impl Driver {
             let _ = std::io::stdout().flush();
             present(&result, self.pass);
             if oscillating {
+                progress::clear();
                 eprintln!(
                     "retex: auxiliary files do not converge ({}); stopping after pass {}",
                     result
@@ -748,6 +793,7 @@ impl Driver {
             // The pass asked questions on the terminal: another pass
             // would ask them again. Fix the errors, then run again.
             present(&result, self.pass);
+            progress::clear();
             eprintln!(
                 "retex: not rerunning after an interactive error; run again once it is fixed"
             );
@@ -755,20 +801,25 @@ impl Driver {
         }
         self.seen.push(result.written);
         self.pass += 1;
-        eprintln!(
-            "retex: rerunning (pass {}) because {} changed",
-            self.pass,
-            result
-                .changed
-                .iter()
-                .map(|p| p
-                    .file_name()
+        let changed = result
+            .changed
+            .iter()
+            .map(|p| {
+                p.file_name()
                     .unwrap_or_default()
                     .to_string_lossy()
-                    .into_owned())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+                    .into_owned()
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        if progress::enabled() {
+            progress::start_pass(self.pass, &format!("{changed} changed"));
+        } else {
+            eprintln!(
+                "retex: rerunning (pass {}) because {changed} changed",
+                self.pass
+            );
+        }
         Next::Rerun
     }
 }
@@ -916,6 +967,18 @@ fn run_main() -> ExitCode {
         inputs: Vec::new(),
     };
     driver.watch = driver.args.watch && friendly;
+    if friendly {
+        if let Some(f) = driver
+            .args
+            .rest
+            .first()
+            .filter(|f| !f.starts_with(['\\', '&']))
+        {
+            report::preamble(f);
+        }
+        progress::enable();
+        progress::start_pass(1, "");
+    }
     let code = driver.run(snapshots);
     if !driver.watch {
         return ExitCode::from(code);

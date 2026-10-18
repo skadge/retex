@@ -1,3 +1,4 @@
+retex 0.9.0 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 error: file `chapter1.tex` not found
   --> ./main.tex:3:16

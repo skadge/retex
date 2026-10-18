@@ -339,6 +339,9 @@ impl Engine {
             self.synctex_end_page();
         }
         self.total_pages += 1;
+        if let Some(f) = self.progress_hook {
+            f(self);
+        }
     }
 
     /// Writes the objects queued while the backend was busy.

@@ -1,0 +1,193 @@
+//! The progress line of the default output mode on a terminal: a spinner,
+//! the pass and the pages shipped so far, redrawn in place on stderr by a
+//! thread of its own.
+//!
+//! Preamble snapshots fork the process, which needs the engine's thread
+//! to be the only one working: [`suspend`] stops the spinner's thread
+//! before the fork, [`resume`] starts it again in the pass that continues.
+//! Anything else written to stderr clears the line first ([`clear`]).
+
+use std::io::{IsTerminal, Write};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// The progress line's state.
+struct Line {
+    /// Whether the line is drawn at all (stderr is a terminal, default
+    /// output mode).
+    enabled: bool,
+    /// While other output (a terminal prompt) is on the screen.
+    paused: bool,
+    /// The pass, from 1.
+    pass: u32,
+    /// Why this pass runs (the files that changed), or what happens
+    /// between passes.
+    reason: String,
+    /// Pages shipped in this pass.
+    pages: u32,
+    /// When the build started.
+    started: Option<Instant>,
+    /// Whether the line is on the screen.
+    visible: bool,
+    /// The spinner frame.
+    frame: usize,
+}
+
+static LINE: Mutex<Line> = Mutex::new(Line {
+    enabled: false,
+    paused: false,
+    pass: 1,
+    reason: String::new(),
+    pages: 0,
+    started: None,
+    visible: false,
+    frame: 0,
+});
+
+/// The spinner's thread, while it runs.
+static THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+
+/// Tells the spinner's thread to stop.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+const FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+/// The redraw interval.
+const TICK: Duration = Duration::from_millis(80);
+
+fn line() -> std::sync::MutexGuard<'static, Line> {
+    LINE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Turns the progress line on if stderr is a terminal, for a new build.
+pub fn enable() {
+    {
+        let mut l = line();
+        l.enabled =
+            std::io::stderr().is_terminal() && std::env::var_os("TERM").is_none_or(|t| t != "dumb");
+        l.started = Some(Instant::now());
+    }
+    resume();
+}
+
+/// Whether the progress line is shown (then the driver does not print
+/// its own "rerunning" lines).
+pub fn enabled() -> bool {
+    line().enabled
+}
+
+/// A new pass begins, for `reason` (empty for the first).
+pub fn start_pass(pass: u32, reason: &str) {
+    let mut l = line();
+    l.pass = pass;
+    l.reason = reason.to_owned();
+    l.pages = 0;
+    l.paused = false;
+}
+
+/// Shows what happens between passes (`running bibtex`).
+pub fn note(what: &str) {
+    line().reason = what.to_owned();
+}
+
+/// `pages` were shipped so far in this pass; the engine is working again
+/// (after a terminal prompt).
+pub fn set_pages(pages: u32) {
+    let mut l = line();
+    l.pages = pages;
+    l.paused = false;
+}
+
+/// Clears the line before other output on stderr; with `pause`, it stays
+/// off until the engine makes progress again.
+pub fn clear_and(pause: bool) {
+    let mut l = line();
+    if l.visible {
+        let mut err = std::io::stderr().lock();
+        let _ = write!(err, "\r\x1b[2K");
+        let _ = err.flush();
+        l.visible = false;
+    }
+    l.paused |= pause;
+}
+
+/// Clears the line before other output on stderr.
+pub fn clear() {
+    clear_and(false);
+}
+
+/// Clears the line and keeps the spinner from drawing until the result is
+/// dropped: for writing diagnostics. With `pause`, the line stays off
+/// until the engine makes progress again (a terminal prompt follows).
+pub fn hold(pause: bool) -> impl Drop {
+    let mut l = line();
+    if l.visible {
+        let mut err = std::io::stderr().lock();
+        let _ = write!(err, "\r\x1b[2K");
+        let _ = err.flush();
+        l.visible = false;
+    }
+    l.paused |= pause;
+    l
+}
+
+/// Stops the spinner's thread (before a fork), clearing the line.
+pub fn suspend() {
+    STOP.store(true, Ordering::Relaxed);
+    let handle = THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(h) = handle {
+        let _ = h.join();
+    }
+    clear();
+}
+
+/// Starts the spinner's thread if the line is enabled and it does not run.
+pub fn resume() {
+    if !line().enabled {
+        return;
+    }
+    let mut t = THREAD.lock().unwrap_or_else(|e| e.into_inner());
+    if t.is_some() {
+        return;
+    }
+    STOP.store(false, Ordering::Relaxed);
+    *t = std::thread::Builder::new()
+        .name("progress".to_owned())
+        .spawn(|| {
+            while !STOP.load(Ordering::Relaxed) {
+                draw(&mut line());
+                std::thread::sleep(TICK);
+            }
+        })
+        .ok();
+}
+
+fn draw(l: &mut Line) {
+    if !l.enabled || l.paused {
+        return;
+    }
+    l.frame = (l.frame + 1) % FRAMES.len();
+    let secs = l.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
+    let pages = match l.pages {
+        0 => String::new(),
+        1 => " · 1 page".to_owned(),
+        n => format!(" · {n} pages"),
+    };
+    let reason = if l.reason.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", l.reason)
+    };
+    let text = format!("pass {}{reason}{pages} · {secs:.1} s", l.pass);
+    // One line, or `\r` would not go back to its start.
+    let width = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(80usize);
+    let text: String = text.chars().take(width.saturating_sub(3)).collect();
+    let mut err = std::io::stderr().lock();
+    let _ = write!(err, "\r\x1b[2K\x1b[1;36m{}\x1b[0m {text}", FRAMES[l.frame]);
+    let _ = err.flush();
+    l.visible = true;
+}

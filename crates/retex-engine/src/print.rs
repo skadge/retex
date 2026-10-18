@@ -163,9 +163,12 @@ impl Printer {
         }
     }
 
-    /// Writes raw bytes to the terminal without bookkeeping.
+    /// Writes raw bytes to the terminal without bookkeeping (nothing while
+    /// the terminal is quiet).
     pub fn term_raw(&mut self, bytes: &[u8]) {
-        let _ = self.term.write_all(bytes);
+        if !self.term_quiet {
+            let _ = self.term.write_all(bytes);
+        }
     }
 
     /// Flushes the terminal (TeX's `update_terminal`).

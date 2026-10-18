@@ -1,11 +1,12 @@
+retex 0.9.0 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 error: unescaped `&`
   --> ./main.tex:3:7
   |
 3 | Smith & Jones wrote this.
   |       ^
-  = note: `&` separates the columns of tabular, array, align and other alignments; elsewhere it is
-          an error
+  │ `&` separates the columns of tabular, array, align and other alignments; elsewhere it is an
+  │ error
   │ help: write \& for an ampersand
 
 retex: wrote main.pdf (1 page, 4 KB) in <time> s, 2 passes; 1 error, 0 warnings (details in .retex/main-<hash>/main.log)
