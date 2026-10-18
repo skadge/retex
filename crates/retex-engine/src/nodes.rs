@@ -71,6 +71,8 @@ pub mod id {
     pub const PAGE_INSERT: u8 = 33;
     pub const SPLIT_INSERT: u8 = 34;
     pub const TEMP: u8 = 41;
+    /// A freed node (in the arena's free list).
+    pub const FREE: u8 = 255;
 }
 
 /// Glue subtypes (LuaTeX numbering).
@@ -838,9 +840,12 @@ impl Nodes {
 
     /// Frees a single node (not its sublists).
     pub fn free(&mut self, p: NodeRef) {
-        if p.is_null() || p.0 as usize >= self.nodes.len() {
+        // Lua code can free a node twice (LuaTeX corrupts its memory);
+        // a node in the free list twice would be allocated twice.
+        if p.is_null() || p.0 as usize >= self.nodes.len() || self.is_free(p) {
             return;
         }
+        self.at_mut(p).id = id::FREE;
         self.at_mut(p).data = NodeData::Temp;
         self.at_mut(p).attr = None;
         self.free.push(p.0);
@@ -848,6 +853,12 @@ impl Nodes {
         if !self.props.nodes.is_empty() && self.props.nodes.remove(&p.0) && self.props.flush {
             self.props.events.push(PropEvent::Flush(p.0));
         }
+    }
+
+    /// Whether `p` was freed (and not allocated again).
+    #[inline]
+    pub fn is_free(&self, p: NodeRef) -> bool {
+        self.at(p).id == id::FREE
     }
 
     /// The node at `p`.
