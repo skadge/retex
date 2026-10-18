@@ -575,9 +575,10 @@ impl Type1 {
             pos = num_end + 1;
             // The RD token, one space, then the binary data.
             let rd_end = plain[pos..].iter().position(|&c| c == b' ')? + pos;
-            pos = rd_end + 1 + len;
+            pos = (rd_end + 1).checked_add(len)?;
             // The ND token up to the end of the line.
-            let line_end = plain[pos..]
+            let line_end = plain
+                .get(pos..)?
                 .iter()
                 .position(|&c| c == b'\n' || c == b'\r')
                 .map_or(plain.len(), |e| e + pos);
@@ -980,6 +981,22 @@ mod tests {
         assert_eq!(encoding_entry("72 /H put\n"), Some((72, "H")));
         assert_eq!(encoding_entry("x /H put"), None);
         assert_eq!(encoding_entry("7 /H def"), None);
+    }
+
+    #[test]
+    fn subset_charstring_past_the_end() {
+        // Fuzzing: a charstring length beyond the end of the data.
+        let plain = b"0000/CharStrings 1 dict dup begin\n/a 99999 RD xy ND\nend\n";
+        let f = Type1 {
+            clear: Vec::new(),
+            encrypted: eexec_encrypt(plain),
+            font_name: String::new(),
+            bbox: [0; 4],
+            italic_angle: 0.0,
+            stem_v: 0,
+            builtin: Vec::new(),
+        };
+        assert!(f.subset(&BTreeSet::new()).is_none());
     }
 
     #[test]
