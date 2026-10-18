@@ -1068,13 +1068,23 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             wrap(lua, p, direct)
         })?,
     )?;
+    // Observed: free returns the node's successor.
     t.set(
         "free",
-        lua.create_function(|lua, v: Value| {
-            if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.free(p))?;
+        lua.create_function(move |lua, v: Value| {
+            let Some(p) = to_ref(&v) else {
+                return Ok(Value::Nil);
+            };
+            let next = with_engine(lua, |e| {
+                let n = e.nodes.next(p);
+                e.nodes.free(p);
+                n
+            })?;
+            if next.is_null() {
+                Ok(Value::Nil)
+            } else {
+                wrap(lua, next, direct)
             }
-            Ok(())
         })?,
     )?;
     t.set(
