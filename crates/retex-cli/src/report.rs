@@ -54,6 +54,70 @@ fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
         Severity::Error => s.paint("1;31", "error"),
         Severity::Warning => s.paint("1;33", "warning"),
     };
+    write_headed(out, s, d, &head);
+}
+
+/// The hints shown at most; the others are counted.
+const MAX_HINTS: usize = 5;
+
+/// Writes the hints about the document's source.
+fn write_hints(out: &mut impl Write, s: &Style, hints: &[crate::lint::Hint], all: bool) {
+    // The same hint again: its places are listed with the first.
+    let mut groups: Vec<(Diagnostic, Vec<String>)> = Vec::new();
+    for h in hints {
+        match groups.iter_mut().find(|(d, _)| d.message == h.message) {
+            Some((d, more)) if d.file.as_deref() == Some(h.file.as_str()) => {
+                more.push(h.line.to_string())
+            }
+            Some((_, more)) => more.push(format!("{}:{}", h.file, h.line)),
+            None => groups.push((h.diagnostic(), Vec::new())),
+        }
+    }
+    let shown = if all { groups.len() } else { MAX_HINTS };
+    for (d, more) in groups.iter_mut().take(shown) {
+        if !more.is_empty() {
+            let n = more.len();
+            let list = more.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
+            let tail = if n > 5 {
+                format!(" and {} more", n - 5)
+            } else {
+                String::new()
+            };
+            let lines = if more.iter().all(|m| !m.contains(':')) {
+                "on lines "
+            } else {
+                "at "
+            };
+            d.notes.push(format!("also {lines}{list}{tail}"));
+        }
+        write_headed(out, s, d, &s.paint("1;36", "hint"));
+    }
+    let hints = groups;
+    if hints.len() > shown {
+        let _ = writeln!(
+            out,
+            "{}: {} more kinds of hints (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)\n",
+            s.paint("1;36", "hint"),
+            hints.len() - MAX_HINTS
+        );
+    }
+}
+
+/// The hints to show for the document named on the command line.
+fn document_hints() -> Vec<crate::lint::Hint> {
+    let setting = std::env::var("RETEX_HINTS").unwrap_or_default();
+    if setting == "0" {
+        return Vec::new();
+    }
+    let Some(main) = crate::explain::main_file_name() else {
+        return Vec::new();
+    };
+    let root = std::env::current_dir().unwrap_or_default();
+    crate::lint::hints(&root, &main)
+}
+
+/// Writes one diagnostic headed `head`.
+fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
     let origin = d
         .origin
         .as_ref()
@@ -303,6 +367,13 @@ pub fn present(
     }
     let errors = all.iter().filter(|d| d.severity == Severity::Error).count();
     let warnings = all.len() - errors;
+    let hints = document_hints();
+    write_hints(
+        &mut out,
+        &s,
+        &hints,
+        std::env::var("RETEX_HINTS").is_ok_and(|v| v == "all"),
+    );
     let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
     let wrote = match output {
         Some((name, pages, bytes)) => format!(
@@ -319,7 +390,7 @@ pub fn present(
     };
     let _ = writeln!(
         out,
-        "{status}: {wrote} in {seconds:.2} s, {}; {}, {} (details in {log})",
+        "{status}: {wrote} in {seconds:.2} s, {}; {}, {}{} (details in {log})",
         if passes == 1 {
             "1 pass".to_owned()
         } else {
@@ -327,6 +398,11 @@ pub fn present(
         },
         plural(errors, "error"),
         plural(warnings, "warning"),
+        if hints.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", plural(hints.len(), "hint"))
+        },
     );
 }
 

@@ -20,6 +20,11 @@ use retex_engine::diag::{Diagnostic, Severity};
 /// The document named on the command line, if any.
 static MAIN_FILE: OnceLock<String> = OnceLock::new();
 
+/// The document named on the command line, if any.
+pub fn main_file_name() -> Option<String> {
+    MAIN_FILE.get().cloned()
+}
+
 /// Sets the document the rules look at when a message has no location.
 pub fn set_main_file(name: &str) {
     let _ = MAIN_FILE.set(name.to_owned());

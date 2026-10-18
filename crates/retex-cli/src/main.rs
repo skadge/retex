@@ -15,6 +15,7 @@ mod alloc;
 mod bib;
 mod cmdline;
 mod explain;
+mod lint;
 mod pdfout;
 mod progress;
 mod report;
