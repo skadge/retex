@@ -430,7 +430,11 @@ fn statement(rng: &mut Rng, depth: usize, out: &mut String) {
             let _ = write!(out, "{prefix}{kind}{name}{params}{{");
             sub(rng, out);
             if rng.one_in(3) {
-                out.push_str(rng.word(&["#1", "#2", "##1", name, "\\a\\a"]));
+                // A macro that calls itself at its very end loops forever
+                // in both engines; a token after the call fills the input
+                // stack instead.
+                let tail = format!("{name}\\relax");
+                out.push_str(rng.word(&["#1", "#2", "##1", &tail, "\\a\\a"]));
             }
             out.push('}');
         }
@@ -560,11 +564,12 @@ fn statement(rng: &mut Rng, depth: usize, out: &mut String) {
             );
         }
         21 => {
-            // Recursion; TeX's capacity limits must catch it.
+            // Recursion; TeX's capacity limits must catch it. (Not
+            // `\\def\\r{\\r}`, which loops forever in LuaTeX too.)
             let _ = write!(
                 out,
                 "\\def\\r{{\\r{}}}\\r",
-                rng.pick(&["", "\\r", "x", "{", "\\expandafter"])
+                rng.pick(&["\\r", "x", "{", "\\expandafter", "\\relax"])
             );
         }
         22 => {
