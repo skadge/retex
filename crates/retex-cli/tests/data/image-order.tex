@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Where images are written: after the page or form that uses them first,
+% before its resources.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=200pt
+\saveimageresource width 20pt {example-image-a.pdf}
+\edef\ia{\the\lastsavedimageresourceindex}
+\saveimageresource width 20pt {example-image-b.pdf}
+\edef\ib{\the\lastsavedimageresourceindex}
+\saveimageresource width 20pt {example-image-c.pdf}
+\edef\ic{\the\lastsavedimageresourceindex}
+\setbox0\hbox{\useimageresource\ib}
+\saveboxresource0 \edef\fb{\the\lastsavedboxresourceindex}
+\setbox0\hbox{\useimageresource\ic}
+\saveboxresource0 \edef\fc{\the\lastsavedboxresourceindex}
+\shipout\hbox{\useimageresource\ia\useboxresource\fb\useimageresource\ib}
+\shipout\hbox{\useboxresource\fc\useimageresource\ia}
+\end

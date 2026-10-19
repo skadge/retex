@@ -8,7 +8,9 @@
 //!   lengths; widths, encodings, descriptors, `ToUnicode` CMaps, and the
 //!   order of their objects), with built-in and file encodings, fonts
 //!   sharing a font file and an encoding, and `\pdfvariable gentounicode`;
-//! * `struct-dests`: the numbering of structure destinations of links.
+//! * `struct-dests`: the numbering of structure destinations of links;
+//! * `image-order`: images written after the first page or form using
+//!   them, before its resources.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -107,6 +109,14 @@ const FIXTURES: &[(&str, &[&str])] = &[
         ],
     ),
     ("struct-dests", &["cmr10.pfb"]),
+    (
+        "image-order",
+        &[
+            "example-image-a.pdf",
+            "example-image-b.pdf",
+            "example-image-c.pdf",
+        ],
+    ),
 ];
 
 /// The PDF file `engine -ini` writes for fixture `name`.

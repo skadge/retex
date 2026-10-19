@@ -42,6 +42,12 @@ pub struct PdfBackend {
             retex_pdf::import::PdfImport,
         ),
     >,
+    /// Images drawn but not written yet, by open page or form (innermost
+    /// last): observed, LuaTeX writes them when the first page or form
+    /// using them is closed, before its resources.
+    pending_images: Vec<Vec<u32>>,
+    /// Images written that way since the engine last asked.
+    written_images: Vec<u32>,
     error: Option<String>,
 }
 
@@ -59,6 +65,8 @@ impl PdfBackend {
             type1_programs: HashMap::new(),
             type1_files: Vec::new(),
             pdf_files: HashMap::new(),
+            pending_images: Vec::new(),
+            written_images: Vec::new(),
             error: None,
         }
     }
@@ -415,6 +423,16 @@ impl PdfBackend {
     }
 
     /// Writes engine image `n` unless it was written already.
+    /// Writes the images the page or form being closed drew first.
+    fn write_pending_images(&mut self, engine: &Engine) {
+        for n in self.pending_images.pop().unwrap_or_default() {
+            if self.doc.as_ref().is_some_and(|d| !d.has_image(n)) {
+                self.ensure_image(engine, n);
+                self.written_images.push(n);
+            }
+        }
+    }
+
     fn ensure_image(&mut self, engine: &Engine, n: u32) {
         self.open(engine);
         let Some(doc) = self.doc.as_mut() else {
@@ -528,6 +546,7 @@ impl Backend for PdfBackend {
         resources: &[u8],
     ) {
         self.open(engine);
+        self.pending_images.push(Vec::new());
         if let Some(doc) = self.doc.as_mut() {
             doc.begin_box_form(index, size, attr, resources);
         }
@@ -541,7 +560,8 @@ impl Backend for PdfBackend {
         }
     }
 
-    fn close_page_resources(&mut self, _engine: &Engine) {
+    fn close_page_resources(&mut self, engine: &Engine) {
+        self.write_pending_images(engine);
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.close_page_resources()
         {
@@ -549,7 +569,8 @@ impl Backend for PdfBackend {
         }
     }
 
-    fn close_box_form_resources(&mut self, _engine: &Engine) {
+    fn close_box_form_resources(&mut self, engine: &Engine) {
+        self.write_pending_images(engine);
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.close_box_form_resources()
         {
@@ -572,15 +593,23 @@ impl Backend for PdfBackend {
         self.ensure_image(engine, index);
     }
 
+    fn written_images(&mut self) -> Option<Vec<u32>> {
+        Some(std::mem::take(&mut self.written_images))
+    }
+
     fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
-        self.ensure_image(engine, index);
+        if self.doc.as_ref().is_some_and(|d| !d.has_image(index))
+            && let Some(list) = self.pending_images.last_mut()
+            && !list.contains(&index)
+        {
+            list.push(index);
+        }
         let pdf = engine
             .image(index)
             .filter(|img| img.info.kind == retex_image::Kind::Pdf)
             .and_then(|img| Some((img.info.bbox?, img.info.rotate)));
         let name = engine.image_name(index);
         if let Some(doc) = self.doc.as_mut()
-            && doc.has_image(index)
             && let Err(e) = match pdf {
                 Some((bbox, rotate)) => {
                     let bp = |sp: i32| f64::from(sp) / 65_781.76;
@@ -596,6 +625,7 @@ impl Backend for PdfBackend {
 
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.open(engine);
+        self.pending_images = vec![Vec::new()];
         let pre = engine
             .pdf
             .page_refs

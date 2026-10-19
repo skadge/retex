@@ -126,6 +126,13 @@ pub trait Backend {
     ) {
     }
 
+    /// The images written (when the pages and forms using them were
+    /// closed) since the last call, if the backend writes them that way;
+    /// `None` to have them announced at the end of the page using them.
+    fn written_images(&mut self) -> Option<Vec<u32>> {
+        None
+    }
+
     /// Writes an object created with `\pdfextension obj`.
     fn write_object(&mut self, _engine: &Engine, _obj: &crate::pdfext::PdfObject) {}
 }
@@ -338,7 +345,9 @@ impl Engine {
             be.close_page_resources(self);
             self.flush_pending_objects(be.as_mut());
             self.backend = Some(be);
-            for n in std::mem::take(&mut self.pdf.page_images) {
+            let page_images = std::mem::take(&mut self.pdf.page_images);
+            let written = self.backend.as_mut().and_then(|b| b.written_images());
+            for n in written.unwrap_or(page_images) {
                 self.print_image_name(n);
             }
         }
@@ -541,7 +550,6 @@ impl Engine {
         }
         let mut be = be;
         let (bw, bh, bd) = r.size;
-        let images_before = self.pdf.page_images.len();
         self.pending_forms.push(Vec::new());
         self.form_objects.push(Vec::new());
         be.begin_box_form(self, n, (bw, bh, bd), &r.attr, &r.resources);
@@ -569,12 +577,6 @@ impl Engine {
         }
         let mut be = walker.backend.take().expect("the walker keeps the backend");
         be.end_box_form(self);
-        // Observed: the images first used in the form are announced when
-        // it is written, not with the page.
-        let images: Vec<u32> = self.pdf.page_images.drain(images_before..).collect();
-        for n in images {
-            self.print_image_name(n);
-        }
         self.box_resources[slot].written = true;
         for obj in self.form_objects.pop().unwrap_or_default() {
             be.write_object(self, &obj);
@@ -585,6 +587,11 @@ impl Engine {
             self.synctex_end_form();
         }
         be.close_box_form_resources(self);
+        // Observed: an image is announced when it is written, after the
+        // first form or page using it.
+        for n in be.written_images().unwrap_or_default() {
+            self.print_image_name(n);
+        }
         be
     }
 

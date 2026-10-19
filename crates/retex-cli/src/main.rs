@@ -1185,6 +1185,12 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn close_page_resources(&mut self, engine: &Engine) {
         self.get(engine).close_page_resources(engine);
     }
+    fn written_images(&mut self) -> Option<Vec<u32>> {
+        match self.inner.as_mut() {
+            Some(b) => b.written_images(),
+            None => Some(Vec::new()),
+        }
+    }
     fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
         self.get(engine)
             .box_form(engine, index, x, y, width, height);
