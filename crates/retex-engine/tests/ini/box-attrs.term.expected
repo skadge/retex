@@ -1,0 +1,23 @@
+ restricted system commands enabled.
+(./box-attrs.tex
+global: box=5 head=7
+local: box=5 head=6
+global-after: box=5 head=5
+Overfull \hbox (5.2778pt too wide) in paragraph at lines 9--9
+[]\rm x
+vbox: box=5 head=7
+Underfull \hbox (badness 10000) detected at line 10
+\rm x
+to: box=5 head=7
+lua: box=5 head=8
+lualocal: box=5 head=9
+kw: box=3 head=5
+Overfull \hbox (0.2778pt too wide) detected at line 14
+\rm x
+kw2: box=5 head=5
+Overfull \hbox (5.2778pt too wide) in paragraph at lines 15--15
+[]\rm x
+vtop: box=5 head=7)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on box-attrs.log.

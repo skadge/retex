@@ -1,0 +1,70 @@
+% More node attributes from mlist_to_hlist: italic corrections, penalties, lone scripts, displays.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\delcode`(="028300 \delcode`)="029301 \mathcode`+="202B \mathcode`=="303D
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\directlua{
+  local function walk(h, f)
+    for n in node.traverse(h) do
+      f(n)
+      for _, k in ipairs{"nucleus", "sub", "sup", "num", "denom", "degree", "left", "right", "middle", "delim", "accent", "bot_accent", "top_accent", "overlay_accent", "display", "text", "script", "scriptscript"} do
+        local ok, v = pcall(function() return n[k] end)
+        if ok and v and type(v) ~= "number" and type(v) ~= "string" and type(v) ~= "boolean" then walk(v, f) end
+      end
+      if n.id == node.id("sub_mlist") then walk(n.list, f) end
+    end
+  end
+  local function dump(h, ind)
+    for n in node.traverse(h) do
+      local s = ind .. node.type(n.id) .. " " .. tostring(n.subtype)
+        .. " a=" .. tostring(node.get_attribute(n, 1))
+      if n.id == node.id("glyph") then s = s .. " c=" .. n.char end
+      texio.write_nl(s)
+      if n.id == node.id("hlist") or n.id == node.id("vlist") then dump(n.list, ind .. "  ") end
+    end
+  end
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    local k = 100
+    texio.write_nl("=== " .. style)
+    walk(h, function(n)
+      k = k + 1
+      node.set_attribute(n, 1, k)
+      texio.write_nl("  in " .. k .. " " .. node.type(n.id) .. " " .. tostring(n.subtype))
+    end)
+    local r = node.mlist_to_hlist(h, style, pen)
+    dump(r, "")
+    return r
+  end)
+}
+\def\t#1{\setbox0\hbox{$#1$}}
+\t{f}
+\t{f^a}
+\t{f_a}
+\t{fg}
+\t{\mathchar"0041\mathchar"0056}
+\t{\mathchar"0066\mathchar"0069}
+\t{a^{\hbox{y}}}
+\t{a^{\hbox{y}}_{\hbox{z}}}
+\t{^a}
+\t{{}^a_b}
+\t{\mathop{f}\nolimits_a}
+\t{\mathop{f}\limits^{bc}_d}
+\t{\left(\vrule height 20pt\right)}
+\t{\left(\vrule height 50pt\right)}
+\t{\mathaccent"7015 f^a}
+\t{a\over b\over c}
+\t{\displaystyle\mathchar"1350\limits^{abc}}
+\t{\mathchoice{x}{y}{z}{w}^a}
+\t{\vcenter{\hbox{x}}^a}
+\t{\overline{ab}^c}
+\hsize=100pt \parfillskip=0pt plus 1fil
+\setbox0\vbox{x $a+b=c$ x}
+\setbox0\vbox{$$a+b\eqno c$$}
+\setbox0\vbox{$$a\leqno b$$}
+\setbox0\vbox{\halign{#\cr$a$\cr}}
+\end

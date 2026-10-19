@@ -1,0 +1,19 @@
+% node.free returns the successor of the freed node; flush_node returns nothing.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{
+  local a, b = node.new("glue"), node.new("kern")
+  a.next = b
+  local r = node.free(a)
+  texio.write_nl("free: " .. type(r) .. " " .. tostring(r and node.type(r.id)))
+  texio.write_nl("free last: " .. tostring((node.free(b))))
+  local d = node.direct
+  local x, y = d.new("glue"), d.new("penalty")
+  d.setnext(x, y)
+  local s = d.free(x)
+  texio.write_nl("direct free: " .. type(s) .. " " .. tostring(s and node.type(d.getid(s))))
+  texio.write_nl("direct free last: " .. tostring((d.free(y))))
+  local z = node.new("kern")
+  texio.write_nl("flush_node: " .. select("#", node.flush_node(z)))
+}
+\end

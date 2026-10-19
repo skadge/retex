@@ -1,0 +1,363 @@
+ restricted system commands enabled.
+(./math-node-attrs-2.tex
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+glyph 256 a=102 c=102
+kern 3 a=102
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 math_char 0
+glyph 256 a=102 c=102
+kern 3 a=102
+hlist 21 a=103
+ glyph 256 a=103 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 math_char 0
+glyph 256 a=102 c=102
+hlist 22 a=103
+ glyph 256 a=103 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=102
+kern 3 a=102
+glyph 256 a=104 c=103
+kern 3 a=104
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=65
+kern 0 a=101
+glyph 256 a=104 c=86
+kern 3 a=104
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=12
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_box 0
+glyph 256 a=102 c=97
+hlist 21 a=nil
+ glyph 0 a=nil c=121
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_box 0
+ in 104 sub_box 0
+glyph 256 a=102 c=97
+vlist 24 a=101
+ hlist 21 a=nil
+  glyph 0 a=nil c=121
+ kern 0 a=101
+ hlist 22 a=nil
+  glyph 0 a=nil c=122
+=== text
+ in 101 noad 0
+ in 102 sub_mlist 0
+ in 103 math_char 0
+hlist 0 a=102
+hlist 21 a=103
+ glyph 256 a=103 c=97
+=== text
+ in 101 noad 0
+ in 102 sub_mlist 0
+ in 103 math_char 0
+ in 104 math_char 0
+hlist 0 a=102
+vlist 24 a=101
+ hlist 21 a=104
+  glyph 256 a=104 c=97
+ kern 0 a=101
+ hlist 22 a=103
+  glyph 256 a=103 c=98
+=== text
+ in 101 noad 3
+ in 102 math_char 0
+ in 103 math_char 0
+hlist 20 a=102
+ glyph 256 a=102 c=102
+hlist 22 a=103
+ glyph 256 a=103 c=97
+=== text
+ in 101 noad 2
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 noad 0
+ in 108 math_char 0
+vlist 18 a=101
+ kern 0 a=101
+ hlist 21 a=106
+  glyph 256 a=106 c=98
+  glyph 256 a=108 c=99
+ kern 0 a=101
+ hlist 0 a=102
+  glue 0 a=102
+  glyph 256 a=102 c=102
+  kern 0 a=102
+  glue 0 a=102
+ kern 0 a=101
+ hlist 0 a=103
+  glue 0 a=103
+  glyph 256 a=103 c=100
+  glue 0 a=103
+ kern 0 a=101
+=== text
+ in 101 noad 9
+ in 102 sub_mlist 0
+ in 103 fence 1
+ in 104 delim 0
+ in 105 rule 0
+ in 106 fence 3
+ in 107 delim 0
+hlist 0 a=102
+ vlist 11 a=104
+  hlist 9 a=104
+   glyph 256 a=104 c=48
+  hlist 9 a=104
+   glyph 256 a=104 c=64
+ rule 0 a=105
+ vlist 11 a=107
+  hlist 9 a=107
+   glyph 256 a=107 c=49
+  hlist 9 a=107
+   glyph 256 a=107 c=65
+=== text
+ in 101 noad 9
+ in 102 sub_mlist 0
+ in 103 fence 1
+ in 104 delim 0
+ in 105 rule 0
+ in 106 fence 3
+ in 107 delim 0
+hlist 0 a=102
+ vlist 11 a=104
+  hlist 9 a=104
+   glyph 256 a=104 c=48
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=66
+  hlist 9 a=104
+   glyph 256 a=104 c=64
+ rule 0 a=105
+ vlist 11 a=107
+  hlist 9 a=107
+   glyph 256 a=107 c=49
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=67
+  hlist 9 a=107
+   glyph 256 a=107 c=65
+=== text
+ in 101 accent 0
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 math_char 0
+ in 105 math_char 0
+vlist 27 a=101
+ hlist 9 a=105
+  glyph 256 a=105 c=21
+ kern 0 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=102
+  kern 3 a=102
+  hlist 21 a=103
+   glyph 256 a=103 c=97
+! Ambiguous; you need another { and }.
+<argument> a\over b\over 
+                         c
+...
+l.60 \t{a\over b\over c}
+                        
+=== text
+ in 101 fraction 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 sub_mlist 0
+ in 106 noad 0
+ in 107 math_char 0
+ in 108 noad 0
+ in 109 math_char 0
+hlist 19 a=101
+ hlist 13 a=nil
+ vlist 19 a=101
+  hlist 0 a=104
+   glue 0 a=104
+   glyph 256 a=104 c=97
+   glue 0 a=104
+  kern 0 a=101
+  rule 0 a=101
+  kern 0 a=101
+  hlist 17 a=107
+   glyph 256 a=107 c=98
+   glyph 256 a=109 c=99
+ hlist 13 a=nil
+=== text
+ in 101 style 0
+ in 102 noad 2
+ in 103 math_char 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 noad 0
+ in 108 math_char 0
+ in 109 noad 0
+ in 110 math_char 0
+vlist 18 a=102
+ kern 0 a=102
+ hlist 0 a=106
+  glue 0 a=106
+  glyph 256 a=106 c=97
+  glyph 256 a=108 c=98
+  glyph 256 a=110 c=99
+  glue 0 a=106
+ kern 0 a=102
+ hlist 20 a=103
+  hlist 20 a=103
+   glyph 256 a=103 c=88
+=== text
+ in 101 choice 0
+ in 102 noad 0
+ in 103 math_char 0
+ in 104 noad 0
+ in 105 math_char 0
+ in 106 noad 0
+ in 107 math_char 0
+ in 108 noad 0
+ in 109 math_char 0
+ in 110 noad 0
+ in 111 sub_mlist 0
+ in 112 math_char 0
+glyph 256 a=105 c=121
+kern 3 a=105
+hlist 0 a=111
+hlist 21 a=112
+ glyph 256 a=112 c=97
+=== text
+ in 101 noad 12
+ in 102 sub_box 0
+ in 103 math_char 0
+vlist 0 a=nil
+ hlist 2 a=nil
+  glyph 0 a=nil c=120
+hlist 21 a=103
+ glyph 256 a=103 c=97
+=== text
+ in 101 noad 11
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 math_char 0
+vlist 25 a=102
+ kern 0 a=102
+ rule 0 a=102
+ kern 0 a=102
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+  glyph 256 a=106 c=98
+hlist 21 a=107
+ glyph 256 a=107 c=99
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 4
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 noad 5
+ in 108 math_char 0
+ in 109 noad 0
+ in 110 math_char 0
+glyph 256 a=102 c=97
+glue 18 a=102
+glyph 256 a=104 c=43
+penalty 5 a=103
+glue 18 a=103
+glyph 256 a=106 c=98
+glue 19 a=106
+glyph 256 a=108 c=61
+penalty 5 a=107
+glue 19 a=107
+glyph 256 a=110 c=99
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+glyph 256 a=102 c=99
+=== display
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 4
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=97
+glue 18 a=102
+glyph 256 a=104 c=43
+glue 18 a=104
+glyph 256 a=106 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+glyph 256 a=102 c=98
+=== display
+ in 101 noad 0
+ in 102 math_char 0
+glyph 256 a=102 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+glyph 256 a=102 c=97)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-node-attrs-2.log.

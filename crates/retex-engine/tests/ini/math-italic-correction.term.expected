@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+(./math-italic-correction.tex
+noad 0
+kern 0
+noad 0
+! OK (see the transcript file).
+l.17 \setbox0\hbox{$a\/b_{\/}$}\showbox0
+                                        
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-italic-correction.log.

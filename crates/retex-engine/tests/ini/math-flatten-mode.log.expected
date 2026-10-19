@@ -1,0 +1,941 @@
+ restricted system commands enabled.
+**math-flatten-mode.tex
+(./math-flatten-mode.tex
+MODE default 1
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 4
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 5
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 8
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 9
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 20 a=106
+  glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 0
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 4
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 5
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 8
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 9
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 31
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 20 a=106
+  glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 255
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 20 a=106
+  glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 2
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 5
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 8
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 9
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 sub_mlist 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 0 a=106
+  glyph 256 a=108 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 5
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 4
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 8
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 9
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 20 a=106
+  glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 9
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 4
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 5
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 9
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 20 a=106
+  glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97
+MODE 17
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 4
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 5
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 8
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=120
+glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 1
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ hlist 20 a=106
+  glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 6
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 7
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+hlist 0 a=104
+ glyph 256 a=106 c=97
+ hlist 21 a=107
+  glyph 256 a=107 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 accent 0
+ in 104 math_char 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 27 a=103
+ hlist 9 a=106
+  glyph 256 a=106 c=21
+ kern 0 a=103
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 sub_mlist 0
+ in 104 accent 0
+ in 105 math_char 0
+ in 106 math_char 0
+glyph 256 a=102 c=120
+vlist 22 a=104
+ hlist 9 a=107
+  glyph 256 a=107 c=21
+ kern 0 a=104
+ hlist 20 a=105
+  glyph 256 a=105 c=97)
+No pages of output.
+

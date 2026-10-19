@@ -882,6 +882,7 @@ impl<W: Write> Document<W> {
             .copied()
             .flatten()
             .ok_or(Error::UnknownFont(tex_font))?;
+        let in_form = !self.open_forms.is_empty();
         let page = match self.open_forms.last_mut() {
             Some(form) => &mut form.target,
             None => self.page.as_mut().ok_or(Error::NoPage)?,
@@ -906,6 +907,12 @@ impl<W: Write> Document<W> {
         }
         if !page.fonts.contains(&fid) {
             page.fonts.push(fid);
+            // Observed: on a page, a font gets its object number when it
+            // is first used (between those of destinations and the like
+            // shipped around it); in a form, when the form ends.
+            if !in_form && f.type0.is_none() {
+                f.type0 = Some(self.w.alloc());
+            }
         }
         let res = f.res.unwrap_or(tex_font);
         let upem = f.spec.glyph_space_units();

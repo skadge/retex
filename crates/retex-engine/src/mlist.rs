@@ -22,8 +22,8 @@ use crate::fonts::LigOp;
 use crate::math::{Field, cramped_style, denom_style, half, num_style, sub_style, sup_style};
 use crate::mathparams::mp;
 use crate::nodes::{
-    DEFAULT_CODE, NodeData, NodeRef, fence_sub, glue_sub, id, kern_sub, list_sub, noad_opt,
-    noad_sub, radical_sub,
+    AttrList, DEFAULT_CODE, NodeData, NodeRef, fence_sub, glue_sub, id, kern_sub, list_sub,
+    noad_opt, noad_sub, radical_sub,
 };
 use crate::primitives_gen::{assign_dimen as dp, assign_int as ip};
 
@@ -188,9 +188,38 @@ impl Engine {
         self.fonts.sync_dense();
         self.init_math_params_once();
         let saved = self.ts.math;
+        let saved_attr = self.ts.attr_override.clone();
         let r = self.mlist_to_hlist_rec(mlist, style, penalties);
         self.ts.math = saved;
+        self.ts.attr_override = saved_attr;
         r
+    }
+
+    /// The attributes of node `p` (none for a null pointer).
+    fn attr_of(&self, p: NodeRef) -> Option<AttrList> {
+        if p.is_null() {
+            None
+        } else {
+            self.nodes.attr(p).cloned()
+        }
+    }
+
+    /// Makes new nodes take attributes `a`; returns the previous setting.
+    fn attr_set(&mut self, a: Option<AttrList>) -> Option<Option<AttrList>> {
+        self.ts.attr_override.replace(a)
+    }
+
+    /// Makes new nodes take the attributes of `p`; returns the previous
+    /// setting. Observed: LuaTeX gives the nodes it builds for a noad the
+    /// attributes of the noad, or of the kernel or delimiter they come
+    /// from, not the current ones.
+    fn attr_from(&mut self, p: NodeRef) -> Option<Option<AttrList>> {
+        let a = self.attr_of(p);
+        self.attr_set(a)
+    }
+
+    fn attr_restore(&mut self, saved: Option<Option<AttrList>>) {
+        self.ts.attr_override = saved;
     }
 
     fn get_new_hlist(&self, q: NodeRef) -> NodeRef {
@@ -227,6 +256,7 @@ impl Engine {
                 q = next;
                 continue;
             };
+            let saved_attr = self.attr_from(q);
             let mut action = Action::Convert;
             loop {
                 match t {
@@ -295,6 +325,7 @@ impl Engine {
                 r_type = NoadType::Left;
                 self.set_cur_style(style);
             }
+            self.attr_restore(saved_attr);
             q = self.nodes.next(q);
         }
         if r_type == NoadType::Bin {
@@ -345,6 +376,7 @@ impl Engine {
                 *self.nodes.get_mut(q) = crate::nodes::Node {
                     data: NodeData::Style { style: st },
                     id: id::STYLE,
+                    subtype: u16::from(st),
                     ..self.nodes.get(q).clone()
                 };
                 if !p.is_null() {
@@ -537,8 +569,9 @@ impl Engine {
 
     // ----- boxes ----------------------------------------------------------
 
-    /// Puts a noad field into a box in style `s` (`clean_box`).
-    fn clean_box(&mut self, k: NodeRef, s: i32) -> NodeRef {
+    /// Puts a noad field into a box of subtype `sub` in style `s`
+    /// (`clean_box`).
+    fn clean_box(&mut self, k: NodeRef, s: i32, sub: u16) -> NodeRef {
         let mut q;
         let kid = if k.is_null() { 0 } else { self.nodes.id(k) };
         match kid {
@@ -561,17 +594,23 @@ impl Engine {
                 q = self.new_null_box_node(true);
             }
         }
-        // found:
-        let x = if q.is_null() || self.nodes.is_glyph(q) {
+        // found: a new box takes the attributes of its first node
+        // (observed).
+        let x = if q.is_null() {
             self.hpack_quiet(q)
-        } else if self.nodes.next(q).is_null()
+        } else if !self.nodes.is_glyph(q)
+            && self.nodes.next(q).is_null()
             && matches!(self.nodes.id(q), id::HLIST | id::VLIST)
             && self.nodes.box_data(q).is_some_and(|b| b.shift == 0)
         {
             q
         } else {
-            self.hpack_quiet(q)
+            let saved = self.attr_from(q);
+            let x = self.hpack_quiet(q);
+            self.attr_restore(saved);
+            x
         };
+        self.nodes.set_subtype(x, sub);
         // Simplify a trivial box.
         q = self.nodes.list_ptr(x);
         if !q.is_null() && self.nodes.is_glyph(q) {
@@ -596,6 +635,8 @@ impl Engine {
         let bw = self.nodes.box_data(b).map_or(0, |x| x.width);
         let lp = self.nodes.list_ptr(b);
         if bw != w && !lp.is_null() {
+            // The new nodes take the attributes of the box (observed).
+            let saved = self.attr_from(b);
             let mut b = b;
             if self.nodes.id(b) == id::VLIST {
                 b = self.hpack_quiet(b);
@@ -629,7 +670,9 @@ impl Engine {
             }
             let g2 = self.new_glue_node(ss, glue_sub::USER);
             self.nodes.link(p, g2);
-            self.hpack(g1, PackSpec::Exactly(w))
+            let r = self.hpack(g1, PackSpec::Exactly(w));
+            self.attr_restore(saved);
+            r
         } else {
             if let Some(x) = self.nodes.box_data_mut(b) {
                 x.width = w;
@@ -671,7 +714,16 @@ impl Engine {
     /// A box with the smallest variant of delimiter `d` whose height plus
     /// depth is at least `v`, built from extensible pieces if needed,
     /// centered on the axis of size `s` (`var_delimiter`).
+    /// Its nodes take the attributes of the delimiter (none for a null
+    /// one; observed).
     pub fn var_delimiter(&mut self, d: NodeRef, s: u32, v: i32, shift: bool) -> NodeRef {
+        let saved = self.attr_from(d);
+        let b = self.var_delimiter_box(d, s, v, shift);
+        self.attr_restore(saved);
+        b
+    }
+
+    fn var_delimiter_box(&mut self, d: NodeRef, s: u32, v: i32, shift: bool) -> NodeRef {
         let (sf, sc, lf, lc) = self.delim_fields(d);
         let mut best: Option<(u32, u32, bool)> = None;
         let mut w = 0i32;
@@ -845,6 +897,7 @@ impl Engine {
                 .copied()
                 .unwrap_or_default();
             let b = self.new_null_box_node(true);
+            self.nodes.set_subtype(b, list_sub::MATH_CHAR);
             let gl = self.new_math_glyph(f, p.code);
             // Observed: the box is as high as the glyph (height plus
             // depth), not as its advance in the assembly, where they differ
@@ -866,6 +919,7 @@ impl Engine {
         let natural = largest(&seq) as i32;
         let target = v.max(natural.min(v));
         let b = self.vpack(head, crate::build::PackSpec::Exactly(target));
+        self.nodes.set_subtype(b, list_sub::V_EXTENSIBLE);
         if let Some(bd) = self.nodes.box_data_mut(b) {
             bd.width = width;
         }
@@ -970,24 +1024,29 @@ impl Engine {
     fn make_over(&mut self, q: NodeRef) {
         let k = self.noad_field(q, Field::Nucleus);
         let st = cramped_style(self.ts.math.style);
-        let x = self.clean_box(k, st);
+        let x = self.clean_box(k, st, list_sub::NUCLEUS);
+        // The bar takes the attributes of the nucleus (observed).
+        let saved = self.attr_from(k);
         let b = self.overbar(
             x,
             self.math_par(mp::OVERBAR_VGAP),
             self.math_par(mp::OVERBAR_RULE),
             self.math_par(mp::OVERBAR_KERN),
         );
+        self.attr_restore(saved);
+        self.nodes.set_subtype(b, list_sub::OVER);
         self.set_nucleus_box(q, b);
     }
 
     fn make_under(&mut self, q: NodeRef) {
         let k = self.noad_field(q, Field::Nucleus);
-        let x = self.clean_box(k, self.ts.math.style);
+        let x = self.clean_box(k, self.ts.math.style, list_sub::NUCLEUS);
         let p = self.new_kern_node(self.math_par(mp::UNDERBAR_VGAP), kern_sub::FONT);
         self.nodes.link(x, p);
         let r = self.fraction_rule(self.math_par(mp::UNDERBAR_RULE));
         self.nodes.link(p, r);
         let y = self.vpack(x, PackSpec::NATURAL);
+        self.nodes.set_subtype(y, list_sub::UNDER);
         let (yh, yd) = self
             .nodes
             .box_data(y)
@@ -1029,7 +1088,7 @@ impl Engine {
             _ => {}
         }
         let k = self.noad_field(q, Field::Nucleus);
-        let x = self.clean_box(k, cramped_style(self.ts.math.style));
+        let x = self.clean_box(k, cramped_style(self.ts.math.style), list_sub::NUCLEUS);
         let (xh, xd) = self
             .nodes
             .box_data(x)
@@ -1079,14 +1138,18 @@ impl Engine {
         // The kern above the rule is \Umathradicalkern, the default rule
         // thickness for traditional fonts, even where the sign's height
         // (the rule) differs from it (observed with newtxmath).
+        // The bar takes the attributes of the delimiter (observed).
+        let saved = self.attr_from(left);
         let ob = self.overbar(x, clr, theta, kern);
+        self.attr_restore(saved);
+        self.nodes.set_subtype(ob, list_sub::RADICAL);
         self.nodes.link(y, ob);
         let deg = self.noad_field(q, Field::Degree);
         let list = if deg.is_null() {
             y
         } else {
             // \Uroot: the degree in scriptscript style.
-            let r = self.clean_box(deg, 6);
+            let r = self.clean_box(deg, 6, list_sub::DEGREE);
             let (rw, rh, rd) = self
                 .nodes
                 .box_data(r)
@@ -1111,8 +1174,11 @@ impl Engine {
                 b.shift = -(shift - yd2 + b.shift.min(0));
             }
             let _ = rh;
+            // The kerns take the attributes of the degree (observed).
+            let saved = self.attr_from(r);
             let k1 = self.new_kern_node(before, kern_sub::FONT);
             let k2 = self.new_kern_node(after, kern_sub::FONT);
+            self.attr_restore(saved);
             let _ = rw;
             self.nodes.link(k1, r);
             self.nodes.link(r, k2);
@@ -1123,63 +1189,216 @@ impl Engine {
         self.set_nucleus_box(q, b);
     }
 
-    /// `\Uoverdelimiter` and friends: a horizontal extensible above or
-    /// below the nucleus (only approximately LuaTeX's layout).
+    /// `\Uoverdelimiter` and friends: a delimiter above or below the
+    /// nucleus, as observed in LuaTeX. `\Uoverdelimiter` puts the nucleus,
+    /// in superscript style, over the delimiter and `\Uunderdelimiter`
+    /// puts it, in subscript style, under it; `\Udelimiterover` and
+    /// `\Udelimiterunder` put the delimiter over or under a nucleus in the
+    /// current style, measuring the gap from the delimiter's baseline.
+    /// Both boxes take the larger width; the baseline is the delimiter's
+    /// for the first two, the nucleus's for the others.
     fn make_delimiter_radical(&mut self, q: NodeRef, sub: u16) {
         let k = self.noad_field(q, Field::Nucleus);
-        let st = self.ts.math.style;
+        let cs = self.ts.math.style;
+        let left = self.nodes.noad(q).map_or(NodeRef::NULL, |n| n.left);
+        let size = self.ts.math.size;
+        if sub == radical_sub::UHEXTENSIBLE {
+            let width = self.nodes.noad(q).map_or(0, |n| n.width);
+            let y = self.h_delimiter(left, size, width);
+            let b = self.hpack_quiet(y);
+            self.set_nucleus_box(q, b);
+            return;
+        }
+        let st = match sub {
+            radical_sub::UOVERDELIMITER => sup_style(cs),
+            radical_sub::UUNDERDELIMITER => sub_style(cs),
+            _ => cs,
+        };
         let x = if k.is_null() {
             self.new_null_box_node(true)
         } else {
-            self.clean_box(k, st)
+            self.clean_box(k, st, list_sub::NUCLEUS)
         };
-        let left = self.nodes.noad(q).map_or(NodeRef::NULL, |n| n.left);
-        let width = self.nodes.noad(q).map_or(0, |n| n.width);
-        let xw = self.nodes.box_data(x).map_or(0, |b| b.width);
-        let size = self.ts.math.size;
-        let (sf, sc, _, _) = self.delim_fields(left);
-        let f = self.fam_fnt(sf, size);
-        let y = if f != 0 && self.fonts.char_metrics(f, sc).is_some() {
-            self.char_box(f, sc)
-        } else {
-            self.new_null_box_node(true)
+        // Observed: \Udelimiterover and \Udelimiterunder take the
+        // delimiter in the script size (like limits), the others in the
+        // current size; it is made as wide as the nucleus.
+        let dsize = match sub {
+            radical_sub::UDELIMITEROVER | radical_sub::UDELIMITERUNDER => (size + 1).min(2),
+            _ => size,
         };
-        if sub == radical_sub::UHEXTENSIBLE {
-            let _ = width;
-            self.nodes.flush_list(x);
-            self.set_nucleus_box(q, y);
-            return;
+        let xw0 = self.nodes.box_data(x).map_or(0, |b| b.width);
+        let y = self.h_delimiter(left, dsize, xw0);
+        let dim = |e: &Self, b: NodeRef| {
+            e.nodes
+                .box_data(b)
+                .map_or((0, 0, 0), |b| (b.width, b.height, b.depth))
+        };
+        let (xw, xh, xd) = dim(self, x);
+        let (yw, yh, yd) = dim(self, y);
+        let w = xw.max(yw);
+        for b in [x, y] {
+            if let Some(bd) = self.nodes.box_data_mut(b) {
+                bd.width = w;
+            }
         }
-        let y = self.rebox(y, xw.max(self.nodes.box_data(y).map_or(0, |b| b.width)));
-        let x = self.rebox(x, self.nodes.box_data(y).map_or(0, |b| b.width));
-        let (top, bottom) =
-            if sub == radical_sub::UOVERDELIMITER || sub == radical_sub::UDELIMITEROVER {
-                (y, x)
-            } else {
-                (x, y)
-            };
-        let gap = if sub == radical_sub::UOVERDELIMITER || sub == radical_sub::UDELIMITEROVER {
-            self.math_par(mp::OVER_DELIMITER_VGAP)
+        let over = matches!(
+            sub,
+            radical_sub::UOVERDELIMITER | radical_sub::UDELIMITEROVER
+        );
+        let (vgap, bgap) = if over {
+            (
+                self.math_par(mp::OVER_DELIMITER_VGAP),
+                self.math_par(mp::OVER_DELIMITER_BGAP),
+            )
         } else {
-            self.math_par(mp::UNDER_DELIMITER_VGAP)
+            (
+                self.math_par(mp::UNDER_DELIMITER_VGAP),
+                self.math_par(mp::UNDER_DELIMITER_BGAP),
+            )
         };
-        let kk = self.new_kern_node(gap, kern_sub::FONT);
+        let (top, bottom, kern) = match sub {
+            radical_sub::UOVERDELIMITER => (x, y, vgap.max(bgap - yh - xd)),
+            radical_sub::UUNDERDELIMITER => (y, x, vgap.max(bgap - xh - yd)),
+            radical_sub::UDELIMITEROVER => (y, x, vgap.max(bgap - xh - (yh + yd)) - yd),
+            _ => (x, y, vgap.max(bgap - xd - (yh + yd)) - yh),
+        };
+        let kk = self.new_kern_node(kern, kern_sub::FONT);
         self.nodes.link(top, kk);
         self.nodes.link(kk, bottom);
         let v = self.vpack(top, PackSpec::NATURAL);
-        let bh = self.nodes.box_data(bottom).map_or(0, |b| b.height);
-        let bd = self.nodes.box_data(bottom).map_or(0, |b| b.depth);
-        if let Some(b) = self.nodes.box_data_mut(v) {
-            let tot = b.height + b.depth;
-            if top == y {
-                b.height = tot - bd;
-                b.depth = bd;
+        self.nodes.set_subtype(
+            v,
+            if over {
+                list_sub::OVER_DELIMITER
             } else {
-                b.height = bh;
-                b.depth = tot - bh;
+                list_sub::UNDER_DELIMITER
+            },
+        );
+        // Under the nucleus or the delimiter on top, the baseline is that
+        // of the top box.
+        if matches!(
+            sub,
+            radical_sub::UUNDERDELIMITER | radical_sub::UDELIMITERUNDER
+        ) {
+            let th = self.nodes.box_data(top).map_or(0, |b| b.height);
+            if let Some(b) = self.nodes.box_data_mut(v) {
+                let tot = b.height + b.depth;
+                b.height = th;
+                b.depth = tot - th;
             }
         }
         self.set_nucleus_box(q, v);
+    }
+
+    /// A horizontal delimiter of size `s` at least `w` wide: for an
+    /// OpenType font the first variant that wide, else the assembly of
+    /// the last one stretched to `w` (observed: as the vertical one, with
+    /// the parts in boxes as wide as their glyphs and the connector
+    /// overlap of the current style); for other fonts the character.
+    /// Its nodes take the delimiter's attributes.
+    fn h_delimiter(&mut self, d: NodeRef, s: u32, w: i32) -> NodeRef {
+        let saved = self.attr_from(d);
+        let (sf, sc, _, _) = self.delim_fields(d);
+        let f = self.fam_fnt(sf, s);
+        let b = if f == 0 || self.fonts.char_metrics(f, sc).is_none() {
+            self.new_null_box_node(true)
+        } else if !self.is_opentype_math_font(f) {
+            self.char_box(f, sc)
+        } else {
+            let mut c = sc;
+            let mut guard = 0;
+            let mut assembly = None;
+            loop {
+                guard += 1;
+                let m = self.fonts.char_metrics(f, c).copied().unwrap_or_default();
+                if m.width >= w || guard > 256 {
+                    break;
+                }
+                if let Some(parts) = self.math_char(f, c).and_then(|mc| mc.horiz.clone()) {
+                    assembly = Some(parts);
+                    break;
+                }
+                match self.math_char(f, c).and_then(|mc| mc.next) {
+                    Some(n) if self.fonts.char_metrics(f, n).is_some() => c = n,
+                    _ => break,
+                }
+            }
+            match assembly {
+                Some(parts) => {
+                    let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
+                    self.ot_h_extensible_box(f, &parts, w, overlap)
+                }
+                None => self.char_box(f, c),
+            }
+        };
+        self.attr_restore(saved);
+        b
+    }
+
+    /// The horizontal assembly of `parts` (left first) in font `f`, `w`
+    /// wide (see [`Engine::ot_extensible_box`]).
+    fn ot_h_extensible_box(
+        &mut self,
+        f: u32,
+        parts: &[crate::fonts::ExtPart],
+        w: i32,
+        overlap: i32,
+    ) -> NodeRef {
+        let expand = |n: usize| -> Vec<crate::fonts::ExtPart> {
+            let mut out = Vec::new();
+            for p in parts.iter() {
+                let k = if p.extender { n } else { 1 };
+                for _ in 0..k {
+                    out.push(*p);
+                }
+            }
+            out
+        };
+        let joint = |a: &crate::fonts::ExtPart, b: &crate::fonts::ExtPart| {
+            let max = a.end.min(b.start).max(0);
+            (max, overlap.min(max))
+        };
+        let largest = |seq: &[crate::fonts::ExtPart]| -> i64 {
+            let mut t: i64 = seq.iter().map(|p| i64::from(p.advance)).sum();
+            for win in seq.windows(2) {
+                t -= i64::from(joint(&win[0], &win[1]).1);
+            }
+            t
+        };
+        let has_extender = parts.iter().any(|p| p.extender);
+        let mut n = 0;
+        let mut seq = expand(n);
+        while has_extender && largest(&seq) < i64::from(w) && n < 1000 {
+            n += 1;
+            seq = expand(n);
+        }
+        let mut head = NodeRef::NULL;
+        let mut tail = NodeRef::NULL;
+        for (i, p) in seq.iter().enumerate() {
+            if i > 0 {
+                let (max, min) = joint(&seq[i - 1], p);
+                let g = crate::glue::Glue {
+                    width: -max,
+                    stretch: max - min,
+                    ..crate::glue::Glue::ZERO
+                };
+                let gn = self.new_glue_node(g, 0);
+                self.nodes.link(tail, gn);
+                tail = gn;
+            }
+            let b = self.char_box(f, p.code);
+            if head.is_null() {
+                head = b;
+            } else {
+                self.nodes.link(tail, b);
+            }
+            tail = b;
+        }
+        let natural = largest(&seq) as i32;
+        let target = w.max(natural.min(w));
+        let b = self.hpack(head, PackSpec::Exactly(target));
+        self.nodes.set_subtype(b, list_sub::H_EXTENSIBLE);
+        b
     }
 
     /// Places a math accent (`make_math_accent`).
@@ -1220,7 +1439,7 @@ impl Engine {
             nuc_char = Some(fc);
             char_nucleus = true;
         }
-        let mut x = self.clean_box(nuc, st);
+        let mut x = self.clean_box(nuc, st, list_sub::NUCLEUS);
         let (w, mut h) = self
             .nodes
             .box_data(x)
@@ -1276,12 +1495,15 @@ impl Engine {
             self.set_noad_field(n, Field::Sub, b);
             let k = self.new_sub_list(true, n);
             self.set_noad_field(q, Field::Nucleus, k);
-            x = self.clean_box(k, self.ts.math.style);
+            x = self.clean_box(k, self.ts.math.style, list_sub::NUCLEUS);
             let nh = self.nodes.box_data(x).map_or(0, |b| b.height);
             delta = delta + nh - h;
             h = nh;
         }
+        // The accent's box takes the accent's attributes (observed).
+        let saved = self.attr_from(acc);
         let y = self.char_box(f, c);
+        self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
         let shift = if opentype {
             // Top accent attachments: that of a character nucleus (else
@@ -1314,6 +1536,7 @@ impl Engine {
         self.nodes.link(p, x);
         self.nodes.link(y, p);
         let y = self.vpack(y, PackSpec::NATURAL);
+        self.nodes.set_subtype(y, list_sub::ACCENT);
         let mut xw = self.nodes.box_data(x).map_or(0, |b| b.width);
         // Observed: an OpenType accent on a character includes the
         // character's italic correction unless it ends the list.
@@ -1355,6 +1578,7 @@ impl Engine {
             self.nodes.flush_list(bot);
             return;
         };
+        let bot_attr = self.attr_of(bot);
         self.nodes.flush_list(bot);
         let fixed = matches!(
             self.nodes.subtype(q),
@@ -1380,9 +1604,9 @@ impl Engine {
             self.set_noad_field(n, Field::Sub, b);
             let k = self.new_sub_list(true, n);
             self.set_noad_field(q, Field::Nucleus, k);
-            self.clean_box(k, self.ts.math.style)
+            self.clean_box(k, self.ts.math.style, list_sub::NUCLEUS)
         } else {
-            self.clean_box(nuc, self.ts.math.style)
+            self.clean_box(nuc, self.ts.math.style, list_sub::NUCLEUS)
         };
         let (bw, xh) = self
             .nodes
@@ -1413,7 +1637,9 @@ impl Engine {
                 }
             }
         }
+        let saved = self.attr_set(bot_attr);
         let y = self.char_box(f, c);
+        self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
         let shift = if self.is_opentype_math_font(f) {
             let a = nuc_char
@@ -1438,6 +1664,7 @@ impl Engine {
         // Observed: the nucleus and the accent are packed naturally and
         // the box is lowered so that the nucleus keeps its baseline.
         let v = self.vpack(x, PackSpec::NATURAL);
+        self.nodes.set_subtype(v, list_sub::ACCENT);
         if let Some(b) = self.nodes.box_data_mut(v) {
             b.shift = b.height - xh;
             b.width = bw;
@@ -1455,8 +1682,8 @@ impl Engine {
             thickness = self.math_par(mp::FRACTION_RULE);
         }
         let cs = self.ts.math.style;
-        let mut x = self.clean_box(num, num_style(cs));
-        let mut z = self.clean_box(denom, denom_style(cs));
+        let mut x = self.clean_box(num, num_style(cs), list_sub::NUMERATOR);
+        let mut z = self.clean_box(denom, denom_style(cs), list_sub::DENOMINATOR);
         let (xw, zw) = (
             self.nodes.box_data(x).map_or(0, |b| b.width),
             self.nodes.box_data(z).map_or(0, |b| b.width),
@@ -1520,6 +1747,7 @@ impl Engine {
         }
         // Construct a vlist box for the fraction.
         let v = self.new_null_box_node(false);
+        self.nodes.set_subtype(v, list_sub::FRACTION);
         let width = self.nodes.box_data(x).map_or(0, |b| b.width);
         if let Some(b) = self.nodes.box_data_mut(v) {
             b.height = shift_up + xh;
@@ -1551,6 +1779,7 @@ impl Engine {
         let rz = self.var_delimiter(right, size, dsize, right.is_null());
         self.nodes.link(v, rz);
         let h = self.hpack_quiet(lx);
+        self.nodes.set_subtype(h, list_sub::FRACTION);
         self.set_new_hlist(q, h);
     }
 
@@ -1567,7 +1796,31 @@ impl Engine {
         if !nuc.is_null() && self.nodes.id(nuc) == id::MATH_CHAR {
             if let Some((f, c, m)) = self.fetch(nuc) {
                 let mut m = m;
-                if cs < 2 {
+                if cs < 2 && self.is_opentype_math_font(f) {
+                    // Observed (TeX Gyre Termes Math): the first variant
+                    // at least DisplayOperatorMinHeight high (height plus
+                    // depth), else the largest.
+                    let target = self.math_par(mp::OPERATOR_SIZE);
+                    let mut c = c;
+                    let mut guard = 0;
+                    while m.height + m.depth < target && guard < 64 {
+                        guard += 1;
+                        let (tag, rem) = self.char_tag(f, c);
+                        let Some(m2) = self
+                            .fonts
+                            .char_metrics(f, rem)
+                            .copied()
+                            .filter(|_| tag == 2)
+                        else {
+                            break;
+                        };
+                        m = m2;
+                        c = rem;
+                    }
+                    if let NodeData::MathChar { chr, .. } = self.nodes.data_mut(nuc) {
+                        *chr = c;
+                    }
+                } else if cs < 2 {
                     let (tag, rem) = self.char_tag(f, c);
                     if tag == 2
                         && let Some(m2) = self.fonts.char_metrics(f, rem).copied()
@@ -1581,7 +1834,7 @@ impl Engine {
                 delta = m.italic;
                 opentype = self.is_opentype_math_font(f);
             }
-            let x = self.clean_box(nuc, cs);
+            let x = self.clean_box(nuc, cs, list_sub::NUCLEUS);
             let has_sub = !self.noad_field(q, Field::Sub).is_null();
             let axis = self.math_par(mp::AXIS);
             if let Some(b) = self.nodes.box_data_mut(x) {
@@ -1606,11 +1859,12 @@ impl Engine {
             // Construct a box with limits above and below it.
             let supk = self.noad_field(q, Field::Sup);
             let subk = self.noad_field(q, Field::Sub);
-            let x = self.clean_box(supk, sup_style(cs));
+            let x = self.clean_box(supk, sup_style(cs), list_sub::SUP);
             let nk = self.noad_field(q, Field::Nucleus);
-            let y = self.clean_box(nk, cs);
-            let z = self.clean_box(subk, sub_style(cs));
+            let y = self.clean_box(nk, cs, list_sub::NUCLEUS);
+            let z = self.clean_box(subk, sub_style(cs), list_sub::SUB);
             let v = self.new_null_box_node(false);
+            self.nodes.set_subtype(v, list_sub::LIMITS);
             let wy = self.nodes.box_data(y).map_or(0, |b| b.width);
             let wx = self.nodes.box_data(x).map_or(0, |b| b.width);
             let wz = self.nodes.box_data(z).map_or(0, |b| b.width);
@@ -1805,6 +2059,9 @@ impl Engine {
             id::MATH_CHAR | id::MATH_TEXT_CHAR => match self.fetch(nuc) {
                 Some((f, c, m)) => {
                     delta = m.italic;
+                    // The glyph and its italic correction take the
+                    // character's attributes (observed).
+                    let saved = self.attr_from(nuc);
                     let p = self.new_math_glyph(f, c);
                     let has_sup = !self.noad_field(q, Field::Sup).is_null();
                     if self.is_opentype_math_font(f) {
@@ -1820,11 +2077,17 @@ impl Engine {
                     {
                         delta = 0;
                     }
+                    // Observed: an OpenType character's italic correction
+                    // before another character takes the noad's attributes.
+                    if kid == id::MATH_TEXT_CHAR && self.is_opentype_math_font(f) {
+                        self.attr_restore(saved.clone());
+                    }
                     if !has_sub && delta != 0 {
                         let k = self.new_kern_node(delta, kern_sub::ITALIC);
                         self.nodes.link(p, k);
                         delta = 0;
                     }
+                    self.attr_restore(saved);
                     p
                 }
                 None => NodeRef::NULL,
@@ -1843,7 +2106,11 @@ impl Engine {
                 let l = self.nodes.list_ptr_kernel(nuc);
                 self.nodes.set_kernel_list(nuc, NodeRef::NULL);
                 let hl = self.clean_box_mlist(l, self.ts.math.style);
-                self.hpack_quiet(hl)
+                // The box takes the sub-list's attributes (observed).
+                let saved = self.attr_from(nuc);
+                let b = self.hpack_quiet(hl);
+                self.attr_restore(saved);
+                b
             }
             _ => {
                 // LuaTeX gives an empty nucleus with scripts an empty box.
@@ -1896,7 +2163,7 @@ impl Engine {
             } else {
                 sub_style(cs)
             };
-            x = self.clean_box(subk, st);
+            x = self.clean_box(subk, st, list_sub::SUB);
             self.nodes.flush_list(subk);
             let xh = self.nodes.box_data(x).map_or(0, |b| b.height);
             if let Some(b) = self.nodes.box_data_mut(x) {
@@ -1919,7 +2186,7 @@ impl Engine {
             } else {
                 sup_style(cs)
             };
-            let sx = self.clean_box(supk, st);
+            let sx = self.clean_box(supk, st, list_sub::SUP);
             self.nodes.flush_list(supk);
             let xd = self.nodes.box_data(sx).map_or(0, |b| b.depth);
             if let Some(b) = self.nodes.box_data_mut(sx) {
@@ -1944,7 +2211,7 @@ impl Engine {
                 } else {
                     sub_style(cs)
                 };
-                let y = self.clean_box(subk, st);
+                let y = self.clean_box(subk, st, list_sub::SUB);
                 self.nodes.flush_list(subk);
                 let yh = self.nodes.box_data(y).map_or(0, |b| b.height);
                 if let Some(b) = self.nodes.box_data_mut(y) {
@@ -1971,6 +2238,7 @@ impl Engine {
                 self.nodes.link(sx, p);
                 self.nodes.link(p, y);
                 x = self.vpack(sx, PackSpec::NATURAL);
+                self.nodes.set_subtype(x, list_sub::SCRIPTS);
                 if let Some(b) = self.nodes.box_data_mut(x) {
                     b.shift = shift_down;
                 }
@@ -1985,6 +2253,46 @@ impl Engine {
         }
     }
 
+    /// The box of `\Uvextensible`, as observed in LuaTeX: without a
+    /// height and depth the delimiter's smallest variant, unshifted;
+    /// otherwise the variant for their sum, centered on the baseline (on
+    /// the axis with `axis`), in a box as high and deep as asked (raised
+    /// by the axis with `axis`), or as the delimiter with `exact`.
+    fn extensible_fence(
+        &mut self,
+        delim: NodeRef,
+        height: i32,
+        depth: i32,
+        options: u32,
+        axis: i32,
+    ) -> NodeRef {
+        let size = self.ts.math.size;
+        if height == 0 && depth == 0 {
+            let b = self.var_delimiter(delim, size, 0, false);
+            if let Some(bd) = self.nodes.box_data_mut(b) {
+                bd.shift = 0;
+            }
+            return b;
+        }
+        let up = if options & noad_opt::AXIS == noad_opt::AXIS {
+            axis
+        } else {
+            0
+        };
+        let b = self.var_delimiter(delim, size, height + depth, false);
+        if let Some(bd) = self.nodes.box_data_mut(b) {
+            bd.shift = half(bd.height - bd.depth) - up;
+        }
+        let w = self.hpack_quiet(b);
+        if options & noad_opt::EXACT != noad_opt::EXACT
+            && let Some(bd) = self.nodes.box_data_mut(w)
+        {
+            bd.height = height + up;
+            bd.depth = depth - up;
+        }
+        w
+    }
+
     /// Builds the delimiter of a fence (`make_left_right`).
     fn make_left_right(&mut self, q: NodeRef, style: i32, max_d: i32, max_h: i32) -> NoadType {
         self.set_cur_style(style);
@@ -1993,6 +2301,11 @@ impl Engine {
             _ => (NodeRef::NULL, 0, 0, 0),
         };
         let axis = self.math_par(mp::AXIS);
+        if self.nodes.subtype(q) == fence_sub::NO {
+            let b = self.extensible_fence(delim, height, depth, options, axis);
+            self.set_new_hlist(q, b);
+            return NoadType::Close;
+        }
         let b = if height != 0 || depth != 0 {
             let total = height + depth;
             let b = self.var_delimiter(delim, self.ts.math.size, total, true);
@@ -2073,7 +2386,9 @@ impl Engine {
                 }
                 NoadType::Fraction => t = NoadType::Inner,
                 NoadType::Left | NoadType::Right => {
+                    let saved = self.attr_from(q);
                     t = self.make_left_right(q, style, max_d, max_h);
+                    self.attr_restore(saved);
                 }
                 _ => {}
             }
@@ -2082,7 +2397,11 @@ impl Engine {
                 let style = self.ts.math.style as u32;
                 if let Some((g, sub)) = self.math_spacing(rt as u32, t as u32, style) {
                     let y = self.math_glue(g, self.ts.math.mu);
+                    // Observed: the glue takes the attributes of the node
+                    // before it.
+                    let saved = self.attr_from(p);
                     let z = self.new_glue_node(y, sub);
+                    self.attr_restore(saved);
                     self.nodes.link(p, z);
                     p = z;
                 }
@@ -2098,7 +2417,10 @@ impl Engine {
                 let nid = self.nodes.id(next);
                 let next_is_rel = self.noad_type(next) == Some(NoadType::Rel);
                 if nid != id::PENALTY && !next_is_rel {
+                    // Observed: the penalty takes the noad's attributes.
+                    let saved = self.attr_from(q);
                     let z = self.new_penalty_node(pen);
+                    self.attr_restore(saved);
                     self.nodes.set_subtype(z, 5);
                     self.nodes.link(p, z);
                     p = z;

@@ -200,14 +200,14 @@ impl Engine {
 impl Engine {
     /// Converts a finished formula's math list into an hlist, through the
     /// `mlist_to_hlist` callback when one is set (LuaTeX calls it for the
-    /// outermost list of each formula and equation number).
+    /// outermost list of each formula and equation number; observed: not
+    /// for an empty one).
     pub fn formula_to_hlist(
         &mut self,
         head: nodes::NodeRef,
         style: i32,
         penalties: bool,
     ) -> nodes::NodeRef {
-        // An empty formula: LuaTeX does not call the callback (observed).
         if head.is_null() {
             return nodes::NodeRef::NULL;
         }
@@ -413,6 +413,9 @@ pub struct Engine {
     pub form_objects: Vec<Vec<pdfext::PdfObject>>,
     /// The `text_dirs` of the enclosing boxes.
     pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
+    /// The math and text directions outside the open formulas, with the
+    /// save level of each formula's group.
+    pub outer_math_dirs: Vec<(u16, i32, i32)>,
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
     /// State of the typesetting routines.

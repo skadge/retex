@@ -247,10 +247,16 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
             cap_height,
             x_height,
             // Observed in LuaTeX's PDF files: a third of the width of the
-            // full stop (all Latin Modern faces).
-            stem_v: file.cmap.glyph('.' as u32).map_or(0, |g| {
-                (f64::from(scale(i32::from(file.advance(g)))) / 3.0).round() as i32
-            }),
+            // full stop (all Latin Modern faces), the glyph the TeX font
+            // uses for it (period.st in Latin Modern Math with ssty=1).
+            stem_v: lf
+                .tex
+                .char('.' as u32)
+                .map(|m| m.glyph)
+                .or_else(|| file.cmap.glyph('.' as u32))
+                .map_or(0, |g| {
+                    (f64::from(scale(i32::from(file.advance(g)))) / 3.0).round() as i32
+                }),
         },
         glyphs,
         units_per_em,
@@ -971,6 +977,13 @@ mod tests {
                 return;
             };
             assert_eq!(font_spec(&lf).descriptor.stem_v, stem_v, "{font}");
+        }
+        // The script size of Latin Modern Math uses period.st (339 wide).
+        if let Ok(lf) = loader.load(
+            "[latinmodern-math.otf]:mode=base;script=math;+ssty=0",
+            655360,
+        ) {
+            assert_eq!(font_spec(&lf).descriptor.stem_v, 113);
         }
     }
 }

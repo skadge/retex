@@ -211,7 +211,7 @@ impl Engine {
 
     /// A new style node.
     pub fn new_style(&mut self, s: u8) -> NodeRef {
-        self.new_node(id::STYLE, 0, NodeData::Style { style: s })
+        self.new_node(id::STYLE, u16::from(s), NodeData::Style { style: s })
     }
 
     /// The kernel in field `f` of noad `p`.
@@ -942,7 +942,10 @@ impl Engine {
             t_nonempty = !self.noad_field(tail, field).is_null();
         }
         if target.is_null() || t_nonempty {
+            // Observed: the new noad's nucleus is an empty sub-list.
             let n = self.new_noad(noad_sub::ORD);
+            let k = self.new_sub_list(true, NodeRef::NULL);
+            self.set_noad_field(n, Field::Nucleus, k);
             self.tail_append(n);
             target = n;
             if t_nonempty {
@@ -1123,7 +1126,19 @@ impl Engine {
                 self.nodes.set_kernel_list(k, p);
                 if !p.is_null() && self.nodes.next(p).is_null() {
                     let pid = self.nodes.id(p);
-                    if pid == id::NOAD && self.nodes.subtype(p) == noad_sub::ORD {
+                    // Observed: \mathflattenmode says which single noads
+                    // are flattened (1 ord, 2 bin, 4 rel, 8 punct,
+                    // 16 inner).
+                    let flatten = self.eqtb.int(ip::MATHFLATTENMODE);
+                    let bit = match self.nodes.subtype(p) {
+                        noad_sub::ORD => 1,
+                        noad_sub::BIN => 2,
+                        noad_sub::REL => 4,
+                        noad_sub::PUNCT => 8,
+                        noad_sub::INNER => 16,
+                        _ => 0,
+                    };
+                    if pid == id::NOAD && flatten & bit != 0 {
                         let (sub, sup) = (
                             self.noad_field(p, Field::Sub),
                             self.noad_field(p, Field::Sup),
@@ -1329,7 +1344,8 @@ impl Engine {
             }
         }
         fe.delim = self.scan_delimiter(false, false);
-        let p = self.new_node(id::FENCE, fence_sub::MIDDLE, NodeData::Fence(Box::new(fe)));
+        // Observed: a fence of subtype "no".
+        let p = self.new_node(id::FENCE, fence_sub::NO, NodeData::Fence(Box::new(fe)));
         let n = self.new_noad(noad_sub::INNER);
         let k = self.new_sub_list(true, p);
         self.set_noad_field(n, Field::Nucleus, k);
@@ -1391,6 +1407,7 @@ impl Engine {
             self.check_dollar_follows();
             let hl = self.formula_to_hlist(p, 2, false);
             a = self.hpack(hl, PackSpec::NATURAL);
+            self.take_outer_math_dirs();
             self.unsave();
             if self.pop_saved() == 1 {
                 l = true;
@@ -1408,6 +1425,22 @@ impl Engine {
             }
             self.finish_displayed_math(p, a, l);
         }
+    }
+
+    /// The math and text directions outside the formula whose group is
+    /// the current one.
+    fn take_outer_math_dirs(&mut self) -> Option<(i32, i32)> {
+        let level = self.save.cur_level;
+        while let Some(&(l, m, t)) = self.outer_math_dirs.last() {
+            if l < level {
+                break;
+            }
+            self.outer_math_dirs.pop();
+            if l == level {
+                return Some((m, t));
+            }
+        }
+        None
     }
 
     /// Checks that a second `$` ends a display.
@@ -1431,12 +1464,16 @@ impl Engine {
             .eqtb
             .glue(crate::primitives_gen::assign_glue::MATHSURROUNDSKIP);
         let pen = self.mode == Mode::Horizontal;
-        let hl = self.formula_to_hlist(p, 2, pen);
-        self.unsave();
+        // As in TeX, the formula's group ends last: the opening math node
+        // is the tail while the mlist_to_hlist callback runs (luamml reads
+        // it), and the nodes take the attributes inside the formula.
         // A formula whose direction differs from the text's is wrapped in
         // direction nodes (see `dirs`).
-        let math_dir = self.dir_param(crate::primitives_gen::assign_dir::MATHDIR);
-        let text_dir = self.dir_param(crate::primitives_gen::assign_dir::TEXTDIR);
+        // The directions are those outside the formula.
+        let (math_dir, text_dir) = self.take_outer_math_dirs().unwrap_or((
+            self.dir_param(crate::primitives_gen::assign_dir::MATHDIR),
+            self.dir_param(crate::primitives_gen::assign_dir::TEXTDIR),
+        ));
         let wrap = (math_dir != text_dir).then(|| math_dir.rem_euclid(4) as i8);
         let b = self.new_math_node(ms, mg, 0);
         self.tail_append(b);
@@ -1444,6 +1481,7 @@ impl Engine {
             let p = self.new_dir_node(d, false);
             self.tail_append(p);
         }
+        let hl = self.formula_to_hlist(p, 2, pen);
         let tail = self.cur_list().tail;
         self.nodes.link(tail, hl);
         let mut t = tail;
@@ -1458,6 +1496,7 @@ impl Engine {
         let e = self.new_math_node(ms, mg, 1);
         self.tail_append(e);
         self.cur_list_mut().space_factor = 1000;
+        self.unsave();
     }
 
     /// A math node with `\mathsurround` and `\mathsurroundskip`.
@@ -1481,6 +1520,7 @@ impl Engine {
     /// Places a finished display (§1199–§1205).
     fn finish_displayed_math(&mut self, p: NodeRef, a: NodeRef, l: bool) {
         use crate::nodes::glue_sub as gs;
+        self.take_outer_math_dirs();
         let hl = self.formula_to_hlist(p, 0, false);
         let adj_head = self.nodes.new_temp();
         self.ts.adjust_tail = Some(adj_head);

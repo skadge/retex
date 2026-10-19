@@ -1,0 +1,19 @@
+% tex.lists.align_head: a new node per alignment, kept through the alignment.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{
+  local props = node.get_properties_table()
+  function P(tag)
+    local h = tex.lists.align_head
+    local d = node.direct.todirect(h)
+    local p = props[h]
+    texio.write_nl(tag .. ": " .. node.type(h.id) .. " seen=" .. tostring(p and p.mark))
+    props[h] = props[h] or {}
+    props[h].mark = (props[h].mark or "") .. tag
+  end
+}
+\setbox0\vbox{\halign{#\directlua{P("a")}\cr x\cr y\cr}}
+\setbox0\vbox{\halign{#\directlua{P("b")}\cr x\cr}}
+\setbox0\vbox{\halign{\directlua{P("u")}#\directlua{P("c")}&#\cr x\setbox2\vbox{\halign{#\directlua{P("i")}\cr z\cr}}\directlua{P("d")}&y\cr}}
+\setbox0\vbox{\halign{#\directlua{P("e")}\cr x\cr}}
+\end

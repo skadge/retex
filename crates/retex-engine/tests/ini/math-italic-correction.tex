@@ -1,0 +1,18 @@
+% In math mode \/ appends a zero font kern.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\_=8
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100
+\font\rm=cmr10 \textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\rm \scriptfont1=\rm \scriptscriptfont1=\rm
+\font\sy=cmsy10 \textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\font\ex=cmex10 \textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\directlua{
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    for n in node.traverse(h) do
+      texio.write_nl(node.type(n.id) .. " " .. n.subtype)
+    end
+    return node.mlist_to_hlist(h, style, pen)
+  end)
+}
+\setbox0\hbox{$a\/b_{\/}$}\showbox0
+\end
