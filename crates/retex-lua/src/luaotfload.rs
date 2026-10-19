@@ -163,7 +163,94 @@ luaotfload.main = function()
   lb.add_to_callback("pre_linebreak_filter", node_processor, "luaotfload.node_processor")
   lb.add_to_callback("hpack_filter", node_processor, "luaotfload.node_processor")
   lb.add_to_callback("glyph_stream_provider", noop, "luaotfload.glyph_stream")
-  lb.add_to_callback("define_font", native.define_font, "luaotfload.define_font")
+  -- Font colours (`color=RRGGBB[AA]`): a font with one adds the colour
+  -- handler to the callbacks below, which brackets its glyphs with
+  -- colour stack 0 whatsits (observed; the alpha part is not supported).
+  local colors = {}
+  local color_handler
+  -- The colour literal for `value`, a colour in hex (RRGGBB, the alpha
+  -- of RRGGBBAA left out) or a name: the `luaotfload.parse_color`
+  -- callback (LaTeX's l3color) makes it if set, else hex is converted.
+  local function color_literal(value)
+    local hex = value:match("^%x%x%x%x%x%x$") or value:match("^(%x%x%x%x%x%x)%x%x$")
+    local ok, s = pcall(lb.call_callback, "luaotfload.parse_color", hex or value)
+    if ok and type(s) == "string" then return s end
+    if not hex then return nil end
+    local function c(i)
+      local v = tonumber(hex:sub(i, i + 1), 16) / 255
+      return (string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", ""))
+    end
+    return c(1) .. " " .. c(3) .. " " .. c(5) .. " rg"
+  end
+  local function define_font(name, size, id)
+    local f = native.define_font(name, size, id)
+    if type(f) == "number" and type(name) == "string" then
+      local value = name:match("[:;]color={?([^;}]+)}?")
+      local literal = value and not colors[f] and color_literal(value)
+      if literal then
+        colors[f] = literal
+        if not color_handler then
+          color_handler = luaotfload.color_handler
+          lb.add_to_callback("post_linebreak_filter", color_handler, "luaotfload.color_handler")
+          lb.add_to_callback("hpack_filter", color_handler, "luaotfload.color_handler")
+          lb.add_to_callback("post_mlist_to_hlist_filter", color_handler, "luaotfload.color_handler")
+        end
+      end
+    end
+    return f
+  end
+  local GLYPH, HLIST, VLIST, WHATSIT = node.id("glyph"), node.id("hlist"), node.id("vlist"), node.id("whatsit")
+  local LINE = 1
+  local function stack(command, data)
+    local w = node.new("whatsit", "pdf_colorstack")
+    w.stack = 0
+    w.command = command
+    if data then w.data = data end
+    return w
+  end
+  -- Colours the glyphs of `head` starting with colour `current`; returns
+  -- the new head and the colour at its end. Paragraph lines are coloured
+  -- on their own; other boxes and whatsits end a coloured run.
+  local function colorize(head, current)
+    local n = head
+    while n do
+      local id = n.id
+      if id == GLYPH then
+        local c = colors[n.font]
+        if c ~= current then
+          local w = not c and stack(2) or stack(current and 0 or 1, c)
+          head = node.insert_before(head, n, w)
+          current = c
+        end
+      elseif id == HLIST and n.subtype == LINE then
+        if current then
+          head = node.insert_before(head, n, stack(2))
+          current = nil
+        end
+        local list, last = colorize(n.list, nil)
+        if last then
+          list = node.insert_after(list, node.tail(list), stack(2))
+        end
+        n.list = list
+      elseif id == HLIST or id == VLIST or id == WHATSIT then
+        if current then
+          head = node.insert_before(head, n, stack(2))
+          current = nil
+        end
+      end
+      n = n.next
+    end
+    return head, current
+  end
+  function luaotfload.color_handler(head)
+    if not head then return head end
+    local h, last = colorize(head, nil)
+    if last then
+      h = node.insert_after(h, node.tail(h), stack(2))
+    end
+    return h
+  end
+  lb.add_to_callback("define_font", define_font, "luaotfload.define_font")
   lb.new_attribute("luaotfload_color_attribute")
   log("conf", 'Root cache directory is "' .. cache .. '".')
   lb.add_to_callback("find_opentype_file", noop, "luaotfload.harf.strip_prefix")
