@@ -21,13 +21,11 @@ retex-font = { path = "crates/retex-font", version = "1.0.0-rc.2" }
 retex-hyph = { path = "crates/retex-hyph", version = "1.0.0-rc.2" }
 retex-engine = { path = "crates/retex-engine", version = "1.0.0-rc.2" }
 retex-lua = { path = "crates/retex-lua", version = "1.0.0-rc.2" }
-retex-format = { path = "crates/retex-format", version = "1.0.0-rc.2" }
 retex-pdf = { path = "crates/retex-pdf", version = "1.0.0-rc.2" }
 retex-lpeg = { path = "crates/retex-lpeg", version = "1.0.0-rc.2" }
 retex-image = { path = "crates/retex-image", version = "1.0.0-rc.2" }
 thiserror = "2.0"
 flate2 = "1.1"
-memmap2 = "0.9"
 mlua = { version = "0.11", features = ["lua53", "vendored"] }
 proptest = "1.7"
 png = "0.18"

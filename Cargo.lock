@@ -570,10 +570,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "retex-format"
-version = "1.0.0-rc.2"
-
-[[package]]
 name = "retex-fuzz"
 version = "1.0.0-rc.2"
 dependencies = [

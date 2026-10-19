@@ -74,7 +74,7 @@ raster-identical to `samples/m0.pdf`.
    (`latex.ltx`) in ini mode; `\directlua` through embedded Lua 5.3 with the
    subset of the LuaTeX Lua API that `ltluatex` needs.
 5. `retex-hyph`: hyphenation patterns loaded at format-creation time.
-6. `retex-format`: dump the format and load it with mmap.
+6. Format dump and load (in `retex-engine`).
 7. `retex-font`: OpenType/CFF loading and a native replacement for
    luaotfload (font request syntax, scaling, ligatures, kerning).
 8. Typesetting: paragraphs, page builder, output routine, `\shipout`.

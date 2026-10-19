@@ -11,13 +11,12 @@
 | `retex-engine` | The TeX machine: tokens, eqtb, expansion, main control, nodes, line breaking, the page builder, logging |
 | `retex-lpeg` | LPeg 1.0.1 (the `lpeg` library LuaTeX bundles) and an optional `re` module |
 | `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
-| `retex-format` | Format dump and load (mmap) |
 | `retex-pdf` | PDF backend |
 | `retex-image` | Image inclusion: PNG/JPEG headers and resolutions, PDF page boxes, data for embedding (JPEG and most PNGs are copied, not decoded) |
 | `retex-cli` | The `retex` binary (package `retex`), with a luatex-compatible command line |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 
-Dependency direction: `cli → {lua, pdf, format} → engine → {font, hyph, kpath, arith}`;
+Dependency direction: `cli → {lua, pdf} → engine → {font, hyph, kpath, arith}`;
 `lua → lpeg` (which depends only on `mlua`).
 The engine does not depend on Lua. It calls Lua through the `LuaHost` trait.
 `retex-lua` implements that trait, and the CLI wires the two together.
@@ -44,7 +43,7 @@ The engine does not depend on Lua. It calls Lua through the `LuaHost` trait.
 
 retex compiles to a fixed point by itself; users never rerun manually.
 
-1. The driver loads the format (mmap) and fonts once, then starts pass *n*
+1. The driver loads the format and fonts once, then starts pass *n*
    from a fresh engine state built from them.
 2. During the pass, the engine's file layer records:
    * every file the pass reads (`\input`, `\openin`, Lua `io` through the
@@ -122,10 +121,6 @@ nested call (Lua → `tex.runtoks` → `\directlua`) reborrows through the same
 mechanism.
 
 ## Audited `unsafe` sites
-
-* `retex-format`: memory-mapping the format file (`memmap2::Mmap::map`). The
-  file is opened read-only and validated (magic, version, checksum) before
-  use.
 
 * `retex-cli`, module `snapshot`: `fork`, `pipe`, `waitpid` and `fflush`
   through `libc` for preamble snapshots. Only the engine's thread works
