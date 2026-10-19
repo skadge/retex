@@ -1,4 +1,4 @@
-retex 0.9.0 · main.tex
+retex 0.9.9 · main.tex
 error: `_` outside a formula
   --> ./main.tex:3:12
   |

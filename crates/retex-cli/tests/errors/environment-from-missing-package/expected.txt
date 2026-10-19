@@ -1,4 +1,4 @@
-retex 0.9.0 · main.tex
+retex 0.9.9 · main.tex
 error: unknown environment `align`
   --> ./main.tex:3:13
   |

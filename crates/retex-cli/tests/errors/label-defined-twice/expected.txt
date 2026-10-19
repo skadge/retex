@@ -1,4 +1,4 @@
-retex 0.9.0 · main.tex
+retex 0.9.9 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 warning: label `sec:a` is defined more than once
   --> ./main.tex:4:26

@@ -1,4 +1,4 @@
-retex 0.9.0 · main.tex
+retex 0.9.9 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 error: image `plot` not found
   --> ./main.tex:4:22

@@ -1,4 +1,4 @@
-retex 0.9.0 · main.tex
+retex 0.9.9 · main.tex
 error: Beamer theme `socialminds` not found
   --> ./main.tex:2:21
   |
