@@ -297,3 +297,16 @@ os.execute('echo \"SHELL $TEXMF_OUTPUT_DIRECTORY\"')}}\\end\n"
     assert!(String::from_utf8_lossy(&out.stdout).contains("SHELL opt\n"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn transcript_name_without_the_output_directory() {
+    // Observed: luatex -output-directory=od names the log `d.log`.
+    let d = dir("odlog");
+    std::fs::create_dir_all(d.join("od")).unwrap();
+    std::fs::write(d.join("d.tex"), format!("{PLAIN}\\end\n")).unwrap();
+    let out = retex(&d, &["-ini", "-output-directory=od", "d.tex"]);
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("Transcript written on d.log."), "{term}");
+    assert!(d.join("od/d.log").is_file());
+    let _ = std::fs::remove_dir_all(&d);
+}

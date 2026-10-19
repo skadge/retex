@@ -73,6 +73,9 @@ pub struct FileState {
     pub command_line: Vec<u8>,
     /// The log file name, once opened.
     pub log_name: Option<PathBuf>,
+    /// Whether the log went to TEXMFOUTPUT (the current directory was not
+    /// writable).
+    pub log_in_texmfoutput: bool,
     /// Further files the job depends on that the pass driver does not
     /// compare between passes (images), for `--watch`.
     pub watched: Vec<PathBuf>,
@@ -88,6 +91,7 @@ impl Default for FileState {
             written: HashMap::new(),
             command_line: Vec::new(),
             log_name: None,
+            log_in_texmfoutput: false,
             watched: Vec::new(),
         }
     }
@@ -398,6 +402,7 @@ impl Engine {
             if file.is_ok() {
                 path = dir.join(&name);
                 self.files.output_dir = Some(dir);
+                self.files.log_in_texmfoutput = true;
             }
         }
         match file {
@@ -813,8 +818,16 @@ impl Engine {
             self.printer.close_log();
             self.printer.selector = Selector::TermOnly;
             if let Some(name) = self.files.log_name.clone() {
+                // The name as opened: in an -output-directory, LuaTeX shows
+                // it without the directory (observed).
+                let shown = match &self.files.output_dir {
+                    Some(dir) if !self.files.log_in_texmfoutput => {
+                        name.strip_prefix(dir).map(PathBuf::from).unwrap_or(name)
+                    }
+                    _ => name,
+                };
                 self.printer.print_nl("Transcript written on ");
-                self.printer.print_bytes(name.to_string_lossy().as_bytes());
+                self.printer.print_bytes(shown.to_string_lossy().as_bytes());
                 self.printer.print_char('.' as u32);
             }
         }
