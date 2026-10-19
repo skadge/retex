@@ -406,7 +406,10 @@ impl Engine {
             return;
         }
         let (x, y) = w.pos(h, v);
-        if let Some(be) = w.backend.as_deref_mut() {
+        // Observed: a character missing from its font is not output.
+        if let Some(be) = w.backend.as_deref_mut()
+            && self.font(font).chars.contains_key(&chr)
+        {
             if ef == 0 {
                 be.glyph(self, font, chr, x, y);
             } else {
@@ -688,7 +691,9 @@ impl Engine {
                         self.pdf.map_note_done = true;
                         self.print_map_file_note("pdftex.map");
                     }
-                    self.check_lost_char(p);
+                    if self.fonts.char_metrics(font, chr).is_none() {
+                        self.shipout_lost_char(font, chr);
+                    }
                     self.out_glyph(w, font, chr, cur_h + xo, base_line - yo, ef);
                     cur_h +=
                         crate::expansion::expanded_width(self.font_char_dimen(font, chr, 0), ef);

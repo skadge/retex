@@ -61,6 +61,35 @@ impl Engine {
         self.printer.print_nl("");
     }
 
+    /// Reports character `c` of font `f`, which the font lacks, when it is
+    /// shipped out (observed): with `\tracinglostchars` 1 in the log only
+    /// (unless `\tracingonline`), from 2 on the terminal too, and with 3
+    /// as an error (context, no help).
+    pub fn shipout_lost_char(&mut self, f: u32, c: u32) {
+        let level = self.eqtb.int(ip::TRACINGLOSTCHARS);
+        if level <= 0 {
+            return;
+        }
+        if level == 1 {
+            self.begin_diagnostic();
+        }
+        self.printer.print_nl("Missing character: There is no ");
+        self.printer.print_char(c);
+        self.printer.print_str(&format!(" (U+{c:04X}) in font "));
+        let name = self.font(f).name.clone();
+        self.printer.print_bytes(&name);
+        self.printer.print_char('!' as u32);
+        if level == 1 {
+            self.end_diagnostic(false);
+        } else {
+            self.printer.print_nl("");
+        }
+        if level == 3 {
+            self.help(&[]);
+            self.error();
+        }
+    }
+
     /// The dimensions (width, height, depth) of a glyph node. Observed:
     /// the `yoffset` raises or lowers the height, but only a raised glyph
     /// has a smaller depth; a lowered one keeps its depth.

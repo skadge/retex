@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% A character missing from its font is reported when shipped out (from
+% \tracinglostchars 1 on: 2 shows it on the terminal, 3 makes it an error)
+% and not output.
+\outputmode=1 \pdfvariable minorversion=7
+\pagewidth=300pt \pageheight=200pt \tracinglostchars=1
+\font\x=cmr10 \x
+\shipout\hbox{sch\char246 n ö}
+\setbox0\hbox{ab\char246}\shipout\copy0
+\tracinglostchars=2 \shipout\copy0
+\tracinglostchars=3 \shipout\copy0
+\tracinglostchars=4 \shipout\hbox{c\char246}
+\end

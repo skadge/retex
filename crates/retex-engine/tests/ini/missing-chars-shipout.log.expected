@@ -1,0 +1,27 @@
+ restricted system commands enabled.
+**missing-chars-shipout.tex
+(./missing-chars-shipout.tex [0{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.ma
+p}
+Missing character: There is no ö (U+00F6) in font cmr10!
+Missing character: There is no ö (U+00F6) in font cmr10!
+] [0
+Missing character: There is no ö (U+00F6) in font cmr10!
+] [0
+Missing character: There is no ö (U+00F6) in font cmr10!
+] [0
+Missing character: There is no ö (U+00F6) in font cmr10!
+.
+l.12 \tracinglostchars=3 \shipout\copy0
+                                       
+
+]
+Missing character: There is no ö (U+00F6) in font cmr10!
+[0
+Missing character: There is no ö (U+00F6) in font cmr10!
+])</usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb>
+Output written on missing-chars-shipout.pdf (5 pages, 13588 bytes).
+
+PDF statistics: 22 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+
