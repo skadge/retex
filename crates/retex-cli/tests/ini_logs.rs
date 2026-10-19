@@ -21,6 +21,7 @@ const MUST_PASS: &[&str] = &[
     "lua-vpack-glyph",
     "lua-print-input-levels",
     "lua-pagebuilder-glyph",
+    "lua-filter-empty-list",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",
