@@ -1,4 +1,4 @@
-retex 0.9.9 · main.tex
+retex 1.0.0-rc.2 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 warning: `https://example.com/a/very/long/path/to/some/resource` sticks 136.0pt into the margin
   --> ./main.tex:3:26

@@ -1,4 +1,4 @@
-retex 0.9.9 · main.tex
+retex 1.0.0-rc.2 · main.tex
 error: missing `}` after the argument of \note
   --> ./main.tex:4:8
   |

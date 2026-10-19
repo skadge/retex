@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.0.0-rc.2 — release candidate 2 for 1.0 (2026-10-19)
+
+Conformance: 1104 of the 1114 LaTeX kernel tests (luatex passes 1108; the
+four left differ in one character of the error context LuaTeX prints for
+invalid UTF-8 input), 255 of 257 expl3 tests and 110 of 122 pgf tests
+(unchanged).
+
+* Default output mode:
+  * `retex` without a document prints the usage. A document that cannot
+    be found, or that does not look like TeX (Markdown, HTML, PDF,
+    images, binary files, other files in which no line starts with a TeX
+    command), is reported before compiling, with a close `.tex` name if
+    there is one.
+  * Misspelt packages and classes get suggestions from what is installed
+    (`\usepackage{fancyhdr}` for `fancyhdrr`); unknown package and class
+    options point at the option and suggest the declared options with a
+    close name (LaTeX options, keyval and l3keys keys);
+    "Unused global option(s)" suggests the class's options.
+* luaotfload: the `color=` font option (colour stack whatsits around the
+  glyphs, the literal from `luaotfload.parse_color`, so colour names work
+  with LaTeX's l3color; not the transparency part). Node mode handles
+  characters as luaotfload does: text is normalized only when it holds a
+  combining mark of the font; characters NFC changes are replaced
+  (U+2126 by U+03A9); U+1E9E missing from the font becomes `SS`; default
+  ignorable characters become a space glyph cancelled by a kern. Base
+  mode adds no `.notdef` glyph. Scaled requests get their own fonts.
+* Lua: `token.scan_list`; while a `tex.runtoks` function runs its end
+  marker is already in the input; `tex.extraprimitives()` without
+  arguments lists the e-TeX and LuaTeX primitives only; `tex.linebreak`,
+  `tex.shipout`, `tex.setglue`, `tex.getglue`, `tex.getlist`,
+  `tex.lists` and other missing functions; the `linebreak_filter`,
+  `hpack_quality`, `vpack_quality`, `buildpage_filter`,
+  `contribute_filter`, `hyphenate`, `ligaturing`, `kerning` and pack
+  callbacks; node functions and argument checks as in LuaTeX (found by
+  fuzzing).
+* Engine: a UTF-8 byte order mark is ignored (U+FEFF has catcode 9 in
+  IniTeX); a malformed `^^^^` sequence reads on as `^^^`, with LuaTeX's
+  "end of input" variant of the error; a paragraph of only local par and
+  direction nodes is discarded; the warning for a Lua-loaded font
+  without characters; LuaTeX's fatal errors for nodes in the wrong
+  lists, circular lists and double frees.
+* PDF: Type 1 fonts, images used in forms, structure destinations and
+  `\pdfvariable omitinfodict` as LuaTeX writes them; characters missing
+  from their font are reported, not output.
+* Fix: a two-pass run whose preamble wrote a form or an image with
+  `\immediate` (TikZ's fadings, tcolorbox's vignettes) wrote the PDF
+  twice into the same file.
+* Samples: each sample has retex's PDF next to lualatex's
+  (`NAME.retex.pdf`); `samples/hero/` is a one-page showcase.
+* Each library crate has its own short README.
+* xtask: l3build tests that write the same file with `filecontents` run
+  together, in name order, as in l3build's sequential run.
+
 ## 0.9.9 — release candidate 1 for 1.0 (2026-10-19)
 
 The first release candidate for 1.0. Of the 1.0 gates (ROADMAP.md), the

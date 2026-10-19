@@ -1,4 +1,4 @@
-retex 0.9.9 · main.tex
+retex 1.0.0-rc.2 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 error: text before \begin{document}
   --> ./main.tex:2:1

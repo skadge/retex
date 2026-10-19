@@ -1,4 +1,4 @@
-retex 0.9.9 · main.tex
+retex 1.0.0-rc.2 · main.tex
 error: package `nonexistentpackage` not found
   --> ./main.tex:2:30
   |

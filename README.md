@@ -17,7 +17,7 @@ automatic machine-translation of the work of D.E. Knuth and hundreds of
 volunteers who worked after him to make TeX a fantastic typesetting system. All
 credits goes to them.
 
-**Status:** release candidate for 1.0 (0.9.9). Large documents compile
+**Status:** release candidate 2 for 1.0 (1.0.0-rc.2). Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX. Conformance with the test
@@ -26,12 +26,12 @@ LuaTeX itself passes:
 
 | suite | passes with retex | passes with LuaTeX |
 |---|---|---|
-| LaTeX kernel (latex2e) | 1016 of 1114 | 1108 |
+| LaTeX kernel (latex2e) | 1104 of 1114 | 1108 |
 | expl3 (latex3) | 255 of 257 | 255 |
 | pgf/TikZ | 110 of 122 | 111 |
 
-Most of the remaining LaTeX kernel differences are in latex-lab's tagged
-PDF tests. retex targets TeX Live 2025 (LuaTeX 1.22); TeX Live 2026 is not
+The four LaTeX kernel tests left differ in one character of the error
+context LuaTeX prints for invalid UTF-8 input. retex targets TeX Live 2025 (LuaTeX 1.22); TeX Live 2026 is not
 supported yet.
 
 ## Compared with lualatex
@@ -82,7 +82,7 @@ retex runs the passes the document needs and reports what went wrong, with
 its location in the source:
 
 ```text
-retex 0.9.9 · paper.tex
+retex 1.0.0-rc.2 · paper.tex
 error: undefined command \textbff
   --> ./paper.tex:3:6
   |

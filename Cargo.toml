@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 
 [workspace.package]
 description = "A TeX engine written in Rust: a drop-in replacement for lualatex, with pixel-identical PDF output, automatic multi-pass compilation (BibTeX and biber included) and readable error messages"
-version = "0.9.9"
+version = "1.0.0-rc.2"
 edition = "2024"
 rust-version = "1.93"
 license = "CC0-1.0"
@@ -15,16 +15,16 @@ keywords = ["tex", "latex", "luatex", "typesetting", "pdf"]
 categories = ["text-processing", "command-line-utilities"]
 
 [workspace.dependencies]
-retex-arith = { path = "crates/retex-arith", version = "0.9.9" }
-retex-kpath = { path = "crates/retex-kpath", version = "0.9.9" }
-retex-font = { path = "crates/retex-font", version = "0.9.9" }
-retex-hyph = { path = "crates/retex-hyph", version = "0.9.9" }
-retex-engine = { path = "crates/retex-engine", version = "0.9.9" }
-retex-lua = { path = "crates/retex-lua", version = "0.9.9" }
-retex-format = { path = "crates/retex-format", version = "0.9.9" }
-retex-pdf = { path = "crates/retex-pdf", version = "0.9.9" }
-retex-lpeg = { path = "crates/retex-lpeg", version = "0.9.9" }
-retex-image = { path = "crates/retex-image", version = "0.9.9" }
+retex-arith = { path = "crates/retex-arith", version = "1.0.0-rc.2" }
+retex-kpath = { path = "crates/retex-kpath", version = "1.0.0-rc.2" }
+retex-font = { path = "crates/retex-font", version = "1.0.0-rc.2" }
+retex-hyph = { path = "crates/retex-hyph", version = "1.0.0-rc.2" }
+retex-engine = { path = "crates/retex-engine", version = "1.0.0-rc.2" }
+retex-lua = { path = "crates/retex-lua", version = "1.0.0-rc.2" }
+retex-format = { path = "crates/retex-format", version = "1.0.0-rc.2" }
+retex-pdf = { path = "crates/retex-pdf", version = "1.0.0-rc.2" }
+retex-lpeg = { path = "crates/retex-lpeg", version = "1.0.0-rc.2" }
+retex-image = { path = "crates/retex-image", version = "1.0.0-rc.2" }
 thiserror = "2.0"
 flate2 = "1.1"
 memmap2 = "0.9"
