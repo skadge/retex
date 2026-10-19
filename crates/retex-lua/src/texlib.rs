@@ -44,15 +44,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "extraprimitives",
         lua.create_function(|lua, groups: Variadic<String>| {
             let t = lua.create_table()?;
+            // Observed: without arguments, the e-TeX and LuaTeX ones (not
+            // TeX's own, nor \directlua).
             let all = groups.is_empty();
             let wanted = |g: Group| {
-                all || groups.iter().any(|s| match s.as_str() {
-                    "tex" => g == Group::Tex,
-                    "core" => g == Group::Core,
-                    "etex" => g == Group::Etex,
-                    "luatex" => g == Group::Luatex,
-                    _ => false,
-                })
+                (all && matches!(g, Group::Etex | Group::Luatex))
+                    || groups.iter().any(|s| match s.as_str() {
+                        "tex" => g == Group::Tex,
+                        "core" => g == Group::Core,
+                        "etex" => g == Group::Etex,
+                        "luatex" => g == Group::Luatex,
+                        _ => false,
+                    })
             };
             let mut i = 1;
             for p in retex_engine::primitives_gen::PRIMITIVES {

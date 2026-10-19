@@ -1,0 +1,13 @@
+% tex.extraprimitives() without arguments lists the e-TeX and LuaTeX
+% primitives, not TeX's own nor \directlua (core) (observed).
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+  local function count(...) return \string#tex.extraprimitives(...) end
+  texio.write_nl('all ' .. count())
+  for _, g in ipairs({'tex', 'core', 'etex', 'luatex', 'pdftex', 'omega', 'aleph'}) do
+    texio.write_nl(g .. ' ' .. count(g))
+  end
+  texio.write_nl('etex+luatex ' .. count('etex', 'luatex'))
+  texio.write_nl('first ' .. first)
+}
+\end

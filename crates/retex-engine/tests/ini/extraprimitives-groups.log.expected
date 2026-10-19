@@ -1,0 +1,23 @@
+ restricted system commands enabled.
+**extraprimitives-groups.tex
+(./extraprimitives-groups.tex
+all 385
+tex 340
+core 1
+etex 65
+luatex 320
+pdftex 0
+omega 0
+aleph 0
+etex+luatex 385[\directlua]:1: attempt to concatenate a nil value (global 'first
+')
+stack traceback:
+	[\directlua]:1: in main chunk.
+l.12 }
+      
+The lua interpreter ran into a problem, so the
+remainder of this lua chunk will be ignored.
+
+)
+No pages of output.
+
