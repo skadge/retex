@@ -1,0 +1,38 @@
+ restricted system commands enabled.
+**math-accent-error.tex
+(./math-accent-error.tex
+! Please use \mathaccent for accents in math mode.
+<recently read> \accent 
+                        
+l.7 \setbox0\hbox{$\accent
+                          "16 x$}
+I'm changing \accent to \mathaccent here; wish me luck.
+(Accents are not the same in formulas as they are in text.)
+
+! Please use \mathaccent for accents in math mode.
+\a ->\accent 
+             "16 
+l.9 \setbox0\hbox{$\a
+                      x$}
+I'm changing \accent to \mathaccent here; wish me luck.
+(Accents are not the same in formulas as they are in text.)
+
+! Please use \mathaccent for accents in math mode.
+\b #1->\accent 
+               #1 x\relax 
+l.11 \setbox0\hbox{$\b{22}
+                          $}
+I'm changing \accent to \mathaccent here; wish me luck.
+(Accents are not the same in formulas as they are in text.)
+
+! Please use \mathaccent for accents in math mode.
+\c ->\accent 
+             
+l.13 \setbox0\hbox{$\c
+                       22 x$}
+I'm changing \accent to \mathaccent here; wish me luck.
+(Accents are not the same in formulas as they are in text.)
+
+)
+No pages of output.
+
