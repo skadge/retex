@@ -18,6 +18,11 @@ fn data(name: &str) -> PathBuf {
 /// The page content streams of an uncompressed PDF file, without the
 /// lines with `TJ`; one stream after the other, separated by `--`.
 fn content_streams(pdf: &[u8]) -> String {
+    streams(pdf, false)
+}
+
+/// The page content streams, with the `TJ` lines if `with_text`.
+fn streams(pdf: &[u8], with_text: bool) -> String {
     let text = String::from_utf8_lossy(pdf);
     let mut out = String::new();
     for obj in text.split("endobj") {
@@ -31,7 +36,7 @@ fn content_streams(pdf: &[u8]) -> String {
         }
         let body = &obj[dict_end + 7..];
         let body = body.split("endstream").next().unwrap_or_default();
-        for line in body.lines().filter(|l| !l.contains("TJ")) {
+        for line in body.lines().filter(|l| with_text || !l.contains("TJ")) {
             out.push_str(line);
             out.push('\n');
         }
@@ -79,4 +84,29 @@ fn regenerate_expected_content() {
     let pdf = std::fs::read(dir.join("litmodes.pdf")).unwrap();
     std::fs::write(data("litmodes.content.expected"), content_streams(&pdf)).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Right-to-left boxes and segments, compared with LuaTeX 1.22 text
+/// included (`rtlout.tex`, Type 1 glyphs): a right-to-left segment is
+/// placed from its right end in list order, so its text goes into one
+/// `TJ` moving left, and a right-to-left box shipped out as the page has
+/// its right edge at the origin.
+#[test]
+fn right_to_left_output() {
+    let dir = std::env::temp_dir().join(format!("retex-rtlout-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(data("rtlout.tex"), dir.join("rtlout.tex")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "rtlout.tex"])
+        .current_dir(&dir)
+        .env("TZ", "UTC")
+        .env("SOURCE_DATE_EPOCH", "0")
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join("rtlout.pdf"))
+        .unwrap_or_else(|_| panic!("no PDF:\n{}", String::from_utf8_lossy(&out.stdout)));
+    let _ = std::fs::remove_dir_all(&dir);
+    let expected = std::fs::read_to_string(data("rtlout.content.expected")).unwrap();
+    assert_eq!(streams(&pdf, true), expected);
 }

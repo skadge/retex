@@ -163,7 +163,19 @@ pub struct Finished {
     pub objstm: (u32, u32),
 }
 
+/// The width of the replacement nodes before `q` (from `head`).
+fn items_before_width(e: &Engine, head: NodeRef, q: NodeRef) -> i32 {
+    let mut w = 0;
+    let mut r = head;
+    while !r.is_null() && r != q {
+        w += e.replace_item_width(r);
+        r = e.nodes.next(r);
+    }
+    w
+}
+
 /// The glue-rounding state of a box being shipped (`cur_g`, `cur_glue`).
+#[derive(Clone)]
 struct GlueState {
     cur_g: i32,
     cur_glue: f64,
@@ -335,7 +347,13 @@ impl Engine {
             page: true,
             sync,
         };
-        let cur_h = 0;
+        // Observed: a right-to-left hbox shipped out as the page has its
+        // right edge at the origin.
+        let cur_h = if self.nodes.id(p) == id::HLIST && b.dir == 1 {
+            -b.width
+        } else {
+            0
+        };
         let cur_v = b.height;
         if self.nodes.id(p) == id::VLIST {
             self.vlist_out(&mut walker, p, cur_h, cur_v);
@@ -696,9 +714,21 @@ impl Engine {
             self.synctex
                 .box_open(true, f, cur_h, cur_v, [b.width, b.height, b.depth]);
         }
+        // Right-to-left boxes and direction nodes: where each node goes
+        // (the nodes are still output in list order).
+        let places = self.rtl_places(b.head, b.dir == 1, &gs);
+        let mut i = 0;
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
+            let rtl = match &places {
+                Some(pl) => {
+                    cur_h = left_edge + pl[i].0;
+                    i += 1;
+                    pl[i - 1].1
+                }
+                None => false,
+            };
             if w.sync {
                 self.sync_hlist_node(p, cur_h, base_line);
             }
@@ -721,7 +751,9 @@ impl Engine {
                     if self.fonts.char_metrics(font, chr).is_none() {
                         self.shipout_lost_char(font, chr);
                     }
-                    self.out_glyph(w, font, chr, cur_h + xo, base_line - yo, ef);
+                    // In right-to-left text the offset goes leftwards.
+                    let x = if rtl { cur_h - xo } else { cur_h + xo };
+                    self.out_glyph(w, font, chr, x, base_line - yo, ef);
                     cur_h +=
                         crate::expansion::expanded_width(self.font_char_dimen(font, chr, 0), ef);
                 }
@@ -801,10 +833,23 @@ impl Engine {
                 NodeData::Whatsit(_) => self.out_what(w, p, cur_h, base_line, &ctx),
                 NodeData::Disc { replace, .. } => {
                     // A discretionary that was not broken shows its
-                    // replacement text.
-                    let r = *replace;
-                    let mut q = r;
+                    // replacement text (from its right end in
+                    // right-to-left text, as other nodes there).
+                    let mut items = Vec::new();
+                    let mut q = *replace;
                     while !q.is_null() {
+                        items.push(q);
+                        q = self.nodes.next(q);
+                    }
+                    let start = cur_h;
+                    let total: i32 = items.iter().map(|&q| self.replace_item_width(q)).sum();
+                    for q in items {
+                        if rtl {
+                            // Placed at its left edge, from the right end.
+                            cur_h = start + total
+                                - items_before_width(self, *replace, q)
+                                - self.replace_item_width(q);
+                        }
                         if let NodeData::Glyph(g) = &self.nodes.get(q).data {
                             let (font, chr, ef) = (g.font, g.chr, g.expansion_factor);
                             self.out_glyph(w, font, chr, cur_h, base_line, ef);
@@ -828,12 +873,14 @@ impl Engine {
                             }
                             cur_h += wd;
                         }
-                        q = self.nodes.next(q);
                     }
                 }
                 _ => {}
             }
             p = next;
+        }
+        if places.is_some() {
+            cur_h = left_edge + b.width;
         }
         if !w.doing_leaders {
             self.ship_end_box_links(w, &ctx);
@@ -844,6 +891,170 @@ impl Engine {
             self.synctex.box_close(true, f, cur_h, base_line);
         }
         Self::leave_box(w);
+    }
+
+    /// The width a node of an unbroken discretionary's replacement adds.
+    fn replace_item_width(&self, q: NodeRef) -> i32 {
+        match &self.nodes.get(q).data {
+            NodeData::Glyph(g) => crate::expansion::expanded_width(
+                self.font_char_dimen(g.font, g.chr, 0),
+                g.expansion_factor,
+            ),
+            NodeData::Kern {
+                kern,
+                expansion_factor,
+            } => kern + expansion_factor,
+            _ => 0,
+        }
+    }
+
+    /// The horizontal room each node of an hlist takes when output, in
+    /// list order (glue as set, with TeX's rounding in that order).
+    fn hlist_widths(&self, head: NodeRef, gs: &GlueState) -> Vec<i32> {
+        let mut gs = gs.clone();
+        let mut out = Vec::new();
+        let mut p = head;
+        while !p.is_null() {
+            let n = self.nodes.get(p);
+            let w = match &n.data {
+                NodeData::Glyph(g) => crate::expansion::expanded_width(
+                    self.font_char_dimen(g.font, g.chr, 0),
+                    g.expansion_factor,
+                ),
+                NodeData::Box(inner) => inner.width,
+                NodeData::Rule { width, .. } => *width,
+                NodeData::Glue { spec, .. } => gs.advance(spec),
+                NodeData::Kern {
+                    kern,
+                    expansion_factor,
+                } => kern + expansion_factor,
+                NodeData::Math { surround, glue } => {
+                    surround
+                        + if *glue != Glue::ZERO {
+                            gs.advance(glue)
+                        } else {
+                            0
+                        }
+                }
+                NodeData::MarginKern { width, .. } => *width,
+                NodeData::Disc { replace, .. } => {
+                    let mut q = *replace;
+                    let mut w = 0;
+                    while !q.is_null() {
+                        w += self.replace_item_width(q);
+                        q = self.nodes.next(q);
+                    }
+                    w
+                }
+                _ => 0,
+            };
+            out.push(w);
+            p = n.next;
+        }
+        out
+    }
+
+    /// Where the nodes of an hlist go, in list order: (left edge from the
+    /// box's left edge, whether in right-to-left text), or `None` for a
+    /// left-to-right box without direction nodes. As LuaTeX (observed in
+    /// its PDF output): direction nodes delimit segments; a left-to-right
+    /// segment places its nodes from its left end rightwards, a
+    /// right-to-left one (a `TRT` box, or text after `\begindir TRT`) from
+    /// its right end leftwards, both in list order, a nested segment
+    /// taking the room of its width.
+    fn rtl_places(&self, head: NodeRef, box_rtl: bool, gs: &GlueState) -> Option<Vec<(i32, bool)>> {
+        let mut has_dirs = false;
+        let mut p = head;
+        while !p.is_null() {
+            if self.nodes.id(p) == id::DIR {
+                has_dirs = true;
+                break;
+            }
+            p = self.nodes.next(p);
+        }
+        if !box_rtl && !has_dirs {
+            return None;
+        }
+        let widths = self.hlist_widths(head, gs);
+        enum Item {
+            Node(usize),
+            Seg(bool, Vec<Item>),
+        }
+        let mut stack: Vec<(bool, Vec<Item>)> = vec![(box_rtl, Vec::new())];
+        let close = |stack: &mut Vec<(bool, Vec<Item>)>| {
+            let (rtl, items) = stack.pop().expect("open segment");
+            stack
+                .last_mut()
+                .expect("outer segment")
+                .1
+                .push(Item::Seg(rtl, items));
+        };
+        let mut p = head;
+        let mut k = 0;
+        while !p.is_null() {
+            if let NodeData::Dir { dir, .. } = self.nodes.data(p) {
+                let begin = self.nodes.subtype(p) != crate::dirs::dir_sub::END;
+                if !begin && stack.len() > 1 {
+                    // The direction node belongs to the segment it ends.
+                    stack.last_mut().expect("segment").1.push(Item::Node(k));
+                    close(&mut stack);
+                } else if begin {
+                    stack.push((*dir == 1, vec![Item::Node(k)]));
+                } else {
+                    stack.last_mut().expect("segment").1.push(Item::Node(k));
+                }
+            } else {
+                stack.last_mut().expect("segment").1.push(Item::Node(k));
+            }
+            k += 1;
+            p = self.nodes.next(p);
+        }
+        while stack.len() > 1 {
+            close(&mut stack);
+        }
+        fn width(items: &[Item], widths: &[i32]) -> i32 {
+            items
+                .iter()
+                .map(|it| match it {
+                    Item::Node(i) => widths[*i],
+                    Item::Seg(_, sub) => width(sub, widths),
+                })
+                .sum()
+        }
+        fn place(rtl: bool, items: &[Item], left: i32, widths: &[i32], out: &mut [(i32, bool)]) {
+            let mut x = if rtl {
+                left + width(items, widths)
+            } else {
+                left
+            };
+            for it in items {
+                match it {
+                    Item::Node(i) => {
+                        if rtl {
+                            x -= widths[*i];
+                            out[*i] = (x, true);
+                        } else {
+                            out[*i] = (x, false);
+                            x += widths[*i];
+                        }
+                    }
+                    Item::Seg(r, sub) => {
+                        let w = width(sub, widths);
+                        if rtl {
+                            x -= w;
+                            place(*r, sub, x, widths, out);
+                        } else {
+                            place(*r, sub, x, widths, out);
+                            x += w;
+                        }
+                    }
+                }
+            }
+        }
+        let (rtl, items) = stack.pop().expect("box segment");
+        let mut out = vec![(0, false); widths.len()];
+        place(rtl, &items, 0, &widths, &mut out);
+        Some(out)
     }
 
     /// SyncTeX before node `p` of an hlist: a glyph continues a run of

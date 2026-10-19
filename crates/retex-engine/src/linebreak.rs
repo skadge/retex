@@ -1416,7 +1416,16 @@ impl Engine {
         let mut cur_line = prev_graf + 1;
         let ls = p.left_skip;
         let ls_nonzero = ls.width != 0 || ls.stretch != 0 || ls.shrink != 0;
-        let pardir = p.par_dir;
+        // Observed: the lines get the direction of the paragraph's local
+        // par node (its \pardir when it began), not the current one.
+        let first = self.nodes.next(temp_head);
+        let pardir = if first.is_null() {
+            p.par_dir
+        } else if let NodeData::LocalPar { dir, .. } = self.nodes.data(first) {
+            *dir
+        } else {
+            p.par_dir
+        };
         let protrude = p.protrude_chars > 0;
         let adjust_spacing = p.adjust_spacing > 0;
         // The local boxes of the paragraph (from the last local par node
