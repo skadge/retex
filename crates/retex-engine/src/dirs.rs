@@ -27,7 +27,7 @@
 //! * In vertical mode the assignment only records the direction; a
 //!   paragraph started while one is recorded in the current box begins
 //!   with `\begindir <\textdir>` (after the local par node, before the
-//!   indentation box).
+//!   indentation box), unless `\textdir` is `\pardir`.
 //! * When a simple group (`{…}`) or a semi-simple group (`\begingroup…
 //!   \endgroup`) ends outside vertical mode, the directions begun in it
 //!   are ended, innermost first. Box and math groups end them silently.
@@ -65,25 +65,29 @@ impl Engine {
         )
     }
 
-    /// After `\textdir` was set to `d`: records it and, outside vertical
-    /// mode, appends the direction nodes.
-    pub fn text_dir_assigned(&mut self, d: i32) {
+    /// After `\textdir` was set to `d` (from `prev`): records it and,
+    /// outside vertical mode, appends the direction nodes.
+    pub fn text_dir_assigned(&mut self, d: i32, prev: i32) {
         let level = self.save.cur_level;
         let dir = d.rem_euclid(4) as i8;
-        let same_group = self.text_dirs.last().is_some_and(|&(l, _)| l == level);
+        let same_group = self.text_dirs.last().is_some_and(|&(l, _, _)| l == level);
+        // The direction this one replaces (in the group: the one before
+        // the group's first assignment).
+        let mut before = prev.rem_euclid(4) as i8;
         if self.mode.abs_kind() == ModeKind::Vertical {
-            if same_group {
-                self.text_dirs.pop();
+            if same_group && let Some((_, _, b)) = self.text_dirs.pop() {
+                before = b;
             }
         } else {
-            if same_group && let Some((_, old)) = self.text_dirs.pop() {
+            if same_group && let Some((_, old, b)) = self.text_dirs.pop() {
+                before = b;
                 let p = self.new_dir_node(old, true);
                 self.tail_append(p);
             }
             let p = self.new_dir_node(dir, false);
             self.tail_append(p);
         }
-        self.text_dirs.push((level, dir));
+        self.text_dirs.push((level, dir, before));
         let n = self.eqtb.local_count[1].val + 1;
         self.define(false, Loc::LocalCount(1), Val::Int(i64::from(n)));
     }
@@ -99,8 +103,8 @@ impl Engine {
             .text_dirs
             .iter()
             .rev()
-            .take_while(|&&(l, _)| l == level)
-            .map(|&(_, d)| d)
+            .take_while(|&&(l, _, _)| l == level)
+            .map(|&(_, d, _)| d)
             .collect();
         for d in open {
             let p = self.new_dir_node(d, true);
@@ -110,7 +114,7 @@ impl Engine {
 
     /// After a group ended: forgets the directions recorded in it.
     pub fn drop_text_dirs_above(&mut self, level: u16) {
-        while self.text_dirs.last().is_some_and(|&(l, _)| l > level) {
+        while self.text_dirs.last().is_some_and(|&(l, _, _)| l > level) {
             self.text_dirs.pop();
         }
     }
@@ -176,11 +180,28 @@ impl Engine {
         }
     }
 
-    /// At the start of a paragraph: `\begindir` if a text direction is
-    /// recorded in the current box.
+    /// At the start of a paragraph (observed): `\begindir` for the text
+    /// direction outside the recorded ones, if it is not the paragraph's
+    /// direction, then one for each recorded text direction. A direction
+    /// set at the outermost level is not recorded as such: it is the one
+    /// outside (`\pardir TRT \textdir TRT` there gives none, inside a
+    /// group or a box `\begindir TLT` and `\begindir TRT`).
     pub fn par_text_dir(&mut self) {
-        if !self.text_dirs.is_empty() {
-            let d = self.dir_param(ad::TEXTDIR).rem_euclid(4) as i8;
+        let inner: Vec<(i8, i8)> = self
+            .text_dirs
+            .iter()
+            .filter(|&&(l, _, _)| l > 1)
+            .map(|&(_, d, b)| (d, b))
+            .collect();
+        let outside = match inner.first() {
+            Some(&(_, b)) => b,
+            None => self.dir_param(ad::TEXTDIR).rem_euclid(4) as i8,
+        };
+        if i32::from(outside) != self.dir_param(ad::PARDIR) {
+            let p = self.new_dir_node(outside, false);
+            self.tail_append(p);
+        }
+        for (d, _) in inner {
             let p = self.new_dir_node(d, false);
             self.tail_append(p);
         }

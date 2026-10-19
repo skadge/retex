@@ -469,8 +469,9 @@ pub struct Engine {
     /// Non-immediate `\write`s waiting for shipout.
     pub deferred_writes: Vec<(i32, token::TokenList)>,
     /// Text directions opened in the current box: (group level,
-    /// direction), innermost last (see [`dirs`]).
-    pub text_dirs: Vec<(u16, i8)>,
+    /// direction, the text direction before), innermost last (see
+    /// [`dirs`]).
+    pub text_dirs: Vec<(u16, i8, i8)>,
     /// Box resources to write after the page or form being written, one
     /// list per open page or form.
     pub pending_forms: Vec<Vec<u32>>,
@@ -478,7 +479,7 @@ pub struct Engine {
     /// being written, one list per open form.
     pub form_objects: Vec<Vec<pdfext::PdfObject>>,
     /// The `text_dirs` of the enclosing boxes.
-    pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
+    pub outer_text_dirs: Vec<Vec<(u16, i8, i8)>>,
     /// The math and text directions outside the open formulas, with the
     /// save level of each formula's group.
     pub outer_math_dirs: Vec<(u16, i32, i32)>,

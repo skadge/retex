@@ -1166,7 +1166,7 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValu
         Cmd::AssignGlue => Some(Val::Glue(e.eqtb.glue(p.chr))),
         Cmd::AssignMuGlue => Some(Val::Glue(e.eqtb.glue(p.chr + MU_GLUE_OFFSET))),
         Cmd::AssignToks => Some(Val::Toks(e.eqtb.toks_param(p.chr).clone())),
-        Cmd::AssignDir | Cmd::AssignDirection => Some(Val::Int(e.dir_param(p.chr).into())),
+        Cmd::AssignDirection => Some(Val::Int(e.dir_param(p.chr).into())),
         Cmd::SetPageInt => Some(Val::Int(
             match p.chr {
                 0 => e.dead_cycles,
@@ -1177,6 +1177,14 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValu
         )),
         _ => None,
     })?;
+    // tex.textdir and the like: the direction's name (observed).
+    if p.cmd == Cmd::AssignDir {
+        let d = with_engine(lua, |e| e.dir_param(p.chr))?;
+        let name = retex_engine::showbox::DIR_NAMES[d.rem_euclid(4) as usize];
+        return Ok(MultiValue::from_iter([Value::String(
+            lua.create_string(name)?,
+        )]));
+    }
     let Some(v) = v else {
         return Ok(MultiValue::new());
     };
@@ -1210,6 +1218,23 @@ fn set_param(lua: &Lua, global: bool, name: &str, v: Value) -> mlua::Result<()> 
         Value::Boolean(b) => i64::from(*b),
         _ => 0,
     };
+    // Directions: a number or a name (tex.textdir = "TRT").
+    if matches!(p.cmd, Cmd::AssignDir | Cmd::AssignDirection) {
+        let d = match &v {
+            Value::String(s) => retex_engine::showbox::DIR_NAMES
+                .iter()
+                .position(|n| n.as_bytes() == s.as_bytes().as_ref())
+                .unwrap_or(0) as i32,
+            other => int(other).clamp(0, 3) as i32,
+        };
+        return with_engine(lua, |e| {
+            let prev = e.dir_param(p.chr);
+            e.assign_dir_param(global, p.chr, d);
+            if p.chr == retex_engine::primitives_gen::assign_dir::TEXTDIR {
+                e.text_dir_assigned(d, prev);
+            }
+        });
+    }
     let (loc, val) = match p.cmd {
         Cmd::AssignInt => (Loc::IntPar(p.chr), Val::Int(int(&v))),
         Cmd::AssignDimen => {

@@ -1,0 +1,35 @@
+ restricted system commands enabled.
+(./dirs-par-start.tex
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+[]x
+! OK (see the transcript file).
+l.9 \t{\pardir TRT \textdir TRT x}
+                                  
+
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+[]x
+! OK (see the transcript file).
+l.10 ...up\pardir TRT \textdir TRT x\par\endgroup}
+                                                  
+
+Underfull \hbox (badness 10000) in paragraph at lines 11--11
+[]x
+! OK (see the transcript file).
+l.11 \t{\begingroup\pardir TRT x\par\endgroup}
+                                              
+
+Underfull \hbox (badness 10000) in paragraph at lines 12--12
+[]x
+! OK (see the transcript file).
+l.12 \t{\begingroup\textdir TRT x\par\endgroup}
+                                               
+
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+[]x
+! OK (see the transcript file).
+l.13 ...up\pardir TRT \textdir TLT x\par\endgroup}
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on dirs-par-start.log.

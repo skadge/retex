@@ -256,9 +256,10 @@ impl Engine {
                     self.scan_int();
                     self.cur_val
                 };
+                let prev = self.dir_param(p);
                 self.assign_dir_param(global, p, d);
                 if p == crate::primitives_gen::assign_dir::TEXTDIR {
-                    self.text_dir_assigned(d);
+                    self.text_dir_assigned(d, prev);
                 }
             }
             Cmd::AssignDimen => {

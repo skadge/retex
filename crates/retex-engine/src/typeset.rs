@@ -246,6 +246,9 @@ impl Engine {
         if head.is_null() {
             return head;
         }
+        // Observed: the list the callback gets has no node before its head
+        // (babel's bidi code walks back from it).
+        self.nodes.set_prev(head, NodeRef::NULL);
         match self.run_list_filter(cb, head, group) {
             crate::ListFilter::Keep(h) => {
                 if !h.is_null() {

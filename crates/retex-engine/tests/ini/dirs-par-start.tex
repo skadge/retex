@@ -1,0 +1,14 @@
+% Direction nodes at the start of a paragraph (observed): one for the text
+% direction outside the recorded \textdir assignments when it is not the
+% paragraph's direction, then one per assignment recorded in groups or
+% boxes; an assignment at the outermost level is the outside direction.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives('', tex.extraprimitives('luatex'))}
+\showboxdepth=1 \showboxbreadth=100 \hsize=100pt \parindent=5pt
+\long\def\t#1{\setbox0\vbox{#1\par}\showbox0}
+\t{\pardir TRT \textdir TRT x}
+\t{\begingroup\pardir TRT \textdir TRT x\par\endgroup}
+\t{\begingroup\pardir TRT x\par\endgroup}
+\t{\begingroup\textdir TRT x\par\endgroup}
+\t{\begingroup\pardir TRT \textdir TLT x\par\endgroup}
+\end

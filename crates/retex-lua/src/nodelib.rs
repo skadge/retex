@@ -305,7 +305,8 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "height" => R::I(b.height.into()),
                 "depth" => R::I(b.depth.into()),
                 "shift" => R::I(b.shift.into()),
-                "dir" => R::I(b.dir.into()),
+                "dir" => R::S(dir_name(b.dir).into()),
+                "direction" => R::I(b.dir.into()),
                 "glue_order" => R::I(b.glue_order.into()),
                 "glue_sign" => R::I(b.glue_sign.into()),
                 "glue_set" => R::F(b.glue_set),
@@ -367,7 +368,8 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "width" => R::I((*width).into()),
                 "depth" => R::I((*depth).into()),
                 "height" => R::I((*height).into()),
-                "dir" => R::I((*dir).into()),
+                "dir" => R::S(dir_name(*dir).into()),
+                "direction" => R::I((*dir).into()),
                 "index" => R::I((*index).into()),
                 "left" => R::I((*left).into()),
                 "right" => R::I((*right).into()),
@@ -418,9 +420,19 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "head" | "list" => R::N(*head),
                 _ => R::Nil,
             },
+            // Observed: "+TRT" opens, "-TRT" (subtype 1) closes.
             NodeData::Dir { dir, level } => match key {
-                "dir" => R::I((*dir).into()),
+                "dir" => {
+                    let sign = if n.subtype == 0 { "+" } else { "-" };
+                    R::S(format!("{sign}{}", dir_name(*dir)).into_bytes())
+                }
+                "direction" => R::I((*dir).into()),
                 "level" => R::I((*level).into()),
+                _ => R::Nil,
+            },
+            NodeData::LocalPar { dir, .. } => match key {
+                "dir" => R::S(dir_name(*dir).into()),
+                "direction" => R::I((*dir).into()),
                 _ => R::Nil,
             },
             NodeData::Math { surround, glue } => match key {
@@ -519,6 +531,32 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
     })
 }
 
+/// The name of direction `d` (`TLT`, `TRT`, …).
+fn dir_name(d: i8) -> &'static str {
+    retex_engine::showbox::DIR_NAMES[i32::from(d).rem_euclid(4) as usize]
+}
+
+/// A direction given to a `dir` or `direction` field: a number, or a name
+/// with an optional sign (`"-TRT"` closes a direction: `Some(true)`).
+fn dir_value(v: &Value) -> (i8, Option<bool>) {
+    match v {
+        Value::String(s) => {
+            let b = s.as_bytes();
+            let (cancel, name) = match b.first() {
+                Some(b'+') => (Some(false), &b[1..]),
+                Some(b'-') => (Some(true), &b[1..]),
+                _ => (None, &b[..]),
+            };
+            let d = retex_engine::showbox::DIR_NAMES
+                .iter()
+                .position(|n| n.as_bytes() == name)
+                .unwrap_or(0);
+            (d as i8, cancel)
+        }
+        _ => (int(v).clamp(0, 3) as i8, None),
+    }
+}
+
 /// Writes field `key` of node `p`.
 fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
     if !matches!(key, "next" | "prev" | "subtype" | "attr")
@@ -562,6 +600,23 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 n.subtype = i as u16;
                 return;
             }
+            // A sign also sets whether the node opens or closes.
+            "dir" | "direction" if n.id == id::DIR => {
+                let (d, cancel) = dir_value(&v);
+                if let Some(c) = cancel {
+                    n.subtype = u16::from(c);
+                }
+                if let NodeData::Dir { dir, .. } = &mut n.data {
+                    *dir = d;
+                }
+                return;
+            }
+            "dir" | "direction" if n.id == id::LOCAL_PAR => {
+                if let NodeData::LocalPar { dir, .. } = &mut n.data {
+                    *dir = dir_value(&v).0;
+                }
+                return;
+            }
             _ => {}
         }
         match &mut n.data {
@@ -570,7 +625,7 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "height" => b.height = i as i32,
                 "depth" => b.depth = i as i32,
                 "shift" => b.shift = i as i32,
-                "dir" => b.dir = i as i8,
+                "dir" | "direction" => b.dir = dir_value(&v).0,
                 "glue_order" => b.glue_order = i as u8,
                 "glue_sign" => b.glue_sign = i as u8,
                 "glue_set" => b.glue_set = f64::from(f as f32),
@@ -624,8 +679,10 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 width,
                 depth,
                 height,
+                dir,
                 ..
             } => match key {
+                "dir" | "direction" => *dir = dir_value(&v).0,
                 "width" => *width = i as i32,
                 "depth" => *depth = i as i32,
                 "height" => *height = i as i32,
@@ -1845,7 +1902,7 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         ("nucleus", "nucleus"),
         ("shift", "shift"),
         ("dir", "dir"),
-        ("direction", "dir"),
+        ("direction", "direction"),
         ("components", "components"),
         ("expansion", "expansion_factor"),
     ] {
