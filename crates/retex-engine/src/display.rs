@@ -453,6 +453,7 @@ impl Engine {
                         crate::maincontrol::BoxContext::Leaders(sub) => {
                             self.print_cmd_chr(crate::cmd::Cmd::LeaderShip, u32::from(sub))
                         }
+                        crate::maincontrol::BoxContext::Lua => {}
                     }
                 }
                 self.print_esc_str(s);

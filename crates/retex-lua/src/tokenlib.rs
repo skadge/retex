@@ -274,6 +274,19 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     t.set(
+        "scan_list",
+        lua.create_function(|lua, ()| {
+            let n = with_engine(lua, |e| e.scan_list())?;
+            if n.is_null() {
+                Ok(Value::Nil)
+            } else {
+                Ok(Value::UserData(
+                    lua.create_userdata(crate::nodelib::LNode(n.0))?,
+                ))
+            }
+        })?,
+    )?;
+    t.set(
         "scan_dimen",
         lua.create_function(|lua, (inf, mu): (Option<bool>, Option<bool>)| {
             with_engine(lua, |e| {

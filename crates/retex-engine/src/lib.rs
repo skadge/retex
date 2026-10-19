@@ -537,6 +537,10 @@ pub struct Engine {
     pub backend_cs: std::collections::HashMap<&'static str, CsId>,
     /// Nesting depth of local control loops (`tex.runtoks`).
     pub local_level: u32,
+    /// The box `token.scan_list` scanned, once finished.
+    pub lua_scanned_box: Option<nodes::NodeRef>,
+    /// Whether `token.scan_list` runs local control for its box.
+    pub lua_scan_waiting: bool,
     /// The output backend (PDF writer), if any.
     pub backend: Option<Box<dyn shipout::Backend>>,
     /// The DVI writer (`\outputmode=0`).

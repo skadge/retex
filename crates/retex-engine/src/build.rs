@@ -70,6 +70,7 @@ const BOX_FLAG: i64 = 1 << 40;
 const GLOBAL_BOX_FLAG: i64 = BOX_FLAG + 0x1_0000;
 const SHIP_OUT_FLAG: i64 = BOX_FLAG + 0x2_0000;
 const LEADER_FLAG: i64 = BOX_FLAG + 0x3_0000;
+const LUA_FLAG: i64 = BOX_FLAG + 0x4_0000;
 
 /// Encodes a box context for the save stack.
 pub fn ctx_to_i64(c: BoxContext) -> i64 {
@@ -79,6 +80,7 @@ pub fn ctx_to_i64(c: BoxContext) -> i64 {
         BoxContext::GlobalSetBox(n) => GLOBAL_BOX_FLAG + i64::from(n),
         BoxContext::Shipout => SHIP_OUT_FLAG,
         BoxContext::Leaders(s) => LEADER_FLAG + i64::from(s),
+        BoxContext::Lua => LUA_FLAG,
     }
 }
 
@@ -92,6 +94,8 @@ pub fn ctx_from_i64(v: i64) -> BoxContext {
         BoxContext::GlobalSetBox((v - GLOBAL_BOX_FLAG) as u32)
     } else if v == SHIP_OUT_FLAG {
         BoxContext::Shipout
+    } else if v == LUA_FLAG {
+        BoxContext::Lua
     } else {
         BoxContext::Leaders((v - LEADER_FLAG) as u16)
     }
@@ -814,6 +818,15 @@ impl Engine {
             BoxContext::Shipout => {
                 if !cur_box.is_null() {
                     self.ship_out(cur_box);
+                }
+            }
+            BoxContext::Lua => {
+                self.lua_scanned_box = Some(cur_box);
+                if self.lua_scan_waiting {
+                    // Ends the local control `scan_list` runs.
+                    let end: crate::token::TokenList =
+                        std::rc::Rc::from(vec![crate::token::Token::cs(self.cs.end_local)]);
+                    self.begin_token_list(end, crate::input::TokKind::Inserted);
                 }
             }
             BoxContext::Leaders(sub) => {

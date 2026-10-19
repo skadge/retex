@@ -87,6 +87,8 @@ pub enum BoxContext {
     Shipout,
     /// Leaders of the given glue subtype.
     Leaders(u16),
+    /// Handed to Lua (`token.scan_list`, see `Engine::scan_list`).
+    Lua,
 }
 
 /// One level of the semantic nest (`list_state_record`).
@@ -215,6 +217,21 @@ impl Engine {
     pub fn push_local_marker(&mut self) {
         let end: crate::token::TokenList = Rc::from(vec![Token::cs(self.cs.end_local)]);
         self.begin_token_list(end, TokKind::Inserted);
+    }
+
+    /// LuaTeX's `token.scan_list`: scans a box specification and returns
+    /// the box (null if there was none), running the commands of an
+    /// `\hbox{…}` or `\vbox{…}` in local control.
+    pub fn scan_list(&mut self) -> NodeRef {
+        self.lua_scanned_box = None;
+        let level = self.save.cur_level;
+        self.scan_box(BoxContext::Lua);
+        if self.lua_scanned_box.is_none() && self.save.cur_level > level {
+            let waiting = std::mem::replace(&mut self.lua_scan_waiting, true);
+            self.run_local_loop();
+            self.lua_scan_waiting = waiting;
+        }
+        self.lua_scanned_box.take().unwrap_or(NodeRef::NULL)
     }
 
     /// Runs the nested main loop until the local-control marker is met.

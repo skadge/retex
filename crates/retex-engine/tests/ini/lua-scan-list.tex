@@ -1,0 +1,27 @@
+% token.scan_list returns the box a box specification makes, running the
+% commands of \hbox{...} in local control; nil without a box. While a
+% tex.runtoks function runs, the end marker is already in the input, so
+% it can be read and replaced (observed; l3backend's parse_color does).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives('',tex.extraprimitives())}
+\tracingonline1 \showboxdepth9 \showboxbreadth99
+\def\S{\directlua{local l = token.scan_list() texio.write_nl('L ' .. (l and (node.type(l.id) .. ' ' .. l.width .. ' ' .. tostring(l.head and node.type(l.head.id))) or 'nil'))}}
+\setbox3\hbox{q}
+\S\hbox{abc}
+\S\box3 \showbox3
+\S\hbox spread 2pt{x}
+\S \relax\vtop{\hrule}
+\S\copy3
+\S x
+\def\foo{\directlua{
+  tex.runtoks(function()
+    local t = token.get_next()
+    texio.write_nl('GOT ' .. tostring(t.cmdname))
+    tex.sprint(-2, {token.create'endlocalcontrol', token.create'hpack', token.new(0, 1), 'abc', token.new(0, 2)})
+  end)
+  local l = token.scan_list()
+  texio.write_nl('LIST ' .. tostring(l and l.id) .. ' ' .. tostring(l and l.head and node.type(l.head.id)))
+}}
+\setbox2\hbox{x\foo y}\showbox2
+\showlists
+\end

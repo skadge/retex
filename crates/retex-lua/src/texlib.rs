@@ -281,14 +281,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                             e.run_local_loop();
                         })?;
                     }
+                    // The end marker is in place while the function
+                    // runs: it can read it (observed, l3backend reads it
+                    // and puts its own \endlocalcontrol first).
+                    with_engine(lua, |e| e.push_local_marker())?;
                     let r = f.call::<()>(());
                     let items = crate::take_printed(lua);
-                    r?;
                     with_engine(lua, |e| {
-                        e.push_local_marker();
                         e.push_lua_output(items);
                         e.run_local_loop();
-                    })
+                    })?;
+                    r
                 }
                 Some(Value::Integer(n)) => {
                     let n = *n as usize;

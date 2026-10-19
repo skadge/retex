@@ -207,6 +207,8 @@ impl Engine {
             backend: None,
             dvi: Default::default(),
             local_level: 0,
+            lua_scanned_box: None,
+            lua_scan_waiting: false,
             backend_cs: HashMap::new(),
             pending_lua_tokens: None,
             diagnostics: None,
