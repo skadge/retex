@@ -2141,6 +2141,46 @@ impl Engine {
         }
     }
 
+    /// The box of `\Uvextensible`, as observed in LuaTeX: without a
+    /// height and depth the delimiter's smallest variant, unshifted;
+    /// otherwise the variant for their sum, centered on the baseline (on
+    /// the axis with `axis`), in a box as high and deep as asked (raised
+    /// by the axis with `axis`), or as the delimiter with `exact`.
+    fn extensible_fence(
+        &mut self,
+        delim: NodeRef,
+        height: i32,
+        depth: i32,
+        options: u32,
+        axis: i32,
+    ) -> NodeRef {
+        let size = self.ts.math.size;
+        if height == 0 && depth == 0 {
+            let b = self.var_delimiter(delim, size, 0, false);
+            if let Some(bd) = self.nodes.box_data_mut(b) {
+                bd.shift = 0;
+            }
+            return b;
+        }
+        let up = if options & noad_opt::AXIS == noad_opt::AXIS {
+            axis
+        } else {
+            0
+        };
+        let b = self.var_delimiter(delim, size, height + depth, false);
+        if let Some(bd) = self.nodes.box_data_mut(b) {
+            bd.shift = half(bd.height - bd.depth) - up;
+        }
+        let w = self.hpack_quiet(b);
+        if options & noad_opt::EXACT != noad_opt::EXACT
+            && let Some(bd) = self.nodes.box_data_mut(w)
+        {
+            bd.height = height + up;
+            bd.depth = depth - up;
+        }
+        w
+    }
+
     /// Builds the delimiter of a fence (`make_left_right`).
     fn make_left_right(&mut self, q: NodeRef, style: i32, max_d: i32, max_h: i32) -> NoadType {
         self.set_cur_style(style);
@@ -2149,6 +2189,11 @@ impl Engine {
             _ => (NodeRef::NULL, 0, 0, 0),
         };
         let axis = self.math_par(mp::AXIS);
+        if self.nodes.subtype(q) == fence_sub::NO {
+            let b = self.extensible_fence(delim, height, depth, options, axis);
+            self.set_new_hlist(q, b);
+            return NoadType::Close;
+        }
         let b = if height != 0 || depth != 0 {
             let total = height + depth;
             let b = self.var_delimiter(delim, self.ts.math.size, total, true);

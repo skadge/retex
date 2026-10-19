@@ -226,7 +226,7 @@ impl Engine {
             NodeData::Fence(f) => {
                 self.print_esc_str(match sub {
                     fence_sub::LEFT => "left",
-                    fence_sub::MIDDLE => "middle",
+                    fence_sub::MIDDLE | fence_sub::NO => "middle",
                     _ => "right",
                 });
                 self.print_delimiter(f.delim);

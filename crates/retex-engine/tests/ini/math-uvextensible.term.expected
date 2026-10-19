@@ -1,0 +1,139 @@
+ restricted system commands enabled.
+(./math-uvextensible.tex
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=482420 h=950279 d=622600 s=0
+ hlist 0 a=105 w=482420 h=950279 d=622600 s=0
+  hlist 9 a=106 w=482420 h=26213 d=1546666 s=-924066
+   glyph 256 a=106 c=18
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=482420 h=655360 d=655360 s=0
+ hlist 0 a=105 w=482420 h=655360 d=655360 s=0
+  hlist 9 a=106 w=482420 h=26213 d=1546666 s=-760226
+   glyph 256 a=106 c=18
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=254863 h=491520 d=163840 s=0
+ hlist 9 a=106 w=254863 h=491520 d=163840 s=0
+  glyph 256 a=106 c=40
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=482420 h=1310720 d=131072 s=0
+ hlist 0 a=105 w=482420 h=1310720 d=131072 s=0
+  hlist 9 a=106 w=482420 h=26213 d=1546666 s=-760226
+   glyph 256 a=106 c=18
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=482420 h=1474560 d=0 s=0
+ hlist 0 a=105 w=482420 h=1474560 d=-32768 s=0
+  hlist 9 a=106 w=482420 h=26213 d=1546666 s=-924066
+   glyph 256 a=106 c=18
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=482420 h=786439 d=786440 s=0
+ hlist 0 a=105 w=482420 h=786439 d=786440 s=0
+  hlist 9 a=106 w=482420 h=26213 d=1546666 s=-760226
+   glyph 256 a=106 c=18
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=482420 h=1310720 d=131072 s=0
+ hlist 0 a=105 w=482420 h=1310720 d=131072 s=0
+  hlist 9 a=106 w=482420 h=26213 d=1546666 s=-760226
+   glyph 256 a=106 c=18
+glue 17 a=104
+glyph 256 a=108 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 9
+ in 104 sub_mlist 0
+ in 105 fence 4
+ in 106 delim 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+hlist 0 a=104 w=254863 h=196608 d=65536 s=0
+ hlist 0 a=105 w=254863 h=196608 d=65536 s=0
+  hlist 9 a=106 w=254863 h=491520 d=163840 s=163840
+   glyph 256 a=106 c=40
+glue 17 a=104
+glyph 256 a=108 c=98)
+No pages of output.
+Transcript written on math-uvextensible.log.

@@ -1344,7 +1344,8 @@ impl Engine {
             }
         }
         fe.delim = self.scan_delimiter(false, false);
-        let p = self.new_node(id::FENCE, fence_sub::MIDDLE, NodeData::Fence(Box::new(fe)));
+        // Observed: a fence of subtype "no".
+        let p = self.new_node(id::FENCE, fence_sub::NO, NodeData::Fence(Box::new(fe)));
         let n = self.new_noad(noad_sub::INNER);
         let k = self.new_sub_list(true, p);
         self.set_noad_field(n, Field::Nucleus, k);
