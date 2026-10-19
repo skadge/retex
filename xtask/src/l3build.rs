@@ -113,7 +113,21 @@ pub fn parse_common(mut args: Args, usage: &str) -> Result<Common> {
         // l3build reads the log of one run, as luatex writes it, and does
         // its own reruns: retex runs in compatibility mode, single-pass.
         let e = match engine {
-            Some(spec) => EngineCmd::parse(&spec, &cwd)?,
+            // A retex binary given without its mode gets the same
+            // arguments as the default (otherwise it would run in the
+            // default output mode, with its own reruns).
+            Some(spec) => {
+                let mut e = EngineCmd::parse(&spec, &cwd)?;
+                let name = std::path::Path::new(&e.program)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if name.starts_with("retex") && !e.args.iter().any(|a| a.starts_with("--compat")) {
+                    e.args
+                        .extend(["--compat=lualatex".into(), "--passes=1".into()]);
+                }
+                e
+            }
             None => EngineCmd {
                 program: root.join("target/release/retex").to_string_lossy().into(),
                 args: vec!["--compat=lualatex".into(), "--passes=1".into()],
