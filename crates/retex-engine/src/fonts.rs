@@ -741,6 +741,19 @@ impl Engine {
         self.fonts.fonts.len() as u32 - 1
     }
 
+    /// LuaTeX's warning for a font from the `define_font` callback without
+    /// characters (such as `dummy.tfm`, which syntonly loads).
+    pub fn check_lua_loaded_font(&mut self, f: u32) {
+        let info = &self.fonts.fonts[f as usize];
+        if info.chars.is_empty() {
+            let msg = format!(
+                "lua-loaded font '{f}' with name '{}' has no characters",
+                String::from_utf8_lossy(&info.name)
+            );
+            self.luatex_warning("font", &msg);
+        }
+    }
+
     /// LuaTeX's built-in TFM loader (used when no `define_font` callback
     /// is set, e.g. while building the LaTeX format).
     pub fn load_tfm(&mut self, name: &[u8], size: i32) -> Option<FontInfo> {

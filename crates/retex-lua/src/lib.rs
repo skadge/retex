@@ -532,7 +532,9 @@ impl LuaHost for LuaTexHost {
                         .luatex_fatal("font", &format!("lua-loaded font '{next_id}' has no name!"));
                 }
                 let info = fonttable::font_from_table(&t).ok()?;
-                Some(engine.register_font(info))
+                let f = engine.register_font(info);
+                engine.check_lua_loaded_font(f);
+                Some(f)
             }
             Ok(_) => None,
             Err(e) => {

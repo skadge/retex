@@ -414,7 +414,11 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         && let retex_font::FontSource::Any(base) = &req.source
     {
         let id = with_engine(lua, |e| {
-            e.load_tfm_font(base.as_bytes(), size, name.as_bytes())
+            let f = e.load_tfm_font(base.as_bytes(), size, name.as_bytes());
+            if let Some(f) = f {
+                e.check_lua_loaded_font(f);
+            }
+            f
         })?;
         if let Some(i) = id {
             return Ok(Value::Integer(i64::from(i)));
@@ -456,7 +460,11 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         let plain = name.strip_prefix("file:").unwrap_or(name);
         let plain = plain.split(':').next().unwrap_or(plain).to_owned();
         let id = with_engine(lua, |e| {
-            e.load_tfm_font(plain.as_bytes(), size, name.as_bytes())
+            let f = e.load_tfm_font(plain.as_bytes(), size, name.as_bytes());
+            if let Some(f) = f {
+                e.check_lua_loaded_font(f);
+            }
+            f
         })?;
         return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
