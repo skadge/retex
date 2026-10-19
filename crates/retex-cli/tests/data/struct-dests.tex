@@ -1,0 +1,13 @@
+% Structure destinations of links: numbered after the destination of the
+% same link (observed).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=200pt
+\immediate\pdfextension obj{<< /Type /StructElem >>}
+\font\x=cmr10 \x
+\shipout\hbox{\pdfextension startlink goto struct name{a} name{b}A\pdfextension endlink
+ \pdfextension startlink goto struct name{c} name{c}C\pdfextension endlink}
+\shipout\hbox{\pdfextension dest name{b} xyz \pdfextension dest struct 1 name{a} xyz
+ \pdfextension dest name{c} xyz \pdfextension dest struct 1 name{c} xyz B}
+\end

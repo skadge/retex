@@ -1,0 +1,76 @@
+1: << /Type /StructElem >>
+6: << /Length 57 >>
+BT
+/F1 9.96264 Tf
+1 0 0 1 0 192.445 Tm [(A)-333(C)]TJ
+ET
+
+[endstream]
+5: << /Type /Page /Contents 6 0 R /Resources 4 0 R /MediaBox [ 0 0 298.879 199.253 ] /Parent 8 0 R /Annots 9 0 R >>
+9: [ 2 0 R 3 0 R ]
+2: << /Type /Annot /Subtype /Link /Rect [ 0 192.445 7.472 199.253 ]/A  << /S /GoTo /D (b) /SD 11 0 R >> >>
+3: << /Type /Annot /Subtype /Link /Rect [ 10.793 192.445 17.988 199.253 ]/A  << /S /GoTo /D (c) /SD 13 0 R >> >>
+4: << /Font << /F1 7 0 R >> /ProcSet [ /PDF /Text ] >>
+16: << /Length 50 >>
+BT
+/F1 9.96264 Tf
+1 0 0 1 0 192.445 Tm [(B)]TJ
+ET
+
+[endstream]
+15: << /Type /Page /Contents 16 0 R /Resources 14 0 R /MediaBox [ 0 0 298.879 199.253 ] /Parent 8 0 R >>
+10: << /D [ 15 0 R /XYZ 0 192.445 null ] >>
+11: [ 1 0 R /XYZ 0 192.445 null ]
+12: << /D [ 15 0 R /XYZ 0 192.445 null ] >>
+13: [ 1 0 R /XYZ 0 192.445 null ]
+14: << /Font << /F1 7 0 R >> /ProcSet [ /PDF /Text ] >>
+17: [750 708.3 722.2 ]
+19: << /Length1 1413 /Length2 7337 /Length3 0 /Length 8750 >>
+%!PS-AdobeFont-1.0: CMR10 003.002
+%%Title: CMR10
+%Version: 003.002
+%%CreationDate: Mon Jul 13 16:17:00 2009
+%%Creator: David M. Jones
+%Copyright: Copyright (c) 1997, 2009 American Mathematical Society
+%Copyright: (<http://www.ams.org>), with Reserved Font Name CMR10.
+% This Font Software is licensed under the SIL Open Font License, Version 1.1.
+% This license is in the accompanying file OFL.txt, and is also
+% available with a FAQ at: http://scripts.sil.org/OFL.
+%%EndComments
+FontDirectory/CMR10 known{/CMR10 findfont dup/UniqueID known{dup
+/UniqueID get 5000793 eq exch/FontType get 1 eq and}{pop false}ifelse
+{save true}{false}ifelse}{false}ifelse
+11 dict begin
+/FontType 1 def
+/FontMatrix [0.001 0 0 0.001 0 0 ]readonly def
+/FontName /TAG+CMR10 def
+/FontBBox {-40 -250 1009 750 }readonly def
+/UniqueID 5000793 def
+/PaintType 0 def
+/FontInfo 9 dict dup begin
+/version (003.002) readonly def
+/Notice (Copyright \050c\051 1997, 2009 American Mathematical Society \050<http://www.ams.org>\051, with Reserved Font Name CMR10.) readonly def
+/FullName (CMR10) readonly def
+/FamilyName (Computer Modern) readonly def
+/Weight (Medium) readonly def
+/ItalicAngle 0 def
+/isFixedPitch false def
+/UnderlinePosition -100 def
+/UnderlineThickness 50 def
+end readonly def
+/Encoding 256 array
+0 1 255 {1 index exch /.notdef put} for
+dup 65 /A put
+dup 66 /B put
+dup 67 /C put
+readonly def
+currentdict end
+currentfile eexec
+[endstream]
+18: << /Type /FontDescriptor /FontName /TAG+CMR10 /Flags 4 /FontBBox [ -40 -250 1009 750 ] /Ascent 694 /CapHeight 683 /Descent -194 /ItalicAngle 0 /StemV 69 /XHeight 431 /CharSet( /A /B /C) /FontFile 19 0 R >>
+7: << /Type /Font /Subtype /Type1 /BaseFont /TAG+CMR10 /FontDescriptor 18 0 R /FirstChar 65 /LastChar 67 /Widths 17 0 R >>
+8: << /Type /Pages  /Count 2 /Kids [ 5 0 R 15 0 R ] >>
+20: << /Names [ (b) 10 0 R (c) 12 0 R ] /Limits [ (b) (c) ] >>
+21: << /Dests 20 0 R >>
+22: << /Type /Catalog /Pages 8 0 R /Names 21 0 R >>
+23: << /Producer (LuaTeX-1.22.0) /Creator (TeX) /CreationDate (D:19700101000000Z) /ModDate (D:19700101000000Z) /Trapped /False /PTEX.FullBanner (This is LuaTeX, Version 1.22.0 (TeX Live 2025/Debian)) >>
