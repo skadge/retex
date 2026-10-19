@@ -1,0 +1,34 @@
+% Functions of the tex library that were missing: setglue, getglue,
+% the register tests, romannumeral, number, fontname, fontidentifier,
+% badness, getlocallevel, lists, getlist, getpagestate, splitbox and
+% definefont.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f
+\countdef\cc=12 \dimendef\dd=13 \skipdef\ss=14 \muskipdef\mm=15 \toksdef\tt=16 \chardef\ch=17
+\directlua{
+function p(...) local t = table.pack(...) local s = {} for i = 1, t.n do s[i] = tostring(t[i]) end texio.write_nl("R " .. table.concat(s, " ")) end
+tex.setglue(3, 65536, 2*65536, 3*65536, 1, 2) p(tex.getglue(3))
+tex.setglue("global", 4, 5) p(tex.getglue(4))
+tex.setglue(5) p(tex.getglue(5))
+p(tex.getglue(6))
+tex.setmuglue(3, 65536, 2, 3, 0, 1) p(tex.getmuglue(3))
+p(tex.iscount("cc"), tex.isdimen("dd"), tex.isskip("ss"), tex.ismuskip("mm"), tex.istoks("tt"), tex.isbox("cc"))
+p(tex.iscount("dd"), tex.iscount("nope"), tex.isglue("ss"), tex.ismuglue("mm"))
+p(tex.romannumeral(1984), tex.romannumeral(0), tex.romannumeral(-5))
+p(tex.number(42), tex.number(-7))
+p(tex.fontname(font.current()), tex.fontidentifier(font.current()), tex.fontname(0), tex.fontidentifier(0))
+p(tex.badness(10, 100), tex.badness(100, 10), tex.badness(0, 0), tex.badness(10, 0))
+p(tex.getlocallevel())
+p(type(tex.lists), tex.lists.page_head, tex.lists.contrib_head, tex.lists.page_ins_head)
+p(tex.getlist("page_head"), tex.getlist("contrib_head"), tex.getlist("best_page_break"), tex.getlist("least_page_cost"), tex.getlist("page_ins_head"), tex.getlist("temp_head"), tex.getlist("hold_head"), tex.getlist("adjust_head"), tex.getlist("pre_adjust_head"), tex.getlist("pre_tail"), tex.getlist("best_size"), tex.getlist("insert_penalties"), tex.getlist("nope"))
+p(tex.getmark(), tex.getmark("top"), tex.getpagestate())
+}
+\setbox2\vbox{\hrule height 10pt \hrule height 20pt}
+\directlua{local b = tex.splitbox(2, 15*65536, "exactly") p(b and node.type(b.id), b and b.height, tex.box[2] and tex.box[2].height)}
+\directlua{local b = tex.splitbox(2, 15*65536, "additional") p(b and node.type(b.id), b and b.height)}
+\directlua{local b = tex.splitbox(99, 15*65536, "exactly") p(b)}
+\directlua{local id = tex.definefont("myf", font.current()) p(id)}\show\myf
+\directlua{tex.definefont(true, "myg", 0)}\show\myg
+\directlua{p(tex.iscount("ch"))}
+\end

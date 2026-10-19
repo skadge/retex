@@ -427,7 +427,13 @@ impl Engine {
                     self.append_insertion(p);
                     Act::Contribute
                 }
-                _ => Act::Contribute,
+                id::MARK | id::WHATSIT | id::BOUNDARY => Act::Contribute,
+                // Observed: other nodes (Lua code can put a glyph in a
+                // vertical list) end the run.
+                _ => self.luatex_fatal(
+                    "pagebuilder",
+                    &format!("invalid node of type {t} in vertical mode"),
+                ),
             };
             let mut update = matches!(act, Act::UpdateHeights);
             match act {
@@ -1064,7 +1070,7 @@ impl Engine {
         let pd = std::mem::take(&mut self.ts.disc_ptr[2]);
         self.nodes.flush_list(pd);
         self.pop_nest();
-        self.build_page();
+        self.build_page_from("after_output");
     }
 }
 

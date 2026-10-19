@@ -1,0 +1,7 @@
+% \pdfextension refobj of an object that is not a defined obj: fatal in
+% PDF mode, as in LuaTeX.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\outputmode1 \pdfextension obj {x}\pdfextension refobj \pdffeedback lastobj \message{fine}
+\pdfextension refobj 99
+\end

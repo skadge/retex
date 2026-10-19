@@ -118,58 +118,9 @@ fn lookup(lua: &Lua, key: &Value) -> mlua::Result<Value> {
     Ok(Value::UserData(lua.create_userdata(NestEntry(level))?))
 }
 
-/// `tex.lists[key]`: the list after one of the engine's list heads
-/// (observed: nil when it is empty; `align_head` holds the current
-/// preamble's tabskip glue and align records).
-fn list(lua: &Lua, key: &str) -> mlua::Result<Value> {
-    let p = with_engine(lua, |e| {
-        let after = |e: &retex_engine::Engine, h: NodeRef| {
-            if h.is_null() {
-                NodeRef::NULL
-            } else {
-                e.nodes.next(h)
-            }
-        };
-        match key {
-            "align_head" => e.align_preamble_list(),
-            "contrib_head" => after(e, e.page.contrib_head),
-            "page_head" => {
-                let p = after(e, e.page.page_head);
-                if p == e.page.page_head {
-                    NodeRef::NULL
-                } else {
-                    p
-                }
-            }
-            "adjust_head" => after(e, e.ts.adjust_head),
-            "pre_adjust_head" => after(e, e.ts.pre_adjust_head),
-            "page_disc" => e.ts.disc_ptr[2],
-            "split_disc" => e.ts.disc_ptr[3],
-            _ => NodeRef::NULL,
-        }
-    })?;
-    if p.is_null() {
-        Ok(Value::Nil)
-    } else {
-        wrap(lua, p, false)
-    }
-}
-
-/// Installs `tex.nest`, `tex.getnest`, `tex.lists` and
-/// `tex.getmodevalues`.
+/// Installs `tex.nest`, `tex.getnest` and `tex.getmodevalues`
+/// (`tex.lists` is in [`crate::texlib`]).
 pub fn install(lua: &Lua, tex: &Table) -> mlua::Result<()> {
-    let lists = lua.create_table()?;
-    let mt = lua.create_table()?;
-    mt.set(
-        "__index",
-        lua.create_function(|lua, (_t, k): (Value, String)| list(lua, &k))?,
-    )?;
-    mt.set(
-        "__newindex",
-        lua.create_function(|_, (_t, _k, _v): (Value, Value, Value)| Ok(()))?,
-    )?;
-    lists.set_metatable(Some(mt))?;
-    tex.set("lists", lists)?;
     let nest = lua.create_table()?;
     let mt = lua.create_table()?;
     mt.set(

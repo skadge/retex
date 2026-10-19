@@ -1,0 +1,13 @@
+% format: latex
+% Fuzzing: a document that \include'd itself wrote \@input{fuzz.aux}
+% fifteen times into its .aux file. After the pass, retex looked for
+% BibTeX lines in the .aux files, following \@input 16 deep: 15^16
+% reads. Each .aux file is now read once.
+\documentclass{article}
+\makeatletter
+\begin{document}
+\count255=0
+\loop \immediate\write\@auxout{\string\@input{fuzz.aux}}%
+  \advance\count255 1 \ifnum\count255<15 \repeat
+x
+\end{document}

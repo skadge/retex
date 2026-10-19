@@ -3,134 +3,15 @@
 //! and the DVI file (when there is a `<name>.dvi.expected`) with what LuaTeX
 //! produced (`tools/gen-ini-expected.sh`).
 //!
-//! Fixtures in [`MUST_PASS`] must match exactly; the others are reported
-//! so that progress is visible, but do not fail the test.
+//! Every fixture must match exactly, except those in
+//! [`KNOWN_DIFFERENCES`], which are only reported.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Fixtures that must reproduce LuaTeX's output exactly.
-const MUST_PASS: &[&str] = &[
-    "macparam-tokens",
-    "box-attrs",
-    "math-node-order",
-    "math-node-attrs",
-    "math-node-attrs-2",
-    "math-delimiter-over",
-    "lua-accent-fields",
-    "lua-align-head-props",
-    "lua-runtoks-flush",
-    "lua-node-remove",
-    "math-uvextensible",
-    "math-italic-correction",
-    "math-flatten-mode",
-    "lua-node-free",
-    "align-pack-filters",
-    "lua-lists",
-    "lua-mlist-empty",
-    "lua-node-subtype",
-    "lua-filter-nil",
-    "lua-prelinebreak-empty",
-    "pdf-xformname",
-    "pdf-xformname-unknown",
-    "lua-style-node",
-    "lua-inputlineno",
-    "lua-cprint-tokens",
-    "newlinechar-restore",
-    "align-protected",
-    "basics",
-    "box-bdir",
-    "hyphenationmin",
-    "ignoreprimitiveerror",
-    "input-level-string",
-    "pdf-whatsit-attrs",
-    "lua-attr-lists",
-    "linebreak-attrs",
-    "resource-attrs",
-    "lua-set-attribute",
-    "boxres",
-    "context-ctrl-chars",
-    "csnames",
-    "dirs-boxdefault",
-    "dirs-boxes",
-    "dirs-groups",
-    "dirs-hmode",
-    "dirs-inside-boxes",
-    "dirs-lines",
-    "dirs-math",
-    "dirs-nesting",
-    "dirs-trace",
-    "dirs-trace-groups",
-    "dvi-boxes",
-    "dvi-fonts",
-    "dvi-glue",
-    "dvi-leaders",
-    "dvi-luafonts",
-    "dvi-para",
-    "emptypar",
-    "errors",
-    "etex",
-    "everyeof",
-    "exhyphen",
-    "expansion",
-    "expansion-rounding",
-    "expandglyphs",
-    "firstpass",
-    "fontdimen-grow",
-    "hyph-word-context",
-    "images",
-    "lostchars",
-    "lua-errors",
-    "invalid-utf8",
-    "lua-hashes",
-    "lua-require-shebang",
-    "lua-runtoks",
-    "luadef",
-    "glyph-info",
-    "luapar",
-    "luatex",
-    "luatokens",
-    "macros",
-    "math-accents",
-    "math-accent-center",
-    "math-callback",
-    "math-display",
-    "math-fraction-style",
-    "math-lists",
-    "math-params",
-    "math-typeset",
-    "mathchardef-unicode",
-    "mathcodes",
-    "openout",
-    "partokencontext",
-    "pdf-mapfile",
-    "pdf-refobj-show",
-    "pdfext-dvi",
-    "pdflib",
-    "protrusion",
-    "random",
-    "read-terminal",
-    "resource-index",
-    "runaway",
-    "scantext",
-    "scantokens-trace",
-    "showbox-wrap",
-    "tagcode",
-    "texio",
-    "token-scan-argument",
-    "tracing",
-    "ts-align",
-    "ts-boxes",
-    "ts-boundary",
-    "ts-errors",
-    "ts-hyph",
-    "ts-ligkern",
-    "ts-page",
-    "ts-para",
-    "umath-style",
-    "writes",
-    "xform-tracing",
-];
+/// Fixtures known to differ from LuaTeX's output: reported, but they do
+/// not fail the test. Every other fixture must match exactly.
+const KNOWN_DIFFERENCES: &[&str] = &["pdf-whatsits", "restore-limit"];
 
 fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-engine/tests/ini")
@@ -250,7 +131,7 @@ fn ini_fixtures_match_luatex() {
             None => eprintln!("PASS {name}"),
             Some(d) => {
                 eprintln!("FAIL {name}: {d}");
-                if MUST_PASS.contains(&name.as_str()) {
+                if !KNOWN_DIFFERENCES.contains(&name.as_str()) {
                     failures.push(name.clone());
                 }
             }

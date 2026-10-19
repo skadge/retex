@@ -1,0 +1,6 @@
+% An image page that the PDF file does not have: LuaTeX's fatal error.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}\outputmode1
+\saveimageresource page 1 {example-image-a.pdf}\message{fine}
+\saveimageresource page 3 {example-image-a.pdf}
+\end

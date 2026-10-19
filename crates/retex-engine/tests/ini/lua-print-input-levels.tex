@@ -1,0 +1,10 @@
+% Levels of Lua output count as open text input levels, as in LuaTeX:
+% with 8 files and 7 Lua levels open, there are 15.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\count1=0
+\def\next{\advance\count1 1 \message{[\the\count1]}%
+  \ifnum\count1<20 \directlua{tex.print("\noexpand\\input fs4 \noexpand\\message{L}")}\fi}
+\immediate\openout3=fs4.tex \immediate\write3{\noexpand\next\noexpand\message{e}}\immediate\closeout3
+\next
+\end

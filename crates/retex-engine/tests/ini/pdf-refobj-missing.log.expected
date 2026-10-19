@@ -1,0 +1,5 @@
+ restricted system commands enabled.
+**pdf-refobj-missing.tex
+(./pdf-refobj-missing.tex fine
+! error:  (pdf backend): cannot find referenced object
+!  ==> Fatal error occurred, no output PDF file produced!

@@ -1,0 +1,6 @@
+ restricted system commands enabled.
+(./lua-tex-getmark.tex
+R 3 nil abc xyz\relax  d e d e nil nil nil nil [0]
+R 3)
+Output written on lua-tex-getmark.dvi (1 page, 132 bytes).
+Transcript written on lua-tex-getmark.log.

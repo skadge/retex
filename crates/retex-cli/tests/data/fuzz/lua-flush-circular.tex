@@ -1,0 +1,8 @@
+% Fuzzing: flushing a list that Lua code linked into a loop freed its
+% nodes again and again. LuaTeX stops at the first node freed twice
+% ("! error:  (nodes): attempt to double-free glue node 72, ignored", a
+% fatal error), and so does retex now; node.free of a freed node too.
+\catcode`\{=1 \catcode`\}=2
+\directlua{local a = node.new("glue") local b = node.new("glue") a.next = b b.next = a
+node.flush_list(a)}
+\csname end\endcsname

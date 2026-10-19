@@ -1,0 +1,6 @@
+% The node processing callbacks get a temporary node as head.
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f
+\directlua{callback.register("kerning", function(h, t) texio.write_nl(node.type(h.id) .. " " .. node.type(t.id)) end)}
+\setbox0\hbox{x}\setbox0\vbox{y\par}
+\end

@@ -1,0 +1,22 @@
+% The node processing callbacks see a paragraph before its final glue
+% goes and \parfillskip comes.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f
+\directlua{
+callback.register("hyphenate", function(h, t)
+  local s = {}
+  for n in node.traverse(h) do s[\string#s+1] = node.type(n.id) end
+  texio.write_nl("hyphenate " .. table.concat(s, ","))
+end)
+callback.register("pre_linebreak_filter", function(h)
+  local s = {}
+  for n in node.traverse(h) do s[\string#s+1] = node.type(n.id) end
+  texio.write_nl("pre " .. table.concat(s, ","))
+  return true
+end)
+}
+\setbox0\vbox{\hsize=100pt ab \par}
+\setbox0\vbox{\hsize=100pt ab\hskip 2pt\penalty3\par}
+\setbox0\vbox{\hsize=100pt ab\kern3pt\par}
+\end

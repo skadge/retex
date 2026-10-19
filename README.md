@@ -1,13 +1,55 @@
 # retex
 
-A TeX engine written in Rust, designed as a drop-in replacement for
-`lualatex`: the same output (pixel-identical PDFs), 2× faster, and
-with automatic multi-pass compilation, so you never rerun by hand to get
-cross-references right.
+retex is a TeX engine written in Rust that can replace `lualatex`. It reads
+the same LaTeX packages and fonts from an installed TeX Live tree and
+produces the same PDF: on the documents we test, the pages are
+pixel-identical to lualatex's at 300 dpi. It is faster, runs as many
+passes as a document needs on its own, and reports errors in a form that
+says what is wrong and how to fix it.
 
-**Status:** beta: complex TeX/LaTeX/LuaLaTex documents successfully and
-accurately compile, including eg complex TikZ, maths, graphics-heavy page. More
-testing for edge-case handling still required.
+**Status:** release candidate for 1.0 (0.9.9). Large documents compile
+correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
+amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
+microtype, hyperref, biblatex and BibTeX. Conformance with the test
+suites of the LaTeX kernel, expl3 and pgf, counting the tests that
+LuaTeX itself passes:
+
+| suite | passes with retex | passes with LuaTeX |
+|---|---|---|
+| LaTeX kernel (latex2e) | 1016 of 1114 | 1108 |
+| expl3 (latex3) | 255 of 257 | 255 |
+| pgf/TikZ | 110 of 122 | 111 |
+
+Most of the remaining LaTeX kernel differences are in latex-lab's tagged
+PDF tests. retex targets TeX Live 2025 (LuaTeX 1.22); TeX Live 2026 is not
+supported yet.
+
+## Compared with lualatex
+
+| | lualatex | retex |
+|---|---|---|
+| PDF output | the reference | pixel-identical pages; font subsets get other tags |
+| `.log` file | LuaTeX's | the same |
+| reruns for references, tables of contents, bibliographies | by hand, or with latexmk | automatic, with BibTeX or biber when needed |
+| later passes | run the whole document again | resume after the preamble |
+| terminal output | TeX's messages | errors and warnings with the source line, the cause and a fix; hints about common mistakes |
+| auxiliary files | next to the document | in `.retex/<job>-<hash>/`; only the PDF is written next to the document |
+| rebuild on change | external tools | `--watch` |
+| SyncTeX | `-synctex=1` | the same, with the same records |
+| command-line options | luatex's | the same set |
+
+Measured on the same machine:
+
+| document | lualatex | retex |
+|---|---|---|
+| 30-page project proposal (biblatex, TikZ, many packages), one pass | 19.7 s | 11.0 s |
+| the same, full build from a clean directory | 67.9 s (lualatex, biber, lualatex ×2) | 44.4 s (`retex project.tex`) |
+| one-page article ("Hello world"), one pass | 0.45 s | 0.08 s |
+
+retex can also run under the name `luatex` or `lualatex`, or with
+`--compat=lualatex`: it then behaves as LuaTeX for the tools that drive TeX
+themselves (latexmk, l3build), with LuaTeX's terminal output and a single
+pass.
 
 ## Building
 
@@ -15,8 +57,10 @@ testing for edge-case handling still required.
 cargo build --release
 ```
 
-Requires Rust ≥ 1.93 and an installed TeX Live tree (retex reads the LaTeX
-macro files and fonts from it).
+Requires Rust 1.93 or later and an installed TeX Live 2025 tree. retex reads
+the LaTeX macro files and fonts from it, and the environment variables and
+`texmf.cnf` settings that kpathsea and LuaTeX use (`TEXINPUTS`, `TEXFONTS`,
+`openout_any`, `shell_escape`, …). It is tested on Linux.
 
 ## Usage
 
@@ -24,40 +68,44 @@ macro files and fonts from it).
 retex paper.tex
 ```
 
-retex runs as many passes as the document needs, and BibTeX or biber when
-the bibliography changed, then reports errors and warnings with their source
-location:
+retex runs the passes the document needs and reports what went wrong, with
+its location in the source:
 
 ```text
-error: Undefined control sequence \foo
-  --> ./paper.tex:3:18
+retex 0.9.9 · paper.tex
+error: undefined command \textbff
+  --> ./paper.tex:3:6
   |
-3 | Some text with a \foo command that does not exist.
-  |                  ^^^^
-  = help: this command is not defined: check its spelling, or load the package that defines it
-warning (LaTeX): Reference `sec:missing' on page 1 undefined.
-  --> ./paper.tex:5
-retex: wrote paper.pdf (1 page, 7 KB) in 0.10 s, 1 pass; 1 error, 1 warning (details in paper.log)
+3 | Some \textbff{bold} text.
+  |      ^^^^^^^^
+  │ help: did you mean \textbf or \textbar or \textsf?
+
+warning: undefined reference `sec:result`
+  --> ./paper.tex:4:27
+  |
+4 | See Section~\ref{sec:result}.
+  |                           ^
+  │ help: did you mean `sec:results`? (\label{sec:results} in ./paper.tex, line 3)
+
+retex: wrote paper.pdf (1 page, 7 KB) in 0.21 s, 2 passes; 1 error, 1 warning (details in .retex/paper-1a2b3c4d/paper.log)
 ```
 
-The log file is always the one LuaTeX writes. `--compat=lualatex` shows
-LuaTeX's exact terminal output instead. Run under the name `luatex` or
-`lualatex`, retex behaves like LuaTeX for tools that drive TeX themselves
-(latexmk, l3build): LuaTeX's terminal output and a single pass.
+On a terminal, retex stops at an error as LuaTeX does, so that it can be
+answered, and shows the pass and the pages done so far while it runs.
+Without a terminal (in scripts and CI) it does not stop. After the
+build it may print a few hints about the source, such as `$$ … $$`
+display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
+turns them off.
 
-Only the PDF is written next to the document: the auxiliary files (`.aux`,
-`.log`, `.toc`, `.bbl`, …) go to a hidden directory, `.retex/<job>-<hash>/`
-(one per document, ignored by git). `--no-aux-dir` keeps them next to the
-document, as do `-shell-escape` (external programs expect LuaTeX's file
-layout), `--output-directory` and `--compat=lualatex`.
+Other options:
 
-`retex -synctex=1 paper.tex` writes `paper.synctex.gz` next to the PDF for
-forward and inverse search in editors and viewers (the same records as
-lualatex's).
-
-`retex --watch paper.tex` stays running and rebuilds whenever a file the
-document uses changes. The preamble is processed once: rebuilds after an
-edit of the document body start where the document begins.
+* `--no-aux-dir` keeps the auxiliary files next to the document, as do
+  `-shell-escape`, `-output-directory` and `--compat=lualatex`.
+* `retex -synctex=1 paper.tex` writes `paper.synctex.gz` next to the PDF
+  for forward and inverse search in editors and viewers.
+* `retex --watch paper.tex` stays running and rebuilds when a file the
+  document uses changes, starting after the preamble.
+* `retex --help` lists the options; every option of `luatex` is accepted.
 
 ## Clean-room provenance
 

@@ -1,0 +1,9 @@
+% tex.getmark: the largest mark class used, or a mark text.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{function p(...) local t = table.pack(...) local s = {} for i = 1, t.n do s[i] = tostring(t[i]) end texio.write_nl("R " .. table.concat(s, " ")) end}
+\output={\directlua{p(tex.getmark(), tex.getmark("top"), tex.getmark("first"), tex.getmark("bottom"), tex.getmark("first", 3), tex.getmark("bottom", 3), tex.getmark("splitfirst"), tex.getmark("nope"), tex.getmark(1), tex.getmark("first", 7))}\shipout\box255}
+\vsize=100pt
+\hrule\mark{abc}\marks3{d e}\mark{xyz\relax}\penalty-10000
+\directlua{p(tex.getmark())}
+\end

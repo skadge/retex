@@ -1,0 +1,27 @@
+ restricted system commands enabled.
+**lua-node-passes-par.tex
+(./lua-node-passes-par.tex
+hyphenate temp,local_par,hlist,glyph,glyph,glue
+pre local_par,hlist,glyph,glyph,penalty,glue
+Underfull \hbox (badness 10000) in paragraph at lines 19--19
+[]\f ab
+
+\hbox(6.94444+0.0)x100.0, direction TLT []
+
+hyphenate temp,local_par,hlist,glyph,glyph,glue,penalty
+pre local_par,hlist,glyph,glyph,glue,penalty,penalty,glue
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]\f ab 
+
+\hbox(6.94444+0.0)x100.0, direction TLT []
+
+hyphenate temp,local_par,hlist,glyph,glyph,kern
+pre local_par,hlist,glyph,glyph,kern,penalty,glue
+Underfull \hbox (badness 10000) in paragraph at lines 21--21
+[]\f ab
+
+\hbox(6.94444+0.0)x100.0, direction TLT []
+
+)
+No pages of output.
+

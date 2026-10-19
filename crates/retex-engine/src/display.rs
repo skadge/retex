@@ -414,9 +414,15 @@ impl Engine {
                 _ => Tail::Close,
             };
             if let Tail::Box(s, context) = tail {
+                // Boxes keep the index of their attributes below the
+                // boundary (see `scan_spec`), the other groups do not.
+                let off = usize::from(matches!(
+                    group,
+                    GroupCode::Hbox | GroupCode::AdjustedHbox | GroupCode::Vbox | GroupCode::Vtop
+                ));
                 if context {
                     // The box context: LuaTeX shows the dimension.
-                    let i = saved(self, b, 2);
+                    let i = saved(self, b, 2 + off);
                     match crate::build::ctx_from_i64(i) {
                         crate::maincontrol::BoxContext::Shift(0) => {}
                         crate::maincontrol::BoxContext::Shift(d) => {
@@ -452,7 +458,7 @@ impl Engine {
                 self.print_esc_str(s);
                 // The specification (saved(-3), saved(-2); LuaTeX keeps
                 // the direction after them).
-                let (code, d) = (saved(self, b, 3), saved(self, b, 2));
+                let (code, d) = (saved(self, b, 3 + off), saved(self, b, 2 + off));
                 if d != 0 {
                     self.printer.print_char(' ' as u32);
                     self.printer

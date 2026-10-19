@@ -1,0 +1,16 @@
+ restricted system commands enabled.
+(./glyph-yoffset-box.tex
+y=-200000 h=82168 d=127431 gh=282168 gd=127431
+ pair h=282168 d=127431
+y=-50000 h=232168 d=127431 gh=282168 gd=127431
+ pair h=282168 d=127431
+y=0 h=282168 d=127431 gh=282168 gd=127431
+ pair h=282168 d=127431
+y=50000 h=332168 d=77431 gh=282168 gd=127431
+ pair h=332168 d=77431
+y=300000 h=582168 d=0 gh=282168 gd=127431
+ pair h=582168 d=0
+y=600000 h=882168 d=0 gh=282168 gd=127431
+ pair h=882168 d=0)
+No pages of output.
+Transcript written on glyph-yoffset-box.log.

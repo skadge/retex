@@ -1,0 +1,53 @@
+ restricted system commands enabled.
+(./lua-node-arguments.tex
+node.write() => true nil
+node.first_glyph() => true nil
+node.kerning() => true nil
+node.ligaturing() => true nil
+node.free() => true nil
+node.free(nil) => true nil
+node.flush_list() => true nil
+node.flush_node(nil) => true nil
+node.copy(nil) => true nil
+node.copy_list(nil) => true nil
+node.tail(nil) => true nil
+node.length(nil) => true 0
+node.count(1, nil) => true 0
+node.slide(nil) => true nil
+node.remove() => false [string "local r = node.remove() return r"]:1: Not enoug
+h arguments for node.remove()
+node.remove(node.new('glue')) => false [string "local r = node.remove(node.new(
+'glue')) retur..."]:1: Not enough arguments for node.remove()
+node.insert_after() => false [string "local r = node.insert_after() return r"]:
+1: Not enough arguments for node.insert_after()
+node.insert_before(nil) => false [string "local r = node.insert_before(nil) ret
+urn r"]:1: Not enough arguments for node.insert_before()
+node.insert_after(nil, nil, nil) => true nil
+node.set_attribute() => false [string "local r = node.set_attribute() return r"
+]:1: incorrect number of arguments
+node.unset_attribute() => false [string "local r = node.unset_attribute() retur
+n r"]:1: bad argument #2 to 'unset_attribute' (number expected, got no value)
+node.dimensions() => false [string "local r = node.dimensions() return r"]:1: m
+issing argument to 'dimensions' (node expected)
+node.rangedimensions() => false [string "local r = node.rangedimensions() retur
+n r"]:1: missing argument to 'rangedimensions' (2 or more nodes expected)
+node.rangedimensions(node.new('glue')) => false [string "local r = node.rangedi
+mensions(node.new('glue..."]:1: missing argument to 'rangedimensions' (2 or mor
+e nodes expected)
+node.rangedimensions(node.new('glue'), node.new('glue')) => true 0
+node.direct.dimensions() => false [string "local r = node.direct.dimensions() r
+eturn r"]:1: missing argument to 'dimensions' (direct node expected)
+node.direct.rangedimensions() => false [string "local r = node.direct.rangedime
+nsions() retur..."]:1: missing argument to 'rangedimensions' (2 or more direct 
+nodes expected)
+node.unset_attribute(3, '', 5) => false [string "local r = node.unset_attribute
+(3, '', 5) retu..."]:1: bad argument #2 to 'unset_attribute' (number expected, 
+got string)
+token.scan_integer => true nil
+token.create(65.0) => letter 65
+warning  (token lib): not a good token, catcode 9 can not be returned, so 12 wi
+ll be used
+token.create(4.5) => other_char 0
+! error:  (node lib): lua <node> expected, not an object with type number
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.

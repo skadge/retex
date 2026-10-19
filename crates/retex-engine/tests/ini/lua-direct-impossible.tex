@@ -1,0 +1,5 @@
+% A direct node number that names no node: fatal, as in LuaTeX.
+\catcode`\{=1 \catcode`\}=2
+\directlua{node.direct.free(0) texio.write_nl("fine")}
+\directlua{node.direct.copy(-1)}
+\end

@@ -298,12 +298,12 @@ impl Engine {
         } else {
             display.clone()
         };
+        self.check_in_open();
         if self.printer.term_offset + shown.len() > self.printer.max_print_line.saturating_sub(2) {
             self.printer.print_ln();
         } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
             self.printer.print_char(' ' as u32);
         }
-        self.check_in_open();
         self.printer.print_char('(' as u32);
         self.input.open_parens += 1;
         self.printer.print_bytes(&shown);
@@ -800,8 +800,13 @@ impl Engine {
         if sel == Selector::TermAndLog {
             self.printer.selector = Selector::LogOnly;
         }
+        // Observed: after an empty line.
+        if self.printer.file_offset > 0 {
+            self.printer.print_ln();
+        }
+        self.printer.print_ln();
         self.printer
-            .print_nl("Here is how much of LuaTeX's memory you used:");
+            .print_str("Here is how much of LuaTeX's memory you used:");
         let cs = self.hash.len();
         self.printer.print_nl(&format!(
             " {cs} multiletter control sequences out of 65536+600000"

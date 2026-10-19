@@ -1,0 +1,8 @@
+% Fuzzing: Lua code linked two nodes into a loop, and node.length,
+% node.tail, node.count and node.slide walked it forever (as LuaTeX
+% does). These walks are bounded by the number of nodes now: a circular
+% list ends the run with a fatal error.
+\catcode`\{=1 \catcode`\}=2
+\directlua{local a = node.new("glue") local b = node.new("glue") a.next = b b.next = a
+texio.write_nl(node.length(a))}
+\csname end\endcsname

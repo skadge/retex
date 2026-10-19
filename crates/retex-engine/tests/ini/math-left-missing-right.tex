@@ -1,0 +1,11 @@
+% A missing \right in a formula: LuaTeX's inserted \right acts as
+% \Umiddle, so the error repeats until there are 100.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3
+\font\f=cmr10 \textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\font\g=cmsy10 \textfont2=\g \scriptfont2=\g \scriptscriptfont2=\g
+\font\h=cmex10 \textfont3=\h \scriptfont3=\h \scriptscriptfont3=\h
+\delcode`(="028300
+\tracingcommands=3 \tracingonline=1 \errorcontextlines=5
+\hsize=100pt
+\noindent$\left($$
+\end

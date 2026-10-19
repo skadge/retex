@@ -1,0 +1,31 @@
+% buildpage_filter and contribute_filter: where the page builder is
+% called from, and what a paragraph adds to its vertical list.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6 \catcode`\&=4
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\font\g=cmsy10 \textfont2=\g \scriptfont2=\g \scriptscriptfont2=\g
+\font\h=cmex10 \textfont3=\h \scriptfont3=\h \scriptscriptfont3=\h
+\hsize=100pt \vsize=100pt \baselineskip=12pt \parindent=5pt
+\output={\shipout\box255}
+\directlua{
+callback.register("buildpage_filter", function(e) texio.write_nl("BPF " .. tostring(e)) end)
+callback.register("contribute_filter", function(e) texio.write_nl("CF " .. tostring(e)) end)
+}
+\message{[par]}A\par
+\message{[vpar]}\par
+\message{[penalty]}\penalty0
+\message{[box]}\hbox{x}
+\message{[vskip]}\vskip 2pt
+\message{[kern]}\kern 2pt
+\message{[display]}B $$x$$ C\par
+\message{[halign]}\halign{#\cr x\cr y\cr}
+\message{[insert]}\insert100{z}
+\message{[vadjust]}D\vadjust{\hbox{y}}\par
+\message{[mark]}\mark{m}
+\message{[rule]}\hrule
+\message{[noindent]}\noindent E\par
+\message{[eject]}\penalty-10000
+\message{[setbox]}\setbox0\vbox{F\par}
+\message{[indent]}\indent\par
+\message{[end]}
+\end

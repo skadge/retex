@@ -1,4 +1,4 @@
-retex 0.9.0 · main.tex
+retex 0.9.9 · main.tex
 error: \frac can only be used in math mode
   --> ./main.tex:3:19
   |

@@ -1,0 +1,25 @@
+% The group codes of the paragraph callbacks: math_shift before a
+% display, empty otherwise.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\font\g=cmsy10 \textfont2=\g \scriptfont2=\g \scriptscriptfont2=\g
+\font\h=cmex10 \textfont3=\h \scriptfont3=\h \scriptscriptfont3=\h
+\hsize=100pt \baselineskip=12pt \parindent=5pt
+\directlua{
+callback.register("pre_linebreak_filter", function(h, g) texio.write_nl("PRE [" .. tostring(g) .. "]") return true end)
+callback.register("post_linebreak_filter", function(h, g) texio.write_nl("POST [" .. tostring(g) .. "]") return true end)
+callback.register("linebreak_filter", function(h, d) texio.write_nl("LBF [" .. tostring(d) .. "]") return nil end)}
+A\par
+\setbox0\vbox{B\par}
+\setbox0\vtop{C\par}
+\setbox0\vbox{D $$x$$ E\par}
+\setbox0\hbox{\vbox{F\par}}
+\insert100{G\par}
+\setbox0\vbox{\begingroup H\par\endgroup}
+\setbox0\vbox{{I\par}}
+\setbox0\hbox{$\vcenter{J\par}$}
+\vadjust{K\par}
+\setbox0\vbox{\noalign{L\par}}
+\halign{#\cr\noalign{M\par}\vbox{N\par}\cr}
+\end

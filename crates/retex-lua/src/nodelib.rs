@@ -95,9 +95,30 @@ impl UserData for LNode {
                 .unwrap_or(false))
         });
         m.add_meta_method(MetaMethod::ToString, |lua, this, ()| {
-            let t = with_engine(lua, |e| e.nodes.id(NodeRef(this.0)))?;
+            let p = NodeRef(this.0);
+            let (t, sub, prev, next) = with_engine(lua, |e| {
+                (
+                    e.nodes.id(p),
+                    e.nodes.subtype(p),
+                    e.nodes.prev(p),
+                    e.nodes.next(p),
+                )
+            })?;
             let name = info().names.get(&t).cloned().unwrap_or_default();
-            Ok(format!("<node {} < {} > nil : {} 0>", 0, this.0, name))
+            // As LuaTeX: `<node prev < this > next : type subtype>`.
+            let num = |q: NodeRef| {
+                if q.is_null() {
+                    "nil".to_owned()
+                } else {
+                    q.0.to_string()
+                }
+            };
+            Ok(format!(
+                "<node {:>6} < {:>6} > {:>6} : {name} {sub}>",
+                num(prev),
+                this.0,
+                num(next)
+            ))
         });
     }
 }
@@ -182,7 +203,7 @@ fn new_data(t: u8) -> NodeData {
             left: 0,
             right: 0,
         },
-        id::GLUE => NodeData::Glue {
+        id::GLUE | id::GLUE_SPEC => NodeData::Glue {
             spec: Glue::ZERO,
             leader: NodeRef::NULL,
         },
@@ -746,60 +767,173 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     require_nodes(lua, &node)?;
     node.set("direct", direct)?;
     lua.globals().set("node", node)?;
+    lua.load(ARGUMENT_COUNT_CHECKS)
+        .set_name("=[retex node checks]")
+        .exec()?;
     Ok(())
 }
 
-/// Functions of the `node` library whose first argument must be a node:
-/// anything else is LuaTeX's fatal error "lua <node> expected, not an
-/// object with type nil" (observed with nil, and for hpack and copy_list
-/// with a number; copy_list, like tail, accepts nil). Here such values
-/// were taken as no node, and the run went on where LuaTeX stops.
-const NODE_ARGUMENT: &[(&str, bool)] = &[
-    ("hpack", false),
-    ("vpack", false),
-    ("write", false),
-    ("remove", false),
-    ("kerning", false),
-    ("ligaturing", false),
-    ("mlist_to_hlist", false),
-    ("has_attribute", false),
-    ("set_attribute", false),
-    ("unset_attribute", false),
-    ("first_glyph", false),
-    ("protect_glyphs", false),
-    ("flatten_discretionaries", false),
-    ("rangedimensions", false),
-    ("is_char", false),
-    ("copy_list", true),
+/// How a function of the `node` library treats its node argument when it
+/// is missing, nil, or not a node (observed in LuaTeX; "fatal" is its
+/// error "lua <node> expected, not an object with type ...").
+#[derive(Clone, Copy)]
+struct NodeArg {
+    /// The argument's position (0-based).
+    pos: usize,
+    /// A missing argument is fine (the function returns nothing).
+    absent_ok: bool,
+    /// nil is fine.
+    nil_ok: bool,
+}
+
+const STRICT: NodeArg = NodeArg {
+    pos: 0,
+    absent_ok: false,
+    nil_ok: false,
+};
+const NIL_OK: NodeArg = NodeArg {
+    pos: 0,
+    absent_ok: false,
+    nil_ok: true,
+};
+const ABSENT_OK: NodeArg = NodeArg {
+    pos: 0,
+    absent_ok: true,
+    nil_ok: false,
+};
+const NOTHING_OK: NodeArg = NodeArg {
+    pos: 0,
+    absent_ok: true,
+    nil_ok: true,
+};
+
+/// The functions of `node` (not `node.direct`) that check their node
+/// argument. Before, such values were taken as no node and the run went
+/// on where LuaTeX stops, or stopped where LuaTeX goes on.
+const NODE_ARGUMENT: &[(&str, NodeArg)] = &[
+    ("hpack", STRICT),
+    ("vpack", STRICT),
+    ("remove", STRICT),
+    ("mlist_to_hlist", STRICT),
+    ("has_attribute", STRICT),
+    ("set_attribute", STRICT),
+    ("unset_attribute", STRICT),
+    ("protect_glyphs", STRICT),
+    ("protect_glyph", STRICT),
+    ("unprotect_glyphs", STRICT),
+    ("unprotect_glyph", STRICT),
+    ("flatten_discretionaries", STRICT),
+    ("is_char", STRICT),
+    ("is_glyph", STRICT),
+    ("has_glyph", STRICT),
+    ("getglue", STRICT),
+    ("setglue", STRICT),
+    ("is_zero_glue", STRICT),
+    ("hyphenating", STRICT),
+    ("write", ABSENT_OK),
+    ("first_glyph", ABSENT_OK),
+    ("kerning", ABSENT_OK),
+    ("ligaturing", ABSENT_OK),
+    ("copy", NIL_OK),
+    ("copy_list", NIL_OK),
+    ("tail", NIL_OK),
+    ("length", NIL_OK),
+    ("slide", NIL_OK),
+    ("end_of_math", NIL_OK),
+    ("traverse", NIL_OK),
+    ("traverse_char", NIL_OK),
+    ("traverse_glyph", NIL_OK),
+    ("count", NodeArg { pos: 1, ..NIL_OK }),
+    ("traverse_id", NodeArg { pos: 1, ..NIL_OK }),
+    ("free", NOTHING_OK),
+    ("flush_node", NOTHING_OK),
+    ("flush_list", NOTHING_OK),
 ];
 
-/// Wraps the functions of [`NODE_ARGUMENT`] (the `bool`: nil is fine).
+/// Lua errors (not fatal) of `node` functions called with too few
+/// arguments, raised at the caller's position as LuaTeX does.
+const ARGUMENT_COUNT_CHECKS: &str = r##"
+local node, direct, select, error = node, node.direct, select, error
+local function check(t, name, n, msg)
+  local f = t[name]
+  if f == nil then return end
+  t[name] = function(...)
+    if select("#", ...) < n then error(msg, 2) end
+    return f(...)
+  end
+end
+check(node, "remove", 2, "Not enough arguments for node.remove()")
+check(node, "insert_after", 3, "Not enough arguments for node.insert_after()")
+check(node, "insert_before", 3, "Not enough arguments for node.insert_before()")
+check(node, "set_attribute", 3, "incorrect number of arguments")
+check(node, "unset_attribute", 2,
+  "bad argument #2 to 'unset_attribute' (number expected, got no value)")
+do
+  local f = node.unset_attribute
+  node.unset_attribute = function(...)
+    local id = select(2, ...)
+    if select("#", ...) >= 2 and type(id) ~= "number" then
+      error("bad argument #2 to 'unset_attribute' (number expected, got " .. type(id) .. ")", 2)
+    end
+    return f(...)
+  end
+end
+check(node, "dimensions", 1, "missing argument to 'dimensions' (node expected)")
+check(node, "rangedimensions", 2,
+  "missing argument to 'rangedimensions' (2 or more nodes expected)")
+check(direct, "dimensions", 1, "missing argument to 'dimensions' (direct node expected)")
+check(direct, "rangedimensions", 2,
+  "missing argument to 'rangedimensions' (2 or more direct nodes expected)")
+"##;
+
+/// Wraps the functions of [`NODE_ARGUMENT`].
 fn require_nodes(lua: &Lua, node: &Table) -> mlua::Result<()> {
-    for &(name, nil_ok) in NODE_ARGUMENT {
+    for &(name, rule) in NODE_ARGUMENT {
         let Ok(f) = node.get::<mlua::Function>(name) else {
             continue;
         };
         let checked = lua.create_function(move |lua, args: MultiValue| {
-            let first = args.front().cloned().unwrap_or(Value::Nil);
-            let is_node = matches!(&first, Value::UserData(u) if u.is::<LNode>());
-            let fine = is_node || (nil_ok && first.is_nil());
+            let arg = args.get(rule.pos).cloned();
+            let fine = match &arg {
+                None => rule.absent_ok,
+                Some(Value::Nil) => rule.nil_ok,
+                Some(Value::UserData(u)) => u.is::<LNode>(),
+                Some(_) => false,
+            };
             if !fine {
-                return Err(crate::texlib::not_a_node(lua, &first));
+                return Err(match &arg {
+                    None => {
+                        let msg = "lua <node> expected, not an object with type no value";
+                        match with_engine(lua, |e| e.luatex_fatal("node lib", msg)) {
+                            Err(e) => e,
+                        }
+                    }
+                    Some(v) => crate::texlib::not_a_node(lua, v),
+                });
+            }
+            if arg.is_none() {
+                // Observed: nil comes back.
+                return Ok(MultiValue::from_iter([Value::Nil]));
             }
             f.call::<MultiValue>(args)
         })?;
         node.set(name, checked)?;
     }
-    // node.dimensions takes glue settings before the node: only nil is
-    // checked.
-    if let Ok(f) = node.get::<mlua::Function>("dimensions") {
-        let checked = lua.create_function(move |lua, args: MultiValue| {
-            if args.front().is_none_or(Value::is_nil) {
-                return Err(crate::texlib::not_a_node(lua, &Value::Nil));
-            }
-            f.call::<MultiValue>(args)
-        })?;
-        node.set("dimensions", checked)?;
+    // node.dimensions and node.rangedimensions take glue settings or a
+    // parent before the node: nil there is fatal.
+    for name in ["dimensions", "rangedimensions"] {
+        if let Ok(f) = node.get::<mlua::Function>(name) {
+            let checked = lua.create_function(move |lua, args: MultiValue| {
+                if let Some(v) = args.iter().find(|v| {
+                    !matches!(v, Value::Integer(_) | Value::Number(_))
+                        && !matches!(v, Value::UserData(u) if u.is::<LNode>())
+                }) {
+                    return Err(crate::texlib::not_a_node(lua, v));
+                }
+                f.call::<MultiValue>(args)
+            })?;
+            node.set(name, checked)?;
+        }
     }
     Ok(())
 }
@@ -1072,12 +1206,14 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "free",
         lua.create_function(move |lua, v: Value| {
+            impossible(lua, &v, "free")?;
             let Some(p) = to_ref(&v) else {
                 return Ok(Value::Nil);
             };
             let next = with_engine(lua, |e| {
                 let n = e.nodes.next(p);
                 e.nodes.free(p);
+                e.check_double_free();
                 n
             })?;
             if next.is_null() {
@@ -1090,8 +1226,12 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "flush_node",
         lua.create_function(|lua, v: Value| {
+            impossible(lua, &v, "free")?;
             if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.free(p))?;
+                with_engine(lua, |e| {
+                    e.nodes.free(p);
+                    e.check_double_free();
+                })?;
             }
             Ok(())
         })?,
@@ -1099,37 +1239,45 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "flush_list",
         lua.create_function(|lua, v: Value| {
+            impossible(lua, &v, "free")?;
             if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.flush_list(p))?;
+                with_engine(lua, |e| {
+                    e.nodes.flush_list(p);
+                    e.check_double_free();
+                })?;
             }
             Ok(())
         })?,
     )?;
     t.set(
         "copy",
-        lua.create_function(move |lua, v: Value| match to_ref(&v) {
-            Some(p) => {
-                let q = with_engine(lua, |e| e.nodes.copy_node(p))?;
-                wrap(lua, q, direct)
+        lua.create_function(move |lua, v: Value| {
+            match impossible(lua, &v, "copy").map(|()| to_ref(&v))? {
+                Some(p) => {
+                    let q = with_engine(lua, |e| e.nodes.copy_node(p))?;
+                    wrap(lua, q, direct)
+                }
+                None => Ok(Value::Nil),
             }
-            None => Ok(Value::Nil),
         })?,
     )?;
     t.set(
         "copy_list",
-        lua.create_function(move |lua, v: Value| match to_ref(&v) {
-            Some(p) => {
-                let q = with_engine(lua, |e| e.nodes.copy_list(p))?;
-                wrap(lua, q, direct)
+        lua.create_function(move |lua, v: Value| {
+            match impossible(lua, &v, "copy").map(|()| to_ref(&v))? {
+                Some(p) => {
+                    let q = with_engine(lua, |e| e.nodes.copy_list(p))?;
+                    wrap(lua, q, direct)
+                }
+                None => Ok(Value::Nil),
             }
-            None => Ok(Value::Nil),
         })?,
     )?;
     t.set(
         "tail",
         lua.create_function(move |lua, v: Value| match to_ref(&v) {
             Some(p) => {
-                let q = with_engine(lua, |e| e.nodes.tail_of(p))?;
+                let q = with_engine(lua, |e| tail(e, p))?;
                 wrap(lua, q, direct)
             }
             None => Ok(Value::Nil),
@@ -1208,16 +1356,20 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "insert_after",
         lua.create_function(move |lua, (h, c, n): (Value, Value, Value)| {
+            // Observed: without a node to insert, the head comes back.
             let (Some(n), head) = (to_ref(&n), to_ref(&h)) else {
-                return Ok(MultiValue::new());
+                return Ok(MultiValue::from_iter([h, Value::Nil]));
             };
             let cur = to_ref(&c);
             let head = with_engine(lua, |e| match (head, cur) {
                 (None, _) | (_, None) => n,
                 (Some(h), Some(c)) => {
+                    // The tail of the new list is found before linking:
+                    // inserting a node after itself must not make a loop
+                    // (found by fuzzing).
                     let nx = e.nodes.next(c);
+                    let tail = tail(e, n);
                     e.nodes.link(c, n);
-                    let tail = e.nodes.tail_of(n);
                     e.nodes.link(tail, nx);
                     h
                 }
@@ -1232,20 +1384,20 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "insert_before",
         lua.create_function(move |lua, (h, c, n): (Value, Value, Value)| {
             let Some(n) = to_ref(&n) else {
-                return Ok(MultiValue::new());
+                return Ok(MultiValue::from_iter([h, Value::Nil]));
             };
             let head = to_ref(&h);
             let cur = to_ref(&c);
             let head = with_engine(lua, |e| match (head, cur) {
                 (None, _) => n,
                 (Some(h), None) => {
-                    let t = e.nodes.tail_of(h);
+                    let t = tail(e, h);
                     e.nodes.link(t, n);
                     h
                 }
                 (Some(h), Some(c)) => {
                     let pv = e.nodes.get(c).prev;
-                    let tail = e.nodes.tail_of(n);
+                    let tail = tail(e, n);
                     e.nodes.link(tail, c);
                     if c == h || pv.is_null() {
                         e.nodes.get_mut(n).prev = NodeRef::NULL;
@@ -1265,8 +1417,9 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "remove",
         lua.create_function(move |lua, (h, c): (Value, Value)| {
+            // Observed: without a node to remove, the head comes back.
             let (Some(h), Some(c)) = (to_ref(&h), to_ref(&c)) else {
-                return Ok(MultiValue::new());
+                return Ok(MultiValue::from_iter([h, Value::Nil]));
             };
             let (head, next) = with_engine(lua, |e| {
                 let pv = e.nodes.get(c).prev;
@@ -1356,6 +1509,36 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         lua.create_function(move |lua, args: MultiValue| {
             let v: Vec<Value> = args.into_iter().collect();
             let head = v.first().and_then(to_ref).unwrap_or(NodeRef::NULL);
+            // Observed: nodes that cannot be in a math list are LuaTeX's
+            // "This can't happen (mlist1)", a boundary "(mlist3)".
+            with_engine(lua, |e| {
+                let mut p = head;
+                let mut steps = e.nodes.capacity();
+                while !p.is_null() && steps > 0 {
+                    steps -= 1;
+                    match e.nodes.id(p) {
+                        id::GLYPH
+                        | id::MATH
+                        | id::MARGIN_KERN
+                        | id::LOCAL_PAR
+                        | id::DIR
+                        | id::SUB_BOX
+                        | id::UNSET
+                        | id::GLUE_SPEC
+                        | id::HLIST
+                        | id::VLIST
+                        | id::TEMP
+                        | id::DELIM
+                        | id::MATH_CHAR
+                        | id::SUB_MLIST
+                        | id::MATH_TEXT_CHAR
+                        | 38 => e.confusion("mlist1"),
+                        id::BOUNDARY => e.confusion("mlist3"),
+                        _ => {}
+                    }
+                    p = e.nodes.next(p);
+                }
+            })?;
             let style = match v.get(1) {
                 Some(Value::String(s)) => {
                     let s = s.to_str()?.to_string();
@@ -1378,13 +1561,41 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             wrap(lua, r, direct)
         })?,
     )?;
-    for name in [
+    // rangedimensions(parent, first [, last]): the natural size of the
+    // list from first up to last (exclusive).
+    t.set(
         "rangedimensions",
-        "kerning",
-        "ligaturing",
-        "hyphenating",
-        "flatten_discretionaries",
+        lua.create_function(|lua, args: MultiValue| {
+            let first = args.get(1).and_then(to_ref).unwrap_or(NodeRef::NULL);
+            let stop = args.get(2).and_then(to_ref).unwrap_or(NodeRef::NULL);
+            if first.is_null() {
+                return Ok((0, 0, 0));
+            }
+            with_engine(lua, |e| e.natural_dimensions(first, stop))
+        })?,
+    )?;
+    // ligaturing(head) and kerning(head): the built-in passes; they give
+    // the head, the tail and success.
+    for (name, pass) in [
+        ("ligaturing", retex_engine::nodeproc::NodePass::Ligaturing),
+        ("kerning", retex_engine::nodeproc::NodePass::Kerning),
     ] {
+        t.set(
+            name,
+            lua.create_function(move |lua, args: MultiValue| {
+                let Some(h) = args.front().and_then(to_ref) else {
+                    return Ok(MultiValue::from_iter([Value::Nil]));
+                };
+                let (h, tl) = with_engine(lua, |e| e.lua_node_pass(pass, h))?;
+                Ok(MultiValue::from_iter([
+                    wrap(lua, h, direct)?,
+                    wrap(lua, tl, direct)?,
+                    Value::Boolean(true),
+                ]))
+            })?,
+        )?;
+    }
+    for name in ["hyphenating", "flatten_discretionaries"] {
         t.set(
             name,
             lua.create_function(move |_, args: MultiValue| Ok(args))?,
@@ -1499,8 +1710,49 @@ fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
     };
 }
 
+/// LuaTeX's fatal error for a direct node number that names no node
+/// (negative, or beyond the node memory).
+fn impossible(lua: &Lua, v: &Value, what: &str) -> mlua::Result<()> {
+    // Observed: freeing the temporary head that the node processing
+    // callbacks get for a paragraph is "attempt to free an impossible
+    // node" too (in a box, it is freed twice later).
+    if what == "free"
+        && let Some(p) = to_ref(v)
+        && with_engine(lua, |e| p == e.nodes.par_temp)?
+    {
+        let msg = format!("attempt to free an impossible node {}", p.0);
+        return match with_engine(lua, |e| e.luatex_fatal("nodes", &msg)) {
+            Err(e) => Err(e),
+        };
+    }
+    if let Value::Integer(n) = *v {
+        let cap = with_engine(lua, |e| e.nodes.capacity())?;
+        if n < 0 || n as u64 >= cap as u64 {
+            let msg = format!("attempt to {what} an impossible node {n}");
+            return match with_engine(lua, |e| e.luatex_fatal("nodes", &msg)) {
+                Err(e) => Err(e),
+            };
+        }
+    }
+    Ok(())
+}
+
+/// Ends the run for a list that Lua code linked into a loop: walking it
+/// would never end (LuaTeX hangs).
+fn circular(e: &mut Engine) -> ! {
+    e.luatex_fatal("nodes", "circular node list")
+}
+
+/// The last node of the list `p` (`node.tail`).
+fn tail(e: &mut Engine, p: NodeRef) -> NodeRef {
+    match e.nodes.bounded_tail(p) {
+        Some(t) => t,
+        None => circular(e),
+    }
+}
+
 fn slide(e: &mut Engine, mut p: NodeRef) -> NodeRef {
-    loop {
+    for _ in 0..e.nodes.capacity() {
         let n = e.nodes.next(p);
         if n.is_null() {
             return p;
@@ -1508,11 +1760,17 @@ fn slide(e: &mut Engine, mut p: NodeRef) -> NodeRef {
         e.nodes.get_mut(n).prev = p;
         p = n;
     }
+    circular(e)
 }
 
-fn count(e: &Engine, mut p: NodeRef, ty: Option<u8>) -> i64 {
+fn count(e: &mut Engine, mut p: NodeRef, ty: Option<u8>) -> i64 {
     let mut n = 0;
+    let mut left = e.nodes.capacity();
     while !p.is_null() {
+        if left == 0 {
+            circular(e);
+        }
+        left -= 1;
         if ty.is_none_or(|t| e.nodes.id(p) == t) {
             n += 1;
         }
@@ -2519,7 +2777,7 @@ fn install_list_ops(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     set_fn(lua, t, "write", |lua, v: Value| {
         if let Some(p) = to_ref(&v) {
             with_engine(lua, |e| {
-                let tail = e.nodes.tail_of(p);
+                let tail = tail(e, p);
                 e.tail_append(p);
                 e.cur_list_mut().tail = tail;
             })?;

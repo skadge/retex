@@ -1,0 +1,6 @@
+% A fatal error after a page was shipped out: the DVI file is written.
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f
+\shipout\hbox{x}
+\directlua{token.put_next(3)}
+\end

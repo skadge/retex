@@ -1,0 +1,7 @@
+ restricted system commands enabled.
+(./lua-filter-token.tex
+Overfull \hbox (5.2778pt too wide) in paragraph at lines 6--6
+[]\f x
+! error:  (node lib): lua <node> expected, not an object with type userdata
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.

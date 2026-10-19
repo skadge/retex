@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+**pdf-image-page-missing.tex
+(./pdf-image-page-missing.tex
+warning  (file example-image-a.pdf) (pdf inclusion): PDF inclusion: found PDF ve
+rsion '1.5', but at most version '1.0' allowed
+fine
+warning  (file example-image-a.pdf) (pdf inclusion): PDF inclusion: found PDF ve
+rsion '1.5', but at most version '1.0' allowed
+! error:  (file example-image-a.pdf) (pdf inclusion): required page '3' does not
+ exist
+!  ==> Fatal error occurred, no output PDF file produced!

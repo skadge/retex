@@ -1,0 +1,9 @@
+% Fuzzing: a kerning callback that flushes the temporary head it gets.
+% In a box, LuaTeX frees that node again afterwards ("attempt to
+% double-free temp node N, ignored"); in a paragraph its head cannot be
+% freed ("attempt to free an impossible node N"). Both are fatal errors.
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f
+\directlua{callback.register("kerning", function(h) node.flush_list(h) end)}
+\setbox0\hbox{x}
+\csname end\endcsname

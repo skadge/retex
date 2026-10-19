@@ -252,7 +252,13 @@ impl LuaTexHost {
         // mlua requires `unsafe` to load the debug library, which can break
         // Lua's own invariants but not Rust's memory safety outside Lua.
         #[allow(unsafe_code)]
-        let lua = unsafe { Lua::unsafe_new_with(mlua::StdLib::ALL, mlua::LuaOptions::new()) };
+        let lua = unsafe {
+            Lua::unsafe_new_with(
+                mlua::StdLib::ALL,
+                // LuaTeX's fatal errors end the run inside `pcall` too.
+                mlua::LuaOptions::new().catch_rust_panics(false),
+            )
+        };
         lua.set_app_data(PrintStack::default());
         retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;
@@ -495,7 +501,18 @@ impl LuaHost for LuaTexHost {
             .map_err(|e| lua_error_message(&e))
     }
 
+    fn call_with_string(&self, engine: &mut Engine, name: &str, arg: &str) -> Result<(), String> {
+        let Some(f) = callback::get(&self.lua, name) else {
+            return Ok(());
+        };
+        self.lend(engine, |_lua| f.call::<()>(arg))
+            .map_err(|e| lua_error_message(&e))
+    }
+
     fn has_callback(&self, name: &str) -> bool {
+        if let Some((f, _)) = callback::hot(&self.lua, name) {
+            return f;
+        }
         callback::get(&self.lua, name).is_some()
     }
 
@@ -510,6 +527,10 @@ impl LuaHost for LuaTexHost {
             Ok(Value::Integer(n)) if n > 0 => Some(n as u32),
             Ok(Value::Number(n)) if n > 0.0 => Some(n as u32),
             Ok(Value::Table(t)) => {
+                if matches!(t.raw_get::<Value>("name"), Ok(Value::Nil)) {
+                    engine
+                        .luatex_fatal("font", &format!("lua-loaded font '{next_id}' has no name!"));
+                }
                 let info = fonttable::font_from_table(&t).ok()?;
                 Some(engine.register_font(info))
             }
@@ -544,7 +565,8 @@ impl LuaHost for LuaTexHost {
             Ok(Value::Boolean(false)) => return ListFilter::Flush,
             Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
                 Ok(n) => retex_engine::nodes::NodeRef(n.0),
-                Err(_) => head,
+                // Observed: a token (or other userdata) is fatal.
+                Err(_) => not_a_node(engine, &Value::UserData(u.clone())),
             },
             // Observed: nil (or no value) discards the list, as false does.
             Ok(Value::Nil) => return ListFilter::Flush,
@@ -556,6 +578,102 @@ impl LuaHost for LuaTexHost {
             }
         };
         ListFilter::Keep(live(engine, r))
+    }
+
+    fn pack_quality(
+        &self,
+        engine: &mut Engine,
+        cb: &str,
+        incident: &str,
+        detail: i32,
+        b: retex_engine::nodes::NodeRef,
+        first: i32,
+        last: i32,
+    ) -> retex_engine::nodes::NodeRef {
+        use retex_engine::nodes::NodeRef;
+        let Some(f) = callback::get(&self.lua, cb) else {
+            return NodeRef::NULL;
+        };
+        let r = self.lend(engine, |lua| {
+            let h = Value::UserData(lua.create_userdata(nodelib::LNode(b.0))?);
+            f.call::<Value>((incident, detail, h, first, last))
+        });
+        match r {
+            Ok(Value::UserData(u)) if cb == "hpack_quality" => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => live(engine, NodeRef(n.0)),
+                Err(_) => NodeRef::NULL,
+            },
+            Ok(Value::Nil) => NodeRef::NULL,
+            // Observed: hpack_quality must give a node or nothing.
+            Ok(other) if cb == "hpack_quality" => not_a_node(engine, &other),
+            Ok(_) => NodeRef::NULL,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                NodeRef::NULL
+            }
+        }
+    }
+
+    fn node_pass(&self, engine: &mut Engine, cb: &str, head: retex_engine::nodes::NodeRef) -> bool {
+        if callback::hot(&self.lua, cb).is_some_and(|(f, d)| !f && !d) {
+            return false;
+        }
+        let Ok(reg) = self
+            .lua
+            .named_registry_value::<mlua::Table>("retex.callbacks")
+        else {
+            return false;
+        };
+        match reg.get::<Value>(cb) {
+            Ok(Value::Boolean(false)) => true,
+            Ok(Value::Function(f)) => {
+                let first = engine.nodes.next(head);
+                if first.is_null() {
+                    return true;
+                }
+                let tail = engine.nodes.tail_of(first);
+                let r = self.lend(engine, |lua| {
+                    let h = Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?);
+                    let t = Value::UserData(lua.create_userdata(nodelib::LNode(tail.0))?);
+                    f.call::<()>((h, t))
+                });
+                if let Err(e) = r {
+                    engine.lua_error(&lua_error_message(&e));
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn linebreak_filter(
+        &self,
+        engine: &mut Engine,
+        head: retex_engine::nodes::NodeRef,
+        display: bool,
+    ) -> Option<retex_engine::nodes::NodeRef> {
+        let f = callback::get(&self.lua, "linebreak_filter")?;
+        let r = self.lend(engine, |lua| {
+            let h = if head.is_null() {
+                Value::Nil
+            } else {
+                Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?)
+            };
+            f.call::<Value>((h, display))
+        });
+        // Observed: anything but a node means the built-in line breaking.
+        let r = match r {
+            Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => Some(retex_engine::nodes::NodeRef(n.0)),
+                Err(_) => None,
+            },
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        };
+        r.map(|p| live(engine, p)).filter(|p| !p.is_null())
     }
 
     fn mlist_to_hlist(

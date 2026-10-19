@@ -159,6 +159,20 @@ impl Engine {
         }
         let (path, info) = match (found, info) {
             (Some(p), Some(Ok(i))) => (p, i),
+            (Some(p), Some(Err(e))) if e.to_string().contains("does not exist") => {
+                // Observed: a page that the PDF file does not have stops
+                // LuaTeX, after its version warning (found by fuzzing,
+                // \includegraphics[page=3]).
+                if let Ok(i) = retex_image::probe_file(&p, 1, page_box) {
+                    self.image_version_check(&name, &i);
+                }
+                let category = format!("file {name}) (pdf inclusion");
+                let msg = format!("required page '{page}' does not exist");
+                if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+                    self.pdf_fatal_in(&category, &msg);
+                }
+                self.luatex_fatal(&category, &msg);
+            }
             (_, Some(Err(e))) => {
                 self.image_error(&name, &e.to_string());
                 return;
@@ -168,25 +182,13 @@ impl Engine {
                 return;
             }
         };
-        // LuaTeX compares the file's header version with the output's: a
-        // warning, or an error with `\pdfvariable inclusionerrorlevel` > 0.
-        if let Some(found) = info.pdf_version {
-            let int = |i: u32| self.eqtb.int(i).max(0) as u32;
-            let allowed = (
-                int(crate::backend::MAJOR_VERSION),
-                int(crate::backend::MINOR_VERSION),
-            );
-            if let Some(msg) = retex_image::pdf::version_message(found, allowed) {
-                if self.eqtb.int(145) > 0 {
-                    self.image_error(&name, &msg);
-                    return;
-                }
-                self.luatex_warning(&format!("file {name}) (pdf inclusion"), &msg);
-            }
+        if !self.image_version_check(&name, &info) {
+            return;
         }
         for (cat, msg) in &info.warnings {
             self.luatex_warning(&format!("file {name}) ({cat}"), msg);
         }
+
         let natural = retex_image::natural_size(&info);
         let size = complete(dims, natural);
         let obj = self.pdf_alloc_obj(crate::pdfext::ObjKind::Ximage);
@@ -211,6 +213,27 @@ impl Engine {
             self.print_image_name(obj as u32);
             self.pdf.stream_written = true;
         }
+    }
+
+    /// LuaTeX compares the file's header version with the output's: a
+    /// warning, or an error with `\pdfvariable inclusionerrorlevel` > 0
+    /// (then `false`).
+    fn image_version_check(&mut self, name: &str, info: &retex_image::Info) -> bool {
+        if let Some(found) = info.pdf_version {
+            let int = |i: u32| self.eqtb.int(i).max(0) as u32;
+            let allowed = (
+                int(crate::backend::MAJOR_VERSION),
+                int(crate::backend::MINOR_VERSION),
+            );
+            if let Some(msg) = retex_image::pdf::version_message(found, allowed) {
+                if self.eqtb.int(145) > 0 {
+                    self.image_error(name, &msg);
+                    return false;
+                }
+                self.luatex_warning(&format!("file {name}) (pdf inclusion"), &msg);
+            }
+        }
+        true
     }
 
     fn image_error(&mut self, name: &str, why: &str) {

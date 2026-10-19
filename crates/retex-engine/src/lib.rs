@@ -113,6 +113,17 @@ pub trait LuaHost {
         Ok(())
     }
 
+    /// Calls callback `name` with one string argument, ignoring its
+    /// results (`buildpage_filter`, `contribute_filter`).
+    fn call_with_string(
+        &self,
+        _engine: &mut Engine,
+        _name: &str,
+        _arg: &str,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Whether a Lua function is registered for callback `name`.
     fn has_callback(&self, _name: &str) -> bool {
         false
@@ -136,6 +147,43 @@ pub trait LuaHost {
         _group: &str,
     ) -> ListFilter {
         ListFilter::Keep(head)
+    }
+
+    /// Calls the `hpack_quality` or `vpack_quality` callback `cb` for box
+    /// `b` with `incident` (overfull, underfull, loose, tight) and its
+    /// detail; returns the node the callback gave (null if none).
+    #[allow(clippy::too_many_arguments)]
+    fn pack_quality(
+        &self,
+        _engine: &mut Engine,
+        _cb: &str,
+        _incident: &str,
+        _detail: i32,
+        _b: nodes::NodeRef,
+        _first: i32,
+        _last: i32,
+    ) -> nodes::NodeRef {
+        nodes::NodeRef::NULL
+    }
+
+    /// Runs the `hyphenate`, `ligaturing` or `kerning` callback `cb` on
+    /// the list after `head` (a temporary node), with its last node:
+    /// `true` if a function or `false` is registered, which replaces the
+    /// built-in pass.
+    fn node_pass(&self, _engine: &mut Engine, _cb: &str, _head: nodes::NodeRef) -> bool {
+        false
+    }
+
+    /// Calls the `linebreak_filter` callback on paragraph `head`
+    /// (`display`: a display follows): `Some(list)` if it returned a node
+    /// list, which replaces line breaking; `None` otherwise.
+    fn linebreak_filter(
+        &self,
+        _engine: &mut Engine,
+        _head: nodes::NodeRef,
+        _display: bool,
+    ) -> Option<nodes::NodeRef> {
+        None
     }
 
     /// Calls the `mlist_to_hlist` callback on math list `head` in style
@@ -182,6 +230,24 @@ impl Engine {
     /// Whether the Lua callback `name` is set.
     pub fn has_callback(&self, name: &str) -> bool {
         self.lua.as_ref().is_some_and(|h| h.has_callback(name))
+    }
+
+    /// Calls the notification callback `name` (`buildpage_filter`,
+    /// `contribute_filter`) with `info`, if one is set.
+    pub fn notify_callback(&mut self, name: &str, info: &str) {
+        if let Some(h) = self.lua.clone()
+            && h.has_callback(name)
+            && let Err(e) = h.call_with_string(self, name, info)
+        {
+            self.lua_error(&e);
+        }
+    }
+
+    /// Calls `buildpage_filter` with `info` (where the page builder was
+    /// called from, observed), then builds the page.
+    pub fn build_page_from(&mut self, info: &str) {
+        self.notify_callback("buildpage_filter", info);
+        self.build_page();
     }
 
     /// Runs a node-list filter callback if one is registered (the hook

@@ -1,0 +1,7 @@
+ restricted system commands enabled.
+(./lua-filter-empty-list.tex [hbox] [hboxspace]
+CB hpack_filter glue [hbox] [vbox] [vtop] [vboxglue]
+CB vpack_filter glue [vbox] [par] [disc]
+CB hpack_filter disc [hbox] [insert] [end] [0])
+Output written on lua-filter-empty-list.dvi (1 page, 132 bytes).
+Transcript written on lua-filter-empty-list.log.

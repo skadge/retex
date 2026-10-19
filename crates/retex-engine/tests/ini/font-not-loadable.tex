@@ -1,0 +1,25 @@
+% Fonts that do not load: LuaTeX's message, \suppressfontnotfounderror,
+% and a define_font table without a name (a fatal error).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\a=nonexist \show\a
+\font\b=nonexist at 12pt \show\b
+\font\c=nonexist at 12.5pt
+\font\d=nonexist scaled 1200
+\suppressfontnotfounderror=1
+\font\e=nonexist at 3pt \show\e \message{[\fontname\e]}
+\suppressfontnotfounderror=0
+\directlua{callback.register("define_font", function(n, s) return nil end)}
+\font\f=nonexist at 12pt \show\f
+\directlua{callback.register("define_font", function(n, s) return 0 end)}
+\font\g=nonexist2 at 12pt \show\g
+\directlua{callback.register("define_font", function(n, s) return false end)}
+\font\i=nonexist4 \show\i
+\suppressfontnotfounderror=1
+\font\j=nonexist5 \show\j
+\directlua{callback.register("define_font", function(n, s) return nil end)}
+\font\k=nonexist6 \show\k
+
+\directlua{callback.register("define_font", function(n, s) return {} end)}
+\font\h=nonexist3 at 12pt \show\h
+\end

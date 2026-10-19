@@ -1,0 +1,5 @@
+% Setting a list of tex.lists to something that is not a node is fatal.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.lists.page_head = nil texio.write_nl(tostring(tex.lists.page_head))}
+\directlua{tex.lists.page_head = 5}
+\end

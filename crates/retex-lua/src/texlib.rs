@@ -66,6 +66,26 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
 
     tex.set("getmath", create_function_caller_errors(lua, get_math)?)?;
+    tex.set("linebreak", create_function_plain_errors(lua, line_break)?)?;
+    install_more(lua, &tex)?;
+    // tex.shipout(n): ships out box register n and empties it (a void
+    // box is LuaTeX's fatal error, see `ship_out`).
+    tex.set(
+        "shipout",
+        lua.create_function(|lua, n: Value| {
+            // Observed: a number that is no register (1e30) means box 0.
+            let n = match n {
+                Value::Integer(n) if (0..=65535).contains(&n) => n as usize,
+                Value::Number(x) if (0.0..=65535.0).contains(&x) => x as usize,
+                _ => 0,
+            };
+            with_engine(lua, |e| {
+                let b = e.eqtb.boxes[n].val;
+                e.eqtb.boxes[n].val = retex_engine::nodes::NodeRef::NULL;
+                e.ship_out(b);
+            })
+        })?,
+    )?;
 
     tex.set(
         "primitives",
@@ -777,7 +797,19 @@ fn lua_to_val(lua: &Lua, kind: Reg, v: &Value) -> mlua::Result<Val> {
                 }));
             }
         }),
-        Reg::Skip | Reg::MuSkip => Val::Glue(lua_to_glue(lua, v)?),
+        // Observed: skip registers take only glue nodes (a number or a
+        // table is fatal, unlike for glue parameters).
+        Reg::Skip | Reg::MuSkip => match v {
+            Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+                let p = retex_engine::nodes::NodeRef(u.borrow::<crate::nodelib::LNode>()?.0);
+                let t = with_engine(lua, |e| e.nodes.id(p))?;
+                if t != retex_engine::nodes::id::GLUE_SPEC {
+                    return Err(mlua::Error::runtime("glue_spec expected"));
+                }
+                Val::Glue(lua_to_glue(lua, v)?)
+            }
+            other => return Err(not_a_node(lua, other)),
+        },
         Reg::Toks => {
             let Value::String(s) = v else {
                 return Err(mlua::Error::runtime("unsupported value type"));
@@ -1195,6 +1227,155 @@ pub(crate) const MATH_STYLE_NAMES: [&str; 8] = [
 /// `tex.getmath(name, style)`: the value of `\Umath<name>` in style
 /// `style` (a style name), as `\the` reads it; an unset spacing glue
 /// gives `nil`.
+/// `tex.linebreak(head, params)`: breaks a paragraph list into lines
+/// (LuaTeX manual, "linebreak"). Parameters missing from `params` have
+/// their current values.
+fn line_break(lua: &Lua, args: MultiValue) -> mlua::Result<(Value, Table)> {
+    let mut args = args.into_iter();
+    let head = match args.next() {
+        Some(Value::UserData(u)) if u.is::<crate::nodelib::LNode>() => {
+            retex_engine::nodes::NodeRef(u.borrow::<crate::nodelib::LNode>()?.0)
+        }
+        Some(v) => return Err(not_a_node(lua, &v)),
+        None => {
+            let msg = "lua <node> expected, not an object with type no value";
+            return Err(
+                match with_engine(lua, |e| e.luatex_fatal("node lib", msg)) {
+                    Err(e) => e,
+                },
+            );
+        }
+    };
+    let mut p = with_engine(lua, |e| {
+        let w = e
+            .eqtb
+            .int(retex_engine::primitives_gen::assign_int::WIDOWPENALTY);
+        e.par_params(w, false)
+    })?;
+    if let Some(Value::Table(t)) = args.next() {
+        // Numbers are rounded; other values are ignored (observed).
+        let int = |key: &str| -> mlua::Result<Option<i32>> {
+            Ok(match t.raw_get::<Value>(key)? {
+                Value::Integer(n) => Some(n as i32),
+                Value::Number(x) => Some(x.round() as i32),
+                _ => None,
+            })
+        };
+        // A table is an array of values, like `\clubpenalties`; an empty
+        // one means no penalties.
+        let penalties = |key: &str, int_val: &mut i32, arr: &mut Option<Rc<[i32]>>| {
+            match t.raw_get::<Value>(key)? {
+                Value::Integer(n) => {
+                    *int_val = n as i32;
+                    *arr = None;
+                }
+                Value::Number(x) => {
+                    *int_val = x.round() as i32;
+                    *arr = None;
+                }
+                Value::Table(a) => {
+                    let v: Vec<i32> = a
+                        .sequence_values::<f64>()
+                        .map(|x| x.map(|x| x.round() as i32))
+                        .collect::<mlua::Result<_>>()?;
+                    *int_val = 0;
+                    *arr = if v.is_empty() { None } else { Some(v.into()) };
+                }
+                _ => {}
+            }
+            Ok::<(), mlua::Error>(())
+        };
+        let ints: [(&str, &mut i32); 18] = [
+            ("pretolerance", &mut p.pretolerance),
+            ("tolerance", &mut p.tolerance),
+            ("looseness", &mut p.looseness),
+            ("adjdemerits", &mut p.adj_demerits),
+            ("linepenalty", &mut p.line_penalty),
+            ("lastlinefit", &mut p.last_line_fit),
+            ("doublehyphendemerits", &mut p.double_hyphen_demerits),
+            ("finalhyphendemerits", &mut p.final_hyphen_demerits),
+            ("hangafter", &mut p.hang_after),
+            ("hangindent", &mut p.hang_indent),
+            ("hsize", &mut p.hsize),
+            ("emergencystretch", &mut p.emergency_stretch),
+            ("brokenpenalty", &mut p.broken_penalty),
+            ("pdfprotrudechars", &mut p.protrude_chars),
+            ("pdfadjustspacing", &mut p.adjust_spacing),
+            ("tracingparagraphs", &mut p.tracing_paragraphs),
+            // Discretionaries carry their own penalties.
+            ("hyphenpenalty", &mut 0),
+            ("exhyphenpenalty", &mut 0),
+        ];
+        for (key, dst) in ints {
+            if let Some(v) = int(key)? {
+                *dst = v;
+            }
+        }
+        // Observed: a table of interline penalties is not used, and the
+        // `\interlinepenalty` is then 0.
+        match t.raw_get::<Value>("interlinepenalty")? {
+            Value::Table(_) => p.interline_penalty = 0,
+            _ => {
+                if let Some(v) = int("interlinepenalty")? {
+                    p.interline_penalty = v;
+                }
+            }
+        }
+        penalties("clubpenalty", &mut p.club_penalty, &mut p.club_penalties)?;
+        penalties("widowpenalty", &mut p.widow_penalty, &mut p.widow_penalties)?;
+        for (key, dst) in [
+            ("leftskip", &mut p.left_skip),
+            ("rightskip", &mut p.right_skip),
+        ] {
+            match t.raw_get::<Value>(key)? {
+                Value::Nil => {}
+                Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+                    let n = retex_engine::nodes::NodeRef(u.borrow::<crate::nodelib::LNode>()?.0);
+                    *dst = with_engine(lua, |e| e.nodes.glue_spec(n))?;
+                }
+                v => return Err(not_a_node(lua, &v)),
+            }
+        }
+        if let Value::String(s) = t.raw_get::<Value>("pardir")? {
+            p.par_dir = match s.as_bytes().as_ref() {
+                b"TLT" => 0,
+                b"TRT" => 1,
+                b"LTL" => 2,
+                b"RTT" => 3,
+                _ => {
+                    return Err(mlua::Error::runtime(format!(
+                        "Bad direction specifier {}",
+                        s.to_string_lossy()
+                    )));
+                }
+            };
+        }
+        if let Value::Table(shape) = t.raw_get::<Value>("parshape")? {
+            // Pairs of indentation and width.
+            let mut v: Vec<i32> = Vec::new();
+            for line in shape.sequence_values::<Value>() {
+                if let Value::Table(line) = line? {
+                    for i in 1..=2 {
+                        v.push(match line.raw_get::<Value>(i)? {
+                            Value::Integer(n) => n as i32,
+                            Value::Number(x) => x.round() as i32,
+                            _ => 0,
+                        });
+                    }
+                }
+            }
+            p.par_shape = if v.is_empty() { None } else { Some(v.into()) };
+        }
+    }
+    let (lines, info) = with_engine(lua, |e| e.lua_line_break(head, &p))?;
+    let t = lua.create_table()?;
+    t.set("prevdepth", info.prev_depth)?;
+    t.set("prevgraf", info.prev_graf)?;
+    t.set("looseness", info.looseness)?;
+    t.set("demerits", info.demerits)?;
+    Ok((crate::nodelib::wrap(lua, lines, false)?, t))
+}
+
 fn get_math(lua: &Lua, (name, style): (String, Value)) -> mlua::Result<MultiValue> {
     let param = format!("Umath{name}");
     let m = retex_engine::primitives_gen::PRIMITIVES
@@ -1242,4 +1423,358 @@ fn get_math(lua: &Lua, (name, style): (String, Value)) -> mlua::Result<MultiValu
         ]));
     }
     Ok(MultiValue::from_iter([Value::Integer(v.into())]))
+}
+
+/// Functions of the `tex` library that were missing (each compared with
+/// luatex): register glue, register tests, conversions, font names, the
+/// page lists, marks, `tex.splitbox` and `tex.definefont`.
+fn install_more(lua: &Lua, tex: &Table) -> mlua::Result<()> {
+    use retex_engine::nodes::NodeRef;
+    let int_at = |v: &[Value], i: usize| -> i32 {
+        match v.get(i) {
+            Some(Value::Integer(n)) => *n as i32,
+            Some(Value::Number(x)) => x.round() as i32,
+            _ => 0,
+        }
+    };
+    // tex.setglue([global,] n, width, stretch, shrink, stretch_order,
+    // shrink_order): missing values are 0. tex.getglue(n) gives them back.
+    for (set, get, kind) in [
+        ("setglue", "getglue", Reg::Skip),
+        ("setmuglue", "getmuglue", Reg::MuSkip),
+    ] {
+        tex.set(
+            set,
+            lua.create_function(move |lua, args: MultiValue| {
+                let (global, v) = split_global(args);
+                let Some(k) = v.first() else {
+                    return Err(mlua::Error::runtime("register index expected"));
+                };
+                let n = reg_index(lua, kind, k, true)?;
+                let g = Glue {
+                    width: int_at(&v, 1),
+                    stretch: int_at(&v, 2),
+                    shrink: int_at(&v, 3),
+                    stretch_order: int_at(&v, 4).clamp(0, 4) as u8,
+                    shrink_order: int_at(&v, 5).clamp(0, 4) as u8,
+                };
+                with_engine(lua, |e| e.define(global, reg_loc(kind, n), Val::Glue(g)))
+            })?,
+        )?;
+        tex.set(
+            get,
+            lua.create_function(move |lua, k: Value| {
+                let n = reg_index(lua, kind, &k, false)?;
+                let g = match with_engine(lua, |e| e.eqtb.get(reg_loc(kind, n)))? {
+                    Val::Glue(g) => g,
+                    _ => Glue::ZERO,
+                };
+                Ok((
+                    g.width,
+                    g.stretch,
+                    g.shrink,
+                    i64::from(g.stretch_order),
+                    i64::from(g.shrink_order),
+                ))
+            })?,
+        )?;
+    }
+    // tex.iscount("name") and friends: the register number of a
+    // \countdef'd name, or false.
+    for (name, cmd) in [
+        ("iscount", Cmd::AssignInt),
+        ("isdimen", Cmd::AssignDimen),
+        ("isskip", Cmd::AssignGlue),
+        ("isglue", Cmd::AssignGlue),
+        ("ismuskip", Cmd::AssignMuGlue),
+        ("ismuglue", Cmd::AssignMuGlue),
+        ("istoks", Cmd::AssignToks),
+        ("isbox", Cmd::CharGiven),
+    ] {
+        tex.set(
+            name,
+            lua.create_function(move |lua, s: mlua::String| {
+                let name = s.as_bytes().to_vec();
+                let r = with_engine(lua, |e| {
+                    let cs = e.hash.lookup(&name)?;
+                    let m = e.eqtb.meaning(cs);
+                    if m.cmd != cmd || m.mac.is_some() {
+                        return None;
+                    }
+                    if cmd == Cmd::CharGiven {
+                        return Some(m.chr);
+                    }
+                    m.chr.checked_sub(REG_OFFSET)
+                })?;
+                Ok(match r {
+                    Some(n) => Value::Integer(i64::from(n)),
+                    None => Value::Boolean(false),
+                })
+            })?,
+        )?;
+    }
+    tex.set(
+        "romannumeral",
+        lua.create_function(|lua, n: i64| {
+            let s = with_engine(lua, |e| e.print_to_string(|e| e.printer.print_roman_int(n)))?;
+            lua.create_string(&s)
+        })?,
+    )?;
+    tex.set(
+        "number",
+        lua.create_function(|lua, n: i64| lua.create_string(n.to_string()))?,
+    )?;
+    tex.set(
+        "fontname",
+        lua.create_function(|lua, f: i64| {
+            let s = with_engine(lua, |e| {
+                let f = u32::try_from(f)
+                    .ok()
+                    .filter(|&f| (f as usize) < e.fonts.fonts.len());
+                f.map(|f| e.print_to_string(|e| e.print_font_name_and_size(f)))
+            })?;
+            match s {
+                Some(s) => Ok(Value::String(lua.create_string(&s)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    tex.set(
+        "fontidentifier",
+        lua.create_function(|lua, f: i64| {
+            let s = with_engine(lua, |e| {
+                let f = u32::try_from(f)
+                    .ok()
+                    .filter(|&f| (f as usize) < e.fonts.fonts.len());
+                f.map(|f| e.print_to_string(|e| e.print_font_id(f)))
+            })?;
+            match s {
+                Some(s) => Ok(Value::String(lua.create_string(&s)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    tex.set(
+        "badness",
+        lua.create_function(|_, (t, s): (i64, i64)| {
+            // TeX's badness (tex.web §108).
+            let (t, s) = (t.max(0), s.max(0));
+            Ok(if t == 0 {
+                0
+            } else if s <= 0 {
+                10000
+            } else {
+                let r = if t <= 7_230_584 {
+                    (t * 297) / s
+                } else if s >= 1_663_497 {
+                    t / (s / 297)
+                } else {
+                    t
+                };
+                if r > 1290 {
+                    10000
+                } else {
+                    (r * r * r + 0x20000) / 0x40000
+                }
+            })
+        })?,
+    )?;
+    tex.set(
+        "getlocallevel",
+        lua.create_function(|lua, ()| with_engine(lua, |e| i64::from(e.local_level)))?,
+    )?;
+    tex.set(
+        "getpagestate",
+        lua.create_function(|lua, ()| with_engine(lua, |e| e.page.contents as i64))?,
+    )?;
+    // tex.getmark(): the largest mark class used; tex.getmark(name
+    // [, class]): the text of \topmark (top), \firstmark (first), ...
+    tex.set(
+        "getmark",
+        lua.create_function(move |lua, args: MultiValue| {
+            let v: Vec<Value> = args.into_iter().collect();
+            if v.is_empty() {
+                let m = with_engine(lua, |e| e.marks.classes.keys().copied().max().unwrap_or(0))?;
+                return Ok(Value::Integer(i64::from(m)));
+            }
+            let code = match v.first() {
+                Some(Value::String(s)) => match &*s.to_str()? {
+                    "top" => 0,
+                    "first" => 1,
+                    "bottom" => 2,
+                    "splitfirst" => 3,
+                    "splitbottom" => 4,
+                    _ => return Ok(Value::Nil),
+                },
+                _ => return Ok(Value::Nil),
+            };
+            let class = int_at(&v, 1).max(0) as u32;
+            let s = with_engine(lua, |e| {
+                let t = e.marks.get(class, code)?;
+                Some(e.print_to_string(|e| e.show_token_list(&t, 0, t.len(), i64::MAX)))
+            })?;
+            match s {
+                Some(s) => Ok(Value::String(lua.create_string(&s)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    // tex.getlist(name) and tex.setlist(name, value): the page builder's
+    // lists (a node, or nil when empty) and numbers.
+    tex.set(
+        "getlist",
+        lua.create_function(|lua, name: String| get_list(lua, &name))?,
+    )?;
+    tex.set(
+        "setlist",
+        lua.create_function(|lua, (name, v): (String, Value)| set_list(lua, &name, v))?,
+    )?;
+    let lists = lua.create_table()?;
+    let mt = lua.create_table()?;
+    mt.set(
+        "__index",
+        lua.create_function(|lua, (_t, name): (Table, String)| get_list(lua, &name))?,
+    )?;
+    mt.set(
+        "__newindex",
+        lua.create_function(|lua, (_t, name, v): (Table, String, Value)| set_list(lua, &name, v))?,
+    )?;
+    lists.set_metatable(Some(mt))?;
+    tex.set("lists", lists)?;
+    // tex.splitbox(n, height, mode): \vsplit n to height.
+    tex.set(
+        "splitbox",
+        lua.create_function(|lua, (n, h, _mode): (i64, i64, Option<String>)| {
+            let n = reg_index(lua, Reg::Box, &Value::Integer(n), true)?;
+            let b = with_engine(lua, |e| e.vsplit(n, h as i32))?;
+            if b.is_null() {
+                return Ok(Value::Nil);
+            }
+            crate::nodelib::wrap(lua, NodeRef(b.0), false)
+        })?,
+    )?;
+    // tex.definefont([global,] name, id): \name selects font id.
+    tex.set(
+        "definefont",
+        lua.create_function(move |lua, args: MultiValue| {
+            let mut v: Vec<Value> = args.into_iter().collect();
+            let global = matches!(v.first(), Some(Value::Boolean(true)));
+            if matches!(v.first(), Some(Value::Boolean(_))) {
+                v.remove(0);
+            }
+            let Some(Value::String(name)) = v.first() else {
+                return Ok(());
+            };
+            let name = name.as_bytes().to_vec();
+            let f = int_at(&v, 1).max(0) as u32;
+            with_engine(lua, |e| {
+                let f = if (f as usize) < e.fonts.fonts.len() {
+                    f
+                } else {
+                    0
+                };
+                let cs = e.hash.lookup_or_insert(&name);
+                e.define(
+                    global,
+                    Loc::Cs(cs),
+                    Val::Meaning(retex_engine::eqtb::Meaning::prim(Cmd::SetFont, f)),
+                );
+            })
+        })?,
+    )?;
+    Ok(())
+}
+
+/// `tex.getlist(name)`.
+fn get_list(lua: &Lua, name: &str) -> mlua::Result<Value> {
+    use retex_engine::nodes::NodeRef;
+    enum L {
+        Node(NodeRef),
+        Int(i32),
+        None,
+    }
+    let r = with_engine(lua, |e| match name {
+        "page_head" => {
+            // An empty page list points back to its head.
+            let p = e.nodes.next(e.page.page_head);
+            L::Node(if p == e.page.page_head {
+                NodeRef::NULL
+            } else {
+                p
+            })
+        }
+        "contrib_head" => L::Node(e.nodes.next(e.page.contrib_head)),
+        // The preamble of the alignment being built (luamml reads it).
+        "align_head" => L::Node(e.align_preamble_list()),
+        "page_disc" => L::Node(e.ts.disc_ptr[2]),
+        "split_disc" => L::Node(e.ts.disc_ptr[3]),
+        "adjust_head" => L::Node(e.nodes.next(e.ts.adjust_head)),
+        "pre_adjust_head" => L::Node(e.nodes.next(e.ts.pre_adjust_head)),
+        "best_page_break" => L::Node(e.page.best_break),
+        "least_page_cost" => L::Int(e.page.least_cost),
+        "best_size" => L::Int(e.page.best_size),
+        _ => L::None,
+    })?;
+    Ok(match r {
+        L::Node(p) if !p.is_null() => crate::nodelib::wrap(lua, p, false)?,
+        L::Int(n) => Value::Integer(i64::from(n)),
+        _ => Value::Nil,
+    })
+}
+
+/// `tex.setlist(name, value)`: a node (or nil) for the lists, a number
+/// for the others; anything else for a list is LuaTeX's fatal error.
+fn set_list(lua: &Lua, name: &str, v: Value) -> mlua::Result<()> {
+    use retex_engine::nodes::NodeRef;
+    let is_list = matches!(
+        name,
+        "page_head" | "contrib_head" | "adjust_head" | "pre_adjust_head" | "best_page_break"
+    );
+    if is_list {
+        let p = match &v {
+            Value::Nil => NodeRef::NULL,
+            Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+                NodeRef(u.borrow::<crate::nodelib::LNode>()?.0)
+            }
+            other => return Err(not_a_node(lua, other)),
+        };
+        return with_engine(lua, |e| {
+            let head = match name {
+                "page_head" => e.page.page_head,
+                "contrib_head" => e.page.contrib_head,
+                "adjust_head" => e.ts.adjust_head,
+                "pre_adjust_head" => e.ts.pre_adjust_head,
+                _ => {
+                    e.page.best_break = p;
+                    return;
+                }
+            };
+            e.nodes.set_next(head, NodeRef::NULL);
+            let tail = if p.is_null() {
+                head
+            } else {
+                e.nodes.link(head, p);
+                e.nodes.tail_of(p)
+            };
+            match name {
+                "page_head" => e.page.page_tail = tail,
+                "contrib_head" => {
+                    if let Some(l) = e.nest.first_mut() {
+                        l.tail = tail;
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+    let n = match v {
+        Value::Integer(n) => n as i32,
+        Value::Number(x) => x.round() as i32,
+        _ => return Ok(()),
+    };
+    with_engine(lua, |e| match name {
+        "least_page_cost" => e.page.least_cost = n,
+        "best_size" => e.page.best_size = n,
+        _ => {}
+    })
 }

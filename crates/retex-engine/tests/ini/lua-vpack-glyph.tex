@@ -1,0 +1,12 @@
+% node.vpack of a glyph: LuaTeX's "This can't happen (vpack)".
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f
+\setbox0\hbox{Qa\kern1pt\discretionary{a}{b}{c}$x$}
+\directlua{for n in node.traverse(tex.box[0].list) do
+  local c = node.copy(n)
+  local ok, err = pcall(node.vpack, c)
+  texio.write_nl(node.type(n.id) .. " " .. tostring(ok))
+end}
+\directlua{local g = node.new("glyph") g.font = font.current() g.char = 65 local b = node.vpack(g) texio.write_nl("vpacked")}
+\end

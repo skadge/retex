@@ -1,0 +1,6 @@
+ restricted system commands enabled.
+**fatal-after-page.tex
+(./fatal-after-page.tex [0]
+! error:  (token lib): lua <token> expected in put_next (4)
+!  ==> Fatal error occurred, bad output DVI file produced!
+Output written on fatal-after-page.dvi (1 page, 180 bytes).

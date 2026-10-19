@@ -1,0 +1,18 @@
+% A glyph's yoffset raises or lowers its height in a box, but only a
+% raised glyph has a smaller depth.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f
+\directlua{
+for _, y in ipairs({-200000, -50000, 0, 50000, 300000, 600000}) do
+  local g = node.new("glyph") g.font = font.current() g.char = 103 g.yoffset = y
+  local b = node.hpack(g)
+  texio.write_nl("y=" .. y .. " h=" .. b.height .. " d=" .. b.depth .. " gh=" .. g.height .. " gd=" .. g.depth)
+  local g2 = node.new("glyph") g2.font = font.current() g2.char = 103 g2.yoffset = y
+  local g3 = node.new("glyph") g3.font = font.current() g3.char = 97
+  g3.next = g2 g2.prev = g3
+  local b2 = node.hpack(g3)
+  texio.write_nl("  pair h=" .. b2.height .. " d=" .. b2.depth)
+end
+}
+\end

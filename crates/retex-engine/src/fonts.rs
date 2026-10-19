@@ -634,32 +634,46 @@ impl Engine {
         // LuaTeX shares no fonts (unlike TeX's §1260): every \font loads
         // again, through the define_font callback when there is one, which
         // may return an existing id.
-        let f = match self.load_font(&name, size) {
-            Some(f) => f,
-            None => {
-                self.print_err("Font ");
-                self.sprint_cs(u);
-                self.printer.print_char('=' as u32);
-                self.printer.print_bytes(&name);
-                if size >= 0 {
-                    self.printer.print_str(" at ");
-                    self.printer.print_scaled(size);
-                    self.printer.print_str("pt");
-                } else if size != -1000 {
-                    self.printer.print_str(" scaled ");
-                    self.printer.print_int(i64::from(-size));
+        let f = {
+            match self.load_font(&name, size) {
+                Some(f) => f,
+                None if self
+                    .eqtb
+                    .int(crate::primitives_gen::assign_int::SUPPRESSFONTNOTFOUNDERROR)
+                    > 0 =>
+                {
+                    0
                 }
-                self.printer
-                    .print_str(" not loadable: Metric (TFM) file not found");
-                self.help(&[
-                    "I wasn't able to read the size data for this font,",
-                    "so I will ignore the font specification.",
-                    "[Wizards can fix TFM files using TFtoPL/PLtoTF.]",
-                    "You might try inserting a different font spec;",
-                    "e.g., type `I\\font<same font id>=<substitute font name>'.",
-                ]);
-                self.error();
-                0
+                None => {
+                    self.print_err("Font ");
+                    self.sprint_cs(u);
+                    self.printer.print_char('=' as u32);
+                    self.printer.print_bytes(&name);
+                    if size >= 0 {
+                        // Observed: a whole size has no fraction (`at 12pt`).
+                        self.printer.print_str(" at ");
+                        if size % retex_arith::UNITY == 0 {
+                            self.printer.print_int(i64::from(size / retex_arith::UNITY));
+                        } else {
+                            self.printer.print_scaled(size);
+                        }
+                        self.printer.print_str("pt");
+                    } else if size != -1000 {
+                        self.printer.print_str(" scaled ");
+                        self.printer.print_int(i64::from(-size));
+                    }
+                    self.printer
+                        .print_str(" not loadable: metric data not found or bad");
+                    self.help(&[
+                        "I wasn't able to read the size data for this font,",
+                        "so I will ignore the font specification.",
+                        "[Wizards can fix TFM files using TFtoPL/PLtoTF.]",
+                        "You might try inserting a different font spec;",
+                        "e.g., type `I\\font<same font id>=<substitute font name>'.",
+                    ]);
+                    self.error();
+                    0
+                }
             }
         };
         if f != 0 && self.fonts.fonts[f as usize].size_spec == i32::MIN {
@@ -692,7 +706,11 @@ impl Engine {
             // A new font from a table without characters (observed).
             if let Some(id) = f
                 && id as usize >= before
-                && self.fonts.fonts.get(id as usize).is_some_and(|fi| fi.chars.is_empty())
+                && self
+                    .fonts
+                    .fonts
+                    .get(id as usize)
+                    .is_some_and(|fi| fi.chars.is_empty())
             {
                 let n = String::from_utf8_lossy(&self.fonts.fonts[id as usize].name).into_owned();
                 self.luatex_warning(

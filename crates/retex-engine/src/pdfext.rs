@@ -603,6 +603,30 @@ impl Engine {
         (self.pdf.colorstacks.len() - 1) as i32
     }
 
+    /// LuaTeX's checks of the object of `\pdfextension refobj` in PDF
+    /// mode (observed): it must be a defined `obj` object.
+    fn pdf_check_refobj(&mut self, n: i32) {
+        if n == 0 {
+            // Observed: object 0 counts as a font.
+            self.pdf_fatal("referenced object has wrong type font; should be obj");
+        }
+        match self.pdf_obj_kind(n) {
+            None => self.pdf_fatal("cannot find referenced object"),
+            Some(ObjKind::Obj) => {
+                if !self.pdf.objects.get(&n).is_some_and(|o| o.defined) {
+                    self.pdf_fatal("invalid object");
+                }
+            }
+            Some(k) => {
+                let msg = format!(
+                    "referenced object has wrong type {}; should be obj",
+                    k.name()
+                );
+                self.pdf_fatal(&msg);
+            }
+        }
+    }
+
     /// Appends a `pdf_refobj` whatsit for object `n` to the current list
     /// (`\pdfextension refobj`, `pdf.refobj` in `\directlua`).
     pub fn pdf_append_refobj(&mut self, n: i32) {
@@ -657,8 +681,15 @@ impl Engine {
     /// Reports a fatal backend error the way LuaTeX does and ends the run
     /// without writing the PDF file.
     pub fn pdf_fatal(&mut self, msg: &str) -> ! {
+        self.pdf_fatal_in("pdf backend", msg)
+    }
+
+    /// [`Engine::pdf_fatal`] with another category.
+    pub fn pdf_fatal_in(&mut self, category: &str, msg: &str) -> ! {
         self.normalize_selector();
-        self.printer.print_nl("! error:  (pdf backend): ");
+        self.printer.print_nl("! error:  (");
+        self.printer.print_str(category);
+        self.printer.print_str("): ");
         self.printer.print_str(msg);
         self.printer
             .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
@@ -963,6 +994,9 @@ impl Engine {
         } else if self.scan_keyword("refobj") {
             self.scan_int();
             let n = self.cur_val;
+            if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+                self.pdf_check_refobj(n);
+            }
             self.pdf_append_refobj(n);
         } else if self.scan_keyword("annot") {
             let objnum = if self.scan_keyword("reserveobjnum") {
@@ -1008,7 +1042,7 @@ impl Engine {
             );
         } else if self.scan_keyword("endlink") {
             if self.mode.abs_kind() == crate::maincontrol::ModeKind::Vertical {
-                self.pdf_fatal("endlink cannot be used in vertical mode");
+                self.pdf_fatal("\\pdfextension endlink cannot be used in vertical mode");
             }
             self.append_whatsit(whatsit_sub::PDF_END_LINK, Whatsit::PdfEndLink);
         } else if self.scan_keyword("dest") {

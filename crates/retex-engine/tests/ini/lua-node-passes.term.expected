@@ -1,0 +1,29 @@
+ restricted system commands enabled.
+(./lua-node-passes.tex
+hyphenate temp glyph temp,glyph,glyph,glyph,glue,glyph,glyph
+ligaturing temp glyph temp,glyph,glyph,glyph,glue,glyph,glyph
+kerning temp glyph temp,glyph,glyph,glyph,glue,glyph,glyph
+! OK (see the transcript file).
+l.19 \setbox0\hbox{ffi AV}\showbox0
+                                   
+hyphenate temp glyph temp,local_par,hlist,glyph,glyph,glyph,glyph,glyph,glyph,g
+lyph,glyph,glyph,glyph
+ligaturing temp glyph temp,local_par,hlist,glyph,glyph,glyph,glyph,glyph,glyph,
+glyph,glyph,glyph,glyph
+kerning temp glyph temp,local_par,hlist,glyph,glyph,glyph,glyph,glyph,glyph,gly
+ph,glyph,glyph,glyph
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]\f difference
+! OK (see the transcript file).
+l.22 \setbox0\hbox{ffi AV}\showbox0
+                                   
+! OK (see the transcript file).
+l.26 \setbox0\hbox{ffi AV}\showbox0
+                                   
+! OK (see the transcript file).
+l.27 ...10000 \hfuzz100pt difference\par}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on lua-node-passes.log.

@@ -15,6 +15,19 @@ use crate::token::TokenList;
 /// (`data/luatex-node-types.txt`, see `data/README.md`).
 pub const LUATEX_NODE_TYPES: &str = include_str!("../data/luatex-node-types.txt");
 
+/// The Lua name of node type `t` (`glue`), from [`LUATEX_NODE_TYPES`].
+pub fn type_name(t: u8) -> String {
+    LUATEX_NODE_TYPES
+        .lines()
+        .filter_map(|l| l.strip_prefix("type "))
+        .find_map(|l| {
+            let mut it = l.split_whitespace();
+            let n: u8 = it.next()?.parse().ok()?;
+            (n == t).then(|| it.next().unwrap_or("").to_owned())
+        })
+        .unwrap_or_default()
+}
+
 /// A reference to a node in the node arena; `NodeRef::NULL` is the empty
 /// list.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord)]
@@ -70,6 +83,9 @@ pub mod id {
     pub const ALIGN_RECORD: u8 = 30;
     pub const PAGE_INSERT: u8 = 33;
     pub const SPLIT_INSERT: u8 = 34;
+    /// A glue specification made by Lua code (`node.new("glue_spec")`);
+    /// its data is that of a glue node.
+    pub const GLUE_SPEC: u8 = 39;
     pub const TEMP: u8 = 41;
     /// A freed node (in the arena's free list).
     pub const FREE: u8 = 255;
@@ -816,6 +832,13 @@ pub struct Nodes {
     /// SyncTeX fields of the nodes, while SyncTeX is on (see
     /// [`SyncFields`]).
     pub sync: Option<Box<SyncFields>>,
+    /// The first node freed twice, with its type before the first free:
+    /// a fatal error in LuaTeX, reported by the engine (see
+    /// `Engine::check_double_free`).
+    pub double_free: Option<(u8, u32)>,
+    /// The temporary head of a paragraph during its node processing
+    /// callbacks: LuaTeX's is not a node that can be freed.
+    pub par_temp: NodeRef,
     /// The numbers of the Lua values nodes keep by reference.
     pub lua_refs: LuaRefs,
 }
@@ -936,6 +959,8 @@ impl Nodes {
             props: Properties::default(),
             sync: None,
             lua_refs: LuaRefs::default(),
+            double_free: None,
+            par_temp: NodeRef::NULL,
         }
     }
 
@@ -1032,9 +1057,18 @@ impl Nodes {
     pub fn free(&mut self, p: NodeRef) {
         // Lua code can free a node twice (LuaTeX corrupts its memory);
         // a node in the free list twice would be allocated twice.
-        if p.is_null() || p.0 as usize >= self.nodes.len() || self.is_free(p) {
+        if p.is_null() || p.0 as usize >= self.nodes.len() {
             return;
         }
+        if self.is_free(p) {
+            if self.double_free.is_none() {
+                self.double_free = Some((self.at(p).subtype as u8, p.0));
+            }
+            return;
+        }
+        // The subtype of a free node keeps its type, for the message.
+        let t = self.at(p).id;
+        self.at_mut(p).subtype = u16::from(t);
         if let Some(r) = lua_ref_mut(&mut self.at_mut(p).data) {
             let r = *r;
             self.lua_refs.release(r);
@@ -1125,12 +1159,34 @@ impl Nodes {
         }
     }
 
+    /// The last node of the list starting at `p`, or `None` if the list
+    /// is circular (Lua code can link nodes into a loop).
+    pub fn bounded_tail(&self, mut p: NodeRef) -> Option<NodeRef> {
+        if p.is_null() {
+            return Some(p);
+        }
+        for _ in 0..self.nodes.len() {
+            let n = self.next(p);
+            if n.is_null() {
+                return Some(p);
+            }
+            p = n;
+        }
+        None
+    }
+
     /// Frees a whole node list, including sublists (`flush_node_list`).
     pub fn flush_list(&mut self, p: NodeRef) {
         let mut stack: Vec<NodeRef> = Vec::new();
         let mut p = p;
         loop {
             while !p.is_null() {
+                if self.is_free(p) {
+                    // Freed already: a list that Lua code made circular,
+                    // or a node in two lists.
+                    self.free(p);
+                    break;
+                }
                 let next = self.next(p);
                 match &self.at(p).data {
                     NodeData::Box(b) => stack.push(b.head),
@@ -1195,7 +1251,11 @@ impl Nodes {
             return head;
         }
         self.copy_depth += 1;
-        while !p.is_null() {
+        // A list longer than the arena is circular (made by Lua code;
+        // LuaTeX copies until memory runs out): the copy stops.
+        let mut left = self.nodes.len();
+        while !p.is_null() && left > 0 {
+            left -= 1;
             let q = self.copy_node(p);
             if head.is_null() {
                 head = q;
@@ -1662,5 +1722,23 @@ mod tests {
         n.flush_list(c);
         n.flush_list(b);
         assert_eq!(n.in_use, 0);
+    }
+
+    /// A list that Lua code linked into a loop: walks that are bounded
+    /// anyway end, and flushing it reports the node freed twice.
+    #[test]
+    fn circular_list() {
+        let mut n = Nodes::new();
+        let a = n.new_kern(1, kern_sub::USER);
+        let b = n.new_glue(Glue::fixed(2), glue_sub::USER);
+        n.link(a, b);
+        n.link(b, a);
+        assert_eq!(n.bounded_tail(a), None);
+        let c = n.copy_list(a);
+        assert!(!c.is_null());
+        assert_eq!(n.double_free, None);
+        n.flush_list(a);
+        assert_eq!(n.double_free, Some((id::KERN, a.0)));
+        assert_eq!(type_name(id::KERN), "kern");
     }
 }
