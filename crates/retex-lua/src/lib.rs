@@ -536,6 +536,9 @@ impl LuaHost for LuaTexHost {
     }
 
     fn has_callback(&self, name: &str) -> bool {
+        if let Some((f, _)) = callback::hot(&self.lua, name) {
+            return f;
+        }
         callback::get(&self.lua, name).is_some()
     }
 
@@ -634,6 +637,38 @@ impl LuaHost for LuaTexHost {
                 engine.lua_error(&lua_error_message(&e));
                 NodeRef::NULL
             }
+        }
+    }
+
+    fn node_pass(&self, engine: &mut Engine, cb: &str, head: retex_engine::nodes::NodeRef) -> bool {
+        if callback::hot(&self.lua, cb).is_some_and(|(f, d)| !f && !d) {
+            return false;
+        }
+        let Ok(reg) = self
+            .lua
+            .named_registry_value::<mlua::Table>("retex.callbacks")
+        else {
+            return false;
+        };
+        match reg.get::<Value>(cb) {
+            Ok(Value::Boolean(false)) => true,
+            Ok(Value::Function(f)) => {
+                let first = engine.nodes.next(head);
+                if first.is_null() {
+                    return true;
+                }
+                let tail = engine.nodes.tail_of(first);
+                let r = self.lend(engine, |lua| {
+                    let h = Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?);
+                    let t = Value::UserData(lua.create_userdata(nodelib::LNode(tail.0))?);
+                    f.call::<()>((h, t))
+                });
+                if let Err(e) = r {
+                    engine.lua_error(&lua_error_message(&e));
+                }
+                true
+            }
+            _ => false,
         }
     }
 

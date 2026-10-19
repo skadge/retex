@@ -44,6 +44,17 @@ pub enum Context {
     Paragraph,
 }
 
+/// One of the node processing passes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodePass {
+    /// Hyphenation (`lang.hyphenate`).
+    Hyphenate,
+    /// Ligatures (`node.ligaturing`).
+    Ligaturing,
+    /// Font kerns (`node.kerning`).
+    Kerning,
+}
+
 impl Engine {
     /// The hyphenation parameters of language `l`.
     pub fn lang_params(&self, l: u32) -> retex_hyph::Settings {
@@ -81,15 +92,64 @@ impl Engine {
         self.fonts.sync_dense();
         let head = self.nodes.new_temp();
         self.nodes.link(head, first);
-        self.hyphenate_list(head);
-        self.ligature_list(head, true);
-        self.kern_list(head);
+        // The hyphenate, ligaturing and kerning callbacks replace the
+        // built-in passes (a registered false skips them).
+        let host = self.lua.clone();
+        let pass = |e: &mut Engine, cb: &str| match &host {
+            Some(h) => h.node_pass(e, cb, head),
+            None => false,
+        };
+        if !pass(self, "hyphenate") {
+            self.hyphenate_list(head);
+        }
+        if !pass(self, "ligaturing") {
+            self.ligature_list(head, true);
+        }
+        if !pass(self, "kerning") {
+            self.kern_list(head);
+        }
         let first = self.nodes.next(head);
         if !first.is_null() {
             self.nodes.set_prev(first, NodeRef::NULL);
         }
         self.nodes.free(head);
         first
+    }
+
+    /// Runs one built-in pass (`node.ligaturing`, `node.kerning`,
+    /// `lang.hyphenate`) over the list `head`, which may start with a
+    /// temporary node (as in the callbacks); returns the new head and the
+    /// tail.
+    pub fn lua_node_pass(&mut self, pass: NodePass, head: NodeRef) -> (NodeRef, NodeRef) {
+        if head.is_null() {
+            return (head, head);
+        }
+        self.fonts.sync_dense();
+        let temp = self.nodes.id(head) == id::TEMP;
+        let h = if temp {
+            head
+        } else {
+            let t = self.nodes.new_temp();
+            self.nodes.link(t, head);
+            t
+        };
+        match pass {
+            NodePass::Hyphenate => self.hyphenate_list(h),
+            NodePass::Ligaturing => self.ligature_list(h, true),
+            NodePass::Kerning => self.kern_list(h),
+        }
+        let first = if temp {
+            head
+        } else {
+            let f = self.nodes.next(h);
+            if !f.is_null() {
+                self.nodes.set_prev(f, NodeRef::NULL);
+            }
+            self.nodes.free(h);
+            f
+        };
+        let tail = self.nodes.tail_of(first);
+        (first, tail)
     }
 
     // ----- hyphenation ---------------------------------------------------

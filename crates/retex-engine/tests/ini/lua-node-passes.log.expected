@@ -1,0 +1,104 @@
+ restricted system commands enabled.
+**lua-node-passes.tex
+(./lua-node-passes.tex
+hyphenate temp glyph temp,glyph,glyph,glyph,glue,glyph,glyph
+ligaturing temp glyph temp,glyph,glyph,glyph,glue,glyph,glyph
+kerning temp glyph temp,glyph,glyph,glyph,glue,glyph,glyph
+> \box0=
+\hbox(6.94444+0.0)x27.22229, direction TLT
+.\f f
+.\f f
+.\f i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f A
+.\f V
+
+
+! OK.
+l.19 \setbox0\hbox{ffi AV}\showbox0
+                                   
+
+hyphenate temp glyph temp,local_par,hlist,glyph,glyph,glyph,glyph,glyph,glyph,gl
+yph,glyph,glyph,glyph
+ligaturing temp glyph temp,local_par,hlist,glyph,glyph,glyph,glyph,glyph,glyph,g
+lyph,glyph,glyph,glyph
+kerning temp glyph temp,local_par,hlist,glyph,glyph,glyph,glyph,glyph,glyph,glyp
+h,glyph,glyph,glyph
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]\f difference
+
+\hbox(6.94444+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\f d
+.\f i
+.\f f
+.\f f
+.\f e
+.\f r
+.\f e
+.\f n
+.\f c
+.\f e
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\hbox(6.94444+0.0)x27.22229, direction TLT
+.\f f
+.\f f
+.\f i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f A
+.\f V
+
+! OK.
+l.22 \setbox0\hbox{ffi AV}\showbox0
+                                   
+
+> \box0=
+\hbox(6.94444+0.0)x25.55559, direction TLT
+.\f ^^N (ligature ffi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\f A
+.\kern-1.11113 (font)
+.\f V
+
+! OK.
+l.26 \setbox0\hbox{ffi AV}\showbox0
+                                   
+
+> \box0=
+\vbox(6.94444+0.0)x1.0, direction TLT
+.\hbox(6.94444+0.0)x1.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\f d
+..\f i
+..\f ^^K (ligature ff)
+..\f e
+..\f r
+..\f e
+..\f n
+..\f c
+..\f e
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.27 ...10000 \hfuzz100pt difference\par}\showbox0
+                                                  
+
+)
+No pages of output.
+

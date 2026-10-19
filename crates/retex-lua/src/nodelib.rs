@@ -1466,6 +1466,36 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         lua.create_function(move |lua, args: MultiValue| {
             let v: Vec<Value> = args.into_iter().collect();
             let head = v.first().and_then(to_ref).unwrap_or(NodeRef::NULL);
+            // Observed: nodes that cannot be in a math list are LuaTeX's
+            // "This can't happen (mlist1)", a boundary "(mlist3)".
+            with_engine(lua, |e| {
+                let mut p = head;
+                let mut steps = e.nodes.capacity();
+                while !p.is_null() && steps > 0 {
+                    steps -= 1;
+                    match e.nodes.id(p) {
+                        id::GLYPH
+                        | id::MATH
+                        | id::MARGIN_KERN
+                        | id::LOCAL_PAR
+                        | id::DIR
+                        | id::SUB_BOX
+                        | id::UNSET
+                        | id::GLUE_SPEC
+                        | id::HLIST
+                        | id::VLIST
+                        | id::TEMP
+                        | id::DELIM
+                        | id::MATH_CHAR
+                        | id::SUB_MLIST
+                        | id::MATH_TEXT_CHAR
+                        | 38 => e.confusion("mlist1"),
+                        id::BOUNDARY => e.confusion("mlist3"),
+                        _ => {}
+                    }
+                    p = e.nodes.next(p);
+                }
+            })?;
             let style = match v.get(1) {
                 Some(Value::String(s)) => {
                     let s = s.to_str()?.to_string();
@@ -1501,12 +1531,28 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             with_engine(lua, |e| e.natural_dimensions(first, stop))
         })?,
     )?;
-    for name in [
-        "kerning",
-        "ligaturing",
-        "hyphenating",
-        "flatten_discretionaries",
+    // ligaturing(head) and kerning(head): the built-in passes; they give
+    // the head, the tail and success.
+    for (name, pass) in [
+        ("ligaturing", retex_engine::nodeproc::NodePass::Ligaturing),
+        ("kerning", retex_engine::nodeproc::NodePass::Kerning),
     ] {
+        t.set(
+            name,
+            lua.create_function(move |lua, args: MultiValue| {
+                let Some(h) = args.front().and_then(to_ref) else {
+                    return Ok(MultiValue::from_iter([Value::Nil]));
+                };
+                let (h, tl) = with_engine(lua, |e| e.lua_node_pass(pass, h))?;
+                Ok(MultiValue::from_iter([
+                    wrap(lua, h, direct)?,
+                    wrap(lua, tl, direct)?,
+                    Value::Boolean(true),
+                ]))
+            })?,
+        )?;
+    }
+    for name in ["hyphenating", "flatten_discretionaries"] {
         t.set(
             name,
             lua.create_function(move |_, args: MultiValue| Ok(args))?,
@@ -1624,6 +1670,19 @@ fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
 /// LuaTeX's fatal error for a direct node number that names no node
 /// (negative, or beyond the node memory).
 fn impossible(lua: &Lua, v: &Value, what: &str) -> mlua::Result<()> {
+    // Observed: freeing the temporary head that the node processing
+    // callbacks get is "attempt to free an impossible node" too.
+    if what == "free"
+        && let Some(p) = to_ref(v)
+        && with_engine(lua, |e| {
+            (p.0 as usize) < e.nodes.capacity() && e.nodes.id(p) == id::TEMP
+        })?
+    {
+        let msg = format!("attempt to free an impossible node {}", p.0);
+        return match with_engine(lua, |e| e.luatex_fatal("nodes", &msg)) {
+            Err(e) => Err(e),
+        };
+    }
     if let Value::Integer(n) = *v {
         let cap = with_engine(lua, |e| e.nodes.capacity())?;
         if n < 0 || n as u64 >= cap as u64 {

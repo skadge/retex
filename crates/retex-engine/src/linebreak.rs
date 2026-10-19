@@ -313,11 +313,19 @@ impl Engine {
         let head = self.cur_list().head;
         let first = self.nodes.next(head);
         self.nodes.set_next(head, NodeRef::NULL);
-        let mut tail = self.cur_list().tail;
+        // LuaTeX: the node processing passes (and their callbacks) see the
+        // paragraph as it is, before its final glue goes and \parfillskip
+        // comes (observed).
+        let first = self.node_process_list(first, crate::nodeproc::Context::Paragraph);
         self.nodes.link(temp_head, first);
-        if tail == head {
-            tail = temp_head;
+        if first.is_null() {
+            self.nodes.set_next(temp_head, NodeRef::NULL);
         }
+        let mut tail = if first.is_null() {
+            temp_head
+        } else {
+            self.nodes.tail_of(first)
+        };
         if self.nodes.id(tail) == id::GLUE {
             // Remove a final glue node.
             let p = self.find_prev_in(temp_head, tail);
@@ -333,9 +341,8 @@ impl Engine {
         self.nodes.link(pen, pfs);
         let last_line_fill = pfs;
         self.pop_nest();
-        // LuaTeX: node processing and the pre_linebreak_filter.
+        // LuaTeX: the pre_linebreak_filter.
         let first = self.nodes.next(temp_head);
-        let first = self.node_process_list(first, crate::nodeproc::Context::Paragraph);
         let had_list = !first.is_null();
         let first = self.filter_list("pre_linebreak_filter", first, group);
         if had_list && first.is_null() {

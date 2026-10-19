@@ -163,6 +163,14 @@ pub trait LuaHost {
         nodes::NodeRef::NULL
     }
 
+    /// Runs the `hyphenate`, `ligaturing` or `kerning` callback `cb` on
+    /// the list after `head` (a temporary node), with its last node:
+    /// `true` if a function or `false` is registered, which replaces the
+    /// built-in pass.
+    fn node_pass(&self, _engine: &mut Engine, _cb: &str, _head: nodes::NodeRef) -> bool {
+        false
+    }
+
     /// Calls the `linebreak_filter` callback on paragraph `head`
     /// (`display`: a display follows): `Some(list)` if it returned a node
     /// list, which replaces line breaking; `None` otherwise.
