@@ -435,6 +435,7 @@ impl Engine {
                 let w = self.nodes.width(u);
                 (u, w)
             } else {
+                let first = self.filter_list("vpack_filter", first, "align_set");
                 let u = self.vpackage(first, PackSpec::NATURAL, 0);
                 (u, self.node_height(u))
             };
@@ -511,6 +512,7 @@ impl Engine {
         let first = self.nodes.next(head);
         self.nodes.set_next(head, NodeRef::NULL);
         let p = if self.mode == Mode::RestrictedHorizontal {
+            let first = self.filter_list("hpack_filter", first, "fin_row");
             let p = self.hpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.append_to_vlist(p);
@@ -525,6 +527,7 @@ impl Engine {
             }
             p
         } else {
+            let first = self.filter_list("vpack_filter", first, "fin_row");
             let p = self.vpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.tail_append(p);
@@ -642,6 +645,8 @@ impl Engine {
             self.eqtb.dimen_par[dp::OVERFULLRULE as usize].val = rule_save;
             p
         } else {
+            // Observed: only \valign's preamble goes to vpack_filter.
+            let plist = self.filter_list("vpack_filter", plist, "preamble");
             let p = self.vpack(plist, spec);
             // Restore widths from heights.
             let mut q = self.nodes.next(self.nodes.list_ptr(p));
@@ -733,6 +738,12 @@ impl Engine {
 
     /// Sets an unset row and its cells (§810).
     fn set_unset_row(&mut self, q: NodeRef, pb: &BoxData, o: i32, hmode: bool) {
+        // Observed: a row whose list a fin_row callback replaced by
+        // something without cells stops LuaTeX.
+        let first = self.nodes.next(self.nodes.list_ptr(q));
+        if first.is_null() || self.nodes.id(first) != id::UNSET {
+            self.luatex_fatal("alignment", "bad box");
+        }
         // Convert the row.
         let rb = match self.nodes.data(q) {
             NodeData::Unset { b, .. } => (**b).clone(),
