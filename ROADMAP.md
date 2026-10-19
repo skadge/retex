@@ -438,6 +438,25 @@ Status of #7, first part (`native/etoolbox.rs`): etoolbox's `\ifblank` and
 `RETEX_IFBLANK_CASES=5000`): the second ACM article 36.0 to 35.4 G, the
 proposal 33.9 to 33.1 G.
 
+**Older TeX Live versions.** The natives also know the definitions of TeX
+Live 2022, 2023 and 2024 (LaTeX 2022-11 to 2024-11, expl3 2023-02 to
+2025-01, pgf 3.1.10, xcolor 2.14 to 3.02): pgf 3.1.10's parser, the older
+`\selectfont` and `selectfont` hook, `\__fp_parse:n` without
+`\group_align_safe_…`, and the one-argument `\__tl_trim_spaces:nn` (a
+different calling convention, handled separately). Everything else binds
+unchanged, except xcolor's colour expressions with xcolor before 3.02
+(TeX Live 2022 and 2023: `\XC@getmod` leaves other state), which run as
+TeX. The differential tests run against another year with
+`RETEX_TEST_TL=<dir>` (a tree of that year's runtime archives and a format
+retex built from it, see `crates/retex-cli/tests/common`), and
+`RETEX_NATIVE_DEBUG=2` prints each dependency's fingerprint to compare
+versions. TeX Live 2026's kernel (LaTeX 2026-06) does not build a format
+yet: hook code is expanded when added (`\AddToHook{file/x.sty/after}
+{\ifdim…}` fails), through `\__hook_double_hashes_output_aux:N`, whose
+`\if_meaning:w \tex_alignmark:D \tex_alignmark:D #1` is true in retex as
+in LuaTeX 1.22; presumably it needs TeX Live 2026's LuaTeX. Not
+investigated further.
+
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
 counts because the content they wrap (a scaled figure, a footnote) is
