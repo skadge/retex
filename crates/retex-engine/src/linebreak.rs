@@ -743,10 +743,20 @@ impl Engine {
                         let pen = self.nodes.penalty(cur_p);
                         self.try_break(&mut br, cur_p, pen, false);
                     }
-                    id::MARGIN_KERN => {
-                        br.active_width[0] += self.nodes.width(cur_p);
+                    id::LOCAL_PAR
+                    | id::DIR
+                    | id::BOUNDARY
+                    | id::MARK
+                    | id::INS
+                    | id::ADJUST
+                    | id::WHATSIT => {}
+                    id::GLUE_SPEC => {
+                        self.luatex_warning("parbuilder", "found a glue_spec in a paragraph")
                     }
-                    _ => {}
+                    // Observed: other nodes (margin kerns, math noads,
+                    // unset nodes, ...), which Lua code can put in a
+                    // paragraph, stop LuaTeX.
+                    _ => self.luatex_fatal("parbuilder", &format!("weird node {t} in paragraph")),
                 }
                 prev_p = cur_p;
                 cur_p = self.nodes.next(cur_p);

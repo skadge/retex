@@ -36,6 +36,7 @@ const MUST_PASS: &[&str] = &[
     "lua-node-passes-par",
     "lua-mlist-glyph",
     "lua-node-pass-head",
+    "lua-parbuilder-weird",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",
