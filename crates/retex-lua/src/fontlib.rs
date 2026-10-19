@@ -18,6 +18,8 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         file: Option<(String, String)>,
         math: Option<Vec<(&'static str, retex_font::texfont::MathValue)>>,
         expansion: Option<retex_engine::expansion::FontExpansion>,
+        /// luaotfload's processing mode (`properties.mode`).
+        mode: Option<&'static str>,
     }
     let snap = with_engine(lua, |e| {
         if !e.font_exists(f as i32) {
@@ -31,6 +33,12 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             )
         });
         let math = crate::luaotfload::loaded_font(e, f).and_then(|lf| lf.tex.math.clone());
+        // Observed: "node", "base", and "plug" for mode=harf.
+        let mode = crate::luaotfload::loaded_font(e, f).map(|lf| match lf.request.mode {
+            retex_font::Mode::Harf => "plug",
+            retex_font::Mode::Base => "base",
+            retex_font::Mode::Node => "node",
+        });
         Some(Snap {
             name: fi.name.clone(),
             size: fi.size,
@@ -41,6 +49,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             file,
             math,
             expansion: fi.expansion,
+            mode,
         })
     })?;
     let Some(s) = snap else {
@@ -75,6 +84,11 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         }
     }
     t.set("parameters", p)?;
+    if let Some(mode) = s.mode {
+        let props = lua.create_table()?;
+        props.set("mode", mode)?;
+        t.set("properties", props)?;
+    }
     // The character table is large: it is built when first used.
     let meta = lua.create_table()?;
     meta.set(
@@ -347,7 +361,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set("frozen", lua.create_function(|_, _f: i64| Ok(false))?)?;
     t.set(
-        "fonts",
+        "each",
         lua.create_function(|lua, ()| {
             let n = with_engine(lua, |e| e.fonts.fonts.len() as i64)?;
             let state = lua.create_table()?;
@@ -367,8 +381,21 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok((iter, state))
         })?,
     )?;
-    // `font.each()` is the documented name of the iterator.
-    t.set("each", t.get::<mlua::Function>("fonts")?)?;
+    // font.fonts[id] is the font's table (observed: an empty table with a
+    // metatable, so pairs() gives nothing).
+    let fonts = lua.create_table()?;
+    let meta = lua.create_table()?;
+    meta.set(
+        "__index",
+        lua.create_function(|lua, (_t, k): (Table, Value)| match k {
+            Value::Integer(i) if i >= 0 => {
+                Ok(font_table(lua, i as u32)?.map_or(Value::Nil, Value::Table))
+            }
+            _ => Ok(Value::Nil),
+        })?,
+    )?;
+    fonts.set_metatable(Some(meta))?;
+    t.set("fonts", fonts)?;
     lua.globals().set("font", t)?;
     Ok(())
 }
