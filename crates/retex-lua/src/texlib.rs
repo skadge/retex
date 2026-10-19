@@ -67,6 +67,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 
     tex.set("getmath", create_function_caller_errors(lua, get_math)?)?;
     tex.set("linebreak", create_function_plain_errors(lua, line_break)?)?;
+    install_more(lua, &tex)?;
     // tex.shipout(n): ships out box register n and empties it (a void
     // box is LuaTeX's fatal error, see `ship_out`).
     tex.set(
@@ -1408,4 +1409,346 @@ fn get_math(lua: &Lua, (name, style): (String, Value)) -> mlua::Result<MultiValu
         ]));
     }
     Ok(MultiValue::from_iter([Value::Integer(v.into())]))
+}
+
+/// Functions of the `tex` library that were missing (each compared with
+/// luatex): register glue, register tests, conversions, font names, the
+/// page lists, marks, `tex.splitbox` and `tex.definefont`.
+fn install_more(lua: &Lua, tex: &Table) -> mlua::Result<()> {
+    use retex_engine::nodes::NodeRef;
+    let int_at = |v: &[Value], i: usize| -> i32 {
+        match v.get(i) {
+            Some(Value::Integer(n)) => *n as i32,
+            Some(Value::Number(x)) => x.round() as i32,
+            _ => 0,
+        }
+    };
+    // tex.setglue([global,] n, width, stretch, shrink, stretch_order,
+    // shrink_order): missing values are 0. tex.getglue(n) gives them back.
+    for (set, get, kind) in [
+        ("setglue", "getglue", Reg::Skip),
+        ("setmuglue", "getmuglue", Reg::MuSkip),
+    ] {
+        tex.set(
+            set,
+            lua.create_function(move |lua, args: MultiValue| {
+                let (global, v) = split_global(args);
+                let Some(k) = v.first() else {
+                    return Err(mlua::Error::runtime("register index expected"));
+                };
+                let n = reg_index(lua, kind, k, true)?;
+                let g = Glue {
+                    width: int_at(&v, 1),
+                    stretch: int_at(&v, 2),
+                    shrink: int_at(&v, 3),
+                    stretch_order: int_at(&v, 4).clamp(0, 4) as u8,
+                    shrink_order: int_at(&v, 5).clamp(0, 4) as u8,
+                };
+                with_engine(lua, |e| e.define(global, reg_loc(kind, n), Val::Glue(g)))
+            })?,
+        )?;
+        tex.set(
+            get,
+            lua.create_function(move |lua, k: Value| {
+                let n = reg_index(lua, kind, &k, false)?;
+                let g = match with_engine(lua, |e| e.eqtb.get(reg_loc(kind, n)))? {
+                    Val::Glue(g) => g,
+                    _ => Glue::ZERO,
+                };
+                Ok((
+                    g.width,
+                    g.stretch,
+                    g.shrink,
+                    i64::from(g.stretch_order),
+                    i64::from(g.shrink_order),
+                ))
+            })?,
+        )?;
+    }
+    // tex.iscount("name") and friends: the register number of a
+    // \countdef'd name, or false.
+    for (name, cmd) in [
+        ("iscount", Cmd::AssignInt),
+        ("isdimen", Cmd::AssignDimen),
+        ("isskip", Cmd::AssignGlue),
+        ("isglue", Cmd::AssignGlue),
+        ("ismuskip", Cmd::AssignMuGlue),
+        ("ismuglue", Cmd::AssignMuGlue),
+        ("istoks", Cmd::AssignToks),
+        ("isbox", Cmd::CharGiven),
+    ] {
+        tex.set(
+            name,
+            lua.create_function(move |lua, s: mlua::String| {
+                let name = s.as_bytes().to_vec();
+                let r = with_engine(lua, |e| {
+                    let cs = e.hash.lookup(&name)?;
+                    let m = e.eqtb.meaning(cs);
+                    if m.cmd != cmd || m.mac.is_some() {
+                        return None;
+                    }
+                    if cmd == Cmd::CharGiven {
+                        return Some(m.chr);
+                    }
+                    m.chr.checked_sub(REG_OFFSET)
+                })?;
+                Ok(match r {
+                    Some(n) => Value::Integer(i64::from(n)),
+                    None => Value::Boolean(false),
+                })
+            })?,
+        )?;
+    }
+    tex.set(
+        "romannumeral",
+        lua.create_function(|lua, n: i64| {
+            let s = with_engine(lua, |e| e.print_to_string(|e| e.printer.print_roman_int(n)))?;
+            lua.create_string(&s)
+        })?,
+    )?;
+    tex.set(
+        "number",
+        lua.create_function(|lua, n: i64| lua.create_string(n.to_string()))?,
+    )?;
+    tex.set(
+        "fontname",
+        lua.create_function(|lua, f: i64| {
+            let s = with_engine(lua, |e| {
+                let f = u32::try_from(f)
+                    .ok()
+                    .filter(|&f| (f as usize) < e.fonts.fonts.len());
+                f.map(|f| e.print_to_string(|e| e.print_font_name_and_size(f)))
+            })?;
+            match s {
+                Some(s) => Ok(Value::String(lua.create_string(&s)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    tex.set(
+        "fontidentifier",
+        lua.create_function(|lua, f: i64| {
+            let s = with_engine(lua, |e| {
+                let f = u32::try_from(f)
+                    .ok()
+                    .filter(|&f| (f as usize) < e.fonts.fonts.len());
+                f.map(|f| e.print_to_string(|e| e.print_font_id(f)))
+            })?;
+            match s {
+                Some(s) => Ok(Value::String(lua.create_string(&s)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    tex.set(
+        "badness",
+        lua.create_function(|_, (t, s): (i64, i64)| {
+            // TeX's badness (tex.web §108).
+            let (t, s) = (t.max(0), s.max(0));
+            Ok(if t == 0 {
+                0
+            } else if s <= 0 {
+                10000
+            } else {
+                let r = if t <= 7_230_584 {
+                    (t * 297) / s
+                } else if s >= 1_663_497 {
+                    t / (s / 297)
+                } else {
+                    t
+                };
+                if r > 1290 {
+                    10000
+                } else {
+                    (r * r * r + 0x20000) / 0x40000
+                }
+            })
+        })?,
+    )?;
+    tex.set(
+        "getlocallevel",
+        lua.create_function(|lua, ()| with_engine(lua, |e| i64::from(e.local_level)))?,
+    )?;
+    tex.set(
+        "getpagestate",
+        lua.create_function(|lua, ()| with_engine(lua, |e| e.page.contents as i64))?,
+    )?;
+    // tex.getmark(): the largest mark class used; tex.getmark(name
+    // [, class]): the text of \topmark (top), \firstmark (first), ...
+    tex.set(
+        "getmark",
+        lua.create_function(move |lua, args: MultiValue| {
+            let v: Vec<Value> = args.into_iter().collect();
+            if v.is_empty() {
+                let m = with_engine(lua, |e| e.marks.classes.keys().copied().max().unwrap_or(0))?;
+                return Ok(Value::Integer(i64::from(m)));
+            }
+            let code = match v.first() {
+                Some(Value::String(s)) => match &*s.to_str()? {
+                    "top" => 0,
+                    "first" => 1,
+                    "bottom" => 2,
+                    "splitfirst" => 3,
+                    "splitbottom" => 4,
+                    _ => return Ok(Value::Nil),
+                },
+                _ => return Ok(Value::Nil),
+            };
+            let class = int_at(&v, 1).max(0) as u32;
+            let s = with_engine(lua, |e| {
+                let t = e.marks.get(class, code)?;
+                Some(e.print_to_string(|e| e.show_token_list(&t, 0, t.len(), i64::MAX)))
+            })?;
+            match s {
+                Some(s) => Ok(Value::String(lua.create_string(&s)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    // tex.getlist(name) and tex.setlist(name, value): the page builder's
+    // lists (a node, or nil when empty) and numbers.
+    tex.set(
+        "getlist",
+        lua.create_function(|lua, name: String| get_list(lua, &name))?,
+    )?;
+    tex.set(
+        "setlist",
+        lua.create_function(|lua, (name, v): (String, Value)| set_list(lua, &name, v))?,
+    )?;
+    let lists = lua.create_table()?;
+    let mt = lua.create_table()?;
+    mt.set(
+        "__index",
+        lua.create_function(|lua, (_t, name): (Table, String)| get_list(lua, &name))?,
+    )?;
+    mt.set(
+        "__newindex",
+        lua.create_function(|lua, (_t, name, v): (Table, String, Value)| set_list(lua, &name, v))?,
+    )?;
+    lists.set_metatable(Some(mt))?;
+    tex.set("lists", lists)?;
+    // tex.splitbox(n, height, mode): \vsplit n to height.
+    tex.set(
+        "splitbox",
+        lua.create_function(|lua, (n, h, _mode): (i64, i64, Option<String>)| {
+            let n = reg_index(lua, Reg::Box, &Value::Integer(n), true)?;
+            let b = with_engine(lua, |e| e.vsplit(n, h as i32))?;
+            if b.is_null() {
+                return Ok(Value::Nil);
+            }
+            crate::nodelib::wrap(lua, NodeRef(b.0), false)
+        })?,
+    )?;
+    // tex.definefont([global,] name, id): \name selects font id.
+    tex.set(
+        "definefont",
+        lua.create_function(move |lua, args: MultiValue| {
+            let mut v: Vec<Value> = args.into_iter().collect();
+            let global = matches!(v.first(), Some(Value::Boolean(true)));
+            if matches!(v.first(), Some(Value::Boolean(_))) {
+                v.remove(0);
+            }
+            let Some(Value::String(name)) = v.first() else {
+                return Ok(());
+            };
+            let name = name.as_bytes().to_vec();
+            let f = int_at(&v, 1).max(0) as u32;
+            with_engine(lua, |e| {
+                let f = if (f as usize) < e.fonts.fonts.len() {
+                    f
+                } else {
+                    0
+                };
+                let cs = e.hash.lookup_or_insert(&name);
+                e.define(
+                    global,
+                    Loc::Cs(cs),
+                    Val::Meaning(retex_engine::eqtb::Meaning::prim(Cmd::SetFont, f)),
+                );
+            })
+        })?,
+    )?;
+    Ok(())
+}
+
+/// `tex.getlist(name)`.
+fn get_list(lua: &Lua, name: &str) -> mlua::Result<Value> {
+    use retex_engine::nodes::NodeRef;
+    enum L {
+        Node(NodeRef),
+        Int(i32),
+        None,
+    }
+    let r = with_engine(lua, |e| match name {
+        "page_head" => L::Node(e.nodes.next(e.page.page_head)),
+        "contrib_head" => L::Node(e.nodes.next(e.page.contrib_head)),
+        "adjust_head" => L::Node(e.nodes.next(e.ts.adjust_head)),
+        "pre_adjust_head" => L::Node(e.nodes.next(e.ts.pre_adjust_head)),
+        "best_page_break" => L::Node(e.page.best_break),
+        "least_page_cost" => L::Int(e.page.least_cost),
+        "best_size" => L::Int(e.page.best_size),
+        _ => L::None,
+    })?;
+    Ok(match r {
+        L::Node(p) if !p.is_null() => crate::nodelib::wrap(lua, p, false)?,
+        L::Int(n) => Value::Integer(i64::from(n)),
+        _ => Value::Nil,
+    })
+}
+
+/// `tex.setlist(name, value)`: a node (or nil) for the lists, a number
+/// for the others; anything else for a list is LuaTeX's fatal error.
+fn set_list(lua: &Lua, name: &str, v: Value) -> mlua::Result<()> {
+    use retex_engine::nodes::NodeRef;
+    let is_list = matches!(
+        name,
+        "page_head" | "contrib_head" | "adjust_head" | "pre_adjust_head" | "best_page_break"
+    );
+    if is_list {
+        let p = match &v {
+            Value::Nil => NodeRef::NULL,
+            Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+                NodeRef(u.borrow::<crate::nodelib::LNode>()?.0)
+            }
+            other => return Err(not_a_node(lua, other)),
+        };
+        return with_engine(lua, |e| {
+            let head = match name {
+                "page_head" => e.page.page_head,
+                "contrib_head" => e.page.contrib_head,
+                "adjust_head" => e.ts.adjust_head,
+                "pre_adjust_head" => e.ts.pre_adjust_head,
+                _ => {
+                    e.page.best_break = p;
+                    return;
+                }
+            };
+            e.nodes.set_next(head, NodeRef::NULL);
+            let tail = if p.is_null() {
+                head
+            } else {
+                e.nodes.link(head, p);
+                e.nodes.tail_of(p)
+            };
+            match name {
+                "page_head" => e.page.page_tail = tail,
+                "contrib_head" => {
+                    if let Some(l) = e.nest.first_mut() {
+                        l.tail = tail;
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+    let n = match v {
+        Value::Integer(n) => n as i32,
+        Value::Number(x) => x.round() as i32,
+        _ => return Ok(()),
+    };
+    with_engine(lua, |e| match name {
+        "least_page_cost" => e.page.least_cost = n,
+        "best_size" => e.page.best_size = n,
+        _ => {}
+    })
 }

@@ -1,0 +1,32 @@
+ restricted system commands enabled.
+(./lua-tex-functions.tex
+R 65536 131072 196608 1 2
+R 5 0 0 0 0
+R 0 0 0 0 0
+R 0 0 0 0 0
+R 65536 2 3 0 1
+R 12 13 14 15 16 false
+R false false 14 15
+R mcmlxxxiv  
+R 42 -7
+R cmr10 \f nullfont \nullfont
+R 0 10000 0 10000
+R 0
+R table nil nil nil
+R nil nil nil 0 nil nil nil nil nil nil 0 nil nil
+R 0 nil 0
+Overfull \vbox (15.0pt too high) detected at line 28
+R vlist 983040 nil
+R nil nil
+R nil
+R nil
+> \myf=select font cmr10.
+l.31 ...ont("myf", font.current()) p(id)}\show\myf
+                                                  
+> \myg=select font nullfont.
+l.32 ...a{tex.definefont(true, "myg", 0)}\show\myg
+                                                  
+R false)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on lua-tex-functions.log.

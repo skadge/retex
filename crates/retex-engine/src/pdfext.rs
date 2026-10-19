@@ -1035,7 +1035,7 @@ impl Engine {
             );
         } else if self.scan_keyword("endlink") {
             if self.mode.abs_kind() == crate::maincontrol::ModeKind::Vertical {
-                self.pdf_fatal("endlink cannot be used in vertical mode");
+                self.pdf_fatal("\\pdfextension endlink cannot be used in vertical mode");
             }
             self.append_whatsit(whatsit_sub::PDF_END_LINK, Whatsit::PdfEndLink);
         } else if self.scan_keyword("dest") {
