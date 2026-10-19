@@ -1097,11 +1097,18 @@ impl Engine {
     pub fn end_graf(&mut self) {
         if self.mode == Mode::Horizontal {
             let (head, tail) = (self.cur_list().head, self.cur_list().tail);
-            // A paragraph holding nothing but its \localpar node is empty
-            // too: LuaTeX discards it.
-            let only_local_par = self.nodes.next(head) == tail
-                && matches!(self.nodes.data(tail), NodeData::LocalPar { .. });
-            if head == tail || only_local_par {
+            // A paragraph holding nothing but \localpar and direction
+            // nodes is empty too: LuaTeX discards it (observed).
+            let mut p = self.nodes.next(head);
+            while !p.is_null()
+                && matches!(
+                    self.nodes.data(p),
+                    NodeData::LocalPar { .. } | NodeData::Dir { .. }
+                )
+            {
+                p = self.nodes.next(p);
+            }
+            if p.is_null() {
                 self.nodes.flush_list(tail);
                 self.pop_nest();
             } else {

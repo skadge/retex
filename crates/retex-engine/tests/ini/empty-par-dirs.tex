@@ -1,0 +1,12 @@
+% A paragraph holding only \localpar and direction nodes is discarded
+% at \par, as an empty one (observed); anything else makes a line.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\tracingonline1 \showboxdepth9 \showboxbreadth99 \parindent=5pt
+\textdir TRT \noindent\par\showlists
+\textdir TLT \noindent\textdir TRT\textdir TLT\textdir TRT\par\showlists
+\noindent\localrightbox{}\localleftbox{}\par\showlists
+\noindent\begingroup\textdir TRT\endgroup\par\showlists
+\textdir TRT \indent\setbox0\lastbox\begingroup\par\endgroup\showlists
+\noindent\textdir TLT\penalty5\par\showlists
+\end

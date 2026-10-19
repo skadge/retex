@@ -1,0 +1,71 @@
+ restricted system commands enabled.
+**empty-par-dirs.tex
+(./empty-par-dirs.tex
+
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.6 \textdir TRT \noindent\par\showlists
+                                        
+
+
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.7 ...r TRT\textdir TLT\textdir TRT\par\showlists
+                                                  
+
+
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.8 ...ocalrightbox{}\localleftbox{}\par\showlists
+                                                  
+
+
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.9 ...gingroup\textdir TRT\endgroup\par\showlists
+                                                  
+
+
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.10 ...\lastbox\begingroup\par\endgroup\showlists
+                                                  
+
+
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 0.0
+\hbox(0.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\begindir TRT
+.\enddir TRT
+.\begindir TLT
+.\penalty 5
+.\penalty 10000
+.\enddir TLT
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+total height 0.0
+ goal height 0.0
+prevdepth 0.0, prevgraf 1 line
+
+! OK.
+l.11 \noindent\textdir TLT\penalty5\par\showlists
+                                                 
+
+[0])
+Output written on empty-par-dirs.dvi (1 page, 132 bytes).
