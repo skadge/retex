@@ -1,0 +1,25 @@
+% With a define_font callback every \font calls it, also for a name and
+% size loaded before (no reuse); without one, the same request reuses the
+% font.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\x=cmr10 \font\y=cmr10 \font\z=cmr10 at 10pt \font\w=cmr10 at 10pt
+\message{[\fontid\x][\fontid\y][\fontid\z][\fontid\w]}
+\directlua{
+  callback.register("define_font", function(name, size)
+    texio.write_nl("CALL " .. name .. " " .. size)
+    return { name = name, size = (size > 0) and size or 655360,
+             characters = {}, parameters = {} }
+  end)
+}
+\font\a=cmr10 \font\b=cmr10 \font\c=cmr10 at 10pt \font\d=cmr10 at 10pt
+\message{[\fontid\a][\fontid\b][\fontid\c][\fontid\d]}
+\directlua{
+  callback.register("define_font", function(name, size)
+    texio.write_nl("CALL2 " .. name .. " " .. size)
+    return 1
+  end)
+}
+\font\e=cmr10 \message{[\fontid\e]}
+\font\f=cmr12 \message{[\fontid\f]}
+\end

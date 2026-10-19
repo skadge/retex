@@ -631,47 +631,36 @@ impl Engine {
             -1000
         };
         self.files.name_in_progress = false;
-        // Reuse a font loaded with the same name and size request (LuaTeX
-        // compares the requests: `at 10pt` does not reuse a font loaded at
-        // its design size of 10pt).
-        let existing = self
-            .fonts
-            .fonts
-            .iter()
-            .enumerate()
-            .skip(1)
-            .find(|(_, fi)| fi.name == name && fi.size_spec == size)
-            .map(|(i, _)| i);
-        let f = match existing {
-            Some(i) => i as u32,
-            None => match self.load_font(&name, size) {
-                Some(f) => f,
-                None => {
-                    self.print_err("Font ");
-                    self.sprint_cs(u);
-                    self.printer.print_char('=' as u32);
-                    self.printer.print_bytes(&name);
-                    if size >= 0 {
-                        self.printer.print_str(" at ");
-                        self.printer.print_scaled(size);
-                        self.printer.print_str("pt");
-                    } else if size != -1000 {
-                        self.printer.print_str(" scaled ");
-                        self.printer.print_int(i64::from(-size));
-                    }
-                    self.printer
-                        .print_str(" not loadable: Metric (TFM) file not found");
-                    self.help(&[
-                        "I wasn't able to read the size data for this font,",
-                        "so I will ignore the font specification.",
-                        "[Wizards can fix TFM files using TFtoPL/PLtoTF.]",
-                        "You might try inserting a different font spec;",
-                        "e.g., type `I\\font<same font id>=<substitute font name>'.",
-                    ]);
-                    self.error();
-                    0
+        // LuaTeX shares no fonts (unlike TeX's §1260): every \font loads
+        // again, through the define_font callback when there is one, which
+        // may return an existing id.
+        let f = match self.load_font(&name, size) {
+            Some(f) => f,
+            None => {
+                self.print_err("Font ");
+                self.sprint_cs(u);
+                self.printer.print_char('=' as u32);
+                self.printer.print_bytes(&name);
+                if size >= 0 {
+                    self.printer.print_str(" at ");
+                    self.printer.print_scaled(size);
+                    self.printer.print_str("pt");
+                } else if size != -1000 {
+                    self.printer.print_str(" scaled ");
+                    self.printer.print_int(i64::from(-size));
                 }
-            },
+                self.printer
+                    .print_str(" not loadable: Metric (TFM) file not found");
+                self.help(&[
+                    "I wasn't able to read the size data for this font,",
+                    "so I will ignore the font specification.",
+                    "[Wizards can fix TFM files using TFtoPL/PLtoTF.]",
+                    "You might try inserting a different font spec;",
+                    "e.g., type `I\\font<same font id>=<substitute font name>'.",
+                ]);
+                self.error();
+                0
+            }
         };
         if f != 0 && self.fonts.fonts[f as usize].size_spec == i32::MIN {
             self.fonts.fonts[f as usize].size_spec = size;
@@ -698,7 +687,20 @@ impl Engine {
         if let Some(h) = self.lua.clone()
             && h.has_callback("define_font")
         {
-            return h.define_font(self, name, size);
+            let before = self.fonts.fonts.len();
+            let f = h.define_font(self, name, size);
+            // A new font from a table without characters (observed).
+            if let Some(id) = f
+                && id as usize >= before
+                && self.fonts.fonts.get(id as usize).is_some_and(|fi| fi.chars.is_empty())
+            {
+                let n = String::from_utf8_lossy(&self.fonts.fonts[id as usize].name).into_owned();
+                self.luatex_warning(
+                    "font",
+                    &format!("lua-loaded font '{id}' with name '{n}' has no characters"),
+                );
+            }
+            return f;
         }
         let req = FontRequest {
             name: name.to_vec(),
