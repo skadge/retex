@@ -1332,9 +1332,12 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             let head = with_engine(lua, |e| match (head, cur) {
                 (None, _) | (_, None) => n,
                 (Some(h), Some(c)) => {
+                    // The tail of the new list is found before linking:
+                    // inserting a node after itself must not make a loop
+                    // (found by fuzzing).
                     let nx = e.nodes.next(c);
+                    let tail = tail(e, n);
                     e.nodes.link(c, n);
-                    let tail = e.nodes.tail_of(n);
                     e.nodes.link(tail, nx);
                     h
                 }
@@ -1356,13 +1359,13 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             let head = with_engine(lua, |e| match (head, cur) {
                 (None, _) => n,
                 (Some(h), None) => {
-                    let t = e.nodes.tail_of(h);
+                    let t = tail(e, h);
                     e.nodes.link(t, n);
                     h
                 }
                 (Some(h), Some(c)) => {
                     let pv = e.nodes.get(c).prev;
-                    let tail = e.nodes.tail_of(n);
+                    let tail = tail(e, n);
                     e.nodes.link(tail, c);
                     if c == h || pv.is_null() {
                         e.nodes.get_mut(n).prev = NodeRef::NULL;
