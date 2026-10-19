@@ -31,11 +31,18 @@ use crate::with_engine;
 #[derive(Default)]
 pub struct FontState {
     loader: Option<retex_font::FontLoader>,
-    /// Engine font id of each loaded font (by `LoadedFont` identity):
-    /// luaotfload returns the id of a font already loaded for an
-    /// equivalent request (e.g. `Latin Modern Math/B` when there is no
-    /// bold) instead of a new font.
-    ids: HashMap<usize, u32>,
+    /// Engine font id of each loaded font (by `LoadedFont` identity, and
+    /// whether the request was `scaled`): luaotfload returns the id of a
+    /// font already loaded for an equivalent request (e.g. `Latin Modern
+    /// Math/B` when there is no bold) instead of a new font. Observed: a
+    /// `scaled` request (a computed size) and an `at` request for the same
+    /// size give two fonts.
+    ids: HashMap<(usize, bool), u32>,
+    /// Whether the installed luaotfload is older than 3.29 (read once
+    /// from `luaotfload.sty`): those versions give fonts their design
+    /// size (so `\fontname` has no `at` clause at that size), 3.29 gives
+    /// them 0 (observed with 3.28 and 3.29).
+    legacy_design_size: Option<bool>,
     /// Whether the log tells that the font name database was loaded.
     db_announced: bool,
 }
@@ -365,6 +372,35 @@ fn names_cache_dir(e: &mut retex_engine::Engine) -> String {
     format!("{root}/luatex-cache/generic/names")
 }
 
+/// Whether the `luaotfload.sty` found is older than version 3.29 (its
+/// `\ProvidesPackage` line, `[2024/02/14 v3.28 …]`).
+fn legacy_luaotfload(e: &mut Engine) -> bool {
+    let Some(path) = e.kpse.as_ref().and_then(|k| {
+        k.borrow_mut()
+            .find_file("luaotfload.sty", retex_kpath::FileFormat::Tex)
+    }) else {
+        return false;
+    };
+    let Ok(text) = std::fs::read(path) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&text);
+    let Some(at) = text.find("\\ProvidesPackage{luaotfload}") else {
+        return false;
+    };
+    let rest = &text[at..];
+    let Some(v) = rest.find(" v").map(|i| &rest[i + 2..]) else {
+        return false;
+    };
+    let ver: String = v
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let mut parts = ver.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    (major, minor) < (3, 29) && major > 0
+}
+
 /// Loads a font for the `define_font` callback and registers it with the
 /// engine. Returns the engine font id, or nil if the font cannot be loaded.
 fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
@@ -424,12 +460,23 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         })?;
         return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
-    let key = Arc::as_ptr(&font) as usize;
+    let key = (Arc::as_ptr(&font) as usize, size < 0);
     if let Some(&id) = state.borrow().ids.get(&key) {
         return Ok(Value::Integer(i64::from(id)));
     }
+    let known = state.borrow().legacy_design_size;
+    let legacy = match known {
+        Some(l) => l,
+        None => with_engine(lua, legacy_luaotfload)?,
+    };
+    state.borrow_mut().legacy_design_size = Some(legacy);
     let id = with_engine(lua, |e| {
         let tex = &font.tex;
+        let design_size = if legacy {
+            retex_font::texfont::design_size(&font.file).round() as i32
+        } else {
+            tex.design_size
+        };
         let mut params = vec![0; tex.params.len() + 1];
         for (i, p) in tex.params.iter().enumerate() {
             params[i + 1] = *p;
@@ -453,7 +500,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         let info = FontInfo {
             name: tex.name.clone().into_bytes(),
             size: tex.size,
-            design_size: tex.design_size,
+            design_size,
             checksum: 0,
             params,
             chars,
