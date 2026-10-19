@@ -37,6 +37,10 @@ impl Engine {
     /// Flushes all output and lists the output files that are open.
     pub fn snapshot_outputs(&mut self) -> Vec<OpenOutput> {
         self.printer.flush();
+        if let Some(b) = self.backend.as_mut() {
+            // A failure shows when the file is reopened.
+            let _ = b.suspend();
+        }
         let mut out = Vec::new();
         if self.printer.log_opened()
             && let Some(path) = &self.files.log_name
@@ -63,6 +67,9 @@ impl Engine {
     /// listed by [`snapshot_outputs`](Self::snapshot_outputs), truncated to
     /// their length at the snapshot.
     pub fn resume_outputs(&mut self, outputs: &[OpenOutput]) -> std::io::Result<()> {
+        if let Some(b) = self.backend.as_mut() {
+            b.resume()?;
+        }
         for o in outputs {
             let mut f = std::fs::OpenOptions::new().write(true).open(&o.path)?;
             f.set_len(o.len)?;

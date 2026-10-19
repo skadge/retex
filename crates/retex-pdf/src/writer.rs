@@ -158,6 +158,11 @@ struct Deferred {
 pub type ObjStmStats = Rc<Cell<(u32, u32)>>;
 
 impl<W: Write> PdfWriter<W> {
+    /// The output the file is written to.
+    pub fn output_mut(&mut self) -> &mut W {
+        &mut self.out.inner
+    }
+
     /// Creates a writer and writes the file header.
     pub fn new(out: W, opts: WriterOptions) -> Result<Self, Error> {
         Self::with_counter(out, opts, ObjCounter::default())

@@ -52,6 +52,19 @@ pub trait Backend {
         self.literal(0, &d, x, y);
     }
 
+    /// Before the process forks for a preamble snapshot: writes out what
+    /// is buffered (see [`resume`](Self::resume)).
+    fn suspend(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    /// In a process resumed from a preamble snapshot: reopens the output
+    /// file opened before the snapshot, cut back to its length then (the
+    /// forked processes share the file's position otherwise).
+    fn resume(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+
     /// Gives up the output file: with `remove`, it is deleted (after a
     /// fatal error), otherwise left empty (no pages), as LuaTeX does.
     fn abandon(&mut self, _remove: bool) {}

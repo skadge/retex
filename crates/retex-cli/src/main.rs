@@ -1226,6 +1226,12 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn current_page_object(&self) -> Option<i32> {
         self.inner.as_ref()?.current_page_object()
     }
+    fn suspend(&mut self) -> std::io::Result<()> {
+        self.inner.as_mut().map_or(Ok(()), |b| b.suspend())
+    }
+    fn resume(&mut self) -> std::io::Result<()> {
+        self.inner.as_mut().map_or(Ok(()), |b| b.resume())
+    }
     fn abandon(&mut self, remove: bool) {
         if let Some(b) = self.inner.as_mut() {
             b.abandon(remove);

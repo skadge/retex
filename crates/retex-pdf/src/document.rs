@@ -273,6 +273,11 @@ pub struct Document<W: Write> {
 }
 
 impl<W: Write> Document<W> {
+    /// The output the file is written to.
+    pub fn output_mut(&mut self) -> &mut W {
+        self.w.output_mut()
+    }
+
     /// Starts a document, writing the PDF header to `out`.
     pub fn new(out: W, opts: Options) -> Result<Self, Error> {
         Ok(Document {

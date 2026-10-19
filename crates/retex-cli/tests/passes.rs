@@ -183,6 +183,7 @@ fn later_passes_resume_from_the_preamble_snapshot() {
     std::fs::write(
         dir.join("snap.ini"),
         "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\directlua{tex.enableprimitives('', tex.extraprimitives())}\n\
          \\def\\document{\\message{[document]}}\n\\dump\n",
     )
     .unwrap();
@@ -197,6 +198,7 @@ fn later_passes_resume_from_the_preamble_snapshot() {
     std::fs::write(
         dir.join("doc.tex"),
         "\\immediate\\openout3=pre.txt \\immediate\\write3{preamble}\n\
+         \\outputmode=1 \\setbox0\\hbox{x}\\immediate\\saveboxresource0\n\
          \\message{[preamble]}\n\
          \\document\n\
          \\immediate\\openin1=test.aux\n\
@@ -204,11 +206,12 @@ fn later_passes_resume_from_the_preamble_snapshot() {
          \\ifnum\\count1<3 \\advance\\count1 1 \\fi\n\
          \\immediate\\write3{body \\the\\count1}\\immediate\\closeout3\n\
          \\immediate\\openout2=test.aux \\immediate\\write2{\\the\\count1}\\immediate\\closeout2\n\
+         \\shipout\\hbox{\\useboxresource\\lastsavedboxresourceindex}\n\
          \\csname end\\endcsname\n",
     )
     .unwrap();
     let run = |snapshots: bool| {
-        for f in ["test.aux", "pre.txt", "doc.log"] {
+        for f in ["test.aux", "pre.txt", "doc.log", "doc.pdf"] {
             let _ = std::fs::remove_file(dir.join(f));
         }
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
@@ -223,6 +226,9 @@ fn later_passes_resume_from_the_preamble_snapshot() {
         let out = cmd.output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr).into_owned();
         let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
+        // The PDF, opened in the preamble for the form, is written once.
+        let pdf = std::fs::read(dir.join("doc.pdf")).unwrap_or_default();
+        assert_eq!(pdf.windows(5).filter(|w| w == b"%PDF-").count(), 1);
         (err, read("doc.log"), read("pre.txt"), read("test.aux"))
     };
     let (err, log, pre, aux) = run(true);

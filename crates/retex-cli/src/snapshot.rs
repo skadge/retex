@@ -10,7 +10,8 @@
 //! again, and the new child continues from the snapshot. The parent never
 //! returns into its own engine: it runs the driver and exits.
 //!
-//! Output files open at the snapshot (the log, `\openout` streams) are
+//! Output files open at the snapshot (the log, `\openout` streams, and the
+//! PDF when the preamble wrote a form or an image with `\immediate`) are
 //! flushed before the fork and reopened by each resumed pass, cut back to
 //! their length at the snapshot. The snapshot is not used (the driver
 //! falls back to complete passes) if a file read before it has changed,

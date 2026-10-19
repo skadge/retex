@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::BufWriter;
+use std::io::{BufWriter, Seek, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,6 +23,8 @@ pub struct PdfBackend {
     path: PathBuf,
     display_name: String,
     doc: Option<Document<BufWriter<File>>>,
+    /// The length of the file at the preamble snapshot, if it was open.
+    snapshot_len: Option<u64>,
     /// PDF font of each engine font, and the font data.
     fonts: HashMap<u32, (FontId, Arc<LoadedFont>), retex_engine::hash::FastHash>,
     /// Font data by PDF font id (for subsetting at the end).
@@ -58,6 +60,7 @@ impl PdfBackend {
             path,
             display_name,
             doc: None,
+            snapshot_len: None,
             fonts: HashMap::default(),
             by_pdf_font: HashMap::new(),
             font_map: None,
@@ -636,6 +639,25 @@ impl Backend for PdfBackend {
         {
             self.error = Some(e.to_string());
         }
+    }
+
+    fn suspend(&mut self) -> std::io::Result<()> {
+        self.snapshot_len = None;
+        if let Some(doc) = self.doc.as_mut() {
+            doc.output_mut().flush()?;
+            self.snapshot_len = Some(std::fs::metadata(&self.path)?.len());
+        }
+        Ok(())
+    }
+
+    fn resume(&mut self) -> std::io::Result<()> {
+        if let (Some(doc), Some(len)) = (self.doc.as_mut(), self.snapshot_len) {
+            let mut f = std::fs::OpenOptions::new().write(true).open(&self.path)?;
+            f.set_len(len)?;
+            f.seek(std::io::SeekFrom::End(0))?;
+            *doc.output_mut().get_mut() = f;
+        }
+        Ok(())
     }
 
     fn abandon(&mut self, remove: bool) {
