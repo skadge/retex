@@ -1,0 +1,28 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% When the name of an image used in a box resource is printed.
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=300pt \pageheight=200pt
+\saveimageresource width 20pt {example-image-a.pdf}
+\edef\img{\the\lastsavedimageresourceindex}
+\setbox0\hbox{\useimageresource\img}
+\saveboxresource0 \edef\frm{\the\lastsavedboxresourceindex}
+\message{[a]}
+\shipout\hbox{\useboxresource\frm}
+\message{[b]}
+\shipout\hbox{\vrule width 10pt height 10pt}
+\message{[c]}
+\saveimageresource width 20pt {example-image-b.pdf}
+\edef\imgb{\the\lastsavedimageresourceindex}
+\shipout\hbox{\useimageresource\imgb}
+\message{[d]}
+\shipout\hbox{\vrule width 10pt height 10pt}
+% Two forms on a page, the first with an image, shown as shipped out.
+\saveimageresource width 20pt {example-image-c.pdf}
+\edef\imgc{\the\lastsavedimageresourceindex}
+\setbox0\hbox{\useimageresource\imgc}
+\saveboxresource0 \edef\frmc{\the\lastsavedboxresourceindex}
+\setbox0\hbox{\vrule width 5pt height 5pt}
+\saveboxresource0 \edef\frmd{\the\lastsavedboxresourceindex}
+\tracingoutput=1 \showboxdepth=1 \showboxbreadth=1
+\shipout\hbox{\useboxresource\frmc\useboxresource\frmd}
+\end
