@@ -1280,9 +1280,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 if !nx.is_null() && c == h {
                     e.nodes.get_mut(nx).prev = NodeRef::NULL;
                 }
-                let n = e.nodes.get_mut(c);
-                n.next = NodeRef::NULL;
-                n.prev = NodeRef::NULL;
+                // Observed: the removed node keeps its links.
                 (head, nx)
             })?;
             Ok(MultiValue::from_iter([
