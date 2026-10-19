@@ -1,0 +1,7 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \pdfvariable omitinfodict: no information dictionary (one object less).
+\outputmode=1 \pdfvariable minorversion=7 \pagewidth=300pt \pageheight=200pt
+\pdfvariable omitinfodict=1
+\shipout\hbox{\vrule width 10pt height 10pt}
+\end
