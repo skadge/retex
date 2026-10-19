@@ -67,7 +67,7 @@ pass.
 cargo build --release
 ```
 
-Requires Rust 1.93 or later and an installed TeX Live 2025 tree. retex reads
+Requires Rust 1.88 or later and an installed TeX Live 2025 tree. retex reads
 the LaTeX macro files and fonts from it, and the environment variables and
 `texmf.cnf` settings that kpathsea and LuaTeX use (`TEXINPUTS`, `TEXFONTS`,
 `openout_any`, `shell_escape`, …). It is tested on Linux.

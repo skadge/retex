@@ -1016,7 +1016,7 @@ impl Engine {
                 let n = self.cur_val;
                 let v = match &self.eqtb.etex_shape[m as usize].val {
                     None => 0,
-                    Some(s) if n < 0 => 0,
+                    Some(_) if n < 0 => 0,
                     Some(s) => {
                         let len = s.len() as i32;
                         if n == 0 {

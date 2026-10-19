@@ -18,7 +18,7 @@
   l3build test suites diff byte for byte.
 * **Dependencies.** Only well-established, stable crates, each justified in
   `DEPENDENCIES.md`. Adding one requires an entry there.
-* **MSRV.** Rust 1.93 (`rust-version` in the workspace manifest).
+* **MSRV.** Rust 1.88 (`rust-version` in the workspace manifest).
 * **Style.** `rustfmt` defaults; doc comments on every public item; module
   docs explain the TeX concepts involved and cite *TeX: The Program* (§ numbers)
   or the LuaTeX manual where relevant.
