@@ -128,6 +128,8 @@ pub struct DocExtras {
     pub to_unicode: Option<HashMap<String, Vec<u16>>>,
     /// `\pdfvariable omitcharset`.
     pub omit_charset: bool,
+    /// `\pdfvariable omitinfodict`: no information dictionary.
+    pub omit_info: bool,
 }
 
 /// `/ProcSet` entry `/ImageB` (grey images).
@@ -1395,12 +1397,17 @@ impl<W: Write> Document<W> {
         }
         c.extend_from_slice(b" >>");
         self.w.write_object(catalog, &c)?;
-        let info = self.w.alloc();
-        self.w
-            .write_object_direct(info, &self.opts.info.dictionary())?;
+        let info = if extras.omit_info {
+            None
+        } else {
+            let info = self.w.alloc();
+            self.w
+                .write_object_direct(info, &self.opts.info.dictionary())?;
+            Some(info)
+        };
         let trailer = Trailer {
             root: Some(catalog),
-            info: Some(info),
+            info,
             id: self.opts.info.id(),
             extra: extras.trailer.clone(),
             raw_id: (!extras.trailer_id.is_empty()).then(|| extras.trailer_id.clone()),

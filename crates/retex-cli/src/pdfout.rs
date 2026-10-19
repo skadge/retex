@@ -869,6 +869,7 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
     let e = doc.extras_mut();
     let int = |i: u32| engine.eqtb.int(i);
     e.omit_charset = int(159) != 0;
+    e.omit_info = int(160) != 0;
     e.to_unicode = (int(154) > 0).then(|| {
         let mut t = std::collections::HashMap::new();
         for (name, value) in &pdf.glyph_to_unicode {
