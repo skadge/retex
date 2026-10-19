@@ -55,7 +55,8 @@ faster.
 
 * LuaHBTeX 1.22.0 (TeX Live 2025/Debian); LaTeX2e 2025-11-01; L3 2026-01-19.
 * `lualatex samples/m0.tex` takes ≈ 0.44 s wall time (see `bench/BASELINE.md`).
-* Rust 1.93 (system toolchain).
+* Rust 1.93 (rustup). The minimum supported version is 1.88, so the
+  `rustc-1.89` and `rustc-1.91` packages of Ubuntu 24.04 build retex.
 
 ## Milestones
 
@@ -180,7 +181,7 @@ the engine state taken just before the first read of an auxiliary file.
 1.0 is tagged when:
 
 1. **Conformance**: every test that real luatex passes in the latex2e, l3
-   and pgf suites also passes with retex.
+   and pgf suites also passes with retex (open: five tests, see *Status*).
 2. **Command line**: every `luatex` option is accepted and has its effect
    (done; see CHANGELOG).
 3. **SyncTeX**: `-synctex=1` writes a `.synctex.gz` file with which
@@ -471,15 +472,22 @@ native macros already accept the definitions of TeX Live 2022–2024 (branch
 
 ## Status
 
+"Done" means the milestone's samples and suites pass; the speed target is
+listed separately.
+
 | milestone | status |
 |---|---|
-| M0 | done (tag `v0.1.0-m0`): raster-identical m0; ~80 ms vs lualatex's ~0.45 s (5–6×), the 10× target is revisited with M1's larger documents |
-| M1 | in progress: BibTeX/biber in the pass driver, readable default output; microtype (character protrusion and font expansion) done, raster-identical on text; fonts (fontspec) and math under way |
-| M2, M3 | not started (math core under way for M1) |
-| M4 | in progress: image inclusion done (PNG, JPEG, PDF pages, box resources): `graphics-raster.tex` and `graphics-pdf.tex` pixel-identical, about 5× faster than lualatex; PDF interactive features done (annotations, links, destinations, outlines, `\pdfextension` objects and dictionaries, page colour stacks), byte-identical to luatex on uncompressed test documents; `color-links.tex` waits for math (footnote, `\url`); Type 1 and virtual fonts done: the three `fonts-*.tex` samples are pixel-identical |
-| M5 | in progress: the five `samples/m5/` TikZ documents are raster-identical (about 1.4× faster than lualatex: loading TikZ is 3× faster, drawing about as fast); `cargo xtask pgf` passes 100 of the 111 tests luatex passes. Left: graph drawing needs LuaTeX's random generator (3 tests), Type 1/virtual fonts (1), the `.tpf` PDF tests differ only in font subset tags (6, plus image objects in one) |
-| M6, M7 | not started |
-| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros under way on branch `perf-native`) |
+| M0 | done (tag `v0.1.0-m0`): raster-identical m0, 0.08 s vs lualatex's 0.45 s |
+| M1 | done: the five `samples/m1/` documents are raster-identical (microtype included); automatic passes with BibTeX and biber; readable default output with explained errors and hints. The latex2e suite passes 1104 of the 1108 tests luatex passes: the four left (`tlb-utf8-{dec,undec}-cp1252`, with and without `-2017`) differ in one character of the error context LuaTeX prints after invalid UTF-8, read from stale bytes of its input buffer |
+| M2 | done: the Lua API that LaTeX, expl3, pgf, luaotfload's users and the latex-lab tagging code need; the l3 suite passes all 255 tests luatex passes |
+| M3 | done: the three `samples/m3/` documents are raster-identical (TFM and OpenType math, amsmath, unicode-math) |
+| M4 | done: the nine `samples/m4/` documents are raster-identical (PNG, JPEG and PDF images, colour, hyperref, Type 1, virtual, OpenType and TrueType fonts) |
+| M5 | done except one test: the five `samples/m5/` documents are raster-identical; `cargo xtask pgf` passes 110 of the 111 tests luatex passes. Left: `pgfmanual-en-base-images` (config-examples-pdf), whose image objects differ from luatex's; subset tags of embedded fonts differ in six `.tpf` tests, which are counted as passing (`pass-tags`) |
+| M6 | partly done: fontspec with OpenType and TrueType fonts (node and base mode, `color=`, the TeX tree and fontconfig directories as luaotfload indexes them, TrueType embedding and subsetting). Not yet: makeindex from the pass driver, samples for babel/polyglossia, checks of `mode=harf` against luahbtex (retex shapes natively in both modes) |
+| M7 | partly done: fuzzing (`crates/retex-fuzz`: TeX, Lua, LaTeX and OpenType inputs), later passes resumed from a snapshot taken at `\begin{document}`. Not yet: nightly CTAN/arXiv corpus runs |
+| speed | the milestones' 10× target is not met: 5.6× on m0, 1.8× on one pass of the project proposal, 1.5× on its full build; P3 is the plan |
+| 1.0 gates | command line and SyncTeX done; conformance open on the five tests above (1.0.0-rc.2) |
+| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros, l3fp and pgfmath under way on branch `perf-native`) |
 | P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
 | P14 | after 1.0: TeX Live 2026 (its LaTeX format does not build yet) |
-| complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |
+| real-world samples | the ACM article is raster-identical (3 pages); the ACM test article differs on one of 9 pages (1532 pixels at 300 dpi, not yet investigated). The 30-page project proposal builds in 44.4 s from a clean directory (lualatex, biber, lualatex ×2: 67.9 s); its `output.pdf` reference comes from TeX Live 2023, so page comparisons need a TeX Live 2025 reference build |
