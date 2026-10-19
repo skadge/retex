@@ -126,15 +126,26 @@ impl FontLoader {
                 .collect();
             // Then the system font directories luaotfload also indexes,
             // unless the search paths cover them already (directories are
-            // scanned recursively).
+            // scanned recursively). A user's own font directories come
+            // first: luaotfload takes `EB Garamond` from `~/.fonts` rather
+            // than from the TeX tree (observed).
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            let mut user = Vec::new();
             for d in crate::fontconfig::font_dirs() {
                 let covered = dirs
                     .iter()
                     .any(|e| !e.as_os_str().is_empty() && e != Path::new(".") && d.starts_with(e));
-                if !covered {
+                if covered {
+                    continue;
+                }
+                if home.as_ref().is_some_and(|h| d.starts_with(h)) {
+                    user.push(d);
+                } else {
                     dirs.push(d);
                 }
             }
+            user.append(&mut dirs);
+            let dirs = user;
             self.names = Some(NameDatabase::scan(&dirs));
         }
         self.names.get_or_insert_default()

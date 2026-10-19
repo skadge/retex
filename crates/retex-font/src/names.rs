@@ -5,15 +5,26 @@
 //! directories. Matching rules, from black-box tests:
 //!
 //! * Names are compared case-insensitively, ignoring spaces, hyphens and
-//!   underscores, against the family name (name ids 16 and 1), the full
-//!   name (4), the PostScript name (6) and the file name stem.
+//!   underscores, against the family name, the full name (name id 4), the
+//!   PostScript name (6) and the file name stem. The family and subfamily
+//!   are the typographic ones (ids 16 and 17) when the font has them, else
+//!   ids 1 and 2: `LM Roman 10` (id 1 of `lmroman10-regular`, whose id 16
+//!   is `Latin Modern Roman`) is not found.
 //! * A family name selects the member whose subfamily matches the style
-//!   modifier (`/B`, `/I`, `/BI`; regular otherwise). Without such a
-//!   member the regular one is used (`Latin Modern Roman Demi/BI` is
-//!   the demi regular, not its oblique).
-//! * Among optical sizes of one family (the `GPOS` `size` feature) the
-//!   font whose size range `(start, end]` contains the requested size
-//!   wins; otherwise the one with the closest design size. The range is in
+//!   modifier (`/B`, `/I`, `/BI`; regular otherwise). Only plain style
+//!   names match, after a leading size (`10 Regular`): `Regular`, `Book`,
+//!   `Normal`, `Roman`, `Bold`, `Italic`, `Oblique`, `Bold Italic`, `Bold
+//!   Oblique`; `Black`, `Light` or `SemiBold` members are found by their
+//!   full names only (`Noto Sans` is `NotoSans-Regular`, not
+//!   `NotoSans-Black`). Without a member of the requested style the
+//!   regular one is used (`Latin Modern Roman Demi/BI` is the demi
+//!   regular, not its oblique).
+//! * Fonts without optical sizes come first: `EB Garamond` at 8pt is the
+//!   TeX tree's (or a user's) `EBGaramond-Regular`, not the installed
+//!   `EBGaramond08-Regular`, whose size range contains 8pt. Among optical
+//!   sizes of one family (the `GPOS` `size` feature) the font whose size
+//!   range `(start, end]` contains the requested size wins; otherwise the
+//!   one with the closest design size. The range is in
 //!   decipoints of PostScript points, so 9.5pt (94.65 dp) selects the
 //!   range (85, 95] but 9.54pt (95.04 dp) selects (95, 110]. A `scaled`
 //!   size counts as 10pt.
@@ -37,8 +48,8 @@ pub struct NameEntry {
     pub psname: String,
     /// Normalized file stem.
     pub stem: String,
-    /// The style, from the subfamily name.
-    pub style: Style,
+    /// The style, from the subfamily name (`None`: not a plain style).
+    pub style: Option<Style>,
     /// Design size and range in decipoints (`[size, start, end]`), if
     /// the font has a `size` feature.
     pub size: Option<[u16; 3]>,
@@ -59,15 +70,16 @@ pub fn normalize(s: &str) -> String {
         .collect()
 }
 
-fn style_of(subfamily: &str) -> Style {
-    let s = subfamily.to_ascii_lowercase();
-    let bold = s.contains("bold");
-    let italic = s.contains("italic") || s.contains("oblique");
-    match (bold, italic) {
-        (true, true) => Style::BoldItalic,
-        (true, false) => Style::Bold,
-        (false, true) => Style::Italic,
-        (false, false) => Style::Regular,
+/// The style a subfamily name stands for, if it is a plain one (after a
+/// leading optical size, as in `10 Regular`).
+fn style_of(subfamily: &str) -> Option<Style> {
+    let s = normalize(subfamily);
+    match s.trim_start_matches(|c: char| c.is_ascii_digit()) {
+        "" | "regular" | "book" | "normal" | "roman" => Some(Style::Regular),
+        "bold" => Some(Style::Bold),
+        "italic" | "oblique" => Some(Style::Italic),
+        "bolditalic" | "boldoblique" => Some(Style::BoldItalic),
+        _ => None,
     }
 }
 
@@ -115,16 +127,12 @@ impl NameEntry {
                 .min_by_key(|n| (n.platform_id != 3, n.language_id != 0x409))
                 .map(|n| n.value.clone())
         };
-        let mut families = Vec::new();
-        for id in [16, 1] {
-            if let Some(f) = get(id) {
-                let f = normalize(&f);
-                if !families.contains(&f) {
-                    families.push(f);
-                }
-            }
-        }
-        let sub = get(17).or_else(|| get(2)).unwrap_or_default();
+        let (family, sub) = match get(16) {
+            Some(f) => (Some(f), get(17).or_else(|| get(2))),
+            None => (get(1), get(2)),
+        };
+        let families: Vec<String> = family.iter().map(|f| normalize(f)).collect();
+        let sub = sub.unwrap_or_default();
         let size = dir
             .table(&data, Tag::new("GPOS"))
             .ok()
@@ -205,7 +213,7 @@ impl NameDatabase {
         let mut cands: Vec<&NameEntry> = self
             .entries
             .iter()
-            .filter(|e| e.families.contains(&n) && e.style == style)
+            .filter(|e| e.families.contains(&n) && e.style == Some(style))
             .collect();
         if cands.is_empty() {
             // "Family Style" written out, e.g. "TeX Gyre Pagella Bold".
@@ -216,9 +224,10 @@ impl NameDatabase {
                     e.fullname == n
                         || e.families.iter().any(|f| {
                             n.starts_with(f.as_str())
+                                && e.style.is_some()
                                 && style_of(&n[f.len()..]) == e.style
                                 && !n[f.len()..].is_empty()
-                                && e.style != Style::Regular
+                                && e.style != Some(Style::Regular)
                         })
                 })
                 .collect();
@@ -239,10 +248,10 @@ impl NameDatabase {
             10.0
         };
         let dp = pt * 720.0 / 72.27;
-        let sized: Vec<&&NameEntry> = cands.iter().filter(|e| e.size.is_some()).collect();
-        if sized.is_empty() {
-            return Some(&cands[0].path);
+        if let Some(e) = cands.iter().find(|e| e.size.is_none()) {
+            return Some(&e.path);
         }
+        let sized: Vec<&&NameEntry> = cands.iter().collect();
         if let Some(e) = sized.iter().find(|e| {
             let [_, lo, hi] = e.size.unwrap_or_default();
             hi > 0 && f64::from(lo) < dp && dp <= f64::from(hi)
@@ -257,5 +266,75 @@ impl NameDatabase {
                 da.total_cmp(&db)
             })
             .map(|e| e.path.as_path())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(path: &str, family: &str, style: Option<Style>, size: Option<[u16; 3]>) -> NameEntry {
+        NameEntry {
+            path: PathBuf::from(path),
+            families: vec![normalize(family)],
+            fullname: normalize(path),
+            psname: String::new(),
+            stem: normalize(path),
+            style,
+            size,
+        }
+    }
+
+    #[test]
+    fn plain_style_names_only() {
+        assert_eq!(style_of("Regular"), Some(Style::Regular));
+        assert_eq!(style_of("Book"), Some(Style::Regular));
+        assert_eq!(style_of("10 Regular"), Some(Style::Regular));
+        assert_eq!(style_of("Bold Italic"), Some(Style::BoldItalic));
+        assert_eq!(style_of("Oblique"), Some(Style::Italic));
+        assert_eq!(style_of("Black"), None);
+        assert_eq!(style_of("SemiBold"), None);
+        assert_eq!(style_of("Medium Italic"), None);
+    }
+
+    #[test]
+    fn fonts_without_optical_sizes_come_first() {
+        let db = NameDatabase {
+            entries: vec![
+                entry(
+                    "a08",
+                    "EB Garamond",
+                    Some(Style::Regular),
+                    Some([80, 0, 94]),
+                ),
+                entry("b", "EB Garamond", Some(Style::Regular), None),
+                entry("black", "EB Garamond", None, None),
+            ],
+        };
+        assert_eq!(
+            db.lookup("EB Garamond", Style::Regular, 8 * 65536),
+            Some(Path::new("b"))
+        );
+        // Optical sizes only: by range.
+        let db = NameDatabase {
+            entries: vec![
+                entry(
+                    "lm10",
+                    "Latin Modern Roman",
+                    Some(Style::Regular),
+                    Some([100, 95, 110]),
+                ),
+                entry(
+                    "lm8",
+                    "Latin Modern Roman",
+                    Some(Style::Regular),
+                    Some([80, 0, 85]),
+                ),
+            ],
+        };
+        assert_eq!(
+            db.lookup("Latin Modern Roman", Style::Regular, 8 * 65536),
+            Some(Path::new("lm8"))
+        );
     }
 }
