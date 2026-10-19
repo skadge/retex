@@ -92,6 +92,7 @@ pub fn run(args: Args) -> Result<bool> {
         meta,
         setup: EngineSetup::SpecialFormats { harness },
         env: Vec::new(),
+        extra_files: Vec::new(),
         chunk: 1,
         rerun_across_configs: true,
     };

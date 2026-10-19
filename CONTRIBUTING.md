@@ -238,6 +238,31 @@ module's own configuration.
   a format of its own that it finds on the format search path (the test
   directory) and otherwise uses its format cache.
 
+### babel suite
+
+```sh
+cargo xtask babel --baseline              # real luatex -> bench/babel-baseline.json
+cargo xtask babel                         # candidate   -> bench/babel-results.json
+cargo xtask babel --filter 'tlb18' -j 4
+```
+
+This runs the l3build regression tests of <https://github.com/latex3/babel>,
+cloned into `target/babel` at the commit pinned in `xtask/babel.lock` (the
+babel release of the installed TeX Live). The options, outputs and gate are
+those of `pgf`; test ids are `CONFIG/NAME`.
+
+* **Tests.** babel's `build` configuration only lists pdftex, and l3build
+  skips the other engines. Every configuration without luatex gets a
+  generated twin in the worker mirrors (never in the checkout):
+  `config-luatex.lua` for `build`, with `checkengines = {"luatex"}`,
+  `stdengine = "luatex"` and the same `testfiledir`. So all tests run with
+  luatex: `config-luatex/NAME` (`testfiles`) and `config-lua/NAME`
+  (`testfiles-lua`). Most references were made with pdftex, so most tests
+  fail with the real luatex too; the baseline decides which tests count.
+* **Engine override.** babel unpacks its sources with pdftex and builds no
+  format; the tests run `luahbtex --fmt=lualatex`, replaced through `PATH`
+  as for the LaTeX team's suites.
+
 ## Profiling
 
 `RETEX_TIMING=1` prints phase timings (format load, Lua chunks, font

@@ -7,9 +7,11 @@
 //! * `cargo xtask pgf`: the pgf/TikZ l3build suite with the candidate engine.
 //! * `cargo xtask latex2e`, `cargo xtask l3`: the LaTeX team's l3build
 //!   suites (kernel and required packages; expl3).
+//! * `cargo xtask babel`: babel's l3build suite.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
+mod babel;
 mod bench;
 mod diff;
 mod l3build;
@@ -34,6 +36,7 @@ commands:
          [--engine CMD] [--baseline] [--filter REGEX] [-j N] [--timeout SECS] [--list]
   latex2e                 run the latex3/latex2e l3build suite (luatex engine)
   l3                      run the latex3/latex3 (expl3) l3build suite (luatex engine)
+  babel                   run the latex3/babel l3build suite (luatex engine)
          (same options as pgf)
 
 The default candidate engine is target/release/retex.";
@@ -53,6 +56,7 @@ fn main() -> ExitCode {
         "pgf" => pgf::run(args),
         "latex2e" => latex::run("latex2e", args),
         "l3" => latex::run("l3", args),
+        "babel" => babel::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)

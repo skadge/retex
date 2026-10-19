@@ -80,6 +80,7 @@ pub fn run(suite: &'static str, args: Args) -> Result<bool> {
             ("GITHUB_REF_TYPE".into(), "branch".into()),
             ("GITHUB_REF_NAME".into(), "main".into()),
         ],
+        extra_files: Vec::new(),
         chunk: 25,
         rerun_across_configs: false,
     };
@@ -87,7 +88,7 @@ pub fn run(suite: &'static str, args: Args) -> Result<bool> {
 }
 
 /// Removes Lua comments (`--` to the end of the line, and `--[[ ... ]]`).
-fn strip_comments(text: &str) -> String {
+pub(crate) fn strip_comments(text: &str) -> String {
     let block = Regex::new(r"(?s)--\[(=*)\[.*?\]\]").expect("valid regex");
     let text = block.replace_all(text, "");
     let line = Regex::new(r"--[^\n]*").expect("valid regex");
@@ -96,7 +97,7 @@ fn strip_comments(text: &str) -> String {
 
 /// The strings of a table assigned to `var` at the start of a line
 /// (`var = {"a", "b"}`, also `var = var or {...}` over several lines).
-fn lua_list(text: &str, var: &str) -> Option<Vec<String>> {
+pub(crate) fn lua_list(text: &str, var: &str) -> Option<Vec<String>> {
     let re = Regex::new(&format!(
         r"(?m)^[ \t]*{}[ \t]*=[\s]*(?:{}[\s]+or[\s]*)?\{{([^}}]*)\}}",
         regex::escape(var),
@@ -113,7 +114,7 @@ fn lua_list(text: &str, var: &str) -> Option<Vec<String>> {
 }
 
 /// The string assigned to `var` at the start of a line.
-fn lua_string_var(text: &str, var: &str) -> Option<String> {
+pub(crate) fn lua_string_var(text: &str, var: &str) -> Option<String> {
     let re = Regex::new(&format!(
         r#"(?m)^[ \t]*{}[ \t]*=[ \t]*"([^"]*)""#,
         regex::escape(var)
@@ -122,7 +123,7 @@ fn lua_string_var(text: &str, var: &str) -> Option<String> {
     Some(re.captures(text)?[1].to_string())
 }
 
-fn read_lua(path: &Path) -> Result<String> {
+pub(crate) fn read_lua(path: &Path) -> Result<String> {
     fs::read_to_string(path)
         .map(|t| strip_comments(&t))
         .map_err(|e| format!("{}: {e}", path.display()))

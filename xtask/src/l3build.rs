@@ -278,6 +278,10 @@ pub struct Suite {
     pub setup: EngineSetup,
     /// Extra environment for l3build.
     pub env: Vec<(String, String)>,
+    /// Files written into every worker mirror (path relative to the
+    /// checkout, contents), such as generated l3build configurations. The
+    /// checkout itself is never modified.
+    pub extra_files: Vec<(String, String)>,
     /// The largest number of consecutive tests of one module and
     /// configuration given to one worker.
     pub chunk: usize,
@@ -299,6 +303,7 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
         mut tests,
         setup,
         env,
+        extra_files,
         chunk,
         rerun_across_configs,
     } = suite;
@@ -343,6 +348,7 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
         opts.engine.as_ref(),
         &reference,
         &setup,
+        &extra_files,
     )?;
     let engine_desc = match &opts.engine {
         None => format!("luahbtex (installed): {}", installed_version("luahbtex")),
@@ -608,6 +614,7 @@ pub fn written_files(testfiles: &Path, name: &str) -> Vec<String> {
 /// `.:<checkout>/tex//:` for pgf), so a harness directory is prepended by
 /// the wrapper script. The reference and the candidate go through the same
 /// wrappers.
+#[allow(clippy::too_many_arguments)]
 fn prepare_workers(
     name: &str,
     checkout: &Path,
@@ -616,12 +623,20 @@ fn prepare_workers(
     engine: Option<&EngineCmd>,
     reference: &EngineCmd,
     setup: &EngineSetup,
+    extra_files: &[(String, String)],
 ) -> Result<(Vec<String>, Option<PathBuf>)> {
     if work.exists() {
         fs::remove_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
     }
     for k in 0..jobs {
-        util::link_tree(checkout, &work.join(format!("w{k}")), &[".git", "build"])?;
+        let mirror = work.join(format!("w{k}"));
+        util::link_tree(checkout, &mirror, &[".git", "build"])?;
+        for (rel, contents) in extra_files {
+            let path = mirror.join(rel);
+            // A hard link to the checkout's file must not be written through.
+            let _ = fs::remove_file(&path);
+            fs::write(&path, contents).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
     }
     fs::create_dir_all(work.join("out")).map_err(|e| e.to_string())?;
     match setup {

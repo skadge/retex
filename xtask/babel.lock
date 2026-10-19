@@ -1,0 +1,8 @@
+# The latex3/babel revision tested by `cargo xtask babel`: "Bump to 26.1."
+# of 2026-01-18, the babel release of the installed TeX Live 2025
+# (babel.sty `2026/01/18 v26.1`). Update `commit` and `release` together,
+# then rerun `cargo xtask babel --baseline` and commit
+# bench/babel-baseline.json.
+repository = https://github.com/latex3/babel
+commit = 86cfdbba2405dd328c085ff32f47d84e7a432a4b
+release = 26.1 (2026/01/18)
