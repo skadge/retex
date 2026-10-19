@@ -1,0 +1,23 @@
+ restricted system commands enabled.
+**image-name-in-form.tex
+(./image-name-in-form.tex [a] [0</usr/share/texlive/texmf-dist/tex/latex/mwe/exa
+mple-image-a.pdf>] [b] [0] [c] [0</usr/share/texlive/texmf-dist/tex/latex/mwe/ex
+ample-image-b.pdf>] [d] [0]
+
+Completed box being shipped out [0]
+\hbox(15.0+0.0)x25.0, direction TLT
+.\box(15.0+0.0)x20.0
+.etc.
+
+
+
+Completed box being shipped out</usr/share/texlive/texmf-dist/tex/latex/mwe/exam
+ple-image-c.pdf>
+
+Completed box being shipped out)
+Output written on image-name-in-form.pdf (5 pages, 47931 bytes).
+
+PDF statistics: 51 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 31 words of extra memory for PDF output out of 10000 (max. 100000000)
+

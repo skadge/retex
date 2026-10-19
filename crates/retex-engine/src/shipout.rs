@@ -541,6 +541,7 @@ impl Engine {
         }
         let mut be = be;
         let (bw, bh, bd) = r.size;
+        let images_before = self.pdf.page_images.len();
         self.pending_forms.push(Vec::new());
         self.form_objects.push(Vec::new());
         be.begin_box_form(self, n, (bw, bh, bd), &r.attr, &r.resources);
@@ -568,6 +569,12 @@ impl Engine {
         }
         let mut be = walker.backend.take().expect("the walker keeps the backend");
         be.end_box_form(self);
+        // Observed: the images first used in the form are announced when
+        // it is written, not with the page.
+        let images: Vec<u32> = self.pdf.page_images.drain(images_before..).collect();
+        for n in images {
+            self.print_image_name(n);
+        }
         self.box_resources[slot].written = true;
         for obj in self.form_objects.pop().unwrap_or_default() {
             be.write_object(self, &obj);

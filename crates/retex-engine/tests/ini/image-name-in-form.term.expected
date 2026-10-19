@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+(./image-name-in-form.tex [a] [0</usr/share/texlive/texmf-dist/tex/latex/mwe/ex
+ample-image-a.pdf>] [b] [0] [c] [0</usr/share/texlive/texmf-dist/tex/latex/mwe/
+example-image-b.pdf>] [d] [0]
+
+Completed box being shipped out [0]
+
+Completed box being shipped out</usr/share/texlive/texmf-dist/tex/latex/mwe/exa
+mple-image-c.pdf>
+
+Completed box being shipped out)
+(see the transcript file for additional information)
+Output written on image-name-in-form.pdf (5 pages, 47931 bytes).
+Transcript written on image-name-in-form.log.
