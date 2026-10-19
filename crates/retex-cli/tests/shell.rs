@@ -8,6 +8,11 @@ use std::process::Command;
 /// Runs `retex -ini` with option `opt` (if any) on a file that reports the
 /// shell escape behaviour in the log; returns the report lines.
 fn run(tag: &str, opt: Option<&str>) -> Vec<String> {
+    run_with(tag, opt, &[])
+}
+
+/// [`run`] with environment variables `env`.
+fn run_with(tag: &str, opt: Option<&str>, env: &[(&str, &str)]) -> Vec<String> {
     let dir = std::env::temp_dir().join(format!("retex-shell-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -38,6 +43,7 @@ show("end")
         cmd.arg(o);
     }
     cmd.args(["-interaction=nonstopmode", "t.tex"])
+        .envs(env.iter().copied())
         .current_dir(&dir)
         .output()
         .unwrap();
@@ -95,6 +101,34 @@ fn disabled() {
             "popen echo 1:all command execution is disabled",
             "end 0:)",
         ]
+    );
+}
+
+/// The first lines of [`run`]'s report: the mode and `os.execute()`.
+fn mode(tag: &str, opt: Option<&str>, env: &[(&str, &str)]) -> Vec<String> {
+    run_with(tag, opt, env).into_iter().take(2).collect()
+}
+
+#[test]
+fn mode_from_the_environment() {
+    // Observed with LuaTeX: `t`, `y`, `1` and words starting so enable,
+    // `p` restricts, anything else disables; options win.
+    for (value, m) in [("t", 1), ("yes", 1), ("1", 1), ("p", 2), ("P", 0), ("f", 0)] {
+        let status = format!("status 1:{m}");
+        let execute = format!("execute() 1:{m}");
+        assert_eq!(
+            mode(&format!("env-{value}"), None, &[("shell_escape", value)]),
+            [status, execute],
+            "shell_escape={value}"
+        );
+    }
+    assert_eq!(
+        mode(
+            "env-opt",
+            Some("-shell-restricted"),
+            &[("shell_escape", "f")]
+        ),
+        ["status 1:2", "execute() 1:2"]
     );
 }
 

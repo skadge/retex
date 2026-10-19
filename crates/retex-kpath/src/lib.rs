@@ -16,15 +16,18 @@
 
 #![forbid(unsafe_code)]
 
+mod casefold;
 mod cnf;
 mod db;
 mod expand;
 mod format;
+mod safe;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub use format::FileFormat;
+pub use safe::{Access, Refusal};
 
 /// A kpathsea instance shared by several users (engine, font loader).
 pub type Shared = std::rc::Rc<std::cell::RefCell<Kpathsea>>;
@@ -128,6 +131,11 @@ pub struct Kpathsea {
     paths: HashMap<FileFormat, Vec<String>>,
     /// Where parsed databases are cached.
     cache_dir: Option<PathBuf>,
+    /// `TEXMF_OUTPUT_DIRECTORY` as set by the engine, if it was.
+    output_directory: Option<Option<String>>,
+    /// Whether names not found are looked for in other cases
+    /// (`texmf_casefold_search`).
+    casefold: bool,
 }
 
 impl std::fmt::Debug for Kpathsea {
@@ -180,9 +188,12 @@ impl Kpathsea {
             dirs: DirCache::default(),
             paths: HashMap::new(),
             cache_dir,
+            output_directory: None,
+            casefold: false,
         };
         let t0 = std::time::Instant::now();
         kpse.load_cnf()?;
+        kpse.casefold = casefold::enabled(kpse.var_value("texmf_casefold_search").as_deref());
         let t1 = std::time::Instant::now();
         kpse.load_dbs()?;
         if std::env::var_os("RETEX_KPSE_TIMING").is_some() {
@@ -203,8 +214,7 @@ impl Kpathsea {
 
     fn load_cnf(&mut self) -> Result<(), Error> {
         let raw = self
-            .env
-            .var("TEXMFCNF")
+            .getenv("TEXMFCNF")
             .map(|v| expand::expand_default(&v, DEFAULT_TEXMFCNF))
             .unwrap_or_else(|| DEFAULT_TEXMFCNF.to_owned());
         let expanded = self.expand_vars(&raw);
@@ -285,15 +295,21 @@ impl Kpathsea {
         Some(self.expand_vars(&raw))
     }
 
+    /// The environment's value of `name`. As with kpathsea, an empty value
+    /// counts as unset (`TEXMFHOME= kpsewhich -var-value=TEXMFHOME` prints
+    /// the value from texmf.cnf).
+    fn getenv(&self, name: &str) -> Option<String> {
+        self.env.var(name).filter(|v| !v.is_empty())
+    }
+
     /// The environment's value of `name` (`name.progname`, `name_progname`
     /// or `name`).
     fn env_var(&self, name: &str) -> Option<String> {
         let dotted = format!("{name}.{}", self.progname);
         let underscored = format!("{name}_{}", self.progname);
-        self.env
-            .var(&dotted)
-            .or_else(|| self.env.var(&underscored))
-            .or_else(|| self.env.var(name))
+        self.getenv(&dotted)
+            .or_else(|| self.getenv(&underscored))
+            .or_else(|| self.getenv(name))
     }
 
     /// The value of `name` from texmf.cnf or the built-in values.
@@ -310,17 +326,26 @@ impl Kpathsea {
     /// (`NAME.progname`, `NAME_progname`, `NAME`), then the configuration
     /// files (`NAME.progname`, `NAME`), then built-in variables.
     fn raw_var(&self, name: &str) -> Option<String> {
-        // kpathsea exports these itself, so they beat texmf.cnf.
-        if matches!(name, "progname" | "engine") {
+        // kpathsea sets these itself, so they beat the environment and
+        // texmf.cnf (observed: `SELFAUTOLOC=/x kpsewhich
+        // -var-value=SELFAUTOLOC` prints kpsewhich's own directory).
+        if matches!(
+            name,
+            "progname"
+                | "engine"
+                | "SELFAUTOLOC"
+                | "SELFAUTODIR"
+                | "SELFAUTOPARENT"
+                | "SELFAUTOGRANDPARENT"
+        ) {
             return self.builtins.get(name).cloned();
         }
         let dotted = format!("{name}.{}", self.progname);
         let underscored = format!("{name}_{}", self.progname);
         let value = self
-            .env
-            .var(&dotted)
-            .or_else(|| self.env.var(&underscored))
-            .or_else(|| self.env.var(name))
+            .getenv(&dotted)
+            .or_else(|| self.getenv(&underscored))
+            .or_else(|| self.getenv(name))
             .or_else(|| self.cnf.get(name, &self.progname).map(str::to_owned))
             .or_else(|| self.builtins.get(name).cloned())?;
         // A value starting with `~` refers to the home directory.
@@ -336,7 +361,7 @@ impl Kpathsea {
         if let Some(rest) = s.strip_prefix('~')
             && (rest.is_empty() || rest.starts_with('/'))
         {
-            let home = self.env.var("HOME").unwrap_or_default();
+            let home = self.getenv("HOME").unwrap_or_default();
             return format!("{home}{rest}");
         }
         s.to_owned()
@@ -353,16 +378,16 @@ impl Kpathsea {
             // The environment comes first, for all the format's variables
             // (`TEXFONTS` for any font format), then texmf.cnf.
             let mut raw = None;
-            if let Some(env) = info.env_vars.iter().find_map(|v| self.env_var(v)) {
-                let below = info
-                    .env_vars
+            let vars = format.variables(&self.progname);
+            if let Some(env) = vars.iter().find_map(|v| self.env_var(v)) {
+                let below = vars
                     .iter()
                     .find_map(|v| self.cnf_var(v))
                     .unwrap_or_else(|| info.default_path.to_owned());
                 raw = Some(expand::expand_default(&self.expand_tilde(&env), &below));
             }
             if raw.is_none() {
-                raw = info.env_vars.iter().find_map(|v| self.raw_var(v));
+                raw = vars.iter().find_map(|v| self.raw_var(v));
             }
             let raw = raw.unwrap_or_else(|| info.default_path.to_owned());
             let expanded = self.expand_vars(&raw);
@@ -385,7 +410,15 @@ impl Kpathsea {
         let candidates = candidate_names(name, format);
         // Absolute and explicitly relative names bypass the search path.
         if is_absolute_or_explicit_relative(name) {
-            return candidates.iter().map(PathBuf::from).find(|p| p.is_file());
+            let exact = candidates.iter().map(PathBuf::from).find(|p| p.is_file());
+            if exact.is_some() || !self.casefold {
+                return exact;
+            }
+            return candidates.iter().find_map(|c| {
+                let p = Path::new(c);
+                let dir = p.parent().filter(|d| !d.as_os_str().is_empty())?;
+                casefold::find(dir, p.file_name()?.to_str()?)
+            });
         }
         let path = self.search_path(format).to_vec();
         for elt in &path {
@@ -416,11 +449,21 @@ impl Kpathsea {
         } else if db_only {
             return None;
         }
-        for dir in self.dirs.expand(elt) {
+        let dirs = self.dirs.expand(elt);
+        for dir in &dirs {
             for name in names {
-                let candidate = Path::new(&dir).join(name);
+                let candidate = Path::new(dir).join(name);
                 if candidate.is_file() {
                     return Some(candidate);
+                }
+            }
+        }
+        if self.casefold {
+            for dir in &dirs {
+                for name in names {
+                    if let Some(found) = casefold::find(Path::new(dir), name) {
+                        return Some(found);
+                    }
                 }
             }
         }

@@ -61,6 +61,68 @@ fn set_line_lengths(engine: &mut Engine, kpse: &retex_kpath::Kpathsea) {
     }
 }
 
+/// The answer `E` at an error, as web2c's TeX does it after the run: the
+/// command `TEXEDIT` (by default `vi +%d '%s'`) runs through the shell
+/// with `%d` replaced by the line number and `%s` by the file name (each
+/// at most once; a second one is fatal, observed).
+fn call_edit(editor: Option<&str>, file: &str, line: i32) {
+    let editor = editor.unwrap_or("vi +%d '%s'");
+    let mut cmd = String::new();
+    let (mut line_done, mut file_done) = (false, false);
+    let mut rest = editor;
+    while let Some(i) = rest.find('%') {
+        cmd.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let (done, value) = match after.as_bytes().first() {
+            Some(b'd') => (&mut line_done, line.to_string()),
+            Some(b's') => (&mut file_done, file.to_owned()),
+            _ => {
+                cmd.push('%');
+                rest = after;
+                continue;
+            }
+        };
+        if *done {
+            let program = std::env::args().next().unwrap_or_else(|| "retex".into());
+            eprintln!(
+                "{program}: fatal: call_edit: `%{}' appears twice in editor command: `{}'.",
+                &after[..1],
+                &after[1..]
+            );
+            std::process::exit(1);
+        }
+        *done = true;
+        cmd.push_str(&value);
+        rest = &after[1..];
+    }
+    cmd.push_str(rest);
+    let _ = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&cmd)
+        .status();
+}
+
+/// The shell escape mode set by the `shell_escape` variable of texmf.cnf
+/// or the environment, used without a command-line option: `t`, `y` or
+/// `1` (or any value starting so) enable it, `p` restricts it, anything
+/// else disables it (observed with LuaTeX; `P` disables it).
+fn configured_shell_escape(args: &Args) -> Option<u8> {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    if let Some(p) = &args.progname {
+        kopts.progname = p.clone();
+    }
+    kopts.cnf_lines = args.cnf_lines.clone();
+    let value = retex_kpath::Kpathsea::new(kopts)
+        .ok()?
+        .var_value("shell_escape")?;
+    Some(match value.bytes().next() {
+        Some(b't' | b'y' | b'1') => 1,
+        Some(b'p') => 2,
+        _ => 0,
+    })
+}
+
 /// The process environment without the search paths a job may set
 /// (`TEXINPUTS`, `LUAINPUTS`, ...): the formats in retex's cache are built
 /// from the installed TeX tree, whatever the job that needed them. l3build,
@@ -103,8 +165,13 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
         retex_kpath::Kpathsea::new(kopts)
     };
     match kpse {
-        Ok(k) => {
+        Ok(mut k) => {
             set_line_lengths(&mut engine, &k);
+            // LuaTeX sets TEXMF_OUTPUT_DIRECTORY from -output-directory,
+            // which matters to the checks of openout_any.
+            if let Some(d) = &opts.output_dir {
+                k.set_output_directory(Some(d.to_string_lossy().into_owned()));
+            }
             engine.kpse = Some(retex_kpath::shared(k));
         }
         Err(e) => eprintln!("retex: kpathsea: {e}"),
@@ -112,6 +179,9 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
     retex_engine::timing::mark("create: kpathsea");
     match retex_lua::LuaTexHost::attach(&mut engine) {
         Ok(host) => {
+            if let Err(e) = host.check_io_names() {
+                eprintln!("retex: {e}");
+            }
             if job.is_some_and(|s| s.safer)
                 && let Err(e) = host.make_safer()
             {
@@ -563,7 +633,13 @@ fn run_pass(
     }
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
-        let code = match std::fs::read(file) {
+        // Not found as given, the script is looked for in LUATEXDIR
+        // (LuaTeX manual, "Using LuaTeX").
+        let read = std::fs::read(file).or_else(|e| match std::env::var_os("LUATEXDIR") {
+            Some(dir) if !dir.is_empty() => std::fs::read(std::path::Path::new(&dir).join(file)),
+            _ => Err(e),
+        });
+        let code = match read {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("retex: cannot open the Lua initialization script {file}: {e}");
@@ -597,6 +673,14 @@ fn run_pass(
     retex_engine::timing::mark("pass: format loaded");
     let run = engine.run();
     retex_engine::timing::mark("pass: run finished");
+    if let Some((file, line)) = engine.edit_request.take() {
+        let editor = engine
+            .kpse
+            .as_ref()
+            .and_then(|k| k.borrow().var_value("TEXEDIT"))
+            .filter(|e| !e.is_empty());
+        call_edit(editor.as_deref(), &String::from_utf8_lossy(&file), line);
+    }
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
     retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {
@@ -849,7 +933,7 @@ fn main() -> ExitCode {
 }
 
 fn run_main() -> ExitCode {
-    let args = match parse_args(std::env::args().skip(1)) {
+    let mut args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("retex: {e}");
@@ -893,6 +977,17 @@ fn run_main() -> ExitCode {
         cnf_lines: args.cnf_lines.clone(),
         safer: args.safer,
     });
+    if args.shell_escape.is_none() {
+        args.shell_escape = configured_shell_escape(&args);
+    }
+    // As with LuaTeX, TEXMF_OUTPUT_DIRECTORY stands for -output-directory
+    // when the option is not given (only from the environment, not
+    // texmf.cnf).
+    if args.output_dir.is_none() {
+        args.output_dir = std::env::var("TEXMF_OUTPUT_DIRECTORY")
+            .ok()
+            .filter(|d| !d.is_empty());
+    }
     if args.version {
         println!("retex {}", env!("CARGO_PKG_VERSION"));
         println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");

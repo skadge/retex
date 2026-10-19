@@ -196,6 +196,9 @@ impl Engine {
         if std::path::Path::new(&s).extension().is_none() {
             s.push_str(".tex");
         }
+        if !self.name_ok(&s, retex_kpath::Access::Write) {
+            self.prompt_file_name(s.as_bytes(), "output file name", ".tex");
+        }
         let mut path = std::path::PathBuf::from(&s);
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
@@ -218,7 +221,7 @@ impl Engine {
                 }
             }
             Err(_) => {
-                self.prompt_file_name(name, "output file name", ".tex");
+                self.prompt_file_name(s.as_bytes(), "output file name", ".tex");
             }
         }
     }

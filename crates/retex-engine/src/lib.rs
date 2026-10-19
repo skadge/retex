@@ -457,6 +457,9 @@ pub struct Engine {
     pub snapshot_cs: Option<CsId>,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
+    /// The file and line the user asked to edit at an error (`E`); the
+    /// program runs the editor at the end.
+    pub edit_request: Option<(Vec<u8>, i32)>,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.
