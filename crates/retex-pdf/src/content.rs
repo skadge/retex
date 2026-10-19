@@ -162,6 +162,9 @@ pub struct Content {
     origin: (i64, i64),
     /// Current font: (resource number, size in units of 10^-size_digits bp).
     font: Option<(u32, i64)>,
+    /// The TeX font of the last glyph: when it changes, the font is set
+    /// again even if its PDF font and size are the same (observed).
+    tex_font: Option<u32>,
     need_tm: bool,
     /// Rounded y of the current text line.
     line_y: i64,
@@ -196,6 +199,7 @@ impl Content {
             open: None,
             origin: (0, 0),
             font: None,
+            tex_font: None,
             need_tm: true,
             line_y: 0,
             cur: 0,
@@ -287,6 +291,16 @@ impl Content {
             self.state = State::Text;
             self.font = None;
             self.need_tm = true;
+        }
+    }
+
+    /// Notes that the next glyphs come from TeX font `f`: a different TeX
+    /// font gets its own `Tf` and `Tm`, also when it shares the PDF font
+    /// of the previous one (babel's fonts for each language, of one file).
+    pub fn use_tex_font(&mut self, f: u32) {
+        if self.tex_font != Some(f) {
+            self.tex_font = Some(f);
+            self.font = None;
         }
     }
 
@@ -768,6 +782,24 @@ mod tests {
             "BT\n/F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B001B>]TJ\n\
              1 0 0 1 86.675 698.381 Tm [<001B>]TJ\n/F17 9.96264 Tf\n\
              1 0 0 1 94.645 698.381 Tm [<001B>]TJ\nET\n"
+        );
+    }
+
+    #[test]
+    fn tex_font_changes_set_the_font_again() {
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        c.use_tex_font(1);
+        a(&mut c, 72 * PT, 700 * PT);
+        // Another TeX font with the same PDF font and size: Tf and Tm
+        // again, not a kern in the same TJ (as LuaTeX).
+        c.use_tex_font(2);
+        a(&mut c, 79 * PT + 32768, 700 * PT);
+        c.use_tex_font(2);
+        a(&mut c, 87 * PT, 700 * PT);
+        assert_eq!(
+            text(c),
+            "BT\n/F15 9.96264 Tf\n1 0 0 1 71.731 697.385 Tm [<001B>]TJ\n\
+             /F15 9.96264 Tf\n1 0 0 1 79.203 697.385 Tm [<001B001B>]TJ\nET\n"
         );
     }
 

@@ -614,6 +614,7 @@ impl<W: Write> Document<W> {
             None => self.page.as_mut().ok_or(Error::NoPage)?,
         };
         page.content.set_font_effects(slant, extend);
+        page.content.use_tex_font(tex_font);
         page.content.glyph8(res, size, code, width, x, y);
         page.content.set_font_effects(0, 1000);
         if !page.fonts.contains(&AnyFont::T1(i)) {
@@ -1030,6 +1031,7 @@ impl<W: Write> Document<W> {
         }
         let res = f.res.unwrap_or(tex_font);
         let upem = f.spec.glyph_space_units();
+        page.content.use_tex_font(tex_font);
         page.content.glyph(res, size, upem, cid, width, x, y);
         Ok(())
     }
