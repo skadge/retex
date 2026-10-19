@@ -49,6 +49,8 @@ fn debug() -> bool {
 
 /// Sends the pass result to the process holding the snapshot and exits.
 pub fn send_result(result: &PassResult) -> ! {
+    // The process holding the snapshot reports; the line is off by then.
+    crate::progress::suspend();
     let fd = RESULT_PIPE.load(Ordering::Relaxed);
     // SAFETY: the descriptor is the write end of the pipe created before
     // the fork, owned by this process and used only here.

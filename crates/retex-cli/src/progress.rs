@@ -122,7 +122,9 @@ pub fn clear() {
 /// until the engine makes progress again (a terminal prompt follows).
 pub fn hold(pause: bool) -> impl Drop {
     let mut l = line();
-    if l.visible {
+    // Cleared even if this process did not draw it: with preamble
+    // snapshots, a forked pass draws the line and this one reports.
+    if l.visible || l.enabled {
         let mut err = std::io::stderr().lock();
         let _ = write!(err, "\r\x1b[2K");
         let _ = err.flush();
