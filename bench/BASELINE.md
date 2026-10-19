@@ -102,6 +102,31 @@ Why the remaining tests fail with the installed TeX Live:
 `required/tools/build/github-1682` failed once (calc not taking effect) and
 passed when run again; it is recorded as passing.
 
+## babel suite baseline (real luatex)
+
+`cargo xtask babel --baseline -j 12` at latex3/babel `86cfdbba` (babel
+26.1 of 2026-01-18, the installed release; see `xtask/babel.lock`) with the
+installed l3build 2025-12-24 and LuaHBTeX 1.22.0. Per-test results are in
+`bench/babel-baseline.json`. A full run takes about 70 s with `-j 12`.
+
+| config | tests | pass | fail |
+|---|---|---|---|
+| `config-luatex` (`testfiles`, references made with pdftex) | 145 | 16 | 129 |
+| `config-lua` (`testfiles-lua`) | 2 | 0 | 2 |
+
+Most failures are expected with luatex and this installation:
+
+* **References made with pdftex** (58 tests): the log differs (font names,
+  box dimensions, `\pdfoutput`, invalid UTF-8 in 8-bit sources), and 13
+  more stop because `inputenc` or `xypdf` refuse luatex.
+* **Language definitions not installed** (46 tests): `spanish`, `dutch`,
+  `catalan`, `russian`, `esperanto`, `latin`, `danish`, `welsh`, ... are
+  separate TeX Live packages that this installation lacks (`Unknown option`
+  errors), and four tests need `t2aenc.def`.
+* `config-lua/bbl-calendars` inputs the author's `localtest.tex`, which is
+  not in the repository; `config-lua/bbl-340` measures box dimensions that
+  depend on the installed fonts.
+
 ## Text document benchmark (2026-10-17)
 
 An article with three sections of `\lipsum[1-150]` each (82 pages, no

@@ -1,0 +1,1051 @@
+{
+  "commit": "86cfdbba2405dd328c085ff32f47d84e7a432a4b",
+  "engine": "luahbtex (installed): This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian)",
+  "filter": null,
+  "jobs": 12,
+  "l3build": "2025-12-24",
+  "recorded_unix": 1792442825,
+  "release": "26.1 (2026/01/18)",
+  "repository": "https://github.com/latex3/babel",
+  "summary": {
+    "config-lua": {
+      "fail": 2
+    },
+    "config-luatex": {
+      "fail": 129,
+      "pass": 16
+    }
+  },
+  "tests": [
+    {
+      "config": "config-lua",
+      "name": "bbl-340",
+      "reason": "output differs from reference (8 diff lines)",
+      "seconds": 15.14,
+      "status": "fail"
+    },
+    {
+      "config": "config-lua",
+      "name": "bbl-calendars",
+      "reason": "first TeX error: ! LaTeX Error: File `localtest.tex' not found.; output differs from reference (31 diff lines)",
+      "seconds": 2.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "XY-pic-problem",
+      "reason": "first TeX error: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf; output differs from reference (38 diff lines)",
+      "seconds": 12.55,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "bbl-attributes",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'latin'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (2 diff lines)",
+      "seconds": 4.83,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "bbl-basedouble",
+      "reason": "first TeX error: ! Missing number, treated as zero. [l.319   \\endinput}{}]; output differs from reference (32 diff lines)",
+      "seconds": 6.53,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "bbl-hyphen",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (4025 diff lines)",
+      "seconds": 4.53,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "bbl-provide",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'danish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (24 diff lines)",
+      "seconds": 4.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "bbl-safe-babelsave",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'russian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (14 diff lines)",
+      "seconds": 3.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "sx361833",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'welsh'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (4 diff lines)",
+      "seconds": 4.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "sx366454",
+      "reason": "output differs from reference (300 diff lines)",
+      "seconds": 4.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-SH",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'dutch'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (54 diff lines)",
+      "seconds": 3.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-catalan",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'catalan'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (132 diff lines)",
+      "seconds": 3.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-cite",
+      "reason": "output differs from reference (184 diff lines)",
+      "seconds": 4.34,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-frhyph",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (0 diff lines)",
+      "seconds": 10.26,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-hooks",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'icelandic'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (8 diff lines)",
+      "seconds": 3.83,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-hyphenc",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (4 diff lines)",
+      "seconds": 4.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-natbib",
+      "reason": "output differs from reference (245 diff lines)",
+      "seconds": 5.02,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-prime",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'esperanto'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (16 diff lines)",
+      "seconds": 4.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-safeb",
+      "reason": "",
+      "seconds": 2.31,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-safen",
+      "reason": "",
+      "seconds": 1.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-safer",
+      "reason": "",
+      "seconds": 2.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-showkeys",
+      "reason": "output differs from reference (159 diff lines)",
+      "seconds": 4.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-soul",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'catalan'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (5 diff lines)",
+      "seconds": 4.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-switch",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'russian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (20 diff lines)",
+      "seconds": 4.23,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb-xypic",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (13 diff lines)",
+      "seconds": 3.62,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0619",
+      "reason": "output differs from reference (32 diff lines)",
+      "seconds": 4.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0710",
+      "reason": "output differs from reference (40 diff lines)",
+      "seconds": 9.44,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0735",
+      "reason": "output differs from reference (28 diff lines)",
+      "seconds": 5.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0852",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'czech'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (180 diff lines)",
+      "seconds": 5.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0868",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'norsk'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (2 diff lines)",
+      "seconds": 4.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0880",
+      "reason": "",
+      "seconds": 2.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0916",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'dutch'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (21 diff lines)",
+      "seconds": 3.83,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0927",
+      "reason": "output differs from reference (131 diff lines)",
+      "seconds": 3.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0947",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'dutch'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (12 diff lines)",
+      "seconds": 3.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb0977",
+      "reason": "output differs from reference (61 diff lines)",
+      "seconds": 4.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1048",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (9 diff lines)",
+      "seconds": 3.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1085",
+      "reason": "output differs from reference (15 diff lines)",
+      "seconds": 3.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1118a",
+      "reason": "output differs from reference (4 diff lines)",
+      "seconds": 3.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1118b",
+      "reason": "output differs from reference (4 diff lines)",
+      "seconds": 4.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1118c",
+      "reason": "output differs from reference (4 diff lines)",
+      "seconds": 9.96,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1119",
+      "reason": "",
+      "seconds": 3.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1147",
+      "reason": "output differs from reference (4 diff lines)",
+      "seconds": 4.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1212",
+      "reason": "output differs from reference (620 diff lines)",
+      "seconds": 6.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1301",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (0 diff lines)",
+      "seconds": 4.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1315",
+      "reason": "",
+      "seconds": 2.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1326",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (470 diff lines)",
+      "seconds": 3.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1327",
+      "reason": "output differs from reference (18 diff lines)",
+      "seconds": 4.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1347",
+      "reason": "output differs from reference (6 diff lines)",
+      "seconds": 4.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1353",
+      "reason": "",
+      "seconds": 3.94,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1425",
+      "reason": "",
+      "seconds": 3.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1457",
+      "reason": "",
+      "seconds": 2.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1576",
+      "reason": "output differs from reference (120 diff lines)",
+      "seconds": 3.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1753",
+      "reason": "output differs from reference (4 diff lines)",
+      "seconds": 12.05,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1763",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'esperanto'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (112 diff lines)",
+      "seconds": 6.13,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1838",
+      "reason": "",
+      "seconds": 3.83,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1841",
+      "reason": "output differs from reference (20 diff lines)",
+      "seconds": 3.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1847",
+      "reason": "output differs from reference (44 diff lines)",
+      "seconds": 4.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb1851",
+      "reason": "",
+      "seconds": 3.93,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2007",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'catalan'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (2 diff lines)",
+      "seconds": 3.62,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2008",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'catalan'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (8 diff lines)",
+      "seconds": 4.53,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2053",
+      "reason": "",
+      "seconds": 4.43,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2058",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'croatian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (280 diff lines)",
+      "seconds": 3.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2101",
+      "reason": "output differs from reference (8 diff lines)",
+      "seconds": 3.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2103",
+      "reason": "",
+      "seconds": 3.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2137",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (22 diff lines)",
+      "seconds": 2.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2155",
+      "reason": "output differs from reference (123 diff lines)",
+      "seconds": 10.65,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2225",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'dutch'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (6 diff lines)",
+      "seconds": 4.74,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2247",
+      "reason": "first TeX error: ! Package fontenc Error: Encoding file `t2aenc.def' not found. You might have misspelled the name of the encoding or a required support package (e.g., cyrillic) is missing in your installation.; output differs from reference (111 diff lines)",
+      "seconds": 6.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2292",
+      "reason": "output differs from reference (231 diff lines)",
+      "seconds": 5.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2301",
+      "reason": "first TeX error: ! Undefined control sequence. [l.17 \\pdfoutput]; output differs from reference (11 diff lines)",
+      "seconds": 4.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2357a",
+      "reason": "first TeX error: ! Package fontenc Error: Encoding file `t2aenc.def' not found. You might have misspelled the name of the encoding or a required support package (e.g., cyrillic) is missing in your installation.; output differs from reference (83 diff lines)",
+      "seconds": 4.12,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2358",
+      "reason": "output differs from reference (14 diff lines)",
+      "seconds": 4.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2362",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (188 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2363",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (137 diff lines)",
+      "seconds": 3.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2372",
+      "reason": "",
+      "seconds": 2.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2421",
+      "reason": "output differs from reference (12 diff lines)",
+      "seconds": 4.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2428",
+      "reason": "output differs from reference (128 diff lines)",
+      "seconds": 3.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2430",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (50 diff lines)",
+      "seconds": 2.81,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2447",
+      "reason": "output differs from reference (6 diff lines)",
+      "seconds": 9.54,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2452",
+      "reason": "output differs from reference (52 diff lines)",
+      "seconds": 5.23,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2454",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'danish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (21 diff lines)",
+      "seconds": 5.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2478",
+      "reason": "output differs from reference (109 diff lines)",
+      "seconds": 4.94,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2498",
+      "reason": "output differs from reference (282 diff lines)",
+      "seconds": 4.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2528",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'esperanto'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (28 diff lines)",
+      "seconds": 3.53,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2589",
+      "reason": "output differs from reference (128 diff lines)",
+      "seconds": 3.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2595",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'russian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (211 diff lines)",
+      "seconds": 5.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2611",
+      "reason": "output differs from reference (16 diff lines)",
+      "seconds": 4.13,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2627",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (443 diff lines)",
+      "seconds": 4.53,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2643",
+      "reason": "output differs from reference (83 diff lines)",
+      "seconds": 4.13,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2701",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'swedish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (67 diff lines)",
+      "seconds": 2.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2708",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'russian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (42 diff lines)",
+      "seconds": 2.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2752",
+      "reason": "output differs from reference (197 diff lines)",
+      "seconds": 11.24,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2771",
+      "reason": "output differs from reference (108 diff lines)",
+      "seconds": 5.62,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2773",
+      "reason": "output differs from reference (127 diff lines)",
+      "seconds": 6.23,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2798",
+      "reason": "first TeX error: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf; output differs from reference (42 diff lines)",
+      "seconds": 5.04,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2800",
+      "reason": "output differs from reference (284 diff lines)",
+      "seconds": 3.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2814",
+      "reason": "output differs from reference (149 diff lines)",
+      "seconds": 3.62,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2876",
+      "reason": "",
+      "seconds": 1.92,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2944",
+      "reason": "output differs from reference (185 diff lines)",
+      "seconds": 5.34,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2971",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'danish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (85 diff lines)",
+      "seconds": 4.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb2993",
+      "reason": "output differs from reference (38 diff lines)",
+      "seconds": 2.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3000",
+      "reason": "output differs from reference (14 diff lines)",
+      "seconds": 4.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3004",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (175 diff lines)",
+      "seconds": 4.32,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3022",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (25 diff lines)",
+      "seconds": 2.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3023",
+      "reason": "output differs from reference (36 diff lines)",
+      "seconds": 12.14,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3023c",
+      "reason": "output differs from reference (34 diff lines)",
+      "seconds": 4.54,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3023n",
+      "reason": "first TeX error: ! Package natbib Error: Bibliography not compatible with author-year citations. Press <return> to continue in numerical citation style.; output differs from reference (36 diff lines)",
+      "seconds": 5.63,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3038",
+      "reason": "first TeX error: ! Undefined control sequence. [l.39 \\setbox0=\\hbox{Alpha \\textgreek]; output differs from reference (28 diff lines)",
+      "seconds": 5.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3050",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (71 diff lines)",
+      "seconds": 7.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3065",
+      "reason": "first TeX error: ! Package fontenc Error: Encoding file `t2aenc.def' not found. You might have misspelled the name of the encoding or a required support package (e.g., cyrillic) is missing in your installation.; output differs from reference (0 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3083",
+      "reason": "output differs from reference (77 diff lines)",
+      "seconds": 3.89,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3091",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (0 diff lines)",
+      "seconds": 3.93,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3092",
+      "reason": "output differs from reference (28 diff lines)",
+      "seconds": 4.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3129",
+      "reason": "first TeX error: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf; output differs from reference (216 diff lines)",
+      "seconds": 4.13,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3145",
+      "reason": "output differs from reference (40 diff lines)",
+      "seconds": 3.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3156",
+      "reason": "output differs from reference (20 diff lines)",
+      "seconds": 2.52,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3168",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'latin'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (59 diff lines)",
+      "seconds": 1.71,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3174",
+      "reason": "first TeX error: ! LaTeX hooks Error: Cannot add code to disabled hook 'enddocument/info'. [l.39 \\begin{document}]; output differs from reference (26 diff lines)",
+      "seconds": 8.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3224",
+      "reason": "output differs from reference (44 diff lines)",
+      "seconds": 5.73,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3262",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'catalan'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (35 diff lines)",
+      "seconds": 4.84,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3266",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'catalan'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (8 diff lines)",
+      "seconds": 5.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3267",
+      "reason": "first TeX error: ! String contains an invalid utf-8 sequence. [l.7 University of Troms]; output differs from reference (96 diff lines)",
+      "seconds": 4.43,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3321",
+      "reason": "first TeX error: ! String contains an invalid utf-8 sequence. [l.18]; output differs from reference (12 diff lines)",
+      "seconds": 4.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3378",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (4 diff lines)",
+      "seconds": 3.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3383",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'romanian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (47 diff lines)",
+      "seconds": 4.33,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3398",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'turkish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (27 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3438",
+      "reason": "first TeX error: ! String contains an invalid utf-8 sequence. [l.8 \"FRENCHH]; output differs from reference (21 diff lines)",
+      "seconds": 4.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3505",
+      "reason": "output differs from reference (72 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3523",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'latin'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (22 diff lines)",
+      "seconds": 3.58,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3543",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'italian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (6 diff lines)",
+      "seconds": 2.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3547",
+      "reason": "output differs from reference (40 diff lines)",
+      "seconds": 12.16,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3583",
+      "reason": "output differs from reference (165 diff lines)",
+      "seconds": 5.54,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3649",
+      "reason": "first TeX error: ! Package fontenc Error: Encoding file `t2aenc.def' not found. You might have misspelled the name of the encoding or a required support package (e.g., cyrillic) is missing in your installation.; output differs from reference (75 diff lines)",
+      "seconds": 6.03,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3666a",
+      "reason": "output differs from reference (81 diff lines)",
+      "seconds": 2.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3666b",
+      "reason": "output differs from reference (83 diff lines)",
+      "seconds": 2.42,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3720",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'hungarian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (7 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3756",
+      "reason": "output differs from reference (272 diff lines)",
+      "seconds": 5.44,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3805",
+      "reason": "first TeX error: ! LaTeX hooks Error: Cannot add code to disabled hook 'enddocument/info'. [l.33 \\begin{document}]; output differs from reference (168 diff lines)",
+      "seconds": 6.12,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3826",
+      "reason": "",
+      "seconds": 2.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3851",
+      "reason": "output differs from reference (108 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3859",
+      "reason": "output differs from reference (116 diff lines)",
+      "seconds": 4.82,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3866",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'esperanto'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (95 diff lines)",
+      "seconds": 3.72,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb3992",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'albanian'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (316 diff lines)",
+      "seconds": 7.92,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlb4175",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'spanish'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (9 diff lines)",
+      "seconds": 1.61,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlbamsart",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'dutch'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (111 diff lines)",
+      "seconds": 1.81,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlbmainl",
+      "reason": "first TeX error: ! Package babel Error: Unknown option 'dutch'. Suggested actions: * Make sure you haven’t misspelled it * Check in the babel manual that it's supported; output differs from reference (4 diff lines)",
+      "seconds": 13.04,
+      "status": "fail"
+    },
+    {
+      "config": "config-luatex",
+      "name": "tlbvref",
+      "reason": "first TeX error: ! Package inputenc Error: inputenc is not designed for xetex or luatex. only UTF-8 supported.; output differs from reference (34 diff lines)",
+      "seconds": 4.63,
+      "status": "fail"
+    }
+  ],
+  "wall_seconds": 67.1
+}
