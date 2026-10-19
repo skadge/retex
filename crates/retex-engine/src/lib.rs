@@ -135,6 +135,23 @@ pub trait LuaHost {
         ListFilter::Keep(head)
     }
 
+    /// Calls the `hpack_quality` or `vpack_quality` callback `cb` for box
+    /// `b` with `incident` (overfull, underfull, loose, tight) and its
+    /// detail; returns the node the callback gave (null if none).
+    #[allow(clippy::too_many_arguments)]
+    fn pack_quality(
+        &self,
+        _engine: &mut Engine,
+        _cb: &str,
+        _incident: &str,
+        _detail: i32,
+        _b: nodes::NodeRef,
+        _first: i32,
+        _last: i32,
+    ) -> nodes::NodeRef {
+        nodes::NodeRef::NULL
+    }
+
     /// Calls the `linebreak_filter` callback on paragraph `head`
     /// (`display`: a display follows): `Some(list)` if it returned a node
     /// list, which replaces line breaking; `None` otherwise.

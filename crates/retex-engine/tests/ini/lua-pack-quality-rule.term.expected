@@ -1,0 +1,16 @@
+ restricted system commands enabled.
+(./lua-pack-quality-rule.tex
+HQ overfull
+! OK (see the transcript file).
+l.7 \showbox0
+             
+
+Overfull \hbox (5.27782pt too wide) detected at line 9
+\f abc|
+! OK (see the transcript file).
+l.10 \showbox0
+              
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on lua-pack-quality-rule.log.

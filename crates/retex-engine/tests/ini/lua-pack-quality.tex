@@ -1,0 +1,39 @@
+% hpack_quality and vpack_quality: called instead of the warnings, with
+% the box, the paragraph's first line and the current line; a node
+% returned goes at the end of the hbox, a value that is not a node is
+% fatal; vpack_quality's value is not used.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \showboxdepth=10 \showboxbreadth=100
+\directlua{
+callback.register("hpack_quality", function(i, d, h, f, l)
+  texio.write_nl("HQ " .. tostring(i) .. " " .. tostring(d) .. " " .. (h and node.type(h.id) or "nil") .. " " .. tostring(f) .. " " .. tostring(l))
+  if RET == 1 then local r = node.new("rule") r.width = 65536 return r end
+  if RET == 2 then return false end
+end)
+callback.register("vpack_quality", function(i, d, h, f, l)
+  texio.write_nl("VQ " .. tostring(i) .. " " .. tostring(d) .. " " .. (h and node.type(h.id) or "nil") .. " " .. tostring(f) .. " " .. tostring(l))
+  return 7
+end)}
+\hbadness=100 \vbadness=100
+\setbox0\hbox to 10pt{abc}
+\setbox0\hbox to 100pt{a\hskip 0pt plus 1pt b}
+\setbox0\hbox to 30pt{a\hskip 0pt plus 100pt minus 10pt b}
+\setbox0\hbox to 18pt{a\hskip 10pt minus 1pt b}
+\hbadness=-1
+\setbox0\hbox to 18pt{a\hskip 10pt minus 10pt b}
+\setbox0\hbox to 30pt{a\hskip 0pt plus 100pt minus 10pt b}
+\setbox0\hbox{ab}
+\hbadness=100
+\directlua{RET = 1}
+\setbox0\hbox to 10pt{abc}
+\showbox0
+\setbox0\vbox to 10pt{\hrule height 20pt}
+\setbox0\vbox to 100pt{\hrule height 20pt\vskip 0pt plus 1pt}
+\setbox0\vtop to 1pt{\hrule height 20pt}
+\hsize=30pt \parindent=0pt
+\setbox0\vbox{\hfuzz=0pt Wordswordswords and more\par}
+\showbox0
+\directlua{RET = 2}
+\setbox0\hbox to 10pt{abc}
+\end

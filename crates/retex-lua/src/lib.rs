@@ -594,6 +594,40 @@ impl LuaHost for LuaTexHost {
         ListFilter::Keep(live(engine, r))
     }
 
+    fn pack_quality(
+        &self,
+        engine: &mut Engine,
+        cb: &str,
+        incident: &str,
+        detail: i32,
+        b: retex_engine::nodes::NodeRef,
+        first: i32,
+        last: i32,
+    ) -> retex_engine::nodes::NodeRef {
+        use retex_engine::nodes::NodeRef;
+        let Some(f) = callback::get(&self.lua, cb) else {
+            return NodeRef::NULL;
+        };
+        let r = self.lend(engine, |lua| {
+            let h = Value::UserData(lua.create_userdata(nodelib::LNode(b.0))?);
+            f.call::<Value>((incident, detail, h, first, last))
+        });
+        match r {
+            Ok(Value::UserData(u)) if cb == "hpack_quality" => match u.borrow::<nodelib::LNode>() {
+                Ok(n) => live(engine, NodeRef(n.0)),
+                Err(_) => NodeRef::NULL,
+            },
+            Ok(Value::Nil) => NodeRef::NULL,
+            // Observed: hpack_quality must give a node or nothing.
+            Ok(other) if cb == "hpack_quality" => not_a_node(engine, &other),
+            Ok(_) => NodeRef::NULL,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                NodeRef::NULL
+            }
+        }
+    }
+
     fn linebreak_filter(
         &self,
         engine: &mut Engine,

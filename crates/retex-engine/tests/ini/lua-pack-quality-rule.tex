@@ -1,0 +1,11 @@
+% With hpack_quality, there is no overfull rule.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \showboxdepth=10 \showboxbreadth=100 \overfullrule=5pt
+\directlua{callback.register("hpack_quality", function(i, d, h, f, l) texio.write_nl("HQ " .. i) end)}
+\setbox0\hbox to 10pt{abc}
+\showbox0
+\directlua{callback.register("hpack_quality", nil)}
+\setbox0\hbox to 10pt{abc}
+\showbox0
+\end
