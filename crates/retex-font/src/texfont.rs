@@ -203,6 +203,9 @@ pub struct TexFont {
     /// luaotfload's `MathConstants`, for `script=math` requests of fonts
     /// with a `MATH` table, in its order (see [`crate::math`]).
     pub math: Option<Vec<(&'static str, MathValue)>>,
+    /// The fontloader's unrounded parameters (`fonts.hashes.parameters`),
+    /// in the order of [`LOADER_PARAMS`].
+    pub loader_params: [f64; LOADER_PARAMS.len()],
     /// Characters sorted by code, with their glyph ids.
     chars: Vec<(u32, u16)>,
     /// Direct lookup of `chars` for codes below [`LOW_CODES`] (`NO_GLYPH`
@@ -218,6 +221,24 @@ pub struct TexFont {
     /// (ligatures, unencoded glyphs), for the PDF `ToUnicode` map.
     tounicode: HashMap<u32, Vec<u32>>,
 }
+
+/// The names of [`TexFont::loader_params`]: font units times the scale
+/// factor, unrounded (`slant` is per point, times 65536). `8` is
+/// `\fontdimen8`. Observed in `fonts.hashes.parameters`: the ascender and
+/// descender are the OS/2 typographic ones, and `\fontdimen8` is the cap
+/// height of OS/2 version 2 and later, else the ascender.
+pub const LOADER_PARAMS: [&str; 10] = [
+    "slant",
+    "space",
+    "space_stretch",
+    "space_shrink",
+    "x_height",
+    "quad",
+    "extra_space",
+    "8",
+    "ascender",
+    "descender",
+];
 
 /// Rounds a bounding box coordinate (font units) as luaotfload does: to
 /// three decimals, then to an integer with halves rounded up. CFF
@@ -371,7 +392,13 @@ impl TexFont {
                 .unwrap_or(0.0),
         };
         let slant = -(italic_angle.to_radians().tan());
-        let cap_height = font.os2.map_or(0, |o| o.cap_height);
+        // Without a cap height (OS/2 before version 2) the fontloader
+        // takes the ascender.
+        let ascender = font.os2.map_or(0, |o| o.typo_ascender);
+        let cap_height = match font.os2 {
+            Some(o) if o.version >= 2 => o.cap_height,
+            _ => ascender,
+        };
         // Monospaced fonts get rigid spaces and no extra space.
         let mono = font.post.as_ref().is_some_and(|p| p.is_fixed_pitch)
             || font.os2.is_some_and(|o| o.panose_proportion == 9);
@@ -385,6 +412,19 @@ impl TexFont {
             size,
             round_sp(flex * space / 3.0),
             scale(f64::from(cap_height)),
+        ];
+        let loader_params = [
+            // + 0.0: upright fonts have a slant of 0, not -0.
+            slant * 65536.0 + 0.0,
+            space,
+            flex * space / 2.0,
+            flex * space / 3.0,
+            x_height_units * f,
+            f64::from(upem) * f,
+            flex * space / 3.0,
+            f64::from(cap_height) * f,
+            f64::from(ascender) * f,
+            -f64::from(font.os2.map_or(0, |o| o.typo_descender)) * f,
         ];
         let math = match (&font.math, request.script.as_deref()) {
             (Some(m), Some("math")) => Some(math_constants(m, f, size_f)),
@@ -436,6 +476,7 @@ impl TexFont {
             units_per_em: upem,
             params,
             math,
+            loader_params,
             low: low_table(&chars),
             chars,
             widths,
@@ -812,7 +853,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT2";
+const MAGIC: &[u8; 8] = b"RTXFONT3";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());
@@ -864,6 +905,9 @@ impl TexFont {
         out.extend_from_slice(&(self.params.len() as u32).to_le_bytes());
         for p in &self.params {
             out.extend_from_slice(&p.to_le_bytes());
+        }
+        for p in &self.loader_params {
+            out.extend_from_slice(&p.to_bits().to_le_bytes());
         }
         match &self.math {
             None => out.extend_from_slice(&u32::MAX.to_le_bytes()),
@@ -928,6 +972,12 @@ impl TexFont {
         let mut params = Vec::with_capacity(n.min(256));
         for _ in 0..n {
             params.push(r.i32()?);
+        }
+        let mut loader_params = [0.0; LOADER_PARAMS.len()];
+        for p in &mut loader_params {
+            let lo = u64::from(r.u32()?);
+            let hi = u64::from(r.u32()?);
+            *p = f64::from_bits(lo | (hi << 32));
         }
         let n = r.u32()?;
         let math = if n == u32::MAX {
@@ -1002,6 +1052,7 @@ impl TexFont {
             units_per_em,
             params,
             math,
+            loader_params,
             low: low_table(&chars),
             chars,
             widths,

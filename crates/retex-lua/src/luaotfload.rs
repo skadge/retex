@@ -80,6 +80,22 @@ fonts.names.set_location_precedence = fonts.names.set_location_precedence or fun
 fonts.hashes = fonts.hashes or {}
 fonts.hashes.identifiers = fonts.hashes.identifiers or setmetatable({}, {
   __index = function(_, id) if type(id) == "number" then return font.getfont(id) end end })
+-- The fontloader's parameters (unrounded) and characters of a font, by
+-- id, kept once asked for; nil for fonts it did not load (polyglossia's
+-- punctuation spacing reads the parameters).
+local function font_hash(get)
+  return setmetatable({}, { __index = function(t, id)
+    if type(id) ~= "number" then return nil end
+    local v = get(id)
+    if v ~= nil then rawset(t, id, v) end
+    return v
+  end })
+end
+fonts.hashes.parameters = fonts.hashes.parameters or font_hash(native.font_parameters)
+fonts.hashes.characters = fonts.hashes.characters or font_hash(function(id)
+  if native.font_parameters(id) then return font.getfont(id).characters end
+end)
+fonts.hashes.quads = fonts.hashes.quads or {}
 local initialized = false
 luaotfload.main = function()
   if initialized then
@@ -380,6 +396,51 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 }
             }
             Ok(Value::Boolean(true))
+        })?,
+    )?;
+    native.set(
+        "font_parameters",
+        lua.create_function(|lua, id: i64| {
+            let Some(lf) = with_engine(lua, |e| {
+                u32::try_from(id)
+                    .ok()
+                    .filter(|&f| e.font_exists(f as i32))
+                    .and_then(|f| loaded_font(e, f))
+            })?
+            else {
+                return Ok(None);
+            };
+            let t = &lf.tex;
+            let p = lua.create_table()?;
+            for (k, v) in retex_font::texfont::LOADER_PARAMS
+                .iter()
+                .zip(t.loader_params)
+            {
+                let spacing = matches!(*k, "space_stretch" | "space_shrink" | "extra_space");
+                let v = if spacing && v == 0.0 {
+                    // Monospaced fonts: integer zeros (observed).
+                    Value::Integer(0)
+                } else {
+                    Value::Number(v)
+                };
+                match k.parse::<i64>() {
+                    Ok(n) => p.set(n, v)?,
+                    Err(_) => p.set(*k, v)?,
+                }
+            }
+            let factor = t.size_f64 / f64::from(t.units_per_em);
+            for k in ["factor", "hfactor", "vfactor"] {
+                p.set(k, factor)?;
+            }
+            for k in ["size", "scaledpoints", "textsize"] {
+                p.set(k, t.size)?;
+            }
+            p.set("units", t.units_per_em)?;
+            p.set("extrafactor", 1)?;
+            for k in ["mathsize", "mode", "width"] {
+                p.set(k, 0)?;
+            }
+            Ok(Some(p))
         })?,
     )?;
     native.set(
