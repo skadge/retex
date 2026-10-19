@@ -233,6 +233,13 @@ fn debug() -> bool {
     *D.get_or_init(|| std::env::var_os("RETEX_NATIVE_DEBUG").is_some())
 }
 
+/// `RETEX_NATIVE_DEBUG=2`: also the fingerprint of each member of a
+/// dependency group when it is checked (to compare package versions).
+fn debug_members() -> bool {
+    static D: OnceLock<bool> = OnceLock::new();
+    *D.get_or_init(|| std::env::var_os("RETEX_NATIVE_DEBUG").is_some_and(|v| v == "2"))
+}
+
 impl Engine {
     /// The fingerprint of a macro definition: FNV-1a over its tokens,
     /// control sequences by name (so it does not depend on the format or on

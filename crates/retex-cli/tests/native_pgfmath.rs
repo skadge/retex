@@ -4,6 +4,8 @@
 //! the other state `\pgfmathparse` leaves behind must be identical for
 //! every expression. Skipped when pgf is not installed.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -321,6 +323,7 @@ fn run(dir: &Path, name: &str, native: bool) -> (String, String) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join(format!("{name}.res"))).unwrap_or_default();
     (res, String::from_utf8_lossy(&out.stderr).into_owned())
@@ -373,7 +376,7 @@ fn native_pgfmathparse_matches_tex_code() {
         }
         let (native, log) = run(&dir, &format!("n{k}"), true);
         let (reference, _) = run(&dir, &format!("r{k}"), false);
-        if !log.contains("\\pgfmathparse: (16, 0xe789845670265736) matched") {
+        if !common::macro_matched(&log, "pgfmathparse") {
             eprintln!("pgf version without a native \\pgfmathparse; skipped");
             return;
         }
@@ -383,8 +386,10 @@ fn native_pgfmathparse_matches_tex_code() {
         );
         if k == 2 || k == 3 {
             assert!(
-                log.contains("ragged2e dependencies: 0x6a4c7fbe2f8b6a95 matched"),
-                "ragged2e's active hook code was not seen"
+                log.contains("ragged2e dependencies: 0x6a4c7fbe2f8b6a95 matched")
+                    || log.contains("ragged2e dependencies: 0x2f436856ed7572ad matched"),
+                "ragged2e's active hook code was not seen:\n{}",
+                common::native_lines(&log, "ragged")
             );
         }
         assert!(!reference.is_empty(), "no results");

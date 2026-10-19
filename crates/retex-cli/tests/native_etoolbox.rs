@@ -5,6 +5,8 @@
 //! directly, after `\expandafter`, in `\edef` and in `\write`, must give
 //! identical results. Skipped when etoolbox is not installed.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -68,6 +70,7 @@ fn run(dir: &Path, native: bool) -> (String, String) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
     let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
@@ -130,12 +133,12 @@ fn native_ifblank_matches_tex_code() {
     }
     let (native, debug) = run(&dn, true);
     let (reference, _) = run(&dr, false);
-    if !debug.contains("ifblank dependencies: 0xff95f8cb5f58c485 matched") {
+    if !common::matched(&debug, "ifblank") {
         eprintln!("etoolbox version without the native \\ifblank; skipped");
         let _ = std::fs::remove_dir_all(&base);
         return;
     }
-    assert!(reference.contains("[]"), "no results:\n{reference:.2000}");
+    assert!(reference.starts_with('['), "no results:\n{reference:.2000}");
     for (i, (a, b)) in native.lines().zip(reference.lines()).enumerate() {
         assert_eq!(a, b, "line {}", i + 1);
     }

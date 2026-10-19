@@ -1,10 +1,12 @@
 //! The native `\__tl_trim_spaces:nn` (retex-engine `native/l3tl.rs`)
 //! against expl3's TeX code: the same document runs with and without
 //! native macros (`RETEX_NO_NATIVE=1`); random token lists of spaces,
-//! braced groups, characters and control sequences, trimmed directly, with
+//! braced groups, characters and control sequences, trimmed with
 //! `\tl_trim_spaces:n` in an `e`-expansion, `\tl_trim_spaces_apply:nN`,
 //! `\tl_trim_spaces:N` and l3clist, must give identical results. Skipped
 //! when LaTeX is not installed.
+
+mod common;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -68,8 +70,8 @@ const HEAD: &str = r"\documentclass{article}
 \cs_set:Npn \U #1 { \cs_set:Npn \Y {#1} }
 \cs_set:Npn \T #1
   {
-    \__tl_trim_spaces:nn { \U } {#1}
-    \iow_now:Ne \g_o_iow
+    \tl_trim_spaces_apply:nN {#1} \U
+    \iow_now:Nx \g_o_iow
       {
         [\cs_meaning:N \Y]
         [\tl_trim_spaces:n {#1}]
@@ -79,7 +81,7 @@ const HEAD: &str = r"\documentclass{article}
     \tl_set:Nn \l_tmpa_tl {#1}
     \tl_trim_spaces:N \l_tmpa_tl
     \clist_set:Nn \l_tmpa_clist { #1 , #1 }
-    \iow_now:Ne \g_o_iow
+    \iow_now:Nx \g_o_iow
       {
         [\tl_to_str:N \l_tmpa_tl]
         [\clist_count:N \l_tmpa_clist : \tl_to_str:N \l_tmpa_clist]
@@ -101,6 +103,7 @@ fn run(dir: &Path, native: bool) -> (String, String) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
     let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
@@ -139,13 +142,18 @@ fn native_trim_spaces_matches_tex_code() {
     }
     let (native, debug) = run(&dn, true);
     let (reference, _) = run(&dr, false);
-    if !debug.contains("trim_spaces dependencies: 0x101ce4027c72cb09 matched") {
-        eprintln!("expl3 version without the native \\__tl_trim_spaces:nn; skipped");
+    if !common::matched(&debug, "trim_spaces")
+        && !common::matched(&debug, "trim_spaces (one argument)")
+    {
+        eprintln!(
+            "expl3 version without the native \\__tl_trim_spaces:nn; skipped:\n{}",
+            common::native_lines(&debug, "trim")
+        );
         let _ = std::fs::remove_dir_all(&base);
         return;
     }
     assert!(
-        reference.contains("[\\long macro:->"),
+        reference.starts_with("[\\long macro:->"),
         "no results:\n{reference:.2000}"
     );
     for (i, (a, b)) in native.lines().zip(reference.lines()).enumerate() {

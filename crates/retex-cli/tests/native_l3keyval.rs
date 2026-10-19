@@ -6,6 +6,8 @@
 //! `\keys_set:nn`, and after single expansion steps must be identical, as
 //! must the log. Skipped when LaTeX is not installed.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -91,22 +93,22 @@ const PREAMBLE: &str = r"\documentclass{article}
 \iow_open:Nn \g_o_iow {\jobname.out}
 \char_gset_active_eq:nN {44} \scan_stop:
 \char_gset_active_eq:nN {61} \scan_stop:
-\cs_new_protected:Npn \fa #1 { \iow_now:Ne \g_o_iow { fa:[\tl_to_str:n {#1}] } }
-\cs_new_protected:Npn \fb #1#2 { \iow_now:Ne \g_o_iow { fb:[\tl_to_str:n {#1}][\tl_to_str:n {#2}] } }
+\cs_new_protected:Npn \fa #1 { \iow_now:Nx \g_o_iow { fa:[\tl_to_str:n {#1}] } }
+\cs_new_protected:Npn \fb #1#2 { \iow_now:Nx \g_o_iow { fb:[\tl_to_str:n {#1}][\tl_to_str:n {#2}] } }
 \keys_define:nn { kvtest }
   {
     unknown .code:n =
-      \iow_now:Ne \g_o_iow { key:[\l_keys_key_str][\tl_to_str:n {#1}] }
+      \iow_now:Nx \g_o_iow { key:[\l_keys_key_str][\tl_to_str:n {#1}] }
   }
 \cs_new_protected:Npn \T #1
   {
-    \tl_set:Ne \l_tmpa_tl { \keyval_parse:nnn { \fa } { \fb } {#1} }
-    \iow_now:Ne \g_o_iow { e:[\tl_to_str:N \l_tmpa_tl] }
-    \iow_now:Ne \g_o_iow
+    \tl_set:Nx \l_tmpa_tl { \keyval_parse:nnn { \fa } { \fb } {#1} }
+    \iow_now:Nx \g_o_iow { e:[\tl_to_str:N \l_tmpa_tl] }
+    \iow_now:Nx \g_o_iow
       { o:[\exp_args:No \tl_to_str:n { \keyval_parse:nnn { \fa } { \fb } {#1} }] }
     \keyval_parse:nnn { \fa } { \fb } {#1}
     \keys_set:nn { kvtest } {#1}
-    \iow_now:Ne \g_o_iow { --- }
+    \iow_now:Nx \g_o_iow { --- }
   }
 ";
 
@@ -132,6 +134,7 @@ fn run(dir: &Path, native: bool) -> (String, String) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("kv.out")).unwrap_or_default();
     let log = std::fs::read_to_string(dir.join("kv.log")).unwrap_or_default();
@@ -185,7 +188,7 @@ fn native_keyval_parse_matches_the_tex_code() {
             writeln!(doc, r"\exp_args:Ne \T {{ {l} }}").unwrap();
         }
         doc.push_str(
-            r"\iow_now:Ne \g_o_iow { done }
+            r"\iow_now:Nx \g_o_iow { done }
 \iow_close:N \g_o_iow
 \ExplSyntaxOff
 \end{document}
@@ -202,7 +205,7 @@ fn native_keyval_parse_matches_the_tex_code() {
             reference.contains("done\n"),
             "document {k}: {reference:.3000}"
         );
-        if !debug.contains("keyval dependencies: 0x5e6bf026f83c4c2c matched") {
+        if !common::matched(&debug, "keyval") {
             eprintln!("expl3 version without a native \\keyval_parse:nnn; skipped");
             let _ = std::fs::remove_dir_all(&base);
             return;

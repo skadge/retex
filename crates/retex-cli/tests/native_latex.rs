@@ -3,6 +3,8 @@
 //! (`RETEX_NO_NATIVE=1`); results, the state left behind and the log must
 //! be identical. Skipped when LaTeX is not installed.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -62,6 +64,7 @@ fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
     let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
@@ -88,7 +91,7 @@ fn native_latex_kernel_matches_tex_code() {
     }
     let (native, debug, pdf_n) = run(&dn, true);
     let (reference, _, pdf_r) = run(&dr, false);
-    if !debug.contains("ifnextchar dependencies: 0x1af6b74e04ffe52b matched") {
+    if !common::matched(&debug, "ifnextchar") {
         eprintln!("LaTeX version without the native \\@ifnextchar; skipped");
         let _ = std::fs::remove_dir_all(&base);
         return;

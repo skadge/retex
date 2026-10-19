@@ -221,14 +221,36 @@ const FONT: &[&str] = &[
 
 /// The known combined fingerprints of each group.
 const FAST_OK: &[u64] = &[0x186b_fc2b_dc27_6b81];
-const SLOW_OK: &[u64] = &[0x5ad4_8ed5_2d53_a3d7];
-const FONT_OK: &[u64] = &[0x983c_00c6_ea54_f492, FONT_RAGGED];
+/// The slow path of pgf 3.1.11a, and of pgf 3.1.10 (TeX Live 2022
+/// to 2024), whose parser lacks some `\noexpand`s and `\string`s before
+/// `\pgfmath@token`: they only matter for expandable tokens and active
+/// characters, which the subset excludes (see [`lex`]).
+const SLOW_OK: &[u64] = &[0x5ad4_8ed5_2d53_a3d7, 0xfd22_31f2_bcf9_26d5];
+/// What `\selectfont` runs in the document body, with an empty
+/// `selectfont` hook: LaTeX 2025 and later, LaTeX 2023-11 and 2024-11 (TeX
+/// Live 2023 and 2024: `\selectfont` is `\long`), and LaTeX 2022-11 (TeX
+/// Live 2022: also `\hook_use:n` ends with `\exp_after:wN \cs_end: \fi:`
+/// instead of `\use_i:nn` and `\use_none:n`, and the hook macros are not
+/// `\long`; the same expansion). Then the same with ragged2e's code.
+const FONT_OK: &[u64] = &[
+    0x983c_00c6_ea54_f492,
+    0xfdd5_2b7b_4133_39d1,
+    0xb9c7_595f_0ffb_5d7a,
+    FONT_RAGGED[0],
+    FONT_RAGGED[1],
+    FONT_RAGGED[2],
+];
 
 /// The `selectfont` hook with ragged2e's code in it (beamer): it then also
 /// runs `\@raggedtwoe@everyselectfont`, which is `\relax` or sets
 /// `\spaceskip` (locally, inside `\pgfmathparse`'s group). Its macros are
-/// checked by a further group ([`RAGGED`]).
-const FONT_RAGGED: u64 = 0x823c_261e_cf2b_cd21;
+/// checked by a further group ([`RAGGED`]). LaTeX 2025, 2023-11 and 2024-11,
+/// 2022-11.
+const FONT_RAGGED: [u64; 3] = [
+    0x823c_261e_cf2b_cd21,
+    0x5a36_bba2_7ef8_3d1a,
+    0x05df_2c64_e5d1_42e9,
+];
 
 /// The macros of the functions ([`super::pgffunc`]) and of the parser's
 /// handling of functions, operators and scientific notation.
@@ -361,8 +383,14 @@ const RAGGED_NAMES: &[&str] = &[
     "relax",
 ];
 
-/// `\@raggedtwoe@everyselectfont` is `\relax` or the active code.
-const RAGGED_OK: &[u64] = &[0xcd97_13c2_b85a_57eb, 0x6a4c_7fbe_2f8b_6a95];
+/// `\@raggedtwoe@everyselectfont` is `\relax` or the active code; with
+/// LaTeX 2022-11 to 2024-11 the active code is `\long` (the same body).
+const RAGGED_OK: &[u64] = &[
+    0xcd97_13c2_b85a_57eb,
+    0x6a4c_7fbe_2f8b_6a95,
+    0xbd68_af4c_09e0_cf02,
+    0x2f43_6856_ed75_72ad,
+];
 
 /// Control sequences checked on each call (not fingerprinted).
 #[derive(Clone, Copy)]
@@ -595,6 +623,15 @@ impl State {
                 "[native] pgfmath dependency group {g}: 0x{fp:016x} {}",
                 if gr.ok { "matched" } else { "no match" }
             );
+            if super::debug_members() {
+                for (&id, n) in gr.ids.iter().zip(&gr.names) {
+                    eprintln!(
+                        "[native] pgfmath group {g} member \\{}: 0x{:016x}",
+                        String::from_utf8_lossy(n),
+                        group_fingerprint(e, &[id], &relax)
+                    );
+                }
+            }
         }
         gr.snap = gr
             .ids
@@ -1600,7 +1637,7 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     let id = |m: M| misc[m as usize];
     if !st.check(e, 1)
         || !st.check(e, 2)
-        || (st.groups[2].fp == FONT_RAGGED && !st.ragged.check(e))
+        || (FONT_RAGGED.contains(&st.groups[2].fp) && !st.ragged.check(e))
         || !same(e, id(M::IfOctal), id(M::IfTrue))
         || !same(e, id(M::PostParse), id(M::Relax))
     {

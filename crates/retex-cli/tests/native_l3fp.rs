@@ -9,6 +9,8 @@
 //! checks the results token by token, category codes included. Skipped
 //! when LaTeX is not installed.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -413,10 +415,10 @@ const PREAMBLE: &str = r"\documentclass{article}
 \int_new:N \g_bad_int
 \cs_new_protected:Npn \T #1
   {
-    \tl_set:Ne \l_tmpa_tl { \exp_not:f { \__fp_parse:n {#1} } }
+    \tl_set:Nx \l_tmpa_tl { \exp_not:f { \__fp_parse:n {#1} } }
     \tl_set:Nf \l_tmpb_tl { \fp_eval:n {#1} }
     \fp_set:Nn \l_tmpb_fp {#1}
-    \iow_now:Ne \g_o_iow
+    \iow_now:Nx \g_o_iow
       {
         [\tl_to_str:n {#1}] ~ \tl_to_str:N \l_tmpa_tl
         ~|~ \fp_eval:n {#1}
@@ -428,32 +430,32 @@ const PREAMBLE: &str = r"\documentclass{article}
         ~|~ \exp_after:wN \exp_after:wN \exp_after:wN \tl_to_str:n
           \exp_after:wN \exp_after:wN \exp_after:wN { \fp_eval:n {#1} }
       }
-    \tl_set:Ne \l_tmpb_tl { \exp_not:f { \refparse {#1} } }
+    \tl_set:Nx \l_tmpb_tl { \exp_not:f { \refparse {#1} } }
     \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl
       {
         \int_gincr:N \g_bad_int
-        \iow_now:Ne \g_o_iow { BAD: ~ \tl_to_str:n {#1} }
+        \iow_now:Nx \g_o_iow { BAD: ~ \tl_to_str:n {#1} }
       }
-    \iow_now:Ne \g_o_iow
+    \iow_now:Nx \g_o_iow
       {
         cmp:~\fp_compare:nTF {#1} {T} {F}
         \fp_compare:nNnTF {#1} < {1} {<} {}
         \fp_compare:nNnTF {#1} = {\l_tmpa_fp} {=} {}
         \fp_compare:nNnTF {\l_vb_fp} > {#1} {>} {}
       }
-    \tl_set:Ne \l_tmpa_tl { \fp_eval:n {#1} }
-    \tl_set:Ne \l_tmpb_tl { \refeval {#1} }
+    \tl_set:Nx \l_tmpa_tl { \fp_eval:n {#1} }
+    \tl_set:Nx \l_tmpb_tl { \refeval {#1} }
     \tl_if_eq:NNF \l_tmpa_tl \l_tmpb_tl
       {
         \int_gincr:N \g_bad_int
-        \iow_now:Ne \g_o_iow { BAD: ~ \tl_to_str:n {#1} }
+        \iow_now:Nx \g_o_iow { BAD: ~ \tl_to_str:n {#1} }
       }
   }
 ";
 
 const POSTAMBLE: &str = r"\ExplSyntaxOn
-\iow_now:Ne \g_o_iow { mismatches: ~ \int_use:N \g_bad_int }
-\iow_now:Ne \g_o_iow { number: ~ \int_eval:n { \fp_eval:n { 1.5 * 4 } + 1 } }
+\iow_now:Nx \g_o_iow { mismatches: ~ \int_use:N \g_bad_int }
+\iow_now:Nx \g_o_iow { number: ~ \int_eval:n { \fp_eval:n { 1.5 * 4 } + 1 } }
 \iow_close:N \g_o_iow
 \ExplSyntaxOff
 \end{document}
@@ -481,6 +483,7 @@ fn run(dir: &Path, native: bool) -> (String, String) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("fp.out")).unwrap_or_else(|_| {
         panic!(
@@ -554,8 +557,8 @@ fn native_l3fp_matches_the_tex_code() {
     for (i, (a, b)) in tex.lines().zip(native.lines()).enumerate() {
         assert_eq!(a, b, "line {}", i + 1);
     }
-    if debug.contains("\\__fp_parse:n: (17, 0xfb2cf44ad397391e) matched")
-        && debug.contains("\\__fp_to_decimal_dispatch:w: (7, 0xf46693a6e3599cb9) matched")
+    if common::macro_matched(&debug, "__fp_parse:n")
+        && common::macro_matched(&debug, "__fp_to_decimal_dispatch:w")
     {
         assert!(
             native.contains("mismatches: 0\n"),

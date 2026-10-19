@@ -131,6 +131,25 @@ impl Deps {
                 self.label,
                 if self.ok { "matched" } else { "no match" }
             );
+            if super::debug_members() {
+                for (k, n) in self.names.iter().enumerate() {
+                    let one = Deps {
+                        label: self.label,
+                        names: &[],
+                        known: &[],
+                        ids: vec![self.ids[k]],
+                        snap: Vec::new(),
+                        ok: false,
+                        undef: self.undef.clone(),
+                        hash_len: 0,
+                    };
+                    eprintln!(
+                        "[native] {} member \\{n}: 0x{:016x}",
+                        self.label,
+                        one.fingerprint(e)
+                    );
+                }
+            }
         }
         self.snap = self.ids.iter().map(|&id| meaning(id).clone()).collect();
         self.ok

@@ -4,6 +4,8 @@
 //! `\xglobal@`, `\lastnamedcs`, the log and the PDF must be identical.
 //! Skipped when xcolor is not installed.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -118,6 +120,7 @@ fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
     let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
@@ -182,9 +185,7 @@ fn compare(base: &Path, tikz: bool) {
     }
     let (native, debug, pdf_n) = run(&dn, true);
     let (reference, _, pdf_r) = run(&dr, false);
-    if !debug.contains("\\XC@col@rlet: (120, 0xa186489d731cf3fe) matched")
-        || !debug.contains("xcolor dependencies: 0x0ea0408aa0212562 matched")
-    {
+    if !common::macro_matched(&debug, "XC@col@rlet") || !common::matched(&debug, "xcolor") {
         eprintln!("xcolor version without a native \\colorlet; skipped");
         let _ = std::fs::remove_dir_all(&base);
         return;

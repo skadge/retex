@@ -6,6 +6,8 @@
 //! must give identical registers, macros, PDFs and logs. Skipped when pgf
 //! is not installed.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -95,6 +97,7 @@ fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
     let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
@@ -154,7 +157,7 @@ fn native_pgflength_matches_tex_code() {
     }
     let (native, debug, pdf_n) = run(&dn, true);
     let (reference, _, pdf_r) = run(&dr, false);
-    if !debug.contains("pgfmathsetlength dependencies: 0x04ebcd21e419836b matched") {
+    if !common::matched(&debug, "pgfmathsetlength") {
         eprintln!("pgf version without the native \\pgfmathsetlength; skipped");
         let _ = std::fs::remove_dir_all(&base);
         return;

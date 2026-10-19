@@ -5,6 +5,8 @@
 //! identical, as must the PDF and the log. Skipped when hyperxmp is not
 //! installed.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -81,6 +83,7 @@ fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
     if !native {
         cmd.env("RETEX_NO_NATIVE", "1");
     }
+    common::tl_env(&mut cmd);
     let out = cmd.output().unwrap();
     let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
     let pdf = std::fs::read(dir.join("x.pdf")).unwrap_or_default();
@@ -109,7 +112,7 @@ fn native_hyperxmp_matches_tex_code() {
     }
     let (native, debug, pdf_n) = run(&dn, true);
     let (reference, _, pdf_r) = run(&dr, false);
-    if !debug.contains("\\hyxmp@add@to@xml: (75, 0x712140daa9409c09) matched") {
+    if !common::macro_matched(&debug, "hyxmp@add@to@xml") {
         eprintln!("hyperxmp version without a native \\hyxmp@add@to@xml; skipped");
         let _ = std::fs::remove_dir_all(&base);
         return;
