@@ -252,6 +252,9 @@ impl Engine {
             let data = self.read_file_recorded(&found).unwrap_or_default();
             (found, data)
         };
+        if let Some(f) = self.progress_hook {
+            f(self);
+        }
         if !self.printer.log_opened() && self.job_name.is_some() {
             self.open_log_file();
         }

@@ -1,0 +1,3155 @@
+//! Turning TeX's and LaTeX's messages into diagnostics that say what is
+//! wrong and how to fix it (default output mode).
+//!
+//! The engine records what TeX and LaTeX report, with the source location
+//! and a few facts (similar command names, the token of a "Missing $").
+//! The rules here rewrite well-known situations: they name the actual
+//! problem, explain it in the notes, and give concrete help, using what
+//! retex can find out (the document's source, files in the project,
+//! package names). They also drop the follow-on errors that only repeat a
+//! failure already reported (the errors inside an unknown environment, the
+//! "Emergency stop" after LaTeX asked for a missing file's name).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use retex_engine::diag::{Diagnostic, Severity};
+
+/// The document named on the command line, if any.
+static MAIN_FILE: OnceLock<String> = OnceLock::new();
+
+/// The document named on the command line, if any.
+pub fn main_file_name() -> Option<String> {
+    MAIN_FILE.get().cloned()
+}
+
+/// Sets the document the rules look at when a message has no location.
+pub fn set_main_file(name: &str) {
+    let _ = MAIN_FILE.set(name.to_owned());
+}
+
+/// What the rules may look at.
+pub struct Context {
+    /// The directory of the document (where retex was started).
+    pub root: PathBuf,
+    /// The main document, relative to `root`.
+    pub main: Option<String>,
+    /// Source files read so far.
+    sources: RefCell<HashMap<String, Option<String>>>,
+}
+
+impl Context {
+    /// The context of a build started in the current directory.
+    pub fn current() -> Context {
+        Context::new(
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            MAIN_FILE.get().cloned(),
+        )
+    }
+
+    pub fn new(root: PathBuf, main: Option<String>) -> Context {
+        Context {
+            root,
+            main,
+            sources: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// The text of `file` (as the engine names it, e.g. `./main.tex`).
+    fn source(&self, file: &str) -> Option<String> {
+        self.sources
+            .borrow_mut()
+            .entry(file.to_owned())
+            .or_insert_with(|| {
+                let p = Path::new(file);
+                let p = if p.is_absolute() {
+                    p.to_path_buf()
+                } else {
+                    self.root.join(p)
+                };
+                let p = if p.exists() {
+                    p
+                } else {
+                    p.with_extension("tex")
+                };
+                std::fs::read(p)
+                    .ok()
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+            })
+            .clone()
+    }
+
+    /// The main document's name, as the engine would print it.
+    fn main_file(&self) -> Option<String> {
+        let m = self.main.as_ref()?;
+        let m = if Path::new(m).extension().is_none() {
+            format!("{m}.tex")
+        } else {
+            m.clone()
+        };
+        Some(if m.starts_with('/') || m.starts_with("./") {
+            m
+        } else {
+            format!("./{m}")
+        })
+    }
+}
+
+/// What the earlier diagnostics left for the later ones.
+#[derive(Default)]
+struct State {
+    /// The last error asked for a file name on the terminal.
+    asked_file: bool,
+    /// An unknown environment: its name, file and the line of its `\end`;
+    /// the errors up to there are its consequences.
+    unknown_env: Option<(String, String, u32)>,
+    /// TeX started a formula for a math character or command found in
+    /// text: the file and line; the "Missing $" that closes it follows.
+    opened_math: Option<(Option<String>, u32)>,
+    /// A "Missing number" at this place: the "Illegal unit" there follows.
+    missing_number: Option<(Option<String>, Option<u32>, Option<usize>)>,
+    /// A runaway argument: TeX's final "no legal \end" follows.
+    runaway: bool,
+    /// A paragraph ended inside an argument: the `}` meant to close it
+    /// comes later, unmatched.
+    runaway_par: bool,
+    /// A display formula was not closed: TeX's "Display math should end
+    /// with $$" follows.
+    open_display: bool,
+    /// Undefined references or citations were reported one by one.
+    undefined_refs: bool,
+    /// The errors shown so far.
+    errors: usize,
+    /// A package needs --shell-escape: what it then fails to do follows.
+    no_shell_escape: bool,
+}
+
+/// The diagnostics to show for `diags`.
+pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
+    let mut out: Vec<Diagnostic> = Vec::with_capacity(diags.len());
+    let mut st = State::default();
+    // LaTeX reports `\verb` in an argument after the errors it caused.
+    let verb_lines: Vec<(Option<String>, Option<u32>)> = diags
+        .iter()
+        .filter(|d| d.message.contains("\\verb illegal in"))
+        .map(|d| (d.file.clone(), d.line))
+        .collect();
+    for d in diags {
+        let mut d = d.clone();
+        normalize(&mut d);
+        if d.severity == Severity::Error
+            && !d.message.contains("\\verb illegal in")
+            && verb_lines.contains(&(d.file.clone(), d.line))
+        {
+            continue;
+        }
+        if follows_on(&d, &mut st) {
+            continue;
+        }
+        st.asked_file = false;
+        let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
+            missing_file,
+            undefined_command,
+            unknown_environment,
+            missing_dollar,
+            special_characters,
+            unmatched_braces,
+            runaway_argument,
+            environments,
+            lists_and_lines,
+            preamble,
+            option_clash,
+            scripts,
+            numbers_and_units,
+            definitions,
+            tables_and_floats,
+            references,
+            boxes,
+            pages,
+            fonts,
+            font_shapes,
+            shell_escape,
+            pdf_strings,
+        ];
+        if !rules.iter().any(|r| r(&mut d, ctx, &mut st)) {
+            split_long(&mut d);
+            tex_help(&mut d);
+        }
+        if d.severity == Severity::Error {
+            st.errors += 1;
+        }
+        // Tokens removed from the same PDF string: one warning.
+        if let Some(tok) = d.fact("pdfstring_token").map(str::to_owned)
+            && let Some(prev) = out.iter_mut().find(|p| {
+                p.fact("pdfstring_token").is_some() && p.file == d.file && p.line == d.line
+            })
+        {
+            if let Some(note) = prev.notes.first_mut()
+                && !note.contains(&format!("`{tok}`"))
+            {
+                note.push_str(&format!(", `{tok}`"));
+            }
+            continue;
+        }
+        // The same error again (a package retrying): counted once.
+        if let Some(prev) = out
+            .iter_mut()
+            .filter(|_| d.fact("box").is_none())
+            .find(|p| {
+                p.severity == d.severity
+                    && p.message == d.message
+                    && p.file == d.file
+                    && p.line == d.line
+            })
+        {
+            let n = prev
+                .notes
+                .last()
+                .and_then(|n| n.strip_prefix("reported "))
+                .and_then(|n| n.split(' ').next())
+                .and_then(|n| n.parse::<usize>().ok());
+            match n {
+                Some(n) => *prev.notes.last_mut().unwrap() = format!("reported {} times", n + 1),
+                None => prev.notes.push("reported 2 times".to_owned()),
+            }
+            continue;
+        }
+        out.push(d);
+    }
+    merge_box_warnings(out)
+}
+
+/// TeX's "Font … not loadable" for the fonts fontspec tries while it looks
+/// for a font: fontspec reports the font it could not find.
+fn is_font_probe(d: &Diagnostic) -> bool {
+    d.severity == Severity::Error
+        && d.message.starts_with("Font ")
+        && d.message.contains(" not loadable")
+        && (d.message.contains("fontspec") || d.message.starts_with("Font TU/"))
+}
+
+/// The paragraph of a box warning: its file and line range.
+fn paragraph_of(d: &Diagnostic) -> Option<(Option<String>, u32, u32)> {
+    let range = d.fact("paragraph")?;
+    let (a, b) = range.split_once('-')?;
+    Some((d.file.clone(), a.parse().ok()?, b.parse().ok()?))
+}
+
+/// Joins the stretched lines of a paragraph into one warning, and drops
+/// them when the paragraph has a line that is too wide (they make room
+/// for it).
+fn merge_box_warnings(diags: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let overfull: Vec<_> = diags
+        .iter()
+        .filter(|d| d.fact("box") == Some("overfull"))
+        .filter_map(paragraph_of)
+        .collect();
+    let mut out: Vec<Diagnostic> = Vec::with_capacity(diags.len());
+    for d in diags {
+        if d.fact("box") == Some("stretched")
+            && let Some(par) = paragraph_of(&d)
+        {
+            if overfull.contains(&par) {
+                continue;
+            }
+            if let Some(prev) = out.iter_mut().rev().find(|p| {
+                p.fact("box") == Some("stretched") && paragraph_of(p).as_ref() == Some(&par)
+            }) {
+                if let Some(line) = d.notes.iter().find_map(|n| n.strip_prefix("the line: ")) {
+                    let mut lines: Vec<String> = prev
+                        .fact("lines")
+                        .map(|l| l.split('\u{1}').map(str::to_owned).collect())
+                        .unwrap_or_else(|| {
+                            prev.notes
+                                .iter()
+                                .find_map(|n| n.strip_prefix("the line: "))
+                                .map(str::to_owned)
+                                .into_iter()
+                                .collect()
+                        });
+                    lines.push(line.to_owned());
+                    prev.facts.retain(|(k, _)| k != "lines");
+                    prev.facts.push(("lines".to_owned(), lines.join("\u{1}")));
+                    let n = lines.len();
+                    prev.message = format!("the spaces of {n} lines here are stretched too far");
+                    let shown = lines[..n.min(3)].join(", ");
+                    let more = if n > 3 {
+                        format!(" and {} more", n - 3)
+                    } else {
+                        String::new()
+                    };
+                    if let Some(note) = prev
+                        .notes
+                        .iter_mut()
+                        .find(|x| x.starts_with("the line: ") || x.starts_with("the lines: "))
+                    {
+                        *note = format!("the lines: {shown}{more}");
+                    }
+                }
+                continue;
+            }
+        }
+        out.push(d);
+    }
+    out
+}
+
+/// The tails of LaTeX's error messages that refer to its interactive
+/// help.
+const TAILS: &[&str] = &[
+    "Type H <return> for immediate help",
+    "For immediate help type H <return>",
+    "See the LaTeX manual or LaTeX Companion for explanation.",
+];
+
+/// Takes LaTeX's "LaTeX Error: " and "Package X Error: " prefixes into the
+/// origin and drops the references to TeX's interactive help.
+fn normalize(d: &mut Diagnostic) {
+    if let Some(rest) = d.message.strip_prefix("LaTeX Error: ") {
+        d.message = rest.to_owned();
+        d.origin = Some("LaTeX".to_owned());
+    } else {
+        for kind in ["Package ", "Class "] {
+            if let Some(rest) = d.message.strip_prefix(kind)
+                && let Some((who, msg)) = rest.split_once(" Error: ")
+                && !who.contains(' ')
+            {
+                d.origin = Some(format!("{kind}{who}"));
+                d.message = msg.to_owned();
+            }
+        }
+    }
+    // Continuation lines of package messages start with `(name)` and
+    // spaces to align them; the engine joined the lines.
+    let mut m = d.message.trim().to_owned();
+    if let Some(who) = d.origin.as_deref().and_then(|o| o.split(' ').nth(1)) {
+        m = m.replace(&format!("({who})"), " ");
+    }
+    m = m.split_whitespace().collect::<Vec<_>>().join(" ");
+    loop {
+        let before = m.len();
+        for t in TAILS {
+            if let Some(s) = m.strip_suffix(t) {
+                m = s.trim_end().to_owned();
+            }
+        }
+        // "See the hyperref package documentation for explanation."
+        if let Some(i) = m.rfind(" See the ")
+            && m.ends_with("documentation for explanation.")
+        {
+            m.truncate(i);
+        }
+        if m.len() == before {
+            break;
+        }
+    }
+    if m.ends_with('.') && !m.ends_with("..") {
+        m.pop();
+    }
+    d.message = m;
+}
+
+/// A long message no rule explains: its first clause is the headline, the
+/// rest a note.
+fn split_long(d: &mut Diagnostic) {
+    let m = &d.message;
+    if m.chars().count() > 90
+        && let Some(i) = m.find("; ").or_else(|| m.find(". "))
+        && i > 15
+    {
+        let mut rest = m[i + 2..].trim().to_owned();
+        if let Some(c) = rest.get(..1) {
+            rest = c.to_uppercase() + &rest[1..];
+        }
+        d.message.truncate(i);
+        d.notes.insert(0, rest);
+    }
+}
+
+/// Whether `d` only repeats an earlier failure.
+fn follows_on(d: &Diagnostic, st: &mut State) -> bool {
+    if d.message == "There were multiply-defined labels"
+        || d.message.starts_with("Some font shapes were not available")
+    {
+        return true;
+    }
+    if d.severity == Severity::Warning && !d.message.starts_with("Empty `thebibliography'") {
+        return st.undefined_refs
+            && matches!(
+                d.message.as_str(),
+                "There were undefined references" | "There were undefined citations"
+            )
+            || d.message.starts_with("Label(s) may have changed");
+    }
+    if is_font_probe(d) {
+        return true;
+    }
+    if st.no_shell_escape
+        && (d.message.starts_with("You must have `")
+            || file_not_found(&d.message)
+                .is_some_and(|f| f.starts_with(".minted") || f.starts_with("_minted")))
+    {
+        return true;
+    }
+    if d.message == "Emergency stop" {
+        if (st.asked_file || st.errors > 0)
+            && d.help
+                .iter()
+                .any(|h| h.contains("cannot \\read from terminal"))
+        {
+            // The fatal end of a question asked on the terminal after an
+            // error (a missing file's name, whether to go on).
+            return true;
+        }
+        if st.runaway && d.help.iter().any(|h| h.contains("no legal \\end found")) {
+            return true;
+        }
+    }
+    if let Some((env, file, end)) = &st.unknown_env {
+        if let Some((_, closing)) = ended_by(&d.message)
+            && closing == env
+        {
+            st.unknown_env = None;
+            return true;
+        }
+        if d.file.as_ref() == Some(file) && d.line.is_some_and(|l| l <= *end) {
+            return true;
+        }
+        st.unknown_env = None;
+    }
+    if d.message == "Missing $ inserted"
+        && let Some((file, line)) = &st.opened_math
+        && d.fact("math_line").and_then(|l| l.parse().ok()) == Some(*line)
+        && &d.file == file
+    {
+        st.opened_math = None;
+        return true;
+    }
+    if st.runaway_par && d.message == "Too many }'s" {
+        st.runaway_par = false;
+        return true;
+    }
+    if st.open_display && d.message.starts_with("Display math should end with $$") {
+        st.open_display = false;
+        return true;
+    }
+    if d.severity == Severity::Warning
+        && st.undefined_refs
+        && d.message.starts_with("Empty `thebibliography' environment")
+    {
+        return true;
+    }
+    if d.message.starts_with("Extra }, or forgotten $")
+        && let Some((file, line)) = &st.opened_math
+        && &d.file == file
+        && d.line == Some(*line)
+    {
+        return true;
+    }
+    if d.message.starts_with("Illegal unit of measure")
+        && st.missing_number == Some((d.file.clone(), d.line, d.column))
+    {
+        st.missing_number = None;
+        return true;
+    }
+    false
+}
+
+/// For errors no rule explains: TeX's help, unless it only makes sense in
+/// TeX's interactive dialog.
+fn tex_help(d: &mut Diagnostic) {
+    if d.severity != Severity::Error {
+        return;
+    }
+    let joined = d.help.join(" ");
+    let useless = joined.is_empty()
+        || joined.contains("Hercule Poirot")
+        || joined.contains("See the LaTeX manual or LaTeX Companion")
+        || joined.contains("Try typing  <return>")
+        || joined.contains("Type  I <command> <return>")
+        || joined.contains("Your command was ignored");
+    d.help = if useless { Vec::new() } else { vec![joined] };
+}
+
+/// Clears what TeX said and sets the new headline.
+fn rewrite(d: &mut Diagnostic, headline: impl Into<String>) {
+    d.message = headline.into();
+    d.origin = None;
+    d.notes.clear();
+    d.help.clear();
+}
+
+// ---------------------------------------------------------------------
+// Source text
+
+/// The 1-based line `n` of `text`.
+fn line_of(text: &str, n: u32) -> Option<&str> {
+    text.lines().nth((n as usize).checked_sub(1)?)
+}
+
+/// Points `d` at `file`, line `line` (1-based), marking the control
+/// sequence or character that ends at character `end` of the line.
+fn locate(d: &mut Diagnostic, ctx: &Context, file: &str, line: u32, end: usize) {
+    let Some(text) = ctx.source(file) else { return };
+    let Some(src) = line_of(&text, line) else {
+        return;
+    };
+    d.file = Some(file.to_owned());
+    d.line = Some(line);
+    d.source = Some(src.to_owned());
+    d.column = Some(end);
+}
+
+/// The character offset just after the first `needle` in `line` at or
+/// after character `from`.
+fn find_after(line: &str, needle: &str, from: usize) -> Option<usize> {
+    let start = line.char_indices().nth(from).map_or(line.len(), |(i, _)| i);
+    let i = line[start..].find(needle)? + start;
+    Some(line[..i].chars().count() + needle.chars().count())
+}
+
+/// The first line (from `from`, 1-based) of `file` containing `needle`,
+/// and the character offset after it.
+fn find_line(text: &str, needle: &str, from: u32) -> Option<(u32, usize)> {
+    text.lines()
+        .enumerate()
+        .skip((from as usize).saturating_sub(1))
+        .find_map(|(i, l)| Some((i as u32 + 1, find_after(l, needle, 0)?)))
+}
+
+/// The control sequence ending at character `end` of the diagnostic's
+/// source line (the one the error marker points at).
+fn marked_cs(d: &Diagnostic) -> Option<String> {
+    let chars: Vec<char> = d.source.as_ref()?.chars().collect();
+    let end = d.column?.min(chars.len());
+    let mut start = end;
+    while start > 0 && chars[start - 1].is_alphabetic() {
+        start -= 1;
+    }
+    (start > 0 && chars[start - 1] == '\\' && start < end)
+        .then(|| chars[start - 1..end].iter().collect())
+}
+
+/// A position in a source file: 1-based line, 0-based character column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pos {
+    line: u32,
+    col: usize,
+}
+
+/// An opening brace without its closing one.
+#[derive(Debug)]
+struct Open {
+    at: Pos,
+    /// The command whose argument the brace starts, as `\name`.
+    command: Option<String>,
+}
+
+/// Scans `text` up to `until` (or the end) and returns the braces still
+/// open there, outermost first. Comments, escaped braces and `\verb`
+/// are skipped.
+fn open_braces(text: &str, until: Option<Pos>) -> Vec<Open> {
+    let mut stack: Vec<Open> = Vec::new();
+    // The characters of each line, for looking back at the command.
+    let lines: Vec<Vec<char>> = text.lines().map(|l| l.chars().collect()).collect();
+    let mut verbatim: Option<String> = None;
+    for (n, chars) in lines.iter().enumerate() {
+        let line = n as u32 + 1;
+        if let Some(end) = &verbatim {
+            if chars.iter().collect::<String>().contains(end.as_str()) {
+                verbatim = None;
+            }
+            continue;
+        }
+        let mut i = 0;
+        while i < chars.len() {
+            let here = Pos { line, col: i };
+            if until.is_some_and(|u| (here.line, here.col) >= (u.line, u.col)) {
+                return stack;
+            }
+            match chars[i] {
+                '%' => break,
+                '\\' => {
+                    let mut j = i + 1;
+                    while j < chars.len() && chars[j].is_ascii_alphabetic() {
+                        j += 1;
+                    }
+                    let name: String = chars[i + 1..j].iter().collect();
+                    if name == "verb" && j < chars.len() {
+                        let delim = chars[j];
+                        let close = chars[j + 1..].iter().position(|&c| c == delim);
+                        i = close.map_or(chars.len(), |k| j + 2 + k);
+                        continue;
+                    }
+                    if name == "begin" {
+                        let rest: String = chars[j..].iter().collect();
+                        for env in ["verbatim", "lstlisting", "minted", "comment"] {
+                            if rest.starts_with(&format!("{{{env}")) {
+                                verbatim = Some(format!("\\end{{{env}"));
+                            }
+                        }
+                        if verbatim.is_some() {
+                            break;
+                        }
+                    }
+                    i = if j == i + 1 { i + 2 } else { j };
+                    continue;
+                }
+                '{' => stack.push(Open {
+                    at: here,
+                    command: command_before(&lines, n, i),
+                }),
+                '}' => {
+                    stack.pop();
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+    stack
+}
+
+/// The command whose argument starts with the `{` at `lines[n][i]`: looks
+/// back over earlier arguments (`{…}`, `[…]`) and spaces on the line.
+fn command_before(lines: &[Vec<char>], n: usize, i: usize) -> Option<String> {
+    let chars = &lines[n];
+    let mut k = i;
+    loop {
+        while k > 0 && chars[k - 1] == ' ' {
+            k -= 1;
+        }
+        if k == 0 {
+            return None;
+        }
+        match chars[k - 1] {
+            c @ ('}' | ']') => {
+                let open = if c == '}' { '{' } else { '[' };
+                let mut depth = 0;
+                let mut j = k;
+                loop {
+                    if j == 0 {
+                        return None;
+                    }
+                    j -= 1;
+                    if chars[j] == c {
+                        depth += 1;
+                    } else if chars[j] == open {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                }
+                k = j;
+            }
+            c if c.is_ascii_alphabetic() || c == '*' => {
+                let end = k;
+                if chars[k - 1] == '*' {
+                    k -= 1;
+                }
+                while k > 0 && chars[k - 1].is_ascii_alphabetic() {
+                    k -= 1;
+                }
+                return (k > 0 && chars[k - 1] == '\\').then(|| chars[k - 1..end].iter().collect());
+            }
+            _ => return None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Files
+
+/// The file name of LaTeX's "File `x' not found." message.
+fn file_not_found(message: &str) -> Option<&str> {
+    let rest = message.strip_prefix("File `")?;
+    let (name, tail) = rest.split_once('\'')?;
+    tail.trim_start().starts_with("not found").then_some(name)
+}
+
+/// What a missing file is, for the message: (headline, note, the command
+/// that loads it).
+fn describe_file(name: &str) -> (String, Option<String>, Option<String>) {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    for (prefix, kind, command) in [
+        ("beamercolortheme", "Beamer colour theme", "\\usecolortheme"),
+        ("beamerfonttheme", "Beamer font theme", "\\usefonttheme"),
+        ("beamerinnertheme", "Beamer inner theme", "\\useinnertheme"),
+        ("beameroutertheme", "Beamer outer theme", "\\useoutertheme"),
+        ("beamertheme", "Beamer theme", "\\usetheme"),
+    ] {
+        if ext == "sty"
+            && let Some(theme) = stem.strip_prefix(prefix)
+            && !theme.is_empty()
+        {
+            return (
+                format!("{kind} `{theme}` not found"),
+                Some(format!(
+                    "{command}{{{theme}}} loads the file {name}, which retex cannot find"
+                )),
+                Some(command.to_owned()),
+            );
+        }
+    }
+    match ext {
+        "sty" => (
+            format!("package `{stem}` not found"),
+            Some(format!(
+                "\\usepackage{{{stem}}} loads the file {name}, which retex cannot find"
+            )),
+            Some("\\usepackage".to_owned()),
+        ),
+        "cls" => (
+            format!("document class `{stem}` not found"),
+            Some(format!(
+                "\\documentclass{{{stem}}} loads the file {name}, which retex cannot find"
+            )),
+            Some("\\documentclass".to_owned()),
+        ),
+        _ => (format!("file `{name}` not found"), None, None),
+    }
+}
+
+/// The image formats retex includes.
+const IMAGE_EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "jbig2", "jb2"];
+
+/// Rewrites LaTeX's "File `x' not found" error.
+fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    if d.severity != Severity::Error {
+        return false;
+    }
+    let Some(name) = file_not_found(&d.message).map(str::to_owned) else {
+        return false;
+    };
+    st.asked_file = true;
+    let image =
+        Path::new(&name).extension().is_none() && marked_cs(d).is_none_or(|c| c != "\\input");
+    if image
+        && d.source
+            .as_ref()
+            .is_some_and(|s| s.contains("\\includegraphics"))
+    {
+        missing_image(d, ctx, &name);
+        return true;
+    }
+    let (headline, note, command) = describe_file(&name);
+    rewrite(d, headline);
+    d.notes.extend(note);
+    // LaTeX reports missing packages at the end of the preamble: point at
+    // the command that loads it.
+    if let (Some(cmd), Some(file)) = (command, d.file.clone())
+        && let Some(text) = ctx.source(&file)
+    {
+        let arg = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+        let arg = [
+            "beamercolortheme",
+            "beamerfonttheme",
+            "beamerinnertheme",
+            "beameroutertheme",
+            "beamertheme",
+        ]
+        .iter()
+        .find_map(|p| arg.strip_prefix(p))
+        .unwrap_or(arg);
+        if let Some((line, _)) = text.lines().enumerate().find_map(|(i, l)| {
+            (l.contains(&cmd) && l.contains(&format!("{arg}}}"))
+                || l.contains(&cmd) && l.contains(&format!(",{arg}")))
+            .then_some((i as u32 + 1, ()))
+        }) && let Some(src) = line_of(&text, line)
+            && let Some(end) = find_after(src, arg, 0)
+        {
+            locate(d, ctx, &file, line, end);
+        }
+    }
+    let found = find_in_project(&ctx.root, &name);
+    if let Some(path) = found.first() {
+        let shown = shown_dir(ctx, path);
+        d.notes.push(format!(
+            "it exists in {shown}, but retex only looks next to the document and in the TeX \
+             installation, not in subdirectories"
+        ));
+        d.help.push(format!(
+            "add the directory to the search path: TEXINPUTS={shown}//: retex … (`//` also \
+             searches its subdirectories; the final `:` keeps the default path)"
+        ));
+        d.help.push(format!("or move {name} next to the document"));
+    } else {
+        let similar = similar_names(&ctx.root, &name);
+        if !similar.is_empty() {
+            d.help
+                .push(format!("did you mean {}?", similar.join(" or ")));
+        }
+        if name.ends_with(".sty") || name.ends_with(".cls") {
+            d.help.push(format!(
+                "check the spelling; if it belongs to a TeX Live package that is not \
+                 installed, `tlmgr search --global --file {name}` names the package to install"
+            ));
+        } else {
+            d.help
+                .push("check the spelling and the path (relative to the document)".to_owned());
+        }
+    }
+    true
+}
+
+/// `./dir` for the directory of `path`, relative to the project.
+fn shown_dir(ctx: &Context, path: &Path) -> String {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let rel = dir.strip_prefix(&ctx.root).unwrap_or(dir);
+    format!("./{}", rel.display())
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+/// An `\includegraphics` of a file that is not there.
+fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
+    rewrite(d, format!("image `{name}` not found"));
+    let base = Path::new(name)
+        .file_name()
+        .map_or(name.to_owned(), |f| f.to_string_lossy().into_owned());
+    let mut usable = Vec::new();
+    let mut other = Vec::new();
+    walk(&ctx.root, 0, &mut |p| {
+        if p.file_stem().is_some_and(|s| s.to_string_lossy() == base) {
+            let ext = p
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if IMAGE_EXTENSIONS.contains(&ext.as_str()) {
+                usable.push(p.to_path_buf());
+            } else {
+                other.push(p.to_path_buf());
+            }
+        }
+    });
+    usable.sort_by_key(|p| p.components().count());
+    if let Some(p) = usable.first() {
+        let dir = shown_dir(ctx, p);
+        let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+        d.notes.push(format!(
+            "there is {}, in a directory retex does not search",
+            rel.display()
+        ));
+        d.help.push(format!(
+            "give the path: \\includegraphics{{{}/{base}}}",
+            dir.trim_start_matches("./")
+        ));
+        d.help.push(format!(
+            "or tell graphicx where images are, in the preamble: \\graphicspath{{{{{}/}}}}",
+            dir.trim_start_matches("./")
+        ));
+        return;
+    }
+    if let Some(p) = other.first() {
+        let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+        let ext = p
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        d.notes.push(format!(
+            "there is {}, but retex includes only PDF, PNG and JPEG images",
+            rel.display()
+        ));
+        if ext == "svg" {
+            d.help.push(format!(
+                "convert it to PDF, e.g. `inkscape {} --export-type=pdf`",
+                rel.display()
+            ));
+        } else {
+            d.help.push("convert it to PDF, PNG or JPEG".to_owned());
+        }
+        return;
+    }
+    d.notes.push(
+        "retex looks for the name with the extensions .pdf, .png, .jpg and .jpeg, next to the \
+         document and in the \\graphicspath directories"
+            .to_owned(),
+    );
+    let similar: Vec<String> = {
+        let mut v = Vec::new();
+        walk(&ctx.root, 0, &mut |p| {
+            let ext = p
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().into_owned())
+                && IMAGE_EXTENSIONS.contains(&ext.as_str())
+                && edit_distance(&stem, &base) <= 2
+            {
+                let rel = p.strip_prefix(&ctx.root).unwrap_or(p).with_extension("");
+                v.push(rel.display().to_string());
+            }
+        });
+        v.sort();
+        v.dedup();
+        v.truncate(3);
+        v
+    };
+    if !similar.is_empty() {
+        d.help.push(format!(
+            "did you mean {}?",
+            similar
+                .iter()
+                .map(|s| format!("\\includegraphics{{{s}}}"))
+                .collect::<Vec<_>>()
+                .join(" or ")
+        ));
+    } else {
+        d.help
+            .push("check the file name and its directory (relative to the document)".to_owned());
+    }
+}
+
+/// Directories not searched for project files.
+fn skipped_dir(name: &str) -> bool {
+    name.starts_with('.') || matches!(name, "node_modules" | "target" | "build" | "_minted")
+}
+
+/// Files named `name` under `root` (at most a few levels deep), nearest
+/// first.
+fn find_in_project(root: &Path, name: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    walk(root, 0, &mut |p| {
+        if p.file_name().is_some_and(|f| f == name) {
+            found.push(p.to_path_buf());
+        }
+    });
+    found.sort_by_key(|p| p.components().count());
+    found
+}
+
+/// Project files whose names are close to `name` (a typo).
+fn similar_names(root: &Path, name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    walk(root, 0, &mut |p| {
+        if let Some(f) = p.file_name().and_then(|f| f.to_str())
+            && f != name
+            && edit_distance(f, name) <= 2
+            && !out.contains(&f.to_owned())
+        {
+            out.push(f.to_owned());
+        }
+    });
+    out.truncate(3);
+    out
+}
+
+/// Calls `f` on the files under `dir`, down to depth 4.
+fn walk(dir: &Path, depth: usize, f: &mut impl FnMut(&Path)) {
+    if depth > 4 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let p = e.path();
+        let Ok(t) = e.file_type() else { continue };
+        if t.is_dir() {
+            if !e.file_name().to_str().is_some_and(skipped_dir) {
+                walk(&p, depth + 1, f);
+            }
+        } else {
+            f(&p);
+        }
+    }
+}
+
+/// The Levenshtein distance between two strings.
+pub fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut cur = vec![i; b.len() + 1];
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        prev = cur;
+    }
+    prev[b.len()]
+}
+
+// ---------------------------------------------------------------------
+// Commands and environments
+
+/// Commands of common packages: (command, package).
+const PACKAGE_COMMANDS: &[(&str, &str)] = &[
+    ("includegraphics", "graphicx"),
+    ("graphicspath", "graphicx"),
+    ("rotatebox", "graphicx"),
+    ("scalebox", "graphicx"),
+    ("resizebox", "graphicx"),
+    ("url", "url"),
+    ("href", "hyperref"),
+    ("hypersetup", "hyperref"),
+    ("autoref", "hyperref"),
+    ("nameref", "hyperref"),
+    ("textcolor", "xcolor"),
+    ("color", "xcolor"),
+    ("colorbox", "xcolor"),
+    ("definecolor", "xcolor"),
+    ("rowcolor", "xcolor (with the table option)"),
+    ("toprule", "booktabs"),
+    ("midrule", "booktabs"),
+    ("bottomrule", "booktabs"),
+    ("cmidrule", "booktabs"),
+    ("multirow", "multirow"),
+    ("mathbb", "amssymb"),
+    ("mathfrak", "amssymb"),
+    ("checkmark", "amssymb"),
+    ("mathscr", "mathrsfs"),
+    ("text", "amsmath"),
+    ("eqref", "amsmath"),
+    ("DeclareMathOperator", "amsmath"),
+    ("operatorname", "amsmath"),
+    ("boldsymbol", "amsmath"),
+    ("dfrac", "amsmath"),
+    ("tfrac", "amsmath"),
+    ("binom", "amsmath"),
+    ("xrightarrow", "amsmath"),
+    ("intertext", "amsmath"),
+    ("numberwithin", "amsmath"),
+    ("coloneqq", "mathtools"),
+    ("bm", "bm"),
+    ("cref", "cleveref"),
+    ("Cref", "cleveref"),
+    ("SI", "siunitx"),
+    ("si", "siunitx"),
+    ("qty", "siunitx"),
+    ("unit", "siunitx"),
+    ("num", "siunitx"),
+    ("lipsum", "lipsum"),
+    ("blindtext", "blindtext"),
+    ("enquote", "csquotes"),
+    ("xspace", "xspace"),
+    ("todo", "todonotes"),
+    ("missingfigure", "todonotes"),
+    ("citep", "natbib"),
+    ("citet", "natbib"),
+    ("citeauthor", "natbib"),
+    ("addbibresource", "biblatex"),
+    ("printbibliography", "biblatex"),
+    ("parencite", "biblatex"),
+    ("textcite", "biblatex"),
+    ("autocite", "biblatex"),
+    ("tikz", "tikz"),
+    ("usetikzlibrary", "tikz"),
+    ("lstinline", "listings"),
+    ("lstset", "listings"),
+    ("mintinline", "minted"),
+    ("geometry", "geometry"),
+    ("newgeometry", "geometry"),
+    ("setmainfont", "fontspec"),
+    ("setsansfont", "fontspec"),
+    ("setmonofont", "fontspec"),
+    ("captionof", "caption"),
+    ("captionsetup", "caption"),
+    ("subcaption", "subcaption"),
+    ("FloatBarrier", "placeins"),
+    ("ding", "pifont"),
+    ("cancel", "cancel"),
+    ("ce", "mhchem"),
+    ("sout", "ulem"),
+    ("uline", "ulem"),
+    ("hl", "soul"),
+    ("thead", "makecell"),
+    ("makecell", "makecell"),
+    ("setstretch", "setspace"),
+    ("onehalfspacing", "setspace"),
+    ("doublespacing", "setspace"),
+    ("pagestyle{fancy}", "fancyhdr"),
+    ("fancyhead", "fancyhdr"),
+    ("fancyfoot", "fancyhdr"),
+    ("titleformat", "titlesec"),
+    ("setlist", "enumitem"),
+    ("newtheoremstyle", "amsthm"),
+    ("theoremstyle", "amsthm"),
+    ("qedhere", "amsthm"),
+    ("arraybackslash", "array"),
+    ("ifthenelse", "ifthen"),
+    ("euro", "eurosym"),
+    ("textcelsius", "textcomp"),
+    ("pgfmathsetmacro", "pgf (or tikz)"),
+    ("algorithmic", "algorithmic"),
+    ("State", "algpseudocode"),
+    ("Require", "algpseudocode"),
+];
+
+/// Environments of common packages: (environment, package).
+const PACKAGE_ENVIRONMENTS: &[(&str, &str)] = &[
+    ("align", "amsmath"),
+    ("align*", "amsmath"),
+    ("alignat", "amsmath"),
+    ("alignat*", "amsmath"),
+    ("gather", "amsmath"),
+    ("gather*", "amsmath"),
+    ("multline", "amsmath"),
+    ("multline*", "amsmath"),
+    ("flalign", "amsmath"),
+    ("equation*", "amsmath"),
+    ("split", "amsmath"),
+    ("cases", "amsmath"),
+    ("matrix", "amsmath"),
+    ("pmatrix", "amsmath"),
+    ("bmatrix", "amsmath"),
+    ("vmatrix", "amsmath"),
+    ("Bmatrix", "amsmath"),
+    ("subequations", "amsmath"),
+    ("proof", "amsthm"),
+    ("tikzpicture", "tikz"),
+    ("axis", "pgfplots"),
+    ("lstlisting", "listings"),
+    ("minted", "minted"),
+    ("tabularx", "tabularx"),
+    ("tabulary", "tabulary"),
+    ("longtable", "longtable"),
+    ("subfigure", "subcaption"),
+    ("subtable", "subcaption"),
+    ("algorithm", "algorithm"),
+    ("algorithmic", "algpseudocode"),
+    ("multicols", "multicol"),
+    ("wrapfigure", "wrapfig"),
+    ("comment", "comment"),
+    ("landscape", "pdflscape"),
+    ("spacing", "setspace"),
+    ("onehalfspace", "setspace"),
+    ("adjustwidth", "changepage"),
+    ("mdframed", "mdframed"),
+    ("tcolorbox", "tcolorbox"),
+    ("Verbatim", "fancyvrb"),
+    ("appendices", "appendix"),
+    ("threeparttable", "threeparttable"),
+    ("figure*", "a two-column layout"),
+    ("frame", "the beamer class"),
+    ("columns", "the beamer class"),
+];
+
+/// Theorem-like environments, defined with `\newtheorem`.
+const THEOREMS: &[&str] = &[
+    "theorem",
+    "lemma",
+    "corollary",
+    "proposition",
+    "definition",
+    "remark",
+    "example",
+    "conjecture",
+    "claim",
+    "assumption",
+    "exercise",
+    "problem",
+    "notation",
+    "observation",
+];
+
+/// Environments of LaTeX and the standard classes, for "did you mean".
+const STANDARD_ENVIRONMENTS: &[&str] = &[
+    "itemize",
+    "enumerate",
+    "description",
+    "figure",
+    "table",
+    "tabular",
+    "tabular*",
+    "equation",
+    "eqnarray",
+    "center",
+    "flushleft",
+    "flushright",
+    "quote",
+    "quotation",
+    "verse",
+    "verbatim",
+    "minipage",
+    "array",
+    "abstract",
+    "thebibliography",
+    "titlepage",
+    "displaymath",
+    "math",
+    "picture",
+    "list",
+    "trivlist",
+    "filecontents",
+    "document",
+    "theindex",
+    "tabbing",
+    "letter",
+];
+
+/// The package that defines `\name`, if it is a common one.
+fn package_of(name: &str) -> Option<&'static str> {
+    PACKAGE_COMMANDS
+        .iter()
+        .find(|(c, _)| *c == name)
+        .map(|(_, p)| *p)
+}
+
+/// Rewrites "Undefined control sequence".
+fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Undefined control sequence") else {
+        return false;
+    };
+    let name = rest.trim().to_owned();
+    let name = if name.is_empty() {
+        marked_cs(d).unwrap_or_default()
+    } else {
+        name
+    };
+    let in_document = d.file.as_deref().is_some_and(|f| is_document_file(ctx, f));
+    let similar: Vec<String> = d
+        .fact("similar")
+        .map(|s| s.split(' ').map(str::to_owned).collect())
+        .unwrap_or_default();
+    if name.is_empty() {
+        rewrite(d, "undefined command");
+        return true;
+    }
+    if !in_document {
+        // Inside a package or class: the macro it uses is missing, most
+        // likely a package version or loading-order problem.
+        let file = d.file.clone().unwrap_or_default();
+        rewrite(d, format!("undefined command {name} (in {file})"));
+        d.notes.push(format!(
+            "{file} uses {name}, which is not defined at this point"
+        ));
+        d.help.push(
+            "this usually means two packages do not fit together, or one is loaded too \
+             early or too late: try changing the order of the \\usepackage lines"
+                .to_owned(),
+        );
+        return true;
+    }
+    let bare = name.trim_start_matches('\\');
+    rewrite(d, format!("undefined command {name}"));
+    if let Some(pkg) = package_of(bare) {
+        d.notes.push(format!(
+            "{name} is defined by the {pkg} package, which is not loaded"
+        ));
+        if let Some(p) = pkg
+            .split(' ')
+            .next()
+            .filter(|p| !p.is_empty() && *p != "a" && *p != "the")
+        {
+            d.help
+                .push(format!("add \\usepackage{{{p}}} to the preamble"));
+        }
+        return true;
+    }
+    if !similar.is_empty() {
+        d.help
+            .push(format!("did you mean {}?", similar.join(" or ")));
+        return true;
+    }
+    if let Some(glued) = glued_command(bare) {
+        d.help.push(glued);
+        return true;
+    }
+    d.help.push(
+        "check the spelling; if it comes from a package, load the package with \\usepackage; \
+         to define it yourself, use \\newcommand"
+            .to_owned(),
+    );
+    true
+}
+
+/// A known command followed by letters (`\LaTeXis`): the space or braces
+/// that should separate them.
+fn glued_command(name: &str) -> Option<String> {
+    for known in [
+        "LaTeX",
+        "TeX",
+        "today",
+        "ldots",
+        "dots",
+        "alpha",
+        "beta",
+        "item",
+        "noindent",
+        "centering",
+        "par",
+        "newline",
+        "bigskip",
+        "medskip",
+        "smallskip",
+        "hline",
+        "hfill",
+        "vfill",
+        "large",
+        "Large",
+        "small",
+        "footnotesize",
+        "tiny",
+        "huge",
+        "Huge",
+        "bfseries",
+        "itshape",
+        "ttfamily",
+    ] {
+        if let Some(tail) = name.strip_prefix(known)
+            && !tail.is_empty()
+            && tail.chars().all(|c| c.is_ascii_alphabetic())
+        {
+            return Some(format!(
+                "a command name ends at the first non-letter: write \\{known}{{}}{tail} or \\{known} {tail}"
+            ));
+        }
+    }
+    None
+}
+
+/// Whether `file` is part of the document (not an installed package).
+fn is_document_file(ctx: &Context, file: &str) -> bool {
+    let p = Path::new(file);
+    let p = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        ctx.root.join(p)
+    };
+    p.starts_with(&ctx.root) && p.extension().is_some_and(|e| e == "tex" || e == "ltx")
+        || p.extension().is_none()
+}
+
+/// The environment of "Environment x undefined".
+fn unknown_environment(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    let Some(env) = d
+        .message
+        .strip_prefix("Environment ")
+        .and_then(|r| r.strip_suffix(" undefined"))
+        .map(str::to_owned)
+    else {
+        return false;
+    };
+    rewrite(d, format!("unknown environment `{env}`"));
+    if let Some((_, pkg)) = PACKAGE_ENVIRONMENTS.iter().find(|(e, _)| *e == env) {
+        if pkg.starts_with("a ") || pkg.starts_with("the ") {
+            d.notes.push(format!("the {env} environment needs {pkg}"));
+        } else {
+            d.notes.push(format!(
+                "the {env} environment is defined by the {pkg} package, which is not loaded"
+            ));
+            d.help
+                .push(format!("add \\usepackage{{{pkg}}} to the preamble"));
+        }
+    } else if THEOREMS.contains(&env.as_str()) {
+        let mut title = env.clone();
+        title[..1].make_ascii_uppercase();
+        d.notes.push(format!(
+            "theorem-like environments such as {env} are declared by the document"
+        ));
+        d.help.push(format!(
+            "declare it in the preamble: \\newtheorem{{{env}}}{{{title}}}"
+        ));
+    } else {
+        let mut close: Vec<&str> = STANDARD_ENVIRONMENTS
+            .iter()
+            .chain(PACKAGE_ENVIRONMENTS.iter().map(|(e, _)| e))
+            .copied()
+            .filter(|e| edit_distance(e, &env) <= 2)
+            .collect();
+        close.dedup();
+        close.truncate(3);
+        if !close.is_empty() {
+            d.help.push(format!(
+                "did you mean {}?",
+                close
+                    .iter()
+                    .map(|e| format!("`{e}`"))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ));
+        } else {
+            d.help.push(
+                "check the name; if it comes from a package, load the package with \
+                 \\usepackage; to define it yourself, use \\newenvironment"
+                    .to_owned(),
+            );
+        }
+    }
+    if let (Some(file), Some(line)) = (d.file.clone(), d.line)
+        && let Some(text) = ctx.source(&file)
+        && let Some((end, _)) = find_line(&text, &format!("\\end{{{env}}}"), line)
+    {
+        d.notes.push(format!(
+            "the errors up to its \\end{{{env}}} (line {end}) are not shown"
+        ));
+        st.unknown_env = Some((env, file, end));
+    }
+    true
+}
+
+/// (opened, closing) of "\begin{x} on input line n ended by \end{y}" or
+/// "\begin{x} ended by \end{y}".
+fn ended_by(message: &str) -> Option<(&str, &str)> {
+    let rest = message.strip_prefix("\\begin{")?;
+    let (open, rest) = rest.split_once('}')?;
+    let (_, closing) = rest.split_once("ended by \\end{")?;
+    Some((open, closing.strip_suffix('}')?))
+}
+
+/// \begin…\end mismatches.
+fn environments(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some((open, closing)) = ended_by(&d.message).map(|(a, b)| (a.to_owned(), b.to_owned()))
+    else {
+        return false;
+    };
+    let begin_line: Option<u32> = d
+        .message
+        .split_once(" on input line ")
+        .and_then(|(_, r)| r.split(' ').next())
+        .and_then(|n| n.parse().ok());
+    let end_line = d.line;
+    if open == "document" {
+        rewrite(
+            d,
+            format!("\\end{{{closing}}} without \\begin{{{closing}}}"),
+        );
+        d.notes
+            .push(format!("no {closing} environment is open here"));
+        d.help.push(format!(
+            "remove it, or add \\begin{{{closing}}} where the environment starts"
+        ));
+        return true;
+    }
+    if closing == "document" {
+        rewrite(d, format!("\\begin{{{open}}} is never closed"));
+        if let (Some(file), Some(line)) = (d.file.clone(), begin_line)
+            && let Some(text) = ctx.source(&file)
+            && let Some(src) = line_of(&text, line)
+            && let Some(end) = find_after(src, &format!("\\begin{{{open}}}"), 0)
+        {
+            locate(d, ctx, &file, line, end);
+        }
+        if let Some(e) = end_line {
+            d.notes
+                .push(format!("it is still open at \\end{{document}} on line {e}"));
+        }
+        d.help.push(format!(
+            "add \\end{{{open}}} where the {open} environment ends"
+        ));
+        return true;
+    }
+    rewrite(
+        d,
+        format!("\\begin{{{open}}} is ended by \\end{{{closing}}}"),
+    );
+    if let Some(l) = begin_line {
+        d.notes.push(format!(
+            "the environment open here is {open}, begun on line {l}"
+        ));
+    }
+    d.help.push(format!(
+        "write \\end{{{open}}}, or look for a missing \\end{{…}} or \\begin{{{closing}}} in between"
+    ));
+    true
+}
+
+// ---------------------------------------------------------------------
+// Math and special characters
+
+/// Commands that only work in math mode, as found in text.
+fn is_math_command(tok: &str) -> bool {
+    tok.starts_with('\\') && tok.len() > 2
+}
+
+/// Rewrites "Missing $ inserted".
+fn missing_dollar(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    if d.message != "Missing $ inserted" {
+        return false;
+    }
+    let tok = d.fact("token").unwrap_or("").to_owned();
+    let math_line: Option<u32> = d.fact("math_line").and_then(|l| l.parse().ok());
+    if let Some(start) = math_line {
+        // In a formula, at something that cannot be in one: most often
+        // the end of the paragraph, because the closing `$` is missing.
+        let file = d.file.clone();
+        rewrite(d, "formula not closed");
+        let mut closing = "`$` (or `\\)`)";
+        if let Some(f) = &file
+            && let Some(text) = ctx.source(f)
+            && let Some(src) = line_of(&text, start)
+        {
+            let opener = ["\\[", "$$", "\\(", "$"]
+                .iter()
+                .filter_map(|o| src.rfind(o).map(|i| (i, *o)))
+                .max_by_key(|(i, o)| (*i, o.len()));
+            if let Some((i, o)) = opener {
+                closing = match o {
+                    "\\[" => "`\\]`",
+                    "$$" => "`$$` (better: write the formula as \\[ … \\])",
+                    "\\(" => "`\\)`",
+                    _ => closing,
+                };
+                st.open_display = o == "\\[" || o == "$$";
+                locate(
+                    d,
+                    ctx,
+                    f,
+                    start,
+                    src[..i].chars().count() + o.chars().count(),
+                );
+            }
+        }
+        match tok.as_str() {
+            "\\par" | "\\end" | "" => {
+                d.notes.push(format!(
+                    "the formula begun on line {start} is still open at the end of the \
+                     paragraph; formulas cannot contain blank lines"
+                ));
+                d.help
+                    .push(format!("add the closing {closing} where the formula ends"));
+            }
+            t => {
+                d.notes.push(format!("{t} cannot be used in a formula"));
+                d.help.push(format!(
+                    "close the formula before {t}, or check for a missing {closing}"
+                ));
+            }
+        }
+        return true;
+    }
+    st.opened_math = Some((d.file.clone(), d.line.unwrap_or(0)));
+    match tok.as_str() {
+        "_" | "^" => {
+            let what = if tok == "_" {
+                "subscript"
+            } else {
+                "superscript"
+            };
+            rewrite(d, format!("`{tok}` outside a formula"));
+            d.notes.push(format!(
+                "in text, `{tok}` is a special character: it makes a {what}, which only exists in math mode"
+            ));
+            if tok == "_" {
+                d.help.push("write \\_ for an underscore in text (\\texttt{my\\_file.txt}, or \\path{…} from the url package for file names)".to_owned());
+            } else {
+                d.help
+                    .push("write \\textasciicircum{} for a caret in text".to_owned());
+            }
+            d.help
+                .push(format!("for a {what}, put it in a formula: $x{tok}{{1}}$"));
+        }
+        t if is_math_command(t) => {
+            // The token may come from the expansion of the command the
+            // source shows (\frac gives \over): name the latter.
+            let shown = d
+                .source
+                .as_deref()
+                .zip(d.column)
+                .and_then(|(s, c)| last_command(s, c));
+            let t = match shown {
+                Some(cmd) if !d.source.as_deref().is_some_and(|s| s.contains(t)) => cmd,
+                _ => t.to_owned(),
+            };
+            let t = t.as_str();
+            rewrite(d, format!("{t} can only be used in math mode"));
+            let call = d
+                .source
+                .as_deref()
+                .zip(d.column)
+                .and_then(|(s, c)| command_call(s, t, c));
+            d.help.push(format!(
+                "put it in a formula: ${}$ (or \\({}\\))",
+                call.as_deref().unwrap_or(t),
+                call.as_deref().unwrap_or(t)
+            ));
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// The last control word before character `col` of `line`.
+fn last_command(line: &str, col: usize) -> Option<String> {
+    let chars: Vec<char> = line.chars().take(col).collect();
+    let i = chars.iter().rposition(|&c| c == '\\')?;
+    let name: String = chars[i + 1..]
+        .iter()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    (!name.is_empty()).then(|| format!("\\{name}"))
+}
+
+/// The text of the call of `cmd` (with its braced arguments) that ends
+/// around character `col` of `line`.
+fn command_call(line: &str, cmd: &str, col: usize) -> Option<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let name: Vec<char> = cmd.chars().collect();
+    let mut start = None;
+    for i in (0..=col.min(chars.len()).saturating_sub(name.len().min(col))).rev() {
+        if chars[i..].starts_with(&name) {
+            start = Some(i);
+            break;
+        }
+    }
+    let start = start?;
+    let mut i = start + name.len();
+    while i < chars.len() && chars[i] == '{' {
+        let mut depth = 0;
+        while i < chars.len() {
+            match chars[i] {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        i += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+    Some(chars[start..i].iter().collect())
+}
+
+/// Unescaped `&` and `#`.
+fn special_characters(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    if d.message == "Misplaced alignment tab character &" {
+        rewrite(d, "unescaped `&`");
+        d.notes.push(
+            "`&` separates the columns of tabular, array, align and other alignments; \
+             elsewhere it is an error"
+                .to_owned(),
+        );
+        d.help.push("write \\& for an ampersand".to_owned());
+        return true;
+    }
+    if d.message
+        .starts_with("You can't use `macro parameter character #'")
+    {
+        rewrite(d, "unescaped `#`");
+        d.notes
+            .push("`#` stands for the arguments (#1, #2, …) in definitions of commands".to_owned());
+        d.help.push("write \\# for a hash sign".to_owned());
+        return true;
+    }
+    false
+}
+
+/// `x_1_2`, `x^2^3`.
+fn scripts(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    let (what, c) = match d.message.as_str() {
+        "Double subscript" => ("subscript", '_'),
+        "Double superscript" => ("superscript", '^'),
+        _ => return false,
+    };
+    rewrite(d, format!("double {what}"));
+    d.notes.push(format!(
+        "a term can have only one {what}; `x{c}1{c}2` gives x two"
+    ));
+    d.help.push(format!(
+        "group what belongs together: x{c}{{1{c}2}}, x{c}{{12}} or {{x{c}1}}{c}2"
+    ));
+    true
+}
+
+// ---------------------------------------------------------------------
+// Braces
+
+/// Unmatched `}`.
+fn unmatched_braces(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    match d.message.as_str() {
+        "Too many }'s" | "Extra }, or forgotten \\endgroup" => {
+            rewrite(d, "unmatched `}`");
+            d.notes
+                .push("this `}` closes a group that was never opened".to_owned());
+            d.help.push(
+                "remove it, add the `{` it is meant to close, or write \\} for a brace in the text"
+                    .to_owned(),
+            );
+            true
+        }
+        "Extra }, or forgotten $" => {
+            rewrite(d, "unmatched `}` in a formula");
+            d.notes.push(
+                "this `}` closes a group opened before the formula began, or the formula's \
+                 closing `$` is missing"
+                    .to_owned(),
+            );
+            d.help
+                .push("check the braces and `$` of this formula".to_owned());
+            true
+        }
+        _ => false,
+    }
+}
+
+/// "File ended while scanning use of \x", "Paragraph ended before \x was
+/// complete": a missing `}`.
+fn runaway_argument(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    let (command, file_end) =
+        if let Some(rest) = d.message.strip_prefix("File ended while scanning ") {
+            let cmd = rest.rsplit_once(" of ").map(|(_, c)| c.to_owned());
+            (cmd, true)
+        } else if let Some(rest) = d.message.strip_prefix("Paragraph ended before ") {
+            (rest.strip_suffix(" was complete").map(str::to_owned), false)
+        } else {
+            return false;
+        };
+    st.runaway = true;
+    st.runaway_par = !file_end;
+    let mut definition = d.message.contains("scanning definition of");
+    let file = d.file.clone().or_else(|| ctx.main_file());
+    let until = if file_end {
+        None
+    } else {
+        d.line.map(|l| Pos {
+            line: l,
+            col: d.column.unwrap_or(0),
+        })
+    };
+    let opens = file
+        .as_ref()
+        .and_then(|f| ctx.source(f))
+        .map(|t| open_braces(&t, until))
+        .unwrap_or_default();
+    let public = command.as_deref().filter(|c| !c.contains('@'));
+    let found = opens
+        .iter()
+        .rev()
+        .find(|o| public.is_some() && o.command.as_deref() == public)
+        .or_else(|| opens.first());
+    let mut shown = found
+        .and_then(|o| o.command.clone())
+        .or_else(|| public.map(str::to_owned));
+    // The body of \newcommand{\x}{…}: name the command defined.
+    if let (Some(o), Some(f)) = (found, &file)
+        && matches!(
+            o.command.as_deref(),
+            Some(
+                "\\newcommand"
+                    | "\\renewcommand"
+                    | "\\providecommand"
+                    | "\\newcommand*"
+                    | "\\renewcommand*"
+                    | "\\newenvironment"
+                    | "\\renewenvironment"
+            )
+        )
+        && let Some(text) = ctx.source(f)
+        && let Some(src) = line_of(&text, o.at.line)
+    {
+        let before: String = src.chars().take(o.at.col).collect();
+        let name = before
+            .rsplit_once("command{")
+            .or_else(|| before.rsplit_once("command*{"))
+            .or_else(|| before.rsplit_once("environment{"))
+            .and_then(|(_, r)| r.split_once('}'))
+            .map(|(n, _)| n.to_owned());
+        if let Some(n) = name {
+            shown = Some(n);
+            definition = true;
+        }
+    }
+    rewrite(
+        d,
+        match &shown {
+            Some(c) if definition => format!("missing `}}` in the definition of {c}"),
+            Some(c) => format!("missing `}}` after the argument of {c}"),
+            None => "missing `}`".to_owned(),
+        },
+    );
+    if let (Some(o), Some(f)) = (found, &file) {
+        locate(d, ctx, f, o.at.line, o.at.col + 1);
+        d.notes.push("this `{` is never closed".to_owned());
+    }
+    if file_end {
+        d.notes
+            .push("TeX read to the end of the file looking for the `}`".to_owned());
+    } else {
+        d.notes.push(
+            "the paragraph ended (at a blank line or \\par) inside the argument, which this \
+             command does not allow"
+                .to_owned(),
+        );
+    }
+    d.help.push(if definition {
+        "add the `}` where the definition should end".to_owned()
+    } else {
+        "add the `}` where the argument should end".to_owned()
+    });
+    true
+}
+
+// ---------------------------------------------------------------------
+// Structure
+
+/// `\item` outside lists, `\\` with no line to end.
+fn lists_and_lines(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    if d.message.starts_with("Lonely \\item") {
+        rewrite(d, "\\item outside a list");
+        d.notes.push(
+            "\\item only works inside itemize, enumerate, description and other lists".to_owned(),
+        );
+        d.help
+            .push("put the items in a list: \\begin{itemize} \\item … \\end{itemize}".to_owned());
+        return true;
+    }
+    if d.message
+        .starts_with("Something's wrong--perhaps a missing \\item")
+    {
+        rewrite(d, "text where an \\item is expected");
+        d.notes.push(
+            "in a list, text must follow an \\item; LaTeX also says this for `\\\\` where no \
+             paragraph has begun"
+                .to_owned(),
+        );
+        d.help
+            .push("add \\item before the text, or remove the `\\\\`".to_owned());
+        return true;
+    }
+    if d.message == "There's no line here to end" {
+        rewrite(d, "`\\\\` with no line to end");
+        d.notes.push(
+            "`\\\\` ends a line inside a paragraph; here no paragraph has begun (after a blank \
+             line, or at the start of an environment)"
+                .to_owned(),
+        );
+        d.help.push(
+            "remove it: a blank line starts a new paragraph, and \\medskip or \\vspace{…} adds space"
+                .to_owned(),
+        );
+        return true;
+    }
+    false
+}
+
+/// Text in the preamble, preamble commands in the document.
+fn preamble(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    if d.message == "Missing \\begin{document}" {
+        rewrite(d, "text before \\begin{document}");
+        d.notes.push(
+            "the preamble (before \\begin{document}) is for settings; text and anything that \
+             prints must come after \\begin{document}"
+                .to_owned(),
+        );
+        d.help.push(
+            "move it after \\begin{document}, or look for a stray character or a misspelt \
+             command on this line"
+                .to_owned(),
+        );
+        return true;
+    }
+    if d.message == "Can be used only in preamble" {
+        let cs = marked_cs(d).unwrap_or_else(|| "this command".to_owned());
+        rewrite(d, format!("{cs} can only be used in the preamble"));
+        d.help.push("move it before \\begin{document}".to_owned());
+        return true;
+    }
+    false
+}
+
+/// "Option clash for package x".
+fn option_clash(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(pkg) = d
+        .message
+        .strip_prefix("Option clash for package ")
+        .map(str::to_owned)
+    else {
+        return false;
+    };
+    rewrite(
+        d,
+        format!("package {pkg} is loaded twice with different options"),
+    );
+    let file = d.file.clone().or_else(|| ctx.main_file());
+    let mut loads: Vec<(u32, String, usize)> = Vec::new();
+    if let Some(f) = &file
+        && let Some(text) = ctx.source(f)
+    {
+        for (i, l) in text.lines().enumerate() {
+            let code = l.split('%').next().unwrap_or("");
+            if (code.contains("\\usepackage") || code.contains("\\RequirePackage"))
+                && let Some(end) = find_after(code, &format!("{{{pkg}}}"), 0)
+                    .or_else(|| find_after(code, &format!(",{pkg}}}"), 0))
+                    .or_else(|| find_after(code, &format!("{{{pkg},"), 0))
+            {
+                let opts = code
+                    .split_once('[')
+                    .and_then(|(_, r)| r.split_once(']'))
+                    .map(|(o, _)| o.to_owned())
+                    .unwrap_or_default();
+                loads.push((i as u32 + 1, opts, end));
+            }
+        }
+    }
+    let file = file.unwrap_or_default();
+    match loads.as_slice() {
+        [first, .., last] => {
+            locate(d, ctx, &file, last.0, last.2);
+            d.notes.push(format!(
+                "it is first loaded on line {}{}",
+                first.0,
+                if first.1.is_empty() {
+                    " without options".to_owned()
+                } else {
+                    format!(" with [{}]", first.1)
+                }
+            ));
+            let mut all: Vec<&str> = loads
+                .iter()
+                .flat_map(|l| l.1.split(','))
+                .map(str::trim)
+                .filter(|o| !o.is_empty())
+                .collect();
+            all.dedup();
+            d.help.push(format!(
+                "load it once, with all the options: \\usepackage[{}]{{{pkg}}}",
+                all.join(",")
+            ));
+        }
+        [one] => {
+            locate(d, ctx, &file, one.0, one.2);
+            d.notes.push(format!(
+                "the class or another package loaded {pkg} before, with other options"
+            ));
+            d.help.push(format!(
+                "pass the options before it is loaded: put \\PassOptionsToPackage{{{}}}{{{pkg}}} \
+                 before \\documentclass, and load {pkg} without them",
+                one.1
+            ));
+        }
+        [] => {
+            d.help.push(format!(
+                "pass the options with \\PassOptionsToPackage{{…}}{{{pkg}}} before \\documentclass"
+            ));
+        }
+    }
+    true
+}
+
+/// Commands that take a length.
+const LENGTH_COMMANDS: &[&str] = &[
+    "\\vspace",
+    "\\vspace*",
+    "\\hspace",
+    "\\hspace*",
+    "\\setlength",
+    "\\addtolength",
+    "\\rule",
+    "\\vskip",
+    "\\hskip",
+    "\\kern",
+    "\\parbox",
+    "\\makebox",
+    "\\framebox",
+    "\\raisebox",
+    "\\resizebox",
+    "\\linespread",
+];
+
+/// "Missing number", "Illegal unit of measure".
+fn numbers_and_units(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    if d.message.starts_with("Missing number") {
+        st.missing_number = Some((d.file.clone(), d.line, d.column));
+        let (cmd, arg) = enclosing_argument(d, ctx).unzip();
+        let arg = arg.filter(|a| !a.trim().is_empty());
+        let length = cmd.as_deref().is_some_and(|c| LENGTH_COMMANDS.contains(&c));
+        let expects = if length { "a length" } else { "a number" };
+        rewrite(
+            d,
+            match (&cmd, &arg) {
+                (Some(c), Some(a)) => format!("{c} expects {expects}, not `{a}`"),
+                (Some(c), None) => format!("{c} expects {expects}"),
+                _ => format!("{expects} is expected here"),
+            },
+        );
+        if length {
+            d.help.push(
+                "give a number with a unit, such as 1em, 12pt, 5mm or 0.5\\baselineskip".to_owned(),
+            );
+            if cmd.as_deref().is_some_and(|c| c.starts_with("\\vspace")) {
+                d.help.push(
+                    "for the standard spaces, use \\smallskip, \\medskip or \\bigskip".to_owned(),
+                );
+            }
+        } else {
+            d.help.push("give a number here; a command that should expand to one may be undefined or misspelt".to_owned());
+        }
+        return true;
+    }
+    if d.message.starts_with("Illegal unit of measure") {
+        rewrite(d, "missing unit");
+        d.notes
+            .push("a length needs a unit: pt, mm, cm, in, em, ex, bp, …".to_owned());
+        d.help
+            .push("write e.g. 10pt instead of 10 (0 needs a unit too: 0pt)".to_owned());
+        return true;
+    }
+    false
+}
+
+/// The command and text of the braced argument around the diagnostic's
+/// position.
+fn enclosing_argument(d: &Diagnostic, _: &Context) -> Option<(String, String)> {
+    let src = d.source.as_deref()?;
+    let col = d.column?;
+    let chars: Vec<char> = src.chars().collect();
+    let mut col = col.min(chars.len());
+    if col > 0 && chars[col - 1] == '}' {
+        // TeX stopped reading after the argument's `}`.
+        col -= 1;
+    }
+    let mut depth = 0;
+    let mut i = col;
+    while i > 0 {
+        i -= 1;
+        match chars[i] {
+            '}' => depth += 1,
+            '{' if depth == 0 => {
+                let cmd = command_before(std::slice::from_ref(&chars), 0, i)?;
+                let mut j = i + 1;
+                let mut dd = 0;
+                while j < chars.len() && !(chars[j] == '}' && dd == 0) {
+                    match chars[j] {
+                        '{' => dd += 1,
+                        '}' => dd -= 1,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                return Some((cmd, chars[i + 1..j].iter().collect()));
+            }
+            '{' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Definitions: names already taken, `#` in the wrong place, `\verb` in
+/// arguments.
+fn definitions(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    if let Some(rest) = d.message.strip_prefix("Command ")
+        && let Some((name, _)) = rest.split_once(" already defined")
+    {
+        let name = name.to_owned();
+        rewrite(d, format!("{name} is already defined"));
+        if let (Some(file), Some(line), Some(src)) = (d.file.clone(), d.line, d.source.clone())
+            && let Some(end) = find_after(&src, &name, 0)
+        {
+            locate(d, ctx, &file, line, end);
+        }
+        d.notes.push("\\newcommand only defines new commands; this name is taken (by LaTeX, a package or an earlier definition)".to_owned());
+        d.help.push(format!(
+            "choose another name, or use \\renewcommand{{{name}}} to replace the existing one"
+        ));
+        return true;
+    }
+    if let Some(rest) = d
+        .message
+        .strip_prefix("Illegal parameter number in definition of ")
+    {
+        let name = rest.to_owned();
+        rewrite(
+            d,
+            format!("the definition of {name} uses an argument it does not have"),
+        );
+        d.notes
+            .push("#1, #2, … refer to the arguments, and the definition declares fewer".to_owned());
+        d.help.push(format!("declare the number of arguments: \\newcommand{{{name}}}[2]{{…}}; for a `#` sign in the text, write \\#"));
+        return true;
+    }
+    if d.message.starts_with("\\verb illegal in") {
+        rewrite(d, "\\verb cannot be used in the argument of a command");
+        d.notes.push("\\verb does not work inside \\footnote, \\section, \\caption and other commands' arguments".to_owned());
+        d.help.push("use \\texttt{…} instead (with \\_, \\# and \\& for special characters), or \\path{…} from the url package".to_owned());
+        return true;
+    }
+    false
+}
+
+/// Tables and floats.
+fn tables_and_floats(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    if d.message
+        .starts_with("Extra alignment tab has been changed to \\cr")
+    {
+        rewrite(d, "too many `&` in this table row");
+        d.notes
+            .push("the row has more cells than the table has columns".to_owned());
+        d.help.push(
+            "add a column to the column specification (e.g. {ll} → {lll}), or remove an `&`"
+                .to_owned(),
+        );
+        return true;
+    }
+    if d.message == "Not in outer par mode" {
+        rewrite(d, "a float cannot be placed here");
+        d.notes.push(
+            "figure and table cannot be inside a box, a minipage, a table cell or another float"
+                .to_owned(),
+        );
+        d.help.push("move the float out; inside a minipage, use \\captionof{figure}{…} from the caption package instead".to_owned());
+        return true;
+    }
+    if d.message.starts_with("Too many unprocessed floats") {
+        rewrite(d, "too many figures and tables waiting to be placed");
+        d.notes.push("LaTeX could not place the floats as fast as they came, often because of [h] or [t]-only placements".to_owned());
+        d.help
+            .push("allow more placements with [htbp], or add \\clearpage to flush them".to_owned());
+        return true;
+    }
+    if let Some(ext) = d.message.strip_prefix("Unknown graphics extension: ") {
+        let ext = ext.to_owned();
+        rewrite(d, format!("retex cannot include {ext} images"));
+        d.notes
+            .push("retex includes PDF, PNG and JPEG images".to_owned());
+        if ext == ".svg" {
+            d.help.push("convert it to PDF, e.g. `inkscape figure.svg --export-type=pdf`, and include the PDF".to_owned());
+        } else {
+            d.help.push("convert it to PDF, PNG or JPEG".to_owned());
+        }
+        return true;
+    }
+    false
+}
+
+// ---------------------------------------------------------------------
+// References
+
+/// The key and kind of "Reference `x' on page n undefined".
+fn undefined_key(message: &str) -> Option<(&str, &str)> {
+    for kind in ["Reference", "Citation"] {
+        if let Some(rest) = message
+            .strip_prefix(kind)
+            .and_then(|r| r.strip_prefix(" `"))
+            && let Some((key, tail)) = rest.split_once('\'')
+            && tail.contains("undefined")
+        {
+            return Some((kind, key));
+        }
+    }
+    None
+}
+
+/// The `.tex` files of the project with their text.
+fn project_sources(ctx: &Context) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    walk(&ctx.root, 0, &mut |p| {
+        if p.extension().is_some_and(|e| e == "tex")
+            && let Ok(t) = std::fs::read(p)
+        {
+            let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+            out.push((
+                format!("./{}", rel.display()),
+                String::from_utf8_lossy(&t).into_owned(),
+            ));
+        }
+    });
+    out
+}
+
+/// The `.sty` and `.cls` files of the project with their text.
+fn project_packages(ctx: &Context) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    walk(&ctx.root, 0, &mut |p| {
+        if p.extension().is_some_and(|e| e == "sty" || e == "cls")
+            && let Ok(t) = std::fs::read(p)
+        {
+            let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+            out.push((
+                format!("./{}", rel.display()),
+                String::from_utf8_lossy(&t).into_owned(),
+            ));
+        }
+    });
+    out
+}
+
+/// The arguments of `\cmd{…}` in `text`, with their 1-based lines.
+fn arguments_of(text: &str, cmd: &str) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    for (i, l) in text.lines().enumerate() {
+        let code = l.split('%').next().unwrap_or("");
+        let mut rest = code;
+        while let Some(k) = rest.find(cmd) {
+            rest = &rest[k + cmd.len()..];
+            let r = rest.trim_start();
+            let r = if r.starts_with('[') {
+                r.split_once(']').map_or(r, |(_, x)| x)
+            } else {
+                r
+            };
+            if let Some(arg) = r
+                .strip_prefix('{')
+                .and_then(|a| a.split_once('}'))
+                .map(|(a, _)| a)
+            {
+                for a in arg.split(',') {
+                    out.push((a.trim().to_owned(), i as u32 + 1));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The entry keys of the project's `.bib` files.
+fn bib_keys(ctx: &Context) -> Vec<String> {
+    let mut keys = Vec::new();
+    walk(&ctx.root, 0, &mut |p| {
+        if p.extension().is_some_and(|e| e == "bib")
+            && let Ok(t) = std::fs::read(p)
+        {
+            let t = String::from_utf8_lossy(&t);
+            for entry in t.split('@').skip(1) {
+                if let Some((kind, rest)) = entry.split_once(['{', '('])
+                    && !kind.trim().eq_ignore_ascii_case("comment")
+                    && !kind.trim().eq_ignore_ascii_case("string")
+                    && let Some(key) = rest.split(',').next()
+                {
+                    keys.push(key.trim().to_owned());
+                }
+            }
+        }
+    });
+    keys
+}
+
+/// Undefined references and citations, labels defined twice.
+fn references(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    if let Some(rest) = d.message.strip_prefix("Label `")
+        && let Some((key, _)) = rest.split_once("' multiply defined")
+    {
+        let key = key.to_owned();
+        rewrite(d, format!("label `{key}` is defined more than once"));
+        let places: Vec<String> = project_sources(ctx)
+            .iter()
+            .flat_map(|(f, t)| {
+                arguments_of(t, "\\label")
+                    .into_iter()
+                    .filter(|(k, _)| *k == key)
+                    .map(move |(_, l)| format!("{f}:{l}"))
+            })
+            .collect();
+        if let Some(last) = places.last()
+            && let Some((f, l)) = last.rsplit_once(':')
+            && let Ok(l) = l.parse::<u32>()
+            && let Some(text) = ctx.source(f)
+            && let Some(src) = line_of(&text, l)
+            && let Some(end) = find_after(src, &format!("\\label{{{key}}}"), 0)
+        {
+            locate(d, ctx, f, l, end);
+        }
+        if places.len() > 1 {
+            d.notes
+                .push(format!("\\label{{{key}}} is at {}", places.join(", ")));
+        }
+        d.help
+            .push("give each \\label a different name; \\ref uses the last one".to_owned());
+        return true;
+    }
+    let Some((kind, key)) = undefined_key(&d.message).map(|(k, x)| (k.to_owned(), x.to_owned()))
+    else {
+        return false;
+    };
+    st.undefined_refs = true;
+    let sources = project_sources(ctx);
+    // Mark the \ref or \cite on the reported line.
+    if let (Some(file), Some(line)) = (d.file.clone(), d.line)
+        && let Some(text) = ctx.source(&file)
+        && let Some(src) = line_of(&text, line)
+        && let Some(end) = find_after(src, &key, 0)
+    {
+        locate(d, ctx, &file, line, end);
+    }
+    if kind == "Reference" {
+        rewrite(d, format!("undefined reference `{key}`"));
+        let labels: Vec<(String, String, u32)> = sources
+            .iter()
+            .flat_map(|(f, t)| {
+                arguments_of(t, "\\label")
+                    .into_iter()
+                    .map(move |(k, l)| (k, f.clone(), l))
+            })
+            .collect();
+        if let Some((_, f, l)) = labels.iter().find(|(k, _, _)| *k == key) {
+            d.notes.push(format!(
+                "\\label{{{key}}} is in {f} (line {l}), but that file is not part of the document"
+            ));
+            d.help
+                .push(format!("include {f} with \\input or \\include"));
+            return true;
+        }
+        let mut close: Vec<&(String, String, u32)> = labels
+            .iter()
+            .filter(|(k, _, _)| edit_distance(k, &key) <= 2)
+            .collect();
+        close.sort_by_key(|(k, _, _)| edit_distance(k, &key));
+        if let Some((k, f, l)) = close.first() {
+            d.help.push(format!(
+                "did you mean `{k}`? (\\label{{{k}}} in {f}, line {l})"
+            ));
+        } else {
+            d.notes.push(format!("no \\label{{{key}}} in the document"));
+            d.help.push(format!(
+                "add \\label{{{key}}} right after the \\section, \\caption or equation it refers to"
+            ));
+        }
+        return true;
+    }
+    rewrite(d, format!("undefined citation `{key}`"));
+    let all: String = sources.iter().map(|(_, t)| t.as_str()).collect();
+    let has_bibliography = [
+        "\\bibliography{",
+        "\\addbibresource",
+        "\\begin{thebibliography}",
+        "\\printbibliography",
+    ]
+    .iter()
+    .any(|c| all.contains(c));
+    if !has_bibliography {
+        d.notes.push("the document has no bibliography".to_owned());
+        d.help.push(
+            "add \\bibliographystyle{plain} and \\bibliography{refs} (for refs.bib) where the \
+             references should appear, or use biblatex: \\usepackage{biblatex}, \
+             \\addbibresource{refs.bib} and \\printbibliography"
+                .to_owned(),
+        );
+        return true;
+    }
+    let keys = bib_keys(ctx);
+    if keys.contains(&key) {
+        d.notes.push(format!(
+            "`{key}` is in a .bib file, but not in the bibliography retex read"
+        ));
+        d.help
+            .push("check that \\bibliography or \\addbibresource names that .bib file".to_owned());
+        return true;
+    }
+    let mut close: Vec<&String> = keys
+        .iter()
+        .filter(|k| edit_distance(k, &key) <= 2)
+        .collect();
+    close.sort_by_key(|k| edit_distance(k, &key));
+    close.dedup();
+    if !close.is_empty() {
+        d.help.push(format!(
+            "did you mean {}?",
+            close
+                .iter()
+                .take(3)
+                .map(|k| format!("`{k}`"))
+                .collect::<Vec<_>>()
+                .join(" or ")
+        ));
+    } else {
+        d.notes
+            .push(format!("no entry `{key}` in the project's .bib files"));
+        d.help
+            .push("check the key against your .bib file".to_owned());
+    }
+    true
+}
+
+// ---------------------------------------------------------------------
+// Over- and underfull boxes
+
+/// What TeX's box warnings say.
+struct BoxWarning<'a> {
+    /// `Overfull` or `Underfull`.
+    kind: &'a str,
+    /// The amount in pt (too wide), or the badness.
+    amount: f64,
+    /// The first and last lines of the paragraph.
+    lines: Option<(u32, u32)>,
+    /// Where: `in paragraph at lines …`, `detected at line …`, ….
+    place: &'a str,
+}
+
+/// Parses TeX's "Overfull \hbox (…) in paragraph at lines a--b".
+fn box_warning(message: &str) -> Option<BoxWarning<'_>> {
+    let (kind, rest) = message.split_once(" \\hbox (")?;
+    if kind != "Overfull" && kind != "Underfull" {
+        return None;
+    }
+    let amount: f64 = rest
+        .trim_start_matches("badness ")
+        .split(['p', ')'])
+        .next()?
+        .parse()
+        .ok()?;
+    let (_, place) = rest.split_once(") ")?;
+    let lines = place.rsplit_once("lines ").and_then(|(_, r)| {
+        let (a, b) = r.split_once("--")?;
+        Some((a.parse().ok()?, b.parse().ok()?))
+    });
+    Some(BoxWarning {
+        kind,
+        amount,
+        lines,
+        place,
+    })
+}
+
+/// Shortens `text` around `word` for a note.
+fn excerpt(text: &str, word: Option<&str>) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= 70 {
+        return text.to_owned();
+    }
+    let at = word
+        .and_then(|w| text.find(w))
+        .map_or(0, |i| text[..i].chars().count());
+    let start = at.saturating_sub(40);
+    let end = (start + 70).min(chars.len());
+    format!(
+        "{}{}{}",
+        if start > 0 { "…" } else { "" },
+        chars[start..end].iter().collect::<String>(),
+        if end < chars.len() { "…" } else { "" }
+    )
+}
+
+/// Points `d` at the first occurrence of `word` (or its start) in lines
+/// `from..=to` of its file.
+fn locate_word(d: &mut Diagnostic, ctx: &Context, from: u32, to: u32, word: &str) {
+    let Some(file) = d.file.clone() else { return };
+    let Some(text) = ctx.source(&file) else {
+        return;
+    };
+    let probe: String = word.chars().take(12).collect();
+    if probe.trim().is_empty() {
+        return;
+    }
+    for n in from..=to {
+        if let Some(src) = line_of(&text, n)
+            && let Some(end) = find_after(src, &probe, 0)
+        {
+            let start = end - probe.chars().count();
+            locate(d, ctx, &file, n, start + 1);
+            return;
+        }
+    }
+}
+
+/// Points `d` at the first of `commands` found in lines `from..=to`.
+fn locate_command(d: &mut Diagnostic, ctx: &Context, from: u32, to: u32, commands: &[&str]) {
+    let Some(file) = d.file.clone() else { return };
+    let Some(text) = ctx.source(&file) else {
+        return;
+    };
+    for n in from..=to {
+        if let Some(src) = line_of(&text, n)
+            && let Some(end) = commands.iter().find_map(|c| {
+                find_after(src, c, 0)
+                    .map(|e| e - c.chars().count() + c.find('{').unwrap_or(c.len()))
+            })
+        {
+            locate(d, ctx, &file, n, end);
+            return;
+        }
+    }
+}
+
+/// Whether `word` looks like a URL or a file path.
+fn is_url_like(word: &str) -> bool {
+    word.contains("://") || word.starts_with("www.") || word.matches('/').count() >= 2
+}
+
+/// Rewrites over- and underfull hbox warnings.
+fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(BoxWarning {
+        kind,
+        amount,
+        lines,
+        place,
+    }) = box_warning(&d.message)
+    else {
+        return false;
+    };
+    let in_paragraph = place.starts_with("in paragraph");
+    let in_alignment = place.starts_with("in alignment");
+    let text = d.fact("text").unwrap_or("").to_owned();
+    let overflow = d.fact("overflow").map(str::to_owned);
+    let is_box = d.fact("overflow_box").is_some();
+    let width: Option<f64> = d.fact("width").and_then(|w| w.parse().ok());
+    let (from, to) = lines.unwrap_or((d.line.unwrap_or(0), d.line.unwrap_or(0)));
+    let facts = vec![
+        (
+            "box".to_owned(),
+            if kind == "Overfull" {
+                "overfull"
+            } else {
+                "stretched"
+            }
+            .to_owned(),
+        ),
+        ("paragraph".to_owned(), format!("{from}-{to}")),
+    ];
+    let done = |d: &mut Diagnostic| {
+        if in_paragraph {
+            d.facts.extend(facts.clone());
+        }
+        true
+    };
+    if kind == "Overfull" {
+        let pt = format!("{amount:.1}pt");
+        if in_alignment {
+            rewrite(d, format!("table wider than the text by {pt}"));
+            d.help.push(
+                "let long cells wrap with p{width} columns (or tabularx's X columns), use a \
+                 smaller font (\\small), or scale the table with \\resizebox{\\linewidth}{!}{…}"
+                    .to_owned(),
+            );
+            return done(d);
+        }
+        let table = is_box
+            && d.file
+                .as_ref()
+                .and_then(|f| ctx.source(f))
+                .is_some_and(|t| {
+                    (from..=to).any(|n| {
+                        line_of(&t, n)
+                            .is_some_and(|l| l.contains("\\begin{tabular") || l.contains("&"))
+                    })
+                });
+        if table {
+            rewrite(d, format!("table wider than the text by {pt}"));
+            locate_command(d, ctx, from, to, &["\\begin{tabular", "\\begin{array}"]);
+            d.help.push(
+                "let long cells wrap with p{width} columns (or tabularx's X columns), use a \
+                 smaller font (\\small), or scale the table with \\resizebox{\\linewidth}{!}{…}"
+                    .to_owned(),
+            );
+            return done(d);
+        }
+        match overflow
+            .as_deref()
+            .filter(|w| !w.trim().is_empty() && !is_box)
+        {
+            Some(word) => {
+                rewrite(d, format!("`{word}` sticks {pt} into the margin"));
+                locate_word(d, ctx, from, to, word);
+                if !text.is_empty() && text != word {
+                    d.notes
+                        .push(format!("the line: “{}”", excerpt(&text, Some(word))));
+                }
+                let letters = word.chars().filter(|c| c.is_alphabetic()).count();
+                if is_url_like(word) {
+                    d.help.push(
+                        "typeset it with \\url{…} (url or hyperref package): it can break \
+                         after / and ."
+                            .to_owned(),
+                    );
+                } else if letters >= 12
+                    && word
+                        .chars()
+                        .all(|c| c.is_alphabetic() || ".,;:!?)".contains(c))
+                {
+                    let w: String = word.chars().filter(|c| c.is_alphabetic()).collect();
+                    d.notes
+                        .push(format!("TeX found no place to hyphenate `{w}`"));
+                    d.help.push(format!(
+                        "mark where it may break with \\- (e.g. {}), or once in the preamble with \
+                         \\hyphenation{{…}} using hyphens",
+                        hyphen_example(&w)
+                    ));
+                } else if word.contains('-') || word.contains('/') {
+                    d.help.push(
+                        "TeX only breaks such words at their explicit hyphen or slash; rephrase, \
+                         or allow breaks with \\slash or \\allowbreak"
+                            .to_owned(),
+                    );
+                } else {
+                    d.help.push(
+                        "\\usepackage{microtype} often avoids this by adjusting the spacing; \
+                         otherwise rephrase the sentence"
+                            .to_owned(),
+                    );
+                }
+            }
+            None if is_box => {
+                rewrite(d, format!("an image or box is {pt} wider than the line"));
+                locate_command(
+                    d,
+                    ctx,
+                    from,
+                    to,
+                    &[
+                        "\\includegraphics",
+                        "\\rule",
+                        "\\makebox",
+                        "\\parbox",
+                        "\\begin{minipage}",
+                        "\\mbox",
+                        "\\fbox",
+                        "\\begin{tikzpicture}",
+                    ],
+                );
+                if let Some(w) = width {
+                    d.notes.push(format!("the line is {w}pt wide"));
+                }
+                d.help.push(
+                    "scale it to the line: \\includegraphics[width=\\linewidth]{…}".to_owned(),
+                );
+            }
+            None => {
+                rewrite(d, format!("a line sticks {pt} into the margin"));
+                if !text.is_empty() {
+                    d.notes
+                        .push(format!("the line: “{}”", excerpt(&text, None)));
+                }
+                d.help.push(
+                    "\\usepackage{microtype} often avoids this; otherwise rephrase".to_owned(),
+                );
+            }
+        }
+        if amount < 1.0 {
+            d.notes
+                .push("it is less than 1pt: barely visible".to_owned());
+        }
+        return done(d);
+    }
+    // Underfull.
+    if text.trim().is_empty() {
+        rewrite(d, "empty line made by `\\\\`");
+        if let Some(file) = d.file.clone()
+            && let Some(src) = ctx.source(&file)
+            && let Some((n, end)) = empty_line_break(&src, from, to)
+        {
+            locate(d, ctx, &file, n, end);
+        }
+        d.notes.push(
+            "`\\\\` twice in a row, or `\\\\` at the end of a paragraph, makes a line with \
+             nothing on it"
+                .to_owned(),
+        );
+        d.help.push(
+            "for space between lines use \\medskip, \\bigskip or \\vspace{…}; for a new \
+             paragraph leave a blank line instead of `\\\\`"
+                .to_owned(),
+        );
+        return done(d);
+    }
+    if !in_paragraph {
+        rewrite(d, "box contents are stretched");
+        if !text.is_empty() {
+            d.notes.push(format!("the box: “{}”", excerpt(&text, None)));
+        }
+        d.help
+            .push("this only changes spacing; it is usually harmless".to_owned());
+        return done(d);
+    }
+    rewrite(d, "the spaces of this line are stretched too far");
+    let first = text
+        .split(' ')
+        .find(|w| w.chars().count() > 2)
+        .unwrap_or(&text)
+        .to_owned();
+    locate_word(d, ctx, from, to, &first);
+    d.notes
+        .push(format!("the line: “{}”", excerpt(&text, None)));
+    match width {
+        Some(w) if w < 200.0 => {
+            d.notes.push(format!("the column is only {w}pt wide"));
+            d.help.push(
+                "in narrow boxes and columns, \\raggedright avoids stretched lines".to_owned(),
+            );
+        }
+        _ => {
+            d.help.push(
+                "a word that cannot be hyphenated, or a `\\\\` or \\linebreak that breaks the \
+                 line early, often causes this; \\usepackage{microtype} also helps"
+                    .to_owned(),
+            );
+        }
+    }
+    done(d)
+}
+
+/// A hyphenation example for a long word: a `\-` every few letters.
+fn hyphen_example(word: &str) -> String {
+    let chars: Vec<char> = word.chars().collect();
+    let mut s = String::new();
+    for (i, c) in chars.iter().enumerate() {
+        if i > 0 && i % 5 == 0 && chars.len() - i > 2 {
+            s.push_str("\\-");
+        }
+        s.push(*c);
+    }
+    s
+}
+
+/// The `\\` that makes an empty line in lines `from..=to`: one followed
+/// by another `\\` or by the end of the paragraph. Returns its line and the
+/// character offset after it.
+fn empty_line_break(text: &str, from: u32, to: u32) -> Option<(u32, usize)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut prev_break = false;
+    for n in from..=to.max(from) {
+        let l = lines
+            .get((n as usize).checked_sub(1)?)?
+            .split('%')
+            .next()
+            .unwrap_or("");
+        let trimmed = l.trim();
+        if trimmed.is_empty() {
+            if prev_break {
+                // `\\` at the end of a paragraph.
+                let pl = lines[n as usize - 2];
+                return Some((
+                    n - 1,
+                    pl.rfind("\\\\").map_or(0, |i| pl[..i].chars().count() + 2),
+                ));
+            }
+            continue;
+        }
+        if prev_break && trimmed.starts_with("\\\\") {
+            let i = l.find("\\\\").unwrap_or(0);
+            return Some((n, l[..i].chars().count() + 2));
+        }
+        if let Some(i) = l.find("\\\\\\\\") {
+            return Some((n, l[..i].chars().count() + 4));
+        }
+        prev_break = trimmed.ends_with("\\\\");
+    }
+    None
+}
+
+// ---------------------------------------------------------------------
+// Fonts and external programs
+
+/// The font file name of `\font\x=[name.ttf]:…` or `\font\x=name`.
+fn font_request(message: &str) -> Option<String> {
+    let rest = message.strip_prefix("Font ")?;
+    let (_, spec) = rest.split_once('=')?;
+    let spec = spec.split(" at ").next()?.split(" not loadable").next()?;
+    let name = match spec.strip_prefix('[') {
+        Some(r) => r.split(']').next()?,
+        None => spec.split(':').next()?,
+    };
+    Some(name.trim_matches('"').to_owned())
+}
+
+/// Font files under the project: those whose stem is `name`.
+fn font_files(ctx: &Context, name: &str) -> Vec<PathBuf> {
+    let stem = Path::new(name)
+        .file_stem()
+        .map_or(name.to_owned(), |s| s.to_string_lossy().into_owned());
+    let mut found = Vec::new();
+    walk(&ctx.root, 0, &mut |p| {
+        let ext = p
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "pfb")
+            && p.file_stem()
+                .is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(&stem))
+        {
+            found.push(p.to_path_buf());
+        }
+    });
+    found.sort_by_key(|p| p.components().count());
+    found
+}
+
+/// Fonts that cannot be found, from fontspec or TeX.
+fn fonts(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let name = if d.origin.as_deref() == Some("Package fontspec")
+        && let Some(rest) = d.message.strip_prefix("The font \"")
+        && let Some((name, tail)) = rest.split_once('"')
+        && tail.contains("cannot be found")
+    {
+        name.to_owned()
+    } else if d.message.contains(" not loadable")
+        && let Some(name) = font_request(&d.message)
+    {
+        name
+    } else {
+        return false;
+    };
+    rewrite(d, format!("font `{name}` not found"));
+    let found = font_files(ctx, &name);
+    if let Some(p) = found.first() {
+        let dir = shown_dir(ctx, p);
+        let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+        d.notes.push(format!(
+            "there is {}, but fonts are looked up next to the document and among the \
+             installed fonts, not in subdirectories",
+            rel.display()
+        ));
+        d.help.push(format!(
+            "tell fontspec where the files are: add Path={}/ to the font's options, e.g. \
+             \\setmainfont{{…}}[Path={}/, …]",
+            dir, dir
+        ));
+        d.help.push(format!(
+            "or add the directory to the font search path: TEXFONTS={dir}//: retex … (the \
+             final `:` keeps the default path)"
+        ));
+    } else {
+        d.notes.push(
+            "fontspec looks for the name among the installed fonts, and for files next to \
+             the document"
+                .to_owned(),
+        );
+        let family = name.split(['-', ' ']).next().unwrap_or(&name);
+        d.help.push(format!(
+            "check the name: `fc-list | grep -i {family}` lists the installed fonts of that family"
+        ));
+        d.help.push(
+            "or put the font files next to the document (or give their directory with Path=…)"
+                .to_owned(),
+        );
+    }
+    true
+}
+
+/// Packages that run programs (minted, pygmentize).
+fn shell_escape(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
+    if d.message.contains("-shell-escape") {
+        st.no_shell_escape = true;
+        let who = d
+            .origin
+            .as_deref()
+            .and_then(|o| o.strip_prefix("Package "))
+            .unwrap_or("this package")
+            .to_owned();
+        rewrite(d, format!("{who} needs to run external programs"));
+        // Point at the line that loads the package.
+        if let Some((f, l, end)) = project_sources(ctx)
+            .iter()
+            .chain(project_packages(ctx).iter())
+            .find_map(|(f, t)| {
+                t.lines().enumerate().find_map(|(i, line)| {
+                    let code = line.split('%').next().unwrap_or("");
+                    ((code.contains("\\usepackage") || code.contains("\\RequirePackage"))
+                        && code.contains(&who))
+                    .then(|| find_after(code, &who, 0).map(|e| (f.clone(), i as u32 + 1, e)))
+                    .flatten()
+                })
+            })
+        {
+            locate(d, ctx, &f, l, end);
+        }
+        d.notes
+            .push("retex does not run programs from the document unless asked to".to_owned());
+        d.help
+            .push("run retex with --shell-escape (only for documents you trust)".to_owned());
+        return true;
+    }
+    if let Some(rest) = d.message.strip_prefix("You must have `")
+        && let Some((program, _)) = rest.split_once('\'')
+    {
+        let program = program.to_owned();
+        rewrite(d, format!("the program `{program}` is not installed"));
+        if program == "pygmentize" {
+            d.help.push(
+                "install Pygments (e.g. `pip install Pygments`), which provides pygmentize"
+                    .to_owned(),
+            );
+        } else {
+            d.help
+                .push(format!("install {program} and make sure it is on the PATH"));
+        }
+        return true;
+    }
+    false
+}
+
+/// hyperref's "Token not allowed in a PDF string".
+fn pdf_strings(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Token not allowed in a PDF string") else {
+        return false;
+    };
+    let tok = rest
+        .split_once("removing `")
+        .and_then(|(_, t)| t.strip_suffix('\''))
+        .unwrap_or("")
+        .to_owned();
+    rewrite(
+        d,
+        "a title contains commands that cannot go into the PDF bookmarks",
+    );
+    if let (Some(file), Some(line)) = (d.file.clone(), d.line)
+        && let Some(text) = ctx.source(&file)
+        && let Some(src) = line_of(&text, line)
+        && let Some(end) = [
+            "\\section",
+            "\\subsection",
+            "\\chapter",
+            "\\title",
+            "\\begin{frame}",
+            "\\frametitle",
+            "\\part",
+            "\\caption",
+        ]
+        .iter()
+        .find_map(|c| find_after(src, c, 0))
+    {
+        locate(d, ctx, &file, line, end);
+    }
+    d.notes
+        .push(format!("hyperref leaves out of the bookmark text: `{tok}`"));
+    d.help.push(
+        "give the bookmarks a plain-text version: \\texorpdfstring{<as typeset>}{<plain text>}, \
+         e.g. \\section{The \\texorpdfstring{$\\alpha$}{alpha} case}"
+            .to_owned(),
+    );
+    d.facts.push(("pdfstring_token".to_owned(), tok));
+    true
+}
+
+/// Whether the document is a Beamer presentation.
+fn is_beamer(ctx: &Context) -> bool {
+    ctx.main_file()
+        .and_then(|f| ctx.source(&f))
+        .is_some_and(|t| {
+            t.lines()
+                .take(50)
+                .any(|l| l.contains("\\documentclass") && l.contains("{beamer}"))
+        })
+}
+
+/// The Beamer frame containing line `line` of `text`: the line of its
+/// `\begin{frame}` and its title, if any.
+fn frame_at(text: &str, line: u32) -> Option<(u32, Option<String>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut n = (line as usize).min(lines.len());
+    while n > 0 {
+        n -= 1;
+        if let Some(i) = lines[n].find("\\begin{frame}") {
+            let rest = &lines[n][i + "\\begin{frame}".len()..];
+            let rest = if rest.starts_with('[') {
+                rest.split_once(']').map_or("", |(_, r)| r)
+            } else {
+                rest
+            };
+            let title = rest
+                .strip_prefix('{')
+                .and_then(|r| r.split_once('}'))
+                .map(|(t, _)| t.to_owned())
+                .or_else(|| {
+                    lines[n..(line as usize).min(lines.len())]
+                        .iter()
+                        .find_map(|l| {
+                            l.split_once("\\frametitle{")
+                                .and_then(|(_, r)| r.split_once('}'))
+                                .map(|(t, _)| t.to_owned())
+                        })
+                });
+            return Some((n as u32 + 1, title.filter(|t| !t.trim().is_empty())));
+        }
+    }
+    None
+}
+
+/// "Overfull \vbox": slides and pages too full.
+fn pages(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Overfull \\vbox (") else {
+        return false;
+    };
+    let amount: f64 = rest
+        .split("pt")
+        .next()
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(0.0);
+    let pt = format!("{amount:.1}pt");
+    let output = rest.contains("while \\output is active");
+    let line = d.line;
+    if is_beamer(ctx)
+        && let (Some(file), Some(line)) = (d.file.clone(), line)
+        && let Some(text) = ctx.source(&file)
+        && let Some((begin, title)) = frame_at(&text, line)
+    {
+        rewrite(
+            d,
+            match &title {
+                Some(t) => format!("slide “{t}” is {pt} too tall"),
+                None => format!("a slide is {pt} too tall"),
+            },
+        );
+        if let Some(src) = line_of(&text, begin)
+            && let Some(end) = find_after(src, "\\begin{frame}", 0)
+        {
+            locate(d, ctx, &file, begin, end);
+        }
+        d.notes
+            .push("its content runs off the bottom of the slide".to_owned());
+        if amount < 1.0 {
+            d.notes
+                .push("by less than 1pt: barely visible, usually safe to ignore".to_owned());
+        }
+        d.help.push(
+            "shorten it or split it into two frames; or let beamer scale it down: \
+             \\begin{frame}[shrink=5] (or [allowframebreaks] to continue on more slides)"
+                .to_owned(),
+        );
+        return true;
+    }
+    if output {
+        rewrite(d, format!("the page content is {pt} taller than the page"));
+        d.help.push(
+            "an image or table is probably too tall: scale it, e.g. \
+             \\includegraphics[height=0.8\\textheight]{…}"
+                .to_owned(),
+        );
+    } else {
+        rewrite(d, format!("box content is {pt} taller than the box"));
+        d.help.push("a minipage or \\parbox with a fixed height holds too much: make it taller or put less in it".to_owned());
+    }
+    true
+}
+
+/// "Font shape `X' undefined using `Y' instead".
+fn font_shapes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(rest) = d.message.strip_prefix("Font shape `") else {
+        return false;
+    };
+    let Some((wanted, tail)) = rest.split_once("' undefined") else {
+        return false;
+    };
+    let used = tail
+        .split_once('`')
+        .and_then(|(_, r)| r.split_once('\''))
+        .map(|(u, _)| u.to_owned());
+    let wanted = wanted.to_owned();
+    let mut parts = wanted.split('/');
+    let (enc, family) = (
+        parts.next().unwrap_or("").to_owned(),
+        parts.next().unwrap_or("").to_owned(),
+    );
+    rewrite(
+        d,
+        match &used {
+            Some(u) => format!("font shape `{wanted}` is not available; `{u}` is used instead"),
+            None => format!("font shape `{wanted}` is not available"),
+        },
+    );
+    if family.ends_with("(0)") && enc != "TU" {
+        let name = family.trim_end_matches("(0)");
+        d.notes.push(format!(
+            "{name} is loaded with fontspec, which provides it in the TU encoding only; here it is \
+             asked for in {enc}, most likely for math (a theme or package that takes the math \
+             fonts from the text font)"
+        ));
+        if is_beamer(ctx) {
+            d.help.push(
+                "\\usefonttheme{professionalfonts} keeps beamer from changing the math fonts"
+                    .to_owned(),
+            );
+        }
+        d.help
+            .push("to typeset math with OpenType fonts, load unicode-math".to_owned());
+    } else {
+        d.notes.push(format!(
+            "the {family} fonts have no such series or shape in the {enc} encoding"
+        ));
+        d.help.push(
+            "check the \\fontseries/\\fontshape asked for (e.g. bold small caps), or use a font \
+             package that provides it"
+                .to_owned(),
+        );
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn error(origin: Option<&str>, message: &str, help: &[&str]) -> Diagnostic {
+        let mut d = Diagnostic::new(Severity::Error, message);
+        d.origin = origin.map(str::to_owned);
+        d.help = help.iter().map(|s| (*s).to_owned()).collect();
+        d
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("retex-explain-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn missing_theme_found_in_a_subdirectory() {
+        let root = scratch("theme");
+        std::fs::create_dir_all(root.join("style")).unwrap();
+        std::fs::write(root.join("style/beamerthemesocialminds.sty"), "").unwrap();
+        let diags = [
+            error(
+                Some("LaTeX"),
+                "File `beamerthemesocialminds.sty' not found.",
+                &[],
+            ),
+            error(
+                None,
+                "Emergency stop",
+                &["*** (cannot \\read from terminal in nonstop modes)"],
+            ),
+        ];
+        let out = explain(&diags, &Context::new(root.clone(), None));
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0].message, "Beamer theme `socialminds` not found");
+        assert!(
+            out[0].notes[1].contains("it exists in ./style"),
+            "{:?}",
+            out[0].notes
+        );
+        assert!(
+            out[0].help[0].contains("TEXINPUTS=./style//:"),
+            "{:?}",
+            out[0].help
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn missing_package_with_a_similar_name() {
+        let root = scratch("pkg");
+        std::fs::write(root.join("mystyle.sty"), "").unwrap();
+        let diags = [error(Some("LaTeX"), "File `mystlye.sty' not found.", &[])];
+        let out = explain(&diags, &Context::new(root.clone(), None));
+        assert_eq!(out[0].message, "package `mystlye` not found");
+        assert_eq!(out[0].help[0], "did you mean mystyle.sty?");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn latex_tails_are_dropped() {
+        let mut d = error(
+            None,
+            "LaTeX Error: Environment foo undefined.  See the LaTeX manual or LaTeX Companion for explanation. Type  H <return>  for immediate help",
+            &[],
+        );
+        normalize(&mut d);
+        assert_eq!(d.message, "Environment foo undefined");
+        assert_eq!(d.origin.as_deref(), Some("LaTeX"));
+    }
+
+    #[test]
+    fn unclosed_braces() {
+        let text = "a \\textbf{b \\{ {c} % {\n\\frac{1}{2\nx";
+        let open = open_braces(text, None);
+        assert_eq!(open.len(), 2, "{open:?}");
+        assert_eq!(open[0].command.as_deref(), Some("\\textbf"));
+        assert_eq!(open[0].at, Pos { line: 1, col: 9 });
+        assert_eq!(open[1].command.as_deref(), Some("\\frac"));
+    }
+
+    #[test]
+    fn command_calls() {
+        assert_eq!(
+            command_call("Half is \\frac{1}{2} of", "\\frac", 13).as_deref(),
+            Some("\\frac{1}{2}")
+        );
+    }
+
+    #[test]
+    fn distances() {
+        assert_eq!(edit_distance("kitten", "sitting"), 3);
+        assert_eq!(edit_distance("abc", "abc"), 0);
+    }
+}

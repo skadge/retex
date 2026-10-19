@@ -428,6 +428,12 @@ impl Engine {
         }
         let at = (self.ts.pack_begin_line != 0).then(|| self.ts.pack_begin_line.unsigned_abs());
         self.diag_capture_warning(at);
+        if self.diagnostics.is_some() {
+            let facts = self.hbox_facts(r);
+            if let Some(d) = self.diagnostics.as_mut().and_then(|l| l.last_mut()) {
+                d.facts = facts;
+            }
+        }
         self.printer.print_ln();
         self.ts.font_in_short_display = 0;
         let l = self.nodes.list_ptr(r);

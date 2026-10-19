@@ -1,0 +1,10 @@
+retex 0.9.0 · main.tex
+retex: rerunning (pass 2) because main.aux changed
+warning: `https://example.com/a/very/long/path/to/some/resource` sticks 136.0pt into the margin
+  --> ./main.tex:3:26
+  |
+3 | \parbox{5cm}{See \texttt{https://example.com/a/very/long/path/to/some/resource} for details.}
+  |                          ^
+  │ help: typeset it with \url{…} (url or hyperref package): it can break after / and .
+
+retex: wrote main.pdf (1 page, 7 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)

@@ -133,3 +133,39 @@ fn extra_colon_in_environment_adds_cnf_path() {
     assert_eq!(found("article.cls"), Some(PathBuf::from(expected)));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The process environment with `TEXFONTS` set.
+struct TexFonts(String);
+
+impl retex_kpath::Env for TexFonts {
+    fn var(&self, name: &str) -> Option<String> {
+        if name.starts_with("TEXFONTS") {
+            return (name == "TEXFONTS").then(|| self.0.clone());
+        }
+        std::env::var(name).ok()
+    }
+}
+
+#[test]
+fn texfonts_in_environment_applies_to_all_font_formats() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-fonts-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub/retex-texfonts.ttf"), "").unwrap();
+    // texmf.cnf sets TTFONTS; TEXFONTS from the environment still wins,
+    // as in kpathsea.
+    let env = TexFonts(format!("{}//:", dir.display()));
+    let mut kpse = Kpathsea::with_env(Options::lualatex(), Box::new(env)).unwrap();
+    assert_eq!(
+        kpse.find_file("retex-texfonts.ttf", FileFormat::TrueType),
+        Some(dir.join("sub/retex-texfonts.ttf"))
+    );
+    let expected = kpsewhich(&["-format=tfm", "cmr10.tfm"]).unwrap();
+    assert_eq!(
+        kpse.find_file("cmr10.tfm", FileFormat::Tfm),
+        Some(PathBuf::from(expected))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

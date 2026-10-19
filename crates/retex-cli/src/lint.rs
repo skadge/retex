@@ -1,0 +1,830 @@
+//! Hints about the document's source (default output mode): things that are
+//! not errors to TeX but often give a wrong or poor result, from a list of
+//! common LaTeX pitfalls (`$$` display math, `eqnarray`, `\bf`, straight
+//! quotes, `x^10`, `Figure \ref{…}` without a tie, …).
+//!
+//! The rules look at the text of the document's own `.tex` files, line by
+//! line, outside comments and verbatim environments, and know whether a
+//! position is in math mode only roughly (`$…$`, `\(…\)`, `\[…\]` and the
+//! usual math environments). They stay on the safe side: a hint that is
+//! wrong is worse than a hint not given.
+
+use std::path::Path;
+
+use retex_engine::diag::{Diagnostic, Severity};
+
+/// A hint: where, what, how to fix it.
+pub struct Hint {
+    pub file: String,
+    /// 1-based.
+    pub line: u32,
+    /// The source line.
+    pub source: String,
+    /// The 0-based character offset just after the marked text.
+    pub column: usize,
+    pub message: String,
+    pub help: String,
+}
+
+impl Hint {
+    /// The hint as a diagnostic, for printing.
+    pub fn diagnostic(&self) -> Diagnostic {
+        let mut d = Diagnostic::new(Severity::Warning, self.message.clone());
+        d.file = Some(self.file.clone());
+        d.line = Some(self.line);
+        d.source = Some(self.source.clone());
+        d.column = Some(self.column);
+        d.help = vec![self.help.clone()];
+        d
+    }
+}
+
+/// Math environments (their content is math).
+const MATH_ENVIRONMENTS: &[&str] = &[
+    "equation",
+    "equation*",
+    "align",
+    "align*",
+    "gather",
+    "gather*",
+    "multline",
+    "multline*",
+    "eqnarray",
+    "eqnarray*",
+    "displaymath",
+    "math",
+    "flalign",
+    "flalign*",
+    "alignat",
+    "alignat*",
+];
+
+/// Environments whose content is not LaTeX text.
+const VERBATIM_ENVIRONMENTS: &[&str] = &[
+    "verbatim",
+    "verbatim*",
+    "lstlisting",
+    "minted",
+    "comment",
+    "Verbatim",
+    "filecontents",
+    "filecontents*",
+    "tikzpicture",
+    "luacode",
+    "luacode*",
+];
+
+/// Words before a \ref that a tie should join to it.
+const REFERENCE_WORDS: &[&str] = &[
+    "Figure",
+    "Fig.",
+    "Figures",
+    "Table",
+    "Tables",
+    "Section",
+    "Sec.",
+    "Sections",
+    "Chapter",
+    "Chapters",
+    "Equation",
+    "Eq.",
+    "Eqs.",
+    "Appendix",
+    "Theorem",
+    "Lemma",
+    "Definition",
+    "Corollary",
+    "Proposition",
+    "Algorithm",
+    "Listing",
+    "Line",
+    "Page",
+    "page",
+    "figure",
+    "table",
+    "section",
+    "chapter",
+    "equation",
+    "appendix",
+];
+
+/// Commands whose argument is not text (URLs, paths, code).
+const RAW_ARGUMENT_COMMANDS: &[&str] = &[
+    "url",
+    "href",
+    "path",
+    "lstinline",
+    "mintinline",
+    "includegraphics",
+    "input",
+    "include",
+    "label",
+    "ref",
+    "cite",
+    "eqref",
+    "cref",
+    "Cref",
+    "autoref",
+    "bibliography",
+    "addbibresource",
+    "usepackage",
+    "documentclass",
+    "lipsum",
+    "hypersetup",
+    "definecolor",
+    "verb",
+];
+
+/// Functions typeset with a command in math.
+const MATH_FUNCTIONS: &[&str] = &[
+    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
+    "log", "ln", "exp", "max", "min", "lim", "det", "arg", "sup", "inf", "gcd",
+];
+
+/// The source of one line with what the rules need to know about each
+/// character.
+struct Line<'a> {
+    file: &'a str,
+    number: u32,
+    text: &'a str,
+    chars: Vec<char>,
+    /// Whether each character is in math mode.
+    math: Vec<bool>,
+    /// The length of the line without its comment.
+    code: usize,
+}
+
+impl Line<'_> {
+    fn hint(&self, end: usize, message: impl Into<String>, help: impl Into<String>) -> Hint {
+        Hint {
+            file: self.file.to_owned(),
+            line: self.number,
+            source: self.text.to_owned(),
+            column: end,
+            message: message.into(),
+            help: help.into(),
+        }
+    }
+
+    /// Whether the code part of the line contains `s` at character `i`.
+    fn at(&self, i: usize, s: &str) -> bool {
+        let n = s.chars().count();
+        i + n <= self.code && self.chars[i..i + n].iter().copied().eq(s.chars())
+    }
+
+    /// Whether character `i` follows a backslash (is part of a control
+    /// symbol or word).
+    fn escaped(&self, i: usize) -> bool {
+        let mut k = i;
+        while k > 0 && self.chars[k - 1].is_ascii_alphabetic() {
+            k -= 1;
+        }
+        k > 0 && self.chars[k - 1] == '\\'
+    }
+}
+
+/// The hints for the document, starting at its main file and following
+/// `\input` and `\include` of files in the project.
+pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
+    let mut out = Vec::new();
+    let mut files = vec![main.to_owned()];
+    let mut seen = Vec::new();
+    while let Some(f) = files.pop() {
+        if seen.contains(&f) || seen.len() > 50 {
+            continue;
+        }
+        seen.push(f.clone());
+        let path = root.join(&f);
+        let path = if path.exists() {
+            path
+        } else {
+            path.with_extension("tex")
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let shown = if f.starts_with("./") || f.starts_with('/') {
+            f.clone()
+        } else {
+            format!("./{}", path.strip_prefix(root).unwrap_or(&path).display())
+        };
+        for inc in included_files(&text) {
+            files.push(inc);
+        }
+        file_hints(&shown, &text, f == main, &mut out);
+    }
+    out
+}
+
+/// The files `\input{…}` and `\include{…}` name.
+fn included_files(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let code = l.split('%').next().unwrap_or("");
+        for cmd in ["\\input{", "\\include{", "\\subfile{"] {
+            let mut rest = code;
+            while let Some(i) = rest.find(cmd) {
+                rest = &rest[i + cmd.len()..];
+                if let Some((name, _)) = rest.split_once('}') {
+                    out.push(name.trim().to_owned());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The hints of one file.
+fn file_hints(file: &str, text: &str, is_main: bool, out: &mut Vec<Hint>) {
+    let german = text.contains("ngerman") || text.contains("{german}");
+    let mut in_math_env = 0usize;
+    let mut verbatim: Option<String> = None;
+    let mut in_document = !is_main || !text.contains("\\begin{document}");
+    let mut inline = false;
+    // In a figure or table: whether its \caption was seen, and a \label
+    // seen before it.
+    let mut in_float = false;
+    let mut float_caption = false;
+    let mut float_label: Option<Hint> = None;
+    let mut packages: Vec<(String, u32)> = Vec::new();
+    for (n, raw) in text.lines().enumerate() {
+        let number = n as u32 + 1;
+        if let Some(end) = &verbatim {
+            if raw.contains(end.as_str()) {
+                verbatim = None;
+            }
+            continue;
+        }
+        let chars: Vec<char> = raw.chars().collect();
+        let code = comment_start(&chars);
+        // Math mode of each character (roughly).
+        let mut math = vec![false; chars.len()];
+        let mut i = 0;
+        while i < code {
+            let rest = &chars[i..code];
+            let starts = |s: &str| rest.iter().copied().take(s.chars().count()).eq(s.chars());
+            if starts("\\begin{") || starts("\\end{") {
+                let begin = starts("\\begin{");
+                let skip = if begin { 7 } else { 5 };
+                let name: String = rest[skip..].iter().take_while(|&&c| c != '}').collect();
+                if begin && VERBATIM_ENVIRONMENTS.contains(&name.as_str()) {
+                    verbatim = Some(format!("\\end{{{name}}}"));
+                    break;
+                }
+                if MATH_ENVIRONMENTS.contains(&name.as_str()) {
+                    if begin {
+                        in_math_env += 1;
+                    } else {
+                        in_math_env = in_math_env.saturating_sub(1);
+                    }
+                }
+                if name == "document" {
+                    in_document = begin;
+                }
+                if matches!(name.as_str(), "figure" | "figure*" | "table" | "table*") {
+                    in_float = begin;
+                    float_caption = false;
+                    float_label = None;
+                }
+            }
+            if chars[i] == '\\'
+                && i + 1 < code
+                && matches!(chars[i + 1], '$' | '%' | '\\' | '{' | '}' | '&' | '#' | '_')
+            {
+                math[i] = inline || in_math_env > 0;
+                math[i + 1] = math[i];
+                i += 2;
+                continue;
+            }
+            if starts("\\(") || starts("\\[") {
+                inline = true;
+            } else if starts("\\)") || starts("\\]") {
+                inline = false;
+            } else if chars[i] == '$' {
+                if starts("$$") {
+                    i += 1;
+                }
+                inline = !inline;
+            }
+            math[i] = inline || in_math_env > 0;
+            i += 1;
+        }
+        if verbatim.is_some() {
+            continue;
+        }
+        let chars = mask_raw_arguments(chars, code);
+        let line = Line {
+            file,
+            number,
+            text: raw,
+            chars,
+            math,
+            code,
+        };
+        if !in_document {
+            preamble_hints(&line, &mut packages, out);
+            continue;
+        }
+        text_hints(&line, german, out);
+        // \label before \caption in a float: \ref then gives the section's
+        // number.
+        if in_float {
+            let label = find(&line, "\\label{");
+            let caption = find(&line, "\\caption");
+            if let Some(end) = label
+                && !float_caption
+                && caption.is_none_or(|c| c > end)
+            {
+                float_label = Some(line.hint(
+                    end,
+                    "\\label before \\caption: \\ref gives the section number, not the figure's",
+                    "put \\label after (or inside) \\caption",
+                ));
+            }
+            if caption.is_some() {
+                out.extend(float_label.take());
+                float_caption = true;
+            }
+        }
+    }
+    hyperref_order(file, text, &packages, out);
+}
+
+/// `chars` with the arguments of commands that take URLs, paths, keys or
+/// code (and `\verb|…|`) replaced by spaces, so that the text rules do
+/// not look into them; also optional arguments `[…]`.
+fn mask_raw_arguments(mut chars: Vec<char>, code: usize) -> Vec<char> {
+    let mut i = 0;
+    while i < code {
+        if chars[i] == '\\' {
+            let name: String = chars[i + 1..code]
+                .iter()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect();
+            let mut j = i + 1 + name.len();
+            if name == "verb" && j < code {
+                let delim = chars[j];
+                let end = chars[j + 1..code]
+                    .iter()
+                    .position(|&c| c == delim)
+                    .map_or(code, |k| j + 2 + k);
+                for c in &mut chars[j..end] {
+                    *c = ' ';
+                }
+                i = end;
+                continue;
+            }
+            if RAW_ARGUMENT_COMMANDS.contains(&name.as_str()) {
+                // Optional arguments, then the first braced one.
+                loop {
+                    while j < code && chars[j] == ' ' {
+                        j += 1;
+                    }
+                    let (open, close) = match chars.get(j) {
+                        Some('[') => ('[', ']'),
+                        Some('{') => ('{', '}'),
+                        _ => break,
+                    };
+                    let mut depth = 0;
+                    let start = j;
+                    while j < code {
+                        if chars[j] == open {
+                            depth += 1;
+                        } else if chars[j] == close {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        j += 1;
+                    }
+                    for c in &mut chars[start + 1..j.min(code)] {
+                        *c = ' ';
+                    }
+                    j += 1;
+                    if open == '{' {
+                        break;
+                    }
+                }
+                i = j;
+                continue;
+            }
+            i += 1 + name.len().max(1);
+            continue;
+        }
+        i += 1;
+    }
+    chars
+}
+
+/// The index of the first `%` that starts a comment.
+fn comment_start(chars: &[char]) -> usize {
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 2,
+            '%' => return i,
+            _ => i += 1,
+        }
+    }
+    chars.len()
+}
+
+/// The character offset after the first `s` in the code of `line`.
+fn find(line: &Line, s: &str) -> Option<usize> {
+    (0..line.code)
+        .find(|&i| line.at(i, s))
+        .map(|i| i + s.chars().count())
+}
+
+/// Hints about the preamble: package order.
+fn preamble_hints(line: &Line, packages: &mut Vec<(String, u32)>, _: &mut [Hint]) {
+    // The unmasked text: package names are arguments.
+    let code: String = line.text.chars().take(line.code).collect();
+    let mut rest = code.as_str();
+    while let Some(i) = rest.find("\\usepackage") {
+        rest = &rest[i + "\\usepackage".len()..];
+        let r = rest.trim_start();
+        let r = if r.starts_with('[') {
+            r.split_once(']').map_or("", |(_, x)| x)
+        } else {
+            r
+        };
+        if let Some((names, _)) = r.strip_prefix('{').and_then(|a| a.split_once('}')) {
+            for name in names.split(',') {
+                packages.push((name.trim().to_owned(), line.number));
+            }
+        }
+    }
+}
+
+/// Packages that may (or must) come after hyperref.
+const AFTER_HYPERREF: &[&str] = &[
+    "cleveref",
+    "hypcap",
+    "bookmark",
+    "glossaries",
+    "glossaries-extra",
+    "amsrefs",
+    "algorithm",
+    "hyperxmp",
+    "doi",
+    "autonum",
+    "linguex",
+    "uri",
+    "hypernat",
+    "attachfile2",
+];
+
+/// hyperref should be loaded last, cleveref after it.
+fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut Vec<Hint>) {
+    let Some(h) = packages.iter().position(|(p, _)| p == "hyperref") else {
+        return;
+    };
+    let line_text = |n: u32| text.lines().nth(n as usize - 1).unwrap_or("").to_owned();
+    if let Some((_, l)) = packages[..h].iter().find(|(p, _)| p == "cleveref") {
+        let src = line_text(*l);
+        let col = src
+            .find("cleveref")
+            .map_or(0, |i| src[..i].chars().count() + 8);
+        out.push(Hint {
+            file: file.to_owned(),
+            line: *l,
+            source: src,
+            column: col,
+            message: "cleveref is loaded before hyperref".to_owned(),
+            help: "load cleveref after hyperref, or its references are not links".to_owned(),
+        });
+    }
+    let later: Vec<&str> = packages[h + 1..]
+        .iter()
+        .map(|(p, _)| p.as_str())
+        .filter(|p| !AFTER_HYPERREF.contains(p))
+        .collect();
+    if later.len() >= 2 {
+        let (_, l) = &packages[h];
+        let src = line_text(*l);
+        let col = src
+            .find("hyperref")
+            .map_or(0, |i| src[..i].chars().count() + 8);
+        out.push(Hint {
+            file: file.to_owned(),
+            line: *l,
+            source: src,
+            column: col,
+            message: format!("hyperref is loaded before {} other packages", later.len()),
+            help: "hyperref should be loaded last (except cleveref and a few others), as it \
+                   changes commands of the packages loaded before it"
+                .to_owned(),
+        });
+    }
+}
+
+/// Hints about the text of the document.
+fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
+    let chars = &line.chars;
+    let code = line.code;
+    // A straight quote is reported once per line.
+    let mut quoted = false;
+    let mut i = 0;
+    while i < code {
+        let c = chars[i];
+        let math = line.math[i];
+        if line.at(i, "$$") && !line.escaped(i) {
+            out.push(line.hint(
+                i + 2,
+                "`$$ … $$` is plain TeX: in LaTeX it gives wrong spacing",
+                "write display math as \\[ … \\] (or an equation environment)",
+            ));
+            return;
+        }
+        if line.at(i, "\\begin{eqnarray") {
+            out.push(line.hint(
+                i + 15,
+                "eqnarray puts too much space around the relation signs",
+                "use the align environment of amsmath: a &= b \\\\ c &= d",
+            ));
+            return;
+        }
+        if c == '\\' {
+            let name: String = chars[i + 1..code]
+                .iter()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect();
+            let end = i + 1 + name.len();
+            let next = chars.get(end).copied();
+            let modern = match name.as_str() {
+                "bf" => Some(("\\textbf{…}", "\\bfseries")),
+                "it" => Some(("\\textit{…}", "\\itshape")),
+                "rm" => Some(("\\textrm{…}", "\\rmfamily")),
+                "sf" => Some(("\\textsf{…}", "\\sffamily")),
+                "tt" => Some(("\\texttt{…}", "\\ttfamily")),
+                "sc" => Some(("\\textsc{…}", "\\scshape")),
+                "sl" => Some(("\\textsl{…}", "\\slshape")),
+                _ => None,
+            };
+            if let Some((cmd, decl)) = modern
+                && !next.is_some_and(|c| c.is_ascii_alphabetic())
+            {
+                out.push(line.hint(
+                    end,
+                    format!("\\{name} is an obsolete font command"),
+                    format!(
+                        "use {cmd}, or {decl} inside a group (they combine: bold italic works)"
+                    ),
+                ));
+                i = end;
+                continue;
+            }
+            // \LaTeX is: the space after a command word is skipped.
+            if matches!(
+                name.as_str(),
+                "LaTeX" | "TeX" | "LaTeXe" | "today" | "ldots" | "dots" | "ie" | "eg"
+            ) && !math
+                && next == Some(' ')
+                && chars.get(end + 1).is_some_and(|c| c.is_alphanumeric())
+            {
+                out.push(line.hint(
+                    end,
+                    format!("the space after \\{name} is swallowed"),
+                    format!("write \\{name}{{}} followed by the space (or `\\{name}\\ `)"),
+                ));
+            }
+            if name == "ref" || name == "eqref" {
+                // Figure \ref{x}: a line may break before the number.
+                if i >= 2
+                    && chars[i - 1] == ' '
+                    && chars[i - 2].is_alphabetic()
+                    && !line.escaped(i - 2)
+                {
+                    let word: String = chars[..i - 1]
+                        .iter()
+                        .rev()
+                        .take_while(|c| c.is_alphabetic() || **c == '.')
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .collect();
+                    if REFERENCE_WORDS.contains(&word.as_str()) {
+                        out.push(line.hint(
+                            i,
+                            format!("a line can break between `{word}` and the \\{name}"),
+                            format!("tie them: {word}~\\{name}{{…}}"),
+                        ));
+                    }
+                }
+            }
+            i = end.max(i + 2);
+            continue;
+        }
+        if math {
+            // x^10, a_ij: only the first character is the script.
+            if (c == '^' || c == '_') && !line.escaped(i) {
+                let run: String = chars[i + 1..code]
+                    .iter()
+                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .collect();
+                if run.chars().count() >= 2
+                    && (run.chars().all(|c| c.is_ascii_digit())
+                        || run.chars().all(|c| c.is_ascii_lowercase()))
+                    && run.chars().count() <= 4
+                {
+                    let first = run.chars().next().unwrap_or(' ');
+                    let rest: String = run.chars().skip(1).collect();
+                    out.push(line.hint(
+                        i + 1 + run.chars().count(),
+                        format!(
+                            "`{c}{run}` sets only `{first}` as the {}",
+                            if c == '^' { "superscript" } else { "subscript" }
+                        ),
+                        format!("brace it: {c}{{{run}}} (as typed, it means {c}{{{first}}}{rest})"),
+                    ));
+                }
+            }
+            // sin(x) in math: italic letters.
+            if c.is_ascii_lowercase()
+                && (i == 0 || !chars[i - 1].is_ascii_alphabetic())
+                && !line.escaped(i)
+            {
+                let word: String = chars[i..code]
+                    .iter()
+                    .take_while(|c| c.is_ascii_alphabetic())
+                    .collect();
+                if MATH_FUNCTIONS.contains(&word.as_str())
+                    && chars
+                        .get(i + word.len())
+                        .is_some_and(|c| matches!(c, '(' | ' ' | '_' | '^' | '{'))
+                {
+                    out.push(line.hint(
+                        i + word.len(),
+                        format!("`{word}` in math is set as the italic letters {}", word.chars().map(|c| c.to_string()).collect::<Vec<_>>().join(" ")),
+                        format!("write \\{word} (for other names: \\operatorname{{…}} or \\DeclareMathOperator)"),
+                    ));
+                }
+            }
+            i += 1;
+            continue;
+        }
+        // Text.
+        if c == '"' && !german && !line.escaped(i) {
+            let prev = if i > 0 { chars[i - 1] } else { ' ' };
+            if (prev == ' ' || prev == '(' || i == 0)
+                && chars.get(i + 1).is_some_and(|c| c.is_alphanumeric())
+            {
+                if !quoted {
+                    out.push(line.hint(
+                        i + 1,
+                        "straight double quote in text",
+                        "write ``quoted'' (two backquotes, two apostrophes), or \\enquote{quoted} with csquotes",
+                    ));
+                }
+                quoted = true;
+            }
+        }
+        if line.at(i, "...")
+            && (i == 0 || !matches!(chars[i - 1], '.' | ','))
+            && !matches!(chars.get(i + 3), Some('.' | ','))
+        {
+            out.push(line.hint(
+                i + 3,
+                "three periods instead of an ellipsis",
+                "write \\dots",
+            ));
+            i += 3;
+            continue;
+        }
+        if (line.at(i, "e.g. ") || line.at(i, "i.e. ")) && (i == 0 || !chars[i - 1].is_alphabetic())
+        {
+            let abbr: String = chars[i..i + 4].iter().collect();
+            out.push(line.hint(
+                i + 4,
+                format!("TeX puts a sentence space after the period of `{abbr}`"),
+                format!("write {abbr}\\ or {abbr}, (with a comma)"),
+            ));
+            i += 4;
+            continue;
+        }
+        // 10-20: a range wants an en dash.
+        if c == '-'
+            && i > 0
+            && chars[i - 1].is_ascii_digit()
+            && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit())
+            && (i < 2 || chars[i - 2].is_ascii_digit() || chars[i - 2] == ' ')
+        {
+            let before: String = chars[..i]
+                .iter()
+                .rev()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            let after: String = chars[i + 1..code]
+                .iter()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            let prefix = chars[..i - before.len()].iter().rev().find(|c| **c != ' ');
+            let just_before = (i - before.len()).checked_sub(1).map(|k| chars[k]);
+            let just_after = chars.get(i + 1 + after.len()).copied();
+            // Not dates (2024-10-18), phone numbers or identifiers.
+            if before.len() <= 4
+                && after.len() <= 4
+                && just_after != Some('-')
+                && prefix != Some(&'-')
+                && !just_before.is_some_and(|c| c.is_alphanumeric() || "[{=/:#".contains(c))
+                && !just_after.is_some_and(|c| c.is_alphanumeric() || c == ']')
+            {
+                out.push(line.hint(
+                    i + 1,
+                    format!("`{before}-{after}` uses a hyphen for a range"),
+                    format!("use an en dash for ranges: {before}--{after}"),
+                ));
+            }
+        }
+        // Section 3, Figure 2: numbers that \ref would keep right.
+        for word in [
+            "Section ",
+            "Figure ",
+            "Table ",
+            "Chapter ",
+            "Equation ",
+            "Fig. ",
+            "Eq. ",
+        ] {
+            if line.at(i, word)
+                && (i == 0 || !chars[i - 1].is_alphabetic())
+                && chars
+                    .get(i + word.len())
+                    .is_some_and(|c| c.is_ascii_digit())
+            {
+                let num: String = chars[i + word.len()..code]
+                    .iter()
+                    .take_while(|c| c.is_ascii_digit() || **c == '.')
+                    .collect();
+                let num = num.trim_end_matches('.');
+                out.push(line.hint(
+                    i + word.len() + num.len(),
+                    format!("hard-coded number in `{}{num}`", word),
+                    "give the target a \\label{…} and write \\ref{…} (or \\cref{…}): numbers then stay right when the document changes",
+                ));
+            }
+        }
+        i += 1;
+    }
+    // Float placement [h] alone.
+    for env in ["figure", "table"] {
+        if let Some(end) = find(line, &format!("\\begin{{{env}}}[h]")) {
+            out.push(line.hint(
+                end,
+                format!("[h] alone often sends the {env} to the end of the chapter"),
+                "allow other placements: [htbp]",
+            ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn messages(text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        file_hints("./t.tex", text, false, &mut out);
+        out.into_iter().map(|h| h.message).collect()
+    }
+
+    #[test]
+    fn display_math_and_old_commands() {
+        assert_eq!(messages("$$x$$\n").len(), 1);
+        assert!(messages("{\\bf x}\n")[0].contains("\\bf"));
+        assert!(messages("\\bfseries x\n").is_empty());
+    }
+
+    #[test]
+    fn scripts_and_functions() {
+        let m = messages("$x^10 + \\sin x + sin(x)$\n");
+        assert!(m.iter().any(|m| m.contains("`^10`")), "{m:?}");
+        assert!(m.iter().any(|m| m.contains("`sin`")), "{m:?}");
+        assert_eq!(m.len(), 2, "{m:?}");
+        assert!(messages("x^10 in text is not math\n").is_empty());
+    }
+
+    #[test]
+    fn text_hints() {
+        assert_eq!(messages("He said \"hello\".\n").len(), 1);
+        assert_eq!(messages("Wait...\n").len(), 1);
+        assert_eq!(messages("See Figure \\ref{f}.\n").len(), 1);
+        assert!(messages("See Figure~\\ref{f}.\n").is_empty());
+        assert_eq!(messages("pages 10-20\n").len(), 1);
+        assert!(messages("on 2024-10-18\n").is_empty());
+        assert_eq!(messages("as in Section 3.2 above\n").len(), 1);
+        assert!(messages("% Section 3 in a comment\n").is_empty());
+        assert_eq!(messages("\\LaTeX is fine\n").len(), 1);
+    }
+
+    #[test]
+    fn verbatim_is_skipped() {
+        assert!(messages("\\begin{verbatim}\n$$ x...\n\\end{verbatim}\n").is_empty());
+    }
+}
