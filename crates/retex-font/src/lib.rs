@@ -37,6 +37,7 @@ pub mod font;
 mod fontconfig;
 pub mod glyf;
 pub mod glyf_subset;
+pub mod harf;
 pub mod layout;
 pub mod loader;
 pub mod math;

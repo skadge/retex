@@ -9,6 +9,7 @@ justification here.
 | `mlua` (features `lua53`, `vendored`) | `retex-lua` | Embeds the reference Lua 5.3 interpreter that LuaTeX uses; needed for `\directlua` and Lua packages (pgf graph drawing). |
 | `flate2` | `retex-pdf`, `retex-font`, `retex-image`, `retex-engine` | zlib compression of PDF streams and of SyncTeX files (gzip), and decompression of the cross-reference, object and content streams of included PDF files; de-facto standard. |
 | `libmimalloc-sys` (no default features) | `retex-cli` | The mimalloc memory allocator (C library and its Rust binding), used as the global allocator (`retex-cli/src/alloc.rs`). TeX allocates and frees many small objects (macro arguments, token lists, nodes); mimalloc (Microsoft's allocator, widely used) makes `bench/docs/report.tex` about 14% faster than the system allocator. |
+| `harfrust` | `retex-font` | HarfBuzz's shaping (the HarfBuzz project's own Rust port; MIT, no `unsafe`) for what luaotfload's `mode=harf` shapes with luahbtex's HarfBuzz: complex scripts (Arabic, Hebrew, the Indic scripts) and right-to-left text, and Arabic in node mode too (`retex-font/src/harf.rs`). Writing these shapers from the script specifications would take long and match HarfBuzz less well. Brings `read-fonts` (with `font-types`), `bytemuck`, `bitflags` and `smallvec`. Used through its public API only, under the clean-room rule. |
 | `libc` | `retex-cli` | `fork`, `pipe` and `waitpid` for preamble snapshots (the standard binding to the C library; the Rust standard library has no `fork`). |
 
 Development only:
@@ -20,8 +21,9 @@ Development only:
 | `regex` (`xtask`) | Log normalization patterns and `cargo xtask pgf --filter`. The standard regex engine. |
 | `serde_json` (`xtask`) | Reads and writes `bench/*.json` (benchmark baseline, pgf results). Used through `serde_json::Value` only, without derive macros. |
 
-Deliberately *not* used: font parsing and subsetting crates, PDF writer
-crates, and CLI parsers. The first two need exact LuaTeX semantics. The
+Deliberately *not* used: font parsing and subsetting crates (beyond
+HarfRust's own parsing, for its shaping), PDF writer crates, and CLI
+parsers. The first two need exact LuaTeX semantics. The
 command line must parse exactly like `luatex`'s (single-dash long options,
 `&format`, a first argument starting with a backslash), which generic CLI
 parsers don't support.

@@ -29,6 +29,21 @@ pub struct LoadedFont {
     pub tex: TexFont,
     /// The node-mode shaper for the requested features.
     pub shaper: Shaper,
+    /// HarfBuzz shaping (see [`crate::harf`]), made when first needed.
+    harf: std::sync::OnceLock<Option<Arc<crate::harf::HarfFace>>>,
+    /// The font's number in its file (for HarfBuzz).
+    index: u32,
+}
+
+impl LoadedFont {
+    /// HarfBuzz shaping for this font, if its file can be read.
+    pub fn harf(&self) -> Option<&crate::harf::HarfFace> {
+        self.harf
+            .get_or_init(|| {
+                crate::harf::HarfFace::new(&self.tex.path, self.index, &self.request).map(Arc::new)
+            })
+            .as_deref()
+    }
 }
 
 /// Loads fonts from requests, with caching.
@@ -184,6 +199,8 @@ impl FontLoader {
             request,
             tex,
             shaper,
+            harf: std::sync::OnceLock::new(),
+            index,
         });
         self.fonts.insert(key, loaded.clone());
         Ok(loaded)

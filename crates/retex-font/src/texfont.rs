@@ -339,12 +339,19 @@ impl TexFont {
                 }
             }
         }
+        // Glyphs without a character get private codes: one after the
+        // other, or in mode=harf the glyph id above 0x120000.
+        let harf = request.mode == crate::request::Mode::Harf;
         let mut next = PRIVATE_BASE;
         for (g, code) in glyph_codes.iter_mut().enumerate() {
             if *code == u32::MAX {
-                *code = next;
-                chars.push((next, g as u16));
-                next += 1;
+                *code = if harf {
+                    crate::harf::HARF_PRIVATE_BASE + g as u32
+                } else {
+                    next += 1;
+                    next - 1
+                };
+                chars.push((*code, g as u16));
             }
         }
         chars.sort_unstable_by_key(|&(c, _)| c);
@@ -513,7 +520,7 @@ impl TexFont {
     }
 
     /// The metrics of glyph `g`.
-    fn glyph_metrics(&self, g: u16) -> CharMetrics {
+    pub fn glyph_metrics(&self, g: u16) -> CharMetrics {
         let [height, depth, italic] = self.vertical.get(g);
         CharMetrics {
             width: self.widths.get(g as usize).copied().unwrap_or(0),

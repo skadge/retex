@@ -26,6 +26,7 @@ retex-lpeg = { path = "crates/retex-lpeg", version = "1.0.0-rc.2" }
 retex-image = { path = "crates/retex-image", version = "1.0.0-rc.2" }
 thiserror = "2.0"
 flate2 = "1.1"
+harfrust = "0.14"
 mlua = { version = "0.11", features = ["lua53", "vendored"] }
 proptest = "1.7"
 png = "0.18"

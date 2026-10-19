@@ -134,6 +134,10 @@ struct DiscRun {
 pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
     let mut head = head;
     let mut marks: HashMap<u32, bool> = HashMap::new();
+    // The text direction: the paragraph's (its local_par node), changed
+    // by direction nodes; right to left (TRT) shapes mode=harf text so.
+    let mut base_rtl = false;
+    let mut dirs: Vec<bool> = Vec::new();
     let mut p = head;
     while !p.is_null() {
         let node = e.nodes.get(p);
@@ -176,25 +180,39 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                     font_chars(e, head, font, &mut chars);
                     lf.shaper.has_marks(&lf.file, &lf.tex, &chars)
                 });
+                let rtl = dirs.last().copied().unwrap_or(base_rtl);
                 let ctx = if lf.shaper.uses_context {
                     (
                         context(e, e.nodes.prev(first), font, false),
                         context(e, q, font, true),
                         marks,
+                        rtl,
                     )
                 } else {
-                    (Vec::new(), Vec::new(), marks)
+                    (Vec::new(), Vec::new(), marks, rtl)
                 };
                 let new_first = if run.discs.is_empty() {
                     shape_plain(e, &lf, &run.segs[0], &ctx)
                 } else {
                     shape_disc_run(e, &lf, &run, &ctx)
-                        .unwrap_or_else(|| shape_separately(e, &lf, &run, ctx.2))
+                        .unwrap_or_else(|| shape_separately(e, &lf, &run, ctx.2, ctx.3))
                 };
                 if first == head {
                     head = new_first;
                 }
                 p = q;
+            }
+            NodeData::LocalPar { dir, .. } => {
+                base_rtl = *dir == 1;
+                p = e.nodes.next(p);
+            }
+            NodeData::Dir { dir, .. } => {
+                if node.subtype == 0 {
+                    dirs.push(*dir == 1);
+                } else {
+                    dirs.pop();
+                }
+                p = e.nodes.next(p);
             }
             NodeData::Disc { .. } => {
                 let lists = disc_lists(e, p);
@@ -347,7 +365,68 @@ fn splice(e: &mut Engine, prev: NodeRef, next: NodeRef, new: &[NodeRef]) -> Node
 /// Context characters before and after a run (see [`context`]), and
 /// whether the list holds a combining mark of the run's font (see
 /// `Shaper::has_marks`).
-type Context = (Vec<u32>, Vec<u32>, bool);
+/// The text before and after a run, whether its font's characters
+/// include marks, and whether it is right to left.
+type Context = (Vec<u32>, Vec<u32>, bool, bool);
+
+/// Shapes `text`: with HarfBuzz for mode=harf fonts when the text needs it
+/// (complex scripts, right to left) and for the joining scripts (Arabic)
+/// in node mode, else with retex's own shaper.
+fn shape_text(
+    lf: &LoadedFont,
+    before: &[u32],
+    text: &[u32],
+    after: &[u32],
+    marks: bool,
+    rtl: bool,
+) -> Vec<retex_font::ShapedItem> {
+    let harf = lf.request.mode == retex_font::Mode::Harf;
+    let use_hb = if harf {
+        rtl || retex_font::harf::needs_harfbuzz(text)
+    } else {
+        lf.request.mode == retex_font::Mode::Node && retex_font::harf::joining_script(text)
+    };
+    if use_hb && let Some(h) = lf.harf() {
+        return h.shape(&lf.tex, text, rtl);
+    }
+    let mut items = lf
+        .shaper
+        .shape_marked(&lf.file, &lf.tex, before, text, after, marks);
+    if rtl {
+        mirror_mark_offsets(lf, &mut items);
+    }
+    items
+}
+
+/// Right-to-left text: a mark's horizontal offset counts from the left
+/// edge of its base, towards the left (as LuaTeX applies it there), not
+/// from the end of the base. retex's shaper gives `anchors − advances`
+/// (the advances from the base to the mark); the offset is then
+/// `−(anchors)`. Observed with node-mode Hebrew in DejaVu Sans.
+fn mirror_mark_offsets(lf: &LoadedFont, items: &mut [retex_font::ShapedItem]) {
+    use retex_font::ShapedItem;
+    let mut since_base = 0i32;
+    for it in items.iter_mut() {
+        match it {
+            ShapedItem::Glyph(g) if g.x_offset == 0 && g.y_offset == 0 => {
+                since_base = g
+                    .glyph
+                    .map(|gid| lf.tex.glyph_metrics(gid).width)
+                    .unwrap_or(0);
+            }
+            ShapedItem::Glyph(g) => {
+                if g.x_offset != 0 {
+                    g.x_offset = -(g.x_offset + since_base);
+                }
+                since_base += g
+                    .glyph
+                    .map(|gid| lf.tex.glyph_metrics(gid).width)
+                    .unwrap_or(0);
+            }
+            ShapedItem::Kern(k) => since_base += *k,
+        }
+    }
+}
 
 /// The characters of font `font` in the list `head`, discretionaries
 /// included.
@@ -369,9 +448,7 @@ fn font_chars(e: &Engine, head: NodeRef, font: u32, out: &mut Vec<u32>) {
 
 fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Context) -> NodeRef {
     let chars: Vec<u32> = run.iter().map(|&n| chr(e, n)).collect();
-    let items = lf
-        .shaper
-        .shape_marked(&lf.file, &lf.tex, &ctx.0, &chars, &ctx.1, ctx.2);
+    let items = shape_text(lf, &ctx.0, &chars, &ctx.1, ctx.2, ctx.3);
     let unchanged = items.len() == run.len()
         && items.iter().zip(&chars).all(|(it, &c)| {
             matches!(it, ShapedItem::Glyph(g) if g.code == c && g.components.is_empty()
@@ -437,12 +514,9 @@ fn shape_disc_run(
     }
     let shape = |src: &[NodeRef]| {
         let chars: Vec<u32> = src.iter().map(|&n| chr(e, n)).collect();
-        lf.shaper
-            .shape_marked(&lf.file, &lf.tex, &[], &chars, &[], ctx.2)
+        shape_text(lf, &[], &chars, &[], ctx.2, ctx.3)
     };
-    let u = lf
-        .shaper
-        .shape_marked(&lf.file, &lf.tex, &ctx.0, &uchars, &ctx.1, ctx.2);
+    let u = shape_text(lf, &ctx.0, &uchars, &ctx.1, ctx.2, ctx.3);
     let n = u.len();
     let is_kern = |i: usize| matches!(u[i], ShapedItem::Kern(_));
     struct Piece {
@@ -615,11 +689,17 @@ fn shape_disc_run(
 }
 
 /// Shapes the segments and discretionary lists of `run` independently.
-fn shape_separately(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun, marks: bool) -> NodeRef {
+fn shape_separately(
+    e: &mut Engine,
+    lf: &Arc<LoadedFont>,
+    run: &DiscRun,
+    marks: bool,
+    rtl: bool,
+) -> NodeRef {
     let mut first = NodeRef::NULL;
     for (i, seg) in run.segs.iter().enumerate() {
         if !seg.is_empty() {
-            let f = shape_plain(e, lf, seg, &(Vec::new(), Vec::new(), marks));
+            let f = shape_plain(e, lf, seg, &(Vec::new(), Vec::new(), marks, rtl));
             if i == 0 {
                 first = f;
             }
