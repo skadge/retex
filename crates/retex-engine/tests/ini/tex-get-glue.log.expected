@@ -1,0 +1,19 @@
+ restricted system commands enabled.
+**tex-get-glue.tex
+(./tex-get-glue.tex
+getglue 65536 131072 196608 0 2
+width 65536 65536
+all 65536 131072 196608 0 2
+number 12
+mu 196608 65536 0 0 0
+> 1.0pt plus 2.0pt minus 3.0fil.
+l.14 \showthe\spaceskip
+                       
+
+> 3.0mu plus 1.0mu.
+l.15 \showthe\thinmuskip
+                        
+
+)
+No pages of output.
+

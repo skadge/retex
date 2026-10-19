@@ -244,8 +244,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // Parameters: tex.get, tex.set and tex.<name>.
     tex.set(
         "get",
-        lua.create_function(|lua, (name, all): (String, Option<bool>)| {
-            get_param(lua, &name, all.unwrap_or(false))
+        lua.create_function(|lua, (name, all): (Value, Option<bool>)| {
+            // Observed: anything but a name comes back unchanged (babel's
+            // French writes tex.get(tex.spaceskip)).
+            let Value::String(name) = name else {
+                return Ok(MultiValue::from_iter([name]));
+            };
+            get_param(lua, &name.to_str()?, all)
         })?,
     )?;
     tex.set(
@@ -401,7 +406,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let mt = lua.create_table()?;
     mt.set(
         "__index",
-        lua.create_function(|lua, (_t, k): (Table, String)| get_param(lua, &k, false))?,
+        lua.create_function(|lua, (_t, k): (Table, String)| get_param(lua, &k, None))?,
     )?;
     mt.set(
         "__newindex",
@@ -701,6 +706,20 @@ fn reg_index(lua: &Lua, kind: Reg, k: &Value, set: bool) -> mlua::Result<u32> {
             })
         }
         _ => Err(mlua::Error::runtime("register index expected")),
+    }
+}
+
+/// The location of glue parameter `k` (`"spaceskip"`, or a math glue
+/// parameter for `MuSkip`), if `k` names one.
+fn glue_param_loc(k: &Value, kind: Reg) -> Option<Loc> {
+    let Value::String(s) = k else {
+        return None;
+    };
+    let p = retex_engine::primitives::lookup(&s.as_bytes())?;
+    match (kind, p.cmd) {
+        (Reg::Skip, Cmd::AssignGlue) => Some(Loc::GluePar(p.chr)),
+        (Reg::MuSkip, Cmd::AssignMuGlue) => Some(Loc::GluePar(p.chr + MU_GLUE_OFFSET)),
+        _ => None,
     }
 }
 
@@ -1097,7 +1116,9 @@ fn code_table(lua: &Lua, kind: CodeT, name: &'static str) -> mlua::Result<Table>
 }
 
 /// Reads a parameter by primitive name.
-fn get_param(lua: &Lua, name: &str, all: bool) -> mlua::Result<MultiValue> {
+/// `all`: for glue, `Some(true)` gives the five fields, `Some(false)` the
+/// width (observed), `None` the glue.
+fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValue> {
     // Read-only engine information.
     let fixed: Option<Value> = match name {
         "luatexversion" => Some(Value::Integer(122)),
@@ -1159,8 +1180,11 @@ fn get_param(lua: &Lua, name: &str, all: bool) -> mlua::Result<MultiValue> {
     let Some(v) = v else {
         return Ok(MultiValue::new());
     };
+    if let (Val::Glue(g), Some(false)) = (&v, all) {
+        return Ok(MultiValue::from_iter([Value::Integer(g.width.into())]));
+    }
     if let Val::Glue(g) = &v
-        && all
+        && all == Some(true)
     {
         return Ok(MultiValue::from_iter([
             Value::Integer(g.width.into()),
@@ -1456,7 +1480,6 @@ fn install_more(lua: &Lua, tex: &Table) -> mlua::Result<()> {
                 let Some(k) = v.first() else {
                     return Err(mlua::Error::runtime("register index expected"));
                 };
-                let n = reg_index(lua, kind, k, true)?;
                 let g = Glue {
                     width: int_at(&v, 1),
                     stretch: int_at(&v, 2),
@@ -1464,14 +1487,23 @@ fn install_more(lua: &Lua, tex: &Table) -> mlua::Result<()> {
                     stretch_order: int_at(&v, 4).clamp(0, 4) as u8,
                     shrink_order: int_at(&v, 5).clamp(0, 4) as u8,
                 };
+                // Glue parameters by name too (`tex.setglue("spaceskip",
+                // …)`, observed).
+                if let Some(loc) = glue_param_loc(k, kind) {
+                    return with_engine(lua, |e| e.define(global, loc, Val::Glue(g)));
+                }
+                let n = reg_index(lua, kind, k, true)?;
                 with_engine(lua, |e| e.define(global, reg_loc(kind, n), Val::Glue(g)))
             })?,
         )?;
         tex.set(
             get,
             lua.create_function(move |lua, k: Value| {
-                let n = reg_index(lua, kind, &k, false)?;
-                let g = match with_engine(lua, |e| e.eqtb.get(reg_loc(kind, n)))? {
+                let loc = match glue_param_loc(&k, kind) {
+                    Some(loc) => loc,
+                    None => reg_loc(kind, reg_index(lua, kind, &k, false)?),
+                };
+                let g = match with_engine(lua, |e| e.eqtb.get(loc))? {
                     Val::Glue(g) => g,
                     _ => Glue::ZERO,
                 };

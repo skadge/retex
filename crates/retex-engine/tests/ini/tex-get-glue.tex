@@ -1,0 +1,16 @@
+% tex.get gives back anything but a parameter name (babel's French calls
+% tex.get(tex.spaceskip)); tex.get(name, false) is a glue's width;
+% tex.setglue and tex.getglue take glue parameter names (observed).
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+  tex.setglue('spaceskip', 65536, 131072, 196608, 0, 2)
+  texio.write_nl('getglue ' .. table.concat({tex.getglue('spaceskip')}, ' '))
+  texio.write_nl('width ' .. tex.get(tex.spaceskip).width .. ' ' .. tex.get('spaceskip', false))
+  texio.write_nl('all ' .. table.concat({tex.get('spaceskip', true)}, ' '))
+  texio.write_nl('number ' .. tex.get(12))
+  tex.setmuglue('thinmuskip', 3 * 65536, 65536)
+  texio.write_nl('mu ' .. table.concat({tex.getmuglue('thinmuskip')}, ' '))
+}
+\showthe\spaceskip
+\showthe\thinmuskip
+\end
