@@ -1011,6 +1011,12 @@ fn run_main() -> ExitCode {
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);
+    // Without a document, LuaTeX asks for one at a `**` prompt; the default
+    // mode says how to call retex instead.
+    if friendly && args.rest.is_empty() {
+        eprintln!("Usage: retex [options] file.tex\nTry `retex --help` for the options.");
+        return ExitCode::from(2);
+    }
     let opts = Options {
         ini: args.ini,
         // The default mode is interactive on a terminal, as LuaTeX, and

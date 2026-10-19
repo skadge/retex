@@ -332,3 +332,15 @@ fn formats_run_in_errorstopmode_by_default() {
     assert!(term.contains("Fatal error occurred"), "{term}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn no_document_prints_the_usage() {
+    let d = dir("usage");
+    let out = retex(&d, &[]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.starts_with("Usage: retex [options] file.tex"), "{err}");
+    // Nothing was compiled.
+    assert!(!d.join("texput.log").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
