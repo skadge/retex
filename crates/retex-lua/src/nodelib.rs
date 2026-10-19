@@ -1171,6 +1171,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "free",
         lua.create_function(|lua, v: Value| {
+            impossible(lua, &v, "free")?;
             if let Some(p) = to_ref(&v) {
                 with_engine(lua, |e| {
                     e.nodes.free(p);
@@ -1183,6 +1184,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "flush_node",
         lua.create_function(|lua, v: Value| {
+            impossible(lua, &v, "free")?;
             if let Some(p) = to_ref(&v) {
                 with_engine(lua, |e| {
                     e.nodes.free(p);
@@ -1195,6 +1197,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     t.set(
         "flush_list",
         lua.create_function(|lua, v: Value| {
+            impossible(lua, &v, "free")?;
             if let Some(p) = to_ref(&v) {
                 with_engine(lua, |e| {
                     e.nodes.flush_list(p);
@@ -1206,22 +1209,26 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     )?;
     t.set(
         "copy",
-        lua.create_function(move |lua, v: Value| match to_ref(&v) {
-            Some(p) => {
-                let q = with_engine(lua, |e| e.nodes.copy_node(p))?;
-                wrap(lua, q, direct)
+        lua.create_function(move |lua, v: Value| {
+            match impossible(lua, &v, "copy").map(|()| to_ref(&v))? {
+                Some(p) => {
+                    let q = with_engine(lua, |e| e.nodes.copy_node(p))?;
+                    wrap(lua, q, direct)
+                }
+                None => Ok(Value::Nil),
             }
-            None => Ok(Value::Nil),
         })?,
     )?;
     t.set(
         "copy_list",
-        lua.create_function(move |lua, v: Value| match to_ref(&v) {
-            Some(p) => {
-                let q = with_engine(lua, |e| e.nodes.copy_list(p))?;
-                wrap(lua, q, direct)
+        lua.create_function(move |lua, v: Value| {
+            match impossible(lua, &v, "copy").map(|()| to_ref(&v))? {
+                Some(p) => {
+                    let q = with_engine(lua, |e| e.nodes.copy_list(p))?;
+                    wrap(lua, q, direct)
+                }
+                None => Ok(Value::Nil),
             }
-            None => Ok(Value::Nil),
         })?,
     )?;
     t.set(
@@ -1612,6 +1619,21 @@ fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
     } else {
         Some(std::rc::Rc::from(list))
     };
+}
+
+/// LuaTeX's fatal error for a direct node number that names no node
+/// (negative, or beyond the node memory).
+fn impossible(lua: &Lua, v: &Value, what: &str) -> mlua::Result<()> {
+    if let Value::Integer(n) = *v {
+        let cap = with_engine(lua, |e| e.nodes.capacity())?;
+        if n < 0 || n as u64 >= cap as u64 {
+            let msg = format!("attempt to {what} an impossible node {n}");
+            return match with_engine(lua, |e| e.luatex_fatal("nodes", &msg)) {
+                Err(e) => Err(e),
+            };
+        }
+    }
+    Ok(())
 }
 
 /// Ends the run for a list that Lua code linked into a loop: walking it

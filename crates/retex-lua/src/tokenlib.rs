@@ -415,20 +415,28 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "put_next",
         lua.create_function(|lua, args: MultiValue| {
             let mut toks: Vec<Token> = Vec::new();
+            // Observed: anything but tokens (or tables of tokens) is
+            // LuaTeX's fatal error, with "(1)" for a table element.
+            let fatal = |lua: &Lua, n: u8| -> mlua::Error {
+                let msg = format!("lua <token> expected in put_next ({n})");
+                match with_engine(lua, |e| e.luatex_fatal("token lib", &msg)) {
+                    Err(e) => e,
+                }
+            };
             for v in args {
                 match &v {
                     Value::Table(t) => {
                         for x in t.clone().sequence_values::<Value>() {
-                            if let Some(tk) = to_token(&x?) {
-                                toks.push(tk);
+                            match to_token(&x?) {
+                                Some(tk) => toks.push(tk),
+                                None => return Err(fatal(lua, 1)),
                             }
                         }
                     }
-                    other => {
-                        if let Some(tk) = to_token(other) {
-                            toks.push(tk);
-                        }
-                    }
+                    other => match to_token(other) {
+                        Some(tk) => toks.push(tk),
+                        None => return Err(fatal(lua, 4)),
+                    },
                 }
             }
             // LuaTeX shows these tokens as `<inserted text>`.

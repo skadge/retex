@@ -28,6 +28,8 @@ const MUST_PASS: &[&str] = &[
     "lua-skip-register-number",
     "lua-filter-token",
     "lua-buildpage-filter",
+    "lua-put-next-fatal",
+    "lua-direct-impossible",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",
