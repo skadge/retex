@@ -542,7 +542,11 @@ pub fn etex_node_type(t: u8, subtype: u16) -> i32 {
         id::MARK => 5,
         id::ADJUST => 6,
         id::DISC => 8,
-        id::WHATSIT | id::LOCAL_PAR | id::DIR | id::BOUNDARY => 9,
+        // Observed: a local_par node (at the start of a paragraph, after
+        // a display, or for a change of \localinterlinepenalty) counts as
+        // none.
+        id::LOCAL_PAR => -1,
+        id::WHATSIT | id::DIR | id::BOUNDARY => 9,
         id::MATH => 10,
         id::GLUE => 11,
         id::KERN | id::MARGIN_KERN => 12,

@@ -1,0 +1,101 @@
+ restricted system commands enabled.
+**display-lastnodetype.tex
+(./display-lastnodetype.tex
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+\x a
+
+\hbox(4.30554+0.0)x100.0, direction TLT []
+
+[0] [0]
+> -1.
+l.10 \noindent a$$x$$\showthe\lastnodetype
+                                          
+
+[0]
+> -1.
+l.11 $$x \eqno 1$$\showthe\lastnodetype
+                                       
+
+[0]
+> -1.
+l.12 $$x \leqno 2$$\showthe\lastnodetype
+                                        
+
+
+### horizontal mode entered at line 12
+\localpar
+.\localinterlinepenalty=0
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth 0.0, prevgraf 10 lines
+
+! OK.
+l.13 \showlists
+               
+
+Missing character: There is no Å (U+00C5) in font cmr10!
+
+Underfull \hbox (badness 10000) in paragraph at lines 12--15
+$$
+
+\hbox(0.0+0.0)x100.0, direction TLT []
+
+> -1.
+l.15 \par\noindent\showthe\lastnodetype
+                                       \indent\showthe\lastnodetype
+
+> 1.
+l.15 ...e\lastnodetype\indent\showthe\lastnodetype
+                                                  
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 15--16
+[]
+
+\hbox(0.0+0.0)x100.0, direction TLT []
+
+> -1.
+l.16 ...alinterlinepenalty=1 \showthe\lastnodetype
+                                                  
+
+
+### horizontal mode entered at line 16
+\localpar
+.\localinterlinepenalty=0
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+\x a
+\localpar
+.\localinterlinepenalty=1
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+spacefactor 1000
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 0.0
+\hbox(0.0+0.0)x100.0, direction TLT []
+\glue(\parskip) 0.0
+\glue(\baselineskip) 0.0
+\hbox(0.0+0.0)x100.0, direction TLT []
+etc.
+total height 0.0
+ goal height 0.0
+prevdepth 0.0
+
+! OK.
+l.17 \showlists
+               
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 16--18
+\x a
+
+\hbox(4.30554+0.0)x100.0, direction TLT []
+
+[0] [0])
+Output written on display-lastnodetype.dvi (6 pages, 476 bytes).
