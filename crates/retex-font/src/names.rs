@@ -170,15 +170,21 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 impl NameDatabase {
     /// Scans `dirs` recursively for `.otf` and `.ttf` files.
     pub fn scan(dirs: &[PathBuf]) -> NameDatabase {
+        // The directories in their order of precedence: a font found in
+        // several (the TeX tree and the system fonts) is the first one's,
+        // as with luaotfload (observed: DejaVu Sans from texmf-dist, not
+        // /usr/share/fonts). Files are sorted within each directory.
         let mut files = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         for d in dirs {
             if d.as_os_str().is_empty() || d == Path::new(".") {
                 continue;
             }
-            walk(d, &mut files, 0);
+            let mut found = Vec::new();
+            walk(d, &mut found, 0);
+            found.sort();
+            files.extend(found.into_iter().filter(|p| seen.insert(p.clone())));
         }
-        files.sort();
-        files.dedup();
         NameDatabase {
             entries: files.iter().filter_map(|p| NameEntry::read(p)).collect(),
         }
