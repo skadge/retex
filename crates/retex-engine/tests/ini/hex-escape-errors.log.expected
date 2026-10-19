@@ -1,0 +1,48 @@
+ restricted system commands enabled.
+**hex-escape-errors.tex
+(./hex-escape-errors.tex
+! ^^^^ needs four hex digits, end of input.
+l.7 a^
+      ^^^^_
+
+! ^^^^^^ needs six hex digits, end of input.
+l.8 c^
+      ^^^^^0000
+
+! ^^^^^^ needs six hex digits.
+l.9 d^
+      ^^^^^1g0000e
+
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\nullfont a
+.\nullfont ^^^
+.\nullfont ^^_
+.\glue(\spaceskip) 0.0
+.\nullfont c
+.\nullfont ^^^
+.\nullfont ^^^
+.\nullfont 0
+.\nullfont 0
+.\nullfont 0
+.\nullfont 0
+.\glue(\spaceskip) 0.0
+.\nullfont d
+.\nullfont ^^^
+.\nullfont ^^^
+.\nullfont 1
+.\nullfont g
+.\nullfont 0
+.\nullfont 0
+.\nullfont 0
+.\nullfont 0
+.\nullfont e
+.\glue(\spaceskip) 0.0
+
+! OK.
+l.10 }\showbox0
+               
+
+)
+No pages of output.
+

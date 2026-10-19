@@ -1,0 +1,11 @@
+% A malformed ^^^^ or ^^^^^^ reports ", end of input" when the line is
+% too short for the digits; the first three superscript characters are
+% then read the classic way, ^^^ being U+001E (observed).
+\catcode`\^=7 \catcode`\{=1 \catcode`\}=2 \tracingonline1
+\showboxdepth9 \showboxbreadth99
+\setbox0\hbox{%
+a^^^^^_
+c^^^^^^0000
+d^^^^^^1g0000e
+}\showbox0
+\end

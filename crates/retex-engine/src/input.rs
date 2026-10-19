@@ -361,8 +361,9 @@ enum Expanded {
     None,
     /// An expanded character of `len` input characters.
     Char { c: u32, len: usize },
-    /// A malformed `^^^^`/`^^^^^^` sequence.
-    Bad { six: bool },
+    /// A malformed `^^^^`/`^^^^^^` sequence; `short` if the line ends
+    /// before the digits could (LuaTeX's "…, end of input").
+    Bad { six: bool, short: bool },
 }
 
 /// Examines `buf[k..]` for an expanded character introduced by the
@@ -383,12 +384,15 @@ fn expanded_at(buf: &[u32], k: usize) -> Expanded {
             Some(d) if d.iter().all(|&c| is_hex(c)) => {
                 let c = d.iter().fold(0u32, |acc, &c| acc * 16 + hex_val(c));
                 if c > 0x10_FFFF {
-                    Expanded::Bad { six }
+                    Expanded::Bad { six, short: false }
                 } else {
                     Expanded::Char { c, len: run + n }
                 }
             }
-            _ => Expanded::Bad { six },
+            _ => Expanded::Bad {
+                six,
+                short: start + n > buf.len(),
+            },
         };
     }
     // Classic TeX ^^ notation.
@@ -880,16 +884,24 @@ impl Engine {
                                 self.cur_chr = c;
                                 continue; // reswitch
                             }
-                            Expanded::Bad { six } => {
-                                self.print_err(if six {
-                                    "^^^^^^ needs six hex digits"
-                                } else {
-                                    "^^^^ needs four hex digits"
+                            Expanded::Bad { six, short } => {
+                                self.print_err(match (six, short) {
+                                    (true, false) => "^^^^^^ needs six hex digits",
+                                    (true, true) => "^^^^^^ needs six hex digits, end of input",
+                                    (false, false) => "^^^^ needs four hex digits",
+                                    (false, true) => "^^^^ needs four hex digits, end of input",
                                 });
                                 self.help(&[]);
                                 self.error();
-                                self.set_state(LexState::MidLine);
-                                return true;
+                                // Observed: LuaTeX then reads the first three
+                                // superscript characters the classic way
+                                // (`^^^` is U+001E).
+                                if let Some(Level::Text(t)) = self.input.stack.last_mut() {
+                                    t.loc += 2;
+                                }
+                                c = if c < 0o100 { c + 0o100 } else { c - 0o100 };
+                                self.cur_chr = c;
+                                continue; // reswitch
                             }
                             Expanded::None => {
                                 self.set_state(LexState::MidLine);
@@ -1297,7 +1309,10 @@ mod tests {
         ));
         assert!(matches!(
             expanded_at(&s("^^^^zz"), 0),
-            Expanded::Bad { six: false }
+            Expanded::Bad {
+                six: false,
+                short: true
+            }
         ));
         assert!(matches!(expanded_at(&s("^x"), 0), Expanded::None));
     }
