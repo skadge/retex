@@ -168,6 +168,7 @@ fn discover_tests(checkout: &Path, modules: &[String]) -> Result<Vec<Test>> {
                 tests.push(Test {
                     module: module.clone(),
                     config: config.clone(),
+                    writes: l3build::written_files(&dir.join(testfiledir), &name),
                     name,
                 });
             }

@@ -42,6 +42,8 @@ pub struct Test {
     pub config: String,
     /// Test name (file name without `.lvt`/`.pvt`).
     pub name: String,
+    /// Files the test writes with `filecontents` (literal names only).
+    pub writes: Vec<String>,
 }
 
 impl Test {
@@ -508,6 +510,12 @@ fn test_entries(doc: Option<&Value>) -> impl Iterator<Item = (String, &Value)> {
 /// Splits the tests into chunks of one module and configuration, at most
 /// `max` tests each (and few enough that every worker gets work), longest
 /// first by the durations of the last baseline.
+///
+/// Tests that write the same file with `filecontents` stay in one chunk:
+/// `filecontents` does not replace an existing file, so in l3build's
+/// sequential run a later test reads the file of an earlier one (latex2e
+/// github-0479c only passes with the file of github-0479b). A chunk runs
+/// in name order, as l3build does.
 fn make_chunks(
     tests: Vec<Test>,
     durations: &HashMap<String, f64>,
@@ -520,24 +528,77 @@ fn make_chunks(
     }
     // An unknown duration counts as long, so that new tests start early.
     let secs = |t: &Test| durations.get(&t.id()).copied().unwrap_or(60.0);
+    let cost = |c: &Vec<Test>| c.iter().map(secs).sum::<f64>();
     let mut chunks = Vec::new();
-    for (_, mut group) in groups {
-        group.sort_by(|a, b| {
-            secs(b)
-                .total_cmp(&secs(a))
-                .then_with(|| a.name.cmp(&b.name))
-        });
+    for (_, group) in groups {
         let size = group.len().div_ceil(jobs).clamp(1, max.max(1));
-        let mut rest = group.as_slice();
-        while !rest.is_empty() {
-            let (head, tail) = rest.split_at(size.min(rest.len()));
-            chunks.push(head.to_vec());
-            rest = tail;
+        let mut units = clusters(group);
+        units.sort_by(|a, b| {
+            cost(b)
+                .total_cmp(&cost(a))
+                .then_with(|| a[0].name.cmp(&b[0].name))
+        });
+        let mut chunk: Vec<Test> = Vec::new();
+        for unit in units {
+            if !chunk.is_empty() && chunk.len() + unit.len() > size {
+                chunks.push(std::mem::take(&mut chunk));
+            }
+            chunk.extend(unit);
+        }
+        if !chunk.is_empty() {
+            chunks.push(chunk);
         }
     }
-    let cost = |c: &Vec<Test>| c.iter().map(secs).sum::<f64>();
+    for c in &mut chunks {
+        c.sort_by(|a, b| a.name.cmp(&b.name));
+    }
     chunks.sort_by(|a, b| cost(b).total_cmp(&cost(a)));
     chunks
+}
+
+/// Groups the tests of one group that write a common file.
+fn clusters(tests: Vec<Test>) -> Vec<Vec<Test>> {
+    let mut owner: HashMap<&str, usize> = HashMap::new();
+    let mut parent: Vec<usize> = (0..tests.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    for (i, t) in tests.iter().enumerate() {
+        for w in &t.writes {
+            if let Some(&j) = owner.get(w.as_str()) {
+                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                parent[a] = b;
+            } else {
+                owner.insert(w, i);
+            }
+        }
+    }
+    let mut by_root: BTreeMap<usize, Vec<Test>> = BTreeMap::new();
+    let roots: Vec<usize> = (0..tests.len()).map(|i| root(&mut parent, i)).collect();
+    for (t, r) in tests.into_iter().zip(roots) {
+        by_root.entry(r).or_default().push(t);
+    }
+    by_root.into_values().collect()
+}
+
+/// The files a test source writes with `filecontents` (or `filecontents*`),
+/// except names made from macros such as `\jobname`.
+pub fn written_files(testfiles: &Path, name: &str) -> Vec<String> {
+    let re = Regex::new(r"\\begin\{filecontents\*?\}(?:\[[^\]]*\])?\{([^}\\]+)\}").expect("regex");
+    ["lvt", "pvt"]
+        .iter()
+        .filter_map(|ext| fs::read(testfiles.join(format!("{name}.{ext}"))).ok())
+        .flat_map(|text| {
+            let text = String::from_utf8_lossy(&text).into_owned();
+            re.captures_iter(&text)
+                .map(|c| c[1].trim().to_string())
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// Creates the worker mirrors and the engine wrappers; returns the l3build
@@ -1043,6 +1104,7 @@ mod tests {
             module: m.into(),
             config: c.into(),
             name: n.into(),
+            writes: vec![],
         };
         let tests = vec![
             t("a", "build", "1"),
@@ -1057,6 +1119,28 @@ mod tests {
             assert!(c.iter().all(|x| x.group() == c[0].group()));
         }
         assert_eq!(chunks.len(), 4);
+    }
+
+    #[test]
+    fn writers_of_one_file_share_a_chunk_in_name_order() {
+        let t = |n: &str, w: &[&str]| Test {
+            module: "base".into(),
+            config: "build".into(),
+            name: n.into(),
+            writes: w.iter().map(|s| s.to_string()).collect(),
+        };
+        let tests = vec![
+            t("c", &["x.sty"]),
+            t("a", &[]),
+            t("b", &["x.sty", "y.sty"]),
+            t("d", &["y.sty"]),
+        ];
+        let chunks = make_chunks(tests, &HashMap::new(), 4, 10);
+        let names: Vec<Vec<&str>> = chunks
+            .iter()
+            .map(|c| c.iter().map(|t| t.name.as_str()).collect())
+            .collect();
+        assert!(names.contains(&vec!["b", "c", "d"]), "{names:?}");
     }
 
     const HEAD: &str = "*** ./build/test/t.tpf\tdate\n--- ./build/test/t.luatex.pdf\tdate\n";

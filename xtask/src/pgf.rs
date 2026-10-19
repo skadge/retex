@@ -115,6 +115,7 @@ fn discover_tests(pgf: &Path) -> Result<Vec<Test>> {
                 .map(|name| Test {
                     module: String::new(),
                     config: (*config).to_string(),
+                    writes: l3build::written_files(&pgf.join(&dir), &name),
                     name,
                 }),
         );
