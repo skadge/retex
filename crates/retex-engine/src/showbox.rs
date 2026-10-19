@@ -500,7 +500,7 @@ impl Engine {
             Whatsit::Special { data } => {
                 self.print_esc_str("special");
                 self.printer.print_char('{' as u32);
-                self.printer.print_bytes(data);
+                self.print_mark_bytes(data);
                 self.printer.print_char('}' as u32);
             }
             Whatsit::LateLua { data, .. } => {
@@ -535,14 +535,14 @@ impl Engine {
                 });
                 if *cmd < 2 {
                     self.printer.print_char('{' as u32);
-                    self.printer.print_bytes(data);
+                    self.print_mark_bytes(data);
                     self.printer.print_char('}' as u32);
                 }
             }
             Whatsit::PdfSetmatrix { data } => {
                 self.print_esc_str("pdfsetmatrix");
                 self.printer.print_char('{' as u32);
-                self.printer.print_bytes(data);
+                self.print_mark_bytes(data);
                 self.printer.print_char('}' as u32);
             }
             Whatsit::PdfSave => self.print_esc_str("pdfsave"),
@@ -587,7 +587,7 @@ impl Engine {
                 self.print_esc_str("pdfannot");
                 self.print_pdf_dims(*dims);
                 self.printer.print_char('{' as u32);
-                self.printer.print_bytes(data);
+                self.print_mark_bytes(data);
                 self.printer.print_char('}' as u32);
             }
             Whatsit::PdfStartLink {
@@ -597,7 +597,7 @@ impl Engine {
                 self.print_pdf_dims(*dims);
                 if !attr.is_empty() {
                     self.printer.print_str(" attr{");
-                    self.printer.print_bytes(attr);
+                    self.print_mark_bytes(attr);
                     self.printer.print_char('}' as u32);
                 }
                 self.printer.print_str(" action ");
@@ -615,7 +615,7 @@ impl Engine {
                     }
                     DestId::Name(n) => {
                         self.printer.print_str("name{");
-                        self.printer.print_bytes(n);
+                        self.print_mark_bytes(n);
                         self.printer.print_char('}' as u32);
                     }
                 }
@@ -687,7 +687,7 @@ impl Engine {
         let (file, target, goto) = match a {
             PdfAction::User(u) => {
                 self.printer.print_str("user{");
-                self.printer.print_bytes(u);
+                self.print_mark_bytes(u);
                 self.printer.print_char('}' as u32);
                 return;
             }
@@ -701,7 +701,7 @@ impl Engine {
                 match structure {
                     Some(ActionTarget::Name(n)) => {
                         self.printer.print_str("struct name{");
-                        self.printer.print_bytes(n);
+                        self.print_mark_bytes(n);
                         self.printer.print_str("} ");
                     }
                     Some(ActionTarget::Num(n)) => {
@@ -717,7 +717,7 @@ impl Engine {
         };
         if let Some(f) = file {
             self.printer.print_str("file{");
-            self.printer.print_bytes(f);
+            self.print_mark_bytes(f);
             self.printer.print_str("} ");
         }
         match target {
@@ -725,19 +725,47 @@ impl Engine {
                 self.printer.print_str("page");
                 self.printer.print_int(i64::from(*p));
                 self.printer.print_char('{' as u32);
-                self.printer.print_bytes(spec);
+                self.print_mark_bytes(spec);
                 self.printer.print_char('}' as u32);
             }
             ActionTarget::Name(n) => {
                 self.printer
                     .print_str(if goto { "goto name{" } else { "thread name{" });
-                self.printer.print_bytes(n);
+                self.print_mark_bytes(n);
                 self.printer.print_char('}' as u32);
             }
             ActionTarget::Num(n) => {
                 self.printer
                     .print_str(if goto { "goto num" } else { "thread num" });
                 self.printer.print_int(i64::from(*n));
+            }
+        }
+    }
+
+    /// Prints `data`, a token list in LuaTeX, as `print_mark` does: at
+    /// most `max_print_line - 10` characters, then `\ETC.` (observed for
+    /// the data of specials, literals, annotations, links and
+    /// destinations).
+    fn print_mark_bytes(&mut self, data: &[u8]) {
+        let limit = self.printer.max_print_line.saturating_sub(10);
+        let mut count = 0;
+        let mut cut = None;
+        for (i, &b) in data.iter().enumerate() {
+            // A byte that does not continue a UTF-8 sequence starts a
+            // character.
+            if b & 0xC0 != 0x80 {
+                if count == limit {
+                    cut = Some(i);
+                    break;
+                }
+                count += 1;
+            }
+        }
+        match cut {
+            None => self.printer.print_bytes(data),
+            Some(i) => {
+                self.printer.print_bytes(&data[..i]);
+                self.print_esc_str("ETC.");
             }
         }
     }
@@ -773,7 +801,7 @@ impl Engine {
                     self.printer.print_bytes(&name);
                 } else {
                     self.printer.print_str("name{");
-                    self.printer.print_bytes(&name);
+                    self.print_mark_bytes(&name);
                     self.printer.print_char('}' as u32);
                 }
                 self.printer.print_char(' ' as u32);
@@ -785,7 +813,7 @@ impl Engine {
                 dims(self, fields);
                 if !attr.is_empty() {
                     self.printer.print_str(" attr{");
-                    self.printer.print_bytes(&attr);
+                    self.print_mark_bytes(&attr);
                     self.printer.print_char('}' as u32);
                 }
                 self.printer.print_str(" action ");
@@ -804,7 +832,7 @@ impl Engine {
                     }
                 } else {
                     self.printer.print_str("user{");
-                    self.printer.print_bytes(&action);
+                    self.print_mark_bytes(&action);
                     self.printer.print_char('}' as u32);
                 }
             }
@@ -812,7 +840,7 @@ impl Engine {
                 self.print_esc_str("pdfannot");
                 dims(self, fields);
                 self.printer.print_char('{' as u32);
-                self.printer.print_bytes(data);
+                self.print_mark_bytes(data);
                 self.printer.print_char('}' as u32);
             }
             _ => self.printer.print_str("whatsit?"),
@@ -829,7 +857,7 @@ impl Engine {
             }
             crate::nodes::LateData::Bytes(b) => {
                 self.printer.print_char('{' as u32);
-                self.printer.print_bytes(b);
+                self.print_mark_bytes(b);
                 self.printer.print_char('}' as u32);
             }
             crate::nodes::LateData::Lua { reference, .. } => {

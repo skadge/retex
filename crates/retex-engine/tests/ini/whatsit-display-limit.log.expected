@@ -1,0 +1,47 @@
+ restricted system commands enabled.
+**whatsit-display-limit.tex
+(./whatsit-display-limit.tex
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\pdfstartlink(*+*)x* attr{/Border[0 0 0]/H/I/C[0 1 0]/Some/Very/Long/Attribute
+/List/That/Goes/O\ETC.} action goto name{cite.0@a-very-long-citation-key-for-te
+sting-wrapping-and-truncation-o\ETC.}
+.\nullfont x
+.\pdfendlink
+.\pdfstartlink(*+*)x* action file{a-very-long-file-name-that-goes-on-and-on-bey
+ond-the-limit-of-the-lin\ETC.} goto name{x}
+.\nullfont x
+.\pdfendlink
+.\pdfstartlink(*+*)x* action user{/Subtype/Link/A<</S/URI/URI(http://example.co
+m/a/very/long/path/that/\ETC.}
+.\glue(\spaceskip) 0.0
+.\nullfont x
+.\pdfendlink
+.\glue(\spaceskip) 0.0
+.\pdfdest name{a-very-long-destination-name-that-goes-beyond-the-line-length-li
+mit-e\ETC.} xyz
+.\pdfliteral origin{a very long literal string that should go well beyond the s
+eventy-nin\ETC.}
+.\pdfliteral origin{exactly sixty-nine characters long, which is the limit of t
+he marks..}
+.\pdfannot(1.0+0.0)x1.0{/Subtype/Text/Contents(a very long annotation text beyo
+nd the line li\ETC.}
+.\pdfcolorstack 0 push {0.1 0.2 0.3 rg 0.1 0.2 0.3 RG 0.1 0.2 0.3 rg 0.1 0.2 0.
+3 RG 0.1 0.2 0\ETC.}
+.\pdfsetmatrix{0.9999999 0.0000001 0.0000002 0.9999998 extra extra extra extra 
+extra\ETC.}
+.\special{a very long special string that should go well beyond the seventy-nin
+\ETC.}
+
+
+! OK.
+l.18 \showbox0
+              
+
+)
+warning  (pdf backend): no pages of output.
+
+PDF statistics: 4 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+
