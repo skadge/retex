@@ -1,0 +1,28 @@
+% The hyphenate, ligaturing and kerning callbacks replace the built-in
+% passes (false skips them); node.ligaturing, node.kerning and
+% lang.hyphenate run the built-in passes.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f \showboxdepth=10 \showboxbreadth=100
+\lccode`a=`a \lccode`f=`f \lccode`i=`i \lccode`e=`e \lccode`r=`r \lccode`n=`n \lccode`c=`c
+\patterns{1fe 1re 1nc}
+\directlua{
+local function show(name) return function(h, t)
+  local s = {}
+  for n in node.traverse(h) do s[\string#s+1] = node.type(n.id) end
+  texio.write_nl(name .. " " .. node.type(h.id) .. " " .. node.type(t.id) .. " " .. table.concat(s, ","))
+end end
+callback.register("hyphenate", show("hyphenate"))
+callback.register("ligaturing", show("ligaturing"))
+callback.register("kerning", show("kerning"))
+}
+\setbox0\hbox{ffi AV}\showbox0
+\setbox0\vbox{\hsize=100pt difference\par}
+\directlua{callback.register("ligaturing", false) callback.register("kerning", false) callback.register("hyphenate", false)}
+\setbox0\hbox{ffi AV}\showbox0
+\directlua{callback.register("ligaturing", function(h, t) node.ligaturing(h) end)
+callback.register("kerning", function(h, t) node.kerning(h) end)
+callback.register("hyphenate", function(h, t) lang.hyphenate(h, t) end)}
+\setbox0\hbox{ffi AV}\showbox0
+\setbox0\vbox{\hsize=1pt\hbadness10000 \hfuzz100pt difference\par}\showbox0
+\end

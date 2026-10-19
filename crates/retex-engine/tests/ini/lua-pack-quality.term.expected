@@ -1,0 +1,24 @@
+ restricted system commands enabled.
+(./lua-pack-quality.tex
+HQ overfull 345887 hlist 0 19
+HQ underfull 10000 hlist 0 20
+HQ overfull 101947 hlist 0 22
+HQ tight 2 hlist 0 24
+HQ loose 1 hlist 0 25
+HQ overfull 345887 hlist 0 29
+! OK (see the transcript file).
+l.30 \showbox0
+              
+VQ overfull 655360 vlist 0 31
+VQ underfull 10000 vlist 0 32
+VQ overfull 1245184 vlist 0 33
+HQ overfull 3183965 hlist 35 35
+HQ underfull 10000 hlist 35 35
+HQ underfull 10000 hlist 35 35
+! OK (see the transcript file).
+l.36 \showbox0
+              
+HQ overfull 345887 hlist 0 38
+! error:  (node lib): lua <node> expected, not an object with type boolean
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.

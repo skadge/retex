@@ -1,0 +1,7 @@
+% A list callback returning a token is fatal, as other values that are not
+% nodes.
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f
+\directlua{callback.register('post_linebreak_filter', function() return token.create("relax") end)}
+x\par
+\end

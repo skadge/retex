@@ -1,0 +1,46 @@
+% Functions of the node library with missing or nil node arguments, as
+% LuaTeX treats them: some return nothing, some raise Lua errors, some
+% stop the run (the last test).
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+function t(s)
+  local f = load("local r = " .. s .. " return r")
+  local ok, e = pcall(f)
+  texio.write_nl(s .. " => " .. tostring(ok) .. " " .. tostring(e))
+end
+t("node.write()")
+t("node.first_glyph()")
+t("node.kerning()")
+t("node.ligaturing()")
+t("node.free()")
+t("node.free(nil)")
+t("node.flush_list()")
+t("node.flush_node(nil)")
+t("node.copy(nil)")
+t("node.copy_list(nil)")
+t("node.tail(nil)")
+t("node.length(nil)")
+t("node.count(1, nil)")
+t("node.slide(nil)")
+t("node.remove()")
+t("node.remove(node.new('glue'))")
+t("node.insert_after()")
+t("node.insert_before(nil)")
+t("node.insert_after(nil, nil, nil)")
+t("node.set_attribute()")
+t("node.unset_attribute()")
+t("node.dimensions()")
+t("node.rangedimensions()")
+t("node.rangedimensions(node.new('glue'))")
+t("node.rangedimensions(node.new('glue'), node.new('glue'))")
+t("node.direct.dimensions()")
+t("node.direct.rangedimensions()")
+t("node.unset_attribute(3, '', 5)")
+t("token.scan_integer")
+for _, c in ipairs({65.0, 4.5}) do
+  local k = token.create(c)
+  texio.write_nl("token.create(" .. c .. ") => " .. k.cmdname .. " " .. tostring(k.index))
+end
+}
+\directlua{t("node.tail(3)")}
+\end

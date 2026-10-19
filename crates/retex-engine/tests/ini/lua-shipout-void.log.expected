@@ -1,0 +1,7 @@
+ restricted system commands enabled.
+**lua-shipout-void.tex
+(./lua-shipout-void.tex [0
+warning  (backend): pagedir differs from bodydir, the output may be placed wrong
+ly on the page
+! error:  (pdf backend): no vlist or hlist in (xform) shipout
+!  ==> Fatal error occurred, no output PDF file produced!

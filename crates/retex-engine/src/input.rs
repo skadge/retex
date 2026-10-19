@@ -216,11 +216,12 @@ const INPUT_STACK_SIZE: usize = 10_000;
 pub const MAX_IN_OPEN: usize = 15;
 
 /// Whether a text level counts towards [`MAX_IN_OPEN`]: files,
-/// `\scantokens` pseudo-files and `\read` streams, but not the terminal
-/// or lines printed from Lua.
+/// `\scantokens` pseudo-files, `\read` streams and the output of Lua
+/// code (observed: a `tex.print` with 15 files open overflows), but not
+/// the terminal.
 fn counts_as_open(source: &LineSource) -> bool {
     match source {
-        LineSource::File { .. } | LineSource::Read(_) => true,
+        LineSource::File { .. } | LineSource::Read(_) | LineSource::Lua(_) => true,
         LineSource::Lines { pseudo, .. } => *pseudo,
         _ => false,
     }

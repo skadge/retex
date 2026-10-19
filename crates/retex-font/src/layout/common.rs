@@ -473,7 +473,14 @@ fn parse_lookup<S>(
             return Err(Error::Malformed("nested extension lookup"));
         }
         kind = k;
-        subtables.push(parse_subtable(data, off, k)?);
+        match parse_subtable(data, off, k) {
+            Ok(s) => subtables.push(s),
+            // A broken subtable is left out, the font still loads (as
+            // LuaTeX does with chandas1-2.ttf, whose large pair
+            // adjustment subtable has overflowed 16-bit offsets).
+            Err(Error::Malformed(_) | Error::Truncated) => {}
+            Err(e) => return Err(e),
+        }
     }
     Ok(Lookup {
         kind,

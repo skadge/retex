@@ -801,12 +801,18 @@ impl Engine {
             self.cur_list_mut().tail = last;
         }
         if self.mode == Mode::Vertical {
-            self.build_page();
+            self.build_page_from("alignment");
         }
     }
 
     /// Sets an unset row and its cells (§810).
     fn set_unset_row(&mut self, q: NodeRef, pb: &BoxData, o: i32, hmode: bool) {
+        // Observed: a row whose list a fin_row callback replaced by
+        // something without cells stops LuaTeX.
+        let first = self.nodes.next(self.nodes.list_ptr(q));
+        if first.is_null() || self.nodes.id(first) != id::UNSET {
+            self.luatex_fatal("alignment", "bad box");
+        }
         // Convert the row.
         let rb = match self.nodes.data(q) {
             NodeData::Unset { b, .. } => (**b).clone(),

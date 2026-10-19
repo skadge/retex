@@ -1,0 +1,9 @@
+ restricted system commands enabled.
+(./lua-shipout.tex [0]
+! OK (see the transcript file).
+l.4 ...\hbox{x}\directlua{tex.shipout(0)}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+Output written on lua-shipout.dvi (1 page, 180 bytes).
+Transcript written on lua-shipout.log.

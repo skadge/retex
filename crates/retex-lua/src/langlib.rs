@@ -177,9 +177,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         // LuaTeX's fatal "lua <node> expected").
         lua.create_function(|lua, args: MultiValue| {
             let first = args.front().cloned().unwrap_or(Value::Nil);
-            if crate::nodelib::to_ref(&first).is_none() || matches!(first, Value::Integer(_)) {
+            let Some(h) =
+                crate::nodelib::to_ref(&first).filter(|_| !matches!(first, Value::Integer(_)))
+            else {
                 return Err(crate::texlib::not_a_node(lua, &first));
-            }
+            };
+            with_engine(lua, |e| {
+                e.lua_node_pass(retex_engine::nodeproc::NodePass::Hyphenate, h)
+            })?;
             Ok(true)
         })?,
     )?;

@@ -1,0 +1,5 @@
+% tex.shipout(n) ships out box n and empties it.
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f
+\setbox0\hbox{x}\directlua{tex.shipout(0)}\showbox0
+\end

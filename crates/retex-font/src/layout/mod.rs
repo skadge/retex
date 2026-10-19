@@ -55,6 +55,25 @@ mod tests {
         assert_eq!(gsub.scripts.len(), 1);
     }
 
+    /// A subtable that cannot be read (here a coverage table of unknown
+    /// format, as reached through the overflowed offsets of
+    /// chandas1-2.ttf) is left out of its lookup; the table still parses.
+    #[test]
+    fn broken_subtable_is_skipped() {
+        let data = [
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, // header
+            0x00, 0x01, 0x00, 0x04, // lookup list
+            0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0a, 0x00, 0x1c, // lookup
+            0x00, 0x01, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // broken pair pos
+            0x00, 0x98, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // its coverage
+            0x00, 0x01, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // pair pos
+            0x00, 0x01, 0x00, 0x00, // its coverage
+        ];
+        let gpos = super::parse_gpos(&data).expect("parses");
+        assert_eq!(gpos.lookups.len(), 1);
+        assert_eq!(gpos.lookups[0].subtables.len(), 1);
+    }
+
     /// A null class definition offset in a context subtable is an empty
     /// definition, not the subtable itself read as one.
     #[test]

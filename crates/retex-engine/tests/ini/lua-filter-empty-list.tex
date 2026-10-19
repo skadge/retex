@@ -1,0 +1,23 @@
+% The list callbacks are not called for empty lists (\hbox{}, \vbox{},
+% \vtop{}), so they never get nil.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\f=cmr10 \f
+\directlua{
+for _, name in ipairs({"hpack_filter", "vpack_filter", "pre_linebreak_filter", "post_linebreak_filter"}) do
+  callback.register(name, function(h, g)
+    texio.write_nl("CB " .. name .. " " .. (h == nil and "nil" or node.type(h.id)) .. " [" .. tostring(g) .. "]")
+    return true
+  end)
+end
+}
+\message{[hbox]}\setbox0\hbox{}
+\message{[hboxspace]}\setbox0\hbox{ }
+\message{[vbox]}\setbox0\vbox{}
+\message{[vtop]}\setbox0\vtop{}
+\message{[vboxglue]}\setbox0\vbox{\vskip1pt}
+\message{[par]}\setbox0\vbox{\noindent\par}
+\message{[disc]}\setbox0\hbox{\discretionary{}{}{}}
+\message{[insert]}\insert100{}
+\message{[end]}
+\end

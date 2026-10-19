@@ -241,6 +241,11 @@ impl Engine {
     /// `head`; returns the new first node. A callback returning `false`
     /// discards the list.
     pub fn filter_list(&mut self, cb: &str, head: NodeRef, group: &str) -> NodeRef {
+        // Observed: LuaTeX does not call the list callbacks for an empty
+        // list (`\hbox{}`, `\vbox{}`), so they never get nil.
+        if head.is_null() {
+            return head;
+        }
         match self.run_list_filter(cb, head, group) {
             crate::ListFilter::Keep(h) => {
                 if !h.is_null() {

@@ -1,0 +1,9 @@
+% A glyph that Lua code put in the vertical list: LuaTeX's page builder
+% stops ("invalid node of type 29 in vertical mode"); only boxes, rules,
+% glue, kerns, penalties, marks, inserts, whatsits and boundaries pass.
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f
+\directlua{node.write(node.new("rule")) node.write(node.new("boundary"))
+  local n = node.new("glyph") n.font = font.current() n.char = 65 node.write(n)}
+\showlists
+\end

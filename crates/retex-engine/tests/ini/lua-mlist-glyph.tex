@@ -1,0 +1,5 @@
+% node.mlist_to_hlist of a list with a glyph: "This can't happen (mlist1)".
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10
+\directlua{local n = node.new("glyph") n.font = font.id("f") n.char = 65 node.mlist_to_hlist(n, "text", false)}
+\end

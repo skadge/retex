@@ -87,6 +87,7 @@ pub const KNOWN: &[&str] = &[
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let registry = lua.create_table()?;
     lua.set_named_registry_value("retex.callbacks", registry)?;
+    lua.set_app_data(Hot::default());
     let t = lua.create_table()?;
     t.set(
         "register",
@@ -98,6 +99,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 ));
             }
             let reg: Table = lua.named_registry_value("retex.callbacks")?;
+            if let Some(i) = HOT.iter().position(|n| *n == name)
+                && let Some(mut hot) = lua.app_data_mut::<Hot>()
+            {
+                let bit = 1u32 << i;
+                hot.function &= !bit;
+                hot.disabled &= !bit;
+                match f {
+                    Value::Function(_) => hot.function |= bit,
+                    Value::Boolean(false) => hot.disabled |= bit,
+                    _ => {}
+                }
+            }
             match f {
                 Value::Function(_) | Value::Boolean(false) => reg.set(name.as_str(), f)?,
                 _ => reg.set(name.as_str(), Value::Nil)?,
@@ -137,6 +150,34 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     lua.globals().set("callback", t)?;
     Ok(())
+}
+
+/// Callbacks the engine asks about for every list or paragraph: whether
+/// they are set is kept in bit masks, which is cheaper than the registry.
+const HOT: &[&str] = &[
+    "hyphenate",
+    "ligaturing",
+    "kerning",
+    "buildpage_filter",
+    "contribute_filter",
+    "hpack_quality",
+    "vpack_quality",
+    "linebreak_filter",
+];
+
+/// Which [`HOT`] callbacks hold a function, and which `false`.
+#[derive(Default)]
+struct Hot {
+    function: u32,
+    disabled: u32,
+}
+
+/// For a callback of [`HOT`]: whether a function is registered, and
+/// whether `false` is.
+pub fn hot(lua: &Lua, name: &str) -> Option<(bool, bool)> {
+    let i = HOT.iter().position(|n| *n == name)?;
+    let hot = lua.app_data_ref::<Hot>()?;
+    Some((hot.function >> i & 1 == 1, hot.disabled >> i & 1 == 1))
 }
 
 /// The function registered for callback `name`, if any.

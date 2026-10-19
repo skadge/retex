@@ -1,0 +1,5 @@
+% token.put_next with something that is not a token: fatal, as in LuaTeX.
+\catcode`\{=1 \catcode`\}=2
+\directlua{token.put_next({token.create("relax")}) token.put_next() texio.write_nl("fine")}
+\directlua{token.put_next(3)}
+\end

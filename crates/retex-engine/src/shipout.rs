@@ -223,6 +223,18 @@ impl Engine {
             }
         }
         self.printer.update_terminal();
+        if p.is_null() {
+            // `tex.shipout` of a void box (observed).
+            self.luatex_warning(
+                "backend",
+                "pagedir differs from bodydir, the output may be placed wrongly on the page",
+            );
+            let msg = "no vlist or hlist in (xform) shipout";
+            if self.eqtb.int(ip::OUTPUTMODE) > 0 {
+                self.pdf_fatal(msg);
+            }
+            self.luatex_fatal("pdf backend", msg);
+        }
         if tracing {
             if !self.page_number_callback("stop_page_number") {
                 self.printer.print_char(']' as u32);

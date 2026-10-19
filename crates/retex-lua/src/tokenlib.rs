@@ -138,6 +138,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "create",
         lua.create_function(|lua, (v, cat): (Value, Option<i64>)| {
+            // Observed: a float is a character code when it is whole, and
+            // 0 otherwise.
+            let v = match v {
+                Value::Number(x) => Value::Integer(if x.fract() == 0.0 { x as i64 } else { 0 }),
+                v => v,
+            };
             let tok = with_engine(lua, |e| match &v {
                 // An unknown name gives the undefined control sequence
                 // (LuaTeX does not enter the name in the hash).
@@ -260,15 +266,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // Scanners.
     t.set(
         "scan_int",
-        lua.create_function(|lua, ()| {
-            with_engine(lua, |e| {
-                e.scan_int();
-                i64::from(e.cur_val)
-            })
-        })?,
-    )?;
-    t.set(
-        "scan_integer",
         lua.create_function(|lua, ()| {
             with_engine(lua, |e| {
                 e.scan_int();
@@ -415,20 +412,28 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "put_next",
         lua.create_function(|lua, args: MultiValue| {
             let mut toks: Vec<Token> = Vec::new();
+            // Observed: anything but tokens (or tables of tokens) is
+            // LuaTeX's fatal error, with "(1)" for a table element.
+            let fatal = |lua: &Lua, n: u8| -> mlua::Error {
+                let msg = format!("lua <token> expected in put_next ({n})");
+                match with_engine(lua, |e| e.luatex_fatal("token lib", &msg)) {
+                    Err(e) => e,
+                }
+            };
             for v in args {
                 match &v {
                     Value::Table(t) => {
                         for x in t.clone().sequence_values::<Value>() {
-                            if let Some(tk) = to_token(&x?) {
-                                toks.push(tk);
+                            match to_token(&x?) {
+                                Some(tk) => toks.push(tk),
+                                None => return Err(fatal(lua, 1)),
                             }
                         }
                     }
-                    other => {
-                        if let Some(tk) = to_token(other) {
-                            toks.push(tk);
-                        }
-                    }
+                    other => match to_token(other) {
+                        Some(tk) => toks.push(tk),
+                        None => return Err(fatal(lua, 4)),
+                    },
                 }
             }
             // LuaTeX shows these tokens as `<inserted text>`.

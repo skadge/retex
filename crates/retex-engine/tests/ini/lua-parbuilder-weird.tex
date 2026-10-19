@@ -1,0 +1,9 @@
+% A node that cannot be in a paragraph (here a math noad, put there by a
+% callback): LuaTeX stops with "(parbuilder): weird node 18 in paragraph".
+\catcode`\{=1 \catcode`\}=2
+\font\f=cmr10 \f \hsize=100pt
+\directlua{callback.register("pre_linebreak_filter", function(h) node.insert_after(h, h, node.new("glue_spec")) return h end)}
+\setbox0\vbox{x\par}\message{fine}
+\directlua{callback.register("pre_linebreak_filter", function(h) node.insert_after(h, h, node.new("noad")) return h end)}
+\setbox0\vbox{x\par}
+\end

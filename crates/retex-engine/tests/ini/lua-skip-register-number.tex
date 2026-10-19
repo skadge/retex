@@ -1,0 +1,7 @@
+% Skip registers take glue_spec nodes only: a number is fatal (unlike
+% for a glue parameter such as \baselineskip).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.baselineskip = 65536 texio.write_nl("baselineskip " .. tex.baselineskip.width)}
+\directlua{local g = node.new("glue_spec") g.width = 3 tex.skip[3] = g texio.write_nl("skip " .. tex.getskip(3).width)}
+\directlua{tex.skip[3] = 1}
+\end

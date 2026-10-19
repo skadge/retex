@@ -1,0 +1,55 @@
+ restricted system commands enabled.
+(./lua-buildpage-filter.tex [par]
+BPF new_graf
+Underfull \hbox (badness 10000) in paragraph at lines 14--14
+[]\f A
+CF box
+BPF hmode_par [vpar]
+BPF vmode_par [penalty]
+BPF penalty [box]
+BPF box [vskip] [kern] [display]
+BPF new_graf
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]\f B
+CF box
+BPF before_display
+! \textfont1 is undefined (character 120).
+l.20 \message{[display]}B $$x$$
+                                C\par
+BPF after_display
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\f C
+CF box
+BPF hmode_par [halign]
+BPF alignment [insert]
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\f z
+CF box
+BPF insert [vadjust]
+BPF new_graf
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\f D
+CF box
+CF adjust
+BPF hmode_par [mark] [rule] [noindent]
+BPF new_graf [0]
+BPF after_output
+Underfull \hbox (badness 10000) in paragraph at lines 26--26
+\f E
+CF box
+BPF hmode_par [eject]
+BPF penalty [0]
+BPF after_output [setbox]
+Underfull \hbox (badness 10000) in paragraph at lines 28--28
+[]\f F
+CF box [indent]
+BPF new_graf
+Underfull \hbox (badness 10000) in paragraph at lines 29--29
+[]
+CF box
+BPF hmode_par [end]
+BPF end [0]
+BPF after_output)
+(see the transcript file for additional information)
+Output written on lua-buildpage-filter.dvi (3 pages, 364 bytes).
+Transcript written on lua-buildpage-filter.log.

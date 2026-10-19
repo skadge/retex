@@ -61,7 +61,9 @@ impl Engine {
         self.printer.print_nl("");
     }
 
-    /// The dimensions (width, height, depth) of a glyph node.
+    /// The dimensions (width, height, depth) of a glyph node. Observed:
+    /// the `yoffset` raises or lowers the height, but only a raised glyph
+    /// has a smaller depth; a lowered one keeps its depth.
     #[inline]
     pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
@@ -69,7 +71,7 @@ impl Engine {
                 Some(m) => (
                     crate::expansion::expanded_width(m.width, g.expansion_factor),
                     m.height + g.yoffset,
-                    m.depth - g.yoffset,
+                    m.depth - g.yoffset.max(0),
                 ),
                 None => (0, 0, 0),
             },
@@ -256,6 +258,10 @@ impl Engine {
         }
         self.ts.last_totals = (tot.stretch, tot.shrink);
         let x = w - x;
+        // With the hpack_quality callback, it gets the incident instead
+        // of the warning and the overfull rule.
+        let quality = self.has_callback("hpack_quality");
+        let mut incident: Option<(&str, i32)> = None;
         let report: Option<()> = if x == 0 {
             None
         } else if x > 0 {
@@ -274,7 +280,15 @@ impl Engine {
             }
             if o == 0 && !first.is_null() {
                 self.last_badness = retex_arith::badness(x, tot.stretch[0]);
-                if self.last_badness > self.eqtb.int(ip::HBADNESS) {
+                if self.last_badness > self.eqtb.int(ip::HBADNESS) && quality {
+                    let kind = if self.last_badness > 100 {
+                        "underfull"
+                    } else {
+                        "loose"
+                    };
+                    incident = Some((kind, self.last_badness));
+                    None
+                } else if self.last_badness > self.eqtb.int(ip::HBADNESS) {
                     self.printer.print_ln();
                     if self.last_badness > 100 {
                         self.diag_capture_start();
@@ -310,7 +324,10 @@ impl Engine {
                 self.box_mut(r).glue_set = 1.0;
                 let excess = -x - tot.shrink[0];
                 let hfuzz = self.eqtb.dimen(dp::HFUZZ);
-                if excess > hfuzz || self.eqtb.int(ip::HBADNESS) < 100 {
+                if (excess > hfuzz || self.eqtb.int(ip::HBADNESS) < 100) && quality {
+                    incident = Some(("overfull", excess));
+                    None
+                } else if excess > hfuzz || self.eqtb.int(ip::HBADNESS) < 100 {
                     let ofr = self.eqtb.dimen(dp::OVERFULLRULE);
                     if ofr > 0 && excess > hfuzz {
                         let rule = self.nodes.new_rule(ofr, NULL_RULE, NULL_RULE);
@@ -332,7 +349,10 @@ impl Engine {
                 }
             } else if o == 0 && !first.is_null() {
                 self.last_badness = retex_arith::badness(-x, tot.shrink[0]);
-                if self.last_badness > self.eqtb.int(ip::HBADNESS) {
+                if self.last_badness > self.eqtb.int(ip::HBADNESS) && quality {
+                    incident = Some(("tight", self.last_badness));
+                    None
+                } else if self.last_badness > self.eqtb.int(ip::HBADNESS) {
                     self.printer.print_ln();
                     self.diag_capture_start();
                     self.printer.print_nl("Tight \\hbox (badness ");
@@ -348,7 +368,30 @@ impl Engine {
         if report.is_some() {
             self.finish_hbox_diagnostic(r);
         }
+        if let Some((kind, detail)) = incident {
+            // Observed: a node returned goes at the end of the box's list.
+            let p = self.call_pack_quality("hpack_quality", kind, detail, r);
+            if !p.is_null() {
+                let head = self.nodes.list_ptr(r);
+                if head.is_null() {
+                    self.box_mut(r).head = p;
+                } else {
+                    let t = self.nodes.tail_of(head);
+                    self.nodes.link(t, p);
+                }
+            }
+        }
         r
+    }
+
+    /// Calls `hpack_quality` or `vpack_quality` for box `r` (observed:
+    /// with the box, `\pack_begin_line` and the current line).
+    fn call_pack_quality(&mut self, cb: &str, kind: &str, detail: i32, r: NodeRef) -> NodeRef {
+        let (first, last) = (self.ts.pack_begin_line, self.input.line());
+        match self.lua.clone() {
+            Some(h) => h.pack_quality(self, cb, kind, detail, r, first, last),
+            None => NodeRef::NULL,
+        }
     }
 
     /// The natural width, height and depth of the hlist from `p` up to
@@ -503,6 +546,9 @@ impl Engine {
                     x += d + *kern;
                     d = 0;
                 }
+                // Observed: LuaTeX stops at a glyph in a vertical list
+                // (Lua code can give `node.vpack` one).
+                NodeData::Glyph(_) => self.confusion("vpack"),
                 _ => {}
             }
             q = self.nodes.next(q);
@@ -525,6 +571,8 @@ impl Engine {
         self.box_mut(r).height = h;
         self.ts.last_totals = (tot.stretch, tot.shrink);
         let x = h - x;
+        let quality = self.has_callback("vpack_quality");
+        let mut incident: Option<(&str, i32)> = None;
         let report = if x == 0 {
             false
         } else if x > 0 {
@@ -543,7 +591,15 @@ impl Engine {
             }
             if o == 0 && !p.is_null() {
                 self.last_badness = retex_arith::badness(x, tot.stretch[0]);
-                if self.last_badness > self.eqtb.int(ip::VBADNESS) {
+                if self.last_badness > self.eqtb.int(ip::VBADNESS) && quality {
+                    let kind = if self.last_badness > 100 {
+                        "underfull"
+                    } else {
+                        "loose"
+                    };
+                    incident = Some((kind, self.last_badness));
+                    false
+                } else if self.last_badness > self.eqtb.int(ip::VBADNESS) {
                     self.printer.print_ln();
                     if self.last_badness > 100 {
                         self.diag_capture_start();
@@ -578,7 +634,12 @@ impl Engine {
                 self.last_badness = 1_000_000;
                 self.box_mut(r).glue_set = 1.0;
                 let excess = -x - tot.shrink[0];
-                if excess > self.eqtb.dimen(dp::VFUZZ) || self.eqtb.int(ip::VBADNESS) < 100 {
+                if (excess > self.eqtb.dimen(dp::VFUZZ) || self.eqtb.int(ip::VBADNESS) < 100)
+                    && quality
+                {
+                    incident = Some(("overfull", excess));
+                    false
+                } else if excess > self.eqtb.dimen(dp::VFUZZ) || self.eqtb.int(ip::VBADNESS) < 100 {
                     self.printer.print_ln();
                     self.diag_capture_start();
                     self.printer.print_nl("Overfull \\vbox (");
@@ -590,7 +651,10 @@ impl Engine {
                 }
             } else if o == 0 && !p.is_null() {
                 self.last_badness = retex_arith::badness(-x, tot.shrink[0]);
-                if self.last_badness > self.eqtb.int(ip::VBADNESS) {
+                if self.last_badness > self.eqtb.int(ip::VBADNESS) && quality {
+                    incident = Some(("tight", self.last_badness));
+                    false
+                } else if self.last_badness > self.eqtb.int(ip::VBADNESS) {
                     self.printer.print_ln();
                     self.diag_capture_start();
                     self.printer.print_nl("Tight \\vbox (badness ");
@@ -603,6 +667,10 @@ impl Engine {
                 false
             }
         };
+        if let Some((kind, detail)) = incident {
+            // The callback's return value is not used (observed).
+            self.call_pack_quality("vpack_quality", kind, detail, r);
+        }
         if report {
             if self.ts.output_active {
                 self.printer

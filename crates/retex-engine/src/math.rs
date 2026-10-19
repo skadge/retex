@@ -319,7 +319,7 @@ impl Engine {
             self.begin_token_list(t, TokKind::EveryDisplayText);
         }
         if self.nest.len() == 2 {
-            self.build_page();
+            self.build_page_from("before_display");
         }
     }
 
@@ -1709,7 +1709,7 @@ impl Engine {
             self.back_input();
         }
         if self.nest.len() == 2 {
-            self.build_page();
+            self.build_page_from("after_display");
         }
     }
 
