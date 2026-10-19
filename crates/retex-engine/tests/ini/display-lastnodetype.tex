@@ -1,0 +1,18 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \lastnodetype just after a display (the paragraph resumes empty) and
+% after other local_par nodes; a character missing in math.
+\font\x=cmr10 \x \textfont0=\x \scriptfont0=\x \scriptscriptfont0=\x
+\textfont1=\x \scriptfont1=\x \scriptscriptfont1=\x
+\font\y=cmsy10 \textfont2=\y \scriptfont2=\y \scriptscriptfont2=\y
+\font\z=cmex10 \textfont3=\z \scriptfont3=\z \scriptscriptfont3=\z
+\hsize=100pt \parindent=10pt
+\noindent a$$x$$\showthe\lastnodetype
+$$x \eqno 1$$\showthe\lastnodetype
+$$x \leqno 2$$\showthe\lastnodetype
+\showlists
+\tracinglostchars=1 $\char"C5$ % a missing math character (with its code point)
+\par\noindent\showthe\lastnodetype\indent\showthe\lastnodetype
+\par\noindent a\localinterlinepenalty=1 \showthe\lastnodetype
+\showlists
+\end

@@ -510,7 +510,8 @@ impl Engine {
             self.begin_diagnostic();
             self.printer.print_nl("Missing character: There is no ");
             self.printer.print_char(c);
-            self.printer.print_str(" in font ");
+            // Observed: with the code point, as for text characters.
+            self.printer.print_str(&format!(" (U+{c:04X}) in font "));
             let name = self.font(f).name.clone();
             self.printer.print_bytes(&name);
             self.printer.print_char('!' as u32);

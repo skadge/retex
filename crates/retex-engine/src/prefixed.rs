@@ -114,6 +114,14 @@ impl Engine {
             Loc::IntPar(p)
         };
         self.assign_int_param(global, loc, self.cur_val);
+        // Observed: in a paragraph, a change of the local penalties
+        // inserts a new local par node (as one of the local boxes does).
+        if (p == pg::assign_int::LOCALINTERLINEPENALTY || p == pg::assign_int::LOCALBROKENPENALTY)
+            && self.mode == crate::maincontrol::Mode::Horizontal
+        {
+            let lp = self.new_local_par();
+            self.tail_append(lp);
+        }
     }
 
     /// [`prefixed_command`](Self::prefixed_command) in general.
