@@ -1,0 +1,31 @@
+ restricted system commands enabled.
+**bom-ignored.tex
+(./bom-ignored.tex
+> 9.
+l.4 \showthe\catcode"FEFF 
+                          \showthe\catcode"FEFE
+
+> 12.
+l.4 \showthe\catcode"FEFF \showthe\catcode"FEFE
+                                               
+
+
+### horizontal mode entered at line 5
+\localpar
+.\localinterlinepenalty=0
+.\localbrokenpenalty=0
+.\localleftbox=null
+.\localrightbox=null
+\hbox(0.0+0.0)x0.0, direction TLT
+\nullfont a
+\nullfont b
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+
+! OK.
+l.5 ﻿a﻿b\showlists
+                      
+
+[0])
+Output written on bom-ignored.dvi (1 page, 132 bytes).

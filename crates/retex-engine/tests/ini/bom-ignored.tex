@@ -1,0 +1,6 @@
+﻿% IniTeX ignores U+FEFF (catcode 9), the byte order mark some editors
+% put at the start of UTF-8 files, wherever it appears (observed).
+\catcode`\{=1 \catcode`\}=2 \tracingonline1
+\showthe\catcode"FEFF \showthe\catcode"FEFE
+﻿a﻿b\showlists
+\end

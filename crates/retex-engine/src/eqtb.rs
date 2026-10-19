@@ -328,7 +328,8 @@ impl CodeTable {
 
 /// Default category codes of IniTeX: escape for `\`, letters for ASCII
 /// letters, `%` comment, end of line for ^^M, space, ignored ^^@, invalid
-/// ^^?, everything else other.
+/// ^^?, everything else other. LuaTeX also ignores U+FEFF, the byte order
+/// mark some editors put at the start of UTF-8 files.
 pub fn initex_catcode(c: u32) -> i64 {
     match c {
         0x5C => 0,                       // escape
@@ -336,7 +337,7 @@ pub fn initex_catcode(c: u32) -> i64 {
         0x41..=0x5A | 0x61..=0x7A => 11, // letter
         0x0D => 5,                       // car_ret
         0x20 => 10,                      // spacer
-        0x00 => 9,                       // ignore
+        0x00 | 0xFEFF => 9,              // ignore
         0x7F => 15,                      // invalid
         _ => 12,                         // other
     }
