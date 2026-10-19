@@ -1,0 +1,16 @@
+ restricted system commands enabled.
+**direction-values.tex
+(./direction-values.tex [1] ne [-1][1] [0.00002pt] [1] [TRT][TLT][TRT]
+! Incompatible glue units.
+l.14 \count255=\pardir
+                       \message{[\the\count255]}
+I'm going to assume that 1mu=1pt when they're mixed.
+
+[0]
+> TLT.
+l.15 \showthe\bodydir
+                     
+
+)
+No pages of output.
+

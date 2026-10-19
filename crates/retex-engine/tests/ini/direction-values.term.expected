@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+(./direction-values.tex [1] ne [-1][1] [0.00002pt] [1] [TRT][TLT][TRT]
+! Incompatible glue units.
+l.14 \count255=\pardir
+                       \message{[\the\count255]}
+[0]
+> TLT.
+l.15 \showthe\bodydir
+                     
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on direction-values.log.

@@ -44,10 +44,13 @@ impl Cmd {
         self >= Cmd::OuterCall
     }
 
-    /// Whether the command denotes an internal quantity.
+    /// Whether the command denotes an internal quantity. LuaTeX's
+    /// direction parameters (`\pardirection`, `\pardir`, …) come after
+    /// `max_internal` but are read as quantities too (observed).
     #[inline]
     pub fn is_internal(self) -> bool {
-        self >= Cmd::MIN_INTERNAL && self <= Cmd::MAX_INTERNAL
+        (self >= Cmd::MIN_INTERNAL && self <= Cmd::MAX_INTERNAL)
+            || matches!(self, Cmd::AssignDirection | Cmd::AssignDir)
     }
 }
 

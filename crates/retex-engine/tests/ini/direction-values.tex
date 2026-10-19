@@ -1,0 +1,16 @@
+% Direction parameters as values (observed): \pardirection and friends
+% are integers wherever a number is read; \pardir and friends are
+% directions: \the gives their name, a number context reports mixed glue
+% units and reads 0. babel's bidi code relies on the integer forms.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives('', tex.extraprimitives('luatex'))}
+\pardir TRT \textdirection 1
+\count255=\pardirection \message{[\the\count255]}
+\ifnum\pagedirection=\pardirection \message{eq}\else\message{ne}\fi
+\count255=-\textdirection \message{[\the\count255][\number\pardirection]}
+\dimen0=\pardirection sp \message{[\the\dimen0]}
+\pardirection=\textdirection \message{[\the\pardirection]}
+\message{[\the\pardir][\the\bodydir][\the\textdir]}
+\count255=\pardir \message{[\the\count255]}
+\showthe\bodydir
+\end

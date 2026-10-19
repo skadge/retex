@@ -942,10 +942,20 @@ impl Engine {
                 let v = self.eqtb.attr[(m - REG_OFFSET.min(m)) as usize].val;
                 self.scanned(v, ValLevel::Int);
             }
-            Cmd::AssignDir | Cmd::AssignDirection => {
-                let v = self.eqtb.int(pg::assign_int::COUNT.min(m + DIR_PAR_BASE));
-                let _ = v;
-                self.scanned(self.dir_param(m), ValLevel::Int);
+            Cmd::AssignDirection => self.scanned(self.dir_param(m), ValLevel::Int),
+            Cmd::AssignDir => {
+                // A direction, not a number: `\the` gives its name; where a
+                // number is wanted LuaTeX reports mixed glue units and
+                // reads 0 (observed).
+                let d = self.dir_param(m);
+                if level == ValLevel::Tok {
+                    let name = crate::showbox::DIR_NAMES[d.rem_euclid(4) as usize];
+                    self.cur_toks = Some(crate::the::str_toks(name.as_bytes()).into());
+                    self.scanned(0, ValLevel::Tok);
+                } else {
+                    self.mu_error();
+                    self.scanned(0, ValLevel::Int);
+                }
             }
             Cmd::AssignDimen => {
                 let v = if m >= REG_OFFSET {
@@ -1794,9 +1804,6 @@ impl Engine {
         out
     }
 }
-
-/// Offset used to map direction parameter modifiers (unused placeholder).
-const DIR_PAR_BASE: u32 = 0;
 
 /// `set_aux` modifier for `\prevdepth`.
 pub const SET_AUX_PREV_DEPTH: u32 = 1;
