@@ -441,8 +441,10 @@ impl Engine {
             loop {
                 // One parameter (or the leading compulsory delimiter). The
                 // scratch buffer is reused from call to call.
-                let mut p: Vec<Token> = std::mem::take(&mut self.arg_scratch);
-                p.clear();
+                // The argument is built in `runaway_list`, where a runaway
+                // error (in get_token) shows it.
+                self.runaway_list = std::mem::take(&mut self.arg_scratch);
+                self.runaway_list.clear();
                 let s: Option<usize>;
                 let mut match_chr = 0u32;
                 let mut m = 0i32;
@@ -455,9 +457,7 @@ impl Engine {
                     r += 1;
                 }
                 'cont: loop {
-                    self.runaway_list = std::mem::take(&mut p);
                     self.get_token();
-                    p = std::mem::take(&mut self.runaway_list);
                     if self.cur_tok == tokens[r] {
                         r += 1;
                         if is_match_or_end(tokens[r]) {
@@ -482,6 +482,7 @@ impl Engine {
                                     "followed by the required stuff, so I'm ignoring it.",
                                 ]);
                                 self.error();
+                                self.runaway_list.clear();
                                 self.input.scanner_status = save_scanner_status;
                                 self.input.warning_index = save_warning_index;
                                 return;
@@ -489,7 +490,7 @@ impl Engine {
                             Some(s) => {
                                 let mut t = s;
                                 loop {
-                                    p.push(tokens[t]);
+                                    self.runaway_list.push(tokens[t]);
                                     m += 1;
                                     let mut u = t + 1;
                                     let mut v = s;
@@ -510,8 +511,6 @@ impl Engine {
                                         v += 1;
                                     }
                                     if resumed {
-                                        self.runaway_list = p;
-                                        p = std::mem::take(&mut self.runaway_list);
                                         continue 'cont;
                                     }
                                     t += 1;
@@ -524,7 +523,6 @@ impl Engine {
                         }
                     }
                     if self.cur_tok == par_token && self.long_state != Cmd::LongCall {
-                        self.runaway_list = p;
                         self.report_runaway_argument();
                         self.input.align_state -= unbalance;
                         self.input.scanner_status = save_scanner_status;
@@ -536,12 +534,9 @@ impl Engine {
                             // Contribute an entire group.
                             unbalance = 1;
                             loop {
-                                p.push(self.cur_tok);
-                                self.runaway_list = std::mem::take(&mut p);
+                                self.runaway_list.push(self.cur_tok);
                                 self.get_token();
-                                p = std::mem::take(&mut self.runaway_list);
                                 if self.cur_tok == par_token && self.long_state != Cmd::LongCall {
-                                    self.runaway_list = p;
                                     self.report_runaway_argument();
                                     self.input.align_state -= unbalance;
                                     self.input.scanner_status = save_scanner_status;
@@ -559,8 +554,8 @@ impl Engine {
                                     }
                                 }
                             }
-                            rbrace_ptr = p.len();
-                            p.push(self.cur_tok);
+                            rbrace_ptr = self.runaway_list.len();
+                            self.runaway_list.push(self.cur_tok);
                         } else {
                             // An extra right brace.
                             self.back_input();
@@ -585,7 +580,7 @@ impl Engine {
                         if self.cur_tok == Token::SPACE && is_match_or_end(tokens[r]) {
                             continue 'cont;
                         }
-                        p.push(self.cur_tok);
+                        self.runaway_list.push(self.cur_tok);
                     }
                     m += 1;
                     if !is_match_or_end(tokens[r]) {
@@ -596,12 +591,14 @@ impl Engine {
                 // found:
                 if s.is_some() {
                     // Tidy up the parameter just scanned.
-                    let param: TokenList =
-                        if m == 1 && p.last().is_some_and(|&t| is_brace(t)) && rbrace_ptr > 0 {
-                            Rc::from(&p[1..rbrace_ptr])
-                        } else {
-                            Rc::from(&p[..])
-                        };
+                    let param: TokenList = if m == 1
+                        && self.runaway_list.last().is_some_and(|&t| is_brace(t))
+                        && rbrace_ptr > 0
+                    {
+                        Rc::from(&self.runaway_list[1..rbrace_ptr])
+                    } else {
+                        Rc::from(&self.runaway_list[..])
+                    };
                     pstack.push(param);
                     let param = &pstack[pstack.len() - 1];
                     if self.eqtb.int(ip::TRACINGMACROS) > 0 {
@@ -616,7 +613,7 @@ impl Engine {
                         self.end_diagnostic(false);
                     }
                 }
-                self.arg_scratch = p;
+                self.arg_scratch = std::mem::take(&mut self.runaway_list);
                 if tokens[r] == Token::END_MATCH {
                     break;
                 }

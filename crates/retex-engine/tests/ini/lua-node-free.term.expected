@@ -1,0 +1,9 @@
+ restricted system commands enabled.
+(./lua-node-free.tex
+free: userdata kern
+free last: nil
+direct free: number penalty
+direct free last: nil
+flush_node: 0)
+No pages of output.
+Transcript written on lua-node-free.log.

@@ -58,6 +58,10 @@ struct Level0 {
     adj_tail: NodeRef,
     /// The `align_state` saved by `push_alignment`.
     outer: Option<Box<Level0>>,
+    /// The preamble as a node list for Lua (`tex.lists.align_head`) and
+    /// its number of columns, made when asked for.
+    lua_preamble: NodeRef,
+    lua_preamble_cols: usize,
 }
 
 /// The alignment stack.
@@ -89,13 +93,75 @@ impl Engine {
             adj_head,
             adj_tail: adj_head,
             outer,
+            lua_preamble: NodeRef::NULL,
+            lua_preamble_cols: 0,
         }));
+    }
+
+    /// The current alignment's preamble as LuaTeX shows it after
+    /// `align_head` (`tex.lists.align_head`): tabskip glue around an
+    /// align record per column; null outside alignments.
+    pub fn align_preamble_list(&mut self) -> NodeRef {
+        let Some(l) = self.ts.align.cur.as_deref() else {
+            return NodeRef::NULL;
+        };
+        let n = l.cols.len();
+        if !l.lua_preamble.is_null() && l.lua_preamble_cols == n {
+            return l.lua_preamble;
+        }
+        let old = l.lua_preamble;
+        let tabskips = l.tabskips.clone();
+        self.free_lua_preamble(old);
+        let mut head = NodeRef::NULL;
+        let mut tail = NodeRef::NULL;
+        for k in 0..=n {
+            let spec = tabskips.get(k).copied().unwrap_or(Glue::ZERO);
+            let g = self.nodes.alloc(
+                id::GLUE,
+                crate::nodes::glue_sub::TAB_SKIP,
+                NodeData::Glue {
+                    spec,
+                    leader: NodeRef::NULL,
+                },
+            );
+            let mut items = vec![g];
+            if k < n {
+                items.push(self.nodes.alloc(id::ALIGN_RECORD, 0, NodeData::Temp));
+            }
+            for p in items {
+                if head.is_null() {
+                    head = p;
+                } else {
+                    self.nodes.link(tail, p);
+                }
+                tail = p;
+            }
+        }
+        let l = self.al();
+        l.lua_preamble = head;
+        l.lua_preamble_cols = n;
+        head
+    }
+
+    /// Frees a preamble list made for Lua, with the properties Lua gave
+    /// its nodes (they belong to that alignment only).
+    fn free_lua_preamble(&mut self, mut p: NodeRef) {
+        let head = p;
+        while !p.is_null() {
+            self.nodes
+                .props
+                .events
+                .push(crate::nodes::PropEvent::Flush(p.0));
+            p = self.nodes.next(p);
+        }
+        self.nodes.flush_list(head);
     }
 
     /// `pop_alignment`.
     fn pop_alignment(&mut self) {
         if let Some(l) = self.ts.align.cur.take() {
             self.nodes.free(l.adj_head);
+            self.free_lua_preamble(l.lua_preamble);
             self.input.align_state = l.saved_align_state;
             self.ts.align.cur = l.outer;
         }
@@ -436,6 +502,7 @@ impl Engine {
                 let w = self.nodes.width(u);
                 (u, w)
             } else {
+                let first = self.filter_list("vpack_filter", first, "align_set");
                 let u = self.vpackage(first, PackSpec::NATURAL, 0);
                 (u, self.node_height(u))
             };
@@ -512,6 +579,9 @@ impl Engine {
         let first = self.nodes.next(head);
         self.nodes.set_next(head, NodeRef::NULL);
         let p = if self.mode == Mode::RestrictedHorizontal {
+            // Observed: the row goes through hpack_filter (group
+            // "fin_row") while its list is still the current one.
+            let first = self.filter_list("hpack_filter", first, "fin_row");
             let p = self.hpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.append_to_vlist(p);
@@ -526,6 +596,7 @@ impl Engine {
             }
             p
         } else {
+            let first = self.filter_list("vpack_filter", first, "fin_row");
             let p = self.vpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.tail_append(p);
@@ -643,6 +714,9 @@ impl Engine {
             self.eqtb.dimen_par[dp::OVERFULLRULE as usize].val = rule_save;
             p
         } else {
+            // Observed: a \valign's preamble goes through vpack_filter
+            // (group "preamble"); an \halign's is not filtered.
+            let plist = self.filter_list("vpack_filter", plist, "preamble");
             let p = self.vpack(plist, spec);
             // Restore widths from heights.
             let mut q = self.nodes.next(self.nodes.list_ptr(p));

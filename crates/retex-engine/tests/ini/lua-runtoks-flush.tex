@@ -1,0 +1,26 @@
+% tex.runtoks executes what was printed before it first, then runs its function.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\def\m#1{\immediate\write16{[#1]}}
+\directlua{
+  tex.sprint("\string\\m{A}")
+  tex.runtoks(function() tex.sprint("\string\\m{B}") end)
+  tex.sprint("\string\\m{C}")
+}
+\directlua{
+  tex.sprint("\string\\m{D}")
+  tex.runtoks(function() tex.sprint("\string\\m{E}") tex.runtoks(function() tex.sprint("\string\\m{F}") end) tex.sprint("\string\\m{G}") end)
+  tex.sprint("\string\\m{H}")
+}
+\directlua{
+  tex.sprint("\string\\m{I}")
+  tex.runtoks(function() tex.sprint("\string\\m{J}") end)
+}
+\directlua{
+  tex.runtoks(function() tex.sprint("\string\\m{K}") end)
+  tex.print("\string\\m{L}")
+  tex.runtoks(function() tex.print("\string\\m{M}") tex.sprint("\string\\m{N}") end)
+}
+\directlua{tex.sprint("\string\\m{A}") tex.runtoks(function() texio.write_nl("X") end) tex.sprint("\string\\m{C}") texio.write_nl("Y")}
+\directlua{tex.sprint("\string\\m{D}") tex.runtoks(function() tex.sprint("\string\\m{E}") texio.write_nl("Z") end) texio.write_nl("W")}
+\end

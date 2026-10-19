@@ -112,6 +112,264 @@ impl retex_kpath::Env for TexInputs {
     }
 }
 
+/// The process environment with some variables set.
+struct With(Vec<(&'static str, String)>);
+
+impl retex_kpath::Env for With {
+    fn var(&self, name: &str) -> Option<String> {
+        match self.0.iter().find(|(k, _)| *k == name) {
+            Some((_, v)) => Some(v.clone()),
+            None => std::env::var(name).ok(),
+        }
+    }
+}
+
+/// `kpsewhich` (for `lualatex`) run with the variables of `env` set.
+fn kpsewhich_with(env: &[(&'static str, String)], args: &[&str]) -> String {
+    let out = Command::new("kpsewhich")
+        .args(["-progname=lualatex", "-engine=luahbtex"])
+        .args(args)
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+#[test]
+fn selfauto_variables_ignore_the_environment() {
+    if !available() {
+        return;
+    }
+    let env = vec![
+        ("SELFAUTOLOC", "/nonexistent/bin".to_owned()),
+        ("SELFAUTODIR", "/nonexistent".to_owned()),
+        ("SELFAUTOPARENT", "/".to_owned()),
+    ];
+    let kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+    for var in ["SELFAUTOLOC", "SELFAUTODIR", "SELFAUTOPARENT"] {
+        assert_eq!(
+            kpse.var_value(var).unwrap_or_default(),
+            kpsewhich_with(&env, &["-var-value", var]),
+            "variable {var}"
+        );
+    }
+}
+
+#[test]
+fn empty_environment_values_count_as_unset() {
+    if !available() {
+        return;
+    }
+    let env = vec![
+        ("TEXMFHOME", String::new()),
+        ("openin_any", String::new()),
+        ("TEXINPUTS", String::new()),
+    ];
+    let mut kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+    for var in ["TEXMFHOME", "openin_any"] {
+        assert_eq!(
+            kpse.var_value(var).unwrap_or_default(),
+            kpsewhich_with(&env, &["-var-value", var]),
+            "variable {var}"
+        );
+    }
+    assert_eq!(
+        kpse.find_file("article.cls", FileFormat::Tex),
+        Some(PathBuf::from(kpsewhich_with(&env, &["article.cls"])))
+    );
+}
+
+/// Whether `kpsewhich -OPTION=name` accepts `name` (its exit status).
+fn kpsewhich_accepts(env: &[(&'static str, String)], option: &str, name: &str) -> bool {
+    Command::new("kpsewhich")
+        .args(["-progname=lualatex", "-engine=luahbtex"])
+        .arg(format!("-{option}={name}"))
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+#[test]
+fn safe_names_as_kpsewhich() {
+    use retex_kpath::Access;
+    if !available() {
+        return;
+    }
+    let base = Kpathsea::new(Options::lualatex()).unwrap();
+    let var = base.var_value("TEXMFVAR").unwrap_or_default();
+    let sysvar = base.var_value("TEXMFSYSVAR").unwrap_or_default();
+    let names = [
+        "x".to_owned(),
+        "./x".into(),
+        ".x".into(),
+        "a/.x".into(),
+        "..x".into(),
+        "../x".into(),
+        "a/../x".into(),
+        "a/..".into(),
+        "/tmp".into(),
+        "/tmp/x".into(),
+        "/tmp/.x".into(),
+        "/tmp/a/..".into(),
+        "/tmp/a/../x".into(),
+        "/tmpx/y".into(),
+        format!("{var}/x"),
+        format!("{var}/.x"),
+        format!("{var}/../x"),
+        format!("{var}x"),
+        format!("{sysvar}/x"),
+    ];
+    let settings: Vec<Vec<(&'static str, String)>> = vec![
+        vec![],
+        vec![("openout_any", "a".into()), ("openin_any", "r".into())],
+        vec![("openout_any", "n".into()), ("openin_any", "p".into())],
+        vec![("openout_any", "z".into()), ("openin_any", "".into())],
+        vec![("TEXMFOUTPUT", "/tmp".into()), ("openin_any", "p".into())],
+        vec![("TEXMFOUTPUT", "/tmp/".into())],
+        vec![("TEXMF_OUTPUT_DIRECTORY", "/tmp".into())],
+    ];
+    for env in &settings {
+        let kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+        for name in &names {
+            for (option, access, extended) in [
+                ("safe-out-name", Access::Write, false),
+                ("safe-extended-out-name", Access::Write, true),
+                ("safe-in-name", Access::Read, false),
+                ("safe-extended-in-name", Access::Read, true),
+            ] {
+                assert_eq!(
+                    kpse.name_ok(name, access, extended).is_ok(),
+                    kpsewhich_accepts(env, option, name),
+                    "-{option}={name} with {env:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn casefolding_search_as_kpsewhich() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-case-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for d in ["a/deep/er", "b", "sub"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    for f in [
+        "a/deep/er/Bar.TEX",
+        "b/bar.tex",
+        "b/BOTH.tex",
+        "a/both.tex",
+        "b/Foo",
+        "b/foo.tex",
+        "b/sub/Deep.tex",
+        "b/ÉTÉ.tex",
+    ] {
+        let p = dir.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "").unwrap();
+    }
+    let path = format!("{0}/a//:{0}/b", dir.display());
+    let abs_name = format!("{}/b/FOO.TEX", dir.display());
+    let names = [
+        "BAR.tex",
+        "bar.tex",
+        "Both.tex",
+        "both.TEX",
+        "Foo",
+        "FOO",
+        "sub/deep.tex",
+        "SUB/Deep.tex",
+        "été.tex",
+        "ARTICLE.CLS",
+        &abs_name,
+    ];
+    for setting in ["1", "0"] {
+        let env = vec![
+            ("TEXINPUTS", path.clone()),
+            ("texmf_casefold_search", setting.to_owned()),
+        ];
+        let mut kpse =
+            Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+        for name in names {
+            let got = kpse
+                .find_file(name, FileFormat::Tex)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            assert_eq!(
+                got,
+                kpsewhich_with(&env, &[name]),
+                "{name}, texmf_casefold_search={setting}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn more_variables_of_formats() {
+    if !available() {
+        return;
+    }
+    // A texmf.cnf without the first variables of the formats, so that the
+    // second ones (kpsewhich --help-formats) apply.
+    let dir = std::env::temp_dir().join(format!("retex-kpath-vars-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("cnf")).unwrap();
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    std::fs::create_dir_all(dir.join("texmf/lualatex/x")).unwrap();
+    std::fs::write(
+        dir.join("cnf/texmf.cnf"),
+        format!("TEXMF = {}/texmf\n", dir.display()),
+    )
+    .unwrap();
+    for f in [
+        "files/b.bib",
+        "files/z.fmt",
+        "files/t.txt",
+        "texmf/lualatex/x/u.txt",
+    ] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let files = dir.join("files").display().to_string();
+    let base = vec![("TEXMFCNF", dir.join("cnf").display().to_string())];
+    let cases: &[(&'static str, &str, FileFormat, &str)] = &[
+        ("TEXBIB", "b.bib", FileFormat::Bib, "bib"),
+        ("TEXMFINI", "z", FileFormat::Fmt, "fmt"),
+        (
+            "LUALATEXINPUTS",
+            "t.txt",
+            FileFormat::Text,
+            "other text files",
+        ),
+        // Unset: `.:$TEXMF/$progname//`.
+        (
+            "LUALATEXINPUTS_UNSET",
+            "u.txt",
+            FileFormat::Text,
+            "other text files",
+        ),
+    ];
+    for (var, name, fmt, kfmt) in cases {
+        let mut env = base.clone();
+        env.push((var, files.clone()));
+        let mut kpse =
+            Kpathsea::with_env(Options::lualatex(), Box::new(With(env.clone()))).unwrap();
+        let got = kpse
+            .find_file(name, *fmt)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let expected = kpsewhich_with(&env, &[&format!("-format={kfmt}"), name]);
+        assert!(!expected.is_empty(), "{var}: {name} not found by kpsewhich");
+        assert_eq!(got, expected, "{var}: {name}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn extra_colon_in_environment_adds_cnf_path() {
     if !available() {
@@ -131,5 +389,83 @@ fn extra_colon_in_environment_adds_cnf_path() {
     );
     let expected = kpsewhich(&["-format=tex", "article.cls"]).unwrap();
     assert_eq!(found("article.cls"), Some(PathBuf::from(expected)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The process environment with `TEXFONTS` set.
+struct TexFonts(String);
+
+impl retex_kpath::Env for TexFonts {
+    fn var(&self, name: &str) -> Option<String> {
+        if name.starts_with("TEXFONTS") {
+            return (name == "TEXFONTS").then(|| self.0.clone());
+        }
+        std::env::var(name).ok()
+    }
+}
+
+#[test]
+fn texfonts_in_environment_applies_to_all_font_formats() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-fonts-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub/retex-texfonts.ttf"), "").unwrap();
+    // texmf.cnf sets TTFONTS; TEXFONTS from the environment still wins,
+    // as in kpathsea.
+    let env = TexFonts(format!("{}//:", dir.display()));
+    let mut kpse = Kpathsea::with_env(Options::lualatex(), Box::new(env)).unwrap();
+    assert_eq!(
+        kpse.find_file("retex-texfonts.ttf", FileFormat::TrueType),
+        Some(dir.join("sub/retex-texfonts.ttf"))
+    );
+    let expected = kpsewhich(&["-format=tfm", "cmr10.tfm"]).unwrap();
+    assert_eq!(
+        kpse.find_file("cmr10.tfm", FileFormat::Tfm),
+        Some(PathBuf::from(expected))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The process environment with `TEXINPUTS` and `LUAINPUTS` set.
+struct Inputs(String);
+
+impl retex_kpath::Env for Inputs {
+    fn var(&self, name: &str) -> Option<String> {
+        if name.starts_with("TEXINPUTS") || name.starts_with("LUAINPUTS") {
+            return (name == "TEXINPUTS" || name == "LUAINPUTS").then(|| self.0.clone());
+        }
+        std::env::var(name).ok()
+    }
+}
+
+#[test]
+fn suffixes_as_kpsewhich_adds_them() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-suffix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["x.cls", "x.cls.tex", "y.foo", "y.foo.tex", "q"] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let mut kpse = Kpathsea::with_env(
+        Options::lualatex(),
+        Box::new(Inputs(dir.display().to_string())),
+    )
+    .unwrap();
+    // An alternate suffix of the tex format: no `.tex` added.
+    assert_eq!(
+        kpse.find_file("x.cls", FileFormat::Tex),
+        Some(dir.join("x.cls"))
+    );
+    // Another suffix: `.tex` first.
+    assert_eq!(
+        kpse.find_file("y.foo", FileFormat::Tex),
+        Some(dir.join("y.foo.tex"))
+    );
+    // Lua modules are never found by their bare name.
+    assert_eq!(kpse.find_file("q", FileFormat::Lua), None);
     let _ = std::fs::remove_dir_all(&dir);
 }

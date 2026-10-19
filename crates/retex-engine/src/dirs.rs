@@ -146,6 +146,8 @@ impl Engine {
     /// become `\mathdir` inside it.
     pub fn begin_math_dirs(&mut self) {
         let d = self.dir_param(ad::MATHDIR);
+        let t = self.dir_param(ad::TEXTDIR);
+        self.outer_math_dirs.push((self.save.cur_level, d, t));
         for p in [ad::BODYDIR, ad::PARDIR, ad::TEXTDIR] {
             self.define(false, Loc::DirPar(p), Val::Int(i64::from(d)));
         }

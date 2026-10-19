@@ -16,6 +16,7 @@
 
 pub mod align;
 pub mod backend;
+mod boxnote;
 pub mod build;
 pub mod clock;
 pub mod cmd;
@@ -201,13 +202,17 @@ impl Engine {
 impl Engine {
     /// Converts a finished formula's math list into an hlist, through the
     /// `mlist_to_hlist` callback when one is set (LuaTeX calls it for the
-    /// outermost list of each formula and equation number).
+    /// outermost list of each formula and equation number; observed: not
+    /// for an empty one).
     pub fn formula_to_hlist(
         &mut self,
         head: nodes::NodeRef,
         style: i32,
         penalties: bool,
     ) -> nodes::NodeRef {
+        if head.is_null() {
+            return nodes::NodeRef::NULL;
+        }
         if let Some(h) = self.lua.clone()
             && h.has_callback("mlist_to_hlist")
         {
@@ -257,6 +262,10 @@ impl Engine {
 
 /// A one-shot callback into the host, run with the engine borrowed.
 pub type EngineHook = Box<dyn FnOnce(&mut Engine)>;
+
+/// Shows diagnostics before the terminal is read (see
+/// [`Engine::prompt_hook`]).
+pub type PromptHook = Box<dyn FnMut(&[diag::Diagnostic], &str) -> bool>;
 
 /// The global state of a TeX run.
 pub struct Engine {
@@ -417,6 +426,9 @@ pub struct Engine {
     pub form_objects: Vec<Vec<pdfext::PdfObject>>,
     /// The `text_dirs` of the enclosing boxes.
     pub outer_text_dirs: Vec<Vec<(u16, i8)>>,
+    /// The math and text directions outside the open formulas, with the
+    /// save level of each formula's group.
+    pub outer_math_dirs: Vec<(u16, i32, i32)>,
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
     /// State of the typesetting routines.
@@ -426,6 +438,18 @@ pub struct Engine {
     /// Default output mode: errors and warnings recorded for the driver
     /// (`None` in compatibility mode).
     pub diagnostics: Option<Vec<diag::Diagnostic>>,
+    /// Default output mode, interactive: shows the diagnostics recorded
+    /// since the last prompt, and the prompt, before the terminal is read.
+    /// Returns `false` if it showed nothing (the error only repeats one
+    /// already reported): TeX then goes on without asking.
+    pub prompt_hook: Option<PromptHook>,
+    /// Default output mode: called when a page is shipped or a file opened,
+    /// to show progress and the errors recorded so far.
+    pub progress_hook: Option<fn(&mut Engine)>,
+    /// The number of diagnostics the prompt hook has shown.
+    pub diagnostics_shown: usize,
+    /// Whether the terminal was read (an error or a `\read` prompt).
+    pub prompted: bool,
     /// Image resources (`\saveimageresource`), in the order saved (their
     /// indices are their object numbers).
     pub images: Vec<image::ImageResource>,
@@ -449,6 +473,9 @@ pub struct Engine {
     pub snapshot_cs: Option<CsId>,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
+    /// The file and line the user asked to edit at an error (`E`); the
+    /// program runs the editor at the end.
+    pub edit_request: Option<(Vec<u8>, i32)>,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.

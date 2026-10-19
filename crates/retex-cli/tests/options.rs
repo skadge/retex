@@ -138,6 +138,18 @@ fn lua_init_script_and_standalone_lua() {
     let out = retex(&d, &["-ini", "--lua=init.lua", "v.tex"]);
     let term = String::from_utf8_lossy(&out.stdout);
     assert!(term.contains("(./v.tex<p>])"), "{term}");
+    // A script not found as given is looked for in LUATEXDIR.
+    std::fs::create_dir_all(d.join("job")).unwrap();
+    std::fs::copy(d.join("v.tex"), d.join("job/v.tex")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "--lua=init.lua", "v.tex"])
+        .env("LUATEXDIR", &d)
+        .current_dir(d.join("job"))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("(./v.tex<p>])"), "{term}");
     // --luaconly compiles, --luaonly runs (with luac's own options).
     std::fs::write(d.join("s.lua"), "print('ran', arg[1])\n").unwrap();
     let c = retex(&d, &["--luaconly", "-s", "-o", "s.luc", "s.lua"]);
@@ -165,5 +177,158 @@ fn no_font_map_for_missing_characters() {
     let b = retex(&d, &["-ini", "-interaction=nonstopmode", "b.tex"]);
     assert!(!String::from_utf8_lossy(&a.stdout).contains("pdftex.map"));
     assert!(String::from_utf8_lossy(&b.stdout).contains("pdftex.map"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn texedit_runs_at_the_end_after_e() {
+    use std::io::Write;
+    let d = dir("texedit");
+    std::fs::write(d.join("e.tex"), format!("{PLAIN}\n\\undefined\n\\end\n")).unwrap();
+    // Observed with LuaTeX: the command runs through the shell after the
+    // log is complete, with %d and %s replaced.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "e.tex"])
+        .env(
+            "TEXEDIT",
+            "echo \"EDIT %d %s\" > edited.txt; tail -c 4 e.log >> edited.txt",
+        )
+        .current_dir(&d)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"e\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        term.contains("You want to edit file ./e.tex at line 2"),
+        "{term}"
+    );
+    let edited = std::fs::read_to_string(d.join("edited.txt")).unwrap();
+    assert!(edited.starts_with("EDIT 2 ./e.tex\n"), "{edited}");
+    let log = std::fs::read_to_string(d.join("e.log")).unwrap();
+    assert!(edited.ends_with(&log[log.len() - 4..]));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn texmfoutput_when_the_current_directory_is_read_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("texmfoutput");
+    let ro = d.join("ro");
+    std::fs::create_dir_all(&ro).unwrap();
+    std::fs::create_dir_all(d.join("out")).unwrap();
+    std::fs::write(
+        ro.join("m.tex"),
+        format!("{PLAIN}\\immediate\\openout1=w.txt \\immediate\\closeout1 \\end\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o555)).unwrap();
+    if std::fs::write(ro.join("probe"), "").is_ok() {
+        // Running as root: the directory stays writable.
+        let _ = std::fs::remove_dir_all(&d);
+        return;
+    }
+    // Observed with LuaTeX: the log and the files written after it go to
+    // TEXMFOUTPUT; without it the log cannot be written, which is fatal.
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "m.tex"])
+        .env("TEXMFOUTPUT", d.join("out"))
+        .current_dir(&ro)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(d.join("out/m.log").is_file());
+    assert!(d.join("out/w.txt").is_file());
+    let out = retex(&ro, &["-ini", "-interaction=nonstopmode", "m.tex"]);
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        term.contains(
+            "! I can't write on file `m.log'.\nPlease type another transcript file name\n\
+             ! Emergency stop\n"
+        ),
+        "{term}"
+    );
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Runs `retex -ini -shell-escape` in `dir` with `TEXMF_OUTPUT_DIRECTORY`
+/// set to `env`, and the options `args`.
+fn retex_tod(dir: &Path, env: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-shell-escape"])
+        .args(args)
+        .env("TEXMF_OUTPUT_DIRECTORY", env)
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn texmf_output_directory_from_the_environment() {
+    // Observed with LuaTeX: without -output-directory, the variable is the
+    // output directory; with it, Lua and the commands run see the option.
+    let d = dir("tod");
+    std::fs::create_dir_all(d.join("env")).unwrap();
+    std::fs::create_dir_all(d.join("opt")).unwrap();
+    std::fs::write(
+        d.join("o.tex"),
+        format!(
+            "{PLAIN}\\immediate\\openout1=x.txt \\immediate\\closeout1
+\\directlua{{texio.write_nl('log', 'GETENV ' .. tostring(os.getenv('TEXMF_OUTPUT_DIRECTORY')))
+os.execute('echo \"SHELL $TEXMF_OUTPUT_DIRECTORY\"')}}\\end\n"
+        ),
+    )
+    .unwrap();
+    let out = retex_tod(&d, "env", &["o.tex"]);
+    assert!(d.join("env/x.txt").is_file());
+    let log = std::fs::read_to_string(d.join("env/o.log")).unwrap();
+    assert!(log.contains("GETENV env"), "{log}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("SHELL env\n"));
+    let out = retex_tod(&d, "env", &["-output-directory=opt", "o.tex"]);
+    assert!(d.join("opt/x.txt").is_file());
+    let log = std::fs::read_to_string(d.join("opt/o.log")).unwrap();
+    assert!(log.contains("GETENV opt"), "{log}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("SHELL opt\n"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn transcript_name_without_the_output_directory() {
+    // Observed: luatex -output-directory=od names the log `d.log`.
+    let d = dir("odlog");
+    std::fs::create_dir_all(d.join("od")).unwrap();
+    std::fs::write(d.join("d.tex"), format!("{PLAIN}\\end\n")).unwrap();
+    let out = retex(&d, &["-ini", "-output-directory=od", "d.tex"]);
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("Transcript written on d.log."), "{term}");
+    assert!(d.join("od/d.log").is_file());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn formats_run_in_errorstopmode_by_default() {
+    // Observed: `luatex -fmt=luatex` stops at an error (and with no
+    // terminal input, ends the run); retex's formats are built in batch
+    // mode, which must not carry over to the job.
+    let d = dir("errorstop");
+    let luatex = d.join("luatex");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_retex"), &luatex).unwrap();
+    std::fs::write(d.join("u.tex"), "\\undefined x\\end\n").unwrap();
+    let out = Command::new(&luatex)
+        .args(["-fmt=luatex", "u.tex"])
+        .env("RETEX_NO_SNAPSHOT", "1")
+        .current_dir(&d)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("! Undefined control sequence."), "{term}");
+    assert!(term.contains("Fatal error occurred"), "{term}");
     let _ = std::fs::remove_dir_all(&d);
 }

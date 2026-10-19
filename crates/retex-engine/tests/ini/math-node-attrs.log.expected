@@ -1,0 +1,531 @@
+ restricted system commands enabled.
+**math-node-attrs.tex
+(./math-node-attrs.tex
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+glyph 256 a=102 c=97
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+glyph 256 a=102 c=97
+glyph 256 a=104 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 math_char 0
+glyph 256 a=102 c=97
+hlist 21 a=103
+ glyph 256 a=103 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 math_char 0
+glyph 256 a=102 c=97
+hlist 22 a=103
+ glyph 256 a=103 c=98
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 math_char 0
+glyph 256 a=102 c=97
+vlist 24 a=101
+ hlist 21 a=104
+  glyph 256 a=104 c=98
+ kern 0 a=101
+ hlist 22 a=103
+  glyph 256 a=103 c=99
+=== text
+ in 101 noad 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 math_char 0
+hlist 0 a=102
+ glyph 256 a=104 c=97
+ glyph 256 a=106 c=98
+hlist 21 a=107
+ glyph 256 a=107 c=99
+=== text
+ in 101 noad 0
+ in 102 sub_box 0
+ in 103 math_char 0
+hlist 2 a=nil
+ glyph 0 a=nil c=120
+hlist 21 a=103
+ glyph 256 a=103 c=99
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 noad 4
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 noad 5
+ in 108 math_char 0
+ in 109 noad 0
+ in 110 math_char 0
+glyph 256 a=102 c=97
+glue 18 a=102
+glyph 256 a=104 c=43
+glue 18 a=104
+glyph 256 a=106 c=98
+glue 19 a=106
+glyph 256 a=108 c=61
+glue 19 a=108
+glyph 256 a=110 c=99
+=== text
+ in 101 noad 3
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 math_char 0
+hlist 20 a=102
+ glyph 256 a=102 c=97
+vlist 24 a=101
+ hlist 21 a=104
+  glyph 256 a=104 c=98
+ kern 0 a=101
+ hlist 22 a=103
+  glyph 256 a=103 c=99
+=== text
+ in 101 noad 2
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 math_char 0
+vlist 18 a=101
+ kern 0 a=101
+ hlist 0 a=104
+  glue 0 a=104
+  glyph 256 a=104 c=98
+  glue 0 a=104
+ kern 0 a=101
+ hlist 20 a=102
+  hlist 20 a=102
+   glyph 256 a=102 c=97
+ kern 0 a=101
+ hlist 0 a=103
+  glue 0 a=103
+  glyph 256 a=103 c=99
+  glue 0 a=103
+ kern 0 a=101
+=== text
+ in 101 noad 2
+ in 102 math_char 0
+ in 103 math_char 0
+vlist 18 a=101
+ kern 0 a=101
+ hlist 0 a=103
+  glue 0 a=103
+  glyph 256 a=103 c=98
+  glue 0 a=103
+ kern 0 a=101
+ hlist 20 a=102
+  hlist 20 a=102
+   glyph 256 a=102 c=97
+=== text
+ in 101 noad 2
+ in 102 math_char 0
+ in 103 math_char 0
+vlist 18 a=101
+ hlist 20 a=102
+  hlist 20 a=102
+   glyph 256 a=102 c=97
+ kern 0 a=101
+ hlist 0 a=103
+  glue 0 a=103
+  glyph 256 a=103 c=99
+  glue 0 a=103
+ kern 0 a=101
+=== text
+ in 101 noad 2
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+vlist 18 a=101
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+  glyph 256 a=106 c=98
+=== text
+ in 101 noad 1
+ in 102 math_char 0
+hlist 20 a=102
+ glyph 256 a=102 c=80
+=== text
+ in 101 style 0
+ in 102 noad 1
+ in 103 math_char 0
+ in 104 math_char 0
+ in 105 math_char 0
+vlist 18 a=102
+ kern 0 a=102
+ hlist 0 a=105
+  glue 0 a=105
+  glyph 256 a=105 c=97
+  glue 0 a=105
+ kern 0 a=102
+ hlist 20 a=103
+  hlist 20 a=103
+   glyph 256 a=103 c=88
+ kern 0 a=102
+ hlist 0 a=104
+  glue 0 a=104
+  glyph 256 a=104 c=98
+  glue 0 a=104
+ kern 0 a=102
+=== text
+ in 101 fraction 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 sub_mlist 0
+ in 106 noad 0
+ in 107 math_char 0
+hlist 19 a=101
+ hlist 13 a=nil
+ vlist 19 a=101
+  hlist 16 a=104
+   glyph 256 a=104 c=97
+  kern 0 a=101
+  rule 0 a=101
+  kern 0 a=101
+  hlist 0 a=107
+   glue 0 a=107
+   glyph 256 a=107 c=98
+   glue 0 a=107
+ hlist 13 a=nil
+=== text
+ in 101 fraction 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 sub_mlist 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 noad 4
+ in 108 math_char 0
+ in 109 noad 0
+ in 110 math_char 0
+ in 111 sub_mlist 0
+ in 112 noad 0
+ in 113 math_char 0
+hlist 19 a=101
+ hlist 13 a=nil
+ vlist 19 a=101
+  hlist 16 a=104
+   glyph 256 a=106 c=97
+   glyph 256 a=108 c=43
+   glyph 256 a=110 c=98
+  kern 0 a=101
+  rule 0 a=101
+  kern 0 a=101
+  hlist 0 a=113
+   glue 0 a=113
+   glyph 256 a=113 c=99
+   glue 0 a=113
+ hlist 13 a=nil
+=== text
+ in 101 fraction 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 sub_mlist 0
+ in 106 noad 0
+ in 107 math_char 0
+hlist 19 a=101
+ hlist 13 a=nil
+ vlist 19 a=101
+  hlist 16 a=104
+   glyph 256 a=104 c=97
+  kern 0 a=101
+  hlist 0 a=107
+   glue 0 a=107
+   glyph 256 a=107 c=98
+   glue 0 a=107
+ hlist 13 a=nil
+=== text
+ in 101 fraction 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 sub_mlist 0
+ in 106 noad 0
+ in 107 math_char 0
+ in 108 delim 0
+ in 109 delim 0
+hlist 19 a=101
+ hlist 9 a=108
+  glyph 256 a=108 c=0
+ vlist 19 a=101
+  hlist 16 a=104
+   glyph 256 a=104 c=97
+  kern 0 a=101
+  rule 0 a=101
+  kern 0 a=101
+  hlist 0 a=107
+   glue 0 a=107
+   glyph 256 a=107 c=98
+   glue 0 a=107
+ hlist 9 a=109
+  glyph 256 a=109 c=1
+=== text
+ in 101 radical 0
+ in 102 math_char 0
+ in 103 delim 0
+hlist 0 a=101
+ hlist 9 a=103
+  glyph 256 a=103 c=112
+ vlist 28 a=103
+  kern 0 a=103
+  rule 0 a=103
+  kern 0 a=103
+  hlist 20 a=102
+   glyph 256 a=102 c=97
+=== text
+ in 101 radical 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 math_char 0
+ in 108 delim 0
+hlist 0 a=101
+ hlist 9 a=108
+  glyph 256 a=108 c=112
+ vlist 28 a=108
+  kern 0 a=108
+  rule 0 a=108
+  kern 0 a=108
+  hlist 20 a=104
+   glyph 256 a=104 c=97
+   glyph 256 a=106 c=98
+hlist 21 a=107
+ glyph 256 a=107 c=50
+=== text
+ in 101 accent 0
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 math_char 0
+vlist 27 a=101
+ hlist 9 a=104
+  glyph 256 a=104 c=21
+ kern 0 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+=== text
+ in 101 accent 0
+ in 102 sub_mlist 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 math_char 0
+ in 108 math_char 0
+vlist 27 a=101
+ hlist 9 a=108
+  glyph 256 a=108 c=21
+ kern 0 a=101
+ hlist 20 a=104
+  glyph 256 a=104 c=97
+  glyph 256 a=106 c=98
+=== text
+ in 101 noad 11
+ in 102 math_char 0
+vlist 25 a=102
+ kern 0 a=102
+ rule 0 a=102
+ kern 0 a=102
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+=== text
+ in 101 noad 10
+ in 102 math_char 0
+vlist 26 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+ kern 0 a=101
+ rule 0 a=101
+=== text
+ in 101 noad 12
+ in 102 sub_box 0
+vlist 0 a=nil
+ hlist 2 a=nil
+  glyph 0 a=nil c=120
+=== text
+ in 101 noad 9
+ in 102 sub_mlist 0
+ in 103 fence 1
+ in 104 delim 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 fence 3
+ in 108 delim 0
+hlist 0 a=102
+ hlist 9 a=104
+  glyph 256 a=104 c=40
+ glyph 256 a=106 c=97
+ hlist 9 a=108
+  glyph 256 a=108 c=41
+=== text
+ in 101 noad 9
+ in 102 sub_mlist 0
+ in 103 fence 1
+ in 104 delim 0
+ in 105 noad 0
+ in 106 math_char 0
+ in 107 fence 2
+ in 108 delim 0
+ in 109 noad 0
+ in 110 math_char 0
+ in 111 fence 3
+ in 112 delim 0
+hlist 0 a=102
+ hlist 9 a=104
+  glyph 256 a=104 c=40
+ glyph 256 a=106 c=97
+ hlist 9 a=108
+  glyph 256 a=108 c=40
+ glyph 256 a=110 c=98
+ hlist 9 a=112
+  glyph 256 a=112 c=41
+=== text
+ in 101 noad 0
+ in 102 math_char 0
+ in 103 glue 99
+ in 104 noad 0
+ in 105 math_char 0
+ in 106 kern 99
+ in 107 noad 0
+ in 108 math_char 0
+ in 109 penalty 0
+ in 110 noad 0
+ in 111 math_char 0
+glyph 256 a=102 c=97
+glue 0 a=103
+glyph 256 a=105 c=98
+kern 3 a=106
+glyph 256 a=108 c=99
+penalty 0 a=109
+glyph 256 a=111 c=100
+=== text
+ in 101 noad 8
+ in 102 math_char 0
+ in 103 noad 0
+ in 104 math_char 0
+ in 105 noad 9
+ in 106 math_char 0
+ in 107 noad 0
+ in 108 math_char 0
+glyph 256 a=102 c=97
+glue 17 a=102
+glyph 256 a=104 c=98
+glue 17 a=104
+glyph 256 a=106 c=99
+glue 17 a=106
+glyph 256 a=108 c=100
+=== text
+ in 101 choice 0
+ in 102 noad 0
+ in 103 math_char 0
+ in 104 noad 0
+ in 105 math_char 0
+ in 106 noad 0
+ in 107 math_char 0
+ in 108 noad 0
+ in 109 math_char 0
+glyph 256 a=105 c=98
+=== text
+ in 101 style 4
+ in 102 noad 0
+ in 103 math_char 0
+glyph 256 a=103 c=97
+=== text
+ in 101 noad 4
+ in 102 sub_mlist 0
+ in 103 noad 4
+ in 104 math_char 0
+hlist 0 a=102
+ glyph 256 a=104 c=43
+=== text
+ in 101 glue 98
+ in 102 glue 99
+ in 103 noad 0
+ in 104 math_char 0
+glue 98 a=101
+glue 0 a=102
+glyph 256 a=104 c=97
+=== text
+ in 101 radical 2
+ in 102 math_char 0
+ in 103 math_char 0
+ in 104 delim 0
+hlist 0 a=101
+ kern 0 a=103
+ hlist 23 a=103
+  glyph 256 a=103 c=97
+ kern 0 a=103
+ hlist 9 a=104
+  glyph 256 a=104 c=112
+ vlist 28 a=104
+  kern 0 a=104
+  rule 0 a=104
+  kern 0 a=104
+  hlist 20 a=102
+   glyph 256 a=102 c=98
+=== text
+ in 101 radical 4
+ in 102 math_char 0
+ in 103 delim 0
+vlist 14 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+ kern 0 a=101
+ hlist 9 a=103
+  glyph 256 a=103 c=40
+=== text
+ in 101 radical 3
+ in 102 math_char 0
+ in 103 delim 0
+vlist 15 a=101
+ hlist 9 a=103
+  glyph 256 a=103 c=40
+ kern 0 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+=== text
+ in 101 radical 6
+ in 102 math_char 0
+ in 103 delim 0
+vlist 14 a=101
+ hlist 9 a=103
+  glyph 256 a=103 c=40
+ kern 0 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+=== text
+ in 101 radical 5
+ in 102 math_char 0
+ in 103 delim 0
+vlist 15 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+ kern 0 a=101
+ hlist 9 a=103
+  glyph 256 a=103 c=40
+=== text
+ in 101 accent 0
+ in 102 math_char 0
+ in 103 math_char 0
+vlist 27 a=101
+ hlist 20 a=102
+  glyph 256 a=102 c=97
+ hlist 9 a=103
+  glyph 256 a=103 c=21)
+No pages of output.
+

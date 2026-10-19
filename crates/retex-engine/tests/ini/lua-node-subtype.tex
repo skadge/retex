@@ -1,0 +1,33 @@
+% A style node's subtype is its style; nodes of types without subtypes
+% read their subtype field as nil.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{
+  local n = node.new("style")
+  texio.write_nl("new: " .. n.subtype .. " " .. n.style)
+  n.style = 3 texio.write_nl("style=3: " .. n.subtype .. " " .. n.style)
+  n.subtype = 5 texio.write_nl("subtype=5: " .. n.subtype .. " " .. n.style)
+  node.free(n)
+  n = node.new("style", 6)
+  texio.write_nl("new 6: " .. n.subtype .. " " .. n.style)
+  node.free(n)
+  for _, t in ipairs{"local_par", "temp", "glue_spec"} do
+    n = node.new(t)
+    local d = node.direct.todirect(n)
+    texio.write_nl(t .. ": " .. tostring(n.subtype) .. " "
+      .. tostring(node.direct.getsubtype(d)) .. " "
+      .. tostring(node.direct.getfield(d, "subtype")))
+    node.free(n)
+  end
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    for m, id, sub in node.traverse(h) do
+      if id == node.id("style") then
+        texio.write_nl("mlist style: " .. sub .. " " .. m.subtype .. " " .. m.style)
+      end
+    end
+    node.flush_list(h)
+    return nil
+  end)
+}
+\setbox0\hbox{$\scriptstyle\displaystyle\mathchoice{}{}{}{}$}
+\end

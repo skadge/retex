@@ -1,0 +1,54 @@
+% \mathflattenmode: which single noads a math group is flattened to (1 ord, 2 bin, 4 rel, 8 punct, 16 inner).
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\delcode`(="028300 \delcode`)="029301 \mathcode`+="202B \mathcode`=="303D
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\directlua{
+  local function walk(h, f)
+    for n in node.traverse(h) do
+      f(n)
+      for _, k in ipairs{"nucleus", "sub", "sup", "num", "denom", "degree", "left", "right", "middle", "delim", "accent", "bot_accent", "top_accent", "overlay_accent", "display", "text", "script", "scriptscript"} do
+        local ok, v = pcall(function() return n[k] end)
+        if ok and v and type(v) ~= "number" and type(v) ~= "string" and type(v) ~= "boolean" then walk(v, f) end
+      end
+      if n.id == node.id("sub_mlist") then walk(n.list, f) end
+    end
+  end
+  local function dump(h, ind)
+    for n in node.traverse(h) do
+      local s = ind .. node.type(n.id) .. " " .. tostring(n.subtype)
+        .. " a=" .. tostring(node.get_attribute(n, 1))
+      if n.id == node.id("glyph") then s = s .. " c=" .. n.char end
+      texio.write_nl(s)
+      if n.id == node.id("hlist") or n.id == node.id("vlist") then dump(n.list, ind .. "  ") end
+    end
+  end
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    local k = 100
+    texio.write_nl("=== " .. style)
+    walk(h, function(n)
+      k = k + 1
+      node.set_attribute(n, 1, k)
+      if k < 107 then texio.write_nl("  in " .. k .. " " .. node.type(n.id) .. " " .. tostring(n.subtype)) end
+    end)
+    local r = node.mlist_to_hlist(h, style, pen)
+    dump(r, "")
+    return r
+  end)
+}
+\def\t#1{\setbox0\hbox{$#1$}}
+\def\all{\t{x{a}}\t{x{\mathbin{a}}}\t{x{\mathrel{a}}}\t{x{\mathpunct{a}}}\t{x{\mathinner{a}}}\t{x{\mathop{a}}}\t{x{\mathopen{a}}}\t{x{\mathclose{a}}}\t{x{a^b}}\t{x{\mathaccent"7015 a}}\t{x_{\mathaccent"7015 a}}}
+\directlua{texio.write_nl("MODE default " .. tex.mathflattenmode)}\all
+\mathflattenmode=0 \directlua{texio.write_nl("MODE 0")}\all
+\mathflattenmode=31 \directlua{texio.write_nl("MODE 31")}\all
+\mathflattenmode=255 \directlua{texio.write_nl("MODE 255")}\all
+\mathflattenmode=2 \directlua{texio.write_nl("MODE 2")}\all
+\mathflattenmode=5 \directlua{texio.write_nl("MODE 5")}\all
+\mathflattenmode=9 \directlua{texio.write_nl("MODE 9")}\all
+\mathflattenmode=17 \directlua{texio.write_nl("MODE 17")}\all
+\end

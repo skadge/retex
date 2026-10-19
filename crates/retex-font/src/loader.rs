@@ -84,7 +84,12 @@ impl FontLoader {
     pub fn resolve(&mut self, request: &FontRequest, size: i32) -> Result<PathBuf, Error> {
         let not_found = || Error::NotFound(request.raw.clone());
         match &request.source {
-            FontSource::File(n) => self.find_file(n).ok_or_else(not_found),
+            // A file not found through kpathsea may be one of the system
+            // fonts that luaotfload indexes (observed for ~/.fonts).
+            FontSource::File(n) => match self.find_file(n) {
+                Some(p) => Ok(p),
+                None => self.find_indexed_file(n).ok_or_else(not_found),
+            },
             FontSource::Any(n) => match self.find_file(n) {
                 Some(p) => Ok(p),
                 None => self.find_name(n, request, size).ok_or_else(not_found),
@@ -94,21 +99,45 @@ impl FontLoader {
     }
 
     fn find_name(&mut self, name: &str, request: &FontRequest, size: i32) -> Option<PathBuf> {
+        self.names()
+            .lookup(name, request.style, size)
+            .map(Path::to_path_buf)
+    }
+
+    /// The indexed font file named `name` (with its extension).
+    fn find_indexed_file(&mut self, name: &str) -> Option<PathBuf> {
+        self.names()
+            .entries
+            .iter()
+            .find(|e| e.path.file_name().is_some_and(|f| f == name))
+            .map(|e| e.path.clone())
+    }
+
+    /// The font name database, built on first use.
+    fn names(&mut self) -> &NameDatabase {
         if self.names.is_none() {
             let mut k = self.kpse.borrow_mut();
             let mut elts = k.search_path(FileFormat::OpenType).to_vec();
             elts.extend_from_slice(k.search_path(FileFormat::TrueType));
             drop(k);
-            let dirs: Vec<PathBuf> = elts
+            let mut dirs: Vec<PathBuf> = elts
                 .iter()
                 .map(|e| PathBuf::from(e.trim_start_matches("!!").trim_end_matches('/')))
                 .collect();
+            // Then the system font directories luaotfload also indexes,
+            // unless the search paths cover them already (directories are
+            // scanned recursively).
+            for d in crate::fontconfig::font_dirs() {
+                let covered = dirs
+                    .iter()
+                    .any(|e| !e.as_os_str().is_empty() && e != Path::new(".") && d.starts_with(e));
+                if !covered {
+                    dirs.push(d);
+                }
+            }
             self.names = Some(NameDatabase::scan(&dirs));
         }
-        self.names
-            .as_ref()?
-            .lookup(name, request.style, size)
-            .map(Path::to_path_buf)
+        self.names.get_or_insert_default()
     }
 
     /// Returns the parsed font file at `path`, parsing it on first use.

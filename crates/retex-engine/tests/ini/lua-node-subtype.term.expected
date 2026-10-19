@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+(./lua-node-subtype.tex
+new: 0 display
+style=3: 3 crampedtext
+subtype=5: 3 crampedtext
+new 6: 6 scriptscript
+local_par: nil 0 0
+temp: nil 0 0
+glue_spec: nil 0 0
+mlist style: 4 4 script
+mlist style: 0 0 display)
+No pages of output.
+Transcript written on lua-node-subtype.log.

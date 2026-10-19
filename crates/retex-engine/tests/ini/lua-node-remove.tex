@@ -1,0 +1,23 @@
+% node.remove leaves the removed node's own links.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua{
+  local a, b, c = node.new("glue"), node.new("kern"), node.new("penalty")
+  a.next = b b.prev = a b.next = c c.prev = b
+  local h, cur = node.remove(a, b)
+  texio.write_nl("remove middle: head=" .. node.type(h.id) .. " cur=" .. tostring(cur and node.type(cur.id))
+    .. " b.next=" .. tostring(b.next and node.type(b.next.id)) .. " b.prev=" .. tostring(b.prev and node.type(b.prev.id))
+    .. " a.next=" .. node.type(a.next.id))
+  local h2, cur2 = node.remove(a, a)
+  texio.write_nl("remove head: head=" .. tostring(h2 and node.type(h2.id)) .. " cur=" .. tostring(cur2 and node.type(cur2.id))
+    .. " a.next=" .. tostring(a.next and node.type(a.next.id)) .. " c.prev=" .. tostring(c.prev and node.type(c.prev.id)))
+  local h3, cur3 = node.remove(c, c)
+  texio.write_nl("remove last: head=" .. tostring(h3) .. " cur=" .. tostring(cur3)
+    .. " c.next=" .. tostring(c.next) .. " c.prev=" .. tostring(c.prev))
+  local d = node.direct
+  local x, y, z = d.new("glue"), d.new("kern"), d.new("penalty")
+  d.setlink(x, y) d.setlink(y, z)
+  local dh, dc = d.remove(x, y)
+  texio.write_nl("direct remove: " .. tostring(d.getnext(y) and node.type(d.getid(d.getnext(y)))) .. " " .. tostring(d.getprev(y) and node.type(d.getid(d.getprev(y)))))
+}
+\end

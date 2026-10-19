@@ -1,0 +1,199 @@
+ restricted system commands enabled.
+**math-delimiter-over.tex
+(./math-delimiter-over.tex
+=== text
+vlist 14 w=284272 h=754574 d=163840 s=0
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5
+ kern 0 65536
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 15 w=284272 h=491520 d=492430 s=0
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 131072
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5
+=== text
+vlist 14 w=346416 h=839224 d=0 s=0
+ hlist 9 w=346416 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 -98304
+ hlist 20 w=346416 h=282168 d=0 s=0
+  glyph 256 c=97 f=1
+=== text
+vlist 15 w=346416 h=282168 d=294912 s=0
+ hlist 20 w=346416 h=282168 d=0 s=0
+  glyph 256 c=97 f=1
+ kern 0 -360448
+ hlist 9 w=346416 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=294915 h=249401 d=0 s=0
+ hlist 20 w=294915 h=52793 d=0 s=0
+  glyph 256 c=58 f=5
+ kern 0 117967
+ hlist 9 w=294915 h=78641 d=0 s=0
+  glyph 256 c=122 f=3
+=== text
+vlist 15 w=294915 h=69176 d=183503 s=0
+ hlist 20 w=294915 h=69176 d=0 s=0
+  glyph 256 c=58 f=1
+ kern 0 104862
+ hlist 9 w=294915 h=78641 d=0 s=0
+  glyph 256 c=122 f=3
+=== text
+vlist 14 w=491803 h=852877 d=163840 s=0
+ hlist 20 w=491803 h=197518 d=98303 s=0
+  glyph 256 c=97 f=5
+  hlist 22 w=207531 h=227555 d=0 s=98303
+   glyph 256 c=98 f=6
+ kern 0 65536
+ hlist 9 w=491803 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=576884 h=839224 d=98303 s=0
+ hlist 9 w=576884 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 -98304
+ hlist 20 w=576884 h=282168 d=98303 s=0
+  glyph 256 c=97 f=1
+  hlist 22 w=230468 h=318577 d=0 s=98303
+   glyph 256 c=98 f=5
+=== text
+vlist 14 w=284272 h=1508238 d=163840 s=0
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5
+ kern 0 819200
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 15 w=284272 h=491520 d=1966080 s=0
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 1604722
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5
+=== text
+vlist 14 w=346416 h=1146880 d=0 s=0
+ hlist 9 w=346416 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 209352
+ hlist 20 w=346416 h=282168 d=0 s=0
+  glyph 256 c=97 f=1
+=== text
+vlist 15 w=346416 h=282168 d=1474560 s=0
+ hlist 20 w=346416 h=282168 d=0 s=0
+  glyph 256 c=97 f=1
+ kern 0 819200
+ hlist 9 w=346416 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=294915 h=1363513 d=0 s=0
+ hlist 20 w=294915 h=52793 d=0 s=0
+  glyph 256 c=58 f=5
+ kern 0 1232079
+ hlist 9 w=294915 h=78641 d=0 s=0
+  glyph 256 c=122 f=3
+=== text
+vlist 15 w=294915 h=69176 d=1887439 s=0
+ hlist 20 w=294915 h=69176 d=0 s=0
+  glyph 256 c=58 f=1
+ kern 0 1808798
+ hlist 9 w=294915 h=78641 d=0 s=0
+  glyph 256 c=122 f=3
+=== text
+vlist 14 w=491803 h=1508238 d=163840 s=0
+ hlist 20 w=491803 h=197518 d=98303 s=0
+  glyph 256 c=97 f=5
+  hlist 22 w=207531 h=227555 d=0 s=98303
+   glyph 256 c=98 f=6
+ kern 0 720897
+ hlist 9 w=491803 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=576884 h=1146880 d=98303 s=0
+ hlist 9 w=576884 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 209352
+ hlist 20 w=576884 h=282168 d=98303 s=0
+  glyph 256 c=97 f=1
+  hlist 22 w=230468 h=318577 d=0 s=98303
+   glyph 256 c=98 f=5
+=== text
+vlist 14 w=284272 h=1147790 d=163840 s=0
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5
+ kern 0 458752
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 15 w=284272 h=491520 d=951182 s=0
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 589824
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5
+=== text
+vlist 14 w=346416 h=1232440 d=0 s=0
+ hlist 9 w=346416 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 294912
+ hlist 20 w=346416 h=282168 d=0 s=0
+  glyph 256 c=97 f=1
+=== text
+vlist 15 w=346416 h=282168 d=753664 s=0
+ hlist 20 w=346416 h=282168 d=0 s=0
+  glyph 256 c=97 f=1
+ kern 0 98304
+ hlist 9 w=346416 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=294915 h=590186 d=0 s=0
+ hlist 20 w=294915 h=52793 d=0 s=0
+  glyph 256 c=58 f=5
+ kern 0 458752
+ hlist 9 w=294915 h=78641 d=0 s=0
+  glyph 256 c=122 f=3
+=== text
+vlist 15 w=294915 h=69176 d=589824 s=0
+ hlist 20 w=294915 h=69176 d=0 s=0
+  glyph 256 c=58 f=1
+ kern 0 511183
+ hlist 9 w=294915 h=78641 d=0 s=0
+  glyph 256 c=122 f=3
+=== text
+vlist 14 w=491803 h=1246093 d=163840 s=0
+ hlist 20 w=491803 h=197518 d=98303 s=0
+  glyph 256 c=97 f=5
+  hlist 22 w=207531 h=227555 d=0 s=98303
+   glyph 256 c=98 f=6
+ kern 0 458752
+ hlist 9 w=491803 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=576884 h=1232440 d=98303 s=0
+ hlist 9 w=576884 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 294912
+ hlist 20 w=576884 h=282168 d=98303 s=0
+  glyph 256 c=97 f=1
+  hlist 22 w=230468 h=318577 d=0 s=98303
+   glyph 256 c=98 f=5
+=== text
+vlist 14 w=254863 h=705422 d=163840 s=0
+ hlist 20 w=254863 h=141084 d=0 s=0
+  glyph 256 c=97 f=6
+ kern 0 72818
+ hlist 9 w=254863 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+=== text
+vlist 14 w=284272 h=761856 d=0 s=0
+ hlist 9 w=284272 h=491520 d=163840 s=0
+  glyph 256 c=40 f=4
+ kern 0 -91022
+ hlist 20 w=284272 h=197518 d=0 s=0
+  glyph 256 c=97 f=5)
+No pages of output.
+

@@ -180,6 +180,7 @@ impl Engine {
             );
         }
         let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Error, message);
+        d.facts = self.error_facts(&d.message);
         if let Some((file, line, source, column)) = self.source_location() {
             d.file = Some(file);
             d.line = Some(line);
@@ -194,6 +195,70 @@ impl Engine {
         if let Some(list) = self.diagnostics.as_mut() {
             list.push(d);
         }
+    }
+
+    /// Facts about the error being reported, for the explanations of the
+    /// default output mode (see [`crate::diag::Diagnostic::facts`]).
+    fn error_facts(&mut self, message: &str) -> Vec<(String, String)> {
+        let mut facts = Vec::new();
+        if message.starts_with("Undefined control sequence") && self.cur_cs != crate::hash::NO_CS {
+            let name = self.hash.name(self.cur_cs).to_vec();
+            let similar = self.similar_defined_names(&name);
+            if !similar.is_empty() {
+                facts.push(("similar".to_owned(), similar.join(" ")));
+            }
+        }
+        if message.starts_with("Missing $ inserted") {
+            let tok = if self.cur_cmd == crate::cmd::Cmd::ParEnd {
+                // `\par` under any name (`\tex_par:D`, an empty line).
+                "\\par".to_owned()
+            } else if self.cur_cs != crate::hash::NO_CS {
+                let cs = self.cur_cs;
+                String::from_utf8_lossy(&self.print_to_string(|e| e.print_cs(cs)))
+                    .trim_end()
+                    .to_owned()
+            } else {
+                char::from_u32(self.cur_chr)
+                    .map(String::from)
+                    .unwrap_or_default()
+            };
+            facts.push(("token".to_owned(), tok));
+            if self.mode.abs_kind() == crate::maincontrol::ModeKind::Math {
+                let line = self.cur_list().mode_line.unsigned_abs();
+                facts.push(("math_line".to_owned(), line.to_string()));
+            }
+        }
+        facts
+    }
+
+    /// Defined control sequences whose names are close to `name` (a
+    /// typo), best first, at most three; internal names (with `@`, `_` or
+    /// `:`) only when `name` looks internal too.
+    fn similar_defined_names(&self, name: &[u8]) -> Vec<String> {
+        let internal = |n: &[u8]| n.iter().any(|&b| matches!(b, b'@' | b'_' | b':'));
+        let max = if name.len() < 4 { 1 } else { 2 };
+        let mut found: Vec<(usize, Vec<u8>)> = self
+            .hash
+            .iter_named()
+            .filter(|(n, _)| {
+                n.len() > 1
+                    && n.iter()
+                        .all(|b| !b.is_ascii_whitespace() && !b.is_ascii_control())
+            })
+            .filter(|(n, _)| !internal(n) || internal(name))
+            .filter(|(_, id)| self.eqtb.meaning(*id).cmd != crate::cmd::Cmd::UndefinedCs)
+            .filter_map(|(n, _)| {
+                crate::diag::edit_distance_within(name, n, max).map(|d| (d, n.to_vec()))
+            })
+            .filter(|(d, _)| *d > 0)
+            .collect();
+        found.sort();
+        found.dedup();
+        found
+            .into_iter()
+            .take(3)
+            .map(|(_, n)| format!("\\{}", String::from_utf8_lossy(&n)))
+            .collect()
     }
 
     /// Starts an error message given as bytes.
@@ -302,6 +367,11 @@ impl Engine {
     /// Reads a line from the terminal, echoing it to the log
     /// (`term_input`, §71). End of input is fatal, as in TeX.
     pub fn term_input(&mut self) -> Vec<u32> {
+        self.prompted = true;
+        if self.printer.term_quiet {
+            let prompt = std::mem::take(&mut self.printer.quiet_line);
+            self.show_before_prompt(&String::from_utf8_lossy(&prompt));
+        }
         self.printer.update_terminal();
         let mut line = String::new();
         match std::io::stdin().read_line(&mut line) {
@@ -330,8 +400,37 @@ impl Engine {
         self.term_input()
     }
 
-    /// Asks the user what to do about an error (§84–§93).
+    /// Default output mode: calls the prompt hook with the diagnostics not
+    /// shown yet and the prompt.
+    fn show_before_prompt(&mut self, prompt: &str) -> bool {
+        let Some(mut hook) = self.prompt_hook.take() else {
+            return true;
+        };
+        let list = self.diagnostics.as_deref().unwrap_or(&[]);
+        let from = self.diagnostics_shown.min(list.len());
+        let shown = hook(&list[from..], prompt);
+        self.diagnostics_shown = list.len();
+        self.prompt_hook = Some(hook);
+        shown
+    }
+
+    /// Asks the user what to do about an error (§84–§93). In the default
+    /// output mode, the error is shown as a diagnostic and TeX's dialog
+    /// then runs on the terminal as usual.
     fn terminal_error_stop(&mut self) {
+        let quiet = self.printer.term_quiet;
+        if quiet && self.err.interaction == Interaction::ErrorStop {
+            if !self.show_before_prompt("") {
+                return;
+            }
+            self.printer.term_quiet = false;
+            self.printer.quiet_line.clear();
+        }
+        self.terminal_error_dialog();
+        self.printer.term_quiet = quiet;
+    }
+
+    fn terminal_error_dialog(&mut self) {
         loop {
             if self.err.interaction != Interaction::ErrorStop {
                 return;
@@ -381,6 +480,7 @@ impl Engine {
                         self.printer.print_bytes(&name);
                         self.printer.print_str(" at line ");
                         self.printer.print_int(line.into());
+                        self.edit_request = Some((name, line));
                         self.err.interaction = Interaction::Scroll;
                         self.jump_out();
                     }
@@ -629,6 +729,10 @@ impl Engine {
 
     /// Ends the run (`jump_out`): closes files and unwinds to the driver.
     pub fn jump_out(&mut self) -> ! {
+        if self.prompt_hook.is_some() {
+            // Out of an error dialog (`X`): the default mode stays quiet.
+            self.printer.term_quiet = true;
+        }
         self.close_files_and_terminate();
         std::panic::resume_unwind(Box::new(JumpOut));
     }

@@ -627,6 +627,18 @@ COLR/CPAL (versions 0 and 1) and SVG-in-OpenType glyphs, embedded as PDF
 graphics. LuaTeX handles them poorly. Partly shared with P1's SVG
 rendering.
 
+### P14 — TeX Live 2026 (and other TeX Live versions)
+retex follows LuaTeX 1.22 and TeX Live 2025, the installed reference. With
+TeX Live 2026's LaTeX, retex cannot build the format: the kernel's hook
+code (`\__hook_double_hashes_output_aux:N`, an `\if_meaning:w` of
+`\tex_alignmark:D`) relies on behaviour of the LuaTeX that TeX Live 2026
+ships. Observe that luatex (running it, not reading its source), implement
+the differences, choosing between the 1.22 and newer behaviour from the
+format or kernel loaded, and keep TeX Live 2025's exactly as it is. The
+native macros already accept the definitions of TeX Live 2022–2024 (branch
+`perf-native`); 2026's follow once its format builds. Findings so far:
+`docs/tl2026.md` on that branch.
+
 ## Status
 
 | milestone | status |
@@ -639,4 +651,5 @@ rendering.
 | M6, M7 | not started |
 | P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros under way on branch `perf-native`) |
 | P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
+| P14 | after 1.0: TeX Live 2026 (its LaTeX format does not build yet) |
 | complex project | reference build works (lualatex → biber → lualatex ×2, 33.7 s in total, so the target is ≤ 3.4 s); 9 of 30 pages match `output.pdf` (TL2023) at 75 dpi, and the others differ through package updates, mainly footmisc 7.0b `para` footnotes |

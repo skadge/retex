@@ -1,0 +1,18 @@
+% Alignment rows, vertical cells and a valign's preamble go through the pack filters.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\rm=cmr10 \rm
+\directlua{
+  callback.register("hpack_filter", function(h, group)
+    texio.write_nl("hpack " .. group .. " head=" .. tostring(h and node.type(h.id))
+      .. " nest=" .. tex.nest.ptr .. " top=" .. node.type(tex.nest.top.head.id))
+    return true
+  end)
+  callback.register("vpack_filter", function(h, group)
+    texio.write_nl("vpack " .. group .. " head=" .. tostring(h and node.type(h.id)) .. " nest=" .. tex.nest.ptr)
+    return true
+  end)
+}
+\setbox0\vbox{\halign{#&#\cr x&y\cr\noalign{\kern1pt} z\cr}}
+\setbox0\hbox{\valign{#\cr \hbox{x}\cr}}
+\end

@@ -187,43 +187,10 @@ where
     factory.call((inner, setname))
 }
 
-/// Output set aside by running `tex.runtoks` calls (see [`defer_printed`]).
-#[derive(Default)]
-pub(crate) struct DeferredPrints(Vec<Vec<LuaItem>>);
-
-/// Takes all that Lua printed and TeX did not read yet (`tex.runtoks`),
-/// including what enclosing `tex.runtoks` calls set aside.
+/// Takes all that Lua printed and TeX did not read yet (`tex.runtoks`).
 pub(crate) fn take_printed(lua: &Lua) -> Vec<LuaItem> {
-    let mut out: Vec<LuaItem> = lua
-        .app_data_mut::<DeferredPrints>()
-        .map(|mut d| d.0.iter_mut().flat_map(std::mem::take).collect())
-        .unwrap_or_default();
-    out.extend(
-        lua.app_data_mut::<PrintStack>()
-            .map(|mut ps| ps.0.iter_mut().flat_map(std::mem::take).collect::<Vec<_>>())
-            .unwrap_or_default(),
-    );
-    out
-}
-
-/// Sets aside all that was printed and not read yet, at the start of a
-/// `tex.runtoks` call: it is read before the call's own output, as a
-/// separate input level, unless a nested `tex.runtoks` reads it first.
-pub(crate) fn defer_printed(lua: &Lua) {
-    let items = take_printed(lua);
-    if lua.app_data_ref::<DeferredPrints>().is_none() {
-        lua.set_app_data(DeferredPrints::default());
-    }
-    if let Some(mut d) = lua.app_data_mut::<DeferredPrints>() {
-        d.0.push(items);
-    }
-}
-
-/// Takes back what [`defer_printed`] set aside (empty if a nested
-/// `tex.runtoks` read it).
-pub(crate) fn take_deferred(lua: &Lua) -> Vec<LuaItem> {
-    lua.app_data_mut::<DeferredPrints>()
-        .and_then(|mut d| d.0.pop())
+    lua.app_data_mut::<PrintStack>()
+        .map(|mut ps| ps.0.iter_mut().flat_map(std::mem::take).collect::<Vec<_>>())
         .unwrap_or_default()
 }
 
@@ -358,6 +325,13 @@ impl LuaTexHost {
         let host = LuaTexHost::new()?;
         engine.lua = Some(host.clone() as Rc<dyn LuaHost>);
         Ok(host)
+    }
+
+    /// Makes `io.open` and `io.lines` honour `openin_any` and
+    /// `openout_any`, as LuaTeX does when it typesets (not in `texlua`
+    /// scripts, observed).
+    pub fn check_io_names(&self) -> mlua::Result<()> {
+        kpselib::check_io_names(&self.lua)
     }
 
     /// `-safer`, as observed with LuaTeX: the functions that run programs

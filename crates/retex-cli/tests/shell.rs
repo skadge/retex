@@ -8,6 +8,11 @@ use std::process::Command;
 /// Runs `retex -ini` with option `opt` (if any) on a file that reports the
 /// shell escape behaviour in the log; returns the report lines.
 fn run(tag: &str, opt: Option<&str>) -> Vec<String> {
+    run_with(tag, opt, &[])
+}
+
+/// [`run`] with environment variables `env`.
+fn run_with(tag: &str, opt: Option<&str>, env: &[(&str, &str)]) -> Vec<String> {
     let dir = std::env::temp_dir().join(format!("retex-shell-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -38,6 +43,7 @@ show("end")
         cmd.arg(o);
     }
     cmd.args(["-interaction=nonstopmode", "t.tex"])
+        .envs(env.iter().copied())
         .current_dir(&dir)
         .output()
         .unwrap();
@@ -98,6 +104,34 @@ fn disabled() {
     );
 }
 
+/// The first lines of [`run`]'s report: the mode and `os.execute()`.
+fn mode(tag: &str, opt: Option<&str>, env: &[(&str, &str)]) -> Vec<String> {
+    run_with(tag, opt, env).into_iter().take(2).collect()
+}
+
+#[test]
+fn mode_from_the_environment() {
+    // Observed with LuaTeX: `t`, `y`, `1` and words starting so enable,
+    // `p` restricts, anything else disables; options win.
+    for (value, m) in [("t", 1), ("yes", 1), ("1", 1), ("p", 2), ("P", 0), ("f", 0)] {
+        let status = format!("status 1:{m}");
+        let execute = format!("execute() 1:{m}");
+        assert_eq!(
+            mode(&format!("env-{value}"), None, &[("shell_escape", value)]),
+            [status, execute],
+            "shell_escape={value}"
+        );
+    }
+    assert_eq!(
+        mode(
+            "env-opt",
+            Some("-shell-restricted"),
+            &[("shell_escape", "f")]
+        ),
+        ["status 1:2", "execute() 1:2"]
+    );
+}
+
 /// Runs `retex -ini` with option `opt` on a file that reads pipes
 /// (`\openin1=|"cmd"`); returns the `PIPE` lines of the log.
 fn run_pipes(tag: &str, opt: Option<&str>) -> Vec<String> {
@@ -145,5 +179,50 @@ fn pipes_follow_the_shell_escape_mode() {
     assert_eq!(
         run_pipes("off", Some("-no-shell-escape")),
         ["eof", "eof", "eof"]
+    );
+}
+
+#[test]
+fn restricted_commands_with_single_quotes_are_refused() {
+    // Observed: in restricted mode luatex refuses a command line with a
+    // single quote anywhere; double quotes are fine.
+    let dir = std::env::temp_dir().join(format!("retex-shell-{}-quote", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("q.tex"),
+        r#"\catcode`\{=1 \catcode`\}=2
+\directlua{
+local a, b = os.execute([[kpsewhich 'article.cls']])
+texio.write_nl("log", "SH execute " .. tostring(a) .. "," .. tostring(b))
+local f, m = io.popen([[kpsewhich arti'cle.cls]])
+texio.write_nl("log", "SH popen " .. tostring(f) .. "," .. tostring(m))
+f = io.popen([[kpsewhich "article.cls"]])
+texio.write_nl("log", "SH double " .. tostring(f ~= nil))
+}
+\end
+"#,
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-ini",
+            "-shell-restricted",
+            "-interaction=nonstopmode",
+            "q.tex",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("q.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let lines: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("SH ")).collect();
+    assert_eq!(
+        lines,
+        [
+            "execute nil,Quoting error in system command line.",
+            "popen nil,bad command line quoting",
+            "double true)",
+        ]
     );
 }

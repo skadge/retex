@@ -332,7 +332,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 return Err(mlua::Error::runtime("font.define: table expected"));
             };
             let info = crate::fonttable::font_from_table(&tbl)?;
-            with_engine(lua, |e| i64::from(e.register_font(info)))
+            // Observed: a font defined from Lua holds a Lua reference.
+            with_engine(lua, |e| {
+                e.nodes.lua_refs.font_defined(false);
+                i64::from(e.register_font(info))
+            })
         })?,
     )?;
     t.set(

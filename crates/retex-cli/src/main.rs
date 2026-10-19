@@ -4,6 +4,7 @@
 //! start with one or two dashes (`-ini`, `--interaction=nonstopmode`,
 //! `-jobname=x`), and the remaining arguments form the first input line.
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 /// The memory allocator (see [`alloc`]).
@@ -13,7 +14,10 @@ static GLOBAL: alloc::MiMalloc = alloc::MiMalloc;
 mod alloc;
 mod bib;
 mod cmdline;
+mod explain;
+mod lint;
 mod pdfout;
+mod progress;
 mod report;
 mod snapshot;
 mod watch;
@@ -55,6 +59,68 @@ fn set_line_lengths(engine: &mut Engine, kpse: &retex_kpath::Kpathsea) {
     if let Some(n) = var("half_error_line").filter(|&n| n >= 30) {
         p.half_error_line = n.min(p.error_line - 15);
     }
+}
+
+/// The answer `E` at an error, as web2c's TeX does it after the run: the
+/// command `TEXEDIT` (by default `vi +%d '%s'`) runs through the shell
+/// with `%d` replaced by the line number and `%s` by the file name (each
+/// at most once; a second one is fatal, observed).
+fn call_edit(editor: Option<&str>, file: &str, line: i32) {
+    let editor = editor.unwrap_or("vi +%d '%s'");
+    let mut cmd = String::new();
+    let (mut line_done, mut file_done) = (false, false);
+    let mut rest = editor;
+    while let Some(i) = rest.find('%') {
+        cmd.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let (done, value) = match after.as_bytes().first() {
+            Some(b'd') => (&mut line_done, line.to_string()),
+            Some(b's') => (&mut file_done, file.to_owned()),
+            _ => {
+                cmd.push('%');
+                rest = after;
+                continue;
+            }
+        };
+        if *done {
+            let program = std::env::args().next().unwrap_or_else(|| "retex".into());
+            eprintln!(
+                "{program}: fatal: call_edit: `%{}' appears twice in editor command: `{}'.",
+                &after[..1],
+                &after[1..]
+            );
+            std::process::exit(1);
+        }
+        *done = true;
+        cmd.push_str(&value);
+        rest = &after[1..];
+    }
+    cmd.push_str(rest);
+    let _ = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&cmd)
+        .status();
+}
+
+/// The shell escape mode set by the `shell_escape` variable of texmf.cnf
+/// or the environment, used without a command-line option: `t`, `y` or
+/// `1` (or any value starting so) enable it, `p` restricts it, anything
+/// else disables it (observed with LuaTeX; `P` disables it).
+fn configured_shell_escape(args: &Args) -> Option<u8> {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    if let Some(p) = &args.progname {
+        kopts.progname = p.clone();
+    }
+    kopts.cnf_lines = args.cnf_lines.clone();
+    let value = retex_kpath::Kpathsea::new(kopts)
+        .ok()?
+        .var_value("shell_escape")?;
+    Some(match value.bytes().next() {
+        Some(b't' | b'y' | b'1') => 1,
+        Some(b'p') => 2,
+        _ => 0,
+    })
 }
 
 /// The process environment without the search paths a job may set
@@ -99,8 +165,13 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
         retex_kpath::Kpathsea::new(kopts)
     };
     match kpse {
-        Ok(k) => {
+        Ok(mut k) => {
             set_line_lengths(&mut engine, &k);
+            // LuaTeX sets TEXMF_OUTPUT_DIRECTORY from -output-directory,
+            // which matters to the checks of openout_any.
+            if let Some(d) = &opts.output_dir {
+                k.set_output_directory(Some(d.to_string_lossy().into_owned()));
+            }
             engine.kpse = Some(retex_kpath::shared(k));
         }
         Err(e) => eprintln!("retex: kpathsea: {e}"),
@@ -108,6 +179,9 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
     retex_engine::timing::mark("create: kpathsea");
     match retex_lua::LuaTexHost::attach(&mut engine) {
         Ok(host) => {
+            if let Err(e) = host.check_io_names() {
+                eprintln!("retex: {e}");
+            }
             if job.is_some_and(|s| s.safer)
                 && let Err(e) = host.make_safer()
             {
@@ -439,6 +513,11 @@ struct PassResult {
     read: Vec<(std::path::PathBuf, Option<u64>)>,
     /// Errors and warnings (default output mode).
     diagnostics: Vec<retex_engine::diag::Diagnostic>,
+    /// The errors shown while the job ran (at terminal prompts, as they
+    /// happened), this pass and earlier ones.
+    shown_errors: Vec<report::ErrorKey>,
+    /// Whether the pass read from the terminal.
+    prompted: bool,
     /// The output file: name, pages, bytes.
     output: Option<(String, u32, u64)>,
     /// The log file name.
@@ -449,6 +528,32 @@ struct PassResult {
     format: Option<std::path::PathBuf>,
 }
 
+/// The engine's progress hook (default output mode): the pages shipped,
+/// the errors so far.
+fn on_progress(engine: &mut Engine) {
+    progress::set_pages(engine.total_pages);
+    if let Some(d) = &engine.diagnostics {
+        report::live(d);
+    }
+}
+
+/// `os.execute` that writes the command's output to the log (default
+/// output mode). Without shell escape, `os.execute` and `io.popen` are not
+/// there, and nothing changes.
+const QUIET_EXECUTE: &str = "
+local execute, popen = os.execute, io.popen
+if execute and popen then
+  os.execute = function(cmd)
+    if cmd == nil then return execute() end
+    local f = popen(cmd, 'r')
+    if not f then return execute(cmd) end
+    local out = f:read('a')
+    if out and #out > 0 then texio.write_nl('log', out) end
+    return f:close()
+  end
+end
+";
+
 /// Runs one pass of the job.
 fn run_pass(
     args: &Args,
@@ -458,8 +563,12 @@ fn run_pass(
     hook: Option<retex_engine::snapshot::Hook>,
 ) -> Result<PassResult, u8> {
     retex_engine::timing::mark("pass: start");
-    // In the default mode nothing goes to the terminal, not even the banner.
-    let term: Box<dyn std::io::Write> = if friendly {
+    // In the default mode nothing goes to the terminal, not even the
+    // banner, except TeX's error dialog when it is interactive.
+    let interactive = friendly && opts.interaction == Interaction::ErrorStop;
+    let term: Box<dyn std::io::Write> = if interactive {
+        Box::new(std::io::stdout())
+    } else if friendly {
         Box::new(std::io::sink())
     } else {
         term
@@ -469,6 +578,13 @@ fn run_pass(
     if friendly {
         engine.printer.term_quiet = true;
         engine.diagnostics = Some(Vec::new());
+    }
+    if interactive {
+        engine.prompt_hook = Some(Box::new(report::before_prompt));
+    }
+    if friendly {
+        report::new_pass();
+        engine.progress_hook = Some(on_progress);
     }
     retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
@@ -500,16 +616,29 @@ fn run_pass(
             eprintln!("retex: cannot load format {}: {e}", path.display());
             return Err(1);
         }
-        // An -interaction option (or the default mode's nonstop default)
-        // overrides the mode stored in the format.
-        if args.interaction.is_some() || friendly {
-            engine.err.interaction = opts.interaction;
-        }
+        // The interaction mode is the option's, or the default: retex's
+        // formats are built in batch mode, while TeX Live's store
+        // errorstopmode (observed: `luatex -fmt=luatex` stops at an error).
+        engine.err.interaction = opts.interaction;
         format_path = Some(path);
+    }
+    // Default mode: what shell commands print (minted's `which pygmentize`)
+    // goes to the log, not to the terminal.
+    if friendly
+        && let Some(lua) = engine.lua.clone()
+        && let Err(e) = lua.run(&mut engine, "=[retex]", QUIET_EXECUTE.as_bytes())
+    {
+        eprintln!("retex: {e}");
     }
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
-        let code = match std::fs::read(file) {
+        // Not found as given, the script is looked for in LUATEXDIR
+        // (LuaTeX manual, "Using LuaTeX").
+        let read = std::fs::read(file).or_else(|e| match std::env::var_os("LUATEXDIR") {
+            Some(dir) if !dir.is_empty() => std::fs::read(std::path::Path::new(&dir).join(file)),
+            _ => Err(e),
+        });
+        let code = match read {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("retex: cannot open the Lua initialization script {file}: {e}");
@@ -543,6 +672,14 @@ fn run_pass(
     retex_engine::timing::mark("pass: format loaded");
     let run = engine.run();
     retex_engine::timing::mark("pass: run finished");
+    if let Some((file, line)) = engine.edit_request.take() {
+        let editor = engine
+            .kpse
+            .as_ref()
+            .and_then(|k| k.borrow().var_value("TEXEDIT"))
+            .filter(|e| !e.is_empty());
+        call_edit(editor.as_deref(), &String::from_utf8_lossy(&file), line);
+    }
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
     retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {
@@ -605,6 +742,8 @@ fn run_pass(
         job,
         read,
         diagnostics: engine.diagnostics.take().unwrap_or_default(),
+        shown_errors: report::shown_errors(),
+        prompted: engine.prompted,
         output: engine.output_written.take(),
         log,
     })
@@ -673,12 +812,17 @@ impl Driver {
         self.pass = 1;
         self.seen.clear();
         self.started = std::time::Instant::now();
+        if self.friendly {
+            progress::enable();
+            progress::start_pass(1, "");
+        }
     }
 
     /// Decides what follows a pass; `buffered` is the terminal output of a
     /// pass that was not known to be the last.
     fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
         let last_allowed = self.pass == self.max_passes;
+        report::add_shown(&result.shown_errors);
         // Bibliography: run BibTeX when its inputs changed; a new .bbl
         // that differs from what the pass read calls for another pass.
         if self.max_passes > 1 {
@@ -715,6 +859,7 @@ impl Driver {
             let _ = std::io::stdout().flush();
             present(&result, self.pass);
             if oscillating {
+                progress::clear();
                 eprintln!(
                     "retex: auxiliary files do not converge ({}); stopping after pass {}",
                     result
@@ -728,22 +873,37 @@ impl Driver {
             }
             return done(self, &result);
         }
+        if result.prompted {
+            // The pass asked questions on the terminal: another pass
+            // would ask them again. Fix the errors, then run again.
+            present(&result, self.pass);
+            progress::clear();
+            eprintln!(
+                "retex: not rerunning after an interactive error; run again once it is fixed"
+            );
+            return done(self, &result);
+        }
         self.seen.push(result.written);
         self.pass += 1;
-        eprintln!(
-            "retex: rerunning (pass {}) because {} changed",
-            self.pass,
-            result
-                .changed
-                .iter()
-                .map(|p| p
-                    .file_name()
+        let changed = result
+            .changed
+            .iter()
+            .map(|p| {
+                p.file_name()
                     .unwrap_or_default()
                     .to_string_lossy()
-                    .into_owned())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+                    .into_owned()
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        if progress::enabled() {
+            progress::start_pass(self.pass, &format!("{changed} changed"));
+        } else {
+            eprintln!(
+                "retex: rerunning (pass {}) because {changed} changed",
+                self.pass
+            );
+        }
         Next::Rerun
     }
 }
@@ -772,13 +932,16 @@ fn main() -> ExitCode {
 }
 
 fn run_main() -> ExitCode {
-    let args = match parse_args(std::env::args().skip(1)) {
+    let mut args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("retex: {e}");
             return ExitCode::from(2);
         }
     };
+    if let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
+        explain::set_main_file(first);
+    }
     for w in &args.warnings {
         eprintln!("retex: {w}");
     }
@@ -813,6 +976,17 @@ fn run_main() -> ExitCode {
         cnf_lines: args.cnf_lines.clone(),
         safer: args.safer,
     });
+    if args.shell_escape.is_none() {
+        args.shell_escape = configured_shell_escape(&args);
+    }
+    // As with LuaTeX, TEXMF_OUTPUT_DIRECTORY stands for -output-directory
+    // when the option is not given (only from the environment, not
+    // texmf.cnf).
+    if args.output_dir.is_none() {
+        args.output_dir = std::env::var("TEXMF_OUTPUT_DIRECTORY")
+            .ok()
+            .filter(|d| !d.is_empty());
+    }
     if args.version {
         println!("retex {}", env!("CARGO_PKG_VERSION"));
         println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");
@@ -839,11 +1013,15 @@ fn run_main() -> ExitCode {
     let friendly = !(classic || args.compat);
     let opts = Options {
         ini: args.ini,
-        interaction: args.interaction.unwrap_or(if friendly {
-            Interaction::NonStop
-        } else {
-            Interaction::ErrorStop
-        }),
+        // The default mode is interactive on a terminal, as LuaTeX, and
+        // never waits for input otherwise.
+        interaction: args
+            .interaction
+            .unwrap_or(if friendly && !std::io::stdin().is_terminal() {
+                Interaction::NonStop
+            } else {
+                Interaction::ErrorStop
+            }),
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
@@ -884,6 +1062,18 @@ fn run_main() -> ExitCode {
         inputs: Vec::new(),
     };
     driver.watch = driver.args.watch && friendly;
+    if friendly {
+        if let Some(f) = driver
+            .args
+            .rest
+            .first()
+            .filter(|f| !f.starts_with(['\\', '&']))
+        {
+            report::preamble(f);
+        }
+        progress::enable();
+        progress::start_pass(1, "");
+    }
     let code = driver.run(snapshots);
     if !driver.watch {
         return ExitCode::from(code);

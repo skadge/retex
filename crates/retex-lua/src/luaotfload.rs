@@ -90,6 +90,12 @@ luaotfload.main = function()
   if not utf then utf = native.lualibs_utf() end
   local cache = native.cache_dir()
   log("conf", 'Root cache directory is "' .. cache .. '".')
+  -- As luaotfload does before loading the fontloader, which wants the
+  -- attribute with index zero to be zero.
+  tex.attribute[0] = 0
+  -- luaotfload's set-up holds six Lua references (observed in the
+  -- numbers box displays show for Lua data).
+  native.reserve_lua_refs(6)
   local loader = kpse.find_file("fontloader-2023-12-28.lua", "lua") or "fontloader-2023-12-28.lua"
   log("init", 'Loading fontloader "fontloader-2023-12-28.lua" from kpse-resolved path "' .. loader .. '".')
   -- As the fontloader does: node properties are flushed with their
@@ -238,9 +244,27 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(|lua, (name, size, _id): (mlua::String, i64, Option<i64>)| {
             let name = name.to_str()?.to_owned();
             let t0 = std::time::Instant::now();
+            let before = with_engine(lua, |e| e.fonts.fonts.len())?;
             let r = define_font(lua, &name, size as i32);
             retex_engine::timing::FONTS.with(|a| a.add(t0));
+            // A new font holds Lua references, as in LuaTeX (observed in
+            // the numbers box displays show for Lua data).
+            with_engine(lua, |e| {
+                for _ in before..e.fonts.fonts.len() {
+                    e.nodes.lua_refs.font_defined(true);
+                }
+            })?;
             r
+        })?,
+    )?;
+    native.set(
+        "reserve_lua_refs",
+        lua.create_function(|lua, n: i64| {
+            with_engine(lua, |e| {
+                for _ in 0..n {
+                    e.nodes.lua_refs.take();
+                }
+            })
         })?,
     )?;
     native.set(
@@ -266,15 +290,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     native.set(
         "cache_dir",
-        lua.create_function(|lua, ()| {
-            with_engine(lua, |e| {
-                e.kpse
-                    .as_ref()
-                    .and_then(|k| k.borrow().var_value("TEXMFVAR"))
-                    .map(|v| format!("{v}/luatex-cache/generic/names"))
-                    .unwrap_or_default()
-            })
-        })?,
+        lua.create_function(|lua, ()| with_engine(lua, names_cache_dir))?,
     )?;
     let utf = lua
         .load(UTF_LUA)
@@ -321,6 +337,34 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     Ok(())
 }
 
+/// The directory of luaotfload's font names database: in the first
+/// directory of `TEXMFCACHE` that can be written (observed: with
+/// `TEXMFCACHE=$TEXMFSYSVAR:$TEXMFVAR`, the default, and a system tree
+/// that is not writable, `TEXMFVAR`), and that `openout_any` accepts.
+fn names_cache_dir(e: &mut retex_engine::Engine) -> String {
+    let Some(k) = e.kpse.as_ref() else {
+        return String::new();
+    };
+    let k = k.borrow();
+    let writable = |dir: &str| {
+        let probe = std::path::Path::new(dir).join(format!(".retex-probe-{}", std::process::id()));
+        let ok = std::fs::File::create(&probe).is_ok();
+        let _ = std::fs::remove_file(&probe);
+        ok
+    };
+    let root = k
+        .var_value("TEXMFCACHE")
+        .unwrap_or_default()
+        .split(':')
+        .find(|d| {
+            !d.is_empty() && k.name_ok(d, retex_kpath::Access::Write, true).is_ok() && writable(d)
+        })
+        .map(str::to_owned)
+        .or_else(|| k.var_value("TEXMFVAR"))
+        .unwrap_or_default();
+    format!("{root}/luatex-cache/generic/names")
+}
+
 /// Loads a font for the `define_font` callback and registers it with the
 /// engine. Returns the engine font id, or nil if the font cannot be loaded.
 fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
@@ -345,13 +389,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
     {
         if !state.borrow().db_announced {
             state.borrow_mut().db_announced = true;
-            let dir = with_engine(lua, |e| {
-                e.kpse
-                    .as_ref()
-                    .and_then(|k| k.borrow().var_value("TEXMFVAR"))
-                    .map(|v| format!("{v}/luatex-cache/generic/names"))
-                    .unwrap_or_default()
-            })?;
+            let dir = with_engine(lua, names_cache_dir)?;
             let texio: mlua::Table = lua.globals().get("texio")?;
             let write: mlua::Function = texio.get("write_nl")?;
             write.call::<()>((

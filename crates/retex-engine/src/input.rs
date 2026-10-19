@@ -226,6 +226,9 @@ fn counts_as_open(source: &LineSource) -> bool {
     }
 }
 
+/// The most one-token lists kept for reuse by `back_input`.
+const SPARE_TOKENS: usize = 16;
+
 /// The input stack.
 #[derive(Debug)]
 pub struct InputState {
@@ -248,6 +251,9 @@ pub struct InputState {
     /// Text levels open on files, `\scantokens` pseudo-files and `\read`
     /// streams (TeX's `in_open`).
     pub in_open: usize,
+    /// One-token lists of backed-up levels that ended, for `back_input` to
+    /// reuse (it runs very often; this saves an allocation each time).
+    pub spare_tokens: Vec<TokenList>,
 }
 
 impl Default for InputState {
@@ -262,6 +268,7 @@ impl Default for InputState {
             force_eof: false,
             last_line: 0,
             in_open: 0,
+            spare_tokens: Vec::new(),
         }
     }
 }
@@ -477,6 +484,15 @@ impl Engine {
     /// Pops the current token-list level (`end_token_list`).
     pub fn end_token_list(&mut self) {
         if let Some(Level::Tokens(t)) = self.input.stack.pop() {
+            if matches!(t.kind, TokKind::BackedUp | TokKind::Inserted)
+                && t.list.len() == 1
+                && Rc::strong_count(&t.list) == 1
+                && self.input.spare_tokens.len() < SPARE_TOKENS
+            {
+                self.input.spare_tokens.push(t.list);
+                self.check_interrupt();
+                return;
+            }
             match t.kind {
                 TokKind::Macro => {
                     self.input.param_stack.truncate(t.param_start);
@@ -514,7 +530,18 @@ impl Engine {
                 self.input.align_state -= 1;
             }
         }
-        let list: TokenList = Rc::from(vec![tok]);
+        let list = match self.input.spare_tokens.pop() {
+            Some(mut list) => {
+                // Only this level held it.
+                if let Some(slot) = Rc::get_mut(&mut list) {
+                    slot[0] = tok;
+                    list
+                } else {
+                    Rc::from([tok])
+                }
+            }
+            None => Rc::from([tok]),
+        };
         self.push_input(Level::Tokens(TokLevel {
             list,
             loc: 0,

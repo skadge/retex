@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use mlua::{Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods, Value};
 use retex_engine::Engine;
-use retex_engine::nodes::{NodeData, NodeRef, id};
+use retex_engine::nodes::{NodeData, NodeRef, id, noad_opt};
 
 use crate::with_engine;
 
@@ -244,6 +244,13 @@ fn int(v: &Value) -> i64 {
 
 /// Reads field `key` of node `p`.
 fn get_field(lua: &Lua, p: NodeRef, key: &str) -> mlua::Result<Value> {
+    // Observed: nodes of the types without subtypes read their subtype
+    // field as nil (getsubtype, getfield and traverse give 0).
+    if key == "subtype"
+        && matches!(with_engine(lua, |e| e.nodes.id(p))?, 9 | 30..=32 | 35..=37 | 39 | 41..=49)
+    {
+        return Ok(Value::Nil);
+    }
     get_field_impl(lua, p, key, false)
 }
 
@@ -412,7 +419,10 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "left" => R::N(d.left),
                 "degree" => R::N(d.degree),
                 "width" => R::I(d.width.into()),
-                "accent" => R::N(d.accent),
+                // Observed: top_accent is accent; an overlay accent
+                // reads as overlay_accent only.
+                "accent" | "top_accent" if d.options & noad_opt::OVERLAY == 0 => R::N(d.accent),
+                "overlay_accent" if d.options & noad_opt::OVERLAY != 0 => R::N(d.accent),
                 "bot_accent" => R::N(d.bot_accent),
                 "fraction" => R::I(d.fraction.into()),
                 _ => R::Nil,
@@ -483,7 +493,7 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
         R::N(n) => wrap(lua, n, direct)?,
         R::F(f) => Value::Number(f),
         R::S(s) => Value::String(lua.create_string(&s)?),
-        R::L(n) => lua_refs(lua)?.raw_get(n)?,
+        R::L(n) => lua_refs_synced(lua)?.raw_get(n)?,
         R::Nil => Value::Nil,
     })
 }
@@ -524,6 +534,9 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 n.prev = r;
                 return;
             }
+            // Observed: a style node's subtype follows its style and
+            // cannot be set.
+            "subtype" if n.id == id::STYLE => return,
             "subtype" => {
                 n.subtype = i as u16;
                 return;
@@ -627,7 +640,14 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "left" => d.left = r,
                 "degree" => d.degree = r,
                 "width" => d.width = i as i32,
-                "accent" => d.accent = r,
+                "accent" | "top_accent" => {
+                    d.accent = r;
+                    d.options &= !noad_opt::OVERLAY;
+                }
+                "overlay_accent" => {
+                    d.accent = r;
+                    d.options |= noad_opt::OVERLAY;
+                }
                 "bot_accent" => d.bot_accent = r,
                 "fraction" => d.fraction = i as i32,
                 _ => {}
@@ -653,6 +673,7 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
             NodeData::Style { style } => {
                 if key == "style" {
                     *style = style_value as u8;
+                    n.subtype = u16::from(*style);
                 }
             }
             NodeData::Choice(c) => match key {
@@ -1034,6 +1055,11 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             };
             let data = if t == id::WHATSIT {
                 NodeData::Whatsit(Box::new(new_whatsit(st)))
+            } else if t == id::STYLE {
+                // Observed: a style node's subtype is its style.
+                NodeData::Style {
+                    style: st.min(7) as u8,
+                }
             } else {
                 new_data(t)
             };
@@ -1042,13 +1068,23 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             wrap(lua, p, direct)
         })?,
     )?;
+    // Observed: free returns the node's successor.
     t.set(
         "free",
-        lua.create_function(|lua, v: Value| {
-            if let Some(p) = to_ref(&v) {
-                with_engine(lua, |e| e.nodes.free(p))?;
+        lua.create_function(move |lua, v: Value| {
+            let Some(p) = to_ref(&v) else {
+                return Ok(Value::Nil);
+            };
+            let next = with_engine(lua, |e| {
+                let n = e.nodes.next(p);
+                e.nodes.free(p);
+                n
+            })?;
+            if next.is_null() {
+                Ok(Value::Nil)
+            } else {
+                wrap(lua, next, direct)
             }
-            Ok(())
         })?,
     )?;
     t.set(
@@ -1244,9 +1280,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 if !nx.is_null() && c == h {
                     e.nodes.get_mut(nx).prev = NodeRef::NULL;
                 }
-                let n = e.nodes.get_mut(c);
-                n.next = NodeRef::NULL;
-                n.prev = NodeRef::NULL;
+                // Observed: the removed node keeps its links.
                 (head, nx)
             })?;
             Ok(MultiValue::from_iter([
@@ -2143,12 +2177,23 @@ fn lua_refs(lua: &Lua) -> mlua::Result<Table> {
     }
 }
 
-/// Keeps a Lua value by reference; returns its number. Numbers start at
-/// 780, the first one plain LuaTeX shows (they only show in box displays).
-fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
+/// The table of Lua values kept by reference, with the values of the
+/// references node copies made since the last call.
+fn lua_refs_synced(lua: &Lua) -> mlua::Result<Table> {
     let refs = lua_refs(lua)?;
-    let n = refs.raw_get::<Option<i32>>("next")?.unwrap_or(780);
-    refs.raw_set("next", n + 1)?;
+    let copies = with_engine(lua, |e| std::mem::take(&mut e.nodes.lua_refs.copies))?;
+    for (new, old) in copies {
+        let v: Value = refs.raw_get(old)?;
+        refs.raw_set(new, v)?;
+    }
+    Ok(refs)
+}
+
+/// Keeps a Lua value by reference; returns its number (see
+/// [`retex_engine::nodes::LuaRefs`]; they only show in box displays).
+fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
+    let refs = lua_refs_synced(lua)?;
+    let n = with_engine(lua, |e| e.nodes.lua_refs.take())?;
     refs.raw_set(n, v)?;
     Ok(n)
 }
@@ -2276,7 +2321,7 @@ fn user_type(v: &retex_engine::nodes::UserValue) -> u8 {
 
 /// Writes a whatsit field.
 fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
-    use retex_engine::nodes::{LateData, UserValue, Whatsit};
+    use retex_engine::nodes::{LateData, Whatsit};
     let s: Option<Vec<u8>> = match &v {
         Value::String(s) => Some(s.as_bytes().to_vec()),
         Value::Integer(n) => Some(n.to_string().into_bytes()),
@@ -2329,6 +2374,33 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
             std::rc::Rc::from(toks)
         };
         let toks = s.as_ref().map(|s| tokens(e, s));
+        // Observed: a new value takes its reference before the old one is
+        // released.
+        let old_ref = e.nodes.lua_ref_of(p);
+        set_whatsit_data(e, p, key, &s, &late, &toks, node, i, lref);
+        if let Some(r) = old_ref
+            && e.nodes.lua_ref_of(p) != Some(r)
+        {
+            e.nodes.lua_refs.release(r);
+        }
+    })
+}
+
+/// Stores a whatsit field (for [`set_whatsit_field`]).
+#[allow(clippy::too_many_arguments)]
+fn set_whatsit_data(
+    e: &mut Engine,
+    p: NodeRef,
+    key: &str,
+    s: &Option<Vec<u8>>,
+    late: &Option<retex_engine::nodes::LateData>,
+    toks: &Option<retex_engine::token::TokenList>,
+    node: Option<NodeRef>,
+    i: i64,
+    lref: Option<i32>,
+) {
+    use retex_engine::nodes::{LateData, UserValue, Whatsit};
+    {
         let NodeData::Whatsit(w) = &mut e.nodes.get_mut(p).data else {
             return;
         };
@@ -2401,7 +2473,7 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
             }
             _ => {}
         }
-    })
+    }
 }
 
 /// `hpack`, `vpack`, `write`, `last_node`, `end_of_math`,

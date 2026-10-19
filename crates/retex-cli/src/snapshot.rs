@@ -49,6 +49,8 @@ fn debug() -> bool {
 
 /// Sends the pass result to the process holding the snapshot and exits.
 pub fn send_result(result: &PassResult) -> ! {
+    // The process holding the snapshot reports; the line is off by then.
+    crate::progress::suspend();
     let fd = RESULT_PIPE.load(Ordering::Relaxed);
     // SAFETY: the descriptor is the write end of the pipe created before
     // the fork, owned by this process and used only here.
@@ -101,7 +103,15 @@ fn threads() -> usize {
 pub static ON_ENGINE_THREAD: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-fn take(engine: &mut Engine, mut driver: Driver) {
+fn take(engine: &mut Engine, driver: Driver) {
+    // The spinner's thread stops while the process forks; the pass that
+    // goes on starts it again.
+    crate::progress::suspend();
+    take_snapshot(engine, driver);
+    crate::progress::resume();
+}
+
+fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
     let own = if ON_ENGINE_THREAD.load(Ordering::Relaxed) {
         2
     } else {
@@ -353,7 +363,19 @@ fn encode(r: &PassResult) -> Vec<u8> {
         for n in &d.notes {
             e.str(n);
         }
+        e.u64(d.facts.len() as u64);
+        for (k, v) in &d.facts {
+            e.str(k);
+            e.str(v);
+        }
     }
+    e.u64(r.shown_errors.len() as u64);
+    for (m, f, l) in &r.shown_errors {
+        e.str(m);
+        e.opt(f, |e, s| e.str(s));
+        e.opt(l, |e, l| e.u64(u64::from(*l)));
+    }
+    e.0.push(u8::from(r.prompted));
     e.opt(&r.output, |e, (name, pages, bytes)| {
         e.str(name);
         e.u64(u64::from(*pages));
@@ -389,8 +411,17 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         x.column = d.opt(|d| d.u64().map(|c| c as usize))?;
         x.help = d.vec(Dec::str)?;
         x.notes = d.vec(Dec::str)?;
+        x.facts = d.vec(|d| Some((d.str()?, d.str()?)))?;
         Some(x)
     })?;
+    let shown_errors = d.vec(|d| {
+        Some((
+            d.str()?,
+            d.opt(Dec::str)?,
+            d.opt(|d| d.u64().map(|l| l as u32))?,
+        ))
+    })?;
+    let prompted = d.u8()? != 0;
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
     let log = d.str()?;
     let watched = d.vec(Dec::path)?;
@@ -404,6 +435,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         job,
         read,
         diagnostics,
+        shown_errors,
+        prompted,
         output,
         log,
     })
@@ -419,6 +452,7 @@ mod tests {
         diag.file = Some("./a.tex".into());
         diag.line = Some(12);
         diag.help = vec!["one".into(), "two".into()];
+        diag.facts = vec![("token".into(), "_".into())];
         let r = PassResult {
             code: 1,
             changed: vec!["/x/a.aux".into()],
@@ -426,6 +460,8 @@ mod tests {
             job: "a".into(),
             read: vec![("/x/a.tex".into(), Some(7)), ("/x/a.toc".into(), None)],
             diagnostics: vec![diag],
+            shown_errors: vec![("x".into(), Some("./a.tex".into()), Some(3))],
+            prompted: true,
             output: Some(("a.pdf".into(), 3, 1234)),
             log: "a.log".into(),
             watched: vec!["/x/f.png".into()],

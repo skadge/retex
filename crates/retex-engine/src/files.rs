@@ -73,6 +73,9 @@ pub struct FileState {
     pub command_line: Vec<u8>,
     /// The log file name, once opened.
     pub log_name: Option<PathBuf>,
+    /// Whether the log went to TEXMFOUTPUT (the current directory was not
+    /// writable).
+    pub log_in_texmfoutput: bool,
     /// Further files the job depends on that the pass driver does not
     /// compare between passes (images), for `--watch`.
     pub watched: Vec<PathBuf>,
@@ -88,6 +91,7 @@ impl Default for FileState {
             written: HashMap::new(),
             command_line: Vec::new(),
             log_name: None,
+            log_in_texmfoutput: false,
             watched: Vec::new(),
         }
     }
@@ -169,6 +173,23 @@ impl Engine {
         }
     }
 
+    /// Whether file `name` may be opened for `access` (kpathsea's
+    /// `openin_any` and `openout_any`); if not, kpathsea's warning goes to
+    /// the standard error stream, as with LuaTeX. Names are checked as
+    /// given, before any output directory or search path applies.
+    pub fn name_ok(&self, name: &str, access: retex_kpath::Access) -> bool {
+        let Some(k) = &self.kpse else {
+            return true;
+        };
+        let refusal = match k.borrow().name_ok(name, access, false) {
+            Ok(()) => return true,
+            Err(r) => r,
+        };
+        let program = std::env::args().next().unwrap_or_else(|| "retex".into());
+        eprint!("\n{program}: {}\n", refusal.message(name));
+        false
+    }
+
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
     pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {
@@ -245,13 +266,20 @@ impl Engine {
             // `\input|"command"` reads the command's output.
             (PathBuf::from(&name_str), out)
         } else {
-            let found = match self.find_input_file(&name_str, retex_kpath::FileFormat::Tex) {
+            let allowed = self.name_ok(&name_str, retex_kpath::Access::Read);
+            let found = match allowed
+                .then(|| self.find_input_file(&name_str, retex_kpath::FileFormat::Tex))
+                .flatten()
+            {
                 Some(p) => p,
                 None => self.prompt_file_name(&name, "input file name", ".tex"),
             };
             let data = self.read_file_recorded(&found).unwrap_or_default();
             (found, data)
         };
+        if let Some(f) = self.progress_hook {
+            f(self);
+        }
         if !self.printer.log_opened() && self.job_name.is_some() {
             self.open_log_file();
         }
@@ -331,9 +359,12 @@ impl Engine {
             self.show_context();
         }
         self.printer.print_ln();
-        // Observed: LuaTeX does not mention the default extension.
-        self.printer
-            .print_str("(Press Enter to retry, or Control-D to exit)");
+        // Observed: LuaTeX does not mention the default extension, and
+        // offers to retry only for input files.
+        if s == "input file name" {
+            self.printer
+                .print_str("(Press Enter to retry, or Control-D to exit)");
+        }
         self.printer.print_nl("Please type another ");
         self.printer.print_str(s);
         self.fatal_error("*** (job aborted, file error in nonstop mode)");
@@ -346,18 +377,39 @@ impl Engine {
             self.job_name = Some(b"texput".to_vec());
         }
         let job = String::from_utf8_lossy(self.job_name.as_ref().unwrap()).into_owned();
-        let mut path = PathBuf::from(format!("{job}.log"));
+        let name = format!("{job}.log");
+        if !self.name_ok(&name, retex_kpath::Access::Write) {
+            self.prompt_file_name(name.as_bytes(), "transcript file name", ".log");
+        }
+        let mut path = PathBuf::from(&name);
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
         }
-        match std::fs::File::create(&path) {
+        let mut file = std::fs::File::create(&path);
+        // Without an output directory, a log that cannot be written in the
+        // current directory goes to TEXMFOUTPUT, and so do the files
+        // written after it (web2c manual, "Output file location").
+        if file.is_err()
+            && self.files.output_dir.is_none()
+            && let Some(dir) = self
+                .kpse
+                .as_ref()
+                .and_then(|k| k.borrow().var_value("TEXMFOUTPUT"))
+                .filter(|d| !d.is_empty())
+        {
+            let dir = PathBuf::from(dir);
+            file = std::fs::File::create(dir.join(&name));
+            if file.is_ok() {
+                path = dir.join(&name);
+                self.files.output_dir = Some(dir);
+                self.files.log_in_texmfoutput = true;
+            }
+        }
+        match file {
             Ok(f) => self
                 .printer
                 .set_log(Box::new(std::io::BufWriter::with_capacity(1 << 16, f))),
-            Err(_) => {
-                // TeX would prompt; without a log we continue silently.
-                self.printer.set_log(Box::new(std::io::sink()));
-            }
+            Err(_) => self.prompt_file_name(name.as_bytes(), "transcript file name", ".log"),
         }
         self.files.log_name = Some(path);
         // Print the banner line, including the date and time.
@@ -464,6 +516,9 @@ impl Engine {
                 return;
             }
             let name = String::from_utf8_lossy(&name).into_owned();
+            if !self.name_ok(&name, retex_kpath::Access::Read) {
+                return;
+            }
             if let Some(p) = self.find_input_file(&name, retex_kpath::FileFormat::Tex)
                 && let Some(data) = self.read_file_recorded(&p)
             {
@@ -652,7 +707,11 @@ impl Engine {
             self.finish_output();
             self.printer
                 .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
-            self.printer.print_ln();
+            // Observed: without a log (it could not be written) the line
+            // is left open.
+            if self.printer.log_opened() {
+                self.printer.print_ln();
+            }
             let _ = std::fs::remove_file(self.output_path("pdf"));
             self.finish_log();
             return;
@@ -759,8 +818,16 @@ impl Engine {
             self.printer.close_log();
             self.printer.selector = Selector::TermOnly;
             if let Some(name) = self.files.log_name.clone() {
+                // The name as opened: in an -output-directory, LuaTeX shows
+                // it without the directory (observed).
+                let shown = match &self.files.output_dir {
+                    Some(dir) if !self.files.log_in_texmfoutput => {
+                        name.strip_prefix(dir).map(PathBuf::from).unwrap_or(name)
+                    }
+                    _ => name,
+                };
                 self.printer.print_nl("Transcript written on ");
-                self.printer.print_bytes(name.to_string_lossy().as_bytes());
+                self.printer.print_bytes(shown.to_string_lossy().as_bytes());
                 self.printer.print_char('.' as u32);
             }
         }

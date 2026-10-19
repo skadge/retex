@@ -213,10 +213,7 @@ impl Engine {
     /// An empty box (`new_null_box`) with the current attributes.
     pub fn new_null_box_node(&mut self, hlist: bool) -> NodeRef {
         let p = self.nodes.new_null_box(hlist);
-        if self.eqtb.attrs_in_use {
-            let a = self.cur_attr();
-            self.nodes.set_attr(p, a);
-        }
+        self.give_new_attr(p);
         p
     }
 
@@ -329,7 +326,7 @@ impl Engine {
             (K::Vertical, Cmd::UnVbox) | (K::Horizontal | K::Math, Cmd::UnHbox) => self.unpackage(),
             (K::Horizontal, Cmd::ItalCorr) => self.append_italic_correction(),
             (K::Math, Cmd::ItalCorr) => {
-                let k = self.new_kern_node(0, kern_sub::USER);
+                let k = self.new_kern_node(0, kern_sub::FONT);
                 self.tail_append(k);
             }
             (K::Vertical, Cmd::ItalCorr) => self.report_illegal_case(),
@@ -520,11 +517,15 @@ impl Engine {
         // to/spread: `dir <TLT…>` or `bdir <number>` (observed: a number
         // outside 0..3 means TLT; a second direction is not a keyword).
         let mut dir: i64 = -1;
+        let mut attrs: Vec<(u32, i32)> = Vec::new();
         loop {
             if self.scan_keyword("attr") {
                 self.scan_register_num();
+                let n = self.cur_val as u32;
                 self.scan_optional_equals();
                 self.scan_int();
+                attrs.retain(|(k, _)| *k != n);
+                attrs.push((n, self.cur_val));
                 continue;
             }
             if dir < 0 && self.scan_keyword("dir") {
@@ -568,6 +569,28 @@ impl Engine {
         self.push_saved(code);
         self.push_saved(i64::from(v));
         self.push_saved(dir);
+        if is_box {
+            // Observed: a box gets the attributes current where it begins,
+            // with those given by `attr`.
+            let mut a = self.cur_attr();
+            if !attrs.is_empty() {
+                let mut v: Vec<(u32, i32)> = a.as_deref().unwrap_or(&[]).to_vec();
+                for (n, x) in attrs {
+                    v.retain(|(k, _)| *k != n);
+                    if x != crate::eqtb::UNUSED_ATTRIBUTE {
+                        v.push((n, x));
+                    }
+                }
+                v.sort_unstable();
+                a = if v.is_empty() {
+                    None
+                } else {
+                    Some(std::rc::Rc::from(v))
+                };
+            }
+            self.push_saved(self.ts.box_attrs.len() as i64);
+            self.ts.box_attrs.push(a);
+        }
         self.new_save_level(c);
         self.begin_box_dirs(c, dir as i32);
         self.scan_left_brace();
@@ -881,6 +904,9 @@ impl Engine {
         let group = self.save.cur_group;
         self.unsave();
         self.end_box_dirs();
+        let ai = self.pop_saved() as usize;
+        let attr = self.ts.box_attrs.get(ai).cloned().flatten();
+        self.ts.box_attrs.truncate(ai);
         let (spec, dir) = self.pop_spec();
         let ctx = ctx_from_i64(self.pop_saved());
         let kind = self.pop_saved() as u32;
@@ -926,6 +952,9 @@ impl Engine {
         };
         if self.nodes.id(cur_box) == id::HLIST {
             self.nodes.set_subtype(cur_box, 2);
+        }
+        if self.eqtb.attrs_in_use || attr.is_some() {
+            self.nodes.set_attr(cur_box, attr);
         }
         self.pop_nest();
         self.box_end(ctx, cur_box);

@@ -42,6 +42,12 @@ pub struct FormatInfo {
     pub default_path: &'static str,
     /// Standard suffixes, tried before the bare name.
     pub suffixes: &'static [&'static str],
+    /// Alternate suffixes: a name with one is not given a standard suffix
+    /// (`article.cls` is not looked up as `article.cls.tex`).
+    pub alt_suffixes: &'static [&'static str],
+    /// Whether the bare name is tried after the suffixed ones (not for Lua
+    /// modules: `kpsewhich -format=lua q` does not find a file `q`).
+    pub bare: bool,
 }
 
 impl FileFormat {
@@ -55,23 +61,68 @@ impl FileFormat {
                     ".lua", ".luatex", ".luc", ".luctex", ".texlua", ".texluc", ".tlu",
                 ],
             ),
-            FileFormat::Fmt => (&["TEXFORMATS"], &[".fmt"]),
-            FileFormat::Tfm => (&["TFMFONTS"], &[".tfm"]),
-            FileFormat::OpenType => (&["OPENTYPEFONTS"], &[".otf", ".OTF"]),
-            FileFormat::TrueType => (&["TTFONTS"], &[".ttf", ".ttc", ".TTF", ".TTC", ".dfont"]),
-            FileFormat::Type1 => (&["T1FONTS", "T1INPUTS"], &[".pfa", ".pfb"]),
-            FileFormat::Enc => (&["ENCFONTS"], &[".enc"]),
-            FileFormat::Map => (&["TEXFONTMAPS"], &[".map"]),
-            FileFormat::Vf => (&["VFFONTS"], &[".vf"]),
-            FileFormat::Bib => (&["BIBINPUTS"], &[".bib"]),
+            FileFormat::Fmt => (&["TEXFORMATS", "TEXMFINI"], &[".fmt"]),
+            FileFormat::Tfm => (&["TFMFONTS", "TEXFONTS"], &[".tfm"]),
+            FileFormat::OpenType => (&["OPENTYPEFONTS", "TEXFONTS"], &[".otf", ".OTF"]),
+            FileFormat::TrueType => (
+                &["TTFONTS", "TEXFONTS"],
+                &[".ttf", ".ttc", ".TTF", ".TTC", ".dfont"],
+            ),
+            FileFormat::Type1 => (
+                &[
+                    "T1FONTS",
+                    "T1INPUTS",
+                    "TEXFONTS",
+                    "TEXPSHEADERS",
+                    "PSHEADERS",
+                ],
+                &[".pfa", ".pfb"],
+            ),
+            FileFormat::Enc => (&["ENCFONTS", "TEXFONTS"], &[".enc"]),
+            FileFormat::Map => (&["TEXFONTMAPS", "TEXFONTS"], &[".map"]),
+            FileFormat::Vf => (&["VFFONTS", "TEXFONTS"], &[".vf"]),
+            FileFormat::Bib => (&["BIBINPUTS", "TEXBIB"], &[".bib"]),
             FileFormat::Bst => (&["BSTINPUTS"], &[".bst"]),
             FileFormat::Pict => (&["TEXPICTS", "TEXINPUTS"], &[]),
-            FileFormat::Text => (&["TEXINPUTS"], &[]),
+            // See [`FileFormat::variables`].
+            FileFormat::Text => (&[], &[]),
+        };
+        // The paths compiled into kpathsea for the variables texmf.cnf
+        // does not set (`kpsewhich -show-path`).
+        let default_path = match self {
+            FileFormat::Text => ".:$TEXMF/$progname//",
+            _ => ".",
+        };
+        // Observed with `kpsewhich --help-formats`.
+        let alt_suffixes: &[&str] = match self {
+            FileFormat::Tex => &[
+                ".sty", ".cls", ".fd", ".aux", ".bbl", ".def", ".clo", ".ldf",
+            ],
+            FileFormat::Pict => &[".eps", ".epsi"],
+            _ => &[],
         };
         FormatInfo {
             env_vars,
-            default_path: ".",
+            default_path,
             suffixes,
+            alt_suffixes,
+            bare: self != FileFormat::Lua,
+        }
+    }
+
+    /// The variables holding the search path for program `progname`, in
+    /// order of precedence. For "other text files" it is the program name
+    /// in capitals followed by `INPUTS` (`LUALATEXINPUTS`; `kpsewhich
+    /// -progname=lualatex --help-formats`).
+    pub fn variables(self, progname: &str) -> Vec<String> {
+        match self {
+            FileFormat::Text => vec![format!("{}INPUTS", progname.to_ascii_uppercase())],
+            _ => self
+                .info()
+                .env_vars
+                .iter()
+                .map(|v| (*v).to_owned())
+                .collect(),
         }
     }
 }

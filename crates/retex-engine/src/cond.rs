@@ -4,7 +4,7 @@
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::hash::{CsKind, NO_CS, UNDEFINED_CS};
-use crate::input::{NO_EXPAND_FLAG, ScannerStatus};
+use crate::input::{Level, NO_EXPAND_FLAG, ScannerStatus};
 use crate::primitives_gen::assign_int as ip;
 use crate::scan::ValLevel;
 
@@ -88,6 +88,7 @@ impl Engine {
         let mut l = 0i32;
         self.cond.skip_line = self.input.line();
         loop {
+            self.skip_plain_tokens();
             self.get_next();
             if self.cur_cmd == Cmd::FiOrElse {
                 if l == 0 {
@@ -104,6 +105,42 @@ impl Engine {
         if self.eqtb.int(ip::TRACINGIFS) > 0 {
             self.show_cur_cmd_chr();
         }
+    }
+
+    /// Skips the tokens of the current token list that `get_next` would
+    /// read on its fast path and that are not conditionals: the bulk of a
+    /// skipped branch, without a call per token. Stops before anything
+    /// else (parameters, the end of the list, outer macros, alignment
+    /// characters), which `get_next` then reads as usual.
+    fn skip_plain_tokens(&mut self) {
+        let Some(Level::Tokens(t)) = self.input.stack.last_mut() else {
+            return;
+        };
+        let mut loc = t.loc;
+        let mut align = 0i32;
+        while let Some(&tok) = t.list.get(loc) {
+            if tok.is_cs() {
+                let m = self.eqtb.meaning(tok.cs_id());
+                let plain =
+                    m.cmd < Cmd::TabMark || (m.cmd > Cmd::CarRet && !m.cmd.is_outer_or_special());
+                if !plain || m.cmd == Cmd::FiOrElse || m.cmd == Cmd::IfTest {
+                    break;
+                }
+            } else {
+                let cmd = tok.cmd();
+                if !(cmd > Cmd::CarRet || cmd < Cmd::MathShift) {
+                    break;
+                }
+                match cmd {
+                    Cmd::LeftBrace => align += 1,
+                    Cmd::RightBrace => align -= 1,
+                    _ => {}
+                }
+            }
+            loc += 1;
+        }
+        t.loc = loc;
+        self.input.align_state += align;
     }
 
     fn push_cond(&mut self) {

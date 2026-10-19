@@ -32,6 +32,12 @@ while n < N:
     k.wait()
     if not gdb.selected_inferior().pid:
         break
+    # The engine runs on its own thread, named "main" (the process's first
+    # thread only waits for it).
+    for t in gdb.selected_inferior().threads():
+        if t.name == os.environ.get("THREAD", "main"):
+            t.switch()
+            break
     try:
         f = gdb.newest_frame()
     except gdb.error:

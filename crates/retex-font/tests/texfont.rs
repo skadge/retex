@@ -238,3 +238,25 @@ fn monospaced_fonts_have_rigid_spaces() {
         assert_eq!([p[1], p[2], p[3], p[6]], expected, "{name}");
     }
 }
+
+#[test]
+fn name_lookup_follows_directory_precedence() {
+    // A font in several directories is taken from the first (the TeX tree
+    // before the system fonts, as luaotfload), not the first in path order.
+    let Some((path, data)) = lm10_data() else {
+        return;
+    };
+    let root = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (first, second) = (root.join("b"), root.join("a"));
+    for d in [&first, &second] {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::write(d.join(path.file_name().unwrap()), &data).unwrap();
+    }
+    let db = retex_font::names::NameDatabase::scan(&[first.clone(), second]);
+    let found = db
+        .lookup("Latin Modern Roman", retex_font::Style::Regular, 10 * 65536)
+        .expect("found");
+    assert!(found.starts_with(&first), "{}", found.display());
+    let _ = std::fs::remove_dir_all(&root);
+}

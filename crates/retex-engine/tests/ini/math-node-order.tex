@@ -1,0 +1,26 @@
+% The opening math node is the tail during mlist_to_hlist; math nodes take the attributes inside the formula.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\rm=cmr10 \textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\rm \scriptfont1=\rm \scriptscriptfont1=\rm
+\font\sy=cmsy10 \textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\font\ex=cmex10 \textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\directlua{
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    local t = tex.nest.top.tail
+    texio.write_nl("tail: " .. node.type(t.id) .. " " .. tostring(t.subtype)
+      .. " a1=" .. tostring(node.get_attribute(t, 1)))
+    tex.attribute[1] = 9
+    return node.mlist_to_hlist(h, style, pen)
+  end)
+}
+\attribute1=1
+\setbox0\hbox{x$\attribute1=2 \mathsurround=1pt 0$}
+\directlua{
+  for n in node.traverse(tex.box[0].head) do
+    texio.write_nl(node.type(n.id) .. " " .. tostring(n.subtype) .. " a1=" .. tostring(node.get_attribute(n, 1))
+      .. (n.id == node.id("math") and (" surround=" .. n.surround) or ""))
+  end
+  texio.write_nl("after: " .. tex.attribute[1])
+}
+\end
