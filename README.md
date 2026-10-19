@@ -21,7 +21,7 @@ credits goes to them.
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX. Conformance with the test
-suites of the LaTeX kernel, expl3 and pgf, counting the tests that
+suites of the LaTeX kernel, expl3, pgf and babel, counting the tests that
 LuaTeX itself passes:
 
 | suite | passes with retex | passes with LuaTeX |
@@ -29,9 +29,11 @@ LuaTeX itself passes:
 | LaTeX kernel (latex2e) | 1104 of 1114 | 1108 |
 | expl3 (latex3) | 255 of 257 | 255 |
 | pgf/TikZ | 110 of 122 | 111 |
+| babel | 15 of 147 | 16 |
 
 The four LaTeX kernel tests left differ in one character of the error
-context LuaTeX prints for invalid UTF-8 input. retex targets TeX Live 2025 (LuaTeX 1.22); TeX Live 2026 is not
+context LuaTeX prints for invalid UTF-8 input. Most babel tests were
+written for pdfTeX, so LuaTeX itself passes few of them. retex targets TeX Live 2025 (LuaTeX 1.22); TeX Live 2026 is not
 supported yet.
 
 ## Compared with lualatex
