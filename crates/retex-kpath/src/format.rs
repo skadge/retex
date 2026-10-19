@@ -42,6 +42,12 @@ pub struct FormatInfo {
     pub default_path: &'static str,
     /// Standard suffixes, tried before the bare name.
     pub suffixes: &'static [&'static str],
+    /// Alternate suffixes: a name with one is not given a standard suffix
+    /// (`article.cls` is not looked up as `article.cls.tex`).
+    pub alt_suffixes: &'static [&'static str],
+    /// Whether the bare name is tried after the suffixed ones (not for Lua
+    /// modules: `kpsewhich -format=lua q` does not find a file `q`).
+    pub bare: bool,
 }
 
 impl FileFormat {
@@ -87,10 +93,20 @@ impl FileFormat {
             FileFormat::Text => ".:$TEXMF/$progname//",
             _ => ".",
         };
+        // Observed with `kpsewhich --help-formats`.
+        let alt_suffixes: &[&str] = match self {
+            FileFormat::Tex => &[
+                ".sty", ".cls", ".fd", ".aux", ".bbl", ".def", ".clo", ".ldf",
+            ],
+            FileFormat::Pict => &[".eps", ".epsi"],
+            _ => &[],
+        };
         FormatInfo {
             env_vars,
             default_path,
             suffixes,
+            alt_suffixes,
+            bare: self != FileFormat::Lua,
         }
     }
 

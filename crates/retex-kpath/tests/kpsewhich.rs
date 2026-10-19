@@ -427,3 +427,45 @@ fn texfonts_in_environment_applies_to_all_font_formats() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The process environment with `TEXINPUTS` and `LUAINPUTS` set.
+struct Inputs(String);
+
+impl retex_kpath::Env for Inputs {
+    fn var(&self, name: &str) -> Option<String> {
+        if name.starts_with("TEXINPUTS") || name.starts_with("LUAINPUTS") {
+            return (name == "TEXINPUTS" || name == "LUAINPUTS").then(|| self.0.clone());
+        }
+        std::env::var(name).ok()
+    }
+}
+
+#[test]
+fn suffixes_as_kpsewhich_adds_them() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-suffix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["x.cls", "x.cls.tex", "y.foo", "y.foo.tex", "q"] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let mut kpse = Kpathsea::with_env(
+        Options::lualatex(),
+        Box::new(Inputs(dir.display().to_string())),
+    )
+    .unwrap();
+    // An alternate suffix of the tex format: no `.tex` added.
+    assert_eq!(
+        kpse.find_file("x.cls", FileFormat::Tex),
+        Some(dir.join("x.cls"))
+    );
+    // Another suffix: `.tex` first.
+    assert_eq!(
+        kpse.find_file("y.foo", FileFormat::Tex),
+        Some(dir.join("y.foo.tex"))
+    );
+    // Lua modules are never found by their bare name.
+    assert_eq!(kpse.find_file("q", FileFormat::Lua), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}

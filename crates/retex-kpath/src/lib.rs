@@ -497,14 +497,20 @@ fn write_atomically(path: &Path, data: &[u8]) {
 /// already has one), then the name itself.
 fn candidate_names(name: &str, format: FileFormat) -> Vec<String> {
     let info = format.info();
-    let has_suffix = info.suffixes.iter().any(|s| name.ends_with(s));
+    let has_suffix = info
+        .suffixes
+        .iter()
+        .chain(info.alt_suffixes)
+        .any(|s| name.ends_with(s));
     let mut out = Vec::new();
     if !has_suffix {
         for s in info.suffixes {
             out.push(format!("{name}{s}"));
         }
     }
-    out.push(name.to_owned());
+    if has_suffix || info.bare {
+        out.push(name.to_owned());
+    }
     out
 }
 
@@ -543,9 +549,14 @@ mod tests {
 
     #[test]
     fn candidates_add_suffix_first() {
+        // `.cls` is an alternate suffix of the tex format.
         assert_eq!(
             candidate_names("article.cls", FileFormat::Tex),
-            vec!["article.cls.tex", "article.cls"]
+            vec!["article.cls"]
+        );
+        assert_eq!(
+            candidate_names("a.foo", FileFormat::Tex),
+            vec!["a.foo.tex", "a.foo"]
         );
         assert_eq!(candidate_names("foo.tex", FileFormat::Tex), vec!["foo.tex"]);
     }
