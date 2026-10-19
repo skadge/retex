@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+M6, languages and scripts: babel and polyglossia documents, right-to-left
+text and complex scripts are pixel-identical to lualatex's (seven new
+samples in `samples/m6/`). Conformance: the babel suite is new (`cargo
+xtask babel`): 16 of 147 tests, all those that luatex passes (most were
+written for pdfTeX); latex2e 1105 of 1114 (a test that depended on the
+order of the suite harness's workers now passes), expl3 and pgf unchanged.
+
+* Right-to-left text: `\textdir TRT`/`\pardir TRT` boxes, lines and
+  segments are output as LuaTeX outputs them (from their right end, text
+  in one `TJ` moving left); lines take the direction of their
+  paragraph's start; direction nodes at the start of a paragraph and
+  in the Lua API (`"+TRT"`, `tex.textdir`) as in LuaTeX; direction
+  parameters read as numbers (`\ifnum\pardirection=…`). babel's
+  `bidi=basic` works.
+* Complex scripts: shaping through HarfRust (the HarfBuzz project's
+  Rust port) where luaotfload's `mode=harf` uses HarfBuzz: Arabic,
+  Hebrew, the Indic scripts and right-to-left text; Arabic in node mode
+  too. `mode=harf` discretionaries and character codes as luaotfload's.
+* Fonts: name resolution as luaotfload's (typographic families, plain
+  style names only, fonts without optical sizes first, a user's font
+  directories first); `fonts.hashes.parameters`; `\fontdimen8` without
+  a cap height; `font.fonts[id]` with `properties.mode`.
+* Indexes: makeindex runs between passes when the index entries change
+  (makeidx); index and bibliography tools a document runs (imakeidx)
+  work in retex's directory for auxiliary files.
+* PDF: a change of TeX font sets the font again even with the same PDF
+  font (babel's per-language fonts), as LuaTeX does.
+* `tex.get` gives back what is not a name (babel's French); glue
+  parameters by name in `tex.setglue`.
+* The minimum Rust version is 1.88 (Ubuntu 24.04's `rustc-1.89` and
+  `rustc-1.91` packages build retex). The empty `retex-format` crate is
+  gone.
+
 ## 1.0.0-rc.2 — release candidate 2 for 1.0 (2026-10-19)
 
 Conformance: 1104 of the 1114 LaTeX kernel tests (luatex passes 1108; the

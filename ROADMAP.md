@@ -164,11 +164,20 @@ and the pgf suite passes every test that real luatex passes.
 ### M6 — Fonts and languages
 `fontspec`, a system font name database, TrueType `glyf` outlines and
 subsetting, the full set of OpenType features, `babel`/`polyglossia`,
-`mode=harf` parity through a native shaper.
+right-to-left text, complex scripts and `mode=harf` through HarfBuzz
+(HarfRust, the HarfBuzz project's Rust port; see DEPENDENCIES.md).
 makeindex is called from the pass driver, so its reruns are automatic too
-(BibTeX and biber already are, from M1).
-**Gate:** the local real-world samples are accepted as described in
-*Real-world samples*.
+(BibTeX and biber already are, from M1). babel's own regression suite
+runs with `cargo xtask babel`.
+Samples (`samples/m6/`): `babel-languages.tex` (French, German, Greek,
+Russian), `polyglossia.tex`, `bidi.tex` (babel's `bidi=basic`, Arabic and
+Hebrew), `complex-scripts.tex` (Devanagari, Bengali, Tamil, Arabic in both
+renderers, Hebrew), `fontspec-features.tex` (OpenType features),
+`index.tex` (makeidx) and `imakeidx.tex` (two indexes).
+**Gate:** every sample in `samples/m6/` is raster-identical to its
+reference, the babel suite passes every test that real luatex passes, and
+the local real-world samples are accepted as described in *Real-world
+samples*.
 
 ### M7 — Conformance at scale and performance
 Nightly corpus runs (CTAN package documentation, arXiv sources), fuzzing
@@ -483,11 +492,11 @@ listed separately.
 | M3 | done: the three `samples/m3/` documents are raster-identical (TFM and OpenType math, amsmath, unicode-math) |
 | M4 | done: the nine `samples/m4/` documents are raster-identical (PNG, JPEG and PDF images, colour, hyperref, Type 1, virtual, OpenType and TrueType fonts) |
 | M5 | done except one test: the five `samples/m5/` documents are raster-identical; `cargo xtask pgf` passes 110 of the 111 tests luatex passes. Left: `pgfmanual-en-base-images` (config-examples-pdf), whose image objects differ from luatex's; subset tags of embedded fonts differ in six `.tpf` tests, which are counted as passing (`pass-tags`) |
-| M6 | partly done: fontspec with OpenType and TrueType fonts (node and base mode, `color=`, the TeX tree and fontconfig directories as luaotfload indexes them, TrueType embedding and subsetting). Not yet: makeindex from the pass driver, samples for babel/polyglossia, checks of `mode=harf` against luahbtex (retex shapes natively in both modes) |
+| M6 | done: the seven `samples/m6/` documents are raster-identical (babel, polyglossia, babel's `bidi=basic` with Arabic and Hebrew, complex scripts through HarfBuzz, OpenType features, indexes); `cargo xtask babel` passes all 16 tests luatex passes; the local real-world samples are raster-identical to fresh lualatex builds (see below). Known differences: node-mode Devanagari (luaotfload reorders some vowel signs there; documents use `Renderer=HarfBuzz`), and no ActualText spans for reordered `mode=harf` clusters (text extraction only) |
 | M7 | partly done: fuzzing (`crates/retex-fuzz`: TeX, Lua, LaTeX and OpenType inputs), later passes resumed from a snapshot taken at `\begin{document}`. Not yet: nightly CTAN/arXiv corpus runs |
 | speed | the milestones' 10× target is not met: 5.6× on m0, 1.8× on one pass of the project proposal, 1.5× on its full build; P3 is the plan |
 | 1.0 gates | command line and SyncTeX done; conformance open on the five tests above (1.0.0-rc.2) |
 | P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros, l3fp and pgfmath under way on branch `perf-native`) |
 | P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
 | P14 | after 1.0: TeX Live 2026 (its LaTeX format does not build yet) |
-| real-world samples | the ACM article is raster-identical (3 pages); the ACM test article differs on one of 9 pages (1532 pixels at 300 dpi, not yet investigated). The 30-page project proposal builds in 44.4 s from a clean directory (lualatex, biber, lualatex ×2: 67.9 s); its `output.pdf` reference comes from TeX Live 2023, so page comparisons need a TeX Live 2025 reference build |
+| real-world samples | raster-identical to fresh lualatex builds (TeX Live 2025, lualatex, biber, lualatex ×2): the ACM article (3 pages), the ACM test article (9 pages; its stored reference predates the current TeX Live packages) and the 30-page project proposal (biblatex, TikZ, many packages: 44 s from a clean directory with retex, 68 s with lualatex, biber and lualatex ×2) |

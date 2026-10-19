@@ -20,16 +20,18 @@ credits goes to them.
 **Status:** release candidate 2 for 1.0 (1.0.0-rc.2). Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
-microtype, hyperref, biblatex and BibTeX. Conformance with the test
+microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
+right-to-left text and complex scripts (through HarfBuzz), indexes.
+Conformance with the test
 suites of the LaTeX kernel, expl3, pgf and babel, counting the tests that
 LuaTeX itself passes:
 
 | suite | passes with retex | passes with LuaTeX |
 |---|---|---|
-| LaTeX kernel (latex2e) | 1104 of 1114 | 1108 |
+| LaTeX kernel (latex2e) | 1105 of 1114 | 1108 |
 | expl3 (latex3) | 255 of 257 | 255 |
 | pgf/TikZ | 110 of 122 | 111 |
-| babel | 15 of 147 | 16 |
+| babel | 16 of 147 | 16 |
 
 The four LaTeX kernel tests left differ in one character of the error
 context LuaTeX prints for invalid UTF-8 input. Most babel tests were
@@ -42,7 +44,7 @@ supported yet.
 |---|---|---|
 | PDF output | the reference | pixel-identical pages; font subsets get other tags |
 | `.log` file | LuaTeX's | the same |
-| reruns for references, tables of contents, bibliographies | by hand, or with latexmk | automatic, with BibTeX or biber when needed |
+| reruns for references, tables of contents, bibliographies, indexes | by hand, or with latexmk | automatic, with BibTeX, biber or makeindex when needed |
 | later passes | run the whole document again | resume after the preamble |
 | terminal output | TeX's messages | errors and warnings with the source line, the cause and a fix; hints about common mistakes |
 | auxiliary files | next to the document | in `.retex/<job>-<hash>/`; only the PDF is written next to the document |
