@@ -773,7 +773,19 @@ fn lua_to_val(lua: &Lua, kind: Reg, v: &Value) -> mlua::Result<Val> {
                 }));
             }
         }),
-        Reg::Skip | Reg::MuSkip => Val::Glue(lua_to_glue(lua, v)?),
+        // Observed: skip registers take only glue nodes (a number or a
+        // table is fatal, unlike for glue parameters).
+        Reg::Skip | Reg::MuSkip => match v {
+            Value::UserData(u) if u.is::<crate::nodelib::LNode>() => {
+                let p = retex_engine::nodes::NodeRef(u.borrow::<crate::nodelib::LNode>()?.0);
+                let t = with_engine(lua, |e| e.nodes.id(p))?;
+                if t != retex_engine::nodes::id::GLUE_SPEC {
+                    return Err(mlua::Error::runtime("glue_spec expected"));
+                }
+                Val::Glue(lua_to_glue(lua, v)?)
+            }
+            other => return Err(not_a_node(lua, other)),
+        },
         Reg::Toks => {
             let Value::String(s) = v else {
                 return Err(mlua::Error::runtime("unsupported value type"));
