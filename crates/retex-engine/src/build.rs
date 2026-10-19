@@ -326,7 +326,7 @@ impl Engine {
             (K::Vertical, Cmd::UnVbox) | (K::Horizontal | K::Math, Cmd::UnHbox) => self.unpackage(),
             (K::Horizontal, Cmd::ItalCorr) => self.append_italic_correction(),
             (K::Math, Cmd::ItalCorr) => {
-                let k = self.new_kern_node(0, kern_sub::USER);
+                let k = self.new_kern_node(0, kern_sub::FONT);
                 self.tail_append(k);
             }
             (K::Vertical, Cmd::ItalCorr) => self.report_illegal_case(),
