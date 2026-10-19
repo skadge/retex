@@ -35,6 +35,12 @@ t("node.rangedimensions(node.new('glue'))")
 t("node.rangedimensions(node.new('glue'), node.new('glue'))")
 t("node.direct.dimensions()")
 t("node.direct.rangedimensions()")
+t("node.unset_attribute(3, '', 5)")
+t("token.scan_integer")
+for _, c in ipairs({65.0, 4.5}) do
+  local k = token.create(c)
+  texio.write_nl("token.create(" .. c .. ") => " .. k.cmdname .. " " .. tostring(k.index))
+end
 }
 \directlua{t("node.tail(3)")}
 \end

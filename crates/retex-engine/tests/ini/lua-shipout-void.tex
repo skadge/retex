@@ -1,6 +1,7 @@
-% tex.shipout of a void box: LuaTeX's fatal error (in PDF mode: in DVI
+% tex.shipout of a void box (here 1e30, read as box 0): LuaTeX's fatal
+% error (in PDF mode: in DVI
 % mode LuaTeX writes a DVI file with a page begun).
 \catcode`\{=1 \catcode`\}=2
 \directlua{tex.enableprimitives("",tex.extraprimitives())}\outputmode1
-\directlua{tex.shipout(0)}
+\directlua{tex.shipout(1e30)}
 \end

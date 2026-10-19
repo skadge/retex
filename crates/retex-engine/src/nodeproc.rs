@@ -85,13 +85,17 @@ impl Engine {
 
     /// Runs the hyphenation, ligaturing and kerning passes over the list
     /// starting at `first`; returns the new first node.
-    pub fn node_process_list(&mut self, first: NodeRef, _ctx: Context) -> NodeRef {
+    pub fn node_process_list(&mut self, first: NodeRef, ctx: Context) -> NodeRef {
         if first.is_null() {
             return first;
         }
         self.fonts.sync_dense();
         let head = self.nodes.new_temp();
         self.nodes.link(head, first);
+        let saved_par_temp = self.nodes.par_temp;
+        if ctx == Context::Paragraph {
+            self.nodes.par_temp = head;
+        }
         // The hyphenate, ligaturing and kerning callbacks replace the
         // built-in passes (a registered false skips them).
         let host = self.lua.clone();
@@ -108,6 +112,7 @@ impl Engine {
         if !pass(self, "kerning") {
             self.kern_list(head);
         }
+        self.nodes.par_temp = saved_par_temp;
         let first = self.nodes.next(head);
         if !first.is_null() {
             self.nodes.set_prev(first, NodeRef::NULL);

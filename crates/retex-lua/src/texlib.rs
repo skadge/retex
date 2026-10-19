@@ -71,9 +71,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // box is LuaTeX's fatal error, see `ship_out`).
     tex.set(
         "shipout",
-        lua.create_function(|lua, n: i64| {
+        lua.create_function(|lua, n: Value| {
+            // Observed: a number that is no register (1e30) means box 0.
+            let n = match n {
+                Value::Integer(n) if (0..=65535).contains(&n) => n as usize,
+                Value::Number(x) if (0.0..=65535.0).contains(&x) => x as usize,
+                _ => 0,
+            };
             with_engine(lua, |e| {
-                let n = n.clamp(0, 65535) as usize;
                 let b = e.eqtb.boxes[n].val;
                 e.eqtb.boxes[n].val = retex_engine::nodes::NodeRef::NULL;
                 e.ship_out(b);

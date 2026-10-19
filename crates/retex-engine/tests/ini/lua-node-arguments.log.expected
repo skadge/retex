@@ -41,6 +41,14 @@ turn r"]:1: missing argument to 'dimensions' (direct node expected)
 node.direct.rangedimensions() => false [string "local r = node.direct.rangedimen
 sions() retur..."]:1: missing argument to 'rangedimensions' (2 or more direct no
 des expected)
+node.unset_attribute(3, '', 5) => false [string "local r = node.unset_attribute(
+3, '', 5) retu..."]:1: bad argument #2 to 'unset_attribute' (number expected, go
+t string)
+token.scan_integer => true nil
+token.create(65.0) => letter 65
+warning  (token lib): not a good token, catcode 9 can not be returned, so 12 wil
+l be used
+token.create(4.5) => other_char 0
 ! error:  (node lib): lua <node> expected, not an object with type number
 !  ==> Fatal error occurred, bad output DVI file produced!
 No pages of output.

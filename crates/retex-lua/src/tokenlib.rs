@@ -138,6 +138,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "create",
         lua.create_function(|lua, (v, cat): (Value, Option<i64>)| {
+            // Observed: a float is a character code when it is whole, and
+            // 0 otherwise.
+            let v = match v {
+                Value::Number(x) => Value::Integer(if x.fract() == 0.0 { x as i64 } else { 0 }),
+                v => v,
+            };
             let tok = with_engine(lua, |e| match &v {
                 // An unknown name gives the undefined control sequence
                 // (LuaTeX does not enter the name in the hash).
@@ -260,15 +266,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // Scanners.
     t.set(
         "scan_int",
-        lua.create_function(|lua, ()| {
-            with_engine(lua, |e| {
-                e.scan_int();
-                i64::from(e.cur_val)
-            })
-        })?,
-    )?;
-    t.set(
-        "scan_integer",
         lua.create_function(|lua, ()| {
             with_engine(lua, |e| {
                 e.scan_int();

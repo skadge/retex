@@ -849,6 +849,16 @@ check(node, "insert_before", 3, "Not enough arguments for node.insert_before()")
 check(node, "set_attribute", 3, "incorrect number of arguments")
 check(node, "unset_attribute", 2,
   "bad argument #2 to 'unset_attribute' (number expected, got no value)")
+do
+  local f = node.unset_attribute
+  node.unset_attribute = function(...)
+    local id = select(2, ...)
+    if select("#", ...) >= 2 and type(id) ~= "number" then
+      error("bad argument #2 to 'unset_attribute' (number expected, got " .. type(id) .. ")", 2)
+    end
+    return f(...)
+  end
+end
 check(node, "dimensions", 1, "missing argument to 'dimensions' (node expected)")
 check(node, "rangedimensions", 2,
   "missing argument to 'rangedimensions' (2 or more nodes expected)")
@@ -1671,12 +1681,11 @@ fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
 /// (negative, or beyond the node memory).
 fn impossible(lua: &Lua, v: &Value, what: &str) -> mlua::Result<()> {
     // Observed: freeing the temporary head that the node processing
-    // callbacks get is "attempt to free an impossible node" too.
+    // callbacks get for a paragraph is "attempt to free an impossible
+    // node" too (in a box, it is freed twice later).
     if what == "free"
         && let Some(p) = to_ref(v)
-        && with_engine(lua, |e| {
-            (p.0 as usize) < e.nodes.capacity() && e.nodes.id(p) == id::TEMP
-        })?
+        && with_engine(lua, |e| p == e.nodes.par_temp)?
     {
         let msg = format!("attempt to free an impossible node {}", p.0);
         return match with_engine(lua, |e| e.luatex_fatal("nodes", &msg)) {

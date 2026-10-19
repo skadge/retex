@@ -804,6 +804,9 @@ pub struct Nodes {
     /// a fatal error in LuaTeX, reported by the engine (see
     /// `Engine::check_double_free`).
     pub double_free: Option<(u8, u32)>,
+    /// The temporary head of a paragraph during its node processing
+    /// callbacks: LuaTeX's is not a node that can be freed.
+    pub par_temp: NodeRef,
 }
 
 /// The SyncTeX fields (input tag and line) of the nodes, kept beside the
@@ -849,6 +852,7 @@ impl Nodes {
             props: Properties::default(),
             sync: None,
             double_free: None,
+            par_temp: NodeRef::NULL,
         }
     }
 
