@@ -111,7 +111,7 @@ impl Engine {
         }
         let old = l.lua_preamble;
         let tabskips = l.tabskips.clone();
-        self.nodes.flush_list(old);
+        self.free_lua_preamble(old);
         let mut head = NodeRef::NULL;
         let mut tail = NodeRef::NULL;
         for k in 0..=n {
@@ -143,11 +143,25 @@ impl Engine {
         head
     }
 
+    /// Frees a preamble list made for Lua, with the properties Lua gave
+    /// its nodes (they belong to that alignment only).
+    fn free_lua_preamble(&mut self, mut p: NodeRef) {
+        let head = p;
+        while !p.is_null() {
+            self.nodes
+                .props
+                .events
+                .push(crate::nodes::PropEvent::Flush(p.0));
+            p = self.nodes.next(p);
+        }
+        self.nodes.flush_list(head);
+    }
+
     /// `pop_alignment`.
     fn pop_alignment(&mut self) {
         if let Some(l) = self.ts.align.cur.take() {
             self.nodes.free(l.adj_head);
-            self.nodes.flush_list(l.lua_preamble);
+            self.free_lua_preamble(l.lua_preamble);
             self.input.align_state = l.saved_align_state;
             self.ts.align.cur = l.outer;
         }
