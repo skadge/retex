@@ -280,6 +280,9 @@ luaotfload.main = function()
   -- Box displays show the character as UTF-8 (observed: "^^@" for 0
   -- and ^^^^^^ notation beyond Unicode).
   lb.add_to_callback("glyph_info", function(n)
+    -- mode=harf glyphs show their text (a ligature's characters).
+    local text = native.harf_glyph_text(n.font, n.char)
+    if text then return text end
     local c = n.char
     if c == 0 then return "^^@" end
     if c > 0x10FFFF then return string.format("^^^^^^%06x", c) end
@@ -396,6 +399,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 }
             }
             Ok(Value::Boolean(true))
+        })?,
+    )?;
+    native.set(
+        "harf_glyph_text",
+        lua.create_function(|lua, (font, c): (i64, i64)| {
+            let text = with_engine(lua, |e| {
+                let f = u32::try_from(font)
+                    .ok()
+                    .filter(|&f| e.font_exists(f as i32))?;
+                let lf = loaded_font(e, f)?;
+                if lf.request.mode != retex_font::request::Mode::Harf {
+                    return None;
+                }
+                let t = lf.tex.tounicode(u32::try_from(c).ok()?);
+                (t.len() > 1).then(|| t.into_iter().filter_map(char::from_u32).collect::<String>())
+            })?;
+            Ok(text)
         })?,
     )?;
     native.set(

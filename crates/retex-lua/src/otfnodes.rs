@@ -25,6 +25,14 @@
 //!   in the post-break list.
 //! * When two discretionaries follow each other directly, nothing is
 //!   shaped across them (`W\-\-o` gets no kern).
+//!
+//! `mode=harf` fonts (polyglossia's default) differ, as HarfBuzz reports
+//! where breaking the shaped text is safe: a discretionary also takes the
+//! glyphs on either side up to a boundary without a kern (`AV\-AV` puts
+//! the whole word into it), its pre-break and post-break texts get no
+//! kern with the glyphs outside, and discretionaries whose glyphs overlap
+//! become one, with the first one's pre-break and the last one's
+//! post-break text (`W\-\-o` gives `{W-|o|W[k]o}`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -313,9 +321,9 @@ fn free_glyphs(e: &mut Engine, nodes: &[NodeRef], reused: &HashSet<NodeRef>) {
 
 /// Replaces the nodes from `first` to `last` (inclusive) of a list by
 /// `new`; returns the node now in the place of `first`.
-fn splice(e: &mut Engine, first: NodeRef, last: NodeRef, new: &[NodeRef]) -> NodeRef {
-    let prev = e.nodes.get(first).prev;
-    let next = e.nodes.next(last);
+/// Links `new` between `prev` and `next` (either may be null), replacing
+/// what was there. Returns the first node after `prev`.
+fn splice(e: &mut Engine, prev: NodeRef, next: NodeRef, new: &[NodeRef]) -> NodeRef {
     let mut cur = prev;
     for &n in new {
         if cur.is_null() {
@@ -378,8 +386,9 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         return first;
     }
     let mut reused = HashSet::new();
+    let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
     let new = build(e, &items, run, &mut reused);
-    let new_first = splice(e, first, last, &new);
+    let new_first = splice(e, prev, next, &new);
     free_glyphs(e, run, &reused);
     new_first
 }
@@ -401,7 +410,16 @@ fn shape_disc_run(
     ctx: &Context,
 ) -> Option<NodeRef> {
     let k = run.discs.len();
-    if run.segs[1..k].iter().any(Vec::is_empty) {
+    let harf = lf.request.mode == retex_font::request::Mode::Harf;
+    // The run's neighbours, before its glyphs move into new lists.
+    let first = run.segs[0][0];
+    let last = run
+        .segs
+        .last()
+        .and_then(|s| s.last().copied())
+        .unwrap_or(*run.discs.last().expect("a discretionary"));
+    let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
+    if !harf && run.segs[1..k].iter().any(Vec::is_empty) {
         return None;
     }
     // The unbroken text and the start of each replacement in it.
@@ -432,16 +450,18 @@ fn shape_disc_run(
         post: (Vec<ShapedItem>, Vec<NodeRef>),
         lo: usize,
         hi: usize,
+        /// The discretionary, and those merged into it (harf mode).
+        disc: NodeRef,
+        merged: Vec<NodeRef>,
     }
-    let mut pieces: Vec<Piece> = Vec::with_capacity(k);
-    let mut prev_hi = 0usize;
     let glyph_id = |it: &ShapedItem| match it {
         ShapedItem::Glyph(g) => g.glyph,
         ShapedItem::Kern(_) => None,
     };
+    // The items of `u` each discretionary takes: (lo, hi, a, b).
+    let mut regions: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(k);
     for (&a, lists) in starts.iter().zip(&run.lists) {
-        let [pre, post, rep] = lists;
-        let b = a + rep.len();
+        let b = a + lists[2].len();
         // The items of `u` entirely before the replacement stay in front
         // of the discretionary; those entirely after it, behind.
         let mut lo = 0;
@@ -468,10 +488,41 @@ fn shape_disc_run(
         while s > 0 && is_kern(n - s) {
             s -= 1;
         }
-        let hi = n - s;
-        if lo < prev_hi || hi < lo {
+        let mut hi = n - s;
+        if harf {
+            // Out to boundaries where breaking is safe: no kern there.
+            while lo > 0 && (is_kern(lo - 1) || (lo < n && is_kern(lo))) {
+                lo -= 1;
+            }
+            while hi < n && (is_kern(hi) || (hi > 0 && is_kern(hi - 1))) {
+                hi += 1;
+            }
+        }
+        if hi < lo {
             return None;
         }
+        regions.push((lo, hi, a, b));
+    }
+    // Groups of discretionaries that become one: overlapping ones in harf
+    // mode (elsewhere an overlap is not handled).
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    for i in 0..k {
+        match groups.last_mut() {
+            Some(g) if regions[i].0 < regions[g.1].1 => {
+                if !harf {
+                    return None;
+                }
+                g.1 = i;
+            }
+            _ => groups.push((i, i)),
+        }
+    }
+    let mut pieces: Vec<Piece> = Vec::with_capacity(groups.len());
+    for &(first, last) in &groups {
+        let lo = (first..=last).map(|i| regions[i].0).min().unwrap_or(0);
+        let hi = (first..=last).map(|i| regions[i].1).max().unwrap_or(0);
+        let (a, b) = (regions[first].2, regions[last].3);
+        let (pre, post) = (&run.lists[first][0], &run.lists[last][1]);
         // The characters the replacement took from either side.
         let ca = u[..lo]
             .iter()
@@ -491,30 +542,32 @@ fn shape_disc_run(
             .min()
             .unwrap_or(usrc.len())
             .max(b);
-        // Pre-break and post-break texts are shaped on their own; the
-        // glyphs outside only add a kern at the boundary.
+        // Pre-break and post-break texts are shaped on their own; in node
+        // mode the glyphs outside add a kern at the boundary.
         let mut psrc = usrc[ca..a].to_vec();
         psrc.extend(pre);
         let mut qsrc = post.clone();
         qsrc.extend(&usrc[b..cb]);
         let mut pre_items = shape(&psrc);
         let mut post_items = shape(&qsrc);
-        if let (Some(l), Some(r)) = (
-            lo.checked_sub(1).and_then(|i| glyph_id(&u[i])),
-            pre_items.first().and_then(glyph_id),
-        ) {
-            let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
-            if k != 0 {
-                pre_items.insert(0, ShapedItem::Kern(k));
+        if !harf {
+            if let (Some(l), Some(r)) = (
+                lo.checked_sub(1).and_then(|i| glyph_id(&u[i])),
+                pre_items.first().and_then(glyph_id),
+            ) {
+                let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
+                if k != 0 {
+                    pre_items.insert(0, ShapedItem::Kern(k));
+                }
             }
-        }
-        if let (Some(l), Some(r)) = (
-            post_items.last().and_then(glyph_id),
-            u.get(hi).and_then(glyph_id),
-        ) {
-            let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
-            if k != 0 {
-                post_items.push(ShapedItem::Kern(k));
+            if let (Some(l), Some(r)) = (
+                post_items.last().and_then(glyph_id),
+                u.get(hi).and_then(glyph_id),
+            ) {
+                let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
+                if k != 0 {
+                    post_items.push(ShapedItem::Kern(k));
+                }
             }
         }
         pieces.push(Piece {
@@ -522,33 +575,28 @@ fn shape_disc_run(
             post: (post_items, qsrc),
             lo,
             hi,
+            disc: run.discs[first],
+            merged: run.discs[first + 1..=last].to_vec(),
         });
-        prev_hi = hi;
     }
     // Build the new list.
     let mut out: Vec<NodeRef> = Vec::new();
     let mut pos = 0usize;
     let mut reused = HashSet::new();
-    for (i, pc) in pieces.iter().enumerate() {
+    for pc in &pieces {
         out.extend(build(e, &u[pos..pc.lo], &usrc, &mut reused));
         let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused);
         let post = build(e, &pc.post.0, &pc.post.1, &mut reused);
         let rep = build(e, &u[pc.lo..pc.hi], &usrc, &mut reused);
-        let d = run.discs[i];
+        let d = pc.disc;
         let lists = [link_all(e, &pre), link_all(e, &post), link_all(e, &rep)];
         set_disc_lists(e, d, lists);
         out.push(d);
         pos = pc.hi;
     }
     out.extend(build(e, &u[pos..], &usrc, &mut reused));
-    // Free the old glyphs, then splice.
-    let first = run.segs[0][0];
-    let last = run
-        .segs
-        .last()
-        .and_then(|s| s.last().copied())
-        .unwrap_or(*run.discs.last().expect("a discretionary"));
-    let new_first = splice(e, first, last, &out);
+    // Splice, then free the old glyphs.
+    let new_first = splice(e, prev, next, &out);
     for seg in &run.segs {
         free_glyphs(e, seg, &reused);
     }
@@ -556,6 +604,12 @@ fn shape_disc_run(
         for part in l {
             free_glyphs(e, part, &reused);
         }
+    }
+    // Discretionaries merged into another one (their glyphs are freed).
+    for &d in pieces.iter().flat_map(|pc| &pc.merged) {
+        set_disc_lists(e, d, [NodeRef::NULL; 3]);
+        e.nodes.get_mut(d).next = NodeRef::NULL;
+        e.nodes.flush_list(d);
     }
     Some(new_first)
 }
