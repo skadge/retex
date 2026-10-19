@@ -85,7 +85,11 @@ use crate::token::{Token, TokenList};
 /// `\__fp_parse:n`.
 pub(super) const PARSE: Native = Native {
     name: "__fp_parse:n",
-    fingerprints: &[(17, 0xfb2c_f44a_d397_391e), (14, 0x2699_2289_a96e_8ef4)],
+    fingerprints: &[
+        (17, 0xfb2c_f44a_d397_391e),
+        (14, 0x2699_2289_a96e_8ef4),
+        (17, 0x56b6_4172_a704_a406),
+    ],
     executes: false,
     run: parse,
 };

@@ -112,7 +112,9 @@ fn native_pgfsys_matches_tex_code() {
                 .unwrap();
             }
         }
-        doc.push_str("\\pgfusepath{stroke}\\W\\end{pgfpicture}\n");
+        // A paragraph end resets TeX's count of errors (dimensions too
+        // large), which stops the run at 100.
+        doc.push_str("\\pgfusepath{stroke}\\W\\end{pgfpicture}\\par\n");
     }
     // Direct calls, buffered and not, and arguments outside the subset.
     doc.push_str(
@@ -142,6 +144,8 @@ fn native_pgfsys_matches_tex_code() {
         reference.contains("[macro:->"),
         "no results:\n{reference:.2000}"
     );
+    let bp = debug.matches("pgfsys bp native").count();
+    assert!(bp > n as usize, "only {bp} native \\pgf@sys@bp calls");
     for (i, (a, b)) in native.lines().zip(reference.lines()).enumerate() {
         assert_eq!(a, b, "line {}", i + 1);
     }

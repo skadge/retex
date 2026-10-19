@@ -33,7 +33,7 @@ use crate::token::{Macro, Token, TokenList};
 /// `\pgf@sys@bp`.
 pub(super) const BP: Native = Native {
     name: "pgf@sys@bp",
-    fingerprints: &[(42, 0x2126_1980_64d9_9c6f)],
+    fingerprints: &[(42, 0x2126_1980_64d9_9c6f), (34, 0xdde7_4792_5465_d252)],
     executes: true,
     run: run_bp,
 };
@@ -62,8 +62,43 @@ const NAMES: &[&str] = &[
 
 const KNOWN: &[u64] = &[0xf914_c27d_e94d_695a];
 
+/// The token count of pgf 3.1.12's `\pgf@sys@bp`, which converts with
+/// `\pgf@sys@bp@correct` ([`bp_correct`]) instead of `0.99627`.
+const BP_NEW_LEN: usize = 34;
+
+/// What pgf 3.1.12's `\pgf@sys@bp@correct\pgf@x` runs.
+const CORRECT_NAMES: &[&str] = &[
+    "pgf@sys@bp@correct",
+    "pgf@sys@bp@correct@",
+    "number",
+    "dimexpr",
+    "numexpr",
+    "the",
+    "if",
+    "else",
+    "fi",
+    "relax",
+];
+
+const CORRECT_KNOWN: &[u64] = &[0x17df_ed31_7a05_e84b];
+
 thread_local! {
     static DEPS: RefCell<Deps> = RefCell::new(Deps::new("pgfsys", NAMES, KNOWN));
+    static CORRECT_DEPS: RefCell<Deps> =
+        RefCell::new(Deps::new("pgfsys bp correction", CORRECT_NAMES, CORRECT_KNOWN));
+}
+
+/// pgf 3.1.12's
+/// `\pgf@x=\dimexpr\the\numexpr(2*<n>\if<sign>--\else+\fi1)*400/803\relax sp`
+/// for `<n>` = `\number\pgf@x` (`<sign>` its first character): e-TeX's
+/// `\numexpr` computes the product exactly and rounds the quotient half
+/// away from zero.
+fn bp_correct(x: i32) -> i32 {
+    let n = i64::from(x);
+    let a = 2 * n + if n < 0 { -1 } else { 1 };
+    let p = a * 400;
+    let q = (2 * p.abs() + 803) / (2 * 803);
+    (if p < 0 { -q } else { q }) as i32
 }
 
 fn why(reason: &str) -> bool {
@@ -180,8 +215,21 @@ fn run_bp(e: &mut Engine, args: &[TokenList]) -> bool {
         }
         return why("bp argument");
     };
-    let Ok(x) = d::scan_factor(b"0.99627", x) else {
-        return why("bp overflow");
+    let new_formula = e
+        .hash
+        .lookup(b"pgf@sys@bp")
+        .and_then(|cs| e.eqtb.meaning(cs).mac.as_ref().map(|m| m.tokens.len()))
+        == Some(BP_NEW_LEN);
+    let x = if new_formula {
+        if !CORRECT_DEPS.with(|d| d.borrow_mut().check(e)) {
+            return why("bp correction");
+        }
+        bp_correct(x)
+    } else {
+        let Ok(x) = d::scan_factor(b"0.99627", x) else {
+            return why("bp overflow");
+        };
+        x
     };
     body.extend(d::print(x).iter().map(|&c| Token::other(u32::from(c))));
     body.push(Token::SPACE);

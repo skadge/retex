@@ -325,9 +325,6 @@ const FUNC_NAMES: &[&str] = &[
     "pgfmath@parse@prefix@operator",
     "pgfmath@parse@exponent",
     "pgfmath@parse@@exponent",
-    "pgfmathscientific",
-    "pgfmath@scientific@@",
-    "pgfmath@scientific@@@",
     "pgfmath@in@",
     "pgfmath@gobbleone",
     "pgfmath@xc",
@@ -341,7 +338,18 @@ const FUNC_NAMES: &[&str] = &[
     "pgfmath@operator@@@@process",
 ];
 
-const FUNC_OK: &[u64] = &[0x3a92_90a9_077c_3dec];
+const FUNC_OK: &[u64] = &[0xc848_9265_c7cf_d72c];
+
+/// `\pgfmathscientific`, behind scientific notation in expressions
+/// (`1.5e3`): pgf 3.1.10 and 3.1.11a ([`Fx::scientific`]). pgf 3.1.12
+/// computes it differently, so there e-notation runs as TeX.
+const SCI_NAMES: &[&str] = &[
+    "pgfmathscientific",
+    "pgfmath@scientific@@",
+    "pgfmath@scientific@@@",
+];
+
+const SCI_OK: &[u64] = &[0x2735_e230_f667_8eb9];
 
 /// `\pgfmath@trig@format@choice`: whether trigonometric functions work in
 /// radians (`1`) or degrees (`0`).
@@ -504,6 +512,7 @@ struct State {
     misc: Vec<CsId>,
     ragged: super::deps::Deps,
     funcs: super::deps::Deps,
+    sci: super::deps::Deps,
 }
 
 thread_local! {
@@ -569,6 +578,7 @@ impl State {
             misc,
             ragged: super::deps::Deps::new("pgfmath ragged2e", RAGGED_NAMES, RAGGED_OK),
             funcs: super::deps::Deps::new("pgfmath functions", FUNC_NAMES, FUNC_OK),
+            sci: super::deps::Deps::new("pgfmath scientific", SCI_NAMES, SCI_OK),
         }
     }
 
@@ -765,6 +775,8 @@ struct Parser<'a> {
     font: u32,
     name: Vec<u8>,
     fx: Fx<'a>,
+    /// Whether `\pgfmathscientific` is the known one.
+    sci_ok: bool,
 }
 
 fn is_numeric(c: u8) -> bool {
@@ -1070,6 +1082,9 @@ impl Parser<'_> {
         let mut n = pgfdim::scan_int(&digits)?;
         if negative {
             n = -n;
+        }
+        if !self.sci_ok {
+            return Err(Decline);
         }
         let number = std::mem::take(&mut self.number);
         let r = self.fx.scientific(&number, n)?;
@@ -1659,6 +1674,7 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     // The first token that is not a digit or point must not be "numeric"
     // either (\pgfmathparse@trynumber@loop).
     let relax = e.eqtb.meaning(id(M::Relax)).clone();
+    let sci_ok = st.sci.check(e);
     let mut p = Parser {
         e,
         relax: &relax,
@@ -1677,6 +1693,7 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
         font,
         name: Vec::new(),
         fx: Fx::new(e, rad),
+        sci_ok,
     };
     if let Some(&t) = tokens
         .iter()
