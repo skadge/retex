@@ -181,3 +181,48 @@ fn pipes_follow_the_shell_escape_mode() {
         ["eof", "eof", "eof"]
     );
 }
+
+#[test]
+fn restricted_commands_with_single_quotes_are_refused() {
+    // Observed: in restricted mode luatex refuses a command line with a
+    // single quote anywhere; double quotes are fine.
+    let dir = std::env::temp_dir().join(format!("retex-shell-{}-quote", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("q.tex"),
+        r#"\catcode`\{=1 \catcode`\}=2
+\directlua{
+local a, b = os.execute([[kpsewhich 'article.cls']])
+texio.write_nl("log", "SH execute " .. tostring(a) .. "," .. tostring(b))
+local f, m = io.popen([[kpsewhich arti'cle.cls]])
+texio.write_nl("log", "SH popen " .. tostring(f) .. "," .. tostring(m))
+f = io.popen([[kpsewhich "article.cls"]])
+texio.write_nl("log", "SH double " .. tostring(f ~= nil))
+}
+\end
+"#,
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-ini",
+            "-shell-restricted",
+            "-interaction=nonstopmode",
+            "q.tex",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("q.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let lines: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("SH ")).collect();
+    assert_eq!(
+        lines,
+        [
+            "execute nil,Quoting error in system command line.",
+            "popen nil,bad command line quoting",
+            "double true)",
+        ]
+    );
+}

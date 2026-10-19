@@ -44,8 +44,10 @@ end
 
 -- In restricted mode the command must be an allowed program, and every
 -- word is passed quoted, so shell metacharacters cannot start another
--- command.
+-- command. A single quote anywhere is a quoting error (observed; double
+-- quotes are fine): the second result is then "quote".
 local function restricted(cmd)
+  if find(cmd, "'", 1, true) then return nil, "quote" end
   local w = words(cmd)
   if #w == 0 or not allowed(w[1]) then return nil end
   for i = 1, #w do w[i] = "'" .. gsub(w[i], "'", "'\\''") .. "'" end
@@ -116,7 +118,9 @@ function os.execute(cmd)
   if cmd == nil then return m end
   if m == 0 then return nil, "All command execution disabled." end
   if m == 2 then
-    cmd = restricted(cmd)
+    local why
+    cmd, why = restricted(cmd)
+    if why then return nil, "Quoting error in system command line." end
     if not cmd then return nil, "Command execution disabled via shell_escape='p'" end
   end
   return wait_status(execute(with_output_directory(cmd)))
@@ -126,7 +130,9 @@ function io.popen(cmd, how)
   local m = mode()
   if m == 0 then return nil, "all command execution is disabled" end
   if m == 2 then
-    cmd = restricted(cmd)
+    local why
+    cmd, why = restricted(cmd)
+    if why then return nil, "bad command line quoting" end
     if not cmd then return nil, "specific command execution disabled" end
   end
   return popen(with_output_directory(cmd), how)
