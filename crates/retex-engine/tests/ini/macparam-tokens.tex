@@ -1,0 +1,21 @@
+% Any token whose command is mac_param is a parameter character in a
+% definition: a control sequence \let to #, and \alignmark (in the
+% parameter text, in the body, read from a file or from a token list).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\let\h=#
+\def\a#1{<\h1>}\message{A[\meaning\a][\a{x}]}
+\def\b\h1{<#1>}\message{B[\meaning\b][\b{y}]}
+\def\c{\h\h}\message{C[\meaning\c]}
+\def\d#1{\alignmark#1}\message{D[\meaning\d]}
+\def\e#1{\alignmark\h}\message{E[\meaning\e]}
+\def\f#1{#\alignmark}\message{F[\meaning\f]}
+\def\g\alignmark1\alignmark2{(#1)(#2)}\message{G[\meaning\g][\g ab]}
+\def\i#\alignmark{x}\message{I[\meaning\i]}
+\edef\k{\noexpand\alignmark\noexpand\alignmark}\message{K[\meaning\k]}
+\def\u{\def\t##1{(\alignmark\alignmark1)}}\u\message{L[\meaning\u][\meaning\t]}
+\toks0{\def\r#1{(\alignmark1)}}\the\toks0 \message{M[\meaning\r]}
+\toks0{\def\q#1{(\h1)}}\the\toks0 \message{N[\meaning\q]}
+\def\p{\expandafter\alignmark}\message{O[\meaning\p]}
+\toks0{\alignmark}\message{P[\the\toks0]}
+\end

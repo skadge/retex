@@ -11,6 +11,7 @@ use std::process::Command;
 
 /// Fixtures that must reproduce LuaTeX's output exactly.
 const MUST_PASS: &[&str] = &[
+    "macparam-tokens",
     "lua-filter-nil",
     "lua-prelinebreak-empty",
     "pdf-xformname",

@@ -1,0 +1,21 @@
+ restricted system commands enabled.
+(./macparam-tokens.tex A[macro:#1-><#1>][<x>] B[macro:#1-><#1>][<y>]
+C[macro:->\h ] D[macro:#1->##1] E[macro:#1->\h ] F[macro:#1->\alignmark ]
+G[macro:^^A1^^A2->(^^A1)(^^A2)][(a)(b)]
+! Parameters must be numbered consecutively.
+<to be read again> 
+                   \alignmark 
+l.14 \def\i#\alignmark
+                      {x}\message{I[\meaning\i]}
+I[macro:#1{->x{] K[macro:->\alignmark ]
+L[macro:->\def \t ##1{(\alignmark 1)}][macro:#1->(#1)] M[macro:#1->(#1)]
+N[macro:#1->(#1)]
+! Illegal parameter number in definition of \p.
+<to be read again> 
+                   }
+l.19 \def\p{\expandafter\alignmark}
+                                   \message{O[\meaning\p]}
+O[macro:->\expandafter \alignmark ] P[\alignmark ])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on macparam-tokens.log.

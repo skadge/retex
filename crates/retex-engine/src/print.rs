@@ -284,6 +284,11 @@ impl Printer {
     /// Prints character `c`, handling the new-line character and the
     /// printable representation for terminal and log.
     pub fn print_char(&mut self, c: u32) {
+        // Beyond Unicode: the character code of `\alignmark` and
+        // `\aligntab` (0x110001), which a parameter text written with
+        // `\alignmark` shows (`\def\a\alignmark1{}` gives `macro:^^A1->`,
+        // observed in LuaTeX 1.22 and 1.24).
+        let c = if c > 0x10_FFFF { c - 0x11_0000 } else { c };
         if c as i32 == self.new_line_char && self.selector.is_output() {
             self.print_ln();
             return;
