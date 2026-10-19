@@ -67,6 +67,19 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 
     tex.set("getmath", create_function_caller_errors(lua, get_math)?)?;
     tex.set("linebreak", create_function_plain_errors(lua, line_break)?)?;
+    // tex.shipout(n): ships out box register n and empties it (a void
+    // box is LuaTeX's fatal error, see `ship_out`).
+    tex.set(
+        "shipout",
+        lua.create_function(|lua, n: i64| {
+            with_engine(lua, |e| {
+                let n = n.clamp(0, 65535) as usize;
+                let b = e.eqtb.boxes[n].val;
+                e.eqtb.boxes[n].val = retex_engine::nodes::NodeRef::NULL;
+                e.ship_out(b);
+            })
+        })?,
+    )?;
 
     tex.set(
         "primitives",

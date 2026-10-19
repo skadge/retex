@@ -542,6 +542,9 @@ impl Engine {
         if self.total_pages == 0 {
             self.printer.print_str("No pages of output.");
             self.printer.print_ln();
+        } else if !pdf {
+            // Observed: the pages shipped so far are written.
+            self.finish_output();
         }
         if self.printer.log_opened() {
             self.printer.close_log();
