@@ -681,8 +681,15 @@ impl Engine {
     /// Reports a fatal backend error the way LuaTeX does and ends the run
     /// without writing the PDF file.
     pub fn pdf_fatal(&mut self, msg: &str) -> ! {
+        self.pdf_fatal_in("pdf backend", msg)
+    }
+
+    /// [`Engine::pdf_fatal`] with another category.
+    pub fn pdf_fatal_in(&mut self, category: &str, msg: &str) -> ! {
         self.normalize_selector();
-        self.printer.print_nl("! error:  (pdf backend): ");
+        self.printer.print_nl("! error:  (");
+        self.printer.print_str(category);
+        self.printer.print_str("): ");
         self.printer.print_str(msg);
         self.printer
             .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");

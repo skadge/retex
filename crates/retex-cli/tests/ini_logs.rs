@@ -43,6 +43,7 @@ const MUST_PASS: &[&str] = &[
     "lua-tex-functions",
     "lua-tex-getmark",
     "lua-tex-lists-fatal",
+    "pdf-image-page-missing",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",
