@@ -1,0 +1,10 @@
+% LuaTeX does not call mlist_to_hlist for an empty formula: $$ inside a
+% box is one, ${}$ is not (observed).
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3
+\directlua{callback.register('mlist_to_hlist', function(h, d, p) texio.write_nl('called ' .. node.type(h.id)) return node.mlist_to_hlist(h, d, p) end)}
+\font\x=cmr10 \textfont0=\x \scriptfont0=\x \scriptscriptfont0=\x
+\font\y=cmsy10 \textfont2=\y \scriptfont2=\y \scriptscriptfont2=\y
+\font\z=cmex10 \textfont3=\z \scriptfont3=\z \scriptscriptfont3=\z
+\setbox0\hbox{$$}\setbox0\hbox{$x$}\setbox0\hbox{${}$}
+\immediate\write16{done}
+\end

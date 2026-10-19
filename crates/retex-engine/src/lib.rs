@@ -207,6 +207,10 @@ impl Engine {
         style: i32,
         penalties: bool,
     ) -> nodes::NodeRef {
+        // An empty formula: LuaTeX does not call the callback (observed).
+        if head.is_null() {
+            return nodes::NodeRef::NULL;
+        }
         if let Some(h) = self.lua.clone()
             && h.has_callback("mlist_to_hlist")
         {
