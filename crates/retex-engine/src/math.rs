@@ -866,8 +866,6 @@ impl Engine {
     /// `\mathaccent` and `\Umathaccent` (`math_ac`).
     fn math_ac(&mut self) {
         if self.cur_cmd == Cmd::Accent {
-            self.back_input();
-            self.get_token();
             self.print_err("Please use ");
             self.print_esc_str("mathaccent");
             self.printer.print_str(" for accents in math mode");
