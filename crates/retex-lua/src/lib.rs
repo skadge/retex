@@ -299,9 +299,14 @@ impl LuaTexHost {
             .ok()
             .flatten())
         })?;
+        // Whether it is retex's own (`.retex/…`): index and bibliography
+        // tools then run there, where their files are.
+        let private_output_directory = lua.create_function(|lua, ()| {
+            Ok(crate::with_engine(lua, |e| e.files.private_output_dir).unwrap_or(false))
+        })?;
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
-            .call::<()>(output_directory)?;
+            .call::<()>((output_directory, private_output_directory))?;
         // LuaTeX's libraries are also in package.loaded (require("tex")).
         lua.load(
             "for _, n in ipairs({'callback', 'fio', 'font', 'fontloader', 'gzip', 'img',

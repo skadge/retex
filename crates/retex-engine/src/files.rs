@@ -65,6 +65,9 @@ pub struct FileState {
     pub name_in_progress: bool,
     /// The directory for output files (`-output-directory`).
     pub output_dir: Option<PathBuf>,
+    /// Whether `output_dir` is retex's own directory for auxiliary files
+    /// (`.retex/…`), not one the user asked for.
+    pub private_output_dir: bool,
     /// Files read during this pass, in order of first access.
     pub read_log: Vec<FileRecord>,
     /// Content of files written during this pass, by path.
@@ -87,6 +90,7 @@ impl Default for FileState {
             read_files: vec![ReadFile::Closed; 16],
             name_in_progress: false,
             output_dir: None,
+            private_output_dir: false,
             read_log: Vec::new(),
             written: HashMap::new(),
             command_line: Vec::new(),

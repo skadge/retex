@@ -15,6 +15,7 @@ mod alloc;
 mod bib;
 mod cmdline;
 mod explain;
+mod index;
 mod lint;
 mod mainfile;
 mod pdfout;
@@ -542,11 +543,12 @@ fn on_progress(engine: &mut Engine) {
 /// output mode). Without shell escape, `os.execute` and `io.popen` are not
 /// there, and nothing changes.
 const QUIET_EXECUTE: &str = "
-local execute, popen = os.execute, io.popen
+local execute, popen = os.execute, os.retex_popen_all
+os.retex_popen_all = nil
 if execute and popen then
   os.execute = function(cmd)
     if cmd == nil then return execute() end
-    local f = popen(cmd, 'r')
+    local f = popen(cmd)
     if not f then return execute(cmd) end
     local out = f:read('a')
     if out and #out > 0 then texio.write_nl('log', out) end
@@ -661,6 +663,7 @@ fn run_pass(
         .then(|| std::path::PathBuf::from("."));
     // The SyncTeX file goes next to the PDF.
     engine.synctex.dir = pdf_dir.clone();
+    engine.files.private_output_dir = pdf_dir.is_some();
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,
@@ -828,6 +831,7 @@ impl Driver {
         // that differs from what the pass read calls for another pass.
         if self.max_passes > 1 {
             run_bibtex(&self.opts, &mut result);
+            run_makeindex(&self.opts, &mut result);
         }
         let present = |r: &PassResult, pass: u32| {
             if self.friendly {
@@ -1127,22 +1131,40 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
     };
     match bib::update(&dir, &result.job, &mut kpse) {
         bib::Outcome::Unchanged => {}
-        bib::Outcome::Ran(bbl) => {
-            let new = std::fs::read(&bbl)
-                .ok()
-                .map(|d| retex_engine::files::content_hash(&d));
-            let bbl = normalize(&bbl);
-            let old = result
-                .read
-                .iter()
-                .find(|(p, _)| *p == bbl)
-                .map(|(_, h)| *h)
-                .unwrap_or(None);
-            if old != new && !result.changed.contains(&bbl) {
-                result.changed.push(bbl);
-            }
-        }
+        bib::Outcome::Ran(bbl) => record_tool_output(result, &bbl),
         bib::Outcome::Failed(msg) => eprintln!("retex: bibliography tool failed:\n{msg}"),
+    }
+}
+
+/// Runs makeindex if needed after a pass and records a changed `.ind`
+/// file.
+fn run_makeindex(opts: &Options, result: &mut PassResult) {
+    let dir = opts
+        .output_dir
+        .clone()
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    match index::update(&dir, &result.job) {
+        index::Outcome::Unchanged => {}
+        index::Outcome::Ran(ind) => record_tool_output(result, &ind),
+        index::Outcome::Failed(msg) => eprintln!("retex: makeindex failed:\n{msg}"),
+    }
+}
+
+/// Records that a tool wrote `path` (a `.bbl` or `.ind` file): another
+/// pass follows if it differs from what the pass read.
+fn record_tool_output(result: &mut PassResult, path: &std::path::Path) {
+    let new = std::fs::read(path)
+        .ok()
+        .map(|d| retex_engine::files::content_hash(&d));
+    let path = normalize(path);
+    let old = result
+        .read
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map(|(_, h)| *h)
+        .unwrap_or(None);
+    if old != new && !result.changed.contains(&path) {
+        result.changed.push(path);
     }
 }
 

@@ -140,6 +140,130 @@ fn runs_bibtex_when_citations_change() {
 }
 
 #[test]
+fn runs_makeindex_when_index_entries_change() {
+    if Command::new("makeindex")
+        .arg("-q")
+        .arg("/dev/null")
+        .output()
+        .is_err()
+    {
+        return; // makeindex is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-makeindex-{}", std::process::id()));
+    setup(&dir);
+    // Writes index entries as makeidx's \makeindex does and reports
+    // whether a .ind file exists.
+    let doc = |entries: &str| {
+        format!(
+            "\\immediate\\openin1=idx.ind\n\
+             \\ifeof1 \\message{{[no ind]}}\\else \\message{{[ind]}}\\closein1 \\fi\n\
+             \\immediate\\openout2=idx.idx\n\
+             {entries}\
+             \\immediate\\closeout2\n\
+             \\csname end\\endcsname\n"
+        )
+    };
+    let entry = |e: &str| format!("\\immediate\\write2{{\\string\\indexentry{{{e}}}{{1}}}}\n");
+    let run = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "--compat=lualatex",
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "idx.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    std::fs::write(dir.join("idx.tex"), doc(&entry("alpha"))).unwrap();
+    // Pass 1 has no .ind; makeindex makes one, so pass 2 sees it.
+    let (term, err) = run();
+    assert!(term.contains("[ind]"), "terminal:\n{term}\nstderr:\n{err}");
+    assert_eq!(
+        err.matches("running makeindex").count(),
+        1,
+        "stderr:\n{err}"
+    );
+    assert!(
+        err.contains("rerunning (pass 2) because idx.ind changed"),
+        "stderr:\n{err}"
+    );
+    let ind = std::fs::read_to_string(dir.join("idx.ind")).unwrap();
+    assert!(ind.contains("alpha"), "{ind}");
+    // Nothing changed: no makeindex run, a single pass.
+    let (_, err) = run();
+    assert!(
+        !err.contains("makeindex") && !err.contains("rerunning"),
+        "stderr:\n{err}"
+    );
+    // A new entry runs makeindex again.
+    std::fs::write(dir.join("idx.tex"), doc(&(entry("alpha") + &entry("beta")))).unwrap();
+    let (_, err) = run();
+    assert_eq!(
+        err.matches("running makeindex").count(),
+        1,
+        "stderr:\n{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// In the default mode, an index tool the document runs itself (imakeidx
+/// runs `makeindex <job>.idx`) works in the hidden directory where the
+/// `.idx` file is, its messages go to the log, and the pass driver leaves
+/// the `.ind` file it made alone.
+#[test]
+fn index_tools_run_in_the_hidden_directory() {
+    if Command::new("makeindex")
+        .arg("-q")
+        .arg("/dev/null")
+        .output()
+        .is_err()
+    {
+        return; // makeindex is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-imakeidx-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("ix.tex"),
+        "\\immediate\\openout2=ix.idx\n\
+         \\immediate\\write2{\\string\\indexentry{alpha}{1}}\n\
+         \\immediate\\closeout2\n\
+         \\directlua{os.execute('makeindex ix.idx')}\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-fmt=mini", "ix.tex"])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let term = String::from_utf8_lossy(&out.stdout);
+    let aux: Vec<_> = std::fs::read_dir(dir.join(".retex"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    let ind = std::fs::read_to_string(aux[0].join("ix.ind")).unwrap_or_default();
+    assert!(ind.contains("alpha"), "stdout:\n{term}\nstderr:\n{err}");
+    assert!(!dir.join("ix.ind").exists());
+    assert!(
+        !err.contains("running makeindex") && !err.contains("Scanning input"),
+        "stderr:\n{err}"
+    );
+    assert!(!term.contains("Scanning input"), "stdout:\n{term}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn reruns_when_a_file_probed_from_lua_appears() {
     // expl3 (LaTeX's \IfFileExists) tests for the .aux file with
     // kpse.find_file; the driver must notice the file appearing.

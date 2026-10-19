@@ -5,7 +5,7 @@
 -- os.execute() returns that mode; os.execute(cmd) returns the raw wait
 -- status (exit code * 256) or nil plus a message; io.popen refuses with
 -- its own messages.
-local output_directory = ...
+local output_directory, private_output_directory = ...
 local execute, popen = os.execute, io.popen
 local find, gsub, sub = string.find, string.gsub, string.sub
 
@@ -78,6 +78,12 @@ function os.getenv(key)
   return getenv(key)
 end
 
+-- Programs that work on the job's auxiliary files.
+local aux_tools = {
+  makeindex = true, mendex = true, upmendex = true, xindy = true, texindy = true,
+  bibtex = true, bibtex8 = true, bibtexu = true, biber = true,
+}
+
 local function quote(s)
   return "'" .. gsub(s, "'", "'\\''") .. "'"
 end
@@ -104,6 +110,18 @@ local function with_output_directory(cmd)
   if dir and env_set.TEXMF_OUTPUT_DIRECTORY == nil then
     prefix[#prefix + 1] = "export TEXMF_OUTPUT_DIRECTORY=" .. quote(dir) .. "; "
   end
+  -- With retex's own directory for auxiliary files, index and
+  -- bibliography tools run there, where the files they read are (imakeidx
+  -- runs `makeindex <job>.idx`); the document's directory stays in their
+  -- search paths, for its styles and databases.
+  local w = words(cmd)[1]
+  if dir and private_output_directory() and w and aux_tools[w] then
+    local cwd = getenv("PWD") or "."
+    for _, v in ipairs({ "INDEXSTYLE", "BIBINPUTS", "BSTINPUTS" }) do
+      prefix[#prefix + 1] = "export " .. v .. "=" .. quote(cwd .. ":") .. '"$' .. v .. '"; '
+    end
+    prefix[#prefix + 1] = "cd " .. quote(dir) .. " && "
+  end
   return table.concat(prefix) .. cmd
 end
 
@@ -126,7 +144,9 @@ function os.execute(cmd)
   return wait_status(execute(with_output_directory(cmd)))
 end
 
-function io.popen(cmd, how)
+-- `merge_stderr`: also read what the command writes to its standard
+-- error (retex's default mode keeps both out of the terminal).
+local function do_popen(cmd, how, merge_stderr)
   local m = mode()
   if m == 0 then return nil, "all command execution is disabled" end
   if m == 2 then
@@ -135,5 +155,17 @@ function io.popen(cmd, how)
     if why then return nil, "bad command line quoting" end
     if not cmd then return nil, "specific command execution disabled" end
   end
-  return popen(with_output_directory(cmd), how)
+  cmd = with_output_directory(cmd)
+  if merge_stderr then cmd = "{ " .. cmd .. "\n} 2>&1" end
+  return popen(cmd, how)
+end
+
+function io.popen(cmd, how)
+  return do_popen(cmd, how)
+end
+
+-- For retex's default mode: the command's output, standard error
+-- included, from a pipe.
+function os.retex_popen_all(cmd)
+  return do_popen(cmd, "r", true)
 end
