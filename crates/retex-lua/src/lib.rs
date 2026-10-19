@@ -527,6 +527,14 @@ impl LuaHost for LuaTexHost {
             .map_err(|e| lua_error_message(&e))
     }
 
+    fn call_with_string(&self, engine: &mut Engine, name: &str, arg: &str) -> Result<(), String> {
+        let Some(f) = callback::get(&self.lua, name) else {
+            return Ok(());
+        };
+        self.lend(engine, |_lua| f.call::<()>(arg))
+            .map_err(|e| lua_error_message(&e))
+    }
+
     fn has_callback(&self, name: &str) -> bool {
         callback::get(&self.lua, name).is_some()
     }
@@ -580,7 +588,8 @@ impl LuaHost for LuaTexHost {
             Ok(Value::Boolean(false)) => return ListFilter::Flush,
             Ok(Value::UserData(u)) => match u.borrow::<nodelib::LNode>() {
                 Ok(n) => retex_engine::nodes::NodeRef(n.0),
-                Err(_) => head,
+                // Observed: a token (or other userdata) is fatal.
+                Err(_) => not_a_node(engine, &Value::UserData(u.clone())),
             },
             // Observed: nil (or no value) discards the list, as false does.
             Ok(Value::Nil) => return ListFilter::Flush,

@@ -110,6 +110,17 @@ pub trait LuaHost {
         Ok(())
     }
 
+    /// Calls callback `name` with one string argument, ignoring its
+    /// results (`buildpage_filter`, `contribute_filter`).
+    fn call_with_string(
+        &self,
+        _engine: &mut Engine,
+        _name: &str,
+        _arg: &str,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Whether a Lua function is registered for callback `name`.
     fn has_callback(&self, _name: &str) -> bool {
         false
@@ -208,6 +219,24 @@ impl Engine {
     /// Whether the Lua callback `name` is set.
     pub fn has_callback(&self, name: &str) -> bool {
         self.lua.as_ref().is_some_and(|h| h.has_callback(name))
+    }
+
+    /// Calls the notification callback `name` (`buildpage_filter`,
+    /// `contribute_filter`) with `info`, if one is set.
+    pub fn notify_callback(&mut self, name: &str, info: &str) {
+        if let Some(h) = self.lua.clone()
+            && h.has_callback(name)
+            && let Err(e) = h.call_with_string(self, name, info)
+        {
+            self.lua_error(&e);
+        }
+    }
+
+    /// Calls `buildpage_filter` with `info` (where the page builder was
+    /// called from, observed), then builds the page.
+    pub fn build_page_from(&mut self, info: &str) {
+        self.notify_callback("buildpage_filter", info);
+        self.build_page();
     }
 
     /// Runs a node-list filter callback if one is registered (the hook

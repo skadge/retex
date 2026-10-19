@@ -1613,11 +1613,20 @@ impl Engine {
                 b.shift = cur_indent;
                 b.dir = pardir;
             }
-            // Append the new box to the current vertical list.
+            // Append the new box to the current vertical list, telling
+            // contribute_filter (observed: "box", then "adjust" for
+            // \vadjust material).
             let pre_h = self.ts.pre_adjust_head;
+            if !pre_h.is_null() && !self.nodes.next(pre_h).is_null() {
+                self.notify_callback("contribute_filter", "pre_adjust");
+            }
             self.append_adjust_material(pre_h);
+            self.notify_callback("contribute_filter", "box");
             self.append_to_vlist(just_box);
             let adj_h = self.ts.adjust_head;
+            if !adj_h.is_null() && !self.nodes.next(adj_h).is_null() {
+                self.notify_callback("contribute_filter", "adjust");
+            }
             self.append_adjust_material(adj_h);
             self.ts.adjust_tail = None;
             self.ts.pre_adjust_tail = None;

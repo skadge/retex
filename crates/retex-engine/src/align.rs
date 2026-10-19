@@ -727,7 +727,7 @@ impl Engine {
             self.cur_list_mut().tail = last;
         }
         if self.mode == Mode::Vertical {
-            self.build_page();
+            self.build_page_from("alignment");
         }
     }
 

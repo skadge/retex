@@ -1070,7 +1070,7 @@ impl Engine {
         let pd = std::mem::take(&mut self.ts.disc_ptr[2]);
         self.nodes.flush_list(pd);
         self.pop_nest();
-        self.build_page();
+        self.build_page_from("after_output");
     }
 }
 

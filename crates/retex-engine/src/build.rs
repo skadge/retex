@@ -304,7 +304,7 @@ impl Engine {
             (K::Vertical, Cmd::ParEnd) => {
                 self.normal_paragraph();
                 if self.mode.is_privileged() {
-                    self.build_page();
+                    self.build_page_from("vmode_par");
                 }
             }
             (K::Horizontal, Cmd::ParEnd) => {
@@ -313,7 +313,7 @@ impl Engine {
                 }
                 self.end_graf();
                 if self.mode == Mode::Vertical {
-                    self.build_page();
+                    self.build_page_from("hmode_par");
                 }
             }
             (K::Horizontal, Cmd::Stop | Cmd::Vskip | Cmd::Hrule | Cmd::UnVbox | Cmd::Halign) => {
@@ -774,7 +774,7 @@ impl Engine {
                     ModeKind::Vertical => {
                         self.append_box_with_adjustments(cur_box);
                         if self.mode.is_privileged() {
-                            self.build_page();
+                            self.build_page_from("box");
                         }
                     }
                     ModeKind::Horizontal => {
@@ -1017,7 +1017,7 @@ impl Engine {
             self.begin_token_list(t, TokKind::EveryParText);
         }
         if self.nest.len() == 2 {
-            self.build_page();
+            self.build_page_from("new_graf");
         }
     }
 
@@ -1199,7 +1199,7 @@ impl Engine {
         }
         self.nodes.free(p);
         if self.nest.len() == 1 {
-            self.build_page();
+            self.build_page_from("insert");
         }
     }
 
@@ -1235,7 +1235,7 @@ impl Engine {
         let p = self.new_penalty_node(self.cur_val);
         self.tail_append(p);
         if self.mode == Mode::Vertical {
-            self.build_page();
+            self.build_page_from("penalty");
         }
     }
 

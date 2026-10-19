@@ -481,7 +481,7 @@ impl Engine {
             self.tail_append(g);
             let p = self.nodes.new_penalty(-0o10000000000, 0);
             self.tail_append(p);
-            self.build_page();
+            self.build_page_from("end");
         }
         false
     }
