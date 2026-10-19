@@ -800,15 +800,6 @@ impl Engine {
                 ..
             } => {
                 d.extend_from_slice(b"/S /GoTo /D ");
-                // Observed: ` /SD n 0 R` after the destination.
-                let sd = structure.as_ref().map(|s| {
-                    let id = match s {
-                        ActionTarget::Name(n) => DestId::Name(n.clone()),
-                        ActionTarget::Num(n) => DestId::Num(*n),
-                        ActionTarget::Page(..) => DestId::Num(0),
-                    };
-                    self.pdf_struct_dest_obj(&id)
-                });
                 match target {
                     ActionTarget::Name(n) => {
                         self.pdf_dest_obj(&DestId::Name(n.clone()));
@@ -825,6 +816,16 @@ impl Engine {
                         d.extend_from_slice(b" ]");
                     }
                 }
+                // Observed: ` /SD n 0 R` after the destination, numbered
+                // after it.
+                let sd = structure.as_ref().map(|s| {
+                    let id = match s {
+                        ActionTarget::Name(n) => DestId::Name(n.clone()),
+                        ActionTarget::Num(n) => DestId::Num(*n),
+                        ActionTarget::Page(..) => DestId::Num(0),
+                    };
+                    self.pdf_struct_dest_obj(&id)
+                });
                 if let Some(o) = sd {
                     d.extend_from_slice(format!(" /SD {o} 0 R").as_bytes());
                 }

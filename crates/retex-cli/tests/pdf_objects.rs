@@ -1,12 +1,14 @@
-//! Type 1 fonts compared with LuaTeX 1.22: the subset programs (clear-text
-//! part and lengths), widths, encodings, descriptors and `ToUnicode` CMaps,
-//! and the order of their objects.
+//! PDF objects compared with LuaTeX 1.22, object by object.
 //!
-//! `tests/data/type1-fonts.tex` uses fonts with built-in and file
-//! encodings, fonts sharing a font file and an encoding, and
-//! `\pdfvariable gentounicode`. `type1-fonts.pdf.expected` holds the
-//! objects of the PDF file `TZ=UTC SOURCE_DATE_EPOCH=0 luatex -ini` writes
-//! for it, normalized by [`objects`].
+//! For each fixture `tests/data/<name>.tex`, `<name>.pdf.expected` holds
+//! the objects of the PDF file `TZ=UTC SOURCE_DATE_EPOCH=0 luatex -ini`
+//! writes for it, normalized by [`objects`]:
+//!
+//! * `type1-fonts`: Type 1 fonts (subset programs: clear-text part and
+//!   lengths; widths, encodings, descriptors, `ToUnicode` CMaps, and the
+//!   order of their objects), with built-in and file encodings, fonts
+//!   sharing a font file and an encoding, and `\pdfvariable gentounicode`;
+//! * `struct-dests`: the numbering of structure destinations of links.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -92,64 +94,80 @@ fn objects(pdf: &[u8]) -> String {
     out
 }
 
-fn run(engine: &str, dir_name: &str) -> Vec<u8> {
-    let dir = std::env::temp_dir().join(format!("{dir_name}-{}", std::process::id()));
+/// Fixtures: name, and the files they need from the TeX installation.
+const FIXTURES: &[(&str, &[&str])] = &[
+    (
+        "type1-fonts",
+        &[
+            "cmr10.pfb",
+            "lmr10.pfb",
+            "msbm10.pfb",
+            "utmr8a.pfb",
+            "glyphtounicode.tex",
+        ],
+    ),
+    ("struct-dests", &["cmr10.pfb"]),
+];
+
+/// The PDF file `engine -ini` writes for fixture `name`.
+fn run(engine: &str, name: &str) -> Vec<u8> {
+    let dir = std::env::temp_dir().join(format!("retex-pdf-objects-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(data("type1-fonts.tex"), dir.join("type1-fonts.tex")).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
     let out = Command::new(engine)
-        .args(["-ini", "-interaction=nonstopmode", "type1-fonts.tex"])
+        .args(["-ini", "-interaction=nonstopmode", &tex])
         .current_dir(&dir)
         .env("TZ", "UTC")
         .env("SOURCE_DATE_EPOCH", "0")
         .output()
         .unwrap();
-    let pdf = std::fs::read(dir.join("type1-fonts.pdf"))
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf")))
         .unwrap_or_else(|_| panic!("no PDF:\n{}", String::from_utf8_lossy(&out.stdout)));
     let _ = std::fs::remove_dir_all(&dir);
     pdf
 }
 
 #[test]
-fn type1_fonts_as_luatex() {
-    // The fonts come from the TeX installation.
-    let found = Command::new("kpsewhich")
-        .args([
-            "cmr10.pfb",
-            "lmr10.pfb",
-            "msbm10.pfb",
-            "utmr8a.pfb",
-            "glyphtounicode.tex",
-        ])
-        .output()
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().count() == 5);
-    if !found {
-        eprintln!("type1_fonts_as_luatex: fonts not installed, skipped");
-        return;
+fn pdf_objects_as_luatex() {
+    let mut failures = Vec::new();
+    for (name, needs) in FIXTURES {
+        let found = Command::new("kpsewhich")
+            .args(*needs)
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().count() == needs.len());
+        if !found {
+            eprintln!("{name}: files not installed, skipped");
+            continue;
+        }
+        let pdf = run(env!("CARGO_BIN_EXE_retex"), name);
+        let expected = std::fs::read_to_string(data(&format!("{name}.pdf.expected"))).unwrap();
+        let got = objects(&pdf);
+        if got != expected {
+            let line = got
+                .lines()
+                .zip(expected.lines())
+                .position(|(a, b)| a != b)
+                .unwrap_or(0);
+            failures.push(format!(
+                "{name}: PDF objects differ from line {}:\n  got:      {}\n  expected: {}",
+                line + 1,
+                got.lines().nth(line).unwrap_or(""),
+                expected.lines().nth(line).unwrap_or("")
+            ));
+        }
     }
-    let pdf = run(env!("CARGO_BIN_EXE_retex"), "retex-type1");
-    let expected = std::fs::read_to_string(data("type1-fonts.pdf.expected")).unwrap();
-    let got = objects(&pdf);
-    if got != expected {
-        let line = got
-            .lines()
-            .zip(expected.lines())
-            .position(|(a, b)| a != b)
-            .unwrap_or(0);
-        panic!(
-            "PDF objects differ from line {}:\n  got:      {}\n  expected: {}",
-            line + 1,
-            got.lines().nth(line).unwrap_or(""),
-            expected.lines().nth(line).unwrap_or("")
-        );
-    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Writes `type1-fonts.pdf.expected` from LuaTeX's PDF file (run with
+/// Writes the `.pdf.expected` files from LuaTeX's PDF files (run with
 /// `cargo test -- --ignored`; needs `luatex`).
 #[test]
 #[ignore]
-fn regenerate_expected_type1_fonts() {
-    let pdf = run("luatex", "retex-type1-gen");
-    std::fs::write(data("type1-fonts.pdf.expected"), objects(&pdf)).unwrap();
+fn regenerate_expected_pdf_objects() {
+    for (name, _) in FIXTURES {
+        let pdf = run("luatex", name);
+        std::fs::write(data(&format!("{name}.pdf.expected")), objects(&pdf)).unwrap();
+    }
 }
