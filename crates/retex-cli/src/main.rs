@@ -616,11 +616,10 @@ fn run_pass(
             eprintln!("retex: cannot load format {}: {e}", path.display());
             return Err(1);
         }
-        // An -interaction option (or the default mode's nonstop default)
-        // overrides the mode stored in the format.
-        if args.interaction.is_some() || friendly {
-            engine.err.interaction = opts.interaction;
-        }
+        // The interaction mode is the option's, or the default: retex's
+        // formats are built in batch mode, while TeX Live's store
+        // errorstopmode (observed: `luatex -fmt=luatex` stops at an error).
+        engine.err.interaction = opts.interaction;
         format_path = Some(path);
     }
     // Default mode: what shell commands print (minted's `which pygmentize`)

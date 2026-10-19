@@ -310,3 +310,25 @@ fn transcript_name_without_the_output_directory() {
     assert!(d.join("od/d.log").is_file());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn formats_run_in_errorstopmode_by_default() {
+    // Observed: `luatex -fmt=luatex` stops at an error (and with no
+    // terminal input, ends the run); retex's formats are built in batch
+    // mode, which must not carry over to the job.
+    let d = dir("errorstop");
+    let luatex = d.join("luatex");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_retex"), &luatex).unwrap();
+    std::fs::write(d.join("u.tex"), "\\undefined x\\end\n").unwrap();
+    let out = Command::new(&luatex)
+        .args(["-fmt=luatex", "u.tex"])
+        .env("RETEX_NO_SNAPSHOT", "1")
+        .current_dir(&d)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("! Undefined control sequence."), "{term}");
+    assert!(term.contains("Fatal error occurred"), "{term}");
+    let _ = std::fs::remove_dir_all(&d);
+}
