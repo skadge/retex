@@ -745,6 +745,17 @@ fn run_tests(
                         break;
                     };
                     for test in chunk {
+                        if module.as_ref() != Some(&test.module) {
+                            // Another module's dependencies (build/local
+                            // is shared by all modules) must not be seen:
+                            // base's github-1336 found the multicol.sty
+                            // installed for required/tools. l3build
+                            // installs the module's own when it sets up.
+                            if module.is_some() {
+                                let _ = fs::remove_dir_all(dir.join("build").join("local"));
+                                initialized.clear();
+                            }
+                        }
                         if module.as_ref() != Some(&test.module) || !rerun_across_configs {
                             if initialized.last().is_none_or(|g| *g != test.group()) {
                                 initialized.clear();
