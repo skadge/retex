@@ -828,7 +828,16 @@ fn set_register(lua: &Lua, kind: Reg, args: MultiValue) -> mlua::Result<()> {
     }
     let n = reg_index(lua, kind, &v[0], true)?;
     let val = lua_to_val(lua, kind, &v[1])?;
-    with_engine(lua, |e| e.define(global, reg_loc(kind, n), val))
+    with_engine(lua, |e| store_register(e, global, kind, n, val))
+}
+
+/// Assigns a register; a box register frees its old box unless it is
+/// saved for restoration, as \setbox does.
+fn store_register(e: &mut Engine, global: bool, kind: Reg, n: u32, val: Val) {
+    match (kind, val) {
+        (Reg::Box, Val::Node(b)) => e.set_box_register(n, global, b),
+        (_, val) => e.define(global, reg_loc(kind, n), val),
+    }
 }
 
 fn register_table(lua: &Lua, kind: Reg) -> mlua::Result<Table> {
@@ -843,7 +852,7 @@ fn register_table(lua: &Lua, kind: Reg) -> mlua::Result<Table> {
         lua.create_function(move |lua, (_t, k, v): (Table, Value, Value)| {
             let n = reg_index(lua, kind, &k, true)?;
             let val = lua_to_val(lua, kind, &v)?;
-            with_engine(lua, |e| e.define(false, reg_loc(kind, n), val))
+            with_engine(lua, |e| store_register(e, false, kind, n, val))
         })?,
     )?;
     t.set_metatable(Some(mt))?;

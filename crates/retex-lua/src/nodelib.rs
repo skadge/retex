@@ -493,7 +493,7 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
         R::N(n) => wrap(lua, n, direct)?,
         R::F(f) => Value::Number(f),
         R::S(s) => Value::String(lua.create_string(&s)?),
-        R::L(n) => lua_refs(lua)?.raw_get(n)?,
+        R::L(n) => lua_refs_synced(lua)?.raw_get(n)?,
         R::Nil => Value::Nil,
     })
 }
@@ -2179,12 +2179,23 @@ fn lua_refs(lua: &Lua) -> mlua::Result<Table> {
     }
 }
 
-/// Keeps a Lua value by reference; returns its number. Numbers start at
-/// 780, the first one plain LuaTeX shows (they only show in box displays).
-fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
+/// The table of Lua values kept by reference, with the values of the
+/// references node copies made since the last call.
+fn lua_refs_synced(lua: &Lua) -> mlua::Result<Table> {
     let refs = lua_refs(lua)?;
-    let n = refs.raw_get::<Option<i32>>("next")?.unwrap_or(780);
-    refs.raw_set("next", n + 1)?;
+    let copies = with_engine(lua, |e| std::mem::take(&mut e.nodes.lua_refs.copies))?;
+    for (new, old) in copies {
+        let v: Value = refs.raw_get(old)?;
+        refs.raw_set(new, v)?;
+    }
+    Ok(refs)
+}
+
+/// Keeps a Lua value by reference; returns its number (see
+/// [`retex_engine::nodes::LuaRefs`]; they only show in box displays).
+fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
+    let refs = lua_refs_synced(lua)?;
+    let n = with_engine(lua, |e| e.nodes.lua_refs.take())?;
     refs.raw_set(n, v)?;
     Ok(n)
 }
@@ -2312,7 +2323,7 @@ fn user_type(v: &retex_engine::nodes::UserValue) -> u8 {
 
 /// Writes a whatsit field.
 fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
-    use retex_engine::nodes::{LateData, UserValue, Whatsit};
+    use retex_engine::nodes::{LateData, Whatsit};
     let s: Option<Vec<u8>> = match &v {
         Value::String(s) => Some(s.as_bytes().to_vec()),
         Value::Integer(n) => Some(n.to_string().into_bytes()),
@@ -2365,6 +2376,33 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
             std::rc::Rc::from(toks)
         };
         let toks = s.as_ref().map(|s| tokens(e, s));
+        // Observed: a new value takes its reference before the old one is
+        // released.
+        let old_ref = e.nodes.lua_ref_of(p);
+        set_whatsit_data(e, p, key, &s, &late, &toks, node, i, lref);
+        if let Some(r) = old_ref
+            && e.nodes.lua_ref_of(p) != Some(r)
+        {
+            e.nodes.lua_refs.release(r);
+        }
+    })
+}
+
+/// Stores a whatsit field (for [`set_whatsit_field`]).
+#[allow(clippy::too_many_arguments)]
+fn set_whatsit_data(
+    e: &mut Engine,
+    p: NodeRef,
+    key: &str,
+    s: &Option<Vec<u8>>,
+    late: &Option<retex_engine::nodes::LateData>,
+    toks: &Option<retex_engine::token::TokenList>,
+    node: Option<NodeRef>,
+    i: i64,
+    lref: Option<i32>,
+) {
+    use retex_engine::nodes::{LateData, UserValue, Whatsit};
+    {
         let NodeData::Whatsit(w) = &mut e.nodes.get_mut(p).data else {
             return;
         };
@@ -2437,7 +2475,7 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
             }
             _ => {}
         }
-    })
+    }
 }
 
 /// `hpack`, `vpack`, `write`, `last_node`, `end_of_math`,

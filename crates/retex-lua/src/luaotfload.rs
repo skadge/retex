@@ -93,6 +93,9 @@ luaotfload.main = function()
   -- As luaotfload does before loading the fontloader, which wants the
   -- attribute with index zero to be zero.
   tex.attribute[0] = 0
+  -- luaotfload's set-up holds six Lua references (observed in the
+  -- numbers box displays show for Lua data).
+  native.reserve_lua_refs(6)
   local loader = kpse.find_file("fontloader-2023-12-28.lua", "lua") or "fontloader-2023-12-28.lua"
   log("init", 'Loading fontloader "fontloader-2023-12-28.lua" from kpse-resolved path "' .. loader .. '".')
   -- As the fontloader does: node properties are flushed with their
@@ -241,9 +244,27 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(|lua, (name, size, _id): (mlua::String, i64, Option<i64>)| {
             let name = name.to_str()?.to_owned();
             let t0 = std::time::Instant::now();
+            let before = with_engine(lua, |e| e.fonts.fonts.len())?;
             let r = define_font(lua, &name, size as i32);
             retex_engine::timing::FONTS.with(|a| a.add(t0));
+            // A new font holds Lua references, as in LuaTeX (observed in
+            // the numbers box displays show for Lua data).
+            with_engine(lua, |e| {
+                for _ in before..e.fonts.fonts.len() {
+                    e.nodes.lua_refs.font_defined(true);
+                }
+            })?;
             r
+        })?,
+    )?;
+    native.set(
+        "reserve_lua_refs",
+        lua.create_function(|lua, n: i64| {
+            with_engine(lua, |e| {
+                for _ in 0..n {
+                    e.nodes.lua_refs.take();
+                }
+            })
         })?,
     )?;
     native.set(

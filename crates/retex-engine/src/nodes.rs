@@ -814,6 +814,81 @@ pub struct Nodes {
     /// SyncTeX fields of the nodes, while SyncTeX is on (see
     /// [`SyncFields`]).
     pub sync: Option<Box<SyncFields>>,
+    /// The numbers of the Lua values nodes keep by reference.
+    pub lua_refs: LuaRefs,
+}
+
+/// The numbers LuaTeX gives the Lua values it keeps by reference (shown
+/// as `<lua data reference N>`), modelled as observed: a new reference
+/// takes the most recently released number, else the next one; freeing
+/// or overwriting a node's value releases its number, copying the node
+/// takes a new one. Fonts made from Lua tables and luaotfload's set-up
+/// hold references too.
+#[derive(Debug, Clone, Default)]
+pub struct LuaRefs {
+    /// The next number never used (780 at the start of a plain run).
+    pub next: i32,
+    /// The released numbers, the last released last.
+    pub free: Vec<i32>,
+    /// References made by copying nodes: (copy, original), for the Lua
+    /// side to duplicate the value.
+    pub copies: Vec<(i32, i32)>,
+}
+
+impl LuaRefs {
+    /// A new reference number.
+    pub fn take(&mut self) -> i32 {
+        if let Some(r) = self.free.pop() {
+            return r;
+        }
+        if self.next == 0 {
+            self.next = 780;
+        }
+        let r = self.next;
+        self.next += 1;
+        r
+    }
+
+    /// Releases reference `r` (none if it is not positive).
+    pub fn release(&mut self, r: i32) {
+        if r > 0 {
+            self.free.push(r);
+        }
+    }
+
+    /// The references held by a font that luaotfload defines: one while
+    /// it is made, released after, and one kept (observed).
+    pub fn font_defined(&mut self, temporary: bool) {
+        if temporary {
+            let t = self.take();
+            self.take();
+            self.release(t);
+        } else {
+            self.take();
+        }
+    }
+}
+
+/// The reference number of the Lua value node data keeps, if any.
+fn lua_ref_mut(data: &mut NodeData) -> Option<&mut i32> {
+    match data {
+        NodeData::Whatsit(w) => match &mut **w {
+            Whatsit::LateLua {
+                data: LateData::Lua { reference, .. },
+                ..
+            }
+            | Whatsit::PdfLiteral {
+                data: LateData::Lua { reference, .. },
+                ..
+            } => Some(reference),
+            Whatsit::UserDefined {
+                value: UserValue::Lua(r),
+                ..
+            } if *r > 0 => Some(r),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The SyncTeX fields (input tag and line) of the nodes, kept beside the
@@ -858,6 +933,7 @@ impl Nodes {
             in_use: 0,
             props: Properties::default(),
             sync: None,
+            lua_refs: LuaRefs::default(),
         }
     }
 
@@ -957,6 +1033,10 @@ impl Nodes {
         if p.is_null() || p.0 as usize >= self.nodes.len() || self.is_free(p) {
             return;
         }
+        if let Some(r) = lua_ref_mut(&mut self.at_mut(p).data) {
+            let r = *r;
+            self.lua_refs.release(r);
+        }
         self.at_mut(p).id = id::FREE;
         self.at_mut(p).data = NodeData::Temp;
         self.at_mut(p).attr = None;
@@ -965,6 +1045,11 @@ impl Nodes {
         if !self.props.nodes.is_empty() && self.props.nodes.remove(&p.0) && self.props.flush {
             self.props.events.push(PropEvent::Flush(p.0));
         }
+    }
+
+    /// The reference number of the Lua value node `p` keeps, if any.
+    pub fn lua_ref_of(&mut self, p: NodeRef) -> Option<i32> {
+        lua_ref_mut(&mut self.at_mut(p).data).map(|r| *r)
     }
 
     /// Whether `p` was freed (and not allocated again).
@@ -1185,6 +1270,12 @@ impl Nodes {
             }
             NodeData::SubList { head } => *head = self.copy_list(*head),
             _ => {}
+        }
+        if let Some(r) = lua_ref_mut(&mut node.data) {
+            let old = *r;
+            let new = self.lua_refs.take();
+            *r = new;
+            self.lua_refs.copies.push((new, old));
         }
         self.in_use += 1;
         let q = if let Some(i) = self.free.pop() {
