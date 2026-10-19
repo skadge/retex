@@ -16,6 +16,7 @@ mod bib;
 mod cmdline;
 mod explain;
 mod lint;
+mod mainfile;
 mod pdfout;
 mod progress;
 mod report;
@@ -1016,6 +1017,20 @@ fn run_main() -> ExitCode {
     if friendly && args.rest.is_empty() {
         eprintln!("Usage: retex [options] file.tex\nTry `retex --help` for the options.");
         return ExitCode::from(2);
+    }
+    // The default mode checks the document first: LuaTeX's messages for a
+    // missing file or one that is no TeX at all do not say so.
+    if friendly
+        && let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&']))
+        && let Some(d) = mainfile::check(first, |name| {
+            let mut kopts = retex_kpath::Options::lualatex();
+            kopts.cache_dir = Some(cache_dir().join("kpse"));
+            let mut k = retex_kpath::Kpathsea::new(kopts).ok()?;
+            k.find_file(name, retex_kpath::FileFormat::Tex)
+        })
+    {
+        report::early(&d);
+        return ExitCode::from(1);
     }
     let opts = Options {
         ini: args.ini,

@@ -285,6 +285,14 @@ pub fn live(diagnostics: &[Diagnostic]) {
     let _ = out.flush();
 }
 
+/// Writes a diagnostic made before any pass (about the command line).
+pub fn early(d: &Diagnostic) {
+    let s = Style::new();
+    let mut out = std::io::stderr().lock();
+    write_one(&mut out, &s, d);
+    let _ = out.flush();
+}
+
 /// The first line of a build: what is compiled.
 pub fn preamble(file: &str) {
     let s = Style::new();

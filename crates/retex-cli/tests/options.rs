@@ -344,3 +344,30 @@ fn no_document_prints_the_usage() {
     assert!(!d.join("texput.log").exists());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_missing_or_non_tex_document_is_reported_before_compiling() {
+    let d = dir("mainfile");
+    std::fs::write(d.join("paper.tex"), "\\relax\n").unwrap();
+    std::fs::write(d.join("notes.md"), "# Notes\n\nSome *text*.\n").unwrap();
+    std::fs::write(d.join("data.csv"), "a,b\n1,2\n").unwrap();
+    let err = |args: &[&str]| {
+        let out = retex(&d, args);
+        assert_eq!(out.status.code(), Some(1));
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let e = err(&["papr"]);
+    assert!(e.contains("file `papr' not found"), "{e}");
+    assert!(e.contains("did you mean paper.tex?"), "{e}");
+    let e = err(&["notes.md"]);
+    assert!(
+        e.contains("`notes.md' does not look like a TeX document"),
+        "{e}"
+    );
+    assert!(e.contains("Markdown"), "{e}");
+    let e = err(&["data.csv"]);
+    assert!(e.contains("no line starts with a TeX command"), "{e}");
+    // Nothing was compiled.
+    assert!(!d.join("texput.log").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
