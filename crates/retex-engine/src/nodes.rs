@@ -116,6 +116,8 @@ pub mod glue_sub {
 pub mod list_sub {
     /// A box holding one math character.
     pub const MATH_CHAR: u16 = 9;
+    /// A horizontal extensible delimiter.
+    pub const H_EXTENSIBLE: u16 = 10;
     /// A vertical extensible delimiter.
     pub const V_EXTENSIBLE: u16 = 11;
     /// A null (empty) delimiter.

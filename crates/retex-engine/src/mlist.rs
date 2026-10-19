@@ -1202,17 +1202,9 @@ impl Engine {
         let cs = self.ts.math.style;
         let left = self.nodes.noad(q).map_or(NodeRef::NULL, |n| n.left);
         let size = self.ts.math.size;
-        let (sf, sc, _, _) = self.delim_fields(left);
-        let f = self.fam_fnt(sf, size);
-        let y = if f != 0 && self.fonts.char_metrics(f, sc).is_some() {
-            let saved = self.attr_from(left);
-            let y = self.char_box(f, sc);
-            self.attr_restore(saved);
-            y
-        } else {
-            self.new_null_box_node(true)
-        };
         if sub == radical_sub::UHEXTENSIBLE {
+            let width = self.nodes.noad(q).map_or(0, |n| n.width);
+            let y = self.h_delimiter(left, size, width);
             let b = self.hpack_quiet(y);
             self.set_nucleus_box(q, b);
             return;
@@ -1227,6 +1219,15 @@ impl Engine {
         } else {
             self.clean_box(k, st, list_sub::NUCLEUS)
         };
+        // Observed: \Udelimiterover and \Udelimiterunder take the
+        // delimiter in the script size (like limits), the others in the
+        // current size; it is made as wide as the nucleus.
+        let dsize = match sub {
+            radical_sub::UDELIMITEROVER | radical_sub::UDELIMITERUNDER => (size + 1).min(2),
+            _ => size,
+        };
+        let xw0 = self.nodes.box_data(x).map_or(0, |b| b.width);
+        let y = self.h_delimiter(left, dsize, xw0);
         let dim = |e: &Self, b: NodeRef| {
             e.nodes
                 .box_data(b)
@@ -1287,6 +1288,117 @@ impl Engine {
             }
         }
         self.set_nucleus_box(q, v);
+    }
+
+    /// A horizontal delimiter of size `s` at least `w` wide: for an
+    /// OpenType font the first variant that wide, else the assembly of
+    /// the last one stretched to `w` (observed: as the vertical one, with
+    /// the parts in boxes as wide as their glyphs and the connector
+    /// overlap of the current style); for other fonts the character.
+    /// Its nodes take the delimiter's attributes.
+    fn h_delimiter(&mut self, d: NodeRef, s: u32, w: i32) -> NodeRef {
+        let saved = self.attr_from(d);
+        let (sf, sc, _, _) = self.delim_fields(d);
+        let f = self.fam_fnt(sf, s);
+        let b = if f == 0 || self.fonts.char_metrics(f, sc).is_none() {
+            self.new_null_box_node(true)
+        } else if !self.is_opentype_math_font(f) {
+            self.char_box(f, sc)
+        } else {
+            let mut c = sc;
+            let mut guard = 0;
+            let mut assembly = None;
+            loop {
+                guard += 1;
+                let m = self.fonts.char_metrics(f, c).copied().unwrap_or_default();
+                if m.width >= w || guard > 256 {
+                    break;
+                }
+                if let Some(parts) = self.math_char(f, c).and_then(|mc| mc.horiz.clone()) {
+                    assembly = Some(parts);
+                    break;
+                }
+                match self.math_char(f, c).and_then(|mc| mc.next) {
+                    Some(n) if self.fonts.char_metrics(f, n).is_some() => c = n,
+                    _ => break,
+                }
+            }
+            match assembly {
+                Some(parts) => {
+                    let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
+                    self.ot_h_extensible_box(f, &parts, w, overlap)
+                }
+                None => self.char_box(f, c),
+            }
+        };
+        self.attr_restore(saved);
+        b
+    }
+
+    /// The horizontal assembly of `parts` (left first) in font `f`, `w`
+    /// wide (see [`Engine::ot_extensible_box`]).
+    fn ot_h_extensible_box(
+        &mut self,
+        f: u32,
+        parts: &[crate::fonts::ExtPart],
+        w: i32,
+        overlap: i32,
+    ) -> NodeRef {
+        let expand = |n: usize| -> Vec<crate::fonts::ExtPart> {
+            let mut out = Vec::new();
+            for p in parts.iter() {
+                let k = if p.extender { n } else { 1 };
+                for _ in 0..k {
+                    out.push(*p);
+                }
+            }
+            out
+        };
+        let joint = |a: &crate::fonts::ExtPart, b: &crate::fonts::ExtPart| {
+            let max = a.end.min(b.start).max(0);
+            (max, overlap.min(max))
+        };
+        let largest = |seq: &[crate::fonts::ExtPart]| -> i64 {
+            let mut t: i64 = seq.iter().map(|p| i64::from(p.advance)).sum();
+            for win in seq.windows(2) {
+                t -= i64::from(joint(&win[0], &win[1]).1);
+            }
+            t
+        };
+        let has_extender = parts.iter().any(|p| p.extender);
+        let mut n = 0;
+        let mut seq = expand(n);
+        while has_extender && largest(&seq) < i64::from(w) && n < 1000 {
+            n += 1;
+            seq = expand(n);
+        }
+        let mut head = NodeRef::NULL;
+        let mut tail = NodeRef::NULL;
+        for (i, p) in seq.iter().enumerate() {
+            if i > 0 {
+                let (max, min) = joint(&seq[i - 1], p);
+                let g = crate::glue::Glue {
+                    width: -max,
+                    stretch: max - min,
+                    ..crate::glue::Glue::ZERO
+                };
+                let gn = self.new_glue_node(g, 0);
+                self.nodes.link(tail, gn);
+                tail = gn;
+            }
+            let b = self.char_box(f, p.code);
+            if head.is_null() {
+                head = b;
+            } else {
+                self.nodes.link(tail, b);
+            }
+            tail = b;
+        }
+        let natural = largest(&seq) as i32;
+        let target = w.max(natural.min(w));
+        let b = self.hpack(head, PackSpec::Exactly(target));
+        self.nodes.set_subtype(b, list_sub::H_EXTENSIBLE);
+        b
     }
 
     /// Places a math accent (`make_math_accent`).
