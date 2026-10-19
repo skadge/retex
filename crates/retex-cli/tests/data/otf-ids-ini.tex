@@ -1,0 +1,8 @@
+% retex -ini driver for otf-ids.tex (see tests/otf.rs).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+}
+\input otf-ids
+\end

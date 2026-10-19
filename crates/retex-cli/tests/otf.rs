@@ -90,6 +90,18 @@ fn aux_functions() {
     compare(&run("otf-aux-ini", "auxout"), &expected);
 }
 
+/// Font ids of repeated `at` and `scaled` requests, compared with lualatex
+/// (`otf-ids-latex.tex` produced `otf-ids.expected`).
+#[test]
+fn font_ids_of_repeated_requests() {
+    if !have_font("lmroman7-regular.otf") {
+        eprintln!("lmroman7-regular.otf not installed; skipped");
+        return;
+    }
+    let expected = std::fs::read_to_string(data("otf-ids.expected")).unwrap();
+    compare(&run("otf-ids-ini", "ids"), &expected);
+}
+
 #[test]
 fn fonts_in_the_fontconfig_directories() {
     // luaotfload indexes the font directories of fontconfig's
