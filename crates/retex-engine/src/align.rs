@@ -109,6 +109,33 @@ impl Engine {
         if !l.lua_preamble.is_null() && l.lua_preamble_cols == n {
             return l.lua_preamble;
         }
+        if !l.lua_preamble.is_null() && l.lua_preamble_cols < n {
+            // Observed: when a periodic preamble grows, the list grows
+            // too (the head stays), and the copied glue has subtype 0.
+            let (head, from) = (l.lua_preamble, l.lua_preamble_cols);
+            let tabskips = l.tabskips.clone();
+            let mut tail = head;
+            while !self.nodes.next(tail).is_null() {
+                tail = self.nodes.next(tail);
+            }
+            for k in from..n {
+                let r = self.nodes.alloc(id::ALIGN_RECORD, 0, NodeData::Temp);
+                let spec = tabskips.get(k + 1).copied().unwrap_or(Glue::ZERO);
+                let g = self.nodes.alloc(
+                    id::GLUE,
+                    0,
+                    NodeData::Glue {
+                        spec,
+                        leader: NodeRef::NULL,
+                    },
+                );
+                self.nodes.link(tail, r);
+                self.nodes.link(r, g);
+                tail = g;
+            }
+            self.al().lua_preamble_cols = n;
+            return head;
+        }
         let old = l.lua_preamble;
         let tabskips = l.tabskips.clone();
         self.free_lua_preamble(old);
