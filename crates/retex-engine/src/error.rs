@@ -208,6 +208,12 @@ impl Engine {
                 facts.push(("similar".to_owned(), similar.join(" ")));
             }
         }
+        if let Some(option) = bad_option(message) {
+            let similar = self.similar_options(option.as_bytes());
+            if !similar.is_empty() {
+                facts.push(("similar_options".to_owned(), similar.join(" ")));
+            }
+        }
         if message.starts_with("Missing $ inserted") {
             let tok = if self.cur_cmd == crate::cmd::Cmd::ParEnd {
                 // `\par` under any name (`\tex_par:D`, an empty line).
@@ -229,6 +235,42 @@ impl Engine {
             }
         }
         facts
+    }
+
+    /// Declared package or class options whose names are close to
+    /// `option` (a typo), best first, at most three: options declared with
+    /// `\DeclareOption` (`\ds@…`), keyval keys (`\KV@<family>@…`) and
+    /// l3keys keys (`key code > <module>/…`).
+    fn similar_options(&self, option: &[u8]) -> Vec<String> {
+        let max = if option.len() < 5 { 1 } else { 2 };
+        let mut found: Vec<(usize, Vec<u8>)> = self
+            .hash
+            .iter_named()
+            .filter(|(_, id)| self.eqtb.meaning(*id).cmd != crate::cmd::Cmd::UndefinedCs)
+            .filter_map(|(n, _)| {
+                if let Some(o) = n.strip_prefix(b"ds@") {
+                    Some(o)
+                } else if let Some(r) = n.strip_prefix(b"KV@") {
+                    let k = &r[r.iter().position(|&b| b == b'@')? + 1..];
+                    (!k.ends_with(b"@default")).then_some(k)
+                } else {
+                    let r = n.strip_prefix(b"key code > ")?;
+                    Some(&r[r.iter().rposition(|&b| b == b'/')? + 1..])
+                }
+            })
+            .filter(|o| !o.is_empty() && o.iter().all(|b| !b.is_ascii_whitespace()))
+            .filter_map(|o| {
+                crate::diag::edit_distance_within(option, o, max).map(|d| (d, o.to_vec()))
+            })
+            .filter(|(d, _)| *d > 0)
+            .collect();
+        found.sort();
+        found.dedup();
+        found
+            .into_iter()
+            .take(3)
+            .map(|(_, n)| String::from_utf8_lossy(&n).into_owned())
+            .collect()
     }
 
     /// Defined control sequences whose names are close to `name` (a
@@ -1061,4 +1103,20 @@ impl Engine {
             i += n;
         }
     }
+}
+
+/// The option of an error about an unknown package or class option:
+/// LaTeX's "Unknown option `x' for package `p'" (also with straight quotes,
+/// from l3keys) and keyval's "x undefined".
+fn bad_option(message: &str) -> Option<String> {
+    let m = message.split_once("Error: ").map_or(message, |(_, m)| m);
+    if let Some(r) = m.strip_prefix("Unknown option ") {
+        let r = r.strip_prefix(['`', '\''])?;
+        return Some(r.split(['\'', '`']).next()?.to_owned());
+    }
+    if message.starts_with("Package keyval Error: ") {
+        // The message goes on with LaTeX's pointers to help.
+        return m.split_once(" undefined").map(|(o, _)| o.to_owned());
+    }
+    None
 }

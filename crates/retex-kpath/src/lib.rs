@@ -288,6 +288,16 @@ impl Kpathsea {
         Ok(())
     }
 
+    /// The names of the files ending with `suffix` in the `ls-R`
+    /// databases (each once, sorted): what is installed, for suggestions.
+    pub fn installed_names(&self, suffix: &str) -> Vec<String> {
+        let mut out: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for db in &self.dbs {
+            out.extend(db.names().filter(|n| n.ends_with(suffix)));
+        }
+        out.into_iter().map(str::to_owned).collect()
+    }
+
     /// Returns the expanded value of variable `name`, like
     /// `kpsewhich -var-value`. Braces are not expanded.
     pub fn var_value(&self, name: &str) -> Option<String> {

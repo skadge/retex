@@ -200,6 +200,15 @@ impl LsR {
         std::str::from_utf8(self.buf.get(at + 4..at + 4 + l).unwrap_or(&[])).unwrap_or("")
     }
 
+    /// The file names in the database.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        (0..self.n_entries).filter_map(|i| {
+            let (_, off, len, _) = self.entry(i);
+            let start = self.data_at + off;
+            std::str::from_utf8(self.buf.get(start..start + len)?).ok()
+        })
+    }
+
     /// Finds `name` (which may contain directory components) in a directory
     /// matching the path element `elt`.
     pub fn lookup(&self, name: &str, elt: &str) -> Option<PathBuf> {

@@ -160,6 +160,8 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
             environments,
             lists_and_lines,
             preamble,
+            unknown_option,
+            unused_global_options,
             option_clash,
             scripts,
             numbers_and_units,
@@ -777,7 +779,19 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
         ));
         d.help.push(format!("or move {name} next to the document"));
     } else {
-        let similar = similar_names(&ctx.root, &name);
+        let mut similar = similar_names(&ctx.root, &name);
+        if similar.is_empty() && (name.ends_with(".sty") || name.ends_with(".cls")) {
+            let command = if name.ends_with(".sty") {
+                "\\usepackage"
+            } else {
+                "\\documentclass"
+            };
+            similar = similar_installed(&name)
+                .iter()
+                .filter_map(|n| n.rsplit_once('.'))
+                .map(|(stem, _)| format!("{command}{{{stem}}}"))
+                .collect();
+        }
         if !similar.is_empty() {
             d.help
                 .push(format!("did you mean {}?", similar.join(" or ")));
@@ -935,6 +949,30 @@ fn similar_names(root: &Path, name: &str) -> Vec<String> {
     });
     out.truncate(3);
     out
+}
+
+/// Installed packages or classes (by the extension of `name`) whose names
+/// differ from `name` by one edit, or two for longer names; the closest
+/// first, at most three.
+fn similar_installed(name: &str) -> Vec<String> {
+    let Some((stem, ext)) = name.rsplit_once('.') else {
+        return Vec::new();
+    };
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
+    let Ok(k) = retex_kpath::Kpathsea::new(kopts) else {
+        return Vec::new();
+    };
+    let max = if stem.chars().count() >= 6 { 2 } else { 1 };
+    let mut found: Vec<(usize, String)> = k
+        .installed_names(&format!(".{ext}"))
+        .into_iter()
+        .filter(|n| n != name)
+        .map(|n| (edit_distance(&n, name), n))
+        .filter(|(d, _)| *d <= max)
+        .collect();
+    found.sort();
+    found.into_iter().take(3).map(|(_, n)| n).collect()
 }
 
 /// Calls `f` on the files under `dir`, down to depth 4.
@@ -1923,6 +1961,177 @@ fn option_clash(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
                 "pass the options with \\PassOptionsToPackage{{…}}{{{pkg}}} before \\documentclass"
             ));
         }
+    }
+    true
+}
+
+/// The option, kind (`package` or `class`) and name of an error about an
+/// option a package or class does not know: LaTeX's "Unknown option `x'
+/// for package `p'" (straight quotes from l3keys), or keyval's "x
+/// undefined" raised while a package processes its options.
+fn unknown_option_of(d: &Diagnostic) -> Option<(String, &'static str, String)> {
+    let unquote = |s: &str| s.trim_matches(['`', '\'', '.']).to_owned();
+    if let Some(r) = d.message.strip_prefix("Unknown option ") {
+        let (opt, owner) = r.split_once(" for ")?;
+        let (kind, name) = owner.split_once(' ')?;
+        let kind = match kind {
+            "package" => "package",
+            "class" => "class",
+            _ => return None,
+        };
+        return Some((unquote(opt), kind, unquote(name)));
+    }
+    if d.origin.as_deref() == Some("Package keyval") {
+        let opt = d.message.trim_end_matches('.').strip_suffix(" undefined")?;
+        let path = Path::new(d.file.as_deref()?);
+        let kind = match path.extension()?.to_str()? {
+            "sty" => "package",
+            "cls" => "class",
+            _ => return None,
+        };
+        return Some((opt.to_owned(), kind, path.file_stem()?.to_str()?.to_owned()));
+    }
+    None
+}
+
+/// "Unknown option": points at the option where the document gives it and
+/// suggests the declared options with a close name.
+fn unknown_option(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    if d.severity != Severity::Error {
+        return false;
+    }
+    let Some((opt, kind, name)) = unknown_option_of(d) else {
+        return false;
+    };
+    rewrite(d, format!("unknown option `{opt}` for {kind} {name}"));
+    d.notes
+        .push(format!("{name} does not declare an option called {opt}"));
+    let command = if kind == "class" {
+        "\\documentclass"
+    } else {
+        "\\usepackage"
+    };
+    if let Some(file) = ctx.main_file()
+        && let Some(text) = ctx.source(&file)
+        && let Some((i, end)) = text.lines().enumerate().find_map(|(i, l)| {
+            let code = l.split('%').next().unwrap_or("");
+            (code.contains(command) && code.contains(&format!("{{{name}}}")))
+                .then(|| find_after(code, &opt, 0))
+                .flatten()
+                .map(|e| (i, e))
+        })
+    {
+        locate(d, ctx, &file, i as u32 + 1, end);
+    }
+    let similar: Vec<String> = d
+        .facts
+        .iter()
+        .find(|(k, _)| k == "similar_options")
+        .map(|(_, v)| v.split(' ').map(|o| format!("`{o}`")).collect())
+        .unwrap_or_default();
+    if similar.is_empty() {
+        d.help.push(format!(
+            "check the spelling against the options in the documentation (texdoc {name})"
+        ));
+    } else {
+        d.help
+            .push(format!("did you mean {}?", similar.join(" or ")));
+    }
+    true
+}
+
+/// The options a class file declares with `\DeclareOption`.
+fn declared_class_options(class: &str) -> Vec<String> {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
+    let Some(text) = retex_kpath::Kpathsea::new(kopts)
+        .ok()
+        .and_then(|mut k| k.find_file(&format!("{class}.cls"), retex_kpath::FileFormat::Tex))
+        .and_then(|p| std::fs::read(p).ok())
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&text);
+    let mut out: Vec<String> = text
+        .split("\\DeclareOption{")
+        .skip(1)
+        .filter_map(|r| r.split_once('}').map(|(o, _)| o.to_owned()))
+        .filter(|o| !o.is_empty() && !o.contains(['#', '\\', ' ']))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// "Unused global option(s)": options of \documentclass that neither the
+/// class nor a package knows; suggests the class's options with a close
+/// name.
+fn unused_global_options(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    let Some(list) = d
+        .message
+        .strip_prefix("Unused global option(s): [")
+        .and_then(|r| r.split_once(']'))
+        .map(|(l, _)| l.to_owned())
+    else {
+        return false;
+    };
+    let opts: Vec<&str> = list
+        .split(',')
+        .map(str::trim)
+        .filter(|o| !o.is_empty())
+        .collect();
+    let quoted: Vec<String> = opts.iter().map(|o| format!("`{o}`")).collect();
+    rewrite(
+        d,
+        format!(
+            "no package or class uses the option{} {} of \\documentclass",
+            if opts.len() > 1 { "s" } else { "" },
+            quoted.join(", ")
+        ),
+    );
+    let Some(file) = ctx.main_file() else {
+        return true;
+    };
+    let Some(text) = ctx.source(&file) else {
+        return true;
+    };
+    let Some((i, line)) = text.lines().enumerate().find(|(_, l)| {
+        l.split('%')
+            .next()
+            .unwrap_or("")
+            .contains("\\documentclass")
+    }) else {
+        return true;
+    };
+    if let Some(end) = opts.first().and_then(|o| find_after(line, o, 0)) {
+        locate(d, ctx, &file, i as u32 + 1, end);
+    }
+    let class = line
+        .split_once("\\documentclass")
+        .and_then(|(_, r)| r.split_once('{'))
+        .and_then(|(_, r)| r.split_once('}'))
+        .map(|(c, _)| c.trim().to_owned());
+    let declared = class
+        .as_deref()
+        .map(declared_class_options)
+        .unwrap_or_default();
+    for o in &opts {
+        let max = if o.chars().count() < 5 { 1 } else { 2 };
+        let mut close: Vec<(usize, &String)> = declared
+            .iter()
+            .map(|c| (edit_distance(o, c), c))
+            .filter(|(e, _)| *e > 0 && *e <= max)
+            .collect();
+        close.sort();
+        if let Some((_, c)) = close.first() {
+            d.help.push(format!("did you mean `{c}` instead of `{o}`?"));
+        }
+    }
+    if d.help.is_empty() {
+        d.help.push(
+            "check the spelling; an option for a package can also be given to \\usepackage"
+                .to_owned(),
+        );
     }
     true
 }
