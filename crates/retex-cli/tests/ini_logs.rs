@@ -17,6 +17,7 @@ const MUST_PASS: &[&str] = &[
     "math-node-attrs-2",
     "math-delimiter-over",
     "lua-accent-fields",
+    "math-flatten-mode",
     "lua-node-free",
     "align-pack-filters",
     "lua-lists",

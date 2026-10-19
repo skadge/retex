@@ -1126,7 +1126,19 @@ impl Engine {
                 self.nodes.set_kernel_list(k, p);
                 if !p.is_null() && self.nodes.next(p).is_null() {
                     let pid = self.nodes.id(p);
-                    if pid == id::NOAD && self.nodes.subtype(p) == noad_sub::ORD {
+                    // Observed: \mathflattenmode says which single noads
+                    // are flattened (1 ord, 2 bin, 4 rel, 8 punct,
+                    // 16 inner).
+                    let flatten = self.eqtb.int(ip::MATHFLATTENMODE);
+                    let bit = match self.nodes.subtype(p) {
+                        noad_sub::ORD => 1,
+                        noad_sub::BIN => 2,
+                        noad_sub::REL => 4,
+                        noad_sub::PUNCT => 8,
+                        noad_sub::INNER => 16,
+                        _ => 0,
+                    };
+                    if pid == id::NOAD && flatten & bit != 0 {
                         let (sub, sup) = (
                             self.noad_field(p, Field::Sub),
                             self.noad_field(p, Field::Sup),
