@@ -1,0 +1,22 @@
+% M6 sample: two indexes with imakeidx, which runs makeindex itself
+% through the (restricted) shell escape at the end of each pass: in
+% retex's default mode it runs in retex's directory for auxiliary files.
+\documentclass{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage{imakeidx}
+\makeindex[columns=2,intoc,title=Index of terms]
+\makeindex[name=persons,title=Index of names,columns=1]
+\begin{document}
+\tableofcontents
+\section{People and terms}
+Knuth\index[persons]{Knuth, Donald} designed \TeX\index{TeX@\TeX} and
+METAFONT\index{METAFONT}; Lamport\index[persons]{Lamport, Leslie} wrote
+\LaTeX\index{LaTeX@\LaTeX}. Fonts\index{fonts} and
+macros\index{macros} are central.
+\newpage
+\section{More}
+Again \TeX\index{TeX@\TeX}, now with Zapf\index[persons]{Zapf, Hermann}
+and his fonts\index{fonts!Palatino}.
+\printindex
+\printindex[persons]
+\end{document}

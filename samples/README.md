@@ -15,3 +15,4 @@ and requires every pixel to match.
 | `m3/` | mathematics: amsmath, unicode-math, display layout |
 | `m4/` | fonts (OpenType, TrueType, Type 1), colour, links, PDF and raster graphics |
 | `m5/` | TikZ: basics, diagrams, plots, transparency groups, transformations |
+| `m6/` | languages and scripts: babel, polyglossia, right-to-left text, complex scripts with HarfBuzz, OpenType features, indexes |

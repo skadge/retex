@@ -1,0 +1,33 @@
+% M6 sample: complex scripts with fontspec: Indic scripts shaped by
+% HarfBuzz (Renderer=HarfBuzz: reordering, conjuncts, vowel signs),
+% Arabic in both renderers (joining, ligatures, vowel marks) and Hebrew
+% with points, right to left with \textdir.
+\documentclass{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{DejaVu Serif}
+\newfontfamily\deva[Renderer=HarfBuzz,Script=Devanagari]{FreeSerif}
+\newfontfamily\beng[Renderer=HarfBuzz,Script=Bengali]{FreeSerif}
+\newfontfamily\taml[Renderer=HarfBuzz,Script=Tamil]{FreeSerif}
+\newfontfamily\arabharf[Renderer=HarfBuzz,Script=Arabic]{DejaVu Sans}
+\newfontfamily\arabnode[Script=Arabic]{DejaVu Sans}
+\newfontfamily\hebr[Script=Hebrew]{DejaVu Sans}
+\parindent=0pt \parskip=6pt
+\begin{document}
+\section*{Complex scripts}
+Devanagari: {\deva नमस्ते दुनिया, क्षत्रिय, स्त्री, हिन्दी, द्ध्य, र्क्ष, कृष्ण,
+प्रार्थना, विद्यालय।}
+
+Bengali: {\beng আমার সোনার বাংলা, আমি তোমায় ভালোবাসি। ক্ষ, জ্ঞ, শ্রী।}
+
+Tamil: {\taml யாமறிந்த மொழிகளிலே தமிழ்மொழி போல் இனிதாவது எங்கும் காணோம்.}
+
+Arabic (HarfBuzz): {\arabharf\textdir TRT بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ، لا إله إلا الله}
+
+Arabic (node mode): {\arabnode\textdir TRT بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ، لا إله إلا الله}
+
+Hebrew: {\hebr\textdir TRT בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ}
+
+\textdir TRT{\arabharf هذه فقرة كاملة من اليمين إلى اليسار، تتألف من عدة أسطر
+لاختبار تقسيم الأسطر والمحاذاة في الفقرات العربية الطويلة نسبيا.}\par
+\end{document}

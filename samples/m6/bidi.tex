@@ -1,0 +1,34 @@
+% M6 sample: right-to-left text with babel's bidi=basic: Arabic (shaped
+% by HarfBuzz, with vowel marks) and Hebrew paragraphs, inline
+% right-to-left words and numbers in English text, and left-to-right
+% words in right-to-left paragraphs.
+\documentclass{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage[bidi=basic]{babel}
+\babelprovide[import,main]{english}
+\babelprovide[import]{arabic}
+\babelprovide[import]{hebrew}
+\babelfont{rm}{DejaVu Serif}
+\babelfont[arabic]{rm}[Renderer=HarfBuzz]{DejaVu Sans}
+\babelfont[hebrew]{rm}{DejaVu Sans}
+\begin{document}
+\section*{Bidirectional text}
+An English paragraph with Arabic, \foreignlanguage{arabic}{السلام عليكم
+ورحمة الله}, and Hebrew, \foreignlanguage{hebrew}{שלום עולם}, written
+from right to left inside left-to-right text, and numbers: 2026, 3.14.
+
+\begin{otherlanguage}{arabic}
+هذا نص عربي طويل لاختبار التشكيل والاتجاه من اليمين إلى اليسار في
+الفقرات، مع أرقام ١٢٣ و 456، وكلمة إنجليزية \foreignlanguage{english}{word}
+في وسط النص. بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ.
+
+فقرة ثانية قصيرة تنتهي هنا.
+\end{otherlanguage}
+
+\begin{otherlanguage}{hebrew}
+זהו טקסט בעברית לבדיקת כיווניות, עם מספרים 123 ומילה באנגלית
+\foreignlanguage{english}{text} באמצע. שָׁלוֹם עוֹלָם.
+\end{otherlanguage}
+
+Back to English, left to right.
+\end{document}

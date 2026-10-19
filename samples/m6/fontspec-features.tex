@@ -1,0 +1,37 @@
+% M6 sample: OpenType features through fontspec: ligatures (common, rare,
+% historic), numbers (old-style, lining, proportional, tabular),
+% fractions, superiors, small capitals, swashes, stylistic sets and
+% alternates, case-sensitive forms, kerning on and off; fonts selected
+% by file name and by family name; a font's own scale and colour.
+\documentclass{article}
+\usepackage[a5paper,margin=14mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{EBGaramond}[Extension=.otf, UprightFont=*-Regular,
+  ItalicFont=*-Italic, BoldFont=*-Bold, BoldItalicFont=*-BoldItalic]
+\newfontfamily\libertine{Linux Libertine O}
+\newfontfamily\gentium{Gentium Plus}
+\parindent=0pt \parskip=4pt
+\def\demo#1#2{\makebox[38mm][l]{\small\textit{#1}}{#2}\par}
+\begin{document}
+\section*{OpenType features}
+\demo{Default}{Office affluent fjord 1234567890 The Th}
+\demo{Rare ligatures}{\addfontfeature{Ligatures=Rare} Act strict asp Th}
+\demo{Historic}{\addfontfeature{Ligatures=Historic} Lost ſtructure}
+\demo{Old-style numbers}{\addfontfeature{Numbers=OldStyle} 1234567890}
+\demo{Lining, tabular}{\addfontfeature{Numbers={Lining,Monospaced}} 1111 / 8888}
+\demo{Fractions}{\addfontfeature{Fractions=On} 1/2 3/4 15/16 7/8}
+\demo{Superior}{\addfontfeature{VerticalPosition=Superior} 123 abc}
+\demo{Small capitals}{\textsc{Small Capitals} and \addfontfeature{Letters=UppercaseSmallCaps}UPPER}
+\demo{Swash}{\addfontfeature{Style=Swash} Queen Rose Judith}
+\demo{Stylistic set 1}{\addfontfeature{StylisticSet=1} Q R a g}
+\demo{Case}{\addfontfeature{Letters=Uppercase} (HELLO) [WORLD] -A-}
+\demo{Kerning off}{\addfontfeature{Kerning=Off} AVATAR Ty To}
+\demo{Kerning on}{AVATAR Ty To}
+\demo{Italic, bold}{\textit{Italic text} \textbf{Bold} \textbf{\textit{both}}}
+\demo{Scaled, coloured}{\addfontfeature{Scale=1.2, Color=AA2200} Larger red}
+
+\section*{Other families}
+{\libertine Linux Libertine: Office fi fl ffi, \addfontfeature{Numbers=OldStyle} 0123456789}\par
+{\gentium Gentium Plus: ǅ ǈ ǋ, ẞ, ŋ, ɛ, ɔ, ʃ, Ā ā Ē ē}\par
+{\fontspec{DejaVu Sans} DejaVu Sans: ½ ⅓ ¼ → ⇒ ∀ ∃ ∈ ✓}\par
+\end{document}

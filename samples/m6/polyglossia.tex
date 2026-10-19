@@ -1,0 +1,34 @@
+% M6 sample: polyglossia with French (its punctuation spacing in Lua),
+% German and Greek, and mode=harf fonts (polyglossia's default).
+\documentclass{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage{polyglossia}
+\setdefaultlanguage{english}
+\setotherlanguages{french,german,greek}
+\setmainfont{DejaVu Serif}
+\begin{document}
+\section*{Polyglossia}
+English text with a \textfrench{citation française : « bonjour ! »,
+avec ses espaces fines ; ou encore « quoi ? »} and a German one,
+\textgerman{»Donaudampfschifffahrtsgesellschaftskapitän«}, in the same
+paragraph, each hyphenated with its own patterns when needed.
+
+\begin{french}
+Un paragraphe entier en français : la ponctuation haute reçoit une
+espace fine ; les mots longs se coupent : anticonstitutionnellement,
+représentativité, incompréhensibilités.
+\end{french}
+
+\begin{german}
+Ein deutscher Absatz: Rindfleischetikettierungsüberwachungsaufgaben%
+übertragungsgesetz, Schifffahrt, Stofffetzen und Kaffeeernte.
+\end{german}
+
+\begin{greek}
+Ελληνικό κείμενο: Ξεσκεπάζω την ψυχοφθόρα βδελυγμία, με τόνους και
+διαλυτικά: ϊ, ΰ.
+\end{greek}
+
+And back to English, with Greek inline: \textgreek{καλημέρα κόσμε}, and
+\textfrench{« guillemets »} again.
+\end{document}

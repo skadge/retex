@@ -1,0 +1,55 @@
+% M6 sample: babel with French, German, Greek and Russian (classic .ldf
+% options and an imported .ini locale), language-specific punctuation,
+% quotes, hyphenation and captions, OpenType fonts per script.
+\documentclass[twocolumn]{article}
+\usepackage[a5paper,landscape,margin=12mm,columnsep=8mm]{geometry}
+\usepackage[greek,ngerman,french,english]{babel}
+\babelprovide[import]{russian}
+\babelfont{rm}{DejaVu Serif}
+\babelfont{sf}{DejaVu Sans}
+\babelfont[russian]{rm}[Scale=0.98]{DejaVu Serif}
+\begin{document}
+\section*{English}
+Babel selects the hyphenation patterns, the typographic conventions and
+the captions of each language. Long compound words such as
+\emph{internationalization} and \emph{incomprehensibilities} are
+broken according to the rules of the current language.
+
+\selectlanguage{french}
+\section*{Français}
+La typographie française place une espace fine insécable avant les
+signes doubles : les deux-points, le point-virgule ; le point
+d'exclamation ! et d'interrogation ? Les guillemets sont « chevrons »
+et les mots longs, comme anticonstitutionnellement ou
+représentativité, se coupent selon les règles françaises.
+\textit{\figurename~1 : légende, \tablename~2.}
+
+\selectlanguage{ngerman}
+\section*{Deutsch}
+Die deutsche Silbentrennung zerlegt lange Komposita wie
+Donaudampfschifffahrtsgesellschaftskapitän oder
+Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz an den
+richtigen Stellen. Anführungszeichen: \glqq so\grqq\ und \flqq so\frqq.
+\textit{\figurename~1: Bildunterschrift, \tablename~2.}
+
+\selectlanguage{greek}
+\section*{Ελληνικά}
+Ξεσκεπάζω την ψυχοφθόρα βδελυγμία. Η ελληνική τυπογραφία χρησιμοποιεί
+το ερωτηματικό; και την άνω τελεία· οι μακριές λέξεις, όπως
+αντιπροσωπευτικότητα και ηλεκτροκαρδιογράφημα, συλλαβίζονται.
+\textit{\figurename~1: λεζάντα.}
+
+\selectlanguage{russian}
+\section*{Русский}
+Широкая электрификация южных губерний даст мощный толчок подъёму
+сельского хозяйства. Достопримечательность, высокопревосходительство,
+«кавычки-ёлочки» и „лапки“.
+\textit{\figurename~1: подпись.}
+
+\selectlanguage{english}
+\section*{Mixed}
+An English paragraph quoting \foreignlanguage{french}{« un passage en
+français ! »}, \foreignlanguage{ngerman}{\glqq ein deutsches Zitat\grqq},
+\foreignlanguage{greek}{μια ελληνική φράση} and
+\foreignlanguage{russian}{русскую фразу}, each with its own rules.
+\end{document}

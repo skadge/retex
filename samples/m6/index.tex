@@ -1,0 +1,25 @@
+% M6 sample: an index with makeidx: retex runs makeindex itself between
+% passes (lualatex needs lualatex, makeindex, lualatex), with subentries,
+% page ranges, cross-references and formatted page numbers.
+\documentclass{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage{makeidx}
+\makeindex
+\begin{document}
+\section{Typesetting}
+\TeX\index{TeX@\TeX} was written by Donald Knuth\index{Knuth, Donald}.
+Its successors include \index{TeX@\TeX!e-TeX@$\varepsilon$-\TeX}e-TeX,
+pdfTeX\index{TeX@\TeX!pdfTeX} and LuaTeX\index{TeX@\TeX!LuaTeX|textbf}.
+Fonts\index{fonts|(} come in several formats: Type~1\index{fonts!Type 1},
+TrueType\index{fonts!TrueType} and OpenType\index{fonts!OpenType}.
+\newpage
+\section{Fonts}
+OpenType\index{fonts!OpenType} fonts carry features\index{features} for
+ligatures\index{features!ligatures} and kerning\index{kerning|see{features}}.
+Lamport\index{Lamport, Leslie} wrote \LaTeX\index{LaTeX@\LaTeX}.\index{fonts|)}
+\newpage
+\section{Indexes}
+makeindex\index{makeindex} sorts the entries\index{entries}; xindy\index{xindy}
+is an alternative. See also the \TeX{}book\index{TeX@\TeX!TeXbook@\TeX book|emph}.
+\printindex
+\end{document}
