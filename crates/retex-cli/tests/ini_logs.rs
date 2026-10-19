@@ -30,6 +30,7 @@ const MUST_PASS: &[&str] = &[
     "lua-buildpage-filter",
     "lua-put-next-fatal",
     "lua-direct-impossible",
+    "pdf-refobj-missing",
     "lua-prelinebreak-empty",
     "pdf-xformname",
     "pdf-xformname-unknown",
