@@ -26,7 +26,7 @@
 //! * When two discretionaries follow each other directly, nothing is
 //!   shaped across them (`W\-\-o` gets no kern).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use retex_engine::Engine;
@@ -125,6 +125,7 @@ struct DiscRun {
 /// (luaotfload's node mode). Returns the (possibly new) head of the list.
 pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
     let mut head = head;
+    let mut marks: HashMap<u32, bool> = HashMap::new();
     let mut p = head;
     while !p.is_null() {
         let node = e.nodes.get(p);
@@ -162,19 +163,25 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                     q = e.nodes.next(q);
                 }
                 let first = p;
+                let marks = *marks.entry(font).or_insert_with(|| {
+                    let mut chars = Vec::new();
+                    font_chars(e, head, font, &mut chars);
+                    lf.shaper.has_marks(&lf.file, &lf.tex, &chars)
+                });
                 let ctx = if lf.shaper.uses_context {
                     (
                         context(e, e.nodes.prev(first), font, false),
                         context(e, q, font, true),
+                        marks,
                     )
                 } else {
-                    (Vec::new(), Vec::new())
+                    (Vec::new(), Vec::new(), marks)
                 };
                 let new_first = if run.discs.is_empty() {
                     shape_plain(e, &lf, &run.segs[0], &ctx)
                 } else {
                     shape_disc_run(e, &lf, &run, &ctx)
-                        .unwrap_or_else(|| shape_separately(e, &lf, &run))
+                        .unwrap_or_else(|| shape_separately(e, &lf, &run, ctx.2))
                 };
                 if first == head {
                     head = new_first;
@@ -329,14 +336,34 @@ fn splice(e: &mut Engine, first: NodeRef, last: NodeRef, new: &[NodeRef]) -> Nod
 }
 
 /// Shapes a run of glyphs without discretionaries.
-/// Context characters before and after a run (see [`context`]).
-type Context = (Vec<u32>, Vec<u32>);
+/// Context characters before and after a run (see [`context`]), and
+/// whether the list holds a combining mark of the run's font (see
+/// `Shaper::has_marks`).
+type Context = (Vec<u32>, Vec<u32>, bool);
+
+/// The characters of font `font` in the list `head`, discretionaries
+/// included.
+fn font_chars(e: &Engine, head: NodeRef, font: u32, out: &mut Vec<u32>) {
+    let mut p = head;
+    while !p.is_null() {
+        match &e.nodes.get(p).data {
+            NodeData::Glyph(g) if g.font == font => out.push(chr(e, p)),
+            NodeData::Disc { .. } => {
+                for l in disc_lists(e, p) {
+                    font_chars(e, l, font, out);
+                }
+            }
+            _ => {}
+        }
+        p = e.nodes.next(p);
+    }
+}
 
 fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Context) -> NodeRef {
     let chars: Vec<u32> = run.iter().map(|&n| chr(e, n)).collect();
     let items = lf
         .shaper
-        .shape_in_context(&lf.file, &lf.tex, &ctx.0, &chars, &ctx.1);
+        .shape_marked(&lf.file, &lf.tex, &ctx.0, &chars, &ctx.1, ctx.2);
     let unchanged = items.len() == run.len()
         && items.iter().zip(&chars).all(|(it, &c)| {
             matches!(it, ShapedItem::Glyph(g) if g.code == c && g.components.is_empty()
@@ -387,17 +414,17 @@ fn shape_disc_run(
     }
     usrc.extend(&run.segs[k]);
     let uchars: Vec<u32> = usrc.iter().map(|&n| chr(e, n)).collect();
-    let has = |c: u32| lf.tex.has_char(c);
-    if retex_font::normalize::normalize(&uchars, has) != uchars {
+    if lf.shaper.changes_text(&lf.tex, &uchars, ctx.2) {
         return None;
     }
     let shape = |src: &[NodeRef]| {
         let chars: Vec<u32> = src.iter().map(|&n| chr(e, n)).collect();
-        lf.shaper.shape(&lf.file, &lf.tex, &chars)
+        lf.shaper
+            .shape_marked(&lf.file, &lf.tex, &[], &chars, &[], ctx.2)
     };
     let u = lf
         .shaper
-        .shape_in_context(&lf.file, &lf.tex, &ctx.0, &uchars, &ctx.1);
+        .shape_marked(&lf.file, &lf.tex, &ctx.0, &uchars, &ctx.1, ctx.2);
     let n = u.len();
     let is_kern = |i: usize| matches!(u[i], ShapedItem::Kern(_));
     struct Piece {
@@ -534,11 +561,11 @@ fn shape_disc_run(
 }
 
 /// Shapes the segments and discretionary lists of `run` independently.
-fn shape_separately(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun) -> NodeRef {
+fn shape_separately(e: &mut Engine, lf: &Arc<LoadedFont>, run: &DiscRun, marks: bool) -> NodeRef {
     let mut first = NodeRef::NULL;
     for (i, seg) in run.segs.iter().enumerate() {
         if !seg.is_empty() {
-            let f = shape_plain(e, lf, seg, &(Vec::new(), Vec::new()));
+            let f = shape_plain(e, lf, seg, &(Vec::new(), Vec::new(), marks));
             if i == 0 {
                 first = f;
             }

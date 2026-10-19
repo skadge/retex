@@ -276,6 +276,9 @@ struct Slot {
     /// The glyph pair kerning sees, when not `glyph`: in `mode=base`, a
     /// character `tlig` substitutes is kerned as its own glyph.
     kern_glyph: Option<u16>,
+    /// Whether `kern` stays at the end of the run (it cancels the space
+    /// glyph of a hidden character).
+    keeps_kern: bool,
 }
 
 struct Run<'a> {
@@ -374,6 +377,7 @@ impl Shaper {
             y_off: 0,
             cluster,
             kern_glyph: None,
+            keeps_kern: false,
         };
         let mut run = Run {
             font,
@@ -401,12 +405,33 @@ impl Shaper {
         text: &[u32],
         after: &[u32],
     ) -> Vec<ShapedItem> {
-        if !self.uses_context || (before.is_empty() && after.is_empty()) {
-            return self.shape(font, tex, text);
-        }
-        const MARK: u32 = u32::MAX;
-        let key: Vec<u32> = before
+        let marks = [before, text, after]
             .iter()
+            .any(|t| self.has_marks(font, tex, t));
+        self.shape_marked(font, tex, before, text, after, marks)
+    }
+
+    /// Shapes `text` in context like [`Shaper::shape_in_context`], where
+    /// `marks` says whether the whole list the text is part of holds a
+    /// combining mark of the font (see [`Shaper::has_marks`]).
+    pub fn shape_marked(
+        &self,
+        font: &OpenTypeFont,
+        tex: &TexFont,
+        before: &[u32],
+        text: &[u32],
+        after: &[u32],
+        marks: bool,
+    ) -> Vec<ShapedItem> {
+        let (before, after) = if self.uses_context {
+            (before, after)
+        } else {
+            (&[][..], &[][..])
+        };
+        const MARK: u32 = u32::MAX;
+        let key: Vec<u32> = [u32::from(marks)]
+            .iter()
+            .chain(before)
             .chain(&[MARK])
             .chain(text)
             .chain(&[MARK])
@@ -420,7 +445,7 @@ impl Shaper {
         {
             return hit.clone();
         }
-        let out = self.shape_chars(font, tex, before, text, after);
+        let out = self.shape_chars(font, tex, before, text, after, marks);
         if cacheable && let Ok(mut c) = self.cache.0.lock() {
             if c.shapes.len() >= CACHE_MAX_ENTRIES {
                 c.shapes.clear();
@@ -443,7 +468,8 @@ impl Shaper {
                 ShapeInput::Char(c) => c,
             })
             .collect();
-        self.shape_chars(font, tex, &[], &chars, &[])
+        let marks = self.has_marks(font, tex, &chars);
+        self.shape_chars(font, tex, &[], &chars, &[], marks)
     }
 
     fn shape_chars(
@@ -453,10 +479,13 @@ impl Shaper {
         before: &[u32],
         text: &[u32],
         after: &[u32],
+        marks: bool,
     ) -> Vec<ShapedItem> {
-        let norm = |t: &[u32]| crate::normalize::normalize(t, |c| tex.has_char(c));
-        let (before, after) = (norm(before), norm(after));
-        let text = norm(text);
+        let (before, text, after) = if self.base {
+            (before.to_vec(), text.to_vec(), after.to_vec())
+        } else {
+            self.node_mode_text(tex, before, text, after, marks)
+        };
         let first = before.len();
         let end = first + text.len();
         let chars: Vec<u32> = before.iter().chain(&text).chain(&after).copied().collect();
@@ -469,14 +498,25 @@ impl Shaper {
             y_off: 0,
             cluster,
             kern_glyph: None,
+            keeps_kern: false,
         };
         let mut slots = Vec::with_capacity(chars.len());
         for (i, c) in chars.into_iter().enumerate() {
+            if c == HIDDEN {
+                // A space glyph whose advance a kern cancels.
+                let g = tex.glyph(0x20);
+                let mut sl = slot(0x20, g, i);
+                sl.kern = -g.map_or(0, |g| i32::from(font.advance(g)));
+                sl.keeps_kern = true;
+                slots.push(sl);
+                continue;
+            }
             let g = tex.glyph(c);
             slots.push(slot(c, g, i));
-            // A missing character is followed by the font's .notdef glyph
-            // (TeX drops the missing character itself).
+            // In node mode, a missing character is followed by the font's
+            // .notdef glyph (TeX drops the missing character itself).
             if g.is_none()
+                && !self.base
                 && let Some(n) = tex.code_of_glyph(0)
             {
                 slots.push(slot(n, Some(0), i));
@@ -539,6 +579,74 @@ impl Shaper {
     }
 }
 
+/// Stands, in the text being shaped, for a default ignorable character
+/// that becomes a space glyph and a kern cancelling it (a value no
+/// character has).
+const HIDDEN: u32 = 0xFFFF_FFFF;
+
+impl Shaper {
+    /// Whether `text` holds a combining mark of the font: a character
+    /// whose glyph has GDEF class mark or, in a font without glyph
+    /// classes, a character with a nonzero combining class. luaotfload
+    /// normalizes a list only if it holds one (observed).
+    pub fn has_marks(&self, font: &OpenTypeFont, tex: &TexFont, text: &[u32]) -> bool {
+        let classes = font
+            .gdef
+            .as_ref()
+            .map(|d| &d.glyph_class)
+            .filter(|c| !matches!(c, crate::layout::common::ClassDef::Empty));
+        text.iter().any(|&c| {
+            c >= 0x300
+                && tex.glyph(c).is_some_and(|g| match classes {
+                    Some(cl) => cl.get(g) == 3,
+                    None => crate::normalize::combining_class(c) != 0,
+                })
+        })
+    }
+
+    /// Whether node mode shapes other characters than `text` (see
+    /// [`Shaper::has_marks`] for `marks`).
+    pub fn changes_text(&self, tex: &TexFont, text: &[u32], marks: bool) -> bool {
+        !self.base && self.node_mode_text(tex, &[], text, &[], marks).1 != text
+    }
+
+    /// The text luaotfload's node mode shapes for `before`, `text` and
+    /// `after` (observed): default ignorable characters are hidden, a few
+    /// characters are replaced (see [`crate::normalize::replacement`]),
+    /// and the text is normalized (see [`crate::normalize`]) if `marks`
+    /// (see [`Shaper::has_marks`]).
+    fn node_mode_text(
+        &self,
+        tex: &TexFont,
+        before: &[u32],
+        text: &[u32],
+        after: &[u32],
+        marks: bool,
+    ) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+        let has = |c: u32| tex.has_char(c);
+        let map = |t: &[u32]| {
+            let mut out = Vec::with_capacity(t.len());
+            for &c in t {
+                if c < 0x300 {
+                    out.push(c);
+                } else if crate::normalize::is_hidden(c) && has(0x20) {
+                    out.push(HIDDEN);
+                } else if let Some(r) = crate::normalize::replacement(c, has) {
+                    out.extend(r);
+                } else {
+                    out.push(c);
+                }
+            }
+            if marks {
+                crate::normalize::normalize(&out, |c| c == HIDDEN || has(c))
+            } else {
+                out
+            }
+        };
+        (map(before), map(text), map(after))
+    }
+}
+
 /// The type of lookup `li` of `table`, if it exists.
 fn lookup_kind<S>(table: Option<&LayoutTable<S>>, li: u16) -> Option<u16> {
     table?.lookups.get(usize::from(li)).map(|l| l.kind)
@@ -549,7 +657,7 @@ impl Run<'_> {
         let mut out = Vec::with_capacity(self.slots.len() + 4);
         let n = self.slots.len();
         for (i, s) in self.slots.into_iter().enumerate() {
-            let kern = s.kern;
+            let (kern, keep) = (s.kern, s.keeps_kern);
             out.push(ShapedItem::Glyph(ShapedGlyph {
                 code: s.code,
                 glyph: s.glyph,
@@ -558,7 +666,7 @@ impl Run<'_> {
                 y_offset: s.y_off,
                 cluster: s.cluster,
             }));
-            if kern != 0 && i + 1 < n {
+            if kern != 0 && (i + 1 < n || keep) {
                 out.push(ShapedItem::Kern(self.tex.scale(f64::from(kern))));
             }
         }

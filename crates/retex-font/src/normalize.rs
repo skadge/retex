@@ -86,6 +86,12 @@ pub fn normalize(text: &[u32], has: impl Fn(u32) -> bool) -> Vec<u32> {
         }
         out.push(c);
     }
+    reorder_and_compose(out, has)
+}
+
+/// Steps 2 and 3 of [`normalize`]: canonical ordering of combining marks,
+/// then canonical composition into characters `has` accepts.
+fn reorder_and_compose(mut out: Vec<u32>, has: impl Fn(u32) -> bool) -> Vec<u32> {
     // 2. Canonical ordering of combining marks.
     let mut i = 0;
     while i < out.len() {
@@ -126,6 +132,65 @@ pub fn normalize(text: &[u32], has: impl Fn(u32) -> bool) -> Vec<u32> {
         result.push(c);
     }
     result
+}
+
+/// The NFC form of the single character `c`.
+pub fn nfc_char(c: u32) -> Vec<u32> {
+    if decomposition(c).is_none() {
+        return vec![c];
+    }
+    let mut d = Vec::new();
+    decompose_full(c, &mut d);
+    reorder_and_compose(d, |_| true)
+}
+
+/// Default ignorable code points (Unicode `Default_Ignorable_Code_Point`)
+/// that luaotfload replaces by a space glyph cancelled by a kern: all but
+/// the soft hyphen and the Hangul fillers (observed).
+const IGNORED: [(u32, u32); 13] = [
+    (0x34F, 0x34F),
+    (0x61C, 0x61C),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+];
+
+/// Whether luaotfload's node mode hides `c` (see [`IGNORED`]).
+pub fn is_hidden(c: u32) -> bool {
+    c >= 0x34F && IGNORED.iter().any(|&(a, b)| a <= c && c <= b)
+}
+
+/// How luaotfload's node mode replaces the character `c` before shaping,
+/// whatever the rest of the text (observed):
+///
+/// * a character NFC changes (U+2126 OHM SIGN, U+212B ANGSTROM SIGN,
+///   U+0344, …) becomes its NFC form if the font has it, else its full
+///   decomposition if the font has that;
+/// * U+1E9E (capital sharp s) missing from the font becomes `SS`.
+///
+/// Returns `None` when `c` stays.
+pub fn replacement(c: u32, has: impl Fn(u32) -> bool) -> Option<Vec<u32>> {
+    if c == 0x1E9E {
+        return (!has(c) && has(0x53)).then(|| vec![0x53, 0x53]);
+    }
+    let n = nfc_char(c);
+    if n == [c] {
+        return None;
+    }
+    if n.iter().all(|&d| has(d)) {
+        return Some(n);
+    }
+    let mut d = Vec::new();
+    decompose_full(c, &mut d);
+    (d != n && d.iter().all(|&x| has(x))).then_some(d)
 }
 
 #[cfg(test)]

@@ -75,9 +75,18 @@ fn shaping_matches_luaotfload() {
             });
         // Shape word by word (spaces become glue in TeX).
         let codes: Vec<u32> = input.split(' ').map(|c| c.parse().expect("code")).collect();
+        // luaotfload normalizes the whole list or none of it.
+        let marks = shaper.has_marks(font, tex, &codes);
         let mut words = Vec::new();
         for w in codes.split(|&c| c == 32) {
-            words.push(format_items(&shaper.shape(font, tex, w)));
+            words.push(format_items(&shaper.shape_marked(
+                font,
+                tex,
+                &[],
+                w,
+                &[],
+                marks,
+            )));
         }
         let ours = words.join(" _ ");
         if ours != expected {
