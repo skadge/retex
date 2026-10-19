@@ -252,7 +252,11 @@ impl Type1 {
             .and_then(|t| t.split_whitespace().next()?.parse().ok())
             .unwrap_or(0.0);
         let mut builtin = vec![None; 256];
-        if !text.contains("/Encoding StandardEncoding") {
+        if text.contains("/Encoding StandardEncoding") {
+            for (c, slot) in builtin.iter_mut().enumerate() {
+                *slot = standard_encoding(c).map(str::to_owned);
+            }
+        } else {
             let mut rest = &text[..];
             while let Some(i) = rest.find("dup ") {
                 rest = &rest[i + 4..];
@@ -536,183 +540,498 @@ fn standard_encoding(code: usize) -> Option<&'static str> {
     }
 }
 
-impl Type1 {
-    /// A copy of the font with only the glyphs named in `keep` (plus
-    /// `.notdef` and the components of accented `seac` glyphs) in its
-    /// `/CharStrings`. All `/Subrs` are kept. Returns `None` if the private
-    /// part cannot be parsed (the caller then embeds the whole font).
-    pub fn subset(&self, keep: &BTreeSet<String>) -> Option<Type1> {
-        let plain = eexec_decrypt(&self.encrypted);
-        let len_iv = {
-            let t = String::from_utf8_lossy(&plain);
-            token_after(&t, "/lenIV")
-                .and_then(|v| v.split_whitespace().next()?.parse::<usize>().ok())
-                .unwrap_or(4)
-        };
-        let cs_at = find(&plain, b"/CharStrings")?;
-        // "/CharStrings <n> dict dup begin" then the entries.
-        let after = &plain[cs_at..];
-        let begin = find(after, b"begin")? + 5;
-        let head = &plain[..cs_at];
-        let mut pos = cs_at + begin;
-        let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
-        loop {
-            while pos < plain.len() && plain[pos].is_ascii_whitespace() {
-                pos += 1;
+// Subsetting, as LuaTeX does it (observed byte for byte on the font
+// programs of a few dozen fonts: Computer Modern, Latin Modern, CM-Super,
+// AMS, URW): the clear-text part and the private dictionary are rewritten
+// line by line with their white space normalized; glyphs not kept are
+// dropped, subroutines past the last one used are dropped and the unused
+// ones below it become a bare `return`.
+
+/// The lines of `b`, split at `\r\n`, `\r` or `\n`.
+fn split_lines(b: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut start = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\r' => {
+                out.push(&b[start..i]);
+                i += if b.get(i + 1) == Some(&b'\n') { 2 } else { 1 };
+                start = i;
             }
-            if plain.get(pos) != Some(&b'/') {
-                break;
+            b'\n' => {
+                out.push(&b[start..i]);
+                i += 1;
+                start = i;
             }
-            let start = pos;
-            let name_end = plain[pos..].iter().position(|c| c.is_ascii_whitespace())? + pos;
-            let name = String::from_utf8_lossy(&plain[pos + 1..name_end]).into_owned();
-            pos = name_end + 1;
-            let num_end = plain[pos..].iter().position(|c| c.is_ascii_whitespace())? + pos;
-            let len: usize = std::str::from_utf8(&plain[pos..num_end])
-                .ok()?
-                .parse()
-                .ok()?;
-            pos = num_end + 1;
-            // The RD token, one space, then the binary data.
-            let rd_end = plain[pos..].iter().position(|&c| c == b' ')? + pos;
-            pos = (rd_end + 1).checked_add(len)?;
-            // The ND token up to the end of the line.
-            let line_end = plain
-                .get(pos..)?
-                .iter()
-                .position(|&c| c == b'\n' || c == b'\r')
-                .map_or(plain.len(), |e| e + pos);
-            pos = line_end;
-            entries.push((name, plain[start..pos].to_vec()));
+            _ => i += 1,
         }
-        let tail = &plain[pos..];
-        let decrypt_entry = |raw: &[u8], skip: usize| -> Option<Vec<u8>> {
-            // `<skip bytes> <len> RD <data> …`
-            let rest = &raw[skip..];
-            let sp = rest.iter().position(|&c| c == b' ')?;
-            let len: usize = std::str::from_utf8(&rest[..sp]).ok()?.parse().ok()?;
-            let data_at = skip + sp + 1;
-            let rd = raw[data_at..].iter().position(|&c| c == b' ')? + data_at + 1;
-            Some(charstring_decrypt(raw.get(rd..rd + len)?, len_iv))
+    }
+    out.push(&b[start..]);
+    out
+}
+
+/// Runs of spaces and tabs collapsed to one space.
+fn collapse_blanks(line: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(line.len());
+    for &c in line {
+        if c == b' ' || c == b'\t' {
+            if out.last() != Some(&b' ') {
+                out.push(b' ');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A text line normalized: blanks collapsed, no leading or trailing space.
+fn norm_line(line: &[u8]) -> Vec<u8> {
+    let mut l = collapse_blanks(line);
+    while l.last() == Some(&b' ') {
+        l.pop();
+    }
+    if l.first() == Some(&b' ') {
+        l.remove(0);
+    }
+    l
+}
+
+/// What follows binary data up to the end of its line, normalized: blanks
+/// collapsed, no trailing space, and no leading space when the data ends
+/// with one.
+fn norm_tail(post: &[u8], data: &[u8]) -> Vec<u8> {
+    let post = if data.last() == Some(&b' ') {
+        let n = post.iter().take_while(|&&c| c == b' ').count();
+        &post[n..]
+    } else {
+        post
+    };
+    let mut l = collapse_blanks(post);
+    while l.last() == Some(&b' ') {
+        l.pop();
+    }
+    l
+}
+
+/// The built-in encoding entries (`dup <code> /<name> put`) in order.
+fn builtin_entries(clear: &[u8]) -> Vec<(usize, String)> {
+    let text = String::from_utf8_lossy(clear);
+    let mut out = Vec::new();
+    let mut rest = &text[..];
+    while let Some(i) = rest.find("dup ") {
+        rest = &rest[i + 4..];
+        let digits = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        if digits == 0 {
+            continue;
+        }
+        let Ok(code) = rest[..digits].parse() else {
+            continue;
         };
-        // Glyphs to keep, with seac components.
-        let mut wanted: BTreeSet<String> = keep.clone();
-        wanted.insert(".notdef".to_owned());
-        for (name, raw) in &entries {
-            if !keep.contains(name) {
+        let after = rest[digits..].strip_prefix(' ').unwrap_or(&rest[digits..]);
+        let Some(name) = after.strip_prefix('/') else {
+            continue;
+        };
+        let end = name.find(char::is_whitespace).unwrap_or(name.len());
+        if name[end..].starts_with(" put") && end > 0 {
+            out.push((code, name[..end].to_owned()));
+        }
+    }
+    out
+}
+
+/// The clear-text part of a subset: `/FontName` tagged, `/UniqueID` after
+/// the encoding dropped, a built-in encoding reduced to the kept glyphs
+/// (sorted by name, each at its first code).
+fn subset_clear(clear: &[u8], tagged: &str, glyphs: &BTreeSet<String>) -> Vec<u8> {
+    let entries = builtin_entries(clear);
+    let first_code = |g: &str| entries.iter().find(|(_, n)| n == g).map(|e| e.0);
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    let (mut in_enc, mut seen_enc) = (false, false);
+    for raw in split_lines(clear) {
+        let mut l = norm_line(raw);
+        if l.is_empty() {
+            continue;
+        }
+        if l.starts_with(b"/FontName")
+            && let Some(slash) = l[9..].iter().position(|&c| c == b'/').map(|p| p + 9)
+            && l[9..slash].iter().all(u8::is_ascii_whitespace)
+        {
+            let end = l[slash..]
+                .iter()
+                .position(u8::is_ascii_whitespace)
+                .map_or(l.len(), |p| p + slash);
+            let mut n = b"/FontName /".to_vec();
+            n.extend_from_slice(tagged.as_bytes());
+            n.extend_from_slice(&l[end..]);
+            l = n;
+        }
+        if seen_enc && l.starts_with(b"/UniqueID") {
+            continue;
+        }
+        if l.starts_with(b"/Encoding") {
+            seen_enc = true;
+            if find(&l, b"array").is_some() {
+                in_enc = true;
+                out.push(l);
                 continue;
             }
-            let name_len = name.len() + 2;
-            let rest = &raw[name_len..];
-            let sp = rest.iter().position(|&c| c == b' ')?;
-            let len: usize = std::str::from_utf8(&rest[..sp]).ok()?.parse().ok()?;
-            let data_at = name_len + sp + 1;
-            let rd = raw[data_at..].iter().position(|&c| c == b' ')? + data_at + 1;
-            let cs = charstring_decrypt(raw.get(rd..rd + len)?, len_iv);
-            if let Some((a, b)) = seac_components(&cs) {
+        }
+        if in_enc {
+            if l.starts_with(b"dup ") {
+                continue;
+            }
+            if find(&l, b"readonly def").is_some() || l.starts_with(b"def") {
+                for g in glyphs {
+                    if let Some(c) = first_code(g) {
+                        out.push(format!("dup {c} /{g} put").into_bytes());
+                    }
+                }
+                out.push(l);
+                in_enc = false;
+                continue;
+            }
+            if l.starts_with(b"0 1 255") {
+                l = b"0 1 255 {1 index exch /.notdef put} for".to_vec();
+            }
+        }
+        out.push(l);
+    }
+    let mut r = out.join(&b'\n');
+    r.push(b'\n');
+    r
+}
+
+/// An item of the private dictionary: a text line, or a line with binary
+/// data (`<pre><n> RD <data><post>`).
+struct PrivItem<'a> {
+    pre: &'a [u8],
+    bin: Option<(&'a [u8], &'a [u8], &'a [u8])>,
+}
+
+/// The first `<digits> RD ` or `<digits> -| ` in `line`: the start of the
+/// digits, their value, the token and the end of the match.
+fn find_rd(line: &[u8]) -> Option<(usize, usize, &[u8], usize)> {
+    let mut p = 0;
+    while p < line.len() {
+        if !line[p].is_ascii_digit() {
+            p += 1;
+            continue;
+        }
+        let q = line[p..]
+            .iter()
+            .position(|c| !c.is_ascii_digit())
+            .map_or(line.len(), |e| e + p);
+        let rest = &line[q..];
+        if rest.starts_with(b" RD ") || rest.starts_with(b" -| ") {
+            let n = std::str::from_utf8(&line[p..q]).ok()?.parse().ok()?;
+            return Some((p, n, &line[q + 1..q + 3], q + 4));
+        }
+        p = q;
+    }
+    None
+}
+
+fn line_end(b: &[u8], from: usize) -> usize {
+    b[from.min(b.len())..]
+        .iter()
+        .position(|&c| c == b'\n' || c == b'\r')
+        .map_or(b.len(), |e| e + from)
+}
+
+/// The private dictionary as items. `None` if binary data runs past the
+/// end.
+fn private_items(priv_: &[u8]) -> Option<Vec<PrivItem<'_>>> {
+    let mut items = Vec::new();
+    let mut i = 0;
+    while i < priv_.len() {
+        let eol = line_end(priv_, i);
+        if let Some((p, n, rd, end)) = find_rd(&priv_[i..eol]) {
+            let start = i + end;
+            let data = priv_.get(start..start.checked_add(n)?)?;
+            let j = start + n;
+            let e2 = line_end(priv_, j);
+            items.push(PrivItem {
+                pre: &priv_[i..i + p],
+                bin: Some((rd, data, &priv_[j..e2])),
+            });
+            i = e2;
+        } else {
+            items.push(PrivItem {
+                pre: &priv_[i..eol],
+                bin: None,
+            });
+            i = eol;
+        }
+        if priv_[i..].starts_with(b"\r\n") {
+            i += 2;
+        } else if i < priv_.len() {
+            i += 1;
+        }
+    }
+    Some(items)
+}
+
+/// `dup <n> ` (a subroutine entry's prefix): `n`.
+fn subr_prefix(pre: &[u8]) -> Option<usize> {
+    let s = std::str::from_utf8(pre).ok()?.trim_start();
+    let s = s.strip_prefix("dup ")?.strip_suffix(' ')?;
+    if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
+}
+
+/// `/<name> ` (a charstring entry's prefix): `name`.
+fn glyph_prefix(pre: &[u8]) -> Option<&str> {
+    let s = std::str::from_utf8(pre).ok()?.trim_start();
+    let s = s.strip_prefix('/')?.strip_suffix(' ')?;
+    (!s.is_empty() && !s.contains(char::is_whitespace)).then_some(s)
+}
+
+/// Decrypts a charstring with `len_iv` leading bytes (none and no
+/// encryption if negative).
+fn charstring_plain(data: &[u8], len_iv: i32) -> Vec<u8> {
+    if len_iv < 0 {
+        data.to_vec()
+    } else {
+        charstring_decrypt(data, len_iv as usize)
+    }
+}
+
+/// Reads a charstring number at `cs[i]`: its value and length.
+fn cs_number(cs: &[u8], i: usize) -> Option<(i32, usize)> {
+    let v = *cs.get(i)?;
+    Some(match v {
+        32..=246 => (i32::from(v) - 139, 1),
+        247..=250 => (
+            (i32::from(v) - 247) * 256 + i32::from(*cs.get(i + 1)?) + 108,
+            2,
+        ),
+        251..=254 => (
+            -(i32::from(v) - 251) * 256 - i32::from(*cs.get(i + 1)?) - 108,
+            2,
+        ),
+        255 => {
+            let b = cs.get(i + 1..i + 5)?;
+            (i32::from_be_bytes([b[0], b[1], b[2], b[3]]), 5)
+        }
+        _ => return None,
+    })
+}
+
+/// The subroutines a decrypted charstring uses: `<n> callsubr`, the
+/// replacement hints of `<n> 4 callsubr`, and `<n> 1 3 callothersubr`.
+fn called_subrs(cs: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut st: Vec<i32> = Vec::new();
+    let mut i = 0;
+    while i < cs.len() {
+        let v = cs[i];
+        if v >= 32 {
+            let Some((n, len)) = cs_number(cs, i) else {
+                break;
+            };
+            st.push(n);
+            i += len;
+        } else if v == 10 {
+            if let Some(&n) = st.last()
+                && n >= 0
+            {
+                out.push(n as usize);
+                if n == 4 && st.len() >= 2 && st[st.len() - 2] >= 0 {
+                    out.push(st[st.len() - 2] as usize);
+                }
+            }
+            st.clear();
+            i += 1;
+        } else if v == 12 {
+            let Some(&op) = cs.get(i + 1) else { break };
+            if op == 16 && st.len() >= 3 && st[st.len() - 1] == 3 && st[st.len() - 3] >= 0 {
+                out.push(st[st.len() - 3] as usize);
+            }
+            if op != 16 && op != 17 {
+                st.clear();
+            }
+            i += 2;
+        } else {
+            st.clear();
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The private dictionary (decrypted, without its four leading bytes) of
+/// a subset keeping glyphs `keep`.
+fn subset_private(priv_: &[u8], keep: &BTreeSet<String>) -> Option<Vec<u8>> {
+    let items = private_items(priv_)?;
+    let len_iv = {
+        let t = String::from_utf8_lossy(priv_);
+        token_after(&t, "/lenIV")
+            .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
+            .unwrap_or(4)
+    };
+    let mut subrs: HashMap<usize, &[u8]> = HashMap::new();
+    let mut todo: Vec<usize> = vec![0, 1, 2, 3];
+    let mut kept = 0;
+    for it in &items {
+        let Some((_, data, post)) = it.bin else {
+            continue;
+        };
+        if let Some(k) = subr_prefix(it.pre)
+            && matches!(post.trim_ascii(), b"NP" | b"|" | b"noaccess put")
+        {
+            subrs.insert(k, data);
+        }
+        if let Some(g) = glyph_prefix(it.pre)
+            && keep.contains(g)
+        {
+            kept += 1;
+            todo.extend(called_subrs(&charstring_plain(data, len_iv)));
+        }
+    }
+    let mut used: BTreeSet<usize> = BTreeSet::new();
+    while let Some(k) = todo.pop() {
+        if used.contains(&k) {
+            continue;
+        }
+        let Some(data) = subrs.get(&k) else { continue };
+        used.insert(k);
+        todo.extend(called_subrs(&charstring_plain(data, len_iv)));
+    }
+    let nsub = used.last().map_or(0, |&m| m + 1);
+    let ret = if len_iv >= 0 {
+        charstring_encrypt(&[11], len_iv as usize)
+    } else {
+        vec![11]
+    };
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    let mut in_subrs = false;
+    for it in &items {
+        let Some((rd, data, post)) = it.bin else {
+            let mut l = norm_line(it.pre);
+            if l.is_empty() || l.starts_with(b"/UniqueID") {
+                continue;
+            }
+            if let Some(rest) = l.strip_prefix(b"/Subrs ")
+                && let Some(sp) = rest.iter().position(|&c| c == b' ')
+                && sp > 0
+                && rest[..sp].iter().all(u8::is_ascii_digit)
+                && rest[sp..].starts_with(b" array")
+            {
+                l = format!("/Subrs {nsub} array").into_bytes();
+                in_subrs = true;
+            } else if let Some(at) = find(&l, b"/CharStrings ") {
+                let num = at + 13;
+                let digits = l[num..].iter().take_while(|c| c.is_ascii_digit()).count();
+                if digits > 0 && l[num + digits..].starts_with(b" dict dup begin") {
+                    let mut n = l[..num].to_vec();
+                    n.extend_from_slice(kept.to_string().as_bytes());
+                    n.extend_from_slice(&l[num + digits..]);
+                    l = n;
+                    in_subrs = false;
+                }
+            }
+            out.push(l);
+            continue;
+        };
+        if in_subrs && let Some(k) = subr_prefix(it.pre) {
+            if k >= nsub {
+                continue;
+            }
+            let mut l = format!("dup {k} ").into_bytes();
+            if used.contains(&k) {
+                l.extend_from_slice(format!("{} ", data.len()).as_bytes());
+                l.extend_from_slice(rd);
+                l.push(b' ');
+                l.extend_from_slice(data);
+                l.extend_from_slice(&norm_tail(post, data));
+            } else {
+                l.extend_from_slice(format!("{} ", ret.len()).as_bytes());
+                l.extend_from_slice(rd);
+                l.push(b' ');
+                l.extend_from_slice(&ret);
+                l.push(b' ');
+                l.extend_from_slice(post.trim_ascii());
+            }
+            out.push(l);
+            continue;
+        }
+        let mut l = if let Some(g) = glyph_prefix(it.pre) {
+            if !keep.contains(g) {
+                continue;
+            }
+            format!("/{g} ").into_bytes()
+        } else {
+            let mut p = norm_line(it.pre);
+            if !p.is_empty() {
+                p.push(b' ');
+            }
+            p
+        };
+        l.extend_from_slice(format!("{} ", data.len()).as_bytes());
+        l.extend_from_slice(rd);
+        l.push(b' ');
+        l.extend_from_slice(data);
+        l.extend_from_slice(&norm_tail(post, data));
+        out.push(l);
+    }
+    let mut r = out.join(&b'\n');
+    r.push(b'\n');
+    Some(r)
+}
+
+impl Type1 {
+    /// The glyphs `names` with the components of their accented (`seac`)
+    /// glyphs.
+    pub fn with_seac_components(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut out = names.clone();
+        let plain = eexec_decrypt(&self.encrypted);
+        let priv_ = plain.get(4..).unwrap_or_default();
+        let Some(items) = private_items(priv_) else {
+            return out;
+        };
+        let len_iv = {
+            let t = String::from_utf8_lossy(priv_);
+            token_after(&t, "/lenIV")
+                .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
+                .unwrap_or(4)
+        };
+        for it in &items {
+            if let (Some(g), Some((_, data, _))) = (glyph_prefix(it.pre), it.bin)
+                && names.contains(g)
+                && let Some((a, b)) = seac_components(&charstring_plain(data, len_iv))
+            {
                 for c in [a, b] {
                     if let Some(n) = standard_encoding(c) {
-                        wanted.insert(n.to_owned());
+                        out.insert(n.to_owned());
                     }
                 }
             }
         }
-        let kept: Vec<&(String, Vec<u8>)> =
-            entries.iter().filter(|(n, _)| wanted.contains(n)).collect();
-        // Subroutines reached from the kept glyphs (0–3 are reserved for
-        // flex and hint replacement); the others become a bare `return`.
-        let head = prune_subrs(
-            head,
-            len_iv,
-            kept.iter()
-                .filter_map(|(n, raw)| decrypt_entry(raw, n.len() + 2)),
-        )
-        .unwrap_or_else(|| head.to_vec());
-        let mut out = head;
-        out.extend_from_slice(format!("/CharStrings {} dict dup begin", kept.len()).as_bytes());
-        for (_, raw) in kept {
-            out.push(b'\n');
-            out.extend_from_slice(raw);
-        }
-        out.extend_from_slice(tail);
+        out
+    }
+
+    /// The subset of the font with the glyphs `keep` (and `.notdef`),
+    /// named `tagged` (`TAG+Name`), as LuaTeX writes it. Returns `None` if
+    /// the private part cannot be parsed (the caller then embeds the whole
+    /// font).
+    pub fn subset(&self, keep: &BTreeSet<String>, tagged: &str) -> Option<Type1> {
+        let plain = eexec_decrypt(&self.encrypted);
+        let (lead, priv_) = plain.split_at_checked(4)?;
+        let mut keep_all = keep.clone();
+        keep_all.insert(".notdef".to_owned());
+        let mut private = lead.to_vec();
+        private.extend_from_slice(&subset_private(priv_, &keep_all)?);
         let mut sub = self.clone();
-        sub.encrypted = eexec_encrypt(&out);
-        sub.clear = prune_encoding(&self.clear, &wanted);
+        sub.encrypted = eexec_encrypt(&private);
+        sub.clear = subset_clear(&self.clear, tagged, keep);
         Some(sub)
     }
-}
-
-/// Drops the built-in encoding entries (`dup <code> /<name> put`) of
-/// glyphs that are not kept.
-fn prune_encoding(clear: &[u8], keep: &BTreeSet<String>) -> Vec<u8> {
-    let text = String::from_utf8_lossy(clear);
-    if !text.contains("/Encoding") || text.contains("/Encoding StandardEncoding") {
-        return clear.to_vec();
-    }
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        let mut it = line.split_whitespace();
-        let drop = matches!(
-            (it.next(), it.next(), it.next(), it.next()),
-            (Some("dup"), Some(code), Some(name), Some("put"))
-                if code.parse::<u32>().is_ok()
-                    && name.strip_prefix('/').is_some_and(|n| !keep.contains(n))
-        );
-        if !drop {
-            out.push_str(line);
-        }
-    }
-    out.into_bytes()
-}
-
-/// The subroutine numbers called (op 10) in a decrypted charstring.
-fn called_subrs(cs: &[u8]) -> Vec<usize> {
-    let mut out = Vec::new();
-    let mut last: Option<i32> = None;
-    let mut i = 0;
-    while i < cs.len() {
-        let v = cs[i];
-        match v {
-            32..=246 => {
-                last = Some(i32::from(v) - 139);
-                i += 1;
-            }
-            247..=250 => {
-                last = cs
-                    .get(i + 1)
-                    .map(|&b| (i32::from(v) - 247) * 256 + i32::from(b) + 108);
-                i += 2;
-            }
-            251..=254 => {
-                last = cs
-                    .get(i + 1)
-                    .map(|&b| -(i32::from(v) - 251) * 256 - i32::from(b) - 108);
-                i += 2;
-            }
-            255 => {
-                last = cs
-                    .get(i + 1..i + 5)
-                    .map(|b| i32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-                i += 5;
-            }
-            10 => {
-                if let Some(n) = last.filter(|&n| n >= 0) {
-                    out.push(n as usize);
-                }
-                last = None;
-                i += 1;
-            }
-            12 => {
-                last = None;
-                i += 2;
-            }
-            _ => {
-                last = None;
-                i += 1;
-            }
-        }
-    }
-    out
 }
 
 /// Encrypts a charstring (key 4330) with `len_iv` leading zero bytes.
@@ -728,93 +1047,6 @@ fn charstring_encrypt(plain: &[u8], len_iv: usize) -> Vec<u8> {
             c
         })
         .collect()
-}
-
-/// Replaces the subroutines not reached from `glyphs` (decrypted kept
-/// charstrings) by `return` in the part of the private dictionary before
-/// `/CharStrings`. Returns `None` if the `/Subrs` array cannot be parsed.
-fn prune_subrs(
-    head: &[u8],
-    len_iv: usize,
-    glyphs: impl Iterator<Item = Vec<u8>>,
-) -> Option<Vec<u8>> {
-    let at = find(head, b"/Subrs")?;
-    let arr = find(&head[at..], b"array")? + at + 5;
-    // Entries: dup <i> <len> RD <data> NP
-    let mut subrs: Vec<(usize, usize, usize, usize)> = Vec::new(); // (index, start, data start, end)
-    let mut pos = arr;
-    loop {
-        while pos < head.len() && head[pos].is_ascii_whitespace() {
-            pos += 1;
-        }
-        if !head[pos..].starts_with(b"dup ") {
-            break;
-        }
-        let start = pos;
-        pos += 4;
-        let sp = head[pos..].iter().position(|&c| c == b' ')? + pos;
-        let idx: usize = std::str::from_utf8(&head[pos..sp]).ok()?.parse().ok()?;
-        pos = sp + 1;
-        let sp = head[pos..].iter().position(|&c| c == b' ')? + pos;
-        let len: usize = std::str::from_utf8(&head[pos..sp]).ok()?.parse().ok()?;
-        pos = sp + 1;
-        let rd = head[pos..].iter().position(|&c| c == b' ')? + pos + 1;
-        let end = rd + len;
-        pos = head[end..]
-            .iter()
-            .position(|&c| c == b'\n' || c == b'\r')
-            .map_or(head.len(), |e| e + end);
-        subrs.push((idx, start, rd, end));
-        if pos >= head.len() {
-            break;
-        }
-    }
-    let data = |i: usize| -> Option<Vec<u8>> {
-        let &(_, _, rd, end) = subrs.iter().find(|s| s.0 == i)?;
-        Some(charstring_decrypt(&head[rd..end], len_iv))
-    };
-    let mut used: BTreeSet<usize> = (0..4).collect();
-    let mut todo: Vec<usize> = glyphs.flat_map(|g| called_subrs(&g)).collect();
-    while let Some(i) = todo.pop() {
-        if used.insert(i)
-            && let Some(cs) = data(i)
-        {
-            todo.extend(called_subrs(&cs));
-        }
-    }
-    for i in 0..4 {
-        if let Some(cs) = data(i) {
-            todo.extend(called_subrs(&cs));
-        }
-    }
-    while let Some(i) = todo.pop() {
-        if used.insert(i)
-            && let Some(cs) = data(i)
-        {
-            todo.extend(called_subrs(&cs));
-        }
-    }
-    let ret = charstring_encrypt(&[11], len_iv);
-    let mut out = head[..subrs.first().map_or(arr, |s| s.1)].to_vec();
-    let mut last_end = subrs.first().map_or(arr, |s| s.1);
-    for &(idx, start, rd, end) in &subrs {
-        out.extend_from_slice(&head[last_end..start]);
-        if used.contains(&idx) {
-            out.extend_from_slice(&head[start..end]);
-        } else {
-            // "dup <i> <len> RD " + new data; the RD token is kept.
-            let rd_token_start = head[start..rd - 1]
-                .iter()
-                .rposition(|&c| c == b' ')
-                .map_or(rd - 1, |p| start + p + 1);
-            out.extend_from_slice(format!("dup {idx} {} ", ret.len()).as_bytes());
-            out.extend_from_slice(&head[rd_token_start..rd]);
-            out.extend_from_slice(&ret);
-        }
-        last_end = end;
-    }
-    out.extend_from_slice(&head[last_end..]);
-    Some(out)
 }
 
 /// A six-letter subset tag derived from the glyph names kept.
@@ -833,6 +1065,30 @@ pub fn subset_tag(names: &BTreeSet<String>, ps_name: &str) -> String {
         .collect()
 }
 
+/// A Type 1 font for the TeX fonts loaded from one TFM file, from its map
+/// line.
+#[derive(Clone, Debug, Default)]
+pub struct Type1Spec {
+    /// The TFM name.
+    pub tfm: String,
+    /// The PostScript name.
+    pub ps_name: String,
+    /// The font file named by the map line (`cmr10.pfb`), if any.
+    pub font_file: Option<String>,
+    /// The parsed font file.
+    pub program: Option<std::sync::Arc<Type1>>,
+    /// The encoding file named by the map line (`lm-ec.enc`), if any.
+    pub enc_file: Option<String>,
+    /// Its glyph names.
+    pub encoding: Option<Vec<String>>,
+    /// Metrics from the TFM file.
+    pub metrics: SimpleMetrics,
+    /// `SlantFont` and `ExtendFont` of the map line, in thousandths.
+    pub slant: i64,
+    /// See `slant`.
+    pub extend: i64,
+}
+
 /// Metrics the PDF font needs from the TeX side.
 #[derive(Clone, Debug, Default)]
 pub struct SimpleMetrics {
@@ -848,22 +1104,13 @@ pub struct SimpleMetrics {
     pub x_height: i32,
 }
 
-/// Writes the font dictionary, descriptor and (if `program` is given)
-/// the font file of a Type 1 font used for characters `used`. Returns the
-/// font dictionary's body; the caller has allocated `descriptor` and
-/// `file` object numbers.
-pub fn font_dict(
-    ps_name: &str,
-    used: &BTreeSet<u8>,
-    metrics: &SimpleMetrics,
-    encoding: Option<&[String]>,
-    descriptor: Option<crate::ObjRef>,
-) -> Vec<u8> {
+/// The `/Widths` array of a font using characters `used` (written as a
+/// separate object): from the first to the last character used, 0 for the
+/// others.
+pub fn widths_array(used: &BTreeSet<u8>, metrics: &SimpleMetrics) -> Vec<u8> {
     let first = used.first().copied().unwrap_or(0);
     let last = used.last().copied().unwrap_or(0);
-    let mut d = format!(
-        "<< /Type /Font /Subtype /Type1 /BaseFont /{ps_name} /FirstChar {first} /LastChar {last} /Widths ["
-    );
+    let mut d = String::from("[");
     for c in first..=last {
         let w = if used.contains(&c) {
             metrics.widths.get(&c).copied().unwrap_or(0)
@@ -872,48 +1119,269 @@ pub fn font_dict(
         };
         // Tenths of a unit, written with one decimal when needed.
         if w % 10 == 0 {
-            d.push_str(&format!(" {}", w / 10));
+            d.push_str(&format!("{} ", w / 10));
         } else {
-            d.push_str(&format!(" {}.{}", w / 10, (w % 10).abs()));
+            let sign = if w < 0 { "-" } else { "" };
+            d.push_str(&format!("{sign}{}.{} ", (w / 10).abs(), (w % 10).abs()));
         }
     }
-    d.push_str(" ]");
-    if let Some(r) = descriptor {
+    d.push(']');
+    d.into_bytes()
+}
+
+/// Objects a Type 1 font dictionary refers to.
+#[derive(Clone, Copy, Debug)]
+pub struct FontDictRefs {
+    /// `/FontDescriptor` (none for a font that is not embedded).
+    pub descriptor: Option<crate::ObjRef>,
+    /// `/Widths`.
+    pub widths: crate::ObjRef,
+    /// `/Encoding` (none for the font's built-in encoding).
+    pub encoding: Option<crate::ObjRef>,
+    /// `/ToUnicode` (`\pdfvariable gentounicode`).
+    pub to_unicode: Option<crate::ObjRef>,
+}
+
+/// The font dictionary of a Type 1 font named `base_font` using
+/// characters `used`.
+pub fn font_dict(base_font: &str, used: &BTreeSet<u8>, refs: FontDictRefs) -> Vec<u8> {
+    let first = used.first().copied().unwrap_or(0);
+    let last = used.last().copied().unwrap_or(0);
+    let mut d = format!("<< /Type /Font /Subtype /Type1 /BaseFont /{base_font}");
+    if let Some(r) = refs.descriptor {
         d.push_str(&format!(" /FontDescriptor {r}"));
     }
-    if let Some(enc) = encoding {
-        d.push_str(" /Encoding << /Type /Encoding /Differences [ ");
-        d.push_str(&first.to_string());
-        for c in first..=last {
-            d.push_str(" /");
-            d.push_str(enc.get(usize::from(c)).map_or(".notdef", String::as_str));
-        }
-        d.push_str(" ] >>");
+    d.push_str(&format!(
+        " /FirstChar {first} /LastChar {last} /Widths {}",
+        refs.widths
+    ));
+    if let Some(r) = refs.encoding {
+        d.push_str(&format!(" /Encoding {r}"));
+    }
+    if let Some(r) = refs.to_unicode {
+        d.push_str(&format!(" /ToUnicode {r}"));
     }
     d.push_str(" >>");
     d.into_bytes()
 }
 
-/// The font descriptor's body.
+/// The encoding dictionary for the characters `used` (by all fonts using
+/// encoding `enc`): `/Differences` with runs of consecutive codes.
+pub fn encoding_dict(used: &BTreeSet<u8>, enc: &[String]) -> Vec<u8> {
+    let mut d = String::from("<< /Type /Encoding /Differences [ ");
+    let mut next: Option<u8> = None;
+    for &c in used {
+        if next != Some(c) {
+            d.push_str(&format!("{c} "));
+        }
+        d.push('/');
+        d.push_str(enc.get(usize::from(c)).map_or(".notdef", String::as_str));
+        d.push(' ');
+        next = c.checked_add(1);
+    }
+    d.push_str("] >>");
+    d.into_bytes()
+}
+
+/// The font descriptor's body. `charset` lists the glyphs of the subset
+/// (`/CharSet`, unless omitted).
 pub fn descriptor(
     font: &Type1,
-    ps_name: &str,
+    font_name: &str,
     metrics: &SimpleMetrics,
+    charset: Option<&BTreeSet<String>>,
     file: crate::ObjRef,
 ) -> Vec<u8> {
     let [a, b, c, d] = font.bbox;
-    let angle = if font.italic_angle.fract() == 0.0 {
-        format!("{}", font.italic_angle as i64)
-    } else {
-        format!("{}", font.italic_angle)
+    let mut s = format!(
+        "<< /Type /FontDescriptor /FontName /{font_name} /Flags 4 /FontBBox [ {a} {b} {c} {d} ] \
+         /Ascent {} /CapHeight {} /Descent {} /ItalicAngle {} /StemV {} /XHeight {}",
+        metrics.ascent,
+        metrics.cap_height,
+        metrics.descent,
+        font.italic_angle.trunc() as i64,
+        font.stem_v,
+        metrics.x_height
+    );
+    if let Some(names) = charset {
+        s.push_str(" /CharSet(");
+        for n in names {
+            s.push_str(" /");
+            s.push_str(n);
+        }
+        s.push(')');
+    }
+    s.push_str(&format!(" /FontFile {file} >>"));
+    s.into_bytes()
+}
+
+/// The Unicode text of glyph `name`, as UTF-16 code units: from
+/// `\pdfextension glyphtounicode` (`table`), else from a `uniXXXX` or
+/// `uXXXX` name; a suffix after a dot is ignored and the parts of a name
+/// with underscores (`f_f_i`) are concatenated.
+pub fn glyph_unicode(name: &str, table: &HashMap<String, Vec<u16>>) -> Option<Vec<u16>> {
+    if let Some(v) = table.get(name) {
+        return Some(v.clone());
+    }
+    let base = name.split('.').next().unwrap_or(name);
+    if base.is_empty() {
+        return None;
+    }
+    if base != name
+        && let Some(v) = table.get(base)
+    {
+        return Some(v.clone());
+    }
+    if base.contains('_') {
+        let mut out = Vec::new();
+        for part in base.split('_') {
+            out.extend(glyph_unicode(part, table)?);
+        }
+        return Some(out);
+    }
+    let hex = |h: &str| {
+        h.bytes()
+            .all(|c| c.is_ascii_digit() || (b'A'..=b'F').contains(&c))
     };
-    format!(
-        "<< /Type /FontDescriptor /FontName /{ps_name} /Flags 4 /FontBBox [ {a} {b} {c} {d} ] \
-         /ItalicAngle {angle} /Ascent {} /Descent {} /CapHeight {} /XHeight {} /StemV {} \
-         /FontFile {file} >>",
-        metrics.ascent, metrics.descent, metrics.cap_height, metrics.x_height, font.stem_v
-    )
-    .into_bytes()
+    let cps: Vec<u32> = if let Some(h) = base.strip_prefix("uni")
+        && !h.is_empty()
+        && h.len() % 4 == 0
+        && hex(h)
+    {
+        (0..h.len() / 4)
+            .map(|i| u32::from_str_radix(&h[i * 4..i * 4 + 4], 16).unwrap_or(0))
+            .collect()
+    } else if let Some(h) = base.strip_prefix('u')
+        && (4..=6).contains(&h.len())
+        && hex(h)
+    {
+        vec![u32::from_str_radix(h, 16).ok()?]
+    } else {
+        return None;
+    };
+    let mut units = Vec::new();
+    for cp in cps {
+        let ch = char::from_u32(cp)?;
+        let mut buf = [0u16; 2];
+        units.extend_from_slice(ch.encode_utf16(&mut buf));
+    }
+    Some(units)
+}
+
+/// Parses the Unicode side of `\pdfextension glyphtounicode`: hex numbers
+/// separated by spaces, each a UTF-16 code unit as written (observed:
+/// `D875 DFCB` is written as is), or a code point above U+FFFF.
+pub fn parse_unicode_value(text: &str) -> Option<Vec<u16>> {
+    let mut v = Vec::new();
+    for t in text.split_whitespace() {
+        let n = u32::from_str_radix(t, 16).ok()?;
+        match u16::try_from(n) {
+            Ok(u) => v.push(u),
+            Err(_) => {
+                let mut buf = [0u16; 2];
+                v.extend_from_slice(char::from_u32(n)?.encode_utf16(&mut buf));
+            }
+        }
+    }
+    (!v.is_empty()).then_some(v)
+}
+
+/// The `ToUnicode` CMap of a Type 1 font whose encoding is `label`
+/// (`<enc>` for an encoding file, `<tfm>-builtin` for the built-in one)
+/// and maps codes to `names`. Every code with a known Unicode value is
+/// mapped, used or not: consecutive codes with consecutive values in
+/// `bfrange`s, the others in `bfchar`s, at most 100 per block.
+pub fn type1_cmap(
+    label: &str,
+    names: &[Option<String>],
+    table: &HashMap<String, Vec<u16>>,
+) -> Vec<u8> {
+    let map: Vec<Option<Vec<u16>>> = (0..256)
+        .map(|c| {
+            names
+                .get(c)
+                .and_then(Option::as_deref)
+                .filter(|n| *n != ".notdef")
+                .and_then(|n| glyph_unicode(n, table))
+        })
+        .collect();
+    let mut ranges: Vec<(usize, usize, u16)> = Vec::new();
+    let mut chars: Vec<(usize, &[u16])> = Vec::new();
+    let mut c = 0;
+    while c < 256 {
+        let Some(v) = &map[c] else {
+            c += 1;
+            continue;
+        };
+        let (s, mut e) = (c, c);
+        if let [u] = v[..] {
+            // Observed: a range [s, e] also ends where it is longer than
+            // what is left after it (e - s + 1 > 255 - e).
+            while e + 1 < 256
+                && e - s < 255 - e
+                && let Some([n]) = map[e + 1].as_deref()
+                && u32::from(*n) == u32::from(u) + (e + 1 - s) as u32
+                && *n >> 8 == u >> 8
+            {
+                e += 1;
+            }
+        }
+        if e > s {
+            ranges.push((s, e, v[0]));
+        } else {
+            chars.push((s, v));
+        }
+        c = e + 1;
+    }
+    let mut out = format!(
+        "%!PS-Adobe-3.0 Resource-CMap\n\
+         %%DocumentNeededResources: ProcSet (CIDInit)\n\
+         %%IncludeResource: ProcSet (CIDInit)\n\
+         %%BeginResource: CMap (TeX-{label}-0)\n\
+         %%Title: (TeX-{label}-0 TeX {label} 0)\n\
+         %%Version: 1.000\n\
+         %%EndComments\n\
+         /CIDInit /ProcSet findresource begin\n\
+         12 dict begin\n\
+         begincmap\n\
+         /CIDSystemInfo\n\
+         << /Registry (TeX)\n\
+         /Ordering ({label})\n\
+         /Supplement 0\n\
+         >> def\n\
+         /CMapName /TeX-{label}-0 def\n\
+         /CMapType 2 def\n\
+         1 begincodespacerange\n\
+         <00> <FF>\n\
+         endcodespacerange\n"
+    );
+    for chunk in ranges.chunks(100) {
+        out.push_str(&format!("{} beginbfrange\n", chunk.len()));
+        for (s, e, u) in chunk {
+            out.push_str(&format!("<{s:02X}> <{e:02X}> <{u:04X}>\n"));
+        }
+        out.push_str("endbfrange\n");
+    }
+    for chunk in chars.chunks(100) {
+        out.push_str(&format!("{} beginbfchar\n", chunk.len()));
+        for (c, v) in chunk {
+            out.push_str(&format!("<{c:02X}> <"));
+            for u in *v {
+                out.push_str(&format!("{u:04X}"));
+            }
+            out.push_str(">\n");
+        }
+        out.push_str("endbfchar\n");
+    }
+    out.push_str(
+        "endcmap\n\
+         CMapName currentdict /CMap defineresource pop\n\
+         end\n\
+         end\n\
+         %%EndResource\n\
+         %%EOF\n",
+    );
+    out.into_bytes()
 }
 
 #[cfg(test)]
@@ -968,11 +1436,18 @@ mod tests {
         assert_eq!(f.stem_v, 69);
         assert_eq!(f.builtin[72].as_deref(), Some("H"));
         let keep: BTreeSet<String> = ["H", "e", "l", "o"].iter().map(|s| s.to_string()).collect();
-        let sub = f.subset(&keep).unwrap();
+        let sub = f.subset(&keep, "ABCDEF+CMR10").unwrap();
         assert!(sub.encrypted.len() < f.encrypted.len());
         let text = String::from_utf8_lossy(&eexec_decrypt(&sub.encrypted)).into_owned();
         assert!(text.contains("/CharStrings 5 dict dup begin"));
         assert!(text.contains("/H ") && !text.contains("/W "));
+        assert!(!text.contains("/UniqueID"));
+        let clear = String::from_utf8_lossy(&sub.clear).into_owned();
+        assert!(clear.contains("/FontName /ABCDEF+CMR10 def\n"));
+        assert!(clear.contains(
+            "0 1 255 {1 index exch /.notdef put} for\ndup 72 /H put\ndup 101 /e put\n\
+             dup 108 /l put\ndup 111 /o put\nreadonly def\n"
+        ));
     }
 
     #[test]
@@ -996,7 +1471,7 @@ mod tests {
             stem_v: 0,
             builtin: Vec::new(),
         };
-        assert!(f.subset(&BTreeSet::new()).is_none());
+        assert!(f.subset(&BTreeSet::new(), "X").is_none());
     }
 
     #[test]

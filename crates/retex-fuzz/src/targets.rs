@@ -152,7 +152,8 @@ fn type1(data: &[u8]) {
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
-    let _ = t.subset(&keep);
+    let keep = t.with_seac_components(&keep);
+    let _ = t.subset(&keep, "ABCDEF+Fuzz");
 }
 
 fn pdf(data: &[u8]) {

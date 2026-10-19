@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Type 1 fonts: subsets, widths, encodings, descriptors and ToUnicode
+% CMaps, and the order LuaTeX writes them in.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable gentounicode=1
+\protected\def\pdfglyphtounicode{\pdfextension glyphtounicode}
+\input glyphtounicode
+\pagewidth=300pt \pageheight=200pt
+\font\a=cmr10 \font\b=cmbx10 \font\c=ec-lmr10 \font\d=ec-lmbx10
+\font\e=msbm10 \font\f=texnansi-lmr10 \font\g=cmr10 at 12pt
+\font\h=ptmr8r \font\i=cmsy10
+\shipout\hbox{\c Text\d bold \a Hello\char11 \b World \e z\f Hi\i \char0}
+\shipout\hbox{\g A\a ff\c xyz\h Times\char200}
+\end

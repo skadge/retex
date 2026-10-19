@@ -37,4 +37,4 @@ hint: \bf is an obsolete font command
 
 hint: 9 more kinds of hints (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)
 
-retex: wrote main.pdf (1 page, 37 KB) in <time> s, 2 passes; 0 errors, 0 warnings, 14 hints (details in .retex/main-<hash>/main.log)
+retex: wrote main.pdf (1 page, 35 KB) in <time> s, 2 passes; 0 errors, 0 warnings, 14 hints (details in .retex/main-<hash>/main.log)

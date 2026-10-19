@@ -122,6 +122,12 @@ pub struct DocExtras {
     pub trailer: Vec<u8>,
     /// `\pdfvariable trailerid`: replaces the computed `/ID`, verbatim.
     pub trailer_id: Vec<u8>,
+    /// Glyph names to Unicode code points (`\pdfextension
+    /// glyphtounicode`) when Type 1 fonts get `ToUnicode` CMaps
+    /// (`\pdfvariable gentounicode`).
+    pub to_unicode: Option<HashMap<String, Vec<u16>>>,
+    /// `\pdfvariable omitcharset`.
+    pub omit_charset: bool,
 }
 
 /// `/ProcSet` entry `/ImageB` (grey images).
@@ -156,7 +162,7 @@ struct OpenPage {
     page: ObjRef,
     contents: ObjRef,
     content: Content,
-    fonts: Vec<FontId>,
+    fonts: Vec<AnyFont>,
     extra_resources: Vec<u8>,
     /// Images used on the page, in order of first use: object number and
     /// resource number (`/Im<n>`).
@@ -178,26 +184,24 @@ struct OpenPage {
     /// Box resources (`\saveboxresource`) used, in order of first use:
     /// object number and resource number (`/Fm<n>`).
     box_forms: Vec<(u32, u32)>,
-    /// Type 1 fonts used, in order of first use.
-    type1_fonts: Vec<usize>,
 }
 
-/// A Type 1 font used by TFM-based TeX fonts.
+/// A font of either kind: added with [`Document::add_font`], or a Type 1
+/// font (index in `Document::type1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AnyFont {
+    Ot(FontId),
+    T1(usize),
+}
+
+/// A Type 1 font: the PDF font of the TeX fonts loaded from one TFM file.
 struct Type1Font {
     /// Resource number (`/F<n>`): the first TeX font using it.
     res: u32,
-    obj: ObjRef,
-    ps_name: String,
-    program: Option<std::sync::Arc<crate::type1::Type1>>,
-    encoding: Option<Vec<String>>,
-    metrics: crate::type1::SimpleMetrics,
+    /// The font dictionary, numbered at first use.
+    obj: Option<ObjRef>,
+    spec: crate::type1::Type1Spec,
     used: BTreeSet<u8>,
-    /// `SlantFont` and `ExtendFont` of the map line, in thousandths.
-    slant: i64,
-    extend: i64,
-    /// Fonts with the same font file and encoding share the embedded
-    /// program and descriptor (observed): the index of the first one.
-    group: usize,
 }
 
 /// A box resource being written (`\saveboxresource`): drawing goes into
@@ -227,7 +231,8 @@ pub struct Document<W: Write> {
     fonts: Vec<EmbeddedFont>,
     /// The PDF font and size of each TeX font, by TeX font number.
     tex_fonts: Vec<Option<(FontId, Sp)>>,
-    font_order: Vec<FontId>,
+    /// Fonts in order of first use.
+    font_order: Vec<AnyFont>,
     /// Leaf `Pages` nodes and their kids.
     leaves: Vec<(ObjRef, Vec<ObjRef>)>,
     page: Option<OpenPage>,
@@ -253,9 +258,8 @@ pub struct Document<W: Write> {
     /// Type 1 fonts, and the TeX fonts drawn with them (font, size).
     type1: Vec<Type1Font>,
     tex_type1: HashMap<u32, (usize, Sp)>,
-    /// Type 1 fonts by font file, encoding file, slant and extension, for
-    /// sharing.
-    type1_by_file: HashMap<(String, String, i64, i64), usize>,
+    /// Type 1 fonts by TFM name.
+    type1_by_tfm: HashMap<String, usize>,
 }
 
 impl<W: Write> Document<W> {
@@ -279,7 +283,7 @@ impl<W: Write> Document<W> {
             defer_page_resources: false,
             type1: Vec::new(),
             tex_type1: HashMap::new(),
-            type1_by_file: HashMap::new(),
+            type1_by_tfm: HashMap::new(),
         })
     }
 
@@ -382,7 +386,6 @@ impl<W: Write> Document<W> {
             dests: Vec::new(),
             closed: None,
             box_forms: Vec::new(),
-            type1_fonts: Vec::new(),
         });
         Ok(())
     }
@@ -546,48 +549,21 @@ impl<W: Write> Document<W> {
         self.tex_type1.contains_key(&tex_font)
     }
 
-    /// Draws TeX font `tex_font` (at `size`) with a Type 1 font. TeX fonts
-    /// with the same font file and encoding (`key`) and the same `slant`
-    /// and `extend` (thousandths; map file `SlantFont`, `ExtendFont`)
-    /// share one PDF font; those differing only by slant or extension
-    /// share the embedded font program (observed in LuaTeX).
-    #[allow(clippy::too_many_arguments)]
-    pub fn define_type1(
-        &mut self,
-        tex_font: u32,
-        size: Sp,
-        key: (String, String),
-        (slant, extend): (i64, i64),
-        ps_name: &str,
-        program: Option<std::sync::Arc<crate::type1::Type1>>,
-        encoding: Option<Vec<String>>,
-        metrics: crate::type1::SimpleMetrics,
-    ) {
-        let group = self
-            .type1_by_file
-            .iter()
-            .filter(|((f, e, _, _), _)| *f == key.0 && *e == key.1)
-            .map(|(_, &i)| i)
-            .min();
-        let key = (key.0, key.1, slant, extend);
-        let i = match self.type1_by_file.get(&key) {
+    /// Draws TeX font `tex_font` (at `size`) with the Type 1 font `spec`.
+    /// TeX fonts loaded from the same TFM file share one PDF font; PDF
+    /// fonts with the same font file share the embedded program and
+    /// descriptor (observed in LuaTeX).
+    pub fn define_type1(&mut self, tex_font: u32, size: Sp, spec: crate::type1::Type1Spec) {
+        let i = match self.type1_by_tfm.get(&spec.tfm) {
             Some(&i) => i,
             None => {
-                let obj = self.w.alloc();
-                let n = self.type1.len();
+                self.type1_by_tfm.insert(spec.tfm.clone(), self.type1.len());
                 self.type1.push(Type1Font {
                     res: tex_font,
-                    obj,
-                    ps_name: ps_name.to_owned(),
-                    program,
-                    encoding,
-                    metrics,
+                    obj: None,
+                    spec,
                     used: BTreeSet::new(),
-                    slant,
-                    extend,
-                    group: group.map_or(n, |g| self.type1[g].group),
                 });
-                self.type1_by_file.insert(key, self.type1.len() - 1);
                 self.type1.len() - 1
             }
         };
@@ -607,85 +583,184 @@ impl<W: Write> Document<W> {
             .tex_type1
             .get(&tex_font)
             .ok_or(Error::UnknownFont(tex_font))?;
+        let in_form = !self.open_forms.is_empty();
         let f = &mut self.type1[i];
+        if f.used.is_empty() {
+            self.font_order.push(AnyFont::T1(i));
+        }
         f.used.insert(code);
-        let (res, width) = (f.res, f.metrics.widths.get(&code).copied().unwrap_or(0));
-        let (slant, extend) = (f.slant, f.extend);
-        let p = self.open()?;
-        p.content.set_font_effects(slant, extend);
-        p.content.glyph8(res, size, code, width, x, y);
-        p.content.set_font_effects(0, 1000);
-        if !p.type1_fonts.contains(&i) {
-            p.type1_fonts.push(i);
+        let (res, width) = (
+            f.res,
+            f.spec.metrics.widths.get(&code).copied().unwrap_or(0),
+        );
+        let (slant, extend) = (f.spec.slant, f.spec.extend);
+        let page = match self.open_forms.last_mut() {
+            Some(form) => &mut form.target,
+            None => self.page.as_mut().ok_or(Error::NoPage)?,
+        };
+        page.content.set_font_effects(slant, extend);
+        page.content.glyph8(res, size, code, width, x, y);
+        page.content.set_font_effects(0, 1000);
+        if !page.fonts.contains(&AnyFont::T1(i)) {
+            page.fonts.push(AnyFont::T1(i));
+            // As for other fonts: numbered at first use on a page, when
+            // the form ends in a form.
+            if !in_form && self.type1[i].obj.is_none() {
+                self.type1[i].obj = Some(self.w.alloc());
+            }
         }
         Ok(())
     }
 
-    /// Writes the Type 1 fonts (at the end of the document).
-    fn write_type1_fonts(&mut self) -> Result<(), Error> {
-        // The embedded program and descriptor of each group, written with
-        // its first font.
-        let mut written: HashMap<usize, (String, Option<ObjRef>)> = HashMap::new();
-        for i in 0..self.type1.len() {
+    /// The glyph names of the characters `used` of Type 1 font `f`.
+    fn type1_glyph_names(f: &Type1Font) -> BTreeSet<String> {
+        f.used
+            .iter()
+            .filter_map(|&c| match (&f.spec.encoding, &f.spec.program) {
+                (Some(enc), _) => enc.get(usize::from(c)).cloned(),
+                (None, Some(p)) => p.builtin.get(usize::from(c)).cloned().flatten(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Writes the Type 1 fonts at the end of the document, after their
+    /// widths (`widths`, written for the fonts `order`) and the numbering
+    /// of their encodings (`encodings`, by encoding file). Observed order:
+    /// the font programs and descriptors by font file name, the encodings
+    /// by file name, then each font's `ToUnicode` CMap and dictionary by
+    /// TFM name.
+    fn write_type1_fonts(
+        &mut self,
+        extras: &DocExtras,
+        order: &[usize],
+        widths: &HashMap<usize, ObjRef>,
+        encodings: &HashMap<String, ObjRef>,
+    ) -> Result<(), Error> {
+        // Fonts by font file, in `order` within each.
+        let mut by_file: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
+        for &i in order {
             let f = &self.type1[i];
-            if f.used.is_empty() {
+            if f.spec.program.is_some()
+                && let Some(file) = &f.spec.font_file
+            {
+                by_file.entry(file.clone()).or_default().push(i);
+            }
+        }
+        let omit_charset = extras.omit_charset || self.w.options().major_version >= 2;
+        // Base font name and descriptor by font file.
+        let mut embedded: HashMap<String, (String, ObjRef)> = HashMap::new();
+        for (file, members) in &by_file {
+            let first = &self.type1[members[0]];
+            let Some(prog) = first.spec.program.clone() else {
                 continue;
+            };
+            let mut names = BTreeSet::new();
+            for &i in members {
+                names.extend(Self::type1_glyph_names(&self.type1[i]));
             }
-            let group = f.group;
-            if let std::collections::hash_map::Entry::Vacant(slot) = written.entry(group) {
-                // Glyph names of the characters used by the group, for
-                // subsetting.
-                let mut names: BTreeSet<String> = BTreeSet::new();
-                for g in self.type1.iter().filter(|g| g.group == group) {
-                    names.extend(
-                        g.used
-                            .iter()
-                            .filter_map(|&c| match (&g.encoding, &g.program) {
-                                (Some(enc), _) => enc.get(usize::from(c)).cloned(),
-                                (None, Some(p)) => p.builtin.get(usize::from(c)).cloned().flatten(),
-                                _ => None,
-                            }),
-                    );
-                }
-                let subset = f.program.as_ref().and_then(|p| p.subset(&names));
-                let name = match &subset {
-                    Some(_) => format!(
-                        "{}+{}",
-                        crate::type1::subset_tag(&names, &f.ps_name),
-                        f.ps_name
-                    ),
-                    None => f.ps_name.clone(),
-                };
-                let descriptor = match subset.as_ref().or(f.program.as_deref()) {
-                    Some(prog) => {
-                        let file = self.w.alloc();
-                        let desc = self.w.alloc();
-                        let mut data = prog.clear.clone();
-                        data.extend_from_slice(&prog.encrypted);
-                        let entries = format!(
-                            "/Length1 {} /Length2 {} /Length3 0",
-                            prog.clear.len(),
-                            prog.encrypted.len()
-                        );
-                        self.w.write_stream(file, entries.as_bytes(), &data, true)?;
-                        let d = crate::type1::descriptor(prog, &name, &f.metrics, file);
-                        self.w.write_object(desc, &d)?;
-                        Some(desc)
-                    }
-                    None => None,
-                };
-                slot.insert((name, descriptor));
-            }
-            let (name, descriptor) = written[&group].clone();
-            let f = &self.type1[i];
-            let body = crate::type1::font_dict(
-                &name,
-                &f.used,
-                &f.metrics,
-                f.encoding.as_deref(),
-                descriptor,
+            let names = prog.with_seac_components(&names);
+            let ps_name = first.spec.ps_name.clone();
+            let tagged = format!("{}+{ps_name}", crate::type1::subset_tag(&names, &ps_name));
+            let desc = self.w.alloc();
+            let file_obj = self.w.alloc();
+            let (name, program) = match prog.subset(&names, &tagged) {
+                Some(sub) => (tagged, sub),
+                None => (ps_name, (*prog).clone()),
+            };
+            let mut data = program.clear.clone();
+            data.extend_from_slice(&program.encrypted);
+            let entries = format!(
+                "/Length1 {} /Length2 {} /Length3 0",
+                program.clear.len(),
+                program.encrypted.len()
             );
-            self.w.write_object(f.obj, &body)?;
+            self.w
+                .write_stream(file_obj, entries.as_bytes(), &data, true)?;
+            let charset = (!omit_charset).then_some(&names);
+            let d = crate::type1::descriptor(
+                &program,
+                &name,
+                &self.type1[members[0]].spec.metrics,
+                charset,
+                file_obj,
+            );
+            self.w.write_object(desc, &d)?;
+            embedded.insert(file.clone(), (name, desc));
+        }
+        // The encodings: the characters used by all fonts with each.
+        let mut encs: Vec<(&String, &ObjRef)> = encodings.iter().collect();
+        encs.sort();
+        for (e, &r) in encs {
+            let mut used = BTreeSet::new();
+            let mut names: Option<&Vec<String>> = None;
+            for &i in order {
+                let f = &self.type1[i];
+                if f.spec.enc_file.as_ref() == Some(e)
+                    && let Some(enc) = &f.spec.encoding
+                {
+                    used.extend(f.used.iter().copied());
+                    names = Some(enc);
+                }
+            }
+            let body = crate::type1::encoding_dict(&used, names.map_or(&[][..], |v| &v[..]));
+            self.w.write_object(r, &body)?;
+        }
+        let mut fonts: Vec<usize> = order.to_vec();
+        fonts.sort_by(|&a, &b| self.type1[a].spec.tfm.cmp(&self.type1[b].spec.tfm));
+        for i in fonts {
+            let f = &self.type1[i];
+            let to_unicode = match &extras.to_unicode {
+                Some(table) => {
+                    let (label, names): (String, Vec<Option<String>>) =
+                        match (&f.spec.encoding, &f.spec.program) {
+                            (Some(enc), _) => (
+                                f.spec
+                                    .enc_file
+                                    .as_deref()
+                                    .map_or("", |e| e.strip_suffix(".enc").unwrap_or(e))
+                                    .to_owned(),
+                                enc.iter().map(|n| Some(n.clone())).collect(),
+                            ),
+                            (None, Some(p)) => {
+                                (format!("{}-builtin", f.spec.tfm), p.builtin.clone())
+                            }
+                            (None, None) => (format!("{}-builtin", f.spec.tfm), Vec::new()),
+                        };
+                    let r = self.w.alloc();
+                    let cmap = crate::type1::type1_cmap(&label, &names, table);
+                    self.w.write_stream(r, b"", &cmap, true)?;
+                    Some(r)
+                }
+                None => None,
+            };
+            let f = &self.type1[i];
+            let (base, descriptor) = match f.spec.font_file.as_ref().and_then(|e| embedded.get(e)) {
+                Some((name, d)) => (name.clone(), Some(*d)),
+                None => (f.spec.ps_name.clone(), None),
+            };
+            let encoding = f
+                .spec
+                .encoding
+                .as_ref()
+                .and(f.spec.enc_file.as_ref())
+                .and_then(|e| encodings.get(e).copied());
+            let refs = crate::type1::FontDictRefs {
+                descriptor,
+                widths: widths[&i],
+                encoding,
+                to_unicode,
+            };
+            let body = crate::type1::font_dict(&base, &f.used, refs);
+            let obj = match f.obj {
+                Some(o) => o,
+                None => {
+                    let o = self.w.alloc();
+                    self.type1[i].obj = Some(o);
+                    o
+                }
+            };
+            self.w.write_object(obj, &body)?;
         }
         Ok(())
     }
@@ -725,7 +800,6 @@ impl<W: Write> Document<W> {
                 objects: Vec::new(),
                 dests: Vec::new(),
                 closed: None,
-                type1_fonts: Vec::new(),
             },
         });
     }
@@ -777,10 +851,19 @@ impl<W: Write> Document<W> {
 
     /// Allocates the font objects of `fonts` that have none yet: LuaTeX
     /// numbers a font when a resource dictionary first refers to it.
-    fn alloc_font_objects(&mut self, fonts: &[FontId]) {
-        for fid in fonts {
-            if self.fonts[fid.0].type0.is_none() {
-                self.fonts[fid.0].type0 = Some(self.w.alloc());
+    fn alloc_font_objects(&mut self, fonts: &[AnyFont]) {
+        for &f in fonts {
+            match f {
+                AnyFont::Ot(fid) => {
+                    if self.fonts[fid.0].type0.is_none() {
+                        self.fonts[fid.0].type0 = Some(self.w.alloc());
+                    }
+                }
+                AnyFont::T1(i) => {
+                    if self.type1[i].obj.is_none() {
+                        self.type1[i].obj = Some(self.w.alloc());
+                    }
+                }
             }
         }
     }
@@ -823,17 +906,16 @@ impl<W: Write> Document<W> {
             r.push(b' ');
             r.extend_from_slice(&p.extra_resources);
         }
-        if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
+        if !p.fonts.is_empty() {
             r.extend_from_slice(b" /Font <<");
-            for fid in &p.fonts {
-                let f = &self.fonts[fid.0];
-                if let (Some(res), Some(t0)) = (f.res, f.type0) {
-                    r.extend_from_slice(format!(" /F{res} {t0}").as_bytes());
+            for &f in &p.fonts {
+                let (res, obj) = match f {
+                    AnyFont::Ot(fid) => (self.fonts[fid.0].res, self.fonts[fid.0].type0),
+                    AnyFont::T1(i) => (Some(self.type1[i].res), self.type1[i].obj),
+                };
+                if let (Some(res), Some(obj)) = (res, obj) {
+                    r.extend_from_slice(format!(" /F{res} {obj}").as_bytes());
                 }
-            }
-            for &i in &p.type1_fonts {
-                let f = &self.type1[i];
-                r.extend_from_slice(format!(" /F{} {}", f.res, f.obj).as_bytes());
             }
             r.extend_from_slice(b" >>");
         }
@@ -853,7 +935,7 @@ impl<W: Write> Document<W> {
             return r;
         }
         r.extend_from_slice(b" /ProcSet [ /PDF");
-        if !p.fonts.is_empty() || !p.type1_fonts.is_empty() {
+        if !p.fonts.is_empty() {
             r.extend_from_slice(b" /Text");
         }
         let procset = p
@@ -901,12 +983,12 @@ impl<W: Write> Document<W> {
         if f.used_bits[word] & bit == 0 {
             f.used_bits[word] |= bit;
             if f.used.is_empty() {
-                self.font_order.push(fid);
+                self.font_order.push(AnyFont::Ot(fid));
             }
             f.used.insert(cid);
         }
-        if !page.fonts.contains(&fid) {
-            page.fonts.push(fid);
+        if !page.fonts.contains(&AnyFont::Ot(fid)) {
+            page.fonts.push(AnyFont::Ot(fid));
             // Observed: on a page, a font gets its object number when it
             // is first used (between those of destinations and the like
             // shipped around it); in a form, when the form ends.
@@ -1165,8 +1247,31 @@ impl<W: Write> Document<W> {
                     .write_object(d, format!("[ {last_page} /Fit ]").as_bytes())?;
             }
         }
-        self.write_type1_fonts()?;
-        for &fid in self.font_order.iter().rev() {
+        let mut t1_widths: HashMap<usize, ObjRef> = HashMap::new();
+        let mut t1_encodings: HashMap<String, ObjRef> = HashMap::new();
+        let mut t1_order: Vec<usize> = Vec::new();
+        for &any in self.font_order.clone().iter().rev() {
+            let fid = match any {
+                AnyFont::Ot(fid) => fid,
+                AnyFont::T1(i) => {
+                    // Observed: an encoding is numbered just before the
+                    // widths of the first font (in this order) using it.
+                    let f = &self.type1[i];
+                    if f.spec.encoding.is_some()
+                        && let Some(e) = &f.spec.enc_file
+                        && !t1_encodings.contains_key(e)
+                    {
+                        let r = self.w.alloc();
+                        t1_encodings.insert(e.clone(), r);
+                    }
+                    let r = self.w.alloc();
+                    let body = crate::type1::widths_array(&f.used, &f.spec.metrics);
+                    self.w.write_object(r, &body)?;
+                    t1_widths.insert(i, r);
+                    t1_order.push(i);
+                    continue;
+                }
+            };
             let f = &self.fonts[fid.0];
             let Some(type0) = f.type0 else { continue };
             let program = programs(fid, &f.spec, &f.used).map_err(|msg| Error::FontProgram {
@@ -1178,6 +1283,7 @@ impl<W: Write> Document<W> {
             let omit_cidset = self.opts.omit_cidset || self.w.options().major_version >= 2;
             write_font(&mut self.w, type0, &f.spec, &f.used, &program, omit_cidset)?;
         }
+        self.write_type1_fonts(&extras, &t1_order, &t1_widths, &t1_encodings)?;
 
         // Page tree: (object, kids, page count) per node, level by level.
         let mut levels: Vec<Vec<(ObjRef, Vec<ObjRef>, usize)>> = vec![

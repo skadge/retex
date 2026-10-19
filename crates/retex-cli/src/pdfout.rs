@@ -389,35 +389,28 @@ impl PdfBackend {
                 metrics.widths.insert(c as u8, em10(m.width));
             }
         }
+        // Observed: the heights of `h` and `H`, the depth of `y` and the
+        // x-height parameter.
         let ch = |c: char| fi.chars.get(&(c as u32));
-        metrics.ascent = ch('d').map_or(0, |m| em(m.height));
-        metrics.descent = -ch('p').map_or(0, |m| em(m.depth));
+        metrics.ascent = ch('h').map_or(0, |m| em(m.height));
+        metrics.descent = -ch('y').map_or(0, |m| em(m.depth));
         metrics.cap_height = ch('H').map_or(0, |m| em(m.height));
         metrics.x_height = fi.params.get(5).map_or(0, |&x| em(x));
-        let key = (
-            entry
-                .font_file
-                .clone()
-                .unwrap_or_else(|| entry.ps_name.clone()),
-            entry.encoding.clone().unwrap_or_default(),
-        );
         let doc = self.doc.as_mut()?;
         let thousandths =
             |v: Option<f64>, default: f64| (v.unwrap_or(default) * 1000.0).round() as i64;
-        let effects = (
-            thousandths(entry.slant, 0.0),
-            thousandths(entry.extend, 1.0),
-        );
-        doc.define_type1(
-            f,
-            fi.size,
-            key,
-            effects,
-            &entry.ps_name,
+        let spec = retex_pdf::type1::Type1Spec {
+            tfm,
+            ps_name: entry.ps_name.clone(),
+            font_file: entry.font_file.clone(),
             program,
+            enc_file: entry.encoding.clone(),
             encoding,
             metrics,
-        );
+            slant: thousandths(entry.slant, 0.0),
+            extend: thousandths(entry.extend, 1.0),
+        };
+        doc.define_type1(f, fi.size, spec);
         Some(())
     }
 
@@ -874,6 +867,18 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
     }
     doc.info_mut().extra = info;
     let e = doc.extras_mut();
+    let int = |i: u32| engine.eqtb.int(i);
+    e.omit_charset = int(159) != 0;
+    e.to_unicode = (int(154) > 0).then(|| {
+        let mut t = std::collections::HashMap::new();
+        for (name, value) in &pdf.glyph_to_unicode {
+            if let Some(v) = retex_pdf::type1::parse_unicode_value(&String::from_utf8_lossy(value))
+            {
+                t.insert(String::from_utf8_lossy(name).into_owned(), v);
+            }
+        }
+        t
+    });
     e.missing_dests = pdf.doc.missing_dests.iter().map(|&n| r(n)).collect();
     e.missing_threads = pdf
         .doc
