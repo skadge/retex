@@ -188,6 +188,14 @@ struct OpenPage {
     box_forms: Vec<(u32, u32)>,
 }
 
+/// A resource dictionary waiting to be written: complete but for the
+/// `/ProcSet` entries of its images, which are known once they are
+/// written (LuaTeX writes the images a page or form uses after it).
+struct PendingResources {
+    text: Vec<u8>,
+    images: Vec<u32>,
+}
+
 /// A font of either kind: added with [`Document::add_font`], or a Type 1
 /// font (index in `Document::type1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,9 +258,9 @@ pub struct Document<W: Write> {
     open_forms: Vec<OpenForm>,
     /// Resource dictionaries of forms whose streams are written, waiting
     /// for the forms they use (innermost last).
-    form_resources: Vec<(ObjRef, Vec<u8>)>,
+    form_resources: Vec<(ObjRef, PendingResources)>,
     /// The resource dictionary of the page ended last, waiting likewise.
-    page_resources: Option<(ObjRef, Vec<u8>)>,
+    page_resources: Option<(ObjRef, PendingResources)>,
     /// Whether [`end_page`](Self::end_page) leaves the page's resources to
     /// [`close_page_resources`](Self::close_page_resources), so that the
     /// forms the page uses can be written before them (LuaTeX's order).
@@ -823,7 +831,7 @@ impl<W: Write> Document<W> {
             // User resources go first, inside the dictionary.
             let mut user = b"<< ".to_vec();
             user.extend_from_slice(&f.resources);
-            res.splice(0..2, user);
+            res.text.splice(0..2, user);
         }
         let mut d = b"/Type /XObject /Subtype /Form /FormType 1".to_vec();
         if !f.attr.is_empty() {
@@ -848,6 +856,7 @@ impl<W: Write> Document<W> {
     /// Writes the resources of the box resource finished last.
     pub fn close_box_form_resources(&mut self) -> Result<(), Error> {
         let (obj, res) = self.form_resources.pop().ok_or(Error::NoPage)?;
+        let res = self.finish_resources(res);
         self.w.write_object(obj, &res)
     }
 
@@ -902,7 +911,7 @@ impl<W: Write> Document<W> {
     }
 
     /// The resource dictionary of a page or form.
-    fn resources_dict(&self, p: &OpenPage) -> Vec<u8> {
+    fn resources_dict(&self, p: &OpenPage) -> PendingResources {
         let mut r = b"<<".to_vec();
         if !p.extra_resources.is_empty() {
             r.push(b' ');
@@ -928,22 +937,38 @@ impl<W: Write> Document<W> {
                 r.extend_from_slice(format!(" /Fm{name} {}", ObjRef(n)).as_bytes());
             }
             for (n, name) in &p.images {
-                r.extend_from_slice(format!(" /Im{name} {}", self.images[n].0).as_bytes());
+                r.extend_from_slice(format!(" /Im{name} {}", ObjRef(*n)).as_bytes());
             }
             r.extend_from_slice(b" >>");
         }
         if self.opts.omit_procset {
             r.extend_from_slice(b" >>");
-            return r;
+            return PendingResources {
+                text: r,
+                images: Vec::new(),
+            };
         }
         r.extend_from_slice(b" /ProcSet [ /PDF");
         if !p.fonts.is_empty() {
             r.extend_from_slice(b" /Text");
         }
-        let procset = p
+        PendingResources {
+            text: r,
+            images: p.images.iter().map(|&(n, _)| n).collect(),
+        }
+    }
+
+    /// The text of a resource dictionary, with the `/ProcSet` entries of
+    /// its images.
+    fn finish_resources(&self, res: PendingResources) -> Vec<u8> {
+        let mut r = res.text;
+        if self.opts.omit_procset {
+            return r;
+        }
+        let procset = res
             .images
             .iter()
-            .fold(0, |a, (n, _)| a | self.images.get(n).map_or(0, |e| e.1));
+            .fold(0, |a, n| a | self.images.get(n).map_or(0, |e| e.1));
         for (bit, name) in [
             (PROCSET_B, " /ImageB"),
             (PROCSET_C, " /ImageC"),
@@ -1064,13 +1089,11 @@ impl<W: Write> Document<W> {
         self.images.insert(n, (r, 0));
     }
 
-    /// Draws written image `n` (resource name `/Im<name>`) with lower-left
-    /// corner (`x`, `y`), `w` wide and `h` tall.
+    /// Draws image `n` (resource name `/Im<name>`) with lower-left corner
+    /// (`x`, `y`), `w` wide and `h` tall. The image must be written before
+    /// the resources of the page or form are.
     #[allow(clippy::too_many_arguments)]
     pub fn image(&mut self, n: u32, name: u32, x: Sp, y: Sp, w: Sp, h: Sp) -> Result<(), Error> {
-        if !self.images.contains_key(&n) {
-            return Err(Error::NoPage);
-        }
         let p = self.open()?;
         p.content.image(name, x, y, w, h);
         if !p.images.iter().any(|&(k, _)| k == n) {
@@ -1079,7 +1102,7 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
-    /// Draws written form XObject `n` (an included PDF page, resource name
+    /// Draws form XObject `n` (an included PDF page, resource name
     /// `/Im<name>`) at (`x`, `y`) with matrix `m` (see [`Content::form`]).
     pub fn form_image(
         &mut self,
@@ -1089,9 +1112,6 @@ impl<W: Write> Document<W> {
         y: Sp,
         m: [f64; 6],
     ) -> Result<(), Error> {
-        if !self.images.contains_key(&n) {
-            return Err(Error::NoPage);
-        }
         let p = self.open()?;
         p.content.form(name, x, y, m);
         if !p.images.iter().any(|&(k, _)| k == n) {
@@ -1211,6 +1231,7 @@ impl<W: Write> Document<W> {
             self.close_page_resources()?;
             self.page_resources = Some((p.resources, r));
         } else {
+            let r = self.finish_resources(r);
             self.w.write_object(p.resources, &r)?;
         }
         self.last_page = Some((p.page, p.width, p.height));
@@ -1220,7 +1241,10 @@ impl<W: Write> Document<W> {
     /// Writes the resources of the page ended last.
     pub fn close_page_resources(&mut self) -> Result<(), Error> {
         match self.page_resources.take() {
-            Some((obj, res)) => self.w.write_object(obj, &res),
+            Some((obj, res)) => {
+                let res = self.finish_resources(res);
+                self.w.write_object(obj, &res)
+            }
             None => Ok(()),
         }
     }
