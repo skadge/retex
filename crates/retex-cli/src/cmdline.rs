@@ -38,6 +38,8 @@ pub enum OutputFormat {
     Dvi,
     /// PDF.
     Pdf,
+    /// One SVG document of all pages (retex's own; the PDF is converted).
+    Svg,
 }
 
 /// Parsed command-line arguments.
@@ -285,6 +287,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
             a.output_format = Some(match v().as_str() {
                 "dvi" => OutputFormat::Dvi,
                 "pdf" => OutputFormat::Pdf,
+                "svg" => OutputFormat::Svg,
                 // luatex: "bad output format" and PDF.
                 other => {
                     a.warnings.push(format!("bad output format '{other}'"));

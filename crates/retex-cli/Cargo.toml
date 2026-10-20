@@ -31,6 +31,7 @@ retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true
 retex-image.workspace = true
+retex-svg.workspace = true
 libc.workspace = true
 libmimalloc-sys.workspace = true
 

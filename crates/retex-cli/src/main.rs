@@ -250,7 +250,7 @@ fn start_int_params(args: &Args) -> Vec<(u32, i32)> {
     use retex_engine::primitives_gen::assign_int as ip;
     let mut v = Vec::new();
     if let Some(f) = args.output_format {
-        v.push((ip::OUTPUTMODE, i32::from(f == cmdline::OutputFormat::Pdf)));
+        v.push((ip::OUTPUTMODE, i32::from(f != cmdline::OutputFormat::Dvi)));
     }
     if args.draftmode {
         v.push((ip::DRAFTMODE, 1));
@@ -853,12 +853,14 @@ impl Driver {
             Next::Done(r.code)
         };
         if last_allowed {
+            svg_output(&self.args, &mut result);
             present(&result, self.pass);
             return done(self, &result);
         }
         let oscillating = !result.changed.is_empty() && self.seen.contains(&result.written);
         if result.changed.is_empty() || oscillating {
             // This pass is final: show its output.
+            svg_output(&self.args, &mut result);
             use std::io::Write;
             let _ = std::io::stdout().write_all(buffered);
             let _ = std::io::stdout().flush();
@@ -881,6 +883,7 @@ impl Driver {
         if result.prompted {
             // The pass asked questions on the terminal: another pass
             // would ask them again. Fix the errors, then run again.
+            svg_output(&self.args, &mut result);
             present(&result, self.pass);
             progress::clear();
             eprintln!(
@@ -911,6 +914,41 @@ impl Driver {
         }
         Next::Rerun
     }
+}
+
+/// `--output-format=svg`: after the final pass, the PDF file becomes one
+/// SVG document of all pages (see `retex-svg`), written in its place.
+fn svg_output(args: &Args, r: &mut PassResult) {
+    if args.output_format != Some(cmdline::OutputFormat::Svg) {
+        return;
+    }
+    let Some((name, pages, _)) = r.output.clone() else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
+    let pdf_path = dir.join(&name);
+    let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("retex: {}: {e}", pdf_path.display());
+            return;
+        }
+    };
+    let c = retex_svg::convert(&pdf);
+    for w in &c.warnings {
+        eprintln!("retex: SVG output: {w}");
+    }
+    let svg_name = std::path::Path::new(&name)
+        .with_extension("svg")
+        .to_string_lossy()
+        .into_owned();
+    let svg_path = dir.join(&svg_name);
+    if let Err(e) = std::fs::write(&svg_path, &c.svg) {
+        eprintln!("retex: {}: {e}", svg_path.display());
+        return;
+    }
+    let _ = std::fs::remove_file(&pdf_path);
+    r.output = Some((svg_name, pages, c.svg.len() as u64));
 }
 
 /// The stack size of the thread that runs the engine. TeX's procedures

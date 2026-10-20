@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* SVG output: `--output-format=svg` writes the document as one SVG file
+  instead of the PDF, laid out as Inkscape lays out a multi-page
+  document (pages one below the other, each an `inkscape:page` and a
+  layer group `pageN`). The PDF is translated: paths, colours, clipping,
+  opacity, blend modes and soft masks, shadings, patterns, forms,
+  images and links; glyphs are shared outlines from the embedded Type 1,
+  CFF and TrueType fonts, with the text in an invisible layer for
+  searching and copying. All samples look the same as their PDF (within
+  anti-aliasing, in rsvg and Chrome).
 * SVG images: `\includegraphics{figure.svg}`, and `\includegraphics{figure}`
   when only `figure.svg` exists, without Inkscape or `-shell-escape`
   (the default mode adds a `.svg` rule to graphicx's driver;

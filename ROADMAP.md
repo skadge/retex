@@ -239,7 +239,11 @@ conformance exceptions below accepted):
      embedded font outlines, with the text kept in an invisible layer
      so it can be searched and copied. Rules, colour, links, images and
      pgf's graphics map to SVG directly. Included PDF pages are
-     translated from their content streams.
+     translated from their content streams. (Done, in `retex-svg`: the
+     whole PDF is translated, so included PDF pages come for free; pages
+     are stacked vertically. Every sample's pages match their PDF within
+     anti-aliasing in rsvg and Chrome. Not translated: mesh shadings,
+     JPEG 2000 images.)
    - **Reference**: there is no lualatex reference. For import, Chrome's
      rendering of each SVG, compared at 300 dpi within a small tolerance,
      on resvg's test suite and on real figures (matplotlib, Inkscape,

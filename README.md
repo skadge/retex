@@ -50,6 +50,7 @@ supported yet.
 | auxiliary files | next to the document | in `.retex/<job>-<hash>/`; only the PDF is written next to the document |
 | rebuild on change | external tools | `--watch` |
 | SVG images | converted with Inkscape and `-shell-escape` (`svg` package) | `\includegraphics{figure.svg}` directly, text searchable |
+| SVG output | none (dvisvgm, from DVI) | `--output-format=svg`: one multi-page SVG file |
 | SyncTeX | `-synctex=1` | the same, with the same records |
 | command-line options | luatex's | the same set |
 

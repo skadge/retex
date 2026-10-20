@@ -708,7 +708,6 @@ dependencies = [
  "retex-kpath",
  "retex-lua",
  "retex-pdf",
- "retex-svg",
 ]
 
 [[package]]
