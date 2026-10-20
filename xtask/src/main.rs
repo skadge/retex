@@ -43,7 +43,7 @@ commands:
   babel                   run the latex3/babel l3build suite (luatex engine)
          (same options as pgf)
   cross                   clippy for Windows and macOS (cross-compiled with zig)
-         [--wine] [--filter TEXT] [--keep]  and the samples with retex.exe under Wine
+         [--wine] [--filter TEXT] [--keep]  and the tests and samples under Wine
   svg                     SVG conversion on resvg's test suite
          [--filter TEXT] [-j N] [--save-baseline] [--list]
 

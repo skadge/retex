@@ -187,7 +187,8 @@ fn unescape(s: &str) -> String {
         .replace("&amp;", "&")
 }
 
-#[cfg(test)]
+// fontconfig is configured on Unix only.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

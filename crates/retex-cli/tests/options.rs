@@ -181,6 +181,7 @@ fn no_font_map_for_missing_characters() {
 }
 
 #[test]
+#[cfg(unix)] // a shell script
 fn texedit_runs_at_the_end_after_e() {
     use std::io::Write;
     let d = dir("texedit");
@@ -257,6 +258,7 @@ fn texmfoutput_when_the_current_directory_is_read_only() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+#[cfg(unix)]
 /// Runs `retex -ini -shell-escape` in `dir` with `TEXMF_OUTPUT_DIRECTORY`
 /// set to `env`, and the options `args`.
 fn retex_tod(dir: &Path, env: &str, args: &[&str]) -> Output {
@@ -271,6 +273,7 @@ fn retex_tod(dir: &Path, env: &str, args: &[&str]) -> Output {
 }
 
 #[test]
+#[cfg(unix)] // a shell script
 fn texmf_output_directory_from_the_environment() {
     // Observed with LuaTeX: without -output-directory, the variable is the
     // output directory; with it, Lua and the commands run see the option.

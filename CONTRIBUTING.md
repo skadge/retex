@@ -294,14 +294,16 @@ apart. The gate: every test that passes in the baseline still passes.
 
 ```sh
 cargo xtask cross          # clippy for x86_64-pc-windows-gnu and aarch64-apple-darwin
-cargo xtask cross --wine   # and the samples with retex.exe under Wine
+cargo xtask cross --wine   # and the tests and the samples under Wine
 ```
 
 Both targets are cross-compiled with zig as the C compiler of the bundled
 C code (Lua, mimalloc). Needed: `rustup target add x86_64-pc-windows-gnu
 aarch64-apple-darwin`, `zig` on `PATH` (for example `uv tool install
 ziglang` and a link to its `zig`), `cargo install cargo-zigbuild`, and for
-`--wine` Wine and `pdftoppm`. Under Wine, retex.exe reads this machine's
+`--wine` Wine and `pdftoppm`. Under Wine, the tests of the Windows build
+run (tests that need Unix, such as snapshots or shell commands, are
+compiled for Unix only), and retex.exe reads this machine's
 TeX Live (its `texmf.cnf` directories are passed as `TEXMFCNF`), and each
 sample of `samples/m1`, `m3`–`m6` is compared at 300 dpi with its
 reference PDF. The two index samples cannot pass there: makeindex is a

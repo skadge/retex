@@ -56,6 +56,7 @@ show("end")
 }
 
 #[test]
+#[cfg(unix)] // Unix commands (ls, sh)
 fn restricted_by_default() {
     assert_eq!(
         run("default", None),
@@ -73,6 +74,7 @@ fn restricted_by_default() {
 }
 
 #[test]
+#[cfg(unix)] // Unix commands (ls, sh)
 fn enabled() {
     assert_eq!(
         run("on", Some("-shell-escape")),
@@ -132,6 +134,7 @@ fn mode_from_the_environment() {
     );
 }
 
+#[cfg(unix)]
 /// Runs `retex -ini` with option `opt` on a file that reads pipes
 /// (`\openin1=|"cmd"`); returns the `PIPE` lines of the log.
 fn run_pipes(tag: &str, opt: Option<&str>) -> Vec<String> {
@@ -156,6 +159,7 @@ fn run_pipes(tag: &str, opt: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+#[cfg(unix)]
 const PIPE_TEST: &str = r#"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
 \def\t#1{\openin1=#1
 \ifeof1 \immediate\write-1{PIPE eof}\else
@@ -167,6 +171,7 @@ const PIPE_TEST: &str = r#"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
 "#;
 
 #[test]
+#[cfg(unix)] // Unix commands (ls, sh)
 fn pipes_follow_the_shell_escape_mode() {
     assert_eq!(
         run_pipes("default", None),

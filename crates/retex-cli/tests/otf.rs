@@ -103,6 +103,7 @@ fn font_ids_of_repeated_requests() {
 }
 
 #[test]
+#[cfg(unix)] // fontconfig
 fn fonts_in_the_fontconfig_directories() {
     // luaotfload indexes the font directories of fontconfig's
     // configuration, among them ~/.fonts and $XDG_DATA_HOME/fonts
@@ -273,7 +274,14 @@ fn names_cache_in_texmfcache() {
     Command::new(env!("CARGO_BIN_EXE_retex"))
         .args(["-ini", "-interaction=nonstopmode", "c.tex"])
         .env("TEXMFVAR", &var)
-        .env("TEXMFCACHE", format!("/nonexistent:{}", cache.display()))
+        .env(
+            "TEXMFCACHE",
+            format!(
+                "/nonexistent{}{}",
+                if cfg!(windows) { ';' } else { ':' },
+                cache.display()
+            ),
+        )
         .current_dir(dir.join("job"))
         .output()
         .unwrap();

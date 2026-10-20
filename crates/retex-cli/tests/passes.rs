@@ -299,6 +299,7 @@ fn reruns_when_a_file_probed_from_lua_appears() {
 }
 
 #[test]
+#[cfg(unix)] // snapshots need fork
 fn later_passes_resume_from_the_preamble_snapshot() {
     let dir = std::env::temp_dir().join(format!("retex-snapshot-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -372,6 +373,7 @@ fn later_passes_resume_from_the_preamble_snapshot() {
 /// Packages expand `\document` in the preamble to patch it (auxhook): the
 /// snapshot is taken where the document's own file begins the document.
 #[test]
+#[cfg(unix)] // snapshots need fork
 fn snapshot_at_the_documents_own_begin_document() {
     let dir = std::env::temp_dir().join(format!("retex-snapshot-pkg-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -425,6 +427,7 @@ fn snapshot_at_the_documents_own_begin_document() {
 }
 
 #[test]
+#[cfg(unix)] // snapshots need fork
 fn watch_rebuilds_from_the_snapshot() {
     let dir = std::env::temp_dir().join(format!("retex-watch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -495,6 +498,7 @@ fn watch_rebuilds_from_the_snapshot() {
 /// page: an edit resumes from the last one before it, with the output
 /// files cut back to that point.
 #[test]
+#[cfg(target_os = "linux")] // page checkpoints
 fn watch_rebuilds_from_page_checkpoints() {
     let dir = std::env::temp_dir().join(format!("retex-watch-pages-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -584,6 +588,7 @@ fn watch_rebuilds_from_page_checkpoints() {
 /// build's, `--watch` writes the PDF from the two builds at once, then
 /// checks it against the rebuild's own: the same as a fresh build's.
 #[test]
+#[cfg(target_os = "linux")] // page checkpoints
 fn watch_splices_the_pages_after_the_edit() {
     let dir = std::env::temp_dir().join(format!("retex-watch-splice-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -680,6 +685,7 @@ fn watch_splices_the_pages_after_the_edit() {
 /// holding the snapshot must stop it before forking each rebuild (a
 /// forked pass joined a thread it did not have, and panicked, or hung).
 #[test]
+#[cfg(target_os = "linux")] // util-linux's script
 fn watch_rebuilds_with_the_progress_line() {
     use std::io::Read;
     let dir = std::env::temp_dir().join(format!("retex-watch-tty-{}", std::process::id()));

@@ -21,6 +21,10 @@ fn normalize(out: &str) -> String {
         {
             l.replace_range(i..i + j + 2, " in <time> s");
         }
+        // Windows writes `.retex\main-…\main.log`.
+        if cfg!(windows) && l.contains(".retex\\") {
+            l = l.replace('\\', "/");
+        }
         if let Some(i) = l.find(".retex/main-") {
             let end = l[i..].find('/').map_or(l.len(), |k| {
                 l[i + k + 1..].find('/').map_or(i + k, |m| i + k + 1 + m)
@@ -57,7 +61,13 @@ fn common_mistakes_have_useful_messages() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
+    // Cases that need BibTeX, where no BibTeX runs (retex.exe under Wine
+    // cannot start the Linux one).
+    let bibtex = Command::new("bibtex").arg("--version").output().is_ok();
     let failures: Vec<String> = common::par_map(&names, |name| {
+        if !bibtex && name == "undefined-citation-typo" {
+            return None;
+        }
         let work = std::env::temp_dir().join(format!("retex-errors-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         copy_dir(&cases.join(name), &work);

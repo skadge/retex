@@ -13,6 +13,11 @@ use std::process::Command;
 /// not fail the test. Every other fixture must match exactly.
 const KNOWN_DIFFERENCES: &[&str] = &["pdf-whatsits", "restore-limit"];
 
+/// Fixtures whose output depends on the platform, as LuaTeX's does: Lua's
+/// own `math.random` is the C library's generator (`random` on Unix,
+/// `rand` on Windows); the expected output is Linux's.
+const PLATFORM_DIFFERENCES: &[&str] = if cfg!(windows) { &["random"] } else { &[] };
+
 fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-engine/tests/ini")
 }
@@ -131,7 +136,9 @@ fn ini_fixtures_match_luatex() {
             None => eprintln!("PASS {name}"),
             Some(d) => {
                 eprintln!("FAIL {name}: {d}");
-                if !KNOWN_DIFFERENCES.contains(&name.as_str()) {
+                if !KNOWN_DIFFERENCES.contains(&name.as_str())
+                    && !PLATFORM_DIFFERENCES.contains(&name.as_str())
+                {
                     failures.push(name.clone());
                 }
             }

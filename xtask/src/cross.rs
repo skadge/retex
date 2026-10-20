@@ -7,7 +7,8 @@
 //!    C compiler of the bundled C code (Lua, mimalloc), through
 //!    `cargo-zigbuild`'s wrapper. This finds Unix-only code and `cfg`
 //!    mistakes.
-//! 2. `--wine`: the Windows build of retex typesets the samples under
+//! 2. `--wine`: the tests of the Windows build run under Wine, and
+//!    the Windows build of retex typesets the samples under
 //!    Wine, with this machine's TeX Live (Wine maps `/` to its `Z:` drive),
 //!    and each sample is compared at 300 dpi with its reference PDF (the
 //!    sample gate). This finds what goes wrong with Windows paths, path
@@ -101,7 +102,12 @@ fn write_wrappers(dir: &Path) -> Result<()> {
             ),
         )?;
     }
-    write("ar.sh", "#!/bin/sh\nexec zig ar \"$@\"\n".to_owned())
+    write("ar.sh", "#!/bin/sh\nexec zig ar \"$@\"\n".to_owned())?;
+    // Linking Windows import libraries (raw-dylib) calls MinGW's dlltool.
+    write(
+        "x86_64-w64-mingw32-dlltool",
+        "#!/bin/sh\nexec zig dlltool \"$@\"\n".to_owned(),
+    )
 }
 
 /// `cargo` with the C compiler and archiver of `target`.
@@ -119,7 +125,37 @@ fn cargo(wrappers: &Path, target: &str) -> Command {
     cmd
 }
 
-/// Builds retex for Windows and runs the sample gate under Wine.
+/// Runs the tests of the Windows build under Wine, with this machine's
+/// TeX Live (`cnf`: its `texmf.cnf` directories).
+fn wine_tests(wrappers: &Path, cnf: &str) -> bool {
+    let target = "x86_64-pc-windows-gnu";
+    eprintln!("== tests of {target} under Wine");
+    let mut cmd = cargo(wrappers, target);
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs = vec![wrappers.to_path_buf()];
+    dirs.extend(std::env::split_paths(&path));
+    cmd.env("PATH", std::env::join_paths(dirs).unwrap_or(path))
+        .env("WINEDEBUG", "-all")
+        .env("TEXMFCNF", cnf)
+        .env("CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER", "wine")
+        .env(
+            "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER",
+            wrappers.join("cc-x86_64-windows-gnu.sh"),
+        )
+        .args([
+            "test",
+            "--workspace",
+            "--exclude",
+            "xtask",
+            "--exclude",
+            "retex-fuzz",
+        ])
+        .args(["--lib", "--tests", "--no-fail-fast", "--target", target]);
+    cmd.status().is_ok_and(|s| s.success())
+}
+
+/// Builds retex for Windows and runs the unit tests and the sample gate
+/// under Wine.
 fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> Result<bool> {
     util::require_tools(&["wine", "pdftoppm", "kpsewhich"])?;
     let target = "x86_64-pc-windows-gnu";
@@ -139,6 +175,8 @@ fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> 
         .lines()
         .filter_map(|l| Path::new(l).parent().map(|p| p.display().to_string()))
         .collect();
+    let cnf = cnf.join(";");
+    let tests = filter.is_some() || wine_tests(wrappers, &cnf);
     let tmp = TempDir::new("cross-wine", keep)?;
     let cache = tmp.path().join("cache");
     let mut samples: Vec<PathBuf> = ["m1", "m3", "m4", "m5", "m6"]
@@ -163,7 +201,7 @@ fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> 
             .arg(format!("{name}.tex"))
             .current_dir(&work)
             .env("WINEDEBUG", "-all")
-            .env("TEXMFCNF", cnf.join(";"))
+            .env("TEXMFCNF", &cnf)
             .env("RETEX_CACHE", &cache);
         util::deterministic_env(&mut cmd);
         let run = util::run_logged(&mut cmd, &work.join("retex.out"), Duration::from_secs(600))?;
@@ -196,7 +234,7 @@ fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> 
         "wine: {passed}/{} samples identical, {failed} failed, {expected} expected failures",
         samples.len()
     );
-    Ok(failed == 0)
+    Ok(failed == 0 && tests)
 }
 
 /// Compares two PDFs at 300 dpi.
