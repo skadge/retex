@@ -51,7 +51,7 @@ pub struct FontLoader {
     kpse: retex_kpath::Shared,
     files: HashMap<PathBuf, Arc<OpenTypeFont>>,
     fonts: HashMap<(PathBuf, String, i32), Arc<LoadedFont>>,
-    names: Option<NameDatabase>,
+    names: Option<Arc<NameDatabase>>,
 }
 
 impl std::fmt::Debug for FontLoader {
@@ -131,37 +131,8 @@ impl FontLoader {
     /// The font name database, built on first use.
     fn names(&mut self) -> &NameDatabase {
         if self.names.is_none() {
-            let mut k = self.kpse.borrow_mut();
-            let mut elts = k.search_path(FileFormat::OpenType).to_vec();
-            elts.extend_from_slice(k.search_path(FileFormat::TrueType));
-            drop(k);
-            let mut dirs: Vec<PathBuf> = elts
-                .iter()
-                .map(|e| PathBuf::from(e.trim_start_matches("!!").trim_end_matches('/')))
-                .collect();
-            // Then the system font directories luaotfload also indexes,
-            // unless the search paths cover them already (directories are
-            // scanned recursively). A user's own font directories come
-            // first: luaotfload takes `EB Garamond` from `~/.fonts` rather
-            // than from the TeX tree (observed).
-            let home = std::env::var_os("HOME").map(PathBuf::from);
-            let mut user = Vec::new();
-            for d in crate::fontconfig::font_dirs() {
-                let covered = dirs
-                    .iter()
-                    .any(|e| !e.as_os_str().is_empty() && e != Path::new(".") && d.starts_with(e));
-                if covered {
-                    continue;
-                }
-                if home.as_ref().is_some_and(|h| d.starts_with(h)) {
-                    user.push(d);
-                } else {
-                    dirs.push(d);
-                }
-            }
-            user.append(&mut dirs);
-            let dirs = user;
-            self.names = Some(NameDatabase::scan(&dirs));
+            let dirs = name_dirs(&mut self.kpse.borrow_mut());
+            self.names = Some(NameDatabase::shared(dirs));
         }
         self.names.get_or_insert_default()
     }
@@ -205,4 +176,36 @@ impl FontLoader {
         self.fonts.insert(key, loaded.clone());
         Ok(loaded)
     }
+}
+
+/// The directories the font name database indexes: the OpenType and
+/// TrueType search paths, then the system font directories luaotfload
+/// also indexes, unless the search paths cover them already (directories
+/// are scanned recursively). A user's own font directories come first:
+/// luaotfload takes `EB Garamond` from `~/.fonts` rather than from the TeX
+/// tree (observed).
+pub fn name_dirs(k: &mut retex_kpath::Kpathsea) -> Vec<PathBuf> {
+    let mut elts = k.search_path(FileFormat::OpenType).to_vec();
+    elts.extend_from_slice(k.search_path(FileFormat::TrueType));
+    let mut dirs: Vec<PathBuf> = elts
+        .iter()
+        .map(|e| PathBuf::from(e.trim_start_matches("!!").trim_end_matches('/')))
+        .collect();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut user = Vec::new();
+    for d in crate::fontconfig::font_dirs() {
+        let covered = dirs
+            .iter()
+            .any(|e| !e.as_os_str().is_empty() && e != Path::new(".") && d.starts_with(e));
+        if covered {
+            continue;
+        }
+        if home.as_ref().is_some_and(|h| d.starts_with(h)) {
+            user.push(d);
+        } else {
+            dirs.push(d);
+        }
+    }
+    user.append(&mut dirs);
+    user
 }

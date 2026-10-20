@@ -176,6 +176,22 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 }
 
 impl NameDatabase {
+    /// The database of `dirs`, scanned once per process (the font loader
+    /// and SVG text share it).
+    pub fn shared(dirs: Vec<PathBuf>) -> std::sync::Arc<NameDatabase> {
+        type Cache = Vec<(Vec<PathBuf>, std::sync::Arc<NameDatabase>)>;
+        static CACHE: std::sync::Mutex<Cache> = std::sync::Mutex::new(Vec::new());
+        let mut c = CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, db)) = c.iter().find(|(d, _)| *d == dirs) {
+            return db.clone();
+        }
+        let db = std::sync::Arc::new(NameDatabase::scan(&dirs));
+        c.push((dirs, db.clone()));
+        db
+    }
+
     /// Scans `dirs` recursively for `.otf` and `.ttf` files.
     pub fn scan(dirs: &[PathBuf]) -> NameDatabase {
         // The directories in their order of precedence: a font found in
@@ -196,6 +212,17 @@ impl NameDatabase {
         NameDatabase {
             entries: files.iter().filter_map(|p| NameEntry::read(p)).collect(),
         }
+    }
+
+    /// The files of every member of family `name` (all weights, widths
+    /// and styles), in index order.
+    pub fn family_files(&self, name: &str) -> Vec<&Path> {
+        let n = normalize(name);
+        self.entries
+            .iter()
+            .filter(|e| e.families.contains(&n))
+            .map(|e| e.path.as_path())
+            .collect()
     }
 
     /// Finds the file for font name `name` with `style` at `size` (scaled
