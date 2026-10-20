@@ -192,6 +192,7 @@ fn kpsewhich_accepts(env: &[(&'static str, String)], option: &str, name: &str) -
 }
 
 #[test]
+#[ignore = "slow (30 s): cargo xtask ci --full"]
 fn safe_names_as_kpsewhich() {
     use retex_kpath::Access;
     if !available() {

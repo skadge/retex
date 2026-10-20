@@ -97,6 +97,7 @@ fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
 }
 
 #[test]
+#[ignore = "slow (40 s): cargo xtask ci --full"]
 fn native_hyperxmp_matches_tex_code() {
     let keep = std::env::var_os("RETEX_KEEP_TEST").is_some();
     if !have("hyperxmp.sty") || !have("hyperref.sty") {
@@ -110,8 +111,11 @@ fn native_hyperxmp_matches_tex_code() {
         std::fs::create_dir_all(d).unwrap();
         std::fs::write(d.join("x.tex"), DOC).unwrap();
     }
-    let (native, debug, pdf_n) = run(&dn, true);
-    let (reference, _, pdf_r) = run(&dr, false);
+    let ((native, debug, pdf_n), (reference, _, pdf_r)) = std::thread::scope(|s| {
+        let n = s.spawn(|| run(&dn, true));
+        let r = run(&dr, false);
+        (n.join().unwrap(), r)
+    });
     if !common::macro_matched(&debug, "hyxmp@add@to@xml") {
         eprintln!("hyperxmp version without a native \\hyxmp@add@to@xml; skipped");
         let _ = std::fs::remove_dir_all(&base);

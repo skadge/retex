@@ -182,7 +182,9 @@ fn native_keyval_parse_matches_the_tex_code() {
     let lists: Vec<String> = (0..random).map(|_| list(&mut r)).collect();
     chunks.extend(lists.chunks(30).map(|c| c.to_vec()));
     let (mut total, mut declined) = (0, 0);
-    for (k, chunk) in chunks.iter().enumerate() {
+    let ks: Vec<usize> = (0..chunks.len()).collect();
+    let runs = common::par_map(&ks, |&k| {
+        let chunk = &chunks[k];
         let mut doc = String::from(PREAMBLE);
         for l in chunk {
             writeln!(doc, r"\exp_args:Ne \T {{ {l} }}").unwrap();
@@ -201,6 +203,10 @@ fn native_keyval_parse_matches_the_tex_code() {
         }
         let (native, debug) = run(&dn, true);
         let (reference, _) = run(&dr, false);
+        (native, debug, reference)
+    });
+    for (k, (native, debug, reference)) in runs.into_iter().enumerate() {
+        let chunk = &chunks[k];
         assert!(
             reference.contains("done\n"),
             "document {k}: {reference:.3000}"

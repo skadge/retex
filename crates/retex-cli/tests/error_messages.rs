@@ -4,6 +4,8 @@
 //! prints for it in the default output mode. Run with `RETEX_BLESS=1` to
 //! rewrite the expected files after an intended change.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -55,8 +57,7 @@ fn common_mistakes_have_useful_messages() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    let mut failures = Vec::new();
-    for name in &names {
+    let failures: Vec<String> = common::par_map(&names, |name| {
         let work = std::env::temp_dir().join(format!("retex-errors-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         copy_dir(&cases.join(name), &work);
@@ -75,10 +76,15 @@ fn common_mistakes_have_useful_messages() {
         } else {
             let expected = std::fs::read_to_string(&expected_path).unwrap_or_default();
             if got != expected {
-                failures.push(format!("--- {name}: expected\n{expected}--- got\n{got}"));
+                let _ = std::fs::remove_dir_all(&work);
+                return Some(format!("--- {name}: expected\n{expected}--- got\n{got}"));
             }
         }
         let _ = std::fs::remove_dir_all(&work);
-    }
+        None
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

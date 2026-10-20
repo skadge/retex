@@ -29,7 +29,8 @@ use std::process::{Command, ExitCode};
 const USAGE: &str = "usage: cargo xtask <command> [options]
 
 commands:
-  ci                      fmt --check, clippy -D warnings, tests
+  ci                      fmt --check, clippy -D warnings, tests (not the slow ones)
+         [--full]         all tests, and the minimum Rust version (before a release)
   oracle FILE|DIR|GLOB... compare the candidate engine with lualatex
          [--engine CMD] [--keep] [--single-pass] [--external-passes] [--timeout SECS]
   bench FILE.tex          time lualatex and the candidate engine
@@ -52,9 +53,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let command = args.remove(0);
-    let args = util::Args::new(args);
+    let mut args = util::Args::new(args);
     let result = match command.as_str() {
-        "ci" => Ok(ci()),
+        "ci" => Ok(ci(args.flag("--full"))),
         "oracle" => oracle::run(args),
         "bench" => bench::run(args),
         "pgf" => pgf::run(args),
@@ -88,8 +89,12 @@ fn cargo(args: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
-fn ci() -> bool {
-    let steps: &[&[&str]] = &[
+/// The gate of every commit; with `full`, of a release: the slow tests
+/// too (`#[ignore = "slow: ..."]`) and a check with the minimum Rust
+/// version.
+fn ci(full: bool) -> bool {
+    let test_all: &[&str] = &["test", "--workspace", "--quiet", "--", "--include-ignored"];
+    let mut steps: Vec<&[&str]> = vec![
         &["fmt", "--all", "--check"],
         &[
             "clippy",
@@ -101,9 +106,27 @@ fn ci() -> bool {
         ],
         &["test", "--workspace", "--quiet"],
     ];
+    if full {
+        steps[2] = test_all;
+    }
     for step in steps {
         if !cargo(step) {
             eprintln!("xtask ci: step failed");
+            return false;
+        }
+    }
+    if full {
+        // Through rustup's `cargo`, which selects the toolchain.
+        let msrv = ["+1.88", "check", "--workspace", "--all-targets"];
+        eprintln!("$ cargo {}", msrv.join(" "));
+        let ok = Command::new("cargo")
+            .args(msrv)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            eprintln!(
+                "xtask ci: the minimum Rust version (1.88) fails (rustup toolchain install 1.88)"
+            );
             return false;
         }
     }

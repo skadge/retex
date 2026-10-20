@@ -543,10 +543,17 @@ fn native_l3fp_matches_the_tex_code() {
         .unwrap();
     }
     doc.push_str(POSTAMBLE);
-    std::fs::write(dir.join("fp.tex"), &doc).unwrap();
-
-    let (tex, _) = run(&dir, false);
-    let (native, debug) = run(&dir, true);
+    // The two runs side by side, each in a directory of its own.
+    let (dt, dn) = (dir.join("t"), dir.join("n"));
+    for d in [&dt, &dn] {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::write(d.join("fp.tex"), &doc).unwrap();
+    }
+    let ((tex, _), (native, debug)) = std::thread::scope(|s| {
+        let t = s.spawn(|| run(&dt, false));
+        let n = run(&dn, true);
+        (t.join().unwrap(), n)
+    });
     let lines = 2 * (EDGE.len() + 3 + random + 4 + 3) + 2;
     assert_eq!(
         tex.lines().count(),

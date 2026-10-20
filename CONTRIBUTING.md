@@ -4,7 +4,9 @@
 
 * **Gate.** Every commit passes `cargo xtask ci`, which runs
   `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`
-  and `cargo test --workspace`.
+  and `cargo test --workspace`, except the tests marked
+  `#[ignore = "slow: ..."]`. Before a release, `cargo xtask ci --full` runs
+  those too, and checks the minimum Rust version (`cargo +1.88 check`).
 * **Tests with every change.** Unit tests live next to the code. Behaviour
   observable from TeX gets a differential test against the system `luatex`
   (see *Oracle* below). Every bug fix adds a regression case.

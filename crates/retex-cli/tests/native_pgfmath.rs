@@ -363,8 +363,9 @@ fn native_pgfmathparse_matches_tex_code() {
     }
     let _ = first_function_chunk;
     let mut compared = 0;
-    for (k, exprs) in chunks.iter().enumerate() {
-        let mut doc = document(exprs, k == 2 || k == 3);
+    let ks: Vec<usize> = (0..chunks.len()).collect();
+    let runs = common::par_map(&ks, |&k| {
+        let mut doc = document(&chunks[k], k == 2 || k == 3);
         if k >= radians {
             doc = doc.replace(
                 "\\begin{document}",
@@ -376,6 +377,9 @@ fn native_pgfmathparse_matches_tex_code() {
         }
         let (native, log) = run(&dir, &format!("n{k}"), true);
         let (reference, _) = run(&dir, &format!("r{k}"), false);
+        (native, log, reference)
+    });
+    for (k, (native, log, reference)) in runs.into_iter().enumerate() {
         if !common::macro_matched(&log, "pgfmathparse") {
             eprintln!("pgf version without a native \\pgfmathparse; skipped");
             return;
@@ -489,7 +493,9 @@ fn native_pgfmath_functions_called_directly() {
         );
     }
     let mut compared = 0;
-    for (k, calls) in chunks.iter().enumerate() {
+    let ks: Vec<usize> = (0..chunks.len()).collect();
+    let runs = common::par_map(&ks, |&k| {
+        let calls = &chunks[k];
         let mut doc = String::from(
             "\\documentclass{article}\n\\usepackage{tikz}\n\\makeatletter\n\
              \\def\\mynum{2.5}\\newwrite\\out \\immediate\\openout\\out=\\jobname.res\n\
@@ -508,6 +514,9 @@ fn native_pgfmath_functions_called_directly() {
         }
         let (native, log) = run(&dir, &format!("n{k}"), true);
         let (reference, _) = run(&dir, &format!("r{k}"), false);
+        (native, log, reference)
+    });
+    for (k, (native, log, reference)) in runs.into_iter().enumerate() {
         eprintln!(
             "document {k}: {} native",
             log.matches("pgfmath function native").count()
