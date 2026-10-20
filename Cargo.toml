@@ -33,6 +33,7 @@ mlua = { version = "0.11", features = ["lua53", "vendored"] }
 proptest = "1.7"
 png = "0.18"
 libc = "0.2"
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 libmimalloc-sys = { version = "0.1", default-features = false }
 
 [workspace.lints.rust]

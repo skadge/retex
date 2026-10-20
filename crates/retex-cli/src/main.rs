@@ -14,6 +14,7 @@ static GLOBAL: alloc::MiMalloc = alloc::MiMalloc;
 mod alloc;
 mod bib;
 mod cmdline;
+mod console;
 mod explain;
 mod index;
 mod lint;
@@ -40,10 +41,20 @@ fn cache_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("RETEX_CACHE") {
         return d.into();
     }
-    let base = std::env::var("XDG_CACHE_HOME")
+    // The platform's cache directory: `%LOCALAPPDATA%` on Windows,
+    // `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache` elsewhere.
+    let var = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+    let platform = if cfg!(windows) {
+        var("LOCALAPPDATA").map(std::path::PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| std::path::Path::new(&h).join("Library/Caches"))
+    } else {
+        var("HOME").map(|h| std::path::Path::new(&h).join(".cache"))
+    };
+    let base = var("XDG_CACHE_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|_| std::env::var("HOME").map(|h| std::path::Path::new(&h).join(".cache")))
-        .unwrap_or_else(|_| std::env::temp_dir());
+        .or(platform)
+        .unwrap_or_else(std::env::temp_dir);
     base.join("retex").join(env!("CARGO_PKG_VERSION"))
 }
 
@@ -995,6 +1006,9 @@ const MAN_PAGE: &str = include_str!("../retex.1");
 /// programs of `<cargo home>/bin` (cargo installs nothing but programs).
 /// Done when the page is missing or changed; failures are ignored.
 fn install_man_page() {
+    if cfg!(windows) {
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return;
     };

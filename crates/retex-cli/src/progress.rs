@@ -65,8 +65,9 @@ fn line() -> std::sync::MutexGuard<'static, Line> {
 pub fn enable() {
     {
         let mut l = line();
-        l.enabled =
-            std::io::stderr().is_terminal() && std::env::var_os("TERM").is_none_or(|t| t != "dumb");
+        l.enabled = std::io::stderr().is_terminal()
+            && std::env::var_os("TERM").is_none_or(|t| t != "dumb")
+            && crate::console::escapes();
         l.started = Some(Instant::now());
     }
     resume();

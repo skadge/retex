@@ -16,7 +16,9 @@ struct Style {
 impl Style {
     fn new() -> Self {
         Style {
-            color: std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
+            color: std::io::stderr().is_terminal()
+                && std::env::var_os("NO_COLOR").is_none()
+                && crate::console::escapes(),
         }
     }
 

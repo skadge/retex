@@ -192,7 +192,8 @@ pub fn name_dirs(k: &mut retex_kpath::Kpathsea) -> Vec<PathBuf> {
         .iter()
         .map(|e| PathBuf::from(e.trim_start_matches("!!").trim_end_matches('/')))
         .collect();
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home =
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     let mut user = Vec::new();
     for d in crate::fontconfig::font_dirs() {
         let covered = dirs

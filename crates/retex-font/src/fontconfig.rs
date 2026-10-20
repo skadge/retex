@@ -16,8 +16,60 @@ use std::path::{Path, PathBuf};
 /// The configuration files luaotfload reads.
 const CONFIG_FILES: [&str; 2] = ["/usr/local/etc/fonts/fonts.conf", "/etc/fonts/fonts.conf"];
 
-/// The font directories of the fontconfig configuration, in order.
+/// The system font directories, in order: on macOS and Windows the
+/// platform's (luaotfload's manual: the "standard locations"), then those
+/// of a fontconfig configuration, if there is one.
 pub fn font_dirs() -> Vec<PathBuf> {
+    let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let mut out = platform_dirs(&env);
+    out.extend(fontconfig_dirs());
+    out
+}
+
+/// The standard font directories of macOS.
+#[cfg(target_os = "macos")]
+fn platform_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = env("HOME")
+        .map(|h| Path::new(&h).join("Library/Fonts"))
+        .into_iter()
+        .collect();
+    out.extend(
+        [
+            "/Library/Fonts",
+            "/System/Library/Fonts",
+            "/Network/Library/Fonts",
+        ]
+        .map(PathBuf::from),
+    );
+    out
+}
+
+/// The system and the user's font directories of Windows.
+#[cfg(windows)]
+fn platform_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(w) = env("WINDIR").or_else(|| env("SystemRoot")) {
+        out.push(Path::new(&w).join("Fonts"));
+    }
+    if let Some(l) = env("LOCALAPPDATA") {
+        out.push(
+            Path::new(&l)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Fonts"),
+        );
+    }
+    out
+}
+
+/// None elsewhere: fontconfig's configuration lists them.
+#[cfg(not(any(target_os = "macos", windows)))]
+fn platform_dirs(_env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// The font directories of the fontconfig configuration, in order.
+fn fontconfig_dirs() -> Vec<PathBuf> {
     let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let home = env("HOME");
     let xdg_data =
