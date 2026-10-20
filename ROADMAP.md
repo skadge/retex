@@ -187,10 +187,12 @@ the engine state taken just before the first read of an auxiliary file.
 
 ## 1.0 gates
 
-1.0 is tagged when:
+1.0 is tagged when (1.0.0 was released on 2026-10-20 with the five
+conformance exceptions below accepted):
 
 1. **Conformance**: every test that real luatex passes in the latex2e, l3
-   and pgf suites also passes with retex (open: five tests, see *Status*).
+   and pgf suites also passes with retex (accepted for 1.0: five tests,
+   see *Status*).
 2. **Command line**: every `luatex` option is accepted and has its effect
    (done; see CHANGELOG).
 3. **SyncTeX**: `-synctex=1` writes a `.synctex.gz` file with which
@@ -495,7 +497,7 @@ listed separately.
 | M6 | done: the seven `samples/m6/` documents are raster-identical (babel, polyglossia, babel's `bidi=basic` with Arabic and Hebrew, complex scripts through HarfBuzz, OpenType features, indexes); `cargo xtask babel` passes all 16 tests luatex passes; the local real-world samples are raster-identical to fresh lualatex builds (see below). Known differences: node-mode Devanagari (luaotfload reorders some vowel signs there; documents use `Renderer=HarfBuzz`), and no ActualText spans for reordered `mode=harf` clusters (text extraction only) |
 | M7 | partly done: fuzzing (`crates/retex-fuzz`: TeX, Lua, LaTeX and OpenType inputs), later passes resumed from a snapshot taken at `\begin{document}`. Not yet: nightly CTAN/arXiv corpus runs |
 | speed | the milestones' 10× target is not met: 5.6× on m0, 1.8× on one pass of the project proposal, 1.5× on its full build; P3 is the plan |
-| 1.0 gates | command line and SyncTeX done; conformance open on the five tests above (1.0.0-rc.2) |
+| 1.0 gates | released as 1.0.0 (2026-10-20): command line and SyncTeX done; conformance done except the five tests above (four latex2e, one pgf), accepted for 1.0 |
 | P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros, l3fp and pgfmath under way on branch `perf-native`) |
 | P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
 | P14 | after 1.0: TeX Live 2026 (its LaTeX format does not build yet) |

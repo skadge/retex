@@ -17,7 +17,7 @@ automatic machine-translation of the work of D.E. Knuth and hundreds of
 volunteers who worked after him to make TeX a fantastic typesetting system. All
 credits goes to them.
 
-**Status:** release candidate 2 for 1.0 (1.0.0-rc.2). Large documents compile
+**Status:** 1.0.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
@@ -86,7 +86,7 @@ retex runs the passes the document needs and reports what went wrong, with
 its location in the source:
 
 ```text
-retex 1.0.0-rc.2 · paper.tex
+retex 1.0.0 · paper.tex
 error: undefined command \textbff
   --> ./paper.tex:3:6
   |

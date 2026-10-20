@@ -1,4 +1,4 @@
-retex 1.0.0-rc.2 · main.tex
+retex 1.0.0 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 warning: no package or class uses the option `a4papr` of \documentclass
   --> ./main.tex:1:21

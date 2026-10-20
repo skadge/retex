@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-10-20)
+
+The first stable release. Milestones M0–M6 are done, and so are the
+command-line and SyncTeX gates. Five suite tests that luatex passes still
+fail and are accepted for 1.0: the four latex2e `tlb-utf8-*-cp1252`
+tests (one character of the error context LuaTeX prints after invalid
+UTF-8, read from stale bytes of its input buffer) and the pgf test
+`pgfmanual-en-base-images` (image objects differ from luatex's).
+Changes since 1.0.0-rc.2:
 
 M6, languages and scripts: babel and polyglossia documents, right-to-left
 text and complex scripts are pixel-identical to lualatex's (seven new

@@ -1,4 +1,4 @@
-retex 1.0.0-rc.2 · main.tex
+retex 1.0.0 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 error: \begin{itemize} is ended by \end{enumerate}
   --> ./main.tex:5:15
