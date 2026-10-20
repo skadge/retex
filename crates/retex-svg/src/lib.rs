@@ -20,8 +20,9 @@
 //! * glyphs become shared `<path>` definitions in glyph units, from the
 //!   embedded Type 1, CFF and TrueType programs (Type 3 glyphs are drawn
 //!   from their procedures), placed with `<use>`; over them, the text
-//!   (from the fonts' ToUnicode maps) in transparent `<text>` elements, so
-//!   it can be searched and copied;
+//!   (from the fonts' ToUnicode maps) in `<text>` elements of opacity 0
+//!   (`fill-opacity`: SVG 1.1 has no `transparent` colour, and Inkscape
+//!   paints it black), so it can be searched and copied;
 //! * link annotations become `<a>` elements (`#pageN` for links inside
 //!   the document).
 //!
@@ -370,7 +371,7 @@ pub fn convert(pdf: &PdfFile) -> Converted {
          version=\"1.1\" width=\"{w}pt\" height=\"{h}pt\" viewBox=\"0 0 {w} {h}\" style=\"background-color:#d8d8d8\">\n\
          <sodipodi:namedview id=\"namedview\" pagecolor=\"#ffffff\" bordercolor=\"#666666\" inkscape:document-units=\"pt\">\n\
          {namedview}</sodipodi:namedview>\n\
-         <style>.t{{fill:transparent;font-family:sans-serif;white-space:pre}}</style>\n\
+         <style>.t{{fill:#000;fill-opacity:0;font-family:sans-serif;white-space:pre}}</style>\n\
          <defs>\n{defs}</defs>\n{body}</svg>\n",
         w = n(width),
         h = n(height),
@@ -1467,7 +1468,7 @@ impl Writer<'_> {
                 let (y0, y1) = (r[1].min(r[3]), r[1].max(r[3]));
                 let _ = writeln!(
                     out,
-                    "<a xlink:href=\"{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"transparent\"/></a>",
+                    "<a xlink:href=\"{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"#000\" fill-opacity=\"0\"/></a>",
                     escape(&h),
                     n(x0),
                     n(y0),

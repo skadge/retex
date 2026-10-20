@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* SVG output: the text layer and the link areas are invisible in
+  Inkscape too (`fill-opacity` 0 instead of CSS's `transparent`, which
+  SVG 1.1 does not have and Inkscape painted black: the text appeared
+  twice).
+
 * A manual page, `retex.1`. `cargo install` puts nothing but programs in
   place, so a retex installed by cargo writes its page to
   `<cargo home>/share/man/man1` when it first runs, where `man retex`

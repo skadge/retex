@@ -46,6 +46,9 @@ fn pages_glyphs_text_and_links() {
     // Glyphs as shared outlines, the text in an invisible layer.
     assert!(svg.contains("<use xlink:href=\"#f"));
     assert!(svg.contains(">Hi</text>") && svg.contains(">Two</text>"));
+    // Invisible in SVG 1.1 terms: Inkscape paints CSS's `transparent`
+    // black.
+    assert!(svg.contains("fill-opacity:0") && !svg.contains("transparent"));
     // The rule in red, the link to the second page.
     assert!(svg.contains("fill=\"#ff0000\""));
     assert!(svg.contains("<a xlink:href=\"#page2\">"));
