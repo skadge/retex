@@ -36,6 +36,8 @@ pub struct PdfBackend {
     /// Type 1 font programs by file, and the files embedded (for the log).
     type1_programs: HashMap<PathBuf, Arc<retex_pdf::type1::Type1>>,
     type1_files: Vec<String>,
+    /// The encoding file of each Type 1 font, in the order of first use.
+    type1_encs: Vec<String>,
     /// Included PDF files, parsed once, with the objects already copied.
     pdf_files: HashMap<
         PathBuf,
@@ -67,6 +69,7 @@ impl PdfBackend {
             type1_fonts: HashMap::new(),
             type1_programs: HashMap::new(),
             type1_files: Vec::new(),
+            type1_encs: Vec::new(),
             pdf_files: HashMap::new(),
             pending_images: Vec::new(),
             written_images: Vec::new(),
@@ -368,7 +371,8 @@ impl PdfBackend {
         let entry = self.font_map.as_ref()?.get(&tfm)?;
         let encoding = entry.encoding.as_ref().and_then(|e| {
             let p = find(e, FileFormat::Enc)?;
-            let text = std::fs::read(p).ok()?;
+            let text = std::fs::read(&p).ok()?;
+            self.type1_encs.push(p.to_string_lossy().into_owned());
             Some(retex_pdf::type1::parse_encoding(&String::from_utf8_lossy(
                 &text,
             )))
@@ -825,11 +829,26 @@ impl Backend for PdfBackend {
         let mut doc = self.doc.take()?;
         set_extras(&mut doc, engine);
         let fonts = self.by_pdf_font.clone();
-        let mut embedded: Vec<String> = self.type1_files.clone();
+        // Observed order: encoding files (the last one to be used
+        // first), then OpenType and TrueType fonts, then Type 1 font
+        // files by name.
+        let mut embedded: Vec<String> = Vec::new();
+        for e in &self.type1_encs {
+            let e = format!("{{{e}}}");
+            if !embedded.contains(&e) {
+                embedded.push(e);
+            }
+        }
+        embedded.reverse();
+        let mut type1 = self.type1_files.clone();
+        type1.sort_by(|a, b| {
+            let name = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
+            name(a).cmp(&name(b))
+        });
         let stats = doc.objstm_stats();
         let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;
-            embedded.push(lf.tex.path.to_string_lossy().into_owned());
+            embedded.push(format!("<{}>", lf.tex.path.to_string_lossy()));
             if spec.kind == FontKind::TrueType {
                 let data = std::fs::read(&lf.tex.path).map_err(|e| e.to_string())?;
                 let index = lf
@@ -865,6 +884,7 @@ impl Backend for PdfBackend {
                 return None;
             }
         }
+        embedded.extend(type1.iter().map(|f| format!("<{f}>")));
         let size = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
         Some(Finished {
             objstm: stats.get(),

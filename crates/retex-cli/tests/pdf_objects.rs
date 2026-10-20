@@ -121,7 +121,17 @@ const FIXTURES: &[(&str, &[&str])] = &[
 
 /// The PDF file `engine -ini` writes for fixture `name`.
 fn run(engine: &str, name: &str) -> Vec<u8> {
-    let dir = std::env::temp_dir().join(format!("retex-pdf-objects-{name}-{}", std::process::id()));
+    run_with_log(engine, name).0
+}
+
+/// The PDF file and the log `engine -ini` writes for fixture `name`.
+fn run_with_log(engine: &str, name: &str) -> (Vec<u8>, String) {
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "retex-pdf-objects-{name}-{}-{run}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let tex = format!("{name}.tex");
@@ -135,8 +145,48 @@ fn run(engine: &str, name: &str) -> Vec<u8> {
         .unwrap();
     let pdf = std::fs::read(dir.join(format!("{name}.pdf")))
         .unwrap_or_else(|_| panic!("no PDF:\n{}", String::from_utf8_lossy(&out.stdout)));
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
-    pdf
+    (pdf, log)
+}
+
+/// The files listed at the end of the log, by name: the encoding files
+/// (the last one used first), then the font files in order of name
+/// (observed with LuaTeX 1.22 and 1.24).
+#[test]
+fn embedded_files_in_the_log() {
+    let needs = FIXTURES
+        .iter()
+        .find(|(n, _)| *n == "type1-fonts")
+        .unwrap()
+        .1;
+    let found = Command::new("kpsewhich")
+        .args(needs)
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().count() == needs.len());
+    if !found {
+        eprintln!("type1-fonts: files not installed, skipped");
+        return;
+    }
+    let (_, log) = run_with_log(env!("CARGO_BIN_EXE_retex"), "type1-fonts");
+    let joined: String = log.lines().collect();
+    let at = joined.find("[0])").expect("end of the input");
+    let end = joined.find("Output written").expect("output line");
+    let names: String = joined[at + 4..end]
+        .split_inclusive(['>', '}'])
+        .map(|f| {
+            let (open, close) = (&f[..1], &f[f.len() - 1..]);
+            format!(
+                "{open}{}{close}",
+                f[1..f.len() - 1].rsplit('/').next().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        "{8r.enc}{lm-texnansi.enc}{lm-ec.enc}<cmbx10.pfb><cmr10.pfb><cmsy10.pfb>\
+         <lmbx10.pfb><lmr10.pfb><msbm10.pfb><utmr8a.pfb>"
+    );
 }
 
 #[test]

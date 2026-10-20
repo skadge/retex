@@ -157,7 +157,8 @@ pub struct Finished {
     pub file: String,
     /// Its size in bytes.
     pub size: u64,
-    /// Font files embedded, printed as `<path>` (LuaTeX order).
+    /// Files embedded, as printed: `<font file>`, `{encoding file}`
+    /// (LuaTeX order).
     pub embedded: Vec<String>,
     /// Objects written into object streams, and the number of streams.
     pub objstm: (u32, u32),
@@ -1499,10 +1500,7 @@ impl Engine {
             // Observed: printed one after the other like C strings (log
             // lines up to 80 characters), right after what came before.
             for f in &fin.embedded {
-                let mut text = b"<".to_vec();
-                text.extend_from_slice(f.as_bytes());
-                text.push(b'>');
-                self.printer.print_lua_bytes(&text);
+                self.printer.print_lua_bytes(f.as_bytes());
             }
             self.pdf.objstm_stats = fin.objstm;
             self.print_output_written(&fin.file, self.total_pages, fin.size);
