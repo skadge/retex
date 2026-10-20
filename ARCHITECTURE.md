@@ -12,7 +12,8 @@
 | `retex-lpeg` | LPeg 1.0.1 (the `lpeg` library LuaTeX bundles) and an optional `re` module |
 | `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
 | `retex-pdf` | PDF backend |
-| `retex-image` | Image inclusion: PNG/JPEG headers and resolutions, PDF page boxes, data for embedding (JPEG and most PNGs are copied, not decoded) |
+| `retex-image` | Image inclusion: PNG/JPEG headers and resolutions, PDF page boxes, data for embedding (JPEG and most PNGs are copied, not decoded); SVG images converted into one-page PDF files |
+| `retex-svg` | SVG output (`--output-format=svg`): the pages of the PDF file as one Inkscape-style multi-page SVG document |
 | `retex-cli` | The `retex` binary (package `retex`), with a luatex-compatible command line |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 

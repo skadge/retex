@@ -1,0 +1,1642 @@
+//! SVG output: the pages of a PDF file as one SVG document.
+//!
+//! The document is laid out as Inkscape lays out a multi-page document:
+//! the pages one below the other on one canvas (user units are PDF
+//! points), each declared as an `inkscape:page` in `sodipodi:namedview`
+//! and drawn in its own layer group (`inkscape:groupmode="layer"`, with
+//! the page's number as `id="pageN"`). The PDF content streams are
+//! interpreted:
+//!
+//! * paths, fills and strokes become `<path>` elements with the current
+//!   transformation as their `transform`; clipping paths become
+//!   `<clipPath>`s on groups that close with the graphics state;
+//! * colours of all colour spaces become sRGB; constant opacity, blend
+//!   modes and soft masks become `fill-opacity`/`stroke-opacity`,
+//!   `mix-blend-mode` and `<mask>`s;
+//! * axial and radial shadings become gradients; tiling patterns become
+//!   `<pattern>`s; forms are drawn in place, transparency groups with
+//!   their opacity;
+//! * images become `data:` URIs (JPEG passed through, others as PNG);
+//! * glyphs become shared `<path>` definitions in glyph units, from the
+//!   embedded Type 1, CFF and TrueType programs (Type 3 glyphs are drawn
+//!   from their procedures), placed with `<use>`; over them, the text
+//!   (from the fonts' ToUnicode maps) in transparent `<text>` elements, so
+//!   it can be searched and copied;
+//! * link annotations become `<a>` elements (`#pageN` for links inside
+//!   the document).
+//!
+//! What has no SVG equivalent (mesh shadings, JPEG 2000 images, knockout
+//! groups) is left out, with a warning.
+
+mod cmap;
+mod color;
+mod content;
+mod fonts;
+mod function;
+mod image;
+mod outline;
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::rc::Rc;
+
+use retex_image::PageBox;
+use retex_image::pdf::PdfFile;
+use retex_image::pdf::object::{Dict, Object, Stream};
+
+use color::{ColorSpace, hex};
+use fonts::{Font, GlyphId, Program, decode_name};
+
+/// The converted document.
+pub struct Converted {
+    /// The SVG document.
+    pub svg: String,
+    /// What could not be converted, one note each.
+    pub warnings: Vec<String>,
+}
+
+/// The space between pages, in points.
+const GAP: f64 = 20.0;
+
+/// A number with at most three decimals, no trailing zeros.
+fn n(v: f64) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    let s = format!("{v:.3}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.into() }
+}
+
+/// The numbers of an array object.
+pub(crate) fn nums(o: &Object) -> Vec<f64> {
+    match o {
+        Object::Array(a) => a.iter().filter_map(num).collect(),
+        o => num(o).into_iter().collect(),
+    }
+}
+
+/// A number object's value.
+pub(crate) fn num(o: &Object) -> Option<f64> {
+    o.as_f64()
+}
+
+/// A transformation `[a b c d e f]`: `(x, y)` to `(ax + cy + e, bx + dy + f)`.
+type M = [f64; 6];
+
+const ID: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// `a` then `b`.
+fn mul(a: M, b: M) -> M {
+    [
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+        a[4] * b[0] + a[5] * b[2] + b[4],
+        a[4] * b[1] + a[5] * b[3] + b[5],
+    ]
+}
+
+fn invert(m: M) -> Option<M> {
+    let det = m[0] * m[3] - m[1] * m[2];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
+    Some([a, b, c, d, -(m[4] * a + m[5] * c), -(m[4] * b + m[5] * d)])
+}
+
+fn apply(m: M, x: f64, y: f64) -> (f64, f64) {
+    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+}
+
+fn matrix_attr(m: M) -> String {
+    if m == ID {
+        return String::new();
+    }
+    format!(
+        " transform=\"matrix({} {} {} {} {} {})\"",
+        n(m[0]),
+        n(m[1]),
+        n(m[2]),
+        n(m[3]),
+        n(m[4]),
+        n(m[5])
+    )
+}
+
+fn escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            c if (c as u32) < 0x20 && c != '\t' && c != '\n' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn resolve(pdf: &PdfFile, o: &Object) -> Option<Object> {
+    match o {
+        Object::Ref(..) => pdf.resolve(o).map(|r| r.as_ref().clone()),
+        o => Some(o.clone()),
+    }
+}
+
+/// A paint: a colour or a pattern (with the colour of an uncoloured one).
+#[derive(Clone, Debug)]
+enum Paint {
+    Color([f64; 3]),
+    Pattern(Vec<u8>, Option<[f64; 3]>),
+}
+
+#[derive(Clone)]
+struct GState {
+    ctm: M,
+    fill_cs: ColorSpace,
+    stroke_cs: ColorSpace,
+    fill: Paint,
+    stroke: Paint,
+    fill_alpha: f64,
+    stroke_alpha: f64,
+    blend: Option<String>,
+    line_width: f64,
+    cap: i64,
+    join: i64,
+    miter: f64,
+    dash: Option<(Vec<f64>, f64)>,
+    font: Option<Rc<Font>>,
+    size: f64,
+    char_spacing: f64,
+    word_spacing: f64,
+    hscale: f64,
+    leading: f64,
+    rise: f64,
+    mode: i64,
+    /// Groups opened at this level (clips, masks), closed by `Q`.
+    open: usize,
+}
+
+impl GState {
+    fn new(ctm: M) -> GState {
+        GState {
+            ctm,
+            fill_cs: ColorSpace::Gray,
+            stroke_cs: ColorSpace::Gray,
+            fill: Paint::Color([0.0; 3]),
+            stroke: Paint::Color([0.0; 3]),
+            fill_alpha: 1.0,
+            stroke_alpha: 1.0,
+            blend: None,
+            line_width: 1.0,
+            cap: 0,
+            join: 0,
+            miter: 10.0,
+            dash: None,
+            font: None,
+            size: 0.0,
+            char_spacing: 0.0,
+            word_spacing: 0.0,
+            hscale: 1.0,
+            leading: 0.0,
+            rise: 0.0,
+            mode: 0,
+            open: 0,
+        }
+    }
+}
+
+/// The resources of a content stream.
+#[derive(Clone, Default)]
+struct Resources(Option<Dict>);
+
+impl Resources {
+    fn new(pdf: &PdfFile, o: Option<&Object>) -> Resources {
+        Resources(o.and_then(|o| match resolve(pdf, o)? {
+            Object::Dict(d) => Some(d),
+            _ => None,
+        }))
+    }
+
+    /// Entry `name` of the category (`/Font`, `/XObject`, …), unresolved.
+    fn get(&self, pdf: &PdfFile, category: &[u8], name: &[u8]) -> Option<Object> {
+        let cat = resolve(pdf, self.0.as_ref()?.get(category)?)?;
+        match cat {
+            Object::Dict(d) => d.get(name).cloned(),
+            _ => None,
+        }
+    }
+}
+
+/// One content stream being interpreted.
+struct Frame {
+    res: Resources,
+    /// The stream's default space (to page space): for patterns' matrices.
+    base: M,
+    /// A colour forced on all painting (uncoloured patterns, Type 3
+    /// glyphs with `d1`).
+    forced: Option<[f64; 3]>,
+    depth: u32,
+}
+
+struct Writer<'a> {
+    pdf: &'a PdfFile,
+    defs: String,
+    warnings: Vec<String>,
+    next_id: usize,
+    fonts: HashMap<u32, Rc<Font>>,
+    next_font_key: u32,
+    glyphs: HashMap<(u32, GlyphId), Option<String>>,
+    images: HashMap<(u32, String), String>,
+    page_numbers: HashMap<u32, usize>,
+    /// The current page's box in page space, for `sh`.
+    page_box: [f64; 4],
+}
+
+impl Writer<'_> {
+    fn warn(&mut self, msg: impl Into<String>) {
+        let m = msg.into();
+        if !self.warnings.contains(&m) {
+            self.warnings.push(m);
+        }
+    }
+
+    fn id(&mut self, prefix: &str) -> String {
+        self.next_id += 1;
+        format!("{prefix}{}", self.next_id)
+    }
+}
+
+/// Converts every page of `pdf`.
+pub fn convert(pdf: &PdfFile) -> Converted {
+    let mut w = Writer {
+        pdf,
+        defs: String::new(),
+        warnings: Vec::new(),
+        next_id: 0,
+        fonts: HashMap::new(),
+        next_font_key: 1 << 24,
+        glyphs: HashMap::new(),
+        images: HashMap::new(),
+        page_numbers: HashMap::new(),
+        page_box: [0.0; 4],
+    };
+    let count = pdf.page_count();
+    let mut pages = Vec::new();
+    for i in 1..=count {
+        if let Ok(p) = pdf.page(i) {
+            w.page_numbers.insert(p.obj, i as usize);
+            pages.push(p);
+        }
+    }
+    // The canvas: pages one below the other.
+    let sizes: Vec<(f64, f64)> = pages
+        .iter()
+        .map(|p| {
+            let b = p.bbox(PageBox::Crop);
+            let (w, h) = (b[2] - b[0], b[3] - b[1]);
+            if p.rotate % 180 == 90 { (h, w) } else { (w, h) }
+        })
+        .collect();
+    let width = sizes.iter().map(|s| s.0).fold(0.0, f64::max);
+    let height =
+        sizes.iter().map(|s| s.1).sum::<f64>() + GAP * sizes.len().saturating_sub(1) as f64;
+    let mut namedview = String::new();
+    let mut body = String::new();
+    let mut y = 0.0;
+    for (k, (p, (pw, ph))) in pages.iter().zip(&sizes).enumerate() {
+        let num = k + 1;
+        let _ = writeln!(
+            namedview,
+            "<inkscape:page x=\"0\" y=\"{}\" width=\"{}\" height=\"{}\" id=\"inkscape-page{num}\" inkscape:label=\"{num}\"/>",
+            n(y),
+            n(*pw),
+            n(*ph)
+        );
+        let _ = writeln!(
+            body,
+            "<g id=\"page{num}\" inkscape:groupmode=\"layer\" inkscape:label=\"Page {num}\">\n<rect x=\"0\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"#ffffff\"/>",
+            n(y),
+            n(*pw),
+            n(*ph)
+        );
+        let b = p.bbox(PageBox::Crop);
+        // PDF page space to the canvas: y flipped, the page box at (0, y),
+        // then the page's rotation (clockwise).
+        let flip = match p.rotate {
+            90 => [0.0, 1.0, 1.0, 0.0, -b[1], y - b[0]],
+            180 => [-1.0, 0.0, 0.0, 1.0, b[2], y - b[1]],
+            270 => [0.0, -1.0, -1.0, 0.0, b[3], y + b[2]],
+            _ => [1.0, 0.0, 0.0, -1.0, -b[0], y + b[3]],
+        };
+        let _ = writeln!(body, "<g{}>", matrix_attr(flip));
+        w.page_box = b;
+        let clip = w.id("c");
+        let _ = writeln!(
+            w.defs,
+            "<clipPath id=\"{clip}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>",
+            n(b[0]),
+            n(b[1]),
+            n(b[2] - b[0]),
+            n(b[3] - b[1])
+        );
+        let _ = writeln!(body, "<g clip-path=\"url(#{clip})\">");
+        let res = Resources::new(pdf, p.resources.as_ref());
+        let data = page_contents(pdf, p.contents());
+        let mut frame = Frame {
+            res,
+            base: ID,
+            forced: None,
+            depth: 0,
+        };
+        let mut out = String::new();
+        w.run(&data, &mut frame, GState::new(ID), &mut out);
+        body.push_str(&out);
+        body.push_str("</g>\n");
+        w.links(&p.dict, &mut body);
+        body.push_str("</g>\n</g>\n");
+        y += ph + GAP;
+    }
+    let svg = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \
+         xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" \
+         xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\" \
+         version=\"1.1\" width=\"{w}pt\" height=\"{h}pt\" viewBox=\"0 0 {w} {h}\" style=\"background-color:#d8d8d8\">\n\
+         <sodipodi:namedview id=\"namedview\" pagecolor=\"#ffffff\" bordercolor=\"#666666\" inkscape:document-units=\"pt\">\n\
+         {namedview}</sodipodi:namedview>\n\
+         <style>.t{{fill:transparent;font-family:sans-serif;white-space:pre}}</style>\n\
+         <defs>\n{defs}</defs>\n{body}</svg>\n",
+        w = n(width),
+        h = n(height),
+        defs = w.defs,
+    );
+    Converted {
+        svg,
+        warnings: w.warnings,
+    }
+}
+
+/// The decoded contents of a page (a stream or an array of streams).
+fn page_contents(pdf: &PdfFile, o: Option<&Object>) -> Vec<u8> {
+    let mut data = Vec::new();
+    let Some(o) = o.and_then(|o| resolve(pdf, o)) else {
+        return data;
+    };
+    let streams = match o {
+        Object::Array(a) => a.iter().filter_map(|x| resolve(pdf, x)).collect(),
+        o => vec![o],
+    };
+    for s in streams {
+        if let Object::Stream(s) = s
+            && let Ok(d) = pdf.decode_stream(&s)
+        {
+            data.extend_from_slice(&d);
+            data.push(b'\n');
+        }
+    }
+    data
+}
+
+impl Writer<'_> {
+    /// Interprets `data` with the graphics state `gs`, writing to `out`.
+    fn run(&mut self, data: &[u8], frame: &mut Frame, gs: GState, out: &mut String) {
+        if frame.depth > 24 {
+            self.warn("forms or patterns nested too deeply are left out");
+            return;
+        }
+        let ops = content::parse(data);
+        let mut stack: Vec<GState> = Vec::new();
+        let mut gs = gs;
+        let mut path = String::new();
+        let mut cur = (0.0, 0.0);
+        let mut start = (0.0, 0.0);
+        let mut clip: Option<bool> = None;
+        let mut tm = ID;
+        let mut tlm = ID;
+        for op in &ops {
+            let a = &op.args;
+            let f = |i: usize| a.get(i).and_then(num).unwrap_or(0.0);
+            match op.op.as_slice() {
+                b"q" => {
+                    stack.push(gs.clone());
+                    gs.open = 0;
+                }
+                b"Q" => {
+                    for _ in 0..gs.open {
+                        out.push_str("</g>\n");
+                    }
+                    if let Some(g) = stack.pop() {
+                        gs = g;
+                    } else {
+                        gs.open = 0;
+                    }
+                }
+                b"cm" => gs.ctm = mul([f(0), f(1), f(2), f(3), f(4), f(5)], gs.ctm),
+                b"w" => gs.line_width = f(0),
+                b"J" => gs.cap = f(0) as i64,
+                b"j" => gs.join = f(0) as i64,
+                b"M" => gs.miter = f(0),
+                b"d" => {
+                    let arr = a.first().map(nums).unwrap_or_default();
+                    gs.dash = if arr.is_empty() || arr.iter().all(|v| *v == 0.0) {
+                        None
+                    } else {
+                        Some((arr, f(1)))
+                    };
+                }
+                b"gs" => {
+                    if let Some(Object::Name(nm)) = a.first() {
+                        self.ext_gstate(frame, &mut gs, nm, out);
+                    }
+                }
+                // Paths.
+                b"m" => {
+                    cur = (f(0), f(1));
+                    start = cur;
+                    let _ = write!(path, "M{} {}", n(cur.0), n(cur.1));
+                }
+                b"l" => {
+                    cur = (f(0), f(1));
+                    let _ = write!(path, "L{} {}", n(cur.0), n(cur.1));
+                }
+                b"c" => {
+                    cur = (f(4), f(5));
+                    let _ = write!(
+                        path,
+                        "C{} {} {} {} {} {}",
+                        n(f(0)),
+                        n(f(1)),
+                        n(f(2)),
+                        n(f(3)),
+                        n(f(4)),
+                        n(f(5))
+                    );
+                }
+                b"v" => {
+                    let _ = write!(
+                        path,
+                        "C{} {} {} {} {} {}",
+                        n(cur.0),
+                        n(cur.1),
+                        n(f(0)),
+                        n(f(1)),
+                        n(f(2)),
+                        n(f(3))
+                    );
+                    cur = (f(2), f(3));
+                }
+                b"y" => {
+                    let _ = write!(
+                        path,
+                        "C{} {} {} {} {} {}",
+                        n(f(0)),
+                        n(f(1)),
+                        n(f(2)),
+                        n(f(3)),
+                        n(f(2)),
+                        n(f(3))
+                    );
+                    cur = (f(2), f(3));
+                }
+                b"h" => {
+                    path.push('Z');
+                    cur = start;
+                }
+                b"re" => {
+                    let (x, y, w, h) = (f(0), f(1), f(2), f(3));
+                    let _ = write!(
+                        path,
+                        "M{} {}H{}V{}H{}Z",
+                        n(x),
+                        n(y),
+                        n(x + w),
+                        n(y + h),
+                        n(x)
+                    );
+                    cur = (x, y);
+                    start = cur;
+                }
+                b"W" => clip = Some(false),
+                b"W*" => clip = Some(true),
+                b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"n" => {
+                    let o = op.op.as_slice();
+                    if matches!(o, b"s" | b"b" | b"b*") {
+                        path.push('Z');
+                    }
+                    let fill = matches!(o, b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*");
+                    let stroke = matches!(o, b"S" | b"s" | b"B" | b"B*" | b"b" | b"b*");
+                    let even_odd = matches!(o, b"f*" | b"B*" | b"b*");
+                    if (fill || stroke) && !path.is_empty() {
+                        self.paint(frame, &gs, &path, fill, stroke, even_odd, out);
+                    }
+                    if let Some(eo) = clip.take()
+                        && !path.is_empty()
+                    {
+                        let id = self.id("c");
+                        let rule = if eo { " clip-rule=\"evenodd\"" } else { "" };
+                        let _ = writeln!(
+                            self.defs,
+                            "<clipPath id=\"{id}\"><path d=\"{path}\"{}{rule}/></clipPath>",
+                            matrix_attr(gs.ctm)
+                        );
+                        let _ = writeln!(out, "<g clip-path=\"url(#{id})\">");
+                        gs.open += 1;
+                    }
+                    path.clear();
+                }
+                // Colours.
+                b"CS" | b"cs" => {
+                    let cs = a
+                        .first()
+                        .and_then(|o| {
+                            ColorSpace::parse(self.pdf, o, &|nm| {
+                                frame.res.get(self.pdf, b"ColorSpace", nm)
+                            })
+                        })
+                        .unwrap_or(ColorSpace::Gray);
+                    let init = cs.initial();
+                    let c = Paint::Color(cs.to_rgb(&init));
+                    if op.op == b"CS" {
+                        gs.stroke_cs = cs;
+                        gs.stroke = c;
+                    } else {
+                        gs.fill_cs = cs;
+                        gs.fill = c;
+                    }
+                }
+                b"SC" | b"SCN" | b"sc" | b"scn" => {
+                    let stroke = op.op[0] == b'S';
+                    let cs = if stroke { &gs.stroke_cs } else { &gs.fill_cs };
+                    let comps: Vec<f64> = a.iter().filter_map(num).collect();
+                    let paint = match (cs, a.last()) {
+                        (ColorSpace::Pattern(under), Some(Object::Name(p))) => {
+                            Paint::Pattern(p.clone(), under.as_ref().map(|u| u.to_rgb(&comps)))
+                        }
+                        _ => Paint::Color(cs.to_rgb(&comps)),
+                    };
+                    if stroke {
+                        gs.stroke = paint;
+                    } else {
+                        gs.fill = paint;
+                    }
+                }
+                b"G" | b"g" => {
+                    let c = Paint::Color([f(0).clamp(0.0, 1.0); 3]);
+                    if op.op == b"G" {
+                        (gs.stroke_cs, gs.stroke) = (ColorSpace::Gray, c);
+                    } else {
+                        (gs.fill_cs, gs.fill) = (ColorSpace::Gray, c);
+                    }
+                }
+                b"RG" | b"rg" => {
+                    let c = Paint::Color([f(0), f(1), f(2)].map(|v| v.clamp(0.0, 1.0)));
+                    if op.op == b"RG" {
+                        (gs.stroke_cs, gs.stroke) = (ColorSpace::Rgb, c);
+                    } else {
+                        (gs.fill_cs, gs.fill) = (ColorSpace::Rgb, c);
+                    }
+                }
+                b"K" | b"k" => {
+                    let c = Paint::Color(ColorSpace::Cmyk.to_rgb(&[f(0), f(1), f(2), f(3)]));
+                    if op.op == b"K" {
+                        (gs.stroke_cs, gs.stroke) = (ColorSpace::Cmyk, c);
+                    } else {
+                        (gs.fill_cs, gs.fill) = (ColorSpace::Cmyk, c);
+                    }
+                }
+                b"sh" => {
+                    if let Some(Object::Name(nm)) = a.first()
+                        && let Some(sh) = frame.res.get(self.pdf, b"Shading", nm)
+                        && let Some(grad) = self.gradient(&sh, gs.fill_alpha, None, frame)
+                    {
+                        // A rectangle covering the page, in user space.
+                        let inv = invert(gs.ctm).unwrap_or(ID);
+                        let b = self.page_box;
+                        let pts = [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])]
+                            .map(|(x, y)| apply(inv, x, y));
+                        let (x0, x1) = (
+                            pts.iter().map(|p| p.0).fold(f64::MAX, f64::min),
+                            pts.iter().map(|p| p.0).fold(f64::MIN, f64::max),
+                        );
+                        let (y0, y1) = (
+                            pts.iter().map(|p| p.1).fold(f64::MAX, f64::min),
+                            pts.iter().map(|p| p.1).fold(f64::MIN, f64::max),
+                        );
+                        let _ = writeln!(
+                            out,
+                            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"url(#{grad})\"{}{}/>",
+                            n(x0),
+                            n(y0),
+                            n(x1 - x0),
+                            n(y1 - y0),
+                            matrix_attr(gs.ctm),
+                            blend_attr(&gs)
+                        );
+                    }
+                }
+                b"Do" => {
+                    if let Some(Object::Name(nm)) = a.first() {
+                        self.xobject(frame, &gs, nm, out);
+                    }
+                }
+                // Text.
+                b"BT" => {
+                    tm = ID;
+                    tlm = ID;
+                }
+                b"ET" => {}
+                b"Tc" => gs.char_spacing = f(0),
+                b"Tw" => gs.word_spacing = f(0),
+                b"Tz" => gs.hscale = f(0) / 100.0,
+                b"TL" => gs.leading = f(0),
+                b"Ts" => gs.rise = f(0),
+                b"Tr" => gs.mode = f(0) as i64,
+                b"Tf" => {
+                    if let Some(Object::Name(nm)) = a.first() {
+                        gs.font = self.font(frame, nm);
+                    }
+                    gs.size = f(1);
+                }
+                b"Td" => {
+                    tlm = mul([1.0, 0.0, 0.0, 1.0, f(0), f(1)], tlm);
+                    tm = tlm;
+                }
+                b"TD" => {
+                    gs.leading = -f(1);
+                    tlm = mul([1.0, 0.0, 0.0, 1.0, f(0), f(1)], tlm);
+                    tm = tlm;
+                }
+                b"Tm" => {
+                    tlm = [f(0), f(1), f(2), f(3), f(4), f(5)];
+                    tm = tlm;
+                }
+                b"T*" => {
+                    tlm = mul([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
+                    tm = tlm;
+                }
+                b"Tj" | b"'" | b"\"" | b"TJ" => {
+                    if op.op == b"'" || op.op == b"\"" {
+                        if op.op == b"\"" {
+                            gs.word_spacing = f(0);
+                            gs.char_spacing = f(1);
+                        }
+                        tlm = mul([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
+                        tm = tlm;
+                    }
+                    let items: Vec<Object> = if op.op == b"TJ" {
+                        match a.first() {
+                            Some(Object::Array(v)) => v.clone(),
+                            _ => Vec::new(),
+                        }
+                    } else {
+                        a.last().cloned().into_iter().collect()
+                    };
+                    self.show(frame, &gs, &mut tm, &items, out);
+                }
+                b"d0" | b"d1" | b"BX" | b"EX" | b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP"
+                | b"ri" | b"i" => {}
+                b"BI" => self.warn("inline images are not supported"),
+                _ => {}
+            }
+        }
+        // Groups left open by an unbalanced stream.
+        let open = gs.open + stack.iter().map(|g| g.open).sum::<usize>();
+        for _ in 0..open {
+            out.push_str("</g>\n");
+        }
+    }
+
+    /// The `fill` or `stroke` attribute value of a paint.
+    fn paint_value(&mut self, frame: &Frame, gs: &GState, p: &Paint, alpha: f64) -> String {
+        if let Some(c) = frame.forced {
+            return hex(c);
+        }
+        match p {
+            Paint::Color(c) => hex(*c),
+            Paint::Pattern(name, under) => {
+                let Some(pat) = frame.res.get(self.pdf, b"Pattern", name) else {
+                    return "none".into();
+                };
+                match self.pattern(frame, gs, &pat, *under, alpha) {
+                    Some(id) => format!("url(#{id})"),
+                    None => "none".into(),
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint(
+        &mut self,
+        frame: &Frame,
+        gs: &GState,
+        path: &str,
+        fill: bool,
+        stroke: bool,
+        even_odd: bool,
+        out: &mut String,
+    ) {
+        let mut attrs = String::new();
+        if fill {
+            let v = self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha);
+            let _ = write!(attrs, " fill=\"{v}\"");
+            if even_odd {
+                attrs.push_str(" fill-rule=\"evenodd\"");
+            }
+            if gs.fill_alpha < 1.0 {
+                let _ = write!(attrs, " fill-opacity=\"{}\"", n(gs.fill_alpha));
+            }
+        } else {
+            attrs.push_str(" fill=\"none\"");
+        }
+        if stroke {
+            let v = self.paint_value(frame, gs, &gs.stroke.clone(), gs.stroke_alpha);
+            let _ = write!(attrs, " stroke=\"{v}\"");
+            stroke_attrs(gs, &mut attrs);
+        }
+        let _ = writeln!(
+            out,
+            "<path d=\"{path}\"{attrs}{}{}/>",
+            matrix_attr(gs.ctm),
+            blend_attr(gs)
+        );
+    }
+
+    fn ext_gstate(&mut self, frame: &Frame, gs: &mut GState, name: &[u8], out: &mut String) {
+        let Some(Object::Dict(d)) = frame
+            .res
+            .get(self.pdf, b"ExtGState", name)
+            .and_then(|o| resolve(self.pdf, &o))
+        else {
+            return;
+        };
+        let pdf = self.pdf;
+        let get = |k: &[u8]| d.get(k).and_then(|v| resolve(pdf, v));
+        if let Some(v) = get(b"LW").as_ref().and_then(num) {
+            gs.line_width = v;
+        }
+        if let Some(v) = get(b"LC").and_then(|v| v.as_i64()) {
+            gs.cap = v;
+        }
+        if let Some(v) = get(b"LJ").and_then(|v| v.as_i64()) {
+            gs.join = v;
+        }
+        if let Some(v) = get(b"ML").as_ref().and_then(num) {
+            gs.miter = v;
+        }
+        if let Some(Object::Array(dv)) = get(b"D") {
+            let arr = dv.first().map(nums).unwrap_or_default();
+            gs.dash = (!arr.is_empty()).then(|| (arr, dv.get(1).and_then(num).unwrap_or(0.0)));
+        }
+        if let Some(v) = get(b"ca").as_ref().and_then(num) {
+            gs.fill_alpha = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = get(b"CA").as_ref().and_then(num) {
+            gs.stroke_alpha = v.clamp(0.0, 1.0);
+        }
+        if let Some(bm) = get(b"BM") {
+            let name = match bm {
+                Object::Name(nm) => Some(nm),
+                Object::Array(a) => a.into_iter().find_map(|x| match x {
+                    Object::Name(nm) => Some(nm),
+                    _ => None,
+                }),
+                _ => None,
+            };
+            gs.blend = name.and_then(|nm| blend_css(&decode_name(&nm)).map(str::to_owned));
+        }
+        if let Some(Object::Dict(sm)) = get(b"SMask")
+            && let Some(id) = self.soft_mask(frame, gs, &sm)
+        {
+            let _ = writeln!(out, "<g mask=\"url(#{id})\">");
+            gs.open += 1;
+        }
+    }
+
+    /// A `<mask>` for a soft mask dictionary, in page space.
+    fn soft_mask(&mut self, frame: &Frame, gs: &GState, sm: &Dict) -> Option<String> {
+        let pdf = self.pdf;
+        let g = match sm.get(b"G").and_then(|g| resolve(pdf, g))? {
+            Object::Stream(s) => s,
+            _ => return None,
+        };
+        let alpha = matches!(sm.get(b"S"), Some(Object::Name(nm)) if nm == b"Alpha");
+        let id = self.id("m");
+        let mut inner = String::new();
+        // The backdrop of a luminosity mask outside the group.
+        if !alpha
+            && let Some(bc) = sm.get(b"BC").map(nums)
+            && !bc.is_empty()
+        {
+            let cs = match bc.len() {
+                1 => ColorSpace::Gray,
+                4 => ColorSpace::Cmyk,
+                _ => ColorSpace::Rgb,
+            };
+            let b = self.page_box;
+            let _ = writeln!(
+                inner,
+                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>",
+                n(b[0] - 1e4),
+                n(b[1] - 1e4),
+                n(b[2] - b[0] + 2e4),
+                n(b[3] - b[1] + 2e4),
+                hex(cs.to_rgb(&bc))
+            );
+        }
+        let mut sub = GState::new(gs.ctm);
+        sub.fill_alpha = 1.0;
+        self.form(frame, &sub, &g, &mut inner, true);
+        let kind = if alpha {
+            " style=\"mask-type:alpha\""
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            self.defs,
+            "<mask id=\"{id}\" maskUnits=\"userSpaceOnUse\" x=\"-100000\" y=\"-100000\" width=\"200000\" height=\"200000\"{kind}>\n{inner}</mask>"
+        );
+        Some(id)
+    }
+
+    fn xobject(&mut self, frame: &Frame, gs: &GState, name: &[u8], out: &mut String) {
+        let Some(o) = frame.res.get(self.pdf, b"XObject", name) else {
+            return;
+        };
+        let key = match o {
+            Object::Ref(num, _) => Some(num),
+            _ => None,
+        };
+        let Some(Object::Stream(s)) = resolve(self.pdf, &o) else {
+            return;
+        };
+        match s.dict.get(b"Subtype") {
+            Some(Object::Name(t)) if t == b"Form" => self.form(frame, gs, &s, out, false),
+            Some(Object::Name(t)) if t == b"Image" => self.image(frame, gs, &s, key, out),
+            _ => {}
+        }
+    }
+
+    /// Draws the form `s` in place (a transparency group with the fill
+    /// opacity and blend mode, as one group).
+    fn form(&mut self, frame: &Frame, gs: &GState, s: &Stream, out: &mut String, plain: bool) {
+        let pdf = self.pdf;
+        let m = s
+            .dict
+            .get(b"Matrix")
+            .and_then(|v| resolve(pdf, v))
+            .map(|v| nums(&v))
+            .filter(|v| v.len() == 6);
+        let m = m.map_or(ID, |v| [v[0], v[1], v[2], v[3], v[4], v[5]]);
+        let ctm = mul(m, gs.ctm);
+        let res = match s.dict.get(b"Resources") {
+            Some(r) => Resources::new(pdf, Some(r)),
+            None => frame.res.clone(),
+        };
+        let Ok(data) = pdf.decode_stream(s) else {
+            self.warn("a form's content cannot be decoded");
+            return;
+        };
+        let mut sub = gs.clone();
+        sub.ctm = ctm;
+        sub.open = 0;
+        let mut opened = 0;
+        // Clip to the form's box.
+        if let Some(bb) = s
+            .dict
+            .get(b"BBox")
+            .and_then(|v| resolve(pdf, v))
+            .map(|v| nums(&v))
+            .filter(|v| v.len() == 4)
+        {
+            let id = self.id("c");
+            let (x0, x1) = (bb[0].min(bb[2]), bb[0].max(bb[2]));
+            let (y0, y1) = (bb[1].min(bb[3]), bb[1].max(bb[3]));
+            let _ = writeln!(
+                self.defs,
+                "<clipPath id=\"{id}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}/></clipPath>",
+                n(x0),
+                n(y0),
+                n(x1 - x0),
+                n(y1 - y0),
+                matrix_attr(ctm)
+            );
+            let _ = writeln!(out, "<g clip-path=\"url(#{id})\">");
+            opened += 1;
+        }
+        let group = s.dict.get(b"Group").is_some();
+        if group && !plain && (gs.fill_alpha < 1.0 || gs.blend.is_some()) {
+            let mut attrs = String::new();
+            if gs.fill_alpha < 1.0 {
+                let _ = write!(attrs, " opacity=\"{}\"", n(gs.fill_alpha));
+            }
+            attrs.push_str(&blend_attr(gs));
+            let _ = writeln!(out, "<g{attrs}>");
+            opened += 1;
+            sub.fill_alpha = 1.0;
+            sub.stroke_alpha = 1.0;
+            sub.blend = None;
+        }
+        let mut f = Frame {
+            res,
+            base: ctm,
+            forced: frame.forced,
+            depth: frame.depth + 1,
+        };
+        self.run(&data, &mut f, sub, out);
+        for _ in 0..opened {
+            out.push_str("</g>\n");
+        }
+    }
+
+    fn image(
+        &mut self,
+        frame: &Frame,
+        gs: &GState,
+        s: &Stream,
+        key: Option<u32>,
+        out: &mut String,
+    ) {
+        let fill = match (&frame.forced, &gs.fill) {
+            (Some(c), _) | (None, Paint::Color(c)) => *c,
+            _ => [0.0; 3],
+        };
+        let cache_key = (key.unwrap_or(u32::MAX), hex(fill));
+        let id = match key.and_then(|_| self.images.get(&cache_key).cloned()) {
+            Some(id) => id,
+            None => {
+                let res = frame.res.clone();
+                let pdf = self.pdf;
+                let uri =
+                    match image::image_uri(pdf, s, fill, &|nm| res.get(pdf, b"ColorSpace", nm)) {
+                        Ok(u) => u,
+                        Err(e) => {
+                            self.warn(e);
+                            return;
+                        }
+                    };
+                let id = self.id("i");
+                match uri {
+                    image::ImageData::Plain(uri) => {
+                        let _ = writeln!(
+                            self.defs,
+                            "<image id=\"{id}\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\" xlink:href=\"{uri}\"/>"
+                        );
+                    }
+                    image::ImageData::Masked(uri, mask) => {
+                        let m = self.id("m");
+                        let _ = writeln!(
+                            self.defs,
+                            "<mask id=\"{m}\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"1\" height=\"1\"><image width=\"1\" height=\"1\" preserveAspectRatio=\"none\" xlink:href=\"{mask}\"/></mask>\n\
+                             <g id=\"{id}\" mask=\"url(#{m})\"><image width=\"1\" height=\"1\" preserveAspectRatio=\"none\" xlink:href=\"{uri}\"/></g>"
+                        );
+                    }
+                }
+                if key.is_some() {
+                    self.images.insert(cache_key, id.clone());
+                }
+                id
+            }
+        };
+        let m = mul([1.0, 0.0, 0.0, -1.0, 0.0, 1.0], gs.ctm);
+        let opacity = if gs.fill_alpha < 1.0 {
+            format!(" opacity=\"{}\"", n(gs.fill_alpha))
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            "<use xlink:href=\"#{id}\"{}{opacity}{}/>",
+            matrix_attr(m),
+            blend_attr(gs)
+        );
+    }
+
+    /// A gradient for a shading (or a shading pattern, with its matrix
+    /// `m` from shading space to the painted element's user space).
+    fn gradient(&mut self, sh: &Object, alpha: f64, m: Option<M>, frame: &Frame) -> Option<String> {
+        let pdf = self.pdf;
+        let d = match resolve(pdf, sh)? {
+            Object::Dict(d) => d,
+            Object::Stream(s) => s.dict.clone(),
+            _ => return None,
+        };
+        let get = |k: &[u8]| d.get(k).and_then(|v| resolve(pdf, v));
+        let kind = get(b"ShadingType").and_then(|v| v.as_i64()).unwrap_or(0);
+        if kind != 2 && kind != 3 {
+            self.warn(format!("shadings of type {kind} are not supported"));
+            return None;
+        }
+        let res = frame.res.clone();
+        let cs = get(b"ColorSpace")
+            .and_then(|c| ColorSpace::parse(pdf, &c, &|nm| res.get(pdf, b"ColorSpace", nm)))?;
+        let func = function::Function::parse(pdf, d.get(b"Function")?)?;
+        let coords = get(b"Coords").map(|v| nums(&v)).unwrap_or_default();
+        let dom = get(b"Domain")
+            .map(|v| nums(&v))
+            .filter(|v| v.len() == 2)
+            .unwrap_or_else(|| vec![0.0, 1.0]);
+        let extend: Vec<bool> = match get(b"Extend") {
+            Some(Object::Array(a)) => a.iter().map(|x| matches!(x, Object::Bool(true))).collect(),
+            _ => vec![false, false],
+        };
+        let mut stops: Vec<(f64, [f64; 3], f64)> = func
+            .stops(dom[0], dom[1])
+            .into_iter()
+            .map(|(o, c)| (o, cs.to_rgb(&c), alpha))
+            .collect();
+        let id = self.id("g");
+        let transform = m.map_or(String::new(), |m| {
+            matrix_attr(m).replace(" transform=", " gradientTransform=")
+        });
+        let tag;
+        let geometry;
+        if kind == 2 && coords.len() >= 4 {
+            let (mut x0, mut y0, mut x1, mut y1) = (coords[0], coords[1], coords[2], coords[3]);
+            // No extension at an end: the axis made a little longer, with
+            // a transparent stop there.
+            let (dx, dy) = (x1 - x0, y1 - y0);
+            let ext = 0.001;
+            let (no0, no1) = (
+                !extend.first().copied().unwrap_or(false),
+                !extend.get(1).copied().unwrap_or(false),
+            );
+            if no0 || no1 {
+                let k0 = if no0 { ext } else { 0.0 };
+                let k1 = if no1 { ext } else { 0.0 };
+                let total = 1.0 + k0 + k1;
+                for s in &mut stops {
+                    s.0 = (s.0 + k0) / total;
+                }
+                if no0 {
+                    let first = stops[0];
+                    stops.insert(0, (0.0, first.1, 0.0));
+                    stops.insert(1, (k0 / total * 0.999, first.1, 0.0));
+                }
+                if no1 {
+                    let last = *stops.last()?;
+                    stops.push(((1.0 + k0) / total + (k1 / total) * 0.001, last.1, 0.0));
+                    stops.push((1.0, last.1, 0.0));
+                }
+                (x0, y0, x1, y1) = (x0 - dx * k0, y0 - dy * k0, x1 + dx * k1, y1 + dy * k1);
+            }
+            tag = "linearGradient";
+            geometry = format!(
+                " x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\"",
+                n(x0),
+                n(y0),
+                n(x1),
+                n(y1)
+            );
+        } else if kind == 3 && coords.len() >= 6 {
+            tag = "radialGradient";
+            geometry = format!(
+                " fx=\"{}\" fy=\"{}\" fr=\"{}\" cx=\"{}\" cy=\"{}\" r=\"{}\"",
+                n(coords[0]),
+                n(coords[1]),
+                n(coords[2]),
+                n(coords[3]),
+                n(coords[4]),
+                n(coords[5])
+            );
+        } else {
+            return None;
+        }
+        let mut s =
+            format!("<{tag} id=\"{id}\" gradientUnits=\"userSpaceOnUse\"{geometry}{transform}>");
+        for (o, c, a) in &stops {
+            let op = if *a < 1.0 {
+                format!(" stop-opacity=\"{}\"", n(*a))
+            } else {
+                String::new()
+            };
+            let _ = write!(
+                s,
+                "<stop offset=\"{}\" stop-color=\"{}\"{op}/>",
+                n(o.clamp(0.0, 1.0)),
+                hex(*c)
+            );
+        }
+        let _ = writeln!(s, "</{tag}>");
+        self.defs.push_str(&s);
+        Some(id)
+    }
+
+    /// A paint server for the pattern `pat`, as used by an element whose
+    /// transform is `gs.ctm`.
+    fn pattern(
+        &mut self,
+        frame: &Frame,
+        gs: &GState,
+        pat: &Object,
+        under: Option<[f64; 3]>,
+        alpha: f64,
+    ) -> Option<String> {
+        let pdf = self.pdf;
+        let (dict, stream) = match resolve(pdf, pat)? {
+            Object::Dict(d) => (d, None),
+            Object::Stream(s) => (s.dict.clone(), Some(s)),
+            _ => return None,
+        };
+        let get = |k: &[u8]| dict.get(k).and_then(|v| resolve(pdf, v));
+        let pm = get(b"Matrix").map(|v| nums(&v)).filter(|v| v.len() == 6);
+        let pm = pm.map_or(ID, |v| [v[0], v[1], v[2], v[3], v[4], v[5]]);
+        // Pattern space to the element's user space.
+        let m = mul(mul(pm, frame.base), invert(gs.ctm).unwrap_or(ID));
+        match get(b"PatternType").and_then(|v| v.as_i64()) {
+            Some(2) => {
+                let sh = dict.get(b"Shading")?.clone();
+                self.gradient(&sh, alpha, Some(m), frame)
+            }
+            Some(1) => {
+                let s = stream?;
+                let bb = get(b"BBox").map(|v| nums(&v)).filter(|v| v.len() == 4)?;
+                let xs = get(b"XStep")
+                    .as_ref()
+                    .and_then(num)
+                    .unwrap_or(bb[2] - bb[0]);
+                let ys = get(b"YStep")
+                    .as_ref()
+                    .and_then(num)
+                    .unwrap_or(bb[3] - bb[1]);
+                let uncoloured = get(b"PaintType").and_then(|v| v.as_i64()) == Some(2);
+                let res = match dict.get(b"Resources") {
+                    Some(r) => Resources::new(pdf, Some(r)),
+                    None => frame.res.clone(),
+                };
+                let data = pdf.decode_stream(&s).ok()?;
+                let id = self.id("p");
+                let mut inner = String::new();
+                let mut f = Frame {
+                    res,
+                    base: ID,
+                    forced: if uncoloured {
+                        Some(under.unwrap_or([0.0; 3]))
+                    } else {
+                        None
+                    },
+                    depth: frame.depth + 1,
+                };
+                self.run(&data, &mut f, GState::new(ID), &mut inner);
+                let transform = matrix_attr(m).replace(" transform=", " patternTransform=");
+                let _ = writeln!(
+                    self.defs,
+                    "<pattern id=\"{id}\" patternUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{transform}>\n{inner}</pattern>",
+                    n(bb[0].min(bb[2])),
+                    n(bb[1].min(bb[3])),
+                    n(xs.abs()),
+                    n(ys.abs())
+                );
+                Some(id)
+            }
+            _ => None,
+        }
+    }
+
+    /// The font `name` of the resources.
+    fn font(&mut self, frame: &Frame, name: &[u8]) -> Option<Rc<Font>> {
+        let o = frame.res.get(self.pdf, b"Font", name)?;
+        let key = match o {
+            Object::Ref(num, _) => num,
+            _ => {
+                self.next_font_key += 1;
+                self.next_font_key
+            }
+        };
+        if let Some(f) = self.fonts.get(&key) {
+            return Some(f.clone());
+        }
+        let mut warnings = Vec::new();
+        let f = Font::load(self.pdf, &o, key, &mut |w| warnings.push(w));
+        for w in warnings {
+            self.warn(w);
+        }
+        let f = Rc::new(f?);
+        if matches!(f.program, Program::None) {
+            self.warn(format!(
+                "font {} is not embedded; its text is drawn with a similar font",
+                f.base_font
+            ));
+        }
+        self.fonts.insert(key, f.clone());
+        Some(f)
+    }
+
+    /// The definition of a glyph's outline.
+    fn glyph_def(&mut self, font: &Font, g: &GlyphId) -> Option<String> {
+        let key = (font.key, g.clone());
+        if let Some(id) = self.glyphs.get(&key) {
+            return id.clone();
+        }
+        let id = font.outline(g).filter(|d| !d.is_empty()).map(|d| {
+            let id = self.id("f");
+            let _ = writeln!(self.defs, "<path id=\"{id}\" d=\"{d}\"/>");
+            id
+        });
+        self.glyphs.insert(key, id.clone());
+        id
+    }
+
+    /// Shows the strings and adjustments of `items` (`Tj`, `TJ`).
+    fn show(&mut self, frame: &Frame, gs: &GState, tm: &mut M, items: &[Object], out: &mut String) {
+        let Some(font) = gs.font.clone() else {
+            return;
+        };
+        let size = gs.size;
+        let th = gs.hscale;
+        let base = [size * th, 0.0, 0.0, size, 0.0, gs.rise];
+        let first = mul(mul(base, *tm), gs.ctm);
+        let mut text = String::new();
+        let mut xs: Vec<f64> = Vec::new();
+        let mut advance = 0.0;
+        let type3 = matches!(font.program, Program::Type3 { .. });
+        let fill = if gs.mode == 3 || gs.mode == 7 {
+            None
+        } else {
+            Some(self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha))
+        };
+        for item in items {
+            match item {
+                Object::String(raw) => {
+                    let bytes = content::string_bytes(raw);
+                    for (code, len) in font.codes(&bytes) {
+                        let trm = mul(mul(base, *tm), gs.ctm);
+                        let w0 = if type3 {
+                            font.width(code) * font.matrix[0]
+                        } else {
+                            font.width(code) / 1000.0
+                        };
+                        let adv = (w0 * size
+                            + gs.char_spacing
+                            + if len == 1 && code == 32 {
+                                gs.word_spacing
+                            } else {
+                                0.0
+                            })
+                            * th;
+                        if let Some(fill) = &fill {
+                            self.draw_glyph(frame, gs, &font, code, trm, fill, out);
+                        }
+                        // The text layer: positions in the first glyph's
+                        // units (one em), spread over a ligature's advance.
+                        let t = font.text(code, len);
+                        let k = t.chars().count().max(1);
+                        for (j, c) in t.chars().enumerate() {
+                            xs.push(
+                                (advance + w0 * size * th * j as f64 / k as f64)
+                                    / (size * th).max(1e-9),
+                            );
+                            text.push(c);
+                        }
+                        advance += adv;
+                        *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
+                    }
+                }
+                o => {
+                    let adj = num(o).unwrap_or(0.0);
+                    let adv = -adj / 1000.0 * size * th;
+                    advance += adv;
+                    *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
+                }
+            }
+        }
+        if !text.trim().is_empty() {
+            let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
+            let x: Vec<String> = xs.iter().map(|v| n(*v)).collect();
+            let _ = writeln!(
+                out,
+                "<text class=\"t\" xml:space=\"preserve\" font-size=\"1\" x=\"{}\" y=\"0\"{}>{}</text>",
+                x.join(" "),
+                matrix_attr(flip),
+                escape(&text)
+            );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_glyph(
+        &mut self,
+        frame: &Frame,
+        gs: &GState,
+        font: &Rc<Font>,
+        code: u32,
+        trm: M,
+        fill: &str,
+        out: &mut String,
+    ) {
+        if let Program::Type3 { procs, resources } = &font.program {
+            let Some(GlyphId::Name(nm)) = font.glyph(code) else {
+                return;
+            };
+            let Some(s) = procs.get(&nm) else {
+                return;
+            };
+            let Ok(data) = self.pdf.decode_stream(s) else {
+                return;
+            };
+            let m = mul(font.matrix, trm);
+            let res = match resources {
+                Some(r) => Resources::new(self.pdf, Some(r)),
+                None => frame.res.clone(),
+            };
+            // `d1` glyphs take the current colour.
+            let coloured = data.windows(2).any(|w| w == b"d0");
+            let forced = match (&gs.fill, coloured) {
+                (Paint::Color(c), false) => Some(*c),
+                _ => frame.forced,
+            };
+            let mut f = Frame {
+                res,
+                base: m,
+                forced,
+                depth: frame.depth + 1,
+            };
+            let mut sub = GState::new(m);
+            sub.fill_alpha = gs.fill_alpha;
+            self.run(&data, &mut f, sub, out);
+            return;
+        }
+        let m = mul(font.matrix, trm);
+        let Some(g) = font.glyph(code) else {
+            return;
+        };
+        if matches!(font.program, Program::None) {
+            let text = font.text(code, if font.two_byte { 2 } else { 1 });
+            let family = font
+                .base_font
+                .rsplit('+')
+                .next()
+                .unwrap_or("serif")
+                .to_owned();
+            let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], trm);
+            let _ = writeln!(
+                out,
+                "<text font-family=\"{}, serif\" font-size=\"1\" fill=\"{fill}\"{}>{}</text>",
+                escape(&family),
+                matrix_attr(flip),
+                escape(&text)
+            );
+            return;
+        }
+        let Some(id) = self.glyph_def(font, &g) else {
+            return;
+        };
+        let mut attrs = String::new();
+        let (do_fill, do_stroke) = match gs.mode % 4 {
+            1 => (false, true),
+            2 => (true, true),
+            _ => (true, false),
+        };
+        if do_fill {
+            let _ = write!(attrs, " fill=\"{fill}\"");
+            if gs.fill_alpha < 1.0 {
+                let _ = write!(attrs, " fill-opacity=\"{}\"", n(gs.fill_alpha));
+            }
+        } else {
+            attrs.push_str(" fill=\"none\"");
+        }
+        if do_stroke {
+            let stroke = self.paint_value(frame, gs, &gs.stroke.clone(), gs.stroke_alpha);
+            // The line width in glyph units.
+            let scale = |m: M| (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
+            let k = scale(gs.ctm) / scale(m).max(1e-12);
+            let mut g2 = gs.clone();
+            g2.line_width *= k;
+            let _ = write!(attrs, " stroke=\"{stroke}\"");
+            stroke_attrs(&g2, &mut attrs);
+        }
+        let _ = writeln!(
+            out,
+            "<use xlink:href=\"#{id}\"{attrs}{}{}/>",
+            matrix_attr(m),
+            blend_attr(gs)
+        );
+    }
+
+    /// Links of the page's annotations, over the page.
+    fn links(&mut self, page: &Dict, out: &mut String) {
+        let pdf = self.pdf;
+        let Some(Object::Array(annots)) = page.get(b"Annots").and_then(|a| resolve(pdf, a)) else {
+            return;
+        };
+        for a in annots {
+            let Some(Object::Dict(d)) = resolve(pdf, &a) else {
+                continue;
+            };
+            if !matches!(d.get(b"Subtype"), Some(Object::Name(t)) if t == b"Link") {
+                continue;
+            }
+            let r = d
+                .get(b"Rect")
+                .and_then(|r| resolve(pdf, r))
+                .map(|r| nums(&r))
+                .unwrap_or_default();
+            if r.len() != 4 {
+                continue;
+            }
+            let action = d.get(b"A").and_then(|x| resolve(pdf, x));
+            let href = match action {
+                Some(Object::Dict(act)) => match act.get(b"S") {
+                    Some(Object::Name(s)) if s == b"URI" => {
+                        match act.get(b"URI").and_then(|u| resolve(pdf, u)) {
+                            Some(Object::String(u)) => Some(
+                                String::from_utf8_lossy(&content::string_bytes(&u)).into_owned(),
+                            ),
+                            _ => None,
+                        }
+                    }
+                    Some(Object::Name(s)) if s == b"GoTo" => act
+                        .get(b"D")
+                        .and_then(|dest| self.dest_page(dest))
+                        .map(|p| format!("#page{p}")),
+                    _ => None,
+                },
+                _ => d
+                    .get(b"Dest")
+                    .and_then(|dest| self.dest_page(dest))
+                    .map(|p| format!("#page{p}")),
+            };
+            if let Some(h) = href {
+                let (x0, x1) = (r[0].min(r[2]), r[0].max(r[2]));
+                let (y0, y1) = (r[1].min(r[3]), r[1].max(r[3]));
+                let _ = writeln!(
+                    out,
+                    "<a xlink:href=\"{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"transparent\"/></a>",
+                    escape(&h),
+                    n(x0),
+                    n(y0),
+                    n(x1 - x0),
+                    n(y1 - y0)
+                );
+            }
+        }
+    }
+
+    /// The page number of a destination (an array, or a name looked up
+    /// in the catalog's `/Dests` or `/Names` tree).
+    fn dest_page(&self, dest: &Object) -> Option<usize> {
+        let pdf = self.pdf;
+        let d = resolve(pdf, dest)?;
+        let arr = match &d {
+            Object::Array(a) => a.clone(),
+            Object::Name(_) | Object::String(_) => {
+                let key = match &d {
+                    Object::Name(nm) => decode_name(nm),
+                    Object::String(s) => content::string_bytes(s),
+                    _ => unreachable!(),
+                };
+                let found = self.named_dest(&key)?;
+                match resolve(pdf, &found)? {
+                    Object::Array(a) => a,
+                    Object::Dict(dd) => match dd.get(b"D").and_then(|x| resolve(pdf, x))? {
+                        Object::Array(a) => a,
+                        _ => return None,
+                    },
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        match arr.first()? {
+            Object::Ref(num, _) => self.page_numbers.get(num).copied(),
+            Object::Int(i) => Some(*i as usize + 1),
+            _ => None,
+        }
+    }
+
+    fn named_dest(&self, key: &[u8]) -> Option<Object> {
+        let pdf = self.pdf;
+        let root = match resolve(pdf, pdf.trailer().get(b"Root")?)? {
+            Object::Dict(d) => d,
+            _ => return None,
+        };
+        if let Some(Object::Dict(dests)) = root.get(b"Dests").and_then(|x| resolve(pdf, x))
+            && let Some(v) = dests.get(key)
+        {
+            return Some(v.clone());
+        }
+        let names = match resolve(pdf, root.get(b"Names")?)? {
+            Object::Dict(d) => d,
+            _ => return None,
+        };
+        let tree = resolve(pdf, names.get(b"Dests")?)?;
+        self.name_tree(&tree, key, 0)
+    }
+
+    fn name_tree(&self, node: &Object, key: &[u8], depth: u32) -> Option<Object> {
+        let pdf = self.pdf;
+        if depth > 32 {
+            return None;
+        }
+        let Object::Dict(d) = resolve(pdf, node)? else {
+            return None;
+        };
+        if let Some(Object::Array(pairs)) = d.get(b"Names").and_then(|x| resolve(pdf, x)) {
+            for p in pairs.chunks(2) {
+                if let Object::String(s) = &p[0]
+                    && content::string_bytes(s) == key
+                {
+                    return p.get(1).cloned();
+                }
+            }
+        }
+        if let Some(Object::Array(kids)) = d.get(b"Kids").and_then(|x| resolve(pdf, x)) {
+            for k in kids {
+                if let Some(v) = self.name_tree(&k, key, depth + 1) {
+                    return Some(v);
+                }
+            }
+        }
+        None
+    }
+}
+
+fn stroke_attrs(gs: &GState, attrs: &mut String) {
+    if gs.line_width <= 0.0 {
+        // The thinnest line a device can draw.
+        attrs.push_str(" stroke-width=\"1\" vector-effect=\"non-scaling-stroke\"");
+    } else {
+        let _ = write!(attrs, " stroke-width=\"{}\"", n(gs.line_width));
+    }
+    match gs.cap {
+        1 => attrs.push_str(" stroke-linecap=\"round\""),
+        2 => attrs.push_str(" stroke-linecap=\"square\""),
+        _ => {}
+    }
+    match gs.join {
+        1 => attrs.push_str(" stroke-linejoin=\"round\""),
+        2 => attrs.push_str(" stroke-linejoin=\"bevel\""),
+        _ => {}
+    }
+    if gs.join == 0 && (gs.miter - 4.0).abs() > 1e-9 {
+        let _ = write!(attrs, " stroke-miterlimit=\"{}\"", n(gs.miter.max(1.0)));
+    }
+    if let Some((arr, phase)) = &gs.dash {
+        let v: Vec<String> = arr.iter().map(|x| n(*x)).collect();
+        let _ = write!(attrs, " stroke-dasharray=\"{}\"", v.join(" "));
+        if *phase != 0.0 {
+            let _ = write!(attrs, " stroke-dashoffset=\"{}\"", n(*phase));
+        }
+    }
+    if gs.stroke_alpha < 1.0 {
+        let _ = write!(attrs, " stroke-opacity=\"{}\"", n(gs.stroke_alpha));
+    }
+}
+
+fn blend_attr(gs: &GState) -> String {
+    gs.blend
+        .as_ref()
+        .map_or(String::new(), |b| format!(" style=\"mix-blend-mode:{b}\""))
+}
+
+fn blend_css(name: &[u8]) -> Option<&'static str> {
+    Some(match name {
+        b"Multiply" => "multiply",
+        b"Screen" => "screen",
+        b"Overlay" => "overlay",
+        b"Darken" => "darken",
+        b"Lighten" => "lighten",
+        b"ColorDodge" => "color-dodge",
+        b"ColorBurn" => "color-burn",
+        b"HardLight" => "hard-light",
+        b"SoftLight" => "soft-light",
+        b"Difference" => "difference",
+        b"Exclusion" => "exclusion",
+        b"Hue" => "hue",
+        b"Saturation" => "saturation",
+        b"Color" => "color",
+        b"Luminosity" => "luminosity",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matrices() {
+        let m = mul(
+            [2.0, 0.0, 0.0, 2.0, 1.0, 1.0],
+            [1.0, 0.0, 0.0, 1.0, 10.0, 0.0],
+        );
+        assert_eq!(apply(m, 1.0, 1.0), (13.0, 3.0));
+        let i = invert(m).unwrap();
+        let (x, y) = apply(i, 13.0, 3.0);
+        assert!((x - 1.0).abs() < 1e-9 && (y - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn numbers() {
+        assert_eq!(n(1.0), "1");
+        assert_eq!(n(-0.0001), "0");
+        assert_eq!(n(2.5), "2.5");
+        assert_eq!(n(1.23456), "1.235");
+    }
+}

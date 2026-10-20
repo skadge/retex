@@ -708,6 +708,7 @@ dependencies = [
  "retex-kpath",
  "retex-lua",
  "retex-pdf",
+ "retex-svg",
 ]
 
 [[package]]
@@ -805,6 +806,17 @@ dependencies = [
  "png",
  "retex-image",
  "thiserror",
+]
+
+[[package]]
+name = "retex-svg"
+version = "1.0.0"
+dependencies = [
+ "flate2",
+ "png",
+ "retex-font",
+ "retex-image",
+ "retex-pdf",
 ]
 
 [[package]]
