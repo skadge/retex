@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+* Native macros: hot macros of LaTeX (`\@ifnextchar`), expl3 (l3fp
+  expressions, `\keyval_parse:nnn`, `\__tl_trim_spaces:nn`), pgfmath
+  (`\pgfmathparse`, its functions, `\pgfmathsetlength`), pgf's PDF
+  protocol, xcolor (`\colorlet`, `\color`, colour expressions), etoolbox
+  (`\ifblank`) and hyperxmp run as engine operations, with the same
+  results as their TeX code (differential tests, also against the
+  definitions of TeX Live 2022 to 2026). Each native replaces one known
+  definition and leaves anything else to TeX; `RETEX_NO_NATIVE=1` turns
+  them off. One pass of an ACM article: 4.0 s to 1.8 s; of a longer ACM
+  article: 6.2 s to 4.2 s; of a 30-page proposal: 4.8 s to 4.1 s.
+* Engine: any token whose command is a parameter character (`\alignmark`,
+  a control sequence `\let` to `#`) is one in definitions, as in LuaTeX;
+  TeX Live 2026's LaTeX format builds.
+* xtask: the l3 suite installs l3kernel and l3backend for every module,
+  so its result no longer depends on the order of the workers.
+
 ## 1.0.0 (2026-10-20)
 
 The first stable release. Milestones M0–M6 are done, and so are the

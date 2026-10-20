@@ -208,12 +208,14 @@ conformance exceptions below accepted):
 
 1.1 has three parts, in this order:
 
-1. **Native macros** (from P3): merge branch `perf-native` into `main`.
-   The branch replaces hot LaTeX, expl3, pgfmath, l3fp, xcolor and
+1. **Native macros** (from P3, done): branch `perf-native` is merged.
+   It replaces hot LaTeX, expl3, pgfmath, l3fp, xcolor and
    etoolbox macros by engine operations with the same results.
    **Gate:** every suite, sample and ini-log test stays identical. The
    native differential tests pass against TeX Live 2022 to 2026. `bench/`
-   and the real-world samples are measurably faster.
+   and the real-world samples are measurably faster. (Met: one pass of
+   the ACM article 4.0 s to 1.8 s, of the ACM test article 6.2 s to 4.2 s,
+   of the project proposal 4.8 s to 4.1 s; `bench/` 2–10% faster.)
 2. **SVG** (P1, and SVG output):
    - **Import**: native SVG images as P1 describes them.
    - **Output**: `--output-format=svg` writes one SVG file per page next
@@ -495,12 +497,8 @@ TeX. The differential tests run against another year with
 `RETEX_TEST_TL=<dir>` (a tree of that year's runtime archives and a format
 retex built from it, see `crates/retex-cli/tests/common`), and
 `RETEX_NATIVE_DEBUG=2` prints each dependency's fingerprint to compare
-versions. TeX Live 2026's kernel (LaTeX 2026-06) does not build a format
-yet: hook code is expanded when added (`\AddToHook{file/x.sty/after}
-{\ifdim…}` fails), through `\__hook_double_hashes_output_aux:N`, whose
-`\if_meaning:w \tex_alignmark:D \tex_alignmark:D #1` is true in retex as
-in LuaTeX 1.22; presumably it needs TeX Live 2026's LuaTeX. Not
-investigated further.
+versions. With TeX Live 2026 (LaTeX 2026-06, expl3 2026-09, pgf 3.1.12)
+the natives bind too, and their differential tests pass (see P14).
 
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
@@ -673,16 +671,15 @@ graphics. LuaTeX handles them poorly. Partly shared with P1's SVG
 rendering.
 
 ### P14 — TeX Live 2026 (and other TeX Live versions)
-retex follows LuaTeX 1.22 and TeX Live 2025, the installed reference. With
-TeX Live 2026's LaTeX, retex cannot build the format: the kernel's hook
-code (`\__hook_double_hashes_output_aux:N`, an `\if_meaning:w` of
-`\tex_alignmark:D`) relies on behaviour of the LuaTeX that TeX Live 2026
-ships. Observe that luatex (running it, not reading its source), implement
-the differences, choosing between the 1.22 and newer behaviour from the
-format or kernel loaded, and keep TeX Live 2025's exactly as it is. The
-native macros already accept the definitions of TeX Live 2022–2024 (branch
-`perf-native`); 2026's follow once its format builds. Findings so far:
-`docs/tl2026.md` on that branch.
+retex follows LuaTeX 1.22 and TeX Live 2025, the installed reference.
+TeX Live 2026 ships LuaTeX 1.24. Observe that luatex (running it, not
+reading its source), implement the differences, choosing between the 1.22
+and newer behaviour from the format or kernel loaded, and keep TeX Live
+2025's exactly as it is. retex builds the TeX Live 2026 format (an
+`\alignmark` token is a parameter character in definitions, as in
+LuaTeX), and the native macros accept the definitions of TeX Live 2022 to
+2026. Open: ToUnicode CMaps for Type 1 fonts, which the 2026 kernel turns
+on, and LuaTeX 1.24's math italic corrections. Findings: `docs/tl2026.md`.
 
 ## Status
 
@@ -701,8 +698,8 @@ listed separately.
 | M7 | partly done: fuzzing (`crates/retex-fuzz`: TeX, Lua, LaTeX and OpenType inputs), later passes resumed from a snapshot taken at `\begin{document}`. Not yet: nightly CTAN/arXiv corpus runs |
 | speed | the milestones' 10× target is not met: 5.6× on m0, 1.8× on one pass of the project proposal, 1.5× on its full build; P3 is the plan |
 | 1.0 gates | released as 1.0.0 (2026-10-20): command line and SyncTeX done; conformance done except the five tests above (four latex2e, one pgf), accepted for 1.0 |
-| 1.1 | under way: native macros (`perf-native` merge), SVG import and output, TeX Live 2026 |
-| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros, l3fp and pgfmath under way on branch `perf-native`) |
+| 1.1 | under way: native macros merged; SVG import and output and TeX Live 2026 open |
+| P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros merged for 1.1; the generic stages open) |
 | P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
-| P14 | after 1.0: TeX Live 2026 (its LaTeX format does not build yet) |
+| P14 | part of 1.1: the TeX Live 2026 format builds; output not yet identical to TeX Live 2026's lualatex |
 | real-world samples | raster-identical to fresh lualatex builds (TeX Live 2025, lualatex, biber, lualatex ×2): the ACM article (3 pages), the ACM test article (9 pages; its stored reference predates the current TeX Live packages) and the 30-page project proposal (biblatex, TikZ, many packages: 44 s from a clean directory with retex, 68 s with lualatex, biber and lualatex ×2) |
