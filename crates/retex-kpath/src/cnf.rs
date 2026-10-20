@@ -99,7 +99,8 @@ mod tests {
         cnf.parse("A = 1\nA = 2 % comment\nB.lualatex = x;y\nB = z\n");
         cnf.parse("A = 3\n");
         assert_eq!(cnf.get("A", "lualatex"), Some("1"));
-        assert_eq!(cnf.get("B", "lualatex"), Some("x:y"));
+        let sep = format!("x{}y", crate::SEP);
+        assert_eq!(cnf.get("B", "lualatex"), Some(&sep[..]));
         assert_eq!(cnf.get("B", "tex"), Some("z"));
     }
 

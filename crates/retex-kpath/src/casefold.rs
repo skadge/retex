@@ -27,7 +27,7 @@ pub fn find(dir: &Path, name: &str) -> Option<PathBuf> {
     let dir = if sub.is_empty() {
         dir.to_path_buf()
     } else {
-        dir.join(sub)
+        PathBuf::from(crate::join(&dir.to_string_lossy(), sub))
     };
     let mut hits: Vec<PathBuf> = std::fs::read_dir(&dir)
         .ok()?
@@ -37,7 +37,12 @@ pub fn find(dir: &Path, name: &str) -> Option<PathBuf> {
                 .to_str()
                 .is_some_and(|n| n.eq_ignore_ascii_case(base))
         })
-        .map(|e| dir.join(e.file_name()))
+        .map(|e| {
+            PathBuf::from(crate::join(
+                &dir.to_string_lossy(),
+                &e.file_name().to_string_lossy(),
+            ))
+        })
         .filter(|p| p.is_file())
         .collect();
     hits.sort();

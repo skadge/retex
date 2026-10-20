@@ -148,13 +148,15 @@ fn similar(name: &str) -> Option<String> {
         let s = f.file_stem()?.to_string_lossy().into_owned();
         let d = distance(&stem, &s);
         if d <= 2 && best.as_ref().is_none_or(|(b, _)| d < *b) {
-            best = Some((
-                d,
-                dir.join(&f)
-                    .to_string_lossy()
-                    .trim_start_matches("./")
-                    .to_string(),
-            ));
+            // As the user would type it: without `./`, with `/`.
+            let dir = dir.to_string_lossy();
+            let file = f.to_string_lossy();
+            let shown = if dir == "." {
+                file.into_owned()
+            } else {
+                format!("{}/{file}", dir.trim_end_matches(['/', '\\']))
+            };
+            best = Some((d, shown));
         }
     }
     best.map(|(_, s)| s)

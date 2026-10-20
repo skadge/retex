@@ -929,9 +929,14 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
     if let Some(p) = usable.first() {
         let dir = shown_dir(ctx, p);
         let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+        // With `/`, as TeX names files (also on Windows).
+        let rel: Vec<_> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect();
         d.notes.push(format!(
             "there is {}, in a directory retex does not search",
-            rel.display()
+            rel.join("/")
         ));
         d.help.push(format!(
             "give the path: \\includegraphics{{{}/{base}}}",

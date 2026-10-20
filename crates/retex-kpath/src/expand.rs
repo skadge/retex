@@ -204,16 +204,17 @@ mod tests {
             vec!["a/x", "b/x", "a/y", "b/y"]
         );
         assert_eq!(
-            brace_expand_path(".:{/a,!!/b}/tex//"),
+            brace_expand_path(&format!(".{SEP}{{/a,!!/b}}/tex//")),
             vec![".", "/a/tex//", "!!/b/tex//"]
         );
     }
 
     #[test]
     fn defaults() {
-        assert_eq!(expand_default(":x", "D"), "D:x");
-        assert_eq!(expand_default("x:", "D"), "x:D");
-        assert_eq!(expand_default("x::y", "D"), "x:D:y");
+        let s = |t: &str| t.replace(':', &SEP.to_string());
+        assert_eq!(expand_default(&s(":x"), "D"), s("D:x"));
+        assert_eq!(expand_default(&s("x:"), "D"), s("x:D"));
+        assert_eq!(expand_default(&s("x::y"), "D"), s("x:D:y"));
         assert_eq!(expand_default("x", "D"), "x");
     }
 }

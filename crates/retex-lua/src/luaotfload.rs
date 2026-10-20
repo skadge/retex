@@ -533,7 +533,7 @@ fn names_cache_dir(e: &mut retex_engine::Engine) -> String {
     let root = k
         .var_value("TEXMFCACHE")
         .unwrap_or_default()
-        .split(':')
+        .split(retex_kpath::SEP)
         .find(|d| {
             !d.is_empty() && k.name_ok(d, retex_kpath::Access::Write, true).is_ok() && writable(d)
         })

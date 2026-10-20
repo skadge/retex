@@ -482,7 +482,7 @@ impl Kpathsea {
         let dirs = self.dirs.expand(elt);
         for dir in &dirs {
             for name in names {
-                let candidate = Path::new(dir).join(name);
+                let candidate = PathBuf::from(join(dir, name));
                 if candidate.is_file() {
                     return Some(candidate);
                 }
@@ -564,6 +564,16 @@ fn parent(p: &str) -> String {
         Some(0) => "/".to_owned(),
         Some(i) => trimmed[..i].to_owned(),
         None => ".".to_owned(),
+    }
+}
+
+/// `dir/name`, with `/` as kpathsea joins names, also on Windows (where
+/// `Path::join` would put `\\`): `./paper.tex` appears in logs as such.
+pub(crate) fn join(dir: &str, name: &str) -> String {
+    if dir.ends_with('/') || (cfg!(windows) && dir.ends_with('\\')) {
+        format!("{dir}{name}")
+    } else {
+        format!("{dir}/{name}")
     }
 }
 
