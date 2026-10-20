@@ -1,5 +1,7 @@
 //! Image inclusion: what `\saveimageresource` needs to know about PNG,
-//! JPEG and PDF files, and the data the PDF backend embeds.
+//! JPEG, PDF and SVG files, and the data the PDF backend embeds. An SVG
+//! file is converted into a one-page PDF file ([`svg`]) and from then on
+//! is a PDF page.
 //!
 //! [`probe`] reads an image's size and resolution (or a PDF page's box);
 //! [`natural_size`] turns them into TeX dimensions the way LuaTeX does.
@@ -11,6 +13,7 @@
 pub mod jpeg;
 pub mod pdf;
 pub mod png;
+pub mod svg;
 
 /// Errors while reading an image.
 #[derive(Debug, thiserror::Error)]
@@ -120,6 +123,12 @@ pub fn kind_of(data: &[u8]) -> Option<Kind> {
 /// Reads what `\saveimageresource` needs: for a PDF, page `page`
 /// (1-based) and its box `page_box`.
 pub fn probe(data: &[u8], page: u32, page_box: PageBox) -> Result<Info, Error> {
+    if svg::is_svg(data) {
+        let c = svg::to_pdf(data, None)?;
+        let mut f = pdf::PdfFile::from_vec(c.pdf)?;
+        f.notes = c.warnings;
+        return pdf_info(&f, page, page_box);
+    }
     match kind_of(data).ok_or(Error::UnknownFormat)? {
         Kind::Png => png::probe(data),
         Kind::Jpeg => jpeg::probe(data),
@@ -135,6 +144,9 @@ pub fn pdf_info(doc: &pdf::PdfFile, page: u32, page_box: PageBox) -> Result<Info
     let mut warnings = Vec::new();
     if p.bad_rotate {
         warnings.push(("pdf inclusion".to_owned(), pdf::BAD_ROTATE.to_owned()));
+    }
+    for n in &doc.notes {
+        warnings.push(("svg inclusion".to_owned(), n.clone()));
     }
     Ok(Info {
         kind: Kind::Pdf,
@@ -161,7 +173,7 @@ pub fn probe_file(path: &std::path::Path, page: u32, page_box: PageBox) -> Resul
         .take(HEAD as u64)
         .read_to_end(&mut head)
         .map_err(io)?;
-    if kind_of(&head) == Some(Kind::Pdf) {
+    if kind_of(&head) == Some(Kind::Pdf) || svg::is_svg(&head) {
         // Parsed once per file (see `PdfFile::open_cached`).
         return pdf_info(&*pdf::PdfFile::open_cached(path)?, page, page_box);
     }

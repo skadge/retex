@@ -215,6 +215,8 @@ pub struct PdfFile {
     page_cache: RefCell<HashMap<u32, Rc<Page>>>,
     /// Per page tree node: its kids with cumulative page counts.
     kid_tables: RefCell<HashMap<u32, Rc<KidTable>>>,
+    /// For a file converted from SVG, what could not be converted.
+    pub notes: Vec<String>,
 }
 
 /// Maximum depth of the page tree and of reference chains.
@@ -226,10 +228,16 @@ impl PdfFile {
         PdfFile::from_vec(data.to_vec())
     }
 
-    /// Reads the file at `path`.
+    /// Reads the file at `path`; an SVG file is converted first.
     pub fn open(path: &std::path::Path) -> Result<PdfFile, Error> {
         let data = std::fs::read(path)
             .map_err(|e| Error::Malformed(format!("{}: {e}", path.display())))?;
+        if crate::svg::is_svg(&data) {
+            let c = crate::svg::to_pdf(&data, path.parent())?;
+            let mut f = PdfFile::from_vec(c.pdf)?;
+            f.notes = c.warnings;
+            return Ok(f);
+        }
         PdfFile::from_vec(data)
     }
 
@@ -279,6 +287,7 @@ impl PdfFile {
             objstms: RefCell::new(HashMap::new()),
             page_cache: RefCell::new(HashMap::new()),
             kid_tables: RefCell::new(HashMap::new()),
+            notes: Vec::new(),
         };
         file.read_xref().ok_or_else(failed)?;
         // Lookups made while the sections were incomplete may have failed.

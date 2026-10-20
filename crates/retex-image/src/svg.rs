@@ -1,0 +1,1501 @@
+//! SVG images: an SVG file becomes a one-page PDF file in memory, which is
+//! then included like any other PDF page (sizes, boxes, caching and form
+//! XObjects unchanged).
+//!
+//! `usvg` parses the file and resolves CSS, `use`, units, inheritance and
+//! the text layout; this module writes the resulting tree as PDF:
+//!
+//! * groups: `cm`; opacity, blend modes, isolation and masks through
+//!   transparency group form XObjects and soft masks;
+//! * paths: fills (non-zero, even-odd), strokes (width, caps, joins, miter
+//!   limit, dashes) in colours, gradients (axial and radial shadings,
+//!   painted with `sh` inside the shape's clip; `repeat`/`reflect` by
+//!   repeating the stops; stop opacities through a soft mask) and tiling
+//!   patterns;
+//! * clip paths: one clipping path made of all their shapes;
+//! * images: JPEG passed through, PNG decoded (alpha as `SMask`), nested
+//!   SVG images drawn in place; GIF and WebP are left out;
+//! * text: the glyph outlines `usvg` produced, and over them an invisible
+//!   copy of the text (rendering mode 3, a Type 3 font without glyphs and
+//!   with a ToUnicode map) so that the text can be searched and copied;
+//! * filters are left out (the figure is drawn without them).
+//!
+//! One SVG user unit (a CSS pixel, 1/96 in) is 0.75 bp, as in Inkscape's
+//! PDF export.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use usvg::tiny_skia_path::{self as tsp, PathSegment};
+use usvg::{BlendMode, FillRule, Group, ImageKind, Node, Paint, SpreadMethod, Transform};
+
+use crate::Error;
+
+/// Finds the files of a font family (all its members; the best match for
+/// the weight and style is chosen among them) for SVG text.
+pub type FontFinder = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
+
+thread_local! {
+    static FINDER: RefCell<Option<Arc<FontFinder>>> = const { RefCell::new(None) };
+}
+
+/// Sets how SVG text finds its fonts (on this thread). Without a finder,
+/// text in SVG files is left out.
+pub fn set_font_finder(f: Arc<FontFinder>) {
+    FINDER.with_borrow_mut(|x| *x = Some(f));
+}
+
+/// Whether `data` is an SVG file: XML whose first element is `svg`, or
+/// gzip-compressed (`.svgz`) such XML.
+pub fn is_svg(data: &[u8]) -> bool {
+    if data.starts_with(&[0x1f, 0x8b]) {
+        let mut head = Vec::new();
+        let mut dec = flate2::read::GzDecoder::new(data);
+        let mut buf = [0u8; 4096];
+        while head.len() < 4096 {
+            match std::io::Read::read(&mut dec, &mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => head.extend_from_slice(&buf[..n]),
+            }
+        }
+        return is_svg_text(&head);
+    }
+    is_svg_text(data)
+}
+
+fn is_svg_text(data: &[u8]) -> bool {
+    let mut d = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data);
+    for _ in 0..64 {
+        d = d.trim_ascii_start();
+        if d.starts_with(b"<!--") {
+            let Some(i) = find(d, b"-->") else {
+                return false;
+            };
+            d = &d[i + 3..];
+        } else if d.starts_with(b"<?") {
+            let Some(i) = find(d, b"?>") else {
+                return false;
+            };
+            d = &d[i + 2..];
+        } else if d.starts_with(b"<!DOCTYPE") || d.starts_with(b"<!doctype") {
+            // An internal subset ends with `]>`.
+            let gt = find(d, b">");
+            let open = find(d, b"[");
+            let end = match (open, gt) {
+                (Some(o), Some(g)) if o < g => find(d, b"]>").map(|i| i + 2),
+                (_, g) => g.map(|i| i + 1),
+            };
+            let Some(i) = end else {
+                return false;
+            };
+            d = &d[i..];
+        } else {
+            let name = d.strip_prefix(b"<").unwrap_or(b"");
+            let name = name
+                .iter()
+                .position(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/')
+                .map_or(name, |i| &name[..i]);
+            return name == b"svg" || name.ends_with(b":svg");
+        }
+    }
+    false
+}
+
+fn find(d: &[u8], pat: &[u8]) -> Option<usize> {
+    d.windows(pat.len()).position(|w| w == pat)
+}
+
+/// A converted SVG file.
+pub struct Converted {
+    /// The PDF file.
+    pub pdf: Vec<u8>,
+    /// What could not be converted, one note each.
+    pub warnings: Vec<String>,
+}
+
+/// Converts the SVG file `data` (relative references resolved against
+/// `dir`) into a one-page PDF file.
+pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
+    let opt = usvg::Options {
+        resources_dir: dir.map(Path::to_path_buf),
+        font_resolver: font_resolver(),
+        ..usvg::Options::default()
+    };
+    let tree =
+        usvg::Tree::from_data(data, &opt).map_err(|e| Error::Malformed(format!("SVG: {e}")))?;
+    let mut w = Writer {
+        pdf: Pdf::default(),
+        warnings: Vec::new(),
+        tree: &tree,
+        text_fonts: Vec::new(),
+        text_codes: HashMap::new(),
+        upem: HashMap::new(),
+        empty_glyph: None,
+        transparency: false,
+    };
+    let size = tree.size();
+    let (wpt, hpt) = (size.width() * 0.75, size.height() * 0.75);
+    let mut c = Canvas::default();
+    c.cm(Transform::from_row(0.75, 0.0, 0.0, -0.75, 0.0, hpt));
+    w.children(&mut c, tree.root());
+    let catalog = w.pdf.reserve();
+    let pages = w.pdf.reserve();
+    let page = w.pdf.reserve();
+    let res = c.res.dict();
+    let contents = w.pdf.stream("", c.ops.as_bytes());
+    w.finish_text_fonts();
+    w.pdf
+        .set(catalog, format!("<</Type/Catalog/Pages {pages} 0 R>>"));
+    w.pdf
+        .set(pages, format!("<</Type/Pages/Kids[{page} 0 R]/Count 1>>"));
+    let group = if w.transparency {
+        "/Group<</S/Transparency/CS/DeviceRGB>>"
+    } else {
+        ""
+    };
+    w.pdf.set(
+        page,
+        format!(
+            "<</Type/Page/Parent {pages} 0 R/MediaBox[0 0 {} {}]{group}/Resources {res}/Contents {contents} 0 R>>",
+            n(wpt),
+            n(hpt)
+        ),
+    );
+    let warnings = w.warnings;
+    Ok(Converted {
+        pdf: w.pdf.finish(catalog),
+        warnings,
+    })
+}
+
+/// Generic families, as the fonts a Linux desktop would choose.
+const SERIF: &[&str] = &[
+    "DejaVu Serif",
+    "Liberation Serif",
+    "Noto Serif",
+    "TeX Gyre Termes",
+];
+const SANS: &[&str] = &[
+    "DejaVu Sans",
+    "Liberation Sans",
+    "Noto Sans",
+    "TeX Gyre Heros",
+];
+const MONO: &[&str] = &[
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "TeX Gyre Cursor",
+];
+
+/// usvg's font selection, loading the font files the finder names on
+/// demand (instead of all installed fonts up front).
+fn font_resolver() -> usvg::FontResolver<'static> {
+    let Some(finder) = FINDER.with_borrow(Clone::clone) else {
+        return usvg::FontResolver::default();
+    };
+    let loaded: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
+    let load = {
+        let loaded = loaded.clone();
+        let finder = finder.clone();
+        move |db: &mut Arc<usvg::fontdb::Database>, name: &str| -> bool {
+            let files = finder(name);
+            let mut l = loaded
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for path in &files {
+                if l.insert(path.clone())
+                    && let Ok(data) = std::fs::read(path)
+                {
+                    Arc::make_mut(db).load_font_data(data);
+                }
+            }
+            !files.is_empty()
+        }
+    };
+    let load = Arc::new(load);
+    let load2 = load.clone();
+    let generic = move |db: &mut Arc<usvg::fontdb::Database>| {
+        for (list, set) in [(SERIF, 0), (SANS, 1), (MONO, 2)] {
+            if let Some(name) = list.iter().find(|n| load(db, n)) {
+                let db = Arc::make_mut(db);
+                match set {
+                    0 => {
+                        db.set_serif_family(*name);
+                        db.set_cursive_family(*name);
+                        db.set_fantasy_family(*name);
+                    }
+                    1 => db.set_sans_serif_family(*name),
+                    _ => db.set_monospace_family(*name),
+                }
+            }
+        }
+    };
+    let generic = Arc::new(generic);
+    let generic2 = generic.clone();
+    let default_font = usvg::FontResolver::default_font_selector();
+    let default_fallback = usvg::FontResolver::default_fallback_selector();
+    usvg::FontResolver {
+        select_font: Box::new(move |font, db| {
+            for f in font.families() {
+                if let usvg::FontFamily::Named(name) = f {
+                    load2(db, name);
+                }
+            }
+            generic(db);
+            default_font(font, db)
+        }),
+        select_fallback: Box::new(move |c, used, db| {
+            generic2(db);
+            default_fallback(c, used, db)
+        }),
+    }
+}
+
+/// The objects of the PDF file being written.
+#[derive(Default)]
+struct Pdf {
+    objs: Vec<Option<Vec<u8>>>,
+}
+
+impl Pdf {
+    fn reserve(&mut self) -> usize {
+        self.objs.push(None);
+        self.objs.len()
+    }
+
+    fn set(&mut self, id: usize, body: impl Into<Vec<u8>>) {
+        self.objs[id - 1] = Some(body.into());
+    }
+
+    fn add(&mut self, body: impl Into<Vec<u8>>) -> usize {
+        self.objs.push(Some(body.into()));
+        self.objs.len()
+    }
+
+    /// A Flate-compressed stream with the dictionary entries `dict`.
+    fn stream(&mut self, dict: &str, data: &[u8]) -> usize {
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        let _ = z.write_all(data);
+        let data = z.finish().unwrap_or_default();
+        self.raw_stream(&format!("{dict}/Filter/FlateDecode"), &data)
+    }
+
+    /// A stream written as is (`dict` names its filter, if any).
+    fn raw_stream(&mut self, dict: &str, data: &[u8]) -> usize {
+        let mut body = format!("<<{dict}/Length {}>>\nstream\n", data.len()).into_bytes();
+        body.extend_from_slice(data);
+        body.extend_from_slice(b"\nendstream");
+        self.add(body)
+    }
+
+    fn finish(self, root: usize) -> Vec<u8> {
+        let mut out = b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n".to_vec();
+        let mut offsets = Vec::with_capacity(self.objs.len());
+        for (i, o) in self.objs.iter().enumerate() {
+            offsets.push(out.len());
+            let _ = writeln!(out, "{} 0 obj", i + 1);
+            out.extend_from_slice(o.as_deref().unwrap_or(b"null"));
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        let _ = write!(
+            out,
+            "xref\n0 {}\n0000000000 65535 f \n",
+            self.objs.len() + 1
+        );
+        for o in offsets {
+            let _ = writeln!(out, "{o:010} 00000 n ");
+        }
+        let _ = write!(
+            out,
+            "trailer\n<</Size {}/Root {root} 0 R>>\nstartxref\n{xref}\n%%EOF\n",
+            self.objs.len() + 1
+        );
+        out
+    }
+}
+
+/// A number as PDF writes it: at most four decimals, no trailing zeros.
+fn n(v: f32) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    let s = format!("{v:.4}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.into() }
+}
+
+fn matrix(t: Transform) -> String {
+    format!(
+        "{} {} {} {} {} {}",
+        n(t.sx),
+        n(t.ky),
+        n(t.kx),
+        n(t.sy),
+        n(t.tx),
+        n(t.ty)
+    )
+}
+
+/// The resources of one content stream, by object number.
+#[derive(Default)]
+struct Resources {
+    gs: Vec<usize>,
+    xobject: Vec<usize>,
+    shading: Vec<usize>,
+    pattern: Vec<usize>,
+    font: Vec<usize>,
+}
+
+fn index_of(v: &mut Vec<usize>, id: usize) -> usize {
+    v.iter().position(|&x| x == id).unwrap_or_else(|| {
+        v.push(id);
+        v.len() - 1
+    })
+}
+
+impl Resources {
+    fn dict(&self) -> String {
+        let mut s = String::from("<<");
+        for (key, prefix, ids) in [
+            ("ExtGState", "G", &self.gs),
+            ("XObject", "X", &self.xobject),
+            ("Shading", "S", &self.shading),
+            ("Pattern", "P", &self.pattern),
+            ("Font", "F", &self.font),
+        ] {
+            if ids.is_empty() {
+                continue;
+            }
+            let _ = write!(s, "/{key}<<");
+            for (i, id) in ids.iter().enumerate() {
+                let _ = write!(s, "/{prefix}{i} {id} 0 R");
+            }
+            s.push_str(">>");
+        }
+        s.push_str(">>");
+        s
+    }
+}
+
+/// One content stream being written, with the transformation from its
+/// own default space to the current one (for tiling patterns, whose
+/// matrix is relative to the default space).
+#[derive(Default)]
+struct Canvas {
+    ops: String,
+    res: Resources,
+    ctm: Transform,
+    saved: Vec<Transform>,
+}
+
+impl Canvas {
+    fn op(&mut self, s: &str) {
+        self.ops.push_str(s);
+        self.ops.push('\n');
+    }
+
+    fn save(&mut self) {
+        self.saved.push(self.ctm);
+        self.op("q");
+    }
+
+    fn restore(&mut self) {
+        self.ctm = self.saved.pop().unwrap_or_default();
+        self.op("Q");
+    }
+
+    fn cm(&mut self, t: Transform) {
+        if t.is_identity() {
+            return;
+        }
+        self.ctm = self.ctm.pre_concat(t);
+        let m = matrix(t);
+        self.op(&format!("{m} cm"));
+    }
+
+    fn gs(&mut self, id: usize) {
+        let i = index_of(&mut self.res.gs, id);
+        self.op(&format!("/G{i} gs"));
+    }
+
+    fn xobject(&mut self, id: usize) {
+        let i = index_of(&mut self.res.xobject, id);
+        self.op(&format!("/X{i} Do"));
+    }
+
+    fn path(&mut self, p: &tsp::Path) {
+        let mut last = tsp::Point::zero();
+        for seg in p.segments() {
+            match seg {
+                PathSegment::MoveTo(a) => {
+                    let _ = writeln!(self.ops, "{} {} m", n(a.x), n(a.y));
+                    last = a;
+                }
+                PathSegment::LineTo(a) => {
+                    let _ = writeln!(self.ops, "{} {} l", n(a.x), n(a.y));
+                    last = a;
+                }
+                PathSegment::QuadTo(b, a) => {
+                    // The cubic with the same curve.
+                    let k = 2.0 / 3.0;
+                    let c1 = tsp::Point::from_xy(
+                        last.x + (b.x - last.x) * k,
+                        last.y + (b.y - last.y) * k,
+                    );
+                    let c2 = tsp::Point::from_xy(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+                    let _ = writeln!(
+                        self.ops,
+                        "{} {} {} {} {} {} c",
+                        n(c1.x),
+                        n(c1.y),
+                        n(c2.x),
+                        n(c2.y),
+                        n(a.x),
+                        n(a.y)
+                    );
+                    last = a;
+                }
+                PathSegment::CubicTo(b, c, a) => {
+                    let _ = writeln!(
+                        self.ops,
+                        "{} {} {} {} {} {} c",
+                        n(b.x),
+                        n(b.y),
+                        n(c.x),
+                        n(c.y),
+                        n(a.x),
+                        n(a.y)
+                    );
+                    last = a;
+                }
+                PathSegment::Close => self.ops.push_str("h\n"),
+            }
+        }
+    }
+}
+
+struct Writer<'a> {
+    pdf: Pdf,
+    warnings: Vec<String>,
+    tree: &'a usvg::Tree,
+    /// The invisible text fonts: object number and the text of each code
+    /// (from 1).
+    text_fonts: Vec<(usize, Vec<String>)>,
+    text_codes: HashMap<String, (usize, u8)>,
+    upem: HashMap<usvg::fontdb::ID, f32>,
+    empty_glyph: Option<usize>,
+    /// Whether the page uses transparency (and gets a page group).
+    transparency: bool,
+}
+
+impl Writer<'_> {
+    fn warn(&mut self, msg: &str) {
+        if !self.warnings.iter().any(|w| w == msg) {
+            self.warnings.push(msg.to_owned());
+        }
+    }
+
+    fn children(&mut self, c: &mut Canvas, g: &Group) {
+        for node in g.children() {
+            match node {
+                Node::Group(g) => self.group(c, g),
+                Node::Path(p) => self.path(c, p),
+                Node::Image(i) => self.image(c, i),
+                Node::Text(t) => {
+                    self.group(c, t.flattened());
+                    self.invisible_text(c, t);
+                }
+            }
+        }
+    }
+
+    fn group(&mut self, c: &mut Canvas, g: &Group) {
+        if !g.filters().is_empty() {
+            self.warn("SVG filters are not supported; the image is drawn without them");
+        }
+        c.save();
+        c.cm(g.transform());
+        match g.clip_path() {
+            Some(cp) if clip_is_simple(cp) => {
+                self.clip(c, cp);
+                self.group_body(c, g);
+            }
+            Some(cp) => {
+                // The group drawn through an alpha mask of the clip's shapes.
+                let bbox = g.layer_bounding_box().to_rect();
+                let mut inner = Canvas::default();
+                self.group_body(&mut inner, g);
+                let form = self.form(inner, bbox, true, false);
+                let smask = self.clip_mask(cp, bbox);
+                self.transparency = true;
+                let gs = self.pdf.add(format!("<</SMask {smask}>>"));
+                c.gs(gs);
+                c.xobject(form);
+            }
+            None => self.group_body(c, g),
+        }
+        c.restore();
+    }
+
+    /// The group's children, with its opacity, blend mode and mask.
+    fn group_body(&mut self, c: &mut Canvas, g: &Group) {
+        let alpha = g.opacity().get();
+        let blend = g.blend_mode();
+        if alpha < 1.0 || blend != BlendMode::Normal || g.mask().is_some() || g.isolate() {
+            self.transparency = true;
+            let bbox = g.layer_bounding_box().to_rect();
+            let mut inner = Canvas::default();
+            self.children(&mut inner, g);
+            // Opacity and masks isolate the group (SVG 2 compositing).
+            let isolated = g.isolate() || alpha < 1.0 || g.mask().is_some();
+            let form = self.form(inner, bbox, true, isolated);
+            let mut gs = String::from("<<");
+            if alpha < 1.0 {
+                let _ = write!(gs, "/ca {}/CA {}", n(alpha), n(alpha));
+            }
+            if blend != BlendMode::Normal {
+                let _ = write!(gs, "/BM/{}", blend_name(blend));
+            }
+            if let Some(m) = g.mask() {
+                let smask = self.smask(m);
+                let _ = write!(gs, "/SMask {smask}");
+            }
+            gs.push_str(">>");
+            let gs = self.pdf.add(gs);
+            c.gs(gs);
+            c.xobject(form);
+        } else {
+            self.children(c, g);
+        }
+    }
+
+    /// A form XObject from `inner`, a transparency group if `group`.
+    fn form(&mut self, inner: Canvas, bbox: tsp::Rect, group: bool, isolated: bool) -> usize {
+        let res = inner.res.dict();
+        let mut dict = format!(
+            "/Type/XObject/Subtype/Form/BBox[{} {} {} {}]/Resources {res}",
+            n(bbox.left()),
+            n(bbox.top()),
+            n(bbox.right()),
+            n(bbox.bottom())
+        );
+        if group {
+            dict.push_str("/Group<</S/Transparency/CS/DeviceRGB");
+            if isolated {
+                dict.push_str("/I true");
+            }
+            dict.push_str(">>");
+        }
+        self.pdf.stream(&dict, inner.ops.as_bytes())
+    }
+
+    /// A soft mask dictionary for `m`.
+    fn smask(&mut self, m: &usvg::Mask) -> String {
+        let r = m.rect().to_rect();
+        let mut inner = Canvas::default();
+        inner.op(&format!(
+            "{} {} {} {} re W n",
+            n(r.x()),
+            n(r.y()),
+            n(r.width()),
+            n(r.height())
+        ));
+        if let Some(m2) = m.mask() {
+            let mut sub = Canvas::default();
+            self.children(&mut sub, m.root());
+            let form = self.form(sub, r, true, false);
+            let smask = self.smask(m2);
+            let gs = self.pdf.add(format!("<</SMask {smask}>>"));
+            inner.gs(gs);
+            inner.xobject(form);
+        } else {
+            self.children(&mut inner, m.root());
+        }
+        let form = self.form(inner, r, true, false);
+        let kind = match m.kind() {
+            usvg::MaskType::Luminance => "Luminosity",
+            usvg::MaskType::Alpha => "Alpha",
+        };
+        format!("<</Type/Mask/S/{kind}/G {form} 0 R>>")
+    }
+
+    /// Clips to `cp` (see [`clip_is_simple`]): one clipping path.
+    fn clip(&mut self, c: &mut Canvas, cp: &usvg::ClipPath) {
+        if let Some(inner) = cp.clip_path() {
+            self.clip(c, inner);
+        }
+        let mut shapes = Vec::new();
+        clip_shapes(cp.root(), cp.transform(), &mut shapes);
+        let Some((p, rule)) = shapes.first() else {
+            c.op("0 0 0 0 re W n");
+            return;
+        };
+        c.path(p);
+        c.op(if *rule == FillRule::EvenOdd {
+            "W* n"
+        } else {
+            "W n"
+        });
+    }
+
+    /// An alpha soft mask of the shapes of `cp`, each with its clip rule
+    /// and its own clip path, covering `bbox`.
+    fn clip_mask(&mut self, cp: &usvg::ClipPath, bbox: tsp::Rect) -> String {
+        let mut m = Canvas::default();
+        match cp.clip_path() {
+            Some(inner) if clip_is_simple(inner) => {
+                self.clip(&mut m, inner);
+                self.clip_shapes_drawn(&mut m, cp, bbox);
+            }
+            Some(inner) => {
+                let mut sub = Canvas::default();
+                self.clip_shapes_drawn(&mut sub, cp, bbox);
+                let form = self.form(sub, bbox, true, false);
+                let smask = self.clip_mask(inner, bbox);
+                let gs = self.pdf.add(format!("<</SMask {smask}>>"));
+                m.gs(gs);
+                m.xobject(form);
+            }
+            None => self.clip_shapes_drawn(&mut m, cp, bbox),
+        }
+        let form = self.form(m, bbox, true, false);
+        format!("<</Type/Mask/S/Alpha/G {form} 0 R>>")
+    }
+
+    fn clip_shapes_drawn(&mut self, m: &mut Canvas, cp: &usvg::ClipPath, bbox: tsp::Rect) {
+        m.save();
+        m.cm(cp.transform());
+        m.op("0 g");
+        let bbox = cp
+            .transform()
+            .invert()
+            .and_then(|t| bbox.transform(t))
+            .unwrap_or(bbox);
+        self.clip_fill(m, cp.root(), bbox);
+        m.restore();
+    }
+
+    /// Fills the shapes of a clip path's group (opaque, for an alpha mask).
+    fn clip_fill(&mut self, m: &mut Canvas, g: &Group, bbox: tsp::Rect) {
+        for node in g.children() {
+            match node {
+                Node::Path(p) if p.is_visible() => {
+                    m.path(p.data());
+                    let rule = p.fill().map_or(FillRule::NonZero, usvg::Fill::rule);
+                    m.op(if rule == FillRule::EvenOdd { "f*" } else { "f" });
+                }
+                Node::Group(g2) => {
+                    m.save();
+                    m.cm(g2.transform());
+                    let bbox = g2
+                        .transform()
+                        .invert()
+                        .and_then(|t| bbox.transform(t))
+                        .unwrap_or(bbox);
+                    match g2.clip_path() {
+                        Some(cp2) if clip_is_simple(cp2) => {
+                            self.clip(m, cp2);
+                            self.clip_fill(m, g2, bbox);
+                        }
+                        Some(cp2) => {
+                            let mut sub = Canvas::default();
+                            sub.op("0 g");
+                            self.clip_fill(&mut sub, g2, bbox);
+                            let form = self.form(sub, bbox, true, false);
+                            let smask = self.clip_mask(cp2, bbox);
+                            let gs = self.pdf.add(format!("<</SMask {smask}>>"));
+                            m.gs(gs);
+                            m.xobject(form);
+                        }
+                        None => self.clip_fill(m, g2, bbox),
+                    }
+                    m.restore();
+                }
+                Node::Text(t) => self.clip_fill(m, t.flattened(), bbox),
+                _ => {}
+            }
+        }
+    }
+
+    fn path(&mut self, c: &mut Canvas, p: &usvg::Path) {
+        if !p.is_visible() {
+            return;
+        }
+        match p.paint_order() {
+            usvg::PaintOrder::FillAndStroke => {
+                self.fill(c, p);
+                self.stroke(c, p);
+            }
+            usvg::PaintOrder::StrokeAndFill => {
+                self.stroke(c, p);
+                self.fill(c, p);
+            }
+        }
+    }
+
+    fn opacity_gs(&mut self, c: &mut Canvas, key: &str, alpha: f32) {
+        if alpha < 1.0 {
+            self.transparency = true;
+            let gs = self.pdf.add(format!("<</{key} {}>>", n(alpha)));
+            c.gs(gs);
+        }
+    }
+
+    fn fill(&mut self, c: &mut Canvas, p: &usvg::Path) {
+        let Some(f) = p.fill() else {
+            return;
+        };
+        let op = if f.rule() == FillRule::EvenOdd {
+            "f*"
+        } else {
+            "f"
+        };
+        match f.paint() {
+            Paint::Color(col) => {
+                c.save();
+                self.opacity_gs(c, "ca", f.opacity().get());
+                c.op(&format!("{} rg", rgb(*col)));
+                c.path(p.data());
+                c.op(op);
+                c.restore();
+            }
+            Paint::Pattern(pat) => {
+                let bounds = p.data().bounds();
+                self.with_opacity(c, f.opacity().get(), bounds, |w, c| {
+                    let id = w.pattern(c, pat);
+                    let i = index_of(&mut c.res.pattern, id);
+                    c.op(&format!("/Pattern cs /P{i} scn"));
+                    c.path(p.data());
+                    c.op(op);
+                });
+            }
+            paint => self.gradient_fill(c, p.data(), f.rule(), paint, f.opacity().get()),
+        }
+    }
+
+    fn stroke(&mut self, c: &mut Canvas, p: &usvg::Path) {
+        let Some(s) = p.stroke() else {
+            return;
+        };
+        match s.paint() {
+            Paint::Color(col) => {
+                c.save();
+                self.opacity_gs(c, "CA", s.opacity().get());
+                stroke_params(c, s);
+                c.op(&format!("{} RG", rgb(*col)));
+                c.path(p.data());
+                c.op("S");
+                c.restore();
+            }
+            Paint::Pattern(pat) => {
+                let bounds = p.stroke_bounding_box();
+                self.with_opacity(c, s.opacity().get(), bounds, |w, c| {
+                    stroke_params(c, s);
+                    let id = w.pattern(c, pat);
+                    let i = index_of(&mut c.res.pattern, id);
+                    c.op(&format!("/Pattern CS /P{i} SCN"));
+                    c.path(p.data());
+                    c.op("S");
+                });
+            }
+            paint => {
+                // The outline of the stroke, filled with the gradient.
+                let ts = s.to_tiny_skia();
+                let mut path = p.data().clone();
+                if let Some(d) = &ts.dash {
+                    match path.dash(d, 4.0) {
+                        Some(d) => path = d,
+                        None => return,
+                    }
+                }
+                if let Some(outline) = path.stroke(&ts, 4.0) {
+                    self.gradient_fill(c, &outline, FillRule::NonZero, paint, s.opacity().get());
+                }
+            }
+        }
+    }
+
+    /// Fills `shape` with a gradient: its shading painted inside the shape.
+    fn gradient_fill(
+        &mut self,
+        c: &mut Canvas,
+        shape: &tsp::Path,
+        rule: FillRule,
+        paint: &Paint,
+        opacity: f32,
+    ) {
+        let base: &usvg::BaseGradient = match paint {
+            Paint::LinearGradient(g) => g,
+            Paint::RadialGradient(g) => g,
+            _ => return,
+        };
+        let gts = base.transform();
+        let Some(inv) = gts.invert() else {
+            return;
+        };
+        // The shape's bounds in the gradient's space.
+        let Some(bounds) = shape.bounds().transform(inv) else {
+            return;
+        };
+        let stops = stops(base.stops());
+        let Some(sh) = self.shading(paint, &stops, bounds, false) else {
+            return;
+        };
+        c.save();
+        c.path(shape);
+        c.op(if rule == FillRule::EvenOdd {
+            "W* n"
+        } else {
+            "W n"
+        });
+        c.cm(gts);
+        let alphas: Vec<f32> = stops.iter().map(|s| s.2).collect();
+        let uniform = alphas.iter().all(|&a| (a - alphas[0]).abs() < 1e-4);
+        if uniform {
+            self.opacity_gs(c, "ca", opacity * alphas[0]);
+        } else if let Some(gray) = self.shading(paint, &stops, bounds, true) {
+            self.transparency = true;
+            let mut m = Canvas::default();
+            let i = index_of(&mut m.res.shading, gray);
+            m.op(&format!("/S{i} sh"));
+            let form = self.form(m, bounds, true, false);
+            let mut gs = format!("<</SMask<</Type/Mask/S/Luminosity/G {form} 0 R>>");
+            if opacity < 1.0 {
+                let _ = write!(gs, "/ca {}", n(opacity));
+            }
+            gs.push_str(">>");
+            let gs = self.pdf.add(gs);
+            c.gs(gs);
+        }
+        let i = index_of(&mut c.res.shading, sh);
+        c.op(&format!("/S{i} sh"));
+        c.restore();
+    }
+
+    /// The shading of a gradient, covering `bounds` (in the gradient's
+    /// space) for `repeat` and `reflect`; of the stop opacities as gray
+    /// levels if `alpha`.
+    fn shading(
+        &mut self,
+        paint: &Paint,
+        stops: &[Stop],
+        bounds: tsp::Rect,
+        alpha: bool,
+    ) -> Option<usize> {
+        let color = |s: &Stop| -> String {
+            if alpha {
+                n(s.2)
+            } else {
+                format!("{} {} {}", n(s.1[0]), n(s.1[1]), n(s.1[2]))
+            }
+        };
+        let space = if alpha { "DeviceGray" } else { "DeviceRGB" };
+        let corners = [
+            (bounds.left(), bounds.top()),
+            (bounds.right(), bounds.top()),
+            (bounds.left(), bounds.bottom()),
+            (bounds.right(), bounds.bottom()),
+        ];
+        let dict = match paint {
+            Paint::LinearGradient(g) => {
+                let (x1, y1, x2, y2) = (g.x1(), g.y1(), g.x2(), g.y2());
+                let (dx, dy) = (x2 - x1, y2 - y1);
+                let len2 = dx * dx + dy * dy;
+                let (mut t0, mut t1) = (0.0f32, 1.0f32);
+                if g.spread_method() != SpreadMethod::Pad && len2 > 0.0 {
+                    for (x, y) in corners {
+                        let t = ((x - x1) * dx + (y - y1) * dy) / len2;
+                        t0 = t0.min(t.floor());
+                        t1 = t1.max(t.ceil());
+                    }
+                    // Not more than 1000 repetitions.
+                    t0 = t0.max(-500.0);
+                    t1 = t1.min(500.0);
+                }
+                let f = self.function(stops, &color, g.spread_method(), t0, t1);
+                format!(
+                    "<</ShadingType 2/ColorSpace/{space}/Coords[{} {} {} {}]/Domain[{} {}]/Function {f}/Extend[true true]>>",
+                    n(x1 + t0 * dx),
+                    n(y1 + t0 * dy),
+                    n(x1 + t1 * dx),
+                    n(y1 + t1 * dy),
+                    n(t0),
+                    n(t1)
+                )
+            }
+            Paint::RadialGradient(g) => {
+                let (cx, cy, r) = (g.cx(), g.cy(), g.r().get());
+                let (fx, fy, fr) = (g.fx(), g.fy(), g.fr().get());
+                let concentric = fx == cx && fy == cy && fr == 0.0;
+                if g.spread_method() != SpreadMethod::Pad && concentric && r > 0.0 {
+                    let mut t1 = 1.0f32;
+                    for (x, y) in corners {
+                        let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / r;
+                        t1 = t1.max(d.ceil());
+                    }
+                    let t1 = t1.min(1000.0);
+                    let f = self.function(stops, &color, g.spread_method(), 0.0, t1);
+                    format!(
+                        "<</ShadingType 3/ColorSpace/{space}/Coords[{} {} 0 {} {} {}]/Domain[0 {}]/Function {f}/Extend[true true]>>",
+                        n(cx),
+                        n(cy),
+                        n(cx),
+                        n(cy),
+                        n(r * t1),
+                        n(t1)
+                    )
+                } else {
+                    if g.spread_method() != SpreadMethod::Pad {
+                        self.warn(
+                            "repeated radial SVG gradients with a focal point are drawn padded",
+                        );
+                    }
+                    let f = self.function(stops, &color, SpreadMethod::Pad, 0.0, 1.0);
+                    format!(
+                        "<</ShadingType 3/ColorSpace/{space}/Coords[{} {} {} {} {} {}]/Function {f}/Extend[true true]>>",
+                        n(fx),
+                        n(fy),
+                        n(fr),
+                        n(cx),
+                        n(cy),
+                        n(r)
+                    )
+                }
+            }
+            _ => return None,
+        };
+        Some(self.pdf.add(dict))
+    }
+
+    /// The colour function of `stops` over `[t0, t1]`, repeated or
+    /// reflected outside `[0, 1]`.
+    fn function(
+        &mut self,
+        stops: &[Stop],
+        color: &dyn Fn(&Stop) -> String,
+        spread: SpreadMethod,
+        t0: f32,
+        t1: f32,
+    ) -> String {
+        // The stops over the whole domain.
+        let mut all: Vec<(f32, String)> = Vec::new();
+        let (k0, k1) = (t0.floor() as i32, t1.ceil() as i32);
+        for k in k0..k1.max(k0 + 1) {
+            let reflect = spread == SpreadMethod::Reflect && k.rem_euclid(2) == 1;
+            let period: Vec<(f32, String)> = if reflect {
+                stops
+                    .iter()
+                    .rev()
+                    .map(|s| (k as f32 + 1.0 - s.0, color(s)))
+                    .collect()
+            } else {
+                stops.iter().map(|s| (k as f32 + s.0, color(s))).collect()
+            };
+            all.extend(period);
+        }
+        if spread == SpreadMethod::Pad {
+            all = stops.iter().map(|s| (s.0, color(s))).collect();
+        }
+        // Strictly increasing offsets.
+        for i in 1..all.len() {
+            if all[i].0 <= all[i - 1].0 {
+                all[i].0 = all[i - 1].0 + 1e-4;
+            }
+        }
+        let (lo, hi) = if spread == SpreadMethod::Pad {
+            (0.0, 1.0)
+        } else {
+            (t0, t1)
+        };
+        let seg = |a: &(f32, String), b: &(f32, String)| {
+            format!(
+                "<</FunctionType 2/Domain[0 1]/C0[{}]/C1[{}]/N 1>>",
+                a.1, b.1
+            )
+        };
+        if all.len() == 2 {
+            return format!(
+                "<</FunctionType 2/Domain[{} {}]/C0[{}]/C1[{}]/N 1>>",
+                n(lo),
+                n(hi),
+                all[0].1,
+                all[1].1
+            );
+        }
+        let mut funcs = String::new();
+        let mut bounds = String::new();
+        let mut encode = String::new();
+        for i in 0..all.len() - 1 {
+            funcs.push_str(&seg(&all[i], &all[i + 1]));
+            encode.push_str("0 1 ");
+            if i > 0 {
+                let _ = write!(bounds, "{} ", n(all[i].0));
+            }
+        }
+        format!(
+            "<</FunctionType 3/Domain[{} {}]/Functions[{funcs}]/Bounds[{}]/Encode[{}]>>",
+            n(lo),
+            n(hi),
+            bounds.trim_end(),
+            encode.trim_end()
+        )
+    }
+
+    /// Draws with `draw`, at opacity `alpha` through a transparency group
+    /// covering `bounds` (renderers ignore `ca` and `CA` for patterns).
+    fn with_opacity(
+        &mut self,
+        c: &mut Canvas,
+        alpha: f32,
+        bounds: tsp::Rect,
+        draw: impl FnOnce(&mut Self, &mut Canvas),
+    ) {
+        c.save();
+        if alpha < 1.0 {
+            let mut inner = Canvas::default();
+            draw(self, &mut inner);
+            let form = self.form(inner, bounds, true, false);
+            self.opacity_gs(c, "ca", alpha);
+            c.xobject(form);
+        } else {
+            draw(self, c);
+        }
+        c.restore();
+    }
+
+    /// A tiling pattern for `pat`, drawn from canvas `c`.
+    fn pattern(&mut self, c: &Canvas, pat: &usvg::Pattern) -> usize {
+        let mut inner = Canvas::default();
+        self.children(&mut inner, pat.root());
+        let r = pat.rect();
+        // The content is relative to the tile's corner.
+        let m = c
+            .ctm
+            .pre_concat(pat.transform())
+            .pre_translate(r.x(), r.y());
+        let res = inner.res.dict();
+        let dict = format!(
+            "/Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 {} {}]/XStep {}/YStep {}/Matrix[{}]/Resources {res}",
+            n(r.width()),
+            n(r.height()),
+            n(r.width()),
+            n(r.height()),
+            matrix(m)
+        );
+        self.pdf.stream(&dict, inner.ops.as_bytes())
+    }
+
+    fn image(&mut self, c: &mut Canvas, img: &usvg::Image) {
+        if !img.is_visible() {
+            return;
+        }
+        let size = img.size();
+        let interpolate = !matches!(
+            img.rendering_mode(),
+            usvg::ImageRendering::OptimizeSpeed
+                | usvg::ImageRendering::CrispEdges
+                | usvg::ImageRendering::Pixelated
+        );
+        let xobject = match img.kind() {
+            ImageKind::JPEG(d) => self.jpeg(d, interpolate),
+            ImageKind::PNG(d) => self.png(d, interpolate),
+            ImageKind::SVG(tree) => {
+                let ts = tree.size();
+                c.save();
+                c.cm(Transform::from_scale(
+                    size.width() / ts.width(),
+                    size.height() / ts.height(),
+                ));
+                self.children(c, tree.root());
+                c.restore();
+                return;
+            }
+            ImageKind::GIF(_) | ImageKind::WEBP(_) => {
+                self.warn("GIF and WebP images in SVG files are not supported");
+                return;
+            }
+        };
+        let Some(x) = xobject else {
+            self.warn("an image in the SVG file could not be read");
+            return;
+        };
+        c.save();
+        c.cm(Transform::from_row(
+            size.width(),
+            0.0,
+            0.0,
+            -size.height(),
+            0.0,
+            size.height(),
+        ));
+        c.xobject(x);
+        c.restore();
+    }
+
+    fn jpeg(&mut self, data: &[u8], interpolate: bool) -> Option<usize> {
+        let h = crate::jpeg::header(data).ok()?;
+        let (space, decode) = match h.components {
+            1 => ("DeviceGray", ""),
+            4 if h.adobe => ("DeviceCMYK", "/Decode[1 0 1 0 1 0 1 0]"),
+            4 => ("DeviceCMYK", ""),
+            _ => ("DeviceRGB", ""),
+        };
+        let interp = if interpolate { "/Interpolate true" } else { "" };
+        Some(self.pdf.raw_stream(
+            &format!(
+                "/Type/XObject/Subtype/Image/Width {}/Height {}/ColorSpace/{space}/BitsPerComponent {}{decode}{interp}/Filter/DCTDecode",
+                h.width, h.height, h.bits
+            ),
+            data,
+        ))
+    }
+
+    fn png(&mut self, data: &[u8], interpolate: bool) -> Option<usize> {
+        let r = crate::png::decode(data).ok()?;
+        let interp = if interpolate { "/Interpolate true" } else { "" };
+        let smask = r.alpha.as_ref().map(|a| {
+            let id = self.pdf.stream(
+                &format!(
+                    "/Type/XObject/Subtype/Image/Width {}/Height {}/ColorSpace/DeviceGray/BitsPerComponent {}{interp}",
+                    r.width, r.height, r.bits
+                ),
+                a,
+            );
+            format!("/SMask {id} 0 R")
+        });
+        if smask.is_some() {
+            self.transparency = true;
+        }
+        let space = if r.components == 1 {
+            "DeviceGray"
+        } else {
+            "DeviceRGB"
+        };
+        Some(self.pdf.stream(
+            &format!(
+                "/Type/XObject/Subtype/Image/Width {}/Height {}/ColorSpace/{space}/BitsPerComponent {}{interp}{}",
+                r.width,
+                r.height,
+                r.bits,
+                smask.unwrap_or_default()
+            ),
+            &r.data,
+        ))
+    }
+
+    /// The text of `t`, invisible, over its glyphs: each glyph's text at
+    /// the glyph's position, as wide as its advance.
+    fn invisible_text(&mut self, c: &mut Canvas, t: &usvg::Text) {
+        for span in t.layouted() {
+            let glyphs = &span.positioned_glyphs;
+            for (i, g) in glyphs.iter().enumerate() {
+                if g.text.is_empty() || g.text.chars().all(char::is_control) {
+                    continue;
+                }
+                let upem = self.units_per_em(g.font);
+                let tm = g.transform().pre_scale(upem, -upem);
+                // The advance, in ems: to the next glyph's origin.
+                let width = glyphs
+                    .get(i + 1)
+                    .and_then(|next| {
+                        let o = next.transform();
+                        let mut p = [tsp::Point::from_xy(o.tx, o.ty)];
+                        tm.invert()?.map_points(&mut p);
+                        Some(p[0].x)
+                    })
+                    .filter(|w| *w > 0.0 && *w < 10.0)
+                    .unwrap_or(0.5);
+                let (font, code) = self.text_code(&g.text);
+                let fi = index_of(&mut c.res.font, font);
+                let tm = tm.pre_scale(width, 1.0);
+                c.op(&format!(
+                    "BT 3 Tr /F{fi} 1 Tf {} Tm <{code:02X}> Tj ET",
+                    matrix(tm)
+                ));
+            }
+        }
+    }
+
+    fn units_per_em(&mut self, id: usvg::fontdb::ID) -> f32 {
+        if let Some(u) = self.upem.get(&id) {
+            return *u;
+        }
+        let u = self
+            .tree
+            .fontdb()
+            .with_face_data(id, sfnt_units_per_em)
+            .flatten()
+            .unwrap_or(1000.0);
+        self.upem.insert(id, u);
+        u
+    }
+
+    /// The invisible font and code for `text`.
+    fn text_code(&mut self, text: &str) -> (usize, u8) {
+        if let Some(fc) = self.text_codes.get(text) {
+            return *fc;
+        }
+        if self.text_fonts.last().is_none_or(|f| f.1.len() >= 255) {
+            let id = self.pdf.reserve();
+            self.text_fonts.push((id, Vec::new()));
+        }
+        let f = self.text_fonts.last_mut().expect("pushed above");
+        f.1.push(text.to_owned());
+        let fc = (f.0, f.1.len() as u8);
+        self.text_codes.insert(text.to_owned(), fc);
+        fc
+    }
+
+    /// Writes the invisible fonts: Type 3 fonts whose glyphs draw nothing
+    /// and are one em wide, with a ToUnicode map.
+    fn finish_text_fonts(&mut self) {
+        let fonts = std::mem::take(&mut self.text_fonts);
+        if fonts.is_empty() {
+            return;
+        }
+        let empty = *self
+            .empty_glyph
+            .get_or_insert_with(|| self.pdf.stream("", b"1000 0 d0"));
+        for (id, texts) in fonts {
+            let mut cmap = String::from(
+                "/CIDInit/ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+                 /CIDSystemInfo<</Registry(Adobe)/Ordering(UCS)/Supplement 0>>def\n\
+                 /CMapName/Adobe-Identity-UCS def\n/CMapType 2 def\n\
+                 1 begincodespacerange\n<01><FF>\nendcodespacerange\n",
+            );
+            for chunk in texts.chunks(100).enumerate() {
+                let (k, chunk) = chunk;
+                let _ = writeln!(cmap, "{} beginbfchar", chunk.len());
+                for (j, t) in chunk.iter().enumerate() {
+                    let code = k * 100 + j + 1;
+                    let hex: String = t.encode_utf16().map(|u| format!("{u:04X}")).collect();
+                    let _ = writeln!(cmap, "<{code:02X}><{hex}>");
+                }
+                cmap.push_str("endbfchar\n");
+            }
+            cmap.push_str("endcmap\nCMapName currentdict/CMap defineresource pop\nend\nend\n");
+            let tounicode = self.pdf.stream("", cmap.as_bytes());
+            let last = texts.len();
+            let mut diffs = String::from("1");
+            let mut procs = String::new();
+            for i in 1..=last {
+                let _ = write!(diffs, "/g{i}");
+                let _ = write!(procs, "/g{i} {empty} 0 R");
+            }
+            let widths = vec!["1000"; last].join(" ");
+            self.pdf.set(
+                id,
+                format!(
+                    "<</Type/Font/Subtype/Type3/FontBBox[0 0 0 0]/FontMatrix[0.001 0 0 0.001 0 0]\
+                     /CharProcs<<{procs}>>/Encoding<</Type/Encoding/Differences[{diffs}]>>\
+                     /FirstChar 1/LastChar {last}/Widths[{widths}]/Resources<<>>/ToUnicode {tounicode} 0 R>>"
+                ),
+            );
+        }
+    }
+}
+
+/// Whether `cp` is one shape (with clip paths that are, too): then it is
+/// one clipping path; otherwise an alpha mask of its shapes.
+fn clip_is_simple(cp: &usvg::ClipPath) -> bool {
+    fn walk(g: &Group, count: &mut usize) -> bool {
+        for node in g.children() {
+            match node {
+                Node::Path(p) if p.is_visible() => *count += 1,
+                Node::Group(g2) => {
+                    if g2.clip_path().is_some() || !walk(g2, count) {
+                        return false;
+                    }
+                }
+                Node::Text(t) => {
+                    if !walk(t.flattened(), count) {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+    let mut count = 0;
+    walk(cp.root(), &mut count) && count <= 1 && cp.clip_path().is_none_or(clip_is_simple)
+}
+
+/// The shapes of a clip path's group, in the clip path's space.
+fn clip_shapes(g: &Group, ts: Transform, out: &mut Vec<(tsp::Path, FillRule)>) {
+    for node in g.children() {
+        match node {
+            Node::Path(p) if p.is_visible() => {
+                if let Some(t) = p.data().clone().transform(ts) {
+                    let rule = p.fill().map_or(FillRule::NonZero, usvg::Fill::rule);
+                    out.push((t, rule));
+                }
+            }
+            Node::Group(g2) => clip_shapes(g2, ts.pre_concat(g2.transform()), out),
+            Node::Text(t) => clip_shapes(t.flattened(), ts, out),
+            _ => {}
+        }
+    }
+}
+
+/// A gradient stop: offset, colour (0–1), opacity.
+type Stop = (f32, [f32; 3], f32);
+
+/// The stops with offsets from 0 to 1: offset, colour (0–1), opacity.
+fn stops(s: &[usvg::Stop]) -> Vec<Stop> {
+    let mut v: Vec<Stop> = s
+        .iter()
+        .map(|s| {
+            let c = s.color();
+            (
+                s.offset().get(),
+                [
+                    f32::from(c.red) / 255.0,
+                    f32::from(c.green) / 255.0,
+                    f32::from(c.blue) / 255.0,
+                ],
+                s.opacity().get(),
+            )
+        })
+        .collect();
+    if v.is_empty() {
+        v.push((0.0, [0.0; 3], 0.0));
+    }
+    if v[0].0 > 0.0 {
+        let first = (0.0, v[0].1, v[0].2);
+        v.insert(0, first);
+    }
+    let last = v[v.len() - 1];
+    if last.0 < 1.0 {
+        v.push((1.0, last.1, last.2));
+    }
+    if v.len() == 1 {
+        v.push((1.0, v[0].1, v[0].2));
+    }
+    v
+}
+
+fn rgb(c: usvg::Color) -> String {
+    format!(
+        "{} {} {}",
+        n(f32::from(c.red) / 255.0),
+        n(f32::from(c.green) / 255.0),
+        n(f32::from(c.blue) / 255.0)
+    )
+}
+
+fn stroke_params(c: &mut Canvas, s: &usvg::Stroke) {
+    let cap = match s.linecap() {
+        usvg::LineCap::Butt => 0,
+        usvg::LineCap::Round => 1,
+        usvg::LineCap::Square => 2,
+    };
+    let join = match s.linejoin() {
+        usvg::LineJoin::Miter | usvg::LineJoin::MiterClip => 0,
+        usvg::LineJoin::Round => 1,
+        usvg::LineJoin::Bevel => 2,
+    };
+    let mut ops = format!(
+        "{} w {cap} J {join} j {} M",
+        n(s.width().get()),
+        n(s.miterlimit().get())
+    );
+    if let Some(d) = s.dasharray() {
+        let arr: Vec<String> = d.iter().map(|&x| n(x)).collect();
+        let _ = write!(ops, " [{}] {} d", arr.join(" "), n(s.dashoffset()));
+    }
+    c.op(&ops);
+}
+
+fn blend_name(b: BlendMode) -> &'static str {
+    match b {
+        BlendMode::Normal => "Normal",
+        BlendMode::Multiply => "Multiply",
+        BlendMode::Screen => "Screen",
+        BlendMode::Overlay => "Overlay",
+        BlendMode::Darken => "Darken",
+        BlendMode::Lighten => "Lighten",
+        BlendMode::ColorDodge => "ColorDodge",
+        BlendMode::ColorBurn => "ColorBurn",
+        BlendMode::HardLight => "HardLight",
+        BlendMode::SoftLight => "SoftLight",
+        BlendMode::Difference => "Difference",
+        BlendMode::Exclusion => "Exclusion",
+        BlendMode::Hue => "Hue",
+        BlendMode::Saturation => "Saturation",
+        BlendMode::Color => "Color",
+        BlendMode::Luminosity => "Luminosity",
+    }
+}
+
+/// `unitsPerEm` from the `head` table of face `index` of an OpenType file.
+fn sfnt_units_per_em(data: &[u8], index: u32) -> Option<f32> {
+    let u16_at = |i: usize| data.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    let u32_at = |i: usize| {
+        data.get(i..i + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let mut dir = 0usize;
+    if data.starts_with(b"ttcf") {
+        dir = u32_at(12 + 4 * index as usize)? as usize;
+    }
+    let tables = u16_at(dir + 4)? as usize;
+    for t in 0..tables {
+        let rec = dir + 12 + 16 * t;
+        if data.get(rec..rec + 4)? == b"head" {
+            let off = u32_at(rec + 8)? as usize;
+            return u16_at(off + 18).filter(|&u| u > 0).map(f32::from);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_svg() {
+        assert!(is_svg(b"<svg xmlns='http://www.w3.org/2000/svg'/>"));
+        assert!(is_svg(
+            b"\xEF\xBB\xBF<?xml version='1.0'?>\n<!-- made by hand -->\n\
+              <!DOCTYPE svg PUBLIC '-//W3C//DTD SVG 1.1//EN' 'x' [<!ENTITY a 'b'>]>\n<svg>"
+        ));
+        assert!(is_svg(b"<svg:svg xmlns:svg='http://www.w3.org/2000/svg'>"));
+        assert!(!is_svg(b"<html><svg></svg></html>"));
+        assert!(!is_svg(b"%PDF-1.5"));
+        assert!(!is_svg(b"<svgx>"));
+    }
+
+    #[test]
+    fn converts_shapes() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+            <rect x="10" y="10" width="80" height="40" fill="#ff0000" stroke="blue" stroke-width="2"/>
+            <g opacity="0.5"><circle cx="150" cy="50" r="30" fill="green"/></g>
+            <linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="0.5" stop-color="white"/><stop offset="1" stop-color="blue"/></linearGradient>
+            <rect x="10" y="60" width="180" height="30" fill="url(#g)"/>
+        </svg>"##;
+        let c = to_pdf(svg, None).unwrap();
+        assert!(c.warnings.is_empty());
+        let f = crate::pdf::PdfFile::from_vec(c.pdf).unwrap();
+        assert_eq!(f.page_count(), 1);
+        let b = f.page(1).unwrap().bbox(crate::PageBox::Media);
+        assert_eq!(b, [0.0, 0.0, 150.0, 75.0]);
+    }
+
+    #[test]
+    fn units_per_em_of_a_font() {
+        let mut f = vec![0u8; 12 + 16 + 54];
+        f[4..6].copy_from_slice(&1u16.to_be_bytes());
+        f[12..16].copy_from_slice(b"head");
+        f[20..24].copy_from_slice(&28u32.to_be_bytes());
+        f[28 + 18..28 + 20].copy_from_slice(&2048u16.to_be_bytes());
+        assert_eq!(sfnt_units_per_em(&f, 0), Some(2048.0));
+    }
+}
