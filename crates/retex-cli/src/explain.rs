@@ -155,6 +155,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
             missing_file,
             unreadable_image,
+            missing_svg,
             undefined_command,
             unknown_environment,
             missing_dollar,
@@ -468,6 +469,48 @@ fn follows_on(d: &Diagnostic, st: &mut State) -> bool {
     false
 }
 
+/// The `svg` package's `\includesvg` of a file that is not there.
+fn missing_svg(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
+    if d.origin.as_deref() != Some("Package svg") {
+        return false;
+    }
+    let Some(name) = d
+        .message
+        .strip_prefix("File `")
+        .and_then(|r| r.strip_suffix("' is missing"))
+        .map(str::to_owned)
+    else {
+        return false;
+    };
+    rewrite(d, format!("SVG image `{name}` not found"));
+    let base = Path::new(&name)
+        .file_stem()
+        .map_or(name.clone(), |s| s.to_string_lossy().into_owned());
+    let mut similar = Vec::new();
+    walk(&ctx.root, 0, &mut |p| {
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+            && let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().into_owned())
+            && edit_distance(&stem, &base) <= 2
+        {
+            let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
+            similar.push(rel.display().to_string());
+        }
+    });
+    similar.sort();
+    similar.truncate(3);
+    if similar.is_empty() {
+        d.notes.push(
+            "\\includesvg looks for the file next to the document and in the \\svgpath directories"
+                .to_owned(),
+        );
+        d.help
+            .push("check the file name and its directory (relative to the document)".to_owned());
+    } else {
+        d.help.push(format!("did you mean {}?", similar.join(", ")));
+    }
+    true
+}
+
 /// An image file that could not be read (`\saveimageresource`), such as
 /// a damaged SVG file.
 fn unreadable_image(d: &mut Diagnostic, _: &Context, st: &mut State) -> bool {
@@ -759,7 +802,7 @@ fn describe_file(name: &str) -> (String, Option<String>, Option<String>) {
 }
 
 /// The image formats retex includes.
-const IMAGE_EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "jbig2", "jb2"];
+const IMAGE_EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "jbig2", "jb2", "svg"];
 
 /// Rewrites LaTeX's "File `x' not found" error.
 fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {

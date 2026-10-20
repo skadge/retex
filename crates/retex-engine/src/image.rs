@@ -479,28 +479,59 @@ impl Engine {
     }
 }
 
-/// What the default output mode adds to graphicx's driver `luatex.def`,
-/// before its final `\endinput`: `.svg` files are included as PDF pages
-/// (`retex-image` converts them), and found after the other extensions.
-const SVG_GRAPHICS: &[u8] = b"\\@namedef{Gin@rule@.svg}#1{{pdf}{.svg}{#1}}%
+/// What the default output mode adds to package files, before their final
+/// `\endinput`: the file name, a text that identifies the file, and the
+/// addition. `--compat=lualatex` reads the files as they are.
+///
+/// * graphicx's driver `luatex.def`: `.svg` files are included as PDF
+///   pages (`retex-image` converts them), and found after the other
+///   extensions.
+/// * The `svg` package: `\includesvg` includes the SVG file itself with
+///   `\includegraphics` and the package's size and angle options, without
+///   Inkscape; `inkscapelatex` is ignored (the SVG file's own text is
+///   drawn).
+const PACKAGE_ADDITIONS: &[(&str, &[u8], &[u8])] = &[
+    (
+        "luatex.def",
+        b"\\def\\Gin@extensions",
+        b"\\@namedef{Gin@rule@.svg}#1{{pdf}{.svg}{#1}}%
 \\@namedef{Gin@rule@.SVG}#1{{pdf}{.SVG}{#1}}%
 \\edef\\Gin@extensions{\\Gin@extensions,.svg,.SVG}%
-";
-
-/// What identifies the driver file.
-const DRIVER_MARK: &[u8] = b"\\def\\Gin@extensions";
+",
+    ),
+    (
+        "svg.sty",
+        b"\\newcommand*\\includesvg",
+        b"\\renewcommand*\\includesvg[2][]{%
+  \\begingroup
+    \\svg@deprecated@param
+    \\svg@local@param@set{#1}%
+    \\@svg@ink@latexfalse
+    \\svg@get@path{#2}{}%
+    \\if@svg@file@found
+      \\svg@@input{\\svg@file@base.\\svg@file@ext}%
+    \\else
+      \\svg@file@missing[\\svg@file@ext]{\\svg@file@base}{}%
+    \\fi
+  \\endgroup
+}%
+",
+    ),
+];
 
 impl Engine {
-    /// The text of an input file, with [`SVG_GRAPHICS`] added if it is
-    /// graphicx's `luatex.def` and the output mode is the default one
-    /// (`--compat=lualatex` reads it as it is).
-    pub(crate) fn extend_graphics_driver(&self, path: &std::path::Path, data: Vec<u8>) -> Vec<u8> {
-        if self.diagnostics.is_none()
-            || path.file_name() != Some(std::ffi::OsStr::new("luatex.def"))
-            || !data.windows(DRIVER_MARK.len()).any(|w| w == DRIVER_MARK)
-        {
+    /// The text of an input file, with its [`PACKAGE_ADDITIONS`] in the
+    /// default output mode.
+    pub(crate) fn extend_package(&self, path: &std::path::Path, data: Vec<u8>) -> Vec<u8> {
+        if self.diagnostics.is_none() {
             return data;
         }
+        let Some(&(_, _, addition)) = PACKAGE_ADDITIONS.iter().find(|(name, mark, _)| {
+            path.file_name() == Some(std::ffi::OsStr::new(name))
+                && data.windows(mark.len()).any(|w| w == *mark)
+        }) else {
+            return data;
+        };
         let Some(at) = data
             .windows(b"\\endinput".len())
             .rposition(|w| w == b"\\endinput")
@@ -508,7 +539,7 @@ impl Engine {
         else {
             return data;
         };
-        [&data[..at], SVG_GRAPHICS, &data[at..]].concat()
+        [&data[..at], addition, &data[at..]].concat()
     }
 }
 

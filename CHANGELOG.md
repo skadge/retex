@@ -12,6 +12,9 @@
   copied, in fonts found by family name like fontspec's. Filters (blur,
   shadows) and GIF and WebP images are left out, with a warning. A
   damaged SVG file is reported with the place of the XML error.
+  The `svg` package's `\includesvg` includes the SVG file the same way
+  (with its `width`, `height`, `scale` and `angle` options; no Inkscape
+  run, `inkscapelatex` is ignored), and a misspelt name gets suggestions.
 * Native macros: hot macros of LaTeX (`\@ifnextchar`), expl3 (l3fp
   expressions, `\keyval_parse:nnn`, `\__tl_trim_spaces:nn`), pgfmath
   (`\pgfmathparse`, its functions, `\pgfmathsetlength`), pgf's PDF

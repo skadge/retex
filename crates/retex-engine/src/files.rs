@@ -279,7 +279,7 @@ impl Engine {
                 None => self.prompt_file_name(&name, "input file name", ".tex"),
             };
             let data = self.read_file_recorded(&found).unwrap_or_default();
-            let data = self.extend_graphics_driver(&found, data);
+            let data = self.extend_package(&found, data);
             (found, data)
         };
         if let Some(f) = self.progress_hook {

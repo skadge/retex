@@ -226,8 +226,11 @@ conformance exceptions below accepted):
      is drawn as outlines, with an invisible text layer (a glyph-less
      Type 3 font with a ToUnicode map) so that it can be searched and
      copied. Filters (blur, shadows) are left out for now: the figure is
-     drawn without them, with a warning. Then `\includesvg` of the `svg`
-     package, through the same path and without Inkscape.
+     drawn without them, with a warning. `\includesvg` of the `svg`
+     package goes through the same path, without Inkscape. (Done:
+     `cargo xtask svg` passes 1304 of the 1317 tests of resvg's suite
+     outside filters; matplotlib and Inkscape figures match Chrome's
+     rendering within anti-aliasing.)
    - **Output**: `--output-format=svg` writes the whole document as one
      SVG file, laid out as Inkscape lays out a multi-page document: the
      pages side by side on one canvas, each declared as an
