@@ -45,8 +45,9 @@ static LINE: Mutex<Line> = Mutex::new(Line {
     frame: 0,
 });
 
-/// The spinner's thread, while it runs.
-static THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+/// The spinner's thread, while it runs, and the process that started it
+/// (a forked process inherits the handle but not the thread).
+static THREAD: Mutex<Option<(u32, std::thread::JoinHandle<()>)>> = Mutex::new(None);
 
 /// Tells the spinner's thread to stop.
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -138,8 +139,13 @@ pub fn hold(pause: bool) -> impl Drop {
 pub fn suspend() {
     STOP.store(true, Ordering::Relaxed);
     let handle = THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let Some(h) = handle {
-        let _ = h.join();
+    match handle {
+        Some((pid, h)) if pid == std::process::id() => {
+            let _ = h.join();
+        }
+        // Joining another process's thread fails (and panics).
+        Some((_, h)) => std::mem::forget(h),
+        None => {}
     }
     clear();
 }
@@ -162,7 +168,8 @@ pub fn resume() {
                 std::thread::sleep(TICK);
             }
         })
-        .ok();
+        .ok()
+        .map(|h| (std::process::id(), h));
 }
 
 fn draw(l: &mut Line) {

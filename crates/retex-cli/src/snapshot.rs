@@ -168,6 +168,9 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
     // New contents of the files being read, for the next resumed pass.
     let mut reload = None;
     loop {
+        // A new build (`--watch`) started the spinner again in this
+        // process; the pass forked next draws it.
+        crate::progress::suspend();
         let mut fds = [0; 2];
         // SAFETY: plain system calls; the child continues with a copy of
         // this process's only working thread (see `take`).

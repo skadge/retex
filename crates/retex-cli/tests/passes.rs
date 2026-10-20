@@ -434,6 +434,107 @@ fn watch_rebuilds_from_the_snapshot() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// With stderr on a terminal, the progress line's thread runs; the process
+/// holding the snapshot must stop it before forking each rebuild (a
+/// forked pass joined a thread it did not have, and panicked, or hung).
+#[test]
+fn watch_rebuilds_with_the_progress_line() {
+    use std::io::Read;
+    let dir = std::env::temp_dir().join(format!("retex-watch-tty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let doc = |body: &str| {
+        format!(
+            "\\document\n\\immediate\\openout2=out.txt \\immediate\\write2{{{body}}}\
+             \\immediate\\closeout2\n\\csname end\\endcsname\n"
+        )
+    };
+    std::fs::write(dir.join("doc.tex"), doc("b0")).unwrap();
+    // `script` (util-linux) runs retex on a pseudo-terminal and copies
+    // what it shows to its standard output.
+    // retex is limited to a minute, should a failing test leave it behind.
+    let bin = env!("CARGO_BIN_EXE_retex");
+    let Ok(mut child) = Command::new("script")
+        .args([
+            "-qec",
+            &format!("exec timeout 60 {bin} --watch --no-aux-dir -fmt=snap doc.tex"),
+            "/dev/null",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .env("TERM", "xterm")
+        .current_dir(&dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        eprintln!("no `script` command; skipped");
+        return;
+    };
+    let master = child.stdout.take().unwrap();
+    /// Stops `script` (and so retex) however the test ends.
+    struct Stop(std::process::Child);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let child = Stop(child);
+    let screen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let reader = {
+        let screen = screen.clone();
+        let mut master = master;
+        std::thread::spawn(move || {
+            let mut buf = [0; 4096];
+            while let Ok(n) = master.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                screen
+                    .lock()
+                    .unwrap()
+                    .push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+        })
+    };
+    let wait_for = |n: usize| {
+        for _ in 0..300 {
+            let s = screen.lock().unwrap().clone();
+            assert!(!s.contains("panicked") && !s.contains("abnormally"), "{s}");
+            if s.matches("watching").count() >= n {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("timeout; stderr:\n{}", screen.lock().unwrap());
+    };
+    wait_for(1);
+    for i in 1..=3 {
+        // Edits at least a second apart, for file systems with coarse
+        // modification times.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        std::fs::write(dir.join("doc.tex"), doc(&format!("b{i}"))).unwrap();
+        wait_for(i + 1);
+        let out = std::fs::read_to_string(dir.join("out.txt")).unwrap_or_default();
+        assert_eq!(out, format!("b{i}\n"));
+    }
+    drop(child);
+    drop(reader);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn auxiliary_files_go_to_a_hidden_directory() {
     let dir = std::env::temp_dir().join(format!("retex-auxdir-{}", std::process::id()));
