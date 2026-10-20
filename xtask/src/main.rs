@@ -8,6 +8,7 @@
 //! * `cargo xtask latex2e`, `cargo xtask l3`: the LaTeX team's l3build
 //!   suites (kernel and required packages; expl3).
 //! * `cargo xtask babel`: babel's l3build suite.
+//! * `cargo xtask svg`: SVG conversion on resvg's test suite.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
@@ -20,6 +21,7 @@ mod lognorm;
 mod oracle;
 mod pgf;
 mod raster;
+mod svg;
 mod util;
 
 use std::process::{Command, ExitCode};
@@ -38,6 +40,8 @@ commands:
   l3                      run the latex3/latex3 (expl3) l3build suite (luatex engine)
   babel                   run the latex3/babel l3build suite (luatex engine)
          (same options as pgf)
+  svg                     SVG conversion on resvg's test suite
+         [--filter TEXT] [-j N] [--save-baseline] [--list]
 
 The default candidate engine is target/release/retex.";
 
@@ -57,6 +61,7 @@ fn main() -> ExitCode {
         "latex2e" => latex::run("latex2e", args),
         "l3" => latex::run("l3", args),
         "babel" => babel::run(args),
+        "svg" => svg::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)

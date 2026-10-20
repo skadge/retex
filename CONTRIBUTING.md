@@ -263,6 +263,25 @@ those of `pgf`; test ids are `CONFIG/NAME`.
   format; the tests run `luahbtex --fmt=lualatex`, replaced through `PATH`
   as for the LaTeX team's suites.
 
+### SVG suite
+
+```sh
+cargo xtask svg                           # -> bench/svg-results.json
+cargo xtask svg --save-baseline           # -> bench/svg-baseline.json
+cargo xtask svg --filter pattern -j 4
+```
+
+This converts the SVG files of resvg's test suite
+(<https://github.com/linebender/resvg>, a shallow sparse checkout in
+`target/resvg` at the commit pinned in `xtask/svg.lock`, the release that
+goes with retex's usvg) with `retex-image`'s `svg2pdf` example, renders
+each PDF at the size of resvg's reference PNG with `pdftoppm` (and with
+Ghostscript when that fails: poppler leaves seams between pattern tiles)
+and compares the two. A pixel is wrong if no reference pixel within one
+pixel of it is within 80 in every channel; a test passes with less than
+1% wrong pixels. Filters are not converted, so their tests are counted
+apart. The gate: every test that passes in the baseline still passes.
+
 ## Profiling
 
 `RETEX_TIMING=1` prints phase timings (format load, Lua chunks, font
