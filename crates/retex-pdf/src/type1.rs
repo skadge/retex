@@ -226,6 +226,13 @@ impl Type1 {
             }
             (clear, enc)
         };
+        Type1::from_parts(clear, encrypted)
+    }
+
+    /// A font from its clear-text part and its binary eexec-encrypted part
+    /// (the two parts of a PDF `/FontFile` stream, `/Length1` and
+    /// `/Length2` bytes long).
+    pub fn from_parts(clear: Vec<u8>, encrypted: Vec<u8>) -> Option<Type1> {
         let text = String::from_utf8_lossy(&clear).into_owned();
         let font_name = token_after(&text, "/FontName")?
             .trim_start_matches('/')
@@ -380,6 +387,11 @@ fn seac_components(cs: &[u8]) -> Option<(usize, usize)> {
 
 /// The standard encoding's names for codes 32–255 (from the PostScript
 /// Language Reference, appendix E), as used by `seac`.
+/// The glyph name of `code` in Adobe's StandardEncoding.
+pub fn standard_encoding_name(code: usize) -> Option<&'static str> {
+    standard_encoding(code)
+}
+
 fn standard_encoding(code: usize) -> Option<&'static str> {
     const LOW: [&str; 95] = [
         "space",
@@ -986,6 +998,41 @@ fn subset_private(priv_: &[u8], keep: &BTreeSet<String>) -> Option<Vec<u8>> {
 }
 
 impl Type1 {
+    /// The decrypted charstrings by glyph name, and the `Subrs`, for
+    /// drawing the glyphs.
+    pub fn charstrings(&self) -> (HashMap<String, Vec<u8>>, Vec<Vec<u8>>) {
+        let mut glyphs = HashMap::new();
+        let mut subrs = Vec::new();
+        let plain = eexec_decrypt(&self.encrypted);
+        let priv_ = plain.get(4..).unwrap_or_default();
+        let Some(items) = private_items(priv_) else {
+            return (glyphs, subrs);
+        };
+        let len_iv = {
+            let t = String::from_utf8_lossy(priv_);
+            token_after(&t, "/lenIV")
+                .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
+                .unwrap_or(4)
+        };
+        for it in &items {
+            let Some((_, data, _)) = it.bin else {
+                continue;
+            };
+            if let Some(g) = glyph_prefix(it.pre) {
+                glyphs.insert(g.to_owned(), charstring_plain(data, len_iv));
+            } else if let Some(n) = std::str::from_utf8(it.pre)
+                .ok()
+                .and_then(|p| p.trim().strip_prefix("dup")?.trim().parse::<usize>().ok())
+            {
+                if subrs.len() <= n {
+                    subrs.resize(n + 1, Vec::new());
+                }
+                subrs[n] = charstring_plain(data, len_iv);
+            }
+        }
+        (glyphs, subrs)
+    }
+
     /// The glyphs `names` with the components of their accented (`seac`)
     /// glyphs.
     pub fn with_seac_components(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
