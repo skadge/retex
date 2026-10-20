@@ -149,7 +149,25 @@ pub struct PdfWriter<W: Write> {
 struct Deferred {
     r: ObjRef,
     entries: Vec<u8>,
-    result: std::thread::JoinHandle<Result<Vec<u8>, Error>>,
+    result: Deflating,
+}
+
+/// A deferred stream's compression: running, or finished
+/// ([`PdfWriter::settle_deferred`]).
+enum Deflating {
+    Running(std::thread::JoinHandle<Result<Vec<u8>, Error>>),
+    Done(Result<Vec<u8>, Error>),
+}
+
+impl Deflating {
+    fn wait(self) -> Result<Vec<u8>, Error> {
+        match self {
+            Deflating::Running(h) => h
+                .join()
+                .map_err(|_| Error::Io(std::io::Error::other("compression thread panicked")))?,
+            Deflating::Done(r) => r,
+        }
+    }
 }
 
 /// Objects written into object streams and the number of object streams,
@@ -374,7 +392,7 @@ impl<W: Write> PdfWriter<W> {
         if level == 0 {
             return self.write_stream(r, entries, &data, true);
         }
-        let result = std::thread::spawn(move || deflate(&data, level));
+        let result = Deflating::Running(std::thread::spawn(move || deflate(&data, level)));
         self.deferred.push(Deferred {
             r,
             entries: entries.to_vec(),
@@ -386,13 +404,20 @@ impl<W: Write> PdfWriter<W> {
     /// Writes the deferred streams, waiting for their compression.
     pub fn flush_deferred(&mut self) -> Result<(), Error> {
         for d in std::mem::take(&mut self.deferred) {
-            let payload = d
-                .result
-                .join()
-                .map_err(|_| Error::Io(std::io::Error::other("compression thread panicked")))??;
+            let payload = d.result.wait()?;
             self.write_stream_payload(d.r, &d.entries, &payload, true)?;
         }
         Ok(())
+    }
+
+    /// Waits for the compression of the deferred streams without writing
+    /// them, so that no worker thread runs (before a fork) and the output
+    /// is the same as without waiting.
+    pub fn settle_deferred(&mut self) {
+        for d in &mut self.deferred {
+            let c = std::mem::replace(&mut d.result, Deflating::Done(Ok(Vec::new())));
+            d.result = Deflating::Done(c.wait());
+        }
     }
 
     fn write_stream_payload(
@@ -652,6 +677,41 @@ mod tests {
         assert!(s.contains("xref\n0 3\n0000000000 65535 f \n"));
         assert!(s.contains("trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n"));
         assert!(s.ends_with("%%EOF\n"));
+    }
+
+    /// Waiting for deferred compression changes nothing in the file.
+    #[test]
+    fn settled_streams_are_written_in_order() {
+        let write = |settle: bool| {
+            let opts = WriterOptions {
+                compress_level: 6,
+                obj_compress_level: 0,
+                ..Default::default()
+            };
+            let mut w = PdfWriter::new(Vec::new(), opts).unwrap();
+            let a = w.alloc();
+            let b = w.alloc();
+            let c = w.alloc();
+            w.write_stream_deferred(b, b"", b"BT\nET\n".repeat(50))
+                .unwrap();
+            if settle {
+                w.settle_deferred();
+            }
+            w.write_object(c, b"[ 1 ]").unwrap();
+            w.write_stream_deferred(a, b"", b"q Q\n".repeat(50))
+                .unwrap();
+            if settle {
+                w.settle_deferred();
+            }
+            w.finish(&Trailer {
+                root: Some(c),
+                info: None,
+                id: None,
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        assert_eq!(text(&write(true)), text(&write(false)));
     }
 
     #[test]

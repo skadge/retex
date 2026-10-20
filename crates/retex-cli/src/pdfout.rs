@@ -648,6 +648,7 @@ impl Backend for PdfBackend {
     fn suspend(&mut self) -> std::io::Result<()> {
         self.snapshot_len = None;
         if let Some(doc) = self.doc.as_mut() {
+            doc.settle_deferred();
             doc.output_mut().flush()?;
             self.snapshot_len = Some(std::fs::metadata(&self.path)?.len());
         }

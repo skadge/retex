@@ -278,6 +278,12 @@ impl<W: Write> Document<W> {
         self.w.output_mut()
     }
 
+    /// Waits for the streams being compressed on worker threads (see
+    /// [`PdfWriter::settle_deferred`](crate::writer::PdfWriter::settle_deferred)).
+    pub fn settle_deferred(&mut self) {
+        self.w.settle_deferred();
+    }
+
     /// Starts a document, writing the PDF header to `out`.
     pub fn new(out: W, opts: Options) -> Result<Self, Error> {
         Ok(Document {
