@@ -131,8 +131,9 @@ impl FontLoader {
     /// The font name database, built on first use.
     fn names(&mut self) -> &NameDatabase {
         if self.names.is_none() {
-            let dirs = name_dirs(&mut self.kpse.borrow_mut());
-            self.names = Some(NameDatabase::shared(dirs));
+            let mut k = self.kpse.borrow_mut();
+            let dirs = name_dirs(&mut k);
+            self.names = Some(NameDatabase::shared(dirs, k.cache_dir()));
         }
         self.names.get_or_insert_default()
     }

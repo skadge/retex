@@ -288,6 +288,11 @@ impl Kpathsea {
         Ok(())
     }
 
+    /// The directory of retex's cache files, if any.
+    pub fn cache_dir(&self) -> Option<&Path> {
+        self.cache_dir.as_deref()
+    }
+
     /// The names of the files ending with `suffix` in the `ls-R`
     /// databases (each once, sorted): what is installed, for suggestions.
     pub fn installed_names(&self, suffix: &str) -> Vec<String> {

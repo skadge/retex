@@ -524,9 +524,11 @@ impl Engine {
         let Some(k) = &self.kpse else {
             return;
         };
-        let dirs = retex_font::loader::name_dirs(&mut k.borrow_mut());
+        let mut k = k.borrow_mut();
+        let dirs = retex_font::loader::name_dirs(&mut k);
+        let cache = k.cache_dir().map(std::path::Path::to_path_buf);
         retex_image::svg::set_font_finder(std::sync::Arc::new(move |family| {
-            retex_font::names::NameDatabase::shared(dirs.clone())
+            retex_font::names::NameDatabase::shared(dirs.clone(), cache.as_deref())
                 .family_files(family)
                 .into_iter()
                 .map(std::path::Path::to_path_buf)

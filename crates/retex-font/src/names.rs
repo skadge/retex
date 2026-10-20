@@ -155,6 +155,160 @@ impl NameEntry {
     }
 }
 
+/// The font files of `dirs`, in their order of precedence: a font found
+/// in several (the TeX tree and the system fonts) is the first one's, as
+/// with luaotfload (observed: DejaVu Sans from texmf-dist, not
+/// /usr/share/fonts). Files are sorted within each directory.
+fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for d in dirs {
+        if d.as_os_str().is_empty() || d == Path::new(".") {
+            continue;
+        }
+        let mut found = Vec::new();
+        walk(d, &mut found, 0);
+        found.sort();
+        files.extend(found.into_iter().filter(|p| seen.insert(p.clone())));
+    }
+    files
+}
+
+// The cache file: a magic number, then per font file its path, size,
+// modification time (ns) and entry, if it is a font.
+
+const CACHE_MAGIC: &[u8; 8] = b"RTXNAME1";
+
+/// Size and modification time of a font file.
+type Stamp = (u64, u64);
+
+fn fnv(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| {
+        (h ^ u64::from(x)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn put_str(out: &mut Vec<u8>, s: &str) {
+    out.extend_from_slice(&(s.len() as u32).to_le_bytes());
+    out.extend_from_slice(s.as_bytes());
+}
+
+fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Option<NameEntry>)]) {
+    let mut out = CACHE_MAGIC.to_vec();
+    for (p, (len, time), e) in records {
+        let Some(ps) = p.to_str() else {
+            continue;
+        };
+        put_str(&mut out, ps);
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&time.to_le_bytes());
+        let Some(e) = e else {
+            out.push(0);
+            continue;
+        };
+        out.push(1);
+        out.extend_from_slice(&(e.families.len() as u32).to_le_bytes());
+        for f in &e.families {
+            put_str(&mut out, f);
+        }
+        put_str(&mut out, &e.fullname);
+        put_str(&mut out, &e.psname);
+        put_str(&mut out, &e.stem);
+        out.push(match e.style {
+            None => 0,
+            Some(Style::Regular) => 1,
+            Some(Style::Bold) => 2,
+            Some(Style::Italic) => 3,
+            Some(Style::BoldItalic) => 4,
+        });
+        match e.size {
+            Some(s) => {
+                out.push(1);
+                for v in s {
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            None => out.push(0),
+        }
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    // Through a temporary file and a rename; failures are ignored (the
+    // cache is an optimization).
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    if std::fs::write(&tmp, out).is_ok() && std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+type CacheMap = std::collections::HashMap<PathBuf, (Stamp, Option<NameEntry>)>;
+
+fn read_cache(b: &[u8]) -> Option<CacheMap> {
+    let mut r = b.strip_prefix(CACHE_MAGIC)?;
+    fn take<'a>(r: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+        let (a, b) = r.split_at_checked(n)?;
+        *r = b;
+        Some(a)
+    }
+    fn u32_(r: &mut &[u8]) -> Option<u32> {
+        Some(u32::from_le_bytes(take(r, 4)?.try_into().ok()?))
+    }
+    fn u64_(r: &mut &[u8]) -> Option<u64> {
+        Some(u64::from_le_bytes(take(r, 8)?.try_into().ok()?))
+    }
+    fn str_(r: &mut &[u8]) -> Option<String> {
+        let n = u32_(r)? as usize;
+        String::from_utf8(take(r, n)?.to_vec()).ok()
+    }
+    let mut map = CacheMap::new();
+    while !r.is_empty() {
+        let path = PathBuf::from(str_(&mut r)?);
+        let stamp = (u64_(&mut r)?, u64_(&mut r)?);
+        let entry = match take(&mut r, 1)?[0] {
+            0 => None,
+            _ => {
+                let n = u32_(&mut r)? as usize;
+                let mut families = Vec::with_capacity(n.min(64));
+                for _ in 0..n {
+                    families.push(str_(&mut r)?);
+                }
+                let fullname = str_(&mut r)?;
+                let psname = str_(&mut r)?;
+                let stem = str_(&mut r)?;
+                let style = match take(&mut r, 1)?[0] {
+                    1 => Some(Style::Regular),
+                    2 => Some(Style::Bold),
+                    3 => Some(Style::Italic),
+                    4 => Some(Style::BoldItalic),
+                    _ => None,
+                };
+                let size = match take(&mut r, 1)?[0] {
+                    0 => None,
+                    _ => {
+                        let mut s = [0u16; 3];
+                        for v in &mut s {
+                            *v = u16::from_le_bytes(take(&mut r, 2)?.try_into().ok()?);
+                        }
+                        Some(s)
+                    }
+                };
+                Some(NameEntry {
+                    path: path.clone(),
+                    families,
+                    fullname,
+                    psname,
+                    stem,
+                    style,
+                    size,
+                })
+            }
+        };
+        map.insert(path, (stamp, entry));
+    }
+    Some(map)
+}
+
 fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     if depth > 12 {
         return;
@@ -177,8 +331,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 
 impl NameDatabase {
     /// The database of `dirs`, scanned once per process (the font loader
-    /// and SVG text share it).
-    pub fn shared(dirs: Vec<PathBuf>) -> std::sync::Arc<NameDatabase> {
+    /// and SVG text share it), through the cache file in `cache_dir`.
+    pub fn shared(dirs: Vec<PathBuf>, cache_dir: Option<&Path>) -> std::sync::Arc<NameDatabase> {
         type Cache = Vec<(Vec<PathBuf>, std::sync::Arc<NameDatabase>)>;
         static CACHE: std::sync::Mutex<Cache> = std::sync::Mutex::new(Vec::new());
         let mut c = CACHE
@@ -187,30 +341,64 @@ impl NameDatabase {
         if let Some((_, db)) = c.iter().find(|(d, _)| *d == dirs) {
             return db.clone();
         }
-        let db = std::sync::Arc::new(NameDatabase::scan(&dirs));
+        let db = std::sync::Arc::new(NameDatabase::scan_cached(&dirs, cache_dir));
         c.push((dirs, db.clone()));
         db
     }
 
     /// Scans `dirs` recursively for `.otf` and `.ttf` files.
     pub fn scan(dirs: &[PathBuf]) -> NameDatabase {
-        // The directories in their order of precedence: a font found in
-        // several (the TeX tree and the system fonts) is the first one's,
-        // as with luaotfload (observed: DejaVu Sans from texmf-dist, not
-        // /usr/share/fonts). Files are sorted within each directory.
-        let mut files = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for d in dirs {
-            if d.as_os_str().is_empty() || d == Path::new(".") {
-                continue;
-            }
-            let mut found = Vec::new();
-            walk(d, &mut found, 0);
-            found.sort();
-            files.extend(found.into_iter().filter(|p| seen.insert(p.clone())));
+        NameDatabase::scan_cached(dirs, None)
+    }
+
+    /// Like [`NameDatabase::scan`], reading again only the files whose
+    /// size or modification time changed since the cache file in
+    /// `cache_dir` was written (all files without one).
+    pub fn scan_cached(dirs: &[PathBuf], cache_dir: Option<&Path>) -> NameDatabase {
+        let files = font_files(dirs);
+        let cache_file = cache_dir.map(|d| {
+            let key: Vec<u8> = dirs
+                .iter()
+                .flat_map(|d| {
+                    d.to_string_lossy()
+                        .into_owned()
+                        .into_bytes()
+                        .into_iter()
+                        .chain([0])
+                })
+                .collect();
+            d.join(format!("fontnames-{:016x}.idx", fnv(&key)))
+        });
+        let old = cache_file
+            .as_ref()
+            .and_then(|f| std::fs::read(f).ok())
+            .and_then(|b| read_cache(&b))
+            .unwrap_or_default();
+        let mut changed = old.len() != files.len();
+        let mut records = Vec::with_capacity(files.len());
+        for p in files {
+            let stamp = std::fs::metadata(&p).ok().map(|m| {
+                let t = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos() as u64);
+                (m.len(), t)
+            });
+            let entry = match (old.get(&p), stamp) {
+                (Some((s, e)), Some(now)) if *s == now => e.clone(),
+                _ => {
+                    changed = true;
+                    NameEntry::read(&p)
+                }
+            };
+            records.push((p, stamp.unwrap_or_default(), entry));
+        }
+        if changed && let Some(f) = &cache_file {
+            write_cache(f, &records);
         }
         NameDatabase {
-            entries: files.iter().filter_map(|p| NameEntry::read(p)).collect(),
+            entries: records.into_iter().filter_map(|(_, _, e)| e).collect(),
         }
     }
 
@@ -374,6 +562,32 @@ mod tests {
             db.lookup("Latin Modern Roman", Style::Regular, 8 * 65536),
             Some(Path::new("lm8"))
         );
+    }
+
+    #[test]
+    fn cache_round_trip() {
+        let e = entry(
+            "a.otf",
+            "Fam",
+            Some(Style::BoldItalic),
+            Some([100, 95, 110]),
+        );
+        let f = entry("b.ttf", "Other", None, None);
+        let dir = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
+        let path = dir.join("n.idx");
+        write_cache(
+            &path,
+            &[
+                (PathBuf::from("a.otf"), (10, 20), Some(e.clone())),
+                (PathBuf::from("b.ttf"), (30, 40), Some(f.clone())),
+                (PathBuf::from("c.ttf"), (50, 60), None),
+            ],
+        );
+        let map = read_cache(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(map[Path::new("a.otf")], ((10, 20), Some(e)));
+        assert_eq!(map[Path::new("b.ttf")], ((30, 40), Some(f)));
+        assert_eq!(map[Path::new("c.ttf")], ((50, 60), None));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

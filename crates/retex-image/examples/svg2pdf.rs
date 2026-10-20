@@ -22,7 +22,7 @@ fn main() {
             "DejaVu Sans Mono" if resvg => "Noto Mono",
             f => f,
         };
-        retex_font::names::NameDatabase::shared(dirs.clone())
+        retex_font::names::NameDatabase::shared(dirs.clone(), None)
             .family_files(family)
             .into_iter()
             .map(Path::to_path_buf)
