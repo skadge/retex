@@ -141,3 +141,82 @@ fn formats_on_the_search_path_win_over_the_cache() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A format of LaTeX 2026-06 or later typesets math as LuaTeX 1.24 (TeX
+/// Live 2026) does: the italic correction of `f` before another letter of
+/// a text font is kept (observed: 8.83337pt with 1.24, 8.05559pt with
+/// 1.22).
+#[test]
+fn latex_release_selects_the_math_of_luatex_1_24() {
+    let dir = std::env::temp_dir().join(format!("retex-fmtmath-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bin = env!("CARGO_BIN_EXE_retex");
+    for (name, release) in [("old", "2025-11-01"), ("new", "2026/06/01")] {
+        std::fs::write(
+            dir.join(format!("{name}.ini")),
+            format!(
+                "\\catcode`\\{{=1 \\catcode`\\}}=2 \\catcode`\\$=3\n\
+                 \\def\\fmtname{{LaTeX2e}}\\def\\fmtversion{{{release}}}\n\
+                 \\font\\r=cmr10 \\font\\s=cmsy10 \\font\\x=cmex10\n\
+                 \\textfont0=\\r \\scriptfont0=\\r \\scriptscriptfont0=\\r\n\
+                 \\textfont2=\\s \\scriptfont2=\\s \\scriptscriptfont2=\\s\n\
+                 \\textfont3=\\x \\scriptfont3=\\x \\scriptscriptfont3=\\x\n\\dump\n"
+            ),
+        )
+        .unwrap();
+        let st = Command::new(bin)
+            .args(["-ini", "-interaction=nonstopmode", &format!("{name}.ini")])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(
+            dir.join(format!("{name}.fmt")).exists(),
+            "{}",
+            String::from_utf8_lossy(&st.stdout)
+        );
+    }
+    // And an OpenType operator's nucleus box includes the italic
+    // correction (observed: `$\mathop{f}$` with Latin Modern Math is
+    // 5.79999pt with 1.24, 4.9pt with 1.22).
+    let opentype = Command::new("kpsewhich")
+        .arg("latinmodern-math.otf")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    let mut job = String::from("\\setbox0\\hbox{$\\fam0 fo$}\\message{[\\the\\wd0]}\n");
+    if opentype {
+        job.push_str(
+            "\\directlua{tex.enableprimitives('', tex.extraprimitives())\n\
+             require('luaotfload-main')\n\
+             callback.register('define_font', luaotfload.define_font)}\n\
+             \\font\\m={file:latinmodern-math.otf:mode=base;script=math} at 10pt\n\
+             \\textfont1=\\m \\Umathchardef\\f=\"0 1 \"1D453\n\
+             \\setbox0\\hbox{$\\mathop{\\f}$}\\message{[\\the\\wd0]}\n",
+        );
+    }
+    job.push_str("\\csname end\\endcsname\n");
+    std::fs::write(dir.join("use.tex"), job).unwrap();
+    for (name, width, op) in [
+        ("old", "8.05559pt", "4.9pt"),
+        ("new", "8.83337pt", "5.79999pt"),
+    ] {
+        let out = Command::new(bin)
+            .args([
+                "--compat=lualatex",
+                &format!("-fmt={name}"),
+                "-interaction=nonstopmode",
+                "use.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let term = String::from_utf8_lossy(&out.stdout);
+        assert!(term.contains(&format!("[{width}]")), "{name}:\n{term}");
+        assert!(
+            !opentype || term.contains(&format!("[{op}]")),
+            "{name}:\n{term}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

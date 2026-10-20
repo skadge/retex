@@ -531,8 +531,9 @@ impl Engine {
     /// correction (`char_box`).
     fn char_box(&mut self, f: u32, c: u32) -> NodeRef {
         let m = self.fonts.char_metrics(f, c).copied().unwrap_or_default();
-        // OpenType math boxes leave out the italic correction (observed).
-        let italic = if self.is_opentype_math_font(f) {
+        // OpenType math boxes leave out the italic correction (observed;
+        // LuaTeX 1.24 includes it).
+        let italic = if self.is_opentype_math_font(f) && !self.math_124 {
             0
         } else {
             m.italic
@@ -1542,8 +1543,10 @@ impl Engine {
         self.nodes.set_subtype(y, list_sub::ACCENT);
         let mut xw = self.nodes.box_data(x).map_or(0, |b| b.width);
         // Observed: an OpenType accent on a character includes the
-        // character's italic correction unless it ends the list.
+        // character's italic correction unless it ends the list (LuaTeX
+        // 1.24: always, through the character's box).
         if opentype
+            && !self.math_124
             && !self.nodes.next(q).is_null()
             && let Some((nf, nc)) = nuc_char
             && self.nodes.id(nuc) == id::MATH_CHAR
@@ -1837,24 +1840,41 @@ impl Engine {
                 delta = m.italic;
                 opentype = self.is_opentype_math_font(f);
             }
+            let saved = std::mem::replace(&mut self.math_op_nucleus, true);
             let x = self.clean_box(nuc, cs, list_sub::NUCLEUS);
+            self.math_op_nucleus = saved;
             let has_sub = !self.noad_field(q, Field::Sub).is_null();
+            let no_limits = self.nodes.subtype(q) == noad_sub::OP_NO_LIMITS;
             let axis = self.math_par(mp::AXIS);
+            let math_124 = self.math_124;
             if let Some(b) = self.nodes.box_data_mut(x) {
                 if has_sub && !limits && !opentype {
                     b.width -= delta;
                 }
+                if opentype && math_124 {
+                    // LuaTeX 1.24: the box includes the italic correction,
+                    // except with \nolimits, and loses it (again) before a
+                    // subscript that is no limit (observed).
+                    b.width += delta;
+                    if no_limits {
+                        b.width -= delta;
+                    }
+                    if has_sub && !limits {
+                        b.width -= delta;
+                    }
+                }
                 b.shift = half(b.height - b.depth) - axis;
             }
             self.set_nucleus_box(q, x);
-            // An OpenType operator's box has no italic correction; with
-            // \nolimits the subscript moves left by it (a font kern) and
-            // a lone superscript is not moved.
+            // An OpenType operator's box has no italic correction (LuaTeX
+            // 1.22); with \nolimits the subscript moves left by it (a font
+            // kern; in 1.24 the narrower box) and a lone superscript is
+            // not moved.
             if opentype && !limits {
-                if has_sub {
-                    self.ts.math.op_kern = -delta;
-                } else {
+                if !has_sub {
                     delta = 0;
+                } else if !math_124 {
+                    self.ts.math.op_kern = -delta;
                 }
             }
         }
@@ -2071,13 +2091,22 @@ impl Engine {
                         // Observed: an OpenType math character gets its
                         // italic correction before a character of the same
                         // family (a "text char"), before a superscript and
-                        // in its scripts, but not otherwise.
-                        if kid == id::MATH_CHAR && !has_sup && !has_sub {
+                        // in its scripts, but not otherwise. LuaTeX 1.24
+                        // adds it in all cases but an operator's nucleus.
+                        if kid == id::MATH_CHAR
+                            && !has_sup
+                            && !has_sub
+                            && (!self.math_124 || self.math_op_nucleus)
+                        {
                             delta = 0;
                         }
                     } else if kid == id::MATH_TEXT_CHAR
                         && self.font(f).params.get(2).copied().unwrap_or(0) != 0
+                        && !self.math_124
                     {
+                        // A text character in a text font (\fontdimen2 not
+                        // zero) has no italic correction (§752), except in
+                        // LuaTeX 1.24.
                         delta = 0;
                     }
                     // Observed: an OpenType character's italic correction

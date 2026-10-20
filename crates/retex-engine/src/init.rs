@@ -151,6 +151,8 @@ impl Engine {
             shell_escape: options.shell_escape,
             format_ident: String::new(),
             format_name: String::new(),
+            math_124: false,
+            math_op_nucleus: false,
             job_name: options.job_name.clone().map(String::into_bytes),
             after_token: Token(0),
             expand_depth: 0,
@@ -578,7 +580,39 @@ impl Engine {
             .next()
             .unwrap_or("")
             .to_owned();
+        self.math_124 = self
+            .latex_release()
+            .is_some_and(|d| d.as_slice() >= b"2026-06-01".as_slice());
         Ok(())
+    }
+
+    /// The release of a LaTeX format (`\fmtversion` when `\fmtname` is
+    /// `LaTeX2e`), as `YYYY-MM-DD` (or `YYYY/MM/DD`, normalized).
+    ///
+    /// LuaTeX 1.24 (TeX Live 2026) typesets math differently from 1.22
+    /// (TeX Live 2025): the italic correction of a character nucleus is
+    /// always added ([`Engine::math_124`]). A format records no engine
+    /// version, but its LaTeX release tells which TeX Live, hence which
+    /// LuaTeX, it belongs to: LaTeX 2026-06 came with TeX Live 2026.
+    pub fn latex_release(&self) -> Option<Vec<u8>> {
+        let body = |name: &[u8]| -> Option<Vec<u8>> {
+            let cs = self.hash.lookup(name)?;
+            let mac = self.eqtb.meaning(cs).mac.as_ref()?;
+            let tokens = mac.tokens.strip_prefix(&[crate::token::Token::END_MATCH])?;
+            tokens
+                .iter()
+                .map(|t| (!t.is_cs() && t.chr() < 0x80).then_some(t.chr() as u8))
+                .collect()
+        };
+        if body(b"fmtname")? != b"LaTeX2e" {
+            return None;
+        }
+        let v = body(b"fmtversion")?;
+        let v: Vec<u8> = v
+            .iter()
+            .map(|&c| if c == b'/' { b'-' } else { c })
+            .collect();
+        (v.len() == 10).then_some(v)
     }
 
     /// Defines a macro from a string (for tests and bootstrapping).

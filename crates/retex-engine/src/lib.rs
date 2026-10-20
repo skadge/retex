@@ -395,6 +395,13 @@ pub struct Engine {
     pub shown_mode: maincontrol::Mode,
     /// The format name (`\formatname`).
     pub format_name: String,
+    /// Math as LuaTeX 1.24 (TeX Live 2026) typesets it, chosen for formats
+    /// of LaTeX 2026-06 and later (see [`Engine::load_format`]); else
+    /// LuaTeX 1.22 (TeX Live 2025), the version retex reports.
+    pub math_124: bool,
+    /// Building an operator's character nucleus, which gets no italic
+    /// correction in OpenType math (LuaTeX 1.24 as 1.22).
+    pub math_op_nucleus: bool,
     /// Node memory.
     pub nodes: nodes::Nodes,
     /// The semantic nest; the last entry is the current list.
