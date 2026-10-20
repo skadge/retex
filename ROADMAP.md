@@ -217,20 +217,32 @@ conformance exceptions below accepted):
    the ACM article 4.0 s to 1.8 s, of the ACM test article 6.2 s to 4.2 s,
    of the project proposal 4.8 s to 4.1 s; `bench/` 2–10% faster.)
 2. **SVG** (P1, and SVG output):
-   - **Import**: native SVG images as P1 describes them.
-   - **Output**: `--output-format=svg` writes one SVG file per page next
-     to, or instead of, the PDF. Glyphs become shared `<path>` definitions
-     taken from the embedded font outlines, with the text kept in an
-     invisible layer so it can be searched and copied. Rules, colour,
-     links, images and pgf's graphics map to SVG directly. Included PDF
-     pages are translated from their content streams: paths, images and
-     their fonts' outlines. Transparency groups, shadings and soft masks
-     map to SVG's groups, gradients and masks where SVG can express them.
-     Otherwise they are rasterized at 300 dpi, with a note in the log.
-     There is no lualatex reference for this either. The reference is
-     retex's own PDF: each SVG page rendered by a browser engine (resvg)
-     must match the PDF page's raster within a small tolerance, on every
-     sample.
+   - **Import**: `\includegraphics{figure.svg}` and `\includegraphics{figure}`
+     (graphicx gets a `.svg` rule and extension, in the default mode only;
+     `--compat=lualatex` stays as lualatex). Each SVG file becomes a
+     one-page PDF in memory (`retex-image/src/svg.rs`, from `usvg`'s
+     tree, written by retex), and from there on it is an included PDF
+     page: scaling, boxes, caching and form XObjects are unchanged. Text
+     is drawn as outlines, with an invisible text layer (a glyph-less
+     Type 3 font with a ToUnicode map) so that it can be searched and
+     copied. Filters (blur, shadows) are left out for now: the figure is
+     drawn without them, with a warning. Then `\includesvg` of the `svg`
+     package, through the same path and without Inkscape.
+   - **Output**: `--output-format=svg` writes the whole document as one
+     SVG file, laid out as Inkscape lays out a multi-page document: the
+     pages side by side on one canvas, each declared as an
+     `inkscape:page` in `sodipodi:namedview` and drawn in its own layer
+     group. Glyphs become shared `<path>` definitions taken from the
+     embedded font outlines, with the text kept in an invisible layer
+     so it can be searched and copied. Rules, colour, links, images and
+     pgf's graphics map to SVG directly. Included PDF pages are
+     translated from their content streams.
+   - **Reference**: there is no lualatex reference. For import, Chrome's
+     rendering of each SVG, compared at 300 dpi within a small tolerance,
+     on resvg's test suite and on real figures (matplotlib, Inkscape,
+     draw.io). For output, retex's own PDF: each SVG page rendered by
+     Chrome must match the PDF page's raster within the tolerance, on
+     every sample.
 3. **TeX Live 2026** (P14): the TeX Live 2026 format builds, and documents
    typeset as TeX Live 2026's lualatex (LuaTeX 1.24) typesets them, while
    TeX Live 2025 stays exactly as it is. Starting point:
