@@ -56,8 +56,13 @@ impl Cnf {
         if name.is_empty() {
             return;
         }
-        // On Unix, `;` in values is a path separator, equivalent to `:`.
-        let value = value.replace(';', ":");
+        // On Unix, `;` in values is a path separator, equivalent to `:`
+        // (on Windows, `;` is the separator, `:` follows drive letters).
+        let value = if cfg!(windows) {
+            value.to_owned()
+        } else {
+            value.replace(';', ":")
+        };
         self.vars
             .entry((name.to_owned(), progname.to_owned()))
             .or_insert(value);

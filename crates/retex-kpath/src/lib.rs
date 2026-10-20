@@ -56,11 +56,27 @@ pub enum Error {
     },
 }
 
+/// The separator of path elements: `:` on Unix (where `;` is taken as
+/// `:` too), `;` on Windows (where `:` follows drive letters).
+pub const SEP: char = if cfg!(windows) { ';' } else { ':' };
+
 /// The default `TEXMFCNF` search path, used when the environment does not
-/// set one. It lists the usual locations of TeX Live and the Debian
-/// packages; `$SELFAUTO…` variables refer to the directory of the
-/// installed `kpsewhich`, when one is found.
-const DEFAULT_TEXMFCNF: &str = "{$SELFAUTOLOC,$SELFAUTOLOC/share/texmf-local/web2c,\
+/// set one: the directories relative to the installed `kpsewhich` (the
+/// `$SELFAUTO…` variables), when one is found, then on Unix the usual
+/// locations of TeX Live and the Debian packages.
+fn default_texmfcnf() -> String {
+    if cfg!(windows) {
+        SELFAUTO_TEXMFCNF.to_owned()
+    } else {
+        format!(
+            "{SELFAUTO_TEXMFCNF}:/etc/texmf/web2c:/usr/local/share/texmf/web2c:\
+             /usr/share/texlive/texmf-dist/web2c"
+        )
+    }
+}
+
+/// The part of [`default_texmfcnf`] relative to `kpsewhich`.
+const SELFAUTO_TEXMFCNF: &str = "{$SELFAUTOLOC,$SELFAUTOLOC/share/texmf-local/web2c,\
 $SELFAUTOLOC/share/texmf-dist/web2c,$SELFAUTOLOC/share/texmf/web2c,\
 $SELFAUTOLOC/texmf-local/web2c,$SELFAUTOLOC/texmf-dist/web2c,$SELFAUTOLOC/texmf/web2c,\
 $SELFAUTODIR,$SELFAUTODIR/share/texmf-local/web2c,$SELFAUTODIR/share/texmf-dist/web2c,\
@@ -68,8 +84,7 @@ $SELFAUTODIR/share/texmf/web2c,$SELFAUTODIR/texmf-local/web2c,$SELFAUTODIR/texmf
 $SELFAUTODIR/texmf/web2c,$SELFAUTOGRANDPARENT/texmf-local/web2c,$SELFAUTOPARENT,\
 $SELFAUTOPARENT/share/texmf-local/web2c,$SELFAUTOPARENT/share/texmf-dist/web2c,\
 $SELFAUTOPARENT/share/texmf/web2c,$SELFAUTOPARENT/texmf-local/web2c,\
-$SELFAUTOPARENT/texmf-dist/web2c,$SELFAUTOPARENT/texmf/web2c}:\
-/etc/texmf/web2c:/usr/local/share/texmf/web2c:/usr/share/texlive/texmf-dist/web2c";
+$SELFAUTOPARENT/texmf-dist/web2c,$SELFAUTOPARENT/texmf/web2c}";
 
 /// Source of environment variables, injectable for tests.
 pub trait Env {
@@ -162,7 +177,7 @@ impl Kpathsea {
             .or_else(locate_kpsewhich_dir)
             .unwrap_or_else(|| PathBuf::from("/usr/bin"));
         let mut builtins = HashMap::new();
-        let loc = selfautoloc.to_string_lossy().into_owned();
+        let loc = slashed(&selfautoloc.to_string_lossy());
         let dir = parent(&loc);
         let par = parent(&dir);
         let grand = parent(&par);
@@ -215,8 +230,8 @@ impl Kpathsea {
     fn load_cnf(&mut self) -> Result<(), Error> {
         let raw = self
             .getenv("TEXMFCNF")
-            .map(|v| expand::expand_default(&v, DEFAULT_TEXMFCNF))
-            .unwrap_or_else(|| DEFAULT_TEXMFCNF.to_owned());
+            .map(|v| expand::expand_default(&v, &default_texmfcnf()))
+            .unwrap_or_else(default_texmfcnf);
         let expanded = self.expand_vars(&raw);
         let mut found_any = false;
         for dir in expand::brace_expand_path(&expanded) {
@@ -530,7 +545,14 @@ fn candidate_names(name: &str, format: FileFormat) -> Vec<String> {
 }
 
 fn is_absolute_or_explicit_relative(name: &str) -> bool {
-    name.starts_with('/') || name.starts_with("./") || name.starts_with("../")
+    name.starts_with('/')
+        || name.starts_with("./")
+        || name.starts_with("../")
+        || (cfg!(windows)
+            && (Path::new(name).is_absolute()
+                || name.starts_with('\\')
+                || name.starts_with(".\\")
+                || name.starts_with("..\\")))
 }
 
 fn parent(p: &str) -> String {
@@ -545,11 +567,21 @@ fn parent(p: &str) -> String {
     }
 }
 
+/// A directory name as kpathsea writes it: with `/` (also on Windows,
+/// where `\\?\\` before a canonical name is dropped).
+fn slashed(p: &str) -> String {
+    if cfg!(windows) {
+        p.strip_prefix(r"\\?\").unwrap_or(p).replace('\\', "/")
+    } else {
+        p.to_owned()
+    }
+}
+
 /// Locates the directory of `kpsewhich` on `PATH`, resolving symlinks.
 fn locate_kpsewhich_dir() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
-        let candidate = dir.join("kpsewhich");
+        let candidate = dir.join(format!("kpsewhich{}", std::env::consts::EXE_SUFFIX));
         if candidate.is_file() {
             let real = std::fs::canonicalize(&candidate).unwrap_or(candidate);
             return real.parent().map(Path::to_path_buf);

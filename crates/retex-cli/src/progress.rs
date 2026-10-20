@@ -136,6 +136,7 @@ pub fn hold(pause: bool) -> impl Drop {
 }
 
 /// Stops the spinner's thread (before a fork), clearing the line.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn suspend() {
     STOP.store(true, Ordering::Relaxed);
     let handle = THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();

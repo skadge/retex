@@ -55,6 +55,7 @@ pub fn wait(stamps: &Stamps) -> PathBuf {
 
 /// Starts the program again with the same arguments (the preamble
 /// changed, so the snapshot cannot be used).
+#[cfg(unix)]
 pub fn restart() -> ! {
     use std::os::unix::process::CommandExt;
     let err = match std::env::current_exe() {

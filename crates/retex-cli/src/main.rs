@@ -18,10 +18,15 @@ mod explain;
 mod index;
 mod lint;
 mod mainfile;
+#[cfg(unix)]
 mod pages;
 mod pdfout;
 mod progress;
 mod report;
+#[cfg(unix)]
+mod snapshot;
+#[cfg(not(unix))]
+#[path = "snapshot_none.rs"]
 mod snapshot;
 mod watch;
 
@@ -99,8 +104,13 @@ fn call_edit(editor: Option<&str>, file: &str, line: i32) {
         rest = &after[1..];
     }
     cmd.push_str(rest);
-    let _ = std::process::Command::new("sh")
-        .arg("-c")
+    let (shell, flag) = if cfg!(windows) {
+        ("cmd", "/C")
+    } else {
+        ("sh", "-c")
+    };
+    let _ = std::process::Command::new(shell)
+        .arg(flag)
         .arg(&cmd)
         .status();
 }

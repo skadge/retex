@@ -1,5 +1,7 @@
 //! Variable, default-path and brace expansion, as in kpathsea's `expand.c`.
 
+use crate::SEP;
+
 /// Maximum nesting of variable references before giving up (guards
 /// against self-referential definitions).
 const MAX_DEPTH: usize = 32;
@@ -54,23 +56,23 @@ pub fn expand_default(path: &str, default: &str) -> String {
     if path.is_empty() {
         return default.to_owned();
     }
-    if let Some(rest) = path.strip_prefix(':') {
-        return format!("{default}:{rest}");
+    if let Some(rest) = path.strip_prefix(SEP) {
+        return format!("{default}{SEP}{rest}");
     }
-    if let Some(rest) = path.strip_suffix(':') {
-        return format!("{rest}:{default}");
+    if let Some(rest) = path.strip_suffix(SEP) {
+        return format!("{rest}{SEP}{default}");
     }
-    if let Some(i) = path.find("::") {
-        return format!("{}:{default}:{}", &path[..i], &path[i + 2..]);
+    if let Some(i) = path.find(&format!("{SEP}{SEP}")) {
+        return format!("{}{SEP}{default}{SEP}{}", &path[..i], &path[i + 2..]);
     }
     path.to_owned()
 }
 
-/// Splits a path at `:` separators that are not inside braces, then
+/// Splits a path at separators ([`SEP`]) that are not inside braces, then
 /// brace-expands each element. Empty elements are dropped.
 pub fn brace_expand_path(path: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for elt in split_top_level(path, ':') {
+    for elt in split_top_level(path, SEP) {
         for e in brace_expand(elt) {
             if !e.is_empty() {
                 out.push(e);
@@ -86,7 +88,7 @@ pub fn brace_expand_path(path: &str) -> Vec<String> {
 /// then produce several path elements.
 pub fn brace_expand(s: &str) -> Vec<String> {
     let Some((open, close)) = last_top_level_group(s) else {
-        return split_top_level(s, ':')
+        return split_top_level(s, SEP)
             .into_iter()
             .map(str::to_owned)
             .collect();
@@ -100,7 +102,7 @@ pub fn brace_expand(s: &str) -> Vec<String> {
         for a in brace_expand_keep_empty(alt) {
             for p in &prefixes {
                 out.extend(
-                    split_top_level(&format!("{p}{a}{suffix}"), ':')
+                    split_top_level(&format!("{p}{a}{suffix}"), SEP)
                         .into_iter()
                         .map(str::to_owned),
                 );

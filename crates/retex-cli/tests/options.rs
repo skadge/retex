@@ -213,6 +213,7 @@ fn texedit_runs_at_the_end_after_e() {
 }
 
 #[test]
+#[cfg(unix)]
 fn texmfoutput_when_the_current_directory_is_read_only() {
     use std::os::unix::fs::PermissionsExt;
     let d = dir("texmfoutput");
@@ -312,6 +313,7 @@ fn transcript_name_without_the_output_directory() {
 }
 
 #[test]
+#[cfg(unix)]
 fn formats_run_in_errorstopmode_by_default() {
     // Observed: `luatex -fmt=luatex` stops at an error (and with no
     // terminal input, ends the run); retex's formats are built in batch

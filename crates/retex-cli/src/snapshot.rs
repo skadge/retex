@@ -138,9 +138,29 @@ impl Inputs {
     }
 }
 
-/// The number of threads of this process (1 if unknown).
-fn threads() -> usize {
-    std::fs::read_dir("/proc/self/task").map_or(1, |d| d.count())
+/// The number of threads of this process, if known.
+#[cfg(not(target_os = "macos"))]
+fn threads() -> Option<usize> {
+    std::fs::read_dir("/proc/self/task").ok().map(|d| d.count())
+}
+
+/// The number of threads of this process, if known.
+#[cfg(target_os = "macos")]
+fn threads() -> Option<usize> {
+    // SAFETY: a plain C structure of integers, for which zero is valid.
+    let mut info: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
+    // SAFETY: `info` is a writable buffer of `size` bytes for the call.
+    let n = unsafe {
+        libc::proc_pidinfo(
+            libc::getpid(),
+            libc::PROC_PIDTASKINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    (n == size).then_some(info.pti_threadnum as usize)
 }
 
 /// Whether the engine's thread is the only one working, so that the
@@ -151,7 +171,8 @@ pub(crate) fn fork_safe() -> bool {
     } else {
         1
     };
-    threads() == own
+    // Unknown: no fork.
+    threads() == Some(own)
 }
 
 /// Writes out what is buffered for stdout, stderr and C streams (Lua's io

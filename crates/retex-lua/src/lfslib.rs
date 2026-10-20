@@ -152,8 +152,63 @@ fn result(lua: &Lua, r: std::io::Result<()>) -> mlua::Result<MultiValue> {
     }
 }
 
-fn attributes(lua: &Lua, p: &str, req: Option<String>, follow: bool) -> mlua::Result<MultiValue> {
+/// The permission bits (`0o777`) and the numeric fields of `lfs.attributes`.
+#[cfg(unix)]
+fn unix_fields(md: &std::fs::Metadata) -> (u32, [(&'static str, i64); 12]) {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    (
+        md.permissions().mode(),
+        [
+            ("size", md.size() as i64),
+            ("modification", md.mtime()),
+            ("access", md.atime()),
+            ("change", md.ctime()),
+            ("dev", md.dev() as i64),
+            ("ino", md.ino() as i64),
+            ("nlink", md.nlink() as i64),
+            ("uid", md.uid().into()),
+            ("gid", md.gid().into()),
+            ("rdev", md.rdev() as i64),
+            ("blocks", md.blocks() as i64),
+            ("blksize", md.blksize() as i64),
+        ],
+    )
+}
+
+/// Elsewhere: the times and the size, read-only files without `w`
+/// (as LuaFileSystem does on Windows), the Unix numbers 0.
+#[cfg(not(unix))]
+fn unix_fields(md: &std::fs::Metadata) -> (u32, [(&'static str, i64); 12]) {
+    let secs = |t: std::io::Result<std::time::SystemTime>| {
+        t.ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64)
+    };
+    let perm = if md.permissions().readonly() {
+        0o444
+    } else {
+        0o666
+    };
+    (
+        perm,
+        [
+            ("size", md.len() as i64),
+            ("modification", secs(md.modified())),
+            ("access", secs(md.accessed())),
+            ("change", secs(md.created())),
+            ("dev", 0),
+            ("ino", 0),
+            ("nlink", 1),
+            ("uid", 0),
+            ("gid", 0),
+            ("rdev", 0),
+            ("blocks", 0),
+            ("blksize", 0),
+        ],
+    )
+}
+
+fn attributes(lua: &Lua, p: &str, req: Option<String>, follow: bool) -> mlua::Result<MultiValue> {
     let md = if follow {
         std::fs::metadata(p)
     } else {
@@ -178,7 +233,7 @@ fn attributes(lua: &Lua, p: &str, req: Option<String>, follow: bool) -> mlua::Re
     } else {
         "other"
     };
-    let perm = md.permissions().mode();
+    let (perm, fields) = unix_fields(&md);
     let mut ps = String::new();
     for (bit, c) in [
         (0o400, 'r'),
@@ -195,18 +250,9 @@ fn attributes(lua: &Lua, p: &str, req: Option<String>, follow: bool) -> mlua::Re
     }
     let t = lua.create_table()?;
     t.set("mode", mode)?;
-    t.set("size", md.size())?;
-    t.set("modification", md.mtime())?;
-    t.set("access", md.atime())?;
-    t.set("change", md.ctime())?;
-    t.set("dev", md.dev())?;
-    t.set("ino", md.ino())?;
-    t.set("nlink", md.nlink())?;
-    t.set("uid", md.uid())?;
-    t.set("gid", md.gid())?;
-    t.set("rdev", md.rdev())?;
-    t.set("blocks", md.blocks())?;
-    t.set("blksize", md.blksize())?;
+    for (k, v) in fields {
+        t.set(k, v)?;
+    }
     t.set("permissions", ps)?;
     match req {
         Some(r) => Ok(MultiValue::from_iter([t.get::<Value>(r)?])),
