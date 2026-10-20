@@ -6,7 +6,7 @@
 //!    `x86_64-pc-windows-gnu` and `aarch64-apple-darwin`, with zig as the
 //!    C compiler of the bundled C code (Lua, mimalloc), through
 //!    `cargo-zigbuild`'s wrapper. This finds Unix-only code and `cfg`
-//!    mistakes.
+//!    mistakes. The macOS program is linked too.
 //! 2. `--wine`: the tests of the Windows build run under Wine, and
 //!    the Windows build of retex typesets the samples under
 //!    Wine, with this machine's TeX Live (Wine maps `/` to its `Z:` drive),
@@ -68,6 +68,17 @@ pub fn run(mut args: Args) -> Result<bool> {
             .args(["--", "-D", "warnings"]);
         if !cmd.status().is_ok_and(|s| s.success()) {
             eprintln!("xtask cross: clippy fails for {target}");
+            ok = false;
+        }
+    }
+    // The macOS program links (it cannot run here).
+    if ok {
+        let target = "aarch64-apple-darwin";
+        eprintln!("== retex for {target}");
+        let mut cmd = cargo(&wrappers, target);
+        cmd.args(["zigbuild", "-p", "retex", "--target", target]);
+        if !cmd.status().is_ok_and(|s| s.success()) {
+            eprintln!("xtask cross: retex does not link for {target}");
             ok = false;
         }
     }

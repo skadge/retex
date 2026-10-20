@@ -88,9 +88,9 @@ the LaTeX macro files and fonts from it, and the environment variables and
 `openout_any`, `shell_escape`, …).
 
 It is tested on Linux. Windows and macOS builds are checked from Linux
-(`cargo xtask cross`): both compile and pass clippy, and the Windows build
-typesets the samples identically under Wine (except the two that need
-makeindex, a Linux program there). They have not been run on
+(`cargo xtask cross`): both compile, pass clippy and link; the Windows
+build passes the tests and typesets the samples identically under Wine
+(except the two that need makeindex, a Linux program there). They have not been run on
 the real systems yet. On Windows every pass runs from the start (the
 preamble snapshot and the `--watch` page checkpoints need `fork`).
 
