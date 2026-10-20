@@ -71,8 +71,9 @@ and P5, P6, then P7, P9 and P10.
   bodies, inline caches, expansion traces, and only then native code
   (`docs/design/performance.md`).
 - **P4 — Sub-second rebuilds and live preview**: `--watch` resumes from
-  the last page checkpoint before an edit (done); next, stop once the
-  run converges with the previous build, and a preview server
+  the last page checkpoint before an edit and, once the state is the
+  previous build's again, writes the PDF from both builds at once, then
+  checks it (done). Next: a preview server
   (`docs/design/incremental-rebuilds.md`).
 - **P5 — Automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.

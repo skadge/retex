@@ -3,8 +3,8 @@
 `--watch` rebuilds a document when one of its files changes. Since 1.0 it
 skips the preamble: the process forks when LaTeX begins the document,
 and each rebuild continues from that snapshot (`retex-cli/src/snapshot.rs`).
-P4 reuses the pages too: the pages before the edit (step 1, done), then
-the pages after it (step 2).
+P4 reuses the pages too: the pages before the edit (step 1), then the
+pages after it (step 2); both are done.
 
 For the 30-page proposal, one pass takes 4.2 s: 1.7 s of preamble, about
 0.2 s inside `\begin{document}`, and 2.25 s of pages, about 75 ms each,
@@ -74,31 +74,63 @@ snapshot fired at the first expansion of `\document`, which auxhook
 rebuild ran most of the preamble again (4.1 s instead of 2.5 s for the
 proposal); the snapshot now waits for the document's own file.
 
-## Step 2: converging runs
+## Step 2: converging runs (done)
 
-At each page after the edit, a fingerprint of the engine state would be
-compared with the previous build's at the same page: the parameter and
-register table, the macros defined since the preamble, the material held
-for later pages (floats, inserts, marks), the input positions shifted by
-the size of the edit, and the PDF writer's counters. Once they match, the
-rest of the previous build is reused: its pages, its `\write` output and
-its log.
+After an edit, the build resumes from the last valid checkpoint as in
+step 1; the previous build's checkpoints after it stay, as its state at
+their pages. At each of those pages the resumed pass compares the
+fingerprint of its state with theirs (`Engine::fingerprint`,
+`retex-engine/src/fingerprint.rs`). From the first page where they agree,
+the previous build's output is what the resumed pass would write: the
+PDF is written at once from the two builds, the resumed pass goes on to
+the end under another name to check it, and replaces it if they differ.
 
-- **PDF**: pages cannot be spliced as bytes, since font subsets are
-  written at the end and objects are numbered in order. The backend would
-  record what each page writes (content, annotations, destinations,
-  images, glyphs used) and replay it.
-- **Lua state** cannot be fingerprinted at a reasonable cost (luaotfload's
-  font tables are tens of MB), and packages keep real state there
-  (tagpdf, luacolor, lua-ul). So the spliced PDF is a preview: it is
-  written at the match, the resumed pass goes on to the end, and the file
-  is replaced if the result differs (reported in debug mode, to improve
-  the fingerprint). Stopping at the match can come later, once the
-  samples and suites show the fingerprint is reliable.
+- **Fingerprint**: the input still to be read (what follows the point
+  read in each file, not the line numbers, which an edit shifts), the
+  meanings, the registers and code tables, the save stack, the semantic
+  nest, the page builder, marks, conditionals, the engine's PDF state, and
+  the backend's: the objects allocated and written (not where), the
+  object stream being filled, the streams waiting to be written, the
+  fonts and images in use (not the glyphs used so far). Node lists are
+  hashed by structure, hash maps in key order. Not covered: the Lua state.
+  About 20 ms: the code-table pages and macros of the preamble are hashed
+  once, at the preamble snapshot (each hash kept with a reference to its
+  object, so that it cannot change in place or be freed).
+- **Splicing**: each pass also forks a final checkpoint when it is over,
+  before its PDF is finished. Before a resumed pass changes the file, it
+  keeps the file's content. At a match, the resumed pass gives its file a
+  second name and goes on writing it there, and sends what it wrote so
+  far (`retex_pdf::Prefix`: length, where each object is, glyphs used). The
+  final checkpoint writes the new prefix followed by its own output from
+  the checkpoint's position at that page, moves the objects written after
+  it by the difference in length, merges the glyphs used, finishes the PDF
+  (and nothing else: the log and the other files come from the resumed
+  pass) and replaces the PDF file with it.
+- **Checkpoints before the one used** take the text the resumed pass reads
+  (`RELOAD`), since the output after their pages is made from it from now
+  on: else an earlier edit further on would keep them from ever matching.
+- **Fonts**: a spliced PDF embeds the glyphs used by both builds; if the
+  edit removed the last use of a glyph before the match, it has one more
+  than a full build, and the check replaces it.
+
+Results on the proposal (release build; every final PDF identical to a
+fresh build, every spliced PDF identical to the rebuild's own):
+
+| edit on | PDF written after | full rebuild |
+|---|---|---|
+| page 2 | 0.6 s | 2.7 s |
+| page 15 | 1.1 s | 1.9 s |
+| page 29 | (no match before the end) | 0.6 s |
+
+The match can come late: scratch registers that keep a value set near
+the edit (LaTeX's `\@savsf` after a `\label` in running text) differ
+until both builds set them again; and checkpoints are 150 ms apart, so
+the first comparison may be pages after the edit.
 
 ## Later
 
 A preview server for `--watch`, pushing changed pages to a browser (the
-SVG output can draw them). Edits that change the `.aux` file could use
-checkpoints too if the pass from the preamble snapshot took checkpoints
-of its own at the same places and converged with them (step 2).
+SVG output can draw them). Edits that change the `.aux` file: the next
+pass starts from the preamble snapshot and could converge with the pass
+before it the same way. Stopping the resumed pass at the match, once the
+samples and suites show the fingerprint reliable enough.

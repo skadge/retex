@@ -21,6 +21,9 @@ use retex_pdf::{
 /// The PDF backend.
 pub struct PdfBackend {
     path: PathBuf,
+    /// Where the file was first opened (`--watch` moves it, see
+    /// [`Backend::divert`](retex_engine::shipout::Backend::divert)).
+    first_path: PathBuf,
     display_name: String,
     doc: Option<Document<BufWriter<File>>>,
     /// The length of the file at the preamble snapshot, if it was open.
@@ -59,6 +62,7 @@ impl PdfBackend {
     /// A backend writing `path`; `display_name` is how the file is reported.
     pub fn new(path: PathBuf, display_name: String) -> Self {
         PdfBackend {
+            first_path: path.clone(),
             path,
             display_name,
             doc: None,
@@ -645,6 +649,77 @@ impl Backend for PdfBackend {
         }
     }
 
+    fn fingerprint(&mut self) -> u64 {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        if let Some(doc) = self.doc.as_mut() {
+            doc.fingerprint(&mut h);
+        }
+        let mut fonts: Vec<_> = self.fonts.iter().map(|(k, (id, _))| (*k, id.0)).collect();
+        fonts.sort();
+        let mut t1: Vec<_> = self.type1_fonts.iter().collect();
+        t1.sort();
+        let mut files: Vec<_> = self.pdf_files.iter().collect();
+        files.sort_by(|a, b| a.0.cmp(b.0));
+        let text = format!(
+            "{fonts:?}{t1:?}{:?}{:?}{:?}{:?}",
+            self.type1_encs, self.pending_images, self.written_images, self.error
+        );
+        h.write(text.as_bytes());
+        for (path, (_, import)) in files {
+            h.write(path.as_os_str().as_encoded_bytes());
+            import.fingerprint(&mut h);
+        }
+        h.finish()
+    }
+
+    fn prefix(&mut self) -> Option<Vec<u8>> {
+        let doc = self.doc.as_mut()?;
+        let prefix = doc.prefix();
+        doc.output_mut().flush().ok()?;
+        Some(prefix.encode())
+    }
+
+    fn output_file(&self) -> Option<(PathBuf, PathBuf)> {
+        self.doc
+            .as_ref()
+            .map(|_| (self.path.clone(), self.first_path.clone()))
+    }
+
+    fn divert(&mut self, to: &std::path::Path) -> std::io::Result<()> {
+        // A second name for the file: its first name stays until another
+        // file replaces it.
+        std::fs::hard_link(&self.path, to)?;
+        self.path = to.to_path_buf();
+        Ok(())
+    }
+
+    fn splice(
+        &mut self,
+        prefix: &[u8],
+        from: &std::path::Path,
+        saved: &[u8],
+        cut: u64,
+        to: &std::path::Path,
+    ) -> std::io::Result<()> {
+        use std::io::Read;
+        let bad = || std::io::Error::other("bad splice data");
+        let prefix = retex_pdf::Prefix::decode(prefix).ok_or_else(bad)?;
+        let doc = self.doc.as_mut().ok_or_else(bad)?;
+        let tail = saved
+            .get(usize::try_from(cut).map_err(|_| bad())?..)
+            .ok_or_else(bad)?;
+        let mut head = vec![0; usize::try_from(prefix.len).map_err(|_| bad())?];
+        File::open(from)?.read_exact(&mut head)?;
+        let mut f = File::create(to)?;
+        f.write_all(&head)?;
+        f.write_all(tail)?;
+        let len = prefix.len + tail.len() as u64;
+        doc.splice(BufWriter::new(f), &prefix, cut, len);
+        self.path = to.to_path_buf();
+        Ok(())
+    }
+
     fn suspend(&mut self) -> std::io::Result<()> {
         self.snapshot_len = None;
         if let Some(doc) = self.doc.as_mut() {
@@ -657,6 +732,9 @@ impl Backend for PdfBackend {
 
     fn resume(&mut self) -> std::io::Result<()> {
         if let (Some(doc), Some(len)) = (self.doc.as_mut(), self.snapshot_len) {
+            // A file moved for `--watch` is back under its first name, with
+            // the same content, by the time a pass resumes.
+            self.path = self.first_path.clone();
             let mut f = std::fs::OpenOptions::new().write(true).open(&self.path)?;
             f.set_len(len)?;
             f.seek(std::io::SeekFrom::End(0))?;

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* `--watch` reuses the pages after an edit too: from the first page where
+  the state of the engine is again the previous build's (compared by
+  fingerprint), the PDF is written at once from the new pages and the
+  previous build's following ones; the rebuild goes on to the end to check
+  it, and replaces it if they differ. The 30-page proposal: the PDF of an
+  edit on page 2 is written in 0.6 s (2.7 s for the whole rebuild), of an
+  edit on page 15 in 1.1 s (1.9 s).
 * `--watch` resumes from the last page before an edit. Each pass keeps a
   checkpoint (a forked copy of the process, at most one every 150 ms of
   typesetting) once `\begin{document}` is done and after each page; a

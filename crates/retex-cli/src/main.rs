@@ -1243,6 +1243,9 @@ impl LazyPdf {
 }
 
 impl retex_engine::shipout::Backend for LazyPdf {
+    fn fingerprint(&mut self) -> u64 {
+        self.inner.as_mut().map_or(0, |b| b.fingerprint())
+    }
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.get(engine).begin_page(engine, width, height);
     }
@@ -1306,6 +1309,31 @@ impl retex_engine::shipout::Backend for LazyPdf {
     }
     fn suspend(&mut self) -> std::io::Result<()> {
         self.inner.as_mut().map_or(Ok(()), |b| b.suspend())
+    }
+    fn prefix(&mut self) -> Option<Vec<u8>> {
+        self.inner.as_mut().and_then(|b| b.prefix())
+    }
+    fn output_file(&self) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+        self.inner.as_ref().and_then(|b| b.output_file())
+    }
+    fn divert(&mut self, to: &std::path::Path) -> std::io::Result<()> {
+        match self.inner.as_mut() {
+            Some(b) => b.divert(to),
+            None => Err(std::io::Error::other("no output")),
+        }
+    }
+    fn splice(
+        &mut self,
+        prefix: &[u8],
+        from: &std::path::Path,
+        saved: &[u8],
+        cut: u64,
+        to: &std::path::Path,
+    ) -> std::io::Result<()> {
+        match self.inner.as_mut() {
+            Some(b) => b.splice(prefix, from, saved, cut, to),
+            None => Err(std::io::Error::other("no output")),
+        }
     }
     fn resume(&mut self) -> std::io::Result<()> {
         self.inner.as_mut().map_or(Ok(()), |b| b.resume())

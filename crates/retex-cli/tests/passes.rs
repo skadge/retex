@@ -580,6 +580,102 @@ fn watch_rebuilds_from_page_checkpoints() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// After an edit, from the first page where the state is again the last
+/// build's, `--watch` writes the PDF from the two builds at once, then
+/// checks it against the rebuild's own: the same as a fresh build's.
+#[test]
+fn watch_splices_the_pages_after_the_edit() {
+    let dir = std::env::temp_dir().join(format!("retex-watch-splice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\directlua{tex.enableprimitives('', tex.extraprimitives())}\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Each page is a rule as wide as its number says.
+    let doc = |pages: [u32; 5]| {
+        let mut d = "\\outputmode=1\n\\document\n\
+                     \\def\\page#1{\\shipout\\hbox{\\vrule width #1pt height 1pt}}\n"
+            .to_owned();
+        for p in pages {
+            d.push_str(&format!("\\page{{{p}}}\n"));
+        }
+        d + "\\csname end\\endcsname\n"
+    };
+    std::fs::write(dir.join("doc.tex"), doc([1, 2, 3, 4, 5])).unwrap();
+    let err_file = dir.join("stderr.txt");
+    let child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .env("RETEX_DEBUG_PASSES", "1")
+        .env("RETEX_CHECKPOINT_MS", "0")
+        .env("SOURCE_DATE_EPOCH", "1700000000")
+        .current_dir(&dir)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::fs::File::create(&err_file).unwrap())
+        .spawn()
+        .unwrap();
+    /// Stops retex (and so its checkpoints) however the test ends.
+    struct Stop(std::process::Child);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let child = Stop(child);
+    let wait_for = |n: usize| {
+        for _ in 0..300 {
+            let err = std::fs::read_to_string(&err_file).unwrap_or_default();
+            if err.matches("watching").count() >= n {
+                return err;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!(
+            "timeout; stderr:\n{}",
+            std::fs::read_to_string(&err_file).unwrap()
+        );
+    };
+    wait_for(1);
+    // An edit of the second page: the state is the last build's again
+    // once its content is written, after the third.
+    std::fs::write(dir.join("doc.tex"), doc([1, 7, 3, 4, 5])).unwrap();
+    let err = wait_for(2);
+    assert!(
+        err.contains("the pages after page 3 as in the last build"),
+        "stderr:\n{err}"
+    );
+    assert!(!err.contains("differ from this build's"), "stderr:\n{err}");
+    drop(child);
+    let watched = std::fs::read(dir.join("doc.pdf")).unwrap();
+    let leftovers: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".retex"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    // A fresh build of the edited document.
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .env("SOURCE_DATE_EPOCH", "1700000000")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(watched == std::fs::read(dir.join("doc.pdf")).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// With stderr on a terminal, the progress line's thread runs; the process
 /// holding the snapshot must stop it before forking each rebuild (a
 /// forked pass joined a thread it did not have, and panicked, or hung).

@@ -79,7 +79,11 @@ retex compiles to a fixed point by itself; users never rerun manually.
    checkpoint** once `\begin{document}` is done and after each page (at
    most one every 150 ms); a rebuild continues from the last one still
    valid, by the same rules (`retex-cli/src/pages.rs`,
-   `docs/design/incremental-rebuilds.md`).
+   `docs/design/incremental-rebuilds.md`). At the previous build's
+   checkpoints after that one, the rebuild compares fingerprints of the
+   engine state (`retex-engine/src/fingerprint.rs`); from a match on,
+   the previous build's final checkpoint writes the PDF spliced from both,
+   and the rebuild, going on under another name, checks it.
 7. **Auxiliary directory.** In the default output mode, without
    `--output-directory`, the job runs with output directory
    `.retex/<job>-<hash of the main file's path>`: every file it writes goes

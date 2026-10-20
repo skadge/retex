@@ -129,7 +129,8 @@ Other options:
 * `retex -synctex=1 paper.tex` writes `paper.synctex.gz` next to the PDF
   for forward and inverse search in editors and viewers.
 * `retex --watch paper.tex` stays running and rebuilds when a file the
-  document uses changes, starting from the last page before the edit.
+  document uses changes, starting from the last page before the edit and
+  reusing the pages after it once the rebuild has caught up.
 * `retex --help` lists the options; every option of `luatex` is accepted.
 
 ## Clean-room provenance

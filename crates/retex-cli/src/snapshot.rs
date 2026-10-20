@@ -38,6 +38,11 @@ use crate::{Driver, Next, PassResult};
 /// In a pass resumed from a snapshot: the pipe to the process holding it.
 static RESULT_PIPE: AtomicI32 = AtomicI32::new(-1);
 
+/// Whether [`RESULT_PIPE`] is a connection to the holder (a pass resumed
+/// from a page checkpoint), which also carries questions: the result is
+/// then tagged.
+static RESULT_SOCKET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Whether this process is a pass resumed from (or continuing after) a
 /// snapshot.
 pub fn is_resumed() -> bool {
@@ -56,6 +61,9 @@ pub fn send_result(result: &PassResult) -> ! {
     // SAFETY: the descriptor is the write end of the pipe created before
     // the fork, owned by this process and used only here.
     let mut pipe = unsafe { std::fs::File::from_raw_fd(fd) };
+    if RESULT_SOCKET.load(Ordering::Relaxed) {
+        let _ = pipe.write_all(&[crate::pages::DONE]);
+    }
     let _ = pipe.write_all(&encode(result));
     drop(pipe);
     let _ = std::io::stdout().flush();
@@ -172,6 +180,23 @@ pub(crate) fn close_result_pipe() {
 pub(crate) fn set_result_pipe(fd: std::os::fd::OwnedFd) {
     use std::os::fd::IntoRawFd;
     RESULT_PIPE.store(fd.into_raw_fd(), Ordering::Relaxed);
+    RESULT_SOCKET.store(true, Ordering::Relaxed);
+}
+
+/// In a pass resumed from a page checkpoint: sends `msg` to the holder
+/// and returns its one-byte answer.
+pub(crate) fn ask_holder(msg: &[u8]) -> Option<u8> {
+    let fd = RESULT_PIPE.load(Ordering::Relaxed);
+    if fd < 0 || !RESULT_SOCKET.load(Ordering::Relaxed) {
+        return None;
+    }
+    // SAFETY: the descriptor is the connection set by `set_result_pipe`,
+    // owned by this process; `ManuallyDrop` keeps it open.
+    let mut conn = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) });
+    conn.write_all(msg).ok()?;
+    let mut reply = [0];
+    conn.read_exact(&mut reply).ok()?;
+    Some(reply[0])
 }
 
 /// The process whose engine runs on its own thread while the main thread
@@ -224,8 +249,10 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
         };
         from_page = false;
         let mut data = Vec::new();
-        if let Some(mut conn) = resumed {
-            let _ = conn.read_to_end(&mut data);
+        if let Some(conn) = resumed {
+            if let Some(p) = pages.as_mut() {
+                p.serve(conn, &mut data, driver.started);
+            }
         } else {
             if let Some(p) = pages.as_mut() {
                 p.start_pass();
