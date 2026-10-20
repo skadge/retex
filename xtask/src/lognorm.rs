@@ -108,7 +108,12 @@ impl Normalizer {
             }
             if skipping_stats {
                 if line.starts_with(' ') {
-                    continue;
+                    // A statistics line of exactly `max_print_line` bytes
+                    // was joined with the list of font files after it.
+                    match line.find(['<', '{']) {
+                        Some(at) => *line = line.split_off(at),
+                        None => continue,
+                    }
                 }
                 skipping_stats = false;
             }
@@ -206,6 +211,15 @@ mod tests {
                 "PDF statistics: <statistics>",
             ]
         );
+    }
+
+    #[test]
+    fn font_list_after_a_full_statistics_line() {
+        let stack = format!(" {:<78}", "35i,5n stack positions out of 10000i,1000n");
+        let log =
+            format!("Here is how much of LuaTeX's memory you used:\n{stack}\n</f.otf>\nOutput\n");
+        let lines = norm().normalize(&log, Path::new("/tmp/w"));
+        assert_eq!(lines[1..], ["</f.otf>", "Output"]);
     }
 
     #[test]
