@@ -68,16 +68,53 @@ pub fn hook(driver: Driver) -> retex_engine::snapshot::Hook {
     Box::new(move |engine| take(engine, driver))
 }
 
-/// Files the preamble read (with their hash, `None` if absent) and wrote
-/// (with the length and hash of what was written).
-struct Inputs {
+/// Files read (with their hash, `None` if absent) and written (with the
+/// length and hash of what was written) before a snapshot.
+pub(crate) struct Inputs {
     read: Vec<(PathBuf, Option<u64>)>,
     written: Vec<(PathBuf, usize, u64)>,
 }
 
 impl Inputs {
+    /// What `engine` read and wrote so far, except the job's own PDF and
+    /// the files being read (see [`Engine::reloaded_inputs`]).
+    pub(crate) fn of(engine: &Engine) -> Inputs {
+        // The job's own PDF is left out: packages may look at the previous
+        // output (hyperxmp records its size as an approximate byte count),
+        // and it changes with every pass.
+        let own_pdf = format!(
+            "{}.pdf",
+            String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
+        );
+        let open: Vec<PathBuf> = engine
+            .open_input_files()
+            .iter()
+            .map(|p| crate::normalize(p))
+            .collect();
+        Inputs {
+            read: engine
+                .files
+                .read_log
+                .iter()
+                .filter(|r| {
+                    r.path
+                        .file_name()
+                        .is_none_or(|n| n.to_string_lossy() != own_pdf)
+                        && !open.contains(&crate::normalize(&r.path))
+                })
+                .map(|r| (r.path.clone(), r.hash))
+                .collect(),
+            written: engine
+                .written_sink
+                .borrow()
+                .iter()
+                .map(|(p, d)| (p.clone(), d.len(), content_hash(d)))
+                .collect(),
+        }
+    }
+
     /// The first input that differs on disk now, if any.
-    fn changed(&self) -> Option<&PathBuf> {
+    pub(crate) fn changed(&self) -> Option<&PathBuf> {
         for (p, h) in &self.read {
             if std::fs::read(p).ok().map(|d| content_hash(&d)) != *h {
                 return Some(p);
@@ -98,11 +135,51 @@ fn threads() -> usize {
     std::fs::read_dir("/proc/self/task").map_or(1, |d| d.count())
 }
 
-/// Whether the engine runs on its own thread while the main thread only
-/// waits for it ([`crate::ENGINE_STACK`]): that thread holds no locks, so
-/// forking is as safe as in a single-threaded process.
-pub static ON_ENGINE_THREAD: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+/// Whether the engine's thread is the only one working, so that the
+/// process can fork.
+pub(crate) fn fork_safe() -> bool {
+    let own = if ENGINE_THREAD_PROCESS.load(Ordering::Relaxed) == std::process::id() {
+        2
+    } else {
+        1
+    };
+    threads() == own
+}
+
+/// Writes out what is buffered for stdout, stderr and C streams (Lua's io
+/// library), so that a forked process does not inherit unwritten buffers.
+pub(crate) fn flush_all() {
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    // SAFETY: flushing all C streams.
+    unsafe { libc::fflush(std::ptr::null_mut()) };
+}
+
+/// In a page checkpoint: closes this process's copy of the pipe of the
+/// pass it was forked from (the process holding the snapshot reads it to
+/// its end).
+pub(crate) fn close_result_pipe() {
+    let fd = RESULT_PIPE.swap(-1, Ordering::Relaxed);
+    if fd >= 0 {
+        // SAFETY: the descriptor is owned by this process and not used
+        // again.
+        unsafe { libc::close(fd) };
+    }
+}
+
+/// In a pass resumed from a page checkpoint: the connection its result
+/// goes through.
+pub(crate) fn set_result_pipe(fd: std::os::fd::OwnedFd) {
+    use std::os::fd::IntoRawFd;
+    RESULT_PIPE.store(fd.into_raw_fd(), Ordering::Relaxed);
+}
+
+/// The process whose engine runs on its own thread while the main thread
+/// only waits for it ([`crate::ENGINE_STACK`]), 0 if none: that thread
+/// holds no locks, so forking is as safe as in a single-threaded process.
+/// A forked process has the engine's thread only.
+pub static ENGINE_THREAD_PROCESS: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
 
 fn take(engine: &mut Engine, driver: Driver) {
     // The spinner's thread stops while the process forks; the pass that
@@ -113,104 +190,61 @@ fn take(engine: &mut Engine, driver: Driver) {
 }
 
 fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
-    let own = if ON_ENGINE_THREAD.load(Ordering::Relaxed) {
-        2
-    } else {
-        1
-    };
-    if engine.total_pages > 0 || threads() != own {
+    if engine.total_pages > 0 || !fork_safe() {
         return;
     }
     let outputs = engine.snapshot_outputs();
-    // The job's own PDF is left out: packages may look at the previous
-    // output (hyperxmp records its size as an approximate byte count),
-    // and it changes with every pass.
-    let own_pdf = format!(
-        "{}.pdf",
-        String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput"))
-    );
-    // The files being read are checked separately (see
-    // `Engine::reloaded_inputs`).
-    let open: Vec<PathBuf> = engine
-        .open_input_files()
-        .iter()
-        .map(|p| crate::normalize(p))
-        .collect();
-    let inputs = Inputs {
-        read: engine
-            .files
-            .read_log
-            .iter()
-            .filter(|r| {
-                r.path
-                    .file_name()
-                    .is_none_or(|n| n.to_string_lossy() != own_pdf)
-                    && !open.contains(&crate::normalize(&r.path))
-            })
-            .map(|r| (r.path.clone(), r.hash))
-            .collect(),
-        written: engine
-            .written_sink
-            .borrow()
-            .iter()
-            .map(|(p, d)| (p.clone(), d.len(), content_hash(d)))
-            .collect(),
-    };
-    let _ = std::io::stdout().flush();
-    let _ = std::io::stderr().flush();
-    // SAFETY: flushing all C streams (Lua's io library) so that the child
-    // does not inherit unwritten buffers.
-    unsafe { libc::fflush(std::ptr::null_mut()) };
+    let inputs = Inputs::of(engine);
+    flush_all();
     if debug() {
         eprintln!("[passes] snapshot at \\begin{{document}}");
     }
+    // With `--watch`, passes also take checkpoints after their pages (not
+    // for SVG output, which replaces the PDF they continue).
+    let mut pages =
+        if driver.watch && driver.args.output_format != Some(crate::cmdline::OutputFormat::Svg) {
+            crate::pages::Holder::new(engine)
+        } else {
+            None
+        };
     let mut first = true;
     // New contents of the files being read, for the next resumed pass.
     let mut reload = None;
+    // Whether the next pass may resume from a page checkpoint: the first
+    // pass of a new build.
+    let mut from_page = false;
     loop {
         // A new build (`--watch`) started the spinner again in this
         // process; the pass forked next draws it.
         crate::progress::suspend();
-        let mut fds = [0; 2];
-        // SAFETY: plain system calls; the child continues with a copy of
-        // this process's only working thread (see `take`).
-        let pid = unsafe {
-            if libc::pipe(fds.as_mut_ptr()) != 0 {
-                -1
-            } else {
-                libc::fork()
-            }
+        let resumed = if from_page {
+            pages.as_mut().and_then(crate::pages::Holder::resume)
+        } else {
+            None
         };
-        if pid < 0 {
-            if first {
-                return; // no snapshot: the pass continues normally
-            }
-            give_up(&mut driver);
-        }
-        if pid == 0 {
-            // SAFETY: closing the read end, which the child does not use.
-            unsafe { libc::close(fds[0]) };
-            RESULT_PIPE.store(fds[1], Ordering::Relaxed);
-            if !first && debug() {
-                eprintln!("[passes] pass {} resumes from the snapshot", driver.pass);
-            }
-            if let Err(e) = engine.resume_outputs(&outputs) {
-                eprintln!("retex: cannot reopen output files: {e}");
-                std::process::exit(1);
-            }
-            if let Some(r) = reload.take() {
-                engine.reload_inputs(r);
-            }
-            return;
-        }
-        first = false;
-        // SAFETY: closing the write end in the parent; the read end becomes
-        // a File that closes it when dropped.
+        from_page = false;
         let mut data = Vec::new();
-        unsafe {
-            libc::close(fds[1]);
-            let _ = std::fs::File::from_raw_fd(fds[0]).read_to_end(&mut data);
-            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        if let Some(mut conn) = resumed {
+            let _ = conn.read_to_end(&mut data);
+        } else {
+            if let Some(p) = pages.as_mut() {
+                p.start_pass();
+            }
+            if fork_pass(
+                engine,
+                &mut driver,
+                &outputs,
+                reload.take(),
+                first,
+                &mut data,
+            ) {
+                // In the pass: it goes on.
+                return;
+            }
+            first = false;
+        }
+        if let Some(p) = pages.as_mut() {
+            p.collect();
         }
         let Some(result) = decode(&data) else {
             eprintln!("retex: pass {} ended abnormally", driver.pass);
@@ -225,6 +259,7 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
                 }
                 crate::watch::wait(&crate::watch::Stamps::of(&driver.inputs));
                 driver.new_build();
+                from_page = true;
             }
         }
         // The next pass resumes from the snapshot if what was read before
@@ -244,6 +279,59 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
             }
         }
     }
+}
+
+/// Forks a pass from the snapshot (`first`: the first one) and reads its
+/// result into `data`. Returns `true` in the pass, which goes on (or, for
+/// the first, if the process cannot fork).
+fn fork_pass(
+    engine: &mut Engine,
+    driver: &mut Driver,
+    outputs: &[retex_engine::snapshot::OpenOutput],
+    reload: Option<retex_engine::snapshot::Reload>,
+    first: bool,
+    data: &mut Vec<u8>,
+) -> bool {
+    let mut fds = [0; 2];
+    // SAFETY: plain system calls; the child continues with a copy of
+    // this process's only working thread (see `take`).
+    let pid = unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            -1
+        } else {
+            libc::fork()
+        }
+    };
+    if pid < 0 {
+        if first {
+            return true; // no snapshot: the pass continues normally
+        }
+        give_up(driver);
+    }
+    if pid == 0 {
+        // SAFETY: closing the read end, which the child does not use.
+        unsafe { libc::close(fds[0]) };
+        RESULT_PIPE.store(fds[1], Ordering::Relaxed);
+        if !first && debug() {
+            eprintln!("[passes] pass {} resumes from the snapshot", driver.pass);
+        }
+        if let Err(e) = engine.resume_outputs(outputs) {
+            eprintln!("retex: cannot reopen output files: {e}");
+            std::process::exit(1);
+        }
+        if let Some(r) = reload {
+            engine.reload_inputs(r);
+        }
+        return true;
+    }
+    // SAFETY: closing the write end in the parent; the read end becomes
+    // a File that closes it when dropped.
+    unsafe {
+        libc::close(fds[1]);
+        let _ = std::fs::File::from_raw_fd(fds[0]).read_to_end(data);
+        libc::waitpid(pid, std::ptr::null_mut(), 0);
+    }
+    false
 }
 
 /// Continues without the snapshot: with `--watch`, starts again (taking a

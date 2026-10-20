@@ -74,8 +74,12 @@ retex compiles to a fixed point by itself; users never rerun manually.
    being read that was read before it changed. Snapshots are used in the
    default output mode only; `RETEX_NO_SNAPSHOT=1` turns them off.
    **`--watch`** keeps the snapshot after the build, polls the files the
-   build read, and rebuilds from the snapshot when they change; an edit
-   that reaches the preamble restarts the program.
+   build read, and rebuilds when they change; an edit that reaches the
+   preamble restarts the program. Each pass also forks a **page
+   checkpoint** once `\begin{document}` is done and after each page (at
+   most one every 150 ms); a rebuild continues from the last one still
+   valid, by the same rules (`retex-cli/src/pages.rs`,
+   `docs/design/incremental-rebuilds.md`).
 7. **Auxiliary directory.** In the default output mode, without
    `--output-directory`, the job runs with output directory
    `.retex/<job>-<hash of the main file's path>`: every file it writes goes
@@ -126,9 +130,15 @@ mechanism.
 * `retex-cli`, module `snapshot`: `fork`, `pipe`, `waitpid` and `fflush`
   through `libc` for preamble snapshots. Only the engine's thread works
   when the process forks (checked: the main thread just waits for it to
-  end), each descriptor is owned by exactly one `File`
-  or closed explicitly, and the child continues with its own copy of the
-  engine.
+  end; a forked process has the engine's thread only), each descriptor is
+  owned by exactly one `File` or closed explicitly, and the child
+  continues with its own copy of the engine.
+
+* `retex-cli`, module `pages`: `fork` and `waitpid` for page checkpoints,
+  under the same conditions (the PDF's compression threads are waited
+  for first). A checkpoint closes its copy of the pass's result pipe;
+  the sockets are `std` types, dropped by the processes that do not use
+  them.
 
 * `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
   C functions (`libmimalloc-sys`).

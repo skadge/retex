@@ -454,6 +454,8 @@ fn watch_rebuilds_from_the_snapshot() {
         .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
+        // No page checkpoints: this test is about the preamble snapshot.
+        .env("RETEX_CHECKPOINT_MS", "100000000")
         .current_dir(&dir)
         .stderr(std::fs::File::create(&err_file).unwrap())
         .spawn()
@@ -486,6 +488,95 @@ fn watch_rebuilds_from_the_snapshot() {
     assert_eq!(out(), "p2/b2\n");
     let _ = child.kill();
     let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--watch` takes a checkpoint where the document begins and after each
+/// page: an edit resumes from the last one before it, with the output
+/// files cut back to that point.
+#[test]
+fn watch_rebuilds_from_page_checkpoints() {
+    let dir = std::env::temp_dir().join(format!("retex-watch-pages-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Each page writes its name to out.txt when it is shipped out.
+    let doc = |pages: [&str; 4]| {
+        let mut d = "\\document\n\\immediate\\openout2=out.txt\n\
+                     \\def\\page#1{\\shipout\\hbox{\\write2{#1}}}\n"
+            .to_owned();
+        for p in pages {
+            d.push_str(&format!("\\page{{{p}}}\n"));
+        }
+        d + "\\csname end\\endcsname\n"
+    };
+    std::fs::write(dir.join("doc.tex"), doc(["a", "b", "c", "d"])).unwrap();
+    let err_file = dir.join("stderr.txt");
+    let child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .env("RETEX_DEBUG_PASSES", "1")
+        .env("RETEX_CHECKPOINT_MS", "0")
+        .current_dir(&dir)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::fs::File::create(&err_file).unwrap())
+        .spawn()
+        .unwrap();
+    /// Stops retex (and so its checkpoints) however the test ends.
+    struct Stop(std::process::Child);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let child = Stop(child);
+    let wait_for = |n: usize| {
+        for _ in 0..300 {
+            let err = std::fs::read_to_string(&err_file).unwrap_or_default();
+            if err.matches("watching").count() >= n {
+                return err;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!(
+            "timeout; stderr:\n{}",
+            std::fs::read_to_string(&err_file).unwrap()
+        );
+    };
+    let out = || std::fs::read_to_string(dir.join("out.txt")).unwrap_or_default();
+    wait_for(1);
+    assert_eq!(out(), "a\nb\nc\nd\n");
+    // An edit of the last page: the rebuild resumes after the third.
+    std::fs::write(dir.join("doc.tex"), doc(["a", "b", "c", "D"])).unwrap();
+    let err = wait_for(2);
+    assert!(err.contains("resumes after page 3"), "stderr:\n{err}");
+    assert_eq!(out(), "a\nb\nc\nD\n");
+    // An edit of the second page: the checkpoints after it are not usable.
+    std::fs::write(dir.join("doc.tex"), doc(["a", "B", "c", "D"])).unwrap();
+    let err = wait_for(3);
+    assert!(err.contains("resumes after page 1"), "stderr:\n{err}");
+    assert_eq!(out(), "a\nB\nc\nD\n");
+    // An edit of the first page: the rebuild resumes where the document
+    // begins (after `\document` and its line).
+    std::fs::write(dir.join("doc.tex"), doc(["A", "B", "c", "D"])).unwrap();
+    let err = wait_for(4);
+    assert!(
+        err.contains("resumes where the document begins"),
+        "stderr:\n{err}"
+    );
+    assert_eq!(out(), "A\nB\nc\nD\n");
+    drop(child);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

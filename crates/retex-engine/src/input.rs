@@ -611,6 +611,7 @@ impl Engine {
     /// Reads the next line of the current text level into its buffer,
     /// appending `\endlinechar`. Returns `false` at end of source.
     fn read_next_line(&mut self) -> bool {
+        self.check_begun();
         let end_line_char = self
             .eqtb
             .int(crate::primitives_gen::assign_int::ENDLINECHAR);

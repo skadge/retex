@@ -7,6 +7,10 @@
 //! ([`Engine::snapshot_hook`]) and the output files: they are flushed
 //! before the fork, and a resumed process reopens them, cut back to their
 //! length at the snapshot.
+//!
+//! With `--watch`, the driver also takes a checkpoint once the document
+//! has begun and after each page ([`Engine::page_hook`]): after an edit,
+//! the build resumes from the last checkpoint before it.
 
 use std::io::{Seek, SeekFrom};
 use std::path::PathBuf;
@@ -153,6 +157,28 @@ impl Engine {
             self.snapshot_cs = None;
             if let Some(hook) = self.snapshot_hook.take() {
                 hook(self);
+            }
+            // What `\begin{document}` does (loading fonts, reading the
+            // auxiliary files) can take longer than the preamble: a page
+            // checkpoint follows once it is done, when the file it was read
+            // from goes on to its next line.
+            if self.page_hook.is_some() {
+                self.begun_level = self.file_levels().last().map(|(i, ..)| i);
+            }
+        }
+    }
+
+    /// Before the next line of the current text level is read: runs the
+    /// page hook if the document has just begun.
+    #[inline]
+    pub(crate) fn check_begun(&mut self) {
+        if self
+            .begun_level
+            .is_some_and(|i| i + 1 == self.input.stack.len())
+        {
+            self.begun_level = None;
+            if let Some(f) = self.page_hook {
+                f(self);
             }
         }
     }

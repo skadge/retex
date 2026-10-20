@@ -2,11 +2,21 @@
 
 ## Unreleased
 
+* `--watch` resumes from the last page before an edit. Each pass keeps a
+  checkpoint (a forked copy of the process, at most one every 150 ms of
+  typesetting) once `\begin{document}` is done and after each page; a
+  rebuild continues from the last one whose files are unchanged up to
+  that point, with the PDF, the log and the `\write` files cut back to
+  it. The 30-page proposal: an edit on page 29 rebuilds in 0.5 s, on
+  page 9 in 1.8 s (2.5 s from the preamble snapshot), near the start in
+  2.7 s; the PDF is the same as a fresh build's. Linux only. See
+  `docs/design/incremental-rebuilds.md`.
 * Preamble snapshots are taken where the document's own file begins the
   document. Packages that expand `\document` in the preamble to patch it
   (auxhook, loaded by zref and mdframed) made the snapshot come at that
-  point, so every later pass ran most of the preamble again (the 30-page
-  proposal: full build 14.6 s → 11.7 s).
+  point, so every later pass and every `--watch` rebuild ran most of the
+  preamble again (the 30-page proposal: full build 14.6 s → 11.7 s,
+  rebuild 4.1 s → 2.5 s).
 
 ## 1.1.0 (2026-10-20)
 

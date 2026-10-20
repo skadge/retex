@@ -395,6 +395,9 @@ impl Engine {
         if let Some(f) = self.progress_hook {
             f(self);
         }
+        if let Some(f) = self.page_hook {
+            f(self);
+        }
     }
 
     /// Writes the objects queued while the backend was busy.

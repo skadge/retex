@@ -12,7 +12,8 @@ retex is a TeX engine written in Rust that aims to be a drop-in replacement for
 Details live in design notes: `docs/milestones.md` (M0–M7 and the 1.0
 gates as defined), `docs/design/performance.md` (P3),
 `docs/design/svg.md` (P1 and SVG output),
-`docs/design/packages-on-demand.md` (P2) and `docs/tl2026.md` (P14).
+`docs/design/packages-on-demand.md` (P2),
+`docs/design/incremental-rebuilds.md` (P4) and `docs/tl2026.md` (P14).
 
 ## Principles
 
@@ -69,9 +70,10 @@ and P5, P6, then P7, P9 and P10.
   transcendental l3fp functions, pgf points), then precompiled macro
   bodies, inline caches, expansion traces, and only then native code
   (`docs/design/performance.md`).
-- **P4 — Sub-second rebuilds and live preview**: checkpoints at every
-  page, resuming after an edit until the output converges; a preview
-  server for `--watch`.
+- **P4 — Sub-second rebuilds and live preview**: `--watch` resumes from
+  the last page checkpoint before an edit (done); next, stop once the
+  run converges with the previous build, and a preview server
+  (`docs/design/incremental-rebuilds.md`).
 - **P5 — Automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.
 - **P6 — Syntax highlighting without shell escape**: minted highlighted

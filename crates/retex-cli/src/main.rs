@@ -18,6 +18,7 @@ mod explain;
 mod index;
 mod lint;
 mod mainfile;
+mod pages;
 mod pdfout;
 mod progress;
 mod report;
@@ -432,7 +433,8 @@ with no meaning for retex (-kpathsea-debug, -mktex, -socket, ...)
 are ignored. As with luatex, options may be abbreviated, a value may follow
 as the next argument, and unknown options are reported and skipped.
 
-Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1.
+Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
+RETEX_CHECKPOINT_MS=N (the least time between page checkpoints of --watch).
 ";
 
 /// A format of this retex version named `name.fmt` on the format search
@@ -963,7 +965,8 @@ fn main() -> ExitCode {
         .name("main".to_owned())
         .stack_size(ENGINE_STACK)
         .spawn(|| {
-            snapshot::ON_ENGINE_THREAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            snapshot::ENGINE_THREAD_PROCESS
+                .store(std::process::id(), std::sync::atomic::Ordering::Relaxed);
             run_main()
         });
     match engine.map(std::thread::JoinHandle::join) {

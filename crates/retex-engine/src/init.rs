@@ -227,6 +227,8 @@ impl Engine {
             write_paths: Vec::new(),
             snapshot_cs: None,
             snapshot_hook: None,
+            page_hook: None,
+            begun_level: None,
             edit_request: None,
             images: Vec::new(),
             last_image_index: 0,
