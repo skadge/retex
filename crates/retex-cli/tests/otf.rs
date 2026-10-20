@@ -152,6 +152,53 @@ fn fonts_in_the_fontconfig_directories() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// luaotfload says that it loaded its lookup cache at the first lookup by
+/// name, if there is a lookup cache (observed with lualatex).
+#[test]
+fn lookup_cache_announced_for_names() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-lookup", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let names = dir.join("var/luatex-cache/generic/names");
+    std::fs::create_dir_all(&names).unwrap();
+    std::fs::create_dir_all(dir.join("job")).unwrap();
+    std::fs::write(names.join("luaotfload-lookup-cache.luc"), "").unwrap();
+    let mut logs = Vec::new();
+    for (job, font) in [
+        ("file", "file:lmroman10-regular.otf"),
+        ("name", "name:Latin Modern Roman"),
+    ] {
+        std::fs::write(
+            dir.join(format!("job/{job}.tex")),
+            format!(
+                "\\catcode`\\{{=1 \\catcode`\\}}=2\n\\directlua{{\n  \
+                 require('luaotfload-main')\n  \
+                 callback.register('define_font', luaotfload.define_font)\n}}\n\
+                 \\font\\a={{{font}}}\n\\end\n"
+            ),
+        )
+        .unwrap();
+        Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["-ini", "-interaction=nonstopmode", &format!("{job}.tex")])
+            .env("TEXMFVAR", dir.join("var"))
+            .env("TEXMFCACHE", dir.join("var"))
+            .current_dir(dir.join("job"))
+            .output()
+            .unwrap();
+        logs.push(
+            std::fs::read_to_string(dir.join(format!("job/{job}.log")))
+                .unwrap_or_default()
+                .replace('\n', ""),
+        );
+    }
+    let expected = format!(
+        "luaotfload | cache : Lookup cache loaded from {}/luaotfload-lookup-cache.luc.",
+        names.display()
+    );
+    assert!(!logs[0].contains("Lookup cache"), "{}", logs[0]);
+    assert!(logs[1].contains(&expected), "{}", logs[1]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn names_cache_in_texmfcache() {
     // Observed with lualatex: luaotfload's cache is in the first writable

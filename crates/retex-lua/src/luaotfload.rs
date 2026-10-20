@@ -45,6 +45,9 @@ pub struct FontState {
     legacy_design_size: Option<bool>,
     /// Whether the log tells that the font name database was loaded.
     db_announced: bool,
+    /// Whether a font was looked up by name (luaotfload then loads its
+    /// lookup cache, if there is one, and says so in the log).
+    lookup_announced: bool,
 }
 
 /// The Lua glue: the module table and `main`, which performs luaotfload's
@@ -606,6 +609,28 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
                     "luaotfload | db : Font names database loaded from {dir}/luaotfload-names.luc.gz"
                 ),
             ))?;
+        }
+        // A lookup by name: `name:`, or an anonymous request that is no
+        // file's path.
+        let by_name = match retex_font::FontRequest::parse(name).map(|r| r.source) {
+            Ok(retex_font::FontSource::Name(_)) => true,
+            Ok(retex_font::FontSource::Any(s)) => !std::path::Path::new(&s).is_file(),
+            _ => false,
+        };
+        if by_name && !state.borrow().lookup_announced {
+            state.borrow_mut().lookup_announced = true;
+            let cache = format!(
+                "{}/luaotfload-lookup-cache.luc",
+                with_engine(lua, names_cache_dir)?
+            );
+            if std::path::Path::new(&cache).is_file() {
+                let texio: mlua::Table = lua.globals().get("texio")?;
+                let write: mlua::Function = texio.get("write_nl")?;
+                write.call::<()>((
+                    "log",
+                    format!("luaotfload | cache : Lookup cache loaded from {cache}."),
+                ))?;
+            }
         }
     }
     let loaded: Result<Arc<LoadedFont>, String> = with_engine(lua, |e| {
