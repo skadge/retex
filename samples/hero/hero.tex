@@ -1,4 +1,6 @@
-% hero.tex: one landscape page showing what retex typesets.
+% hero.tex: one landscape page showing what retex typesets: an article,
+% a pgfplots surface, transformed images, mathematics, and Arabic and Hindi
+% text (babel, HarfBuzz; fonts Noto Naskh Arabic and Noto Serif Devanagari).
 % Compile with:  retex hero.tex   (or lualatex hero.tex, twice)
 % The two raster images are public-domain (CC0) scans of 19th-century
 % lithographs: cc0-litho1.jpg (Haeckel, Kunstformen der Natur, Hydromedusen)
@@ -20,6 +22,13 @@
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 \usepackage[most]{tcolorbox}
+% Arabic (right to left) and Hindi (Devanagari), shaped by HarfBuzz.
+\usepackage[bidi=basic]{babel}
+\babelprovide[import,main]{english}
+\babelprovide[import]{arabic}
+\babelprovide[import]{hindi}
+\babelfont[arabic]{rm}[Renderer=HarfBuzz]{Noto Naskh Arabic}
+\babelfont[hindi]{rm}[Renderer=HarfBuzz]{Noto Serif Devanagari}
 
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
@@ -230,18 +239,15 @@ lines overall, at a cost of under a millisecond per paragraph.
           &= 2\pi\Bigl[-\tfrac12 e^{-r^2}\Bigr]_0^\infty = \pi
       \quad\Longrightarrow\quad \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
     \end{aligned}$};
-  % Vandermonde
-  \node[card=teal, rotate=7] at (112,58) {$\displaystyle
-    \det\begin{pmatrix}
-      1 & x_1 & \cdots & x_1^{n-1}\\
-      1 & x_2 & \cdots & x_2^{n-1}\\
-      \vdots & \vdots & \ddots & \vdots\\
-      1 & x_n & \cdots & x_n^{n-1}
-    \end{pmatrix} = \prod_{i<j} (x_j - x_i)$};
-  % Euler product
-  \node[card=coral, rotate=4] at (34,20) {$\displaystyle
-    \zeta(s)=\sum_{n=1}^{\infty}\frac{1}{n^{s}}
-    =\prod_{p\ \text{prime}}\frac{1}{1-p^{-s}}$};
+  % Arabic: the first sentence of the Universal Declaration of Human Rights
+  \node[card=teal, rotate=7, text width=52mm, align=center] at (112,58)
+    {\begin{otherlanguage}{arabic}\large
+     يولد جميع الناس أحرارًا متساوين في الكرامة والحقوق.
+     \end{otherlanguage}};
+  % the same sentence in Hindi
+  \node[card=coral, rotate=4, text width=56mm, align=center] at (34,20)
+    {\foreignlanguage{hindi}{\large सभी मनुष्य जन्म से स्वतन्त्र तथा मर्यादा
+     और अधिकारों में समान होते हैं।}};
   % piecewise function and its Fourier series
   \node[card=sand!75!black, rotate=-4] at (103,18) {$\displaystyle
     \begin{gathered}

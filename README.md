@@ -7,7 +7,7 @@ the pages are pixel-identical to lualatex's at 300 dpi. It is faster, runs as
 many passes as a document needs on its own, and reports errors in a form that
 says what is wrong and how to fix it.
 
-![A page typeset by retex: article layout, TikZ figure, transformed images and rotated mathematics](samples/hero/hero.png)
+![A page typeset by retex: article layout, TikZ figure, transformed images, rotated mathematics, and Arabic and Hindi text](samples/hero/hero.png)
 
 *Typeset by retex from [samples/hero/hero.tex](samples/hero/hero.tex); the
 PDF is pixel-identical to lualatex's.*

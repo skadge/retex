@@ -6,6 +6,7 @@
   place, so a retex installed by cargo writes its page to
   `<cargo home>/share/man/man1` when it first runs, where `man retex`
   finds it. `--help` lists `-output-format=svg`.
+* The hero sample shows Arabic and Hindi text set with babel.
 
 * `--watch` reuses the pages after an edit too: from the first page where
   the state of the engine is again the previous build's (compared by
