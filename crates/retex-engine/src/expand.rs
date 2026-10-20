@@ -67,7 +67,11 @@ impl Engine {
                     break;
                 }
             } else {
+                // Primitive expansion (\expandafter, \csname, \ifnum, …)
+                // may expand macros whose bodies are not executed.
+                let exec = std::mem::replace(&mut self.exec_context, false);
                 self.expand();
+                self.exec_context = exec;
             }
             self.get_next();
             if self.cur_cmd <= Cmd::MAX_COMMAND {
@@ -98,6 +102,9 @@ impl Engine {
         let cv = self.cur_val;
         let cvl = self.cur_val_level;
         let cg = self.cur_glue;
+        // Only this expansion is a single step: expansions nested in it
+        // (a number scanned by `\romannumeral`, …) are not.
+        let one_step = std::mem::take(&mut self.one_step);
         self.expand_depth += 1;
         if self.expand_depth >= EXPAND_DEPTH {
             self.overflow("expansion depth", i64::from(EXPAND_DEPTH));
@@ -116,6 +123,7 @@ impl Engine {
                             let t = self.cur_tok;
                             self.get_token();
                             if self.cur_cmd > Cmd::MAX_COMMAND {
+                                self.one_step = true;
                                 self.expand();
                             } else {
                                 self.back_input();
@@ -174,6 +182,7 @@ impl Engine {
                     }
                 }
             } else if self.cur_cmd < Cmd::EndTemplate {
+                self.one_step = one_step;
                 self.macro_call();
             } else {
                 self.cur_tok = Token::cs(self.cs.frozen_endv);
@@ -353,18 +362,31 @@ impl Engine {
 
     /// Calls a user macro (`macro_call`, §389).
     pub fn macro_call(&mut self) {
+        let one_step = std::mem::take(&mut self.one_step);
         self.check_snapshot();
+        if self.macro_profile.is_some() {
+            self.profile_macro_call(self.cur_cs);
+        }
         // Fast path: a macro without parameters, not traced.
         if let Some(mac) = &self.eqtb.meaning(self.cur_cs).mac
             && mac.tokens[0] == Token::END_MATCH
             && self.eqtb.int(ip::TRACINGMACROS) <= 0
         {
             let tokens = mac.tokens.clone();
+            // A native implementation (`crate::native`); 1 = known to
+            // have none.
+            let native = (mac.native.get() != 1).then(|| Rc::clone(mac));
             while let Some(Level::Tokens(t)) = self.input.stack.last() {
                 if t.loc < t.list.len() || t.kind == TokKind::VTemplate {
                     break;
                 }
                 self.end_token_list();
+            }
+            if let Some(mac) = native
+                && let Some(i) = self.native_of(&mac, self.cur_cs)
+                && self.run_native(i, &[], one_step)
+            {
+                return;
             }
             let param_start = self.input.param_stack.len();
             self.begin_macro(tokens, 1, self.cur_cs, param_start);
@@ -374,15 +396,17 @@ impl Engine {
         // tokens are read, to be shown if it runs away; an enclosing
         // scan's list is put back afterwards.
         let saved_runaway = std::mem::take(&mut self.runaway_list);
-        self.macro_call_with_args();
+        self.macro_call_with_args(one_step);
         self.runaway_list = saved_runaway;
     }
 
     /// [`macro_call`](Self::macro_call) for a macro with parameters or
-    /// traced.
-    fn macro_call_with_args(&mut self) {
+    /// traced; `one_step` if its body will not be expanded further (see
+    /// [`Engine::one_step`]).
+    fn macro_call_with_args(&mut self, one_step: bool) {
         let save_scanner_status = self.input.scanner_status;
         let save_warning_index = self.input.warning_index;
+        let save_cs = self.cur_cs;
         self.input.warning_index = self.cur_cs;
         let Some(mac) = self.eqtb.meaning(self.cur_cs).mac.clone() else {
             self.input.scanner_status = save_scanner_status;
@@ -601,6 +625,15 @@ impl Engine {
                 break;
             }
             self.end_token_list();
+        }
+        if let Some(i) = self.native_of(&mac, save_cs)
+            && self.run_native(i, &pstack, one_step)
+        {
+            pstack.clear();
+            self.param_scratch = pstack;
+            self.input.scanner_status = save_scanner_status;
+            self.input.warning_index = save_warning_index;
+            return;
         }
         let param_start = self.input.param_stack.len();
         self.input.param_stack.append(&mut pstack);

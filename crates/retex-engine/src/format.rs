@@ -644,10 +644,7 @@ impl Engine {
             let mac = if flag == 0 {
                 None
             } else {
-                Some(Rc::new(Macro {
-                    protected: flag == 2,
-                    tokens: list(meanings_r.u32()?)?,
-                }))
+                Some(Rc::new(Macro::new(flag == 2, list(meanings_r.u32()?)?)))
             };
             let slot = self
                 .eqtb

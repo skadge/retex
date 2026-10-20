@@ -1,0 +1,16 @@
+ restricted system commands enabled.
+(./font-callback-reuse.tex [1][2][3][4]
+CALL cmr10 -1000
+warning  (font): lua-loaded font '5' with name 'cmr10' has no characters
+CALL cmr10 -1000
+warning  (font): lua-loaded font '6' with name 'cmr10' has no characters
+CALL cmr10 655360
+warning  (font): lua-loaded font '7' with name 'cmr10' has no characters
+CALL cmr10 655360
+warning  (font): lua-loaded font '8' with name 'cmr10' has no characters
+[5][6][7][8]
+CALL2 cmr10 -1000 [1]
+CALL2 cmr12 -1000 [1])
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on font-callback-reuse.log.

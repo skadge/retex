@@ -42,6 +42,7 @@ pub mod image;
 pub mod init;
 pub mod input;
 pub mod linebreak;
+pub mod macroprof;
 pub mod maincontrol;
 pub mod math;
 pub mod mathdisplay;
@@ -49,6 +50,7 @@ pub mod mathparams;
 pub mod meaning;
 pub mod misc;
 pub mod mlist;
+pub mod native;
 pub mod nodeproc;
 pub mod nodes;
 pub mod pack;
@@ -451,6 +453,17 @@ pub struct Engine {
     pub par_token_cs: CsId,
     /// Whether `\dump` ended the run.
     pub dump_requested: bool,
+    /// Whether a macro expanded now would have its body executed by main
+    /// control (see [`native`]).
+    pub exec_context: bool,
+    /// Whether the next [`expand`](Engine::expand) is a single expansion
+    /// step whose result is not expanded further (`\expandafter`, `\span`
+    /// in a preamble, Lua's `token.expand`): expandable native
+    /// implementations do not run there (see [`native`]). `expand` clears
+    /// it on entry.
+    pub one_step: bool,
+    /// The macro profiler (`RETEX_MACRO_PROFILE`).
+    pub macro_profile: Option<Box<macroprof::MacroProfile>>,
     /// Integer parameters set from the command line when the job starts
     /// ([`init::Options::int_params`]).
     pub start_ints: Vec<(u32, i32)>,

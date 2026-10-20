@@ -2,7 +2,7 @@
 //! e-TeX tracing extensions).
 
 use crate::Engine;
-use crate::eqtb::{Eqtb, LEVEL_ONE, LEVEL_ZERO, Loc, Meaning, Val};
+use crate::eqtb::{CodeKind, Eqtb, LEVEL_ONE, LEVEL_ZERO, Loc, Meaning, Val};
 use crate::primitives_gen::assign_int as ip;
 use crate::token::Token;
 
@@ -83,6 +83,17 @@ pub enum SaveEntry {
     },
     /// An auxiliary saved value (TeX's `saved(k)`).
     Value(i64),
+    /// The bulk form of the `Restore` entries of `\lccode c = c` (or
+    /// another code table) for every `c < upto`: see
+    /// [`Engine::define_codes_identity`].
+    RestoreCodes {
+        /// The table.
+        kind: CodeKind,
+        /// The table before the assignments.
+        old: Box<crate::eqtb::CodeTable>,
+        /// The characters assigned are `0..upto`.
+        upto: u32,
+    },
 }
 
 /// The save stack and grouping state.
@@ -201,6 +212,22 @@ impl Engine {
         }
     }
 
+    /// Local `\lccode c = c` (or the like for `kind`) for every `c <
+    /// upto`, with the save-stack effect of the individual assignments:
+    /// for natives. Only inside a group (above level one), with no
+    /// `\globaldefs` and no tracing, before any other assignment to the
+    /// table in this group.
+    pub fn define_codes_identity(&mut self, kind: CodeKind, upto: u32) {
+        let cur = self.save.cur_level;
+        debug_assert!(cur > LEVEL_ONE);
+        let old = self.eqtb.code_table_mut(kind).define_identity(upto, cur);
+        self.save.stack.push(SaveEntry::RestoreCodes {
+            kind,
+            old: Box::new(old),
+            upto,
+        });
+    }
+
     /// Defines `loc` globally (`geq_define` / `geq_word_define`).
     pub fn geq_define(&mut self, loc: Loc, val: Val) {
         let tracing = self.eqtb.int(ip::TRACINGASSIGNS) > 0;
@@ -303,6 +330,9 @@ impl Engine {
                     }
                 }
                 SaveEntry::Value(_) => {}
+                SaveEntry::RestoreCodes { kind, old, upto } => {
+                    self.eqtb.code_table_mut(kind).restore_identity(&old, upto);
+                }
             }
         }
     }

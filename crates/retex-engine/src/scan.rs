@@ -1596,7 +1596,9 @@ impl Engine {
             if tok.is_cs() {
                 let m = self.eqtb.meaning(tok.cs_id());
                 let plain = if m.cmd <= Cmd::MAX_COMMAND {
-                    !(Cmd::TabMark..=Cmd::CarRet).contains(&m.cmd)
+                    // (A control sequence `\let` to `#`, or `\alignmark`, is a
+                    // parameter character in a definition.)
+                    !(Cmd::TabMark..=Cmd::MacParam).contains(&m.cmd)
                 } else if m.cmd.is_outer_or_special() {
                     false
                 } else if xpand {
@@ -1670,7 +1672,10 @@ impl Engine {
                     {
                         break; // left or right brace
                     }
-                    if self.cur_cmd == Cmd::MacParam && !self.cur_tok.is_cs() {
+                    // Any token whose command is mac_param: a `#` character,
+                    // a control sequence `\let` to one, LuaTeX's
+                    // `\alignmark` (§476 tests `cur_cmd`).
+                    if self.cur_cmd == Cmd::MacParam {
                         // A parameter, or #{.
                         let s = Token::match_token(self.cur_chr);
                         runaway!(self.get_token());
@@ -1755,19 +1760,9 @@ impl Engine {
                 } else {
                     runaway!(self.get_token());
                 }
-                if self.cur_tok.is_cs()
-                    || self.cur_cmd > Cmd::MacParam
-                    || self.cur_cmd < Cmd::LeftBrace
-                {
-                    // not a brace or parameter
-                } else if self.cur_cmd < Cmd::RightBrace {
-                    unbalance += 1;
-                } else if self.cur_cmd == Cmd::RightBrace {
-                    unbalance -= 1;
-                    if unbalance == 0 {
-                        break 'found;
-                    }
-                } else if self.cur_cmd == Cmd::MacParam && macro_def {
+                // Braces are explicit characters only (§477 compares
+                // `cur_tok`), parameters any token with command mac_param.
+                if self.cur_cmd == Cmd::MacParam && macro_def {
                     // Look for parameter number or ##.
                     let s = self.cur_tok;
                     if xpand {
@@ -1775,7 +1770,7 @@ impl Engine {
                     } else {
                         runaway!(self.get_token());
                     }
-                    if self.cur_cmd != Cmd::MacParam || self.cur_tok.is_cs() {
+                    if self.cur_cmd != Cmd::MacParam {
                         let c = self.cur_tok;
                         if c.is_cs() || c.cmd() != Cmd::OtherChar || c.chr() <= 0x30 || c.chr() > t
                         {
@@ -1791,6 +1786,18 @@ impl Engine {
                         } else {
                             self.cur_tok = Token::out_param(c.chr() - 0x30);
                         }
+                    }
+                } else if self.cur_tok.is_cs()
+                    || self.cur_cmd > Cmd::MacParam
+                    || self.cur_cmd < Cmd::LeftBrace
+                {
+                    // not a brace or parameter
+                } else if self.cur_cmd < Cmd::RightBrace {
+                    unbalance += 1;
+                } else if self.cur_cmd == Cmd::RightBrace {
+                    unbalance -= 1;
+                    if unbalance == 0 {
+                        break 'found;
                     }
                 }
                 out.push(self.cur_tok);

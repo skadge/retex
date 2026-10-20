@@ -459,6 +459,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             with_engine(lua, |e| {
                 e.get_next();
                 if e.cur_cmd.is_expandable() {
+                    e.one_step = true;
                     e.expand();
                 } else {
                     e.cur_tok = e.make_cur_tok();
@@ -679,10 +680,7 @@ fn set_macro(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
         let m = Meaning {
             cmd: Cmd::Call,
             chr: 0,
-            mac: Some(Rc::new(Macro {
-                protected: false,
-                tokens: Rc::from(toks),
-            })),
+            mac: Some(Rc::new(Macro::new(false, Rc::from(toks)))),
         };
         e.define(global, Loc::Cs(cs), Val::Meaning(m));
     })

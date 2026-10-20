@@ -631,20 +631,11 @@ impl Engine {
             -1000
         };
         self.files.name_in_progress = false;
-        // Reuse a font loaded with the same name and size request (LuaTeX
-        // compares the requests: `at 10pt` does not reuse a font loaded at
-        // its design size of 10pt).
-        let existing = self
-            .fonts
-            .fonts
-            .iter()
-            .enumerate()
-            .skip(1)
-            .find(|(_, fi)| fi.name == name && fi.size_spec == size)
-            .map(|(i, _)| i);
-        let f = match existing {
-            Some(i) => i as u32,
-            None => match self.load_font(&name, size) {
+        // LuaTeX shares no fonts (unlike TeX's §1260): every \font loads
+        // again, through the define_font callback when there is one, which
+        // may return an existing id.
+        let f = {
+            match self.load_font(&name, size) {
                 Some(f) => f,
                 None if self
                     .eqtb
@@ -683,7 +674,7 @@ impl Engine {
                     self.error();
                     0
                 }
-            },
+            }
         };
         if f != 0 && self.fonts.fonts[f as usize].size_spec == i32::MIN {
             self.fonts.fonts[f as usize].size_spec = size;

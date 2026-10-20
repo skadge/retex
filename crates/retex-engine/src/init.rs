@@ -182,6 +182,9 @@ impl Engine {
             breadth_max: 0,
             par_token_cs: NO_CS,
             dump_requested: false,
+            exec_context: false,
+            one_step: false,
+            macro_profile: crate::macroprof::MacroProfile::from_env(),
             start_ints: options.int_params.clone(),
             output_comment: options.output_comment.clone(),
             start_time: crate::clock::StartTime::default(),
@@ -394,6 +397,7 @@ impl Engine {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_inner();
         }));
+        self.write_macro_profile();
         match result {
             Ok(()) => {
                 if self.dump_requested {
@@ -585,10 +589,7 @@ impl Engine {
         self.eqtb.cs[cs.0 as usize].val = Meaning {
             cmd: Cmd::Call,
             chr: 0,
-            mac: Some(Rc::new(crate::token::Macro {
-                protected: false,
-                tokens: Rc::from(toks),
-            })),
+            mac: Some(Rc::new(crate::token::Macro::new(false, Rc::from(toks)))),
         };
     }
 }

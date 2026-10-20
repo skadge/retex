@@ -193,10 +193,7 @@ impl Engine {
                 let toks = self.scan_toks(true, e);
                 self.def_ref_cs = NO_CS;
                 let cmd = Cmd::from_u8(Cmd::Call as u8 + (a & 3) as u8);
-                let mac = Macro {
-                    protected: a & prefix::PROTECTED != 0,
-                    tokens: Rc::from(toks),
-                };
+                let mac = Macro::new(a & prefix::PROTECTED != 0, Rc::from(toks));
                 self.define_cs(
                     a & prefix::GLOBAL != 0,
                     p,
@@ -230,10 +227,7 @@ impl Engine {
                     Meaning {
                         cmd: Cmd::Call,
                         chr: 0,
-                        mac: Some(Rc::new(Macro {
-                            protected: false,
-                            tokens: Rc::from(toks),
-                        })),
+                        mac: Some(Rc::new(Macro::new(false, Rc::from(toks)))),
                     },
                 );
             }
