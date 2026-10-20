@@ -66,8 +66,10 @@ impl Engine {
             let n = self.nodes.get(p);
             match &n.data {
                 NodeData::Glyph(g) => {
-                    let (f, c, comps, sub) = (g.font, g.chr, g.components, n.subtype);
-                    if sub & glyph_sub::LIGATURE != 0 && !comps.is_null() {
+                    let (f, c, comps) = (g.font, g.chr, g.components);
+                    // A glyph with components shows them, even if it is not
+                    // marked as a ligature (luaotfload's; observed).
+                    if !comps.is_null() {
                         self.short_display(comps);
                     } else {
                         if i64::from(f) != self.ts.font_in_short_display {

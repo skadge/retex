@@ -209,6 +209,43 @@ fn lookup_cache_announced_for_names() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A box display shows a ligature's components, also for luaotfload's
+/// ligatures, which are not marked as ligatures (observed: lualatex's
+/// overfull box `\\a of-fice`, not `of-\u{fb01}ce`).
+#[test]
+fn ligatures_shown_as_their_components() {
+    if !have_font("lmroman10-regular.otf") {
+        eprintln!("lmroman10-regular.otf not installed; skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-lig", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("l.tex"),
+        r"\catcode`\{=1 \catcode`\}=2
+\directlua{
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+  callback.register('hpack_filter', luaotfload.node_processor)
+}
+\font\a={file:lmroman10-regular.otf:mode=node;+liga} at 10pt
+\setbox0\hbox to 1pt{\a office}
+\end
+",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "l.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("l.log")).unwrap_or_default();
+    assert!(log.contains("\\a of"), "{log}");
+    assert!(log.contains("fice") && !log.contains('\u{fb01}'), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn names_cache_in_texmfcache() {
     // Observed with lualatex: luaotfload's cache is in the first writable
