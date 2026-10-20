@@ -152,6 +152,16 @@ fn fonts_in_the_fontconfig_directories() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn delimiter_variants_before_assemblies() {
+    if !have_font("texgyrepagella-math.otf") {
+        eprintln!("texgyrepagella-math.otf not installed; skipped");
+        return;
+    }
+    let expected = std::fs::read_to_string(data("otf-delims.expected")).unwrap();
+    compare(&run("otf-delims-ini", "dl"), &expected);
+}
+
 /// luaotfload says that it loaded its lookup cache at the first lookup by
 /// name, if there is a lookup cache (observed with lualatex).
 #[test]

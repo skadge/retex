@@ -1,0 +1,8 @@
+% lualatex driver for otf-delims.tex. Regenerate the expected output with
+%   lualatex otf-delims-latex && mv otf-delims-latex.dl otf-delims.expected
+\documentclass{article}
+% LaTeX would set its own math fonts in math mode.
+\makeatletter \let\check@mathfonts\relax \makeatother
+\input otf-delims
+\begin{document}
+\end{document}

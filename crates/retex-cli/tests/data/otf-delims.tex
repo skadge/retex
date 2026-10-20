@@ -1,0 +1,14 @@
+% OpenType math delimiters: variants and assemblies of `|` in TeX Gyre
+% Pagella Math, whose first larger variant has an assembly of its own
+% (see tests/otf.rs).
+\font\m={file:texgyrepagella-math.otf:mode=base;script=math} at 10pt
+\textfont0=\m \scriptfont0=\m \scriptscriptfont0=\m
+\textfont2=\m \scriptfont2=\m \scriptscriptfont2=\m
+\textfont3=\m \scriptfont3=\m \scriptscriptfont3=\m
+\Udelcode`|="0 "7C
+\delimiterfactor=901 \delimitershortfall=5pt \nulldelimiterspace=1.2pt
+\immediate\openout1=\jobname.dl \def\s{ }
+\def\t#1#2{\setbox0\hbox{$\left|\vrule height #1 depth #2\right.$}%
+  \immediate\write1{#1 #2: \the\wd0 \s\the\ht0 \s\the\dp0}}
+\t{5pt}{2pt}\t{9pt}{3pt}\t{9.5pt}{4pt}\t{12pt}{5pt}\t{20pt}{10pt}\t{40pt}{20pt}
+\immediate\closeout1

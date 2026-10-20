@@ -748,7 +748,9 @@ impl Engine {
                         };
                         let (tag, rem) = self.char_tag(g, y);
                         // An OpenType variant is used when it is large
-                        // enough; the assembly only after the last one.
+                        // enough; the assembly only after the last one
+                        // (a variant with a larger one keeps the search
+                        // going even if it has an assembly of its own).
                         let opentype = self.is_opentype_math_font(g);
                         if tag == 3 && !opentype {
                             best = Some((g, y, true));
@@ -762,7 +764,7 @@ impl Engine {
                                 break 'search;
                             }
                         }
-                        if opentype && self.vert_parts(g, y).is_some() {
+                        if opentype && tag != 2 && self.vert_parts(g, y).is_some() {
                             best = Some((g, y, true));
                             break 'search;
                         }
