@@ -215,12 +215,23 @@ impl NameDatabase {
     }
 
     /// The files of every member of family `name` (all weights, widths
-    /// and styles), in index order.
+    /// and styles), in index order. Of a family with optical sizes, only
+    /// the size closest to 10pt (as a browser chooses `Latin Modern
+    /// Roman`, from `lmroman10-regular`, not `lmroman5-regular`).
     pub fn family_files(&self, name: &str) -> Vec<&Path> {
         let n = normalize(name);
-        self.entries
+        let members: Vec<&NameEntry> = self
+            .entries
             .iter()
             .filter(|e| e.families.contains(&n))
+            .collect();
+        let best = members
+            .iter()
+            .filter_map(|e| e.size.map(|[size, ..]| size))
+            .min_by_key(|&size| size.abs_diff(100));
+        members
+            .into_iter()
+            .filter(|e| e.size.is_none_or(|[size, ..]| Some(size) == best))
             .map(|e| e.path.as_path())
             .collect()
     }
@@ -363,5 +374,50 @@ mod tests {
             db.lookup("Latin Modern Roman", Style::Regular, 8 * 65536),
             Some(Path::new("lm8"))
         );
+    }
+
+    #[test]
+    fn family_files_take_the_10pt_optical_size() {
+        let db = NameDatabase {
+            entries: vec![
+                entry(
+                    "lmroman5-regular.otf",
+                    "Latin Modern Roman",
+                    Some(Style::Regular),
+                    Some([50, 0, 55]),
+                ),
+                entry(
+                    "lmroman10-regular.otf",
+                    "Latin Modern Roman",
+                    Some(Style::Regular),
+                    Some([100, 95, 110]),
+                ),
+                entry(
+                    "lmroman10-bold.otf",
+                    "Latin Modern Roman",
+                    Some(Style::Bold),
+                    Some([100, 95, 110]),
+                ),
+                entry(
+                    "lmroman17-regular.otf",
+                    "Latin Modern Roman",
+                    Some(Style::Regular),
+                    Some([173, 150, 300]),
+                ),
+                entry("DejaVuSans.ttf", "DejaVu Sans", Some(Style::Regular), None),
+            ],
+        };
+        let names = |f: &str| -> Vec<String> {
+            db.family_files(f)
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect()
+        };
+        assert_eq!(
+            names("Latin Modern Roman"),
+            ["lmroman10-regular.otf", "lmroman10-bold.otf"]
+        );
+        assert_eq!(names("dejavu sans"), ["DejaVuSans.ttf"]);
+        assert!(names("Nothing").is_empty());
     }
 }
