@@ -204,6 +204,39 @@ conformance exceptions below accepted):
    (done: no search differs and the files are byte-identical on all of
    them; `tools/synctex-compare.py`).
 
+## 1.1
+
+1.1 has three parts, in this order:
+
+1. **Native macros** (from P3): merge branch `perf-native` into `main`.
+   The branch replaces hot LaTeX, expl3, pgfmath, l3fp, xcolor and
+   etoolbox macros by engine operations with the same results.
+   **Gate:** every suite, sample and ini-log test stays identical. The
+   native differential tests pass against TeX Live 2022 to 2026. `bench/`
+   and the real-world samples are measurably faster.
+2. **SVG** (P1, and SVG output):
+   - **Import**: native SVG images as P1 describes them.
+   - **Output**: `--output-format=svg` writes one SVG file per page next
+     to, or instead of, the PDF. Glyphs become shared `<path>` definitions
+     taken from the embedded font outlines, with the text kept in an
+     invisible layer so it can be searched and copied. Rules, colour,
+     links, images and pgf's graphics map to SVG directly. Included PDF
+     pages are translated from their content streams: paths, images and
+     their fonts' outlines. Transparency groups, shadings and soft masks
+     map to SVG's groups, gradients and masks where SVG can express them.
+     Otherwise they are rasterized at 300 dpi, with a note in the log.
+     There is no lualatex reference for this either. The reference is
+     retex's own PDF: each SVG page rendered by a browser engine (resvg)
+     must match the PDF page's raster within a small tolerance, on every
+     sample.
+3. **TeX Live 2026** (P14): the TeX Live 2026 format builds, and documents
+   typeset as TeX Live 2026's lualatex (LuaTeX 1.24) typesets them, while
+   TeX Live 2025 stays exactly as it is. Starting point:
+   `docs/tl2026.md` (ToUnicode CMaps for Type 1 fonts, LuaTeX 1.24's math
+   italic corrections). **Gate:** the samples and the four suites with
+   TeX Live 2026 trees pass every test that TeX Live 2026's luatex
+   passes.
+
 ## After 1.0
 
 First three larger features (P1–P3), in this order; then features that go
@@ -498,6 +531,7 @@ listed separately.
 | M7 | partly done: fuzzing (`crates/retex-fuzz`: TeX, Lua, LaTeX and OpenType inputs), later passes resumed from a snapshot taken at `\begin{document}`. Not yet: nightly CTAN/arXiv corpus runs |
 | speed | the milestones' 10× target is not met: 5.6× on m0, 1.8× on one pass of the project proposal, 1.5× on its full build; P3 is the plan |
 | 1.0 gates | released as 1.0.0 (2026-10-20): command line and SyncTeX done; conformance done except the five tests above (four latex2e, one pgf), accepted for 1.0 |
+| 1.1 | under way: native macros (`perf-native` merge), SVG import and output, TeX Live 2026 |
 | P1–P3 | planned after 1.0: native SVG, packages on demand, faster macro execution (native macros, l3fp and pgfmath under way on branch `perf-native`) |
 | P4–P13 | ideas beyond lualatex: incremental rebuilds, figure caching, native highlighting, LSP, profiling tools, library and WebAssembly builds, reproducible builds, accessibility checks, colour fonts |
 | P14 | after 1.0: TeX Live 2026 (its LaTeX format does not build yet) |
