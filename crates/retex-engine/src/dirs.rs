@@ -55,10 +55,11 @@ pub mod dir_sub {
 }
 
 impl Engine {
-    /// A new direction node.
+    /// A new direction node, with the current attributes (observed:
+    /// tagpdf finds its marked-content attribute on them).
     pub fn new_dir_node(&mut self, dir: i8, end: bool) -> NodeRef {
         let level = i32::from(self.save.cur_level);
-        self.nodes.alloc(
+        self.new_node(
             id::DIR,
             if end { dir_sub::END } else { dir_sub::BEGIN },
             NodeData::Dir { dir, level },
