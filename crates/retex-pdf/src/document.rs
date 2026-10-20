@@ -225,6 +225,108 @@ struct OpenForm {
     target: OpenPage,
 }
 
+/// What a document wrote up to some point, for splicing it with another
+/// run's output ([`Document::splice`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Prefix {
+    /// The bytes written.
+    pub len: u64,
+    /// Where the objects are ([`PdfWriter::xref_state`]).
+    pub xref: Vec<(u8, u64, u32)>,
+    /// The glyphs used in each font.
+    pub glyphs: Vec<Vec<u16>>,
+    /// The characters used in each Type 1 font.
+    pub type1: Vec<Vec<u8>>,
+}
+
+impl Prefix {
+    /// The prefix as bytes.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut b = Vec::new();
+        let u = |b: &mut Vec<u8>, v: u64| b.extend_from_slice(&v.to_le_bytes());
+        u(&mut b, self.len);
+        u(&mut b, self.xref.len() as u64);
+        for (k, o, i) in &self.xref {
+            b.push(*k);
+            u(&mut b, *o);
+            u(&mut b, (*i).into());
+        }
+        u(&mut b, self.glyphs.len() as u64);
+        for g in &self.glyphs {
+            u(&mut b, g.len() as u64);
+            for c in g {
+                b.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        u(&mut b, self.type1.len() as u64);
+        for g in &self.type1 {
+            u(&mut b, g.len() as u64);
+            b.extend_from_slice(g);
+        }
+        b
+    }
+
+    /// Reads what [`encode`](Self::encode) wrote.
+    pub fn decode(mut b: &[u8]) -> Option<Prefix> {
+        fn take<'a>(b: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+            if b.len() < n {
+                return None;
+            }
+            let (x, rest) = b.split_at(n);
+            *b = rest;
+            Some(x)
+        }
+        fn u(b: &mut &[u8]) -> Option<u64> {
+            Some(u64::from_le_bytes(take(b, 8)?.try_into().ok()?))
+        }
+        let len = u(&mut b)?;
+        let n = u(&mut b)? as usize;
+        let mut xref = Vec::with_capacity(n.min(1 << 24));
+        for _ in 0..n {
+            let k = take(&mut b, 1)?[0];
+            xref.push((k, u(&mut b)?, u(&mut b)? as u32));
+        }
+        let mut glyphs = Vec::new();
+        for _ in 0..u(&mut b)? {
+            let m = u(&mut b)? as usize;
+            let raw = take(&mut b, m.checked_mul(2)?)?;
+            glyphs.push(
+                raw.chunks(2)
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .collect(),
+            );
+        }
+        let mut type1 = Vec::new();
+        for _ in 0..u(&mut b)? {
+            let m = u(&mut b)? as usize;
+            type1.push(take(&mut b, m)?.to_vec());
+        }
+        Some(Prefix {
+            len,
+            xref,
+            glyphs,
+            type1,
+        })
+    }
+}
+
+#[cfg(test)]
+mod prefix_tests {
+    use super::Prefix;
+
+    #[test]
+    fn prefix_round_trip() {
+        let p = Prefix {
+            len: 1234,
+            xref: vec![(0, 0, 0), (1, 15, 0), (2, 7, 3)],
+            glyphs: vec![vec![1, 2, 300], vec![]],
+            type1: vec![vec![65, 66]],
+        };
+        assert_eq!(Prefix::decode(&p.encode()), Some(p.clone()));
+        assert_eq!(Prefix::decode(&p.encode()[..20]), None);
+    }
+}
+
 /// A PDF document being written.
 ///
 /// The engine adds the fonts it uses ([`Document::add_font`]), maps its TeX
@@ -276,6 +378,88 @@ impl<W: Write> Document<W> {
     /// The output the file is written to.
     pub fn output_mut(&mut self) -> &mut W {
         self.w.output_mut()
+    }
+
+    /// What was written so far, for [`splice`](Self::splice) into the
+    /// output of another run. Waits for the streams being compressed.
+    pub fn prefix(&mut self) -> Prefix {
+        self.w.settle_deferred();
+        Prefix {
+            len: self.w.pos(),
+            xref: self.w.xref_state(),
+            glyphs: self
+                .fonts
+                .iter()
+                .map(|f| f.used.iter().copied().collect())
+                .collect(),
+            type1: self
+                .type1
+                .iter()
+                .map(|f| f.used.iter().copied().collect())
+                .collect(),
+        }
+    }
+
+    /// Continues in `out` after another run's `prefix` followed by this
+    /// run's output from `cut` on (see [`PdfWriter::splice`]); `out` has
+    /// `len` bytes. The fonts get the glyphs used in both runs: possibly
+    /// more than a single run would embed, if the other run stopped using
+    /// some before the point.
+    pub fn splice(&mut self, out: W, prefix: &Prefix, cut: u64, len: u64) {
+        self.w.splice(out, prefix.len, &prefix.xref, cut, len);
+        for (f, glyphs) in self.fonts.iter_mut().zip(&prefix.glyphs) {
+            for &cid in glyphs {
+                let (word, bit) = (usize::from(cid >> 6), 1u64 << (cid & 63));
+                if let Some(w) = f.used_bits.get_mut(word) {
+                    *w |= bit;
+                }
+                f.used.insert(cid);
+            }
+        }
+        for (f, chars) in self.type1.iter_mut().zip(&prefix.type1) {
+            f.used.extend(chars.iter().copied());
+        }
+    }
+
+    /// Adds what decides the document's further output to `h` (see
+    /// [`PdfWriter::fingerprint`](crate::writer::PdfWriter::fingerprint)):
+    /// not the glyphs used so far, which only add to the font subsets.
+    pub fn fingerprint(&mut self, h: &mut impl std::hash::Hasher) {
+        use std::fmt::Write as _;
+        self.w.fingerprint(h);
+        let mut s = String::new();
+        for f in &self.fonts {
+            let _ = write!(s, "{:?}{:?}{};", f.res, f.type0, f.spec.ps_name);
+        }
+        for f in &self.type1 {
+            let _ = write!(s, "{:?}{:?}{};", f.res, f.obj, f.spec.ps_name);
+        }
+        let _ = write!(
+            s,
+            "{:?}{:?}{:?}",
+            self.tex_fonts, self.font_order, self.leaves
+        );
+        let _ = write!(
+            s,
+            "{}{:?}{:?}",
+            self.page.is_some(),
+            self.last_page,
+            self.extras
+        );
+        let mut images: Vec<_> = self.images.iter().collect();
+        images.sort();
+        let mut forms: Vec<_> = self.box_forms.iter().collect();
+        forms.sort();
+        let _ = write!(s, "{images:?}{forms:?}{}", self.open_forms.len());
+        for (r, p) in self.form_resources.iter().chain(&self.page_resources) {
+            let _ = write!(s, "{r:?}{:?}{:?}", p.text, p.images);
+        }
+        let mut t1: Vec<_> = self.tex_type1.iter().collect();
+        t1.sort();
+        let mut tfm: Vec<_> = self.type1_by_tfm.iter().collect();
+        tfm.sort();
+        let _ = write!(s, "{t1:?}{tfm:?}{}", self.defer_page_resources);
+        h.write(s.as_bytes());
     }
 
     /// Waits for the streams being compressed on worker threads (see

@@ -222,6 +222,11 @@ impl CodeTable {
         t
     }
 
+    /// The pages allocated, by number (see [`crate::fingerprint`]).
+    pub fn pages(&self) -> &[Option<Rc<Page>>] {
+        &self.pages
+    }
+
     fn page_mut(&mut self, c: u32) -> &mut Page {
         let k = c as usize / PAGE;
         if self.pages.len() <= k {

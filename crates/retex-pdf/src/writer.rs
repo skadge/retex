@@ -410,6 +410,109 @@ impl<W: Write> PdfWriter<W> {
         Ok(())
     }
 
+    /// Adds what decides the writer's further output to `h`: the objects
+    /// allocated and written (not where), the object stream being filled
+    /// and the streams waiting to be written. Waits for their compression.
+    pub fn fingerprint(&mut self, h: &mut impl std::hash::Hasher) {
+        self.settle_deferred();
+        h.write_u32(self.counter.get());
+        h.write_u8(u8::from(self.objstm_disabled));
+        h.write_usize(self.xref.len());
+        for e in &self.xref {
+            match e {
+                XrefEntry::Free => h.write_u8(0),
+                XrefEntry::InFile(_) => h.write_u8(1),
+                XrefEntry::InStream { stream, index } => {
+                    h.write_u8(2);
+                    h.write_u32(*stream);
+                    h.write_u32(*index);
+                }
+            }
+        }
+        if let Some(o) = &self.objstm {
+            h.write_u32(o.num.0);
+            for (n, off) in &o.entries {
+                h.write_u32(*n);
+                h.write_usize(*off);
+            }
+            h.write(&o.data);
+        }
+        for d in &self.deferred {
+            h.write_u32(d.r.0);
+            h.write(&d.entries);
+            match &d.result {
+                Deflating::Done(Ok(b)) => h.write(b),
+                _ => h.write_u8(0xff),
+            }
+        }
+    }
+
+    /// The number of bytes written so far.
+    pub fn pos(&self) -> u64 {
+        self.out.pos
+    }
+
+    /// Where each object is: `(0, 0, 0)` not written, `(1, offset, 0)` in
+    /// the file, `(2, stream, index)` in an object stream.
+    pub fn xref_state(&self) -> Vec<(u8, u64, u32)> {
+        self.xref
+            .iter()
+            .map(|e| match e {
+                XrefEntry::Free => (0, 0, 0),
+                XrefEntry::InFile(o) => (1, *o, 0),
+                XrefEntry::InStream { stream, index } => (2, (*stream).into(), *index),
+            })
+            .collect()
+    }
+
+    /// Continues in `out`, which holds what another run of the same
+    /// document wrote up to a point, `prefix_len` bytes with objects at
+    /// `prefix` ([`xref_state`](Self::xref_state)), followed by what this
+    /// writer wrote from `cut` on, the two runs being in the same state at
+    /// that point: objects written from `cut` on move by the difference,
+    /// the others are where the other run wrote them. `out` has `len`
+    /// bytes.
+    pub fn splice(
+        &mut self,
+        out: W,
+        prefix_len: u64,
+        prefix: &[(u8, u64, u32)],
+        cut: u64,
+        len: u64,
+    ) {
+        let in_tail = |e: &XrefEntry| matches!(e, XrefEntry::InFile(o) if *o >= cut);
+        let old = std::mem::take(&mut self.xref);
+        self.xref = old
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let tail = match e {
+                    XrefEntry::InFile(_) => in_tail(e),
+                    XrefEntry::InStream { stream, .. } => {
+                        old.get(*stream as usize).is_some_and(in_tail)
+                    }
+                    XrefEntry::Free => false,
+                };
+                match (tail, e) {
+                    (true, XrefEntry::InFile(o)) => XrefEntry::InFile(o - cut + prefix_len),
+                    (true, e) => *e,
+                    (false, _) => match prefix.get(i) {
+                        Some((1, o, _)) => XrefEntry::InFile(*o),
+                        Some((2, s, k)) => XrefEntry::InStream {
+                            stream: *s as u32,
+                            index: *k,
+                        },
+                        _ => XrefEntry::Free,
+                    },
+                }
+            })
+            .collect();
+        self.out = Counting {
+            inner: out,
+            pos: len,
+        };
+    }
+
     /// Waits for the compression of the deferred streams without writing
     /// them, so that no worker thread runs (before a fork) and the output
     /// is the same as without waiting.
@@ -677,6 +780,30 @@ mod tests {
         assert!(s.contains("xref\n0 3\n0000000000 65535 f \n"));
         assert!(s.contains("trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n"));
         assert!(s.ends_with("%%EOF\n"));
+    }
+
+    /// Splicing: objects written from the cut on move by the difference in
+    /// length; the others are where the other run wrote them.
+    #[test]
+    fn splice_moves_the_objects_after_the_cut() {
+        let opts = WriterOptions {
+            compress_level: 0,
+            obj_compress_level: 0,
+            ..Default::default()
+        };
+        let mut w = PdfWriter::new(Vec::new(), opts).unwrap();
+        let a = w.alloc();
+        let b = w.alloc();
+        w.write_object(a, b"[ 1 ]").unwrap();
+        let cut = w.pos();
+        w.write_object(b, b"[ 2 ]").unwrap();
+        let at = w.xref_state();
+        assert_eq!(at[2], (1, cut, 0));
+        // The other run wrote `a` elsewhere, in a 100-byte prefix.
+        let prefix = vec![(0, 0, 0), (1, 40, 0), (0, 0, 0)];
+        w.splice(Vec::new(), 100, &prefix, cut, 100 + 30);
+        assert_eq!(w.xref_state(), vec![(0, 0, 0), (1, 40, 0), (1, 100, 0)]);
+        assert_eq!(w.pos(), 130);
     }
 
     /// Waiting for deferred compression changes nothing in the file.

@@ -98,6 +98,20 @@ pub struct PdfImport {
 }
 
 impl PdfImport {
+    /// Adds the objects copied so far and those waiting to `h`.
+    pub fn fingerprint(&self, h: &mut impl std::hash::Hasher) {
+        let mut m: Vec<_> = self.map.iter().collect();
+        m.sort();
+        for (k, r) in m {
+            h.write_u32(*k);
+            h.write_u32(r.0);
+        }
+        for (k, r) in &self.queue {
+            h.write_u32(*k);
+            h.write_u32(r.0);
+        }
+    }
+
     /// No objects copied yet.
     pub fn new() -> Self {
         PdfImport::default()

@@ -32,6 +32,7 @@ pub mod error;
 pub mod expand;
 pub mod expansion;
 pub mod files;
+pub mod fingerprint;
 pub mod fonts;
 pub mod format;
 pub mod glue;
@@ -552,9 +553,15 @@ pub struct Engine {
     /// Called after each page is shipped out, to take a page checkpoint,
     /// and once when the document has begun (see [`snapshot`]).
     pub page_hook: Option<fn(&mut Engine)>,
+    /// Called when the run is over, before the output file is finished
+    /// (see [`snapshot`]).
+    pub final_hook: Option<fn(&mut Engine)>,
     /// The input level of the file `\begin{document}` was read from: the
     /// page hook runs before its next line is read.
     pub(crate) begun_level: Option<usize>,
+    /// Hashes of the code-table pages and macros that existed when
+    /// fingerprints were prepared (see [`fingerprint`]).
+    pub fp_cache: Option<Box<fingerprint::FpCache>>,
     /// The file and line the user asked to edit at an error (`E`); the
     /// program runs the editor at the end.
     pub edit_request: Option<(Vec<u8>, i32)>,

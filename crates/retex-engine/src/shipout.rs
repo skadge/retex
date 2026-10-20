@@ -58,6 +58,47 @@ pub trait Backend {
         Ok(())
     }
 
+    /// A fingerprint of the state that decides what the backend writes
+    /// from now on (see [`crate::fingerprint`]): not what it wrote.
+    fn fingerprint(&mut self) -> u64 {
+        0
+    }
+
+    /// For `--watch` (see `docs/design/incremental-rebuilds.md`): what the
+    /// output holds so far, flushed to the file, as an encoded
+    /// `retex_pdf::Prefix`; `None` if there is no output file.
+    fn prefix(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// The output file, and where it was first opened (it keeps that name
+    /// once the run is over).
+    fn output_file(&self) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+        None
+    }
+
+    /// Gives the output file the second name `to`, under which it goes on
+    /// (its first name may then be given to another file).
+    fn divert(&mut self, _to: &std::path::Path) -> std::io::Result<()> {
+        Err(std::io::Error::other("not supported"))
+    }
+
+    /// Goes on in file `to` with another run's `prefix` (see
+    /// [`prefix`](Self::prefix)), read from that run's file `from`,
+    /// followed by `saved` from `cut` on: this backend's output up to the
+    /// end (taken from its file before the other run changed it), the two
+    /// runs being in the same state at that point.
+    fn splice(
+        &mut self,
+        _prefix: &[u8],
+        _from: &std::path::Path,
+        _saved: &[u8],
+        _cut: u64,
+        _to: &std::path::Path,
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::other("not supported"))
+    }
+
     /// In a process resumed from a preamble snapshot: reopens the output
     /// file opened before the snapshot, cut back to its length then (the
     /// forked processes share the file's position otherwise).
@@ -398,6 +439,20 @@ impl Engine {
         if let Some(f) = self.page_hook {
             f(self);
         }
+    }
+
+    /// Finishes the PDF file and nothing else, quietly: for `--watch`,
+    /// in a process that writes a PDF spliced from two runs (see
+    /// [`Backend::splice`]). Returns whether it was written.
+    pub fn finish_pdf_only(&mut self) -> bool {
+        let Some(mut be) = self.backend.take() else {
+            return false;
+        };
+        self.pdf_finish_document();
+        self.flush_pending_objects(be.as_mut());
+        let done = be.finish(self).is_some();
+        self.backend = Some(be);
+        done
     }
 
     /// Writes the objects queued while the backend was busy.
@@ -1467,6 +1522,9 @@ impl Engine {
 
     /// Finishes the output file at the end of the run and reports it.
     pub fn finish_backend(&mut self) {
+        if let Some(f) = self.final_hook {
+            f(self);
+        }
         if self.dvi.pages() > 0 {
             self.finish_dvi();
         } else if self.pdf.output_opened && self.eqtb.int(ip::OUTPUTMODE) <= 0 {
