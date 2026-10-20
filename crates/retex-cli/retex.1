@@ -1,0 +1,265 @@
+.TH RETEX 1 "October 2026" "retex 1.1.0" "User Commands"
+.\"=====================================================================
+.if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
+.if n .ds TX TeX
+.if t .ds LX \fRL\\h'-0.36m'\\v'-0.15v'\s-2A\s0\\h'-0.15m'\\v'0.15v'\fP\*(TX
+.if n .ds LX LaTeX
+.\"=====================================================================
+.SH NAME
+retex \- a TeX engine compatible with LuaLaTeX, with automatic passes
+and readable messages
+.\"=====================================================================
+.SH SYNOPSIS
+.B retex
+.RI [ OPTION ].\|.\|.
+.IR TEXNAME [ \fB.tex\fP ]
+.RI [ COMMANDS ]
+.br
+.B retex
+.RI [ OPTION ].\|.\|.
+.BI \e FIRST\-LINE
+.br
+.B retex
+.RI [ OPTION ].\|.\|.
+.BI & FMT
+.RI [ ARGS ]
+.br
+.B retex \-\-luaonly
+.I FILE
+.RI [ ARGS ]
+.\"=====================================================================
+.SH DESCRIPTION
+Typeset the \*(LX (or plain \*(TX) document
+.I TEXNAME
+into
+.IR TEXNAME\fB.pdf\fP ,
+as
+.BR lualatex (1)
+would: the same documents compile, and the PDF files look the same,
+page for page.
+.B retex
+reads the \*(TX Live installation (packages, fonts, hyphenation patterns)
+through its own implementation of kpathsea, and builds its LaTeX format
+the first time it needs one.
+
+Unlike
+.BR lualatex ,
+.B retex
+runs as many passes as the document needs: it reruns while the auxiliary
+files change (cross-references, tables of contents), and runs
+.BR biber (1)
+or
+.BR bibtex (1)
+and
+.BR makeindex (1)
+when their inputs changed.
+Passes after the first resume from a snapshot of the process taken at
+\fB\ebegin{document}\fR, so the preamble runs once.
+
+By default the terminal shows short messages: each error and warning
+with the file, the line and the source text, an explanation and hints,
+then a summary.
+The log file is the same as LuaTeX's.
+Auxiliary files go to the hidden directory
+.BI .retex/ JOB \- HASH /
+next to the document, and the PDF to the current directory.
+
+Called as
+.B lualatex
+or
+.B luatex
+(through a link), or with
+.BR \-\-compat=lualatex ,
+.B retex
+behaves as that program does: one pass, auxiliary files next to the
+document, and LuaTeX's exact terminal output, for tools that drive the
+passes themselves or parse the output
+.RB ( latexmk (1),
+.BR l3build ).
+
+If the first argument begins with a backslash, all the arguments are a
+line of input; if it begins with \fB&\fR, the next word names the format
+to use, as with
+.BR luatex (1).
+
+Besides what LuaTeX reads,
+.B retex
+includes SVG images
+(\fB\eincludegraphics{figure.svg}\fR and the \fBsvg\fR package's
+\fB\eincludesvg\fR, without Inkscape), and can write the whole document
+as one SVG file.
+.\"=====================================================================
+.SH OPTIONS
+Options may start with one dash or two, may be abbreviated to a unique
+prefix, and take their value after \fB=\fR or as the next argument.
+Every option of
+.BR luatex (1)
+is accepted; those with no meaning for
+.B retex
+(\fB\-kpathsea\-debug\fR, \fB\-mktex\fR, \fB\-socket\fR, ...)
+are ignored, and unknown options are reported and skipped.
+.SS "retex's own options"
+.TP
+.B \-\-watch
+Stay running and rebuild whenever a file the document uses changes.
+A rebuild starts from the last page before the edit, and once the
+rebuild is in the same state as the previous build, the PDF is written
+at once with the previous build's following pages, then checked by the
+rest of the rebuild.
+An edit of the preamble restarts the program.
+.TP
+.BI \-\-passes= N
+Run at most
+.I N
+passes;
+.B \-\-passes=1
+gives the classic single run.
+.TP
+.B \-\-compat=lualatex
+LuaTeX's exact terminal output, one pass, auxiliary files next to the
+document.
+.TP
+.B \-\-no\-aux\-dir
+Write the auxiliary files next to the document instead of under
+.BR .retex/ .
+.TP
+.BR \-output\-format= { pdf , dvi , svg }
+Write a PDF file (the default), a DVI file, or one SVG file holding all
+pages (laid out as Inkscape lays out a multi-page document, with the
+text searchable).
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.B \-\-help
+Print a summary of the options and exit.
+.SS "LuaTeX options"
+.TP
+.BI \-output\-directory= DIR
+Write all output files to
+.IR DIR .
+.TP
+.BI \-jobname= NAME
+Use
+.I NAME
+for the output files instead of the name of the input file.
+.TP
+.BI \-interaction= MODE
+.BR batchmode ,
+.BR nonstopmode ,
+.BR scrollmode
+or
+.BR errorstopmode
+(the default: stop at errors and ask, in a terminal).
+.TP
+.B \-halt\-on\-error
+Stop at the first error.
+.TP
+.B \-shell\-escape
+Allow \fB\ewrite18\fR and the Lua functions that run programs.
+.TP
+.B \-no\-shell\-escape
+Disallow them.
+By default, only the programs listed by \fBshell_escape_commands\fR in
+.B texmf.cnf
+may run.
+.TP
+.BR \-ini ", " \-fmt= \fINAME\fR
+Build a format (IniTeX), or use format
+.I NAME
+instead of
+.BR lualatex .
+.TP
+.B \-draftmode
+Typeset without writing the PDF.
+.TP
+.B \-recorder
+List the files read and written in
+.IR JOB\fB.fls\fP .
+.TP
+.BI \-synctex= N
+Write
+.IR JOB\fB.synctex.gz\fP ,
+for forward and inverse search in editors and viewers
+(\fB\-1\fR: uncompressed
+.IR JOB\fB.synctex\fP ).
+.TP
+.BI \-lua= FILE
+Run the Lua initialization script
+.I FILE
+before the job.
+.TP
+.B \-safer
+Disable the Lua functions that run programs or open files.
+.TP
+.BI \-\-luaonly " FILE ARGS"
+Run the Lua script
+.I FILE
+and exit, like
+.BR texlua (1).
+.\"=====================================================================
+.SH ENVIRONMENT
+The variables of kpathsea
+.RB ( TEXINPUTS ,
+.BR TEXMFHOME ,
+.BR TEXMFCNF ,
+\&...) are read as by
+.BR luatex (1).
+.TP
+.B RETEX_CACHE
+The directory of retex's formats and caches (font names, file lists).
+Default:
+.BR $XDG_CACHE_HOME/retex/ \fIVERSION\fR,
+or
+.BR ~/.cache/retex/ \fIVERSION\fR.
+.TP
+.B RETEX_HINTS
+.B all
+shows every kind of hint about the document's source,
+.B 0
+none.
+.TP
+.B SOURCE_DATE_EPOCH
+The date of the document and of the PDF file, for reproducible output.
+.TP
+.B NO_COLOR
+No colours in the terminal messages.
+.TP
+.B TEXEDIT
+The editor to run when \fBE\fR is answered at an error prompt.
+.TP
+.BR RETEX_DEBUG_PASSES ", " RETEX_TIMING ", " RETEX_NO_SNAPSHOT ", " RETEX_CHECKPOINT_MS
+For debugging: report what the pass driver does, report timings, turn off
+the preamble snapshot, set the least time in milliseconds between the page
+checkpoints of
+.BR \-\-watch .
+.\"=====================================================================
+.SH FILES
+.TP
+.IB TEXNAME .pdf
+The output, in the current directory or the output directory.
+.TP
+.BI .retex/ JOB \- HASH /
+The log file and the auxiliary files of the document, by default.
+.TP
+.BI ~/.cache/retex/ VERSION /lualatex.fmt
+The LaTeX format, built at the first run.
+.\"=====================================================================
+.SH "EXIT STATUS"
+0 if the document was typeset without errors, 1 if there were errors,
+2 for a bad command line.
+.\"=====================================================================
+.SH "SEE ALSO"
+.BR lualatex (1),
+.BR luatex (1),
+.BR biber (1),
+.BR bibtex (1),
+.BR makeindex (1),
+.BR latexmk (1).
+.br
+https://gitlab.com/severin-lemaignan/retex
+.\"=====================================================================
+.SH AUTHORS
+retex has been entirely generated by a LLM (Anthropic Claude Opus 5.5). Thus, no authors.
+Severin Lemaignan is the current maintainer.
+retex is released into the public domain (CC0 1.0).

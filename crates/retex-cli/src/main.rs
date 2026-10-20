@@ -419,7 +419,7 @@ Options:
   -ini, -fmt=NAME        build or use a format
   -halt-on-error         stop at the first error
   -draftmode             typeset without writing the PDF
-  -output-format=dvi     write DVI instead of PDF
+  -output-format=dvi     write DVI instead of PDF (svg: one SVG file)
   -recorder              list the files read and written in <job>.fls
   -synctex=1             write <job>.synctex.gz for editors and viewers
                          (-1: uncompressed <job>.synctex)
@@ -977,7 +977,42 @@ fn main() -> ExitCode {
     }
 }
 
+/// The manual page, `retex.1`.
+const MAN_PAGE: &str = include_str!("../retex.1");
+
+/// For a `cargo install`ed retex (in `<cargo home>/bin`): puts the manual
+/// page in `<cargo home>/share/man/man1`, where `man` looks for the
+/// programs of `<cargo home>/bin` (cargo installs nothing but programs).
+/// Done when the page is missing or changed; failures are ignored.
+fn install_man_page() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(home) = exe
+        .parent()
+        .filter(|b| b.ends_with("bin"))
+        .and_then(|b| b.parent())
+    else {
+        return;
+    };
+    let cargo_home = std::env::var_os("CARGO_HOME").map(std::path::PathBuf::from);
+    let is_cargo_home = match &cargo_home {
+        Some(h) => h == home,
+        None => home.ends_with(".cargo"),
+    };
+    if !is_cargo_home {
+        return;
+    }
+    let dir = home.join("share/man/man1");
+    let page = dir.join("retex.1");
+    if std::fs::read(&page).is_ok_and(|p| p == MAN_PAGE.as_bytes()) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&page, MAN_PAGE));
+}
+
 fn run_main() -> ExitCode {
+    install_man_page();
     let mut args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {

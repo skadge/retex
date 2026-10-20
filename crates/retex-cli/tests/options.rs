@@ -371,3 +371,29 @@ fn a_missing_or_non_tex_document_is_reported_before_compiling() {
     assert!(!d.join("texput.log").exists());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// The manual page documents every option `--help` lists.
+#[test]
+fn man_page_documents_the_options() {
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    let help =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/retex.1"))
+        .unwrap()
+        .replace("\\-", "-");
+    let mut n = 0;
+    for line in help.lines() {
+        let Some(opt) = line.trim_start().strip_prefix('-') else {
+            continue;
+        };
+        let name: String = std::iter::once('-')
+            .chain(opt.chars().take_while(|c| *c == '-' || c.is_alphanumeric()))
+            .collect();
+        assert!(page.contains(&name), "{name} is not in retex.1");
+        n += 1;
+    }
+    assert!(n > 15, "{help}");
+}

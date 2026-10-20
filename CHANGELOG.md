@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* A manual page, `retex.1`. `cargo install` puts nothing but programs in
+  place, so a retex installed by cargo writes its page to
+  `<cargo home>/share/man/man1` when it first runs, where `man retex`
+  finds it. `--help` lists `-output-format=svg`.
+
 * `--watch` reuses the pages after an edit too: from the first page where
   the state of the engine is again the previous build's (compared by
   fingerprint), the PDF is written at once from the new pages and the
