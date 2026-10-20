@@ -1,6 +1,6 @@
 [package]
 name = "retex-image"
-description = "Image inclusion for retex: PNG, JPEG and PDF headers, decoding for embedding"
+description = "Image inclusion for retex: PNG, JPEG, PDF and SVG files, decoding for embedding"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

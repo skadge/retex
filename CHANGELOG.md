@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-10-20)
+
+Native macros, SVG images and SVG output, and TeX Live 2026. Hot macros of
+LaTeX, expl3, pgf, xcolor, etoolbox and hyperxmp run as engine operations
+(one pass of real-world documents up to 2× faster); `\includegraphics`
+reads SVG files without Inkscape and `--output-format=svg` writes the
+document as one multi-page SVG file; with TeX Live 2026's LaTeX format,
+retex typesets as TeX Live 2026's lualatex (LuaTeX 1.24). Conformance:
+with TeX Live 2025, unchanged from 1.0.0; with TeX Live 2026
+(`--tl 2026`), retex passes every suite test that LuaHBTeX 1.24 passes
+except the three accepted for 1.0 that also apply there. Fixes: `--watch`
+no longer panics or hangs on rebuilds.
 
 * SVG output: `--output-format=svg` writes the document as one SVG file
   instead of the PDF, laid out as Inkscape lays out a multi-page

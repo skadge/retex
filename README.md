@@ -17,7 +17,7 @@ automatic machine-translation of the work of D.E. Knuth and hundreds of
 volunteers who worked after him to make TeX a fantastic typesetting system. All
 credits goes to them.
 
-**Status:** 1.0.0. Large documents compile
+**Status:** 1.1.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
@@ -35,8 +35,10 @@ LuaTeX itself passes:
 
 The four LaTeX kernel tests left differ in one character of the error
 context LuaTeX prints for invalid UTF-8 input. Most babel tests were
-written for pdfTeX, so LuaTeX itself passes few of them. retex targets TeX Live 2025 (LuaTeX 1.22); TeX Live 2026 is not
-supported yet.
+written for pdfTeX, so LuaTeX itself passes few of them. The numbers are
+for TeX Live 2025 (LuaTeX 1.22). With TeX Live 2026's LaTeX format, retex
+typesets as TeX Live 2026's lualatex (LuaTeX 1.24) does, and passes the
+same suites at their 2026 releases (`docs/tl2026.md`).
 
 ## Compared with lualatex
 
@@ -54,13 +56,20 @@ supported yet.
 | SyncTeX | `-synctex=1` | the same, with the same records |
 | command-line options | luatex's | the same set |
 
-Measured on the same machine:
+Measured on the same machine (8 cores, TeX Live 2025, warm font caches;
+one pass: median of five runs with the auxiliary files present; full
+build: from a clean directory, lualatex with BibTeX or biber and two more
+lualatex runs against a single `retex doc.tex`):
 
 | document | lualatex | retex |
 |---|---|---|
-| 30-page project proposal (biblatex, TikZ, many packages), one pass | 19.7 s | 11.0 s |
-| the same, full build from a clean directory | 67.9 s (lualatex, biber, lualatex ×2) | 44.4 s (`retex project.tex`) |
-| one-page article ("Hello world"), one pass | 0.45 s | 0.08 s |
+| one-page article ("Hello world"), one pass | 0.58 s | 0.077 s |
+| 3-page ACM article (acmart, BibTeX), one pass | 5.6 s | 1.8 s |
+| the same, full build | 16.7 s | 2.7 s |
+| 9-page ACM article (acmart, biblatex), one pass | 7.7 s | 4.3 s |
+| the same, full build | 25.8 s | 9.9 s |
+| 30-page project proposal (biblatex, TikZ, many packages), one pass | 7.6 s | 4.2 s |
+| the same, full build | 24.0 s | 13.5 s |
 
 retex can also run under the name `luatex` or `lualatex`, or with
 `--compat=lualatex`: it then behaves as LuaTeX for the tools that drive TeX
@@ -88,7 +97,7 @@ retex runs the passes the document needs and reports what went wrong, with
 its location in the source:
 
 ```text
-retex 1.0.0 · paper.tex
+retex 1.1.0 · paper.tex
 error: undefined command \textbff
   --> ./paper.tex:3:6
   |
@@ -173,7 +182,10 @@ Sources, with the license text at the top of each file:
 
 ## Documentation
 
-* [ROADMAP.md](ROADMAP.md): milestones and status
+* [ROADMAP.md](ROADMAP.md): status and plans; design notes in
+  [docs/design/](docs/design/), the milestones in
+  [docs/milestones.md](docs/milestones.md), TeX Live 2026 in
+  [docs/tl2026.md](docs/tl2026.md)
 * [ARCHITECTURE.md](ARCHITECTURE.md): crate layout and design
 * [CONTRIBUTING.md](CONTRIBUTING.md): engineering rules, provenance, testing
 * [DEPENDENCIES.md](DEPENDENCIES.md): why each external crate is used

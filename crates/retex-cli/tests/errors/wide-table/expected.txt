@@ -1,4 +1,4 @@
-retex 1.0.0 · main.tex
+retex 1.1.0 · main.tex
 retex: rerunning (pass 2) because main.aux changed
 warning: table wider than the text by 146.1pt
   --> ./main.tex:3:1
