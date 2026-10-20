@@ -141,10 +141,15 @@ impl Engine {
         }
     }
 
-    /// Runs the snapshot hook if `cs` is the control sequence it waits for.
+    /// Runs the snapshot hook if `cs` is the control sequence it waits for,
+    /// expanded while the document's own file is read: packages expand
+    /// `\document` in the preamble to patch it (auxhook, loaded by zref and
+    /// mdframed, takes its replacement text with `\expandafter`).
     #[inline]
     pub(crate) fn check_snapshot(&mut self) {
-        if self.snapshot_cs.is_some_and(|cs| cs == self.cur_cs) {
+        if self.snapshot_cs.is_some_and(|cs| cs == self.cur_cs)
+            && self.file_levels().nth(1).is_none()
+        {
             self.snapshot_cs = None;
             if let Some(hook) = self.snapshot_hook.take() {
                 hook(self);

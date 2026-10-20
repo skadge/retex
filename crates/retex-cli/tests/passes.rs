@@ -369,6 +369,61 @@ fn later_passes_resume_from_the_preamble_snapshot() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Packages expand `\document` in the preamble to patch it (auxhook): the
+/// snapshot is taken where the document's own file begins the document.
+#[test]
+fn snapshot_at_the_documents_own_begin_document() {
+    let dir = std::env::temp_dir().join(format!("retex-snapshot-pkg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    std::fs::write(dir.join("pkg.tex"), "\\edef\\x{\\document}\n").unwrap();
+    // The preamble after the package records each time it runs; the body
+    // needs three passes.
+    std::fs::write(
+        dir.join("doc.tex"),
+        "\\input pkg\n\
+         \\directlua{local f = io.open('runs.txt', 'a') f:write('p') f:close()}\n\
+         \\document\n\
+         \\immediate\\openin1=test.aux\n\
+         \\ifeof1 \\count1=0 \\else \\read1 to \\x \\count1=\\x \\closein1 \\fi\n\
+         \\ifnum\\count1<2 \\advance\\count1 1 \\fi\n\
+         \\immediate\\openout2=test.aux \\immediate\\write2{\\the\\count1}\\immediate\\closeout2\n\
+         \\shipout\\hbox{}\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .env("RETEX_DEBUG_PASSES", "1")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        err.matches("resumes from the snapshot").count(),
+        2,
+        "stderr:\n{err}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("runs.txt")).unwrap(),
+        "p",
+        "stderr:\n{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn watch_rebuilds_from_the_snapshot() {
     let dir = std::env::temp_dir().join(format!("retex-watch-{}", std::process::id()));

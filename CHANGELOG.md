@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* Preamble snapshots are taken where the document's own file begins the
+  document. Packages that expand `\document` in the preamble to patch it
+  (auxhook, loaded by zref and mdframed) made the snapshot come at that
+  point, so every later pass ran most of the preamble again (the 30-page
+  proposal: full build 14.6 s → 11.7 s).
+
 ## 1.1.0 (2026-10-20)
 
 Native macros, SVG images and SVG output, and TeX Live 2026. Hot macros of
