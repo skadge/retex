@@ -524,6 +524,8 @@ pub struct Engine {
     pub last_image_index: i32,
     /// `\lastsavedimageresourcepages`.
     pub last_image_pages: i32,
+    /// Whether SVG text has been given its font finder.
+    pub svg_fonts_set: bool,
     /// Box resources (`\saveboxresource`), in the order saved (their
     /// indices are their object numbers).
     pub box_resources: Vec<image::BoxResource>,

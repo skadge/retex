@@ -124,6 +124,9 @@ struct State {
     errors: usize,
     /// A package needs --shell-escape: what it then fails to do follows.
     no_shell_escape: bool,
+    /// An image file could not be read here: graphicx's use of the image
+    /// that was not saved follows.
+    bad_image: Option<(Option<String>, Option<u32>)>,
 }
 
 /// The diagnostics to show for `diags`.
@@ -151,6 +154,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         st.asked_file = false;
         let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
             missing_file,
+            unreadable_image,
             undefined_command,
             unknown_environment,
             missing_dollar,
@@ -456,7 +460,46 @@ fn follows_on(d: &Diagnostic, st: &mut State) -> bool {
         st.missing_number = None;
         return true;
     }
+    if d.message.starts_with("Invalid image resource index")
+        && st.bad_image == Some((d.file.clone(), d.line))
+    {
+        return true;
+    }
     false
+}
+
+/// An image file that could not be read (`\saveimageresource`), such as
+/// a damaged SVG file.
+fn unreadable_image(d: &mut Diagnostic, _: &Context, st: &mut State) -> bool {
+    let Some((name, why)) = d
+        .message
+        .strip_prefix("Image file `")
+        .and_then(|r| r.split_once("': "))
+    else {
+        return false;
+    };
+    let (name, why) = (name.to_owned(), why.to_owned());
+    rewrite(d, format!("cannot read image `{name}`"));
+    let note = match why.strip_prefix("SVG: SVG data parsing failed cause ") {
+        Some(xml) => {
+            // roxmltree's position: `at LINE:COLUMN`.
+            let xml = match xml.rsplit_once(" at ") {
+                Some((what, pos)) => match pos.split_once(':') {
+                    Some((l, c)) => format!("{what} at line {l}, column {c}"),
+                    None => xml.to_owned(),
+                },
+                None => xml.to_owned(),
+            };
+            format!("the SVG file is not well-formed XML: {xml}")
+        }
+        None => why.strip_prefix("SVG: ").unwrap_or(&why).to_owned(),
+    };
+    d.notes.push(note);
+    d.help.clear();
+    d.help
+        .push("the file may be damaged or incomplete: export it again".to_owned());
+    st.bad_image = Some((d.file.clone(), d.line));
+    true
 }
 
 /// For errors no rule explains: TeX's help, unless it only makes sense in
@@ -859,27 +902,16 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
     }
     if let Some(p) = other.first() {
         let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
-        let ext = p
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
         d.notes.push(format!(
-            "there is {}, but retex includes only PDF, PNG and JPEG images",
+            "there is {}, but retex includes only PDF, PNG, JPEG and SVG images",
             rel.display()
         ));
-        if ext == "svg" {
-            d.help.push(format!(
-                "convert it to PDF, e.g. `inkscape {} --export-type=pdf`",
-                rel.display()
-            ));
-        } else {
-            d.help.push("convert it to PDF, PNG or JPEG".to_owned());
-        }
+        d.help.push("convert it to PDF, PNG or JPEG".to_owned());
         return;
     }
     d.notes.push(
-        "retex looks for the name with the extensions .pdf, .png, .jpg and .jpeg, next to the \
-         document and in the \\graphicspath directories"
+        "retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg and .svg, next to \
+         the document and in the \\graphicspath directories"
             .to_owned(),
     );
     let similar: Vec<String> = {
@@ -2311,12 +2343,8 @@ fn tables_and_floats(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
         let ext = ext.to_owned();
         rewrite(d, format!("retex cannot include {ext} images"));
         d.notes
-            .push("retex includes PDF, PNG and JPEG images".to_owned());
-        if ext == ".svg" {
-            d.help.push("convert it to PDF, e.g. `inkscape figure.svg --export-type=pdf`, and include the PDF".to_owned());
-        } else {
-            d.help.push("convert it to PDF, PNG or JPEG".to_owned());
-        }
+            .push("retex includes PDF, PNG, JPEG and SVG images".to_owned());
+        d.help.push("convert it to PDF, PNG or JPEG".to_owned());
         return true;
     }
     false

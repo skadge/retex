@@ -229,6 +229,7 @@ impl Engine {
             images: Vec::new(),
             last_image_index: 0,
             last_image_pages: 0,
+            svg_fonts_set: false,
             box_resources: Vec::new(),
             last_box_index: 0,
             input_line_for_lua: 0,

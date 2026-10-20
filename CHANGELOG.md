@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* SVG images: `\includegraphics{figure.svg}`, and `\includegraphics{figure}`
+  when only `figure.svg` exists, without Inkscape or `-shell-escape`
+  (the default mode adds a `.svg` rule to graphicx's driver;
+  `--compat=lualatex` does not). An SVG file becomes a one-page PDF file
+  in memory: shapes, strokes, gradients, patterns, clip paths, masks,
+  opacity, blend modes and embedded images; its text is drawn as glyph
+  outlines with an invisible copy over them, so it can be searched and
+  copied, in fonts found by family name like fontspec's. Filters (blur,
+  shadows) and GIF and WebP images are left out, with a warning. A
+  damaged SVG file is reported with the place of the XML error.
 * Native macros: hot macros of LaTeX (`\@ifnextchar`), expl3 (l3fp
   expressions, `\keyval_parse:nnn`, `\__tl_trim_spaces:nn`), pgfmath
   (`\pgfmathparse`, its functions, `\pgfmathsetlength`), pgf's PDF

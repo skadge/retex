@@ -149,6 +149,9 @@ impl Engine {
             self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
         let name = String::from_utf8_lossy(&name_bytes).into_owned();
         let found = self.find_input_file(&name, retex_kpath::FileFormat::Tex);
+        if found.is_some() {
+            self.set_svg_font_finder();
+        }
         let info = found
             .as_ref()
             .map(|p| retex_image::probe_file(p, page, page_box));
@@ -473,5 +476,61 @@ impl Engine {
             *index = n;
         }
         self.tail_append(p);
+    }
+}
+
+/// What the default output mode adds to graphicx's driver `luatex.def`,
+/// before its final `\endinput`: `.svg` files are included as PDF pages
+/// (`retex-image` converts them), and found after the other extensions.
+const SVG_GRAPHICS: &[u8] = b"\\@namedef{Gin@rule@.svg}#1{{pdf}{.svg}{#1}}%
+\\@namedef{Gin@rule@.SVG}#1{{pdf}{.SVG}{#1}}%
+\\edef\\Gin@extensions{\\Gin@extensions,.svg,.SVG}%
+";
+
+/// What identifies the driver file.
+const DRIVER_MARK: &[u8] = b"\\def\\Gin@extensions";
+
+impl Engine {
+    /// The text of an input file, with [`SVG_GRAPHICS`] added if it is
+    /// graphicx's `luatex.def` and the output mode is the default one
+    /// (`--compat=lualatex` reads it as it is).
+    pub(crate) fn extend_graphics_driver(&self, path: &std::path::Path, data: Vec<u8>) -> Vec<u8> {
+        if self.diagnostics.is_none()
+            || path.file_name() != Some(std::ffi::OsStr::new("luatex.def"))
+            || !data.windows(DRIVER_MARK.len()).any(|w| w == DRIVER_MARK)
+        {
+            return data;
+        }
+        let Some(at) = data
+            .windows(b"\\endinput".len())
+            .rposition(|w| w == b"\\endinput")
+            .filter(|&i| i == 0 || data[i - 1] == b'\n')
+        else {
+            return data;
+        };
+        [&data[..at], SVG_GRAPHICS, &data[at..]].concat()
+    }
+}
+
+impl Engine {
+    /// Before the first image: SVG text finds its fonts by family name in
+    /// the font name database (the one of luaotfload's `name:` lookups,
+    /// scanned when first needed).
+    fn set_svg_font_finder(&mut self) {
+        if self.svg_fonts_set {
+            return;
+        }
+        self.svg_fonts_set = true;
+        let Some(k) = &self.kpse else {
+            return;
+        };
+        let dirs = retex_font::loader::name_dirs(&mut k.borrow_mut());
+        retex_image::svg::set_font_finder(std::sync::Arc::new(move |family| {
+            retex_font::names::NameDatabase::shared(dirs.clone())
+                .family_files(family)
+                .into_iter()
+                .map(std::path::Path::to_path_buf)
+                .collect()
+        }));
     }
 }

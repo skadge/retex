@@ -49,6 +49,7 @@ supported yet.
 | terminal output | TeX's messages | errors and warnings with the source line, the cause and a fix; hints about common mistakes |
 | auxiliary files | next to the document | in `.retex/<job>-<hash>/`; only the PDF is written next to the document |
 | rebuild on change | external tools | `--watch` |
+| SVG images | converted with Inkscape and `-shell-escape` (`svg` package) | `\includegraphics{figure.svg}` directly, text searchable |
 | SyncTeX | `-synctex=1` | the same, with the same records |
 | command-line options | luatex's | the same set |
 
