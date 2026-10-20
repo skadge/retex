@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Windows and macOS: retex builds and runs. On Windows, kpathsea paths use
+  `;`, the fonts of `%WINDIR%\Fonts` and the user's font directory are
+  found by name, the cache is under `%LOCALAPPDATA%`, the console shows
+  colours, and every pass runs from the start (no `fork` for preamble
+  snapshots). On macOS, the standard font directories, the cache under
+  `~/Library/Caches`, and preamble snapshots. Checked from Linux
+  (`cargo xtask cross`): the Windows build typesets the samples identically
+  under Wine; neither has been run on the real systems yet.
+
 * SVG output: the text layer and the link areas are invisible in
   Inkscape too (`fill-opacity` 0 instead of CSS's `transparent`, which
   SVG 1.1 does not have and Inkscape painted black: the text appeared

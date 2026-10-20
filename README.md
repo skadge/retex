@@ -85,7 +85,14 @@ cargo build --release
 Requires Rust 1.88 or later and an installed TeX Live 2025 tree. retex reads
 the LaTeX macro files and fonts from it, and the environment variables and
 `texmf.cnf` settings that kpathsea and LuaTeX use (`TEXINPUTS`, `TEXFONTS`,
-`openout_any`, `shell_escape`, …). It is tested on Linux.
+`openout_any`, `shell_escape`, …).
+
+It is tested on Linux. Windows and macOS builds are checked from Linux
+(`cargo xtask cross`): both compile and pass clippy, and the Windows build
+typesets the samples identically under Wine (except the two that need
+makeindex, a Linux program there). They have not been run on
+the real systems yet. On Windows every pass runs from the start (the
+preamble snapshot and the `--watch` page checkpoints need `fork`).
 
 ## Usage
 
