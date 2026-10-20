@@ -289,6 +289,12 @@ pub struct Suite {
     /// earlier although it ran other configurations of the module since
     /// (pgf); otherwise only directly after a test of the same group.
     pub rerun_across_configs: bool,
+    /// Modules (relative to the checkout) installed into `build/local`
+    /// with `l3build unpack` whenever a worker starts on a module. A
+    /// sequential l3build run leaves their files there from the modules
+    /// before (l3's `l3ldb` and `xcoffins` replace the default
+    /// `checkdeps`, `l3kernel` and `l3backend`, and still need them).
+    pub preinstall: Vec<String>,
 }
 
 /// Runs the suite; returns whether the gate passed (no test that passes
@@ -306,6 +312,7 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
         extra_files,
         chunk,
         rerun_across_configs,
+        preinstall,
     } = suite;
     if let Some(re) = &opts.filter {
         tests.retain(|t| re.is_match(&t.id()));
@@ -373,6 +380,7 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
         &invocation,
         &env,
         rerun_across_configs,
+        &preinstall,
         opts.timeout,
     )?;
     outcomes.sort_by_key(|o| order.get(&o.test.id()).copied());
@@ -726,6 +734,7 @@ fn run_tests(
     invocation: &[String],
     env: &[(String, String)],
     rerun_across_configs: bool,
+    preinstall: &[String],
     timeout: Duration,
 ) -> Result<Vec<Outcome>> {
     let queue = Mutex::new(VecDeque::from(chunks));
@@ -754,6 +763,14 @@ fn run_tests(
                             if module.is_some() {
                                 let _ = fs::remove_dir_all(dir.join("build").join("local"));
                                 initialized.clear();
+                            }
+                            for m in preinstall {
+                                let _ = Command::new(&invocation[0])
+                                    .args(&invocation[1..])
+                                    .args(["unpack", "-q"])
+                                    .current_dir(dir.join(m))
+                                    .envs(env.iter().map(|(k, v)| (k, v)))
+                                    .output();
                             }
                         }
                         if module.as_ref() != Some(&test.module) || !rerun_across_configs {

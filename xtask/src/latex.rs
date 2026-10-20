@@ -83,6 +83,11 @@ pub fn run(suite: &'static str, args: Args) -> Result<bool> {
         extra_files: Vec::new(),
         chunk: 25,
         rerun_across_configs: false,
+        preinstall: if suite == "l3" {
+            vec!["l3kernel".into(), "l3backend".into()]
+        } else {
+            Vec::new()
+        },
     };
     l3build::run(suite, opts)
 }

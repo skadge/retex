@@ -68,6 +68,7 @@ pub fn run(args: Args) -> Result<bool> {
         extra_files,
         chunk: 25,
         rerun_across_configs: false,
+        preinstall: Vec::new(),
     };
     l3build::run(suite, opts)
 }
