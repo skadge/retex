@@ -1,0 +1,838 @@
+{
+  "engine": "luahbtex (installed): This is LuaHBTeX, Version 1.24.0 (TeX Live 2026)",
+  "filter": null,
+  "jobs": 8,
+  "l3build": "2025-12-24",
+  "l3build_harness": "2026-09-09",
+  "pgf_commit": "026504a0bb6cab7f4905b0e3f19734b91fb7da3b",
+  "pgf_repository": "https://github.com/pgf-tikz/pgf",
+  "recorded_unix": 1792504886,
+  "summary": {
+    "config-examples": {
+      "fail": 2,
+      "pass": 91
+    },
+    "config-examples-pdf": {
+      "pass": 8
+    },
+    "config-regression": {
+      "fail": 1,
+      "pass": 14
+    }
+  },
+  "tests": [
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-images",
+      "reason": "",
+      "seconds": 3.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-patterns",
+      "reason": "",
+      "seconds": 3.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-shadings",
+      "reason": "",
+      "seconds": 3.52,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-base-transparency",
+      "reason": "",
+      "seconds": 3.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-library-patterns",
+      "reason": "",
+      "seconds": 3.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-library-shadings",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-library-shadows",
+      "reason": "",
+      "seconds": 4.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples-pdf",
+      "name": "pgfmanual-en-tikz-transparency",
+      "reason": "",
+      "seconds": 3.81,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-actions",
+      "reason": "",
+      "seconds": 3.92,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-animations",
+      "reason": "",
+      "seconds": 6.43,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-arrows",
+      "reason": "",
+      "seconds": 3.92,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-decorations",
+      "reason": "",
+      "seconds": 8.43,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-design",
+      "reason": "",
+      "seconds": 4.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-images",
+      "reason": "",
+      "seconds": 4.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-layers",
+      "reason": "",
+      "seconds": 3.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-matrices",
+      "reason": "",
+      "seconds": 4.52,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-nodes",
+      "reason": "",
+      "seconds": 3.92,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-paths",
+      "reason": "",
+      "seconds": 4.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-patterns",
+      "reason": "",
+      "seconds": 3.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-plots",
+      "reason": "",
+      "seconds": 3.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-points",
+      "reason": "",
+      "seconds": 5.43,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-quick",
+      "reason": "",
+      "seconds": 3.52,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-scopes",
+      "reason": "",
+      "seconds": 3.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-shadings",
+      "reason": "",
+      "seconds": 3.31,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-transformations",
+      "reason": "",
+      "seconds": 8.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-base-transparency",
+      "reason": "",
+      "seconds": 3.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-examples",
+      "reason": "",
+      "seconds": 9.73,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-formats",
+      "reason": "",
+      "seconds": 15.03,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-introduction",
+      "reason": "",
+      "seconds": 6.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-main",
+      "reason": "",
+      "seconds": 22.87,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-polar",
+      "reason": "",
+      "seconds": 38.99,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-dv-visualizers",
+      "reason": "",
+      "seconds": 48.27,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-algorithm-layer",
+      "reason": "",
+      "seconds": 2.91,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-overview",
+      "reason": "",
+      "seconds": 7.73,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-usage-pgf",
+      "reason": "",
+      "seconds": 5.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-gd-usage-tikz",
+      "reason": "",
+      "seconds": 10.44,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-3d",
+      "reason": "",
+      "seconds": 3.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-angles",
+      "reason": "",
+      "seconds": 3.41,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-automata",
+      "reason": "",
+      "seconds": 4.93,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-babel",
+      "reason": "",
+      "seconds": 3.11,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-backgrounds",
+      "reason": "",
+      "seconds": 3.31,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-calendar",
+      "reason": "",
+      "seconds": 62.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-chains",
+      "reason": "",
+      "seconds": 5.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-circuits",
+      "reason": "",
+      "seconds": 15.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-decorations",
+      "reason": "",
+      "seconds": 62.7,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-edges",
+      "reason": "",
+      "seconds": 4.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-er",
+      "reason": "",
+      "seconds": 3.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-fit",
+      "reason": "",
+      "seconds": 4.03,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-fixedpoint",
+      "reason": "",
+      "seconds": 3.11,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-folding",
+      "reason": "",
+      "seconds": 31.76,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-fpu",
+      "reason": "",
+      "seconds": 3.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-lsystems",
+      "reason": "",
+      "seconds": 6.93,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-math",
+      "reason": "",
+      "seconds": 5.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-matrices",
+      "reason": "",
+      "seconds": 8.53,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-mindmaps",
+      "reason": "",
+      "seconds": 6.92,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-patterns",
+      "reason": "",
+      "seconds": 4.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-perspective",
+      "reason": "",
+      "seconds": 8.73,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-petri",
+      "reason": "",
+      "seconds": 9.85,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-plot-handlers",
+      "reason": "",
+      "seconds": 4.63,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-shadings",
+      "reason": "",
+      "seconds": 3.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-shadows",
+      "reason": "",
+      "seconds": 6.63,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-shapes",
+      "reason": "",
+      "seconds": 39.98,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-spy",
+      "reason": "",
+      "seconds": 20.98,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-svg-path",
+      "reason": "",
+      "seconds": 3.92,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-through",
+      "reason": "",
+      "seconds": 4.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-trees",
+      "reason": "",
+      "seconds": 5.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-turtle",
+      "reason": "",
+      "seconds": 3.44,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-library-views",
+      "reason": "",
+      "seconds": 3.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-main-body",
+      "reason": "gnuplot not installed; first TeX error: ! Package pgf Error: Plot data file `pgfmanual-en-main-body.asymptotic-example.table' not found.. [l.261 ...t)*sin(1/(t*t*t)),(t*t*t)*cos(1/(t*t*t))}]; output differs from reference (220 diff lines)",
+      "seconds": 30.85,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-algorithms",
+      "reason": "",
+      "seconds": 5.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-commands",
+      "reason": "",
+      "seconds": 5.23,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-numberprinting",
+      "reason": "",
+      "seconds": 4.73,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-math-parsing",
+      "reason": "",
+      "seconds": 4.13,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-module-parser",
+      "reason": "",
+      "seconds": 3.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfcalendar",
+      "reason": "",
+      "seconds": 4.22,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgffor",
+      "reason": "",
+      "seconds": 5.24,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfkeys",
+      "reason": "",
+      "seconds": 4.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfkeysfiltered",
+      "reason": "",
+      "seconds": 3.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-pgfsys-animations",
+      "reason": "",
+      "seconds": 5.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-actions",
+      "reason": "",
+      "seconds": 6.24,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-animations",
+      "reason": "",
+      "seconds": 7.41,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-arrows",
+      "reason": "",
+      "seconds": 7.21,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-coordinates",
+      "reason": "",
+      "seconds": 11.52,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-decorations",
+      "reason": "",
+      "seconds": 9.21,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-design",
+      "reason": "",
+      "seconds": 4.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-graphs",
+      "reason": "",
+      "seconds": 58.78,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-matrices",
+      "reason": "",
+      "seconds": 11.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-paths",
+      "reason": "",
+      "seconds": 4.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-pics",
+      "reason": "",
+      "seconds": 4.52,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-plots",
+      "reason": "gnuplot not installed; first TeX error: ! Package pgf Error: Plot data file `pgfmanual-en-tikz-plots.x.table' not found.. [l.65 ...raw[color=red]    plot[id=x]   function{x}]; output differs from reference (394 diff lines)",
+      "seconds": 5.12,
+      "status": "fail"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-scopes",
+      "reason": "",
+      "seconds": 3.82,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-shapes",
+      "reason": "",
+      "seconds": 15.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-transformations",
+      "reason": "",
+      "seconds": 3.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-transparency",
+      "reason": "",
+      "seconds": 4.42,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tikz-trees",
+      "reason": "",
+      "seconds": 6.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial",
+      "reason": "",
+      "seconds": 6.12,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-Euclid",
+      "reason": "",
+      "seconds": 6.43,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-chains",
+      "reason": "",
+      "seconds": 12.13,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-map",
+      "reason": "",
+      "seconds": 23.45,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-tutorial-nodes",
+      "reason": "",
+      "seconds": 7.83,
+      "status": "pass"
+    },
+    {
+      "config": "config-examples",
+      "name": "pgfmanual-en-xxcolor",
+      "reason": "",
+      "seconds": 3.01,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1082",
+      "reason": "",
+      "seconds": 2.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1102",
+      "reason": "",
+      "seconds": 3.21,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1131",
+      "reason": "",
+      "seconds": 2.52,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1205",
+      "reason": "",
+      "seconds": 3.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1254",
+      "reason": "",
+      "seconds": 2.71,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1278",
+      "reason": "",
+      "seconds": 5.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1358",
+      "reason": "",
+      "seconds": 2.62,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1391",
+      "reason": "",
+      "seconds": 3.71,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1397",
+      "reason": "gnuplot not installed; first TeX error: ! Package pgf Error: Plot data file `gh-1397.normal.table' not found.. [l.14 ...=normal] plot[domain=-2:2] function {x**2}]; output differs from reference (75 diff lines)",
+      "seconds": 3.22,
+      "status": "fail"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1405",
+      "reason": "",
+      "seconds": 2.72,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1434",
+      "reason": "",
+      "seconds": 2.02,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-1444",
+      "reason": "",
+      "seconds": 1.91,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-666-pgf",
+      "reason": "",
+      "seconds": 2.32,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "gh-666-tikz",
+      "reason": "",
+      "seconds": 2.11,
+      "status": "pass"
+    },
+    {
+      "config": "config-regression",
+      "name": "pgfmath-fpu",
+      "reason": "",
+      "seconds": 3.22,
+      "status": "pass"
+    }
+  ],
+  "wall_seconds": 145.7
+}

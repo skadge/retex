@@ -84,6 +84,21 @@ pub struct Common {
     pub timeout: Duration,
     /// `--list`: print the selected tests and stop.
     pub list: bool,
+    /// `--tl YEAR`: the revisions of that TeX Live, from
+    /// `xtask/<suite>-tlYEAR.lock` (the engines and TeX tree are the
+    /// ones on `PATH` and given with `--engine`).
+    pub tl: Option<u32>,
+}
+
+impl Common {
+    /// The name of the suite's lock, checkout and results: `suite`, or
+    /// `suite-tlYEAR` with `--tl`.
+    pub fn variant(&self, suite: &str) -> String {
+        match self.tl {
+            Some(year) => format!("{suite}-tl{year}"),
+            None => suite.to_owned(),
+        }
+    }
 }
 
 /// Parses `--engine`, `--baseline`, `--filter`, `-j` and `--timeout`.
@@ -103,11 +118,12 @@ pub fn parse_common(mut args: Args, usage: &str) -> Result<Common> {
         .unwrap_or(default_jobs)
         .max(1);
     let timeout = args.parsed::<u64>(&["--timeout"])?.unwrap_or(1800);
+    let tl = args.parsed::<u32>(&["--tl"])?;
     if !args.positional()?.is_empty() {
         return Err(usage.into());
     }
     if baseline && engine.is_some() {
-        return Err("--baseline always uses the installed luatex; drop --engine".into());
+        return Err("--baseline always uses the luatex on PATH; drop --engine".into());
     }
     let engine = if baseline || list {
         None
@@ -145,6 +161,7 @@ pub fn parse_common(mut args: Args, usage: &str) -> Result<Common> {
         jobs,
         timeout: Duration::from_secs(timeout),
         list,
+        tl,
     })
 }
 
@@ -262,10 +279,12 @@ pub enum EngineSetup {
 
 /// A suite ready to run.
 pub struct Suite {
-    /// Command name (`pgf`, `latex2e`, `l3`): results go to
-    /// `bench/<name>-results.json`, the baseline to
-    /// `bench/<name>-baseline.json`.
-    pub name: &'static str,
+    /// Command name (`pgf`, `latex2e`, `l3`, `babel`).
+    pub command: &'static str,
+    /// Results go to `bench/<name>-results.json`, the baseline to
+    /// `bench/<name>-baseline.json` (the command name, or with `--tl`
+    /// `<command>-tlYEAR`).
+    pub name: String,
     /// The checkout.
     pub checkout: PathBuf,
     /// The pinned commit.
@@ -302,6 +321,7 @@ pub struct Suite {
 pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     let root = util::workspace_root();
     let Suite {
+        command,
         name,
         checkout,
         commit,
@@ -341,14 +361,15 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     let chunks = make_chunks(tests, &durations, opts.jobs, chunk);
     let total: usize = chunks.iter().map(Vec::len).sum();
 
-    let work = root.join(format!("target/{name}-work"));
+    // One work directory per command: every run starts it afresh.
+    let work = root.join(format!("target/{command}-work"));
     let jobs = opts.jobs.min(chunks.len());
     let reference = EngineCmd {
         program: "luahbtex".into(),
         args: vec![],
     };
     let (invocation, path_dir) = prepare_workers(
-        name,
+        command,
         &checkout,
         &work,
         jobs,
@@ -473,7 +494,8 @@ pub fn run(suite: Suite, opts: Common) -> Result<bool> {
     }
     // Gate: every test that passes with the real luatex must pass.
     let Some(base) = previous else {
-        println!("no bench/{name}-baseline.json: run `cargo xtask {name} --baseline` first");
+        let tl = opts.tl.map_or(String::new(), |y| format!(" --tl {y}"));
+        println!("no bench/{name}-baseline.json: run `cargo xtask {command}{tl} --baseline` first");
         return Ok(outcomes.iter().all(|o| is_pass(o.status)));
     };
     let base_pass: HashMap<String, bool> = test_entries(Some(&base))

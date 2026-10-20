@@ -204,6 +204,12 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
   any test that passes in the baseline fails with the candidate (the gate in
   ROADMAP.md). `--timeout SECS` (default 1800) limits each test.
   `--list` prints the selected tests and stops.
+* **Other TeX Live years.** `--tl YEAR` (all four suites) tests the
+  revisions of `xtask/SUITE-tlYEAR.lock`, checked out into
+  `target/SUITE-tlYEAR`, with results in `bench/SUITE-tlYEAR-*.json`. The
+  reference is then that year's luahbtex put first on `PATH`, and the
+  candidate a wrapper that gives retex that year's tree and format;
+  `tools/tl-wrappers.sh` writes both (see `docs/tl2026.md`).
 
 ### LaTeX team suites (latex2e, expl3)
 

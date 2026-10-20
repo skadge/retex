@@ -39,7 +39,7 @@ use crate::latex::{lua_list, lua_string_var, read_lua};
 use crate::util::{self, Args, Result};
 
 const USAGE: &str = "usage: cargo xtask babel [--engine CMD] [--baseline] [--filter REGEX] \
-                     [-j N] [--timeout SECS] [--list]";
+                     [-j N] [--timeout SECS] [--list] [--tl YEAR]";
 
 /// Runs the command; returns whether the gate passed.
 pub fn run(args: Args) -> Result<bool> {
@@ -48,9 +48,10 @@ pub fn run(args: Args) -> Result<bool> {
         "git", "l3build", "texlua", "timeout", "pdftex", "luatex", "luahbtex",
     ])?;
     let root = util::workspace_root();
-    let lock = Lock::read(&root.join("xtask/babel.lock"))?;
+    let name = opts.variant("babel");
+    let lock = Lock::read(&root.join(format!("xtask/{name}.lock")))?;
     let (repository, commit) = (lock.repository()?, lock.commit()?);
-    let checkout = root.join("target/babel");
+    let checkout = root.join(format!("target/{name}"));
     l3build::ensure_checkout(&checkout, &repository, &commit)?;
     let (tests, extra_files) = discover_tests(&checkout)?;
     let mut meta = serde_json::Map::new();
@@ -58,7 +59,8 @@ pub fn run(args: Args) -> Result<bool> {
     meta.insert("commit".into(), json!(commit));
     meta.insert("release".into(), json!(lock.get("release")?));
     let suite = Suite {
-        name: "babel",
+        command: "babel",
+        name,
         checkout,
         commit,
         meta,

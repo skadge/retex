@@ -34,9 +34,28 @@
   definition and leaves anything else to TeX; `RETEX_NO_NATIVE=1` turns
   them off. One pass of an ACM article: 4.0 s to 1.8 s; of a longer ACM
   article: 6.2 s to 4.2 s; of a 30-page proposal: 4.8 s to 4.1 s.
-* Engine: any token whose command is a parameter character (`\alignmark`,
-  a control sequence `\let` to `#`) is one in definitions, as in LuaTeX;
-  TeX Live 2026's LaTeX format builds.
+* TeX Live 2026: documents typeset with TeX Live 2026's LaTeX format
+  come out as with its lualatex (LuaHBTeX 1.24): with a format of LaTeX
+  2026-06-01 or later, math adds the italic corrections that LuaTeX 1.24
+  adds (text characters of text fonts, OpenType characters at the end of
+  a list or before other noads, delimiter variants, operators); TeX Live
+  2025 is unchanged. Any token whose command is a parameter character
+  (`\alignmark`, a control sequence `\let` to `#`) is one in definitions,
+  as in LuaTeX, so the 2026 format builds. Direction nodes take the
+  current attributes (pgf 3.1.12 sets `\textdirection` in every picture;
+  tagpdf reads its attribute on them). The suites run against other
+  TeX Live years with `--tl YEAR` (`xtask/*-tl2026.lock`,
+  `tools/tl-wrappers.sh`).
+* OpenType math: a delimiter takes a larger variant before the assembly
+  of a smaller one (TeX Gyre Pagella Math's `\left|`).
+* Log: the files at the end are listed in LuaTeX's order, encoding files
+  included; luaotfload's "Lookup cache loaded" line at the first font
+  looked up by name; box displays show the components of luaotfload's
+  ligatures (`of-fice`, not `of-ﬁce`).
+* `--watch`: a rebuild no longer panics ("failed to join thread") or hangs
+  when the progress line is shown.
+* xtask oracle: the font list at the end of LuaTeX's log is no longer
+  dropped with the statistics before it.
 * xtask: the l3 suite installs l3kernel and l3backend for every module,
   so its result no longer depends on the order of the workers.
 

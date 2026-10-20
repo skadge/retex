@@ -50,14 +50,15 @@ use crate::util::{self, Args, Result};
 pub fn run(suite: &'static str, args: Args) -> Result<bool> {
     let usage = format!(
         "usage: cargo xtask {suite} [--engine CMD] [--baseline] [--filter REGEX] \
-         [-j N] [--timeout SECS] [--list]"
+         [-j N] [--timeout SECS] [--list] [--tl YEAR]"
     );
     let opts = l3build::parse_common(args, &usage)?;
     util::require_tools(&["git", "l3build", "texlua", "timeout", "luatex", "luahbtex"])?;
     let root = util::workspace_root();
-    let lock = Lock::read(&root.join(format!("xtask/{suite}.lock")))?;
+    let name = opts.variant(suite);
+    let lock = Lock::read(&root.join(format!("xtask/{name}.lock")))?;
     let (repository, commit) = (lock.repository()?, lock.commit()?);
-    let checkout = root.join(format!("target/{suite}"));
+    let checkout = root.join(format!("target/{name}"));
     l3build::ensure_checkout(&checkout, &repository, &commit)?;
     let modules: Vec<String> = lock
         .get("modules")?
@@ -70,7 +71,8 @@ pub fn run(suite: &'static str, args: Args) -> Result<bool> {
     meta.insert("commit".into(), json!(commit));
     meta.insert("release".into(), json!(lock.get("release")?));
     let suite = Suite {
-        name: suite,
+        command: suite,
+        name,
         checkout,
         commit,
         meta,

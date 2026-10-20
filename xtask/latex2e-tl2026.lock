@@ -1,0 +1,14 @@
+# The latex3/latex2e revision tested by `cargo xtask latex2e --tl 2026`:
+# the 2026-06-01 release with the latex-lab hotfix (tag
+# latex-lab-2026-06-01a), what TeX Live 2026 carries (`LaTeX2e
+# <2026-06-01>`, latex-lab files dated up to 2026-06-15). Run with TeX Live
+# 2026's luahbtex and luatex first on PATH (see docs/tl2026.md); update
+# `commit` and `release` together, then rerun
+# `cargo xtask latex2e --tl 2026 --baseline`.
+repository = https://github.com/latex3/latex2e
+commit = 5954204ffe58a81db0e0de1335c62cd45c8caf9b
+release = 2026-06-01 (tag latex-lab-2026-06-01a)
+
+# The l3build modules tested (all of `bundles` and `required` of the
+# repository's build.lua).
+modules = base required/cyrillic required/graphics required/tools required/amsmath required/firstaid required/latex-lab

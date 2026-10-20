@@ -55,7 +55,7 @@ pub const CONFIGS: &[&str] = &[
 ];
 
 const USAGE: &str = "usage: cargo xtask pgf [--engine CMD] [--baseline] [--filter REGEX] \
-                     [-j N] [--timeout SECS] [--list]";
+                     [-j N] [--timeout SECS] [--list] [--tl YEAR]";
 
 /// Runs the command; returns whether the gate passed (no test that passes
 /// with the real luatex fails with the candidate).
@@ -72,9 +72,10 @@ pub fn run(args: Args) -> Result<bool> {
         "sha256sum",
     ])?;
     let root = util::workspace_root();
-    let lock = Lock::read(&root.join("xtask/pgf.lock"))?;
+    let name = opts.variant("pgf");
+    let lock = Lock::read(&root.join(format!("xtask/{name}.lock")))?;
     let (repository, commit) = (lock.repository()?, lock.commit()?);
-    let pgf = root.join("target/pgf");
+    let pgf = root.join(format!("target/{name}"));
     l3build::ensure_checkout(&pgf, &repository, &commit)?;
     let harness = ensure_harness(&root, &lock)?;
     let mut meta = serde_json::Map::new();
@@ -85,7 +86,8 @@ pub fn run(args: Args) -> Result<bool> {
         json!(lock.get("l3build_version")?),
     );
     let suite = Suite {
-        name: "pgf",
+        command: "pgf",
+        name,
         tests: discover_tests(&pgf)?,
         checkout: pgf,
         commit,
