@@ -19,3 +19,2726 @@
 # The documents are not in the repository (their licenses vary); `fetch`
 # downloads them into the corpus cache. Add entries with
 # `cargo xtask corpus add SOURCE...`, which fills in everything above.
+
+[[entry]]
+name = "booktabs"
+source = "texlive:booktabs.source"
+sha256 = "bdd6cf0cd88b6fe8e18c9d28105e85b840138c4b34df6f13f8a87179c5aff7a6"
+main = "source/latex/booktabs/booktabs.dtx"
+exclude = "lualatex exit 1, no PDF: ! Improper alphabetic constant. <to be read again>"
+tags = ["ctan", "ltxdoc", "dtx"]
+
+[[entry]]
+name = "siunitx"
+source = "texlive:siunitx.source"
+sha256 = "57671de2055c96e1dcf9f68b6714fde13184cb43041cfe12010dbe3a8222a3e8"
+main = "source/latex/siunitx/siunitx.tex"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'portuguese'. (babel)                Suggested actions:"
+tags = ["ctan", "l3doc", "tikz", "pgfplots", "fontspec", "unicode-math", "babel", "siunitx", "listings", "xcolor", "expl3"]
+
+[[entry]]
+name = "siunitx-code"
+source = "texlive:siunitx.source"
+sha256 = "57671de2055c96e1dcf9f68b6714fde13184cb43041cfe12010dbe3a8222a3e8"
+main = "source/latex/siunitx/siunitx-code.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: \\verb ended by end of line."
+tags = ["ctan", "l3doc", "tikz", "pgfplots", "fontspec", "unicode-math", "babel", "siunitx", "listings", "xcolor", "expl3"]
+
+[[entry]]
+name = "tikz-cd"
+source = "texlive:tikz-cd.doc"
+sha256 = "7874bb86b70ecd82e01a015984c0cf7a790e3a47fedb6da43820fbbcf98bac8c"
+main = "doc/latex/tikz-cd/tikz-cd-doc.tex"
+tags = ["ctan", "ltxdoc", "tikz", "tikz-cd", "microtype", "listings", "hyperref", "makeidx", "tikz-heavy"]
+
+[[entry]]
+name = "enumitem"
+source = "texlive:enumitem.doc"
+sha256 = "874350e4b309129b7df0fc1aee797b8175a9ce45b908f663e65d47be2775b937"
+main = "doc/latex/enumitem/enumitem.tex"
+tags = ["ctan", "ltxguide", "hyperref", "xcolor"]
+
+[[entry]]
+name = "tcolorbox"
+source = "texlive:tcolorbox.doc"
+sha256 = "e095edf082fecc4afb3ea29f3621258b857b35286fd912afc86932b4aaffd427"
+main = "doc/latex/tcolorbox/tcolorbox.tex"
+exclude = "lualatex exit 1, no PDF: ! Package minted Error: You must invoke LaTeX with the -shell-escape flag."
+tags = ["ctan", "ltxdoc", "tikz", "pgfplots", "pstricks", "biblatex", "babel", "tcolorbox", "minted", "cleveref", "tabularray", "hyperref", "xcolor", "amsthm", "tikz-heavy", "expl3", "figures"]
+
+[[entry]]
+name = "tcolorbox-poster"
+source = "texlive:tcolorbox.doc"
+sha256 = "e095edf082fecc4afb3ea29f3621258b857b35286fd912afc86932b4aaffd427"
+main = "doc/latex/tcolorbox/tcolorbox-example-poster.tex"
+exclude = "lualatex exit 1: ! Package minted Error: You must invoke LaTeX with the -shell-escape flag."
+tags = ["ctan", "article", "tikz", "pgfplots", "pstricks", "biblatex", "babel", "tcolorbox", "minted", "cleveref", "tabularray", "hyperref", "xcolor", "amsthm", "tikz-heavy", "expl3", "figures"]
+
+[[entry]]
+name = "tabularray"
+source = "texlive:tabularray.doc"
+sha256 = "857dadcfa8d00d7a8a7909830894b14f1f375146ad4ef006cb44bd14469f98a4"
+main = "doc/latex/tabularray/tabularray.tex"
+timeout = 1130
+tags = ["ctan", "book", "tikz", "tcolorbox", "tabularray", "hyperref", "expl3", "large"]
+
+[[entry]]
+name = "etoolbox"
+source = "texlive:etoolbox.doc"
+sha256 = "64ab8b126c764a038dc763a09250aada7922cf723d81afafd231056c15d69f4f"
+main = "doc/latex/etoolbox/etoolbox.tex"
+exclude = "lualatex exit 1: ! LaTeX hooks Error: Generic hooks cannot be added to '\\@startsection'."
+tags = ["ctan", "ltxdockit", "babel"]
+
+[[entry]]
+name = "csquotes"
+source = "texlive:csquotes.doc"
+sha256 = "5d4109f2ce393e21c7249f9b994ae5a08dd0d224e62a55de93a49a4c67634700"
+main = "doc/latex/csquotes/csquotes.tex"
+exclude = "lualatex exit 1: ! LaTeX hooks Error: Generic hooks cannot be added to '\\@startsection'."
+tags = ["ctan", "ltxdockit", "babel"]
+
+[[entry]]
+name = "0711.2834v1"
+title = "G-Brownian Motion and Dynamic Risk Measure under Volatility Uncertainty (math.PR, 2007)"
+source = "arxiv:0711.2834v1"
+sha256 = "d64a50bfe84861fbd13b0d38075a2d1c1f73c8241a3457504b376b1156640e8a"
+main = "main.tex"
+tags = ["arxiv", "math", "book", "large"]
+
+[[entry]]
+name = "0808.2708v1"
+title = "Gauge fields in accelerated frames (hep-th, 2008)"
+source = "arxiv:0808.2708v1"
+sha256 = "cbc72a9df3f3296638057bab00f56e05d325411af1e6167a49ac91afc0cb0118"
+main = "inat2par.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4"]
+
+[[entry]]
+name = "0808.2730v1"
+title = "On the Advancements of Conformal Transformations and their Associated Symmetries in Geometry and Theoretical Physics (physics.hist-ph, 2008)"
+source = "arxiv:0808.2730v1"
+sha256 = "8ba26b6f0871765456c16979d621a837ceeea0a9a01f00b99e381ab3934c36af"
+main = "conf_symmetry3.tex"
+tags = ["arxiv", "physics", "article", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "0808.3052v1"
+title = "Kinks in a non-linear massive sigma model (hep-th, 2008)"
+source = "arxiv:0808.3052v1"
+sha256 = "8794607dd802bb12d785fa3b312ada9ea6b554a330fb13ad97533ff45e374087"
+main = "NLkinksTCvfr.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "xy", "babel", "figures"]
+
+[[entry]]
+name = "0902.3662v2"
+title = "Neutralino dark matter stars can not exist (hep-ph, 2009)"
+source = "arxiv:0902.3662v2"
+sha256 = "c83fe7dd165e5eb63bcf4799cec7f0f40b241a12ee67d599182c6f2d6fae9b96"
+main = "susy-star-1.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4"]
+
+[[entry]]
+name = "0904.1325v1"
+title = "The Poincaré series of the covariants of binary forms (math.AG, 2009)"
+source = "arxiv:0904.1325v1"
+sha256 = "6d6fb9c2f470b56d474112783bcc1c30c03ccfebed7996e5b3a7d359989dd0b1"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! Package fontenc Error: Encoding file `t2aenc.def' not found. (fontenc)                You might have misspelled the name of the encoding"
+tags = ["arxiv", "math", "amsart", "babel", "amsthm"]
+
+[[entry]]
+name = "0904.1352v2"
+title = "The classification of isotrivially fibred surfaces with p_g=q=2 (math.AG, 2009)"
+source = "arxiv:0904.1352v2"
+sha256 = "719a844bd14ba3d1ee2587ceba2a7fc8ceb7939aa45ec083c1cd5d25f44471b9"
+main = "Clas_Isot_FGrV.v3.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "xy", "xcolor", "amsthm"]
+
+[[entry]]
+name = "1002.3864v1"
+title = "Limits of Approximation Algorithms: PCPs and Unique Games (DIMACS Tutorial Lecture Notes) (cs.CC, 2010)"
+source = "arxiv:1002.3864v1"
+sha256 = "34ba5c3b57884fdcece4a42bc80001f8553fccb3983bb4715204155c735e1e6b"
+main = "dimacs_limits.tex"
+tags = ["arxiv", "cs", "report", "tikz", "hyperref", "amsthm", "bbl", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "1003.3765v1"
+title = "Design of Nested LDGM-LDPC Codes for Compress-and-Forward in Relay Channel (cs.IT, 2010)"
+source = "arxiv:1003.3765v1"
+sha256 = "0ed9b5892e08aa3c455f8f0c308e08725bc288e47ce071e36eef1b5eafad672a"
+main = "Design_of_Nested_LDGM_LDPC_Codes_for_Compress_and_Forward_in_Relay_Channel.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "cs", "ieeetran"]
+
+[[entry]]
+name = "1003.3792v1"
+title = "On Complexity, Energy- and Implementation-Efficiency of Channel Decoders (cs.IT, 2010)"
+source = "arxiv:1003.3792v1"
+sha256 = "378f6fd122819862d9b791e67144e1bc108837372f37b76be3dd027817fde9e4"
+main = "Main_TCAS_ARXIV.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "cs", "ieeetran", "subfig", "bbl"]
+
+[[entry]]
+name = "1003.4270v1"
+title = "Wireless Network Coding with Imperfect Overhearing (cs.IT, 2010)"
+source = "arxiv:1003.4270v1"
+sha256 = "33fa9d4fcf0394acf95f1595efa856c41e8bec322f359b7b8acad51bb5dce7a3"
+main = "Wireless_Network_Coding_with_Imperfect_Overhearing.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "cs", "ieeetran", "amsthm", "bbl"]
+
+[[entry]]
+name = "1004.3599v2"
+title = "Markov chain Monte Carlo test of toric homogeneous Markov chains (math.ST, 2010)"
+source = "arxiv:1004.3599v2"
+sha256 = "ccb40f7593b6483cd0a686a4eea1c390e21dab0cabb11f7c3215b69878617993"
+main = "takemura-hara.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `chisq-F-77-79-eps-converted-to.pdf' not found : using draft setting."
+tags = ["arxiv", "math", "article", "tikz", "natbib", "amsthm", "tikz-heavy", "bbl"]
+
+[[entry]]
+name = "1101.2648v1"
+title = "Characteristics of graph braid groups (math.GT, 2011)"
+source = "arxiv:1101.2648v1"
+sha256 = "7e7106319c0c5d9510281dce21c9537d28b7b156a79386b661bdd3ec2f77ee9f"
+main = "CGBG.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "xy", "figures"]
+
+[[entry]]
+name = "1101.3216v2"
+title = "Fivebranes and Knots (hep-th, 2011)"
+source = "arxiv:1101.3216v2"
+sha256 = "7abad9c5073e67663ec075d2d41296572196e8e07be19e8ca232aa86095ed581"
+main = "main.tex"
+tags = ["arxiv", "physics", "article", "amsthm", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "1201.4502v1"
+title = "Rectification of Composition Tableaux (math.CO, 2012)"
+source = "arxiv:1201.4502v1"
+sha256 = "d2932a344723d8442f11041fc0cc76a414de4c7b88bbb16319df9470d2afd5f8"
+main = "FPSACpaper.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
+tags = ["arxiv", "math", "amsart", "pstricks", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "1201.5273v1"
+title = "Improvements in closest point search based on dual HKZ-bases (math.CO, 2012)"
+source = "arxiv:1201.5273v1"
+sha256 = "3581be5b2ad655cf2d1ef675d6664642f906cf539b98749d3b1633808227c644"
+main = "Improved_CVP.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `c_n-eps-converted-to.pdf' not found: using dr aft setting."
+tags = ["arxiv", "math", "article"]
+
+[[entry]]
+name = "1201.5340v1"
+title = "Rainbow Induced Subgraphs in Replication Graphs (cs.DM, 2012)"
+source = "arxiv:1201.5340v1"
+sha256 = "d45566d8e92f4c54b40e51ad85917eb52287dbcba8131c62b6842e9594114dc6"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
+tags = ["arxiv", "cs", "amsart", "tikz", "pstricks", "amsthm"]
+
+[[entry]]
+name = "1202.3090v1"
+title = "On motives of algebraic groups associated to a divsion algebra (math.AG, 2012)"
+source = "arxiv:1202.3090v1"
+sha256 = "4d098740d5daa9fd7f3dd0f6c4cccf7e19fffc1a4102d134a8347aa05c3d09cf"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "xy"]
+
+[[entry]]
+name = "1203.1760v1"
+title = "BPEL-RF: A formal framework for BPEL orchestrations integrating distributed resources (cs.SE, 2012)"
+source = "arxiv:1203.1760v1"
+sha256 = "414986c7a3238a782fd482797ac69ac98f57019d5a78155ddca3901c233e0dc7"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `llncs.cls' not found."
+tags = ["arxiv", "cs", "llncs", "pstricks", "makeidx"]
+
+[[entry]]
+name = "1203.5132v1"
+title = "An experimental measurement of the coexistence curve and critical temperature, density and pressure of bulk nuclear matter (nucl-ex, 2012)"
+source = "arxiv:1203.5132v1"
+sha256 = "556a6a8d3b9748d22ec247ba48a206b32283a83c77dfe3993fec7faefe5d80f9"
+main = "bulkmatter-arXiv-21Mar12.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "figures"]
+
+[[entry]]
+name = "1203.6283v1"
+title = "Exact calculation of three-body contact interaction to second order (nucl-th, 2012)"
+source = "arxiv:1203.6283v1"
+sha256 = "810d6726b050ee1ddc9d8d693358a9037f80f9e88147105384ab589a94425eb7"
+main = "2nd3body.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `threebodyfig1-eps-converted-to.pdf' not found : using draft setting."
+tags = ["arxiv", "physics", "article"]
+
+[[entry]]
+name = "1203.6291v1"
+title = "Universal bosonic tetramers of dimer-atom-atom structure (physics.atom-ph, 2012)"
+source = "arxiv:1203.6291v1"
+sha256 = "ab2efa5e2042252cb466b843ac81aee9b66cdfd678414a20d42df34465630ebe"
+main = "tetrdaa.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1"]
+
+[[entry]]
+name = "1205.2811v1"
+title = "On the planar algebra of Ocneanu's asymptotic inclusion (math.OA, 2012)"
+source = "arxiv:1205.2811v1"
+sha256 = "6bb3c25de0dc719847e48daee94d0f03d6c29e9dd614e3e8b9cf5b0d25280bfe"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "tikz", "hyperref", "xcolor", "tikz-heavy"]
+
+[[entry]]
+name = "1207.0390v1"
+title = "Géométrie et dynamique sur les surfaces algébriques réelles [Geometry and dynamics on real algebraic surfaces] (math.DS, 2012)"
+source = "arxiv:1207.0390v1"
+sha256 = "b4c979b2b98ed7da8360222bbf9dc194331f95041b55ccd1af21ff9c057cf17a"
+main = "these.tex"
+exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "smfbook", "xy", "babel", "amsthm", "bbl"]
+
+[[entry]]
+name = "1305.0652v2"
+title = "Forward physics with proton tagging at the LHC (hep-ph, 2013)"
+source = "arxiv:1305.0652v2"
+sha256 = "ca7d654f57bd8a10900b3486fee9a7ad0df84a88e02aaa33fb41c509052588d8"
+main = "aipparms.dtx"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\cs already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "physics", "aipdoc", "natbib", "hyperref", "dtx"]
+
+[[entry]]
+name = "1305.7055v1"
+title = "Bare Higgs mass and potential at ultraviolet cutoff (hep-ph, 2013)"
+source = "arxiv:1305.7055v1"
+sha256 = "0cd9946b063779c2a90c8607e80b1c80c0331f5dbba94bd7269395715ff04660"
+main = "HPNP2013_template.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "bbl"]
+
+[[entry]]
+name = "1305.7140v3"
+title = "Axial symmetry breaking in self-induced flavor conversion of supernova neutrino fluxes (hep-ph, 2013)"
+source = "arxiv:1305.7140v3"
+sha256 = "43e563e716ec74ca4dbf97a12204c8ba7e32d335e2b62e8bb46030f8470f3ebe"
+main = "MAA.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4"]
+
+[[entry]]
+name = "1306.0110v2"
+title = "Evasiveness of Graph Properties and Topological Fixed-Point Theorems (math.CO, 2013)"
+source = "arxiv:1306.0110v2"
+sha256 = "ac9f116ab7d0dda53efdb780b174da1ec291748a20ddbe1312893edc18957e01"
+main = "tcs-055-ebook.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\theHequation already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "math", "now", "hyperref", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1401.0413v2"
+title = "Spatial patterns of competing random walkers (q-bio.PE, 2014)"
+source = "arxiv:1401.0413v2"
+sha256 = "0875013fe2ce65f57f30fe6c4c6a6c36ea4837e1aef1ce9dc44f2f93ba5262b2"
+main = "CompPattMPDE13_22mayArXiv.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `elsarticle.cls' not found."
+tags = ["arxiv", "q-bio", "elsarticle", "bbl"]
+
+[[entry]]
+name = "1402.6354v1"
+title = "A tug-of-war between driver and passenger mutations in cancer and other adaptive processes (q-bio.PE, 2014)"
+source = "arxiv:1402.6354v1"
+sha256 = "816dfae5d6345c287122499841a7332ba6f57fdb6a209b9daf91675c0d669ca5"
+main = "complete_latex.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "q-bio", "article", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "1403.2431v2"
+title = "A Subquadratic Algorithm for Minimum Palindromic Factorization (cs.DS, 2014)"
+source = "arxiv:1403.2431v2"
+sha256 = "18542496a5983d96067d057088ef8746120f3210bb656a650e1863002d4a7fe2"
+main = "palin.tex"
+tags = ["arxiv", "cs", "elsarticle", "tikz", "natbib", "subfig", "amsthm"]
+
+[[entry]]
+name = "1403.2878v1"
+title = "Non-Markovian stochastic epidemics in extremely heterogeneous populations (q-bio.PE, 2014)"
+source = "arxiv:1403.2878v1"
+sha256 = "efe2d6933e59375f77d286f491da89900929c1e18eda4542131ab166d107acd5"
+main = "preprint.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Unknown float option `H'."
+tags = ["arxiv", "q-bio", "article", "babel", "amsthm"]
+
+[[entry]]
+name = "1403.3148v4"
+title = "Heat kernel based community detection (cs.SI, 2014)"
+source = "arxiv:1403.3148v4"
+sha256 = "04880c8c9e4e868798c422cf078d56a10bf7185dba281961bbc6146b7054f278"
+main = "kdd0862-kloster.tex"
+tags = ["arxiv", "cs", "sig-alternate-2013", "microtype", "listings", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "1501.00955v1"
+title = "Mean-field backward stochastic differential equations on Markov chains (math.PR, 2015)"
+source = "arxiv:1501.00955v1"
+sha256 = "46c0c6611efbe13cacab6242f988d1bc14617d18d522f4c0329521b54b7caa87"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "article", "babel", "amsthm"]
+
+[[entry]]
+name = "1501.02055v2"
+title = "Impact of Baryonic Processes on Weak Lensing Cosmology: Power Spectrum, Non-Local Statistics, and Parameter Bias (astro-ph.CO, 2015)"
+source = "arxiv:1501.02055v2"
+sha256 = "6aa77c7662893f7302fcd457618ad58ea211ca3d6f0b7418ff86f1f77661b191"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "emulateapj", "natbib", "figures", "bbl"]
+
+[[entry]]
+name = "1501.02100v1"
+title = "Intranight Optical Variability of Radio-Quiet Weak Emission Line Quasars-III (astro-ph.HE, 2015)"
+source = "arxiv:1501.02100v1"
+sha256 = "abb43901e203daa63248ab39c99445875f210d48b73f6b57b16b9f780c21c63a"
+main = "ms.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Unknown graphics extension: .ps."
+tags = ["arxiv", "physics", "mn2e", "natbib", "hyperref", "bbl"]
+
+[[entry]]
+name = "1501.02140v3"
+title = "Integrated Sachs-Wolfe effect in massive bigravity (astro-ph.CO, 2015)"
+source = "arxiv:1501.02140v3"
+sha256 = "b995dff4f156f77014d03b027961fd54f34030f65368953a0cb08912aa829281"
+main = "bg-isw.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "microtype", "cleveref", "hyperref", "bbl"]
+
+[[entry]]
+name = "1605.02190v1"
+title = "Matching models across abstraction levels with Gaussian Processes (stat.ML, 2016)"
+source = "arxiv:1605.02190v1"
+sha256 = "d5510b9a3e233a9911da9440c0d9f232a066954d2bcf90006cb478bb148906cf"
+main = "corrMaps_final.tex"
+tags = ["arxiv", "stat", "llncs", "tikz-cd", "xcolor", "mathtools", "pdftex-primitives"]
+
+[[entry]]
+name = "1606.04802v1"
+title = "A generalized Fellner-Schall method for smoothing parameter estimation with application to Tweedie location, scale and shape models (stat.ME, 2016)"
+source = "arxiv:1606.04802v1"
+sha256 = "9152598248792aadea269ec8006f25745aa4c0a139258dae41ae0979849bdb60"
+main = "schall3.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `mack10-eps-converted-to.pdf' not found: using draft setting."
+tags = ["arxiv", "stat", "article", "natbib", "amsthm", "makeidx", "bbl"]
+
+[[entry]]
+name = "1606.05050v1"
+title = "Proof Complexity Lower Bounds from Algebraic Circuit Complexity (cs.CC, 2016)"
+source = "arxiv:1606.05050v1"
+sha256 = "2c4c9c401276763e1080e45d1f3f0ec9fc9dc11afca5e6e7d0638fddb70d53f9"
+main = "lbs-ips.tex"
+tags = ["arxiv", "cs", "article", "tikz", "pstricks", "microtype", "hyperref", "amsthm", "thmtools", "bbl", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "1606.05473v1"
+title = "Parallel Reachability Analysis for Hybrid Systems (cs.DC, 2016)"
+source = "arxiv:1606.05473v1"
+sha256 = "678519177c2a03944aedb29b67874bd203641598dfcdb2b2d2f3e9fd69f827b4"
+main = "XSpeed-PBFS-GH.tex"
+tags = ["arxiv", "cs", "llncs", "listings", "algorithmicx", "subfig", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "1607.00149v1"
+title = "A non-standard analysis of a cultural icon: The case of Paul Halmos (math.HO, 2016)"
+source = "arxiv:1607.00149v1"
+sha256 = "e3a76842a363b57ef29bc97f8196bee21a7d9ac892f21e05dd4cba12c8344ba1"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "xy", "hyperref"]
+
+[[entry]]
+name = "1607.00205v1"
+title = "An Easton-like theorem for Zermelo-Fraenkel Set Theory without Choice (math.LO, 2016)"
+source = "arxiv:1607.00205v1"
+sha256 = "e3ee88aac5da5ca668580cc9d1b3de6f63a5160ecd1dd072f768b4d3fd8f4fbf"
+main = "fk_arxiv.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "article", "xy", "babel", "amsthm", "bbl"]
+
+[[entry]]
+name = "1607.00882v4"
+title = "Modelling Ordinal Responses with Uncertainty: a Hierarchical Marginal Model with Latent Uncertainty components (stat.ME, 2016)"
+source = "arxiv:1607.00882v4"
+sha256 = "232e9ba479654d62d7223144bf079c0f49d2865cd3ec83ae1cbc936f1377b631"
+main = "Paper_revised_6_bis.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "stat", "article", "natbib", "xcolor", "makeidx", "figures", "bbl"]
+
+[[entry]]
+name = "1607.05042v3"
+title = "An empirical comparison of global and local functional depths (stat.ME, 2016)"
+source = "arxiv:1607.05042v3"
+sha256 = "fea75372e3f5c346688b6e1570a7f523d905eab91d7ee2fa9e1966c85a61af46"
+main = "cis-s_c-arXiv.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `somePhonemes-eps-converted-to.pdf' not found: using draft setting."
+tags = ["arxiv", "stat", "article", "natbib", "figures", "bbl"]
+
+[[entry]]
+name = "1607.07470v2"
+title = "Scaling Sampling-based Motion Planning to Humanoid Robots (cs.RO, 2016)"
+source = "arxiv:1607.07470v2"
+sha256 = "a1833d23be82009c13a7402ab4f5d57b02391e8ccd9c23115fc1563fdc12f2ea"
+main = "main.tex"
+tags = ["arxiv", "cs", "ieeeconf", "babel", "subfig", "hyperref", "xcolor", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "1607.07611v1"
+title = "Learning Null Space Projections in Operational Space Formulation (cs.LG, 2016)"
+source = "arxiv:1607.07611v1"
+sha256 = "1756df6c8762652fd5d297e419b122e262ae7e5f7fce4ce1def1240550c5c3a2"
+main = "paper.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Missing \\begin{document}."
+tags = ["arxiv", "cs", "article", "subfig", "figures", "bbl"]
+
+[[entry]]
+name = "1612.00865v2"
+title = "The giant acoustic atom -- a single quantum system with a deterministic time delay (quant-ph, 2016)"
+source = "arxiv:1612.00865v2"
+sha256 = "eb1a49c71c71788e1c1c6206d7bf8930831e299db7ce74146c7f11ce2d227f76"
+main = "GiantAtomPRA.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "tikz", "circuitikz", "natbib", "babel", "siunitx", "hyperref", "figures"]
+
+[[entry]]
+name = "1703.07107v1"
+title = "On the Interplay between Strong Regularity and Graph Densification (cs.DS, 2017)"
+source = "arxiv:1703.07107v1"
+sha256 = "e7fdce12b4e1a9cbd5db7fd40c7af5d9ea4926a8cd259d881b7ffb1ce8c83358"
+main = "gbr2017_paper.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `Results/PaperImages/growinginterclassnoise-ep s-converted-to.pdf' not found: using draft setting."
+tags = ["arxiv", "cs", "llncs", "bbl"]
+
+[[entry]]
+name = "1710.07124v1"
+title = "Lindblad Formalism based on Fermion-to-Qubit mapping for Non-equilibrium Open-Quantum Systems (quant-ph, 2017)"
+source = "arxiv:1710.07124v1"
+sha256 = "bdc2b94b2119852c1589deef303ae7f1e32d516bf6162e5ccbd31ee7c11d4d34"
+main = "Souza17a_PRA.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1"]
+
+[[entry]]
+name = "1712.03195v1"
+title = "Adequacy of Si:P Chains as Fermi-Hubbard Simulators (cond-mat.str-el, 2017)"
+source = "arxiv:1712.03195v1"
+sha256 = "e94cecfe8a2a56fe69fd0e4f53d83b041f94ee48dfec8fd8ab23191aeb5a5576"
+main = "MB-PChains.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1"]
+
+[[entry]]
+name = "1712.04906v2"
+title = "Excitonic dispersion of the intermediate-spin state in LaCoO$_3$ revealed by resonant inelastic X-ray scattering (cond-mat.str-el, 2017)"
+source = "arxiv:1712.04906v2"
+sha256 = "7e7a8a46484a1bbff3f319e19b435f35094fb5691a93ec923b6aea17f43e7099"
+main = "rixs.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "hyperref", "bbl"]
+
+[[entry]]
+name = "1712.05140v3"
+title = "Interaction Approach to Anomalous Spin Texture in Warped Topological Insulators (cond-mat.str-el, 2017)"
+source = "arxiv:1712.05140v3"
+sha256 = "d590a793fdc7eb409f66fe6d8808f17faa019a334959ee666e661c3bf1a4c9c4"
+main = "bisete_final_V_prb.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1"]
+
+[[entry]]
+name = "1712.05474v4"
+title = "AI2-THOR: An Interactive 3D Environment for Visual AI (cs.CV, 2017)"
+source = "arxiv:1712.05474v4"
+sha256 = "9b8bd68e45d04d931fb9ab99d6282e5a2208cef2a99159d5e706a1a0dcac0192"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.349 \\pdfcompresslevel"
+tags = ["arxiv", "cs", "article", "tikz", "natbib", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "1712.06721v2"
+title = "What and Whence 1I/`Oumuamua: A Contact Binary from the Debris of a Young Planetary System? (astro-ph.EP, 2017)"
+source = "arxiv:1712.06721v2"
+sha256 = "150c1989f457f29fcfa372e002feee0da1a83a17e4247c98d8feb8ffd0a09e90"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `FIGURES/period-eps-converted-to.pdf' not foun d: using draft setting."
+tags = ["arxiv", "physics", "mn2e", "natbib", "babel", "mhchem", "hyperref", "xcolor"]
+
+[[entry]]
+name = "1806.03758v1"
+title = "On critical dynamics and thermodynamic efficiency of urban transformations (physics.soc-ph, 2018)"
+source = "arxiv:1806.03758v1"
+sha256 = "3728633a4f28099efb69987b35010996d7b343ba93ad4a2cba90322a19993c33"
+main = "article.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `fisher_information-eps-converted-to.pdf' not  found: using draft setting."
+tags = ["arxiv", "physics", "article", "siunitx", "figures"]
+
+[[entry]]
+name = "1806.04478v2"
+title = "On the $t$-adic Littlewood Conjecture (math.NT, 2018)"
+source = "arxiv:1806.04478v2"
+sha256 = "88d1c85bdbd48ec1f880dc29813ff748812fb5ffcdd228f0690e83d0783b92e7"
+main = "tadiclittlewoodacc.tex"
+exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "article", "tikz", "babel", "algorithm2e", "hyperref", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "1807.05836v3"
+title = "Forecasting market states (q-fin.ST, 2018)"
+source = "arxiv:1807.05836v3"
+sha256 = "7a21ada2644857e31f8a856ea4c7e42a135269279bb8d8e4b7f05e04d931321f"
+main = "ForecastingMarketStates_v3.2.tex"
+exclude = "lualatex exit -1: ! LaTeX Error: Command \\negmedspace already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "q-fin", "rquf2e", "natbib", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "1807.07328v1"
+title = "Quantifying Volatility Reduction in German Day-ahead Spot Market in the Period 2006 through 2016 (q-fin.ST, 2018)"
+source = "arxiv:1807.07328v1"
+sha256 = "610c7f179a63ac93e23be15399dd8b463cbf9fa1a1eaca4ff9984151efbfa791"
+main = "main.tex"
+tags = ["arxiv", "q-fin", "ieeetran", "figures"]
+
+[[entry]]
+name = "1807.09997v1"
+title = "The basic locus of the unitary Shimura variety with parahoric level structure, and special cycles (math.NT, 2018)"
+source = "arxiv:1807.09997v1"
+sha256 = "f92c5369fa988d5afc031c87c2d6b297be7bb4f9567b3fe4e3a77659c59b96a6"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "tikz-cd", "xy", "hyperref", "xcolor", "mathtools", "amsthm"]
+
+[[entry]]
+name = "1808.05197v3"
+title = "Multivariant Assertion-based Guidance in Abstract Interpretation (cs.PL, 2018)"
+source = "arxiv:1808.05197v3"
+sha256 = "4c09604cab0666f66e2ec3ebd9183fa2d369d733bbeba52cab7ce126526f62e8"
+main = "guided_analysis_final_version_arxiv.tex"
+tags = ["arxiv", "cs", "llncs", "tikz", "natbib", "listings", "hyperref", "bbl"]
+
+[[entry]]
+name = "1808.05342v1"
+title = "Formalisation of a frame stack semantics for a Java-like language (cs.LO, 2018)"
+source = "arxiv:1808.05342v1"
+sha256 = "fae42c506e55a8e197fc6742c8407703648a9372692954f37d678526fcc3f363"
+main = "formalisation.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `llncs.cls' not found."
+tags = ["arxiv", "cs", "llncs", "listings", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "1810.02471v1"
+title = "Unfolding of Finite Concurrent Automata (cs.FL, 2018)"
+source = "arxiv:1810.02471v1"
+sha256 = "0f6aaa3a9da160882365e227b8ebc3ac621014edcf172e7ab5c12325c5646e81"
+main = "AMUfcsVfinale.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
+tags = ["arxiv", "cs", "eptcs", "pstricks", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "circuitikz"
+source = "texlive:circuitikz.doc"
+sha256 = "ed4a26ff75698655f0d75d4cefbef49176d8ec9b86041d91c53f684e8b509019"
+main = "doc/latex/circuitikz/circuitikzmanual.tex"
+exclude = "lualatex exit 1: ! Package pgfkeys Error: I do not know the key '/tikz/ideal filter' and I am go ing to ignore it. Perhaps you misspelled it."
+tags = ["ctan", "article", "tikz", "circuitikz", "fontspec", "microtype", "hyperref", "imakeidx", "tikz-heavy"]
+
+[[entry]]
+name = "1901.01952v2"
+title = "Quelques méthodes pour les mots sturmiens (math.CO, 2019)"
+source = "arxiv:1901.01952v2"
+sha256 = "d7c428d0478b890ec32795cb02312e95ba5f143eb0d8833b1472b7dbfca33b5e"
+main = "main.tex"
+tags = ["arxiv", "math", "article", "tikz", "babel", "tikz-heavy"]
+
+[[entry]]
+name = "1901.04094v1"
+title = "Optimal decoding of dynamic stimuli encoded by heterogeneous populations of spiking neurons - a closed form approximation (q-bio.NC, 2019)"
+source = "arxiv:1901.04094v1"
+sha256 = "4812cdabf0a36d6b909dbb05567c320906d53fdd0529cdf5e6b7b0d865ac4d53"
+main = "NECO-arXiv.tex"
+exclude = "lualatex exit 1: ! Missing $ inserted. <inserted text>"
+tags = ["arxiv", "q-bio", "article", "babel", "subfig", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1902.06211v1"
+title = "Data-driven Estimation of the Power Flow Jacobian Matrix in High Dimensional Space (eess.SY, 2019)"
+source = "arxiv:1902.06211v1"
+sha256 = "370751add0d3e39f8fc1c74548bf2ffd3686be0556c27b1002d10cbac5ff2250"
+main = "ModelingJacobian2.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "eess", "ieeetran", "natbib", "subfig", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1905.00261v1"
+title = "Automatic Dataset Augmentation Using Virtual Human Simulation (cs.CV, 2019)"
+source = "arxiv:1905.00261v1"
+sha256 = "6b6505748e3dc61fa054e819c3ac2a2ee0595a278f6b0cead4985769d66761e8"
+main = "example.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: File `figuraNova' not found."
+tags = ["arxiv", "cs", "ieeetran", "subfig", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1905.02110v4"
+title = "On the Entanglement Cost of One-Shot Compression (quant-ph, 2019)"
+source = "arxiv:1905.02110v4"
+sha256 = "53e24b7504933322ae686bbb1f9ef1a38dbfa5da11d83a92232025f093ded83c"
+main = "bn-Quantum-template.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfoutput"
+tags = ["arxiv", "physics", "quantumarticle", "tikz", "natbib", "babel", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "1905.02796v1"
+title = "Collaborative and Privacy-Preserving Machine Teaching via Consensus Optimization (cs.LG, 2019)"
+source = "arxiv:1905.02796v1"
+sha256 = "99d918ee061d207fb22f982a33572d36c894bb5dfd9a2718bd0eb61faf2c71d7"
+main = "conference_041818.tex"
+tags = ["arxiv", "cs", "ieeetran", "algorithm2e", "subfig", "xcolor", "amsthm", "thmtools", "bbl"]
+
+[[entry]]
+name = "1905.02845v1"
+title = "Feature Selection and Feature Extraction in Pattern Analysis: A Literature Review (cs.LG, 2019)"
+source = "arxiv:1905.02845v1"
+sha256 = "47749839c2161694df55cd9cf16e606da3512c498baef68784427d4c10e96311"
+main = "Report.tex"
+tags = ["arxiv", "cs", "ieeeconf", "subcaption", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "1905.03099v2"
+title = "Multifractal dimensions for random matrices, chaotic quantum maps, and many-body systems (cond-mat.stat-mech, 2019)"
+source = "arxiv:1905.03099v2"
+sha256 = "d25f347c202da46a9bcf5dbd68845b7117f6d09415221e97a4f820a8dc0b87fb"
+main = "paper.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "hyperref", "figures"]
+
+[[entry]]
+name = "1905.03150v1"
+title = "Demonstration of Adiabatic Variational Quantum Computing with a Superconducting Quantum Coprocessor (quant-ph, 2019)"
+source = "arxiv:1905.03150v1"
+sha256 = "60d6698de117956475cb9ddbb8fb86b38952152b59e9acead815180ca6f55ebe"
+main = "NPVersion.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1906.04356v2"
+title = "Ultra Fast Medoid Identification via Correlated Sequential Halving (cs.LG, 2019)"
+source = "arxiv:1906.04356v2"
+sha256 = "1a23dbe7f41c05b7cdeba47fe703847d43e428043887ad003c9a10829eb1f5e7"
+main = "toArxiv.tex"
+tags = ["arxiv", "cs", "article", "tikz", "natbib", "microtype", "cleveref", "subcaption", "hyperref", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2001.03435v1"
+title = "Design and Control of a Variable Aerial Cable Towed System (cs.RO, 2020)"
+source = "arxiv:2001.03435v1"
+sha256 = "2a1a6390cf0fbc6867e2d7252b70664c862027548220a63109179d700e37a27d"
+main = "IEEE_RA-L_19-0907_HAL.tex"
+tags = ["arxiv", "cs", "ieeetran", "tikz", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "2004.08331v1"
+title = "The spatial distribution of quasi-biennial oscillations in the high-latitude solar activity (astro-ph.SR, 2020)"
+source = "arxiv:2004.08331v1"
+sha256 = "ac950d1a8c5f3a587b53f80d8d6b7837921f4470dd9201035263f40219dc7956"
+main = "mnras-dlh.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `fig1-eps-converted-to.pdf' not found: using d raft setting."
+tags = ["arxiv", "physics", "mnras", "natbib", "hyperref", "bbl"]
+
+[[entry]]
+name = "2005.14256v1"
+title = "Attention: to Better Stand on the Shoulders of Giants (cs.SI, 2020)"
+source = "arxiv:2005.14256v1"
+sha256 = "e28939052813082505e025cfd6ad1265d7cb4341c5a279a3bf082586abf8bf39"
+main = "main.tex"
+tags = ["arxiv", "cs", "acmart", "natbib", "microtype", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2006.00046v2"
+title = "Epidemic contact tracing with smartphone sensors (cs.CY, 2020)"
+source = "arxiv:2006.00046v2"
+sha256 = "c7501f78836f08d1ae05b5088b4e48744869ab2a98ea676c064e098473610329"
+main = "author.tex"
+tags = ["arxiv", "cs", "svmult", "natbib", "subfig", "makeidx", "figures", "bbl"]
+
+[[entry]]
+name = "2006.00112v2"
+title = "Approximating the Ideal Observer for joint signal detection and localization tasks by use of supervised learning methods (eess.SP, 2020)"
+source = "arxiv:2006.00112v2"
+sha256 = "1a0f404f9eed074abdb0be733658d2d0620b302718944f8f570ef976930497d6"
+main = "main.tex"
+tags = ["arxiv", "eess", "ieeetran", "siunitx", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2006.00423v1"
+title = "A New Accelerated Stochastic Gradient Method with Momentum (cs.LG, 2020)"
+source = "arxiv:2006.00423v1"
+sha256 = "2c77d7c6984415d8db66ed8e24b8ca15df095aebfac45e3ae163b372acde31cd"
+main = "acml20_submission_template.tex"
+exclude = "lualatex exit 1: ! Argument of \\@tempa has an extra }. <inserted text>"
+tags = ["arxiv", "cs", "jmlr", "natbib", "algorithm2e", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2006.00738v1"
+title = "On scenario construction for stochastic shortest path problems in real road networks (eess.SP, 2020)"
+source = "arxiv:2006.00738v1"
+sha256 = "1ca0d1a8d0f8b5d3358ea735bbf152c0f770d79d236496d6219cb0f015ebeb25"
+main = "ms.tex"
+tags = ["arxiv", "eess", "scrartcl", "natbib", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2007.14325v5"
+title = "Optimal Probabilistic Motion Planning with Potential Infeasible LTL Constraints (cs.RO, 2020)"
+source = "arxiv:2007.14325v5"
+sha256 = "0a906c6dcf8ea4915f19b70698559089d8a4b3f81176ed601c0d362e4bd15609"
+main = "Optimal_LTL.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "cs", "ieeetran", "babel", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "chemfig"
+source = "texlive:chemfig.doc"
+sha256 = "f268fb1be589b5649976b7a86402cff295bde0e966c38a82faa793ae4d03cd11"
+main = "doc/generic/chemfig/chemfig-en.tex"
+timeout = 802
+tags = ["ctan", "article", "tikz", "babel", "microtype", "chemfig", "hyperref", "tikz-heavy", "large"]
+
+[[entry]]
+name = "2008.02933v1"
+title = "Prolog for Verification, Analysis and Transformation Tools (cs.PL, 2020)"
+source = "arxiv:2008.02933v1"
+sha256 = "15d9e1767509c2c1cbba5016fa5e132bf2d15c762917a8740d891447105698fe"
+main = "prolog_vpt_tools.tex"
+tags = ["arxiv", "cs", "eptcs", "listings", "hyperref", "xcolor", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2008.02934v1"
+title = "Transformational Verification of Quicksort (cs.LO, 2020)"
+source = "arxiv:2008.02934v1"
+sha256 = "29b289d08fab6791d6b24d66805e703367be590a18a65192776317b4f17812c1"
+main = "2020-VPT-EPTCS.tex"
+exclude = "lualatex exit 1: ! Improper alphabetic constant. <to be read again>"
+tags = ["arxiv", "cs", "eptcs", "listings", "hyperref", "bbl"]
+
+[[entry]]
+name = "2008.04165v2"
+title = "Proof-Carrying Plans: a Resource Logic for AI Planning (cs.LO, 2020)"
+source = "arxiv:2008.04165v2"
+sha256 = "6e1d758089bbfb37f70726db5fa002fc05d61423b1b64cc9f40c4817f1dfc6d4"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Undefined control sequence. l.41 \\DeclareUnicodeCharacter"
+tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "babel", "microtype", "tcolorbox", "hyperref", "xcolor", "mathtools", "bbl"]
+
+[[entry]]
+name = "2009.04569v2"
+title = "Dynamic generation of GHZ states with coupled charge qubits (quant-ph, 2020)"
+source = "arxiv:2009.04569v2"
+sha256 = "1ce9a6765409f157ca142b02fedbf7f3de0570947e9f50b956151acf7ae933ab"
+main = "Nogueira21revwbbl.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1"]
+
+[[entry]]
+name = "2101.02208v2"
+title = "A simple characterization of doubly twisted spacetimes (gr-qc, 2021)"
+source = "arxiv:2101.02208v2"
+sha256 = "944389de4ff824173195c6e78a638d1a13407c37960ed7c7d605a5fd6333d765"
+main = "main.tex"
+tags = ["arxiv", "physics", "amsart", "amsthm"]
+
+[[entry]]
+name = "2101.11394v1"
+title = "Stochastic Modeling of an Infectious Disease Part II: Simulation Experiments and Verification of the Analysis (q-bio.PE, 2021)"
+source = "arxiv:2101.11394v1"
+sha256 = "e1351e8393b594aa16c42516069f5ff89be54274c39c418065cdd5fa5256339c"
+main = "Hisashi_Kobayashi_Stochastic_Model_Part_2_for_arXiv.tex"
+tags = ["arxiv", "q-bio", "article", "babel", "hyperref", "amsthm", "glossaries", "figures", "bbl"]
+
+[[entry]]
+name = "2102.01555v2"
+title = "Doubly Torqued Vectors and a classification of Doubly Twisted and Kundt spacetimes (gr-qc, 2021)"
+source = "arxiv:2102.01555v2"
+sha256 = "48dd1915854df80bbb652f35766bd195f44019ed5f93105a527cd7fb5d6d4f4d"
+main = "main.tex"
+tags = ["arxiv", "physics", "amsart", "amsthm"]
+
+[[entry]]
+name = "2103.04878v3"
+title = "Lectures on Symmetric Tensor Categories (math.QA, 2021)"
+source = "arxiv:2103.04878v3"
+sha256 = "c6b3ee048f425eaed7637f4eaf8965526cbcd333320411195873133f9d9ef57b"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "xy", "cleveref", "hyperref", "xcolor", "mathtools", "amsthm"]
+
+[[entry]]
+name = "2103.12450v5"
+title = "Are Neural Language Models Good Plagiarists? A Benchmark for Neural Paraphrase Detection (cs.CL, 2021)"
+source = "arxiv:2103.12450v5"
+sha256 = "3e9e9325e17948767d6816a2eda30bec188f9d4fb630aa2e68b5e72d46e2f0a0"
+main = "_paper.tex"
+tags = ["arxiv", "cs", "ieeetran", "tikz", "tcolorbox", "listings", "cleveref", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2105.07067v1"
+title = "Geometric Approaches to Quantum Fields and Strings at Strong Couplings (hep-th, 2021)"
+source = "arxiv:2105.07067v1"
+sha256 = "4916d9a53873ba7a9e2d46cbe382be5e376e8bf00c9a8a58f27838f1e5e53ece"
+main = "thesis.tex"
+tags = ["arxiv", "physics", "report", "tikz", "tikz-cd", "subcaption", "hyperref", "xcolor", "mathtools", "amsthm", "tocloft", "tikz-heavy", "figures", "bbl", "large"]
+
+[[entry]]
+name = "2109.01794v1"
+title = "Spherically symmetric space-times in generalized hybrid metric-Palatini gravity (gr-qc, 2021)"
+source = "arxiv:2109.01794v1"
+sha256 = "cb78b974a7a37c3d894f33b6fb9f52577db322b5ba50798ca1a5d0ecc961046e"
+main = "g-hyb-sph-e.tex"
+tags = ["arxiv", "physics", "article", "hyperref", "figures"]
+
+[[entry]]
+name = "2109.12969v1"
+title = "Challenging the Semi-Supervised VAE Framework for Text Classification (cs.CL, 2021)"
+source = "arxiv:2109.12969v1"
+sha256 = "3605dff9daab2b6756e76121d6e4c6f69356179150aa89fa1ffab669d521ebfb"
+main = "emnlp2021.tex"
+tags = ["arxiv", "cs", "article", "tikz", "natbib", "babel", "microtype", "algorithm2e", "subcaption", "hyperref", "xcolor", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2111.14495v3"
+title = "Colimits and cocompletions in internal higher category theory (math.CT, 2021)"
+source = "arxiv:2111.14495v3"
+sha256 = "d46a01714c970b82954a735d8b5936fa0a7e94a8b2a16f5f13a590ea1b7b7dec"
+main = "colimits.tex"
+tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "microtype", "hyperref", "mathtools", "amsthm", "bbl", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "2112.04637v1"
+title = "Efficient counterfactual estimation in semiparametric discrete choice models: a note on Chiong, Hsieh, and Shum (2017) (econ.EM, 2021)"
+source = "arxiv:2112.04637v1"
+sha256 = "b8c65e5ba509bab3b445354015e9219835f8626514ee9a7eacd7590176174f46"
+main = "main.tex"
+tags = ["arxiv", "econ", "article", "natbib", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2112.04723v1"
+title = "Covariate Balancing Sensitivity Analysis for Extrapolating Randomized Trials across Locations (econ.EM, 2021)"
+source = "arxiv:2112.04723v1"
+sha256 = "3474cb154ec09450cff3890452266bf93a3b606abe281ed4275a4c1ca17d70fe"
+main = "rct-paper.tex"
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "algorithm2e", "subcaption", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "2112.13290v1"
+title = "An equational approach to enriched distributivity (math.CT, 2021)"
+source = "arxiv:2112.13290v1"
+sha256 = "1f90f9a2bee019df88a44740f97e65007dab6cb2e140d229053cbf8de924ccd7"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "xy", "hyperref", "amsthm"]
+
+[[entry]]
+name = "2202.12205v2"
+title = "Is Neuro-Symbolic AI Meeting its Promise in Natural Language Processing? A Structured Review (cs.AI, 2022)"
+source = "arxiv:2202.12205v2"
+sha256 = "4efaa0a6bffbe19c59350a272305fdabfb9c5ec237f787fafbd92fd086896762"
+main = "NeSy_for_NLP_Review.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `figures/eps/nesy-table-diagram-eps-converted- to.pdf' not found: using draft setting."
+tags = ["arxiv", "cs", "iosart2x", "tcolorbox", "subfig", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2206.15266v2"
+title = "Explicit formula of deformation quantization with separation of variables for complex two-dimensional locally symmetric Kähler manifold (math.DG, 2022)"
+source = "arxiv:2206.15266v2"
+sha256 = "ed8ce88f9db73a9482a4c643dafd868539a3330d91f146c6a07d685f5121c683"
+main = "NCK2_paper_jnl_IJGMMP_rev_arXiV.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `ascmac.sty' not found."
+tags = ["arxiv", "math", "article", "amsthm"]
+
+[[entry]]
+name = "2207.01099v2"
+title = "Generalized Henneberg stable minimal surfaces (math.DG, 2022)"
+source = "arxiv:2207.01099v2"
+sha256 = "7c375131f85d61d2c18526c2520943024f65a34b4b61730407aa9ed1ad288597"
+main = "Henneberg.tex"
+tags = ["arxiv", "math", "article", "tikz-cd", "babel", "subcaption", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2207.07992v2"
+title = "A Comprehensive Empirical Investigation on Failure Clustering in Parallel Debugging (cs.SE, 2022)"
+source = "arxiv:2207.07992v2"
+sha256 = "915dffd700c5fa013d4d03c312cdfc40c5fd0296af1f4348b644c232ca0ebbc7"
+main = "clusteringInPD.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJKutf8.sty' not found."
+tags = ["arxiv", "cs", "elsarticle", "natbib", "tcolorbox", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2207.11400v1"
+title = "Wavelength-Resolution SAR Ground Scene Prediction Based on Image Stack (eess.IV, 2022)"
+source = "arxiv:2207.11400v1"
+sha256 = "4c88743672a7a278c95a919a7175232bd8d13cc9434e23e283e486f819dc7905"
+main = "ground-prediction-cleaned.tex"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'russian'. (babel)                Suggested actions:"
+tags = ["arxiv", "eess", "extarticle", "babel", "listings", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "forest"
+source = "texlive:forest.source"
+sha256 = "2347a903214f69ba370d435e11ccb6e7861cc781cf5e6de05a2231aae67248cb"
+main = "source/latex/forest/forest.dtx"
+tags = ["ctan", "ltxdoc", "tikz", "forest", "hyperref", "tikz-heavy", "dtx", "large"]
+
+[[entry]]
+name = "lipsum"
+source = "texlive:lipsum.source"
+sha256 = "ab0c82d94734d81daf31fc8b015ac32dd83f4f8751ac6088fc6a465695b00d1d"
+main = "source/latex/lipsum/lipsum.dtx"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'latin'. (babel)                Suggested actions:"
+tags = ["ctan", "l3doc", "tikz", "babel", "hyperref", "xcolor", "expl3", "dtx"]
+
+[[entry]]
+name = "mathtools"
+source = "texlive:mathtools.source"
+sha256 = "149ed4814430cda2219ba2c2d6b55062ccc6d053a2a8d7fe3711ea2ec5e7ce80"
+main = "source/latex/mathtools/mathtools.dtx"
+tags = ["ctan", "ltxdoc", "hyperref", "xcolor", "mathtools", "dtx"]
+
+[[entry]]
+name = "nicematrix"
+source = "texlive:nicematrix.doc"
+sha256 = "5ac55834a283a7d01b2003a3b8263d7b73b6bbe689a2c7b3bc6e248dbeecab9f"
+main = "doc/latex/nicematrix/nicematrix.tex"
+exclude = "lualatex exit 1, no PDF: ! Package nicematrix Error: Unknown key. (nicematrix)                The key 'create-blocks-in-col' is unknown for"
+tags = ["ctan", "article", "tikz", "polyglossia", "babel", "siunitx", "tcolorbox", "hyperref", "xcolor", "tocloft", "makeidx", "tikz-heavy", "expl3"]
+
+[[entry]]
+name = "nicematrix-code"
+source = "texlive:nicematrix.source"
+sha256 = "309fb2715f6c37bd965205f9e21d5caa4a23e65d48ee0740b6f8c8f3f340cf1c"
+main = "source/latex/nicematrix/nicematrix-code.dtx"
+tags = ["ctan", "l3doc", "tikz", "tikz-heavy", "expl3", "dtx", "large"]
+
+[[entry]]
+name = "fontspec"
+source = "texlive:fontspec.source"
+sha256 = "c31ef4be41ec0ec70e6f6b2790610f186d6b0c9c15409a8a4a8a658229fc7b81"
+main = "source/latex/fontspec/fontspec.ltx"
+exclude = "lualatex exit 1: ! LaTeX Error:  *** The fontspec documentation can only be typeset with `xelatex` ***"
+tags = ["ctan", "l3doc", "fontspec", "microtype", "xcolor", "tocloft", "expl3"]
+
+[[entry]]
+name = "fontspec-example"
+source = "texlive:fontspec.source"
+sha256 = "c31ef4be41ec0ec70e6f6b2790610f186d6b0c9c15409a8a4a8a658229fc7b81"
+main = "source/latex/fontspec/fontspec-example.tex"
+exclude = "lualatex exit 1: ! Package fontspec Error:  (fontspec)                The font \"Inconsolata\" cannot be found; this may"
+tags = ["ctan", "article", "fontspec", "microtype", "xcolor", "tocloft", "expl3"]
+
+[[entry]]
+name = "beameruserguide"
+source = "texlive:beamer.doc"
+sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
+main = "doc/latex/beamer/beameruserguide.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: File `beamerugthemedefault' not found."
+tags = ["ctan", "ltxdoc", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
+
+[[entry]]
+name = "beamer-conference-talk"
+source = "texlive:beamer.doc"
+sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
+main = "doc/latex/beamer/examples/a-conference-talk/beamerexample-conference-talk.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
+
+[[entry]]
+name = "beamer-lecture"
+source = "texlive:beamer.doc"
+sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
+main = "doc/latex/beamer/examples/a-lecture/beamerexample-lecture-beamer-version.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
+
+[[entry]]
+name = "beamer-conference-ornate"
+source = "texlive:beamer.doc"
+sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
+main = "doc/latex/beamer/solutions/conference-talks/conference-ornate-20min.en.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
+
+[[entry]]
+name = "beamer-generic-ornate"
+source = "texlive:beamer.doc"
+sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
+main = "doc/latex/beamer/solutions/generic-talks/generic-ornate-15min-45min.de.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
+
+[[entry]]
+name = "metropolis"
+source = "texlive:beamertheme-metropolis.source"
+sha256 = "308711b508e385913b08453ef3fd3415f06c19dad6c82682e0ddf2a60982a3b9"
+main = "source/latex/beamertheme-metropolis/metropolistheme.dtx"
+exclude = "lualatex exit 1: ! LaTeX Error: Loading a class or package in a group."
+tags = ["ctan", "ltxdoc", "tikz", "fontspec", "listings", "hyperref", "xcolor", "dtx"]
+
+[[entry]]
+name = "biblatex-01-introduction"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/01-introduction.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "biblatex-12-by-segment"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/12-references-by-segment.tex"
+tags = ["ctan", "book", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "biblatex-21-indexing"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/21-indexing-multiple.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "biblatex-31-numeric-comp"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/31-style-numeric-comp.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "2207.11976v1"
+title = "Differential testing for machine learning: an analysis for classification algorithms beyond deep learning (cs.SE, 2022)"
+source = "arxiv:2207.11976v1"
+sha256 = "83f6aed27a4253fd518efc0599874f6714ffce266a99bde3d3b093c331d9b2ef"
+main = "main.tex"
+tags = ["arxiv", "cs", "svjour3", "tikz", "natbib", "listings", "algorithm2e", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2207.12225v1"
+title = "Forecasting euro area inflation using a huge panel of survey expectations (econ.EM, 2022)"
+source = "arxiv:2207.12225v1"
+sha256 = "61f5f1c2f16354805fe455d06528c2b0baa6f171192d0b28379cc0d5f203d88a"
+main = "HOP.tex"
+tags = ["arxiv", "econ", "article", "natbib", "subcaption", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2207.12345v1"
+title = "The Mira-Titan Universe IV. High Precision Power Spectrum Emulation (astro-ph.CO, 2022)"
+source = "arxiv:2207.12345v1"
+sha256 = "83fdcb1058071287b46070734f4afa20050267811cb6b86ad9e4b1c871b94fa5"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "physics", "mn2e_arxiv", "natbib", "hyperref", "amsthm", "figures"]
+
+[[entry]]
+name = "2208.00832v1"
+title = "Scattering Amplitude Techniques in Classical Gauge Theories and Gravity (hep-th, 2022)"
+source = "arxiv:2208.00832v1"
+sha256 = "561cb4f30fc74535e959b44c2ada3fa42149cf61c97be99e5e72faed9053aac7"
+main = "thesis.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `feynmp-auto.sty' not found."
+tags = ["arxiv", "physics", "book", "natbib", "babel", "cleveref", "subcaption", "hyperref", "mathtools", "figures", "bbl"]
+
+[[entry]]
+name = "2211.03009v1"
+title = "Generalization and Personalization of Mobile Sensing-Based Mood Inference Models: An Analysis of College Students in Eight Countries (cs.HC, 2022)"
+source = "arxiv:2211.03009v1"
+sha256 = "3c866a5053c86653f6871ec2994b4cc2d00dece451e09a841a8ae19f47c82add"
+main = "00-main.tex"
+exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "babel", "microtype", "tcolorbox", "algorithm2e", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2303.03476v3"
+title = "iBall: Augmenting Basketball Videos with Gaze-moderated Embedded Visualizations (cs.HC, 2023)"
+source = "arxiv:2303.03476v3"
+sha256 = "eadacdbf95bb3f760c74db3d82a138670bf0e4b73cc6e65b9882ce38977baef3"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+tags = ["arxiv", "cs", "acmart", "biblatex", "natbib", "babel", "microtype", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2303.17260v1"
+title = "Twin Brownian particle method for the study of Oberbeck-Boussinesq fluid flows (physics.flu-dyn, 2023)"
+source = "arxiv:2303.17260v1"
+sha256 = "f940283b839ff3c5ebc8824540666ca2962c2960f4fc7981aa57d694ab623c32"
+main = "Main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "physics", "extarticle", "natbib", "babel", "subcaption", "hyperref", "amsthm", "figures"]
+
+[[entry]]
+name = "2304.09266v1"
+title = "A Berkovich Approach to Perfectoid Spaces (math.AG, 2023)"
+source = "arxiv:2304.09266v1"
+sha256 = "b60c85cbba77db97da511c4ead074d6de6e3745321909b9f50dc1bad74fa0320"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `bxcjkjatype.sty' not found."
+tags = ["arxiv", "math", "book", "tikz-cd", "hyperref", "amsthm"]
+
+[[entry]]
+name = "2305.05971v1"
+title = "Marginal deformations of Calabi-Yau hypersurface hybrids with (2,2) supersymmetry (hep-th, 2023)"
+source = "arxiv:2305.05971v1"
+sha256 = "872b5fbe4a97b2e0c368f0180de90e350786d1af71899c688c5642cf78060eff"
+main = "hypersurface_hybrid_defs_sub1.tex"
+tags = ["arxiv", "physics", "article", "tikz", "natbib", "hyperref", "amsthm", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2307.00730v1"
+title = "Variational construction of tubular and toroidal streamsurfaces for flow visualization (physics.flu-dyn, 2023)"
+source = "arxiv:2307.00730v1"
+sha256 = "6311d4baf94a8a76fc7336a97570b5aa39fe5e045a11b0e48a7c9a300f58e9e0"
+main = "RSPA_v2_kb.tex"
+tags = ["arxiv", "physics", "rsproca_new", "hyperref", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2311.08269v2"
+title = "Defining the boundaries: challenges and advances in identifying cells in microscopy images (q-bio.QM, 2023)"
+source = "arxiv:2311.08269v2"
+sha256 = "1fc4d79120b95f0bdd99f4c2a04cfddd5856230bf1793511a88f88fcdf66140c"
+main = "defining_boundaries.tex"
+tags = ["arxiv", "q-bio", "elsarticle", "natbib", "expl3", "bbl"]
+
+[[entry]]
+name = "2311.10213v1"
+title = "Permutation invariance, partition algebras and large $N$ matrix models (hep-th, 2023)"
+source = "arxiv:2311.10213v1"
+sha256 = "0e7f997958cf0527f1dc6b86ef55c2f62d59740196a87e8b4ba45f486cb3472a"
+main = "main.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Unknown option `mathletters' for package `ucs'."
+tags = ["arxiv", "physics", "book", "tikz", "natbib", "tcolorbox", "subcaption", "hyperref", "xcolor", "mathtools", "amsthm", "tikz-heavy", "bbl"]
+
+[[entry]]
+name = "2311.12527v1"
+title = "MetaStore: High-Performance Metagenomic Analysis via In-Storage Computing (cs.AR, 2023)"
+source = "arxiv:2311.12527v1"
+sha256 = "0c3af864389f75794d04018396ecac4abe9c7b99baa6e7bad386e10804b6d9e4"
+main = "main.tex"
+tags = ["arxiv", "cs", "ieeetran", "tikz", "tcolorbox", "subcaption", "hyperref", "xcolor", "mathtools", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2311.12781v1"
+title = "Quantifying Impairment and Disease Severity Using AI Models Trained on Healthy Subjects (cs.LG, 2023)"
+source = "arxiv:2311.12781v1"
+sha256 = "ff444114d55d32acd3042d27662d70e5220c584d030b64713d5f97f1f932f467"
+main = "sn-article.tex"
+tags = ["arxiv", "cs", "sn-jnl", "natbib", "listings", "algorithmicx", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2312.11087v1"
+title = "Few-cycle optical vortices for strong field physics (physics.optics, 2023)"
+source = "arxiv:2312.11087v1"
+sha256 = "d7dfa791787df7d98f59ad202c12ef6aa942471bd81c63e0b1ba3f7c0475af6a"
+main = "arxiv.tex"
+tags = ["arxiv", "physics", "opticajnl", "natbib", "babel", "microtype", "siunitx", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2312.11510v1"
+title = "QuadAttack: A Quadratic Programming Approach to Ordered Top-K Attacks (cs.CR, 2023)"
+source = "arxiv:2312.11510v1"
+sha256 = "138b0f6778f9173a29be3f5f6b32ffe05bbbd977d2a049c7cf56eb69e8840293"
+main = "main.tex"
+tags = ["arxiv", "cs", "article", "tikz", "natbib", "microtype", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2312.11968v1"
+title = "Multi-color nonreciprocal optical amplifier with spinning active optomechanics (physics.optics, 2023)"
+source = "arxiv:2312.11968v1"
+sha256 = "e4bb18ed970e8ce5762b550bbb25faf8f4b1486e96f7fd2b88ebb3e8482b7eb4"
+main = "Multi-color_nonreciprocal_optical_amplifier_with_spinning_active_optomechanics.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
+tags = ["arxiv", "physics", "revtex4-2", "siunitx", "hyperref", "xcolor"]
+
+[[entry]]
+name = "2312.14250v1"
+title = "HElium: A Language and Compiler for Fully Homomorphic Encryption with Support for Proxy Re-Encryption (cs.CR, 2023)"
+source = "arxiv:2312.14250v1"
+sha256 = "4a6496b706c384e2ccced9f69d5951e26fbe26ae36f40de693aaecc5d14460dc"
+main = "ms.tex"
+exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "babel", "microtype", "listings", "algorithm2e", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2401.06905v1"
+title = "Physics-Informed Convolutional Decoder (PICD): A novel approach for direct inversion of heterogeneous subsurface flow (physics.geo-ph, 2024)"
+source = "arxiv:2401.06905v1"
+sha256 = "8c0164cd335f8fe8a7ac7b59c200ee837c3fd100a0d9e236041ee67f174a108b"
+main = "arxiv.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `elsarticle.cls' not found."
+tags = ["arxiv", "physics", "elsarticle", "xcolor", "bbl"]
+
+[[entry]]
+name = "2401.14313v3"
+title = "Temperature Separation in a Vortex Tube and convection driven by vorticity (physics.flu-dyn, 2024)"
+source = "arxiv:2401.14313v3"
+sha256 = "02a0bbdfde4575d030194bb631e8d902b3468d97d50b602aac31ce8908c27205"
+main = "Vortex.tex"
+exclude = "lualatex exit 0, no PDF"
+tags = ["arxiv", "physics", "aastex631", "pgfplots", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2403.02837v1"
+title = "Trajectory stabilization of nonlocal continuity equations by localized controls (math.OC, 2024)"
+source = "arxiv:2403.02837v1"
+sha256 = "b0ec4916eca8fc825ed4f1e3aa653d8554ece8a9c3fd701ee8b02264acb13693"
+main = "controllability.tex"
+tags = ["arxiv", "math", "amsart", "pgfplots", "tikz-cd", "biblatex", "tcolorbox", "subcaption", "hyperref", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "2403.17730v1"
+title = "On Structural Non-commutativity in Affine Feedback of SISO Nonlinear Systems (math.OC, 2024)"
+source = "arxiv:2403.17730v1"
+sha256 = "49f9387e15ab1e8fedddd1cec6c901ce03d6f019f3f57e6ce3ff4665cb9b85fa"
+main = "MTNS_v1.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "ifacconf", "tikz", "tikz-cd", "xy", "natbib", "subcaption", "mathtools"]
+
+[[entry]]
+name = "biblatex-52-authoryear-comp"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/52-style-authoryear-comp.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "biblatex-63-authortitle"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/63-style-authortitle-icomp.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "biblatex-72-verbose-note"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/72-style-verbose-note.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "biblatex-96-dates"
+source = "texlive:biblatex.doc"
+sha256 = "1a7a3cb22e415d35a1bea25a70ed9048e119b55fc53ac708546a89078b3d99b5"
+main = "doc/latex/biblatex/examples/96-dates.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "imakeidx", "makeidx"]
+
+[[entry]]
+name = "interface3"
+source = "texlive:l3kernel.doc"
+sha256 = "e5e3755ed548f768e75a5efdda86514a8b5b487418b6e2f745953fb164f051ba"
+main = "doc/latex/l3kernel/interface3.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `l3bootstrap.dtx' not found."
+tags = ["ctan", "l3doc", "tikz", "siunitx", "hyperref", "expl3"]
+
+[[entry]]
+name = "l3styleguide"
+source = "texlive:l3kernel.doc"
+sha256 = "e5e3755ed548f768e75a5efdda86514a8b5b487418b6e2f745953fb164f051ba"
+main = "doc/latex/l3kernel/l3styleguide.tex"
+tags = ["ctan", "l3doc", "tikz", "siunitx", "hyperref", "expl3"]
+
+[[entry]]
+name = "amsldoc"
+source = "texlive:amsmath.doc"
+sha256 = "cd947ff2a11dccb83e680c8c833e07f299995be4f1c18958f683815be5ab9a68"
+main = "doc/latex/amsmath/amsldoc.tex"
+tags = ["ctan", "amsldoc", "hyperref", "amsthm", "imakeidx"]
+
+[[entry]]
+name = "amsmath-dtx"
+source = "texlive:amsmath.source"
+sha256 = "4d99b6f133ed2efa1877923039bc68e27a1d168e7959a3293a4071f8823ec731"
+main = "source/latex/amsmath/amsmath.dtx"
+tags = ["ctan", "amsdtx", "dtx", "large"]
+
+[[entry]]
+name = "hyperref"
+source = "texlive:hyperref.doc"
+sha256 = "bd1912bb237eee8ccbf9463adfaf3cf1d3267fc1985930d2b4adcadd814ee9ab"
+main = "doc/latex/hyperref/hyperref-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `bmhydoc.sty' not found."
+tags = ["ctan", "article", "natbib", "fontspec", "babel", "hyperref", "makeidx"]
+
+[[entry]]
+name = "geometry"
+source = "texlive:geometry.source"
+sha256 = "02be89c8762d28fde935b5f540f0012cd3e06952bb27217de18f7de1e056d0d8"
+main = "source/latex/geometry/geometry.dtx"
+tags = ["ctan", "ltxdoc", "babel", "hyperref", "dtx"]
+
+[[entry]]
+name = "xcolor"
+source = "texlive:xcolor.source"
+sha256 = "8a3239ea141dbe750b7e1a56b315d215a4aad73fbac7906f1500e071d24ee02c"
+main = "source/latex/xcolor/xcolor.dtx"
+tags = ["ctan", "ltxdoc", "pstricks", "hyperref", "xcolor", "amsthm", "expl3", "dtx", "large"]
+
+[[entry]]
+name = "2403.17849v1"
+title = "Multi Agent Pathfinding for Noise Restricted Hybrid Fuel Unmanned Aerial Vehicles (math.OC, 2024)"
+source = "arxiv:2403.17849v1"
+sha256 = "612b0b3927ca3bbaa37c900588911ef0de811f378ff6f340a8a517f7a544b0c5"
+main = "main.tex"
+tags = ["arxiv", "math", "ieeeconf", "algorithm2e", "bbl"]
+
+[[entry]]
+name = "2404.14305v1"
+title = "\"I Upload...All Types of Different Things to Say, the World of Blindness Is More Than What They Think It Is\": A Study of Blind TikTokers' Identity Work from a Flourishing Perspective (cs.HC, 2024)"
+source = "arxiv:2404.14305v1"
+sha256 = "82383d0252e11e6017d249b12bdd326c5abc1c2ea3a614553e85e33cfd529730"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+tags = ["arxiv", "cs", "acmart", "natbib", "babel", "microtype", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2407.18410v1"
+title = "IDEAL characterization of vacuum pp-waves (gr-qc, 2024)"
+source = "arxiv:2407.18410v1"
+sha256 = "0adffb510829680d5fe764a97ed0bde8008a53b543c0f92d8527a8bec180a24f"
+main = "pp-manuscript.tex"
+tags = ["arxiv", "physics", "article", "tikz", "hyperref", "xcolor", "amsthm", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2408.11532v2"
+title = "Classification of Mitral Regurgitation from Cardiac Cine MRI using Clinically-Interpretable Morphological Features (eess.IV, 2024)"
+source = "arxiv:2408.11532v2"
+sha256 = "77e460efeff8bb0c6b5dd1dba1c1fd49172bba6eb95edf1215ee0fd77b0759f1"
+main = "paper_v1.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `landmarks_n_fitted_ellipse_v2-eps-converted-t o.pdf' not found: using draft setting."
+tags = ["arxiv", "eess", "llncs", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2501.15954v1"
+title = "Pressure robust finite element discretizations of the nonlinear Stokes equations (math.NA, 2025)"
+source = "arxiv:2501.15954v1"
+sha256 = "bbee72595ca4073f6c2126e320556c4ef973f790936130645d9a6c522716e881"
+main = "main.tex"
+tags = ["arxiv", "math", "amsart", "biblatex", "subfig", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2501.17411v1"
+title = "A Genetic Algorithm-Based Approach for Automated Optimization of Kolmogorov-Arnold Networks in Classification Tasks (cs.NE, 2025)"
+source = "arxiv:2501.17411v1"
+sha256 = "122f9897acec65f520acaae13bdf2bb0400f1886bc706dfb1d259dbf8d45e335"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "cs", "ieeetran", "siunitx", "algorithmicx", "subfig", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2501.17555v1"
+title = "An Exceptional Dataset For Rare Pancreatic Tumor Segmentation (cs.CV, 2025)"
+source = "arxiv:2501.17555v1"
+sha256 = "a6da3aec4496b10acd4a2d3a1f50914371a7886fdefe25a5c3e35d23004fcfa1"
+main = "IEEE-conference-template-062824.tex"
+tags = ["arxiv", "cs", "ieeetran", "xcolor", "bbl"]
+
+[[entry]]
+name = "2501.17578v1"
+title = "Music2Latent2: Audio Compression with Summary Embeddings and Autoregressive Decoding (cs.SD, 2025)"
+source = "arxiv:2501.17578v1"
+sha256 = "27dd67b7fd6e339f444ebd16db082981216762a9c1d81274927b693cd73f7957"
+main = "conference_101719.tex"
+tags = ["arxiv", "cs", "ieeetran", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2501.18013v1"
+title = "A comprehensive numerical investigation of a coupled mathematical model of neuronal excitability (math.NA, 2025)"
+source = "arxiv:2501.18013v1"
+sha256 = "52e7d21052e37b9827c973995b551f8a7a3efb8ddd77eeb869f503f886b3e8b0"
+main = "fhnbg.tex"
+tags = ["arxiv", "math", "article", "natbib", "microtype", "hyperref", "mathtools", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2502.03728v1"
+title = "A high order correction to the Lax-Friedrich's method for approximating stationary Hamilton-Jacobi equations (math.NA, 2025)"
+source = "arxiv:2502.03728v1"
+sha256 = "09d632a51a5866f83613395aec6851ab7cee07769a58becfd9ea943488d8732b"
+main = "FD_HJ_LF_v4.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `siamltex.cls' not found."
+tags = ["arxiv", "math", "siamltex", "tikz", "pgfplots"]
+
+[[entry]]
+name = "2502.07941v1"
+title = "An introduction to Malliavin calculus (math.PR, 2025)"
+source = "arxiv:2502.07941v1"
+sha256 = "d22de4f62d03356c97e067e40743b090615a360b55a6281879a7934a52fac5d0"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "article", "xy", "hyperref", "xcolor", "amsthm", "thmtools"]
+
+[[entry]]
+name = "2508.08582v1"
+title = "CoSight: Exploring Viewer Contributions to Online Video Accessibility Through Descriptive Commenting (cs.HC, 2025)"
+source = "arxiv:2508.08582v1"
+sha256 = "040f8c93fbdf7874bc6ac983a2ca34b3e6145e0fd5ff12d1d8d3dca577f647e9"
+main = "main.tex"
+tags = ["arxiv", "cs", "acmart", "natbib", "unicode-math", "babel", "microtype", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2510.17462v2"
+title = "ORIX: Orchestration of RIS with xApps for Smart Wireless Factory Environments (eess.SP, 2025)"
+source = "arxiv:2510.17462v2"
+sha256 = "5abe3e3f27915bead3c4b5f8a9451ac04f7651523699b777010b205d78dd23bd"
+main = "main_r3.tex"
+tags = ["arxiv", "eess", "ieeetran", "subcaption", "xcolor"]
+
+[[entry]]
+name = "2608.07724v1"
+title = "Communication-efficient parallel Bruhat decomposition (cs.DS, 2026)"
+source = "arxiv:2608.07724v1"
+sha256 = "5e366249f5cbf0964c47a23e3bec3524f54e938b8578f8612d3136283584ccdb"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `llncs.cls' not found."
+tags = ["arxiv", "cs", "llncs", "tikz"]
+
+[[entry]]
+name = "astro-ph-0012527v1"
+title = "On the source of QPO of the black hole candidate GRS1915+105: some new observations and their interpretation (astro-ph, 2000)"
+source = "arxiv:astro-ph/0012527v1"
+sha256 = "4634eda13ec470f36dabb9fa2b2d6114517042543ac04c5934368ea22315e481"
+main = "anmnr.tex"
+exclude = "lualatex exit 1, no PDF: ! I can't find file `psfig.tex'. l.2 \\input psfig.tex"
+tags = ["arxiv", "physics", "mn"]
+
+[[entry]]
+name = "cond-mat-0510721v2"
+title = "Collective modes of Fermi superfluid containing vortices along the BEC-BCS crossover (cond-mat.mes-hall, 2005)"
+source = "arxiv:cond-mat/0510721v2"
+sha256 = "faaf6ed93b1959da091bd2f85b8f8bc1086744f4a2f473250203eb92e29b1625"
+main = "vortex.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4"]
+
+[[entry]]
+name = "hep-ph-0109276v1"
+title = "Oscillating scalar-field dark matter in supergravity (hep-ph, 2001)"
+source = "arxiv:hep-ph/0109276v1"
+sha256 = "53bacdb120e834678139618b0393d8ef3300bce32654121fc7b84a01b0c32c84"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `JHEP.cls' not found."
+tags = ["arxiv", "physics", "jhep"]
+
+[[entry]]
+name = "hep-th-0403146v1"
+title = "On infinite-dimensional representations of the rotation group and Dirac monopole (hep-th, 2004)"
+source = "arxiv:hep-th/0403146v1"
+sha256 = "96361b44bd20f72e983cde7369d768c00b4f9afe12aaf85dae52053dca4c2981"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `JHEP3.cls' not found."
+tags = ["arxiv", "physics", "jhep3"]
+
+[[entry]]
+name = "math-0511268v1"
+title = "Some recent aspects of random conformally invariant systems (math.PR, 2005)"
+source = "arxiv:math/0511268v1"
+sha256 = "4e4cea1b0c30f5c1959d33d003622b4646ed619ea1e82b3d0c63b37310403de4"
+main = "paper.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Unknown graphics extension: .pstex."
+tags = ["arxiv", "math", "article"]
+
+[[entry]]
+name = "microtype"
+source = "texlive:microtype.source"
+sha256 = "b8a1a0fd2656fd1dc1a94f98f7bc2ecf575faef0ef7307e0b9d2d9bc980c9c9d"
+main = "source/latex/microtype/microtype.dtx"
+exclude = "lualatex exit 1: ! Paragraph ended before \\indexspace was complete. <to be read again>"
+tags = ["ctan", "ltxdoc", "tikz", "fontspec", "microtype", "listings", "hyperref", "xcolor", "expl3", "dtx"]
+
+[[entry]]
+name = "fancyhdr"
+source = "texlive:fancyhdr.source"
+sha256 = "86281e6b5f93f186ea79dc3a1ad381f722dd1dbaaf22e371f38e70d9734d8787"
+main = "source/latex/fancyhdr/fancyhdr.dtx"
+exclude = "lualatex exit 1: ! LaTeX Error: \\verb ended by end of line."
+tags = ["ctan", "l3doc", "tikz", "subcaption", "hyperref", "makeidx", "expl3", "dtx"]
+
+[[entry]]
+name = "todonotes"
+source = "texlive:todonotes.source"
+sha256 = "cd88813adaeda68f973f2406741490b4943a99005edf09cc61901c08dc2f8bdf"
+main = "source/latex/todonotes/todonotes.dtx"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `img/AlteredAppearenceOfListOfTodos.png' not f ound: using draft setting."
+tags = ["ctan", "ltxdoc", "tikz", "hyperref", "xcolor", "tikz-heavy", "dtx"]
+
+[[entry]]
+name = "cleveref"
+source = "texlive:cleveref.source"
+sha256 = "e4b6cc05ad553e7ce365607a05af63c2a39b2ff27081015257dea6b007f622d8"
+main = "source/latex/cleveref/cleveref.dtx"
+tags = ["ctan", "ltxdoc", "cleveref", "hyperref", "dtx", "large"]
+
+[[entry]]
+name = "algorithm2e"
+source = "texlive:algorithm2e.doc"
+sha256 = "438a9759f885bfbc560774b136dd2b02aa8b2219163bd5a9f641f267614343d4"
+main = "doc/latex/algorithm2e/algorithm2e.tex"
+exclude = "lualatex exit 1, no PDF: ! String contains an invalid utf-8 sequence. l.1483 ...(s) of comment\\}\\macind{tcc}: comment ``"
+tags = ["ctan", "article", "algorithm2e", "hyperref", "makeidx"]
+
+[[entry]]
+name = "fontawesome5"
+source = "texlive:fontawesome5.doc"
+sha256 = "ee250bfc00c44d6ec4f4bb3480783364322fad214311120d3d9c3ad71562bd81"
+main = "doc/fonts/fontawesome5/fontawesome5.tex"
+tags = ["ctan", "scrartcl", "hyperref", "expl3"]
+
+[[entry]]
+name = "standalone"
+source = "texlive:standalone.source"
+sha256 = "9306813f7fca86b97151b4c167bd1e0b35b2c01dad933d8d0f8001c96b464580"
+main = "source/latex/standalone/standalone.dtx"
+exclude = "lualatex exit 1: ! Undefined control sequence. \\newverbcommand@settings ->\\let \\verb@orig@egroup"
+tags = ["ctan", "ydoc", "tikz", "pstricks", "figures", "dtx"]
+
+[[entry]]
+name = "pgfgantt"
+source = "texlive:pgfgantt.source"
+sha256 = "5bdb8df93dd4523b78f68b898887d3bc9913093b56805f36cd295ee07b388e4d"
+main = "source/latex/pgfgantt/pgfgantt.dtx"
+exclude = "lualatex exit 1: ! Improper alphabetic constant. <to be read again>"
+tags = ["ctan", "scrartcl", "tikz", "babel", "listings", "pgfgantt", "hyperref", "xcolor", "dtx"]
+
+[[entry]]
+name = "examdoc"
+source = "texlive:exam.doc"
+sha256 = "3546b05210c96637d7094136fef2b8a9af45ae754b712e0ec38d9a026d4e9950"
+main = "doc/latex/exam/examdoc.tex"
+tags = ["ctan", "exam", "hyperref", "xcolor", "makeidx", "large"]
+
+[[entry]]
+name = "memman"
+source = "texlive:memoir.doc"
+sha256 = "10afa2fc20f742fb278082310c87c151cc2a53f6be6968720475bcb54d44da6c"
+main = "doc/latex/memoir/memman.tex"
+exclude = "lualatex exit 1: ! Class memoir Error: For the manual we are missing \"trims-example.pdf\", please run pdflatex on \"trims-example.tex\" before proceeding."
+tags = ["ctan", "memoir", "tikz", "natbib", "babel", "hyperref", "xcolor", "expl3", "figures"]
+
+[[entry]]
+name = "lua-ul"
+source = "texlive:lua-ul.source"
+sha256 = "3c4d555572029bd3ad43a88b0070877df95c5da8b8096cb33dac23f68185604a"
+main = "source/lualatex/lua-ul/lua-ul.dtx"
+tags = ["ctan", "article", "hyperref", "expl3", "dtx"]
+
+[[entry]]
+name = "listings"
+source = "texlive:listings.source"
+sha256 = "75d31ced9b0d05d0824b5b7bad40fbf8f963c08422ce75f12bcc16ae9265a44d"
+main = "source/latex/listings/listings.dtx"
+exclude = "lualatex exit 1: ! Extra }, or forgotten \\endgroup. l.337   \\item definelanguage}"
+tags = ["ctan", "ltxdoc", "listings", "hyperref", "xcolor", "dtx"]
+
+[[entry]]
+name = "pgfplotsexample"
+source = "texlive:pgfplots.doc"
+sha256 = "b6744ac3e074295e4752b3a9cc742b1b2970f603e1adedf8970aed5b7d320af1"
+main = "doc/latex/pgfplots/pgfplotsexample.tex"
+tags = ["ctan", "article", "tikz", "pgfplots"]
+
+[[entry]]
+name = "1005.0023v1"
+title = "Limit theory for planar Gilbert tessellations (math.PR, 2010)"
+source = "arxiv:1005.0023v1"
+sha256 = "e97c0cb08daf3008ce0d60b53c6fe11800f170ab9c4cf8be352fa1bc36df45f5"
+main = "GilbertTesselationArxiv.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\negmedspace already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "math", "article"]
+
+[[entry]]
+name = "1005.0150v1"
+title = "Martingale-type processes indexed by the real line (math.PR, 2010)"
+source = "arxiv:1005.0150v1"
+sha256 = "1d43ca835c1005e8ce292e5c6072ca0c7f57d5e51714a5e1a48715daa821c01b"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "article", "babel", "mathtools", "amsthm"]
+
+[[entry]]
+name = "1204.2148v1"
+title = "Moduli Spaces of Instantons on Toric Noncommutative Manifolds (math-ph, 2012)"
+source = "arxiv:1204.2148v1"
+sha256 = "1267ff3f9b6da3eda4a8e7c96417a1797b13ca1e409079bbfea9469e518461ff"
+main = "main.tex"
+tags = ["arxiv", "physics", "amsart", "babel"]
+
+[[entry]]
+name = "1205.3705v3"
+title = "Lie algebras in symmetric monoidal categories (math.QA, 2012)"
+source = "arxiv:1205.3705v3"
+sha256 = "5001b796a2d8f75df2bdacb0fbd22a374ed52587efdc2f8429114e1b5433ff18"
+main = "Vogel_reps.3.02.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `draw2-eps-converted-to.pdf' not found: using  draft setting."
+tags = ["arxiv", "math", "amsart", "figures"]
+
+[[entry]]
+name = "1303.0724v1"
+title = "Affine Connection Induced from The Horizontal lift on a Cross-section (math.DG, 2013)"
+source = "arxiv:1303.0724v1"
+sha256 = "8fb85546d0c734663b53d1a4b6bbe3e066c1e5c83996050b84686d0ea05cda2d"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `tcilatex.tex' not found."
+tags = ["arxiv", "math", "article"]
+
+[[entry]]
+name = "1304.4924v1"
+title = "On the push-out space (math.DG, 2013)"
+source = "arxiv:1304.4924v1"
+sha256 = "ed4ae4a6bfec27e1138a450920d24ad22bc4e7fbe94d41cd74f74990f5b93a3c"
+main = "fathifaghfouri.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+tags = ["arxiv", "math", "amsart", "figures"]
+
+[[entry]]
+name = "1403.0736v3"
+title = "Fast Prediction with SVM Models Containing RBF Kernels (stat.ML, 2014)"
+source = "arxiv:1403.0736v3"
+sha256 = "f1529f64a56056e7aacc16805c2f506389a79d7dd03ecf386e534e153c424c5a"
+main = "siam-paper.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `maclaurin_err-eps-converted-to.pdf' not found : using draft setting."
+tags = ["arxiv", "stat", "article", "tikz", "natbib", "bbl"]
+
+[[entry]]
+name = "1403.2150v1"
+title = "Constraint-based Causal Discovery from Multiple Interventions over Overlapping Variable Sets (stat.ML, 2014)"
+source = "arxiv:1403.2150v1"
+sha256 = "e0588c5eaf390c0e6b73a230671c8421134fa77ac94d4cb87bee345d83446c4f"
+main = "triantafillou13a-arxiv.tex"
+tags = ["arxiv", "stat", "article", "tikz", "pgfplots", "natbib", "algorithm2e", "mathtools", "tikz-heavy", "figures", "bbl"]
+
+[[entry]]
+name = "1403.4608v1"
+title = "Can Cascades be Predicted? (cs.SI, 2014)"
+source = "arxiv:1403.4608v1"
+sha256 = "c653b05cfb7c48c4b050478e013ac20ded5cb7496f20ba9f93f87444e03de594"
+main = "paper-fb.tex"
+tags = ["arxiv", "cs", "sig-alternate", "subcaption", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "1403.5998v1"
+title = "Algebraic K-theory of strict ring spectra (math.AT, 2014)"
+source = "arxiv:1403.5998v1"
+sha256 = "da3623ded95edbece6da42cacd681fa32cb176ae360f5271d20c019d5efe0aa9"
+main = "aktosrs.tex"
+exclude = "lualatex exit 1: ! Paragraph ended before \\@tempa was complete. <to be read again>"
+tags = ["arxiv", "math", "icmart", "xy"]
+
+[[entry]]
+name = "1403.6402v2"
+title = "Crystalline aspects of geography of low dimensional varieties I: Numerology (math.AG, 2014)"
+source = "arxiv:1403.6402v2"
+sha256 = "5e9d806f78948f8bdcae48805f2d0b06a8b83e56e65e8fe2b66db568f2dc7f88"
+main = "geography12.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "tikz", "pgfplots", "subfig", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "1403.6443v3"
+title = "The Hodge-de~Rham Theory of Modular Groups (math.AG, 2014)"
+source = "arxiv:1403.6443v3"
+sha256 = "78e2aae538adcfef7e2793a138fcf29283b3007ae48892907d8bec908a3bd67d"
+main = "modular_gps.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "amsart", "xy"]
+
+[[entry]]
+name = "1505.05259v4"
+title = "SAF: Stochastic Adaptive Forwarding in Named Data Networking (cs.NI, 2015)"
+source = "arxiv:1505.05259v4"
+sha256 = "ebb35676eda27a287584c38d5d76a45a1428f62e42f0f1087e2f42b540d76467"
+main = "saf.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\AtBeginEnvironment already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "cs", "ieeetran", "subfig", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1505.06608v8"
+title = "Towards Optimal Adaptive Wireless Communications in Unknown Environments (cs.NI, 2015)"
+source = "arxiv:1505.06608v8"
+sha256 = "db93497bbf732a8955b3469388fd292f8905af46318b12d13ebbe14e383a5868"
+main = "_IEEE_TWC_2015_-clean-arvix-revised.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+tags = ["arxiv", "cs", "ieeetran", "figures"]
+
+[[entry]]
+name = "1505.07287v1"
+title = "On the notion of fuzzy shadowing property (math.DS, 2015)"
+source = "arxiv:1505.07287v1"
+sha256 = "015f3f31e5c609ab04f8dccf62fb4d393fc43e1b640789336b5f6c1a306686eb"
+main = "on_the_notion_of_fuzzy_shadowing_property.tex"
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.156 ...n by recalling some pertinent concepts.\\\\"
+tags = ["arxiv", "math", "amsart", "amsthm"]
+
+[[entry]]
+name = "pgfmanual"
+source = "texlive:pgf.doc"
+sha256 = "dd3ee60e6565b0e9aef411d342a5896a76d407b061e75ca49767322009c689aa"
+main = "doc/generic/pgf/pgfmanual.tex"
+timeout = 2721
+tags = ["ctan", "ltxdoc", "tikz", "listings", "hyperref", "imakeidx", "tikz-heavy", "figures", "large"]
+
+[[entry]]
+name = "1506.06469v1"
+title = "Ergodization time for linear flows on tori via geometry of numbers (math.DS, 2015)"
+source = "arxiv:1506.06469v1"
+sha256 = "dc6bc6ff2bfcc3b87be549490390b9f349d32348cc4093aa9acdc4f702483ce1"
+main = "Ergod.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "article", "babel", "amsthm", "bbl"]
+
+[[entry]]
+name = "1506.06575v2"
+title = "Impact of Node Speed on Throughput of Energy-Constrained Mobile Networks with Wireless Power Transfer (cs.IT, 2015)"
+source = "arxiv:1506.06575v2"
+sha256 = "6b81bfaee7d925f4877d9f5758ef48e3e1b9cc8ec768402124323bb40127a1df"
+main = "JCN_Mobility_WPT.tex"
+tags = ["arxiv", "cs", "jcntran", "figures"]
+
+[[entry]]
+name = "1506.07279v1"
+title = "Degenerate behavior in non-hyperbolic semigroup actions on the interval: fast growth of periodic points and universal dynamics (math.DS, 2015)"
+source = "arxiv:1506.07279v1"
+sha256 = "23d90d3aed1e33ba07362961c8fad5fe9e33160b5991fb233c982775986e6efc"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `connect1-eps-converted-to.pdf' not found: usi ng draft setting."
+tags = ["arxiv", "math", "article", "amsthm"]
+
+[[entry]]
+name = "1604.08121v2"
+title = "On Polynomial Approximations to ${AC}^0$ (cs.CC, 2016)"
+source = "arxiv:1604.08121v2"
+sha256 = "a7232ffe164d818f085013ee144e0317bec64a45acb905704d223c028e7bb5e9"
+main = "ac0-poly-lbds.tex"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'russian'. (babel)                Suggested actions:"
+tags = ["arxiv", "cs", "article", "babel", "cleveref", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "1606.07611v3"
+title = "Massive scalar field on (A)dS space from a massless conformal field in $\\mathbb{R}^6$ (gr-qc, 2016)"
+source = "arxiv:1606.07611v3"
+sha256 = "378b516642b801384f7e445253df0ee494fbc2b1d5077840c960477efb337463"
+main = "KGMassive-HugQueRenV3.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "hyperref", "bbl"]
+
+[[entry]]
+name = "1606.07628v2"
+title = "Emergent geometry, thermal CFT and surface/state correspondence (hep-th, 2016)"
+source = "arxiv:1606.07628v2"
+sha256 = "32ef4cd29cde2f633e4b9feb94c09d51d9c51d14b81666594e16cd0ded634dbe"
+main = "EmergentGeometry.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "hyperref"]
+
+[[entry]]
+name = "1606.08005v3"
+title = "Linear Stability of the Non-Extreme Kerr Black Hole (math-ph, 2016)"
+source = "arxiv:1606.08005v3"
+sha256 = "8b432b3e62c1cd77d399950bb8af334819138faa810498ef83e2e0c68993380f"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pst-grad.sty' not found."
+tags = ["arxiv", "physics", "amsart", "mathtools"]
+
+[[entry]]
+name = "1606.08073v2"
+title = "Emergent Space-Time via a Geometric Renormalization Method (gr-qc, 2016)"
+source = "arxiv:1606.08073v2"
+sha256 = "18ca4a9318e67dea889cd7c91f7211e418c0429408f9913efa1c9aa50b976c89"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "xy", "babel", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "1607.03938v2"
+title = "Tolerant Junta Testing and the Connection to Submodular Optimization and Function Isomorphism (cs.DS, 2016)"
+source = "arxiv:1607.03938v2"
+sha256 = "6113db9ffc3274504ac9144c066a10f37644e868f5c2c0e1fa79b7e3c9dd3f8f"
+main = "main-flattened-nocomments.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\c@fact already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "cs", "article", "algorithmicx", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "1607.05036v7"
+title = "Black holes in Einstein-Maxwell Theory (gr-qc, 2016)"
+source = "arxiv:1607.05036v7"
+sha256 = "846f7360ea59995573b04101e78bf7678f6273b3599438cbcc7fdfc3fe5f522e"
+main = "main.tex"
+tags = ["arxiv", "physics", "amsart"]
+
+[[entry]]
+name = "1607.05483v3"
+title = "On unconditional well-posedness for the periodic modified korteweg-de vries equation (math.AP, 2016)"
+source = "arxiv:1607.05483v3"
+sha256 = "9f020949c503abb61d576d4bf8085fd6d95974a93d004bd417f35ef47f6ada95"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "amsart", "amsthm"]
+
+[[entry]]
+name = "1703.00748v1"
+title = "A yield-cost tradeoff governs Escherichia coli's decision between fermentation and respiration in carbon-limited growth (q-bio.MN, 2017)"
+source = "arxiv:1703.00748v1"
+sha256 = "c3395fbfcae7087bc6950a54bea01b2370ded6dd49073dab7b165f25391f3a38"
+main = "tradeoff_main+SI.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.1 \\pdfoutput"
+tags = ["arxiv", "q-bio", "revtex4-1", "hyperref", "xcolor", "mathtools", "bbl"]
+
+[[entry]]
+name = "1707.00854v1"
+title = "The emergence of the two cell fates and their associated switching for a negative auto-regulating gene (q-bio.MN, 2017)"
+source = "arxiv:1707.00854v1"
+sha256 = "af32695877251917bca765fd3b99edd68efae657f8f89179307aca5f7aef9822"
+main = "JZL.tex"
+tags = ["arxiv", "q-bio", "article", "hyperref", "xcolor", "makeidx"]
+
+[[entry]]
+name = "1707.02104v2"
+title = "Planar S-systems: Global stability and the center problem (math.DS, 2017)"
+source = "arxiv:1707.02104v2"
+sha256 = "b1a64b8884b800d936826cdecd99291c643fdf7a5d74f46885c55249b1989bf9"
+main = "S-systems_REVISION_SM.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "article", "xy", "hyperref", "mathtools", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1707.07422v2"
+title = "Simplification of Markov chains with infinite state space and the mathematical theory of random gene expression bursts (q-bio.MN, 2017)"
+source = "arxiv:1707.07422v2"
+sha256 = "df7af8750891b650c7c816bc8baae0528e9cd9f9e7147d8b00970aef3c820ee5"
+main = "Version_3.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `picins.sty' not found."
+tags = ["arxiv", "q-bio", "article", "natbib", "microtype", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "1708.06463v1"
+title = "The Triple-Pair Construction for Weighted $ω$-Pushdown Automata (cs.FL, 2017)"
+source = "arxiv:1708.06463v1"
+sha256 = "c2b6ddc5d5cff182672f66dbda18ee9ba32d0281fbd9c51c9b75ad1764c7b4e6"
+main = "05-droste.tex"
+tags = ["arxiv", "cs", "eptcs", "hyperref", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "1708.06466v1"
+title = "Descriptional Complexity of Non-Unary Self-Verifying Symmetric Difference Automata (cs.FL, 2017)"
+source = "arxiv:1708.06466v1"
+sha256 = "b75b02e75c061be0b0f54470dea918b1abd4f1aed4f7b20c4a65bb95fc3dc74e"
+main = "08-marais.tex"
+tags = ["arxiv", "cs", "eptcs", "tikz", "hyperref", "amsthm", "tikz-heavy", "expl3", "figures", "bbl"]
+
+[[entry]]
+name = "1708.06469v1"
+title = "A New Sensing 5'-->3' Watson-Crick Automata Concept (cs.FL, 2017)"
+source = "arxiv:1708.06469v1"
+sha256 = "c955b15f8e0e5a9c586e774fee9c01ab85447dee99742b11a4b164127bd45ae7"
+main = "21-parchami.tex"
+tags = ["arxiv", "cs", "eptcs", "subfig", "hyperref", "amsthm", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "1712.03236v2"
+title = "Black hole mass formula in the membrane paradigm (gr-qc, 2017)"
+source = "arxiv:1712.03236v2"
+sha256 = "afc429581c00c4819ec0565c7b5a9092ca25e6d78d884e09aa91b6884b7ffe2f"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4"]
+
+[[entry]]
+name = "1712.03277v1"
+title = "On Bipartite Operators Defined by Completely Different Permutations (math-ph, 2017)"
+source = "arxiv:1712.03277v1"
+sha256 = "eef0f7b8b36c8ced5316ea2516b2a7a95fe0cf7b8ebe0448e9d99cd96f037467"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4"]
+
+[[entry]]
+name = "tikz-feynman"
+source = "texlive:tikz-feynman.doc"
+sha256 = "2390e87af8a3c2a5af1b18e4281f93c9a9cb922de8bb7654e70a025e1905ce15"
+main = "doc/latex/tikz-feynman/tikz-feynman.tex"
+exclude = "lualatex exit 1, no PDF: ! Package fontspec Error:  (fontspec)                The font \"Inconsolata-g\" cannot be found; this may"
+tags = ["ctan", "ltxdoc", "tikz", "biblatex", "fontspec", "babel", "microtype", "siunitx", "listings", "minted", "cleveref", "hyperref", "xcolor", "mathtools", "tocloft", "makeidx", "tikz-heavy"]
+
+[[entry]]
+name = "focus-demo"
+source = "texlive:beamertheme-focus.doc"
+sha256 = "99e72cdf40a7396554833e303abea15f959ffe33828dbf08d35eb0a040b7c0f9"
+main = "doc/latex/beamertheme-focus/focus-demo.tex"
+tags = ["ctan", "beamer"]
+
+[[entry]]
+name = "beamerposter-example"
+source = "texlive:beamerposter.doc"
+sha256 = "20417e47b68a8e73e74aff3b8569361ae30c0f275049053e4e990f2d1d3962c9"
+main = "doc/latex/beamerposter/example.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "beamer", "babel", "amsthm"]
+
+[[entry]]
+name = "beamerposter"
+source = "texlive:beamerposter.doc"
+sha256 = "20417e47b68a8e73e74aff3b8569361ae30c0f275049053e4e990f2d1d3962c9"
+main = "doc/latex/beamerposter/beamerposter.tex"
+tags = ["ctan", "scrartcl", "babel", "amsthm"]
+
+[[entry]]
+name = "metropolis-demo"
+source = "texlive:beamertheme-metropolis.doc"
+sha256 = "2bfaf9d5280c438e74e2131df3443c99da073e1be8d61774e7cbc060ad2e0275"
+main = "doc/latex/beamertheme-metropolis/demo.tex"
+tags = ["ctan", "beamer", "tikz", "pgfplots"]
+
+[[entry]]
+name = "tikzducks"
+source = "texlive:tikzducks.doc"
+sha256 = "caa5881a8ab1fbc55044f9731b6fe895e80234b2ad92f51601588d7347d46aa7"
+main = "doc/latex/tikzducks/tikzducks-doc.tex"
+exclude = "lualatex exit 1: ! Package minted Error: minted v3+ executable is not installed, is not added to PATH, or is not permitted with restricted shell escape; or MiKTeX is being use"
+tags = ["ctan", "scrartcl", "tikz", "babel", "tcolorbox", "minted", "hyperref", "xcolor", "tikz-heavy"]
+
+[[entry]]
+name = "spath3"
+source = "texlive:spath3.source"
+sha256 = "c4b5a46441e426f24bbbedc7120a0157a86b75831da964fd8a263d61f797b410"
+main = "source/latex/spath3/spath3_code.dtx"
+tags = ["ctan", "l3doc", "tikz", "listings", "tikz-heavy", "expl3", "dtx", "large"]
+
+[[entry]]
+name = "luacode"
+source = "texlive:luacode.source"
+sha256 = "f8cd4e8ec62858d8ed030f6580963e419166391f0c6bafdf0db956b2de88406c"
+main = "source/lualatex/luacode/luacode.dtx"
+tags = ["ctan", "ltxdoc", "babel", "hyperref", "xcolor", "dtx"]
+
+[[entry]]
+name = "emoji"
+source = "texlive:emoji.doc"
+sha256 = "ad27285c56171c95200525a2858361ca5a5af2eeac33fa651f9ba64216be2fa4"
+main = "doc/latex/emoji/emoji-doc.tex"
+exclude = "lualatex exit 1: ! Package fontspec Error:  (fontspec)                The font \"NotoSans-SemiCondensed\" cannot be found;"
+tags = ["ctan", "l3doc", "fontspec", "xcolor", "expl3"]
+
+[[entry]]
+name = "1712.03435v2"
+title = "$n+1$ formalism of $f($Lovelock$)$ gravity (gr-qc, 2017)"
+source = "arxiv:1712.03435v2"
+sha256 = "202092d1c16dae47a22f0a9704f7c3857dc39f97e5339190213bc900ce733d0c"
+main = "fLL-ADM-CQG.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "physics", "article", "xy", "babel", "hyperref", "amsthm", "makeidx", "bbl"]
+
+[[entry]]
+name = "1808.00223v1"
+title = "The power spectrum indicator: A new, efficient method for the early detection of chaos (nlin.CD, 2018)"
+source = "arxiv:1808.00223v1"
+sha256 = "1c2b4021913dfc9cff3fb978de3a2d74e72359e835ef8058a1c3a327576209fd"
+main = "Fast_Chaos.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Unknown graphics extension: .ps."
+tags = ["arxiv", "physics", "iopart", "figures"]
+
+[[entry]]
+name = "1808.01865v1"
+title = "Application of control-based continuation to a nonlinear structure with harmonically coupled modes (physics.ins-det, 2018)"
+source = "arxiv:1808.01865v1"
+sha256 = "4c0af99f82653fdf4a1ee1c34bc3879c7b8ec113361fbba14802e982088eca2a"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
+tags = ["arxiv", "physics", "article", "pstricks", "babel", "subfig", "figures", "bbl"]
+
+[[entry]]
+name = "1808.04613v1"
+title = "Optimal investment-consumption and life insurance with capital constraints (q-fin.PM, 2018)"
+source = "arxiv:1808.04613v1"
+sha256 = "f2cb427b7fb9fdaed4b10b40c90b3b53028f9a1e3f31df9e04310f7c75066e27"
+main = "main.tex"
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.907 ..., Schoutens, W. Optimal investment in a L"
+tags = ["arxiv", "q-fin", "amsart", "hyperref", "amsthm"]
+
+[[entry]]
+name = "1808.07121v2"
+title = "Efficient Propagation of Uncertainties in Manufacturing Supply Chains: Time Buckets, L-leap and Multilevel Monte Carlo (stat.CO, 2018)"
+source = "arxiv:1808.07121v2"
+sha256 = "78b8c1aef91fbe1b7d805fb996503ba1742449a870786e8e910d8d953a9ccb62"
+main = "arxiv_submission.tex"
+tags = ["arxiv", "stat", "elsarticle", "natbib", "subcaption", "figures"]
+
+[[entry]]
+name = "1808.07628v1"
+title = "Global product structure for a space of special matrices (math.OC, 2018)"
+source = "arxiv:1808.07628v1"
+sha256 = "8c6a89a863c6dd0fede9d889f7db52a64ead4668fc9deb4802f8338897fddd45"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "amsart", "xy", "xcolor"]
+
+[[entry]]
+name = "1808.08084v4"
+title = "The Forward-Backward-Forward Method from continuous and discrete perspective for pseudo-monotone variational inequalities in Hilbert spaces (math.OC, 2018)"
+source = "arxiv:1808.08084v4"
+sha256 = "aa35fb6284769b6adc21a4a9e5cd6fbe37ab9eb061211214f96d2637505b7de8"
+main = "fbfpseudomonotone20200415ejor.tex"
+exclude = "lualatex exit 1: ! Use of \\cref@override@label@type doesn't match its definition. \\refstepcounter@optarg ...cref@currentlabel \\@nil"
+tags = ["arxiv", "math", "siamart1116", "cleveref", "hyperref", "xcolor"]
+
+[[entry]]
+name = "1808.08548v1"
+title = "Whitney's Theorem, Triangular Sets and Probabilistic Descent on Manifolds (math.OC, 2018)"
+source = "arxiv:1808.08548v1"
+sha256 = "d447e95df06311439897976da67ad01e60fc7d48c834e89e9cb5d7194ddaa31d"
+main = "jota_rhs.tex"
+tags = ["arxiv", "math", "svjour3", "natbib", "hyperref", "bbl"]
+
+[[entry]]
+name = "1809.04494v1"
+title = "Automatic structure estimation of predictive models for symptom development (stat.CO, 2018)"
+source = "arxiv:1809.04494v1"
+sha256 = "2b5b99578ce570b0bfbc19dc43985ee6e24d6ef31caa34303ab3bb682cac1da5"
+main = "mostlyOFB.tex"
+tags = ["arxiv", "stat", "article", "babel", "bbl"]
+
+[[entry]]
+name = "1809.04833v1"
+title = "Nonautonomous driving induces stability in network of identical oscillators (nlin.AO, 2018)"
+source = "arxiv:1809.04833v1"
+sha256 = "bd3809db845c297ad5c5e87d08dc0c433f3fee38733bc0a435b9e7fbb169ed13"
+main = "manuscript.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "1809.07139v2"
+title = "Efficient sampling of conditioned Markov jump processes (stat.CO, 2018)"
+source = "arxiv:1809.07139v2"
+sha256 = "b274b7e53d2e1ed736d3d5dd8454ced64b6f102cab4f3b8c7be7e56e11dafeef"
+main = "mjpbpaperv3.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `lvB-eps-converted-to.pdf' not found: using dr aft setting."
+tags = ["arxiv", "stat", "article", "natbib", "bbl"]
+
+[[entry]]
+name = "1809.10728v1"
+title = "sklarsomega: An R Package for Measuring Agreement Using Sklar's Omega Coefficient (stat.CO, 2018)"
+source = "arxiv:1809.10728v1"
+sha256 = "bdc806fc69453bd575c17c8ae11af0d44c0aaf2ad9318a27032fa12fa9a57d9e"
+main = "sklarsomega_arXiv.tex"
+tags = ["arxiv", "stat", "article", "natbib", "hyperref", "bbl"]
+
+[[entry]]
+name = "1903.01138v2"
+title = "Spectral Density-Based and Measure-Preserving ABC for partially observed diffusion processes. An illustration on Hamiltonian SDEs (stat.CO, 2019)"
+source = "arxiv:1903.01138v2"
+sha256 = "d0e074bbddee2f884c037fde653de07aad3a61bf6e840db0c3faa7066ec5aa43"
+main = "Paper_Arxiv.tex"
+tags = ["arxiv", "stat", "article", "tikz", "natbib", "hyperref", "amsthm", "figures"]
+
+[[entry]]
+name = "1903.06110v2"
+title = "Discrete Statistical Models with Rational Maximum Likelihood Estimator (math.ST, 2019)"
+source = "arxiv:1903.06110v2"
+sha256 = "cb430f78e10b4eb562044b8cddb0fcb2accbd77395498b0c4d9d58080499ff76"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `imsart.cls' not found."
+tags = ["arxiv", "math", "imsart", "tikz", "algorithm2e", "hyperref", "xcolor", "mathtools", "amsthm"]
+
+[[entry]]
+name = "1904.07611v2"
+title = "Spectral Energy Distribution of the First Galaxies: Contribution from Pre-Main-Sequence Stars (astro-ph.GA, 2019)"
+source = "arxiv:1904.07611v2"
+sha256 = "08119252a2774daaf9fbb100ad78a734bb9e2d34e30f39b9bb4a73c1b9be6d79"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `fig1a-eps-converted-to.pdf' not found: using  draft setting."
+tags = ["arxiv", "physics", "mn2e", "natbib", "figures"]
+
+[[entry]]
+name = "1904.07621v1"
+title = "Outflows in the Discs of Active Galaxies (astro-ph.GA, 2019)"
+source = "arxiv:1904.07621v1"
+sha256 = "e12c7722305d128c4affa4e4937ad961fbcc2d5140ccda0a296b627078f9143b"
+main = "ms3.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `aastex.cls' not found."
+tags = ["arxiv", "physics", "aastex", "natbib", "babel", "figures"]
+
+[[entry]]
+name = "1904.08220v1"
+title = "OGLE-ing the Magellanic System: Cepheids in the Bridge (astro-ph.SR, 2019)"
+source = "arxiv:1904.08220v1"
+sha256 = "1d0c5f448ccd90748b1efac8996417ae81168080d496c6d064211436620c52de"
+main = "ajd_ogle_mbr_cep.tex"
+exclude = "lualatex exit 0, no PDF"
+tags = ["arxiv", "physics", "aastex62", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "1905.00375v2"
+title = "Dynamics of Merging Galaxy Clusters from Simulated Analogs (astro-ph.CO, 2019)"
+source = "arxiv:1905.00375v2"
+sha256 = "7ffc0b3ee956e7218413a631774cabc428301e0de5b5f02f5f0d2164ba0ec3f6"
+main = "ms.tex"
+exclude = "lualatex exit 0, no PDF"
+tags = ["arxiv", "physics", "aastex62", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "1906.00775v2"
+title = "K-Theoretic $I$-function of $V//_θ \\mathbf{G}$ and Application (math.AG, 2019)"
+source = "arxiv:1906.00775v2"
+sha256 = "aea487a7544633a6e27632fc67d2134bf03c38b22afb21aaf05895378784da58"
+main = "K-Theoretic_I-function_of_V__G_and_Its_Application.tex"
+exclude = "lualatex exit 1, no PDF: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "article", "tikz-cd", "xy", "hyperref", "bbl"]
+
+[[entry]]
+name = "pgf-pie"
+source = "texlive:pgf-pie.doc"
+sha256 = "b7c59b302ac1e3276490836498bed7f2cc3c04df818dd507d4945c9eb21c4839"
+main = "doc/latex/pgf-pie/pgf-pie-manual.tex"
+tags = ["ctan", "ltxdoc", "tikz", "tikz-heavy"]
+
+[[entry]]
+name = "1906.01397v1"
+title = "Chern numbers of uniruled threefolds (math.AG, 2019)"
+source = "arxiv:1906.01397v1"
+sha256 = "90badd5c88a19f8c662fe7e741d1b3db40415209a37f075ed1e7f2652f135976"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "amsart", "xy", "hyperref"]
+
+[[entry]]
+name = "1907.01056v3"
+title = "Optimal Bookmaking (q-fin.MF, 2019)"
+source = "arxiv:1907.01056v3"
+sha256 = "48691dd7f1da9e5140286a77cbad42a0ba5b93179cad18d0016db2ec56bbae7f"
+main = "Betting-Final.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `opti-eps-converted-to.pdf' not found: using d raft setting."
+tags = ["arxiv", "q-fin", "article", "natbib", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "1912.03404v2"
+title = "Convergence rates of large-time sensitivities with the Hansen--Scheinkman decomposition (q-fin.MF, 2019)"
+source = "arxiv:1912.03404v2"
+sha256 = "a50e5e7c297d1fbde8313e73eb8cdeb0080ecb00c88d3d794f14367c61b77850"
+main = "Conv_rates_of_large_time_sensitivities_MFE_submitted_2nd.tex"
+tags = ["arxiv", "q-fin", "article", "natbib", "hyperref", "mathtools", "amsthm", "bbl", "large"]
+
+[[entry]]
+name = "1912.04815v2"
+title = "Equilibria and Systemic Risk in Saturated Networks (math.DS, 2019)"
+source = "arxiv:1912.04815v2"
+sha256 = "68779bdce9b6927517d7fe02e749eb79dd5fc3f37c1fb20134dad2c74df96d05"
+main = "paper-financial5.tex"
+exclude = "lualatex exit 1: ! Font \\OT1/cmr/m/n/6.5=cmr6.5 at 6.5pt not loadable: metric data not found or b ad."
+tags = ["arxiv", "math", "informs1", "tikz", "pgfplots", "natbib", "subfig", "hyperref", "bbl"]
+
+[[entry]]
+name = "2005.13489v2"
+title = "Immunomodulatory role of black tea in the mitigation of cancer induced by inorganic arsenic (q-bio.TO, 2020)"
+source = "arxiv:2005.13489v2"
+sha256 = "de39d2eeba2c73561870cf1c814e8a298fd58d3d338849843dd18bba55541028"
+main = "Cancer_paper.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `time_plot-eps-converted-to.pdf' not found: us ing draft setting."
+tags = ["arxiv", "q-bio", "article", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2005.14254v1"
+title = "One-Loop Non-Planar Anomalous Dimensions in Super Yang-Mills Theory (hep-th, 2020)"
+source = "arxiv:2005.14254v1"
+sha256 = "231c50676fdcde22153aa09d26b246d39f9b9a0ba0cfcda1565bedd1e6e278fe"
+main = "NPdim_arxiv.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "physics", "article", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "2006.00170v2"
+title = "Four-dimensional semimetals with tensor monopoles: From surface states to topological responses (cond-mat.mes-hall, 2020)"
+source = "arxiv:2006.00170v2"
+sha256 = "61f21e6925ed16bf3d15dfdf87fbcffba3e96647d70a3fcc00fdfef6504dcc44"
+main = "Arxiv_v2.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "hyperref"]
+
+[[entry]]
+name = "2006.00665v1"
+title = "The correspondence between thermodynamic curvature and isoperimetric theorem from ultraspinning black hole (gr-qc, 2020)"
+source = "arxiv:2006.00665v1"
+sha256 = "22338b83bed5723af0b5469f4fe62f4c3d5572b65b8b250761bfde83949ccecb"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+tags = ["arxiv", "physics", "revtex4", "hyperref"]
+
+[[entry]]
+name = "2006.00677v2"
+title = "Rotating fermions inside a spherical boundary (math-ph, 2020)"
+source = "arxiv:2006.00677v2"
+sha256 = "0644687886c0d7b7c96472cbcbd95423e39977283fa38fc7aa7b71299821bac0"
+main = "article.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "2006.01743v1"
+title = "Data-Driven Infectious Disease Control with Uncertain Resources (math.OC, 2020)"
+source = "arxiv:2006.01743v1"
+sha256 = "57d078e0e1c5a2795d177ef54018b139402cb9896871979cac7930d776760e44"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `realscripts.sty' not found."
+tags = ["arxiv", "math", "interact", "natbib", "subcaption", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2007.01896v2"
+title = "Spatial Iterated Prisoner's Dilemma as a Transformation Semigroup (math.DS, 2020)"
+source = "arxiv:2007.01896v2"
+sha256 = "4822dacc9c2e691735d1c2f4c2cf7dcefff8261876c07d39bd2cd87deab09385"
+main = "AMMCS-CAIMS2015-Farahbakhsh.tex"
+tags = ["arxiv", "math", "article", "tikz", "subcaption", "hyperref", "makeidx", "tikz-heavy", "bbl"]
+
+[[entry]]
+name = "2007.02459v2"
+title = "Decomposing Linear Representations of Finite Groups (math.GR, 2020)"
+source = "arxiv:2007.02459v2"
+sha256 = "0a097cb1e1a6de3654d223b6b321d2f600befcf50097d7d0f17705d77d6ba85f"
+main = "final.tex"
+tags = ["arxiv", "math", "article", "tikz", "listings", "hyperref", "amsthm", "tikz-heavy", "bbl"]
+
+[[entry]]
+name = "2007.09884v1"
+title = "Parallel Oculomotor Plant Mathematical Model for Large Scale Eye Movement Simulation (cs.HC, 2020)"
+source = "arxiv:2007.09884v1"
+sha256 = "083e81e0db4d1c0edaf9e3d8204016c4d95ec1b07450168339e9a0b259388493"
+main = "parallel-opmm.tex"
+tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "microtype", "siunitx", "listings", "algorithm2e", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2007.09989v1"
+title = "Bayesian optimization for automatic design of face stimuli (cs.LG, 2020)"
+source = "arxiv:2007.09989v1"
+sha256 = "7ff6c48eec7ee399c1ac43c745f6f692bbc5a72195111e40f05556448e6fdd90"
+main = "sample.tex"
+exclude = "lualatex exit 1: ! Missing $ inserted. <inserted text>"
+tags = ["arxiv", "cs", "article", "natbib", "bbl"]
+
+[[entry]]
+name = "2007.10897v1"
+title = "ElectroAR: Distributed Electro-tactile Stimulation for Tactile Transfer (cs.HC, 2020)"
+source = "arxiv:2007.10897v1"
+sha256 = "61ca61e59907aaa47e72f5364c28720743501cdcd4ba9456d9abaa73165ebe9b"
+main = "samplepaper.tex"
+tags = ["arxiv", "cs", "llncs", "figures"]
+
+[[entry]]
+name = "2008.01690v1"
+title = "A nucleation and growth model for COVID-19 epidemic in Japan (physics.soc-ph, 2020)"
+source = "arxiv:2008.01690v1"
+sha256 = "9478a1de2ac1e1ca1307d3d10416adde085babeaeba919ae0f66dc8a825c6892"
+main = "covid19_ng_model_japan.tex"
+tags = ["arxiv", "physics", "article"]
+
+[[entry]]
+name = "2008.03550v1"
+title = "A novel hand-held interface supporting the self-management of Type 1 diabetes (cs.CY, 2020)"
+source = "arxiv:2008.03550v1"
+sha256 = "8f15c732bdc31762e0b5100226c1c66abd0f66da0c339182d3926a13a9416006"
+main = "sample-journal-arXiv.tex"
+tags = ["arxiv", "cs", "acmart", "natbib", "microtype", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "2106.15719v1"
+title = "Active Rheology in Odd Viscosity Systems (cond-mat.soft, 2021)"
+source = "arxiv:2106.15719v1"
+sha256 = "4cd495f0b0d26056f4a55814db7d3dfbdb4ec9cbdc50727607474bca020d6172"
+main = "manuscript.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Unknown graphics extension: .ps."
+tags = ["arxiv", "physics", "epl2", "bbl"]
+
+[[entry]]
+name = "2110.12160v1"
+title = "Multi-armed Bandit Algorithm against Strategic Replication (cs.LG, 2021)"
+source = "arxiv:2110.12160v1"
+sha256 = "64ce6e062a4c0fb0030ca8f6a2ee26953fa4f7fec020467ea026a8710725ae40"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `kotex.sty' not found."
+tags = ["arxiv", "cs", "article", "algorithm2e", "subfig", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "2110.13464v2"
+title = "MarS-FL: Enabling Competitors to Collaborate in Federated Learning (cs.LG, 2021)"
+source = "arxiv:2110.13464v2"
+sha256 = "85b696f415a9835bd05b0859459475eaf82127a2066be877d0e8a60cc66baa1e"
+main = "main.tex"
+tags = ["arxiv", "cs", "acmart", "natbib", "microtype", "tcolorbox", "algorithm2e", "cleveref", "hyperref", "xcolor", "mathtools", "figures", "bbl"]
+
+[[entry]]
+name = "2111.09254v4"
+title = "Universal Inference Meets Random Projections: A Scalable Test for Log-concavity (stat.ME, 2021)"
+source = "arxiv:2111.09254v4"
+sha256 = "5d0f30821d6aff13af2b37654d653b35143ba2006f6ccaddd8f83cf7e1a1c57d"
+main = "log_concave.tex"
+tags = ["arxiv", "stat", "article", "natbib", "subcaption", "xcolor", "amsthm", "thmtools", "figures", "bbl", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "2112.03330v1"
+title = "Bayesian Structural Equation Modeling in Multiple Omics Data Integration with Application to Circadian Genes (stat.ME, 2021)"
+source = "arxiv:2112.03330v1"
+sha256 = "5ca4411db7c4fa8581fda881a4ca07c93baf4cdf9f5db76898cf2368d344aaa8"
+main = "sem_v11_arxiv_22Mar2020.tex"
+tags = ["arxiv", "stat", "bioinfo", "natbib", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2112.03660v3"
+title = "A generalization gap estimation for overparameterized models via the Langevin functional variance (stat.ML, 2021)"
+source = "arxiv:2112.03660v3"
+sha256 = "5f01778a06948c2cd872e9f04f2a42993ed3371f42ef016be62fa90072f6f699"
+main = "gengap_revised.tex"
+tags = ["arxiv", "stat", "article", "natbib", "xcolor", "amsthm"]
+
+[[entry]]
+name = "2112.04004v1"
+title = "Self-assembly of two-dimensional, amorphous materials on a liquid substrate (cond-mat.stat-mech, 2021)"
+source = "arxiv:2112.04004v1"
+sha256 = "e275e774eefa0c561603eeb62179668db4215c428b55179883cf844bbc942f4f"
+main = "deborah_4.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
+tags = ["arxiv", "physics", "revtex4-2", "figures", "bbl"]
+
+[[entry]]
+name = "2112.04024v2"
+title = "Thermodynamic role of main reaction pathway and multi-body information flow in membrane transport (cond-mat.stat-mech, 2021)"
+source = "arxiv:2112.04024v2"
+sha256 = "1d226c8d3861216e0edb084317c2861664c1f46db3caf77db8b7073f5351df00"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
+tags = ["arxiv", "physics", "revtex4-2", "hyperref", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "2112.04026v1"
+title = "A semi-group approach to Principal Component Analysis (stat.ME, 2021)"
+source = "arxiv:2112.04026v1"
+sha256 = "4984cbb3ca7cdb70adac28621c09e822075f677e89a4a55299175ace84e86221"
+main = "main.tex"
+tags = ["arxiv", "stat", "article", "natbib", "hyperref", "amsthm"]
+
+[[entry]]
+name = "2112.04385v1"
+title = "Global optimization on a metric space with a graph and an application to PBVP (math.FA, 2021)"
+source = "arxiv:2112.04385v1"
+sha256 = "d1c04b077e00c02023a5204e14ee7a20a038727f8c2d46bf7da5f391ca033d4d"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `svjour3.cls' not found."
+tags = ["arxiv", "math", "svjour3", "hyperref", "mathtools"]
+
+[[entry]]
+name = "2112.06019v1"
+title = "Inequalities for $\\mathrm{BV}^{\\mathbb{A}} $-Functions (math.FA, 2021)"
+source = "arxiv:2112.06019v1"
+sha256 = "44e2c9eb32c92d631e3a0a033262fcb4d6e72f737d4c071f1be23a47c2f9c61c"
+main = "BVA_Inequalities_arxiv.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\boundary already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["arxiv", "math", "article", "tikz", "biblatex", "babel", "cleveref", "hyperref", "mathtools", "amsthm", "thmtools", "bbl"]
+
+[[entry]]
+name = "2112.10420v2"
+title = "Adaptive Density-Matrix Renormalization-Group study of the disordered antiferromagnetic spin-1/2 Heisenberg chain (cond-mat.dis-nn, 2021)"
+source = "arxiv:2112.10420v2"
+sha256 = "aa59d1a90f7745a503475e01735f14fcf3315293db4daf05fef8d0499a0ad778"
+main = "corr-XXX-DMRG-final.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+tags = ["arxiv", "physics", "revtex4-1", "tikz", "babel", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "2206.13146v1"
+title = "The anisotropic total variation and surface area measures (math.MG, 2022)"
+source = "arxiv:2206.13146v1"
+sha256 = "36887334986b61961e0b9958054e3ee03b7485665894baa37f75e2ff2053486e"
+main = "anisotropic.tex"
+tags = ["arxiv", "math", "amsart", "babel", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "2206.15434v2"
+title = "A simple algorithm for expanding a power series as a continued fraction (math.CO, 2022)"
+source = "arxiv:2206.15434v2"
+sha256 = "f54fe5a10d87021ee909e248c24ec750d4fa6a9c46e3b0cb3b88ad874dd1b46e"
+main = "alg_contfrac_v2b.tex"
+tags = ["arxiv", "math", "article", "tikz", "amsthm", "pdftex-primitives"]
+
+[[entry]]
+name = "2207.01162v1"
+title = "Mechanistic insights into water autoionization (physics.chem-ph, 2022)"
+source = "arxiv:2207.01162v1"
+sha256 = "b1baee7aca4737322ed500a90f294b15efaf169165f55c59fa6997387d18c29f"
+main = "document.tex"
+tags = ["arxiv", "physics", "article", "natbib", "mhchem", "bbl"]
+
+[[entry]]
+name = "2207.11376v1"
+title = "Two-phonon scattering in non-polar semiconductors: a first-principles study of warm electron transport in Si (cond-mat.mtrl-sci, 2022)"
+source = "arxiv:2207.11376v1"
+sha256 = "e25840544f2a323475ac329f97e27d3729e4ba98b3ffbbc64fcfa2d31da64e4e"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.1 \\pdfoutput"
+tags = ["arxiv", "physics", "revtex4-1", "tikz", "natbib", "babel", "siunitx", "subcaption", "hyperref", "xcolor", "mathtools", "bbl"]
+
+[[entry]]
+name = "2207.11428v3"
+title = "MISO: Exploiting Multi-Instance GPU Capability on Multi-Tenant Systems for Machine Learning (cs.DC, 2022)"
+source = "arxiv:2207.11428v3"
+sha256 = "c2a8f52d4303873ff986f057fe454ea277902e5a09737142867db1909efd5f61"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+tags = ["arxiv", "cs", "acmart", "natbib", "microtype", "siunitx", "algorithm2e", "subfig", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2207.11918v2"
+title = "Analysis and Optimization of GNN-Based Recommender Systems on Persistent Memory (cs.IR, 2022)"
+source = "arxiv:2207.11918v2"
+sha256 = "717addc86b021e1f279d20b6a871850c8a49e3327f321ab1b9cea35b36e98e85"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `acmart.cls' not found."
+tags = ["arxiv", "cs", "acmart", "listings", "algorithm2e", "subcaption", "hyperref", "figures", "bbl"]
+
+[[entry]]
+name = "2207.12315v1"
+title = "Stable Parallel Training of Wasserstein Conditional Generative Adversarial Neural Networks (cs.AI, 2022)"
+source = "arxiv:2207.12315v1"
+sha256 = "e62971e9e882bbc9b55c0731acfbcf124f98f4c76a4058c94cb68a1673565f48"
+main = "sn-article.tex"
+tags = ["arxiv", "cs", "sn-jnl", "figures", "bbl"]
+
+[[entry]]
+name = "2210.04129v1"
+title = "New Approach for Vorticity Estimates of Solutions of the Navier-Stokes Equations (math.AP, 2022)"
+source = "arxiv:2210.04129v1"
+sha256 = "1d5d2c4b62c3f96f76f1202f608a95b180a7c79ffd5d5f3c37ab609a3bd20ed7"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "extarticle", "natbib", "babel", "hyperref", "amsthm"]
+
+[[entry]]
+name = "2210.15181v3"
+title = "Optimal Mechanism Design for Agents with DSL Strategies: The Case of Sybil Attacks in Combinatorial Auctions (econ.TH, 2022)"
+source = "arxiv:2210.15181v3"
+sha256 = "9aeba98df5b575a537732d5fbfb8c65d983e2375bb7923a5d4a0ad7ec170b850"
+main = "main.tex"
+tags = ["arxiv", "econ", "eptcs", "tikz", "babel", "algorithm2e", "hyperref", "mathtools", "amsthm", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2211.06830v2"
+title = "Two-Person Bargaining when the Disagreement Point is Private Information (econ.TH, 2022)"
+source = "arxiv:2211.06830v2"
+sha256 = "67390b46d2e9cc3478d1f8b8538a29d53aebc9e4d93673a19e81df31fc799d59"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `tcilatex.tex' not found."
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "hyperref", "xcolor", "amsthm"]
+
+[[entry]]
+name = "2211.06887v3"
+title = "Firm-worker hypergraphs (econ.TH, 2022)"
+source = "arxiv:2211.06887v3"
+sha256 = "3a063d9d06bd28b1e895eca149f8dcd0be04fb1af00fe2b51bd870886fc79017"
+main = "main.tex"
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "hyperref", "xcolor", "amsthm"]
+
+[[entry]]
+name = "2211.07362v4"
+title = "Optimal Pricing Schemes in the Presence of Social Learning and Costly Reporting (econ.TH, 2022)"
+source = "arxiv:2211.07362v4"
+sha256 = "64faf19ce86e0473e83e2b794c3c683239e541b6fffddd31d6dacefa765a39d9"
+main = "main.tex"
+tags = ["arxiv", "econ", "article", "natbib", "subfig", "hyperref", "amsthm", "figures"]
+
+[[entry]]
+name = "2310.10846v1"
+title = "Clebsch-Gordan coefficients for Macdonald polynomials (math.RT, 2023)"
+source = "arxiv:2310.10846v1"
+sha256 = "507eb2404bd95d489b23688b52f52801beceb34f7f542711b007f36faba06fde"
+main = "main.tex"
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+tags = ["arxiv", "math", "article", "tikz", "tikz-cd", "xy", "hyperref", "amsthm", "tikz-heavy"]
+
+[[entry]]
+name = "2312.12183v3"
+title = "Poincaré Differential Privacy for Hierarchy-Aware Graph Embedding (cs.LG, 2023)"
+source = "arxiv:2312.12183v3"
+sha256 = "0764aaa18f0fd8b981ea12eadd8642e155f1d2c9886a5e09f71cdeada84c6fc1"
+main = "main.tex"
+tags = ["arxiv", "cs", "article", "natbib", "listings", "algorithm2e", "xcolor", "amsthm", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2312.12191v1"
+title = "CUDC: A Curiosity-Driven Unsupervised Data Collection Method with Adaptive Temporal Distances for Offline Reinforcement Learning (cs.LG, 2023)"
+source = "arxiv:2312.12191v1"
+sha256 = "979300698956f949d7df3a6e74a4bf2c0ce90ec0ab70deec2ba91a409993abdb"
+main = "full.tex"
+tags = ["arxiv", "cs", "article", "natbib", "microtype", "listings", "xcolor", "mathtools", "amsthm", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2312.14507v3"
+title = "Unsupervised Harmonic Parameter Estimation Using Differentiable DSP and Spectral Optimal Transport (cs.SD, 2023)"
+source = "arxiv:2312.14507v3"
+sha256 = "e6253577f9aa06c004a9a719f51958e2f07f69810a0c467c6cc5eae8cb7f582b"
+main = "main.tex"
+tags = ["arxiv", "cs", "article", "tcolorbox", "listings", "subcaption", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2312.17152v1"
+title = "Bounds and extremal graphs for the energy of complex unit gain graphs (math.CO, 2023)"
+source = "arxiv:2312.17152v1"
+sha256 = "8afa8434d474dc6bb2a034445073b90f82cdd3910302a601d206dd74916eef8f"
+main = "gain-energy-28-12-2023.tex"
+tags = ["arxiv", "math", "article", "tikz", "subfig", "hyperref", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "2312.17519v1"
+title = "Polynomial graph invariants induced from the ${\\mathfrak gl}$-weight system (math.CO, 2023)"
+source = "arxiv:2312.17519v1"
+sha256 = "75cee8722bcc6a497ef701054e57efa3afa45a2c182344cb1240b8f8826f43ce"
+main = "Interlace23Ver3.tex"
+tags = ["arxiv", "math", "article", "tikz", "tikz-heavy"]
+
+[[entry]]
+name = "2403.01043v1"
+title = "Requirements for building effective Hamiltonians using quantum-enhanced density matrix downfolding (quant-ph, 2024)"
+source = "arxiv:2403.01043v1"
+sha256 = "51f1039ebe645952130167049d0f55a4cddbe040b88a5c593c1d604acc347aa7"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
+tags = ["arxiv", "physics", "revtex4-2", "babel", "hyperref", "xcolor", "amsthm", "glossaries", "figures", "bbl"]
+
+[[entry]]
+name = "2403.01099v1"
+title = "Diffusive Decay of Collective Quantum Excitations in Electron Gas (cond-mat.mes-hall, 2024)"
+source = "arxiv:2403.01099v1"
+sha256 = "ddcc9edabf7d60e80e7a477b94060fde55fdb98c55f93fb33e3a87003b40609b"
+main = "Energy-Density.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
+tags = ["arxiv", "physics", "revtex4-2", "subfig", "figures"]
+
+[[entry]]
+name = "2403.09934v2"
+title = "Symmetric products of Galois-Maximal varieties (math.AG, 2024)"
+source = "arxiv:2403.09934v2"
+sha256 = "fb665586d5eda0f650d466fa18f5b74d9f08d22f8130ab81fc9b7bb4404e3517"
+main = "latex.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pst-solides3d.sty' not found."
+tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "babel", "subcaption", "hyperref", "mathtools", "bbl"]
+
+[[entry]]
+name = "2409.02901v1"
+title = "Topological Methods in Machine Learning: A Tutorial for Practitioners (cs.LG, 2024)"
+source = "arxiv:2409.02901v1"
+sha256 = "bcb1ec3351c8abd1c96d1b1ba90d15a5985875044cb495745850676b366800cd"
+main = "MAIN.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `acmart.cls' not found."
+tags = ["arxiv", "cs", "acmart", "tikz", "tikz-cd", "microtype", "listings", "cleveref", "subfig", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2409.06408v1"
+title = "A note on invariants of foliated 3-sphere bundles (math.AT, 2024)"
+source = "arxiv:2409.06408v1"
+sha256 = "1a8bed7ed42f585c54ab89c01336785a65ef6d8f5a14d7acc8d8d27d7b798faf"
+main = "FoliatedSpheresArxiv.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `realscripts.sty' not found."
+tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "xy", "babel", "cleveref", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "2409.15351v1"
+title = "Classification of Covering Spaces and Canonical Change of Basepoint (math.AT, 2024)"
+source = "arxiv:2409.15351v1"
+sha256 = "06ab5e2f93d8f0bde3a78bfb5e5be9c7b5e6b982d14a0dc7297090aabbba8dab"
+main = "close_to_published_version.tex"
+tags = ["arxiv", "math", "lipics-v2021", "tikz-cd", "babel", "microtype", "listings", "cleveref", "subcaption", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "0904.1922v2"
+title = "The modularity of K3 surfaces with non-symplectic group actions (math.AG, 2009)"
+source = "arxiv:0904.1922v2"
+sha256 = "f35219b38c6696032c2d0c277078c2c51edda4e981ecb3763d3ce7a0b8852fa9"
+main = "main.tex"
+tags = ["arxiv", "math", "amsart"]
+
+[[entry]]
+name = "1005.0079v3"
+title = "Random walk in a finite directed graph subject to a road coloring (math.PR, 2010)"
+source = "arxiv:1005.0079v3"
+sha256 = "c62fd3e5046f0938828420472bcc1eadb8045d740452e8ece1a8dc86fd8954f0"
+main = "main.tex"
+tags = ["arxiv", "math", "article", "amsthm"]
+
+[[entry]]
+name = "1101.2305v1"
+title = "Total Curvature of Graphs after Milnor and Euler (math.DG, 2011)"
+source = "arxiv:1101.2305v1"
+sha256 = "85017ca38c007b64ad037f3b4fe677535e37509c7524fd0bd25cec097d39deaa"
+main = "main.tex"
+tags = ["arxiv", "math", "amsart"]
+
+[[entry]]
+name = "1505.06975v2"
+title = "On families of differential equations on two-torus with all phase-lock areas (math.DS, 2015)"
+source = "arxiv:1505.06975v2"
+sha256 = "84316cc65556c58abe5bce3cfe009fc4b1d27c6acd9bc66bd69fb8987d085b72"
+main = "main.tex"
+tags = ["arxiv", "math", "article"]
+
+[[entry]]
+name = "1607.03959v1"
+title = "Grünbaum coloring and its generalization to arbitrary dimension (math.CO, 2016)"
+source = "arxiv:1607.03959v1"
+sha256 = "7310c493a650aa6f14bd7845435fe8124d4d2327b931ca360ce70183f3e01573"
+main = "main.tex"
+tags = ["arxiv", "math", "article", "hyperref", "amsthm"]
+
+[[entry]]
+name = "1807.10974v4"
+title = "Polynomial Identities Implying Capparelli's Partition Theorems (math.NT, 2018)"
+source = "arxiv:1807.10974v4"
+sha256 = "f11a7d34a5dd5315d6fdf3d69669a5f433b9282950f46b45173fab7c0a7ca398"
+main = "main.tex"
+tags = ["arxiv", "math", "amsart", "xcolor", "amsthm"]
+
+[[entry]]
+name = "1906.00626v1"
+title = "The module of Valabrega-Valla of the Jacobian ideal of points in projective plane (math.AC, 2019)"
+source = "arxiv:1906.00626v1"
+sha256 = "91f47d260a4073c85fc0996b6f9438ed9da54a234448ee25171378b8e7579730"
+main = "VVTorsion_Jacobian_IdealFinal2019.tex"
+tags = ["arxiv", "math", "amsart", "hyperref", "amsthm"]
+
+[[entry]]
+name = "2112.10579v1"
+title = "$\\rm{SL}(n)$ covariant function-valued valuations (math.MG, 2021)"
+source = "arxiv:2112.10579v1"
+sha256 = "b7aabd360942ba1eee265dfc35184681a37e039b78c10808d38632e1553715d5"
+main = "main.tex"
+tags = ["arxiv", "math", "article", "hyperref", "amsthm"]
+
+[[entry]]
+name = "1205.4347v1"
+title = "Birack Dynamical Cocycles and Homomorphism Invariants (math.GT, 2012)"
+source = "arxiv:1205.4347v1"
+sha256 = "4a30f0631219e0d91f0d92e98bfa29a809371e01914404d20919466eab91e070"
+main = "sn-ew.tex"
+tags = ["arxiv", "math", "article", "figures"]
+
+[[entry]]
+name = "1403.6501v2"
+title = "Computing points of bounded height in projective space over a number field (math.NT, 2014)"
+source = "arxiv:1403.6501v2"
+sha256 = "c57b568872228a35a9de200be315be08bf4835f1ed4a78c446c45353aea29e76"
+main = "Pn_bounded_height.tex"
+tags = ["arxiv", "math", "amsart", "hyperref", "bbl"]
