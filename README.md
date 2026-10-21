@@ -1,5 +1,11 @@
 # retex
 
+[![crates.io](https://img.shields.io/crates/v/retex)](https://crates.io/crates/retex)
+[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-blue?logo=linux&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-linux.tar.gz)
+[![Windows x86_64](https://img.shields.io/badge/Windows-x86__64-blue?logo=windows&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-windows.zip)
+[![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)
+[![macOS Intel](https://img.shields.io/badge/macOS-Intel-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz)
+
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
 reimplementation of `lualatex`: it reads the same LaTeX packages and fonts from
 an installed TeX Live tree and produces the same PDF. On the documents we test,
