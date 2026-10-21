@@ -37,30 +37,35 @@ impl Stamps {
     }
 }
 
-/// Waits until one of the files changes; returns it.
+/// Waits until one of the files changes; returns it, relative to the
+/// current directory if it is under it.
 pub fn wait(stamps: &Stamps) -> PathBuf {
-    eprintln!(
-        "retex: watching {} files for changes (Ctrl-C to stop)",
-        stamps.0.len()
-    );
+    if crate::report::config().verbose {
+        eprintln!("retex: watching {} files for changes", stamps.0.len());
+    }
     loop {
         std::thread::sleep(POLL);
         if let Some(p) = stamps.changed() {
             std::thread::sleep(SETTLE);
-            eprintln!("retex: {} changed; rebuilding", p.display());
-            return p.clone();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            return p.strip_prefix(&cwd).unwrap_or(p).to_path_buf();
         }
     }
 }
 
+/// The variable through which a restarted program (see [`restart`])
+/// learns the file whose change restarted it.
+pub const CHANGED_VAR: &str = "RETEX_WATCH_CHANGED";
+
 /// Starts the program again with the same arguments (the preamble
 /// changed, so the snapshot cannot be used).
 #[cfg(unix)]
-pub fn restart() -> ! {
+pub fn restart(changed: Option<&Path>) -> ! {
     use std::os::unix::process::CommandExt;
     let err = match std::env::current_exe() {
         Ok(exe) => std::process::Command::new(exe)
             .args(std::env::args_os().skip(1))
+            .env(CHANGED_VAR, changed.unwrap_or(Path::new("")))
             .exec(),
         Err(e) => e,
     };

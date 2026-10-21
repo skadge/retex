@@ -95,6 +95,9 @@ pub struct Args {
     pub verbose: bool,
     /// `--color`: when to colour messages and reports.
     pub color: crate::console::ColorChoice,
+    /// `--no-clear`: `--watch` keeps the previous builds' messages on
+    /// the screen.
+    pub no_clear: bool,
     /// `--interactive`: stop at errors and ask, as TeX does on a terminal
     /// (`-interaction=errorstopmode`, except with `--watch`).
     pub interactive: bool,
@@ -178,6 +181,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("passes", Arg::Required),
     ("watch", Arg::No),
     ("interactive", Arg::No),
+    ("no-clear", Arg::No),
     ("color", Arg::Required),
     ("quiet", Arg::No),
     ("message-format", Arg::Required),
@@ -303,6 +307,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
         "interactive" => a.interactive = true,
+        "no-clear" => a.no_clear = true,
         "quiet" => a.quiet = true,
         "message-format" => {
             use crate::report::Format;

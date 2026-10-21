@@ -161,7 +161,10 @@ Other options:
   for forward and inverse search in editors and viewers.
 * `retex --watch paper.tex` stays running and rebuilds when a file the
   document uses changes, starting from the last page before the edit and
-  reusing the pages after it once the rebuild has caught up.
+  reusing the pages after it once the rebuild has caught up. On a
+  terminal each rebuild replaces the previous one's messages, and a
+  status line says when it ran, what changed and whether the errors are
+  fixed (`--no-clear` keeps everything).
 * `retex --help` lists the options; every option of `luatex` is accepted.
 
 ## Clean-room provenance

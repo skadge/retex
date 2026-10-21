@@ -454,7 +454,13 @@ fn watch_rebuilds_from_the_snapshot() {
     std::fs::write(dir.join("doc.tex"), doc("p1", "b1")).unwrap();
     let err_file = dir.join("stderr.txt");
     let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         // No page checkpoints: this test is about the preamble snapshot.
@@ -527,7 +533,13 @@ fn watch_rebuilds_from_page_checkpoints() {
     std::fs::write(dir.join("doc.tex"), doc(["a", "b", "c", "d"])).unwrap();
     let err_file = dir.join("stderr.txt");
     let child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         .env("RETEX_CHECKPOINT_MS", "0")
@@ -618,7 +630,13 @@ fn watch_splices_the_pages_after_the_edit() {
     std::fs::write(dir.join("doc.tex"), doc([1, 2, 3, 4, 5])).unwrap();
     let err_file = dir.join("stderr.txt");
     let child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         .env("RETEX_CHECKPOINT_MS", "0")
@@ -716,7 +734,7 @@ fn watch_rebuilds_with_the_progress_line() {
     let Ok(mut child) = Command::new("script")
         .args([
             "-qec",
-            &format!("exec timeout 60 {bin} --watch --no-aux-dir -fmt=snap doc.tex"),
+            &format!("exec timeout 60 {bin} --watch --verbose --no-aux-dir -fmt=snap doc.tex"),
             "/dev/null",
         ])
         .env("RETEX_CACHE", &dir)

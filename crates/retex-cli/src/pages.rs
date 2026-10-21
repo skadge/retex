@@ -207,6 +207,8 @@ pub struct Holder {
     target_final: Option<Checkpoint>,
     /// The number of the current pass.
     pass: u64,
+    /// The page the last build resumed after.
+    resumed: u32,
 }
 
 impl Holder {
@@ -229,6 +231,7 @@ impl Holder {
             final_cp: None,
             target_final: None,
             pass: 0,
+            resumed: 0,
         })
     }
 
@@ -278,6 +281,11 @@ impl Holder {
     /// Resumes the build from the newest checkpoint still usable; returns
     /// the connection the resumed pass sends its result through, or `None`
     /// if no checkpoint is usable.
+    /// The page the last build resumed after (0: `\begin{document}`).
+    pub fn resumed_page(&self) -> u32 {
+        self.resumed
+    }
+
     pub fn resume(&mut self) -> Option<UnixStream> {
         self.pass += 1;
         // A checkpoint is usable if everything read and written before it
@@ -308,6 +316,7 @@ impl Holder {
         }
         let c = self.checkpoints.last_mut()?;
         let page = c.page;
+        self.resumed = page;
         if !ask(&mut c.stream, RESUME, self.pass) {
             self.checkpoints.pop();
             self.targets.clear();
@@ -454,12 +463,19 @@ impl Holder {
             }
             self.targets.clear();
             if spliced && let Some((_, name)) = &diverted {
-                crate::progress::clear();
-                eprintln!(
-                    "retex: wrote {} in {:.2} s, the pages after page {page} as in the last build; checking them",
-                    name.strip_prefix(".").unwrap_or(name).display(),
-                    started.elapsed().as_secs_f64()
-                );
+                let name = name.strip_prefix(".").unwrap_or(name).display();
+                crate::progress::note(&format!(
+                    "{name} written with the pages after page {page} as in the last build; \
+                     checking them"
+                ));
+                if crate::report::config().verbose {
+                    crate::progress::clear();
+                    eprintln!(
+                        "retex: wrote {name} in {:.2} s, the pages after page {page} as in the \
+                         last build; checking them",
+                        started.elapsed().as_secs_f64()
+                    );
+                }
             }
         }
         self.targets.clear();
@@ -475,11 +491,10 @@ impl Holder {
                 let _ = std::fs::remove_file(&to);
             } else {
                 if spliced {
-                    crate::progress::clear();
-                    eprintln!(
-                        "retex: the pages reused from the last build differ from this build's; rewrote {}",
+                    crate::report::build_note(format!(
+                        "the pages reused from the last build differ from this build's; rewrote {}",
                         name.strip_prefix(".").unwrap_or(&name).display()
-                    );
+                    ));
                 }
                 let _ = std::fs::rename(&to, &name);
             }

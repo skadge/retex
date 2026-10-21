@@ -402,6 +402,8 @@ pub struct Config {
     pub verbose: bool,
     /// The default output mode (not compatibility mode).
     pub friendly: bool,
+    /// `--no-clear`: `--watch` does not clear the screen.
+    pub no_clear: bool,
 }
 
 static CONFIG: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
@@ -436,6 +438,77 @@ pub struct Outcome<'a> {
     pub seconds: f64,
     /// The passes run.
     pub passes: u32,
+    /// For a build of `--watch`: what started it.
+    pub watch: Option<WatchBuild>,
+}
+
+/// A build of `--watch`.
+#[derive(Clone, Debug, Default)]
+pub struct WatchBuild {
+    /// The document.
+    pub document: String,
+    /// The file whose change started the build (`None`: the first).
+    pub changed: Option<String>,
+    /// Where the build resumed (`from page 3`), if not from the start.
+    pub resumed: Option<String>,
+    /// Whether the program restarted for it (the preamble changed).
+    pub restarted: bool,
+    /// The errors of the previous build.
+    pub previous_errors: Option<usize>,
+}
+
+/// Messages about the build that belong with its summary (`--watch`
+/// clears the screen before it): written just before it.
+static BUILD_NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Adds a message shown with the build's summary.
+pub fn build_note(msg: String) {
+    BUILD_NOTES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(msg);
+}
+
+/// The time of day, `22:14:05`, local.
+fn time_of_day() -> String {
+    let t = retex_engine::clock::now();
+    let secs = (t + retex_engine::clock::local_offset(t)).rem_euclid(86_400);
+    format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+}
+
+/// The start of a build's report in `--watch`. On a terminal, the screen
+/// is cleared (the scrollback keeps the previous builds) within a
+/// synchronized update, which ends after the summary, so that the screen
+/// does not flicker; a header names the document. Otherwise (a pipe,
+/// `--no-clear`), a rule line with the time and the cause separates the
+/// builds.
+fn watch_header(out: &mut impl Write, s: &Style, w: &WatchBuild, clear: bool) {
+    if clear {
+        let _ = write!(out, "\x1b[?2026h\x1b[H\x1b[2J");
+        let width = crate::console::width().unwrap_or(80);
+        let left = format!("retex --watch {}", w.document);
+        let right = "Ctrl-C to stop";
+        let pad = width
+            .saturating_sub(left.chars().count() + right.len() + 1)
+            .max(2);
+        let _ = writeln!(
+            out,
+            "{}{}{}\n",
+            s.paint("1", &left),
+            " ".repeat(pad),
+            s.paint("2", right)
+        );
+        return;
+    }
+    let cause = match (&w.changed, w.restarted) {
+        (Some(c), true) => format!("{c} changed (preamble): full rebuild"),
+        (Some(c), false) => format!("{c} changed"),
+        (None, _) => format!("building {}", w.document),
+    };
+    let head = format!("-- {} {cause} ", time_of_day());
+    let width = crate::console::width().unwrap_or(72).min(72);
+    let fill = "-".repeat(width.saturating_sub(head.chars().count()));
+    let _ = writeln!(out, "{}", s.paint("2", &format!("{head}{fill}")));
 }
 
 /// The errors, and then the warnings, shown in full; as many again are
@@ -557,6 +630,13 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     let s = Style::new();
     let cfg = config();
     let mut out = std::io::stderr().lock();
+    let clear = end.watch.is_some()
+        && crate::console::interactive()
+        && !cfg.no_clear
+        && cfg.format == Format::Human;
+    if let Some(w) = &end.watch {
+        watch_header(&mut out, &s, w, clear);
+    }
     let ctx = crate::explain::Context::current();
     let mut all = crate::explain::explain(diagnostics, &ctx);
     all.extend(tools.iter().cloned());
@@ -616,8 +696,11 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
             s.paint("1;31", "retex")
         );
     }
+    for n in std::mem::take(&mut *BUILD_NOTES.lock().unwrap_or_else(|e| e.into_inner())) {
+        let _ = writeln!(out, "retex: {n}");
+    }
     let failed = !errors.is_empty() || end.output.is_none();
-    if !cfg.quiet || failed {
+    if !cfg.quiet || failed || end.watch.is_some() {
         let fancy = crate::console::interactive()
             && crate::console::unicode()
             && cfg.format == Format::Human;
@@ -626,7 +709,21 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
             "{}",
             summary_line(&s, end, errors.len(), warnings.len(), fancy)
         );
+        if fancy && let Some(w) = &end.watch {
+            let cause = match (&w.changed, w.restarted) {
+                (Some(c), true) => Some(format!("{c} changed in the preamble: full rebuild")),
+                (Some(c), false) => Some(format!("{c} changed")),
+                (None, _) => None,
+            };
+            if let Some(c) = cause {
+                let _ = writeln!(out, "  {}", s.paint("2", &c));
+            }
+        }
     }
+    if clear {
+        let _ = write!(out, "\x1b[?2026l");
+    }
+    let _ = out.flush();
     (errors.len(), warnings.len())
 }
 
@@ -653,11 +750,21 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
             )),
             (None, None) => parts.push("no PDF written".to_owned()),
         }
-        parts.push(if end.passes > 1 {
-            format!("{secs} ({passes})")
-        } else {
-            secs
+        let resumed = end.watch.as_ref().and_then(|w| w.resumed.as_deref());
+        parts.push(match (end.passes > 1, resumed) {
+            (true, Some(r)) => format!("{secs} ({r}, {passes})"),
+            (false, Some(r)) => format!("{secs} ({r})"),
+            (true, None) => format!("{secs} ({passes})"),
+            (false, None) => secs,
         });
+        if let Some(n) = end
+            .watch
+            .as_ref()
+            .and_then(|w| w.previous_errors)
+            .filter(|&n| n > 0 && errors == 0)
+        {
+            parts.push(s.paint("1;32", &format!("fixed {}", plural(n, "error"))));
+        }
         let mut counts = Vec::new();
         if errors > 0 {
             counts.push(s.paint("1;31", &plural(errors, "error")));
@@ -676,7 +783,11 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         } else {
             s.paint("1;31", "✗")
         };
-        return format!("{mark} {}", parts.join(" · "));
+        let time = match &end.watch {
+            Some(_) => format!("{} ", time_of_day()),
+            None => String::new(),
+        };
+        return format!("{mark} {time}{}", parts.join(" · "));
     }
     let with = match (errors, warnings) {
         (0, 0) => String::new(),
@@ -703,7 +814,19 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
     } else {
         s.paint("1;31", "retex")
     };
-    format!("{status}: {what} in {secs}, {passes}{log}")
+    let mut resumed = match end.watch.as_ref().and_then(|w| w.resumed.as_deref()) {
+        Some(r) => format!(", resumed {r}"),
+        None => String::new(),
+    };
+    if let Some(n) = end
+        .watch
+        .as_ref()
+        .and_then(|w| w.previous_errors)
+        .filter(|&n| n > 0 && errors == 0)
+    {
+        resumed.push_str(&format!(", fixing {}", plural(n, "error")));
+    }
+    format!("{status}: {what} in {secs}, {passes}{resumed}{log}")
 }
 
 #[cfg(test)]
@@ -741,6 +864,7 @@ mod tests {
             log: "l.log",
             seconds: 0.5,
             passes: 2,
+            watch: None,
         }
     }
 
@@ -818,6 +942,38 @@ mod tests {
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "retex: warning (BibTeX): no PDF\n"
+        );
+    }
+
+    #[test]
+    fn watch_builds() {
+        let s = Style { color: false };
+        let w = WatchBuild {
+            document: "doc.tex".into(),
+            changed: Some("doc.tex".into()),
+            resumed: Some("from page 3".into()),
+            restarted: false,
+            previous_errors: Some(1),
+        };
+        let mut out = Vec::new();
+        watch_header(&mut out, &s, &w, false);
+        let head = String::from_utf8(out).unwrap();
+        assert!(head.starts_with("-- "), "{head}");
+        assert!(head.contains(" doc.tex changed ---"), "{head}");
+        let pdf = ("doc.pdf".to_owned(), 8, 9000);
+        let mut o = outcome(Some(&pdf), None);
+        o.passes = 1;
+        o.watch = Some(w);
+        let line = summary_line(&s, &o, 0, 0, true);
+        assert!(
+            line.ends_with(" doc.pdf · 8 pages · 9 KB · 0.50 s (from page 3) · fixed 1 error"),
+            "{line}"
+        );
+        let line = summary_line(&s, &o, 0, 0, false);
+        assert_eq!(
+            line,
+            "retex: wrote doc.pdf (8 pages, 9 KB) in 0.50 s, 1 pass, resumed from page 3, \
+             fixing 1 error"
         );
     }
 }

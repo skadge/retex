@@ -439,6 +439,7 @@ Examples:
 
 Build:
   --watch                rebuild whenever a file the document uses changes
+  --no-clear             with --watch: do not clear the screen for a rebuild
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
@@ -874,6 +875,15 @@ struct Driver {
     inputs: Vec<std::path::PathBuf>,
     /// What the profiler found (`retex profile`).
     profile: Option<retex_engine::profile::Summary>,
+    /// `--watch`: the file whose change started this build.
+    changed: Option<std::path::PathBuf>,
+    /// `--watch`: whether the program restarted for this build.
+    restarted: bool,
+    /// `--watch`: the page after which this build resumed (0: at
+    /// `\begin{document}`), if it did.
+    resumed: Option<u32>,
+    /// `--watch`: the errors of the last build.
+    previous_errors: Option<usize>,
 }
 
 /// What the driver does after a pass.
@@ -920,10 +930,34 @@ impl Driver {
         self.pass = 1;
         self.seen.clear();
         self.started = std::time::Instant::now();
+        self.restarted = false;
+        self.resumed = None;
         if self.friendly {
             progress::enable();
-            progress::start_pass(1, "");
+            let why = self
+                .changed
+                .as_ref()
+                .map(|c| format!("{} changed", c.display()))
+                .unwrap_or_default();
+            progress::start_pass(1, &why);
         }
+    }
+
+    /// What `--watch` says about this build.
+    fn watch_build(&self) -> Option<report::WatchBuild> {
+        self.watch.then(|| report::WatchBuild {
+            document: self.args.rest.first().cloned().unwrap_or_default(),
+            changed: self.changed.as_ref().map(|c| c.display().to_string()),
+            resumed: self.resumed.map(|p| {
+                if p == 0 {
+                    "from \\begin{document}".to_owned()
+                } else {
+                    format!("from page {}", p + 1)
+                }
+            }),
+            restarted: self.restarted,
+            previous_errors: self.previous_errors,
+        })
     }
 
     /// Decides what follows a pass; `buffered` is the terminal output of a
@@ -940,19 +974,21 @@ impl Driver {
             run_bibtex(&self.opts, &mut result);
             run_makeindex(&self.opts, &mut result);
         }
-        let present = |r: &PassResult, pass: u32| {
-            if self.friendly {
-                report::present(
+        let present = |d: &mut Driver, r: &PassResult, pass: u32| {
+            if d.friendly {
+                let (errors, _) = report::present(
                     &r.diagnostics,
                     &r.tools,
                     &report::Outcome {
                         output: r.output.as_ref(),
-                        kept: kept_output(&self.args, r),
+                        kept: kept_output(&d.args, r),
                         log: &r.log,
-                        seconds: self.started.elapsed().as_secs_f64(),
+                        seconds: d.started.elapsed().as_secs_f64(),
                         passes: pass,
+                        watch: d.watch_build(),
                     },
                 );
+                d.previous_errors = Some(errors);
             }
         };
         let done = |d: &mut Driver, r: &PassResult| {
@@ -975,7 +1011,7 @@ impl Driver {
         };
         if last_allowed {
             svg_output(&self.args, &mut result);
-            present(&result, self.pass);
+            present(self, &result, self.pass);
             return done(self, &result);
         }
         let oscillating = !result.changed.is_empty() && self.seen.contains(&result.written);
@@ -985,11 +1021,9 @@ impl Driver {
             use std::io::Write;
             let _ = std::io::stdout().write_all(buffered);
             let _ = std::io::stdout().flush();
-            present(&result, self.pass);
             if oscillating {
-                progress::clear();
-                eprintln!(
-                    "retex: auxiliary files do not converge ({}); stopping after pass {}",
+                let msg = format!(
+                    "auxiliary files do not converge ({}); stopping after pass {}",
                     result
                         .changed
                         .iter()
@@ -998,14 +1032,20 @@ impl Driver {
                         .join(", "),
                     self.pass
                 );
+                if self.friendly {
+                    report::build_note(msg);
+                } else {
+                    eprintln!("retex: {msg}");
+                }
             }
+            present(self, &result, self.pass);
             return done(self, &result);
         }
         if result.prompted {
             // The pass asked questions on the terminal: another pass
             // would ask them again. Fix the errors, then run again.
             svg_output(&self.args, &mut result);
-            present(&result, self.pass);
+            present(self, &result, self.pass);
             progress::clear();
             eprintln!(
                 "retex: pass {} stopped for questions, so no further pass ran; the references \
@@ -1284,6 +1324,7 @@ fn run_main() -> ExitCode {
         quiet: args.quiet,
         verbose: args.verbose,
         friendly,
+        no_clear: args.no_clear,
     });
     let profiling = args.mode == Mode::Profile;
     if profiling && !friendly {
@@ -1374,8 +1415,19 @@ fn run_main() -> ExitCode {
         watch: false,
         inputs: Vec::new(),
         profile: None,
+        changed: None,
+        restarted: false,
+        resumed: None,
+        previous_errors: None,
     };
     driver.watch = driver.args.watch && friendly && !profiling;
+    // A program restarted by `--watch` (the preamble changed).
+    if driver.watch
+        && let Some(c) = std::env::var_os(watch::CHANGED_VAR)
+    {
+        driver.restarted = true;
+        driver.changed = Some(c.into()).filter(|c: &std::path::PathBuf| !c.as_os_str().is_empty());
+    }
     if friendly {
         if let Some(f) = driver
             .args
@@ -1397,7 +1449,7 @@ fn run_main() -> ExitCode {
     }
     // Without a snapshot (it was not taken), each build runs completely.
     loop {
-        watch::wait(&watch::Stamps::of(&driver.inputs));
+        driver.changed = Some(watch::wait(&watch::Stamps::of(&driver.inputs)));
         driver.new_build();
         driver.run(snapshots);
     }

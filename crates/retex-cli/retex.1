@@ -160,6 +160,16 @@ rebuild is in the same state as the previous build, the PDF is written
 at once with the previous build's following pages, then checked by the
 rest of the rebuild.
 An edit of the preamble restarts the program.
+On a terminal, each rebuild clears the screen (the scrollback keeps the
+earlier builds) and ends with a status line: the time, what changed,
+where the rebuild resumed, and whether the errors are fixed; through a
+pipe, a line with the time and the cause separates the builds.
+Errors never stop a rebuild.
+.TP
+.B \-\-no\-clear
+With
+.BR \-\-watch ,
+do not clear the screen for a rebuild.
 .TP
 .B \-\-interactive
 Stop at each error and ask what to do, as \*(TX does on a terminal
