@@ -65,7 +65,12 @@ fn common_mistakes_have_useful_messages() {
     // cannot start the Linux one).
     let bibtex = Command::new("bibtex").arg("--version").output().is_ok();
     let failures: Vec<String> = common::par_map(&names, |name| {
-        if !bibtex && name == "undefined-citation-typo" {
+        if !bibtex
+            && matches!(
+                name.as_str(),
+                "undefined-citation-typo" | "bib-entry-not-closed"
+            )
+        {
             return None;
         }
         let work = std::env::temp_dir().join(format!("retex-errors-{}-{name}", std::process::id()));

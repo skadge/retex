@@ -10,11 +10,15 @@
 //!   `\@input`), and the `.bib` and `.bst` files they name.
 //!
 //! A hash of the inputs is kept next to the `.bbl` file (`<job>.retex-bib`),
-//! so unchanged documents do not rerun either tool.
+//! so unchanged documents do not rerun either tool, even when the last run
+//! failed. The tool's messages (its `.blg` transcript) become diagnostics,
+//! read again while the inputs stay the same, so that each build reports
+//! them once.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use retex_engine::diag::{Diagnostic, Severity};
 use retex_kpath::{FileFormat, Kpathsea};
 
 /// What BibTeX reads, from the `.aux` files.
@@ -78,13 +82,13 @@ fn hash(parts: &[&[u8]]) -> u64 {
 }
 
 /// The outcome of [`update`].
-pub enum Outcome {
-    /// The document has no bibliography, or it is up to date.
-    Unchanged,
-    /// BibTeX ran and wrote a new `.bbl` file at this path.
-    Ran(PathBuf),
-    /// BibTeX ran and failed; its output is included.
-    Failed(String),
+#[derive(Default)]
+pub struct Outcome {
+    /// The tool ran and wrote the `.bbl` file at this path.
+    pub ran: Option<PathBuf>,
+    /// Its errors and warnings, from this run or from the last one if
+    /// the inputs did not change.
+    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Runs biber or BibTeX for job `job` in `dir` if their inputs changed.
@@ -131,18 +135,27 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
                 .unwrap_or_default(),
         );
     }
-    run_if_changed(dir, job, &contents, "biber")
+    let sources = bcf_datasources(control);
+    let mut out = run_if_changed(dir, job, &contents, "biber");
+    if let Ok(blg) = std::fs::read(dir.join(format!("{job}.blg"))) {
+        out.diagnostics
+            .extend(biber_diagnostics(&String::from_utf8_lossy(&blg), &sources));
+    }
+    out
 }
 
 /// Runs `tool` on `job` unless the hash of `contents` matches the one
-/// recorded when the `.bbl` file was made.
+/// recorded at its last run (which may have failed).
 fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Outcome {
     let parts: Vec<&[u8]> = contents.iter().map(Vec::as_slice).collect();
     let key = format!("{:016x}", hash(&parts));
     let bbl = dir.join(format!("{job}.bbl"));
     let state = dir.join(format!("{job}.retex-bib"));
-    if bbl.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
-        return Outcome::Unchanged;
+    let recorded = std::fs::read_to_string(&state).unwrap_or_default();
+    let mut recorded = recorded.split_whitespace();
+    if recorded.next() == Some(key.as_str()) && (bbl.is_file() || recorded.next() == Some("failed"))
+    {
+        return Outcome::default();
     }
     crate::progress::note(&format!("running {tool}"));
     if crate::report::name_tools() {
@@ -161,19 +174,256 @@ fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Ou
             }
         }
     }
-    let out = cmd.output();
-    match out {
-        // BibTeX exits with 1 for warnings; biber with 0.
-        Ok(o) if o.status.code().is_some_and(|c| c <= 1) => {
-            let _ = std::fs::write(&state, format!("{key}\n"));
-            Outcome::Ran(bbl)
-        }
+    match cmd.output() {
         Ok(o) => {
-            let _ = std::fs::remove_file(&state);
-            Outcome::Failed(String::from_utf8_lossy(&o.stdout).into_owned())
+            // BibTeX exits with 1 for warnings and 2 for errors, biber
+            // with 2 for errors; the `.bbl` file is written all the same,
+            // and the errors are in the transcript.
+            let failed = o.status.code().is_none_or(|c| c > 1);
+            let mark = if failed { " failed" } else { "" };
+            let _ = std::fs::write(&state, format!("{key}{mark}\n"));
+            Outcome {
+                ran: bbl.is_file().then_some(bbl),
+                diagnostics: Vec::new(),
+            }
         }
-        Err(e) => Outcome::Failed(format!("cannot run {tool}: {e}")),
+        Err(e) => Outcome {
+            ran: None,
+            diagnostics: vec![tool_error(tool, format!("cannot run {tool}: {e}"))],
+        },
     }
+}
+
+/// An error reported by `tool`, without location.
+fn tool_error(tool: &str, message: String) -> Diagnostic {
+    let mut d = Diagnostic::new(Severity::Error, message);
+    d.origin = Some(tool.to_owned());
+    d
+}
+
+/// Line `n` (1-based) of `file`, looked for as given, then in `dir`.
+fn source_line(file: &str, dir: &Path, n: u32) -> Option<String> {
+    let text = std::fs::read(file)
+        .or_else(|_| std::fs::read(dir.join(file)))
+        .ok()?;
+    let text = String::from_utf8_lossy(&text);
+    text.lines()
+        .nth(n.checked_sub(1)? as usize)
+        .map(str::to_owned)
+}
+
+/// Where entry `key` begins in `files`: the file and the line.
+fn find_entry(files: &[String], dir: &Path, key: &str) -> Option<(String, u32, String)> {
+    for f in files {
+        let Ok(text) = std::fs::read(f).or_else(|_| std::fs::read(dir.join(f))) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&text);
+        for (i, line) in text.lines().enumerate() {
+            if let Some(at) = line.find('@')
+                && let Some(open) = line[at..].find(['{', '('])
+                && line[at + open + 1..].trim_start().starts_with(key)
+                && line[at + open + 1..]
+                    .trim_start()
+                    .get(key.len()..)
+                    .is_some_and(|r| r.trim_start().is_empty() || r.trim_start().starts_with(','))
+            {
+                return Some((f.clone(), i as u32 + 1, line.to_owned()));
+            }
+        }
+    }
+    None
+}
+
+/// `msg` with TeX's quotes (`` `x' ``) as Markdown's (`` `x` ``).
+fn requote(msg: &str) -> String {
+    let mut out = String::new();
+    let mut open = false;
+    for c in msg.chars() {
+        match c {
+            '`' => {
+                open = true;
+                out.push('`');
+            }
+            '\'' if open => {
+                open = false;
+                out.push('`');
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The diagnostics of BibTeX's transcript `blg`. `databases` are the
+/// `.bib` files (to locate entries), looked for as named or in `dir`.
+/// Missing entries are left out: LaTeX reports the undefined citations.
+fn bibtex_diagnostics(blg: &str, databases: &[String], dir: &Path, log: &Path) -> Vec<Diagnostic> {
+    let lines: Vec<&str> = blg.lines().collect();
+    let mut out: Vec<Diagnostic> = Vec::new();
+    let transcript = format!("BibTeX's transcript is {}", log.display());
+    let at_line = |s: &str| -> Option<(u32, String)> {
+        let (n, f) = s.split_once(" of file ")?;
+        Some((n.trim().parse().ok()?, f.trim().to_owned()))
+    };
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        let next = lines.get(i + 1).copied().unwrap_or("");
+        i += 1;
+        if let Some(w) = line.strip_prefix("Warning--") {
+            if w.starts_with("I didn't find a database entry") {
+                continue;
+            }
+            // `empty journal in knuth84`.
+            let text = match w.strip_prefix("empty ").and_then(|r| r.split_once(" in ")) {
+                Some((field, key)) => format!("entry `{key}` has no {field}"),
+                None => requote(w),
+            };
+            let mut d = Diagnostic::new(Severity::Warning, text);
+            d.origin = Some("BibTeX".to_owned());
+            // Often many (empty fields): shown on one line each.
+            d.facts.push(("minor".to_owned(), String::new()));
+            if let Some((n, f)) = next.strip_prefix("--line ").and_then(at_line) {
+                d.source = source_line(&f, dir, n);
+                d.file = Some(f);
+                d.line = Some(n);
+                i += 1;
+            } else if let Some((_, key)) = w.rsplit_once(" in ")
+                && let Some((f, n, src)) = find_entry(databases, dir, key.trim())
+            {
+                d.file = Some(f);
+                d.line = Some(n);
+                d.source = Some(src);
+            }
+            if d.source.is_some() {
+                d.column = Some(0);
+            }
+            out.push(d);
+            continue;
+        }
+        // `message---line N of file F`, `message---while reading file F`,
+        // or the message alone with `---line N of file F` on the next line.
+        let (message, place) = if let Some((m, rest)) = line.split_once("---line ") {
+            (m, at_line(rest).map(|(n, f)| (Some(n), f)))
+        } else if let Some((m, f)) = line.split_once("---while reading file ") {
+            (m, Some((None, f.trim().to_owned())))
+        } else if let Some(rest) = next.strip_prefix("---line ") {
+            i += 1;
+            (line, at_line(rest).map(|(n, f)| (Some(n), f)))
+        } else if line.starts_with("I couldn't open") || line.starts_with("I found no") {
+            (line, None)
+        } else {
+            continue;
+        };
+        // The excerpt BibTeX shows (` : ` lines).
+        let mut excerpt = Vec::new();
+        while let Some(l) = lines.get(i).and_then(|l| l.strip_prefix(" : ")) {
+            excerpt.push(l);
+            i += 1;
+        }
+        let mut d = Diagnostic::new(Severity::Error, requote(message));
+        d.origin = Some("BibTeX".to_owned());
+        // Places in the `.aux` file mean nothing to the author.
+        if let Some((n, f)) = place.filter(|(_, f)| !f.ends_with(".aux")) {
+            if let Some(n) = n {
+                d.source = source_line(&f, dir, n);
+                d.column = d.source.as_ref().map(|_| 0);
+            }
+            d.file = Some(f);
+            d.line = n;
+        }
+        explain_bibtex(&mut d, &excerpt);
+        d.notes.push(transcript.clone());
+        out.push(d);
+    }
+    out
+}
+
+/// Rewrites BibTeX's own messages.
+fn explain_bibtex(d: &mut Diagnostic, excerpt: &[&str]) {
+    let m = d.message.clone();
+    if m.starts_with("I was expecting a `,` or a `}`") {
+        d.message = "expected `,` or `}` in a bibliography entry".to_owned();
+        d.notes
+            .push("the entry before this line may not be closed: its `}` is missing".to_owned());
+        d.help
+            .push("close each entry with `}`, and separate its fields with `,`".to_owned());
+    } else if let Some(f) = m.strip_prefix("I couldn't open database file ") {
+        d.message = format!("bibliography database `{f}` not found");
+        d.help.push(
+            "check the name in \\bibliography{…} (or \\addbibresource); the file goes next to \
+             the document"
+                .to_owned(),
+        );
+    } else if let Some(f) = m.strip_prefix("I couldn't open style file ") {
+        d.message = format!("bibliography style `{f}` not found");
+        d.help.push(
+            "check the name in \\bibliographystyle{…}: plain, alpha, abbrv, unsrt are standard"
+                .to_owned(),
+        );
+    } else if m == "Repeated entry" {
+        let key = excerpt
+            .first()
+            .and_then(|l| l.split_once(['{', '(']))
+            .map(|(_, k)| k.trim().to_owned())
+            .unwrap_or_default();
+        d.message = format!("bibliography entry `{key}` defined twice");
+        d.notes
+            .push("BibTeX keeps the first one and skips this one".to_owned());
+    } else if m.starts_with("I found no \\citation commands") {
+        d.severity = Severity::Warning;
+        d.message = "the bibliography is empty: nothing is cited".to_owned();
+        d.help
+            .push("cite with \\cite{key}, or list every entry with \\nocite{*}".to_owned());
+        d.file = None;
+    } else if m.starts_with("I found no style file") || m.starts_with("I found no \\bibstyle") {
+        d.message = "no bibliography style".to_owned();
+        d.help.push(
+            "add \\bibliographystyle{plain} (or another style) before \\bibliography".to_owned(),
+        );
+        d.file = None;
+    } else if m.starts_with("I found no \\bibdata") || m.starts_with("I found no database files") {
+        d.message = "no bibliography database".to_owned();
+        d.help
+            .push("name the .bib file with \\bibliography{refs}".to_owned());
+        d.file = None;
+    }
+}
+
+/// The diagnostics of biber's transcript `blg` (its `ERROR -` and
+/// `WARN -` lines). `sources` are the data sources of the control file:
+/// with one, biber's temporary copies of it are named after it.
+fn biber_diagnostics(blg: &str, sources: &[String]) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for line in blg.lines() {
+        let (severity, msg) = if let Some((_, m)) = line.split_once("> ERROR - ") {
+            (Severity::Error, m)
+        } else if let Some((_, m)) = line.split_once("> WARN - ") {
+            (Severity::Warning, m)
+        } else {
+            continue;
+        };
+        if msg.starts_with("I didn't find a database entry") {
+            continue;
+        }
+        // `BibTeX subsystem: /tmp/biber_tmp_x/<hash>_<pid>.utf8, line 2, …`.
+        let mut msg = msg.to_owned();
+        if let Some(start) = msg.find("/biber_tmp_")
+            && let Some(len) = msg[start..].find(".utf8")
+        {
+            let begin = msg[..start].rfind(' ').map_or(0, |i| i + 1);
+            let name = match sources {
+                [one] => one.clone(),
+                _ => "a .bib file".to_owned(),
+            };
+            msg.replace_range(begin..start + len + 5, &name);
+        }
+        let mut d = Diagnostic::new(severity, msg);
+        d.origin = Some("biber".to_owned());
+        out.push(d);
+    }
+    out
 }
 
 /// Runs BibTeX if its inputs changed.
@@ -182,7 +432,7 @@ fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
     let mut bib = AuxBib::default();
     read_aux(&aux, &mut bib, &mut Vec::new());
     if bib.databases.is_empty() {
-        return Outcome::Unchanged;
+        return Outcome::default();
     }
     // Hash the aux lines and the content of every database and the style.
     let mut contents: Vec<Vec<u8>> = vec![bib.lines.join("\n").into_bytes()];
@@ -202,7 +452,28 @@ fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
                 .unwrap_or_default(),
         );
     }
-    run_if_changed(dir, job, &contents, "bibtex")
+    let mut out = run_if_changed(dir, job, &contents, "bibtex");
+    let log = dir.join(format!("{job}.blg"));
+    if let Ok(blg) = std::fs::read(&log) {
+        let files: Vec<String> = bib
+            .databases
+            .iter()
+            .map(|d| {
+                if d.ends_with(".bib") {
+                    d.clone()
+                } else {
+                    format!("{d}.bib")
+                }
+            })
+            .collect();
+        out.diagnostics.extend(bibtex_diagnostics(
+            &String::from_utf8_lossy(&blg),
+            &files,
+            dir,
+            &log,
+        ));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -243,6 +514,72 @@ mod tests {
         );
         assert_eq!(bib.databases, ["refs", "more"]);
         assert_eq!(bib.style.as_deref(), Some("plain"));
+    }
+
+    #[test]
+    fn bibtex_transcript() {
+        let dir = std::env::temp_dir().join(format!("retex-blg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("refs.bib"),
+            "@book{a, title={T}\n@article{b, title={Y}}\n@article{a, title={Z}}\n\
+             @article{c, title={B}}\n",
+        )
+        .unwrap();
+        let blg = "This is BibTeX, Version 0.99d\n\
+            I couldn't open database file nothere.bib\n\
+            ---line 6 of file a.aux\n : \\bibdata{refs,nothere\n :                      }\n\
+            I'm skipping whatever remains of this command\n\
+            Database file #1: refs.bib\n\
+            I was expecting a `,' or a `}'---line 2 of file refs.bib\n : \n \
+            : @article{b, title={Y}}\n(Error may have been on previous line)\n\
+            Repeated entry---line 3 of file refs.bib\n : @article{a\n :           , title={Z}}\n\
+            Warning--I didn't find a database entry for \"nokey\"\n\
+            Warning--empty journal in c\n\
+            (There were 3 error messages)\n";
+        let ds = bibtex_diagnostics(blg, &["refs.bib".to_owned()], &dir, Path::new("x.blg"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let shown: Vec<(Severity, &str, Option<u32>)> = ds
+            .iter()
+            .map(|d| (d.severity, d.message.as_str(), d.line))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (
+                    Severity::Error,
+                    "bibliography database `nothere.bib` not found",
+                    None
+                ),
+                (
+                    Severity::Error,
+                    "expected `,` or `}` in a bibliography entry",
+                    Some(2)
+                ),
+                (
+                    Severity::Error,
+                    "bibliography entry `a` defined twice",
+                    Some(3)
+                ),
+                (Severity::Warning, "entry `c` has no journal", Some(4)),
+            ]
+        );
+        assert_eq!(ds[1].source.as_deref(), Some("@article{b, title={Y}}"));
+    }
+
+    #[test]
+    fn biber_transcript() {
+        let blg = "[207] Utils.pm:468> ERROR - BibTeX subsystem: \
+            /tmp/biber_tmp_uX4X/8fe4c98_3909149.utf8, line 2, syntax error\n\
+            [208] Biber.pm:132> WARN - Duplicate entry key: 'k' in file 'refs.bib', skipping ...\n\
+            [208] Biber.pm:134> INFO - WARNINGS: 1\n";
+        let ds = biber_diagnostics(blg, &["refs.bib".to_owned()]);
+        assert_eq!(ds.len(), 2);
+        assert_eq!(
+            ds[0].message,
+            "BibTeX subsystem: refs.bib, line 2, syntax error"
+        );
+        assert_eq!(ds[1].severity, Severity::Warning);
     }
 
     /// Found by fuzzing: an `.aux` file inputting itself many times.

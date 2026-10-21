@@ -573,6 +573,9 @@ struct PassResult {
     format: Option<std::path::PathBuf>,
     /// What the profiler found (`retex profile`).
     profile: Option<retex_engine::profile::Summary>,
+    /// The errors and warnings of the tools run after the pass (BibTeX,
+    /// makeindex).
+    tools: Vec<retex_engine::diag::Diagnostic>,
 }
 
 /// The engine's progress hook (default output mode): the pages shipped,
@@ -843,6 +846,7 @@ fn run_pass(
         output: engine.output_written.take(),
         log,
         profile,
+        tools: Vec::new(),
     })
 }
 
@@ -935,7 +939,7 @@ impl Driver {
             if self.friendly {
                 report::present(
                     &r.diagnostics,
-                    &[],
+                    &r.tools,
                     &report::Outcome {
                         output: r.output.as_ref(),
                         kept: kept_output(&self.args, r),
@@ -952,7 +956,17 @@ impl Driver {
             if d.args.recorder {
                 write_recorder(&d.opts, r);
             }
-            Next::Done(r.code)
+            // The tools' errors fail the build too.
+            let tool_errors = r
+                .tools
+                .iter()
+                .any(|t| t.severity == retex_engine::diag::Severity::Error);
+            if !d.friendly {
+                for t in &r.tools {
+                    report::plain(t);
+                }
+            }
+            Next::Done(if tool_errors { r.code.max(1) } else { r.code })
         };
         if last_allowed {
             svg_output(&self.args, &mut result);
@@ -1520,11 +1534,11 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
     let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
         return;
     };
-    match bib::update(&dir, &result.job, &mut kpse) {
-        bib::Outcome::Unchanged => {}
-        bib::Outcome::Ran(bbl) => record_tool_output(result, &bbl),
-        bib::Outcome::Failed(msg) => eprintln!("retex: bibliography tool failed:\n{msg}"),
+    let out = bib::update(&dir, &result.job, &mut kpse);
+    if let Some(bbl) = out.ran {
+        record_tool_output(result, &bbl);
     }
+    result.tools.extend(out.diagnostics);
 }
 
 /// Runs makeindex if needed after a pass and records a changed `.ind`
@@ -1534,11 +1548,11 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
         .output_dir
         .clone()
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    match index::update(&dir, &result.job) {
-        index::Outcome::Unchanged => {}
-        index::Outcome::Ran(ind) => record_tool_output(result, &ind),
-        index::Outcome::Failed(msg) => eprintln!("retex: makeindex failed:\n{msg}"),
+    let out = index::update(&dir, &result.job);
+    if let Some(ind) = out.ran {
+        record_tool_output(result, &ind);
     }
+    result.tools.extend(out.diagnostics);
 }
 
 /// Records that a tool wrote `path` (a `.bbl` or `.ind` file): another

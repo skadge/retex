@@ -359,8 +359,10 @@ The log file and the auxiliary files of the document, by default.
 The LaTeX format, built at the first run.
 .\"=====================================================================
 .SH "EXIT STATUS"
-0 if the document was typeset without errors, 1 if there were errors,
-2 for a bad command line.
+0 if the document was typeset without errors, 1 if there were errors
+(including those of BibTeX, biber and makeindex), 2 for a bad command
+line.
+Warnings never change the exit status.
 .\"=====================================================================
 .SH "SEE ALSO"
 .BR lualatex (1),

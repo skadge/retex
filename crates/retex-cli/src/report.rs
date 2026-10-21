@@ -281,6 +281,22 @@ pub fn live(diagnostics: &[Diagnostic]) {
     let _ = out.flush();
 }
 
+/// Writes a diagnostic on one line, `retex: file:line: message`, in
+/// compatibility mode (BibTeX's errors).
+pub fn plain(d: &Diagnostic) {
+    let place = match (&d.file, d.line) {
+        (Some(f), Some(l)) => format!("{}:{l}: ", shown_path(f)),
+        (Some(f), None) => format!("{}: ", shown_path(f)),
+        _ => String::new(),
+    };
+    let kind = match d.severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+    };
+    let origin = d.origin.as_deref().unwrap_or("retex");
+    eprintln!("retex: {place}{kind} ({origin}): {}", d.message);
+}
+
 /// Writes a diagnostic made before any pass (about the command line).
 pub fn early(d: &Diagnostic) {
     let s = Style::new();
@@ -371,14 +387,15 @@ pub struct Outcome<'a> {
 /// shown on one line each, and the rest counted.
 const MAX_FULL: usize = 10;
 
-/// Layout warnings are shown in full when there are at most this many.
-const MAX_FULL_LAYOUT: usize = 3;
+/// Minor warnings are shown in full when there are at most this many.
+const MAX_FULL_MINOR: usize = 3;
 
-/// Whether `d` is about the layout (lines too wide or stretched, floats
-/// moved): nothing is wrong with the document's code, and there are often
-/// many, so they are shown on one line each.
-fn is_layout(d: &Diagnostic) -> bool {
-    d.fact("layout").is_some()
+/// Whether `d` is minor: about the layout (lines too wide or stretched,
+/// floats moved), where nothing is wrong with the document's code, or
+/// BibTeX's remarks on entries (empty fields). There are often many, so
+/// they are shown on one line each.
+fn is_minor(d: &Diagnostic) -> bool {
+    d.fact("layout").is_some() || d.fact("minor").is_some()
 }
 
 /// A file name as shown: without a leading `./`.
@@ -415,14 +432,14 @@ fn plural(n: usize, word: &str) -> String {
 }
 
 /// Writes `ds` (errors or warnings, `kind` naming them): the first in
-/// full, the next ones (and layout warnings) on one line each, the rest
+/// full, the next ones (and minor warnings) on one line each, the rest
 /// counted.
 fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, log: &str) {
     let all = config().verbose;
-    // A few layout warnings are shown in full, with their help.
-    let few = ds.iter().filter(|d| is_layout(d)).count() <= MAX_FULL_LAYOUT;
+    // A few minor warnings are shown in full, with their help.
+    let few = ds.iter().filter(|d| is_minor(d)).count() <= MAX_FULL_MINOR;
     let (full, compact): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
-        ds.iter().partition(|d| all || few || !is_layout(d));
+        ds.iter().partition(|d| all || few || !is_minor(d));
     let cap = if all { usize::MAX } else { MAX_FULL };
     for d in full.iter().take(cap) {
         write_one(out, s, d);
@@ -455,7 +472,7 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, l
             "{}",
             s.paint(
                 "2",
-                "(--verbose shows the layout warnings in full, with their help)"
+                "(--verbose shows these warnings in full, with their help)"
             )
         );
     }
