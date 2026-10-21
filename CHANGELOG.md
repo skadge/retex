@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Release programs: a tag's GitLab pipeline (`.gitlab-ci.yml`) builds
+  retex for Linux, Windows and macOS and creates the release with them;
+  in a pipeline run from the web UI, the build is started by hand. Tags
+  are the version without a `v` from now on (`1.2.0`).
+
 * Windows and macOS: retex builds and runs. On Windows, kpathsea paths use
   `;`, the fonts of `%WINDIR%\Fonts` and the user's font directory are
   found by name, the cache is under `%LOCALAPPDATA%`, the console shows

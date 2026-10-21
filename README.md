@@ -94,6 +94,12 @@ build passes the tests and typesets the samples identically under Wine
 the real systems yet. On Windows every pass runs from the start (the
 preamble snapshot and the `--watch` page checkpoints need `fork`).
 
+Each release on GitLab has programs for Linux (x86_64, glibc 2.28 or
+later), Windows (x86_64) and macOS (Apple silicon and Intel), built by
+`.gitlab-ci.yml`. The macOS programs are not notarized: macOS refuses to
+start a downloaded one until its quarantine flag is removed
+(`xattr -d com.apple.quarantine retex`).
+
 ## Usage
 
 ```sh

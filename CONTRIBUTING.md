@@ -7,6 +7,13 @@
   and `cargo test --workspace`, except the tests marked
   `#[ignore = "slow: ..."]`. Before a release, `cargo xtask ci --full` runs
   those too, and checks the minimum Rust version (`cargo +1.88 check`).
+* **Releases.** A tag `X.Y.Z` (the version of `Cargo.toml`, without a `v`)
+  starts the GitLab pipeline of `.gitlab-ci.yml`: the programs for Linux, Windows and
+  macOS are cross-compiled on Linux, as `cargo xtask cross` does, and the
+  release is created with them and the version's changelog section. The
+  pipeline does not run the tests: run the gates above before tagging.
+  In a pipeline run from the web UI, the same build is started by hand
+  (the `build` job). Pushes start no pipeline.
 * **Tests with every change.** Unit tests live next to the code. Behaviour
   observable from TeX gets a differential test against the system `luatex`
   (see *Oracle* below). Every bug fix adds a regression case.

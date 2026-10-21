@@ -1,0 +1,134 @@
+# Release binaries. On a tag (the version, X.Y.Z, without a v), retex is
+# built for Linux, Windows and macOS, and the release is created with the
+# binaries attached. Other pipelines are only those run from the web UI,
+# where the build is started by hand ("build" job).
+#
+# Every target is cross-compiled on a Linux runner with zig through
+# cargo-zigbuild, as `cargo xtask cross` does (see CONTRIBUTING.md): the
+# Windows and macOS runners of gitlab.com are not needed. The Linux program
+# needs glibc 2.28 or later.
+#
+# The tests are not run here: before a release, `cargo xtask ci --full` and
+# `cargo xtask cross --wine` (CONTRIBUTING.md).
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages:
+  - build
+  - release
+
+variables:
+  PACKAGE_URL: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retex
+
+# Starts the build of a pipeline that is not a tag's.
+build:
+  stage: build
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: manual
+      allow_failure: true
+  script:
+    - echo "building $CI_COMMIT_SHORT_SHA"
+
+binaries:
+  stage: build
+  image: ghcr.io/rust-cross/cargo-zigbuild:0.23.4
+  needs:
+    - job: build
+      optional: true
+  parallel:
+    matrix:
+      - TARGET: x86_64-unknown-linux-gnu
+        ZIGTARGET: x86_64-unknown-linux-gnu.2.28
+        NAME: x86_64-linux
+      - TARGET: x86_64-pc-windows-gnu
+        ZIGTARGET: x86_64-pc-windows-gnu
+        NAME: x86_64-windows
+      - TARGET: aarch64-apple-darwin
+        ZIGTARGET: aarch64-apple-darwin
+        NAME: aarch64-macos
+      - TARGET: x86_64-apple-darwin
+        ZIGTARGET: x86_64-apple-darwin
+        NAME: x86_64-macos
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
+    # The line tables of the release profile triple the program's size.
+    CARGO_PROFILE_RELEASE_STRIP: debuginfo
+  cache:
+    key: cargo-${NAME}
+    paths:
+      - .cargo-home/registry
+  script:
+    - |
+      set -eu
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        VERSION=$CI_COMMIT_TAG
+        grep -q "^version = \"$VERSION\"" Cargo.toml ||
+          { echo "tag $VERSION is not the version of Cargo.toml"; exit 1; }
+      else
+        VERSION=$CI_COMMIT_SHORT_SHA
+      fi
+      # zig makes mimalloc's __DATE__ an error (reproducibility).
+      export "CFLAGS_$(echo "$TARGET" | tr - _)=-Wno-error=date-time"
+      cargo zigbuild --locked --release -p retex --target "$ZIGTARGET"
+      DIR=retex-$VERSION-$NAME
+      mkdir -p "dist/$DIR"
+      cp crates/retex-cli/retex.1 LICENSE README.md CHANGELOG.md "dist/$DIR"
+      cd dist
+      case $TARGET in
+        *windows*)
+          cp "../target/$TARGET/release/retex.exe" "$DIR"
+          FILE=$DIR.zip
+          python3 -m zipfile -c "$FILE" "$DIR" ;;
+        *)
+          cp "../target/$TARGET/release/retex" "$DIR"
+          FILE=$DIR.tar.gz
+          tar czf "$FILE" "$DIR" ;;
+      esac
+      rm -r "$DIR"
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+          --upload-file "$FILE" "$PACKAGE_URL/$VERSION/$FILE"
+      fi
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  rules:
+    - if: $CI_COMMIT_TAG
+  needs:
+    - binaries
+  script:
+    # The notes are the version's section of the changelog.
+    - |
+      VERSION=$CI_COMMIT_TAG
+      awk -v v="$VERSION" '
+        /^## / { on = ($2 == v) ; if (on) next }
+        on' CHANGELOG.md > notes.md
+      test -s notes.md || echo "retex $VERSION" > notes.md
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: retex ${CI_COMMIT_TAG}
+    description: ./notes.md
+    assets:
+      links:
+        - name: Linux (x86_64)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-x86_64-linux.tar.gz
+          link_type: package
+        - name: Windows (x86_64)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-x86_64-windows.zip
+          link_type: package
+        - name: macOS (Apple silicon)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-aarch64-macos.tar.gz
+          link_type: package
+        - name: macOS (Intel)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-x86_64-macos.tar.gz
+          link_type: package
