@@ -301,6 +301,12 @@ impl Engine {
     /// penalty before the last line (`\widowpenalty` or
     /// `\displaywidowpenalty`).
     pub fn line_break(&mut self, final_widow_penalty: i32) {
+        self.work_begin(crate::profile::Work::LineBreak);
+        self.line_break_inner(final_widow_penalty);
+        self.work_end();
+    }
+
+    fn line_break_inner(&mut self, final_widow_penalty: i32) {
         self.fonts.sync_dense();
         // A display interrupts the paragraph: `$$` was just read. The
         // callbacks then get the group code `math_shift` (observed).

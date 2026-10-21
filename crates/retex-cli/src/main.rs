@@ -22,6 +22,7 @@ mod mainfile;
 #[cfg(unix)]
 mod pages;
 mod pdfout;
+mod profile;
 mod progress;
 mod report;
 #[cfg(unix)]
@@ -422,14 +423,21 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
 /// The `--help` text.
 const USAGE: &str = "\
 Usage: retex [options] file.tex
+       retex profile [options] file.tex
 
 Compiles a LaTeX (or plain TeX) document to PDF, running as many passes as
 needed (and BibTeX or biber) to settle cross-references.
+
+Commands:
+  profile                typeset one pass and show where the time goes
+                         (phases, packages, Lua and fonts, macros)
 
 Options:
   --watch                rebuild whenever an input file changes
   --passes=N             at most N passes (1: classic single run)
   --compat=lualatex      LuaTeX's exact terminal output
+  --stacks=FILE          with `profile`: write the samples as collapsed
+                         stacks, for flame graph tools
   --no-aux-dir           write auxiliary files next to the document
                          (default: .retex/<job>-<hash>/)
   -output-directory=DIR  write all output files to DIR
@@ -551,6 +559,8 @@ struct PassResult {
     watched: Vec<std::path::PathBuf>,
     /// The format file loaded, for `-recorder`.
     format: Option<std::path::PathBuf>,
+    /// What the profiler found (`retex profile`).
+    profile: Option<retex_engine::profile::Summary>,
 }
 
 /// The engine's progress hook (default output mode): the pages shipped,
@@ -600,6 +610,9 @@ fn run_pass(
         term
     };
     let mut engine = make_engine(opts, term, false);
+    if args.mode == Mode::Profile {
+        engine.start_profile();
+    }
     let mut format_path = None;
     if friendly {
         engine.printer.term_quiet = true;
@@ -698,6 +711,7 @@ fn run_pass(
     }
     retex_engine::timing::mark("pass: format loaded");
     let run = engine.run();
+    let profile = engine.finish_profile();
     retex_engine::timing::mark("pass: run finished");
     if let Some((file, line)) = engine.edit_request.take() {
         let editor = engine
@@ -773,6 +787,7 @@ fn run_pass(
         prompted: engine.prompted,
         output: engine.output_written.take(),
         log,
+        profile,
     })
 }
 
@@ -793,6 +808,8 @@ struct Driver {
     watch: bool,
     /// The files the last pass of the last build depended on.
     inputs: Vec<std::path::PathBuf>,
+    /// What the profiler found (`retex profile`).
+    profile: Option<retex_engine::profile::Summary>,
 }
 
 /// What the driver does after a pass.
@@ -850,6 +867,9 @@ impl Driver {
     fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
         let last_allowed = self.pass == self.max_passes;
         report::add_shown(&result.shown_errors);
+        if result.profile.is_some() {
+            self.profile = result.profile.take();
+        }
         // Bibliography: run BibTeX when its inputs changed; a new .bbl
         // that differs from what the pass read calls for another pass.
         if self.max_passes > 1 {
@@ -1037,13 +1057,29 @@ fn install_man_page() {
 
 fn run_main() -> ExitCode {
     install_man_page();
-    let mut args = match parse_args(std::env::args().skip(1)) {
+    let invoked_as = std::env::args()
+        .next()
+        .map(|a| {
+            std::path::Path::new(&a)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let mut raw: Vec<String> = std::env::args().skip(1).collect();
+    let command = cmdline::subcommand(&mut raw, &invoked_as);
+    let mut args = match parse_args(raw.into_iter()) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("retex: {e}");
             return ExitCode::from(2);
         }
     };
+    if let Some(c) = command
+        && args.mode == Mode::Typeset
+    {
+        args.mode = c;
+    }
     if let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
         explain::set_main_file(first);
     }
@@ -1051,7 +1087,7 @@ fn run_main() -> ExitCode {
         eprintln!("retex: {w}");
     }
     match args.mode {
-        Mode::Typeset => {}
+        Mode::Typeset | Mode::Profile => {}
         Mode::Credits => {
             print!("{CREDITS}");
             return ExitCode::SUCCESS;
@@ -1103,19 +1139,20 @@ fn run_main() -> ExitCode {
     }
     // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with
     // --passes=1: classic single-pass behaviour.
-    let invoked_as = std::env::args()
-        .next()
-        .map(|a| {
-            std::path::Path::new(&a)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        })
-        .unwrap_or_default();
     let classic = invoked_as.starts_with("lua") || args.ini;
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);
+    let profiling = args.mode == Mode::Profile;
+    if profiling && !friendly {
+        eprintln!(
+            "retex: `retex profile` runs in the default output mode (not with --compat or -ini)"
+        );
+        return ExitCode::from(2);
+    }
+    if args.stacks.is_some() && !profiling {
+        eprintln!("retex: --stacks needs `retex profile`");
+    }
     // Without a document, LuaTeX asks for one at a `**` prompt; the default
     // mode says how to call retex instead.
     if friendly && args.rest.is_empty() {
@@ -1168,13 +1205,18 @@ fn run_main() -> ExitCode {
         output_comment: args.output_comment.clone(),
         int_params: start_int_params(&args),
     };
-    let max_passes = args
-        .passes
-        .unwrap_or(if classic { 1 } else { DEFAULT_MAX_PASSES })
-        .max(1);
+    // A profile is of one pass, with the auxiliary files of the last
+    // build.
+    let max_passes = if profiling {
+        1
+    } else {
+        args.passes
+            .unwrap_or(if classic { 1 } else { DEFAULT_MAX_PASSES })
+            .max(1)
+    };
     // Snapshots need the default output mode: a resumed pass does not
     // repeat the preamble's terminal output.
-    let snapshots = friendly && std::env::var_os("RETEX_NO_SNAPSHOT").is_none();
+    let snapshots = friendly && !profiling && std::env::var_os("RETEX_NO_SNAPSHOT").is_none();
     let mut driver = Driver {
         args,
         opts,
@@ -1185,8 +1227,9 @@ fn run_main() -> ExitCode {
         seen: Vec::new(),
         watch: false,
         inputs: Vec::new(),
+        profile: None,
     };
-    driver.watch = driver.args.watch && friendly;
+    driver.watch = driver.args.watch && friendly && !profiling;
     if friendly {
         if let Some(f) = driver
             .args
@@ -1200,6 +1243,9 @@ fn run_main() -> ExitCode {
         progress::start_pass(1, "");
     }
     let code = driver.run(snapshots);
+    if let Some(summary) = driver.profile.take() {
+        print_profile(&driver.args, &summary);
+    }
     if !driver.watch {
         return ExitCode::from(code);
     }
@@ -1208,6 +1254,29 @@ fn run_main() -> ExitCode {
         watch::wait(&watch::Stamps::of(&driver.inputs));
         driver.new_build();
         driver.run(snapshots);
+    }
+}
+
+/// Prints the report of `retex profile` and writes `--stacks`.
+fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
+    let fmt = args.fmt.as_deref().unwrap_or("lualatex");
+    let kernel = if fmt.contains("latex") {
+        "LaTeX kernel".to_owned()
+    } else {
+        format!("format ({fmt})")
+    };
+    let cx = profile::Context {
+        document: args.rest.first().map_or("", String::as_str),
+        kernel: &kernel,
+    };
+    let color = std::io::stdout().is_terminal()
+        && std::env::var_os("NO_COLOR").is_none()
+        && console::escapes();
+    print!("{}", profile::report(summary, &cx, color));
+    if let Some(path) = &args.stacks
+        && let Err(e) = std::fs::write(path, profile::collapsed_stacks(summary))
+    {
+        eprintln!("retex: {path}: {e}");
     }
 }
 

@@ -125,6 +125,9 @@ pub struct Macro {
     /// ([`crate::native`]): 0 = not looked up yet, 1 = none, else the
     /// registry index + 2.
     pub native: std::cell::Cell<u16>,
+    /// Where the definition was made, when origins are recorded
+    /// ([`crate::profile::Origins`]); 0 if unknown.
+    pub origin: u32,
 }
 
 impl Macro {
@@ -134,6 +137,7 @@ impl Macro {
             protected,
             tokens,
             native: std::cell::Cell::new(0),
+            origin: 0,
         }
     }
 }
@@ -150,6 +154,11 @@ impl Eq for Macro {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macro_origin_fits_in_padding() {
+        assert_eq!(std::mem::size_of::<Macro>(), 24);
+    }
 
     #[test]
     fn packing() {

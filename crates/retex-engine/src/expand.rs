@@ -364,8 +364,8 @@ impl Engine {
     pub fn macro_call(&mut self) {
         let one_step = std::mem::take(&mut self.one_step);
         self.check_snapshot();
-        if self.macro_profile.is_some() {
-            self.profile_macro_call(self.cur_cs);
+        if self.profiler.is_some() {
+            self.profile_call(self.cur_cs);
         }
         // Fast path: a macro without parameters, not traced.
         if let Some(mac) = &self.eqtb.meaning(self.cur_cs).mac

@@ -12,6 +12,7 @@ retex is a TeX engine written in Rust that aims to be a drop-in replacement for
 Details live in design notes: `docs/milestones.md` (M0–M7 and the 1.0
 gates as defined), `docs/design/performance.md` (P3),
 `docs/design/svg.md` (P1 and SVG output),
+`docs/design/profiling.md` (P8),
 `docs/design/packages-on-demand.md` (P2),
 `docs/design/incremental-rebuilds.md` (P4) and `docs/tl2026.md` (P14).
 
@@ -95,7 +96,8 @@ and P5, P6, then P7, P9 and P10.
 - **P7 — A language server driven by the engine**: diagnostics, go to
   definition, completion and hover from the engine's own state.
 - **P8 — Profiling and explaining documents**: `retex profile` (which
-  packages and macros take the time) and `retex explain '\macro'`.
+  packages and macros take the time; done) and `retex explain '\macro'`
+  (`docs/design/profiling.md`).
 - **P9 — retex as a library and a math renderer**: a Rust API with Python
   bindings; formulas to SVG at millisecond latency.
 - **P10 — WebAssembly build**: retex in the browser with P2's fetcher;

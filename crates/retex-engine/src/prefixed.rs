@@ -77,6 +77,9 @@ impl Engine {
     /// Defines control sequence `p` with `meaning`.
     fn define_cs(&mut self, global: bool, p: CsId, meaning: Meaning) {
         self.define(global, Loc::Cs(p), Val::Meaning(meaning));
+        if self.origins.is_some() {
+            self.record_definition(p);
+        }
     }
 
     /// Performs an assignment, possibly prefixed (`prefixed_command`).
@@ -193,7 +196,8 @@ impl Engine {
                 let toks = self.scan_toks(true, e);
                 self.def_ref_cs = NO_CS;
                 let cmd = Cmd::from_u8(Cmd::Call as u8 + (a & 3) as u8);
-                let mac = Macro::new(a & prefix::PROTECTED != 0, Rc::from(toks));
+                let mut mac = Macro::new(a & prefix::PROTECTED != 0, Rc::from(toks));
+                mac.origin = self.origin_here();
                 self.define_cs(
                     a & prefix::GLOBAL != 0,
                     p,
@@ -221,13 +225,15 @@ impl Engine {
                 self.get_r_token();
                 let p = self.cur_cs;
                 let toks = self.read_toks(n, p, j);
+                let mut mac = Macro::new(false, Rc::from(toks));
+                mac.origin = self.origin_here();
                 self.define_cs(
                     global,
                     p,
                     Meaning {
                         cmd: Cmd::Call,
                         chr: 0,
-                        mac: Some(Rc::new(Macro::new(false, Rc::from(toks)))),
+                        mac: Some(Rc::new(mac)),
                     },
                 );
             }

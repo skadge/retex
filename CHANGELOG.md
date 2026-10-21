@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* `retex profile doc.tex`: one pass with a sampling profiler, then where
+  the time went: phases and slowest pages, the time reading each
+  package's files, the time in each package's macros, Lua, font loading
+  and the rest of the engine's work, and the slowest macros.
+  `--stacks=FILE` writes the samples for flame graph tools. It replaces
+  the `RETEX_MACRO_PROFILE` environment variable.
+
 ## 1.2.0 (2026-10-21)
 
 Faster `--watch` rebuilds, programs for Linux, Windows and macOS, and a

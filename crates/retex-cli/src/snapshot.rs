@@ -579,6 +579,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         prompted,
         output,
         log,
+        // Profiles are of passes that are not resumed.
+        profile: None,
     })
 }
 
@@ -606,6 +608,7 @@ mod tests {
             log: "a.log".into(),
             watched: vec!["/x/f.png".into()],
             format: Some("/x/lualatex.fmt".into()),
+            profile: None,
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

@@ -24,6 +24,10 @@ and readable messages
 .BI & FMT
 .RI [ ARGS ]
 .br
+.B retex profile
+.RI [ OPTION ].\|.\|.
+.IR TEXNAME [ \fB.tex\fP ]
+.br
 .B retex \-\-luaonly
 .I FILE
 .RI [ ARGS ]
@@ -89,6 +93,25 @@ includes SVG images
 \fB\eincludesvg\fR, without Inkscape), and can write the whole document
 as one SVG file.
 .\"=====================================================================
+.SH COMMANDS
+When
+.B retex
+runs under its own name and the first argument is one of these words,
+followed by more arguments, it is a command; otherwise it names the
+document, as with
+.BR luatex (1).
+.TP
+.B profile
+Typeset one pass of the document (with the auxiliary files of the last
+build) and show where the time went: the phases (preamble, pages, the
+end of the PDF) and the slowest pages, the time reading each package's
+files, the time in each package's macros (the package that defined the
+macro running: the document, a package, the class, the \*(LX kernel),
+Lua, font loading and the rest of the engine's work, and the macros
+with the most time of their own.
+The report goes to the standard output, after the usual messages.
+The time is sampled every millisecond.
+.\"=====================================================================
 .SH OPTIONS
 Options may start with one dash or two, may be abbreviated to a unique
 prefix, and take their value after \fB=\fR or as the next argument.
@@ -118,6 +141,14 @@ gives the classic single run.
 .B \-\-compat=lualatex
 LuaTeX's exact terminal output, one pass, auxiliary files next to the
 document.
+.TP
+.BI \-\-stacks= FILE
+With
+.BR "retex profile" :
+also write the samples to
+.I FILE
+as collapsed stacks (the frames, separated by semicolons, and the
+microseconds), for flame graph tools.
 .TP
 .B \-\-no\-aux\-dir
 Write the auxiliary files next to the document instead of under

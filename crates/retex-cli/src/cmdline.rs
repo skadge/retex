@@ -29,6 +29,8 @@ pub enum Mode {
     LuaCOnly,
     /// `--luahashchars`: print the bits used by Lua's string hashing.
     LuaHashChars,
+    /// `retex profile`: typeset one pass with the profiler on.
+    Profile,
 }
 
 /// The output format (`--output-format`).
@@ -89,6 +91,9 @@ pub struct Args {
     /// `--no-aux-dir`: write auxiliary files next to the document, as
     /// LuaTeX does, instead of under `.retex/`.
     pub no_aux_dir: bool,
+    /// `--stacks=FILE` (`retex profile`): write the samples as collapsed
+    /// stacks.
+    pub stacks: Option<String>,
     /// Problems with the command line that do not stop the run (unknown
     /// options), as `luatex` reports them.
     pub warnings: Vec<String>,
@@ -156,6 +161,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("passes", Arg::Required),
     ("watch", Arg::No),
     ("no-aux-dir", Arg::No),
+    ("stacks", Arg::Required),
 ];
 
 /// The option named `key`: an exact name, or the only one it is a prefix
@@ -177,6 +183,22 @@ fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
                 .join(" ")
         )),
     }
+}
+
+/// The subcommand of `raw`, the arguments after the program name, which
+/// it removes: `profile` followed by more arguments, when
+/// retex runs under its own name (`invoked_as`). Under another name
+/// (`lualatex profile`), or alone, the word is the first input line.
+pub fn subcommand(raw: &mut Vec<String>, invoked_as: &str) -> Option<Mode> {
+    if invoked_as.starts_with("lua") || raw.len() < 2 {
+        return None;
+    }
+    let mode = match raw[0].as_str() {
+        "profile" => Mode::Profile,
+        _ => return None,
+    };
+    raw.remove(0);
+    Some(mode)
 }
 
 /// Parses the arguments after the program name. Errors are bad values of
@@ -252,6 +274,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
         "no-aux-dir" => a.no_aux_dir = true,
+        "stacks" => a.stacks = value,
         "compat" => match v().as_str() {
             "lualatex" | "luatex" => a.compat = true,
             other => {
@@ -359,6 +382,23 @@ mod tests {
         let a = parse(&["t.tex", "--jobname=late"]);
         assert_eq!(a.job_name, None);
         assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn subcommands() {
+        let raw = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let mut r = raw(&["profile", "--stacks=s.txt", "doc.tex"]);
+        assert_eq!(subcommand(&mut r, "retex"), Some(Mode::Profile));
+        assert_eq!(r, raw(&["--stacks=s.txt", "doc.tex"]));
+        let a = parse_args(r.into_iter()).unwrap();
+        assert_eq!(a.stacks.as_deref(), Some("s.txt"));
+        assert_eq!(a.rest, vec!["doc.tex"]);
+        // Alone, or under LuaTeX's names, the word is a document.
+        let mut r = raw(&["profile"]);
+        assert_eq!(subcommand(&mut r, "retex"), None);
+        let mut r = raw(&["profile", "x"]);
+        assert_eq!(subcommand(&mut r, "lualatex"), None);
+        assert_eq!(r, raw(&["profile", "x"]));
     }
 
     #[test]

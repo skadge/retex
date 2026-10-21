@@ -186,7 +186,8 @@ impl Engine {
             dump_requested: false,
             exec_context: false,
             one_step: false,
-            macro_profile: crate::macroprof::MacroProfile::from_env(),
+            origins: None,
+            profiler: None,
             start_ints: options.int_params.clone(),
             output_comment: options.output_comment.clone(),
             start_time: crate::clock::StartTime::default(),
@@ -404,7 +405,6 @@ impl Engine {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_inner();
         }));
-        self.write_macro_profile();
         match result {
             Ok(()) => {
                 if self.dump_requested {
