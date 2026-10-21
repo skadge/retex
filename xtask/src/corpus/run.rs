@@ -115,7 +115,6 @@ pub fn first_error(log: Option<&str>, terminal: Option<&str>) -> Option<String> 
         .find(|l| {
             l.contains("panicked at")
                 || l.starts_with("error")
-                || l.starts_with("retex:")
                 || l.starts_with("! ")
                 || l.contains("Fatal")
         })
