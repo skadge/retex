@@ -36,7 +36,7 @@ gates as defined), `docs/design/performance.md` (P3),
 | item | status |
 |---|---|
 | M0–M6 | done: text, Lua API, math, graphics and PDF, pgf/TikZ, fonts and languages; every sample raster-identical (`docs/milestones.md`) |
-| M7 | partly done: fuzzing, preamble snapshots. Open: nightly CTAN/arXiv corpus runs |
+| M7 | partly done: fuzzing, preamble snapshots, CTAN/arXiv corpus runner (`cargo xtask corpus`, `docs/corpus.md`). Open: running the corpus nightly |
 | 1.0 | released 2026-10-20: conformance, command line and SyncTeX gates met, five suite tests accepted as exceptions (four latex2e `tlb-utf8-*-cp1252`, pgf `pgfmanual-en-base-images`) |
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
 | 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
