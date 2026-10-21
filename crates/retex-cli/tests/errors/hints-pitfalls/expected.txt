@@ -1,4 +1,4 @@
-retex 1.1.0 · main.tex
+retex 1.2.0 · main.tex
 retex: rerunning (pass 2) because main.aux, main.out changed
 hint: straight double quote in text
   --> ./main.tex:7:9

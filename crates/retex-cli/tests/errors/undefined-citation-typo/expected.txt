@@ -1,4 +1,4 @@
-retex 1.1.0 · main.tex
+retex 1.2.0 · main.tex
 retex: running bibtex main
 retex: rerunning (pass 2) because main.aux, main.bbl changed
 warning: undefined citation `knuth84`

@@ -39,6 +39,7 @@ gates as defined), `docs/design/performance.md` (P3),
 | M7 | partly done: fuzzing, preamble snapshots. Open: nightly CTAN/arXiv corpus runs |
 | 1.0 | released 2026-10-20: conformance, command line and SyncTeX gates met, five suite tests accepted as exceptions (four latex2e `tlb-utf8-*-cp1252`, pgf `pgfmanual-en-base-images`) |
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
+| 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (README); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 
@@ -55,6 +56,18 @@ gates as defined), `docs/design/performance.md` (P3),
    lualatex (LuaTeX 1.24's math italic corrections); TeX Live 2025
    unchanged. The samples, the real-world documents and the four suites
    (`--tl 2026`) pass as with TeX Live 2025. See `docs/tl2026.md`.
+
+## 1.2
+
+1. **Incremental rebuilds** (P4): `--watch` resumes from the last page
+   checkpoint before an edit, and writes the PDF from both builds once the
+   state is the previous build's again (Linux). See
+   `docs/design/incremental-rebuilds.md`.
+2. **Windows and macOS**, experimental: checked from Linux only
+   (`cargo xtask cross [--wine]`). Open: runs on the real systems,
+   MiKTeX, hosted CI runners.
+3. **Release programs**: a tag's GitLab pipeline builds retex for Linux,
+   Windows and macOS. A manual page, `retex.1`.
 
 ## Next
 

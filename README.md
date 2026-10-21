@@ -23,11 +23,13 @@ automatic machine-translation of the work of D.E. Knuth and hundreds of
 volunteers who worked after him to make TeX a fantastic typesetting system. All
 credits goes to them.
 
-**Status:** 1.1.0. Large documents compile
+**Status:** 1.2.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
 right-to-left text and complex scripts (through HarfBuzz), indexes.
+retex is tested on Linux; **Windows and macOS support is experimental**
+(see *Building*).
 Conformance with the test
 suites of the LaTeX kernel, expl3, pgf and babel, counting the tests that
 LuaTeX itself passes:
@@ -93,16 +95,17 @@ the LaTeX macro files and fonts from it, and the environment variables and
 `texmf.cnf` settings that kpathsea and LuaTeX use (`TEXINPUTS`, `TEXFONTS`,
 `openout_any`, `shell_escape`, …).
 
-It is tested on Linux. Windows and macOS builds are checked from Linux
-(`cargo xtask cross`): both compile, pass clippy and link; the Windows
-build passes the tests and typesets the samples identically under Wine
-(except the two that need makeindex, a Linux program there). They have not been run on
-the real systems yet. On Windows every pass runs from the start (the
+It is tested on Linux. **Windows and macOS support is experimental**:
+the builds are checked from Linux only (`cargo xtask cross`). Both compile,
+pass clippy and link; the Windows build passes the tests and typesets the
+samples identically under Wine (except the two that need makeindex, a
+Linux program there). Neither has been run on a real Windows or macOS
+machine yet: reports of what works and what does not are welcome. On Windows every pass runs from the start (the
 preamble snapshot and the `--watch` page checkpoints need `fork`).
 
 Each release on GitLab has programs for Linux (x86_64, glibc 2.28 or
-later), Windows (x86_64) and macOS (Apple silicon and Intel), built by
-`.gitlab-ci.yml`. The macOS programs are not notarized: macOS refuses to
+later), Windows (x86_64) and macOS (Apple silicon and Intel; experimental, like
+Windows), built by `.gitlab-ci.yml`. The macOS programs are not notarized: macOS refuses to
 start a downloaded one until its quarantine flag is removed
 (`xattr -d com.apple.quarantine retex`).
 
@@ -116,7 +119,7 @@ retex runs the passes the document needs and reports what went wrong, with
 its location in the source:
 
 ```text
-retex 1.1.0 · paper.tex
+retex 1.2.0 · paper.tex
 error: undefined command \textbff
   --> ./paper.tex:3:6
   |

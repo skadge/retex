@@ -1,13 +1,24 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-10-21)
+
+Faster `--watch` rebuilds, programs for Linux, Windows and macOS, and a
+manual page. `--watch` resumes from the last page before an edit and
+reuses the previous build's pages after it: on the 30-page proposal, an
+edit shows in the PDF in 0.5 to 1.1 s (Linux). **Windows and macOS
+support is experimental**: retex builds for both, and the Windows build
+passes the tests and typesets the samples identically under Wine, but
+neither has been run on a real Windows or macOS machine yet. Reports are
+welcome. From this release on, each release has programs for Linux
+(x86_64), Windows (x86_64) and macOS (Apple silicon and Intel), and tags
+are the version without a `v`.
 
 * Release programs: a tag's GitLab pipeline (`.gitlab-ci.yml`) builds
   retex for Linux, Windows and macOS and creates the release with them;
   in a pipeline run from the web UI, the build is started by hand. Tags
   are the version without a `v` from now on (`1.2.0`).
 
-* Windows and macOS: retex builds and runs. On Windows, kpathsea paths use
+* Windows and macOS (experimental): retex builds and runs. On Windows, kpathsea paths use
   `;`, the fonts of `%WINDIR%\Fonts` and the user's font directory are
   found by name, the cache is under `%LOCALAPPDATA%`, the console shows
   colours, and every pass runs from the start (no `fork` for preamble
