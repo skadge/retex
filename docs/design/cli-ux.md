@@ -801,7 +801,28 @@ on real documents together (the README's example output changes with
 them). Steps 3, 4 and 12 are invisible plumbing. The JSON schema (14)
 should wait for 6 and 10, which decide what a diagnostic contains.
 
-## Prototyped
+## Status
+
+All seventeen steps are implemented on the `cli-ux` branch, one commit
+each, with these differences from the proposals above:
+
+- Layout warnings are shown in full when there are at most three (their
+  help is the point of the explanations), on one line each beyond that;
+  BibTeX's remarks on entries (empty fields) count as such minor
+  warnings.
+- Notes (§4) are listed first, before the errors: they are output the
+  document asked for, in the order it asked. A note counts as the
+  document's when it is located in the document's files and was not
+  written by a package's hook run from `\begin{document}` or `\end{…}`.
+- `--watch` restarts the program for Enter (a full rebuild) as for a
+  preamble edit; stdin is polled, since a thread waiting on it would
+  keep the process from forking its passes.
+- Not done: a stable `code` per diagnostic kind in the JSON records; the
+  notice for the first build of the font name database; saying first
+  that the TeX Live tree cannot be found; mapping biber's messages to
+  the `.bib` line when there are several data sources.
+
+## Prototyped (before the implementation)
 
 Three uncontroversial steps, each a commit that passes `cargo xtask ci`:
 
