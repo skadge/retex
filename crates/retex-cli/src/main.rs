@@ -15,6 +15,7 @@ mod alloc;
 mod bib;
 mod cmdline;
 mod console;
+mod describe;
 mod explain;
 mod index;
 mod lint;
@@ -424,6 +425,7 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
 const USAGE: &str = "\
 Usage: retex [options] file.tex
        retex profile [options] file.tex
+       retex explain '\\name'... [file.tex]
 
 Compiles a LaTeX (or plain TeX) document to PDF, running as many passes as
 needed (and BibTeX or biber) to settle cross-references.
@@ -431,6 +433,9 @@ needed (and BibTeX or biber) to settle cross-references.
 Commands:
   profile                typeset one pass and show where the time goes
                          (phases, packages, Lua and fonts, macros)
+  explain                say what commands are and where they were defined,
+                         at \\begin{document} (without a file: in a minimal
+                         article document)
 
 Options:
   --watch                rebuild whenever an input file changes
@@ -709,8 +714,19 @@ fn run_pass(
         engine.snapshot_cs = engine.hash.lookup(b"document");
         engine.snapshot_hook = Some(hook);
     }
+    if args.mode == Mode::Explain {
+        let names: Vec<Vec<u8>> = args.explain.iter().map(|n| n.as_bytes().to_vec()).collect();
+        engine.watch_definitions(&names);
+        let args = args.clone();
+        engine.snapshot_cs = engine.hash.lookup(b"document");
+        engine.snapshot_hook = Some(Box::new(move |e| print_descriptions(e, &args)));
+    }
     retex_engine::timing::mark("pass: format loaded");
     let run = engine.run();
+    // `retex explain` on a document without `\begin{document}`.
+    if args.mode == Mode::Explain {
+        print_descriptions(&mut engine, args);
+    }
     let profile = engine.finish_profile();
     retex_engine::timing::mark("pass: run finished");
     if let Some((file, line)) = engine.edit_request.take() {
@@ -1087,7 +1103,7 @@ fn run_main() -> ExitCode {
         eprintln!("retex: {w}");
     }
     match args.mode {
-        Mode::Typeset | Mode::Profile => {}
+        Mode::Typeset | Mode::Profile | Mode::Explain => {}
         Mode::Credits => {
             print!("{CREDITS}");
             return ExitCode::SUCCESS;
@@ -1152,6 +1168,15 @@ fn run_main() -> ExitCode {
     }
     if args.stacks.is_some() && !profiling {
         eprintln!("retex: --stacks needs `retex profile`");
+    }
+    if args.mode == Mode::Explain {
+        if !friendly {
+            eprintln!(
+                "retex: `retex explain` runs in the default output mode (not with --compat or -ini)"
+            );
+            return ExitCode::from(2);
+        }
+        return run_explain(args);
     }
     // Without a document, LuaTeX asks for one at a `**` prompt; the default
     // mode says how to call retex instead.
@@ -1257,14 +1282,100 @@ fn run_main() -> ExitCode {
     }
 }
 
-/// Prints the report of `retex profile` and writes `--stacks`.
-fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
+/// The owner of the format's macros, for reports.
+fn kernel_name(args: &Args) -> String {
     let fmt = args.fmt.as_deref().unwrap_or("lualatex");
-    let kernel = if fmt.contains("latex") {
+    if fmt.contains("latex") {
         "LaTeX kernel".to_owned()
     } else {
-        format!("format ({fmt})")
+        format!("format {fmt}")
+    }
+}
+
+/// `retex explain NAME… [doc.tex]`: runs the preamble of the document
+/// (or of a minimal `article` document) and describes the names at
+/// `\begin{document}`, or at the end of a document without one.
+fn run_explain(mut args: Args) -> ExitCode {
+    let (names, doc) = describe::split_args(&args.rest);
+    let mut scratch = None;
+    match doc {
+        Some(d) => {
+            if let Some(diag) = mainfile::check(&d, |_| None) {
+                report::early(&diag);
+                return ExitCode::from(1);
+            }
+            args.rest = vec![d];
+        }
+        None => {
+            let dir = std::env::temp_dir().join(format!("retex-explain-{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&dir);
+            args.rest = vec!["\\documentclass{article}\\begin{document}\\end{document}".to_owned()];
+            args.job_name = Some("retex-explain".to_owned());
+            args.output_dir = Some(dir.to_string_lossy().into_owned());
+            scratch = Some(dir);
+        }
+    }
+    args.explain = names;
+    let opts = Options {
+        ini: false,
+        interaction: Interaction::NonStop,
+        job_name: args.job_name.clone(),
+        output_dir: match &args.output_dir {
+            Some(d) => Some(d.into()),
+            None if !args.no_aux_dir => aux_dir(&args),
+            None => None,
+        },
+        first_line: args.rest.join(" "),
+        file_line_error: args.file_line_error,
+        epoch: Some(
+            retex_engine::clock::source_date_epoch().unwrap_or_else(retex_engine::clock::now),
+        ),
+        utc: args.utc,
+        shell_escape: args.shell_escape.unwrap_or(2),
+        line_lengths: (79, 79, 50),
+        halt_on_error: false,
+        output_comment: None,
+        int_params: start_int_params(&args),
     };
+    // The descriptions are printed, and the process ends, at
+    // `\begin{document}` (see `run_pass`).
+    let r = run_pass(&args, &opts, Box::new(std::io::sink()), true, None);
+    if let Some(dir) = scratch {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    ExitCode::from(r.map_or_else(|c| c, |r| r.code))
+}
+
+/// Prints the descriptions of `retex explain` and ends the process: 0
+/// if every name is defined, else 1.
+fn print_descriptions(engine: &mut Engine, args: &Args) -> ! {
+    let ds: Vec<_> = args
+        .explain
+        .iter()
+        .map(|n| engine.describe(n.as_bytes()))
+        .collect();
+    let color = std::io::stdout().is_terminal()
+        && std::env::var_os("NO_COLOR").is_none()
+        && console::escapes();
+    print!("{}", describe::render(&ds, color, &kernel_name(args)));
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    if let Some(dir) = args
+        .output_dir
+        .as_deref()
+        .filter(|_| args.job_name.as_deref() == Some("retex-explain"))
+    {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    let undefined = ds
+        .iter()
+        .any(|d| d.kind == retex_engine::describe::Kind::Undefined);
+    std::process::exit(i32::from(undefined))
+}
+
+/// Prints the report of `retex profile` and writes `--stacks`.
+fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
+    let kernel = kernel_name(args);
     let cx = profile::Context {
         document: args.rest.first().map_or("", String::as_str),
         kernel: &kernel,

@@ -31,6 +31,9 @@ pub enum Mode {
     LuaHashChars,
     /// `retex profile`: typeset one pass with the profiler on.
     Profile,
+    /// `retex explain`: describe control sequences at the start of the
+    /// document.
+    Explain,
 }
 
 /// The output format (`--output-format`).
@@ -94,6 +97,9 @@ pub struct Args {
     /// `--stacks=FILE` (`retex profile`): write the samples as collapsed
     /// stacks.
     pub stacks: Option<String>,
+    /// The control sequences `retex explain` describes (without the
+    /// backslash).
+    pub explain: Vec<String>,
     /// Problems with the command line that do not stop the run (unknown
     /// options), as `luatex` reports them.
     pub warnings: Vec<String>,
@@ -186,7 +192,7 @@ fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
 }
 
 /// The subcommand of `raw`, the arguments after the program name, which
-/// it removes: `profile` followed by more arguments, when
+/// it removes: `profile` or `explain` followed by more arguments, when
 /// retex runs under its own name (`invoked_as`). Under another name
 /// (`lualatex profile`), or alone, the word is the first input line.
 pub fn subcommand(raw: &mut Vec<String>, invoked_as: &str) -> Option<Mode> {
@@ -195,6 +201,7 @@ pub fn subcommand(raw: &mut Vec<String>, invoked_as: &str) -> Option<Mode> {
     }
     let mode = match raw[0].as_str() {
         "profile" => Mode::Profile,
+        "explain" => Mode::Explain,
         _ => return None,
     };
     raw.remove(0);
@@ -393,6 +400,9 @@ mod tests {
         let a = parse_args(r.into_iter()).unwrap();
         assert_eq!(a.stacks.as_deref(), Some("s.txt"));
         assert_eq!(a.rest, vec!["doc.tex"]);
+        let mut r = raw(&["explain", "\\section"]);
+        assert_eq!(subcommand(&mut r, "retex"), Some(Mode::Explain));
+        assert_eq!(r, raw(&["\\section"]));
         // Alone, or under LuaTeX's names, the word is a document.
         let mut r = raw(&["profile"]);
         assert_eq!(subcommand(&mut r, "retex"), None);

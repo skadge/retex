@@ -23,6 +23,7 @@ pub mod cmd;
 mod cmd_gen;
 pub mod codes;
 pub mod cond;
+pub mod describe;
 pub mod diag;
 pub mod dirs;
 pub mod display;

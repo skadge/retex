@@ -78,11 +78,19 @@ origins recorded and, at `\begin{document}`, prints for each name:
 
 - what it is (macro, `\protected`/`\long`, primitive, character, register,
   font, undefined with similar names), its parameters and meaning;
-- where it was defined (file and line, package) and every earlier
-  definition during the run;
+- where it was defined (file and line, package) and where earlier
+  definitions were made during the run (each place once, with the
+  number of definitions);
 - the other names with the same definition (`\let`);
-- the command behind a LaTeX robust command (`\protect\section␣`);
+- the command behind a LaTeX robust command (`\protect\x␣`), a command
+  with an optional argument (`\@protected@testopt\x\\x{default}`) or a
+  document command (`\__cmd_start…{spec}`, code in `\x code`);
 - whether retex runs it natively.
+
+The definitions of the names (and of `\x␣`, `\\x`, `\x code`) are
+recorded from the moment the format is loaded; the meaning of a macro
+comes with its own origin, so a `\let` shows where the body was written.
+The exit status is 1 if a name is undefined, as `which` does.
 
 Without a document, the names are explained in a minimal `article`
 document. A document without `\begin{document}` (plain TeX) is explained
