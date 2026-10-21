@@ -425,58 +425,61 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
 
 /// The `--help` text.
 const USAGE: &str = "\
+retex: compiles LaTeX documents to PDF, a drop-in for lualatex
+
 Usage: retex [options] file.tex
-       retex profile [options] file.tex
-       retex explain '\\name'... [file.tex]
+       retex profile [options] file.tex     where the time goes
+       retex explain '\\name'... [file.tex]   what commands are, where defined
 
-Compiles a LaTeX (or plain TeX) document to PDF, running as many passes as
-needed (and BibTeX or biber) to settle cross-references.
+Examples:
+  retex paper.tex                compile, with as many passes as needed
+  retex --watch paper.tex        rebuild on every change
+  retex -file-line-error paper.tex   one line per message, for editors
+  retex explain '\\section'       what \\section is, and where it comes from
 
-Commands:
-  profile                typeset one pass and show where the time goes
-                         (phases, packages, Lua and fonts, macros)
-  explain                say what commands are and where they were defined,
-                         at \\begin{document} (without a file: in a minimal
-                         article document)
-
-Options:
-  --watch                rebuild whenever an input file changes
-  --passes=N             at most N passes (1: classic single run)
-  --compat=lualatex      LuaTeX's exact terminal output
-  --color=WHEN           colour messages: auto (on a terminal), always, never
-  --message-format=FMT   human (default), short: one line per message,
-                         file:line:col: error: ... (also -file-line-error)
-  -q, --quiet            only errors (and the summary of a failed build)
-  --verbose              every warning in full, the passes and tools run
-  --stacks=FILE          with `profile`: write the samples as collapsed
-                         stacks, for flame graph tools
-  --no-aux-dir           write auxiliary files next to the document
-                         (default: .retex/<job>-<hash>/)
-  -output-directory=DIR  write all output files to DIR
-  -jobname=NAME          name of the output files
+Build:
+  --watch                rebuild whenever a file the document uses changes
+  --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
-  -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
-  -shell-escape          allow \\write18 and os.execute
-  -no-shell-escape       disable them (default: restricted)
-  -ini, -fmt=NAME        build or use a format
   -halt-on-error         stop at the first error
-  -draftmode             typeset without writing the PDF
-  -output-format=dvi     write DVI instead of PDF (svg: one SVG file)
-  -recorder              list the files read and written in <job>.fls
+  -shell-escape          allow \\write18 and os.execute (default: restricted;
+                         -no-shell-escape: never)
   -synctex=1             write <job>.synctex.gz for editors and viewers
-                         (-1: uncompressed <job>.synctex)
-  -lua=FILE              run a Lua initialization script
-  -safer                 disable Lua functions that run programs or open files
+  -output-format=FMT     pdf (default), dvi, or svg (one SVG file)
+  -draftmode             typeset without writing the PDF
+Files:
+  -output-directory=DIR  write all output files to DIR
+  -jobname=NAME          name of the output files
+  --no-aux-dir           auxiliary files next to the document
+                         (default: .retex/<job>-<hash>/)
+  -recorder              list the files read and written in <job>.fls
+Messages:
+  -q, --quiet            only errors (and the summary of a failed build)
+  --verbose              every warning in full, the passes and tools run
+  --message-format=FMT   human (default), or short: one line per message,
+                         file:line:col: error: ... (also -file-line-error)
+  --color=WHEN           auto (default: on a terminal), always, never
+Commands:
+  --stacks=FILE          with `profile`: also write the samples as
+                         collapsed stacks, for flame graph tools
+Compatibility:
+  --compat=lualatex      behave as lualatex: one pass, LuaTeX's output (also
+                         when run under the name lualatex or luatex)
+  -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
+  -ini, -fmt=NAME        build or use a format
+  -lua=FILE, -safer      a Lua initialization script; no Lua that runs
+                         programs or opens files
   --luaonly FILE ARGS    run a Lua script (like texlua)
   -v, --version, -h, --help
 
-Every other luatex option is accepted too (see `luatex --help`); the ones
-with no meaning for retex (-kpathsea-debug, -mktex, -socket, ...)
-are ignored. As with luatex, options may be abbreviated, a value may follow
-as the next argument, and unknown options are reported and skipped.
+Every luatex option is accepted (see `man retex`); those with no meaning
+for retex (-kpathsea-debug, -mktex, ...) are ignored. Options may be
+abbreviated, and a value may follow as the next argument.
 
-Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
+Environment: NO_COLOR, CLICOLOR_FORCE, RETEX_HINTS=0|all, RETEX_CACHE,
+SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
+RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
 RETEX_CHECKPOINT_MS=N (the least time between page checkpoints of --watch).
 ";
 
@@ -1257,8 +1260,7 @@ fn run_main() -> ExitCode {
             .filter(|d| !d.is_empty());
     }
     if args.version {
-        println!("retex {}", env!("CARGO_PKG_VERSION"));
-        println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");
+        println!("{}", version_line());
         return ExitCode::SUCCESS;
     }
     if args.help {
@@ -1399,6 +1401,52 @@ fn run_main() -> ExitCode {
         driver.new_build();
         driver.run(snapshots);
     }
+}
+
+/// `--version`: retex's version and what a bug report needs to know of
+/// the TeX installation it uses, on one line: `retex 1.2.0 (TeX Live
+/// 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`.
+fn version_line() -> String {
+    let mut parts = Vec::new();
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    if let Ok(mut k) = retex_kpath::Kpathsea::new(kopts) {
+        // "TeX Live (https://tug.org/texlive) version 2025".
+        if let Some(root) = k.var_value("TEXMFROOT")
+            && let Ok(release) =
+                std::fs::read_to_string(std::path::Path::new(&root).join("release-texlive.txt"))
+            && let Some(year) = release
+                .lines()
+                .next()
+                .and_then(|l| l.rsplit_once("version "))
+                .map(|(_, y)| y.trim().to_owned())
+        {
+            parts.push(format!("TeX Live {year}"));
+        }
+        // `\edef\fmtversion` followed by `{2025-11-01}` (ltvers.dtx).
+        if let Some(ltx) = k.find_file("latex.ltx", retex_kpath::FileFormat::Tex)
+            && let Ok(text) = std::fs::read(ltx)
+        {
+            let text = String::from_utf8_lossy(&text);
+            if let Some(i) = text.find("\\edef\\fmtversion")
+                && let Some(date) = text[i..]
+                    .split_once('{')
+                    .and_then(|(_, r)| r.split_once('}'))
+                    .map(|(d, _)| d.trim().to_owned())
+            {
+                parts.push(format!("LaTeX {date}"));
+            }
+        }
+    }
+    let tex = if parts.is_empty() {
+        String::new()
+    } else {
+        format!("{}; ", parts.join(", "))
+    };
+    format!(
+        "retex {} ({tex}LuaTeX 1.22 compatible)",
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 /// The owner of the format's macros, for reports.
