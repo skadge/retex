@@ -4,7 +4,6 @@
 //! start with one or two dashes (`-ini`, `--interaction=nonstopmode`,
 //! `-jobname=x`), and the remaining arguments form the first input line.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 /// The memory allocator (see [`alloc`]).
@@ -444,6 +443,7 @@ Options:
   --watch                rebuild whenever an input file changes
   --passes=N             at most N passes (1: classic single run)
   --compat=lualatex      LuaTeX's exact terminal output
+  --color=WHEN           colour messages: auto (on a terminal), always, never
   --stacks=FILE          with `profile`: write the samples as collapsed
                          stacks, for flame graph tools
   --no-aux-dir           write auxiliary files next to the document
@@ -1138,6 +1138,7 @@ fn run_main() -> ExitCode {
     if let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
         explain::set_main_file(first);
     }
+    console::set_color_choice(args.color);
     for w in &args.warnings {
         eprintln!("retex: {w}");
     }
@@ -1388,9 +1389,7 @@ fn print_descriptions(engine: &mut Engine, args: &Args) -> ! {
         .iter()
         .map(|n| engine.describe(n.as_bytes()))
         .collect();
-    let color = std::io::stdout().is_terminal()
-        && std::env::var_os("NO_COLOR").is_none()
-        && console::escapes();
+    let color = console::color_stdout();
     print!("{}", describe::render(&ds, color, &kernel_name(args)));
     use std::io::Write;
     let _ = std::io::stdout().flush();
@@ -1414,9 +1413,7 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
         document: args.rest.first().map_or("", String::as_str),
         kernel: &kernel,
     };
-    let color = std::io::stdout().is_terminal()
-        && std::env::var_os("NO_COLOR").is_none()
-        && console::escapes();
+    let color = console::color_stdout();
     print!("{}", profile::report(summary, &cx, color));
     if let Some(path) = &args.stacks
         && let Err(e) = std::fs::write(path, profile::collapsed_stacks(summary))

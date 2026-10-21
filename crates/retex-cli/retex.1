@@ -175,6 +175,20 @@ gives the classic single run.
 LuaTeX's exact terminal output, one pass, auxiliary files next to the
 document.
 .TP
+.BR \-\-color= { auto , always , never }
+Colour the messages and the reports of the commands:
+.B auto
+(the default) when they go to a terminal (see
+.B NO_COLOR
+and
+.B CLICOLOR_FORCE
+below),
+.B always
+even into a pipe or a file
+.RB ( "retex \-\-color=always doc.tex 2>&1 | less \-R" ),
+or
+.BR never .
+.TP
 .BI \-\-stacks= FILE
 With
 .BR "retex profile" :

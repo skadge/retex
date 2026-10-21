@@ -9,6 +9,7 @@
 //! whose `TERM` is not `dumb`; never with `NO_COLOR` set to a non-empty
 //! value (<https://no-color.org>); always with `CLICOLOR_FORCE` set to a
 //! value other than `0`, even into a pipe (`retex doc.tex 2>&1 | less -R`).
+//! `--color=always|never` overrides them.
 
 #![allow(unsafe_code)] // audited: see ARCHITECTURE.md
 
@@ -27,18 +28,54 @@ pub fn interactive() -> bool {
     std::io::stderr().is_terminal() && !dumb(std::env::var("TERM").ok().as_deref()) && escapes()
 }
 
+/// `--color`: when to colour the output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ColorChoice {
+    /// On a terminal, as the environment allows (the default).
+    #[default]
+    Auto,
+    /// Always, even into a pipe.
+    Always,
+    /// Never.
+    Never,
+}
+
+static CHOICE: OnceLock<ColorChoice> = OnceLock::new();
+
+/// Sets `--color`'s choice, before anything is written.
+pub fn set_color_choice(choice: ColorChoice) {
+    let _ = CHOICE.set(choice);
+}
+
+/// Whether output to a stream that is a terminal or not (`terminal`) is
+/// coloured.
+fn color_on(terminal: bool) -> bool {
+    match CHOICE.get().copied().unwrap_or_default() {
+        ColorChoice::Always => escapes(),
+        ColorChoice::Never => false,
+        ColorChoice::Auto => {
+            let var = |name| std::env::var(name).ok();
+            color_policy(
+                var("NO_COLOR").as_deref(),
+                var("CLICOLOR_FORCE").as_deref(),
+                var("TERM").as_deref(),
+                terminal,
+            ) && escapes()
+        }
+    }
+}
+
 /// Whether diagnostics on stderr are coloured.
 pub fn color() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        let var = |name| std::env::var(name).ok();
-        color_policy(
-            var("NO_COLOR").as_deref(),
-            var("CLICOLOR_FORCE").as_deref(),
-            var("TERM").as_deref(),
-            std::io::stderr().is_terminal(),
-        ) && escapes()
-    })
+    *ON.get_or_init(|| color_on(std::io::stderr().is_terminal()))
+}
+
+/// Whether what is written to stdout (the reports of `retex profile` and
+/// `retex explain`) is coloured.
+pub fn color_stdout() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| color_on(std::io::stdout().is_terminal()))
 }
 
 fn dumb(term: Option<&str>) -> bool {

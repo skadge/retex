@@ -87,6 +87,8 @@ pub struct Args {
     pub compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `--color`: when to colour messages and reports.
+    pub color: crate::console::ColorChoice,
     /// `--interactive`: stop at errors and ask, as TeX does on a terminal
     /// (`-interaction=errorstopmode`, except with `--watch`).
     pub interactive: bool,
@@ -170,6 +172,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("passes", Arg::Required),
     ("watch", Arg::No),
     ("interactive", Arg::No),
+    ("color", Arg::Required),
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
 ];
@@ -285,6 +288,19 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
         "interactive" => a.interactive = true,
+        "color" => {
+            use crate::console::ColorChoice;
+            a.color = match v().as_str() {
+                "auto" => ColorChoice::Auto,
+                "always" => ColorChoice::Always,
+                "never" => ColorChoice::Never,
+                other => {
+                    return Err(format!(
+                        "--color takes auto, always or never, not {other:?}"
+                    ));
+                }
+            }
+        }
         "no-aux-dir" => a.no_aux_dir = true,
         "stacks" => a.stacks = value,
         "compat" => match v().as_str() {
@@ -394,6 +410,15 @@ mod tests {
         let a = parse(&["t.tex", "--jobname=late"]);
         assert_eq!(a.job_name, None);
         assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn colors() {
+        use crate::console::ColorChoice;
+        assert_eq!(parse(&["t"]).color, ColorChoice::Auto);
+        assert_eq!(parse(&["--color=always", "t"]).color, ColorChoice::Always);
+        assert_eq!(parse(&["--color", "never", "t"]).color, ColorChoice::Never);
+        assert!(parse_args(["--color=sometimes".to_owned()].into_iter()).is_err());
     }
 
     #[test]
