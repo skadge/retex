@@ -1206,7 +1206,41 @@ fn svg_output(args: &Args, r: &mut PassResult) {
 /// the stack grows.
 const ENGINE_STACK: usize = 256 << 20;
 
+/// Where bugs are reported.
+const ISSUES: &str = "https://gitlab.com/severin-lemaignan/retex/-/issues";
+
+/// Reports a panic as what it is, a bug in retex, and how to report it;
+/// the program then ends with status 101.
+fn panic_hook(info: &std::panic::PanicHookInfo) {
+    if console::interactive() {
+        eprint!("\r\x1b[2K");
+    }
+    let payload = info.payload();
+    let msg = payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic".to_owned());
+    let place = info
+        .location()
+        .map(|l| format!(" ({}:{})", l.file(), l.line()))
+        .unwrap_or_default();
+    eprintln!("retex: internal error: {msg}{place}");
+    eprintln!(
+        "retex: this is a bug in retex {}; please report it at {ISSUES}, with the document \
+         (or the smallest part of it that shows the bug) and the command line",
+        env!("CARGO_PKG_VERSION")
+    );
+    let trace = std::backtrace::Backtrace::capture();
+    if trace.status() == std::backtrace::BacktraceStatus::Captured {
+        eprintln!("{trace}");
+    } else {
+        eprintln!("retex: RUST_BACKTRACE=1 shows where it happened");
+    }
+}
+
 fn main() -> ExitCode {
+    std::panic::set_hook(Box::new(panic_hook));
     let engine = std::thread::Builder::new()
         .name("main".to_owned())
         .stack_size(ENGINE_STACK)
