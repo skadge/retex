@@ -37,6 +37,14 @@ impl Engine {
     /// Records a LaTeX/package warning written to the terminal (default
     /// output mode).
     pub fn record_latex_warning(&mut self, text: &str) {
+        if !self.record_latex_message(text) {
+            self.record_note(text);
+        }
+    }
+
+    /// Records `text` if it is a LaTeX or package warning, or an error
+    /// LaTeX reports this way; returns whether it was.
+    fn record_latex_message(&mut self, text: &str) -> bool {
         // LaTeX also reports some errors this way, before asking on the
         // terminal (a missing file: "! LaTeX Error: File `x.sty' not
         // found.", then "Enter file name:").
@@ -52,10 +60,10 @@ impl Engine {
             if let Some(list) = self.diagnostics.as_mut() {
                 list.push(d);
             }
-            return;
+            return true;
         }
         let Some((origin, message, line)) = crate::diag::parse_latex_warning(text) else {
-            return;
+            return false;
         };
         let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Warning, message);
         d.origin = Some(origin);
@@ -66,6 +74,7 @@ impl Engine {
         if let Some(list) = self.diagnostics.as_mut() {
             list.push(d);
         }
+        true
     }
 
     /// Extension commands (`do_extension`).

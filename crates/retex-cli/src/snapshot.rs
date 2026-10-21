@@ -488,6 +488,7 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.0.push(match d.severity {
             Severity::Error => 0,
             Severity::Warning => 1,
+            Severity::Note => 2,
         });
         e.opt(&d.origin, |e, s| e.str(s));
         e.str(&d.message);
@@ -540,7 +541,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let diagnostics = d.vec(|d| {
         let severity = match d.u8()? {
             0 => Severity::Error,
-            _ => Severity::Warning,
+            1 => Severity::Warning,
+            _ => Severity::Note,
         };
         let mut x = Diagnostic::new(severity, String::new());
         x.origin = d.opt(Dec::str)?;

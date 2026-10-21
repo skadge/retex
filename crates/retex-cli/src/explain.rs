@@ -140,6 +140,11 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         .map(|d| (d.file.clone(), d.line))
         .collect();
     for d in diags {
+        // What the document writes or shows: as it is.
+        if d.severity == Severity::Note {
+            out.push(d.clone());
+            continue;
+        }
         let mut d = d.clone();
         normalize(&mut d);
         if d.severity == Severity::Error

@@ -139,7 +139,9 @@ warning: undefined reference `sec:result`
 Errors come first, then warnings; a long list is cut short (the log has
 everything), and many layout warnings (lines too wide, stretched
 spacing) are shown on one line each (`--verbose` shows them all in
-full, with the passes run). `-q` shows only the errors. Through a pipe,
+full, with the passes run). `-q` shows only the errors. What the document itself writes to the
+terminal (`\typeout`, `\message`) or shows (`\show`, `\showthe`) is
+listed first, as notes with their line. Through a pipe,
 the last line is a sentence (`retex: wrote paper.pdf with 1 error and
 1 warning (1 page, 7 KB) in 0.21 s, 2 passes; log in …`).
 

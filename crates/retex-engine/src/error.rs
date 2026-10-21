@@ -166,6 +166,43 @@ impl Engine {
         }
     }
 
+    /// Records `text`, written to the terminal or shown, as a note at the
+    /// current place (default output mode).
+    pub fn record_note(&mut self, text: &str) {
+        if self.diagnostics.is_none() {
+            return;
+        }
+        let message = text.trim().replace('\n', " ");
+        // The format's own greeting (`LaTeX2e <…>`) comes from \everyjob.
+        let every_job = self.input.stack.iter().any(|l| {
+            matches!(l, crate::input::Level::Tokens(t) if t.kind == crate::input::TokKind::EveryJobText)
+        });
+        if message.is_empty() || every_job {
+            return;
+        }
+        let mut d = crate::diag::Diagnostic::new(crate::diag::Severity::Note, message);
+        if let Some((file, line, _, _)) = self.source_location() {
+            d.file = Some(file);
+            d.line = Some(line);
+        }
+        // The macro the file's text called, through which the message
+        // came (`typeout`, or `begin` for a package's hook at
+        // `\begin{document}`).
+        let stack = &self.input.stack;
+        if let Some(i) = stack
+            .iter()
+            .rposition(|l| matches!(l, crate::input::Level::Text(t) if t.is_input_file))
+            && let Some(crate::input::Level::Tokens(t)) = stack.get(i + 1)
+            && t.kind == crate::input::TokKind::Macro
+        {
+            let name = String::from_utf8_lossy(self.hash.name(t.name)).into_owned();
+            d.facts.push(("called".to_owned(), name));
+        }
+        if let Some(list) = self.diagnostics.as_mut() {
+            list.push(d);
+        }
+    }
+
     /// Records the error being reported (default output mode).
     fn record_error(&mut self) {
         let Some(text) = self.printer.capture.take() else {

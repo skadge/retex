@@ -337,6 +337,16 @@ impl Engine {
     /// `\showgroups`, `\showtokens`, `\showifs` (`show_whatever`).
     pub fn show_whatever(&mut self) {
         let mut long = true;
+        // Default output mode: what is shown is a note, not an error (the
+        // log is as TeX writes it).
+        let note = self.diagnostics.is_some();
+        let history = self.err.history;
+        let mut name = String::new();
+        if note {
+            let n = self.print_to_string(|e| e.print_cmd_chr(e.cur_cmd, e.cur_chr));
+            name = String::from_utf8_lossy(&n).into_owned();
+        }
+        let mut shown = format!("{name}: see the log");
         match self.cur_chr {
             xray::SHOW_LISTS => {
                 self.begin_diagnostic();
@@ -358,6 +368,16 @@ impl Engine {
             }
             xray::SHOW => {
                 self.get_token();
+                if note {
+                    let text = self.print_to_string(|e| {
+                        if e.cur_cs != NO_CS {
+                            e.sprint_cs(e.cur_cs);
+                            e.printer.print_char('=' as u32);
+                        }
+                        e.print_meaning();
+                    });
+                    shown = String::from_utf8_lossy(&text).into_owned();
+                }
                 self.printer.print_nl("> ");
                 if self.cur_cs != NO_CS {
                     self.sprint_cs(self.cur_cs);
@@ -412,6 +432,11 @@ impl Engine {
                 } else {
                     self.the_toks()
                 };
+                if note {
+                    let text = self
+                        .print_to_string(|e| e.token_show_list(&list, 0, list.len(), 10_000_000));
+                    shown = format!("{name}: {}", String::from_utf8_lossy(&text));
+                }
                 self.printer.print_nl("> ");
                 self.token_show_list(&list, 0, list.len(), 10_000_000);
                 long = false;
@@ -420,6 +445,10 @@ impl Engine {
         if long {
             self.end_diagnostic(true);
             self.print_err("OK");
+            if note {
+                // Not recorded as an error.
+                self.printer.capture = None;
+            }
             let online = self.eqtb.int(pg::assign_int::TRACINGONLINE);
             if self.printer.selector == Selector::TermAndLog && online <= 0 {
                 self.printer.selector = Selector::TermOnly;
@@ -446,7 +475,13 @@ impl Engine {
                 "lists on your terminal as well as in the transcript file.",
             ]);
         }
+        if note {
+            self.record_note(&shown);
+        }
         self.error();
+        if note {
+            self.err.history = history;
+        }
     }
 }
 

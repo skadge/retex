@@ -51,18 +51,19 @@ fn marker(source: &str, column: usize) -> (usize, usize) {
 /// Writes one diagnostic.
 fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
     if config().format == Format::Short {
-        let kind = match d.severity {
-            Severity::Error => s.paint("1;31", "error"),
-            Severity::Warning => s.paint("1;33", "warning"),
-        };
-        write_short(out, s, d, &kind);
+        write_short(out, s, d, &head(s, d.severity));
         return;
     }
-    let head = match d.severity {
+    write_headed(out, s, d, &head(s, d.severity));
+}
+
+/// The word heading a diagnostic of `severity`.
+fn head(s: &Style, severity: Severity) -> String {
+    match severity {
         Severity::Error => s.paint("1;31", "error"),
         Severity::Warning => s.paint("1;33", "warning"),
-    };
-    write_headed(out, s, d, &head);
+        Severity::Note => s.paint("1;32", "note"),
+    }
 }
 
 /// The hints shown at most; the others are counted.
@@ -334,10 +335,7 @@ pub fn plain(d: &Diagnostic) {
         (Some(f), None) => format!("{}: ", shown_path(f)),
         _ => String::new(),
     };
-    let kind = match d.severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-    };
+    let kind = head(&Style { color: false }, d.severity);
     let origin = d.origin.as_deref().unwrap_or("retex");
     eprintln!("retex: {place}{kind} ({origin}): {}", d.message);
 }
@@ -460,15 +458,24 @@ fn shown_path(file: &str) -> &str {
     file.strip_prefix("./").unwrap_or(file)
 }
 
+/// Whether a note located in the document's files was written by the
+/// document: not by a package's code run from a hook at
+/// `\begin{document}` or `\end{…}` (the macro the document's text called
+/// is then `\document`, `\end`, or a kernel macro with `@`), nor LaTeX's
+/// prompt for another file name.
+fn is_document_note(d: &Diagnostic) -> bool {
+    let hook = d.fact("called").is_some_and(|m| {
+        matches!(m, "document" | "enddocument" | "begin" | "end") || m.contains(['@', '_', ':'])
+    });
+    !hook && d.message != "Enter file name:"
+}
+
 /// Writes `d` on one line: the headline and the location.
 fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
     if config().format == Format::Short {
         return write_one(out, s, d);
     }
-    let head = match d.severity {
-        Severity::Error => s.paint("1;31", "error"),
-        Severity::Warning => s.paint("1;33", "warning"),
-    };
+    let head = head(s, d.severity);
     let origin = d
         .origin
         .as_ref()
@@ -561,6 +568,21 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         .iter()
         .filter(|d| d.severity == Severity::Warning)
         .collect();
+    // What the document's own files write to the terminal, or show, in
+    // order (package chatter stays in the log).
+    if !cfg.quiet {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        for d in all.iter().filter(|d| {
+            d.severity == Severity::Note
+                && d.file.as_deref().is_some_and(|f| {
+                    let p = std::path::Path::new(f);
+                    p.is_relative() || p.starts_with(&cwd)
+                })
+                && is_document_note(d)
+        }) {
+            write_compact(&mut out, &s, d);
+        }
+    }
     // Errors shown while the job ran (at TeX's prompts) are only counted.
     {
         let seen = shown();

@@ -70,6 +70,10 @@ warnings, each with the file, the line and the source text, an
 explanation and hints, then a summary line.
 Errors do not stop the run (see
 .BR \-\-interactive ).
+What the document's own files write to the terminal
+(\fB\etypeout\fR, \fB\emessage\fR) or show (\fB\eshow\fR,
+\fB\eshowthe\fR, ...) is shown as notes, with the line; the messages
+of packages go to the log only.
 The log file is the same as LuaTeX's.
 Auxiliary files go to the hidden directory
 .BI .retex/ JOB \- HASH /
@@ -381,7 +385,8 @@ The LaTeX format, built at the first run.
 0 if the document was typeset without errors, 1 if there were errors
 (including those of BibTeX, biber and makeindex), 2 for a bad command
 line.
-Warnings never change the exit status.
+Warnings and \fB\eshow\fR never change the exit status (in the
+default output mode).
 .\"=====================================================================
 .SH "SEE ALSO"
 .BR lualatex (1),
