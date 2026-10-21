@@ -655,13 +655,41 @@ fn run_pass(
         };
         let data = match cached {
             Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
-            _ => match build_format(&name, &dir, opts) {
-                Ok(d) => d,
-                Err(e) => {
-                    eprintln!("retex: {e}");
-                    return Err(1);
+            _ => {
+                // A one-time cost worth explaining: it makes the first run
+                // seconds slower than the next ones.
+                let started = std::time::Instant::now();
+                if friendly {
+                    {
+                        let _hold = progress::hold(false);
+                        eprintln!(
+                            "retex: building the {name} format for retex {} (once per version, a few seconds)",
+                            env!("CARGO_PKG_VERSION")
+                        );
+                    }
+                    progress::note(&format!("building the {name} format"));
                 }
-            },
+                let built = build_format(&name, &dir, opts);
+                if friendly {
+                    progress::note("");
+                }
+                match built {
+                    Ok(d) => {
+                        if friendly {
+                            let _hold = progress::hold(false);
+                            eprintln!(
+                                "retex: format built in {:.1} s",
+                                started.elapsed().as_secs_f64()
+                            );
+                        }
+                        d
+                    }
+                    Err(e) => {
+                        eprintln!("retex: {e}");
+                        return Err(1);
+                    }
+                }
+            }
         };
         if let Err(e) = engine.load_format(&data) {
             eprintln!("retex: cannot load format {}: {e}", path.display());
