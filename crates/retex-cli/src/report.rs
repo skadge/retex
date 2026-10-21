@@ -134,6 +134,7 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
             (Some(src), Some(c)) => format!(":{}", marker(src, c).0 + 1),
             _ => String::new(),
         };
+        let file = shown_path(file);
         let _ = writeln!(out, "  {} {file}{line}{col}", s.paint("1;34", "-->"));
         if let (Some(src), Some(c), Some(l)) = (&d.source, d.column, d.line) {
             let n = l.to_string();
@@ -288,16 +289,6 @@ pub fn early(d: &Diagnostic) {
     let _ = out.flush();
 }
 
-/// The first line of a build: what is compiled.
-pub fn preamble(file: &str) {
-    let s = Style::new();
-    eprintln!(
-        "{} {} · {file}",
-        s.paint("1;32", "retex"),
-        env!("CARGO_PKG_VERSION")
-    );
-}
-
 /// The prompt hook of an interactive run: shows the diagnostics recorded
 /// since the last prompt, then what the terminal is waiting for.
 pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
@@ -331,28 +322,187 @@ pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
     true
 }
 
-/// Writes all diagnostics and the summary line to stderr.
-pub fn present(
-    diagnostics: &[Diagnostic],
-    output: Option<&(String, u32, u64)>,
-    log: &str,
-    seconds: f64,
-    passes: u32,
-) {
+/// How messages are written, from the command line.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Config {
+    /// `-q`: errors only, and the summary only for a failed build.
+    pub quiet: bool,
+    /// `--verbose`: every warning in full, the passes and the tools run.
+    pub verbose: bool,
+    /// The default output mode (not compatibility mode).
+    pub friendly: bool,
+}
+
+static CONFIG: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
+
+/// Sets how messages are written, before anything is.
+pub fn configure(c: Config) {
+    let _ = CONFIG.set(c);
+}
+
+/// How messages are written.
+pub fn config() -> Config {
+    CONFIG.get().copied().unwrap_or_default()
+}
+
+/// Whether the tools run between passes (BibTeX, makeindex) are named on
+/// their own lines: with `--verbose`, and in compatibility mode.
+pub fn name_tools() -> bool {
+    let c = config();
+    c.verbose || !c.friendly
+}
+
+/// How a build ended, for its summary.
+pub struct Outcome<'a> {
+    /// The output file written: name, pages, bytes.
+    pub output: Option<&'a (String, u32, u64)>,
+    /// With no output written, the output file of an earlier build, kept
+    /// as it was.
+    pub kept: Option<String>,
+    /// The log file.
+    pub log: &'a str,
+    /// The time the build took.
+    pub seconds: f64,
+    /// The passes run.
+    pub passes: u32,
+}
+
+/// The errors, and then the warnings, shown in full; as many again are
+/// shown on one line each, and the rest counted.
+const MAX_FULL: usize = 10;
+
+/// Layout warnings are shown in full when there are at most this many.
+const MAX_FULL_LAYOUT: usize = 3;
+
+/// Whether `d` is about the layout (lines too wide or stretched, floats
+/// moved): nothing is wrong with the document's code, and there are often
+/// many, so they are shown on one line each.
+fn is_layout(d: &Diagnostic) -> bool {
+    d.fact("layout").is_some()
+}
+
+/// A file name as shown: without a leading `./`.
+fn shown_path(file: &str) -> &str {
+    file.strip_prefix("./").unwrap_or(file)
+}
+
+/// Writes `d` on one line: the headline and the location.
+fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
+    let head = match d.severity {
+        Severity::Error => s.paint("1;31", "error"),
+        Severity::Warning => s.paint("1;33", "warning"),
+    };
+    let origin = d
+        .origin
+        .as_ref()
+        .map(|o| format!(" ({o})"))
+        .unwrap_or_default();
+    let place = match (&d.file, d.line) {
+        (Some(f), Some(l)) => format!("  {}", s.paint("2", &format!("{}:{l}", shown_path(f)))),
+        (Some(f), None) => format!("  {}", s.paint("2", shown_path(f))),
+        _ => String::new(),
+    };
+    let _ = writeln!(out, "{head}{origin}: {}{place}", d.message);
+}
+
+/// `n` and `word`, plural if need be.
+fn plural(n: usize, word: &str) -> String {
+    match (n, word.ends_with('s')) {
+        (1, _) => format!("1 {word}"),
+        (_, true) => format!("{n} {word}es"),
+        _ => format!("{n} {word}s"),
+    }
+}
+
+/// Writes `ds` (errors or warnings, `kind` naming them): the first in
+/// full, the next ones (and layout warnings) on one line each, the rest
+/// counted.
+fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, log: &str) {
+    let all = config().verbose;
+    // A few layout warnings are shown in full, with their help.
+    let few = ds.iter().filter(|d| is_layout(d)).count() <= MAX_FULL_LAYOUT;
+    let (full, compact): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+        ds.iter().partition(|d| all || few || !is_layout(d));
+    let cap = if all { usize::MAX } else { MAX_FULL };
+    for d in full.iter().take(cap) {
+        write_one(out, s, d);
+    }
+    let rest: Vec<&Diagnostic> = full
+        .iter()
+        .skip(cap)
+        .chain(compact.iter())
+        .copied()
+        .collect();
+    for d in rest.iter().take(cap) {
+        write_compact(out, s, d);
+    }
+    if rest.len() > cap {
+        let _ = writeln!(
+            out,
+            "{}",
+            s.paint(
+                "2",
+                &format!(
+                    "… and {} (all in {log})",
+                    plural(rest.len() - cap, &format!("more {kind}"))
+                )
+            )
+        );
+    }
+    if !compact.is_empty() {
+        let _ = writeln!(
+            out,
+            "{}",
+            s.paint(
+                "2",
+                "(--verbose shows the layout warnings in full, with their help)"
+            )
+        );
+    }
+    if !rest.is_empty() {
+        let _ = writeln!(out);
+    }
+}
+
+/// Writes the diagnostics of a build (with `tools`', BibTeX's and
+/// makeindex's) and its summary line to stderr: errors first, then
+/// warnings, then hints about the source. Returns the number of errors
+/// and warnings.
+pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
     let _hold = crate::progress::hold(false);
     let s = Style::new();
+    let cfg = config();
     let mut out = std::io::stderr().lock();
     let ctx = crate::explain::Context::current();
-    let all = crate::explain::explain(diagnostics, &ctx);
-    // Errors shown while the job ran are only counted.
+    let mut all = crate::explain::explain(diagnostics, &ctx);
+    all.extend(tools.iter().cloned());
+    let errors: Vec<&Diagnostic> = all
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    let warnings: Vec<&Diagnostic> = all
+        .iter()
+        .filter(|d| d.severity == Severity::Warning)
+        .collect();
+    // Errors shown while the job ran (at TeX's prompts) are only counted.
     {
         let seen = shown();
-        for d in all
+        let new: Vec<&Diagnostic> = errors
             .iter()
-            .filter(|d| d.severity != Severity::Error || !seen.contains(&key(d)))
-        {
-            write_one(&mut out, &s, d);
-        }
+            .filter(|d| !seen.contains(&key(d)))
+            .copied()
+            .collect();
+        write_some(&mut out, &s, &new, "error", end.log);
+    }
+    if !cfg.quiet {
+        write_some(&mut out, &s, &warnings, "warning", end.log);
+        let hints = document_hints();
+        write_hints(
+            &mut out,
+            &s,
+            &hints,
+            std::env::var("RETEX_HINTS").is_ok_and(|v| v == "all"),
+        );
     }
     // The run ended at a question asked on the terminal (in nonstop mode).
     if diagnostics.iter().any(|d| {
@@ -367,45 +517,92 @@ pub fn present(
             s.paint("1;31", "retex")
         );
     }
-    let errors = all.iter().filter(|d| d.severity == Severity::Error).count();
-    let warnings = all.len() - errors;
-    let hints = document_hints();
-    write_hints(
-        &mut out,
-        &s,
-        &hints,
-        std::env::var("RETEX_HINTS").is_ok_and(|v| v == "all"),
-    );
-    let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
-    let wrote = match output {
-        Some((name, pages, bytes)) => format!(
-            "wrote {name} ({}, {} KB)",
+    let failed = !errors.is_empty() || end.output.is_none();
+    if !cfg.quiet || failed {
+        let fancy = crate::console::interactive() && crate::console::unicode();
+        let _ = writeln!(
+            out,
+            "{}",
+            summary_line(&s, end, errors.len(), warnings.len(), fancy)
+        );
+    }
+    (errors.len(), warnings.len())
+}
+
+/// The last line of a build. On a terminal that takes Unicode, a mark
+/// (`✓` or `✗`) and the facts separated by `·`; otherwise a sentence
+/// starting with `retex:`, as GNU programs write. Zero counts are left
+/// out, and so is the log when there is nothing in it to look at.
+fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy: bool) -> String {
+    let ok = errors == 0 && end.output.is_some();
+    let show_log = errors + warnings > 0 || config().verbose;
+    let passes = plural(end.passes as usize, "pass");
+    let secs = format!("{:.2} s", end.seconds);
+    if fancy {
+        let mut parts = Vec::new();
+        match (end.output, &end.kept) {
+            (Some((name, pages, bytes)), _) => {
+                parts.push(s.paint("1", name));
+                parts.push(plural(*pages as usize, "page"));
+                parts.push(format!("{} KB", bytes.div_ceil(1024)));
+            }
+            (None, Some(name)) => parts.push(format!(
+                "{} not updated (the previous one is kept)",
+                s.paint("1", name)
+            )),
+            (None, None) => parts.push("no PDF written".to_owned()),
+        }
+        parts.push(if end.passes > 1 {
+            format!("{secs} ({passes})")
+        } else {
+            secs
+        });
+        let mut counts = Vec::new();
+        if errors > 0 {
+            counts.push(s.paint("1;31", &plural(errors, "error")));
+        }
+        if warnings > 0 {
+            counts.push(s.paint("1;33", &plural(warnings, "warning")));
+        }
+        if !counts.is_empty() {
+            parts.push(counts.join(", "));
+        }
+        if show_log {
+            parts.push(format!("log {}", end.log));
+        }
+        let mark = if ok {
+            s.paint("1;32", "✓")
+        } else {
+            s.paint("1;31", "✗")
+        };
+        return format!("{mark} {}", parts.join(" · "));
+    }
+    let with = match (errors, warnings) {
+        (0, 0) => String::new(),
+        (e, 0) => format!(" with {}", plural(e, "error")),
+        (0, w) => format!(" with {}", plural(w, "warning")),
+        (e, w) => format!(" with {} and {}", plural(e, "error"), plural(w, "warning")),
+    };
+    let what = match (end.output, &end.kept) {
+        (Some((name, pages, bytes)), _) => format!(
+            "wrote {name}{with} ({}, {} KB)",
             plural(*pages as usize, "page"),
             bytes.div_ceil(1024)
         ),
-        None => "no output".to_owned(),
+        (None, Some(name)) => format!("{name} not updated (the previous one is kept){with}"),
+        (None, None) => format!("no PDF written{with}"),
     };
-    let status = if errors > 0 {
-        s.paint("1;31", "retex")
+    let log = if show_log {
+        format!("; log in {}", end.log)
     } else {
-        s.paint("1;32", "retex")
+        String::new()
     };
-    let _ = writeln!(
-        out,
-        "{status}: {wrote} in {seconds:.2} s, {}; {}, {}{} (details in {log})",
-        if passes == 1 {
-            "1 pass".to_owned()
-        } else {
-            format!("{passes} passes")
-        },
-        plural(errors, "error"),
-        plural(warnings, "warning"),
-        if hints.is_empty() {
-            String::new()
-        } else {
-            format!(", {}", plural(hints.len(), "hint"))
-        },
-    );
+    let status = if ok {
+        s.paint("1;32", "retex")
+    } else {
+        s.paint("1;31", "retex")
+    };
+    format!("{status}: {what} in {secs}, {passes}{log}")
 }
 
 #[cfg(test)]
@@ -431,8 +628,71 @@ mod tests {
         write_one(&mut out, &Style { color: false }, &d);
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "error: Undefined control sequence \\foo\n  --> ./f.tex:12:11\n   |\n12 | Some \
+            "error: Undefined control sequence \\foo\n  --> f.tex:12:11\n   |\n12 | Some \
              text \\foo bar\n   |           ^^^^\n  │ help: did you mean \\fo?\n\n"
         );
+    }
+
+    fn outcome<'a>(output: Option<&'a (String, u32, u64)>, kept: Option<&str>) -> Outcome<'a> {
+        Outcome {
+            output,
+            kept: kept.map(str::to_owned),
+            log: "l.log",
+            seconds: 0.5,
+            passes: 2,
+        }
+    }
+
+    #[test]
+    fn summary_lines() {
+        let s = Style { color: false };
+        let pdf = ("d.pdf".to_owned(), 3, 4000);
+        let line = |o: &Outcome, e, w, fancy| summary_line(&s, o, e, w, fancy);
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 0, 0, false),
+            "retex: wrote d.pdf (3 pages, 4 KB) in 0.50 s, 2 passes"
+        );
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 0, 0, true),
+            "✓ d.pdf · 3 pages · 4 KB · 0.50 s (2 passes)"
+        );
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 1, 2, false),
+            "retex: wrote d.pdf with 1 error and 2 warnings (3 pages, 4 KB) in 0.50 s, 2 passes; \
+             log in l.log"
+        );
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 0, 2, true),
+            "✓ d.pdf · 3 pages · 4 KB · 0.50 s (2 passes) · 2 warnings · log l.log"
+        );
+        assert_eq!(
+            line(&outcome(None, Some("d.pdf")), 1, 0, true),
+            "✗ d.pdf not updated (the previous one is kept) · 0.50 s (2 passes) · 1 error · log l.log"
+        );
+        assert_eq!(
+            line(&outcome(None, None), 1, 0, false),
+            "retex: no PDF written with 1 error in 0.50 s, 2 passes; log in l.log"
+        );
+    }
+
+    #[test]
+    fn many_errors_are_cut_short() {
+        let ds: Vec<Diagnostic> = (1..=25)
+            .map(|i| {
+                let mut d = Diagnostic::new(Severity::Error, format!("e{i}"));
+                d.file = Some("./f.tex".into());
+                d.line = Some(i);
+                d
+            })
+            .collect();
+        let refs: Vec<&Diagnostic> = ds.iter().collect();
+        let mut out = Vec::new();
+        write_some(&mut out, &Style { color: false }, &refs, "error", "l.log");
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(out.matches("  --> f.tex:").count(), 10, "{out}");
+        assert!(out.contains("\nerror: e11  f.tex:11\n"), "{out}");
+        assert!(out.contains("\nerror: e20  f.tex:20\n"), "{out}");
+        assert!(!out.contains("e21"), "{out}");
+        assert!(out.contains("… and 5 more errors (all in l.log)"), "{out}");
     }
 }

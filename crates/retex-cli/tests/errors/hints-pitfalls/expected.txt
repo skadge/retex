@@ -1,35 +1,33 @@
-retex 1.2.0 · main.tex
-retex: rerunning (pass 2) because main.aux, main.out changed
 hint: straight double quote in text
-  --> ./main.tex:7:9
+  --> main.tex:7:9
   |
 7 | He said "hello" and left... See Figure \ref{fig:a} and pages 10-20.
   |         ^
   │ help: write ``quoted'' (two backquotes, two apostrophes), or \enquote{quoted} with csquotes
 
 hint: three periods instead of an ellipsis
-  --> ./main.tex:7:27
+  --> main.tex:7:27
   |
 7 | He said "hello" and left... See Figure \ref{fig:a} and pages 10-20.
   |                           ^
   │ help: write \dots
 
 hint: a line can break between `Figure` and the \ref
-  --> ./main.tex:7:39
+  --> main.tex:7:39
   |
 7 | He said "hello" and left... See Figure \ref{fig:a} and pages 10-20.
   |                                       ^
   │ help: tie them: Figure~\ref{…}
 
 hint: `10-20` uses a hyphen for a range
-  --> ./main.tex:7:64
+  --> main.tex:7:64
   |
 7 | He said "hello" and left... See Figure \ref{fig:a} and pages 10-20.
   |                                                                ^
   │ help: use an en dash for ranges: 10--20
 
 hint: \bf is an obsolete font command
-  --> ./main.tex:8:2
+  --> main.tex:8:2
   |
 8 | {\bf Bold} text, e.g. this one. As shown in Section 2, \LaTeX is fine.
   |  ^^^
@@ -37,4 +35,4 @@ hint: \bf is an obsolete font command
 
 hint: 9 more kinds of hints (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)
 
-retex: wrote main.pdf (1 page, 35 KB) in <time> s, 2 passes; 0 errors, 0 warnings, 14 hints (details in .retex/main-<hash>/main.log)
+retex: wrote main.pdf (1 page, 35 KB) in <time> s, 2 passes

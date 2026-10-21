@@ -144,9 +144,9 @@ fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Ou
     if bbl.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
         return Outcome::Unchanged;
     }
-    if crate::progress::enabled() {
-        crate::progress::note(&format!("running {tool}"));
-    } else {
+    crate::progress::note(&format!("running {tool}"));
+    if crate::report::name_tools() {
+        let _hold = crate::progress::hold(false);
         eprintln!("retex: running {tool} {job}");
     }
     let mut cmd = Command::new(tool);

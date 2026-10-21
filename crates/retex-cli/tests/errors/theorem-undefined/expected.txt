@@ -1,6 +1,5 @@
-retex 1.2.0 · main.tex
 error: unknown environment `theorem`
-  --> ./main.tex:3:15
+  --> main.tex:3:15
   |
 3 | \begin{theorem}
   |               ^
@@ -8,5 +7,4 @@ error: unknown environment `theorem`
   │ the errors up to its \end{theorem} (line 5) are not shown
   │ help: declare it in the preamble: \newtheorem{theorem}{Theorem}
 
-retex: rerunning (pass 2) because main.aux changed
-retex: wrote main.pdf (1 page, 5 KB) in <time> s, 2 passes; 1 error, 0 warnings (details in .retex/main-<hash>/main.log)
+retex: wrote main.pdf with 1 error (1 page, 5 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

@@ -444,6 +444,8 @@ Options:
   --passes=N             at most N passes (1: classic single run)
   --compat=lualatex      LuaTeX's exact terminal output
   --color=WHEN           colour messages: auto (on a terminal), always, never
+  -q, --quiet            only errors (and the summary of a failed build)
+  --verbose              every warning in full, the passes and tools run
   --stacks=FILE          with `profile`: write the samples as collapsed
                          stacks, for flame graph tools
   --no-aux-dir           write auxiliary files next to the document
@@ -465,7 +467,7 @@ Options:
   -lua=FILE              run a Lua initialization script
   -safer                 disable Lua functions that run programs or open files
   --luaonly FILE ARGS    run a Lua script (like texlua)
-  --version, --help
+  -v, --version, -h, --help
 
 Every other luatex option is accepted too (see `luatex --help`); the ones
 with no meaning for retex (-kpathsea-debug, -mktex, -socket, ...)
@@ -933,10 +935,14 @@ impl Driver {
             if self.friendly {
                 report::present(
                     &r.diagnostics,
-                    r.output.as_ref(),
-                    &r.log,
-                    self.started.elapsed().as_secs_f64(),
-                    pass,
+                    &[],
+                    &report::Outcome {
+                        output: r.output.as_ref(),
+                        kept: kept_output(&self.args, r),
+                        log: &r.log,
+                        seconds: self.started.elapsed().as_secs_f64(),
+                        passes: pass,
+                    },
                 );
             }
         };
@@ -1002,9 +1008,14 @@ impl Driver {
             })
             .collect::<Vec<_>>()
             .join(", ");
+        let why = rerun_reason(&result.changed);
+        if self.friendly && report::config().verbose {
+            let _hold = progress::hold(false);
+            eprintln!("retex: pass {}: {changed} changed ({why})", self.pass);
+        }
         if progress::enabled() {
-            progress::start_pass(self.pass, &format!("{changed} changed"));
-        } else {
+            progress::start_pass(self.pass, &why);
+        } else if !self.friendly {
             eprintln!(
                 "retex: rerunning (pass {}) because {changed} changed",
                 self.pass
@@ -1012,6 +1023,50 @@ impl Driver {
         }
         Next::Rerun
     }
+}
+
+/// What a pass that changed auxiliary files reruns for, in words:
+/// `cross-references, table of contents`.
+fn rerun_reason(changed: &[std::path::PathBuf]) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for p in changed {
+        let ext = p.extension().map(|e| e.to_string_lossy().into_owned());
+        let w = match ext.as_deref() {
+            Some("aux") => "cross-references".to_owned(),
+            Some("toc") => "table of contents".to_owned(),
+            Some("lof") => "list of figures".to_owned(),
+            Some("lot") => "list of tables".to_owned(),
+            Some("bbl" | "bcf") => "bibliography".to_owned(),
+            Some("ind" | "idx") => "index".to_owned(),
+            Some("out") => "PDF bookmarks".to_owned(),
+            Some("nav" | "snm") => "slide navigation".to_owned(),
+            _ => p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        };
+        if !words.contains(&w) {
+            words.push(w);
+        }
+    }
+    words.join(", ")
+}
+
+/// With no output written by `r`, the output file of an earlier build,
+/// still there.
+fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
+    if r.output.is_some() || args.draftmode {
+        return None;
+    }
+    let ext = match args.output_format {
+        Some(cmdline::OutputFormat::Dvi) => "dvi",
+        Some(cmdline::OutputFormat::Svg) => "svg",
+        _ => "pdf",
+    };
+    let name = format!("{}.{ext}", r.job);
+    let dir = std::path::Path::new(args.output_dir.as_deref().unwrap_or("."));
+    dir.join(&name).is_file().then_some(name)
 }
 
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
@@ -1139,6 +1194,7 @@ fn run_main() -> ExitCode {
         explain::set_main_file(first);
     }
     console::set_color_choice(args.color);
+
     for w in &args.warnings {
         eprintln!("retex: {w}");
     }
@@ -1199,6 +1255,11 @@ fn run_main() -> ExitCode {
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);
+    report::configure(report::Config {
+        quiet: args.quiet,
+        verbose: args.verbose,
+        friendly,
+    });
     let profiling = args.mode == Mode::Profile;
     if profiling && !friendly {
         eprintln!(
@@ -1297,7 +1358,7 @@ fn run_main() -> ExitCode {
             .first()
             .filter(|f| !f.starts_with(['\\', '&']))
         {
-            report::preamble(f);
+            progress::set_document(f);
         }
         progress::enable();
         progress::start_pass(1, "");

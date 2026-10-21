@@ -54,9 +54,9 @@ pub fn update(dir: &Path, job: &str) -> Outcome {
     if ind.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
         return Outcome::Unchanged;
     }
-    if crate::progress::enabled() {
-        crate::progress::note("running makeindex");
-    } else {
+    crate::progress::note("running makeindex");
+    if crate::report::name_tools() {
+        let _hold = crate::progress::hold(false);
         eprintln!("retex: running makeindex {job}");
     }
     let out = Command::new("makeindex")

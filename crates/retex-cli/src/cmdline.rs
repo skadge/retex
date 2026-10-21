@@ -87,6 +87,10 @@ pub struct Args {
     pub compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `-q`, `--quiet`: errors only.
+    pub quiet: bool,
+    /// `--verbose`: every warning in full, the passes and the tools run.
+    pub verbose: bool,
     /// `--color`: when to colour messages and reports.
     pub color: crate::console::ColorChoice,
     /// `--interactive`: stop at errors and ask, as TeX does on a terminal
@@ -173,15 +177,23 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("watch", Arg::No),
     ("interactive", Arg::No),
     ("color", Arg::Required),
+    ("quiet", Arg::No),
+    ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
 ];
 
 /// The option named `key`: an exact name, or the only one it is a prefix
-/// of.
+/// of. `-h` is `--help` and `-v` is `--version`, as everyone types them
+/// (prefixes of `--halt-on-error` and `--verbose` too).
 fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
     if let Some(&o) = OPTIONS.iter().find(|(n, _)| *n == key) {
         return Ok(o);
+    }
+    match key {
+        "h" => return Ok(("help", Arg::No)),
+        "v" => return Ok(("version", Arg::No)),
+        _ => {}
     }
     let matches: Vec<_> = OPTIONS.iter().filter(|(n, _)| n.starts_with(key)).collect();
     match matches.as_slice() {
@@ -288,6 +300,8 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
         "interactive" => a.interactive = true,
+        "quiet" => a.quiet = true,
+        "verbose" => a.verbose = true,
         "color" => {
             use crate::console::ColorChoice;
             a.color = match v().as_str() {
@@ -410,6 +424,16 @@ mod tests {
         let a = parse(&["t.tex", "--jobname=late"]);
         assert_eq!(a.job_name, None);
         assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn short_options() {
+        assert!(parse(&["-h"]).help);
+        assert!(parse(&["-v"]).version);
+        assert!(parse(&["-q", "t"]).quiet);
+        assert!(parse(&["--verb", "t"]).verbose);
+        assert!(parse(&["--vers"]).version);
+        assert!(parse(&["-halt", "t"]).halt_on_error);
     }
 
     #[test]

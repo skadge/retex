@@ -160,13 +160,13 @@ fn next_to_the_pdf_from_the_last_pass() {
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["-fmt=snap", "-synctex=1", "doc.tex"])
+        .args(["-fmt=snap", "-synctex=1", "--verbose", "doc.tex"])
         .env("RETEX_CACHE", &d)
         .current_dir(&d)
         .output()
         .unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("resumes from the snapshot") || err.contains("rerunning"));
+    assert!(err.contains("retex: pass 3: test.aux changed"), "{err}");
     assert!(d.join("doc.pdf").exists(), "stderr:\n{err}");
     let got = normalized(&d.join("doc.synctex.gz"), &d);
     // The last page's empty box is as wide as the last pass's count.

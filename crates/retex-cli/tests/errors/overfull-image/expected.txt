@@ -1,11 +1,9 @@
-retex 1.2.0 · main.tex
-retex: rerunning (pass 2) because main.aux changed
 warning: an image or box is 224.1pt wider than the line
-  --> ./main.tex:3:10
+  --> main.tex:3:10
   |
 3 | \noindent\rule{20cm}{1cm}
   |          ^^^^^
   │ the line is 345pt wide
   │ help: scale it to the line: \includegraphics[width=\linewidth]{…}
 
-retex: wrote main.pdf (1 page, 3 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)
+retex: wrote main.pdf with 1 warning (1 page, 3 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

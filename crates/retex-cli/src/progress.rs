@@ -19,6 +19,8 @@ struct Line {
     enabled: bool,
     /// While other output (a terminal prompt) is on the screen.
     paused: bool,
+    /// The document built.
+    document: String,
     /// The pass, from 1.
     pass: u32,
     /// Why this pass runs (the files that changed), or what happens
@@ -37,6 +39,7 @@ struct Line {
 static LINE: Mutex<Line> = Mutex::new(Line {
     enabled: false,
     paused: false,
+    document: String::new(),
     pass: 1,
     reason: String::new(),
     pages: 0,
@@ -54,6 +57,9 @@ static STOP: AtomicBool = AtomicBool::new(false);
 
 const FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+/// The frames on a terminal without Unicode.
+const ASCII_FRAMES: &[&str] = &["|", "/", "-", "\\"];
+
 /// The redraw interval.
 const TICK: Duration = Duration::from_millis(80);
 
@@ -61,11 +67,17 @@ fn line() -> std::sync::MutexGuard<'static, Line> {
     LINE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Turns the progress line on if stderr is a terminal, for a new build.
+/// Names the document in the line.
+pub fn set_document(name: &str) {
+    line().document = name.to_owned();
+}
+
+/// Turns the progress line on if stderr is a terminal (and not `-q`), for
+/// a new build.
 pub fn enable() {
     {
         let mut l = line();
-        l.enabled = crate::console::interactive();
+        l.enabled = crate::console::interactive() && !crate::report::config().quiet;
         l.started = Some(Instant::now());
     }
     resume();
@@ -188,16 +200,28 @@ fn draw(l: &mut Line) {
     } else {
         format!(" ({})", l.reason)
     };
-    let text = format!("pass {}{reason}{pages} · {secs:.1} s", l.pass);
+    let dot = if crate::console::unicode() { "·" } else { "-" };
+    let document = if l.document.is_empty() {
+        String::new()
+    } else {
+        format!("{} {dot} ", l.document)
+    };
+    let text = format!("{document}pass {}{reason}{pages} {dot} {secs:.1} s", l.pass)
+        .replace(" · ", &format!(" {dot} "));
     // One line, or `\r` would not go back to its start: the spinner, a
     // space and the text in one column less than the window (asked again
     // at each redraw, so the line follows a resized window).
     let width = crate::console::width().unwrap_or(80);
     let text: String = text.chars().take(width.saturating_sub(3)).collect();
-    let spinner = if crate::console::color() {
-        format!("\x1b[1;36m{}\x1b[0m", FRAMES[l.frame])
+    let frame = if crate::console::unicode() {
+        FRAMES[l.frame]
     } else {
-        FRAMES[l.frame].to_owned()
+        ASCII_FRAMES[l.frame % ASCII_FRAMES.len()]
+    };
+    let spinner = if crate::console::color() {
+        format!("\x1b[1;36m{frame}\x1b[0m")
+    } else {
+        frame.to_owned()
     };
     let mut err = std::io::stderr().lock();
     let _ = write!(err, "\r\x1b[2K{spinner} {text}");

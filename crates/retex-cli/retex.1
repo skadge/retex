@@ -65,9 +65,11 @@ when their inputs changed.
 Passes after the first resume from a snapshot of the process taken at
 \fB\ebegin{document}\fR, so the preamble runs once.
 
-By default the terminal shows short messages: each error and warning
-with the file, the line and the source text, an explanation and hints,
-then a summary.
+By default the terminal shows short messages: the errors, then the
+warnings, each with the file, the line and the source text, an
+explanation and hints, then a summary line.
+Errors do not stop the run (see
+.BR \-\-interactive ).
 The log file is the same as LuaTeX's.
 Auxiliary files go to the hidden directory
 .BI .retex/ JOB \- HASH /
@@ -189,6 +191,15 @@ even into a pipe or a file
 or
 .BR never .
 .TP
+.BR \-q ", " \-\-quiet
+Show only the errors, and the summary line only when the build failed;
+no progress line.
+.TP
+.B \-\-verbose
+Show every warning in full (by default more than three layout warnings,
+such as lines too wide, are shown on one line each, and long lists are
+cut short), the passes run and why, and the tools run.
+.TP
 .BI \-\-stacks= FILE
 With
 .BR "retex profile" :
@@ -206,10 +217,10 @@ Write a PDF file (the default), a DVI file, or one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, with the
 text searchable).
 .TP
-.B \-\-version
+.BR \-v ", " \-\-version
 Print the version and exit.
 .TP
-.B \-\-help
+.BR \-h ", " \-\-help
 Print a summary of the options and exit.
 .SS "LuaTeX options"
 .TP

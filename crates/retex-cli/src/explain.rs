@@ -152,6 +152,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
             continue;
         }
         st.asked_file = false;
+        let layout = is_layout(&d.message);
         let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
             missing_file,
             unreadable_image,
@@ -183,6 +184,9 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         if !rules.iter().any(|r| r(&mut d, ctx, &mut st)) {
             split_long(&mut d);
             tex_help(&mut d);
+        }
+        if layout {
+            d.facts.push(("layout".to_owned(), String::new()));
         }
         if d.severity == Severity::Error {
             st.errors += 1;
@@ -226,6 +230,16 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         out.push(d);
     }
     merge_box_warnings(out)
+}
+
+/// Whether TeX's or LaTeX's `message` is about the layout only: lines
+/// too wide or stretched, a float moved. The document's code is fine,
+/// and there are often many.
+fn is_layout(message: &str) -> bool {
+    ["Overfull \\hbox", "Underfull \\hbox", "Underfull \\vbox"]
+        .iter()
+        .any(|p| message.starts_with(p))
+        || message.contains("float specifier changed to")
 }
 
 /// TeX's "Font … not loadable" for the fonts fontspec tries while it looks

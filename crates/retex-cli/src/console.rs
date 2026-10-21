@@ -78,6 +78,28 @@ pub fn color_stdout() -> bool {
     *ON.get_or_init(|| color_on(std::io::stdout().is_terminal()))
 }
 
+/// Whether the terminal takes Unicode symbols (`✓`, `│`, `·`): the
+/// locale's character set is UTF-8 (`LC_ALL`, else `LC_CTYPE`, else
+/// `LANG`), or the terminal is Windows Terminal. Otherwise retex writes
+/// ASCII.
+pub fn unicode() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let var = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+        let locale = var("LC_ALL")
+            .or_else(|| var("LC_CTYPE"))
+            .or_else(|| var("LANG"));
+        utf8_locale(locale.as_deref()) || var("WT_SESSION").is_some()
+    })
+}
+
+fn utf8_locale(locale: Option<&str>) -> bool {
+    locale.is_some_and(|l| {
+        let l = l.to_ascii_lowercase();
+        l.contains("utf-8") || l.contains("utf8")
+    })
+}
+
 fn dumb(term: Option<&str>) -> bool {
     term == Some("dumb")
 }
@@ -177,6 +199,15 @@ fn enable() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locales() {
+        assert!(utf8_locale(Some("en_GB.UTF-8")));
+        assert!(utf8_locale(Some("C.utf8")));
+        assert!(!utf8_locale(Some("C")));
+        assert!(!utf8_locale(Some("fr_FR.ISO-8859-1")));
+        assert!(!utf8_locale(None));
+    }
 
     #[test]
     fn colors() {
