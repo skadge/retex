@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use regex::Regex;
 
@@ -37,19 +37,34 @@ fn user_agent() -> String {
     )
 }
 
-/// Time of the last arXiv request, shared by all callers.
-static LAST_ARXIV: Mutex<Option<Instant>> = Mutex::new(None);
+/// Serializes the arXiv requests of this process.
+static ARXIV_LOCK: Mutex<()> = Mutex::new(());
 
-/// Waits until the next arXiv request is allowed and records it.
+/// Milliseconds since the Unix epoch.
+fn now_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+/// Waits until the next arXiv request is allowed and records it. The time
+/// of the last request is kept in the cache (`arxiv-last-request`), so the
+/// delay also holds between successive xtask processes.
 fn arxiv_pace() {
-    let mut last = LAST_ARXIV.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(t) = *last {
-        let since = t.elapsed();
-        if since < ARXIV_DELAY {
-            std::thread::sleep(ARXIV_DELAY - since);
-        }
+    let _guard = ARXIV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = cache_dir();
+    let _ = fs::create_dir_all(&cache);
+    let stamp = cache.join("arxiv-last-request");
+    let last: u128 = fs::read_to_string(&stamp)
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0);
+    let wait = (last + ARXIV_DELAY.as_millis()).saturating_sub(now_ms());
+    if wait > 0 {
+        std::thread::sleep(Duration::from_millis(wait.min(60_000) as u64));
     }
-    *last = Some(Instant::now());
+    let _ = fs::write(&stamp, now_ms().to_string());
 }
 
 /// The corpus cache: `$RETEX_CORPUS_DIR`, or `retex-corpus` in the
@@ -79,7 +94,7 @@ pub fn cache_dir() -> PathBuf {
 fn download(url: &str, dest: &Path, max_size: u64) -> Result<()> {
     let out = Command::new("curl")
         .args(["--silent", "--show-error", "--fail", "--location"])
-        .args(["--retry", "2", "--retry-delay", "10"])
+        .args(["--retry", "3", "--retry-delay", "30"])
         .arg("--user-agent")
         .arg(user_agent())
         .arg("--max-filesize")
@@ -379,6 +394,7 @@ fn arxiv_api(query: &str) -> Result<Vec<ArxivPaper>> {
     let url = format!("https://export.arxiv.org/api/query?{query}");
     let out = Command::new("curl")
         .args(["--silent", "--show-error", "--fail", "--location"])
+        .args(["--retry", "3", "--retry-delay", "30"])
         .arg("--user-agent")
         .arg(user_agent())
         .arg(&url)

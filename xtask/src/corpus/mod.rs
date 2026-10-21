@@ -35,6 +35,8 @@ commands:
         [--main FILE] [--name N]      texlive:PKG.doc|PKG.source, url:URL); each is
         [--title T] [--tags A,B]      fetched, tagged and compiled with lualatex
         [--no-check] [-j N]           (failures are added as excluded)
+  recheck [NAME...] [-j N]            compile excluded entries again with lualatex;
+                                      include those that work now
   search QUERY [--max N] [--start N]  arXiv API search (e.g. 'cat:math.AG AND
                                       submittedDate:[2018 TO 2019]')
 
@@ -176,6 +178,23 @@ pub fn run(mut args: Args) -> Result<bool> {
                 return Err(USAGE.into());
             }
             add::add(&words, &opts)
+        }
+        "recheck" => {
+            util::require_tools(&fetch_tools)?;
+            util::require_tools(&["lualatex", "kpsewhich", "pdfinfo"])?;
+            let entries: Vec<Entry> = manifest::read(&manifest_path())?
+                .into_iter()
+                .filter(|e| {
+                    words.is_empty() || words.iter().any(|w| util::wildcard_match(w, &e.name))
+                })
+                .filter(|e| e.has_tags(&tags))
+                .collect();
+            add::recheck(
+                &entries,
+                max_size,
+                jobs,
+                Duration::from_secs(timeout.unwrap_or(600)),
+            )
         }
         "search" => {
             util::require_tools(&["curl"])?;

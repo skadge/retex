@@ -87,13 +87,6 @@ pub struct Reference {
     pub first_error: Option<String>,
 }
 
-impl Reference {
-    /// Whether lualatex compiled the document cleanly (exit 0 and a PDF).
-    pub fn ok(&self) -> bool {
-        self.exit == Some(0) && self.pdf.is_some()
-    }
-}
-
 /// The job name (stem of the main file).
 fn job_of(main: &str) -> String {
     Path::new(main)
@@ -254,6 +247,36 @@ pub fn lualatex_version() -> String {
     lualatex().version_line()
 }
 
+fn reference_key(entry: &Entry, version: &str) -> String {
+    format!(
+        "{} {} {} {DRIVER_VERSION}",
+        entry.sha256, entry.main, version
+    )
+}
+
+/// The cached reference result of an entry, if it is up to date.
+pub fn cached_reference(entry: &Entry, cache: &Path, version: &str) -> Option<Reference> {
+    let dir = cache.join("reference").join(&entry.name);
+    let job = job_of(&entry.main);
+    let meta = util::read_json(&dir.join("reference.json"))?;
+    if meta["key"] != reference_key(entry, version) {
+        return None;
+    }
+    let pdf = Some(dir.join(format!("{job}.pdf"))).filter(|p| p.is_file());
+    Some(Reference {
+        exit: meta["exit"].as_i64().map(|e| e as i32),
+        passes: meta["passes"].as_u64().unwrap_or(0) as u32,
+        seconds: meta["seconds"].as_f64().unwrap_or(0.0),
+        pages: meta["pages"].as_u64().map(|p| p as u32),
+        pdf,
+        log: fs::read(dir.join(format!("{job}.log")))
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned()),
+        dir: meta["dir"].as_str().unwrap_or("").to_string(),
+        first_error: meta["first_error"].as_str().map(str::to_string),
+    })
+}
+
 /// Compiles an entry with lualatex, or returns the cached result.
 pub fn reference(
     entry: &Entry,
@@ -263,31 +286,13 @@ pub fn reference(
     timeout: Duration,
     fresh: bool,
 ) -> Result<Reference> {
+    if !fresh && let Some(r) = cached_reference(entry, cache, version) {
+        return Ok(r);
+    }
     let dir = cache.join("reference").join(&entry.name);
-    let key = format!(
-        "{} {} {} {DRIVER_VERSION}",
-        entry.sha256, entry.main, version
-    );
+    let key = reference_key(entry, version);
     let job = job_of(&entry.main);
     let meta_path = dir.join("reference.json");
-    if !fresh
-        && let Some(meta) = util::read_json(&meta_path)
-        && meta["key"] == key
-    {
-        let pdf = Some(dir.join(format!("{job}.pdf"))).filter(|p| p.is_file());
-        return Ok(Reference {
-            exit: meta["exit"].as_i64().map(|e| e as i32),
-            passes: meta["passes"].as_u64().unwrap_or(0) as u32,
-            seconds: meta["seconds"].as_f64().unwrap_or(0.0),
-            pages: meta["pages"].as_u64().map(|p| p as u32),
-            pdf,
-            log: fs::read(dir.join(format!("{job}.log")))
-                .ok()
-                .map(|b| String::from_utf8_lossy(&b).into_owned()),
-            dir: meta["dir"].as_str().unwrap_or("").to_string(),
-            first_error: meta["first_error"].as_str().map(str::to_string),
-        });
-    }
     let shipped = ships_bbl(src, &entry.main);
     let tools = move |work: &Path, job: &str| drive_tools(work, job, shipped);
     let engine = lualatex();

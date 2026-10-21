@@ -225,6 +225,12 @@ fn parse_value(v: &str) -> Option<Value> {
 
 /// Parses the manifest text.
 pub fn parse(text: &str) -> Result<Vec<Entry>> {
+    let entries = parse_unvalidated(text)?;
+    validate(&entries)?;
+    Ok(entries)
+}
+
+fn parse_unvalidated(text: &str) -> Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let n = n + 1;
@@ -257,7 +263,6 @@ pub fn parse(text: &str) -> Result<Vec<Entry>> {
             (k, _) => return Err(err(&format!("unknown key or wrong type: `{k}`"))),
         }
     }
-    validate(&entries)?;
     Ok(entries)
 }
 
@@ -307,17 +312,69 @@ pub fn read(path: &Path) -> Result<Vec<Entry>> {
 }
 
 /// Appends entries to the manifest file (its comments and layout are kept).
+/// The result is checked first, then the new text is written in one
+/// append, so that concurrent `add` commands do not lose each other's
+/// entries.
 pub fn append(path: &Path, entries: &[Entry]) -> Result<()> {
-    let mut text = fs::read_to_string(path).unwrap_or_default();
+    use std::io::Write;
+    let old = fs::read_to_string(path).unwrap_or_default();
+    let mut new = String::new();
     for e in entries {
-        if !text.is_empty() && !text.ends_with("\n\n") {
-            text.push('\n');
-        }
-        text.push_str(&e.to_toml());
+        new.push('\n');
+        new.push_str(&e.to_toml());
     }
-    // Check the result before writing it.
-    parse(&text)?;
-    fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+    parse(&format!("{old}{new}"))?;
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    f.write_all(new.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Rewrites the entry named `name` in the manifest file with `change`
+/// applied. The rest of the file is kept; comments inside that entry's
+/// block are lost.
+pub fn update(path: &Path, name: &str, change: impl FnOnce(&mut Entry)) -> Result<()> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let lines: Vec<&str> = text.lines().collect();
+    let starts: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.trim() == "[[entry]]")
+        .map(|(i, _)| i)
+        .collect();
+    for (k, &start) in starts.iter().enumerate() {
+        let end = starts.get(k + 1).copied().unwrap_or(lines.len());
+        // The block, without the blank lines and comments before the next.
+        let mut last = end;
+        while last > start + 1 && {
+            let l = lines[last - 1].trim();
+            l.is_empty() || l.starts_with('#')
+        } {
+            last -= 1;
+        }
+        let block = lines[start..last].join("\n");
+        let mut entries = parse_unvalidated(&block)?;
+        let Some(entry) = entries.first_mut().filter(|e| e.name == name) else {
+            continue;
+        };
+        change(entry);
+        let mut out = String::new();
+        for l in &lines[..start] {
+            out.push_str(l);
+            out.push('\n');
+        }
+        out.push_str(&entry.to_toml());
+        for l in &lines[last..] {
+            out.push_str(l);
+            out.push('\n');
+        }
+        parse(&out)?;
+        return fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()));
+    }
+    Err(format!("{}: no entry named `{name}`", path.display()))
 }
 
 #[cfg(test)]
@@ -354,6 +411,31 @@ mod tests {
         assert!(parse(&text.replace("a.tex", "../a.tex")).is_err());
         assert!(parse(&format!("{text}{text}")).is_err(), "duplicate name");
         assert!(parse("name = \"a\"").is_err());
+    }
+
+    #[test]
+    fn update_one_entry() {
+        let dir = std::env::temp_dir().join(format!("retex-xtask-manifest-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("m.toml");
+        let entry = |name: &str| Entry {
+            name: name.into(),
+            source: format!("texlive:{name}.doc"),
+            sha256: HASH.into(),
+            main: "a.tex".into(),
+            exclude: Some("fails".into()),
+            ..Entry::default()
+        };
+        fs::write(&path, "# head\n").unwrap();
+        append(&path, &[entry("a"), entry("b")]).unwrap();
+        update(&path, "a", |e| e.exclude = None).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# head\n"));
+        let entries = parse(&text).unwrap();
+        assert_eq!(entries[0].exclude, None);
+        assert_eq!(entries[1].exclude.as_deref(), Some("fails"));
+        assert!(update(&path, "c", |_| ()).is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

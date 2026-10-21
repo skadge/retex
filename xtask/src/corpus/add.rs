@@ -59,6 +59,126 @@ fn normalize_source(s: &str) -> String {
     }
 }
 
+/// Whether a reference run makes a usable entry: lualatex wrote a PDF and
+/// exited with status 0, or its first error is an undefined pdfTeX
+/// primitive (`\pdfoutput=1` at the top of many arXiv papers), which
+/// LuaTeX reports and skips. Returns the tags to add, or why the entry is
+/// excluded.
+pub fn verdict(r: &run::Reference) -> std::result::Result<Vec<String>, String> {
+    let pdftex_primitive = r
+        .first_error
+        .as_deref()
+        .is_some_and(|e| e.starts_with("! Undefined control sequence.") && e.contains("\\pdf"));
+    let mut tags = Vec::new();
+    if r.pdf.is_some() && (r.exit == Some(0) || (r.exit == Some(1) && pdftex_primitive)) {
+        if r.exit != Some(0) {
+            tags.push("pdftex-primitives".to_string());
+        }
+        if r.pages.is_some_and(|p| p >= 50) {
+            tags.push("large".into());
+        }
+        return Ok(tags);
+    }
+    Err(format!(
+        "lualatex {}{}",
+        match (r.exit, r.pdf.is_some()) {
+            (None, _) => "timed out".to_string(),
+            (Some(e), true) => format!("exit {e}"),
+            (Some(e), false) => format!("exit {e}, no PDF"),
+        },
+        r.first_error
+            .as_deref()
+            .map(|e| format!(": {e}"))
+            .unwrap_or_default()
+    ))
+}
+
+/// A longer limit for documents that take lualatex long.
+fn timeout_for(r: &run::Reference) -> Option<u64> {
+    (r.seconds > 200.0).then(|| ((r.seconds * 3.0) as u64).max(600))
+}
+
+/// Re-examines excluded entries (after a change of the TeX installation
+/// or of the acceptance rule): those that lualatex now compiles lose their
+/// `exclude` field. Returns whether any entry was included.
+pub fn recheck(entries: &[Entry], max_size: u64, jobs: usize, timeout: Duration) -> Result<bool> {
+    let path = super::manifest_path();
+    let cache = fetch::cache_dir();
+    let version = run::lualatex_version();
+    let excluded: Vec<&Entry> = entries.iter().filter(|e| e.exclude.is_some()).collect();
+    // Fetch first, one after the other, unless the reference is cached
+    // (after a change of the acceptance rule).
+    let mut ready = Vec::new();
+    for e in excluded {
+        if run::cached_reference(e, &cache, &version).is_some() {
+            ready.push((e.clone(), PathBuf::new()));
+            continue;
+        }
+        let source = e.source()?;
+        match fetch::ensure(&cache, &source, Some(&e.sha256), max_size) {
+            Ok((dir, _)) => ready.push((e.clone(), dir)),
+            Err(err) => println!("{}: {err}", e.name),
+        }
+    }
+    let next = AtomicUsize::new(0);
+    let checked = Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..jobs.max(1) {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((entry, dir)) = ready.get(i) else {
+                        break;
+                    };
+                    let r = run::reference(entry, dir, &cache, &version, timeout, false);
+                    checked
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push((i, r));
+                }
+            });
+        }
+    });
+    let mut included = 0;
+    for (i, r) in checked.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        let (entry, _) = &ready[i];
+        let outcome = r.and_then(|r| verdict(&r).map(|tags| (tags, timeout_for(&r))));
+        match outcome {
+            Ok((tags, t)) => {
+                included += 1;
+                println!("{}: now included", entry.name);
+                manifest::update(&path, &entry.name, |e| {
+                    e.exclude = None;
+                    e.timeout = t;
+                    for tag in &tags {
+                        if !e.tags.contains(tag) {
+                            e.tags.push(tag.clone());
+                        }
+                    }
+                })?;
+            }
+            Err(why) => {
+                println!("{}: still excluded, {why}", entry.name);
+                if entry.exclude.as_deref() != Some(&why) {
+                    manifest::update(&path, &entry.name, |e| e.exclude = Some(why.clone()))?;
+                }
+                if let Ok(s) = entry.source()
+                    && !entries
+                        .iter()
+                        .any(|o| o.exclude.is_none() && o.source == entry.source)
+                {
+                    fetch::remove(&cache, &s);
+                }
+            }
+        }
+    }
+    println!(
+        "recheck: {included} of {} excluded entries now included",
+        ready.len()
+    );
+    Ok(included > 0)
+}
+
 /// Adds the sources to the manifest; returns whether all were added.
 pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
     if sources.len() > 1 && (opts.main.is_some() || opts.name.is_some() || opts.title.is_some()) {
@@ -77,7 +197,15 @@ pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
     let papers: Vec<ArxivPaper> = if arxiv_ids.is_empty() {
         Vec::new()
     } else {
-        fetch::arxiv_lookup(&arxiv_ids)?
+        match fetch::arxiv_lookup(&arxiv_ids) {
+            Ok(p) => p,
+            // Titles and fields are a convenience; versions are not.
+            Err(e) if arxiv_ids.iter().all(|id| manifest::has_version(id)) => {
+                println!("warning: {e}; adding without titles and fields");
+                Vec::new()
+            }
+            Err(e) => return Err(e),
+        }
     };
     let base = |id: &str| -> String {
         if manifest::has_version(id) {
@@ -215,37 +343,23 @@ pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
         for (i, r) in checked.into_inner().unwrap_or_else(|e| e.into_inner()) {
             let entry = &mut candidates[i].0;
             match r {
-                Ok(r) if r.ok() => {
-                    if r.pages.is_some_and(|p| p >= 50) {
-                        entry.tags.push("large".into());
+                Ok(r) => match verdict(&r) {
+                    Ok(tags) => {
+                        entry.tags.extend(tags);
+                        entry.timeout = timeout_for(&r);
+                        println!(
+                            "{}: lualatex ok, {} page(s), {} run(s), {:.1} s",
+                            entry.name,
+                            r.pages.unwrap_or(0),
+                            r.passes,
+                            r.seconds
+                        );
                     }
-                    if r.seconds > 200.0 {
-                        entry.timeout = Some(((r.seconds * 3.0) as u64).max(600));
+                    Err(why) => {
+                        println!("{}: excluded, {why}", entry.name);
+                        entry.exclude = Some(why);
                     }
-                    println!(
-                        "{}: lualatex ok, {} page(s), {} run(s), {:.1} s",
-                        entry.name,
-                        r.pages.unwrap_or(0),
-                        r.passes,
-                        r.seconds
-                    );
-                }
-                Ok(r) => {
-                    let why = format!(
-                        "lualatex {}{}",
-                        match (r.exit, r.pdf.is_some()) {
-                            (None, _) => "timed out".to_string(),
-                            (Some(e), true) => format!("exit {e}"),
-                            (Some(e), false) => format!("exit {e}, no PDF"),
-                        },
-                        r.first_error
-                            .as_deref()
-                            .map(|e| format!(": {e}"))
-                            .unwrap_or_default()
-                    );
-                    println!("{}: excluded, {why}", entry.name);
-                    entry.exclude = Some(why);
-                }
+                },
                 Err(e) => {
                     println!("{}: excluded, {e}", entry.name);
                     entry.exclude = Some(e);
