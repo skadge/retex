@@ -1,0 +1,21 @@
+# Real-world documents for `cargo xtask corpus` (see docs/corpus.md).
+#
+# Each [[entry]] names an archive and a main file in it:
+#
+#   name     unique name (A-Z a-z 0-9 . _ + -)
+#   title    for people (arXiv: title, primary category, year)
+#   source   arxiv:ID (with version): https://arxiv.org/e-print/ID
+#            texlive:PKG.doc / texlive:PKG.source: the archive of the frozen
+#              TeX Live 2025 repository (tlnet-final), CTAN documentation
+#            url:URL: any other archive
+#   sha256   of the downloaded archive (checked by `fetch`)
+#   main     main file, relative to the archive's root
+#   exclude  why the entry is left out of runs (e.g. lualatex fails on it)
+#   timeout  limit of each engine run in seconds (default 600)
+#   tags     source (arxiv, ctan), arXiv field, document class, notable
+#            packages, tikz-heavy, expl3, figures, bbl (shipped .bbl),
+#            dtx, large (50 pages or more)
+#
+# The documents are not in the repository (their licenses vary); `fetch`
+# downloads them into the corpus cache. Add entries with
+# `cargo xtask corpus add SOURCE...`, which fills in everything above.

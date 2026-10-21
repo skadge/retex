@@ -21,7 +21,7 @@ Development only:
 | `proptest` | Property tests for TeX-exact arithmetic and parsers. |
 | `png` (`retex-image`, `xtask`, dev-dependency of `retex-pdf`) | Decodes PNG images that cannot be embedded as is (transparency, interlacing); decodes the `pdftoppm` rasters and writes diff images for `cargo xtask oracle`. The reference pure-Rust PNG codec. |
 | `regex` (`xtask`) | Log normalization patterns and `cargo xtask pgf --filter`. The standard regex engine. |
-| `serde_json` (`xtask`) | Reads and writes `bench/*.json` (benchmark baseline, pgf results). Used through `serde_json::Value` only, without derive macros. |
+| `serde_json` (`xtask`) | Reads and writes `bench/*.json` (benchmark baseline, pgf results, corpus results) and arXiv's `00README.json`. Used through `serde_json::Value` only, without derive macros. |
 
 Deliberately *not* used: font parsing and subsetting crates (beyond
 HarfRust's own parsing, for its shaping), PDF writer crates, and CLI
