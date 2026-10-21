@@ -186,13 +186,20 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
             let n = l.to_string();
             let pad = " ".repeat(n.len());
             let (start, len) = marker(src, c);
+            // On a terminal, a long line is cut to the window around the
+            // marker.
+            let room = crate::console::interactive()
+                .then(crate::console::width)
+                .flatten()
+                .map_or(usize::MAX, |w| w.saturating_sub(n.len() + 4));
+            let (src, start) = fit_line(src.trim_end(), start, room);
             let _ = writeln!(out, "{pad} {}", s.paint("1;34", "|"));
             let _ = writeln!(
                 out,
                 "{} {} {}",
                 s.paint("1;34", &n),
                 s.paint("1;34", "|"),
-                src.trim_end()
+                src
             );
             let _ = writeln!(
                 out,
@@ -224,6 +231,37 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
         }
     }
     let _ = writeln!(out);
+}
+
+/// `line` cut to `room` characters around the span marked from `start`,
+/// with `…` where it is cut; and the start of the span in what is
+/// returned.
+fn fit_line(line: &str, start: usize, room: usize) -> (String, usize) {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() <= room {
+        return (line.to_owned(), start);
+    }
+    let room = room.max(20);
+    // Some context before the span, as much as fits after it.
+    let mut from = start.saturating_sub(room / 3);
+    let to = (from + room).min(chars.len());
+    from = from.min(to.saturating_sub(room));
+    let mut text = String::new();
+    let mut shift = from;
+    let (mut a, mut b) = (from, to);
+    if a > 0 {
+        text.push('…');
+        a += 1;
+        shift = a - 1;
+    }
+    if b < chars.len() {
+        b -= 1;
+    }
+    text.extend(&chars[a..b.max(a)]);
+    if b < chars.len() {
+        text.push('…');
+    }
+    (text, start.saturating_sub(shift))
 }
 
 /// The width to wrap notes and help at: the terminal's, at most 100.
@@ -320,7 +358,7 @@ pub fn live(diagnostics: &[Diagnostic]) {
     }
     let _hold = crate::progress::hold(false);
     let s = Style::new();
-    let mut out = std::io::stderr().lock();
+    let mut out = crate::console::Text(std::io::stderr().lock());
     for d in new {
         write_one(&mut out, &s, d);
     }
@@ -337,13 +375,16 @@ pub fn plain(d: &Diagnostic) {
     };
     let kind = head(&Style { color: false }, d.severity);
     let origin = d.origin.as_deref().unwrap_or("retex");
-    eprintln!("retex: {place}{kind} ({origin}): {}", d.message);
+    eprintln!(
+        "retex: {place}{kind} ({origin}): {}",
+        crate::console::ascii_if_needed(&d.message)
+    );
 }
 
 /// Writes a diagnostic made before any pass (about the command line).
 pub fn early(d: &Diagnostic) {
     let s = Style::new();
-    let mut out = std::io::stderr().lock();
+    let mut out = crate::console::Text(std::io::stderr().lock());
     write_one(&mut out, &s, d);
     let _ = out.flush();
 }
@@ -353,7 +394,7 @@ pub fn early(d: &Diagnostic) {
 pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
     let _hold = crate::progress::hold(true);
     let s = Style::new();
-    let mut out = std::io::stderr().lock();
+    let mut out = crate::console::Text(std::io::stderr().lock());
     let mut shown = crate::explain::explain(diagnostics, &crate::explain::Context::current());
     // Errors already shown at an earlier prompt are not shown again.
     {
@@ -629,7 +670,7 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     let _hold = crate::progress::hold(false);
     let s = Style::new();
     let cfg = config();
-    let mut out = std::io::stderr().lock();
+    let mut out = crate::console::Text(std::io::stderr().lock());
     let clear = end.watch.is_some()
         && crate::console::interactive()
         && !cfg.no_clear
@@ -975,5 +1016,15 @@ mod tests {
             "retex: wrote doc.pdf (8 pages, 9 KB) in 0.50 s, 1 pass, resumed from page 3, \
              fixing 1 error"
         );
+    }
+
+    #[test]
+    fn long_lines_are_cut_around_the_marker() {
+        let line = format!("{}\\foo{}", "a".repeat(100), "b".repeat(100));
+        let (cut, start) = fit_line(&line, 100, 40);
+        assert_eq!(cut.chars().count(), 40, "{cut}");
+        assert!(cut.starts_with('…') && cut.ends_with('…'), "{cut}");
+        assert_eq!(cut.chars().skip(start).take(4).collect::<String>(), "\\foo");
+        assert_eq!(fit_line("short", 2, 40), ("short".to_owned(), 2));
     }
 }

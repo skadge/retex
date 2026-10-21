@@ -1574,7 +1574,10 @@ fn print_descriptions(engine: &mut Engine, args: &Args) -> ! {
         .map(|n| engine.describe(n.as_bytes()))
         .collect();
     let color = console::color_stdout();
-    print!("{}", describe::render(&ds, color, &kernel_name(args)));
+    print!(
+        "{}",
+        console::ascii_if_needed(&describe::render(&ds, color, &kernel_name(args)))
+    );
     use std::io::Write;
     let _ = std::io::stdout().flush();
     if let Some(dir) = args
@@ -1598,7 +1601,10 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
         kernel: &kernel,
     };
     let color = console::color_stdout();
-    print!("{}", profile::report(summary, &cx, color));
+    print!(
+        "{}",
+        console::ascii_if_needed(&profile::report(summary, &cx, color))
+    );
     if let Some(path) = &args.stacks
         && let Err(e) = std::fs::write(path, profile::collapsed_stacks(summary))
     {

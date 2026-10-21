@@ -364,6 +364,11 @@ is
 .BR dumb ,
 which also turns off the progress line.
 .TP
+.BR LC_ALL ", " LC_CTYPE ", " LANG
+Unless the locale's character set is UTF-8, the messages use ASCII for
+their symbols (\fB|\fR for \fB\[u2502]\fR, \fB...\fR for
+\fB\[u2026]\fR).
+.TP
 .B CLICOLOR_FORCE
 Colours even when the messages do not go to a terminal (if set to
 anything but

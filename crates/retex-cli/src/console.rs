@@ -93,6 +93,71 @@ pub fn unicode() -> bool {
     })
 }
 
+/// What stands for a symbol of retex's messages where Unicode is not
+/// available.
+fn ascii_symbol(c: char) -> Option<&'static str> {
+    Some(match c {
+        '│' => "|",
+        '·' => "-",
+        '…' => "...",
+        '“' | '”' => "\"",
+        '‘' | '’' => "'",
+        '✓' => "ok",
+        '✗' => "x",
+        '␣' => " ",
+        '—' => "--",
+        '–' => "-",
+        _ => return None,
+    })
+}
+
+/// `text` with the symbols of retex's messages in ASCII (other
+/// characters, such as those of the document's source, stay).
+pub fn ascii(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.chars().all(|c| ascii_symbol(c).is_none()) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match ascii_symbol(c) {
+            Some(a) => out.push_str(a),
+            None => out.push(c),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// `text`, in ASCII if Unicode is not available.
+pub fn ascii_if_needed(text: &str) -> std::borrow::Cow<'_, str> {
+    if unicode() {
+        std::borrow::Cow::Borrowed(text)
+    } else {
+        ascii(text)
+    }
+}
+
+/// A stream for messages: where Unicode is not available ([`unicode`]),
+/// their symbols are written in ASCII.
+pub struct Text<W: std::io::Write>(pub W);
+
+impl<W: std::io::Write> std::io::Write for Text<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if unicode() || buf.is_ascii() {
+            return self.0.write(buf);
+        }
+        match std::str::from_utf8(buf) {
+            Ok(s) => {
+                self.0.write_all(ascii(s).as_bytes())?;
+                Ok(buf.len())
+            }
+            Err(_) => self.0.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
 fn utf8_locale(locale: Option<&str>) -> bool {
     locale.is_some_and(|l| {
         let l = l.to_ascii_lowercase();
@@ -199,6 +264,12 @@ fn enable() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ascii_symbols() {
+        assert_eq!(ascii("  │ the line: “café…”"), "  | the line: \"café...\"");
+        assert_eq!(ascii("plain"), "plain");
+    }
 
     #[test]
     fn locales() {

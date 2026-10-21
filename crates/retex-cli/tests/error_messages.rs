@@ -80,6 +80,8 @@ fn common_mistakes_have_useful_messages() {
             .arg("main.tex")
             .env("RETEX_NO_SNAPSHOT", "1")
             .env("NO_COLOR", "1")
+            // Unicode symbols, whatever the locale of the test.
+            .env("LC_ALL", "C.UTF-8")
             .current_dir(&work)
             .stdin(std::process::Stdio::null())
             .output()
