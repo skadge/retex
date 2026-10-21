@@ -534,7 +534,13 @@ impl Engine {
                 lua_section.len()
             );
         }
-        let data = crate::format::assemble(&[("engine", &engine_section), ("lua", &lua_section)]);
+        let origins = self.dump_origins();
+        let mut sections: Vec<(&str, &[u8])> =
+            vec![("engine", &engine_section), ("lua", &lua_section)];
+        if let Some(o) = &origins {
+            sections.push(("origins", o));
+        }
+        let data = crate::format::assemble(&sections);
         self.printer.print_nl("");
         self.printer.print_int(self.hash.len() as i64);
         self.printer.print_str(" multiletter control sequences");
@@ -587,6 +593,11 @@ impl Engine {
         self.math_124 = self
             .latex_release()
             .is_some_and(|d| d.as_slice() >= b"2026-06-01".as_slice());
+        for (name, bytes) in &sections {
+            if *name == "origins" {
+                self.undump_origins(bytes)?;
+            }
+        }
         Ok(())
     }
 

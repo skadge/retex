@@ -162,7 +162,7 @@ impl Engine {
             .and_then(|o| o.history.get(&cs))
             .cloned()
             .unwrap_or_default();
-        let body_origin = meaning.mac.as_ref().map_or(0, |m| m.origin);
+        let body_origin = meaning.mac.as_ref().map_or(0, |m| m.origin.get());
         let current = if body_origin != 0 {
             Some(body_origin)
         } else {

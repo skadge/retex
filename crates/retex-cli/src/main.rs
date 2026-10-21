@@ -374,6 +374,9 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
         int_params: Vec::new(),
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()), true);
+    // Where the format's macros are defined, for `retex profile` and
+    // `retex explain`.
+    engine.record_origins();
     // The current directory is first on the search path: build where the
     // job's own files (an unpacked latex.ltx, say) cannot be picked up.
     let cwd = std::env::current_dir().ok();
@@ -617,6 +620,10 @@ fn run_pass(
     let mut engine = make_engine(opts, term, false);
     if args.mode == Mode::Profile {
         engine.start_profile();
+    }
+    // Origins are recorded before the format loads, to load its own.
+    if args.mode == Mode::Explain {
+        engine.record_origins();
     }
     let mut format_path = None;
     if friendly {

@@ -59,11 +59,18 @@ macro is called goes to that macro: its caller may be gone already.
 ### Origins
 
 Each macro definition records where it was made: the innermost file being
-read and its line (`Macro::origin`, an index in a table of origins; it fits
-in padding, and equality and fingerprints ignore it). Recording is on for
-`profile` and `explain` only. `\let` copies the definition, so the origin
-follows it. Macros of the format have no origin: they belong to the LaTeX
-kernel, or to expl3 for expl3 names.
+read and the line where `\def` starts (`Macro::origin`, an index in a
+table of origins; it fits in padding, and equality and fingerprints ignore
+it). Recording is on for `profile` and `explain` only. `\let` copies the
+definition, so the origin follows it.
+
+The formats retex builds into its cache record origins too, in an optional
+`origins` section (files, places, and the origin of each control
+sequence's macro: about 1% of the format). `profile` and `explain` load it;
+other runs skip it, and formats without it (built with `retex -ini`) load
+as before. The format's files belong to expl3 (`expl3-code.tex`) or to the
+LaTeX kernel (`latex.ltx`: `\newcommand` is at `latex.ltx:1237`). Macros
+without an origin belong to expl3 for expl3 names, else to the kernel.
 
 A file belongs to the package the document loaded that brought it in: on
 the input stack when the file is opened, the first file above the
@@ -98,8 +105,6 @@ at its end.
 
 ## Later steps
 
-- Origins of the format's macros (`latex.ltx:1234`), recorded when retex
-  builds its format and stored in it.
 - `retex explain '\x' doc.tex:42`: the meaning at a line of the document,
   and what the command expands to there, one step at a time.
 - Profiles of a whole build (every pass, BibTeX), and of `--watch`

@@ -373,7 +373,7 @@ impl Engine {
                         .meaning(t.name)
                         .mac
                         .as_ref()
-                        .map_or(0, |m| m.origin);
+                        .map_or(0, |m| m.origin.get());
                     frames.push(Frame::Macro(t.name, origin));
                 }
                 _ => {}
@@ -381,7 +381,12 @@ impl Engine {
         }
         frames.extend(work.map(|(w, _)| Frame::Work(w)));
         if let Some(cs) = called {
-            let origin = self.eqtb.meaning(cs).mac.as_ref().map_or(0, |m| m.origin);
+            let origin = self
+                .eqtb
+                .meaning(cs)
+                .mac
+                .as_ref()
+                .map_or(0, |m| m.origin.get());
             frames.push(Frame::Macro(cs, origin));
         }
         let Some(p) = self.profiler.as_mut() else {
@@ -474,12 +479,93 @@ impl Engine {
             return;
         }
         let origin = match &self.eqtb.meaning(cs).mac {
-            Some(m) if m.origin != 0 => m.origin,
+            Some(m) if m.origin.get() != 0 => m.origin.get(),
             _ => self.origin_here(),
         };
         if let Some(h) = self.origins.as_mut().and_then(|o| o.history.get_mut(&cs)) {
             h.push(origin);
         }
+    }
+
+    /// The `origins` section of a format, when origins are recorded: the
+    /// files, the places, and the origin of each control sequence's
+    /// macro.
+    pub(crate) fn dump_origins(&self) -> Option<Vec<u8>> {
+        let o = self.origins.as_ref()?;
+        let mut w = crate::format::Writer::default();
+        w.u(o.files.len() as u64);
+        for f in &o.files {
+            w.bytes(f.name.as_bytes());
+        }
+        w.u(o.places.len() as u64);
+        for &(file, line) in &o.places {
+            w.u(file.into());
+            w.u(line.into());
+        }
+        let macros: Vec<(usize, u32)> = self
+            .eqtb
+            .cs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| Some((i, s.val.mac.as_ref()?.origin.get())))
+            .filter(|&(_, o)| o != 0)
+            .collect();
+        w.u(macros.len() as u64);
+        for (cs, origin) in macros {
+            w.u(cs as u64);
+            w.u(origin.into());
+        }
+        Some(w.buf)
+    }
+
+    /// Loads the `origins` section of a format, when origins are
+    /// recorded. The format's files belong to expl3 (`expl3-code.tex`,
+    /// `l3….tex`) or to the LaTeX kernel (or the format).
+    pub(crate) fn undump_origins(&mut self, data: &[u8]) -> Result<(), crate::format::FormatError> {
+        if self.origins.is_none() {
+            return Ok(());
+        }
+        let kernel = if self.latex_release().is_some() {
+            "LaTeX kernel".to_owned()
+        } else {
+            format!("format {}", self.format_name)
+        };
+        let mut r = crate::format::Reader::new(data);
+        let mut o = Origins::default();
+        for _ in 0..r.u()? {
+            let name = String::from_utf8_lossy(r.bytes()?).into_owned();
+            let file = std::path::Path::new(&name)
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let package = if file.starts_with("expl3") || file.starts_with("l3") {
+                "expl3".to_owned()
+            } else {
+                kernel.clone()
+            };
+            o.files.push(FileInfo {
+                name,
+                package: Some(package),
+            });
+        }
+        for i in 0..r.u()? {
+            let place = (r.u32()?, r.u32()?);
+            o.places.push(place);
+            o.ids.insert(place, i as u32 + 1);
+        }
+        for _ in 0..r.u()? {
+            let (cs, origin) = (r.u()? as usize, r.u32()?);
+            if let Some(m) = self.eqtb.cs.get(cs).and_then(|s| s.val.mac.as_ref()) {
+                m.origin.set(origin);
+            }
+        }
+        // What was recorded before (nothing is, before a format loads)
+        // keeps its numbers after the format's.
+        if let Some(old) = self.origins.take() {
+            o.history = old.history;
+        }
+        self.origins = Some(Box::new(o));
+        Ok(())
     }
 
     /// Stops the profiler and returns what it found.

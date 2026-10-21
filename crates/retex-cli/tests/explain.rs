@@ -74,6 +74,32 @@ fn plain_document_is_explained_at_its_end() {
     assert!(out.contains("\\greet,"), "{out}");
 }
 
+#[test]
+fn macros_of_formats_retex_builds_have_origins() {
+    // retex builds a missing format from `<name>.ini` in its cache
+    // directory, recording where the format's macros are defined.
+    let dir = temp_dir("format");
+    let cache = dir.join("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(
+        cache.join("mini.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\\def\\fromformat{x}\n\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("doc.tex"), "\\csname end\\endcsname\n").unwrap();
+    let (out, code) = explain(
+        &dir,
+        &["-fmt=mini", "\\fromformat", "doc.tex"],
+        Some(&cache),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("\\fromformat is a macro\n  defined at: mini.ini:2 (from format mini)\n"),
+        "{out}"
+    );
+}
+
 fn have(file: &str) -> bool {
     Command::new("kpsewhich")
         .arg(file)

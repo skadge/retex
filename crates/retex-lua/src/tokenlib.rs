@@ -677,8 +677,8 @@ fn set_macro(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
         let table = cattable.unwrap_or_else(|| e.eqtb.cur_cat_table());
         let mut toks = vec![Token::END_MATCH];
         toks.extend(tokenize_string(e, &body, table));
-        let mut mac = Macro::new(false, Rc::from(toks));
-        mac.origin = e.origin_here();
+        let mac = Macro::new(false, Rc::from(toks));
+        mac.origin.set(e.origin_here());
         let m = Meaning {
             cmd: Cmd::Call,
             chr: 0,

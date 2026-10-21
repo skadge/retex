@@ -126,8 +126,9 @@ pub struct Macro {
     /// registry index + 2.
     pub native: std::cell::Cell<u16>,
     /// Where the definition was made, when origins are recorded
-    /// ([`crate::profile::Origins`]); 0 if unknown.
-    pub origin: u32,
+    /// ([`crate::profile::Origins`]); 0 if unknown. Set when a format's
+    /// origins are loaded, for definitions shared by several names.
+    pub origin: std::cell::Cell<u32>,
 }
 
 impl Macro {
@@ -137,7 +138,7 @@ impl Macro {
             protected,
             tokens,
             native: std::cell::Cell::new(0),
-            origin: 0,
+            origin: std::cell::Cell::new(0),
         }
     }
 }

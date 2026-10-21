@@ -15,6 +15,9 @@
   with an optional argument or a document command (with its argument
   specification), whether retex runs it natively, and similar names for
   undefined ones. Without a document, in a minimal `article` document.
+* The formats retex builds record where their macros are defined
+  (`\newcommand` at `latex.ltx:1237`), for `retex explain` and
+  `retex profile`; formats built before load as they did.
 
 ## 1.2.0 (2026-10-21)
 

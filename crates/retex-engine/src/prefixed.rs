@@ -190,14 +190,16 @@ impl Engine {
                     a |= prefix::GLOBAL;
                 }
                 let e = self.cur_chr >= 2;
+                // The line where the definition starts.
+                let origin = self.origin_here();
                 self.get_r_token();
                 let p = self.cur_cs;
                 self.def_ref_cs = p;
                 let toks = self.scan_toks(true, e);
                 self.def_ref_cs = NO_CS;
                 let cmd = Cmd::from_u8(Cmd::Call as u8 + (a & 3) as u8);
-                let mut mac = Macro::new(a & prefix::PROTECTED != 0, Rc::from(toks));
-                mac.origin = self.origin_here();
+                let mac = Macro::new(a & prefix::PROTECTED != 0, Rc::from(toks));
+                mac.origin.set(origin);
                 self.define_cs(
                     a & prefix::GLOBAL != 0,
                     p,
@@ -225,8 +227,8 @@ impl Engine {
                 self.get_r_token();
                 let p = self.cur_cs;
                 let toks = self.read_toks(n, p, j);
-                let mut mac = Macro::new(false, Rc::from(toks));
-                mac.origin = self.origin_here();
+                let mac = Macro::new(false, Rc::from(toks));
+                mac.origin.set(self.origin_here());
                 self.define_cs(
                     global,
                     p,
