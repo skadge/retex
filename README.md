@@ -164,7 +164,8 @@ Other options:
   reusing the pages after it once the rebuild has caught up. On a
   terminal each rebuild replaces the previous one's messages, and a
   status line says when it ran, what changed and whether the errors are
-  fixed (`--no-clear` keeps everything).
+  fixed (`--no-clear` keeps everything); Enter forces a full rebuild,
+  and `--open` opens the PDF once it is built.
 * `retex --help` lists the options; every option of `luatex` is accepted.
 
 ## Clean-room provenance

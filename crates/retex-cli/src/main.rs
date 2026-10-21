@@ -441,6 +441,8 @@ Examples:
 Build:
   --watch                rebuild whenever a file the document uses changes
   --no-clear             with --watch: do not clear the screen for a rebuild
+  --notify               with --watch: notify when errors appear or are fixed
+  --open                 open the PDF in the viewer after the first good build
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
@@ -891,6 +893,8 @@ struct Driver {
     resumed: Option<u32>,
     /// `--watch`: the errors of the last build.
     previous_errors: Option<usize>,
+    /// `--open`: whether the viewer was started.
+    opened: bool,
 }
 
 /// What the driver does after a pass.
@@ -1007,6 +1011,15 @@ impl Driver {
                     },
                 );
                 d.previous_errors = Some(errors);
+                if d.args.open && errors == 0 && !d.opened {
+                    d.opened = true;
+                    if let Some((name, _, _)) = &r.output {
+                        open_viewer(
+                            &std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."))
+                                .join(name),
+                        );
+                    }
+                }
                 progress::expect_pages(r.output.as_ref().map_or(0, |o| o.1));
             }
         };
@@ -1117,6 +1130,30 @@ impl Driver {
             );
         }
         Next::Rerun
+    }
+}
+
+/// `--open`: opens `pdf` with the system's viewer (`xdg-open`, `open`,
+/// `start`), in the background.
+fn open_viewer(pdf: &std::path::Path) {
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    let started = cmd
+        .arg(pdf)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Err(e) = started {
+        let _hold = progress::hold(false);
+        eprintln!("retex: cannot open {}: {e}", pdf.display());
     }
 }
 
@@ -1396,6 +1433,7 @@ fn run_main() -> ExitCode {
         verbose: args.verbose,
         friendly,
         no_clear: args.no_clear,
+        notify: args.notify,
     });
     let profiling = args.mode == Mode::Profile;
     if profiling && !friendly {
@@ -1490,6 +1528,8 @@ fn run_main() -> ExitCode {
         restarted: false,
         resumed: None,
         previous_errors: None,
+        // A program restarted by `--watch` opened the viewer already.
+        opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
     };
     driver.watch = driver.args.watch && friendly && !profiling;
     // A program restarted by `--watch` (the preamble changed).
@@ -1497,6 +1537,7 @@ fn run_main() -> ExitCode {
         && let Some(c) = std::env::var_os(watch::CHANGED_VAR)
     {
         driver.restarted = true;
+        console::title_saved();
         driver.changed = Some(c.into()).filter(|c: &std::path::PathBuf| !c.as_os_str().is_empty());
     }
     if friendly {
@@ -1521,7 +1562,16 @@ fn run_main() -> ExitCode {
     }
     // Without a snapshot (it was not taken), each build runs completely.
     loop {
-        driver.changed = Some(watch::wait(&watch::Stamps::of(&driver.inputs)));
+        match watch::wait(&watch::Stamps::of(&driver.inputs)) {
+            watch::Event::Changed(p) => driver.changed = Some(p),
+            #[cfg(unix)]
+            watch::Event::Enter => watch::restart(None),
+            #[cfg(not(unix))]
+            watch::Event::Enter => {
+                driver.changed = None;
+                driver.restarted = true;
+            }
+        }
         driver.new_build();
         driver.run(snapshots);
     }

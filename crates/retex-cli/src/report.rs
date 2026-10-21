@@ -464,6 +464,9 @@ pub struct Config {
     pub friendly: bool,
     /// `--no-clear`: `--watch` does not clear the screen.
     pub no_clear: bool,
+    /// `--notify`: `--watch` notifies when the state of the document
+    /// changes.
+    pub notify: bool,
 }
 
 static CONFIG: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
@@ -538,6 +541,27 @@ fn time_of_day() -> String {
     format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
+/// After a build of `--watch` on a terminal (`terminal`): the window
+/// title says whether the document is fine, so that a tab in the
+/// background shows it; with `--notify`, a notification when that
+/// changes.
+fn watch_signals(w: &WatchBuild, errors: usize, output: bool, terminal: bool) {
+    let ok = errors == 0 && output;
+    if terminal {
+        let mark = if ok { "✓" } else { "✗" };
+        crate::console::set_title(&format!("{mark} {} — retex", w.document));
+    }
+    let was_ok = w.previous_errors.map(|n| n == 0);
+    if config().notify && crate::console::interactive() && was_ok.is_some_and(|was| was != ok) {
+        let msg = if ok {
+            format!("{}: fixed", w.document)
+        } else {
+            format!("{}: {}", w.document, plural(errors.max(1), "error"))
+        };
+        crate::console::notify(&msg);
+    }
+}
+
 /// The start of a build's report in `--watch`. On a terminal, the screen
 /// is cleared (the scrollback keeps the previous builds) within a
 /// synchronized update, which ends after the summary, so that the screen
@@ -549,9 +573,13 @@ fn watch_header(out: &mut impl Write, s: &Style, w: &WatchBuild, clear: bool) {
         let _ = write!(out, "\x1b[?2026h\x1b[H\x1b[2J");
         let width = crate::console::width().unwrap_or(80);
         let left = format!("retex --watch {}", w.document);
-        let right = "Ctrl-C to stop";
+        let right = if cfg!(unix) && std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            "Enter: full rebuild · Ctrl-C: stop"
+        } else {
+            "Ctrl-C to stop"
+        };
         let pad = width
-            .saturating_sub(left.chars().count() + right.len() + 1)
+            .saturating_sub(left.chars().count() + right.chars().count() + 1)
             .max(2);
         let _ = writeln!(
             out,
@@ -565,7 +593,8 @@ fn watch_header(out: &mut impl Write, s: &Style, w: &WatchBuild, clear: bool) {
     let cause = match (&w.changed, w.restarted) {
         (Some(c), true) => format!("{c} changed (preamble): full rebuild"),
         (Some(c), false) => format!("{c} changed"),
-        (None, _) => format!("building {}", w.document),
+        (None, true) => "full rebuild".to_owned(),
+        (None, false) => format!("building {}", w.document),
     };
     let head = format!("-- {} {cause} ", time_of_day());
     let width = crate::console::width().unwrap_or(72).min(72);
@@ -788,7 +817,8 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
             let cause = match (&w.changed, w.restarted) {
                 (Some(c), true) => Some(format!("{c} changed in the preamble: full rebuild")),
                 (Some(c), false) => Some(format!("{c} changed")),
-                (None, _) => None,
+                (None, true) => Some("full rebuild".to_owned()),
+                (None, false) => None,
             };
             if let Some(c) = cause {
                 let _ = writeln!(out, "  {}", s.paint("2", &c));
@@ -799,6 +829,10 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         let _ = write!(out, "\x1b[?2026l");
     }
     let _ = out.flush();
+    drop(out);
+    if let Some(w) = &end.watch {
+        watch_signals(w, errors.len(), end.output.is_some(), clear);
+    }
     (errors.len(), warnings.len())
 }
 

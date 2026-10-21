@@ -165,6 +165,19 @@ earlier builds) and ends with a status line: the time, what changed,
 where the rebuild resumed, and whether the errors are fixed; through a
 pipe, a line with the time and the cause separates the builds.
 Errors never stop a rebuild.
+The window title shows whether the document is fine
+(\fB\[u2713]\fR or \fB\[u2717]\fR).
+Pressing Enter in the terminal starts a full rebuild.
+.TP
+.B \-\-notify
+With
+.BR \-\-watch ,
+notify when errors appear or are fixed (a desktop notification in
+iTerm2, WezTerm, Ghostty, kitty and foot; the bell elsewhere).
+.TP
+.B \-\-open
+Open the PDF in the system's viewer after the first build without
+errors.
 .TP
 .B \-\-no\-clear
 With

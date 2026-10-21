@@ -150,6 +150,14 @@ mechanism.
   handles, and `GetConsoleScreenBufferInfo` for the console's width;
   elsewhere, `ioctl(TIOCGWINSZ)` on stderr through `libc` for the
   terminal's width. Each call fills a structure owned by its frame.
+  The Ctrl-C handler (`signal`, and on Windows `SetConsoleCtrlHandler`)
+  writes fixed sequences to stderr with `write(2)`, reading only atomic
+  flags, then restores the default action and raises the signal again:
+  async-signal-safe calls only.
+
+* `retex-cli`, module `watch`: `poll` on stdin without waiting, to see
+  whether Enter was pressed in `--watch`, on a structure owned by its
+  frame.
 
 * `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
   C functions (`libmimalloc-sys`).

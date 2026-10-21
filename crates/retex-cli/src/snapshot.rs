@@ -313,9 +313,10 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
                     let _ = std::io::stdout().flush();
                     std::process::exit(i32::from(code));
                 }
-                driver.changed = Some(crate::watch::wait(&crate::watch::Stamps::of(
-                    &driver.inputs,
-                )));
+                match crate::watch::wait(&crate::watch::Stamps::of(&driver.inputs)) {
+                    crate::watch::Event::Changed(p) => driver.changed = Some(p),
+                    crate::watch::Event::Enter => crate::watch::restart(None),
+                }
                 driver.new_build();
                 from_page = true;
             }

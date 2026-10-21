@@ -240,9 +240,60 @@ pub fn taskbar() -> bool {
 /// The sequence that ends the progress shown in the tab or taskbar.
 pub const TASKBAR_END: &str = "\x1b]9;4;0;\x1b\\";
 
+/// The sequence that restores the window title saved before `--watch`
+/// set it.
+pub const TITLE_RESTORE: &str = "\x1b[23;0t";
+
 /// What the terminal shows that Ctrl-C must reset: the progress line,
-/// progress in the tab.
+/// progress in the tab, the title.
 static RESET_TASKBAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static RESET_TITLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Sets the window title (`--watch`), saving the previous one the first
+/// time (xterm's title stack, which VTE terminals, kitty, WezTerm, foot
+/// and iTerm2 keep; others ignore it); Ctrl-C restores it.
+pub fn set_title(title: &str) {
+    use std::io::Write;
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut err = std::io::stderr().lock();
+    if !RESET_TITLE.swap(true, Relaxed) {
+        let _ = write!(err, "\x1b[22;0t");
+    }
+    let _ = write!(err, "\x1b]2;{}\x1b\\", ascii_if_needed(title));
+    let _ = err.flush();
+}
+
+/// Records that the title was saved already, by the program that
+/// restarted this one (`--watch`).
+pub fn title_saved() {
+    RESET_TITLE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Notifies the user (`--notify`): OSC 9 where it is a desktop
+/// notification (iTerm2, WezTerm, Ghostty, kitty), OSC 777 in foot,
+/// otherwise the bell, which most terminals turn into an urgency hint.
+pub fn notify(message: &str) {
+    use std::io::Write;
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let term = var("TERM").unwrap_or_default();
+    let message = message.replace(['\x1b', '\x07', ';'], " ");
+    let seq = if var("TMUX").is_some() || term.starts_with("screen") {
+        "\x07".to_owned()
+    } else if matches!(
+        var("TERM_PROGRAM").as_deref(),
+        Some("iTerm.app" | "WezTerm" | "ghostty")
+    ) || term == "xterm-kitty"
+    {
+        format!("\x1b]9;{message}\x1b\\")
+    } else if term.starts_with("foot") {
+        format!("\x1b]777;notify;retex;{message}\x1b\\")
+    } else {
+        "\x07".to_owned()
+    };
+    let mut err = std::io::stderr().lock();
+    let _ = write!(err, "{seq}");
+    let _ = err.flush();
+}
 
 /// Records whether progress is shown in the tab (for Ctrl-C).
 pub fn taskbar_shown(on: bool) {
@@ -250,8 +301,8 @@ pub fn taskbar_shown(on: bool) {
 }
 
 /// On a terminal, makes Ctrl-C leave it clean: the progress line erased,
-/// the progress in the tab ended; then the program ends as interrupted
-/// (status 130).
+/// the progress in the tab ended, the title restored; then the program
+/// ends as interrupted (status 130).
 pub fn handle_interrupts() {
     if interactive() {
         install_handler();
@@ -264,6 +315,9 @@ fn reset_sequences(out: &mut dyn FnMut(&[u8])) {
     out(b"\r\x1b[2K");
     if RESET_TASKBAR.load(Relaxed) {
         out(TASKBAR_END.as_bytes());
+    }
+    if RESET_TITLE.load(Relaxed) {
+        out(TITLE_RESTORE.as_bytes());
     }
 }
 
