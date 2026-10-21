@@ -320,9 +320,10 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
             a.message_format = Some(match v().as_str() {
                 "human" => Format::Human,
                 "short" => Format::Short,
+                "json" => Format::Json,
                 other => {
                     return Err(format!(
-                        "--message-format takes human or short, not {other:?}"
+                        "--message-format takes human, short or json, not {other:?}"
                     ));
                 }
             })

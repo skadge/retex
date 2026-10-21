@@ -335,6 +335,9 @@ pub fn new_pass() {
 /// on the last line reached: what follows may still explain them (LaTeX
 /// reports `\verb` in an argument after the errors it caused).
 pub fn live(diagnostics: &[Diagnostic]) {
+    if config().format == Format::Json {
+        return;
+    }
     let errors = diagnostics
         .iter()
         .filter(|d| d.severity == Severity::Error)
@@ -393,6 +396,10 @@ pub fn plain(d: &Diagnostic) {
 
 /// Writes a diagnostic made before any pass (about the command line).
 pub fn early(d: &Diagnostic) {
+    if config().format == Format::Json {
+        crate::json::diagnostic(d, false, json_span(d)).emit();
+        return;
+    }
     let s = Style::new();
     let mut out = crate::console::Text(std::io::stderr().lock());
     write_one(&mut out, &s, d);
@@ -440,6 +447,8 @@ pub enum Format {
     Human,
     /// One line per diagnostic, `file:line:col: error: message`.
     Short,
+    /// JSON Lines on stdout (see [`crate::json`]).
+    Json,
 }
 
 /// How messages are written, from the command line.
@@ -689,6 +698,9 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, l
 /// warnings, then hints about the source. Returns the number of errors
 /// and warnings.
 pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
+    if config().format == Format::Json {
+        return present_json(diagnostics, tools, end);
+    }
     let _hold = crate::progress::hold(false);
     let s = Style::new();
     let cfg = config();
@@ -788,6 +800,64 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     }
     let _ = out.flush();
     (errors.len(), warnings.len())
+}
+
+/// The marked span of `d`: its column and length, from 1.
+fn json_span(d: &Diagnostic) -> Option<(usize, usize)> {
+    match (&d.source, d.column) {
+        (Some(src), Some(c)) => {
+            let (start, len) = marker(src, c);
+            Some((start + 1, len))
+        }
+        _ => None,
+    }
+}
+
+/// [`present`] for `--message-format=json`: every diagnostic (the notes
+/// of the document's files, errors, warnings, hints), then the
+/// `finished` record.
+fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
+    let ctx = crate::explain::Context::current();
+    let mut all = crate::explain::explain(diagnostics, &ctx);
+    all.extend(tools.iter().cloned());
+    let cwd = std::env::current_dir().unwrap_or_default();
+    for d in &all {
+        let keep = d.severity != Severity::Note
+            || (d.file.as_deref().is_some_and(|f| {
+                let p = std::path::Path::new(f);
+                p.is_relative() || p.starts_with(&cwd)
+            }) && is_document_note(d));
+        if keep {
+            crate::json::diagnostic(d, false, json_span(d)).emit();
+        }
+    }
+    for h in document_hints() {
+        let d = h.diagnostic();
+        crate::json::diagnostic(&d, true, json_span(&d)).emit();
+    }
+    let errors = all.iter().filter(|d| d.severity == Severity::Error).count();
+    let warnings = all
+        .iter()
+        .filter(|d| d.severity == Severity::Warning)
+        .count();
+    let status = match (end.output, errors) {
+        (None, _) => "failed",
+        (Some(_), 0) => "ok",
+        _ => "errors",
+    };
+    crate::json::Object::new("finished")
+        .str("status", status)
+        .opt_str("output", end.output.map(|o| o.0.as_str()))
+        .num("pages", end.output.map(|o| f64::from(o.1)))
+        .num("bytes", end.output.map(|o| o.2 as f64))
+        .num("seconds", Some(end.seconds))
+        .num("passes", Some(f64::from(end.passes)))
+        .num("errors", Some(errors as f64))
+        .num("warnings", Some(warnings as f64))
+        .str("log", end.log)
+        .num("version", Some(f64::from(crate::json::VERSION)))
+        .emit();
+    (errors, warnings)
 }
 
 /// The last line of a build. On a terminal that takes Unicode, a mark

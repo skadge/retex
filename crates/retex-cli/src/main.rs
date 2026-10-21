@@ -17,6 +17,7 @@ mod console;
 mod describe;
 mod explain;
 mod index;
+mod json;
 mod lint;
 mod mainfile;
 #[cfg(unix)]
@@ -458,8 +459,9 @@ Files:
 Messages:
   -q, --quiet            only errors (and the summary of a failed build)
   --verbose              every warning in full, the passes and tools run
-  --message-format=FMT   human (default), or short: one line per message,
-                         file:line:col: error: ... (also -file-line-error)
+  --message-format=FMT   human (default); short: one line per message,
+                         file:line:col: error: ... (also -file-line-error);
+                         json: JSON Lines on stdout, for tools
   --color=WHEN           auto (default: on a terminal), always, never
   --hyperlinks=WHEN      clickable locations and files: auto (on terminals
                          known to support them), always, never
@@ -945,6 +947,16 @@ impl Driver {
                 .map(|c| format!("{} changed", c.display()))
                 .unwrap_or_default();
             progress::start_pass(1, &why);
+            if report::config().format == report::Format::Json {
+                let changed: Vec<String> = self
+                    .changed
+                    .iter()
+                    .map(|c| c.display().to_string())
+                    .collect();
+                json::Object::new("build-started")
+                    .strs("changed", &changed)
+                    .emit();
+            }
         }
     }
 
@@ -1074,6 +1086,22 @@ impl Driver {
             .collect::<Vec<_>>()
             .join(", ");
         let why = rerun_reason(&result.changed);
+        if report::config().format == report::Format::Json {
+            json::Object::new("pass")
+                .num("pass", Some(f64::from(self.pass)))
+                .strs(
+                    "reason",
+                    &result
+                        .changed
+                        .iter()
+                        .map(|p| {
+                            let cwd = std::env::current_dir().unwrap_or_default();
+                            p.strip_prefix(&cwd).unwrap_or(p).display().to_string()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .emit();
+        }
         if self.friendly && report::config().verbose {
             let _hold = progress::hold(false);
             eprintln!("retex: pass {}: {changed} changed ({why})", self.pass);
@@ -1581,10 +1609,16 @@ fn print_descriptions(engine: &mut Engine, args: &Args) -> ! {
         .map(|n| engine.describe(n.as_bytes()))
         .collect();
     let color = console::color_stdout();
-    print!(
-        "{}",
-        console::ascii_if_needed(&describe::render(&ds, color, &kernel_name(args)))
-    );
+    if report::config().format == report::Format::Json {
+        for d in &ds {
+            json::explain(d).emit();
+        }
+    } else {
+        print!(
+            "{}",
+            console::ascii_if_needed(&describe::render(&ds, color, &kernel_name(args)))
+        );
+    }
     use std::io::Write;
     let _ = std::io::stdout().flush();
     if let Some(dir) = args
@@ -1608,10 +1642,14 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
         kernel: &kernel,
     };
     let color = console::color_stdout();
-    print!(
-        "{}",
-        console::ascii_if_needed(&profile::report(summary, &cx, color))
-    );
+    if report::config().format == report::Format::Json {
+        json::profile(&profile::tables(summary, &kernel)).emit();
+    } else {
+        print!(
+            "{}",
+            console::ascii_if_needed(&profile::report(summary, &cx, color))
+        );
+    }
     if let Some(path) = &args.stacks
         && let Err(e) = std::fs::write(path, profile::collapsed_stacks(summary))
     {

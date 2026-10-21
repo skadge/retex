@@ -205,7 +205,7 @@ even into a pipe or a file
 or
 .BR never .
 .TP
-.BR \-\-message\-format= { human , short }
+.BR \-\-message\-format= { human , short , json }
 .B human
 (the default): each message with the source line, a marker under the
 problem, notes and help.
@@ -222,6 +222,16 @@ Emacs's compilation mode, problem matchers) and terminals recognize.
 selects
 .B short
 too.
+.BR json :
+JSON Lines on the standard output, one object per event, for editors
+and other tools: \fBdiagnostic\fR (severity, message, origin, file,
+line, column, end_column, source, notes, help), \fBpass\fR (a pass
+reruns, and why), \fBbuild-started\fR (with
+.BR \-\-watch ),
+\fBfinished\fR (status, output, pages, bytes, seconds, passes, errors,
+warnings, log, and the version of the schema, 1, unstable for now), and
+for the commands \fBprofile\fR and \fBexplain\fR.
+The human messages are not written.
 .TP
 .BR \-\-hyperlinks= { auto , always , never }
 Make the locations of the messages, the PDF and the log clickable
