@@ -356,6 +356,28 @@ pub fn copy_document_dir(file: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Copies a directory tree with every file in it, generated ones such as a
+/// shipped `.bbl` included, skipping hidden entries and symbolic links (the
+/// tree may come from an untrusted archive).
+pub fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+    for entry in fs::read_dir(src).map_err(|e| format!("{}: {e}", src.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let (from, to) = (entry.path(), dst.join(&name));
+        let ty = entry.file_type().map_err(|e| e.to_string())?;
+        if ty.is_dir() {
+            copy_tree(&from, &to)?;
+        } else if ty.is_file() {
+            fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Mirrors a directory tree with hard links (falling back to copies),
 /// skipping the top-level entries named in `skip`.
 pub fn link_tree(src: &Path, dst: &Path, skip: &[&str]) -> Result<()> {

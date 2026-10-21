@@ -23,9 +23,15 @@ pub struct Image {
 /// Renders every page of `pdf` to `<dir>/<stem>-<page>.png` at [`DPI`] and
 /// returns the page images in page order.
 pub fn rasterize(pdf: &Path, dir: &Path, stem: &str) -> Result<Vec<PathBuf>> {
+    rasterize_at(pdf, dir, stem, DPI)
+}
+
+/// Renders every page of `pdf` to `<dir>/<stem>-<page>.png` at `dpi` and
+/// returns the page images in page order.
+pub fn rasterize_at(pdf: &Path, dir: &Path, stem: &str, dpi: u32) -> Result<Vec<PathBuf>> {
     let prefix = dir.join(stem);
     let status = Command::new("pdftoppm")
-        .args(["-r", &DPI.to_string(), "-png"])
+        .args(["-r", &dpi.to_string(), "-png"])
         .arg(pdf)
         .arg(&prefix)
         .status()

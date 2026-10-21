@@ -38,20 +38,61 @@ struct Options {
 }
 
 /// One compiled side (reference or candidate).
-struct Side {
-    dir: TempDir,
-    exit: Option<i32>,
-    passes: u32,
-    log: Option<String>,
-    pdf: Option<PathBuf>,
+pub struct Side {
+    /// The temporary copy of the document's directory.
+    pub dir: TempDir,
+    /// The directory the engine ran in (`dir` or a subdirectory of it).
+    pub work: PathBuf,
+    /// Exit status of the last run, `None` if it was killed (timeout).
+    pub exit: Option<i32>,
+    /// Number of engine runs.
+    pub passes: u32,
+    /// Wall-clock time of all runs (and of the tools run between them).
+    pub elapsed: Duration,
+    /// The job's log file.
+    pub log: Option<String>,
+    /// The job's PDF file, if one was written.
+    pub pdf: Option<PathBuf>,
 }
 
 /// The outcome of one comparison.
-struct Check {
-    name: &'static str,
-    ok: bool,
-    detail: String,
+pub struct Check {
+    /// What was compared (`exit`, `log`, `pdf`, `raster`).
+    pub name: &'static str,
+    /// Whether both sides agree.
+    pub ok: bool,
+    /// Human-readable details (several lines for differences).
+    pub detail: String,
 }
+
+/// How to compile a document: [`compile`]'s parameters.
+pub struct Compile<'a> {
+    /// The engine and its leading arguments.
+    pub engine: &'a EngineCmd,
+    /// The directory copied into the temporary directory.
+    pub src: &'a Path,
+    /// The main file, relative to `src`; the engine runs in its directory.
+    pub main: &'a Path,
+    /// Label of the temporary directory (`ref`, `cand`).
+    pub label: &'a str,
+    /// Rerun the engine until the auxiliary files settle.
+    pub fixpoint: bool,
+    /// Limit of each engine run.
+    pub timeout: Duration,
+    /// Keep the temporary directory.
+    pub keep: bool,
+    /// Copy every file (also `.bbl`, `.ind`, ...), not only the support files.
+    pub copy_all: bool,
+    /// Arguments placed after the engine's own, before the file name.
+    pub extra_args: &'a [String],
+    /// Run after each engine run except the last, in the work directory with
+    /// the job name: the tools a build driver runs between passes.
+    pub between_passes: Option<PassHook<'a>>,
+}
+
+/// A function run between two engine runs, with the work directory and the
+/// job name.
+pub type PassHook<'a> = &'a (dyn Fn(&Path, &str) + Sync);
 
 /// Runs the command; returns whether every input matched.
 pub fn run(mut args: Args) -> Result<bool> {
@@ -155,39 +196,35 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
         program: "lualatex".into(),
         args: vec![],
     };
+    let job = |engine, label, fixpoint| Compile {
+        engine,
+        src: src_dir,
+        main: Path::new(&file_name),
+        label,
+        fixpoint,
+        timeout: opts.timeout,
+        keep: opts.keep,
+        copy_all: false,
+        extra_args: &[],
+        between_passes: None,
+    };
     let (ref_side, cand_side) = std::thread::scope(|s| {
-        let r = s.spawn(|| {
-            compile(
-                &reference,
-                src_dir,
-                &file_name,
-                "ref",
-                opts.reference_passes,
-                opts,
-            )
-        });
-        let c = s.spawn(|| {
-            compile(
-                &opts.engine,
-                src_dir,
-                &file_name,
-                "cand",
-                opts.candidate_passes,
-                opts,
-            )
-        });
+        let r = s.spawn(|| compile(&job(&reference, "ref", opts.reference_passes)));
+        let c = s.spawn(|| compile(&job(&opts.engine, "cand", opts.candidate_passes)));
         (r.join(), c.join())
     });
     let ref_side = ref_side.map_err(|_| "reference thread panicked")??;
     let cand_side = cand_side.map_err(|_| "candidate thread panicked")??;
     let exit_str = |e: Option<i32>| e.map_or("killed (timeout)".to_string(), |c| c.to_string());
     println!(
-        "  reference: lualatex, {} run(s), exit {}   candidate: {}, {} run(s), exit {}",
+        "  reference: lualatex, {} run(s), exit {}, {:.2} s   candidate: {}, {} run(s), exit {}, {:.2} s",
         ref_side.passes,
         exit_str(ref_side.exit),
+        ref_side.elapsed.as_secs_f64(),
         opts.engine.program_name(),
         cand_side.passes,
-        exit_str(cand_side.exit)
+        exit_str(cand_side.exit),
+        cand_side.elapsed.as_secs_f64()
     );
     if opts.keep {
         println!(
@@ -206,13 +243,24 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
             exit_str(cand_side.exit)
         ),
     }];
-    checks.push(compare_logs(&ref_side, &cand_side, &stem, normalizer));
+    checks.push(compare_logs(
+        (ref_side.log.as_deref(), ref_side.dir.path()),
+        (cand_side.log.as_deref(), cand_side.dir.path()),
+        &stem,
+        normalizer,
+    ));
     let out_dir = util::workspace_root().join("target/oracle").join(&stem);
     let _ = fs::remove_dir_all(&out_dir);
     match (&ref_side.pdf, &cand_side.pdf) {
         (Some(rp), Some(cp)) => {
             checks.push(compare_pdf_meta(rp, cp)?);
-            checks.push(compare_rasters(&ref_side, &cand_side, &stem, &out_dir)?);
+            let diff = raster_diff(
+                (rp, &ref_side.work.join(".xtask-raster")),
+                (cp, &cand_side.work.join(".xtask-raster")),
+                raster::DPI,
+                Some((&out_dir, &stem, usize::MAX)),
+            )?;
+            checks.push(diff.check());
         }
         (None, None) => checks.push(Check {
             name: "pdf",
@@ -243,41 +291,63 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
     Ok(checks)
 }
 
-/// Copies the input's directory into a fresh temporary directory and runs
-/// the engine there, to a fixed point if `fixpoint` is set.
-fn compile(
-    engine: &EngineCmd,
-    src_dir: &Path,
-    file_name: &str,
-    label: &str,
-    fixpoint: bool,
-    opts: &Options,
-) -> Result<Side> {
-    let dir = TempDir::new(label, opts.keep)?;
-    util::copy_document_dir(&src_dir.join(file_name), dir.path())?;
+/// Copies the document's directory into a fresh temporary directory and
+/// runs the engine there, to a fixed point if asked.
+pub fn compile(c: &Compile) -> Result<Side> {
+    let dir = TempDir::new(c.label, c.keep)?;
+    if c.copy_all {
+        util::copy_tree(c.src, dir.path())?;
+        if let Some(stem) = c.main.file_stem() {
+            let pdf = c
+                .main
+                .with_file_name(format!("{}.pdf", stem.to_string_lossy()));
+            let _ = fs::remove_file(dir.path().join(pdf));
+        }
+    } else {
+        util::copy_document_dir(&c.src.join(c.main), dir.path())?;
+    }
+    let work = match c.main.parent() {
+        Some(p) if !p.as_os_str().is_empty() => dir.path().join(p),
+        _ => dir.path().to_path_buf(),
+    };
+    let file_name = c
+        .main
+        .file_name()
+        .ok_or("input has no file name")?
+        .to_string_lossy()
+        .into_owned();
+    let stem = Path::new(&file_name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let is_output = |name: &str| {
         name.ends_with(".log")
             || name.ends_with(".pdf")
             || name.ends_with(".synctex.gz")
             || name.starts_with(".xtask")
     };
+    let start = std::time::Instant::now();
     let mut passes = 0;
     let mut exit;
     loop {
         passes += 1;
-        let before = util::snapshot_dir(dir.path());
-        let mut cmd = engine.command();
-        cmd.arg("-interaction=nonstopmode")
-            .arg(file_name)
-            .current_dir(dir.path());
+        let before = util::snapshot_dir(&work);
+        let mut cmd = c.engine.command();
+        cmd.args(c.extra_args)
+            .arg("-interaction=nonstopmode")
+            .arg(&file_name)
+            .current_dir(&work);
         util::deterministic_env(&mut cmd);
-        let terminal = dir.path().join(format!(".xtask-terminal-{passes}.txt"));
-        let outcome = util::run_logged(&mut cmd, &terminal, opts.timeout)?;
+        let terminal = work.join(format!(".xtask-terminal-{passes}.txt"));
+        let outcome = util::run_logged(&mut cmd, &terminal, c.timeout)?;
         exit = outcome.status.map(|s| s.code().unwrap_or(-1));
-        if !fixpoint || passes >= MAX_PASSES || exit.is_none() {
+        if !c.fixpoint || passes >= MAX_PASSES || exit.is_none() {
             break;
         }
-        let after = util::snapshot_dir(dir.path());
+        if let Some(tools) = c.between_passes {
+            tools(&work, &stem);
+        }
+        let after = util::snapshot_dir(&work);
         let changed = after
             .iter()
             .filter(|(name, _)| !is_output(name))
@@ -286,34 +356,43 @@ fn compile(
             break;
         }
     }
-    let stem = file_name.trim_end_matches(".tex");
-    let log = fs::read(dir.path().join(format!("{stem}.log")))
+    let elapsed = start.elapsed();
+    let log = fs::read(work.join(format!("{stem}.log")))
         .ok()
         .map(|b| String::from_utf8_lossy(&b).into_owned());
-    let pdf = Some(dir.path().join(format!("{stem}.pdf"))).filter(|p| p.is_file());
+    let pdf = Some(work.join(format!("{stem}.pdf"))).filter(|p| p.is_file());
     Ok(Side {
         dir,
+        work,
         exit,
         passes,
+        elapsed,
         log,
         pdf,
     })
 }
 
-fn compare_logs(r: &Side, c: &Side, stem: &str, normalizer: &Normalizer) -> Check {
-    let (Some(rl), Some(cl)) = (&r.log, &c.log) else {
+/// Compares the normalized logs of the reference and the candidate, each
+/// given with the directory it was written in.
+pub fn compare_logs(
+    r: (Option<&str>, &Path),
+    c: (Option<&str>, &Path),
+    stem: &str,
+    normalizer: &Normalizer,
+) -> Check {
+    let (Some(rl), Some(cl)) = (r.0, c.0) else {
         return Check {
             name: "log",
-            ok: r.log.is_none() && c.log.is_none(),
+            ok: r.0.is_none() && c.0.is_none(),
             detail: format!(
                 "log missing: reference {}, candidate {}",
-                if r.log.is_some() { "present" } else { "absent" },
-                if c.log.is_some() { "present" } else { "absent" }
+                if r.0.is_some() { "present" } else { "absent" },
+                if c.0.is_some() { "present" } else { "absent" }
             ),
         };
     };
-    let a = normalizer.normalize(rl, r.dir.path());
-    let b = normalizer.normalize(cl, c.dir.path());
+    let a = normalizer.normalize(rl, r.1);
+    let b = normalizer.normalize(cl, c.1);
     match diff::unified(
         &a,
         &b,
@@ -335,7 +414,8 @@ fn compare_logs(r: &Side, c: &Side, stem: &str, normalizer: &Normalizer) -> Chec
     }
 }
 
-fn pdf_pages(pdf: &Path) -> Result<u32> {
+/// The page count of a PDF file (`pdfinfo`).
+pub fn pdf_pages(pdf: &Path) -> Result<u32> {
     let out = Command::new("pdfinfo")
         .arg(pdf)
         .output()
@@ -383,7 +463,8 @@ fn pdf_fonts(pdf: &Path) -> Result<Vec<String>> {
     Ok(rows)
 }
 
-fn compare_pdf_meta(r: &Path, c: &Path) -> Result<Check> {
+/// Compares the page counts and font lists of two PDF files.
+pub fn compare_pdf_meta(r: &Path, c: &Path) -> Result<Check> {
     let (rp, cp) = (pdf_pages(r)?, pdf_pages(c)?);
     let (rf, cf) = (pdf_fonts(r)?, pdf_fonts(c)?);
     let mut problems = Vec::new();
@@ -414,11 +495,69 @@ fn compare_pdf_meta(r: &Path, c: &Path) -> Result<Check> {
     })
 }
 
-fn compare_rasters(r: &Side, c: &Side, stem: &str, out_dir: &Path) -> Result<Check> {
-    let rasterize = |side: &Side| -> Result<Vec<PathBuf>> {
-        let dir = side.dir.path().join(".xtask-raster");
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        raster::rasterize(side.pdf.as_ref().expect("pdf present"), &dir, "page")
+/// The result of comparing the rasters of two PDF files.
+pub struct RasterDiff {
+    /// Pages rendered from the reference.
+    pub ref_pages: usize,
+    /// Pages rendered from the candidate.
+    pub cand_pages: usize,
+    /// Differing pages (1-based) of the common range, with the number of
+    /// differing pixels (`u64::MAX` for pages of different sizes).
+    pub differing: Vec<(usize, u64)>,
+    /// Problems in words, one per line (with diff image paths).
+    pub problems: Vec<String>,
+    /// Resolution used.
+    pub dpi: u32,
+}
+
+impl RasterDiff {
+    /// Whether both PDFs render identically.
+    pub fn identical(&self) -> bool {
+        self.problems.is_empty()
+    }
+
+    /// The comparison as an oracle check.
+    pub fn check(&self) -> Check {
+        if self.identical() {
+            return Check {
+                name: "raster",
+                ok: true,
+                detail: format!(
+                    "{} page(s) at {} dpi, 0 differing pixels",
+                    self.cand_pages, self.dpi
+                ),
+            };
+        }
+        let total: u64 = self
+            .differing
+            .iter()
+            .map(|&(_, n)| n)
+            .filter(|&n| n != u64::MAX)
+            .sum();
+        Check {
+            name: "raster",
+            ok: false,
+            detail: format!(
+                "{total} differing pixels in total\n{}",
+                self.problems.join("\n")
+            ),
+        }
+    }
+}
+
+/// Renders two PDF files (each with a scratch directory for its page
+/// images) at `dpi` and compares them pixel by pixel. With `diffs` (output
+/// directory, file stem, maximum count), diff images of differing pages are
+/// written as `<dir>/<stem>-page-N-diff.png`.
+pub fn raster_diff(
+    r: (&Path, &Path),
+    c: (&Path, &Path),
+    dpi: u32,
+    diffs: Option<(&Path, &str, usize)>,
+) -> Result<RasterDiff> {
+    let rasterize = |(pdf, dir): (&Path, &Path)| -> Result<Vec<PathBuf>> {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        raster::rasterize_at(pdf, dir, "page", dpi)
     };
     let (rr, cr) = std::thread::scope(|s| {
         let a = s.spawn(|| rasterize(r));
@@ -427,53 +566,50 @@ fn compare_rasters(r: &Side, c: &Side, stem: &str, out_dir: &Path) -> Result<Che
     });
     let rpages = rr.map_err(|_| "rasterizer panicked")??;
     let cpages = cr.map_err(|_| "rasterizer panicked")??;
-    let mut problems = Vec::new();
+    let mut out = RasterDiff {
+        ref_pages: rpages.len(),
+        cand_pages: cpages.len(),
+        differing: Vec::new(),
+        problems: Vec::new(),
+        dpi,
+    };
     if rpages.len() != cpages.len() {
-        problems.push(format!(
+        out.problems.push(format!(
             "rendered pages: reference {}, candidate {}",
-            rpages.len(),
-            cpages.len()
+            out.ref_pages, out.cand_pages
         ));
     }
-    let mut total = 0u64;
+    let mut written = 0;
     for (i, (rp, cp)) in rpages.iter().zip(&cpages).enumerate() {
         let page = i + 1;
         let (a, b) = (raster::load_png(rp)?, raster::load_png(cp)?);
         if (a.width, a.height) != (b.width, b.height) {
-            problems.push(format!(
+            out.differing.push((page, u64::MAX));
+            out.problems.push(format!(
                 "page {page}: size {}x{} vs {}x{}",
                 a.width, a.height, b.width, b.height
             ));
             continue;
         }
         let n = raster::count_differences(&a, &b);
-        total += n;
-        if n > 0 {
-            fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-            let path = out_dir.join(format!("{stem}-page-{page}-diff.png"));
+        if n == 0 {
+            continue;
+        }
+        out.differing.push((page, n));
+        let mut line = format!(
+            "page {page}: {n} differing pixels (of {})",
+            u64::from(a.width) * u64::from(a.height)
+        );
+        if let Some((dir, stem, max)) = diffs
+            && written < max
+        {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            let path = dir.join(format!("{stem}-page-{page}-diff.png"));
             raster::write_diff_png(&a, &b, &path)?;
-            problems.push(format!(
-                "page {page}: {n} differing pixels (of {}), diff image {}",
-                u64::from(a.width) * u64::from(a.height),
-                util::display_path(&path)
-            ));
+            written += 1;
+            line.push_str(&format!(", diff image {}", util::display_path(&path)));
         }
+        out.problems.push(line);
     }
-    Ok(if problems.is_empty() {
-        Check {
-            name: "raster",
-            ok: true,
-            detail: format!(
-                "{} page(s) at {} dpi, 0 differing pixels",
-                rpages.len(),
-                raster::DPI
-            ),
-        }
-    } else {
-        Check {
-            name: "raster",
-            ok: false,
-            detail: format!("{total} differing pixels in total\n{}", problems.join("\n")),
-        }
-    })
+    Ok(out)
 }
