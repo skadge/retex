@@ -7,7 +7,7 @@
 //! before the fork, [`resume`] starts it again in the pass that continues.
 //! Anything else written to stderr clears the line first ([`clear`]).
 
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -65,9 +65,7 @@ fn line() -> std::sync::MutexGuard<'static, Line> {
 pub fn enable() {
     {
         let mut l = line();
-        l.enabled = std::io::stderr().is_terminal()
-            && std::env::var_os("TERM").is_none_or(|t| t != "dumb")
-            && crate::console::escapes();
+        l.enabled = crate::console::interactive();
         l.started = Some(Instant::now());
     }
     resume();
@@ -191,14 +189,18 @@ fn draw(l: &mut Line) {
         format!(" ({})", l.reason)
     };
     let text = format!("pass {}{reason}{pages} · {secs:.1} s", l.pass);
-    // One line, or `\r` would not go back to its start.
-    let width = std::env::var("COLUMNS")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(80usize);
+    // One line, or `\r` would not go back to its start: the spinner, a
+    // space and the text in one column less than the window (asked again
+    // at each redraw, so the line follows a resized window).
+    let width = crate::console::width().unwrap_or(80);
     let text: String = text.chars().take(width.saturating_sub(3)).collect();
+    let spinner = if crate::console::color() {
+        format!("\x1b[1;36m{}\x1b[0m", FRAMES[l.frame])
+    } else {
+        FRAMES[l.frame].to_owned()
+    };
     let mut err = std::io::stderr().lock();
-    let _ = write!(err, "\r\x1b[2K\x1b[1;36m{}\x1b[0m {text}", FRAMES[l.frame]);
+    let _ = write!(err, "\r\x1b[2K{spinner} {text}");
     let _ = err.flush();
     l.visible = true;
 }

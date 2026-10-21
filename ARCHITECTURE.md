@@ -144,10 +144,12 @@ mechanism.
   the sockets are `std` types, dropped by the processes that do not use
   them.
 
-* `retex-cli`, module `console` (Windows only): `GetStdHandle`,
+* `retex-cli`, module `console`: on Windows, `GetStdHandle`,
   `GetConsoleMode` and `SetConsoleMode` through `windows-sys`, to turn on
   the processing of escape sequences on the process's own console
-  handles.
+  handles, and `GetConsoleScreenBufferInfo` for the console's width;
+  elsewhere, `ioctl(TIOCGWINSZ)` on stderr through `libc` for the
+  terminal's width. Each call fills a structure owned by its frame.
 
 * `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
   C functions (`libmimalloc-sys`).

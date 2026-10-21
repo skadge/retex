@@ -4,7 +4,7 @@
 //! location with the line and a marker, and a short help text. The full
 //! TeX transcript is still written to the log file.
 
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 
 use retex_engine::diag::{Diagnostic, Severity};
 
@@ -16,9 +16,7 @@ struct Style {
 impl Style {
     fn new() -> Self {
         Style {
-            color: std::io::stderr().is_terminal()
-                && std::env::var_os("NO_COLOR").is_none()
-                && crate::console::escapes(),
+            color: crate::console::color(),
         }
     }
 
@@ -181,14 +179,9 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
     let _ = writeln!(out);
 }
 
-/// The width to wrap notes and help at: the terminal's (`COLUMNS`), at
-/// most 100.
+/// The width to wrap notes and help at: the terminal's, at most 100.
 fn text_width() -> usize {
-    std::env::var("COLUMNS")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(100usize)
-        .clamp(40, 100)
+    crate::console::width().unwrap_or(100).clamp(40, 100)
 }
 
 /// `text` broken into lines of at most `width` characters, at spaces.

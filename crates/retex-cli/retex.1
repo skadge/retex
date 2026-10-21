@@ -283,7 +283,20 @@ none.
 The date of the document and of the PDF file, for reproducible output.
 .TP
 .B NO_COLOR
-No colours in the terminal messages.
+No colours in the terminal messages (if not empty).
+Colours are also left out when the messages do not go to a terminal, or
+when
+.B TERM
+is
+.BR dumb ,
+which also turns off the progress line.
+.TP
+.B CLICOLOR_FORCE
+Colours even when the messages do not go to a terminal (if set to
+anything but
+.B 0
+or nothing), e.g.
+.BR "retex doc.tex 2>&1 | less \-R" .
 .TP
 .B TEXEDIT
 The editor to run when \fBE\fR is answered at an error prompt.

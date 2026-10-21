@@ -1,16 +1,114 @@
-//! Terminal escape sequences (colours, the progress line). Windows
-//! consoles interpret them only once a program turns on their "virtual
-//! terminal processing"; if that fails (an old console), retex writes
-//! none.
+//! What the terminal on stderr can take: escape sequences, colours, its
+//! width.
+//!
+//! Windows consoles interpret escape sequences only once a program turns
+//! on their "virtual terminal processing"; if that fails (an old console),
+//! retex writes none.
+//!
+//! Colours follow the usual conventions: only when stderr is a terminal
+//! whose `TERM` is not `dumb`; never with `NO_COLOR` set to a non-empty
+//! value (<https://no-color.org>); always with `CLICOLOR_FORCE` set to a
+//! value other than `0`, even into a pipe (`retex doc.tex 2>&1 | less -R`).
 
 #![allow(unsafe_code)] // audited: see ARCHITECTURE.md
 
+use std::io::IsTerminal;
 use std::sync::OnceLock;
 
 /// Whether escape sequences may be written to the terminal.
 pub fn escapes() -> bool {
     static OK: OnceLock<bool> = OnceLock::new();
     *OK.get_or_init(enable)
+}
+
+/// Whether stderr is a terminal that can redraw a line in place (the
+/// progress line): escape sequences work and `TERM` is not `dumb`.
+pub fn interactive() -> bool {
+    std::io::stderr().is_terminal() && !dumb(std::env::var("TERM").ok().as_deref()) && escapes()
+}
+
+/// Whether diagnostics on stderr are coloured.
+pub fn color() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let var = |name| std::env::var(name).ok();
+        color_policy(
+            var("NO_COLOR").as_deref(),
+            var("CLICOLOR_FORCE").as_deref(),
+            var("TERM").as_deref(),
+            std::io::stderr().is_terminal(),
+        ) && escapes()
+    })
+}
+
+fn dumb(term: Option<&str>) -> bool {
+    term == Some("dumb")
+}
+
+/// The colour decision from the environment and whether stderr is a
+/// terminal.
+fn color_policy(
+    no_color: Option<&str>,
+    force: Option<&str>,
+    term: Option<&str>,
+    terminal: bool,
+) -> bool {
+    if no_color.is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    if force.is_some_and(|v| !v.is_empty() && v != "0") {
+        return true;
+    }
+    terminal && !dumb(term)
+}
+
+/// The width of the terminal on stderr in columns: asked from the
+/// terminal (so it follows the window as it is resized), else `COLUMNS`
+/// (which shells set but usually do not export), else `None`.
+pub fn width() -> Option<usize> {
+    terminal_width().filter(|&w| w > 0).or_else(|| {
+        std::env::var("COLUMNS")
+            .ok()
+            .and_then(|c| c.trim().parse().ok())
+            .filter(|&w: &usize| w > 0)
+    })
+}
+
+#[cfg(unix)]
+fn terminal_width() -> Option<usize> {
+    let mut size = libc::winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // SAFETY: TIOCGWINSZ on this process's stderr writes one `winsize`
+    // into the structure owned by this frame; on failure (not a terminal)
+    // nothing is written.
+    let ok = unsafe { libc::ioctl(libc::STDERR_FILENO, libc::TIOCGWINSZ, &mut size) } == 0;
+    ok.then_some(usize::from(size.ws_col))
+}
+
+#[cfg(windows)]
+fn terminal_width() -> Option<usize> {
+    use windows_sys::Win32::System::Console::{
+        CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_ERROR_HANDLE,
+    };
+    // SAFETY: a plain call on this process's stderr handle, filling a
+    // structure owned by this frame (zeroed: plain integers).
+    unsafe {
+        let mut info: CONSOLE_SCREEN_BUFFER_INFO = std::mem::zeroed();
+        if GetConsoleScreenBufferInfo(GetStdHandle(STD_ERROR_HANDLE), &mut info) == 0 {
+            return None;
+        }
+        let w = i32::from(info.srWindow.Right) - i32::from(info.srWindow.Left) + 1;
+        usize::try_from(w).ok()
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn terminal_width() -> Option<usize> {
+    None
 }
 
 #[cfg(windows)]
@@ -37,4 +135,25 @@ fn enable() -> bool {
 #[cfg(not(windows))]
 fn enable() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors() {
+        // A terminal: colours, unless TERM=dumb or NO_COLOR.
+        assert!(color_policy(None, None, Some("xterm-256color"), true));
+        assert!(color_policy(None, None, None, true));
+        assert!(!color_policy(None, None, Some("dumb"), true));
+        assert!(!color_policy(Some("1"), None, None, true));
+        // An empty NO_COLOR does not count (no-color.org).
+        assert!(color_policy(Some(""), None, None, true));
+        // A pipe: none, unless forced; NO_COLOR wins.
+        assert!(!color_policy(None, None, None, false));
+        assert!(color_policy(None, Some("1"), None, false));
+        assert!(!color_policy(None, Some("0"), None, false));
+        assert!(!color_policy(Some("1"), Some("1"), None, false));
+    }
 }
