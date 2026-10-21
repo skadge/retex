@@ -223,6 +223,97 @@ pub fn link(url: &str, text: &str) -> String {
     }
 }
 
+/// Whether progress is reported to the terminal's tab or taskbar (OSC
+/// 9;4): on a terminal known to show it, not merely to accept it (iTerm2
+/// and kitty turn OSC 9 into desktop notifications).
+pub fn taskbar() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+        interactive()
+            && (var("WT_SESSION").is_some()
+                || var("ConEmuANSI").as_deref() == Some("ON")
+                || matches!(var("TERM_PROGRAM").as_deref(), Some("ghostty" | "WezTerm")))
+    })
+}
+
+/// The sequence that ends the progress shown in the tab or taskbar.
+pub const TASKBAR_END: &str = "\x1b]9;4;0;\x1b\\";
+
+/// What the terminal shows that Ctrl-C must reset: the progress line,
+/// progress in the tab.
+static RESET_TASKBAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Records whether progress is shown in the tab (for Ctrl-C).
+pub fn taskbar_shown(on: bool) {
+    RESET_TASKBAR.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// On a terminal, makes Ctrl-C leave it clean: the progress line erased,
+/// the progress in the tab ended; then the program ends as interrupted
+/// (status 130).
+pub fn handle_interrupts() {
+    if interactive() {
+        install_handler();
+    }
+}
+
+/// The bytes the interrupt handler writes.
+fn reset_sequences(out: &mut dyn FnMut(&[u8])) {
+    use std::sync::atomic::Ordering::Relaxed;
+    out(b"\r\x1b[2K");
+    if RESET_TASKBAR.load(Relaxed) {
+        out(TASKBAR_END.as_bytes());
+    }
+}
+
+#[cfg(unix)]
+fn install_handler() {
+    extern "C" fn on_interrupt(sig: libc::c_int) {
+        // Only async-signal-safe calls: write(2), signal(2), raise(3).
+        reset_sequences(&mut |b| {
+            // SAFETY: writing a static buffer to stderr.
+            unsafe { libc::write(libc::STDERR_FILENO, b.as_ptr().cast(), b.len()) };
+        });
+        // SAFETY: back to the default action, which ends the process as
+        // interrupted.
+        unsafe {
+            libc::signal(sig, libc::SIG_DFL);
+            libc::raise(sig);
+        }
+    }
+    // SAFETY: installs a handler that makes only async-signal-safe calls.
+    unsafe {
+        libc::signal(
+            libc::SIGINT,
+            on_interrupt as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        );
+    }
+}
+
+#[cfg(windows)]
+fn install_handler() {
+    use windows_sys::Win32::System::Console::{CTRL_C_EVENT, SetConsoleCtrlHandler};
+    unsafe extern "system" fn on_interrupt(kind: u32) -> windows_sys::core::BOOL {
+        if kind == CTRL_C_EVENT {
+            use std::io::Write;
+            let mut err = std::io::stderr();
+            reset_sequences(&mut |b| {
+                let _ = err.write_all(b);
+            });
+            let _ = err.flush();
+        }
+        // Not handled: the default handler ends the process.
+        0
+    }
+    // SAFETY: registers a handler (run on a thread of its own) that only
+    // writes to stderr.
+    unsafe { SetConsoleCtrlHandler(Some(on_interrupt), 1) };
+}
+
+#[cfg(not(any(unix, windows)))]
+fn install_handler() {}
+
 /// What stands for a symbol of retex's messages where Unicode is not
 /// available.
 fn ascii_symbol(c: char) -> Option<&'static str> {

@@ -1007,6 +1007,7 @@ impl Driver {
                     },
                 );
                 d.previous_errors = Some(errors);
+                progress::expect_pages(r.output.as_ref().map_or(0, |o| o.1));
             }
         };
         let done = |d: &mut Driver, r: &PassResult| {
@@ -1085,6 +1086,7 @@ impl Driver {
             })
             .collect::<Vec<_>>()
             .join(", ");
+        progress::expect_pages(result.output.as_ref().map_or(0, |o| o.1));
         let why = rerun_reason(&result.changed);
         if report::config().format == report::Format::Json {
             json::Object::new("pass")
@@ -1474,6 +1476,7 @@ fn run_main() -> ExitCode {
         }
         progress::enable();
         progress::start_pass(1, "");
+        console::handle_interrupts();
     }
     let code = driver.run(snapshots);
     if let Some(summary) = driver.profile.take() {

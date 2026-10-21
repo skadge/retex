@@ -28,6 +28,10 @@ struct Line {
     reason: String,
     /// Pages shipped in this pass.
     pages: u32,
+    /// The pages of the previous pass or build, if any.
+    expected: u32,
+    /// Whether progress is shown in the terminal's tab.
+    taskbar: bool,
     /// When the build started.
     started: Option<Instant>,
     /// Whether the line is on the screen.
@@ -43,6 +47,8 @@ static LINE: Mutex<Line> = Mutex::new(Line {
     pass: 1,
     reason: String::new(),
     pages: 0,
+    expected: 0,
+    taskbar: false,
     started: None,
     visible: false,
     frame: 0,
@@ -98,6 +104,12 @@ pub fn start_pass(pass: u32, reason: &str) {
     l.paused = false;
 }
 
+/// The pages expected in this pass: those of the previous pass or build
+/// (`page 7 of 12`).
+pub fn expect_pages(pages: u32) {
+    line().expected = pages;
+}
+
 /// Shows what happens between passes (`running bibtex`).
 pub fn note(what: &str) {
     line().reason = what.to_owned();
@@ -139,6 +151,7 @@ pub fn hold(pause: bool) -> impl Drop {
     if l.visible || l.enabled {
         let mut err = std::io::stderr().lock();
         let _ = write!(err, "\r\x1b[2K");
+        end_taskbar(&mut l, &mut err);
         let _ = err.flush();
         l.visible = false;
     }
@@ -190,10 +203,11 @@ fn draw(l: &mut Line) {
     }
     l.frame = (l.frame + 1) % FRAMES.len();
     let secs = l.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
-    let pages = match l.pages {
-        0 => String::new(),
-        1 => " · 1 page".to_owned(),
-        n => format!(" · {n} pages"),
+    let pages = match (l.pages, l.expected) {
+        (0, _) => String::new(),
+        (n, e) if e >= n => format!(" · page {n} of {e}"),
+        (1, _) => " · 1 page".to_owned(),
+        (n, _) => format!(" · {n} pages"),
     };
     let reason = if l.reason.is_empty() {
         String::new()
@@ -223,8 +237,29 @@ fn draw(l: &mut Line) {
     } else {
         frame.to_owned()
     };
+    // The tab or taskbar shows progress once a build takes a while:
+    // the fraction of the pages when it is known.
+    let taskbar = if crate::console::taskbar() && secs > 0.5 {
+        l.taskbar = true;
+        crate::console::taskbar_shown(true);
+        match (l.pages, l.expected) {
+            (n, e) if e > 0 && e >= n => format!("\x1b]9;4;1;{}\x1b\\", n * 100 / e),
+            _ => "\x1b]9;4;3;\x1b\\".to_owned(),
+        }
+    } else {
+        String::new()
+    };
     let mut err = std::io::stderr().lock();
-    let _ = write!(err, "\r\x1b[2K{spinner} {text}");
+    let _ = write!(err, "\r\x1b[2K{spinner} {text}{taskbar}");
     let _ = err.flush();
     l.visible = true;
+}
+
+/// Ends the progress shown in the tab, if any.
+fn end_taskbar(l: &mut Line, err: &mut impl Write) {
+    if l.taskbar {
+        let _ = write!(err, "{}", crate::console::TASKBAR_END);
+        l.taskbar = false;
+        crate::console::taskbar_shown(false);
+    }
 }

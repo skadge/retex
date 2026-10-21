@@ -443,6 +443,9 @@ The LaTeX format, built at the first run.
 line.
 Warnings and \fB\eshow\fR never change the exit status (in the
 default output mode).
+Interrupted by Ctrl-C (which also ends
+.BR \-\-watch ),
+the status is 130, and the terminal is left clean.
 .\"=====================================================================
 .SH "SEE ALSO"
 .BR lualatex (1),
