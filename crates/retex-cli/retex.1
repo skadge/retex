@@ -155,6 +155,15 @@ at once with the previous build's following pages, then checked by the
 rest of the rebuild.
 An edit of the preamble restarts the program.
 .TP
+.B \-\-interactive
+Stop at each error and ask what to do, as \*(TX does on a terminal
+(\fB\-interaction=errorstopmode\fR).
+By default
+.B retex
+reports every error and goes on, and so do the passes that follow; with
+.BR \-\-watch ,
+it never stops.
+.TP
 .BI \-\-passes= N
 Run at most
 .I N
@@ -205,8 +214,14 @@ for the output files instead of the name of the input file.
 .BR scrollmode
 or
 .BR errorstopmode
-(the default: stop at errors and ask, in a terminal, except with
-.BR \-\-watch ).
+(the default:
+.BR nonstopmode ,
+or
+.B errorstopmode
+with
+.B \-\-interactive
+or
+.BR \-\-compat=lualatex ).
 .TP
 .B \-halt\-on\-error
 Stop at the first error.

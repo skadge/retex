@@ -87,6 +87,9 @@ pub struct Args {
     pub compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `--interactive`: stop at errors and ask, as TeX does on a terminal
+    /// (`-interaction=errorstopmode`, except with `--watch`).
+    pub interactive: bool,
     /// `--version`: print the version and exit.
     pub version: bool,
     /// `--help`: print the usage and exit.
@@ -166,6 +169,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("compat", Arg::Required),
     ("passes", Arg::Required),
     ("watch", Arg::No),
+    ("interactive", Arg::No),
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
 ];
@@ -280,6 +284,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luaconly" => a.mode = Mode::LuaCOnly,
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
+        "interactive" => a.interactive = true,
         "no-aux-dir" => a.no_aux_dir = true,
         "stacks" => a.stacks = value,
         "compat" => match v().as_str() {

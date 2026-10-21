@@ -137,10 +137,10 @@ warning: undefined reference `sec:result`
 retex: wrote paper.pdf (1 page, 7 KB) in 0.21 s, 2 passes; 1 error, 1 warning (details in .retex/paper-1a2b3c4d/paper.log)
 ```
 
-On a terminal, retex stops at an error as LuaTeX does, so that it can be
-answered, and shows the pass and the pages done so far while it runs.
-Without a terminal (in scripts and CI), and with `--watch`, it does not
-stop. After the
+retex does not stop at errors: it reports them all and finishes the
+build, so the passes that settle the references run too
+(`--interactive` brings back TeX's error dialog). On a terminal it shows
+the pass and the pages done so far while it runs. After the
 build it may print a few hints about the source, such as `$$ … $$`
 display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
 turns them off.

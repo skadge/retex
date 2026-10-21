@@ -363,8 +363,7 @@ pub fn present(
     }) {
         let _ = writeln!(
             out,
-            "{}: the run stopped after the last error, where TeX asked a question on the \
-             terminal; fix the error, or run retex in a terminal to answer it",
+            "{}: the run stopped at the last error, where TeX asks for input on the terminal",
             s.paint("1;31", "retex")
         );
     }

@@ -450,6 +450,8 @@ Options:
                          (default: .retex/<job>-<hash>/)
   -output-directory=DIR  write all output files to DIR
   -jobname=NAME          name of the output files
+  --interactive          stop at errors and ask, as TeX does on a terminal
+                         (default: report every error and go on)
   -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
   -shell-escape          allow \\write18 and os.execute
   -no-shell-escape       disable them (default: restricted)
@@ -981,7 +983,9 @@ impl Driver {
             present(&result, self.pass);
             progress::clear();
             eprintln!(
-                "retex: not rerunning after an interactive error; run again once it is fixed"
+                "retex: pass {} stopped for questions, so no further pass ran; the references \
+                 may be undefined until the next run",
+                self.pass
             );
             return done(self, &result);
         }
@@ -1201,6 +1205,9 @@ fn run_main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    if args.interactive && args.watch {
+        eprintln!("retex: --watch never stops at errors; --interactive is ignored");
+    }
     if args.stacks.is_some() && !profiling {
         eprintln!("retex: --stacks needs `retex profile`");
     }
@@ -1235,9 +1242,7 @@ fn run_main() -> ExitCode {
     }
     let opts = Options {
         ini: args.ini,
-        interaction: args.interaction.unwrap_or_else(|| {
-            default_interaction(friendly, args.watch, std::io::stdin().is_terminal())
-        }),
+        interaction: interaction(&args, friendly),
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
@@ -1420,16 +1425,22 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
     }
 }
 
-/// The interaction mode without `-interaction`: interactive on a
-/// terminal, as LuaTeX, and in the default mode never waiting for input
-/// otherwise. `--watch` never waits either: a rebuild stopped at TeX's
-/// prompt would ignore the edits that follow until someone answers in
-/// the terminal, which is usually hidden behind the editor.
-fn default_interaction(friendly: bool, watch: bool, stdin_terminal: bool) -> Interaction {
-    if friendly && (watch || !stdin_terminal) {
-        Interaction::NonStop
-    } else {
+/// The interaction mode: `-interaction`'s; else, in the default mode,
+/// never waiting for input, unless `--interactive` asks for TeX's error
+/// dialog. Answering at the dialog patches the run in memory and fixes
+/// nothing in the file, while a run that goes on reports every error at
+/// once and runs the passes that settle the references. `--watch` never
+/// waits: a rebuild stopped at the dialog would ignore the edits that
+/// follow until someone answers in the terminal, usually hidden behind
+/// the editor. Compatibility mode stops at errors, as LuaTeX.
+fn interaction(args: &Args, friendly: bool) -> Interaction {
+    if let Some(i) = args.interaction {
+        return i;
+    }
+    if !friendly || (args.interactive && !args.watch) {
         Interaction::ErrorStop
+    } else {
+        Interaction::NonStop
     }
 }
 
@@ -1662,24 +1673,27 @@ mod tests {
 
     #[test]
     fn interaction_defaults() {
-        // Default mode: asks on a terminal, except with --watch.
+        let args = |a: &[&str]| cmdline::parse_args(a.iter().map(|s| (*s).to_owned())).unwrap();
+        // Default mode: never waits, except with --interactive (not with
+        // --watch); -interaction wins.
+        assert_eq!(interaction(&args(&[]), true), Interaction::NonStop);
         assert_eq!(
-            default_interaction(true, false, true),
+            interaction(&args(&["--interactive"]), true),
             Interaction::ErrorStop
         );
-        assert_eq!(default_interaction(true, true, true), Interaction::NonStop);
         assert_eq!(
-            default_interaction(true, false, false),
+            interaction(&args(&["--interactive", "--watch"]), true),
             Interaction::NonStop
         );
-        // Compatibility mode: as LuaTeX, whatever the terminal.
         assert_eq!(
-            default_interaction(false, false, false),
-            Interaction::ErrorStop
+            interaction(&args(&["--watch", "-interaction=scrollmode"]), true),
+            Interaction::Scroll
         );
+        // Compatibility mode: as LuaTeX.
+        assert_eq!(interaction(&args(&[]), false), Interaction::ErrorStop);
         assert_eq!(
-            default_interaction(false, true, true),
-            Interaction::ErrorStop
+            interaction(&args(&["-interaction=batchmode"]), false),
+            Interaction::Batch
         );
     }
 }
