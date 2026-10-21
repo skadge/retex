@@ -191,6 +191,24 @@ even into a pipe or a file
 or
 .BR never .
 .TP
+.BR \-\-message\-format= { human , short }
+.B human
+(the default): each message with the source line, a marker under the
+problem, notes and help.
+.BR short :
+one line per message,
+.IB FILE : LINE : COLUMN :
+.BR error :
+.I MESSAGE
+.RI ( HELP ),
+as compilers write them, which editors (vim's
+.BR :make ,
+Emacs's compilation mode, problem matchers) and terminals recognize.
+.B \-file\-line\-error
+selects
+.B short
+too.
+.TP
 .BR \-q ", " \-\-quiet
 Show only the errors, and the summary line only when the build failed;
 no progress line.

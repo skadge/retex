@@ -444,6 +444,8 @@ Options:
   --passes=N             at most N passes (1: classic single run)
   --compat=lualatex      LuaTeX's exact terminal output
   --color=WHEN           colour messages: auto (on a terminal), always, never
+  --message-format=FMT   human (default), short: one line per message,
+                         file:line:col: error: ... (also -file-line-error)
   -q, --quiet            only errors (and the summary of a failed build)
   --verbose              every warning in full, the passes and tools run
   --stacks=FILE          with `profile`: write the samples as collapsed
@@ -1270,6 +1272,13 @@ fn run_main() -> ExitCode {
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);
     report::configure(report::Config {
+        // `-file-line-error`, which editors' build recipes pass, asks
+        // for `file:line:` messages.
+        format: args.message_format.unwrap_or(if args.file_line_error {
+            report::Format::Short
+        } else {
+            report::Format::Human
+        }),
         quiet: args.quiet,
         verbose: args.verbose,
         friendly,

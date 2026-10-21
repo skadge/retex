@@ -612,6 +612,18 @@ fn find_after(line: &str, needle: &str, from: usize) -> Option<usize> {
     Some(line[..i].chars().count() + needle.chars().count())
 }
 
+/// Where `key` ends in `line` as an argument of a command (`{key}`, or
+/// in a list: `{a,key}`), else anywhere: a short key is often part of
+/// another word.
+fn find_key(line: &str, key: &str) -> Option<usize> {
+    for (before, after) in [("{", "}"), ("{", ","), (",", "}"), (",", ","), (" ", "}")] {
+        if let Some(end) = find_after(line, &format!("{before}{key}{after}"), 0) {
+            return Some(end - after.chars().count());
+        }
+    }
+    find_after(line, key, 0)
+}
+
 /// The first line (from `from`, 1-based) of `file` containing `needle`,
 /// and the character offset after it.
 fn find_line(text: &str, needle: &str, from: u32) -> Option<(u32, usize)> {
@@ -2557,7 +2569,7 @@ fn references(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
     if let (Some(file), Some(line)) = (d.file.clone(), d.line)
         && let Some(text) = ctx.source(&file)
         && let Some(src) = line_of(&text, line)
-        && let Some(end) = find_after(src, &key, 0)
+        && let Some(end) = find_key(src, &key)
     {
         locate(d, ctx, &file, line, end);
     }
@@ -3356,6 +3368,14 @@ fn font_shapes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_in_arguments() {
+        let line = "Some \\textbff{bold} and \\ref{x}.";
+        assert_eq!(find_key(line, "x"), Some(line.find("{x}").unwrap() + 2));
+        assert_eq!(find_key("\\cite{a,b}", "b"), Some(9));
+        assert_eq!(find_key("see x", "x"), Some(5));
+    }
 
     fn error(origin: Option<&str>, message: &str, help: &[&str]) -> Diagnostic {
         let mut d = Diagnostic::new(Severity::Error, message);

@@ -87,6 +87,8 @@ pub struct Args {
     pub compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `--message-format`; `None`: as `-file-line-error` says.
+    pub message_format: Option<crate::report::Format>,
     /// `-q`, `--quiet`: errors only.
     pub quiet: bool,
     /// `--verbose`: every warning in full, the passes and the tools run.
@@ -178,6 +180,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("interactive", Arg::No),
     ("color", Arg::Required),
     ("quiet", Arg::No),
+    ("message-format", Arg::Required),
     ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
@@ -301,6 +304,18 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "watch" => a.watch = true,
         "interactive" => a.interactive = true,
         "quiet" => a.quiet = true,
+        "message-format" => {
+            use crate::report::Format;
+            a.message_format = Some(match v().as_str() {
+                "human" => Format::Human,
+                "short" => Format::Short,
+                other => {
+                    return Err(format!(
+                        "--message-format takes human or short, not {other:?}"
+                    ));
+                }
+            })
+        }
         "verbose" => a.verbose = true,
         "color" => {
             use crate::console::ColorChoice;

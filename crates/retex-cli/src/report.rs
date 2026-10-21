@@ -50,6 +50,14 @@ fn marker(source: &str, column: usize) -> (usize, usize) {
 
 /// Writes one diagnostic.
 fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
+    if config().format == Format::Short {
+        let kind = match d.severity {
+            Severity::Error => s.paint("1;31", "error"),
+            Severity::Warning => s.paint("1;33", "warning"),
+        };
+        write_short(out, s, d, &kind);
+        return;
+    }
     let head = match d.severity {
         Severity::Error => s.paint("1;31", "error"),
         Severity::Warning => s.paint("1;33", "warning"),
@@ -90,7 +98,11 @@ fn write_hints(out: &mut impl Write, s: &Style, hints: &[crate::lint::Hint], all
             };
             d.notes.push(format!("also {lines}{list}{tail}"));
         }
-        write_headed(out, s, d, &s.paint("1;36", "hint"));
+        if config().format == Format::Short {
+            write_short(out, s, d, &s.paint("1;36", "hint"));
+        } else {
+            write_headed(out, s, d, &s.paint("1;36", "hint"));
+        }
     }
     let hints = groups;
     if hints.len() > shown {
@@ -114,6 +126,39 @@ fn document_hints() -> Vec<crate::lint::Hint> {
     };
     let root = std::env::current_dir().unwrap_or_default();
     crate::lint::hints(&root, &main)
+}
+
+/// Writes `d` on one line, as GNU programs and compilers write messages,
+/// which editors and terminals recognize: `file:line:col: kind: message
+/// (help)`.
+fn write_short(out: &mut impl Write, s: &Style, d: &Diagnostic, kind: &str) {
+    let place = match (&d.file, d.line) {
+        (Some(f), Some(l)) => {
+            let col = match (&d.source, d.column) {
+                (Some(src), Some(c)) => format!(":{}", marker(src, c).0 + 1),
+                _ => String::new(),
+            };
+            format!("{}:{l}{col}: ", shown_path(f))
+        }
+        (Some(f), None) => format!("{}: ", shown_path(f)),
+        _ => "retex: ".to_owned(),
+    };
+    let origin = d
+        .origin
+        .as_ref()
+        .map(|o| format!(" ({o})"))
+        .unwrap_or_default();
+    let help = if d.help.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", d.help.join("; "))
+    };
+    let _ = writeln!(
+        out,
+        "{}{kind}{origin}: {}{help}",
+        s.paint("1", &place),
+        d.message
+    );
 }
 
 /// Writes one diagnostic headed `head`.
@@ -338,9 +383,21 @@ pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
     true
 }
 
+/// `--message-format`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Format {
+    /// A headline, the source line with a marker, notes and help.
+    #[default]
+    Human,
+    /// One line per diagnostic, `file:line:col: error: message`.
+    Short,
+}
+
 /// How messages are written, from the command line.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Config {
+    /// `--message-format`.
+    pub format: Format,
     /// `-q`: errors only, and the summary only for a failed build.
     pub quiet: bool,
     /// `--verbose`: every warning in full, the passes and the tools run.
@@ -405,6 +462,9 @@ fn shown_path(file: &str) -> &str {
 
 /// Writes `d` on one line: the headline and the location.
 fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
+    if config().format == Format::Short {
+        return write_one(out, s, d);
+    }
     let head = match d.severity {
         Severity::Error => s.paint("1;31", "error"),
         Severity::Warning => s.paint("1;33", "warning"),
@@ -466,7 +526,7 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, l
             )
         );
     }
-    if !compact.is_empty() {
+    if !compact.is_empty() && config().format == Format::Human {
         let _ = writeln!(
             out,
             "{}",
@@ -476,7 +536,7 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, l
             )
         );
     }
-    if !rest.is_empty() {
+    if !rest.is_empty() && config().format == Format::Human {
         let _ = writeln!(out);
     }
 }
@@ -536,7 +596,9 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     }
     let failed = !errors.is_empty() || end.output.is_none();
     if !cfg.quiet || failed {
-        let fancy = crate::console::interactive() && crate::console::unicode();
+        let fancy = crate::console::interactive()
+            && crate::console::unicode()
+            && cfg.format == Format::Human;
         let _ = writeln!(
             out,
             "{}",
@@ -711,5 +773,29 @@ mod tests {
         assert!(out.contains("\nerror: e20  f.tex:20\n"), "{out}");
         assert!(!out.contains("e21"), "{out}");
         assert!(out.contains("… and 5 more errors (all in l.log)"), "{out}");
+    }
+
+    #[test]
+    fn short_form() {
+        let mut d = Diagnostic::new(Severity::Error, "undefined command \\textbff");
+        d.file = Some("./f.tex".into());
+        d.line = Some(5);
+        d.source = Some("Some \\textbff{bold}".into());
+        d.column = Some(13);
+        d.help = vec!["did you mean \\textbf?".into()];
+        let mut out = Vec::new();
+        write_short(&mut out, &Style { color: false }, &d, "error");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "f.tex:5:6: error: undefined command \\textbff (did you mean \\textbf?)\n"
+        );
+        let mut w = Diagnostic::new(Severity::Warning, "no PDF");
+        w.origin = Some("BibTeX".into());
+        let mut out = Vec::new();
+        write_short(&mut out, &Style { color: false }, &w, "warning");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "retex: warning (BibTeX): no PDF\n"
+        );
     }
 }
