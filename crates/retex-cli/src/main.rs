@@ -1207,15 +1207,9 @@ fn run_main() -> ExitCode {
     }
     let opts = Options {
         ini: args.ini,
-        // The default mode is interactive on a terminal, as LuaTeX, and
-        // never waits for input otherwise.
-        interaction: args
-            .interaction
-            .unwrap_or(if friendly && !std::io::stdin().is_terminal() {
-                Interaction::NonStop
-            } else {
-                Interaction::ErrorStop
-            }),
+        interaction: args.interaction.unwrap_or_else(|| {
+            default_interaction(friendly, args.watch, std::io::stdin().is_terminal())
+        }),
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
@@ -1395,6 +1389,19 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
         && let Err(e) = std::fs::write(path, profile::collapsed_stacks(summary))
     {
         eprintln!("retex: {path}: {e}");
+    }
+}
+
+/// The interaction mode without `-interaction`: interactive on a
+/// terminal, as LuaTeX, and in the default mode never waiting for input
+/// otherwise. `--watch` never waits either: a rebuild stopped at TeX's
+/// prompt would ignore the edits that follow until someone answers in
+/// the terminal, which is usually hidden behind the editor.
+fn default_interaction(friendly: bool, watch: bool, stdin_terminal: bool) -> Interaction {
+    if friendly && (watch || !stdin_terminal) {
+        Interaction::NonStop
+    } else {
+        Interaction::ErrorStop
     }
 }
 
@@ -1618,5 +1625,33 @@ impl retex_engine::shipout::Backend for LazyPdf {
     }
     fn finish(&mut self, engine: &mut Engine) -> Option<retex_engine::shipout::Finished> {
         self.inner.as_mut()?.finish(engine)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interaction_defaults() {
+        // Default mode: asks on a terminal, except with --watch.
+        assert_eq!(
+            default_interaction(true, false, true),
+            Interaction::ErrorStop
+        );
+        assert_eq!(default_interaction(true, true, true), Interaction::NonStop);
+        assert_eq!(
+            default_interaction(true, false, false),
+            Interaction::NonStop
+        );
+        // Compatibility mode: as LuaTeX, whatever the terminal.
+        assert_eq!(
+            default_interaction(false, false, false),
+            Interaction::ErrorStop
+        );
+        assert_eq!(
+            default_interaction(false, true, true),
+            Interaction::ErrorStop
+        );
     }
 }

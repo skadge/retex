@@ -139,7 +139,8 @@ retex: wrote paper.pdf (1 page, 7 KB) in 0.21 s, 2 passes; 1 error, 1 warning (d
 
 On a terminal, retex stops at an error as LuaTeX does, so that it can be
 answered, and shows the pass and the pages done so far while it runs.
-Without a terminal (in scripts and CI) it does not stop. After the
+Without a terminal (in scripts and CI), and with `--watch`, it does not
+stop. After the
 build it may print a few hints about the source, such as `$$ … $$`
 display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
 turns them off.
