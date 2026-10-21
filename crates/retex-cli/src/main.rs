@@ -461,6 +461,11 @@ Messages:
   --message-format=FMT   human (default), or short: one line per message,
                          file:line:col: error: ... (also -file-line-error)
   --color=WHEN           auto (default: on a terminal), always, never
+  --hyperlinks=WHEN      clickable locations and files: auto (on terminals
+                         known to support them), always, never
+  --hyperlink-format=F   where a location opens: file (default), vscode,
+                         vscodium, cursor, textmate, macvim, kitty, or a
+                         template with {path}, {line}, {column}
 Commands:
   --stacks=FILE          with `profile`: also write the samples as
                          collapsed stacks, for flame graph tools
@@ -982,6 +987,7 @@ impl Driver {
                     &report::Outcome {
                         output: r.output.as_ref(),
                         kept: kept_output(&d.args, r),
+                        dir: d.args.output_dir.clone().unwrap_or_else(|| ".".to_owned()),
                         log: &r.log,
                         seconds: d.started.elapsed().as_secs_f64(),
                         passes: pass,
@@ -1253,6 +1259,7 @@ fn run_main() -> ExitCode {
         explain::set_main_file(first);
     }
     console::set_color_choice(args.color);
+    console::set_links(args.hyperlinks, args.hyperlink_format.clone());
 
     for w in &args.warnings {
         eprintln!("retex: {w}");

@@ -93,6 +93,136 @@ pub fn unicode() -> bool {
     })
 }
 
+/// `--hyperlinks`: when to make locations and files clickable.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LinkChoice {
+    /// On terminals known to support them (the default).
+    #[default]
+    Auto,
+    /// Always.
+    Always,
+    /// Never.
+    Never,
+}
+
+static LINKS: OnceLock<(LinkChoice, Option<String>)> = OnceLock::new();
+
+/// Sets `--hyperlinks`' choice and `--hyperlink-format`'s value.
+pub fn set_links(choice: LinkChoice, format: Option<String>) {
+    let _ = LINKS.set((choice, format));
+}
+
+/// Whether messages on stderr carry hyperlinks (OSC 8): with colours on,
+/// on a terminal known to support them. Terminals are supposed to ignore
+/// unknown sequences, but some old ones print them. Not inside `screen`;
+/// inside tmux (which needs `hyperlinks` in its `terminal-features`) only
+/// with `--hyperlinks=always`.
+pub fn hyperlinks() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| match LINKS.get().map_or(LinkChoice::Auto, |l| l.0) {
+        LinkChoice::Always => escapes(),
+        LinkChoice::Never => false,
+        LinkChoice::Auto => {
+            color()
+                && interactive()
+                && links_supported(&|name: &str| std::env::var(name).ok().filter(|v| !v.is_empty()))
+        }
+    })
+}
+
+/// Whether the terminal described by the environment (`var`) supports
+/// OSC 8 hyperlinks.
+fn links_supported(var: &dyn Fn(&str) -> Option<String>) -> bool {
+    let term = var("TERM").unwrap_or_default();
+    if term.starts_with("screen") || var("TMUX").is_some() {
+        return false;
+    }
+    matches!(
+        var("TERM_PROGRAM").as_deref(),
+        Some("iTerm.app" | "WezTerm" | "vscode" | "ghostty")
+    ) || var("WT_SESSION").is_some()
+        || var("KONSOLE_VERSION").is_some()
+        || var("VTE_VERSION")
+            .and_then(|v| v.parse::<u32>().ok())
+            .is_some_and(|v| v >= 5000)
+        || matches!(term.as_str(), "xterm-kitty" | "alacritty" | "xterm-ghostty")
+        || term.starts_with("foot")
+}
+
+/// `path` (absolute) as a `file:` URL's path: `/` separators, a leading
+/// `/` before a Windows drive, other bytes than unreserved ones
+/// percent-encoded.
+fn url_path(path: &std::path::Path) -> String {
+    let s = path.to_string_lossy().replace('\\', "/");
+    let s = if s.starts_with('/') {
+        s
+    } else {
+        format!("/{s}")
+    };
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~:".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The URL for `file` at `line` and `column`, from `--hyperlink-format`
+/// (or `RETEX_HYPERLINK_FORMAT`): a preset (`file`, the default; `vscode`,
+/// `vscodium`, `cursor`, `textmate`, `macvim`, `kitty`) or a template with
+/// `{path}`, `{line}`, `{column}` and `{host}`. A `file:` URL opens the
+/// file with the system's handler (which ignores the line); the others
+/// open it in an editor at the line.
+pub fn file_url(file: &str, line: Option<u32>, column: Option<usize>) -> String {
+    let abs = std::path::absolute(file).unwrap_or_else(|_| file.into());
+    let format = LINKS
+        .get()
+        .and_then(|l| l.1.clone())
+        .or_else(|| std::env::var("RETEX_HYPERLINK_FORMAT").ok())
+        .unwrap_or_default();
+    let template = match format.as_str() {
+        "" | "file" => "file://{host}{path}",
+        "vscode" => "vscode://file{path}:{line}:{column}",
+        "vscodium" => "vscodium://file{path}:{line}:{column}",
+        "cursor" => "cursor://file{path}:{line}:{column}",
+        "textmate" => "txmt://open?url=file://{path}&line={line}&column={column}",
+        "macvim" => "mvim://open?url=file://{path}&line={line}&column={column}",
+        "kitty" => "file://{host}{path}#{line}",
+        other => other,
+    };
+    let host = if template.contains("{host}") && template != "file://{host}{path}" {
+        hostname()
+    } else {
+        String::new()
+    };
+    template
+        .replace("{path}", &url_path(&abs))
+        .replace("{line}", &line.unwrap_or(1).to_string())
+        .replace("{column}", &column.unwrap_or(1).to_string())
+        .replace("{host}", &host)
+}
+
+/// The machine's name, for `file:` URLs that name it (kitty checks it).
+fn hostname() -> String {
+    std::env::var("HOSTNAME")
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|h| h.trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// `text` linking to `url` (OSC 8), if hyperlinks are on.
+pub fn link(url: &str, text: &str) -> String {
+    if hyperlinks() {
+        format!("\x1b]8;;{url}\x1b\\{text}\x1b]8;;\x1b\\")
+    } else {
+        text.to_owned()
+    }
+}
+
 /// What stands for a symbol of retex's messages where Unicode is not
 /// available.
 fn ascii_symbol(c: char) -> Option<&'static str> {
@@ -264,6 +394,43 @@ fn enable() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_support() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == name)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
+        assert!(links_supported(&env(&[("TERM_PROGRAM", "WezTerm")])));
+        assert!(links_supported(&env(&[("VTE_VERSION", "7600")])));
+        assert!(!links_supported(&env(&[("VTE_VERSION", "4200")])));
+        assert!(links_supported(&env(&[("TERM", "xterm-kitty")])));
+        assert!(!links_supported(&env(&[("TERM", "xterm-256color")])));
+        assert!(!links_supported(&env(&[
+            ("TERM", "screen-256color"),
+            ("WT_SESSION", "x")
+        ])));
+        assert!(!links_supported(&env(&[
+            ("TMUX", "/tmp/t"),
+            ("WT_SESSION", "x")
+        ])));
+    }
+
+    #[test]
+    fn url_paths() {
+        assert_eq!(
+            url_path(std::path::Path::new("/home/a b/thesis#1.tex")),
+            "/home/a%20b/thesis%231.tex"
+        );
+        assert_eq!(
+            url_path(std::path::Path::new("C:\\Users\\x.tex")),
+            "/C:/Users/x.tex"
+        );
+    }
 
     #[test]
     fn ascii_symbols() {

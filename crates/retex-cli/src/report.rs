@@ -135,11 +135,10 @@ fn document_hints() -> Vec<crate::lint::Hint> {
 fn write_short(out: &mut impl Write, s: &Style, d: &Diagnostic, kind: &str) {
     let place = match (&d.file, d.line) {
         (Some(f), Some(l)) => {
-            let col = match (&d.source, d.column) {
-                (Some(src), Some(c)) => format!(":{}", marker(src, c).0 + 1),
-                _ => String::new(),
-            };
-            format!("{}:{l}{col}: ", shown_path(f))
+            let col = column(d).map(|c| format!(":{c}")).unwrap_or_default();
+            let text = format!("{}:{l}{col}", shown_path(f));
+            let url = crate::console::file_url(f, d.line, column(d));
+            format!("{}: ", crate::console::link(&url, &text))
         }
         (Some(f), None) => format!("{}: ", shown_path(f)),
         _ => "retex: ".to_owned(),
@@ -162,6 +161,14 @@ fn write_short(out: &mut impl Write, s: &Style, d: &Diagnostic, kind: &str) {
     );
 }
 
+/// The column of `d`'s marker, from 1.
+fn column(d: &Diagnostic) -> Option<usize> {
+    match (&d.source, d.column) {
+        (Some(src), Some(c)) => Some(marker(src, c).0 + 1),
+        _ => None,
+    }
+}
+
 /// Writes one diagnostic headed `head`.
 fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
     let origin = d
@@ -180,8 +187,11 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
             (Some(src), Some(c)) => format!(":{}", marker(src, c).0 + 1),
             _ => String::new(),
         };
-        let file = shown_path(file);
-        let _ = writeln!(out, "  {} {file}{line}{col}", s.paint("1;34", "-->"));
+        let place = crate::console::link(
+            &crate::console::file_url(file, d.line, column(d)),
+            &format!("{}{line}{col}", shown_path(file)),
+        );
+        let _ = writeln!(out, "  {} {place}", s.paint("1;34", "-->"));
         if let (Some(src), Some(c), Some(l)) = (&d.source, d.column, d.line) {
             let n = l.to_string();
             let pad = " ".repeat(n.len());
@@ -473,6 +483,8 @@ pub struct Outcome<'a> {
     /// With no output written, the output file of an earlier build, kept
     /// as it was.
     pub kept: Option<String>,
+    /// The directory of the output file.
+    pub dir: String,
     /// The log file.
     pub log: &'a str,
     /// The time the build took.
@@ -596,9 +608,19 @@ fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
         .map(|o| format!(" ({o})"))
         .unwrap_or_default();
     let place = match (&d.file, d.line) {
-        (Some(f), Some(l)) => format!("  {}", s.paint("2", &format!("{}:{l}", shown_path(f)))),
-        (Some(f), None) => format!("  {}", s.paint("2", shown_path(f))),
+        (Some(f), Some(l)) => format!("{}:{l}", shown_path(f)),
+        (Some(f), None) => shown_path(f).to_owned(),
         _ => String::new(),
+    };
+    let place = match &d.file {
+        Some(f) => format!(
+            "  {}",
+            s.paint(
+                "2",
+                &crate::console::link(&crate::console::file_url(f, d.line, None), &place)
+            )
+        ),
+        None => place,
     };
     let _ = writeln!(out, "{head}{origin}: {}{place}", d.message);
 }
@@ -781,7 +803,9 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         let mut parts = Vec::new();
         match (end.output, &end.kept) {
             (Some((name, pages, bytes)), _) => {
-                parts.push(s.paint("1", name));
+                let path = std::path::Path::new(&end.dir).join(name);
+                let url = crate::console::file_url(&path.to_string_lossy(), None, None);
+                parts.push(s.paint("1", &crate::console::link(&url, name)));
                 parts.push(plural(*pages as usize, "page"));
                 parts.push(format!("{} KB", bytes.div_ceil(1024)));
             }
@@ -817,7 +841,8 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
             parts.push(counts.join(", "));
         }
         if show_log {
-            parts.push(format!("log {}", end.log));
+            let url = crate::console::file_url(end.log, None, None);
+            parts.push(format!("log {}", crate::console::link(&url, end.log)));
         }
         let mark = if ok {
             s.paint("1;32", "✓")
@@ -902,6 +927,7 @@ mod tests {
         Outcome {
             output,
             kept: kept.map(str::to_owned),
+            dir: ".".to_owned(),
             log: "l.log",
             seconds: 0.5,
             passes: 2,

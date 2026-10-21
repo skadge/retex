@@ -223,6 +223,37 @@ selects
 .B short
 too.
 .TP
+.BR \-\-hyperlinks= { auto , always , never }
+Make the locations of the messages, the PDF and the log clickable
+(OSC 8 hyperlinks; the text does not change):
+.B auto
+(the default) on terminals known to support them (iTerm2, WezTerm,
+kitty, foot, Ghostty, Alacritty, Konsole, VTE terminals such as GNOME
+Terminal, Windows Terminal, VS Code), not inside
+.B screen
+or
+.BR tmux .
+.TP
+.BI \-\-hyperlink\-format= FORMAT
+Where a location opens:
+.B file
+(the default: the file, with the system's handler),
+.BR vscode ,
+.BR vscodium ,
+.BR cursor ,
+.BR textmate ,
+.B macvim
+(the editor, at the line),
+.B kitty
+(kitty's open actions, at the line), or a template with
+.BR {path} ,
+.BR {line} ,
+.B {column}
+and
+.BR {host} .
+Also
+.BR RETEX_HYPERLINK_FORMAT .
+.TP
 .BR \-q ", " \-\-quiet
 Show only the errors, and the summary line only when the build failed;
 no progress line.

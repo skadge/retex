@@ -93,6 +93,10 @@ pub struct Args {
     pub quiet: bool,
     /// `--verbose`: every warning in full, the passes and the tools run.
     pub verbose: bool,
+    /// `--hyperlinks`: when to make locations and files clickable.
+    pub hyperlinks: crate::console::LinkChoice,
+    /// `--hyperlink-format`: the URL of a location.
+    pub hyperlink_format: Option<String>,
     /// `--color`: when to colour messages and reports.
     pub color: crate::console::ColorChoice,
     /// `--no-clear`: `--watch` keeps the previous builds' messages on
@@ -183,6 +187,8 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("interactive", Arg::No),
     ("no-clear", Arg::No),
     ("color", Arg::Required),
+    ("hyperlinks", Arg::Required),
+    ("hyperlink-format", Arg::Required),
     ("quiet", Arg::No),
     ("message-format", Arg::Required),
     ("verbose", Arg::No),
@@ -322,6 +328,20 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
             })
         }
         "verbose" => a.verbose = true,
+        "hyperlinks" => {
+            use crate::console::LinkChoice;
+            a.hyperlinks = match v().as_str() {
+                "auto" => LinkChoice::Auto,
+                "always" => LinkChoice::Always,
+                "never" => LinkChoice::Never,
+                other => {
+                    return Err(format!(
+                        "--hyperlinks takes auto, always or never, not {other:?}"
+                    ));
+                }
+            }
+        }
+        "hyperlink-format" => a.hyperlink_format = value,
         "color" => {
             use crate::console::ColorChoice;
             a.color = match v().as_str() {
