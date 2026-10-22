@@ -17,9 +17,11 @@
 //!   `Normal`, `Roman`, `Bold`, `Italic`, `Oblique`, `Bold Italic`, `Bold
 //!   Oblique`; `Black`, `Light` or `SemiBold` members are found by their
 //!   full names only (`Noto Sans` is `NotoSans-Regular`, not
-//!   `NotoSans-Black`). Without a member of the requested style the
-//!   regular one is used (`Latin Modern Roman Demi/BI` is the demi
-//!   regular, not its oblique).
+//!   `NotoSans-Black`). Of several regular members, the one whose full or
+//!   PostScript name ends in `Regular` wins (`Fira Sans` is
+//!   `FiraSans-Regular`, not `FiraSans-Book`). Without a member of the
+//!   requested style the regular one is used (`Latin Modern Roman
+//!   Demi/BI` is the demi regular, not its oblique).
 //! * Fonts without optical sizes come first: `EB Garamond` at 8pt is the
 //!   TeX tree's (or a user's) `EBGaramond-Regular`, not the installed
 //!   `EBGaramond08-Regular`, whose size range contains 8pt. Among optical
@@ -467,6 +469,13 @@ impl NameDatabase {
                 })
                 .collect();
         }
+        if style == Style::Regular {
+            // Of several regular members, the one named so (FiraSans-Regular,
+            // not FiraSans-Book).
+            cands.sort_by_key(|e| {
+                !(e.fullname.ends_with("regular") || e.psname.ends_with("regular"))
+            });
+        }
         if cands.is_empty() {
             // A family without the requested style falls back to its
             // regular member (e.g. "Latin Modern Math/B").
@@ -548,6 +557,23 @@ mod tests {
         assert_eq!(
             db.lookup("Fira Mono", Style::Italic, 0),
             Some(Path::new("FiraMono-Oblique"))
+        );
+    }
+
+    #[test]
+    fn regular_member_named_so() {
+        let book = entry("FiraSans-Book", "Fira Sans", Some(Style::Regular), None);
+        let regular = entry("FiraSans-Regular", "Fira Sans", Some(Style::Regular), None);
+        let db = NameDatabase {
+            entries: vec![book, regular],
+        };
+        assert_eq!(
+            db.lookup("Fira Sans", Style::Regular, 0),
+            Some(Path::new("FiraSans-Regular"))
+        );
+        assert_eq!(
+            db.lookup("Fira Sans Book", Style::Regular, 0),
+            Some(Path::new("FiraSans-Book"))
         );
     }
 
