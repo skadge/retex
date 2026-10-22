@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -242,8 +242,26 @@ fn ships_bbl(src: &Path, main: &str) -> bool {
 }
 
 /// The `lualatex --version` line, part of the reference cache key.
+/// The reference engine's version and the state of the TeX installation
+/// (the modification times of its `ls-R` databases): references made
+/// before installing packages are stale.
 pub fn lualatex_version() -> String {
-    lualatex().version_line()
+    let mut version = lualatex().version_line();
+    let lsr = Command::new("kpsewhich")
+        .args(["-all", "ls-R"])
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    for path in lsr.lines().filter(|l| !l.is_empty()) {
+        let time = std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        version.push_str(&format!(" {path}@{time}"));
+    }
+    version
 }
 
 fn reference_key(entry: &Entry, version: &str) -> String {
