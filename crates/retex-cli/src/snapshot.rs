@@ -263,6 +263,14 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
         // A new build (`--watch`) started the spinner again in this
         // process; the pass forked next draws it.
         crate::progress::suspend();
+        // A pass resumed from the snapshot (or a page checkpoint) writes
+        // on into the files open then, which must still be there.
+        if !first && !engine.outputs_intact(&outputs) {
+            if debug() {
+                eprintln!("[passes] snapshot not usable: an output file was removed");
+            }
+            give_up(&mut driver);
+        }
         let resumed = if from_page {
             pages.as_mut().and_then(crate::pages::Holder::resume)
         } else {

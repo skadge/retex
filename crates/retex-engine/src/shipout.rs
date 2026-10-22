@@ -58,6 +58,13 @@ pub trait Backend {
         Ok(())
     }
 
+    /// Whether a pass can resume from the snapshot taken at
+    /// [`suspend`](Self::suspend): the output file is still there, at least
+    /// as long as then (a failed build may have removed it).
+    fn resumable(&self) -> bool {
+        true
+    }
+
     /// A fingerprint of the state that decides what the backend writes
     /// from now on (see [`crate::fingerprint`]): not what it wrote.
     fn fingerprint(&mut self) -> u64 {

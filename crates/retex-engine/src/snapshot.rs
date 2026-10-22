@@ -67,6 +67,18 @@ impl Engine {
         out
     }
 
+    /// Whether the output files listed by
+    /// [`snapshot_outputs`](Self::snapshot_outputs) are still there, at
+    /// least as long as at the snapshot, so that a pass can resume from
+    /// it: a failed build may have removed one (the PDF file of a build
+    /// that shipped no page).
+    pub fn outputs_intact(&self, outputs: &[OpenOutput]) -> bool {
+        self.backend.as_ref().is_none_or(|b| b.resumable())
+            && outputs
+                .iter()
+                .all(|o| std::fs::metadata(&o.path).is_ok_and(|m| m.len() >= o.len))
+    }
+
     /// In a process resumed from a snapshot: reopens the output files
     /// listed by [`snapshot_outputs`](Self::snapshot_outputs), truncated to
     /// their length at the snapshot.
@@ -75,7 +87,10 @@ impl Engine {
             b.resume()?;
         }
         for o in outputs {
-            let mut f = std::fs::OpenOptions::new().write(true).open(&o.path)?;
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .open(&o.path)
+                .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", o.path.display())))?;
             f.set_len(o.len)?;
             f.seek(SeekFrom::End(0))?;
             match o.stream {

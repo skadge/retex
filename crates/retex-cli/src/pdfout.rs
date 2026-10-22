@@ -730,12 +730,26 @@ impl Backend for PdfBackend {
         Ok(())
     }
 
+    fn resumable(&self) -> bool {
+        match (&self.doc, self.snapshot_len) {
+            (Some(_), Some(len)) => {
+                std::fs::metadata(&self.first_path).is_ok_and(|m| m.len() >= len)
+            }
+            _ => true,
+        }
+    }
+
     fn resume(&mut self) -> std::io::Result<()> {
         if let (Some(doc), Some(len)) = (self.doc.as_mut(), self.snapshot_len) {
             // A file moved for `--watch` is back under its first name, with
             // the same content, by the time a pass resumes.
             self.path = self.first_path.clone();
-            let mut f = std::fs::OpenOptions::new().write(true).open(&self.path)?;
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .open(&self.path)
+                .map_err(|e| {
+                    std::io::Error::new(e.kind(), format!("{}: {e}", self.path.display()))
+                })?;
             f.set_len(len)?;
             f.seek(std::io::SeekFrom::End(0))?;
             *doc.output_mut().get_mut() = f;
