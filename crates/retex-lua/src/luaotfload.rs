@@ -38,6 +38,11 @@ pub struct FontState {
     /// `scaled` request (a computed size) and an `at` request for the same
     /// size give two fonts.
     ids: HashMap<(usize, bool), u32>,
+    /// Engine font id of each TeX metric file request (as written, and
+    /// its size or negated scale): luaotfload returns the font of an
+    /// identical request (observed: `cmr10` and `cmr10 scaled 1000` are
+    /// one font, `cmr10 at 10pt` and `file:cmr10` others).
+    tfm_ids: HashMap<(String, i32), u32>,
     /// Whether the installed luaotfload is older than 3.29 (read once
     /// from `luaotfload.sty`): those versions give fonts their design
     /// size (so `\fontname` has no `at` clause at that size), 3.29 gives
@@ -579,6 +584,15 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         .app_data_ref::<Rc<RefCell<FontState>>>()
         .map(|s| s.clone())
         .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
+    if let Some(&id) = state.borrow().tfm_ids.get(&(name.to_owned(), size)) {
+        return Ok(Value::Integer(i64::from(id)));
+    }
+    let remember = |id: u32| {
+        state
+            .borrow_mut()
+            .tfm_ids
+            .insert((name.to_owned(), size), id);
+    };
     // An anonymous request is a TeX metric file if there is one (the
     // first step of luaotfload's "tex,path,name" anonymous lookup).
     if let Ok(req) = retex_font::FontRequest::parse(name)
@@ -592,6 +606,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             f
         })?;
         if let Some(i) = id {
+            remember(i);
             return Ok(Value::Integer(i64::from(i)));
         }
     }
@@ -659,6 +674,9 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             }
             f
         })?;
+        if let Some(i) = id {
+            remember(i);
+        }
         return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
     let key = (Arc::as_ptr(&font) as usize, size < 0);
