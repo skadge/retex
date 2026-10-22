@@ -186,6 +186,20 @@ Status of #7, first part (`native/etoolbox.rs`): etoolbox's `\ifblank` and
 `RETEX_IFBLANK_CASES=5000`): the second ACM article 36.0 to 35.4 G, the
 proposal 33.9 to 33.1 G.
 
+**Lua functions.** Under LuaTeX, expl3's intarrays are Lua functions
+(`expl3.lua`) called through `\luafunction`; l3regex keeps its matcher
+state in them, so regex-heavy documents (mhchem, tabularray) make
+millions of calls per pass. Calling a function directly instead of
+compiling a chunk, and keeping the lent engine in the Lua state's app
+data, made the calls cheap; the functions themselves now run natively
+(`retex-lua/src/intarray.rs`: recognised by their stripped bytecode and
+the library functions they captured, on expl3's own tables, with the
+same `RETEX_NO_NATIVE` and `RETEX_NATIVE_DEBUG`). User time per pass,
+before and after the natives (lualatex): tabularray's documentation
+158 s to 101 s (91 s), arXiv 2207.01162 (mhchem) 7.7 s to 4.9 s
+(5.8 s), an l3regex benchmark 5.1 s to 2.7 s (3.5 s). What remains is
+TeX macro work in l3regex.
+
 **Older TeX Live versions.** The natives also know the definitions of TeX
 Live 2022, 2023 and 2024 (LaTeX 2022-11 to 2024-11, expl3 2023-02 to
 2025-01, pgf 3.1.10, xcolor 2.14 to 3.02): pgf 3.1.10's parser, the older
