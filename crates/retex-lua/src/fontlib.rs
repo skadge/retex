@@ -377,10 +377,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             };
             let info = crate::fonttable::font_from_table(&tbl)?;
             // Observed: a font defined from Lua holds a Lua reference.
-            with_engine(lua, |e| {
+            let f = with_engine(lua, |e| {
                 e.nodes.lua_refs.font_defined(false);
-                i64::from(e.register_font(info))
-            })
+                e.register_font(info)
+            })?;
+            crate::fonttable::attach_commands(lua, &tbl, f)?;
+            Ok(i64::from(f))
         })?,
     )?;
     t.set(

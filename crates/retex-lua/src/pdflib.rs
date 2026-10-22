@@ -108,7 +108,7 @@ const TEXT_VARS: &[(&str, TextField)] = &[
 ];
 
 /// Literal modes accepted by `pdf.print` and `pdf.newcolorstack`.
-const MODES: &[(&str, u8)] = &[
+pub(crate) const MODES: &[(&str, u8)] = &[
     ("origin", literal_mode::ORIGIN),
     ("page", literal_mode::PAGE),
     ("direct", literal_mode::DIRECT),
@@ -162,7 +162,12 @@ fn integer_number(v: &Value) -> Option<i64> {
 }
 
 /// `luaL_checkinteger` for argument `argn` of function `fname`.
-fn check_integer(lua: &Lua, v: Option<&Value>, argn: usize, fname: &str) -> mlua::Result<i64> {
+pub(crate) fn check_integer(
+    lua: &Lua,
+    v: Option<&Value>,
+    argn: usize,
+    fname: &str,
+) -> mlua::Result<i64> {
     let bad = |msg: String| err(format!("bad argument #{argn} to '{fname}' ({msg})"));
     let Some(v) = v else {
         return bad("number expected, got no value".into());
@@ -177,7 +182,7 @@ fn check_integer(lua: &Lua, v: Option<&Value>, argn: usize, fname: &str) -> mlua
 }
 
 /// A string argument the way `lua_isstring` sees it (numbers count).
-fn coerce_bytes(lua: &Lua, v: &Value) -> mlua::Result<Option<Vec<u8>>> {
+pub(crate) fn coerce_bytes(lua: &Lua, v: &Value) -> mlua::Result<Option<Vec<u8>>> {
     Ok(match v {
         Value::String(s) => Some(s.as_bytes().to_vec()),
         Value::Integer(_) | Value::Number(_) => {

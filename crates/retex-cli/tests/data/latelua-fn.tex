@@ -1,0 +1,40 @@
+% Functions as \latelua data (run with the plain format: IniTeX keeps
+% an empty string): called at shipout with the whatsit, they can insert
+% nodes after it, which are output next; with vf.* in the virtual
+% characters they output, this is how luapstricks draws.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=200pt
+\showboxdepth=100 \showboxbreadth=100
+\font\x=cmr10 \x
+\directlua{
+local base = font.current()
+function P(s) texio.write_nl("log", "@" .. s .. ": " .. table.concat({pdf.getpos()}, ",")) end
+local vfid = font.define{
+  name = "vf", size = 655360,
+  characters = {
+    [1] = {commands = {{"lua", function(f)
+      P("glyph")
+      vf.fontid(base) vf.char(72) vf.pdf("(from vf)")
+    end}}},
+  },
+}
+local n = node.new("whatsit", node.subtype("late_lua"))
+n.data = function(w, ...)
+  P("late " .. type(w) .. " " .. select("\string#", ...) .. " " .. w.id .. " " .. w.subtype)
+  pdf.print("(late print)")
+  local g = node.new("glyph") g.font = base g.char = 70
+  local h = node.new("hlist") h.head = g h.direction = 0
+  node.insert_after(w, w, h)
+  local g2 = node.new("glyph", 256) g2.font = vfid g2.char = 1
+  node.insert_after(w, h, g2)
+end
+tex.box[0] = node.hpack(n)
+local m = node.new("whatsit", node.subtype("late_lua"))
+m.data = function() P("second") end
+tex.box[1] = node.hpack(m)
+texio.write_nl("log", "@type " .. type(m.data))
+}
+\setbox0\hbox{A\box0 B\vbox{\box1 \hbox{C}}D}
+\showbox0
+\shipout\copy0
+\bye

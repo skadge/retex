@@ -1,0 +1,36 @@
+BT
+/F51 9.96264 Tf
+1 0 0 1 72 115.298 Tm [(A)]TJ
+ET
+1 0 0 1 79.472 115.298 cm
+(late print)1 0 0 1 -79.472 -115.298 cm
+BT
+/F51 9.96264 Tf
+1 0 0 1 79.472 115.298 Tm [(F)652(H)]TJ
+ET
+1 0 0 1 86.944 115.298 cm
+(from vf)
+1 0 0 1 -86.944 -115.298 cm
+BT
+/F51 9.96264 Tf
+1 0 0 1 79.472 115.298 Tm [(BCD)]TJ
+ET
+
+--
+@type function
+> \box0=
+\hbox(12.0+0.0)x29.4445, direction TLT
+.\x A
+.\hbox(0.0+0.0)x0.0, direction TLT
+..\latelua0 <function reference 782>
+.\x B
+.\vbox(12.0+0.0)x7.22223, direction TLT
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\latelua0 <function reference 783>
+..\glue(\baselineskip) 5.16669
+..\hbox(6.83331+0.0)x7.22223, direction TLT
+...\x C
+.\x D
+@late userdata 0 8 8: 5227807,7584482
+@glyph: 5227807,7584482
+@second: 5692022,8370914])</usr/share/texlive/texmf-dist/fonts/type1/public/amsf

@@ -497,6 +497,13 @@ impl Content {
     /// Writes a literal at position (`x`, `y`) (used by
     /// [`LiteralMode::Origin`] only).
     pub fn literal(&mut self, mode: LiteralMode, x: Sp, y: Sp, data: &[u8]) {
+        self.print(mode, x, y, data);
+        self.buf.push(b'\n');
+    }
+
+    /// Writes `data` as [`literal`](Self::literal) does, without the
+    /// newline after it (`pdf.print`).
+    pub fn print(&mut self, mode: LiteralMode, x: Sp, y: Sp, data: &[u8]) {
         match mode {
             LiteralMode::Origin => {
                 self.end_text();
@@ -520,7 +527,6 @@ impl Content {
             }
         }
         self.buf.extend_from_slice(data);
-        self.buf.push(b'\n');
     }
 
     /// Draws image XObject `/Im<n>` with its lower-left corner at

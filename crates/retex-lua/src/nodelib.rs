@@ -2571,7 +2571,7 @@ fn lua_refs(lua: &Lua) -> mlua::Result<Table> {
 
 /// The table of Lua values kept by reference, with the values of the
 /// references node copies made since the last call.
-fn lua_refs_synced(lua: &Lua) -> mlua::Result<Table> {
+pub(crate) fn lua_refs_synced(lua: &Lua) -> mlua::Result<Table> {
     let refs = lua_refs(lua)?;
     let copies = with_engine(lua, |e| std::mem::take(&mut e.nodes.lua_refs.copies))?;
     for (new, old) in copies {
@@ -2583,7 +2583,7 @@ fn lua_refs_synced(lua: &Lua) -> mlua::Result<Table> {
 
 /// Keeps a Lua value by reference; returns its number (see
 /// [`retex_engine::nodes::LuaRefs`]; they only show in box displays).
-fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
+pub(crate) fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
     let refs = lua_refs_synced(lua)?;
     let n = with_engine(lua, |e| e.nodes.lua_refs.take())?;
     refs.raw_set(n, v)?;
@@ -2656,6 +2656,7 @@ fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) ->
         LateData::Tokens(t) => {
             R::S(e.print_to_string(|e| e.show_token_list(t, 0, t.len(), i64::MAX)))
         }
+        LateData::Function { reference } => R::L(*reference),
     };
     match (w, key) {
         (Whatsit::Special { data }, "data") => R::S(data.clone()),
@@ -2748,6 +2749,17 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
     };
     let late = match (&s, key) {
         (Some(s), "data") => Some(lua_string(s.clone())?),
+        // Observed: a function as `\latelua` data is kept by reference,
+        // except in IniTeX, which keeps an empty string.
+        (None, "data" | "string") if matches!(v, Value::Function(_)) && late_lua(lua, p)? => {
+            Some(if ini {
+                LateData::Bytes(Vec::new())
+            } else {
+                LateData::Function {
+                    reference: lua_ref(lua, v.clone())?,
+                }
+            })
+        }
         _ => None,
     };
     with_engine(lua, |e| {
@@ -2775,6 +2787,14 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
         {
             e.nodes.lua_refs.release(r);
         }
+    })
+}
+
+/// Whether `p` is a `late_lua` whatsit.
+fn late_lua(lua: &Lua, p: NodeRef) -> mlua::Result<bool> {
+    with_engine(lua, |e| match &e.nodes.get(p).data {
+        NodeData::Whatsit(w) => matches!(&**w, retex_engine::nodes::Whatsit::LateLua { .. }),
+        _ => false,
     })
 }
 

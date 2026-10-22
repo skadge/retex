@@ -729,6 +729,13 @@ pub enum LateData {
         /// The reference number shown.
         reference: i32,
     },
+    /// A Lua function (`\latelua` data set from Lua), called at shipout
+    /// with the whatsit; the host keeps it under its reference number
+    /// (observed: shown as `<function reference N>`).
+    Function {
+        /// The reference number.
+        reference: i32,
+    },
 }
 
 impl LateData {
@@ -736,7 +743,7 @@ impl LateData {
     pub fn bytes(&self) -> Option<&[u8]> {
         match self {
             LateData::Bytes(b) | LateData::Lua { data: b, .. } => Some(b),
-            LateData::Tokens(_) => None,
+            LateData::Tokens(_) | LateData::Function { .. } => None,
         }
     }
 }
@@ -899,7 +906,7 @@ fn lua_ref_mut(data: &mut NodeData) -> Option<&mut i32> {
     match data {
         NodeData::Whatsit(w) => match &mut **w {
             Whatsit::LateLua {
-                data: LateData::Lua { reference, .. },
+                data: LateData::Lua { reference, .. } | LateData::Function { reference },
                 ..
             }
             | Whatsit::PdfLiteral {

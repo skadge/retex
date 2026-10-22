@@ -1,0 +1,103 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Virtual fonts defined from Lua: the commands of their characters and
+% the vf library their lua commands draw with.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=200pt
+\font\x=cmr10 \x
+\directlua{
+local base = font.current()
+function P(s) texio.write_nl("log", "@" .. s .. ": " .. table.concat({pdf.getpos()}, ",")) end
+function SHIP(id, chars)
+  local head
+  for i = string.len(chars), 1, -1 do
+    local g = node.new("glyph") g.font = id g.char = string.byte(chars, i)
+    g.next = head head = g
+  end
+  tex.box[0] = node.hpack(head)
+  tex.shipout(0)
+end
+% Table commands; the font's size scales nothing.
+local a = font.define{
+  name = "vfa", size = 1310720,
+  fonts = {{id = base}, {name = "cmr10", size = 327680}},
+  characters = {
+    [65] = {width = 655360, height = 655360, commands = {
+      {"push"}, {"right", 65536}, {"char", 66}, {"pop"},
+      {"down", -200000}, {"special", "pdf: 1 0 0 rg"},
+      {"rule", 500000, 20000}, {"pdf", "0 g"},
+      {"pdf", "page", "(page mode)"}, {"pdf", "direct", "(direct mode)"},
+      {"lua", "P('string code')"},
+      {"comment", "ignored"}, {"nop"},
+      {"slot", 2, 67}, {"char", 68}, {"font", 1}, {"char", 69},
+    }},
+    [70] = {width = 100000, commands = {{"right", 1000}, {"char", 65}}},
+  },
+}
+SHIP(a, "AF")
+% The vf library: moves and rules are fix_words scaled by the size of the
+% virtual font, whatever the current font; lua commands share the
+% packet's position and font with the other commands.
+local small = font.define{name = "small", size = 327680, fonts = {{id = base}},
+  characters = {[66] = {width = 1, commands = {{"char", 66}}}}}
+local b = font.define{
+  name = "vfb", size = 1310720,
+  fonts = {{id = base}},
+  characters = {
+    [65] = {width = 655360, commands = {
+      {"lua", function(f, c)
+        P("function " .. f .. " " .. c)
+        vf.right(100000) P("right") vf.down(100000) P("down")
+        vf.char(67) P("char")
+        vf.fontid(small) vf.right(100000) P("fontid") vf.char(66) P("char virtual")
+        vf.push() vf.right(5) vf.pop() P("push pop")
+        vf.nop() vf.special("pdf: (special)") P("special")
+        vf.pdf("(vf.pdf)") vf.pdf("page", "(vf.pdf page)") vf.pdf("text", "(vf.pdf text)")
+        vf.rule(500000, 100000) P("rule")
+        local out = {}
+        for _, v in ipairs({1, 3, -3, 7, -7, 1048575, 123457, -123457, 5000000}) do
+          local x0 = pdf.getpos() vf.right(v) local x1 = pdf.getpos()
+          table.insert(out, tostring(x1 - x0))
+        end
+        texio.write_nl("log", "@scaled: " .. table.concat(out, " "))
+      end},
+      {"right", 1000}, {"lua", function() P("after") end}, {"char", 68},
+    }},
+  },
+}
+SHIP(b, "A")
+% vf.node outputs the first node of the list if it is a box, at the
+% current point without its shift, and does not move; without a fonts
+% table, the packet's characters come from the font itself but vf.char
+% has no font before vf.fontid.
+local c = font.define{
+  name = "vfc", size = 655360,
+  characters = {
+    [66] = {width = 100000, commands = {{"rule", 3000, 100000}}},
+    [67] = {width = 100000, commands = {{"char", 66}, {"rule", 6000, 200000}}},
+    [65] = {width = 655360, commands = {
+      {"lua", function(f)
+        P("vfc")
+        local g = node.new("glyph") g.font = base g.char = 67
+        local h = node.hpack(g)
+        h.shift = 100000
+        local g2 = node.new("glyph") g2.font = base g2.char = 68
+        h.next = node.hpack(g2)
+        vf.node(node.direct.todirect(h)) P("node")
+        node.flush_list(h)
+        local g3 = node.new("glyph") g3.font = base g3.char = 69
+        local v = node.vpack(node.hpack(g3))
+        vf.node(node.direct.todirect(v)) P("vlist")
+        node.flush_list(v)
+        local r = node.new("rule") r.width = 70000 r.height = 70000 r.depth = 0
+        vf.node(node.direct.todirect(r)) P("rule node")
+        node.free(r)
+        vf.char(66) P("no font")
+        vf.fontid(f) vf.char(66) P("fontid")
+      end},
+    }},
+  },
+}
+SHIP(c, "AC")
+}
+\end

@@ -199,6 +199,7 @@ impl Engine {
             outer_text_dirs: Vec::new(),
             outer_math_dirs: Vec::new(),
             pending_forms: Vec::new(),
+            vf_frames: Vec::new(),
             form_objects: Vec::new(),
             written_sink: crate::files::WrittenSink::default(),
             math_glues: Vec::new(),

@@ -1313,6 +1313,12 @@ impl<W: Write> Document<W> {
         Ok(())
     }
 
+    /// `pdf.print`: a literal without a newline after it.
+    pub fn print(&mut self, mode: LiteralMode, x: Sp, y: Sp, data: &[u8]) -> Result<(), Error> {
+        self.open()?.content.print(mode, x, y, data);
+        Ok(())
+    }
+
     /// `\pdfextension save` at (`x`, `y`).
     pub fn save(&mut self, x: Sp, y: Sp) -> Result<(), Error> {
         self.open()?.content.save(x, y);

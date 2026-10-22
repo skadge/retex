@@ -2,9 +2,12 @@
 //! or `font.define`) into engine fonts (LuaTeX manual chapter 6).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
-use mlua::Table;
-use retex_engine::fonts::{CharMetrics, FontInfo, FontKind, LigKernStep, LigOp};
+use mlua::{Lua, Table, Value};
+use retex_engine::fonts::{
+    CharMetrics, FontInfo, FontKind, LigKernStep, LigOp, PacketCommand, VirtualFont,
+};
 
 /// Builds a [`FontInfo`] from a Lua font table.
 pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
@@ -106,4 +109,161 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
     info.skew_char = t.get::<Option<i32>>("skewchar")?.unwrap_or(i32::MIN);
     info.kind = FontKind::OpenType;
     Ok(info)
+}
+
+/// Makes font `f`, defined from Lua table `t`, a virtual font if some of
+/// its characters have `commands` (LuaTeX manual, "Virtual fonts"): loads
+/// the fonts of its `fonts` table (by default the font itself) and
+/// attaches the packets. Runs with the engine lent to Lua.
+pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
+    let Some(cs) = t.get::<Option<Table>>("characters")? else {
+        return Ok(());
+    };
+    let mut packets: HashMap<u32, Box<[PacketCommand]>, retex_engine::hash::FastHash> =
+        HashMap::default();
+    for pair in cs.pairs::<i64, Table>() {
+        let (c, ct) = pair?;
+        if let Some(cmds) = ct.get::<Option<Table>>("commands")? {
+            packets.insert(c as u32, packet(lua, &cmds)?.into_boxed_slice());
+        }
+    }
+    if packets.is_empty() {
+        return Ok(());
+    }
+    let mut fonts = Vec::new();
+    match t.get::<Option<Table>>("fonts")? {
+        Some(ft) => {
+            for entry in ft.sequence_values::<Value>() {
+                let Value::Table(entry) = entry? else {
+                    fonts.push(0);
+                    continue;
+                };
+                fonts.push(local_font(lua, &entry, f)?);
+            }
+        }
+        None => fonts.push(f),
+    }
+    crate::with_engine(lua, |e| {
+        e.fonts.fonts[f as usize].vf = Some(Rc::new(VirtualFont { fonts, packets }));
+    })
+}
+
+/// The engine font of an entry of a virtual font's `fonts` table: `{ id
+/// = n }` (0 is the font `f` itself) or `{ name = s, size = n }`, which
+/// is loaded unless a font of that name and size is (as for the local
+/// fonts of VF files).
+fn local_font(lua: &Lua, entry: &Table, f: u32) -> mlua::Result<u32> {
+    if let Some(id) = entry.get::<Option<i64>>("id")? {
+        return crate::with_engine(lua, |e| match id {
+            0 => f,
+            _ if e.font_exists(id as i32) => id as u32,
+            _ => 0,
+        });
+    }
+    let Some(name) = entry.get::<Option<mlua::String>>("name")? else {
+        return Ok(0);
+    };
+    let name = name.as_bytes().to_vec();
+    let size = entry.get::<Option<i32>>("size")?.unwrap_or(655360);
+    let existing = crate::with_engine(lua, |e| {
+        (1..e.fonts.fonts.len()).find(|&g| {
+            let fi = &e.fonts.fonts[g];
+            fi.size == size && fi.name == name
+        })
+    })?;
+    if let Some(g) = existing {
+        return Ok(g as u32);
+    }
+    crate::with_engine(lua, |e| e.load_font(&name, size).unwrap_or(0))
+}
+
+/// The packet of one character's `commands` table.
+fn packet(lua: &Lua, cmds: &Table) -> mlua::Result<Vec<PacketCommand>> {
+    let num = |v: Option<&Value>| -> i64 {
+        match v {
+            Some(Value::Integer(n)) => *n,
+            Some(Value::Number(x)) => *x as i64,
+            Some(v @ Value::String(_)) => lua.coerce_integer(v.clone()).ok().flatten().unwrap_or(0),
+            _ => 0,
+        }
+    };
+    let bytes = |v: Option<&Value>| -> Option<Vec<u8>> {
+        match v {
+            Some(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            Some(v @ (Value::Integer(_) | Value::Number(_))) => lua
+                .coerce_string(v.clone())
+                .ok()
+                .flatten()
+                .map(|s| s.as_bytes().to_vec()),
+            _ => None,
+        }
+    };
+    let mut out = Vec::new();
+    for cmd in cmds.sequence_values::<Value>() {
+        let Value::Table(cmd) = cmd? else {
+            continue;
+        };
+        let items: Vec<Value> = cmd
+            .sequence_values::<Value>()
+            .collect::<mlua::Result<_>>()?;
+        let Some(Value::String(name)) = items.first() else {
+            continue;
+        };
+        let arg = |i: usize| items.get(i);
+        match name.as_bytes().as_ref() {
+            b"font" => out.push(PacketCommand::Font(num(arg(1)).wrapping_sub(1) as usize)),
+            b"char" => out.push(PacketCommand::Char(num(arg(1)) as u32)),
+            b"slot" => {
+                out.push(PacketCommand::Font(num(arg(1)).wrapping_sub(1) as usize));
+                out.push(PacketCommand::Char(num(arg(2)) as u32));
+            }
+            b"right" => out.push(PacketCommand::Right(num(arg(1)) as i32)),
+            b"down" => out.push(PacketCommand::Down(num(arg(1)) as i32)),
+            b"push" => out.push(PacketCommand::Push),
+            b"pop" => out.push(PacketCommand::Pop),
+            b"rule" => out.push(PacketCommand::Rule {
+                height: num(arg(1)) as i32,
+                width: num(arg(2)) as i32,
+            }),
+            b"special" => {
+                if let Some(s) = bytes(arg(1)) {
+                    out.push(PacketCommand::Special(s));
+                }
+            }
+            b"pdf" => {
+                // `{ "pdf", text }` writes in origin mode, `{ "pdf",
+                // mode, text }` in the named one.
+                let (mode, text) = match (bytes(arg(1)), bytes(arg(2))) {
+                    (Some(m), Some(text)) => {
+                        let mode = crate::pdflib::MODES
+                            .iter()
+                            .chain(&[("font", 5)])
+                            .find(|(n, _)| n.as_bytes() == m.as_slice())
+                            .map(|&(_, m)| m);
+                        match mode {
+                            Some(mode) => (mode, text),
+                            None => continue,
+                        }
+                    }
+                    (Some(text), None) => (retex_engine::pdfext::literal_mode::ORIGIN, text),
+                    _ => continue,
+                };
+                out.push(PacketCommand::Pdf(mode, text));
+            }
+            // Observed: each `lua` command holds a Lua reference.
+            b"lua" => {
+                if let Some(v @ (Value::String(_) | Value::Function(_))) = arg(1) {
+                    out.push(PacketCommand::Lua(crate::nodelib::lua_ref(lua, v.clone())?));
+                }
+            }
+            b"node" => {
+                if let Some(p) = arg(1).and_then(crate::nodelib::to_ref) {
+                    out.push(PacketCommand::Node(p));
+                }
+            }
+            // `nop`, `comment`, and `image` (retex has no `img` library).
+            _ => {}
+        }
+    }
+    Ok(out)
 }
