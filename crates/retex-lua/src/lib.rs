@@ -23,6 +23,7 @@ mod extras;
 mod fontlib;
 mod fontloaderlib;
 mod fonttable;
+mod intarray;
 mod kpselib;
 mod langlib;
 mod lfslib;
@@ -213,6 +214,8 @@ pub struct LuaTexHost {
     lua: Lua,
     /// The table of `\luafunction`s (`lua.get_functions_table()`).
     functions: std::cell::OnceCell<Option<mlua::Table>>,
+    /// expl3's intarray functions, run natively.
+    intarrays: intarray::Intarrays,
 }
 
 /// A sampling profiler for performance work (`RETEX_LUA_PROFILE=1`):
@@ -331,9 +334,11 @@ impl LuaTexHost {
         if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
             lua.load(PROFILER_START).set_name("=profiler").exec()?;
         }
+        let intarrays = intarray::Intarrays::new(&lua);
         Ok(Rc::new(LuaTexHost {
             lua,
             functions: std::cell::OnceCell::new(),
+            intarrays,
         }))
     }
 
@@ -530,6 +535,9 @@ impl LuaHost for LuaTexHost {
         let Ok(Value::Function(f)) = functions.raw_get::<Value>(n) else {
             return None;
         };
+        if let Some(r) = self.intarrays.call(self, engine, n, &f) {
+            return Some(r);
+        }
         Some(self.run_chunk(engine, |_| f.call::<()>(n)))
     }
 
