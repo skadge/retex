@@ -911,7 +911,16 @@ impl Driver {
             }
         };
         let done = |d: &mut Driver, r: &PassResult| {
-            d.inputs = r.read.iter().map(|(p, _)| p.clone()).collect();
+            // Files the build writes (.aux, .toc, ...) are not watched:
+            // the passes rerun until they settle, and their last writes
+            // could land after the build ends (a needless rebuild).
+            d.inputs = r
+                .read
+                .iter()
+                .map(|(p, _)| p)
+                .filter(|p| !r.written.iter().any(|(w, _)| w == *p))
+                .cloned()
+                .collect();
             d.inputs.extend(r.watched.iter().cloned());
             if d.args.recorder {
                 write_recorder(&d.opts, r);
@@ -1580,6 +1589,9 @@ impl retex_engine::shipout::Backend for LazyPdf {
             Some(b) => b.splice(prefix, from, saved, cut, to),
             None => Err(std::io::Error::other("no output")),
         }
+    }
+    fn resumable(&self) -> bool {
+        self.inner.as_ref().is_none_or(|b| b.resumable())
     }
     fn resume(&mut self) -> std::io::Result<()> {
         self.inner.as_mut().map_or(Ok(()), |b| b.resume())
