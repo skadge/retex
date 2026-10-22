@@ -1,6 +1,7 @@
 % Font ids of repeated requests (input by otf-ids-ini.tex and
 % otf-ids-latex.tex; see tests/otf.rs): an `at` request and a `scaled`
-% request of the same size give two fonts; each is reused.
+% request of the same size give two fonts; each is reused. Also the codes
+% of named glyphs (`resources.unicodes`, used by fontawesome5).
 \font\a={[lmroman7-regular]:+tlig;} at 7pt
 \font\b={[lmroman7-regular]:+tlig;}
 \font\c={[lmroman7-regular]:+tlig;} at 7pt
@@ -13,6 +14,10 @@
   for _, cs in ipairs{"a", "b", "c", "d", "e", "f"} do
     local id = font.id(cs)
     out:write(cs, " ", id - base, " ", math.floor(font.getfont(id).size), "\string\n")
+  end
+  local unicodes = font.getfont(base).resources.unicodes
+  for _, name in ipairs{"A", "fi", "f_f", "Euro", "dotlessi", "uni0237", "nonexistent"} do
+    out:write(name, " ", tostring(unicodes[name]), "\string\n")
   end
   out:close()
 }
