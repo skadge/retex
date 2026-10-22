@@ -106,6 +106,15 @@ pub trait LuaHost {
         None
     }
 
+    /// Sets entries of expl3's intarrays (l3intarray under LuaTeX keeps
+    /// them in Lua tables), as `\__intarray_gset:w` does: for each
+    /// `(array, first, values)`, entry `first + k` of the array numbered
+    /// `array` (`\__intarray:w <array>`) gets `values[k]`. `false`, with
+    /// nothing changed, when the arrays are not reachable natively.
+    fn intarray_set(&self, _writes: &[(i64, i64, &[i64])]) -> bool {
+        false
+    }
+
     /// Data to store in the format file (e.g. `lua.bytecode`).
     fn dump(&self, _engine: &mut Engine) -> Vec<u8> {
         Vec::new()

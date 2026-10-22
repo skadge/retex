@@ -261,6 +261,47 @@ impl Intarrays {
         Some(run(host, engine, &native, b, h).map_err(|e| crate::lua_error_message(&e)))
     }
 
+    /// Writes entries of the arrays, for native code doing what the TeX
+    /// code would do with `\__intarray_gset:w` (see
+    /// [`retex_engine::LuaHost::intarray_set`]): through the `tables` of
+    /// a recognised function, so `false` before one has run.
+    pub(crate) fn set(&self, lua: &Lua, writes: &[(i64, i64, &[i64])]) -> bool {
+        let tables = self
+            .slots
+            .borrow()
+            .values()
+            .find_map(|(_, n)| n.as_ref().map(|n| n.tables.clone()));
+        let Some(tables) = tables else {
+            return false;
+        };
+        let mut targets = Vec::with_capacity(writes.len());
+        for &(array, _, _) in writes {
+            // As `__intarray_table` makes a missing array.
+            let t = match tables.raw_get::<Value>(array) {
+                Ok(Value::Table(t)) => t,
+                Ok(Value::Nil) => {
+                    let Ok(t) = lua.create_table().and_then(|t| {
+                        tables.raw_set(array, &t)?;
+                        Ok(t)
+                    }) else {
+                        return false;
+                    };
+                    t
+                }
+                _ => return false,
+            };
+            targets.push(t);
+        }
+        for (t, &(_, first, values)) in targets.iter().zip(writes) {
+            for (k, &v) in values.iter().enumerate() {
+                if t.raw_set(first + k as i64, v).is_err() {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// Recognises one of the intarray functions.
     fn classify(&self, f: &Function) -> Option<Native> {
         let b = self.builtins.as_ref()?;

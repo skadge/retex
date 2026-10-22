@@ -543,6 +543,10 @@ impl LuaHost for LuaTexHost {
         Some(self.run_chunk(engine, |_| f.call::<()>(n)))
     }
 
+    fn intarray_set(&self, writes: &[(i64, i64, &[i64])]) -> bool {
+        self.intarrays.set(&self.lua, writes)
+    }
+
     fn call_simple(&self, engine: &mut Engine, name: &str) -> Result<(), String> {
         let Some(f) = callback::get(&self.lua, name) else {
             return Ok(());
