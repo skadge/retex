@@ -109,9 +109,11 @@ pub trait LuaHost {
     /// Sets entries of expl3's intarrays (l3intarray under LuaTeX keeps
     /// them in Lua tables), as `\__intarray_gset:w` does: for each
     /// `(array, first, values)`, entry `first + k` of the array numbered
-    /// `array` (`\__intarray:w <array>`) gets `values[k]`. `false`, with
-    /// nothing changed, when the arrays are not reachable natively.
-    fn intarray_set(&self, _writes: &[(i64, i64, &[i64])]) -> bool {
+    /// `array` (`\__intarray:w <array>`) gets `values[k]`. `gset` is the
+    /// `\luafunction` number of `\__intarray_gset:w`, through which the
+    /// arrays are found. `false`, with nothing changed, when the arrays
+    /// are not reachable natively.
+    fn intarray_set(&self, _gset: i32, _writes: &[(i64, i64, &[i64])]) -> bool {
         false
     }
 

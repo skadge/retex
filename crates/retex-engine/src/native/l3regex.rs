@@ -669,6 +669,7 @@ const MORE: &[&str] = &[
     "g__regex_balance_intarray",
     "__intarray:w",
     "l__regex_end_flag0",
+    "__intarray_gset:w",
 ];
 
 /// Indices in [`Ids`] of the names of [`MORE`].
@@ -711,7 +712,8 @@ mod id {
     pub const THREAD_INFO: usize = B + 31;
     pub const INTARRAY_MARKER: usize = B + 37;
     pub const END_FLAG0: usize = B + 38;
-    pub const COUNT: usize = B + 39;
+    pub const INTARRAY_GSET_W: usize = B + 39;
+    pub const COUNT: usize = B + 40;
 }
 
 impl Ids {
@@ -1523,7 +1525,12 @@ fn commit(e: &mut Engine, p: Plan) -> bool {
         .filter(|w| !w.2.is_empty())
         .map(|(a, first, v)| (numbers[*a as usize], *first, &v[..]))
         .collect();
-    if !host.intarray_set(&writes) {
+    // \__intarray_gset:w, through which the arrays are found.
+    let gset = ids[id::INTARRAY_GSET_W].map(|c| e.eqtb.meaning(c));
+    let Some(gset) = gset.filter(|m| m.cmd == Cmd::LuaCall).map(|m| m.chr as i32) else {
+        return why::<()>("intarray functions").is_some();
+    };
+    if !host.intarray_set(gset, &writes) {
         return why::<()>("intarrays not native").is_some();
     }
     // Nothing declines from here on.

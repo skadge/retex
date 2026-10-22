@@ -543,8 +543,13 @@ impl LuaHost for LuaTexHost {
         Some(self.run_chunk(engine, |_| f.call::<()>(n)))
     }
 
-    fn intarray_set(&self, writes: &[(i64, i64, &[i64])]) -> bool {
-        self.intarrays.set(&self.lua, writes)
+    fn intarray_set(&self, gset: i32, writes: &[(i64, i64, &[i64])]) -> bool {
+        let f = self
+            .functions
+            .get_or_init(|| self.lua.named_registry_value("retex.functions").ok())
+            .as_ref()
+            .and_then(|t| t.raw_get::<mlua::Function>(gset).ok());
+        self.intarrays.set(&self.lua, gset, f.as_ref(), writes)
     }
 
     fn call_simple(&self, engine: &mut Engine, name: &str) -> Result<(), String> {
