@@ -91,7 +91,15 @@ impl Engine {
                 self.cur_cmd = Cmd::Endv;
                 break;
             }
-            self.expand();
+            if self.cur_cmd >= Cmd::Call {
+                self.expand();
+            } else {
+                // As in `get_x_token`: what a primitive expands is not
+                // executed by main control.
+                let exec = std::mem::replace(&mut self.exec_context, false);
+                self.expand();
+                self.exec_context = exec;
+            }
             self.get_next();
         }
         self.cur_tok = self.make_cur_tok();

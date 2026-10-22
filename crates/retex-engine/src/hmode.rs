@@ -36,7 +36,11 @@ impl Engine {
             if matches!(self.cur_cmd, Cmd::Letter | Cmd::OtherChar | Cmd::CharGiven) {
                 continue;
             }
+            // What a macro expands to here is executed by main control
+            // (`goto reswitch`), as after the big switch.
+            self.exec_context = true;
             self.x_token();
+            self.exec_context = false;
             match self.cur_cmd {
                 Cmd::Letter | Cmd::OtherChar | Cmd::CharGiven => continue,
                 Cmd::CharNum => {
