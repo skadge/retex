@@ -24,6 +24,15 @@ and readable messages
 .BI & FMT
 .RI [ ARGS ]
 .br
+.B retex profile
+.RI [ OPTION ].\|.\|.
+.IR TEXNAME [ \fB.tex\fP ]
+.br
+.B retex explain
+.RI [ OPTION ].\|.\|.
+.BI \e NAME\fR.\|.\|.
+.RI [ TEXNAME [ \fB.tex\fP ]]
+.br
 .B retex \-\-luaonly
 .I FILE
 .RI [ ARGS ]
@@ -89,6 +98,44 @@ includes SVG images
 \fB\eincludesvg\fR, without Inkscape), and can write the whole document
 as one SVG file.
 .\"=====================================================================
+.SH COMMANDS
+When
+.B retex
+runs under its own name and the first argument is one of these words,
+followed by more arguments, it is a command; otherwise it names the
+document, as with
+.BR luatex (1).
+.TP
+.B profile
+Typeset one pass of the document (with the auxiliary files of the last
+build) and show where the time went: the phases (preamble, pages, the
+end of the PDF) and the slowest pages, the time reading each package's
+files, the time in each package's macros (the package that defined the
+macro running: the document, a package, the class, the \*(LX kernel),
+Lua, font loading and the rest of the engine's work, and the macros
+with the most time of their own.
+The report goes to the standard output, after the usual messages.
+The time is sampled every millisecond.
+.TP
+.B explain
+Run the preamble of the document and, at \fB\ebegin{document}\fR (at the
+end of a document without one), say what each control sequence
+.I NAME
+is: a macro (its parameters and what it expands to), a primitive, or
+something else; where it was defined (file and line), and where earlier
+definitions were made; the other names with the same meaning; the command
+behind a robust command, a command with an optional argument or a
+document command (\fB\eNewDocumentCommand\fR, with its argument
+specification); whether retex runs it natively; and, for an undefined
+name, similar defined names.
+Nothing is typeset.
+Without a document, the names are explained in a minimal
+.B article
+document.
+The last argument is the document if it names a file; names may be
+given without the backslash.
+The exit status is 1 if a name is undefined.
+.\"=====================================================================
 .SH OPTIONS
 Options may start with one dash or two, may be abbreviated to a unique
 prefix, and take their value after \fB=\fR or as the next argument.
@@ -118,6 +165,14 @@ gives the classic single run.
 .B \-\-compat=lualatex
 LuaTeX's exact terminal output, one pass, auxiliary files next to the
 document.
+.TP
+.BI \-\-stacks= FILE
+With
+.BR "retex profile" :
+also write the samples to
+.I FILE
+as collapsed stacks (the frames, separated by semicolons, and the
+microseconds), for flame graph tools.
 .TP
 .B \-\-no\-aux\-dir
 Write the auxiliary files next to the document instead of under

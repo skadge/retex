@@ -439,14 +439,17 @@ impl LuaTexHost {
         f: impl FnOnce(&Lua) -> mlua::Result<R>,
     ) -> mlua::Result<R> {
         let lua = &self.lua;
-        lua.scope(|scope| {
+        engine.work_begin(retex_engine::profile::Work::Lua);
+        let r = lua.scope(|scope| {
             let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
             let prev: Value = lua.named_registry_value(ENGINE_KEY)?;
             lua.set_named_registry_value(ENGINE_KEY, ud)?;
             let r = f(lua);
             lua.set_named_registry_value(ENGINE_KEY, prev)?;
             r
-        })
+        });
+        engine.work_end();
+        r
     }
 }
 
@@ -482,6 +485,7 @@ impl LuaHost for LuaTexHost {
             ps.0.push(Vec::new());
         }
         let chunk_name = format!("=[{name}]");
+        engine.work_begin(retex_engine::profile::Work::Lua);
         let result = lua.scope(|scope| {
             let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
             let prev: Value = lua.named_registry_value(ENGINE_KEY)?;
@@ -490,6 +494,7 @@ impl LuaHost for LuaTexHost {
             lua.set_named_registry_value(ENGINE_KEY, prev)?;
             r
         });
+        engine.work_end();
         let items = lua
             .app_data_mut::<PrintStack>()
             .and_then(|mut ps| if ps.0.len() > 1 { ps.0.pop() } else { None })

@@ -23,6 +23,7 @@ pub mod cmd;
 mod cmd_gen;
 pub mod codes;
 pub mod cond;
+pub mod describe;
 pub mod diag;
 pub mod dirs;
 pub mod display;
@@ -43,7 +44,6 @@ pub mod image;
 pub mod init;
 pub mod input;
 pub mod linebreak;
-pub mod macroprof;
 pub mod maincontrol;
 pub mod math;
 pub mod mathdisplay;
@@ -63,6 +63,7 @@ pub mod prefixed;
 pub mod primitives;
 pub mod primitives_gen;
 pub mod print;
+pub mod profile;
 pub mod protrusion;
 pub mod save;
 pub mod scan;
@@ -470,8 +471,10 @@ pub struct Engine {
     /// implementations do not run there (see [`native`]). `expand` clears
     /// it on entry.
     pub one_step: bool,
-    /// The macro profiler (`RETEX_MACRO_PROFILE`).
-    pub macro_profile: Option<Box<macroprof::MacroProfile>>,
+    /// Where macros are defined (`retex profile`, `retex explain`).
+    pub origins: Option<Box<profile::Origins>>,
+    /// The sampling profiler (`retex profile`).
+    pub profiler: Option<Box<profile::Profiler>>,
     /// Integer parameters set from the command line when the job starts
     /// ([`init::Options::int_params`]).
     pub start_ints: Vec<(u32, i32)>,

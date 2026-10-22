@@ -76,7 +76,8 @@ So the plan is staged, and each stage is measured before the next one starts:
 
 ## Native libraries
 
-**Native libraries come before the stages.** `RETEX_MACRO_PROFILE` shows two
+**Native libraries come before the stages.** The macro profiler (now
+`retex profile`, see `profiling.md`) shows two
 different situations:
 - **No dominant library.** In an ordinary LaTeX document (`report.tex`), the
   cost is spread flat over thousands of tiny expl3 and LaTeX kernel macros
@@ -113,7 +114,7 @@ samples, a lower bound for the inclusive cost):
 | expl3 kernel micro-macros (`\use_i:nn`, `\exp_args:N…`, conditional endings) | everywhere | 2–3% of calls each | better served by stage 1 (generic) |
 
 **Priorities from real documents.** One pass of each of four real-world
-documents, profiled with natives on (`RETEX_MACRO_PROFILE`, `perf`):
+documents, profiled with natives on (the macro profiler, `perf`):
 - a 30-page EU project proposal (35 G instructions);
 - two ACM articles (acmart, biblatex, fontspec, unicode-math; 38 G and 57 G);
 - an 82-slide beamer deck with TikZ (95 G).

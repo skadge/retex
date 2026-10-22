@@ -365,8 +365,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(|lua, (name, size, _id): (mlua::String, i64, Option<i64>)| {
             let name = name.to_str()?.to_owned();
             let t0 = std::time::Instant::now();
-            let before = with_engine(lua, |e| e.fonts.fonts.len())?;
+            let before = with_engine(lua, |e| {
+                e.work_begin(retex_engine::profile::Work::Fonts);
+                e.fonts.fonts.len()
+            })?;
             let r = define_font(lua, &name, size as i32);
+            with_engine(lua, Engine::work_end)?;
             retex_engine::timing::FONTS.with(|a| a.add(t0));
             // A new font holds Lua references, as in LuaTeX (observed in
             // the numbers box displays show for Lua data).

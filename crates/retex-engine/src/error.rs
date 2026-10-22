@@ -276,7 +276,7 @@ impl Engine {
     /// Defined control sequences whose names are close to `name` (a
     /// typo), best first, at most three; internal names (with `@`, `_` or
     /// `:`) only when `name` looks internal too.
-    fn similar_defined_names(&self, name: &[u8]) -> Vec<String> {
+    pub(crate) fn similar_defined_names(&self, name: &[u8]) -> Vec<String> {
         let internal = |n: &[u8]| n.iter().any(|&b| matches!(b, b'@' | b'_' | b':'));
         let max = if name.len() < 4 { 1 } else { 2 };
         let mut found: Vec<(usize, Vec<u8>)> = self

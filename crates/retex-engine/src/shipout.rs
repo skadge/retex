@@ -269,6 +269,12 @@ impl Engine {
 
     /// Ships box `p` out (`ship_out`).
     pub fn ship_out(&mut self, p: NodeRef) {
+        self.work_begin(crate::profile::Work::Shipout);
+        self.ship_out_inner(p);
+        self.work_end();
+    }
+
+    fn ship_out_inner(&mut self, p: NodeRef) {
         self.pdf.page_annots.clear();
         let tracing = self.eqtb.int(ip::TRACINGOUTPUT) > 0;
         if tracing {

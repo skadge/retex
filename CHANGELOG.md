@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+* `retex profile doc.tex`: one pass with a sampling profiler, then where
+  the time went: phases and slowest pages, the time reading each
+  package's files, the time in each package's macros, Lua, font loading
+  and the rest of the engine's work, and the slowest macros.
+  `--stacks=FILE` writes the samples for flame graph tools. It replaces
+  the `RETEX_MACRO_PROFILE` environment variable.
+* `retex explain '\section' doc.tex`: what commands are at
+  `\begin{document}` (macro, primitive, …; what a macro expands to),
+  where they were defined (file and line) and redefined, the other names
+  with the same meaning, the command behind a robust command, a command
+  with an optional argument or a document command (with its argument
+  specification), whether retex runs it natively, and similar names for
+  undefined ones. Without a document, in a minimal `article` document.
+* The formats retex builds record where their macros are defined
+  (`\newcommand` at `latex.ltx:1237`), for `retex explain` and
+  `retex profile`; formats built before load as they did.
+
 ## 1.2.0 (2026-10-21)
 
 Faster `--watch` rebuilds, programs for Linux, Windows and macOS, and a

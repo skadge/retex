@@ -108,6 +108,12 @@ impl Engine {
 
     /// `\saveimageresource` (`immediate`: write the image at once).
     pub fn save_image_resource(&mut self, immediate: bool) {
+        self.work_begin(crate::profile::Work::Images);
+        self.save_image_resource_inner(immediate);
+        self.work_end();
+    }
+
+    fn save_image_resource_inner(&mut self, immediate: bool) {
         let mut dims = Dims::default();
         let mut attr = Vec::new();
         let mut page = 1u32;

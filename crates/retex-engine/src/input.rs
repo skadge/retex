@@ -164,6 +164,9 @@ pub struct TextLevel {
     /// The SyncTeX tag and line of this level: those of the file, or tag
     /// 0 and the number of lines read for other text (observed).
     pub sync: (u32, i32),
+    /// The file's id for the profiler and origins (see
+    /// [`crate::profile`]); 0 until given.
+    pub profile_file: u32,
 }
 
 /// A token-list input level.
@@ -585,6 +588,7 @@ impl Engine {
             if_depth: self.cond.stack.len(),
             catmode: CatMode::Current,
             sync: (0, 0),
+            profile_file: 0,
         })));
         self.sync_input_changed();
     }
