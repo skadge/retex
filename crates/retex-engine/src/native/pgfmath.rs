@@ -231,8 +231,12 @@ const SLOW_OK: &[u64] = &[0x5ad4_8ed5_2d53_a3d7, 0xfd22_31f2_bcf9_26d5];
 /// Live 2023 and 2024: `\selectfont` is `\long`), and LaTeX 2022-11 (TeX
 /// Live 2022: also `\hook_use:n` ends with `\exp_after:wN \cs_end: \fi:`
 /// instead of `\use_i:nn` and `\use_none:n`, and the hook macros are not
-/// `\long`; the same expansion). Then the same with ragged2e's code.
+/// `\long`; the same expansion). LaTeX 2025-11 changed the branch of
+/// `\selectfont` for a pending series or shape adjustment, which is
+/// skipped when this runs natively (`\delayed@f@adjustment` is empty).
+/// Then the same with ragged2e's code.
 const FONT_OK: &[u64] = &[
+    0x3c4a_a4cc_f0f9_75b2,
     0x983c_00c6_ea54_f492,
     0xfdd5_2b7b_4133_39d1,
     0xb9c7_595f_0ffb_5d7a,
@@ -1341,97 +1345,269 @@ fn selectfont_font(e: &Engine, misc: &[CsId]) -> Option<(u32, Option<CsId>)> {
 /// The tokens of the expression, as parser tokens (without spaces); `None`
 /// outside the subset.
 /// `\pgfmath@protected@edef` of the expression, for what it contains in
-/// practice: macros without parameters (expanded) and `\the` of a register.
-/// `None` for anything else expandable.
-fn expand_arg(e: &Engine, tokens: &[Token], misc: &[CsId]) -> Option<Vec<Token>> {
-    let the = e.eqtb.meaning(misc[M::The as usize]);
+/// practice: macros (expanded, with undelimited arguments: `\pgfkeysvalueof`
+/// of TikZ's shapes), `\csname`…`\endcsname` of a defined name,
+/// `\expandafter` and `\the` of a register. `None` for anything else
+/// expandable (and for an undefined `\csname`, which TeX would define).
+/// Also returns the control sequence of the last `\csname`, for
+/// `\lastnamedcs`.
+fn expand_arg(e: &Engine, tokens: &[Token], misc: &[CsId]) -> Option<(Vec<Token>, Option<CsId>)> {
     let protect = misc[M::Protect as usize];
+    let mut x = Expander {
+        e,
+        the: {
+            let m = e.eqtb.meaning(misc[M::The as usize]);
+            (m.cmd, m.chr)
+        },
+        input: Reader {
+            base: tokens,
+            pos: 0,
+            stack: Vec::new(),
+        },
+        budget: 1000,
+        last_cs: None,
+    };
     let mut out = Vec::with_capacity(tokens.len());
-    // A stack of token slices still to read.
-    let mut stack: Vec<(TokenList, usize)> = Vec::new();
-    let mut budget = 1000;
-    let mut pos = 0;
-    loop {
-        let t = if let Some((list, k)) = stack.last_mut() {
-            if *k == list.len() {
-                stack.pop();
-                continue;
-            }
-            *k += 1;
-            list[*k - 1]
-        } else if pos < tokens.len() {
-            pos += 1;
-            tokens[pos - 1]
-        } else {
-            break;
-        };
+    while let Some(t) = x.input.next() {
         if !t.is_cs() {
             out.push(t);
             continue;
         }
-        let cs = t.cs_id();
-        let m = e.eqtb.meaning(cs);
+        let m = e.eqtb.meaning(t.cs_id());
         if !m.cmd.is_expandable() {
-            if cs == protect {
+            if t.cs_id() == protect {
                 return None;
             }
             out.push(t);
             continue;
         }
-        budget -= 1;
-        if budget == 0 {
-            return None;
-        }
-        if matches!(m.cmd, Cmd::Call | Cmd::LongCall) {
-            let mac = m.mac.as_ref()?;
-            if mac.protected {
-                out.push(t);
-                continue;
-            }
-            if mac.tokens.first() != Some(&Token::END_MATCH) || stack.len() > 100 {
-                return None;
-            }
-            let body: TokenList = Rc::from(&mac.tokens[1..]);
-            stack.push((body, 0));
+        if let Some(mac) = &m.mac
+            && mac.protected
+        {
+            out.push(t);
             continue;
         }
-        if m.cmd == the.cmd && m.chr == the.chr {
-            // \the of a register: its digits (not expanded further).
-            let r = match stack.last_mut() {
-                Some((list, k)) if *k < list.len() => {
-                    *k += 1;
-                    list[*k - 1]
-                }
-                Some(_) => return None,
-                None if pos < tokens.len() => {
-                    pos += 1;
-                    tokens[pos - 1]
-                }
-                None => return None,
-            };
-            if !r.is_cs() {
-                return None;
-            }
-            let rm = e.eqtb.meaning(r.cs_id());
-            if rm.chr < REG_OFFSET {
-                return None;
-            }
-            let i = (rm.chr - REG_OFFSET) as usize;
-            let text = match rm.cmd {
-                Cmd::AssignDimen => {
-                    let mut v = pgfdim::print(e.eqtb.dimen[i].val);
-                    v.extend_from_slice(b"pt");
-                    v
-                }
-                Cmd::AssignInt => e.eqtb.count[i].val.to_string().into_bytes(),
-                _ => return None,
-            };
-            out.extend(text.into_iter().map(|c| Token::other(u32::from(c))));
-            continue;
-        }
+        let expansion = x.expand_once(t)?;
+        x.input.push(expansion);
+    }
+    Some((out, x.last_cs))
+}
+
+/// The first token of `tokens` after one expansion step of the first one
+/// (what `\expandafter` and then `\futurelet` see), unless that step is
+/// outside what [`expand_arg`] handles or leaves `stop`.
+pub(super) fn first_after_expansion(e: &Engine, tokens: &[Token], stop: Token) -> Option<Token> {
+    let the = e.hash.lookup(b"the").map(|cs| {
+        let m = e.eqtb.meaning(cs);
+        (m.cmd, m.chr)
+    })?;
+    let mut x = Expander {
+        e,
+        the,
+        input: Reader {
+            base: tokens,
+            pos: 0,
+            stack: Vec::new(),
+        },
+        budget: 100,
+        last_cs: None,
+    };
+    let first = x.input.next()?;
+    if !first.is_cs() || !e.eqtb.meaning(first.cs_id()).cmd.is_expandable() {
+        return Some(first);
+    }
+    let expansion = x.expand_once(first)?;
+    if expansion.contains(&stop) {
         return None;
     }
-    Some(out)
+    x.input.push(expansion);
+    x.input.next()
+}
+
+/// The tokens still to read: the expression, with the expansions pushed
+/// in front of it.
+struct Reader<'a> {
+    base: &'a [Token],
+    pos: usize,
+    stack: Vec<(TokenList, usize)>,
+}
+
+impl Reader<'_> {
+    fn next(&mut self) -> Option<Token> {
+        while let Some((list, k)) = self.stack.last_mut() {
+            if *k < list.len() {
+                *k += 1;
+                return Some(list[*k - 1]);
+            }
+            self.stack.pop();
+        }
+        let t = self.base.get(self.pos).copied()?;
+        self.pos += 1;
+        Some(t)
+    }
+
+    fn push(&mut self, tokens: Vec<Token>) {
+        if !tokens.is_empty() {
+            self.stack.push((Rc::from(tokens), 0));
+        }
+    }
+}
+
+/// Expansion of the expression's tokens without changing anything.
+struct Expander<'a, 'b> {
+    e: &'a Engine,
+    /// `\the`'s command and code.
+    the: (Cmd, u32),
+    input: Reader<'b>,
+    /// Expansion steps left (a loop declines).
+    budget: u32,
+    /// The control sequence of the last `\csname`.
+    last_cs: Option<CsId>,
+}
+
+impl Expander<'_, '_> {
+    /// One expansion step of `t` (an expandable command): its tokens, to
+    /// be read next. Protected macros expand too, as with `\expandafter`
+    /// and in `\csname`.
+    fn expand_once(&mut self, t: Token) -> Option<Vec<Token>> {
+        self.budget = self.budget.checked_sub(1)?;
+        if self.input.stack.len() > 100 {
+            return None;
+        }
+        let m = self.e.eqtb.meaning(t.cs_id());
+        match m.cmd {
+            Cmd::Call | Cmd::LongCall => {
+                let long = m.cmd == Cmd::LongCall;
+                self.macro_call(m.mac.as_ref()?, long)
+            }
+            Cmd::CsName if m.chr == 0 => {
+                let cs = self.cs_name()?;
+                self.last_cs = Some(cs);
+                Some(vec![Token::cs(cs)])
+            }
+            Cmd::ExpandAfter if m.chr == 0 => {
+                let first = self.input.next()?;
+                let second = self.input.next()?;
+                let expandable =
+                    second.is_cs() && self.e.eqtb.meaning(second.cs_id()).cmd.is_expandable();
+                let mut out = vec![first];
+                if expandable {
+                    out.extend(self.expand_once(second)?);
+                } else {
+                    out.push(second);
+                }
+                Some(out)
+            }
+            _ if (m.cmd, m.chr) == self.the && m.mac.is_none() => {
+                // \the of a register: its digits (not expanded further).
+                let r = self.input.next()?;
+                if !r.is_cs() {
+                    return None;
+                }
+                let rm = self.e.eqtb.meaning(r.cs_id());
+                if rm.chr < REG_OFFSET || rm.mac.is_some() {
+                    return None;
+                }
+                let i = (rm.chr - REG_OFFSET) as usize;
+                let text = match rm.cmd {
+                    Cmd::AssignDimen => {
+                        let mut v = pgfdim::print(self.e.eqtb.dimen[i].val);
+                        v.extend_from_slice(b"pt");
+                        v
+                    }
+                    Cmd::AssignInt => self.e.eqtb.count[i].val.to_string().into_bytes(),
+                    _ => return None,
+                };
+                Some(
+                    text.into_iter()
+                        .map(|c| Token::other(u32::from(c)))
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    /// The body of macro `mac` with its arguments, read from the input:
+    /// undelimited ones only (spaces skipped, a braced group without its
+    /// braces, or one token).
+    fn macro_call(&mut self, mac: &Macro, mac_long: bool) -> Option<Vec<Token>> {
+        let end = mac.tokens.iter().position(|&t| t == Token::END_MATCH)?;
+        let mut args: Vec<Vec<Token>> = Vec::with_capacity(end);
+        for &p in &mac.tokens[..end] {
+            if p.is_cs() || p.cmd_code() != Cmd::ParEnd as u32 {
+                return None; // a delimited parameter
+            }
+            let mut t = self.input.next()?;
+            while !t.is_cs() && t.cmd_code() == Cmd::Spacer as u32 {
+                t = self.input.next()?;
+            }
+            if t.is_cs() {
+                if self.e.hash.name(t.cs_id()) == b"par" && !mac_long {
+                    return None; // \par in the argument of a short macro
+                }
+                args.push(vec![t]);
+                continue;
+            }
+            match t.cmd_code() {
+                c if c == Cmd::RightBrace as u32 => return None,
+                c if c == Cmd::LeftBrace as u32 => {
+                    let mut arg = Vec::new();
+                    let mut depth = 1u32;
+                    loop {
+                        let u = self.input.next()?;
+                        if !u.is_cs() {
+                            if u.cmd_code() == Cmd::LeftBrace as u32 {
+                                depth += 1;
+                            } else if u.cmd_code() == Cmd::RightBrace as u32 {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                        }
+                        arg.push(u);
+                    }
+                    args.push(arg);
+                }
+                _ => args.push(vec![t]),
+            }
+        }
+        let body = &mac.tokens[end + 1..];
+        let mut out = Vec::with_capacity(body.len());
+        for &t in body {
+            if !t.is_cs() && t.cmd_code() == Cmd::CarRet as u32 {
+                out.extend_from_slice(args.get(t.chr() as usize - 1)?);
+            } else {
+                out.push(t);
+            }
+        }
+        Some(out)
+    }
+
+    /// The control sequence `\csname`…`\endcsname` names, read from the
+    /// input with its macros expanded; `None` if it is undefined.
+    fn cs_name(&mut self) -> Option<CsId> {
+        let mut name = Vec::new();
+        loop {
+            let t = self.input.next()?;
+            if !t.is_cs() {
+                crate::utf8x::push(&mut name, t.chr());
+                continue;
+            }
+            let m = self.e.eqtb.meaning(t.cs_id());
+            if m.cmd == Cmd::EndCsName {
+                break;
+            }
+            if !m.cmd.is_expandable() {
+                return None;
+            }
+            let expansion = self.expand_once(t)?;
+            self.input.push(expansion);
+        }
+        let cs = self.e.hash.lookup(&name)?;
+        (self.e.eqtb.meaning(cs).cmd != Cmd::UndefinedCs).then_some(cs)
+    }
 }
 
 fn lex(e: &Engine, tokens: &[Token], scratch: (u32, u32)) -> Option<Vec<Tk>> {
@@ -1511,7 +1687,7 @@ fn parse(e: &mut Engine, mut arg: Arg, consume: bool, accept: Accept) -> Option<
         if !same(e, id(M::IfFloat), id(M::IfFalse)) {
             return None;
         }
-        let Some(expanded) = expand_arg(e, &arg.tokens, &misc) else {
+        let Some((expanded, arg_cs)) = expand_arg(e, &arg.tokens, &misc) else {
             if super::debug() {
                 eprintln!("[native] pgfmath declines (expansion)");
             }
@@ -1599,7 +1775,7 @@ fn parse(e: &mut Engine, mut arg: Arg, consume: bool, accept: Accept) -> Option<
         let mut body = vec![Token::END_MATCH];
         body.extend_from_slice(&result);
         e.eq_define(Loc::Cs(id(M::Result)), macro_val(body));
-        if let Some(cs) = last_cs {
+        if let Some(cs) = last_cs.or(arg_cs) {
             e.last_cs_name = cs;
         }
         if consume {

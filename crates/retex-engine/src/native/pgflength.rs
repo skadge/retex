@@ -27,9 +27,8 @@
 //! puts `\ignorespaces` back (the `\relax` after the unit does nothing).
 //!
 //! It declines (nothing changed) when `#1` is not a dimension register,
-//! for the quick case, a first token that is not a character, a
-//! non-expandable control sequence or a parameterless macro with a
-//! nonempty body, `#2` containing `\pgfmath@`, a result that TeX would not
+//! for the quick case, a first token whose expansion the native
+//! `\pgfmathparse` would not handle, `#2` containing `\pgfmath@`, a result that TeX would not
 //! scan as a dimension or that overflows, `\globaldefs`, a pending
 //! `\afterassignment` (which the `\futurelet` would trigger), other
 //! definitions of the macros involved, and whenever the native
@@ -38,7 +37,7 @@
 use std::cell::RefCell;
 
 use super::Native;
-use super::deps::{Deps, plain_body};
+use super::deps::Deps;
 use super::latex::{ifx, token_meaning};
 use super::pgfdim;
 use crate::Engine;
@@ -105,21 +104,11 @@ fn run_addtolength(e: &mut Engine, args: &[TokenList]) -> bool {
 }
 
 /// The token `\futurelet` sees after `\expandafter` expanded the first
-/// token of `arg` once, if that is one of the simple cases.
+/// token of `arg` once, if that is one of the simple cases (see
+/// [`super::pgfmath::first_after_expansion`]: also macros with
+/// arguments, as `\pgfkeysvalueof{...}`).
 fn quick_token(e: &Engine, arg: &[Token], stop: Token) -> Option<Token> {
-    let &first = arg.first()?;
-    if !first.is_cs() {
-        return Some(first);
-    }
-    let m = e.eqtb.meaning(first.cs_id());
-    if !m.cmd.is_expandable() {
-        return Some(first);
-    }
-    let body = plain_body(e, first.cs_id())?;
-    if body.contains(&stop) {
-        return None;
-    }
-    body.first().copied()
+    super::pgfmath::first_after_expansion(e, arg, stop)
 }
 
 fn run(e: &mut Engine, args: &[TokenList], advance: bool) -> bool {
