@@ -1137,6 +1137,9 @@ pub struct Type1Spec {
     /// Entries added to the font dictionary (`\pdfextension fontattr`,
     /// `pdf.setfontattributes`).
     pub attrs: Vec<u8>,
+    /// The PK rasters of a font without a Type 1 font, drawn as a Type 3
+    /// font (see [`crate::pk`]).
+    pub bitmap: Option<crate::pk::Bitmap>,
 }
 
 /// Metrics the PDF font needs from the TeX side.

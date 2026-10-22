@@ -41,6 +41,8 @@ pub struct PdfBackend {
     type1_files: Vec<String>,
     /// The encoding file of each Type 1 font, in the order of first use.
     type1_encs: Vec<String>,
+    /// PK files drawn as Type 3 fonts (for the log).
+    pk_files: Vec<String>,
     /// Included PDF files, parsed once, with the objects already copied.
     pdf_files: HashMap<
         PathBuf,
@@ -74,6 +76,7 @@ impl PdfBackend {
             type1_programs: HashMap::new(),
             type1_files: Vec::new(),
             type1_encs: Vec::new(),
+            pk_files: Vec::new(),
             pdf_files: HashMap::new(),
             pending_images: Vec::new(),
             written_images: Vec::new(),
@@ -339,6 +342,25 @@ fn truetype_spec(lf: &LoadedFont) -> FontSpec {
     }
 }
 
+/// The PK file of font `tfm` at `dpi`, found by `kpsewhich` or made by
+/// `mktexpk` (base resolution `bdpi`).
+fn find_pk(tfm: &str, dpi: u32, bdpi: u32) -> Option<PathBuf> {
+    let run = |cmd: &mut std::process::Command| {
+        let out = cmd.stdin(std::process::Stdio::null()).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let path = PathBuf::from(text.lines().last()?.trim());
+        (out.status.success() && path.is_file()).then_some(path)
+    };
+    let name = format!("{tfm}.{dpi}pk");
+    run(std::process::Command::new("kpsewhich").arg(&name)).or_else(|| {
+        let mag = format!("{}+{}/{bdpi}", dpi / bdpi, dpi % bdpi);
+        run(std::process::Command::new("mktexpk")
+            .args(["--mfmode", "/", "--bdpi", &bdpi.to_string(), "--mag", &mag])
+            .args(["--dpi", &dpi.to_string(), tfm])
+            .stderr(std::process::Stdio::null()))
+    })
+}
+
 /// `n / d` rounded to the nearest integer, halves away from zero (`d` > 0).
 fn round_div(n: i64, d: i64) -> i64 {
     let q = (2 * n.abs() + d) / (2 * d);
@@ -372,7 +394,9 @@ impl PdfBackend {
         }
         let fi = engine.font(f);
         let tfm = String::from_utf8_lossy(&fi.name).into_owned();
-        let entry = self.font_map.as_ref()?.get(&tfm)?;
+        let Some(entry) = self.font_map.as_ref()?.get(&tfm) else {
+            return self.setup_pk(engine, f, &tfm);
+        };
         let encoding = entry.encoding.as_ref().and_then(|e| {
             let p = find(e, FileFormat::Enc)?;
             let text = std::fs::read(&p).ok()?;
@@ -429,8 +453,60 @@ impl PdfBackend {
             slant: thousandths(entry.slant, 0.0),
             extend: thousandths(entry.extend, 1.0),
             attrs: engine.pdf.font_attrs.get(&f).cloned().unwrap_or_default(),
+            bitmap: None,
         };
         doc.define_type1(f, fi.size, spec);
+        Some(())
+    }
+
+    /// Sets up TFM font `f` (named `tfm`), which has no Type 1 font, to be
+    /// drawn from its PK file at `\pdfvariable pkresolution` (scaled by
+    /// the font's size over its design size, unless `pkfixeddpi` is set),
+    /// made by `mktexpk` if it does not exist yet.
+    fn setup_pk(&mut self, engine: &Engine, f: u32, tfm: &str) -> Option<()> {
+        let fi = engine.font(f);
+        let res = engine.eqtb.int(retex_engine::backend::PK_RESOLUTION);
+        let res = if res > 0 { res } else { 72 };
+        let dpi =
+            if engine.eqtb.int(retex_engine::backend::PK_FIXED_DPI) != 0 || fi.design_size <= 0 {
+                res
+            } else {
+                (f64::from(res) * f64::from(fi.size) / f64::from(fi.design_size)).round() as i32
+            };
+        let dpi = u32::try_from(dpi).ok().filter(|&d| d > 0)?;
+        let path = find_pk(tfm, dpi, res as u32)?;
+        let data = std::fs::read(&path).ok()?;
+        let font = Arc::new(retex_pdf::pk::parse(&data)?);
+        let mut metrics = retex_pdf::type1::SimpleMetrics::default();
+        let size = fi.size.max(1);
+        for (&c, m) in &fi.chars {
+            if c < 256 {
+                let w = (f64::from(m.width) * 10000.0 / f64::from(size)).round() as i32;
+                metrics.widths.insert(c as u8, w);
+            }
+        }
+        let path = path.to_string_lossy().into_owned();
+        if !self.pk_files.contains(&path) {
+            self.pk_files.push(path);
+        }
+        let spec = retex_pdf::type1::Type1Spec {
+            tfm: tfm.to_owned(),
+            ps_name: tfm.to_owned(),
+            font_file: None,
+            program: None,
+            enc_file: None,
+            encoding: None,
+            metrics,
+            slant: 0,
+            extend: 1000,
+            attrs: Vec::new(),
+            bitmap: Some(retex_pdf::pk::Bitmap {
+                font,
+                dpi,
+                size: fi.size,
+            }),
+        };
+        self.doc.as_mut()?.define_type1(f, fi.size, spec);
         Some(())
     }
 
@@ -920,6 +996,7 @@ impl Backend for PdfBackend {
             }
         }
         embedded.reverse();
+        embedded.extend(self.pk_files.iter().map(|p| format!("<{p}>")));
         let mut type1 = self.type1_files.clone();
         type1.sort_by(|a, b| {
             let name = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
