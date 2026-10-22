@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+**lua-current-attr.tex
+(./lua-current-attr.tex
+none: nil
+list: attribute_list
+attribute_list nil nil
+attribute 2 3
+attribute 5 7
+by id: 2
+by id: 5)
+No pages of output.
+

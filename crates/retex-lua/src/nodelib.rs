@@ -147,9 +147,11 @@ pub(crate) fn wrap(lua: &Lua, p: NodeRef, direct: bool) -> mlua::Result<Value> {
     }
 }
 
-/// An attribute list as Lua sees it (`n.attr`): an opaque value that can
-/// be given to other nodes. LuaTeX returns an `attribute_list` node; here
-/// only assignment and comparison are supported.
+/// An attribute list as Lua sees it (`n.attr`, `node.current_attr`): a
+/// value that can be given to other nodes, compared, and traversed. LuaTeX
+/// returns an `attribute_list` node (id 40), followed by an `attribute`
+/// node (id 38) per attribute set; here only `id` and `subtype` are
+/// fields, and [`attr_entries`] is what `node.traverse` yields.
 #[derive(Clone, Debug)]
 pub struct LAttr(pub retex_engine::nodes::AttrList);
 
@@ -161,11 +163,61 @@ impl UserData for LAttr {
                 .map(|o| o.0 == this.0)
                 .unwrap_or(false))
         });
-        m.add_meta_method(MetaMethod::Index, |_, _, _key: Value| Ok(Value::Nil));
+        m.add_meta_method(MetaMethod::Index, |_, _, key: Value| {
+            Ok(match &key {
+                Value::String(k) if k.as_bytes().as_ref() == b"id" => Value::Integer(40),
+                Value::String(k) if k.as_bytes().as_ref() == b"subtype" => Value::Integer(0),
+                _ => Value::Nil,
+            })
+        });
         m.add_meta_method(MetaMethod::ToString, |_, _, ()| {
             Ok("<node attribute_list>".to_string())
         });
     }
+}
+
+/// One `attribute` node of a traversed attribute list: its number and
+/// value.
+#[derive(Clone, Copy, Debug)]
+struct LAttrEntry(u32, i32);
+
+impl UserData for LAttrEntry {
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(MetaMethod::Index, |_, this, key: Value| {
+            let Value::String(k) = &key else {
+                return Ok(Value::Nil);
+            };
+            Ok(match k.as_bytes().as_ref() {
+                b"id" => Value::Integer(38),
+                b"subtype" => Value::Integer(0),
+                b"number" => Value::Integer(i64::from(this.0)),
+                b"value" => Value::Integer(i64::from(this.1)),
+                _ => Value::Nil,
+            })
+        });
+        m.add_meta_method(MetaMethod::ToString, |_, _, ()| {
+            Ok("<node attribute>".to_string())
+        });
+    }
+}
+
+/// What `node.traverse` yields for an attribute list: the list itself,
+/// then each attribute (node, id and subtype).
+fn attr_entries(lua: &Lua, list: &mlua::AnyUserData) -> mlua::Result<Vec<[Value; 3]>> {
+    let a = list.borrow::<LAttr>()?.0.clone();
+    let mut out = vec![[
+        Value::UserData(list.clone()),
+        Value::Integer(40),
+        Value::Integer(0),
+    ]];
+    for &(n, v) in a.iter() {
+        out.push([
+            Value::UserData(lua.create_userdata(LAttrEntry(n, v))?),
+            Value::Integer(38),
+            Value::Integer(0),
+        ]);
+    }
+    Ok(out)
 }
 
 /// `n.attr`: nil for a node without attributes.
@@ -954,7 +1006,10 @@ fn require_nodes(lua: &Lua, node: &Table) -> mlua::Result<()> {
             let fine = match &arg {
                 None => rule.absent_ok,
                 Some(Value::Nil) => rule.nil_ok,
-                Some(Value::UserData(u)) => u.is::<LNode>(),
+                // Attribute lists are nodes too, for traversal.
+                Some(Value::UserData(u)) => {
+                    u.is::<LNode>() || (u.is::<LAttr>() && name.starts_with("traverse"))
+                }
                 Some(_) => false,
             };
             if !fine {
@@ -1377,6 +1432,22 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 } else {
                     (None, v.first().cloned())
                 };
+                if let Some(Value::UserData(u)) = &start
+                    && u.is::<LAttr>()
+                {
+                    let mut entries =
+                        attr_entries(lua, u)?.into_iter().filter(move |[_, id, _]| {
+                            filter.is_none_or(|f| *id == Value::Integer(i64::from(f)))
+                        });
+                    let iter = lua.create_function_mut(move |_, (_s, _cur): (Value, Value)| {
+                        Ok(match entries.next() {
+                            Some([n, _, sub]) if by_id => MultiValue::from_iter([n, sub]),
+                            Some([n, id, sub]) => MultiValue::from_iter([n, id, sub]),
+                            None => MultiValue::new(),
+                        })
+                    })?;
+                    return Ok((iter, Value::Nil, Value::Nil));
+                }
                 let start = start.and_then(|s| to_ref(&s)).unwrap_or(NodeRef::NULL);
                 let iter = lua.create_function(move |lua, (_s, cur): (Value, Value)| {
                     let next = match to_ref(&cur) {
@@ -1974,6 +2045,12 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             },
         )?;
     }
+    set_fn(lua, t, "current_attr", |lua, ()| {
+        match with_engine(lua, |e| e.cur_attr())? {
+            Some(a) => Ok(Value::UserData(lua.create_userdata(LAttr(a))?)),
+            None => Ok(Value::Nil),
+        }
+    })?;
     set_fn(lua, t, "getattributelist", |lua, v: Value| {
         match to_ref(&v) {
             Some(p) => attr_value(lua, p),
