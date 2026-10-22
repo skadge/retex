@@ -114,6 +114,31 @@ luaotfload.main = function()
     description = "ConTeXt Lua libraries -- extended collection." })
   -- lualibs' global `utf` (luamml uses it).
   if not utf then utf = native.lualibs_utf() end
+  -- lualibs' `table.copy(t)`: a deep copy, keys included, that keeps
+  -- shared and cyclic tables shared and the metatables (luapstricks).
+  if not table.copy then
+    local function copy(t, tables)
+      tables = tables or {}
+      local c = {}
+      if not tables[t] then tables[t] = c end
+      for k, v in next, t do
+        if type(k) == "table" then k = tables[k] or copy(k, tables) end
+        if type(v) == "table" then v = tables[v] or copy(v, tables) end
+        c[k] = v
+      end
+      local mt = getmetatable(t)
+      if mt then setmetatable(c, mt) end
+      return c
+    end
+    table.copy = copy
+  end
+  -- The fontloader's definer, which luapstricks loads its fonts with: a
+  -- font defined here is registered already, so `read` gives its id.
+  fonts.definers = fonts.definers or {}
+  fonts.definers.read = fonts.definers.read or function(name, size)
+    return native.define_font(name, size)
+  end
+  fonts.definers.register = fonts.definers.register or function(_, id) return id end
   local cache = native.cache_dir()
   log("conf", 'Root cache directory is "' .. cache .. '".')
   -- As luaotfload does before loading the fontloader, which wants the
