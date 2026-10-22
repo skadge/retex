@@ -6,7 +6,8 @@
 //!
 //! * Names are compared case-insensitively, ignoring spaces, hyphens and
 //!   underscores, against the family name, the full name (name id 4), the
-//!   PostScript name (6) and the file name stem. The family and subfamily
+//!   PostScript name (6) and the file name stem. Of fonts with the same
+//!   full name, the regular one is found. The family and subfamily
 //!   are the typographic ones (ids 16 and 17) when the font has them, else
 //!   ids 1 and 2: `LM Roman 10` (id 1 of `lmroman10-regular`, whose id 16
 //!   is `Latin Modern Roman`) is not found.
@@ -428,13 +429,21 @@ impl NameDatabase {
     /// points; non-positive for a `scaled` request).
     pub fn lookup(&self, name: &str, style: Style, size: i32) -> Option<&Path> {
         let n = normalize(name);
-        // Exact full-name, PostScript-name or file matches first.
-        if let Some(e) = self
-            .entries
-            .iter()
-            .find(|e| style == Style::Regular && (e.fullname == n || e.psname == n || e.stem == n))
-        {
-            return Some(&e.path);
+        // Exact full-name, PostScript-name or file matches first; among
+        // fonts sharing a full name, the regular one (`Fira Mono` is the
+        // full name of both FiraMono-Regular and FiraMono-Oblique).
+        if style == Style::Regular {
+            let mut exact = self
+                .entries
+                .iter()
+                .filter(|e| e.fullname == n || e.psname == n || e.stem == n);
+            if let Some(first) = exact.next() {
+                let e = std::iter::once(first)
+                    .chain(exact)
+                    .find(|e| e.style == Some(Style::Regular))
+                    .unwrap_or(first);
+                return Some(&e.path);
+            }
         }
         let mut cands: Vec<&NameEntry> = self
             .entries
@@ -521,6 +530,25 @@ mod tests {
         assert_eq!(style_of("Black"), None);
         assert_eq!(style_of("SemiBold"), None);
         assert_eq!(style_of("Medium Italic"), None);
+    }
+
+    #[test]
+    fn regular_font_of_a_shared_full_name() {
+        let mut oblique = entry("FiraMono-Oblique", "Fira Mono", Some(Style::Italic), None);
+        let mut regular = entry("FiraMono-Regular", "Fira Mono", Some(Style::Regular), None);
+        oblique.fullname = normalize("Fira Mono");
+        regular.fullname = normalize("Fira Mono");
+        let db = NameDatabase {
+            entries: vec![oblique, regular],
+        };
+        assert_eq!(
+            db.lookup("Fira Mono", Style::Regular, 0),
+            Some(Path::new("FiraMono-Regular"))
+        );
+        assert_eq!(
+            db.lookup("Fira Mono", Style::Italic, 0),
+            Some(Path::new("FiraMono-Oblique"))
+        );
     }
 
     #[test]
