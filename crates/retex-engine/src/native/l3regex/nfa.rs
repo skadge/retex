@@ -542,6 +542,8 @@ struct Sim<'a> {
     curr_subs: Vec<i32>,
     /// Saved submatches of the free transitions in progress.
     stack: Vec<i32>,
+    /// The threads of the step (a buffer).
+    threads: Vec<i64>,
     fresh: bool,
     match_success: bool,
     empty_success: bool,
@@ -572,8 +574,10 @@ enum Stop {
     Unsure,
 }
 
-/// The maximum depth of free transitions (TeX's input stack).
-const MAX_DEPTH: u32 = 3000;
+/// The maximum depth of free transitions natively: each level keeps a
+/// few levels of TeX's input stack busy, so deeper automata decline
+/// (and TeX runs out of input stack as LuaTeX would, if it does).
+const MAX_DEPTH: u32 = 500;
 
 /// Runs a match of `b` on `input` (whose last token is the end marker),
 /// then `\__regex_extract:` if `extract_after` (single matches). `None`
@@ -609,6 +613,7 @@ pub(super) fn run(
         curr_state: 0,
         curr_subs: vec![0; width - 1],
         stack: Vec::new(),
+        threads: Vec::new(),
         fresh: false,
         match_success: false,
         empty_success: false,
@@ -794,7 +799,9 @@ impl Sim<'_> {
         }
         // The threads, read before any runs.
         let n = self.max_thread as usize;
-        let threads: Vec<i64> = self.info[1..1 + n * self.width].to_vec();
+        let mut threads = std::mem::take(&mut self.threads);
+        threads.clear();
+        threads.extend_from_slice(&self.info[1..1 + n * self.width]);
         self.max_thread = 0;
         for k in 0..n {
             self.depth = 0;
@@ -808,11 +815,15 @@ impl Sim<'_> {
                 match self.use_state() {
                     Ok(()) => {}
                     Err(Stop::Break) => break,
-                    Err(Stop::Unsure) => return None,
+                    Err(Stop::Unsure) => {
+                        self.threads = threads;
+                        return None;
+                    }
                 }
             }
         }
         self.fresh = false;
+        self.threads = threads;
         Some(())
     }
 
