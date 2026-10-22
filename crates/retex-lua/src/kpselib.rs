@@ -23,6 +23,7 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
         "bib" => FileFormat::Bib,
         "bst" => FileFormat::Bst,
         "graphic/figure" => FileFormat::Pict,
+        "PostScript header" => FileFormat::PsHeader,
         _ => return None,
     })
 }
