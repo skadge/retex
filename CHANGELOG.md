@@ -18,6 +18,10 @@
 * The formats retex builds record where their macros are defined
   (`\newcommand` at `latex.ltx:1237`), for `retex explain` and
   `retex profile`; formats built before load as they did.
+* Faster expl3 intarrays, and so l3regex and the packages built on it
+  (mhchem's `\ce`, tabularray, codehigh): their Lua functions run
+  natively. One pass of tabularray's documentation: 158 s to 101 s
+  (lualatex 91 s).
 
 ## 1.2.0 (2026-10-21)
 

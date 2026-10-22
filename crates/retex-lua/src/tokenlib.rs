@@ -639,7 +639,7 @@ fn scan_real(e: &mut Engine, exponent: bool) -> Option<f64> {
 
 /// `token.scan_string`: a braced text (expanded) or a sequence of
 /// non-blank characters.
-fn scan_string(e: &mut Engine) -> Vec<u8> {
+pub(crate) fn scan_string(e: &mut Engine) -> Vec<u8> {
     e.get_nonblank_noncall();
     if e.cur_cmd == Cmd::LeftBrace {
         e.back_input();
