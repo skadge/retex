@@ -1,9 +1,9 @@
 //! Embedded Lua 5.3 and the LuaTeX Lua API.
 //!
 //! [`LuaTexHost`] implements the engine's [`LuaHost`] trait. During a
-//! `\directlua` call the engine is lent to Lua as scoped userdata stored in
-//! the registry under [`ENGINE_KEY`]. Library functions borrow it from
-//! there, so no Lua object can outlive the borrow. Nested calls
+//! `\directlua` call the engine is lent to Lua as scoped userdata kept in
+//! the Lua state's app data ([`EngineSlot`]). Library functions borrow it
+//! from there, so no Lua object can outlive the borrow. Nested calls
 //! (Lua → TeX → Lua) install a fresh scoped reference and restore the
 //! previous one afterwards.
 //!
@@ -39,8 +39,11 @@ mod texiolib;
 mod texlib;
 mod tokenlib;
 
-/// Registry key of the scoped engine reference.
-pub const ENGINE_KEY: &str = "retex.engine";
+/// The scoped engine references lent to Lua, innermost last (app data:
+/// a type-indexed lookup, cheaper than a string-keyed registry entry for
+/// the millions of library calls of some documents).
+#[derive(Default)]
+pub(crate) struct EngineSlot(std::cell::RefCell<Vec<AnyUserData>>);
 
 /// Text printed by `tex.print` and friends and not yet read by TeX: one
 /// buffer per running `\directlua` chunk, above a base buffer for what
@@ -58,9 +61,11 @@ impl Default for PrintStack {
 
 /// Runs `f` with the engine currently lent to Lua.
 pub(crate) fn with_engine<R>(lua: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlua::Result<R> {
-    let ud: AnyUserData = lua
-        .named_registry_value(ENGINE_KEY)
-        .map_err(|e| mlua::Error::runtime(format!("no engine: {e}")))?;
+    // Cloned, as `f` may lend the engine again (Lua → TeX → Lua).
+    let ud = lua
+        .app_data_ref::<EngineSlot>()
+        .and_then(|s| s.0.borrow().last().cloned())
+        .ok_or_else(|| mlua::Error::runtime("no engine"))?;
     ud.borrow_mut_scoped::<Engine, R>(f)
         .map_err(|e| mlua::Error::runtime(format!("engine borrow: {e}")))
 }
@@ -262,6 +267,7 @@ impl LuaTexHost {
             )
         };
         lua.set_app_data(PrintStack::default());
+        lua.set_app_data(EngineSlot::default());
         retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;
         texlib::install(&lua)?;
@@ -467,10 +473,15 @@ impl LuaTexHost {
         engine.work_begin(retex_engine::profile::Work::Lua);
         let r = lua.scope(|scope| {
             let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
-            let prev: Value = lua.named_registry_value(ENGINE_KEY)?;
-            lua.set_named_registry_value(ENGINE_KEY, ud)?;
+            let slot = lua.app_data_ref::<EngineSlot>();
+            if let Some(s) = &slot {
+                s.0.borrow_mut().push(ud);
+            }
+            drop(slot);
             let r = f(lua);
-            lua.set_named_registry_value(ENGINE_KEY, prev)?;
+            if let Some(s) = lua.app_data_ref::<EngineSlot>() {
+                s.0.borrow_mut().pop();
+            }
             r
         });
         engine.work_end();
