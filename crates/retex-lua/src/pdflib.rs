@@ -82,9 +82,7 @@ const INT_VARS: &[(&str, u32, IntRule)] = &[
     ("ptexprefix", 164, IntRule::Any),
 ];
 
-/// `\pdfvariable pkresolution` and `pkfixeddpi`.
-const PK_RESOLUTION: u32 = 140;
-const PK_FIXED_DPI: u32 = 155;
+use retex_engine::backend::{PK_FIXED_DPI, PK_RESOLUTION};
 
 /// Dimension variables: the Lua name and the parameter index.
 const DIMEN_VARS: &[(&str, u32)] = &[

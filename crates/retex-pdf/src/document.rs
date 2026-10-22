@@ -759,10 +759,15 @@ impl<W: Write> Document<W> {
     /// fonts with the same font file share the embedded program and
     /// descriptor (observed in LuaTeX).
     pub fn define_type1(&mut self, tex_font: u32, size: Sp, spec: crate::type1::Type1Spec) {
-        let i = match self.type1_by_tfm.get(&spec.tfm) {
+        // Bitmap fonts have rasters for one size.
+        let key = match &spec.bitmap {
+            Some(b) => format!("{}@{}", spec.tfm, b.size),
+            None => spec.tfm.clone(),
+        };
+        let i = match self.type1_by_tfm.get(&key) {
             Some(&i) => i,
             None => {
-                self.type1_by_tfm.insert(spec.tfm.clone(), self.type1.len());
+                self.type1_by_tfm.insert(key, self.type1.len());
                 self.type1.push(Type1Font {
                     res: tex_font,
                     obj: None,
@@ -815,6 +820,71 @@ impl<W: Write> Document<W> {
                 self.type1[i].obj = Some(self.w.alloc());
             }
         }
+        Ok(())
+    }
+
+    /// Writes bitmap font `i` as a Type 3 font: the glyph procedures, the
+    /// font dictionary, its widths, encoding and procedures (observed
+    /// order).
+    fn write_type3(&mut self, i: usize) -> Result<(), Error> {
+        let f = &self.type1[i];
+        let Some(b) = f.spec.bitmap.clone() else {
+            return Ok(());
+        };
+        let used = f.used.clone();
+        let res = f.res;
+        let width = |c: u8| {
+            let w = f.spec.metrics.widths.get(&c).copied().unwrap_or(0);
+            crate::pk::pixel_width(w, b.size, b.dpi)
+        };
+        let widths: Vec<(u8, f64)> = used.iter().map(|&c| (c, width(c))).collect();
+        let mut procs = String::from("<<");
+        let mut bbox: Option<[i32; 4]> = None;
+        for &(c, wx) in &widths {
+            let Some(g) = b.font.glyphs.get(&c) else {
+                continue;
+            };
+            let r = self.w.alloc();
+            self.w
+                .write_stream(r, b"", &crate::pk::char_proc(g, wx), true)?;
+            procs.push_str(&format!(" /a{c} {r}"));
+            let gb = g.bbox();
+            bbox = Some(match bbox {
+                None => gb,
+                Some(a) => [
+                    a[0].min(gb[0]),
+                    a[1].min(gb[1]),
+                    a[2].max(gb[2]),
+                    a[3].max(gb[3]),
+                ],
+            });
+        }
+        procs.push_str(" >>");
+        let obj = match self.type1[i].obj {
+            Some(o) => o,
+            None => {
+                let o = self.w.alloc();
+                self.type1[i].obj = Some(o);
+                o
+            }
+        };
+        let (wr, er, pr) = (self.w.alloc(), self.w.alloc(), self.w.alloc());
+        let dict = crate::pk::font_dict(
+            &format!("F{res}"),
+            bbox.unwrap_or_default(),
+            b.size,
+            b.dpi,
+            &used,
+            wr,
+            er,
+            pr,
+        );
+        self.w.write_object(obj, &dict)?;
+        let w: HashMap<u8, f64> = widths.into_iter().collect();
+        let body = crate::pk::widths_array(&used, |c| w.get(&c).copied().unwrap_or(0.0));
+        self.w.write_object(wr, &body)?;
+        self.w.write_object(er, &crate::pk::encoding_dict(&used))?;
+        self.w.write_object(pr, procs.as_bytes())?;
         Ok(())
     }
 
@@ -916,6 +986,10 @@ impl<W: Write> Document<W> {
         fonts.sort_by(|&a, &b| self.type1[a].spec.tfm.cmp(&self.type1[b].spec.tfm));
         for i in fonts {
             let f = &self.type1[i];
+            if f.spec.bitmap.is_some() {
+                self.write_type3(i)?;
+                continue;
+            }
             let to_unicode = match &extras.to_unicode {
                 Some(table) => {
                     let (label, names): (String, Vec<Option<String>>) =
@@ -957,7 +1031,7 @@ impl<W: Write> Document<W> {
                 encoding,
                 to_unicode,
             };
-            let body = crate::type1::font_dict(&base, &f.used, refs);
+            let body = crate::type1::font_dict(&base, &f.used, refs, &f.spec.attrs);
             let obj = match f.obj {
                 Some(o) => o,
                 None => {
@@ -1477,9 +1551,13 @@ impl<W: Write> Document<W> {
             let fid = match any {
                 AnyFont::Ot(fid) => fid,
                 AnyFont::T1(i) => {
+                    let f = &self.type1[i];
+                    if f.spec.bitmap.is_some() {
+                        t1_order.push(i);
+                        continue;
+                    }
                     // Observed: an encoding is numbered just before the
                     // widths of the first font (in this order) using it.
-                    let f = &self.type1[i];
                     if f.spec.encoding.is_some()
                         && let Some(e) = &f.spec.enc_file
                         && !t1_encodings.contains_key(e)

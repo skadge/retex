@@ -1,0 +1,32 @@
+ restricted system commands enabled.
+(./lua-scan-real.tex
+scan_real [1.25][|]
+scan_float [1.25][|]
+scan_real [-3.0][|]
+scan_float [-3.0][|]
+scan_real [0.5][|]
+scan_float [0.5][|]
+scan_real [1.5][|]
+scan_float [1.5][|]
+scan_real [1.0][e3]
+scan_float [1000.0][|]
+scan_real [2.5][|]
+scan_float [2.5][|]
+scan_real [12.0][|]
+scan_float [12.0][|]
+scan_real [-4.5][|]
+scan_float [-4.5][|]
+scan_real [1.0][|]
+scan_float [1.0][|]
+scan_real [nil][abc]
+scan_float [nil][abc]
+scan_real [nil]["1F]
+scan_float [nil]["1F]
+scan_real [nil][|]
+scan_float [nil][|]
+scan_real [1.0][e-2]
+scan_float [0.01][|]
+scan_real [2.0][E+1]
+scan_float [20.0][|] [0])
+Output written on lua-scan-real.dvi (1 page, 132 bytes).
+Transcript written on lua-scan-real.log.

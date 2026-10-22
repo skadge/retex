@@ -1,9 +1,9 @@
 //! Embedded Lua 5.3 and the LuaTeX Lua API.
 //!
 //! [`LuaTexHost`] implements the engine's [`LuaHost`] trait. During a
-//! `\directlua` call the engine is lent to Lua as scoped userdata stored in
-//! the registry under [`ENGINE_KEY`]. Library functions borrow it from
-//! there, so no Lua object can outlive the borrow. Nested calls
+//! `\directlua` call the engine is lent to Lua as scoped userdata kept in
+//! the Lua state's app data ([`EngineSlot`]). Library functions borrow it
+//! from there, so no Lua object can outlive the borrow. Nested calls
 //! (Lua → TeX → Lua) install a fresh scoped reference and restore the
 //! previous one afterwards.
 //!
@@ -39,8 +39,11 @@ mod texiolib;
 mod texlib;
 mod tokenlib;
 
-/// Registry key of the scoped engine reference.
-pub const ENGINE_KEY: &str = "retex.engine";
+/// The scoped engine references lent to Lua, innermost last (app data:
+/// a type-indexed lookup, cheaper than a string-keyed registry entry for
+/// the millions of library calls of some documents).
+#[derive(Default)]
+pub(crate) struct EngineSlot(std::cell::RefCell<Vec<AnyUserData>>);
 
 /// Text printed by `tex.print` and friends and not yet read by TeX: one
 /// buffer per running `\directlua` chunk, above a base buffer for what
@@ -58,9 +61,11 @@ impl Default for PrintStack {
 
 /// Runs `f` with the engine currently lent to Lua.
 pub(crate) fn with_engine<R>(lua: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlua::Result<R> {
-    let ud: AnyUserData = lua
-        .named_registry_value(ENGINE_KEY)
-        .map_err(|e| mlua::Error::runtime(format!("no engine: {e}")))?;
+    // Cloned, as `f` may lend the engine again (Lua → TeX → Lua).
+    let ud = lua
+        .app_data_ref::<EngineSlot>()
+        .and_then(|s| s.0.borrow().last().cloned())
+        .ok_or_else(|| mlua::Error::runtime("no engine"))?;
     ud.borrow_mut_scoped::<Engine, R>(f)
         .map_err(|e| mlua::Error::runtime(format!("engine borrow: {e}")))
 }
@@ -206,6 +211,8 @@ pub(crate) fn push_print(lua: &Lua, item: LuaItem) {
 /// The Lua interpreter with LuaTeX's libraries.
 pub struct LuaTexHost {
     lua: Lua,
+    /// The table of `\luafunction`s (`lua.get_functions_table()`).
+    functions: std::cell::OnceCell<Option<mlua::Table>>,
 }
 
 /// A sampling profiler for performance work (`RETEX_LUA_PROFILE=1`):
@@ -260,6 +267,7 @@ impl LuaTexHost {
             )
         };
         lua.set_app_data(PrintStack::default());
+        lua.set_app_data(EngineSlot::default());
         retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;
         texlib::install(&lua)?;
@@ -323,7 +331,10 @@ impl LuaTexHost {
         if std::env::var_os("RETEX_LUA_PROFILE").is_some() {
             lua.load(PROFILER_START).set_name("=profiler").exec()?;
         }
-        Ok(Rc::new(LuaTexHost { lua }))
+        Ok(Rc::new(LuaTexHost {
+            lua,
+            functions: std::cell::OnceCell::new(),
+        }))
     }
 
     /// The underlying Lua state.
@@ -432,6 +443,26 @@ pub fn luac(args: &[String]) -> Result<(), String> {
 }
 
 impl LuaTexHost {
+    /// Runs `body` as a chunk of `\directlua`: with the engine lent to
+    /// Lua and its own buffer for `tex.print`, read when it ends.
+    fn run_chunk(
+        &self,
+        engine: &mut Engine,
+        body: impl FnOnce(&Lua) -> mlua::Result<()>,
+    ) -> Result<(), String> {
+        let lua = &self.lua;
+        if let Some(mut ps) = lua.app_data_mut::<PrintStack>() {
+            ps.0.push(Vec::new());
+        }
+        let result = self.lend(engine, body);
+        let items = lua
+            .app_data_mut::<PrintStack>()
+            .and_then(|mut ps| if ps.0.len() > 1 { ps.0.pop() } else { None })
+            .unwrap_or_default();
+        engine.push_lua_output(items);
+        result.map_err(|e| lua_error_message(&e))
+    }
+
     /// Lends the engine to Lua while `f` runs (see the module docs).
     fn lend<R>(
         &self,
@@ -442,10 +473,15 @@ impl LuaTexHost {
         engine.work_begin(retex_engine::profile::Work::Lua);
         let r = lua.scope(|scope| {
             let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
-            let prev: Value = lua.named_registry_value(ENGINE_KEY)?;
-            lua.set_named_registry_value(ENGINE_KEY, ud)?;
+            let slot = lua.app_data_ref::<EngineSlot>();
+            if let Some(s) = &slot {
+                s.0.borrow_mut().push(ud);
+            }
+            drop(slot);
             let r = f(lua);
-            lua.set_named_registry_value(ENGINE_KEY, prev)?;
+            if let Some(s) = lua.app_data_ref::<EngineSlot>() {
+                s.0.borrow_mut().pop();
+            }
             r
         });
         engine.work_end();
@@ -480,27 +516,21 @@ fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes
 
 impl LuaHost for LuaTexHost {
     fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String> {
-        let lua = &self.lua;
-        if let Some(mut ps) = lua.app_data_mut::<PrintStack>() {
-            ps.0.push(Vec::new());
-        }
         let chunk_name = format!("=[{name}]");
-        engine.work_begin(retex_engine::profile::Work::Lua);
-        let result = lua.scope(|scope| {
-            let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
-            let prev: Value = lua.named_registry_value(ENGINE_KEY)?;
-            lua.set_named_registry_value(ENGINE_KEY, ud)?;
-            let r = lua.load(code).set_name(chunk_name.as_str()).exec();
-            lua.set_named_registry_value(ENGINE_KEY, prev)?;
-            r
-        });
-        engine.work_end();
-        let items = lua
-            .app_data_mut::<PrintStack>()
-            .and_then(|mut ps| if ps.0.len() > 1 { ps.0.pop() } else { None })
-            .unwrap_or_default();
-        engine.push_lua_output(items);
-        result.map_err(|e| lua_error_message(&e))
+        self.run_chunk(engine, |lua| {
+            lua.load(code).set_name(chunk_name.as_str()).exec()
+        })
+    }
+
+    fn call_function(&self, engine: &mut Engine, n: i32) -> Option<Result<(), String>> {
+        let functions = self
+            .functions
+            .get_or_init(|| self.lua.named_registry_value("retex.functions").ok())
+            .as_ref()?;
+        let Ok(Value::Function(f)) = functions.raw_get::<Value>(n) else {
+            return None;
+        };
+        Some(self.run_chunk(engine, |_| f.call::<()>(n)))
     }
 
     fn call_simple(&self, engine: &mut Engine, name: &str) -> Result<(), String> {

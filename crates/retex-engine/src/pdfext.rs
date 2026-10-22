@@ -416,7 +416,7 @@ pub struct PdfState {
     /// PDF fonts (resource name number, object number) by font, see
     /// [`Engine::pdf_font`].
     pub fonts: HashMap<u32, (u32, i32)>,
-    /// `pdf.setfontattributes` texts by font.
+    /// `\pdfextension fontattr` and `pdf.setfontattributes` texts by font.
     pub font_attrs: HashMap<u32, Vec<u8>>,
     /// Map files and map lines (`pdf.mapfile`, `pdf.mapline`,
     /// `\pdfextension mapfile`/`mapline`), in order.
@@ -1076,8 +1076,10 @@ impl Engine {
             let s = self.scan_pdf_string();
             self.pdf.trailer.extend_from_slice(&s);
         } else if self.scan_keyword("fontattr") {
-            self.scan_int();
-            let _ = self.scan_pdf_string();
+            self.scan_font_ident();
+            let f = self.cur_val as u32;
+            let s = self.scan_pdf_string();
+            self.pdf.font_attrs.insert(f, s);
         } else if self.scan_keyword("mapfile") {
             let s = self.scan_pdf_string();
             // Observed: the map file is read at once (`{path}` in the log),

@@ -9,11 +9,14 @@
 //!   suites (kernel and required packages; expl3).
 //! * `cargo xtask babel`: babel's l3build suite.
 //! * `cargo xtask svg`: SVG conversion on resvg's test suite.
+//! * `cargo xtask corpus`: real-world documents (arXiv papers, CTAN
+//!   package documentation) compiled with lualatex and the candidate.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
 mod babel;
 mod bench;
+mod corpus;
 mod cross;
 mod diff;
 mod l3build;
@@ -46,6 +49,8 @@ commands:
          [--wine] [--filter TEXT] [--keep]  and the tests and samples under Wine
   svg                     SVG conversion on resvg's test suite
          [--filter TEXT] [-j N] [--save-baseline] [--list]
+  corpus list|fetch|run|add|search  arXiv and CTAN documents (corpus/manifest.toml)
+         (cargo xtask corpus help for the options)
 
 The default candidate engine is target/release/retex.";
 
@@ -67,6 +72,7 @@ fn main() -> ExitCode {
         "babel" => babel::run(args),
         "svg" => svg::run(args),
         "cross" => cross::run(args),
+        "corpus" => corpus::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)

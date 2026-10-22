@@ -6,7 +6,8 @@
 //!
 //! * Names are compared case-insensitively, ignoring spaces, hyphens and
 //!   underscores, against the family name, the full name (name id 4), the
-//!   PostScript name (6) and the file name stem. The family and subfamily
+//!   PostScript name (6) and the file name stem. Of fonts with the same
+//!   full name, the regular one is found. The family and subfamily
 //!   are the typographic ones (ids 16 and 17) when the font has them, else
 //!   ids 1 and 2: `LM Roman 10` (id 1 of `lmroman10-regular`, whose id 16
 //!   is `Latin Modern Roman`) is not found.
@@ -16,9 +17,11 @@
 //!   `Normal`, `Roman`, `Bold`, `Italic`, `Oblique`, `Bold Italic`, `Bold
 //!   Oblique`; `Black`, `Light` or `SemiBold` members are found by their
 //!   full names only (`Noto Sans` is `NotoSans-Regular`, not
-//!   `NotoSans-Black`). Without a member of the requested style the
-//!   regular one is used (`Latin Modern Roman Demi/BI` is the demi
-//!   regular, not its oblique).
+//!   `NotoSans-Black`). Of several regular members, the one whose full or
+//!   PostScript name ends in `Regular` wins (`Fira Sans` is
+//!   `FiraSans-Regular`, not `FiraSans-Book`). Without a member of the
+//!   requested style the regular one is used (`Latin Modern Roman
+//!   Demi/BI` is the demi regular, not its oblique).
 //! * Fonts without optical sizes come first: `EB Garamond` at 8pt is the
 //!   TeX tree's (or a user's) `EBGaramond-Regular`, not the installed
 //!   `EBGaramond08-Regular`, whose size range contains 8pt. Among optical
@@ -428,13 +431,21 @@ impl NameDatabase {
     /// points; non-positive for a `scaled` request).
     pub fn lookup(&self, name: &str, style: Style, size: i32) -> Option<&Path> {
         let n = normalize(name);
-        // Exact full-name, PostScript-name or file matches first.
-        if let Some(e) = self
-            .entries
-            .iter()
-            .find(|e| style == Style::Regular && (e.fullname == n || e.psname == n || e.stem == n))
-        {
-            return Some(&e.path);
+        // Exact full-name, PostScript-name or file matches first; among
+        // fonts sharing a full name, the regular one (`Fira Mono` is the
+        // full name of both FiraMono-Regular and FiraMono-Oblique).
+        if style == Style::Regular {
+            let mut exact = self
+                .entries
+                .iter()
+                .filter(|e| e.fullname == n || e.psname == n || e.stem == n);
+            if let Some(first) = exact.next() {
+                let e = std::iter::once(first)
+                    .chain(exact)
+                    .find(|e| e.style == Some(Style::Regular))
+                    .unwrap_or(first);
+                return Some(&e.path);
+            }
         }
         let mut cands: Vec<&NameEntry> = self
             .entries
@@ -457,6 +468,13 @@ impl NameDatabase {
                         })
                 })
                 .collect();
+        }
+        if style == Style::Regular {
+            // Of several regular members, the one named so (FiraSans-Regular,
+            // not FiraSans-Book).
+            cands.sort_by_key(|e| {
+                !(e.fullname.ends_with("regular") || e.psname.ends_with("regular"))
+            });
         }
         if cands.is_empty() {
             // A family without the requested style falls back to its
@@ -521,6 +539,42 @@ mod tests {
         assert_eq!(style_of("Black"), None);
         assert_eq!(style_of("SemiBold"), None);
         assert_eq!(style_of("Medium Italic"), None);
+    }
+
+    #[test]
+    fn regular_font_of_a_shared_full_name() {
+        let mut oblique = entry("FiraMono-Oblique", "Fira Mono", Some(Style::Italic), None);
+        let mut regular = entry("FiraMono-Regular", "Fira Mono", Some(Style::Regular), None);
+        oblique.fullname = normalize("Fira Mono");
+        regular.fullname = normalize("Fira Mono");
+        let db = NameDatabase {
+            entries: vec![oblique, regular],
+        };
+        assert_eq!(
+            db.lookup("Fira Mono", Style::Regular, 0),
+            Some(Path::new("FiraMono-Regular"))
+        );
+        assert_eq!(
+            db.lookup("Fira Mono", Style::Italic, 0),
+            Some(Path::new("FiraMono-Oblique"))
+        );
+    }
+
+    #[test]
+    fn regular_member_named_so() {
+        let book = entry("FiraSans-Book", "Fira Sans", Some(Style::Regular), None);
+        let regular = entry("FiraSans-Regular", "Fira Sans", Some(Style::Regular), None);
+        let db = NameDatabase {
+            entries: vec![book, regular],
+        };
+        assert_eq!(
+            db.lookup("Fira Sans", Style::Regular, 0),
+            Some(Path::new("FiraSans-Regular"))
+        );
+        assert_eq!(
+            db.lookup("Fira Sans Book", Style::Regular, 0),
+            Some(Path::new("FiraSans-Book"))
+        );
     }
 
     #[test]

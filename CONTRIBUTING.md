@@ -297,6 +297,21 @@ pixel of it is within 80 in every channel; a test passes with less than
 1% wrong pixels. Filters are not converted, so their tests are counted
 apart. The gate: every test that passes in the baseline still passes.
 
+### Corpus (arXiv papers, CTAN documentation)
+
+```sh
+cargo xtask corpus run -j 4               # -> target/corpus/results.json
+cargo xtask corpus run --tag beamer --engine "target/release/retex profile"
+cargo xtask corpus add 2104.01234         # fetch, tag, check with lualatex
+```
+
+Real-world documents pinned in `corpus/manifest.toml` (downloaded into
+`~/.cache/retex-corpus`, never committed), compiled with lualatex (cached)
+and the candidate; exit status, log, pages and rasters are compared, with
+times and speedups. `run` also needs `curl`, `tar`, `gzip`, `unzip`,
+`sha256sum`, and `biber`, `bibtex` and `makeindex` for the reference. See
+`docs/corpus.md`.
+
 ### Windows and macOS
 
 ```sh

@@ -10,7 +10,8 @@
 //!   `\@input`), and the `.bib` and `.bst` files they name.
 //!
 //! A hash of the inputs is kept next to the `.bbl` file (`<job>.retex-bib`),
-//! so unchanged documents do not rerun either tool.
+//! so unchanged documents do not rerun either tool. A `.bbl` file is never
+//! remade while a database it needs is missing (a shipped bibliography).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -120,16 +121,15 @@ fn bcf_datasources(control: &[u8]) -> Vec<String> {
 /// Runs biber if the control file or its data sources changed.
 fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> Outcome {
     let mut contents: Vec<Vec<u8>> = vec![b"biber".to_vec(), control.to_vec()];
+    let mut missing = false;
     for name in bcf_datasources(control) {
-        let local = dir.join(&name);
-        let found = kpse
-            .find_file(&local.to_string_lossy(), FileFormat::Bib)
-            .or_else(|| kpse.find_file(&name, FileFormat::Bib));
-        contents.push(
-            found
-                .and_then(|p| std::fs::read(p).ok())
-                .unwrap_or_default(),
-        );
+        match read_input(dir, &name, FileFormat::Bib, kpse) {
+            Some(data) => contents.push(data),
+            None => missing = true,
+        }
+    }
+    if missing && keep_bbl(dir, job) {
+        return Outcome::Unchanged;
     }
     run_if_changed(dir, job, &contents, "biber")
 }
@@ -186,23 +186,42 @@ fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
     }
     // Hash the aux lines and the content of every database and the style.
     let mut contents: Vec<Vec<u8>> = vec![bib.lines.join("\n").into_bytes()];
-    for name in bib.databases.iter().chain(bib.style.iter()) {
-        let fmt = if Some(name) == bib.style.as_ref() {
-            FileFormat::Bst
-        } else {
-            FileFormat::Bib
+    let mut missing = false;
+    for name in &bib.databases {
+        // BibTeX opens `<name>.bib` (`refs.bbl` is `refs.bbl.bib`).
+        let file = match name.strip_suffix(".bib") {
+            Some(_) => name.clone(),
+            None => format!("{name}.bib"),
         };
-        let local = dir.join(name);
-        let found = kpse
-            .find_file(&local.to_string_lossy(), fmt)
-            .or_else(|| kpse.find_file(name, fmt));
-        contents.push(
-            found
-                .and_then(|p| std::fs::read(p).ok())
-                .unwrap_or_default(),
-        );
+        match read_input(dir, &file, FileFormat::Bib, kpse) {
+            Some(data) => contents.push(data),
+            None => missing = true,
+        }
+    }
+    if let Some(style) = &bib.style {
+        contents.push(read_input(dir, style, FileFormat::Bst, kpse).unwrap_or_default());
+    }
+    if missing && keep_bbl(dir, job) {
+        return Outcome::Unchanged;
     }
     run_if_changed(dir, job, &contents, "bibtex")
+}
+
+/// The contents of the database or style `name`, looked up in `dir` and
+/// then along the search path.
+fn read_input(dir: &Path, name: &str, fmt: FileFormat, kpse: &mut Kpathsea) -> Option<Vec<u8>> {
+    let local = dir.join(name);
+    kpse.find_file(&local.to_string_lossy(), fmt)
+        .or_else(|| kpse.find_file(name, fmt))
+        .and_then(|p| std::fs::read(p).ok())
+}
+
+/// Whether to keep the `.bbl` file of a bibliography whose database is
+/// missing: when there is one. arXiv papers ship the `.bbl` file without the databases it was
+/// made from, and running the tool would replace the bibliography by an
+/// empty one.
+fn keep_bbl(dir: &Path, job: &str) -> bool {
+    dir.join(format!("{job}.bbl")).is_file()
 }
 
 #[cfg(test)]

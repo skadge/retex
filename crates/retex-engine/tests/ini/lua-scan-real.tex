@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% token.scan_real and token.scan_float: signs and blanks first, expanded
+% macros, `.` or `,` before the fraction, an exponent for scan_float
+% only, nil without digits.
+\def\x{2.5}
+\def\t#1#2{\directlua{texio.write_nl("#1 [" .. tostring(token.#1()) .. "][" .. token.scan_string() .. "]")}#2 {|}}
+\def\both#1{\t{scan_real}{#1}\t{scan_float}{#1}}
+\both{1.25}\both{-3}\both{+.5}\both{1,5}\both{1e3}\both{\x}\both{ 12}
+\both{- 4.5}\both{1.}\both{abc}\both{"1F}\both{.}\both{1e-2}\both{2E+1}
+\end

@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \luafunction: errors inside the function (its traceback has no chunk
+% calling it), slots without a function (ignored), and text printed
+% before a call.
+\directlua{local t = lua.get_functions_table(); t[1] = function(n) error("boom " .. n) end; t[2] = function(n) local x = nil; return x.y end; t[4] = 5}
+\luafunction1 \luafunction2 \luafunction3 \luafunction4
+\directlua{tex.print("printed")}\luafunction1
+\end

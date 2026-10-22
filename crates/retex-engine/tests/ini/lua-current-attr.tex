@@ -1,0 +1,18 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% node.current_attr and the traversal of an attribute list (lua-ul reads
+% the attributes of alignment rows this way): the list node, then one
+% attribute node per attribute set, by number.
+\directlua{texio.write_nl("none: " .. tostring(node.current_attr()))}
+\attribute5=7 \attribute2=3
+\directlua{
+  local a = node.current_attr()
+  texio.write_nl("list: " .. node.type(a.id))
+  for n, id in node.traverse(a) do
+    texio.write_nl(node.type(id) .. " " .. tostring(n.number) .. " " .. tostring(n.value))
+  end
+  for n in node.traverse_id(node.id("attribute"), a) do
+    texio.write_nl("by id: " .. n.number)
+  end
+}
+\end

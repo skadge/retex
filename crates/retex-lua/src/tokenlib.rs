@@ -273,6 +273,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })
         })?,
     )?;
+    for (name, exponent) in [("scan_real", false), ("scan_float", true)] {
+        t.set(
+            name,
+            lua.create_function(move |lua, ()| with_engine(lua, |e| scan_real(e, exponent)))?,
+        )?;
+    }
     t.set(
         "scan_list",
         lua.create_function(|lua, ()| {
@@ -561,12 +567,74 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     lua.globals().set("token", t)?;
     let tok: Table = lua.globals().get("token")?;
-    // Common aliases.
-    for (alias, orig) in [("scan_code", "scan_int"), ("scan_real", "scan_int")] {
-        let f: Value = tok.get(orig)?;
-        tok.set(alias, f)?;
-    }
+    // An alias.
+    let f: Value = tok.get("scan_int")?;
+    tok.set("scan_code", f)?;
     Ok(())
+}
+
+/// `token.scan_real` (and with `exponent`, `token.scan_float`): a decimal
+/// number, or nil. Observed: blanks and signs (with blanks between them)
+/// come first, macros are expanded, `.` and `,` both separate the
+/// fraction, `scan_float` takes an exponent (`1e-2`, `2E+1`); without
+/// digits the result is nil and only a separator is consumed (`.`, not
+/// `abc` or `"1F`); a register gives nil.
+fn scan_real(e: &mut Engine, exponent: bool) -> Option<f64> {
+    let char_of = |e: &Engine| match e.cur_cmd {
+        Cmd::OtherChar | Cmd::Letter if e.cur_cs.0 == 0 => char::from_u32(e.cur_chr),
+        _ => None,
+    };
+    let mut negative = false;
+    loop {
+        e.get_x_token();
+        match (e.cur_cmd, char_of(e)) {
+            (Cmd::Spacer, _) => {}
+            (_, Some('-')) => negative = !negative,
+            (_, Some('+')) => {}
+            _ => break,
+        }
+    }
+    let mut text = String::new();
+    let mut digits = false;
+    let mut separator = false;
+    loop {
+        match char_of(e) {
+            Some(c) if c.is_ascii_digit() => {
+                digits = true;
+                text.push(c);
+            }
+            Some('.' | ',') if !separator => {
+                separator = true;
+                text.push('.');
+            }
+            _ => break,
+        }
+        e.get_x_token();
+    }
+    if exponent && digits && matches!(char_of(e), Some('e' | 'E')) {
+        let mut exp = String::from("e");
+        e.get_x_token();
+        if let Some(c @ ('+' | '-')) = char_of(e) {
+            exp.push(c);
+            e.get_x_token();
+        }
+        while let Some(c) = char_of(e).filter(char::is_ascii_digit) {
+            exp.push(c);
+            e.get_x_token();
+        }
+        if exp.ends_with(|c: char| c.is_ascii_digit()) {
+            text.push_str(&exp);
+        }
+    }
+    // The token after the number is read again, unless it is a space.
+    if e.cur_cmd != Cmd::Spacer {
+        e.back_input();
+    }
+    if !digits {
+        return None;
+    }
+    let v: f64 = text.parse().ok()?;
+    Some(if negative { -v } else { v })
 }
 
 /// `token.scan_string`: a braced text (expanded) or a sequence of

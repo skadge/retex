@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% A TFM font without a Type 1 font (bbm10): drawn from its PK file as a
+% Type 3 font, as LuaTeX does.
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pdfvariable pkresolution=600
+\pagewidth=100pt \pageheight=50pt
+\font\b=bbm10 \shipout\hbox{\b NR}
+\end

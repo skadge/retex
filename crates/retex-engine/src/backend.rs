@@ -40,6 +40,10 @@ pub const MINOR_VERSION: u32 = 143;
 
 /// `\pdfvariable majorversion` (index of the integer parameter).
 pub const MAJOR_VERSION: u32 = 142;
+/// `\pdfvariable pkresolution` (index of the integer parameter).
+pub const PK_RESOLUTION: u32 = 140;
+/// `\pdfvariable pkfixeddpi`.
+pub const PK_FIXED_DPI: u32 = 155;
 /// `\pdfvariable pageattr` (index of the token-list parameter).
 pub const PAGE_ATTR: u32 = 11;
 /// `\pdfvariable pageresources`.

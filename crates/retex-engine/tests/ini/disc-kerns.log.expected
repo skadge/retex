@@ -1,0 +1,70 @@
+ restricted system commands enabled.
+**disc-kerns.tex
+(./disc-kerns.tex
+> \box0=
+\hbox(4.60999+0.04999)x55.37985, direction TLT
+.\f r
+.\discretionary (penalty 0)
+..< \f -
+..= \kern-0.18001 (font)
+.\f e
+.\f r
+.\discretionary (penalty 0)
+..< \f -
+..= \kern-0.18001 (font)
+.\f e
+.\glue(\spaceskip) 2.06999 plus 1.23999 minus 0.5
+.\f r
+.\discretionary (penalty 0)
+..< \kern-0.18001 (font)
+..< \f -
+..= \kern-0.18001 (font)
+.\f e
+.\glue(\spaceskip) 2.06999 plus 1.23999 minus 0.5
+.\f r
+.\discretionary (penalty 0)
+..< \kern-0.18001 (font)
+..< \f -
+..> \f -
+..> \f r
+..> \kern-0.18001 (font)
+..= \kern-0.18001 (font)
+..= \f e
+.\f e
+.\glue(\spaceskip) 2.06999 plus 1.23999 minus 0.5
+.\f r
+.\discretionary (penalty 0)
+..< \f -
+..= \f -
+.\f e
+
+! OK.
+l.13 \showbox0
+              
+
+> \box0=
+\hbox(4.60999+0.04999)x18.32994, direction TLT
+.\f r
+.\discretionary (penalty 0)
+..< \f e
+..> \f r
+..> \kern-0.18001 (font)
+..= \kern-0.18001 (font)
+.\f e
+.\glue(\spaceskip) 2.06999 plus 1.23999 minus 0.5
+.\f r
+.\discretionary (penalty 0)
+..< \kern-0.18001 (font)
+..< \f e
+..> \f r
+..> \kern-0.18001 (font)
+..= \kern-0.18001 (font)
+.\f e
+
+! OK.
+l.16 \showbox0
+              
+
+)
+No pages of output.
+

@@ -6,7 +6,7 @@ use crate::with_engine;
 
 /// Builds the Lua font table of engine font `f` (a subset of LuaTeX's
 /// fields: name, size, designsize, parameters, characters, hyphenchar,
-/// skewchar, psname, filename).
+/// skewchar, psname, filename, and `resources.unicodes`).
 fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     struct Snap {
         name: Vec<u8>,
@@ -94,12 +94,19 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     meta.set(
         "__index",
         lua.create_function(move |lua, (t, k): (Table, Value)| {
-            if matches!(&k, Value::String(k) if k.as_bytes() == b"characters".as_slice()) {
-                let chars = characters_table(lua, f)?;
-                t.raw_set("characters", chars.clone())?;
-                return Ok(Value::Table(chars));
-            }
-            Ok(Value::Nil)
+            let Value::String(key) = &k else {
+                return Ok(Value::Nil);
+            };
+            let built = match key.as_bytes().as_ref() {
+                b"characters" => characters_table(lua, f)?,
+                b"resources" => match resources_table(lua, f)? {
+                    Some(r) => r,
+                    None => return Ok(Value::Nil),
+                },
+                _ => return Ok(Value::Nil),
+            };
+            t.raw_set(k, built.clone())?;
+            Ok(Value::Table(built))
         })?,
     )?;
     t.set_metatable(Some(meta))?;
@@ -122,6 +129,29 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         t.set("format", "opentype")?;
     }
     Ok(Some(t))
+}
+
+/// The fontloader's `resources` of OpenType font `f`: only `unicodes`, the
+/// character code of each named glyph (fontawesome5 defines its commands
+/// from it).
+fn resources_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
+    let names = with_engine(lua, |e| {
+        let lf = crate::luaotfload::loaded_font(e, f)?;
+        let names: Vec<(String, u32)> = (0..lf.file.num_glyphs)
+            .filter_map(|g| Some((lf.file.glyph_name(g)?.to_owned(), lf.tex.code_of_glyph(g)?)))
+            .collect();
+        Some(names)
+    })?;
+    let Some(names) = names else {
+        return Ok(None);
+    };
+    let unicodes = lua.create_table()?;
+    for (name, code) in names {
+        unicodes.set(name, code)?;
+    }
+    let r = lua.create_table()?;
+    r.set("unicodes", unicodes)?;
+    Ok(Some(r))
 }
 
 /// The `characters` table of font `f`.
