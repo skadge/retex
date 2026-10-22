@@ -243,6 +243,16 @@ const FIXED: &[(&str, &str)] = &[
         "replace case",
     ),
     (
+        r"\regex_set:Nn \l_x_regex { (a)|b }
+          \clist_map_inline:nn { ab, ba, xx }
+            {
+              \regex_extract_all:NnN \l_x_regex {#1} \l_tmpa_seq \rxdump:n {in~map~#1}
+              \tl_set:Nn \l_tmpa_tl {#1}
+              \regex_replace_all:nnN { (a)|b } { [\1] } \l_tmpa_tl \rxdump:n {in~map~#1}
+            }",
+        "after map",
+    ),
+    (
         r"\regex_set:Nn \l_x_regex { [^\cE.]+ | \c[^LO]. }
           \tl_set:Nn \l_tmpa_tl { ab{c}\relax $ }
           \regex_replace_all:NnN \l_x_regex { (\0) } \l_tmpa_tl",
@@ -297,6 +307,11 @@ const PIECES: &[&str] = &[
     "\\iow_char:N \\\\",
     "\\c_dollar_str",
     "é",
+    "\\exp_not:c {a~b}",
+    "\\exp_not:c {}",
+    "\\char_generate:nn {0}{12}",
+    "\\char_generate:nn {`\\}}{12}",
+    "\\char_generate:nn {`\\{}{11}",
 ];
 
 const ATOMS: &[&str] = &[

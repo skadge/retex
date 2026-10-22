@@ -144,12 +144,14 @@ pub(super) const REPLACE_ALL: Native = Native {
     run: |e, a| run(e, a, Op::ReplaceAll),
 };
 
-/// The macros the operations run (l3regex's, and the expl3 functions it
-/// uses whose effects the native code reproduces). Left out: those
-/// l3regex redefines while it runs (`\__regex_tmp:w`,
-/// `\__regex_item_equal:n`, …) or globally
-/// (`\__regex_replacement_balance_one_match:n`), and variables.
-const NAMES: &[&str] = &[
+// The macros the operations run (l3regex's, and the expl3 functions it
+// uses whose effects the native code reproduces), in four groups checked
+// as the operation needs them. Left out: those l3regex redefines while
+// it runs (`\__regex_tmp:w`, `\__regex_item_equal:n`, …) or globally
+// (`\__regex_replacement_balance_one_match:n`), and variables.
+
+/// The macros of every operation: building the automaton from a regex variable, matching, and the expl3 functions they use whose effects are reproduced.
+const CORE_NAMES: &[&str] = &[
     "__regex_A_test:",
     "__regex_G_test:",
     "__regex_Z_test:",
@@ -169,21 +171,194 @@ const NAMES: &[&str] = &[
     "__regex_break_point:TF",
     "__regex_break_true:w",
     "__regex_build:N",
-    "__regex_build:n",
     "__regex_build_aux:NN",
-    "__regex_build_aux:Nn",
     "__regex_build_new_state:",
     "__regex_build_transition_left:NNN",
     "__regex_build_transition_right:nNn",
     "__regex_build_transitions_laziness:NNNNN",
-    "__regex_char_if_alphanumeric:NTF",
-    "__regex_char_if_special:NTF",
-    "__regex_chk_c_allowed:T",
     "__regex_class:NnnnN",
     "__regex_class_repeat:n",
     "__regex_class_repeat:nN",
     "__regex_class_repeat:nnN",
     "__regex_command_K:",
+    "__regex_compute_case_changed_char:",
+    "__regex_count:nnN",
+    "__regex_curr_cs_to_str:",
+    "__regex_disable_submatches:",
+    "__regex_group:nnnN",
+    "__regex_group_aux:nnnnN",
+    "__regex_group_no_capture:nnnN",
+    "__regex_group_repeat:nn",
+    "__regex_group_repeat:nnN",
+    "__regex_group_repeat:nnnN",
+    "__regex_group_repeat_aux:n",
+    "__regex_group_resetting:nnnN",
+    "__regex_group_resetting_loop:nnNn",
+    "__regex_group_submatches:nNN",
+    "__regex_if_match:nn",
+    "__regex_int_eval:w",
+    "__regex_item_caseful_equal:n",
+    "__regex_item_caseful_range:nn",
+    "__regex_item_caseless_equal:n",
+    "__regex_item_caseless_range:nn",
+    "__regex_item_catcode:",
+    "__regex_item_catcode:nT",
+    "__regex_item_catcode_reverse:nT",
+    "__regex_item_cs:n",
+    "__regex_item_exact:nn",
+    "__regex_item_exact_cs:n",
+    "__regex_item_reverse:n",
+    "__regex_maplike_break:",
+    "__regex_match:n",
+    "__regex_match_init:",
+    "__regex_match_once_init:",
+    "__regex_match_once_init_aux:",
+    "__regex_match_one_active:n",
+    "__regex_match_one_token:nnN",
+    "__regex_multi_match:n",
+    "__regex_pop_lr_states:",
+    "__regex_posix_alnum:",
+    "__regex_posix_alpha:",
+    "__regex_posix_ascii:",
+    "__regex_posix_blank:",
+    "__regex_posix_cntrl:",
+    "__regex_posix_digit:",
+    "__regex_posix_graph:",
+    "__regex_posix_lower:",
+    "__regex_posix_print:",
+    "__regex_posix_punct:",
+    "__regex_posix_space:",
+    "__regex_posix_upper:",
+    "__regex_posix_word:",
+    "__regex_posix_xdigit:",
+    "__regex_prop_.:",
+    "__regex_prop_N:",
+    "__regex_prop_d:",
+    "__regex_prop_h:",
+    "__regex_prop_s:",
+    "__regex_prop_v:",
+    "__regex_prop_w:",
+    "__regex_push_lr_states:",
+    "__regex_return:",
+    "__regex_sep:",
+    "__regex_single_match:",
+    "__regex_standard_escapechar:",
+    "__regex_store_state:n",
+    "__regex_store_submatches:nn",
+    "__regex_toks_clear:N",
+    "__regex_toks_memcpy:NNn",
+    "__regex_toks_put_left:Ne",
+    "__regex_toks_put_right:Ne",
+    "__regex_toks_put_right:Nn",
+    "__regex_toks_set:Nn",
+    "__regex_toks_use:w",
+    "__regex_use_i_delimit_by_q_recursion_stop:nw",
+    "__regex_use_none_delimit_by_q_nil:w",
+    "__regex_use_none_delimit_by_q_recursion_stop:w",
+    "__regex_use_state:",
+    "__regex_use_state_and_submatches:w",
+    "tl_analysis_map_inline:nn",
+    "__tl_analysis:n",
+    "__tl_analysis_a:n",
+    "__tl_analysis_a_loop:w",
+    "__tl_analysis_a_type:w",
+    "__tl_analysis_a_space:w",
+    "__tl_analysis_a_space_test:w",
+    "__tl_analysis_a_bgroup:w",
+    "__tl_analysis_a_egroup:w",
+    "__tl_analysis_a_group:nw",
+    "__tl_analysis_a_group_aux:w",
+    "__tl_analysis_a_group_auxii:w",
+    "__tl_analysis_a_group_test:w",
+    "__tl_analysis_a_store:",
+    "__tl_analysis_a_safe:N",
+    "__tl_analysis_a_cs:ww",
+    "__tl_analysis_b:n",
+    "__tl_analysis_b_loop:w",
+    "__tl_analysis_b_normals:ww",
+    "__tl_analysis_b_normal:wwN",
+    "__tl_analysis_b_char:Nn",
+    "__tl_analysis_b_char_aux:nww",
+    "__tl_analysis_b_cs:Nww",
+    "__tl_analysis_b_cs_test:ww",
+    "__tl_analysis_b_special:w",
+    "__tl_analysis_b_special_char:wN",
+    "__tl_analysis_b_special_space:w",
+    "__tl_analysis_map:Nn",
+    "__tl_analysis_map:NwNw",
+    "__tl_analysis_disable:n",
+    "__tl_analysis_disable_char:N",
+    "__tl_analysis_extract_charcode:",
+    "__tl_analysis_extract_charcode_aux:w",
+    "__tl_analysis_cs_space_count:NN",
+    "__tl_analysis_cs_space_count:w",
+    "__tl_analysis_cs_space_count_end:w",
+    "tl_map_inline:nn",
+    "int_step_inline:nnn",
+    "int_step_inline:nnnn",
+    "__int_step:NNnnnn",
+    "int_step_function:nnnN",
+    "int_step_function:nnN",
+    "__int_step:w",
+    "__int_step:Nw",
+    "prg_replicate:nn",
+    "__prg_replicate_first:N",
+    "__prg_replicate:N",
+    "__prg_replicate_",
+    "__prg_replicate_first_0:n",
+    "__prg_replicate_first_1:n",
+    "__prg_replicate_0:n",
+    "tl_build_begin:N",
+    "__tl_build_begin:NN",
+    "__tl_build_begin:NNN",
+    "tl_build_put_right:Nn",
+    "tl_build_put_right:Ne",
+    "__tl_build_last:NNn",
+    "__tl_build_put:nn",
+    "__tl_build_put:nw",
+    "tl_build_end:N",
+    "__tl_build_end_loop:NN",
+    "tl_build_get_intermediate:NN",
+    "__tl_build_get:NNN",
+    "__tl_build_get:w",
+    "__tl_build_get_end:w",
+    "__kernel_intarray_gset:Nnn",
+    "__kernel_intarray_item:Nn",
+    "__kernel_intarray_range_to_clist:Nnn",
+    "__kernel_intarray_gset_range_from_clist:Nnn",
+    "__intarray_gset:w",
+    "__intarray_item:w",
+    "__intarray_range_to_clist:w",
+    "__intarray_gset_range:w",
+    "bool_gset_true:N",
+    "bool_gset_false:N",
+    "bool_gset_eq:NN",
+    "__kernel_tl_gset:Nx",
+    "__kernel_tl_set:Nx",
+    "cs_gset_protected:Npn",
+    "exp_not:n",
+    "__kernel_exp_not:w",
+    "int_set:Nn",
+    "c_true_bool",
+    "c_false_bool",
+    "c_zero_int",
+    "c_one_int",
+    "s__tl",
+    "exp_after:wN",
+    "if_false:",
+    "fi:",
+    "scan_stop:",
+    "group_begin:",
+    "group_end:",
+];
+
+/// The compiler and the escape loop (`\\__regex_build:n`).
+const COMPILE_NAMES: &[&str] = &[
+    "__regex_build:n",
+    "__regex_build_aux:Nn",
+    "__regex_char_if_alphanumeric:NTF",
+    "__regex_char_if_special:NTF",
+    "__regex_chk_c_allowed:T",
     "__regex_compile:n",
     "__regex_compile:w",
     "__regex_compile_abort_tokens:n",
@@ -261,10 +436,6 @@ const NAMES: &[&str] = &[
     "__regex_compile_special_group_::w",
     "__regex_compile_special_group_|:w",
     "__regex_compile_special_group_-:w",
-    "__regex_compute_case_changed_char:",
-    "__regex_count:nnN",
-    "__regex_curr_cs_to_str:",
-    "__regex_disable_submatches:",
     "__regex_escape_loop:N",
     "__regex_escape_use:nnnn",
     "__regex_escape_x:N",
@@ -284,90 +455,50 @@ const NAMES: &[&str] = &[
     "__regex_escape_/r:w",
     "__regex_escape_/t:w",
     "__regex_escape_/x:w",
-    "__regex_extract:",
-    "__regex_extract_all:nnN",
-    "__regex_extract_aux:w",
-    "__regex_extract_check:n",
-    "__regex_extract_check:w",
-    "__regex_extract_check_end:w",
-    "__regex_extract_check_loop:w",
-    "__regex_extract_once:nnN",
-    "__regex_extract_seq:N",
-    "__regex_extract_seq:NNn",
-    "__regex_extract_seq_aux:n",
-    "__regex_extract_seq_aux:ww",
-    "__regex_extract_seq_loop:Nw",
     "__regex_get_digits:NTFw",
     "__regex_get_digits_loop:nw",
-    "__regex_group:nnnN",
-    "__regex_group_aux:nnnnN",
-    "__regex_group_end_extract_seq:N",
-    "__regex_group_end_replace:N",
-    "__regex_group_end_replace_check:n",
-    "__regex_group_end_replace_check:w",
-    "__regex_group_end_replace_try:",
-    "__regex_group_no_capture:nnnN",
-    "__regex_group_repeat:nn",
-    "__regex_group_repeat:nnN",
-    "__regex_group_repeat:nnnN",
-    "__regex_group_repeat_aux:n",
-    "__regex_group_resetting:nnnN",
-    "__regex_group_resetting_loop:nnNn",
-    "__regex_group_submatches:nNN",
     "__regex_hexadecimal_use:NTF",
     "__regex_if_end_range:NNTF",
     "__regex_if_in_class:TF",
     "__regex_if_in_class_or_catcode:TF",
     "__regex_if_in_cs:TF",
-    "__regex_if_match:nn",
     "__regex_if_raw_digit:NNTF",
     "__regex_if_within_catcode:TF",
-    "__regex_int_eval:w",
+    "__regex_mode_quit_c:",
+    "__regex_two_if_eq:NNNNTF",
+    "__kernel_str_to_other_fast:n",
+    "__str_to_other_fast_loop:w",
+    "__str_to_other_fast_end:w",
+    "tl_to_str:n",
+];
+
+/// The replacements: the replacement compiler and the escape loop, the query functions, the end of the group.
+const REPLACE_NAMES: &[&str] = &[
+    "__regex_escape_loop:N",
+    "__regex_escape_use:nnnn",
+    "__regex_escape_x:N",
+    "__regex_escape_x_end:w",
+    "__regex_escape_x_loop:N",
+    "__regex_escape_x_loop_error:n",
+    "__regex_escape_x_test:N",
+    "__regex_escape_x_testii:N",
+    "__regex_escape_\\:w",
+    "__regex_escape_\\scan_stop::w",
+    "__regex_escape_/\\scan_stop::w",
+    "__regex_escape_ :w",
+    "__regex_escape_/a:w",
+    "__regex_escape_/e:w",
+    "__regex_escape_/f:w",
+    "__regex_escape_/n:w",
+    "__regex_escape_/r:w",
+    "__regex_escape_/t:w",
+    "__regex_escape_/x:w",
+    "__regex_group_end_replace:N",
+    "__regex_group_end_replace_check:n",
+    "__regex_group_end_replace_check:w",
+    "__regex_group_end_replace_try:",
     "__regex_intarray_item:NnF",
     "__regex_intarray_item_aux:nNF",
-    "__regex_item_caseful_equal:n",
-    "__regex_item_caseful_range:nn",
-    "__regex_item_caseless_equal:n",
-    "__regex_item_caseless_range:nn",
-    "__regex_item_catcode:",
-    "__regex_item_catcode:nT",
-    "__regex_item_catcode_reverse:nT",
-    "__regex_item_cs:n",
-    "__regex_item_exact:nn",
-    "__regex_item_exact_cs:n",
-    "__regex_item_reverse:n",
-    "__regex_maplike_break:",
-    "__regex_match:n",
-    "__regex_match_init:",
-    "__regex_match_once_init:",
-    "__regex_match_once_init_aux:",
-    "__regex_match_one_active:n",
-    "__regex_match_one_token:nnN",
-    "__regex_mode_quit_c:",
-    "__regex_multi_match:n",
-    "__regex_pop_lr_states:",
-    "__regex_posix_alnum:",
-    "__regex_posix_alpha:",
-    "__regex_posix_ascii:",
-    "__regex_posix_blank:",
-    "__regex_posix_cntrl:",
-    "__regex_posix_digit:",
-    "__regex_posix_graph:",
-    "__regex_posix_lower:",
-    "__regex_posix_print:",
-    "__regex_posix_punct:",
-    "__regex_posix_space:",
-    "__regex_posix_upper:",
-    "__regex_posix_word:",
-    "__regex_posix_xdigit:",
-    "__regex_prop_.:",
-    "__regex_prop_N:",
-    "__regex_prop_d:",
-    "__regex_prop_h:",
-    "__regex_prop_s:",
-    "__regex_prop_v:",
-    "__regex_prop_w:",
-    "__regex_push_lr_states:",
     "__regex_query_range:nn",
     "__regex_query_range_loop:ww",
     "__regex_query_set:n",
@@ -410,151 +541,89 @@ const NAMES: &[&str] = &[
     "__regex_replacement_rbrace:N",
     "__regex_replacement_set:n",
     "__regex_replacement_u:w",
-    "__regex_return:",
-    "__regex_sep:",
-    "__regex_single_match:",
-    "__regex_split:nnN",
-    "__regex_standard_escapechar:",
-    "__regex_store_state:n",
-    "__regex_store_submatches:nn",
     "__regex_submatch_balance:n",
-    "__regex_toks_clear:N",
-    "__regex_toks_memcpy:NNn",
-    "__regex_toks_put_left:Ne",
-    "__regex_toks_put_right:Ne",
-    "__regex_toks_put_right:Nn",
-    "__regex_toks_set:Nn",
-    "__regex_toks_use:w",
-    "__regex_two_if_eq:NNNNTF",
-    "__regex_use_i_delimit_by_q_recursion_stop:nw",
-    "__regex_use_none_delimit_by_q_nil:w",
-    "__regex_use_none_delimit_by_q_recursion_stop:w",
-    "__regex_use_state:",
-    "__regex_use_state_and_submatches:w",
-    // expl3's functions whose effects are reproduced.
-    "tl_analysis_map_inline:nn",
-    "__tl_analysis:n",
-    "__tl_analysis_a:n",
-    "__tl_analysis_a_loop:w",
-    "__tl_analysis_a_type:w",
-    "__tl_analysis_a_space:w",
-    "__tl_analysis_a_space_test:w",
-    "__tl_analysis_a_bgroup:w",
-    "__tl_analysis_a_egroup:w",
-    "__tl_analysis_a_group:nw",
-    "__tl_analysis_a_group_aux:w",
-    "__tl_analysis_a_group_auxii:w",
-    "__tl_analysis_a_group_test:w",
-    "__tl_analysis_a_store:",
-    "__tl_analysis_a_safe:N",
-    "__tl_analysis_a_cs:ww",
-    "__tl_analysis_b:n",
-    "__tl_analysis_b_loop:w",
-    "__tl_analysis_b_normals:ww",
-    "__tl_analysis_b_normal:wwN",
-    "__tl_analysis_b_char:Nn",
-    "__tl_analysis_b_char_aux:nww",
-    "__tl_analysis_b_cs:Nww",
-    "__tl_analysis_b_cs_test:ww",
-    "__tl_analysis_b_special:w",
-    "__tl_analysis_b_special_char:wN",
-    "__tl_analysis_b_special_space:w",
-    "__tl_analysis_map:Nn",
-    "__tl_analysis_map:NwNw",
-    "__tl_analysis_disable:n",
-    "__tl_analysis_disable_char:N",
-    "__tl_analysis_extract_charcode:",
-    "__tl_analysis_extract_charcode_aux:w",
-    "__tl_analysis_cs_space_count:NN",
-    "__tl_analysis_cs_space_count:w",
-    "__tl_analysis_cs_space_count_end:w",
-    "tl_map_inline:nn",
-    "int_step_inline:nnn",
-    "int_step_inline:nnnn",
-    "__int_step:NNnnnn",
-    "int_step_function:nnnN",
-    "int_step_function:nnN",
-    "__int_step:w",
-    "__int_step:Nw",
-    "prg_replicate:nn",
-    "__prg_replicate_first:N",
-    "__prg_replicate:N",
-    "__prg_replicate_",
-    "__prg_replicate_first_0:n",
-    "__prg_replicate_first_1:n",
-    "__prg_replicate_0:n",
-    "tl_build_begin:N",
-    "__tl_build_begin:NN",
-    "__tl_build_begin:NNN",
-    "tl_build_put_right:Nn",
-    "tl_build_put_right:Ne",
-    "__tl_build_last:NNn",
-    "__tl_build_put:nn",
-    "__tl_build_put:nw",
-    "tl_build_end:N",
-    "__tl_build_end_loop:NN",
-    "tl_build_get_intermediate:NN",
-    "__tl_build_get:NNN",
-    "__tl_build_get:w",
-    "__tl_build_get_end:w",
-    "__kernel_intarray_gset:Nnn",
-    "__kernel_intarray_item:Nn",
-    "__kernel_intarray_range_to_clist:Nnn",
-    "__kernel_intarray_gset_range_from_clist:Nnn",
-    "__intarray_gset:w",
-    "__intarray_item:w",
-    "__intarray_range_to_clist:w",
-    "__intarray_gset_range:w",
-    "flag_clear:N",
-    "__flag_clear:wN",
-    "flag_height:N",
-    "__flag_height_loop:wN",
-    "__flag_height_end:wN",
-    "bool_gset_true:N",
-    "bool_gset_false:N",
-    "bool_gset_eq:NN",
-    "__kernel_tl_gset:Nx",
-    "__kernel_tl_set:Nx",
     "tl_gclear:N",
     "tl_gput_right:Nn",
     "tl_gput_right:Ne",
     "cs_gset:Npn",
-    "cs_gset_protected:Npn",
-    "exp_not:n",
-    "__kernel_exp_not:w",
     "__kernel_str_to_other_fast:n",
     "__str_to_other_fast_loop:w",
     "__str_to_other_fast_end:w",
     "tl_to_str:n",
     "tl_set_eq:NN",
-    "int_set:Nn",
-    "seq_clear:N",
-    "seq_put_right:No",
-    "c_true_bool",
-    "c_false_bool",
-    "c_zero_int",
-    "c_one_int",
-    "s__tl",
-    "exp_after:wN",
-    "if_false:",
-    "fi:",
-    "scan_stop:",
-    "group_begin:",
-    "group_end:",
 ];
 
-const KNOWN: &[u64] = &[0x45f9_4934_bba0_acbb];
+/// Extracting and splitting: the query functions, the end of the group, the flags.
+const EXTRACT_NAMES: &[&str] = &[
+    "__regex_extract:",
+    "__regex_extract_all:nnN",
+    "__regex_extract_aux:w",
+    "__regex_extract_check:n",
+    "__regex_extract_check:w",
+    "__regex_extract_check_end:w",
+    "__regex_extract_check_loop:w",
+    "__regex_extract_once:nnN",
+    "__regex_extract_seq:N",
+    "__regex_extract_seq:NNn",
+    "__regex_extract_seq_aux:n",
+    "__regex_extract_seq_aux:ww",
+    "__regex_extract_seq_loop:Nw",
+    "__regex_group_end_extract_seq:N",
+    "__regex_intarray_item:NnF",
+    "__regex_intarray_item_aux:nNF",
+    "__regex_query_range:nn",
+    "__regex_query_range_loop:ww",
+    "__regex_query_set:n",
+    "__regex_query_set_aux:nN",
+    "__regex_query_submatch:n",
+    "__regex_split:nnN",
+    "__regex_submatch_balance:n",
+    "flag_clear:N",
+    "__flag_clear:wN",
+    "flag_height:N",
+    "__flag_height_loop:wN",
+    "__flag_height_end:wN",
+    "seq_clear:N",
+    "seq_put_right:No",
+];
 
 thread_local! {
-    static DEPS: RefCell<Deps> = RefCell::new(Deps::new("l3regex", NAMES, KNOWN));
+    static CORE: RefCell<Deps> = RefCell::new(Deps::new("l3regex", CORE_NAMES, &[0x99de_28d1_bf8d_3631]));
+    static COMPILE: RefCell<Deps> =
+        RefCell::new(Deps::new("l3regex compiler", COMPILE_NAMES, &[0x7e49_ce9c_8da6_4e15]));
+    static REPLACE: RefCell<Deps> =
+        RefCell::new(Deps::new("l3regex replacement", REPLACE_NAMES, &[0x9cc1_738b_0e52_8eef]));
+    static EXTRACT: RefCell<Deps> =
+        RefCell::new(Deps::new("l3regex extraction", EXTRACT_NAMES, &[0x01ea_7abd_cb89_f729]));
     static IDS: RefCell<Ids> = RefCell::new(Ids::default());
+    static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
+}
+
+/// The automata of regexes met before (mhchem matches the same regex
+/// variables again and again): by detokenized regex, and by the
+/// definition of the regex variable (kept, so its address stays its own).
+#[derive(Default)]
+struct Cache {
+    by_text: std::collections::HashMap<Vec<u32>, Rc<nfa::Build>>,
+    by_var: std::collections::HashMap<usize, (Rc<Macro>, Rc<nfa::Build>)>,
+}
+
+impl Cache {
+    fn trim(&mut self) {
+        if self.by_text.len() > 1000 {
+            self.by_text.clear();
+        }
+        if self.by_var.len() > 1000 {
+            self.by_var.clear();
+        }
+    }
 }
 
 /// The control sequences the native code reads or writes, by name
 /// (looked up again while some are missing and the hash table grew).
 #[derive(Default)]
 struct Ids {
-    ids: Vec<Option<CsId>>,
+    ids: Rc<[Option<CsId>]>,
     hash_len: usize,
 }
 
@@ -705,7 +774,7 @@ struct Plan {
 /// `\lastnamedcs` afterwards.
 enum Last {
     Cs(LastCs),
-    Undefined,
+    EndFlag,
     ReplicateZero,
 }
 
@@ -716,7 +785,7 @@ fn run(e: &mut Engine, args: &[TokenList], op: Op) -> bool {
     commit(e, p)
 }
 
-fn ids(e: &Engine) -> Vec<Option<CsId>> {
+fn ids(e: &Engine) -> Rc<[Option<CsId>]> {
     IDS.with(|i| {
         let mut i = i.borrow_mut();
         i.refresh(e);
@@ -980,8 +1049,32 @@ fn balanced(toks: &[Token]) -> bool {
     d == 0
 }
 
+/// The automaton of a compiled regex.
+fn automaton(compiled: &[C]) -> Option<Rc<nfa::Build>> {
+    let Some(tree) = syntax::parse(compiled) else {
+        if super::debug() {
+            eprintln!("[native] l3regex: cannot use {compiled:?}");
+        }
+        return why("compiled regex");
+    };
+    let Some(b) = nfa::build(&tree, 1) else {
+        return why("automaton size");
+    };
+    Some(Rc::new(b))
+}
+
 fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
-    if !DEPS.with(|d| d.borrow_mut().check(e)) {
+    if !CORE.with(|d| d.borrow_mut().check(e)) {
+        return why("dependencies");
+    }
+    let group = match op {
+        Op::ReplaceOnce | Op::ReplaceAll => Some(&REPLACE),
+        Op::ExtractOnce | Op::ExtractAll | Op::Split => Some(&EXTRACT),
+        Op::IfMatch | Op::Count => None,
+    };
+    if let Some(g) = group
+        && !g.with(|d| d.borrow_mut().check(e))
+    {
         return why("dependencies");
     }
     if e.eqtb.int(ip::GLOBALDEFS) != 0 || e.after_token.0 != 0 {
@@ -1001,31 +1094,62 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
     }
     // The regex.
     let arg = &args[0];
-    let (compiled, tmp_regex) = if let Some(inner) = braced_after(arg, ids[id::BUILD_N]) {
+    let (b, tmp_regex) = if let Some(inner) = braced_after(arg, ids[id::BUILD_N]) {
+        if !COMPILE.with(|d| d.borrow_mut().check(e)) {
+            return why("dependencies");
+        }
         let s = detokenize(e, inner);
-        let Some(c) = syntax::compile(&s) else {
-            return why("regex syntax");
-        };
-        (c, Some(other_string(&s)))
+        let tmp = other_string(&s);
+        if let Some(b) = CACHE.with(|c| c.borrow().by_text.get(&s).cloned()) {
+            (b, Some(tmp))
+        } else {
+            let Some(c) = syntax::compile(&s) else {
+                return why("regex syntax");
+            };
+            let b = automaton(&c)?;
+            CACHE.with(|c| {
+                let mut c = c.borrow_mut();
+                c.trim();
+                c.by_text.insert(s, b.clone());
+            });
+            (b, Some(tmp))
+        }
     } else if arg.len() == 2 && Some(arg[0]) == ids[id::BUILD_NN].map(Token::cs) && arg[1].is_cs() {
-        let Some(b) = body(e, arg[1].cs_id()) else {
+        let m = e.eqtb.meaning(arg[1].cs_id());
+        let Some(mac) = m
+            .mac
+            .clone()
+            .filter(|_| matches!(m.cmd, Cmd::Call | Cmd::LongCall))
+        else {
             return why("regex variable");
         };
-        let Some(c) = from_tokens(&ids, b) else {
-            return why("regex variable contents");
-        };
-        (c, None)
+        let key = Rc::as_ptr(&mac) as usize;
+        let hit = CACHE.with(|c| {
+            c.borrow()
+                .by_var
+                .get(&key)
+                .filter(|(m, _)| Rc::ptr_eq(m, &mac))
+                .map(|(_, b)| b.clone())
+        });
+        if let Some(b) = hit {
+            (b, None)
+        } else {
+            let Some(body) = body(e, arg[1].cs_id()) else {
+                return why("regex variable");
+            };
+            let Some(c) = from_tokens(&ids, body) else {
+                return why("regex variable contents");
+            };
+            let b = automaton(&c)?;
+            CACHE.with(|c| {
+                let mut c = c.borrow_mut();
+                c.trim();
+                c.by_var.insert(key, (mac, b.clone()));
+            });
+            (b, None)
+        }
     } else {
         return why("regex argument");
-    };
-    let Some(tree) = syntax::parse(&compiled) else {
-        if super::debug() {
-            eprintln!("[native] l3regex: cannot use {compiled:?}");
-        }
-        return why("compiled regex");
-    };
-    let Some(b) = nfa::build(&tree, 1) else {
-        return why("automaton size");
     };
     // The token list.
     let replace = matches!(op, Op::ReplaceOnce | Op::ReplaceAll);
@@ -1311,7 +1435,7 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
             p.writes.push((Array::SubEnd, i64::from(k), vec![end]));
             p.writes.push((Array::SubBegin, i64::from(k), vec![begin]));
         }
-        p.last = Last::Undefined;
+        p.last = Last::EndFlag;
         p.tail = vec![cs(id::EXTRACT_SEQ)?];
         p.tail.extend_from_slice(&args[2]);
     }
@@ -1474,7 +1598,9 @@ fn commit(e: &mut Engine, p: Plan) -> bool {
     };
     gdef_map(e, &format!("__tl_analysis_map_inline_{level}:wNw"), 3, ana);
     e.last_cs_name = match p.last {
-        Last::Undefined => crate::hash::UNDEFINED_CS,
+        // \flag_height:N \l__regex_end_flag's \if_cs_exist:w, with the
+        // engine's \lastnamedcs for a name that is not defined.
+        Last::EndFlag => e.lookup_named_cs(b"l__regex_end_flag0"),
         Last::ReplicateZero => e.hash.lookup_or_insert(b"__prg_replicate_first_0:n"),
         Last::Cs(LastCs::Matched(n)) => {
             let name = format!("l__regex_matched_analysis_tl{}", "'".repeat(n as usize));
