@@ -29,6 +29,8 @@ pub enum FileFormat {
     Bst,
     /// Graphics and other files read by the backend (`TEXPICTS`).
     Pict,
+    /// PostScript headers (`.pro`), which luapstricks reads.
+    PsHeader,
     /// Files opened with `kpse.find_file(name, "other text files")`.
     Text,
 }
@@ -84,6 +86,7 @@ impl FileFormat {
             FileFormat::Bib => (&["BIBINPUTS", "TEXBIB"], &[".bib"]),
             FileFormat::Bst => (&["BSTINPUTS"], &[".bst"]),
             FileFormat::Pict => (&["TEXPICTS", "TEXINPUTS"], &[]),
+            FileFormat::PsHeader => (&["TEXPSHEADERS", "PSHEADERS"], &[".pro"]),
             // See [`FileFormat::variables`].
             FileFormat::Text => (&[], &[]),
         };

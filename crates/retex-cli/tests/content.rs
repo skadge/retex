@@ -110,3 +110,72 @@ fn right_to_left_output() {
     let expected = std::fs::read_to_string(data("rtlout.content.expected")).unwrap();
     assert_eq!(streams(&pdf, true), expected);
 }
+
+/// Runs `engine` with `args` on fixture `name` (`tests/data/<name>.tex`)
+/// and returns the page content streams, text included, followed by the
+/// lines of the log the fixture reports (`@…`) and box displays.
+fn observed(engine: &str, args: &[&str], name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!(
+        "retex-content-{name}-{}-{}",
+        std::process::id(),
+        engine.len()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    let out = Command::new(engine)
+        .args(args)
+        .args(["-interaction=nonstopmode", &tex])
+        .current_dir(&dir)
+        .env("TZ", "UTC")
+        .env("SOURCE_DATE_EPOCH", "0")
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf")))
+        .unwrap_or_else(|_| panic!("no PDF:\n{}", String::from_utf8_lossy(&out.stdout)));
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = streams(&pdf, true);
+    for line in log.lines().filter(|l| {
+        l.starts_with('@')
+            || l.starts_with('.')
+            || l.starts_with("> \\box")
+            || l.starts_with("\\hbox")
+    }) {
+        s.push_str(line);
+        s.push('\n');
+    }
+    s
+}
+
+/// The fixtures compared with LuaTeX 1.22 by [`observed`]: the engine
+/// arguments for retex and for luatex.
+const OBSERVED: &[(&str, &[&str], &[&str])] = &[
+    // Virtual fonts defined from Lua: their characters' commands and the
+    // `vf` library of their `lua` commands.
+    ("vf-lua", &["-ini"], &["-ini"]),
+    // Functions as `\latelua` data, which insert a virtual character
+    // drawing with the `vf` library (as luapstricks does).
+    ("latelua-fn", &["--compat=lualatex", "-fmt=luatex"], &[]),
+];
+
+#[test]
+fn observed_as_luatex() {
+    for (name, args, _) in OBSERVED {
+        let got = observed(env!("CARGO_BIN_EXE_retex"), args, name);
+        let expected = std::fs::read_to_string(data(&format!("{name}.expected"))).unwrap();
+        assert_eq!(got, expected, "{name}");
+    }
+}
+
+/// Writes the `.expected` files of [`OBSERVED`] from LuaTeX's output (run
+/// with `cargo test -- --ignored`; needs `luatex`).
+#[test]
+#[ignore]
+fn regenerate_expected_observed() {
+    for (name, _, args) in OBSERVED {
+        let s = observed("luatex", args, name);
+        std::fs::write(data(&format!("{name}.expected")), s).unwrap();
+    }
+}

@@ -1556,6 +1556,11 @@ impl retex_engine::shipout::Backend for LazyPdf {
             b.literal(mode, data, x, y);
         }
     }
+    fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
+        if let Some(b) = self.inner.as_mut() {
+            b.print(mode, data, x, y);
+        }
+    }
     fn end_page(&mut self, engine: &Engine) {
         self.get(engine).end_page(engine);
     }

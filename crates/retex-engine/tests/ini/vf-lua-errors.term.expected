@@ -1,0 +1,17 @@
+ restricted system commands enabled.
+(./vf-lua-errors.tex [0[vf command]:1: boom
+stack traceback:
+	[C]: in function 'error'
+	[vf command]:1: in main chunk.
+l.11 \shipout\hbox{\setfontid\eid A}
+                                    
+[\directlua]:1: fboom
+stack traceback:
+	[C]: in function 'error'
+	[\directlua]:1: in function <[\directlua]:1>.
+l.11 \shipout\hbox{\setfontid\eid A}
+                                    
+])
+(see the transcript file for additional information)
+Output written on vf-lua-errors.pdf (1 page, 840 bytes).
+Transcript written on vf-lua-errors.log.

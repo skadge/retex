@@ -38,6 +38,7 @@ mod statuslib;
 mod texiolib;
 mod texlib;
 mod tokenlib;
+mod vflib;
 
 /// The scoped engine references lent to Lua, innermost last (app data:
 /// a type-indexed lookup, cheaper than a string-keyed registry entry for
@@ -285,6 +286,7 @@ impl LuaTexHost {
         fontlib::install(&lua)?;
         fontloaderlib::install(&lua)?;
         pdflib::install(&lua)?;
+        vflib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;
         retex_engine::timing::mark("create: LPeg");
@@ -574,6 +576,9 @@ impl LuaHost for LuaTexHost {
                 let info = fonttable::font_from_table(&t).ok()?;
                 let f = engine.register_font(info);
                 engine.check_lua_loaded_font(f);
+                if let Err(e) = self.lend(engine, |lua| fonttable::attach_commands(lua, &t, f)) {
+                    engine.lua_error(&lua_error_message(&e));
+                }
                 Some(f)
             }
             Ok(_) => None,
@@ -803,6 +808,30 @@ impl LuaHost for LuaTexHost {
                 None
             }
         }
+    }
+
+    fn call_reference(
+        &self,
+        engine: &mut Engine,
+        reference: i32,
+        args: retex_engine::ReferenceArgs,
+    ) -> Result<(), String> {
+        use retex_engine::ReferenceArgs;
+        self.lend(engine, |lua| {
+            let v: Value = nodelib::lua_refs_synced(lua)?.raw_get(reference)?;
+            match (v, args) {
+                (Value::Function(f), ReferenceArgs::Glyph(font, chr)) => f.call::<()>((font, chr)),
+                (Value::Function(f), ReferenceArgs::Node(p)) => {
+                    f.call::<()>(lua.create_userdata(nodelib::LNode(p.0))?)
+                }
+                (Value::String(code), _) => lua
+                    .load(code.as_bytes().as_ref())
+                    .set_name("=[vf command]")
+                    .exec(),
+                _ => Ok(()),
+            }
+        })
+        .map_err(|e| lua_error_message(&e))
     }
 
     fn dump(&self, _engine: &mut Engine) -> Vec<u8> {

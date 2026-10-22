@@ -9,6 +9,7 @@
 //! [`crate::dvi`] writer in DVI coordinates (`\outputmode=0`).
 
 use crate::Engine;
+use crate::fonts::PacketCommand;
 use crate::glue::Glue;
 use crate::nodes::{NodeData, NodeRef, RUNNING, Whatsit, glue_sub, id};
 use crate::primitives_gen::{assign_dimen as dp, assign_int as ip};
@@ -30,6 +31,11 @@ pub trait Backend {
     fn rule(&mut self, x: i32, y: i32, width: i32, height: i32);
     /// Emits a literal (`\pdfextension literal`) at (x, y).
     fn literal(&mut self, mode: u8, data: &[u8], x: i32, y: i32);
+    /// Emits text written by `pdf.print` at (x, y): a literal without
+    /// the newline after it (observed).
+    fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
+        self.literal(mode, data, x, y);
+    }
     /// Finishes the page.
     fn end_page(&mut self, engine: &Engine);
     /// Finishes the document.
@@ -493,14 +499,14 @@ impl Engine {
 
     /// Outputs a glyph with its reference point at TeX position (`h`,
     /// `v`).
-    fn out_glyph(&self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32, ef: i32) {
+    fn out_glyph(&mut self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32, ef: i32) {
         self.out_glyph_at_depth(w, font, chr, h, v, ef, 0);
     }
 
     /// [`out_glyph`](Self::out_glyph) inside `depth` virtual characters.
     #[allow(clippy::too_many_arguments)]
     fn out_glyph_at_depth(
-        &self,
+        &mut self,
         w: &mut Walker,
         font: u32,
         chr: u32,
@@ -510,12 +516,36 @@ impl Engine {
         depth: u32,
     ) {
         if let Some(vf) = &self.font(font).vf
-            && let Some(cmds) = vf.packets.get(&chr)
+            && vf.packets.contains_key(&chr)
         {
             if depth < 8 {
-                self.out_packet(w, vf, cmds, h, v, ef, depth);
+                let mut st = PacketState {
+                    h,
+                    v,
+                    font: 0,
+                    stack: Vec::new(),
+                    ef,
+                    depth,
+                    vf: vf.clone(),
+                    vfont: font,
+                    chr,
+                };
+                let vf = vf.clone();
+                for c in &vf.packets[&chr] {
+                    self.packet_command(w, &mut st, c);
+                }
             }
             return;
+        }
+        if !self.pdf.map_note_done
+            && w.backend.is_some()
+            && self.font(font).chars.contains_key(&chr)
+        {
+            // Observed: LuaTeX reads the map file when the first character
+            // is output (not a virtual one, nor one missing from its font,
+            // in \nullfont, say).
+            self.pdf.map_note_done = true;
+            self.print_map_file_note("pdftex.map");
         }
         let (x, y) = w.pos(h, v);
         // Observed: a character missing from its font is not output.
@@ -536,54 +566,123 @@ impl Engine {
         }
     }
 
-    /// Runs the packet of a virtual character whose reference point is at
-    /// (`h`, `v`): characters of the local fonts and rules are output at
-    /// the positions the packet moves to (in DVI as in PDF, LuaTeX writes
-    /// the local fonts' characters, not the virtual one). Specials in
-    /// packets are dropped, as LuaTeX does.
-    #[allow(clippy::too_many_arguments)]
-    fn out_packet(
-        &self,
-        w: &mut Walker,
-        vf: &crate::fonts::VirtualFont,
-        cmds: &[retex_font::vf::Command],
-        mut h: i32,
-        mut v: i32,
-        ef: i32,
-        depth: u32,
-    ) {
-        use retex_font::vf::Command;
-        let mut f = vf.fonts.first().copied().unwrap_or(0);
-        let mut stack: Vec<(i32, i32)> = Vec::new();
-        for c in cmds {
-            match c {
-                Command::Font(i) => f = vf.fonts.get(*i).copied().unwrap_or(0),
-                Command::Char(c) => {
-                    if f != 0 && self.font(f).chars.contains_key(c) {
-                        self.out_glyph_at_depth(w, f, *c, h, v, ef, depth + 1);
-                        h = h.wrapping_add(crate::expansion::expanded_width(
-                            self.font_char_dimen(f, *c, 0),
-                            ef,
-                        ));
-                    }
+    /// Runs one command of a virtual character's packet: characters of
+    /// the local fonts and rules are output at the positions the packet
+    /// moves to (in DVI as in PDF, LuaTeX writes the local fonts'
+    /// characters, not the virtual one).
+    fn packet_command(&mut self, w: &mut Walker, st: &mut PacketState, c: &PacketCommand) {
+        match c {
+            PacketCommand::Font(i) => st.font = st.vf.fonts.get(*i).copied().unwrap_or(0),
+            PacketCommand::FontId(f) => st.font = *f,
+            PacketCommand::Char(c) => {
+                // The first local font until one is selected.
+                if st.font == 0 {
+                    st.font = st.vf.fonts.first().copied().unwrap_or(0);
                 }
-                Command::Rule { height, width } => {
-                    if *height > 0 && *width > 0 {
-                        Self::out_rule(w, h, v, *width, *height);
-                    }
-                    h = h.wrapping_add(*width);
+                let f = st.font;
+                if f != 0 && self.font(f).chars.contains_key(c) {
+                    self.out_glyph_at_depth(w, f, *c, st.h, st.v, st.ef, st.depth + 1);
+                    st.h = st.h.wrapping_add(crate::expansion::expanded_width(
+                        self.font_char_dimen(f, *c, 0),
+                        st.ef,
+                    ));
                 }
-                Command::Right(x) => h = h.wrapping_add(*x),
-                Command::Down(y) => v = v.wrapping_add(*y),
-                Command::Push => stack.push((h, v)),
-                Command::Pop => {
-                    if let Some((sh, sv)) = stack.pop() {
-                        (h, v) = (sh, sv);
-                    }
+            }
+            PacketCommand::Rule { height, width } => {
+                if *height > 0 && *width > 0 {
+                    Self::out_rule(w, st.h, st.v, *width, *height);
                 }
-                Command::Special(_) => {}
+                st.h = st.h.wrapping_add(*width);
+            }
+            PacketCommand::Right(x) => st.h = st.h.wrapping_add(*x),
+            PacketCommand::Down(y) => st.v = st.v.wrapping_add(*y),
+            PacketCommand::Push => st.stack.push((st.h, st.v)),
+            PacketCommand::Pop => {
+                if let Some((h, v)) = st.stack.pop() {
+                    (st.h, st.v) = (h, v);
+                }
+            }
+            PacketCommand::Special(data) => self.out_special(w, st.h, st.v, data),
+            PacketCommand::Pdf(mode, data) => {
+                let (x, y) = w.pos(st.h, st.v);
+                if let Some(be) = w.backend.as_deref_mut() {
+                    be.literal(*mode, data, x, y);
+                }
+            }
+            PacketCommand::Lua(r) => self.packet_lua(w, st, *r),
+            // Observed: only a box is output, with its reference point at
+            // the current point (its shift is ignored), and the position
+            // stays.
+            PacketCommand::Node(p) => {
+                if matches!(self.nodes.id(*p), id::HLIST | id::VLIST) {
+                    self.out_box(w, *p, st.h, st.v);
+                }
             }
         }
+    }
+
+    /// Runs the `lua` command of a packet, kept under reference `r`.
+    /// While it runs, the `vf` library draws into the packet (from its
+    /// current state, which it leaves for the commands after) and
+    /// `pdf.getpos` gives the packet's current point.
+    fn packet_lua(&mut self, w: &mut Walker, st: &mut PacketState, r: i32) {
+        let Some(host) = self.lua.clone() else {
+            return;
+        };
+        let walker = std::mem::take(w);
+        let saved_pos = self.pdf.pos;
+        self.pdf.pos = walker.pos(st.h, st.v);
+        let args = crate::ReferenceArgs::Glyph(st.vfont, st.chr);
+        self.vf_frames.push(VfFrame {
+            walker,
+            state: st.clone(),
+        });
+        let result = host.call_reference(self, r, args);
+        if let Some(frame) = self.vf_frames.pop() {
+            *w = frame.walker;
+            // Observed: the font `vf.fontid` selects is not kept for the
+            // commands after.
+            let font = st.font;
+            *st = frame.state;
+            st.font = font;
+        }
+        self.pdf.pos = saved_pos;
+        if let Err(e) = result {
+            self.lua_error(&e);
+        }
+    }
+
+    /// Runs `cmd` in the packet whose `lua` command is running (the `vf`
+    /// library); false outside one.
+    pub fn vf_command(&mut self, cmd: &PacketCommand) -> bool {
+        let Some(mut frame) = self.vf_frames.pop() else {
+            return false;
+        };
+        // Observed: `vf.char` outputs nothing until the packet's commands
+        // or `vf.fontid` selected a font (no first local font by
+        // default).
+        if matches!(cmd, PacketCommand::Char(_)) && frame.state.font == 0 {
+            self.vf_frames.push(frame);
+            return true;
+        }
+        self.packet_command(&mut frame.walker, &mut frame.state, cmd);
+        self.pdf.pos = frame.walker.pos(frame.state.h, frame.state.v);
+        self.vf_frames.push(frame);
+        true
+    }
+
+    /// A dimension given to the `vf` library (`vf.right(x)`) in the
+    /// packet whose `lua` command is running: observed, `x` is a
+    /// fix_word scaled by the size of the virtual font, as dimensions in
+    /// VF files are, and one beyond 16 times the size is a fatal error.
+    /// `None` outside a packet.
+    pub fn vf_scaled(&mut self, x: i64) -> Option<i32> {
+        let f = self.vf_frames.last()?.state.vfont;
+        if !(-(1 << 24)..1 << 24).contains(&x) {
+            self.pdf_fatal_in("vf", "vf scaling");
+        }
+        let size = self.font(f).size;
+        Some(retex_font::tfm::FixScaler::new(size).scale(x as i32))
     }
 
     /// Outputs a rule with its lower left corner at TeX position (`h`,
@@ -793,11 +892,12 @@ impl Engine {
         let mut p = b.head;
         while !p.is_null() {
             let next = self.nodes.next(p);
-            let rtl = match &places {
-                Some(pl) => {
-                    cur_h = left_edge + pl[i].0;
+            // (Nodes a `\latelua` function inserted have no place.)
+            let rtl = match places.as_ref().and_then(|pl| pl.get(i)) {
+                Some(&(x, rtl)) => {
+                    cur_h = left_edge + x;
                     i += 1;
-                    pl[i - 1].1
+                    rtl
                 }
                 None => false,
             };
@@ -810,16 +910,6 @@ impl Engine {
                 NodeData::Glyph(g) => {
                     let (font, chr, xo, yo, ef) =
                         (g.font, g.chr, g.xoffset, g.yoffset, g.expansion_factor);
-                    if !self.pdf.map_note_done
-                        && w.backend.is_some()
-                        && self.fonts.char_metrics(font, chr).is_some()
-                    {
-                        // Observed: LuaTeX reads the map file when the
-                        // first character is output; a character missing
-                        // from its font (in \nullfont, say) is not.
-                        self.pdf.map_note_done = true;
-                        self.print_map_file_note("pdftex.map");
-                    }
                     if self.fonts.char_metrics(font, chr).is_none() {
                         self.shipout_lost_char(font, chr);
                     }
@@ -902,13 +992,19 @@ impl Engine {
                     }
                 }
                 NodeData::MarginKern { width, .. } => cur_h += width,
-                NodeData::Whatsit(_) => self.out_what(w, p, cur_h, base_line, &ctx),
+                NodeData::Whatsit(_) => {
+                    self.out_what(w, p, cur_h, base_line, &ctx);
+                    // A `\latelua` function can insert nodes after it.
+                    p = self.nodes.next(p);
+                    continue;
+                }
                 NodeData::Disc { replace, .. } => {
+                    let replace = *replace;
                     // A discretionary that was not broken shows its
                     // replacement text (from its right end in
                     // right-to-left text, as other nodes there).
                     let mut items = Vec::new();
-                    let mut q = *replace;
+                    let mut q = replace;
                     while !q.is_null() {
                         items.push(q);
                         q = self.nodes.next(q);
@@ -919,7 +1015,7 @@ impl Engine {
                         if rtl {
                             // Placed at its left edge, from the right end.
                             cur_h = start + total
-                                - items_before_width(self, *replace, q)
+                                - items_before_width(self, replace, q)
                                 - self.replace_item_width(q);
                         }
                         if let NodeData::Glyph(g) = &self.nodes.get(q).data {
@@ -1239,7 +1335,12 @@ impl Engine {
                     }
                 }
                 NodeData::Kern { kern, .. } => cur_v += kern,
-                NodeData::Whatsit(_) => self.out_what(w, p, left_edge, cur_v, &ctx),
+                NodeData::Whatsit(_) => {
+                    self.out_what(w, p, left_edge, cur_v, &ctx);
+                    // A `\latelua` function can insert nodes after it.
+                    p = self.nodes.next(p);
+                    continue;
+                }
                 _ => {}
             }
             p = next;
@@ -1378,35 +1479,12 @@ impl Engine {
             }
             Whatsit::Write { stream, data } if !w.doing_leaders => self.write_out(stream, &data),
             Whatsit::Close { stream } if !w.doing_leaders => self.close_write_stream(stream as i32),
-            Whatsit::Special { data } => {
-                if let Some(d) = w.dvi.as_mut() {
-                    d.special(w.dvi_h + h, w.dvi_v + v, &data);
-                } else if let Some(be) = w.backend.as_deref_mut() {
-                    // Observed in PDF mode: `pdf:` specials (any case) are
-                    // literals, with an optional mode keyword; every other
-                    // special is dropped with a warning.
-                    if data.len() >= 4 && data[..4].eq_ignore_ascii_case(b"pdf:") {
-                        let rest = &data[4..];
-                        let (mode, text) = [
-                            (&b"direct:"[..], 2),
-                            (b"page:", 1),
-                            (b"raw:", 3),
-                            (b"text:", 4),
-                            (b"origin:", 0),
-                        ]
-                        .iter()
-                        .find_map(|(k, m)| rest.strip_prefix(*k).map(|t| (*m, t)))
-                        .unwrap_or((crate::pdfext::literal_mode::ORIGIN, rest));
-                        be.literal(mode, text, x, y);
-                    } else {
-                        self.printer.print_nl("Non-PDF special ignored!");
-                    }
-                }
-            }
+            Whatsit::Special { data } => self.out_special(w, h, v, &data),
             Whatsit::PdfLiteral { mode, data, .. } => {
                 let bytes = match data {
                     crate::nodes::LateData::Bytes(b)
                     | crate::nodes::LateData::Lua { data: b, .. } => b,
+                    crate::nodes::LateData::Function { .. } => Vec::new(),
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
                         self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
@@ -1419,21 +1497,34 @@ impl Engine {
             Whatsit::LateLua { data, .. } => {
                 let code = match data {
                     crate::nodes::LateData::Bytes(b)
-                    | crate::nodes::LateData::Lua { data: b, .. } => b,
+                    | crate::nodes::LateData::Lua { data: b, .. } => Ok(b),
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
-                        self.lua_code(&toks)
+                        Ok(self.lua_code(&toks))
                     }
+                    crate::nodes::LateData::Function { reference } => Err(reference),
                 };
                 // `pdf.getpos`, `pdf.print` and `pdf.registerannot` work on
                 // this context while the code runs.
                 self.pdf.pos = (x, y);
                 let outer = self.pdf.late.replace(Default::default());
-                self.run_lua(&code);
+                match code {
+                    Ok(code) => self.run_lua(&code),
+                    // Observed: a function is called with the whatsit;
+                    // the nodes it inserts after it are output next.
+                    Err(r) => {
+                        if let Some(host) = self.lua.clone()
+                            && let Err(e) =
+                                host.call_reference(self, r, crate::ReferenceArgs::Node(p))
+                        {
+                            self.lua_error(&e);
+                        }
+                    }
+                }
                 let ctx = std::mem::replace(&mut self.pdf.late, outer).unwrap_or_default();
                 if let Some(be) = w.backend.as_deref_mut() {
                     for (mode, text) in &ctx.prints {
-                        be.literal(*mode, text, x, y);
+                        be.print(*mode, text, x, y);
                     }
                 }
                 self.pdf
@@ -1485,6 +1576,34 @@ impl Engine {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Outputs a `\special` at TeX position (`h`, `v`).
+    fn out_special(&mut self, w: &mut Walker, h: i32, v: i32, data: &[u8]) {
+        let (x, y) = w.pos(h, v);
+        if let Some(d) = w.dvi.as_mut() {
+            d.special(w.dvi_h + h, w.dvi_v + v, data);
+        } else if let Some(be) = w.backend.as_deref_mut() {
+            // Observed in PDF mode: `pdf:` specials (any case) are
+            // literals, with an optional mode keyword; every other
+            // special is dropped with a warning.
+            if data.len() >= 4 && data[..4].eq_ignore_ascii_case(b"pdf:") {
+                let rest = &data[4..];
+                let (mode, text) = [
+                    (&b"direct:"[..], 2),
+                    (b"page:", 1),
+                    (b"raw:", 3),
+                    (b"text:", 4),
+                    (b"origin:", 0),
+                ]
+                .iter()
+                .find_map(|(k, m)| rest.strip_prefix(*k).map(|t| (*m, t)))
+                .unwrap_or((crate::pdfext::literal_mode::ORIGIN, rest));
+                be.literal(mode, text, x, y);
+            } else {
+                self.printer.print_nl("Non-PDF special ignored!");
+            }
         }
     }
 
@@ -1629,6 +1748,7 @@ impl Engine {
 
 /// The state of a page being shipped: the outputs and the coordinate
 /// systems they use.
+#[derive(Default)]
 pub(crate) struct Walker {
     /// The PDF backend (PDF mode).
     backend: Option<Box<dyn Backend>>,
@@ -1657,4 +1777,31 @@ impl Walker {
     pub(crate) fn pos(&self, h: i32, v: i32) -> (i32, i32) {
         (self.h_origin + h, self.page_height - (self.v_origin + v))
     }
+}
+
+/// The state of a virtual character's packet being run.
+#[derive(Clone)]
+pub(crate) struct PacketState {
+    /// The current point.
+    h: i32,
+    v: i32,
+    /// The current font.
+    font: u32,
+    /// The points saved by `push`.
+    stack: Vec<(i32, i32)>,
+    /// The expansion factor of the virtual character.
+    ef: i32,
+    /// How deeply virtual characters are nested.
+    depth: u32,
+    /// The virtual font, its id and the character.
+    vf: std::rc::Rc<crate::fonts::VirtualFont>,
+    vfont: u32,
+    chr: u32,
+}
+
+/// A packet whose `lua` command is running, with the output it draws
+/// into.
+pub(crate) struct VfFrame {
+    walker: Walker,
+    state: PacketState,
 }

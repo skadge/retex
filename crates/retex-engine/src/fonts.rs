@@ -179,7 +179,8 @@ pub struct FontInfo {
     /// `scaled` factor); `i32::MIN` if not loaded by `\font`.
     pub size_spec: i32,
     /// How to draw the characters, for a TFM font that has a virtual
-    /// font (`.vf`) of the same name.
+    /// font (`.vf`) of the same name, or a font from Lua whose characters
+    /// have `commands`.
     pub vf: Option<std::rc::Rc<VirtualFont>>,
 }
 
@@ -191,7 +192,67 @@ pub struct VirtualFont {
     /// not be loaded).
     pub fonts: Vec<u32>,
     /// The packet of each character, in sp.
-    pub packets: HashMap<u32, Box<[retex_font::vf::Command]>, crate::hash::FastHash>,
+    pub packets: HashMap<u32, Box<[PacketCommand]>, crate::hash::FastHash>,
+}
+
+/// One command of a virtual character's packet: the DVI commands of a VF
+/// file, or the `commands` of a character in a font table from Lua
+/// (LuaTeX manual, "Virtual fonts"), which can also run Lua code.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PacketCommand {
+    /// Selects local font `n` (an index into [`VirtualFont::fonts`]).
+    Font(usize),
+    /// Selects the engine font with this id (`vf.fontid`).
+    FontId(u32),
+    /// Sets a character of the current font and moves right by its width.
+    Char(u32),
+    /// Sets a rule (lower left corner at the current point) and moves
+    /// right by its width.
+    Rule {
+        /// Height.
+        height: i32,
+        /// Width.
+        width: i32,
+    },
+    /// Moves right.
+    Right(i32),
+    /// Moves down.
+    Down(i32),
+    /// Saves the position.
+    Push,
+    /// Restores the position saved last.
+    Pop,
+    /// A `\special`.
+    Special(Vec<u8>),
+    /// A PDF literal in a mode of [`crate::pdfext::literal_mode`].
+    Pdf(u8, Vec<u8>),
+    /// Lua code or a Lua function, which the host keeps under this
+    /// reference number (observed: each `lua` command takes one, as
+    /// node data does): the code is run, the function called with the
+    /// font id and the character, when the character is output.
+    Lua(i32),
+    /// A node list, output at the current point; moves right by its
+    /// width. The list belongs to the font.
+    Node(crate::nodes::NodeRef),
+}
+
+impl From<&retex_font::vf::Command> for PacketCommand {
+    fn from(c: &retex_font::vf::Command) -> Self {
+        use retex_font::vf::Command;
+        match c {
+            Command::Font(i) => PacketCommand::Font(*i),
+            Command::Char(c) => PacketCommand::Char(*c),
+            Command::Rule { height, width } => PacketCommand::Rule {
+                height: *height,
+                width: *width,
+            },
+            Command::Right(x) => PacketCommand::Right(*x),
+            Command::Down(y) => PacketCommand::Down(*y),
+            Command::Push => PacketCommand::Push,
+            Command::Pop => PacketCommand::Pop,
+            Command::Special(s) => PacketCommand::Special(s.clone()),
+        }
+    }
 }
 
 /// How deeply virtual fonts may refer to other virtual fonts.
@@ -859,7 +920,13 @@ impl Engine {
             HashMap::with_capacity_and_hasher(vf.packets.len(), crate::hash::FastHash::default());
         for &c in vf.packets.keys() {
             if let Some(cmds) = vf.commands(c, size) {
-                packets.insert(c, cmds.into_boxed_slice());
+                // Specials in VF files are dropped (observed; those of
+                // fonts from Lua are not).
+                let cmds = cmds
+                    .iter()
+                    .filter(|c| !matches!(c, retex_font::vf::Command::Special(_)))
+                    .map(PacketCommand::from);
+                packets.insert(c, cmds.collect());
             }
         }
         self.fonts.fonts[f as usize].vf = Some(std::rc::Rc::new(VirtualFont { fonts, packets }));

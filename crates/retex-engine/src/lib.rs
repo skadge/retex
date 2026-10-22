@@ -224,6 +224,30 @@ pub trait LuaHost {
     fn glyph_info(&self, _engine: &mut Engine, _p: nodes::NodeRef) -> Option<Vec<u8>> {
         None
     }
+
+    /// Runs the Lua value kept under reference number `reference` (see
+    /// [`nodes::LuaRefs`]) at shipout: a function is called with `args`,
+    /// a string is run as Lua code. For the `lua` commands of virtual
+    /// characters and `\latelua` functions.
+    fn call_reference(
+        &self,
+        _engine: &mut Engine,
+        _reference: i32,
+        _args: ReferenceArgs,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// The arguments of a Lua function called at shipout (see
+/// [`LuaHost::call_reference`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferenceArgs {
+    /// A virtual character's `lua` command: the font id and the
+    /// character.
+    Glyph(u32, u32),
+    /// A `\latelua` function: the whatsit (as a node userdata).
+    Node(nodes::NodeRef),
 }
 
 /// Result of a node-list filter callback.
@@ -506,6 +530,9 @@ pub struct Engine {
     /// Box resources to write after the page or form being written, one
     /// list per open page or form.
     pub pending_forms: Vec<Vec<u32>>,
+    /// The packets of virtual characters whose `lua` command is running,
+    /// innermost last: what the `vf` library draws into.
+    pub(crate) vf_frames: Vec<shipout::VfFrame>,
     /// Objects referred to (`\pdfextension refobj`) in the box resources
     /// being written, one list per open form.
     pub form_objects: Vec<Vec<pdfext::PdfObject>>,

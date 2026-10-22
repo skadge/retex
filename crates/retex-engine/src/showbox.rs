@@ -867,6 +867,11 @@ impl Engine {
                 self.printer.print_int(i64::from(*reference));
                 self.printer.print_char('>' as u32);
             }
+            crate::nodes::LateData::Function { reference } => {
+                self.printer.print_str(" <function reference ");
+                self.printer.print_int(i64::from(*reference));
+                self.printer.print_char('>' as u32);
+            }
         }
     }
 

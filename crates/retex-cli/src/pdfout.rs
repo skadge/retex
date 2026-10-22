@@ -987,6 +987,17 @@ impl Backend for PdfBackend {
         }
     }
 
+    fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
+        let Some(m) = LiteralMode::from_index(i64::from(mode)) else {
+            return;
+        };
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.print(m, x, y, data)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
     fn end_page(&mut self, _engine: &Engine) {
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.end_page()
