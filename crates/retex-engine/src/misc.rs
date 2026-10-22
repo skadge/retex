@@ -538,9 +538,19 @@ impl Engine {
 
     /// Calls a registered Lua function (`\luafunction n`).
     pub fn call_lua_function(&mut self, n: i32) {
-        // The function receives its slot number.
-        let code = format!("return lua.get_functions_table()[{n}]({n})");
-        self.run_lua(code.as_bytes());
+        // The function receives its slot number. It is called directly:
+        // compiling a chunk calling it took most of the time of documents
+        // making millions of calls (expl3's intarrays, l3regex). Observed:
+        // a slot holding no function is ignored.
+        let Some(host) = self.lua.clone() else {
+            return self.run_lua(b"");
+        };
+        let t0 = std::time::Instant::now();
+        let r = host.call_function(self, n);
+        crate::timing::LUA.with(|a| a.add(t0));
+        if let Some(Err(msg)) = r {
+            self.lua_error(&msg);
+        }
     }
 
     /// Calls stored Lua bytecode (`\luabytecode n`).

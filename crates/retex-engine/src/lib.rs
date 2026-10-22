@@ -99,6 +99,13 @@ pub trait LuaHost {
     /// pushed back into the engine's input by the host.
     fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
 
+    /// Calls the registered Lua function `n` (`\luafunction n`) with its
+    /// number, like [`run`](Self::run) runs a chunk; `None` if there is
+    /// no such function.
+    fn call_function(&self, _engine: &mut Engine, _n: i32) -> Option<Result<(), String>> {
+        None
+    }
+
     /// Data to store in the format file (e.g. `lua.bytecode`).
     fn dump(&self, _engine: &mut Engine) -> Vec<u8> {
         Vec::new()
