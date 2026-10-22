@@ -831,29 +831,35 @@ fn keeps_a_shipped_bbl_without_databases() {
     let bbl =
         "\\begin{thebibliography}{1}\n\\bibitem{knuth} D. E. Knuth.\n\\end{thebibliography}\n";
     std::fs::write(dir.join("bib.bbl"), bbl).unwrap();
-    std::fs::write(
-        dir.join("bib.tex"),
-        "\\immediate\\openout2=bib.aux\n\
-         \\immediate\\write2{\\string\\citation{knuth}}\n\
-         \\immediate\\write2{\\string\\bibstyle{plain}}\n\
-         \\immediate\\write2{\\string\\bibdata{missing}}\n\
-         \\immediate\\closeout2\n\
-         \\csname end\\endcsname\n",
-    )
-    .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args([
-            "--compat=lualatex",
-            "-fmt=mini",
-            "-interaction=nonstopmode",
-            "bib.tex",
-        ])
-        .env("RETEX_CACHE", &dir)
-        .current_dir(&dir)
-        .output()
+    // A missing database, and the .bbl file named as one: BibTeX would
+    // look for bib.bbl.bib.
+    for db in ["missing", "bib.bbl"] {
+        std::fs::write(
+            dir.join("bib.tex"),
+            format!(
+                "\\immediate\\openout2=bib.aux\n\
+                 \\immediate\\write2{{\\string\\citation{{knuth}}}}\n\
+                 \\immediate\\write2{{\\string\\bibstyle{{plain}}}}\n\
+                 \\immediate\\write2{{\\string\\bibdata{{{db}}}}}\n\
+                 \\immediate\\closeout2\n\
+                 \\csname end\\endcsname\n"
+            ),
+        )
         .unwrap();
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(!err.contains("bibtex"), "stderr:\n{err}");
-    assert_eq!(std::fs::read_to_string(dir.join("bib.bbl")).unwrap(), bbl);
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "--compat=lualatex",
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "bib.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!err.contains("bibtex"), "{db}: stderr:\n{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("bib.bbl")).unwrap(), bbl);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

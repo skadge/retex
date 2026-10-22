@@ -188,7 +188,12 @@ fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
     let mut contents: Vec<Vec<u8>> = vec![bib.lines.join("\n").into_bytes()];
     let mut missing = false;
     for name in &bib.databases {
-        match read_input(dir, name, FileFormat::Bib, kpse) {
+        // BibTeX opens `<name>.bib` (`refs.bbl` is `refs.bbl.bib`).
+        let file = match name.strip_suffix(".bib") {
+            Some(_) => name.clone(),
+            None => format!("{name}.bib"),
+        };
+        match read_input(dir, &file, FileFormat::Bib, kpse) {
             Some(data) => contents.push(data),
             None => missing = true,
         }
