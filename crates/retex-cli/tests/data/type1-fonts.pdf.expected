@@ -468,7 +468,7 @@ end
 %%EOF
 
 [endstream]
-7: << /Type /Font /Subtype /Type1 /BaseFont /TAG+CMBX10 /FontDescriptor 27 0 R /FirstChar 87 /LastChar 114 /Widths 22 0 R /ToUnicode 41 0 R >>
+7: << /Type /Font /Subtype /Type1 /BaseFont /TAG+CMBX10 /FontDescriptor 27 0 R /FirstChar 87 /LastChar 114 /Widths 22 0 R /ToUnicode 41 0 R /Foo 42 >>
 42: << /Length 1724 >>
 %!PS-Adobe-3.0 Resource-CMap
 %%DocumentNeededResources: ProcSet (CIDInit)

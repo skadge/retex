@@ -957,7 +957,7 @@ impl<W: Write> Document<W> {
                 encoding,
                 to_unicode,
             };
-            let body = crate::type1::font_dict(&base, &f.used, refs);
+            let body = crate::type1::font_dict(&base, &f.used, refs, &f.spec.attrs);
             let obj = match f.obj {
                 Some(o) => o,
                 None => {

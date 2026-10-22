@@ -428,6 +428,7 @@ impl PdfBackend {
             metrics,
             slant: thousandths(entry.slant, 0.0),
             extend: thousandths(entry.extend, 1.0),
+            attrs: engine.pdf.font_attrs.get(&f).cloned().unwrap_or_default(),
         };
         doc.define_type1(f, fi.size, spec);
         Some(())

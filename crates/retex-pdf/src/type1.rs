@@ -1134,6 +1134,9 @@ pub struct Type1Spec {
     pub slant: i64,
     /// See `slant`.
     pub extend: i64,
+    /// Entries added to the font dictionary (`\pdfextension fontattr`,
+    /// `pdf.setfontattributes`).
+    pub attrs: Vec<u8>,
 }
 
 /// Metrics the PDF font needs from the TeX side.
@@ -1191,7 +1194,12 @@ pub struct FontDictRefs {
 
 /// The font dictionary of a Type 1 font named `base_font` using
 /// characters `used`.
-pub fn font_dict(base_font: &str, used: &BTreeSet<u8>, refs: FontDictRefs) -> Vec<u8> {
+pub fn font_dict(
+    base_font: &str,
+    used: &BTreeSet<u8>,
+    refs: FontDictRefs,
+    attrs: &[u8],
+) -> Vec<u8> {
     let first = used.first().copied().unwrap_or(0);
     let last = used.last().copied().unwrap_or(0);
     let mut d = format!("<< /Type /Font /Subtype /Type1 /BaseFont /{base_font}");
@@ -1207,6 +1215,10 @@ pub fn font_dict(base_font: &str, used: &BTreeSet<u8>, refs: FontDictRefs) -> Ve
     }
     if let Some(r) = refs.to_unicode {
         d.push_str(&format!(" /ToUnicode {r}"));
+    }
+    if !attrs.is_empty() {
+        d.push(' ');
+        d.push_str(&String::from_utf8_lossy(attrs));
     }
     d.push_str(" >>");
     d.into_bytes()
