@@ -1347,7 +1347,8 @@ fn selectfont_font(e: &Engine, misc: &[CsId]) -> Option<(u32, Option<CsId>)> {
 /// `\pgfmath@protected@edef` of the expression, for what it contains in
 /// practice: macros (expanded, with undelimited arguments: `\pgfkeysvalueof`
 /// of TikZ's shapes), `\csname`…`\endcsname` of a defined name,
-/// `\expandafter` and `\the` of a register. `None` for anything else
+/// `\ifcsname` with its `\else` and `\fi`, `\expandafter` and `\the` of a
+/// register. `None` for anything else
 /// expandable (and for an undefined `\csname`, which TeX would define).
 /// Also returns the control sequence of the last `\csname`, for
 /// `\lastnamedcs`.
@@ -1366,6 +1367,7 @@ fn expand_arg(e: &Engine, tokens: &[Token], misc: &[CsId]) -> Option<(Vec<Token>
         },
         budget: 1000,
         last_cs: None,
+        open: 0,
     };
     let mut out = Vec::with_capacity(tokens.len());
     while let Some(t) = x.input.next() {
@@ -1390,6 +1392,10 @@ fn expand_arg(e: &Engine, tokens: &[Token], misc: &[CsId]) -> Option<(Vec<Token>
         let expansion = x.expand_once(t)?;
         x.input.push(expansion);
     }
+    // A conditional left open would still be open after the parse.
+    if x.open > 0 {
+        return None;
+    }
     Some((out, x.last_cs))
 }
 
@@ -1411,6 +1417,7 @@ pub(super) fn first_after_expansion(e: &Engine, tokens: &[Token], stop: Token) -
         },
         budget: 100,
         last_cs: None,
+        open: 0,
     };
     let first = x.input.next()?;
     if !first.is_cs() || !e.eqtb.meaning(first.cs_id()).cmd.is_expandable() {
@@ -1461,8 +1468,10 @@ struct Expander<'a, 'b> {
     input: Reader<'b>,
     /// Expansion steps left (a loop declines).
     budget: u32,
-    /// The control sequence of the last `\csname`.
+    /// The control sequence of the last `\csname` or `\ifcsname`.
     last_cs: Option<CsId>,
+    /// The conditionals whose taken branch is being read.
+    open: u32,
 }
 
 impl Expander<'_, '_> {
@@ -1484,6 +1493,31 @@ impl Expander<'_, '_> {
                 let cs = self.cs_name()?;
                 self.last_cs = Some(cs);
                 Some(vec![Token::cs(cs)])
+            }
+            Cmd::IfTest if m.chr == crate::cond::if_codes::IF_CS => {
+                // `\ifcsname`, as `\pgfkeysvalueof` uses it.
+                let name = self.name_to_endcsname()?;
+                let cs = self
+                    .e
+                    .hash
+                    .lookup(&name)
+                    .filter(|&cs| self.e.eqtb.meaning(cs).cmd != Cmd::UndefinedCs);
+                self.last_cs = Some(cs.unwrap_or(crate::hash::UNDEFINED_CS));
+                // A false test skips to the `\else` branch, if any.
+                if cs.is_some() || self.skip_branch(true)? == crate::cond::ELSE_CODE {
+                    self.open += 1;
+                }
+                Some(Vec::new())
+            }
+            Cmd::FiOrElse => {
+                self.open = self.open.checked_sub(1)?;
+                match m.chr {
+                    crate::cond::FI_CODE => {}
+                    // The end of a taken branch: the rest goes.
+                    crate::cond::ELSE_CODE if self.skip_branch(false)? == crate::cond::FI_CODE => {}
+                    _ => return None,
+                }
+                Some(Vec::new())
             }
             Cmd::ExpandAfter if m.chr == 0 => {
                 let first = self.input.next()?;
@@ -1588,6 +1622,43 @@ impl Expander<'_, '_> {
     /// The control sequence `\csname`…`\endcsname` names, read from the
     /// input with its macros expanded; `None` if it is undefined.
     fn cs_name(&mut self) -> Option<CsId> {
+        let name = self.name_to_endcsname()?;
+        let cs = self.e.hash.lookup(&name)?;
+        (self.e.eqtb.meaning(cs).cmd != Cmd::UndefinedCs).then_some(cs)
+    }
+
+    /// Skips the rest of a conditional's branch, nested conditionals
+    /// included, up to its `\fi` or (with `to_else`) its `\else`; which of
+    /// the two ended it. `None` at an `\or`.
+    fn skip_branch(&mut self, to_else: bool) -> Option<u32> {
+        let mut depth = 0u32;
+        loop {
+            let t = self.input.next()?;
+            if !t.is_cs() {
+                continue;
+            }
+            let m = self.e.eqtb.meaning(t.cs_id());
+            match m.cmd {
+                Cmd::IfTest => depth += 1,
+                Cmd::FiOrElse if depth > 0 => {
+                    if m.chr == crate::cond::FI_CODE {
+                        depth -= 1;
+                    }
+                }
+                Cmd::FiOrElse => match m.chr {
+                    crate::cond::FI_CODE => return Some(m.chr),
+                    crate::cond::ELSE_CODE if to_else => return Some(m.chr),
+                    crate::cond::ELSE_CODE => {}
+                    _ => return None,
+                },
+                _ => {}
+            }
+        }
+    }
+
+    /// The characters up to `\endcsname`, read from the input with its
+    /// macros expanded.
+    fn name_to_endcsname(&mut self) -> Option<Vec<u8>> {
         let mut name = Vec::new();
         loop {
             let t = self.input.next()?;
@@ -1605,8 +1676,7 @@ impl Expander<'_, '_> {
             let expansion = self.expand_once(t)?;
             self.input.push(expansion);
         }
-        let cs = self.e.hash.lookup(&name)?;
-        (self.e.eqtb.meaning(cs).cmd != Cmd::UndefinedCs).then_some(cs)
+        Some(name)
     }
 }
 
