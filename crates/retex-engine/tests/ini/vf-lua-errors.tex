@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% Errors in the lua commands of virtual characters: Lua code runs as
+% the chunk "[vf command]", functions report their own chunk.
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1
+\font\x=cmr10 \x
+\directlua{
+local id = font.define{name = 'e', size = 655360, characters = {[65] = {width = 1, commands = {{'lua', 'error("boom")'}, {'lua', function() error("fboom") end}}}}}
+token.set_char('eid', id)
+}
+\shipout\hbox{\setfontid\eid A}
+\end

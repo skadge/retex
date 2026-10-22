@@ -1,0 +1,27 @@
+ restricted system commands enabled.
+**vf-lua-errors.tex
+(./vf-lua-errors.tex [0[vf command]:1: boom
+stack traceback:
+	[C]: in function 'error'
+	[vf command]:1: in main chunk.
+l.11 \shipout\hbox{\setfontid\eid A}
+                                    
+The lua interpreter ran into a problem, so the
+remainder of this lua chunk will be ignored.
+
+[\directlua]:1: fboom
+stack traceback:
+	[C]: in function 'error'
+	[\directlua]:1: in function <[\directlua]:1>.
+l.11 \shipout\hbox{\setfontid\eid A}
+                                    
+The lua interpreter ran into a problem, so the
+remainder of this lua chunk will be ignored.
+
+])
+Output written on vf-lua-errors.pdf (1 page, 840 bytes).
+
+PDF statistics: 6 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+
