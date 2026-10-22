@@ -112,7 +112,6 @@ title = "Gauge fields in accelerated frames (hep-th, 2008)"
 source = "arxiv:0808.2708v1"
 sha256 = "cbc72a9df3f3296638057bab00f56e05d325411af1e6167a49ac91afc0cb0118"
 main = "inat2par.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "revtex4"]
 
 [[entry]]
@@ -129,7 +128,7 @@ title = "Kinks in a non-linear massive sigma model (hep-th, 2008)"
 source = "arxiv:0808.3052v1"
 sha256 = "8794607dd802bb12d785fa3b312ada9ea6b554a330fb13ad97533ff45e374087"
 main = "NLkinksTCvfr.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "physics", "revtex4", "xy", "babel", "figures"]
 
 [[entry]]
@@ -138,7 +137,6 @@ title = "Neutralino dark matter stars can not exist (hep-ph, 2009)"
 source = "arxiv:0902.3662v2"
 sha256 = "c83fe7dd165e5eb63bcf4799cec7f0f40b241a12ee67d599182c6f2d6fae9b96"
 main = "susy-star-1.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "revtex4"]
 
 [[entry]]
@@ -147,7 +145,7 @@ title = "The Poincaré series of the covariants of binary forms (math.AG, 2009)"
 source = "arxiv:0904.1325v1"
 sha256 = "6d6fb9c2f470b56d474112783bcc1c30c03ccfebed7996e5b3a7d359989dd0b1"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package fontenc Error: Encoding file `t2aenc.def' not found. (fontenc)                You might have misspelled the name of the encoding"
+exclude = "lualatex exit 1, no PDF: ! Font \\T2A/cmr/m/n/12=larm1200 at 12pt not loadable: metric data not found or b ad."
 tags = ["arxiv", "math", "amsart", "babel", "amsthm"]
 
 [[entry]]
@@ -173,7 +171,7 @@ title = "Design of Nested LDGM-LDPC Codes for Compress-and-Forward in Relay Chan
 source = "arxiv:1003.3765v1"
 sha256 = "0ed9b5892e08aa3c455f8f0c308e08725bc288e47ce071e36eef1b5eafad672a"
 main = "Design_of_Nested_LDGM_LDPC_Codes_for_Compress_and_Forward_in_Relay_Channel.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+exclude = "lualatex exit 1: ! LaTeX Error: Environment keywords undefined."
 tags = ["arxiv", "cs", "ieeetran"]
 
 [[entry]]
@@ -182,7 +180,7 @@ title = "On Complexity, Energy- and Implementation-Efficiency of Channel Decoder
 source = "arxiv:1003.3792v1"
 sha256 = "378f6fd122819862d9b791e67144e1bc108837372f37b76be3dd027817fde9e4"
 main = "Main_TCAS_ARXIV.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.262 ...t case conditions with $V_{dd}=1.0V, 120"
 tags = ["arxiv", "cs", "ieeetran", "subfig", "bbl"]
 
 [[entry]]
@@ -191,7 +189,7 @@ title = "Wireless Network Coding with Imperfect Overhearing (cs.IT, 2010)"
 source = "arxiv:1003.4270v1"
 sha256 = "33fa9d4fcf0394acf95f1595efa856c41e8bec322f359b7b8acad51bb5dce7a3"
 main = "Wireless_Network_Coding_with_Imperfect_Overhearing.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+exclude = "lualatex exit 1: ! LaTeX Error: Environment keywords undefined."
 tags = ["arxiv", "cs", "ieeetran", "amsthm", "bbl"]
 
 [[entry]]
@@ -200,7 +198,6 @@ title = "Markov chain Monte Carlo test of toric homogeneous Markov chains (math.
 source = "arxiv:1004.3599v2"
 sha256 = "ccb40f7593b6483cd0a686a4eea1c390e21dab0cabb11f7c3215b69878617993"
 main = "takemura-hara.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `chisq-F-77-79-eps-converted-to.pdf' not found : using draft setting."
 tags = ["arxiv", "math", "article", "tikz", "natbib", "amsthm", "tikz-heavy", "bbl"]
 
 [[entry]]
@@ -226,7 +223,6 @@ title = "Rectification of Composition Tableaux (math.CO, 2012)"
 source = "arxiv:1201.4502v1"
 sha256 = "d2932a344723d8442f11041fc0cc76a414de4c7b88bbb16319df9470d2afd5f8"
 main = "FPSACpaper.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
 tags = ["arxiv", "math", "amsart", "pstricks", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -235,7 +231,6 @@ title = "Improvements in closest point search based on dual HKZ-bases (math.CO, 
 source = "arxiv:1201.5273v1"
 sha256 = "3581be5b2ad655cf2d1ef675d6664642f906cf539b98749d3b1633808227c644"
 main = "Improved_CVP.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `c_n-eps-converted-to.pdf' not found: using dr aft setting."
 tags = ["arxiv", "math", "article"]
 
 [[entry]]
@@ -244,7 +239,6 @@ title = "Rainbow Induced Subgraphs in Replication Graphs (cs.DM, 2012)"
 source = "arxiv:1201.5340v1"
 sha256 = "d45566d8e92f4c54b40e51ad85917eb52287dbcba8131c62b6842e9594114dc6"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
 tags = ["arxiv", "cs", "amsart", "tikz", "pstricks", "amsthm"]
 
 [[entry]]
@@ -262,7 +256,7 @@ title = "BPEL-RF: A formal framework for BPEL orchestrations integrating distrib
 source = "arxiv:1203.1760v1"
 sha256 = "414986c7a3238a782fd482797ac69ac98f57019d5a78155ddca3901c233e0dc7"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `llncs.cls' not found."
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "cs", "llncs", "pstricks", "makeidx"]
 
 [[entry]]
@@ -271,7 +265,7 @@ title = "An experimental measurement of the coexistence curve and critical tempe
 source = "arxiv:1203.5132v1"
 sha256 = "556a6a8d3b9748d22ec247ba48a206b32283a83c77dfe3993fec7faefe5d80f9"
 main = "bulkmatter-arXiv-21Mar12.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.57 ...r from the lack of knowledge of the system"
 tags = ["arxiv", "physics", "revtex4", "figures"]
 
 [[entry]]
@@ -280,7 +274,6 @@ title = "Exact calculation of three-body contact interaction to second order (nu
 source = "arxiv:1203.6283v1"
 sha256 = "810d6726b050ee1ddc9d8d693358a9037f80f9e88147105384ab589a94425eb7"
 main = "2nd3body.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `threebodyfig1-eps-converted-to.pdf' not found : using draft setting."
 tags = ["arxiv", "physics", "article"]
 
 [[entry]]
@@ -289,7 +282,6 @@ title = "Universal bosonic tetramers of dimer-atom-atom structure (physics.atom-
 source = "arxiv:1203.6291v1"
 sha256 = "ab2efa5e2042252cb466b843ac81aee9b66cdfd678414a20d42df34465630ebe"
 main = "tetrdaa.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1"]
 
 [[entry]]
@@ -325,7 +317,7 @@ title = "Bare Higgs mass and potential at ultraviolet cutoff (hep-ph, 2013)"
 source = "arxiv:1305.7055v1"
 sha256 = "0cd9946b063779c2a90c8607e80b1c80c0331f5dbba94bd7269395715ff04660"
 main = "HPNP2013_template.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1, no PDF: ! Use of \\@citex doesn't match its definition. \\@uclcnotmath ...s@ {\\noexpand \\cite ##1}\\@citex }"
 tags = ["arxiv", "physics", "revtex4", "bbl"]
 
 [[entry]]
@@ -334,7 +326,7 @@ title = "Axial symmetry breaking in self-induced flavor conversion of supernova 
 source = "arxiv:1305.7140v3"
 sha256 = "43e563e716ec74ca4dbf97a12204c8ba7e32d335e2b62e8bb46030f8470f3ebe"
 main = "MAA.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.526 {\\em Note added.}--"
 tags = ["arxiv", "physics", "revtex4"]
 
 [[entry]]
@@ -352,7 +344,7 @@ title = "Spatial patterns of competing random walkers (q-bio.PE, 2014)"
 source = "arxiv:1401.0413v2"
 sha256 = "0875013fe2ce65f57f30fe6c4c6a6c36ea4837e1aef1ce9dc44f2f93ba5262b2"
 main = "CompPattMPDE13_22mayArXiv.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `elsarticle.cls' not found."
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.37   {F}isher"
 tags = ["arxiv", "q-bio", "elsarticle", "bbl"]
 
 [[entry]]
@@ -404,7 +396,6 @@ title = "Impact of Baryonic Processes on Weak Lensing Cosmology: Power Spectrum,
 source = "arxiv:1501.02055v2"
 sha256 = "6aa77c7662893f7302fcd457618ad58ea211ca3d6f0b7418ff86f1f77661b191"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "emulateapj", "natbib", "figures", "bbl"]
 
 [[entry]]
@@ -422,7 +413,6 @@ title = "Integrated Sachs-Wolfe effect in massive bigravity (astro-ph.CO, 2015)"
 source = "arxiv:1501.02140v3"
 sha256 = "b995dff4f156f77014d03b027961fd54f34030f65368953a0cb08912aa829281"
 main = "bg-isw.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1", "microtype", "cleveref", "hyperref", "bbl"]
 
 [[entry]]
@@ -439,7 +429,6 @@ title = "A generalized Fellner-Schall method for smoothing parameter estimation 
 source = "arxiv:1606.04802v1"
 sha256 = "9152598248792aadea269ec8006f25745aa4c0a139258dae41ae0979849bdb60"
 main = "schall3.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `mack10-eps-converted-to.pdf' not found: using draft setting."
 tags = ["arxiv", "stat", "article", "natbib", "amsthm", "makeidx", "bbl"]
 
 [[entry]]
@@ -491,7 +480,6 @@ title = "An empirical comparison of global and local functional depths (stat.ME,
 source = "arxiv:1607.05042v3"
 sha256 = "fea75372e3f5c346688b6e1570a7f523d905eab91d7ee2fa9e1966c85a61af46"
 main = "cis-s_c-arXiv.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `somePhonemes-eps-converted-to.pdf' not found: using draft setting."
 tags = ["arxiv", "stat", "article", "natbib", "figures", "bbl"]
 
 [[entry]]
@@ -517,7 +505,7 @@ title = "The giant acoustic atom -- a single quantum system with a deterministic
 source = "arxiv:1612.00865v2"
 sha256 = "eb1a49c71c71788e1c1c6206d7bf8930831e299db7ce74146c7f11ce2d227f76"
 main = "GiantAtomPRA.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "physics", "revtex4-1", "tikz", "circuitikz", "natbib", "babel", "siunitx", "hyperref", "figures"]
 
 [[entry]]
@@ -526,7 +514,6 @@ title = "On the Interplay between Strong Regularity and Graph Densification (cs.
 source = "arxiv:1703.07107v1"
 sha256 = "e7fdce12b4e1a9cbd5db7fd40c7af5d9ea4926a8cd259d881b7ffb1ce8c83358"
 main = "gbr2017_paper.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `Results/PaperImages/growinginterclassnoise-ep s-converted-to.pdf' not found: using draft setting."
 tags = ["arxiv", "cs", "llncs", "bbl"]
 
 [[entry]]
@@ -535,7 +522,6 @@ title = "Lindblad Formalism based on Fermion-to-Qubit mapping for Non-equilibriu
 source = "arxiv:1710.07124v1"
 sha256 = "bdc2b94b2119852c1589deef303ae7f1e32d516bf6162e5ccbd31ee7c11d4d34"
 main = "Souza17a_PRA.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1"]
 
 [[entry]]
@@ -544,7 +530,6 @@ title = "Adequacy of Si:P Chains as Fermi-Hubbard Simulators (cond-mat.str-el, 2
 source = "arxiv:1712.03195v1"
 sha256 = "e94cecfe8a2a56fe69fd0e4f53d83b041f94ee48dfec8fd8ab23191aeb5a5576"
 main = "MB-PChains.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1"]
 
 [[entry]]
@@ -553,7 +538,6 @@ title = "Excitonic dispersion of the intermediate-spin state in LaCoO$_3$ reveal
 source = "arxiv:1712.04906v2"
 sha256 = "7e7a8a46484a1bbff3f319e19b435f35094fb5691a93ec923b6aea17f43e7099"
 main = "rixs.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1", "hyperref", "bbl"]
 
 [[entry]]
@@ -562,7 +546,6 @@ title = "Interaction Approach to Anomalous Spin Texture in Warped Topological In
 source = "arxiv:1712.05140v3"
 sha256 = "d590a793fdc7eb409f66fe6d8808f17faa019a334959ee666e661c3bf1a4c9c4"
 main = "bisete_final_V_prb.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1"]
 
 [[entry]]
@@ -580,7 +563,6 @@ title = "What and Whence 1I/`Oumuamua: A Contact Binary from the Debris of a You
 source = "arxiv:1712.06721v2"
 sha256 = "150c1989f457f29fcfa372e002feee0da1a83a17e4247c98d8feb8ffd0a09e90"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `FIGURES/period-eps-converted-to.pdf' not foun d: using draft setting."
 tags = ["arxiv", "physics", "mn2e", "natbib", "babel", "mhchem", "hyperref", "xcolor"]
 
 [[entry]]
@@ -589,7 +571,6 @@ title = "On critical dynamics and thermodynamic efficiency of urban transformati
 source = "arxiv:1806.03758v1"
 sha256 = "3728633a4f28099efb69987b35010996d7b343ba93ad4a2cba90322a19993c33"
 main = "article.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `fisher_information-eps-converted-to.pdf' not  found: using draft setting."
 tags = ["arxiv", "physics", "article", "siunitx", "figures"]
 
 [[entry]]
@@ -641,8 +622,7 @@ title = "Formalisation of a frame stack semantics for a Java-like language (cs.L
 source = "arxiv:1808.05342v1"
 sha256 = "fae42c506e55a8e197fc6742c8407703648a9372692954f37d678526fcc3f363"
 main = "formalisation.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `llncs.cls' not found."
-tags = ["arxiv", "cs", "llncs", "listings", "hyperref", "xcolor", "bbl"]
+tags = ["arxiv", "cs", "llncs", "listings", "hyperref", "xcolor", "bbl", "pdftex-primitives"]
 
 [[entry]]
 name = "1810.02471v1"
@@ -650,7 +630,7 @@ title = "Unfolding of Finite Concurrent Automata (cs.FL, 2018)"
 source = "arxiv:1810.02471v1"
 sha256 = "0f6aaa3a9da160882365e227b8ebc3ac621014edcf172e7ab5c12325c5646e81"
 main = "AMUfcsVfinale.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
+exclude = "lualatex exit 1: ! Missing $ inserted. <inserted text>"
 tags = ["arxiv", "cs", "eptcs", "pstricks", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -684,7 +664,6 @@ title = "Data-driven Estimation of the Power Flow Jacobian Matrix in High Dimens
 source = "arxiv:1902.06211v1"
 sha256 = "370751add0d3e39f8fc1c74548bf2ffd3686be0556c27b1002d10cbac5ff2250"
 main = "ModelingJacobian2.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
 tags = ["arxiv", "eess", "ieeetran", "natbib", "subfig", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -702,8 +681,7 @@ title = "On the Entanglement Cost of One-Shot Compression (quant-ph, 2019)"
 source = "arxiv:1905.02110v4"
 sha256 = "53e24b7504933322ae686bbb1f9ef1a38dbfa5da11d83a92232025f093ded83c"
 main = "bn-Quantum-template.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfoutput"
-tags = ["arxiv", "physics", "quantumarticle", "tikz", "natbib", "babel", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
+tags = ["arxiv", "physics", "quantumarticle", "tikz", "natbib", "babel", "hyperref", "xcolor", "mathtools", "amsthm", "bbl", "pdftex-primitives"]
 
 [[entry]]
 name = "1905.02796v1"
@@ -727,7 +705,6 @@ title = "Multifractal dimensions for random matrices, chaotic quantum maps, and 
 source = "arxiv:1905.03099v2"
 sha256 = "d25f347c202da46a9bcf5dbd68845b7117f6d09415221e97a4f820a8dc0b87fb"
 main = "paper.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1", "hyperref", "figures"]
 
 [[entry]]
@@ -736,7 +713,7 @@ title = "Demonstration of Adiabatic Variational Quantum Computing with a Superco
 source = "arxiv:1905.03150v1"
 sha256 = "60d6698de117956475cb9ddbb8fb86b38952152b59e9acead815180ca6f55ebe"
 main = "NPVersion.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
 tags = ["arxiv", "physics", "revtex4", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -761,7 +738,6 @@ title = "The spatial distribution of quasi-biennial oscillations in the high-lat
 source = "arxiv:2004.08331v1"
 sha256 = "ac950d1a8c5f3a587b53f80d8d6b7837921f4470dd9201035263f40219dc7956"
 main = "mnras-dlh.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `fig1-eps-converted-to.pdf' not found: using d raft setting."
 tags = ["arxiv", "physics", "mnras", "natbib", "hyperref", "bbl"]
 
 [[entry]]
@@ -811,7 +787,7 @@ title = "Optimal Probabilistic Motion Planning with Potential Infeasible LTL Con
 source = "arxiv:2007.14325v5"
 sha256 = "0a906c6dcf8ea4915f19b70698559089d8a4b3f81176ed601c0d362e4bd15609"
 main = "Optimal_LTL.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "cs", "ieeetran", "babel", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -854,7 +830,6 @@ title = "Dynamic generation of GHZ states with coupled charge qubits (quant-ph, 
 source = "arxiv:2009.04569v2"
 sha256 = "1ce9a6765409f157ca142b02fedbf7f3de0570947e9f50b956151acf7ae933ab"
 main = "Nogueira21revwbbl.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1"]
 
 [[entry]]
@@ -961,7 +936,6 @@ title = "Is Neuro-Symbolic AI Meeting its Promise in Natural Language Processing
 source = "arxiv:2202.12205v2"
 sha256 = "4efaa0a6bffbe19c59350a272305fdabfb9c5ec237f787fafbd92fd086896762"
 main = "NeSy_for_NLP_Review.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `figures/eps/nesy-table-diagram-eps-converted- to.pdf' not found: using draft setting."
 tags = ["arxiv", "cs", "iosart2x", "tcolorbox", "subfig", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -996,7 +970,7 @@ title = "Wavelength-Resolution SAR Ground Scene Prediction Based on Image Stack 
 source = "arxiv:2207.11400v1"
 sha256 = "4c88743672a7a278c95a919a7175232bd8d13cc9434e23e283e486f819dc7905"
 main = "ground-prediction-cleaned.tex"
-exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'russian'. (babel)                Suggested actions:"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'portuges'. (babel)                Suggested actions:"
 tags = ["arxiv", "eess", "extarticle", "babel", "listings", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1269,7 +1243,7 @@ title = "Multi-color nonreciprocal optical amplifier with spinning active optome
 source = "arxiv:2312.11968v1"
 sha256 = "e4bb18ed970e8ce5762b550bbb25faf8f4b1486e96f7fd2b88ebb3e8482b7eb4"
 main = "Multi-color_nonreciprocal_optical_amplifier_with_spinning_active_optomechanics.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
 tags = ["arxiv", "physics", "revtex4-2", "siunitx", "hyperref", "xcolor"]
 
 [[entry]]
@@ -1287,7 +1261,6 @@ title = "Physics-Informed Convolutional Decoder (PICD): A novel approach for dir
 source = "arxiv:2401.06905v1"
 sha256 = "8c0164cd335f8fe8a7ac7b59c200ee837c3fd100a0d9e236041ee67f174a108b"
 main = "arxiv.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `elsarticle.cls' not found."
 tags = ["arxiv", "physics", "elsarticle", "xcolor", "bbl"]
 
 [[entry]]
@@ -1296,7 +1269,7 @@ title = "Temperature Separation in a Vortex Tube and convection driven by vortic
 source = "arxiv:2401.14313v3"
 sha256 = "02a0bbdfde4575d030194bb631e8d902b3468d97d50b602aac31ce8908c27205"
 main = "Vortex.tex"
-exclude = "lualatex exit 0, no PDF"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
 tags = ["arxiv", "physics", "aastex631", "pgfplots", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1426,7 +1399,6 @@ title = "Classification of Mitral Regurgitation from Cardiac Cine MRI using Clin
 source = "arxiv:2408.11532v2"
 sha256 = "77e460efeff8bb0c6b5dd1dba1c1fd49172bba6eb95edf1215ee0fd77b0759f1"
 main = "paper_v1.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `landmarks_n_fitted_ellipse_v2-eps-converted-t o.pdf' not found: using draft setting."
 tags = ["arxiv", "eess", "llncs", "hyperref", "xcolor", "bbl"]
 
 [[entry]]
@@ -1443,7 +1415,6 @@ title = "A Genetic Algorithm-Based Approach for Automated Optimization of Kolmog
 source = "arxiv:2501.17411v1"
 sha256 = "122f9897acec65f520acaae13bdf2bb0400f1886bc706dfb1d259dbf8d45e335"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
 tags = ["arxiv", "cs", "ieeetran", "siunitx", "algorithmicx", "subfig", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1510,7 +1481,7 @@ title = "Communication-efficient parallel Bruhat decomposition (cs.DS, 2026)"
 source = "arxiv:2608.07724v1"
 sha256 = "5e366249f5cbf0964c47a23e3bec3524f54e938b8578f8612d3136283584ccdb"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `llncs.cls' not found."
+exclude = "lualatex exit 1: ! Font \\T2A/cmr/m/n/10=larm1000 at 10pt not loadable: metric data not found or b ad."
 tags = ["arxiv", "cs", "llncs", "tikz"]
 
 [[entry]]
@@ -1528,7 +1499,7 @@ title = "Collective modes of Fermi superfluid containing vortices along the BEC-
 source = "arxiv:cond-mat/0510721v2"
 sha256 = "faaf6ed93b1959da091bd2f85b8f8bc1086744f4a2f473250203eb92e29b1625"
 main = "vortex.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.465 ...bizolles, L. Khaykovich, K. M. F. Magalha"
 tags = ["arxiv", "physics", "revtex4"]
 
 [[entry]]
@@ -1689,7 +1660,6 @@ title = "Lie algebras in symmetric monoidal categories (math.QA, 2012)"
 source = "arxiv:1205.3705v3"
 sha256 = "5001b796a2d8f75df2bdacb0fbd22a374ed52587efdc2f8429114e1b5433ff18"
 main = "Vogel_reps.3.02.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `draw2-eps-converted-to.pdf' not found: using  draft setting."
 tags = ["arxiv", "math", "amsart", "figures"]
 
 [[entry]]
@@ -1716,7 +1686,6 @@ title = "Fast Prediction with SVM Models Containing RBF Kernels (stat.ML, 2014)"
 source = "arxiv:1403.0736v3"
 sha256 = "f1529f64a56056e7aacc16805c2f506389a79d7dd03ecf386e534e153c424c5a"
 main = "siam-paper.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `maclaurin_err-eps-converted-to.pdf' not found : using draft setting."
 tags = ["arxiv", "stat", "article", "tikz", "natbib", "bbl"]
 
 [[entry]]
@@ -1777,7 +1746,7 @@ title = "Towards Optimal Adaptive Wireless Communications in Unknown Environment
 source = "arxiv:1505.06608v8"
 sha256 = "db93497bbf732a8955b3469388fd292f8905af46318b12d13ebbe14e383a5868"
 main = "_IEEE_TWC_2015_-clean-arvix-revised.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `IEEEtran.cls' not found."
+exclude = "lualatex exit 1: ! LaTeX Error: Environment keywords undefined."
 tags = ["arxiv", "cs", "ieeetran", "figures"]
 
 [[entry]]
@@ -1820,7 +1789,6 @@ title = "Degenerate behavior in non-hyperbolic semigroup actions on the interval
 source = "arxiv:1506.07279v1"
 sha256 = "23d90d3aed1e33ba07362961c8fad5fe9e33160b5991fb233c982775986e6efc"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `connect1-eps-converted-to.pdf' not found: usi ng draft setting."
 tags = ["arxiv", "math", "article", "amsthm"]
 
 [[entry]]
@@ -1829,7 +1797,6 @@ title = "On Polynomial Approximations to ${AC}^0$ (cs.CC, 2016)"
 source = "arxiv:1604.08121v2"
 sha256 = "a7232ffe164d818f085013ee144e0317bec64a45acb905704d223c028e7bb5e9"
 main = "ac0-poly-lbds.tex"
-exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'russian'. (babel)                Suggested actions:"
 tags = ["arxiv", "cs", "article", "babel", "cleveref", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -1838,7 +1805,6 @@ title = "Massive scalar field on (A)dS space from a massless conformal field in 
 source = "arxiv:1606.07611v3"
 sha256 = "378b516642b801384f7e445253df0ee494fbc2b1d5077840c960477efb337463"
 main = "KGMassive-HugQueRenV3.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1", "hyperref", "bbl"]
 
 [[entry]]
@@ -1847,7 +1813,7 @@ title = "Emergent geometry, thermal CFT and surface/state correspondence (hep-th
 source = "arxiv:1606.07628v2"
 sha256 = "32ef4cd29cde2f633e4b9feb94c09d51d9c51d14b81666594e16cd0ded634dbe"
 main = "EmergentGeometry.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
+exclude = "lualatex exit 1: ! Package hyperref Error: Wrong DVI mode driver option `dvipdfm', (hyperref)                because pdfTeX or LuaTeX is running in PDF mode."
 tags = ["arxiv", "physics", "revtex4", "hyperref"]
 
 [[entry]]
@@ -1856,8 +1822,7 @@ title = "Linear Stability of the Non-Extreme Kerr Black Hole (math-ph, 2016)"
 source = "arxiv:1606.08005v3"
 sha256 = "8b432b3e62c1cd77d399950bb8af334819138faa810498ef83e2e0c68993380f"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pst-grad.sty' not found."
-tags = ["arxiv", "physics", "amsart", "mathtools"]
+tags = ["arxiv", "physics", "amsart", "mathtools", "large"]
 
 [[entry]]
 name = "1606.08073v2"
@@ -1865,7 +1830,7 @@ title = "Emergent Space-Time via a Geometric Renormalization Method (gr-qc, 2016
 source = "arxiv:1606.08073v2"
 sha256 = "18ca4a9318e67dea889cd7c91f7211e418c0429408f9913efa1c9aa50b976c89"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "physics", "revtex4-1", "xy", "babel", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -1900,8 +1865,7 @@ title = "A yield-cost tradeoff governs Escherichia coli's decision between ferme
 source = "arxiv:1703.00748v1"
 sha256 = "c3395fbfcae7087bc6950a54bea01b2370ded6dd49073dab7b165f25391f3a38"
 main = "tradeoff_main+SI.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.1 \\pdfoutput"
-tags = ["arxiv", "q-bio", "revtex4-1", "hyperref", "xcolor", "mathtools", "bbl"]
+tags = ["arxiv", "q-bio", "revtex4-1", "hyperref", "xcolor", "mathtools", "bbl", "pdftex-primitives"]
 
 [[entry]]
 name = "1707.00854v1"
@@ -1959,7 +1923,6 @@ title = "Black hole mass formula in the membrane paradigm (gr-qc, 2017)"
 source = "arxiv:1712.03236v2"
 sha256 = "afc429581c00c4819ec0565c7b5a9092ca25e6d78d884e09aa91b6884b7ffe2f"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "revtex4"]
 
 [[entry]]
@@ -1968,7 +1931,6 @@ title = "On Bipartite Operators Defined by Completely Different Permutations (ma
 source = "arxiv:1712.03277v1"
 sha256 = "eef0f7b8b36c8ced5316ea2516b2a7a95fe0cf7b8ebe0448e9d99cd96f037467"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "revtex4"]
 
 [[entry]]
@@ -2062,7 +2024,6 @@ title = "Application of control-based continuation to a nonlinear structure with
 source = "arxiv:1808.01865v1"
 sha256 = "4c0af99f82653fdf4a1ee1c34bc3879c7b8ec113361fbba14802e982088eca2a"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pstricks.sty' not found."
 tags = ["arxiv", "physics", "article", "pstricks", "babel", "subfig", "figures", "bbl"]
 
 [[entry]]
@@ -2122,7 +2083,6 @@ title = "Nonautonomous driving induces stability in network of identical oscilla
 source = "arxiv:1809.04833v1"
 sha256 = "bd3809db845c297ad5c5e87d08dc0c433f3fee38733bc0a435b9e7fbb169ed13"
 main = "manuscript.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1", "hyperref", "xcolor", "bbl"]
 
 [[entry]]
@@ -2131,7 +2091,6 @@ title = "Efficient sampling of conditioned Markov jump processes (stat.CO, 2018)
 source = "arxiv:1809.07139v2"
 sha256 = "b274b7e53d2e1ed736d3d5dd8454ced64b6f102cab4f3b8c7be7e56e11dafeef"
 main = "mjpbpaperv3.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `lvB-eps-converted-to.pdf' not found: using dr aft setting."
 tags = ["arxiv", "stat", "article", "natbib", "bbl"]
 
 [[entry]]
@@ -2165,7 +2124,6 @@ title = "Spectral Energy Distribution of the First Galaxies: Contribution from P
 source = "arxiv:1904.07611v2"
 sha256 = "08119252a2774daaf9fbb100ad78a734bb9e2d34e30f39b9bb4a73c1b9be6d79"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `fig1a-eps-converted-to.pdf' not found: using  draft setting."
 tags = ["arxiv", "physics", "mn2e", "natbib", "figures"]
 
 [[entry]]
@@ -2183,7 +2141,7 @@ title = "OGLE-ing the Magellanic System: Cepheids in the Bridge (astro-ph.SR, 20
 source = "arxiv:1904.08220v1"
 sha256 = "1d0c5f448ccd90748b1efac8996417ae81168080d496c6d064211436620c52de"
 main = "ajd_ogle_mbr_cep.tex"
-exclude = "lualatex exit 0, no PDF"
+exclude = "lualatex exit 1, no PDF: ! Extra \\or. <argument> ...pach \\ifcase \\@chclass \\@classz \\or"
 tags = ["arxiv", "physics", "aastex62", "hyperref", "xcolor", "figures"]
 
 [[entry]]
@@ -2192,7 +2150,6 @@ title = "Dynamics of Merging Galaxy Clusters from Simulated Analogs (astro-ph.CO
 source = "arxiv:1905.00375v2"
 sha256 = "7ffc0b3ee956e7218413a631774cabc428301e0de5b5f02f5f0d2164ba0ec3f6"
 main = "ms.tex"
-exclude = "lualatex exit 0, no PDF"
 tags = ["arxiv", "physics", "aastex62", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -2226,7 +2183,6 @@ title = "Optimal Bookmaking (q-fin.MF, 2019)"
 source = "arxiv:1907.01056v3"
 sha256 = "48691dd7f1da9e5140286a77cbad42a0ba5b93179cad18d0016db2ec56bbae7f"
 main = "Betting-Final.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `opti-eps-converted-to.pdf' not found: using d raft setting."
 tags = ["arxiv", "q-fin", "article", "natbib", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
 
 [[entry]]
@@ -2252,7 +2208,6 @@ title = "Immunomodulatory role of black tea in the mitigation of cancer induced 
 source = "arxiv:2005.13489v2"
 sha256 = "de39d2eeba2c73561870cf1c814e8a298fd58d3d338849843dd18bba55541028"
 main = "Cancer_paper.tex"
-exclude = "lualatex exit 1: ! Package luatex.def Error: File `time_plot-eps-converted-to.pdf' not found: us ing draft setting."
 tags = ["arxiv", "q-bio", "article", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -2270,7 +2225,6 @@ title = "Four-dimensional semimetals with tensor monopoles: From surface states 
 source = "arxiv:2006.00170v2"
 sha256 = "61f21e6925ed16bf3d15dfdf87fbcffba3e96647d70a3fcc00fdfef6504dcc44"
 main = "Arxiv_v2.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "revtex4", "hyperref"]
 
 [[entry]]
@@ -2279,7 +2233,6 @@ title = "The correspondence between thermodynamic curvature and isoperimetric th
 source = "arxiv:2006.00665v1"
 sha256 = "22338b83bed5723af0b5469f4fe62f4c3d5572b65b8b250761bfde83949ccecb"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4.cls' not found."
 tags = ["arxiv", "physics", "revtex4", "hyperref"]
 
 [[entry]]
@@ -2288,7 +2241,6 @@ title = "Rotating fermions inside a spherical boundary (math-ph, 2020)"
 source = "arxiv:2006.00677v2"
 sha256 = "0644687886c0d7b7c96472cbcbd95423e39977283fa38fc7aa7b71299821bac0"
 main = "article.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
 tags = ["arxiv", "physics", "revtex4-1", "hyperref", "figures", "bbl"]
 
 [[entry]]
@@ -2413,7 +2365,6 @@ title = "Self-assembly of two-dimensional, amorphous materials on a liquid subst
 source = "arxiv:2112.04004v1"
 sha256 = "e275e774eefa0c561603eeb62179668db4215c428b55179883cf844bbc942f4f"
 main = "deborah_4.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
 tags = ["arxiv", "physics", "revtex4-2", "figures", "bbl"]
 
 [[entry]]
@@ -2422,7 +2373,6 @@ title = "Thermodynamic role of main reaction pathway and multi-body information 
 source = "arxiv:2112.04024v2"
 sha256 = "1d226c8d3861216e0edb084317c2861664c1f46db3caf77db8b7073f5351df00"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
 tags = ["arxiv", "physics", "revtex4-2", "hyperref", "mathtools", "amsthm", "bbl"]
 
 [[entry]]
@@ -2457,7 +2407,7 @@ title = "Adaptive Density-Matrix Renormalization-Group study of the disordered a
 source = "arxiv:2112.10420v2"
 sha256 = "aa59d1a90f7745a503475e01735f14fcf3315293db4daf05fef8d0499a0ad778"
 main = "corr-XXX-DMRG-final.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-1.cls' not found."
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "physics", "revtex4-1", "tikz", "babel", "hyperref", "figures", "bbl"]
 
 [[entry]]
@@ -2490,8 +2440,7 @@ title = "Two-phonon scattering in non-polar semiconductors: a first-principles s
 source = "arxiv:2207.11376v1"
 sha256 = "e25840544f2a323475ac329f97e27d3729e4ba98b3ffbbc64fcfa2d31da64e4e"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.1 \\pdfoutput"
-tags = ["arxiv", "physics", "revtex4-1", "tikz", "natbib", "babel", "siunitx", "subcaption", "hyperref", "xcolor", "mathtools", "bbl"]
+tags = ["arxiv", "physics", "revtex4-1", "tikz", "natbib", "babel", "siunitx", "subcaption", "hyperref", "xcolor", "mathtools", "bbl", "pdftex-primitives"]
 
 [[entry]]
 name = "2207.11428v3"
@@ -2508,7 +2457,7 @@ title = "Analysis and Optimization of GNN-Based Recommender Systems on Persisten
 source = "arxiv:2207.11918v2"
 sha256 = "717addc86b021e1f279d20b6a871850c8a49e3327f321ab1b9cea35b36e98e85"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `acmart.cls' not found."
+exclude = "lualatex exit 1: ! Class acmart Error: An attempt to redefine \\section detected. Please do not d o this for ACM submissions!."
 tags = ["arxiv", "cs", "acmart", "listings", "algorithm2e", "subcaption", "hyperref", "figures", "bbl"]
 
 [[entry]]
@@ -2616,7 +2565,6 @@ title = "Requirements for building effective Hamiltonians using quantum-enhanced
 source = "arxiv:2403.01043v1"
 sha256 = "51f1039ebe645952130167049d0f55a4cddbe040b88a5c593c1d604acc347aa7"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
 tags = ["arxiv", "physics", "revtex4-2", "babel", "hyperref", "xcolor", "amsthm", "glossaries", "figures", "bbl"]
 
 [[entry]]
@@ -2625,7 +2573,6 @@ title = "Diffusive Decay of Collective Quantum Excitations in Electron Gas (cond
 source = "arxiv:2403.01099v1"
 sha256 = "ddcc9edabf7d60e80e7a477b94060fde55fdb98c55f93fb33e3a87003b40609b"
 main = "Energy-Density.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `revtex4-2.cls' not found."
 tags = ["arxiv", "physics", "revtex4-2", "subfig", "figures"]
 
 [[entry]]
@@ -2634,7 +2581,6 @@ title = "Symmetric products of Galois-Maximal varieties (math.AG, 2024)"
 source = "arxiv:2403.09934v2"
 sha256 = "fb665586d5eda0f650d466fa18f5b74d9f08d22f8130ab81fc9b7bb4404e3517"
 main = "latex.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `pst-solides3d.sty' not found."
 tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "babel", "subcaption", "hyperref", "mathtools", "bbl"]
 
 [[entry]]
@@ -2643,7 +2589,7 @@ title = "Topological Methods in Machine Learning: A Tutorial for Practitioners (
 source = "arxiv:2409.02901v1"
 sha256 = "bcb1ec3351c8abd1c96d1b1ba90d15a5985875044cb495745850676b366800cd"
 main = "MAIN.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `acmart.cls' not found."
+exclude = "lualatex exit 1: ! Missing { inserted. <to be read again>"
 tags = ["arxiv", "cs", "acmart", "tikz", "tikz-cd", "microtype", "listings", "cleveref", "subfig", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl"]
 
 [[entry]]
