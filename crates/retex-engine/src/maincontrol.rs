@@ -317,7 +317,11 @@ impl Engine {
             (K::Math, Cmd::Boundary) => Next::BigSwitch,
             (_, Cmd::IgnoreSpaces) => {
                 if self.cur_chr == 0 {
+                    // What a macro expands to here is executed by main
+                    // control (`goto reswitch`), as after the big switch.
+                    self.exec_context = true;
                     self.get_nonblank_noncall();
+                    self.exec_context = false;
                     Next::Reswitch
                 } else {
                     // LuaTeX's \nospaces etc. are parameters; nothing to do.
