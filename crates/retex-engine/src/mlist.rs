@@ -520,10 +520,19 @@ impl Engine {
         }
     }
 
-    /// A protected glyph node for a math character.
+    /// A protected glyph node for a math character. Observed: without
+    /// language data (language 0, hyphen minima 0, no `\uchyph`), so that
+    /// language-specific processing of the list (babel-french's spacing
+    /// before `;` and `:`) leaves it alone.
     fn new_math_glyph(&mut self, f: u32, c: u32) -> NodeRef {
         let g = self.new_char_node(f, c);
         self.nodes.set_subtype(g, PROTECTED_GLYPH);
+        if let NodeData::Glyph(d) = &mut self.nodes.get_mut(g).data {
+            d.lang = 0;
+            d.left = 0;
+            d.right = 0;
+            d.uchyph = false;
+        }
         g
     }
 

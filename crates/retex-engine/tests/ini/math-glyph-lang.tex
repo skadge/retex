@@ -1,0 +1,8 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3
+% Math glyphs have no language data (language 0, hyphen minima 0, no
+% \uchyph): babel-french's spacing before ; and : leaves them alone.
+\font\a=cmr10 \font\b=cmmi10 \textfont0=\a \scriptfont0=\a \scriptscriptfont0=\a \textfont1=\b \scriptfont1=\b \scriptscriptfont1=\b
+\language=7 \lefthyphenmin=3 \righthyphenmin=4 \uchyph=1 \mathcode`b="0162 \a
+\setbox0\hbox{a$b$}
+\directlua{for n in node.traverse(tex.box[0].head) do if n.id==node.id("glyph") then texio.write_nl("G "..n.char.." lang="..n.lang.." sub="..n.subtype.." l="..n.left.." r="..n.right.." uc="..tostring(n.uchyph)) end end}
+\end
