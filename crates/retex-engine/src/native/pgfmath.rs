@@ -225,7 +225,21 @@ const FAST_OK: &[u64] = &[0x186b_fc2b_dc27_6b81];
 /// to 2024), whose parser lacks some `\noexpand`s and `\string`s before
 /// `\pgfmath@token`: they only matter for expandable tokens and active
 /// characters, which the subset excludes (see [`lex`]).
-const SLOW_OK: &[u64] = &[0x5ad4_8ed5_2d53_a3d7, 0xfd22_31f2_bcf9_26d5];
+const SLOW_OK: &[u64] = &[0x5ad4_8ed5_2d53_a3d7, 0xfd22_31f2_bcf9_26d5, SLOW_TT];
+
+/// pgf 3.1.11a's slow path where `\pgfmath@selectfont` is the `\selectfont`
+/// of pgf's manual (`pgfmanual.cfg`), which then turns off the
+/// ligatures of typewriter fonts:
+///
+/// ```tex
+/// \protect\selectfont \long\edef\longf@family{\f@family}%
+/// \ifx\longf@family\ttdefault \ignoreligaturesinfont\font\relax \fi
+/// ```
+///
+/// `\longf@family` is local to the group; `\ignoreligaturesinfont`
+/// changes the font: the native code declines when it would still have
+/// to.
+const SLOW_TT: u64 = 0x4227_0a80_dd1b_035d;
 /// What `\selectfont` runs in the document body, with an empty
 /// `selectfont` hook: LaTeX 2025 and later, LaTeX 2023-11 and 2024-11 (TeX
 /// Live 2023 and 2024: `\selectfont` is `\long`), and LaTeX 2022-11 (TeX
@@ -438,6 +452,7 @@ enum M {
     IgnoreSpaces,
     Specials,
     The,
+    TtDefault,
 }
 
 const MISC: &[&str] = &[
@@ -471,6 +486,7 @@ const MISC: &[&str] = &[
     "ignorespaces",
     "pgfmath@token@specials@@",
     "the",
+    "ttdefault",
 ];
 
 /// The names of a group.
@@ -1907,6 +1923,21 @@ fn slow(e: &Engine, st: &mut State, misc: &[CsId], tokens: &[Token]) -> Option<S
     let Some((font, font_name)) = selectfont_font(e, misc) else {
         return why("selectfont");
     };
+    if st.groups[1].fp == SLOW_TT && e.font(font).ignore_ligatures == 0 {
+        // `\ifx\longf@family\ttdefault`: a `\long` macro with the family's
+        // characters.
+        let family = plain_body(e, id(M::Family))?;
+        let tt = e.eqtb.meaning(id(M::TtDefault));
+        let is_tt = tt.cmd == Cmd::LongCall
+            && tt.mac.as_ref().is_some_and(|m| {
+                !m.protected
+                    && m.tokens.first() == Some(&Token::END_MATCH)
+                    && &m.tokens[1..] == family
+            });
+        if is_tt {
+            return why("typewriter ligatures");
+        }
+    }
     if !st.funcs.check(e) {
         return why("function dependencies");
     }
