@@ -834,15 +834,24 @@ impl Engine {
         } else {
             self.nodes.glyph(after).map(|g| (g.font, g.chr))
         };
+        // Observed: the discretionaries of an explicit hyphen (subtype 2)
+        // and of hyphenation (3) are not kerned with the character before
+        // them in their pre-break text, nor (an explicit hyphen's) in
+        // their replacement; those of `\-` and `\discretionary` are.
+        let sub = self.nodes.subtype(d);
+        let left_kerns = !matches!(sub, 2 | 3);
         if let Some((f, l)) = bg {
-            if let Some(r) = self.glyph_of_font(pre, f)
+            if left_kerns
+                && let Some(r) = self.glyph_of_font(pre, f)
                 && let Some(k) = self.kern_between(f, l, r)
             {
                 let kn = self.font_kern(k, before);
                 self.nodes.link(kn, pre);
                 pre = kn;
             }
-            if !rep_was_empty {
+            if sub == 2 {
+                // No kern in the replacement.
+            } else if !rep_was_empty {
                 if let Some(r) = self.glyph_of_font(rep, f)
                     && let Some(k) = self.kern_between(f, l, r)
                 {

@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Font kerns at discretionaries (futr8t kerns r with e and with the
+% hyphen): those of hyphenation and of explicit hyphens get no kern with
+% the character before them in their pre-break text (nor an explicit
+% hyphen's in its replacement); those of \- and \discretionary do. The
+% post-break text kerns with the character after.
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\lccode`r=`r \lccode`e=`e
+\patterns{r1e} \lefthyphenmin=1 \righthyphenmin=1
+\defaulthyphenchar=`- \font\f=futr8t \f \exhyphenchar=`-
+\setbox0\hbox{rere r\-e r\discretionary{-}{-r}{e}e r-e}
+\showbox0
+\prehyphenchar=`e \posthyphenchar=`r
+\setbox0\hbox{re r\-e}
+\showbox0
+\end
