@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% No break at a glue right after the paragraph's local_par node: soul
+% sets each word with \noindent\hskip0pt at \hsize=1sp and expects no
+% empty first line.
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\font\f=cmr10 \f \hbadness=10000 \hfuzz=\maxdimen \tolerance=10000 \pretolerance=-1
+\parfillskip=0pt plus 1fil
+\setbox0\vbox{\hsize=1sp \noindent\hskip0pt\relax abc\par}
+\showbox0
+\setbox0\vbox{\hsize=1sp \noindent\hskip0pt\relax abc\hskip0pt\relax de\par}
+\showbox0
+\end
