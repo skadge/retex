@@ -473,10 +473,16 @@ local tex_code = [[
   \def\pgfsys@endpicture{\retexodf@ep\retexodf@e}}%
 \let\retexodf@item\@item
 \def\@item[#1]{\retexodf@item[{\retexodf@b{label}#1\retexodf@e}]}%
+% \maketitle's parts are marked in classes known to typeset them alike.
+\let\retexodf@title\@empty
+\def\retexodf@titled#1{\@ifclassloaded{#1}{\def\retexodf@title{#1}}{}}%
 \def\retexodf@heading#1{\directlua{retexodf.heading = \number#1
   retexodf.headings = (retexodf.headings or 0) + 1}}%
 \def\retexodf@latex{%
-  \ifdefined\maketitle
+  \retexodf@titled{article}\retexodf@titled{report}\retexodf@titled{book}%
+  \retexodf@titled{IEEEtran}\retexodf@titled{scrartcl}\retexodf@titled{scrreprt}%
+  \retexodf@titled{scrbook}%
+  \ifx\retexodf@title\@empty\else
     \let\retexodf@maketitle\maketitle
     \def\maketitle{\retexodf@wrap\@title{doctitle}\retexodf@wrap\@author{author}%
       \retexodf@wrap\@date{date}\retexodf@maketitle}%
