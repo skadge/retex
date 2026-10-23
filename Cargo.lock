@@ -707,6 +707,7 @@ dependencies = [
  "retex-image",
  "retex-kpath",
  "retex-lua",
+ "retex-odp",
  "retex-pdf",
  "retex-svg",
  "windows-sys",
@@ -797,6 +798,16 @@ dependencies = [
  "retex-kpath",
  "retex-lpeg",
  "retex-pdf",
+]
+
+[[package]]
+name = "retex-odp"
+version = "1.2.0"
+dependencies = [
+ "flate2",
+ "retex-font",
+ "retex-image",
+ "retex-svg",
 ]
 
 [[package]]

@@ -456,7 +456,8 @@ Options:
   -ini, -fmt=NAME        build or use a format
   -halt-on-error         stop at the first error
   -draftmode             typeset without writing the PDF
-  -output-format=dvi     write DVI instead of PDF (svg: one SVG file)
+  -output-format=dvi     write DVI instead of PDF (svg: one SVG file;
+                         odp: an OpenDocument presentation)
   -recorder              list the files read and written in <job>.fls
   -synctex=1             write <job>.synctex.gz for editors and viewers
                          (-1: uncompressed <job>.synctex)
@@ -992,8 +993,12 @@ impl Driver {
 }
 
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
-/// SVG document of all pages (see `retex-svg`), written in its place.
+/// SVG document of all pages (see `retex-svg`), written in its place
+/// (`--output-format=odp`: an ODP presentation, see `retex-odp`).
 fn svg_output(args: &Args, r: &mut PassResult) {
+    if args.output_format == Some(cmdline::OutputFormat::Odp) {
+        return odp_output(args, r);
+    }
     if args.output_format != Some(cmdline::OutputFormat::Svg) {
         return;
     }
@@ -1024,6 +1029,59 @@ fn svg_output(args: &Args, r: &mut PassResult) {
     }
     let _ = std::fs::remove_file(&pdf_path);
     r.output = Some((svg_name, pages, c.svg.len() as u64));
+}
+
+/// `--output-format=odp`: after the final pass, the PDF file becomes an
+/// ODP presentation (see `retex-odp`), written in its place.
+fn odp_output(args: &Args, r: &mut PassResult) {
+    let Some((name, pages, _)) = r.output.clone() else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
+    let pdf_path = dir.join(&name);
+    let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("retex: {}: {e}", pdf_path.display());
+            return;
+        }
+    };
+    // The fonts' files, to embed, by PostScript name.
+    let names = std::cell::OnceCell::new();
+    let find_font = |ps: &str| -> Option<Vec<u8>> {
+        let db = names.get_or_init(|| {
+            let mut kopts = retex_kpath::Options::lualatex();
+            kopts.cache_dir = Some(cache_dir().join("kpse"));
+            let Ok(mut k) = retex_kpath::Kpathsea::new(kopts) else {
+                return std::sync::Arc::default();
+            };
+            let dirs = retex_font::loader::name_dirs(&mut k);
+            retex_font::names::NameDatabase::shared(dirs, k.cache_dir())
+        });
+        let want = retex_font::names::normalize(ps);
+        let e = db.entries.iter().find(|e| e.psname == want)?;
+        std::fs::read(&e.path).ok()
+    };
+    let c = retex_odp::convert(
+        &pdf,
+        &retex_odp::Options {
+            find_font: &find_font,
+        },
+    );
+    for w in &c.warnings {
+        eprintln!("retex: ODP output: {w}");
+    }
+    let odp_name = std::path::Path::new(&name)
+        .with_extension("odp")
+        .to_string_lossy()
+        .into_owned();
+    let odp_path = dir.join(&odp_name);
+    if let Err(e) = std::fs::write(&odp_path, &c.odp) {
+        eprintln!("retex: {}: {e}", odp_path.display());
+        return;
+    }
+    let _ = std::fs::remove_file(&pdf_path);
+    r.output = Some((odp_name, pages, c.odp.len() as u64));
 }
 
 /// The stack size of the thread that runs the engine. TeX's procedures

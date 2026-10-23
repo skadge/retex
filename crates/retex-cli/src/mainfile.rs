@@ -19,6 +19,7 @@ const NOT_TEX: &[(&str, &str)] = &[
     ("docx", "Word"),
     ("doc", "Word"),
     ("odt", "OpenDocument"),
+    ("odp", "OpenDocument"),
     ("png", "PNG image"),
     ("jpg", "JPEG image"),
     ("jpeg", "JPEG image"),

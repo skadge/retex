@@ -45,6 +45,9 @@ pub enum OutputFormat {
     Pdf,
     /// One SVG document of all pages (retex's own; the PDF is converted).
     Svg,
+    /// An OpenDocument presentation, a slide per page (retex's own; the
+    /// PDF is converted).
+    Odp,
 }
 
 /// Parsed command-line arguments.
@@ -318,6 +321,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "dvi" => OutputFormat::Dvi,
                 "pdf" => OutputFormat::Pdf,
                 "svg" => OutputFormat::Svg,
+                "odp" => OutputFormat::Odp,
                 // luatex: "bad output format" and PDF.
                 other => {
                     a.warnings.push(format!("bad output format '{other}'"));
