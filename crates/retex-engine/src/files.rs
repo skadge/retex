@@ -80,7 +80,8 @@ pub struct FileState {
     /// writable).
     pub log_in_texmfoutput: bool,
     /// Further files the job depends on that the pass driver does not
-    /// compare between passes (images), for `--watch`.
+    /// compare between passes (images, OpenType fonts), for `--watch` and
+    /// `-recorder`.
     pub watched: Vec<PathBuf>,
 }
 

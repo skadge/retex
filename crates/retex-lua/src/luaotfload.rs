@@ -709,6 +709,13 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         }
         return Ok(id.map_or(Value::Nil, |i| Value::Integer(i64::from(i))));
     };
+    // The font file is one the job depends on, as luatex's -recorder
+    // lists it (observed).
+    with_engine(lua, |e| {
+        if !e.files.watched.contains(&font.tex.path) {
+            e.files.watched.push(font.tex.path.clone());
+        }
+    })?;
     let key = (Arc::as_ptr(&font) as usize, size < 0);
     if let Some(&id) = state.borrow().ids.get(&key) {
         return Ok(Value::Integer(i64::from(id)));

@@ -123,6 +123,26 @@ fn recorder_lists_files_read_and_written() {
 }
 
 #[test]
+fn recorder_lists_opentype_fonts() {
+    // As luatex's does: the font files luaotfload loads, by name too.
+    let d = dir("recorder-fonts");
+    std::fs::write(
+        d.join("f.tex"),
+        "\\documentclass{article}\\usepackage{fontspec}\\setmainfont{TeX Gyre Pagella}\n\
+         \\begin{document}x\\end{document}\n",
+    )
+    .unwrap();
+    retex(&d, &["-recorder", "--no-aux-dir", "f.tex"]);
+    let fls = std::fs::read_to_string(d.join("f.fls")).unwrap();
+    assert!(
+        fls.lines()
+            .any(|l| l.starts_with("INPUT ") && l.ends_with("texgyrepagella-regular.otf")),
+        "{fls}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn lua_init_script_and_standalone_lua() {
     let d = dir("lua");
     std::fs::write(
