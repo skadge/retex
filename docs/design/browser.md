@@ -3,15 +3,32 @@
 Status: in progress (branch `browser`). The roadmap's integration target:
 a client-side editor with live preview, deployed on GitLab Pages.
 
-## What works (2026-10-23)
+## What works (2026-10-24)
 
-`cargo xtask wasm` builds retex as a WebAssembly module
-(`wasm32-wasip1`, 12 MB stripped, 3.5 MB with gzip). In a Web Worker
-(`web/worker.js`) over an in-memory file system (`web/wasi.js`), Firefox
-153 builds the LaTeX format and typesets the hello-world sample m0 in
-3.5 s, a rebuild in 0.10 s (native: 2.3 s and 0.14 s), pixel-identical
-to the native build. `web/test.html` and `web/serve.mjs` drive it from a
-headless browser.
+`cargo xtask wasm --site DIR` builds the site: retex as a WebAssembly
+module (`wasm32-wasip1`, 12 MB, 3.5 MB compressed), the editor page
+(`web/index.html`) and a TeX tree. In Chrome 129 and Firefox 153 the
+editor typesets as you type: in Chrome the article example's first build
+(with the LaTeX format) takes 4.8 s, a rebuild 0.5 s; in Firefox an ACM
+paper (acmart) 9 s and 2.8 s, beamer slides 5.2 s and 0.9 s. The pages are those of the
+native build. The `pages` job of `.gitlab-ci.yml` builds and publishes
+the site (not run yet).
+
+## The editor
+
+- The source in CodeMirror 5, the PDF drawn by pdf.js 3 (both from
+  cdnjs): a new rendering replaces the old one when complete, at the same
+  scroll position.
+- A build starts 0.7 s after the last change, or at Ctrl+S; one at a
+  time. retex runs with `--message-format=json`: errors and warnings are
+  marked at their lines and listed under the source, with retex's help;
+  the file list marks the files with errors.
+- The project's files (text or bytes) are kept in IndexedDB. A file
+  panel, which can be hidden, lists them: files and folders dropped on
+  the page or chosen are added; a file can be renamed, deleted,
+  downloaded, or made the file to build. Example projects: an article,
+  beamer slides, an ACM and an IEEE paper.
+- On a phone the source and the PDF are tabs, the file panel over them.
 
 ## The module
 
@@ -38,56 +55,68 @@ headless browser.
   on Windows), external programs (no shell escape, BibTeX, biber or
   makeindex).
 - Node 22 crashes now and then running the module (a segmentation fault
-  in V8, about one run in six, also for `--version`): not seen in
-  Firefox; to watch in Chrome once it runs a recent enough version.
+  in V8, about one run in six, also for `--version`); not seen in the
+  browsers.
 
 ## The file system
 
 `web/wasi.js` implements the 29 WASI functions the module imports over an
 in-memory tree, with `/` preopened (wasi-libc resolves relative paths
 from its current directory, `/` at the start, so the project is at the
-root). The TeX tree is listed by `tree/index.txt` (absolute paths, as in
-the TeX installation retex expects: `/usr/share/texlive/texmf-dist/...`,
-with `texmf.cnf` and `ls-R` files) and each file is fetched from
-`tree/<path>` the first time it is opened, with a synchronous
-`XMLHttpRequest`: WASI calls cannot wait for a promise, synchronous
-requests are allowed in workers, and the alternative (shared memory and
-`Atomics.wait`) needs cross-origin isolation headers that GitLab Pages
-cannot send. The environment sets kpathsea's `SELFAUTO…` variables, as
-the module has no path of its own.
+root). The TeX tree is at `/texlive/texmf-dist`, with its own
+`texmf.cnf` and `ls-R`; the environment sets `TEXMFCNF` and kpathsea's
+`SELFAUTO…` variables.
+
+`tree/index.txt` lists the tree's files with their sizes (so that looking
+at a file does not fetch it), and a file is fetched when retex first
+reads it. The small files (up to 64 KB) of a directory are fetched
+together, in one pack (`tree/packs/N`); larger ones (fonts, mostly)
+alone, as documents use few of a directory's fonts.
+
+WASI calls cannot wait for a promise, so the build worker must block
+while a file is fetched. A synchronous `XMLHttpRequest` from the worker
+does that in Firefox, but Chrome fails those of a worker that has run for
+a few seconds without returning to its event loop, before sending them
+(observed: with 300 ms of work between requests, the eighth fails).
+Instead the worker posts the request to the page and waits on shared
+memory (`Atomics.wait`) while the page fetches the file into it. Shared
+memory needs cross-origin isolation, whose headers GitLab Pages cannot
+send: a service worker (`web/sw.js`) adds them (the page loads once more
+on the first visit, when it is installed). It also keeps the module and
+the tree's files in the browser's cache, under a name that changes with
+each site. Without a service worker the worker sends synchronous
+requests.
 
 ## Packages
 
-CTAN's mirrors send no CORS headers (checked on `mirrors.ctan.org`'s
-redirect targets and `ctan.math.illinois.edu`): a page cannot fetch from
-them. So the TeX files come from the site itself:
+CTAN's mirrors send no CORS headers (checked on `mirrors.ctan.org`, its
+redirect targets and seven large mirrors): a page cannot fetch from them.
+So the TeX files come from the site itself, chosen by `web/tree.txt`:
 
-- **A curated tree on GitLab Pages**: the TeX Live packages that most
-  documents need (the LaTeX kernel, expl3, amsmath, graphics, tools,
-  hyperref, xcolor, geometry, babel's English, Latin Modern and the
-  other common fonts, pgf/TikZ, beamer, …), selected by TeX Live
-  package from `texlive.tlpdb` and copied from a TeX Live installation,
-  served file by file (precompressed `.gz`, which GitLab Pages serves).
-  GitLab.com limits a Pages site to 1 GB.
-- **An index of all of TeX Live** (file → package), so that a document
-  that needs a package outside the tree gets a clear message ("the
-  browser version has no `mhchem`") rather than "file not found".
-- Later, optionally: a CORS proxy for CTAN (outside GitLab Pages), to
-  fetch the other packages' archives on demand.
+- documents typeset natively with `-recorder`: the samples, seeds in
+  `web/seeds/`, and a document per class (the classes of papers, theses
+  and slides) and per package (the 228 packages the corpus's papers use
+  most, and others common);
+- the packages of the files they read go in whole (`tex/FORMAT/PACKAGE/`,
+  `fonts/KIND/SUPPLIER/FAMILY/`), so that options and commands the
+  documents do not use still work, from the installation's trees merged
+  in kpathsea's order.
 
-Files fetched once are kept in the browser (IndexedDB), as is the
-format, keyed by the version of retex and of the tree.
+That is 8080 files, 185 MB (GitLab.com allows 1 GB a site), of which a
+document fetches what it reads: about 7 MB with the module for the
+hello-world sample. Building the tree found three gaps in retex's
+`-recorder` (fonts loaded by name, the font map, the Type 1 fonts the PDF
+embeds), now fixed.
 
 ## Next steps
 
-1. The site: `cargo xtask wasm --site DIR` assembling the module, the
-   web page and the curated tree with its index and `ls-R`.
-2. The editor page: the source on the left, the PDF on the right (the
-   browser's viewer first, retex's SVG pages later), diagnostics from
-   `--message-format=json` at their lines, rebuild on typing (debounced),
-   the PDF to download, several files per project.
-3. Caching in IndexedDB.
-4. The GitLab Pages job.
-5. Then the performance work: snapshots without `fork` (the preamble
-   snapshot and page checkpoints as memory images), size (`opt-level =
-   "z"`, `wasm-opt`).
+1. Run the `pages` job; check the site on GitLab Pages (compressed
+   files, the service worker under the project's path), and in Safari.
+2. Build the format and the font name index with the site (in Node), and
+   fetch them instead of building them in the browser (3 s, and a scan of
+   the fonts for `fontspec`'s names).
+3. A message for files outside the tree ("the browser version has no
+   `mhchem`"), from an index of all of TeX Live.
+4. SyncTeX: from the PDF to the source and back.
+5. Speed: snapshots without `fork` (the preamble snapshot and page
+   checkpoints as memory images), size (`opt-level = "z"`, `wasm-opt`).
