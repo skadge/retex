@@ -123,22 +123,25 @@ fn recorder_lists_files_read_and_written() {
 }
 
 #[test]
-fn recorder_lists_opentype_fonts() {
-    // As luatex's does: the font files luaotfload loads, by name too.
+fn recorder_lists_fonts() {
+    // As luatex's does: the font files luaotfload loads, by name too, the
+    // font map and the Type 1 fonts the PDF embeds.
     let d = dir("recorder-fonts");
     std::fs::write(
         d.join("f.tex"),
         "\\documentclass{article}\\usepackage{fontspec}\\setmainfont{TeX Gyre Pagella}\n\
-         \\begin{document}x\\end{document}\n",
+         \\begin{document}x $x$\\end{document}\n",
     )
     .unwrap();
     retex(&d, &["-recorder", "--no-aux-dir", "f.tex"]);
     let fls = std::fs::read_to_string(d.join("f.fls")).unwrap();
-    assert!(
-        fls.lines()
-            .any(|l| l.starts_with("INPUT ") && l.ends_with("texgyrepagella-regular.otf")),
-        "{fls}"
-    );
+    for file in ["texgyrepagella-regular.otf", "pdftex.map", "cmmi10.pfb"] {
+        assert!(
+            fls.lines()
+                .any(|l| l.starts_with("INPUT ") && l.ends_with(file)),
+            "{file}\n{fls}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&d);
 }
 

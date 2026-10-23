@@ -34,6 +34,8 @@ pub struct PdfBackend {
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
     /// The font map (`pdftex.map`), read when a TFM font is first drawn.
     font_map: Option<retex_pdf::type1::FontMap>,
+    /// Where the font map was found.
+    font_map_file: Option<PathBuf>,
     /// TFM fonts already set up for Type 1 drawing (true if usable).
     type1_fonts: HashMap<u32, bool>,
     /// Type 1 font programs by file, and the files embedded (for the log).
@@ -74,6 +76,7 @@ impl PdfBackend {
             font_map: None,
             type1_fonts: HashMap::new(),
             type1_programs: HashMap::new(),
+            font_map_file: None,
             type1_files: Vec::new(),
             type1_encs: Vec::new(),
             pk_files: Vec::new(),
@@ -386,7 +389,10 @@ impl PdfBackend {
             engine.kpse.as_ref()?.borrow_mut().find_file(name, fmt)
         };
         if self.font_map.is_none() {
-            let text = find("pdftex.map", FileFormat::Map)
+            self.font_map_file = find("pdftex.map", FileFormat::Map);
+            let text = self
+                .font_map_file
+                .as_ref()
                 .and_then(|p| std::fs::read(p).ok())
                 .map(|b| String::from_utf8_lossy(&b).into_owned())
                 .unwrap_or_default();
@@ -1008,6 +1014,20 @@ impl Backend for PdfBackend {
 
     fn finish(&mut self, engine: &mut Engine) -> Option<Finished> {
         let mut doc = self.doc.take()?;
+        // The font map and the font files the PDF embeds are files the job
+        // depends on, as luatex's -recorder lists them (observed).
+        let used = self.font_map_file.iter().cloned().chain(
+            self.type1_encs
+                .iter()
+                .chain(&self.type1_files)
+                .chain(&self.pk_files)
+                .map(PathBuf::from),
+        );
+        for p in used {
+            if !engine.files.watched.contains(&p) {
+                engine.files.watched.push(p);
+            }
+        }
         set_extras(&mut doc, engine);
         let fonts = self.by_pdf_font.clone();
         // Observed order: encoding files (the last one to be used
