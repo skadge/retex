@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+OpenDocument text documents (experimental, see `docs/design/odf.md`):
+
+* `--output-format=odt` writes an article, a report or a book as an
+  OpenDocument text document that LibreOffice Writer treats as its own:
+  the paragraphs flow in reading order (a column after the other, the
+  hyphens of TeX's hyphenations dropped), with their alignment, indents
+  and spacing, in the document's fonts (embedded); headings are
+  headings with outline levels, the title, authors and date paragraphs
+  of their styles; lists are lists, footnotes notes; formulas and TikZ
+  pictures are pictures in the lines, displayed ones paragraphs of their
+  own; floats keep their pictures and captions together, the captions
+  numbered by Writer; labels are bookmarks and references links;
+  tabulars are tables; two-column text is two columns; the page is the
+  PDF's, its margins LaTeX's text block, the page number a field.
+* The presentation output shares the conversion (the crate is now
+  `retex-odf`): tabulars become tables there too, the URW fonts of
+  `times` & co. are replaced by TeX Gyre's, and words set with spaces
+  of a fifth of an em or less no longer run together.
+
 ## 1.3.0-alpha.2 (2026-10-23)
 
 Fixes to the OpenDocument presentation output (`--output-format=odp`):

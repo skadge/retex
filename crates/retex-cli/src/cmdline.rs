@@ -48,6 +48,16 @@ pub enum OutputFormat {
     /// An OpenDocument presentation, a slide per page (retex's own; the
     /// PDF is converted).
     Odp,
+    /// An OpenDocument text document, the text flowing (retex's own; the
+    /// PDF is converted).
+    Odt,
+}
+
+impl OutputFormat {
+    /// Whether the PDF becomes an OpenDocument file.
+    pub fn is_odf(self) -> bool {
+        matches!(self, OutputFormat::Odp | OutputFormat::Odt)
+    }
 }
 
 /// Parsed command-line arguments.
@@ -407,6 +417,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "pdf" => OutputFormat::Pdf,
                 "svg" => OutputFormat::Svg,
                 "odp" => OutputFormat::Odp,
+                "odt" => OutputFormat::Odt,
                 // luatex: "bad output format" and PDF.
                 other => {
                     a.warnings.push(format!("bad output format '{other}'"));

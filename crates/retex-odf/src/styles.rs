@@ -81,9 +81,30 @@ impl<'a> Fonts<'a> {
 
     pub fn get(&mut self, ps_name: &str) -> &FontFace {
         let find = self.find;
-        self.faces
-            .entry(ps_name.to_owned())
-            .or_insert_with(|| FontFace::new(ps_name, find(ps_name)))
+        self.faces.entry(ps_name.to_owned()).or_insert_with(|| {
+            // The TrueType versions of Computer Modern found on systems
+            // (BaKoMa's) have their glyphs at other characters.
+            let data = if computer_modern(ps_name) {
+                substitute(ps_name).and_then(|s| find(&s))
+            } else {
+                find(ps_name).or_else(|| substitute(ps_name).and_then(|s| find(&s)))
+            };
+            FontFace::new(ps_name, data)
+        })
+    }
+
+    /// The font files to embed: name in the package, media type and data,
+    /// by name.
+    pub fn files(&self) -> Vec<(String, &'static str, Vec<u8>)> {
+        let mut out: Vec<_> = self
+            .faces
+            .values()
+            .filter_map(|f| f.file.clone())
+            .map(|(path, data)| (path, "application/x-font-otf", data))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.dedup_by(|a, b| a.0 == b.0);
+        out
     }
 
     /// The `style:font-face` declarations.
@@ -109,9 +130,30 @@ impl<'a> Fonts<'a> {
                 ),
                 None => String::new(),
             };
+            // A font that is not embedded: what kind it is, for the font
+            // that replaces it.
+            let generic = if f.file.is_some() {
+                String::new()
+            } else {
+                let name = f.family.to_ascii_lowercase();
+                let kind = if ["mono", "courier", "typewriter", "cmtt"]
+                    .iter()
+                    .any(|k| name.contains(k))
+                {
+                    "modern\" style:font-pitch=\"fixed"
+                } else if ["sans", "helvet", "arial", "cmss"]
+                    .iter()
+                    .any(|k| name.contains(k))
+                {
+                    "swiss"
+                } else {
+                    "roman"
+                };
+                format!(" style:font-family-generic=\"{kind}\"")
+            };
             let _ = writeln!(
                 out,
-                "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{1}&apos;\" svg:font-weight=\"{2}\" svg:font-style=\"{3}\">{src}</style:font-face>",
+                "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{1}&apos;\" svg:font-weight=\"{2}\" svg:font-style=\"{3}\"{generic}>{src}</style:font-face>",
                 escape(&f.decl),
                 escape(&f.family),
                 if f.bold { "bold" } else { "normal" },
@@ -121,6 +163,69 @@ impl<'a> Fonts<'a> {
         }
         out
     }
+}
+
+/// Whether a font is one of Computer Modern's or the AMS's Type 1 fonts
+/// (`CMR10`, `CMMI7`, `MSBM10`, ...).
+fn computer_modern(ps_name: &str) -> bool {
+    let n = ps_name.to_ascii_uppercase();
+    let letters = n.trim_end_matches(|c: char| c.is_ascii_digit());
+    letters.len() < n.len()
+        && ["CM", "MSAM", "MSBM", "EUFM", "EUSM", "EURM"]
+            .iter()
+            .any(|p| letters.starts_with(p))
+}
+
+/// A font with the metrics of a font that has no OpenType file (the URW
+/// Type 1 fonts of `times`, `helvet`, ..., the PDF's base fonts): TeX
+/// Gyre's; Computer Modern's text fonts: Latin Modern's; by PostScript
+/// name.
+fn substitute(ps_name: &str) -> Option<String> {
+    if computer_modern(ps_name) {
+        let n = ps_name.to_ascii_uppercase();
+        let letters = n.trim_end_matches(|c: char| c.is_ascii_digit());
+        let size: u32 = n[letters.len()..].parse().ok()?;
+        let (family, style, sizes): (&str, &str, &[u32]) = match letters {
+            "CMR" => ("LMRoman", "Regular", &[5, 6, 7, 8, 9, 10, 12, 17]),
+            "CMBX" => ("LMRoman", "Bold", &[5, 6, 7, 8, 9, 10, 12]),
+            "CMTI" => ("LMRoman", "Italic", &[7, 8, 9, 10, 12]),
+            "CMSL" => ("LMRoman", "Oblique", &[8, 9, 10, 12]),
+            "CMBXTI" => ("LMRoman", "BoldItalic", &[10]),
+            "CMCSC" => ("LMRomanCaps", "Regular", &[10]),
+            "CMTT" => ("LMMono", "Regular", &[8, 9, 10, 12]),
+            "CMSS" => ("LMSans", "Regular", &[8, 9, 10, 12, 17]),
+            "CMSSBX" => ("LMSans", "Bold", &[10]),
+            _ => return None,
+        };
+        let size = sizes
+            .iter()
+            .min_by_key(|s| s.abs_diff(size))
+            .copied()
+            .unwrap_or(10);
+        return Some(format!("{family}{size}-{style}"));
+    }
+    let (family, style) = ps_name.split_once('-').unwrap_or((ps_name, ""));
+    let gyre = match family {
+        "NimbusRomNo9L" | "Times" | "NimbusRoman" => "TeXGyreTermes",
+        "NimbusSanL" | "Helvetica" | "NimbusSans" => "TeXGyreHeros",
+        "NimbusMonL" | "Courier" | "NimbusMono" | "NimbusMonoPS" => "TeXGyreCursor",
+        "URWPalladioL" | "Palatino" => "TeXGyrePagella",
+        "URWBookmanL" | "Bookman" => "TeXGyreBonum",
+        "CenturySchL" | "NewCenturySchlbk" => "TeXGyreSchola",
+        "URWChanceryL" | "ZapfChancery" => "TeXGyreChorus",
+        "URWGothicL" | "AvantGarde" => "TeXGyreAdventor",
+        _ => return None,
+    };
+    let s = style.to_ascii_lowercase();
+    let bold = s.contains("medi") || s.contains("bold") || s.contains("demi");
+    let italic = s.contains("ital") || s.contains("obli");
+    let style = match (bold, italic) {
+        (true, true) => "BoldItalic",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (false, false) => "Regular",
+    };
+    Some(format!("{gyre}-{style}"))
 }
 
 /// Automatic styles of one family, shared by equal properties.
@@ -149,7 +254,21 @@ impl StyleSet {
 
     /// The name of the style with the elements `body` (its properties).
     pub fn get(&mut self, body: String) -> String {
-        if let Some(n) = self.keys.get(&body) {
+        self.style(None, body)
+    }
+
+    /// The name of the style with the elements `body` whose parent is
+    /// the common style `parent`.
+    pub fn get_child(&mut self, parent: &str, body: String) -> String {
+        self.style(Some(parent), body)
+    }
+
+    fn style(&mut self, parent: Option<&str>, body: String) -> String {
+        let key = match parent {
+            Some(p) => format!("{p}|{body}"),
+            None => body.clone(),
+        };
+        if let Some(n) = self.keys.get(&key) {
             return n.clone();
         }
         let name = format!("{}{}", self.prefix, self.keys.len() + 1);
@@ -159,13 +278,16 @@ impl StyleSet {
                 "<text:list-style style:name=\"{name}\">{body}</text:list-style>"
             );
         } else {
+            let parent = parent.map_or(String::new(), |p| {
+                format!(" style:parent-style-name=\"{}\"", escape(p))
+            });
             let _ = writeln!(
                 self.xml,
-                "<style:style style:name=\"{name}\" style:family=\"{}\">{body}</style:style>",
+                "<style:style style:name=\"{name}\" style:family=\"{}\"{parent}>{body}</style:style>",
                 self.family
             );
         }
-        self.keys.insert(body, name.clone());
+        self.keys.insert(key, name.clone());
         name
     }
 }
