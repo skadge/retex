@@ -52,6 +52,7 @@ mod l3tl;
 mod latex;
 mod pgfdim;
 mod pgffunc;
+mod pgfkeys;
 mod pgflength;
 mod pgfmath;
 mod pgfsys;
@@ -216,6 +217,17 @@ pub static NATIVES: &[Native] = &[
     l3regex::SPLIT,
     l3regex::REPLACE_ONCE,
     l3regex::REPLACE_ALL,
+    latex::PGFUTIL_IFNEXTCHAR,
+    latex::PGFKEYS_IFNEXTCHAR,
+    pgfkeys::UNPACK,
+    pgfkeys::SPDEF,
+    pgfkeys::ADD_PATH,
+    pgfkeys::SPLIT_PATH,
+    pgfkeys::CASE_ONE,
+    pgfkeys::CASE_TWO,
+    pgfkeys::CASE_TWO_EXTERN,
+    pgfkeys::CASE_THREE,
+    pgfkeys::UNKNOWN,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
