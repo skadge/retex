@@ -360,7 +360,7 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
     // Built in a directory of its own, then moved into place: another
     // retex that builds the same format at the same time (the first runs
     // after an update) never reads a format being written.
-    let build = dir.join(format!(".build-{name}-{}", std::process::id()));
+    let build = dir.join(format!(".build-{name}-{}", retex_kpath::process_id()));
     std::fs::create_dir_all(&build).map_err(|e| format!("{}: {e}", build.display()))?;
     let result = build_format_in(name, dir, &build, base);
     for ext in ["log", "fmt"] {
@@ -1437,8 +1437,10 @@ fn main() -> ExitCode {
         .name("main".to_owned())
         .stack_size(ENGINE_STACK)
         .spawn(|| {
-            snapshot::ENGINE_THREAD_PROCESS
-                .store(std::process::id(), std::sync::atomic::Ordering::Relaxed);
+            snapshot::ENGINE_THREAD_PROCESS.store(
+                retex_kpath::process_id(),
+                std::sync::atomic::Ordering::Relaxed,
+            );
             run_main()
         });
     match engine.map(std::thread::JoinHandle::join) {
@@ -1806,7 +1808,8 @@ fn run_explain(mut args: Args) -> ExitCode {
             args.rest = vec![d];
         }
         None => {
-            let dir = std::env::temp_dir().join(format!("retex-explain-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("retex-explain-{}", retex_kpath::process_id()));
             let _ = std::fs::create_dir_all(&dir);
             args.rest = vec!["\\documentclass{article}\\begin{document}\\end{document}".to_owned()];
             args.job_name = Some("retex-explain".to_owned());

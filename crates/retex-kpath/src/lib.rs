@@ -16,6 +16,16 @@
 
 #![forbid(unsafe_code)]
 
+/// The process's id, for the names of temporary files. WebAssembly (WASI)
+/// has no process ids, nor other processes: 0 there.
+pub fn process_id() -> u32 {
+    if cfg!(target_os = "wasi") {
+        0
+    } else {
+        std::process::id()
+    }
+}
+
 mod casefold;
 mod cnf;
 mod db;
@@ -517,7 +527,7 @@ fn write_atomically(path: &Path, data: &[u8]) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = path.with_extension(format!("tmp{}", process_id()));
     if std::fs::write(&tmp, data).is_ok() && std::fs::rename(&tmp, path).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }

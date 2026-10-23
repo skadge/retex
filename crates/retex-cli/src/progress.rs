@@ -165,7 +165,7 @@ pub fn suspend() {
     STOP.store(true, Ordering::Relaxed);
     let handle = THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();
     match handle {
-        Some((pid, h)) if pid == std::process::id() => {
+        Some((pid, h)) if pid == retex_kpath::process_id() => {
             let _ = h.join();
         }
         // Joining another process's thread fails (and panics).
@@ -194,7 +194,7 @@ pub fn resume() {
             }
         })
         .ok()
-        .map(|h| (std::process::id(), h));
+        .map(|h| (retex_kpath::process_id(), h));
 }
 
 fn draw(l: &mut Line) {

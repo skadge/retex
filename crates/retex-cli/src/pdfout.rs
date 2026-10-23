@@ -1214,7 +1214,7 @@ fn compressed_png<W: std::io::Write>(
         .ok_or("streams are not compressed")?;
     // Written under a temporary name and renamed, so that concurrent runs
     // never read a partial file.
-    let tmp = dir.join(format!("{key}.{}", std::process::id()));
+    let tmp = dir.join(format!("{key}.{}", retex_kpath::process_id()));
     if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&tmp, c.to_bytes()).is_ok() {
         let _ = std::fs::rename(&tmp, &path);
     }

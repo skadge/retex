@@ -116,7 +116,7 @@ fn bind() -> Option<(UnixListener, SocketAddr)> {
     use std::os::linux::net::SocketAddrExt;
     let name = format!(
         "retex-{}-{}",
-        std::process::id(),
+        retex_kpath::process_id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos())
@@ -606,7 +606,7 @@ fn converged(engine: &mut Engine) {
         let (_, first) = b.output_file()?;
         let prefix = b.prefix()?;
         let mut to = first.clone().into_os_string();
-        to.push(format!(".{}.retex", std::process::id()));
+        to.push(format!(".{}.retex", retex_kpath::process_id()));
         let to = PathBuf::from(to);
         b.divert(&to).ok()?;
         Some((to, first, prefix))
@@ -720,7 +720,7 @@ fn splice(engine: &mut Engine, msg: &[u8], saved: &[u8]) -> bool {
         return false;
     };
     let mut tmp = first.clone().into_os_string();
-    tmp.push(format!(".{}.retex", std::process::id()));
+    tmp.push(format!(".{}.retex", retex_kpath::process_id()));
     let tmp = PathBuf::from(tmp);
     engine.printer.set_log(Box::new(std::io::sink()));
     engine.printer.term_quiet = true;

@@ -239,7 +239,7 @@ fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Option<NameEntry>)]) {
     }
     // Through a temporary file and a rename; failures are ignored (the
     // cache is an optimization).
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = path.with_extension(format!("tmp{}", retex_kpath::process_id()));
     if std::fs::write(&tmp, out).is_ok() && std::fs::rename(&tmp, path).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }

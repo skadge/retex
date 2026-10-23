@@ -559,7 +559,8 @@ fn names_cache_dir(e: &mut retex_engine::Engine) -> String {
     };
     let k = k.borrow();
     let writable = |dir: &str| {
-        let probe = std::path::Path::new(dir).join(format!(".retex-probe-{}", std::process::id()));
+        let probe =
+            std::path::Path::new(dir).join(format!(".retex-probe-{}", retex_kpath::process_id()));
         let ok = std::fs::File::create(&probe).is_ok();
         let _ = std::fs::remove_file(&probe);
         ok

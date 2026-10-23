@@ -166,7 +166,7 @@ fn threads() -> Option<usize> {
 /// Whether the engine's thread is the only one working, so that the
 /// process can fork.
 pub(crate) fn fork_safe() -> bool {
-    let own = if ENGINE_THREAD_PROCESS.load(Ordering::Relaxed) == std::process::id() {
+    let own = if ENGINE_THREAD_PROCESS.load(Ordering::Relaxed) == retex_kpath::process_id() {
         2
     } else {
         1
