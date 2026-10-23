@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0-alpha.2 (2026-10-23)
+
+Fixes to the OpenDocument presentation output (`--output-format=odp`):
+
+* A PDF figure included with `\includegraphics` keeps its text: it is a
+  picture of its own, as TikZ pictures are (its labels used to be piled
+  up in a text frame over the slide).
+* Text frames follow TeX's boxes: the paragraphs set in one vertical
+  list (the frame's body, a column, a block's body, a table cell) share
+  a frame, which makes the slides easier to edit and keeps TeX's line
+  breaks in more places (paragraphs were grouped by their positions
+  alone, a line above a row of blocks with the first block, say).
+
 ## 1.3.0-alpha.1 (2026-10-23)
 
 An alpha release, to test three larger changes before 1.3.0: a reworked
