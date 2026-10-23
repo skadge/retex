@@ -121,6 +121,16 @@ caseless matching, the replacement escapes, and the paths that decline;
 decline) with token lists of every category. Larger random runs (3 200
 cases) were identical too.
 
+## Results
+
+User time per pass on a loaded machine, before (main) and after
+(lualatex): tabularray's documentation 91 s to 26 s (120 s); arXiv
+2207.01162 (mhchem) 4.1 s to 1.1 s (6.0 s); the l3regex benchmark (200
+replacements on a 60-token list) 3.0 s to 0.05 s (3.4 s). PDFs identical
+with and without natives. A document that switches expl3's debugging on
+and off (tabularray's documentation under another job name) gets other
+definitions of the kernel functions, and the natives decline.
+
 ## Next steps
 
 - Precompiled regexes: cache the automaton of a regex variable (mhchem

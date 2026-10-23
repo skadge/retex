@@ -200,6 +200,15 @@ before and after the natives (lualatex): tabularray's documentation
 (5.8 s), an l3regex benchmark 5.1 s to 2.7 s (3.5 s). What remains is
 TeX macro work in l3regex.
 
+**l3regex.** That macro work is native now (`native/l3regex.rs`, see
+`native-l3regex.md`): l3regex's compiler, automaton and matcher
+transcribed step by step, with the state they leave. User time per pass
+(on a loaded machine), before and after (lualatex): tabularray's
+documentation 91 s to 26 s (120 s), arXiv 2207.01162 4.1 s to 1.1 s
+(6.0 s), the l3regex benchmark 3.0 s to 0.05 s (3.4 s). In tabularray's
+documentation l3regex is now under 1% of the time; codehigh's Lua
+highlighting and tabularray's own code remain.
+
 **Older TeX Live versions.** The natives also know the definitions of TeX
 Live 2022, 2023 and 2024 (LaTeX 2022-11 to 2024-11, expl3 2023-02 to
 2025-01, pgf 3.1.10, xcolor 2.14 to 3.02): pgf 3.1.10's parser, the older
