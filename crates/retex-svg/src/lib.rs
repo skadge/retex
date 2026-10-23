@@ -79,8 +79,8 @@ impl Mark {
 /// A run of text shown by one `Tj` or `TJ` (see [`Hooks::text`]).
 #[derive(Debug)]
 pub struct TextRun<'a> {
-    /// The text, with a space where a kern moves right by more than a
-    /// fifth of an em.
+    /// The text, with a space where a kern moves right by 0.15 em or more
+    /// (interword spaces of a fifth of an em, shrunk in justified lines).
     pub text: String,
     /// Where each character of `text` starts, in points from the page's
     /// left edge.
@@ -1775,7 +1775,7 @@ impl Writer<'_> {
                 }
                 o => {
                     let adj = num(o).unwrap_or(0.0);
-                    if adj < -200.0 && !spaced.is_empty() && !spaced.ends_with(' ') {
+                    if adj <= -150.0 && !spaced.is_empty() && !spaced.ends_with(' ') {
                         spaced.push(' ');
                         let m = mul(mul(base, *tm), gs.ctm);
                         char_x.push(apply(self.flip, m[4], m[5]).0);
