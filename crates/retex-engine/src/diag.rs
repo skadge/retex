@@ -13,6 +13,9 @@ pub enum Severity {
     /// A warning: overfull/underfull boxes, LaTeX and package warnings,
     /// missing characters.
     Warning,
+    /// A message written to the terminal (`\message`, `\typeout`) or
+    /// shown (`\show`, `\showthe`, …).
+    Note,
 }
 
 /// One error or warning.

@@ -1,7 +1,5 @@
-retex 1.2.0 · main.tex
-retex: rerunning (pass 2) because main.aux changed
 warning: undefined citation `knuth84`
-  --> ./main.tex:3:25
+  --> main.tex:3:25
   |
 3 | As shown by \cite{knuth84}.
   |                         ^
@@ -10,4 +8,4 @@ warning: undefined citation `knuth84`
   │       references should appear, or use biblatex: \usepackage{biblatex},
   │       \addbibresource{refs.bib} and \printbibliography
 
-retex: wrote main.pdf (1 page, 5 KB) in <time> s, 2 passes; 0 errors, 1 warning (details in .retex/main-<hash>/main.log)
+retex: wrote main.pdf with 1 warning (1 page, 5 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

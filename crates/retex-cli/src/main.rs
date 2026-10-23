@@ -4,7 +4,6 @@
 //! start with one or two dashes (`-ini`, `--interaction=nonstopmode`,
 //! `-jobname=x`), and the remaining arguments form the first input line.
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 /// The memory allocator (see [`alloc`]).
@@ -18,6 +17,7 @@ mod console;
 mod describe;
 mod explain;
 mod index;
+mod json;
 mod lint;
 mod mainfile;
 #[cfg(unix)]
@@ -426,51 +426,70 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
 
 /// The `--help` text.
 const USAGE: &str = "\
+retex: compiles LaTeX documents to PDF, a drop-in for lualatex
+
 Usage: retex [options] file.tex
-       retex profile [options] file.tex
-       retex explain '\\name'... [file.tex]
+       retex profile [options] file.tex     where the time goes
+       retex explain '\\name'... [file.tex]   what commands are, where defined
 
-Compiles a LaTeX (or plain TeX) document to PDF, running as many passes as
-needed (and BibTeX or biber) to settle cross-references.
+Examples:
+  retex paper.tex                compile, with as many passes as needed
+  retex --watch paper.tex        rebuild on every change
+  retex -file-line-error paper.tex   one line per message, for editors
+  retex explain '\\section'       what \\section is, and where it comes from
 
-Commands:
-  profile                typeset one pass and show where the time goes
-                         (phases, packages, Lua and fonts, macros)
-  explain                say what commands are and where they were defined,
-                         at \\begin{document} (without a file: in a minimal
-                         article document)
-
-Options:
-  --watch                rebuild whenever an input file changes
-  --passes=N             at most N passes (1: classic single run)
-  --compat=lualatex      LuaTeX's exact terminal output
-  --stacks=FILE          with `profile`: write the samples as collapsed
-                         stacks, for flame graph tools
-  --no-aux-dir           write auxiliary files next to the document
-                         (default: .retex/<job>-<hash>/)
+Build:
+  --watch                rebuild whenever a file the document uses changes
+  --no-clear             with --watch: do not clear the screen for a rebuild
+  --notify               with --watch: notify when errors appear or are fixed
+  --open                 open the PDF in the viewer after the first good build
+  --passes=N             at most N passes (1: a single run, as lualatex)
+  --interactive          stop at errors and ask, as TeX does on a terminal
+                         (default: report every error and go on)
+  -halt-on-error         stop at the first error
+  -shell-escape          allow \\write18 and os.execute (default: restricted;
+                         -no-shell-escape: never)
+  -synctex=1             write <job>.synctex.gz for editors and viewers
+  -output-format=FMT     pdf (default), dvi, or svg (one SVG file)
+  -draftmode             typeset without writing the PDF
+Files:
   -output-directory=DIR  write all output files to DIR
   -jobname=NAME          name of the output files
-  -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
-  -shell-escape          allow \\write18 and os.execute
-  -no-shell-escape       disable them (default: restricted)
-  -ini, -fmt=NAME        build or use a format
-  -halt-on-error         stop at the first error
-  -draftmode             typeset without writing the PDF
-  -output-format=dvi     write DVI instead of PDF (svg: one SVG file)
+  --no-aux-dir           auxiliary files next to the document
+                         (default: .retex/<job>-<hash>/)
   -recorder              list the files read and written in <job>.fls
-  -synctex=1             write <job>.synctex.gz for editors and viewers
-                         (-1: uncompressed <job>.synctex)
-  -lua=FILE              run a Lua initialization script
-  -safer                 disable Lua functions that run programs or open files
+Messages:
+  -q, --quiet            only errors (and the summary of a failed build)
+  --verbose              every warning in full, the passes and tools run
+  --message-format=FMT   human (default); short: one line per message,
+                         file:line:col: error: ... (also -file-line-error);
+                         json: JSON Lines on stdout, for tools
+  --color=WHEN           auto (default: on a terminal), always, never
+  --hyperlinks=WHEN      clickable locations and files: auto (on terminals
+                         known to support them), always, never
+  --hyperlink-format=F   where a location opens: file (default), vscode,
+                         vscodium, cursor, textmate, macvim, kitty, or a
+                         template with {path}, {line}, {column}
+Commands:
+  --stacks=FILE          with `profile`: also write the samples as
+                         collapsed stacks, for flame graph tools
+Compatibility:
+  --compat=lualatex      behave as lualatex: one pass, LuaTeX's output (also
+                         when run under the name lualatex or luatex)
+  -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
+  -ini, -fmt=NAME        build or use a format
+  -lua=FILE, -safer      a Lua initialization script; no Lua that runs
+                         programs or opens files
   --luaonly FILE ARGS    run a Lua script (like texlua)
-  --version, --help
+  -v, --version, -h, --help
 
-Every other luatex option is accepted too (see `luatex --help`); the ones
-with no meaning for retex (-kpathsea-debug, -mktex, -socket, ...)
-are ignored. As with luatex, options may be abbreviated, a value may follow
-as the next argument, and unknown options are reported and skipped.
+Every luatex option is accepted (see `man retex`); those with no meaning
+for retex (-kpathsea-debug, -mktex, ...) are ignored. Options may be
+abbreviated, and a value may follow as the next argument.
 
-Debugging: RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
+Environment: NO_COLOR, CLICOLOR_FORCE, RETEX_HINTS=0|all, RETEX_CACHE,
+SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
+RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
 RETEX_CHECKPOINT_MS=N (the least time between page checkpoints of --watch).
 ";
 
@@ -569,6 +588,9 @@ struct PassResult {
     format: Option<std::path::PathBuf>,
     /// What the profiler found (`retex profile`).
     profile: Option<retex_engine::profile::Summary>,
+    /// The errors and warnings of the tools run after the pass (BibTeX,
+    /// makeindex).
+    tools: Vec<retex_engine::diag::Diagnostic>,
 }
 
 /// The engine's progress hook (default output mode): the pages shipped,
@@ -655,13 +677,41 @@ fn run_pass(
         };
         let data = match cached {
             Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
-            _ => match build_format(&name, &dir, opts) {
-                Ok(d) => d,
-                Err(e) => {
-                    eprintln!("retex: {e}");
-                    return Err(1);
+            _ => {
+                // A one-time cost worth explaining: it makes the first run
+                // seconds slower than the next ones.
+                let started = std::time::Instant::now();
+                if friendly {
+                    {
+                        let _hold = progress::hold(false);
+                        eprintln!(
+                            "retex: building the {name} format for retex {} (once per version, a few seconds)",
+                            env!("CARGO_PKG_VERSION")
+                        );
+                    }
+                    progress::note(&format!("building the {name} format"));
                 }
-            },
+                let built = build_format(&name, &dir, opts);
+                if friendly {
+                    progress::note("");
+                }
+                match built {
+                    Ok(d) => {
+                        if friendly {
+                            let _hold = progress::hold(false);
+                            eprintln!(
+                                "retex: format built in {:.1} s",
+                                started.elapsed().as_secs_f64()
+                            );
+                        }
+                        d
+                    }
+                    Err(e) => {
+                        eprintln!("retex: {e}");
+                        return Err(1);
+                    }
+                }
+            }
         };
         if let Err(e) = engine.load_format(&data) {
             eprintln!("retex: cannot load format {}: {e}", path.display());
@@ -811,6 +861,7 @@ fn run_pass(
         output: engine.output_written.take(),
         log,
         profile,
+        tools: Vec::new(),
     })
 }
 
@@ -833,6 +884,17 @@ struct Driver {
     inputs: Vec<std::path::PathBuf>,
     /// What the profiler found (`retex profile`).
     profile: Option<retex_engine::profile::Summary>,
+    /// `--watch`: the file whose change started this build.
+    changed: Option<std::path::PathBuf>,
+    /// `--watch`: whether the program restarted for this build.
+    restarted: bool,
+    /// `--watch`: the page after which this build resumed (0: at
+    /// `\begin{document}`), if it did.
+    resumed: Option<u32>,
+    /// `--watch`: the errors of the last build.
+    previous_errors: Option<usize>,
+    /// `--open`: whether the viewer was started.
+    opened: bool,
 }
 
 /// What the driver does after a pass.
@@ -879,10 +941,44 @@ impl Driver {
         self.pass = 1;
         self.seen.clear();
         self.started = std::time::Instant::now();
+        self.restarted = false;
+        self.resumed = None;
         if self.friendly {
             progress::enable();
-            progress::start_pass(1, "");
+            let why = self
+                .changed
+                .as_ref()
+                .map(|c| format!("{} changed", c.display()))
+                .unwrap_or_default();
+            progress::start_pass(1, &why);
+            if report::config().format == report::Format::Json {
+                let changed: Vec<String> = self
+                    .changed
+                    .iter()
+                    .map(|c| c.display().to_string())
+                    .collect();
+                json::Object::new("build-started")
+                    .strs("changed", &changed)
+                    .emit();
+            }
         }
+    }
+
+    /// What `--watch` says about this build.
+    fn watch_build(&self) -> Option<report::WatchBuild> {
+        self.watch.then(|| report::WatchBuild {
+            document: self.args.rest.first().cloned().unwrap_or_default(),
+            changed: self.changed.as_ref().map(|c| c.display().to_string()),
+            resumed: self.resumed.map(|p| {
+                if p == 0 {
+                    "from \\begin{document}".to_owned()
+                } else {
+                    format!("from page {}", p + 1)
+                }
+            }),
+            restarted: self.restarted,
+            previous_errors: self.previous_errors,
+        })
     }
 
     /// Decides what follows a pass; `buffered` is the terminal output of a
@@ -899,15 +995,32 @@ impl Driver {
             run_bibtex(&self.opts, &mut result);
             run_makeindex(&self.opts, &mut result);
         }
-        let present = |r: &PassResult, pass: u32| {
-            if self.friendly {
-                report::present(
+        let present = |d: &mut Driver, r: &PassResult, pass: u32| {
+            if d.friendly {
+                let (errors, _) = report::present(
                     &r.diagnostics,
-                    r.output.as_ref(),
-                    &r.log,
-                    self.started.elapsed().as_secs_f64(),
-                    pass,
+                    &r.tools,
+                    &report::Outcome {
+                        output: r.output.as_ref(),
+                        kept: kept_output(&d.args, r),
+                        dir: d.args.output_dir.clone().unwrap_or_else(|| ".".to_owned()),
+                        log: &r.log,
+                        seconds: d.started.elapsed().as_secs_f64(),
+                        passes: pass,
+                        watch: d.watch_build(),
+                    },
                 );
+                d.previous_errors = Some(errors);
+                if d.args.open && errors == 0 && !d.opened {
+                    d.opened = true;
+                    if let Some((name, _, _)) = &r.output {
+                        open_viewer(
+                            &std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."))
+                                .join(name),
+                        );
+                    }
+                }
+                progress::expect_pages(r.output.as_ref().map_or(0, |o| o.1));
             }
         };
         let done = |d: &mut Driver, r: &PassResult| {
@@ -925,11 +1038,21 @@ impl Driver {
             if d.args.recorder {
                 write_recorder(&d.opts, r);
             }
-            Next::Done(r.code)
+            // The tools' errors fail the build too.
+            let tool_errors = r
+                .tools
+                .iter()
+                .any(|t| t.severity == retex_engine::diag::Severity::Error);
+            if !d.friendly {
+                for t in &r.tools {
+                    report::plain(t);
+                }
+            }
+            Next::Done(if tool_errors { r.code.max(1) } else { r.code })
         };
         if last_allowed {
             svg_output(&self.args, &mut result);
-            present(&result, self.pass);
+            present(self, &result, self.pass);
             return done(self, &result);
         }
         let oscillating = !result.changed.is_empty() && self.seen.contains(&result.written);
@@ -939,11 +1062,9 @@ impl Driver {
             use std::io::Write;
             let _ = std::io::stdout().write_all(buffered);
             let _ = std::io::stdout().flush();
-            present(&result, self.pass);
             if oscillating {
-                progress::clear();
-                eprintln!(
-                    "retex: auxiliary files do not converge ({}); stopping after pass {}",
+                let msg = format!(
+                    "auxiliary files do not converge ({}); stopping after pass {}",
                     result
                         .changed
                         .iter()
@@ -952,17 +1073,25 @@ impl Driver {
                         .join(", "),
                     self.pass
                 );
+                if self.friendly {
+                    report::build_note(msg);
+                } else {
+                    eprintln!("retex: {msg}");
+                }
             }
+            present(self, &result, self.pass);
             return done(self, &result);
         }
         if result.prompted {
             // The pass asked questions on the terminal: another pass
             // would ask them again. Fix the errors, then run again.
             svg_output(&self.args, &mut result);
-            present(&result, self.pass);
+            present(self, &result, self.pass);
             progress::clear();
             eprintln!(
-                "retex: not rerunning after an interactive error; run again once it is fixed"
+                "retex: pass {} stopped for questions, so no further pass ran; the references \
+                 may be undefined until the next run",
+                self.pass
             );
             return done(self, &result);
         }
@@ -979,9 +1108,31 @@ impl Driver {
             })
             .collect::<Vec<_>>()
             .join(", ");
+        progress::expect_pages(result.output.as_ref().map_or(0, |o| o.1));
+        let why = rerun_reason(&result.changed);
+        if report::config().format == report::Format::Json {
+            json::Object::new("pass")
+                .num("pass", Some(f64::from(self.pass)))
+                .strs(
+                    "reason",
+                    &result
+                        .changed
+                        .iter()
+                        .map(|p| {
+                            let cwd = std::env::current_dir().unwrap_or_default();
+                            p.strip_prefix(&cwd).unwrap_or(p).display().to_string()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .emit();
+        }
+        if self.friendly && report::config().verbose {
+            let _hold = progress::hold(false);
+            eprintln!("retex: pass {}: {changed} changed ({why})", self.pass);
+        }
         if progress::enabled() {
-            progress::start_pass(self.pass, &format!("{changed} changed"));
-        } else {
+            progress::start_pass(self.pass, &why);
+        } else if !self.friendly {
             eprintln!(
                 "retex: rerunning (pass {}) because {changed} changed",
                 self.pass
@@ -989,6 +1140,74 @@ impl Driver {
         }
         Next::Rerun
     }
+}
+
+/// `--open`: opens `pdf` with the system's viewer (`xdg-open`, `open`,
+/// `start`), in the background.
+fn open_viewer(pdf: &std::path::Path) {
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    let started = cmd
+        .arg(pdf)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Err(e) = started {
+        let _hold = progress::hold(false);
+        eprintln!("retex: cannot open {}: {e}", pdf.display());
+    }
+}
+
+/// What a pass that changed auxiliary files reruns for, in words:
+/// `cross-references, table of contents`.
+fn rerun_reason(changed: &[std::path::PathBuf]) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for p in changed {
+        let ext = p.extension().map(|e| e.to_string_lossy().into_owned());
+        let w = match ext.as_deref() {
+            Some("aux") => "cross-references".to_owned(),
+            Some("toc") => "table of contents".to_owned(),
+            Some("lof") => "list of figures".to_owned(),
+            Some("lot") => "list of tables".to_owned(),
+            Some("bbl" | "bcf") => "bibliography".to_owned(),
+            Some("ind" | "idx") => "index".to_owned(),
+            Some("out") => "PDF bookmarks".to_owned(),
+            Some("nav" | "snm") => "slide navigation".to_owned(),
+            _ => p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        };
+        if !words.contains(&w) {
+            words.push(w);
+        }
+    }
+    words.join(", ")
+}
+
+/// With no output written by `r`, the output file of an earlier build,
+/// still there.
+fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
+    if r.output.is_some() || args.draftmode {
+        return None;
+    }
+    let ext = match args.output_format {
+        Some(cmdline::OutputFormat::Dvi) => "dvi",
+        Some(cmdline::OutputFormat::Svg) => "svg",
+        _ => "pdf",
+    };
+    let name = format!("{}.{ext}", r.job);
+    let dir = std::path::Path::new(args.output_dir.as_deref().unwrap_or("."));
+    dir.join(&name).is_file().then_some(name)
 }
 
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
@@ -1033,7 +1252,41 @@ fn svg_output(args: &Args, r: &mut PassResult) {
 /// the stack grows.
 const ENGINE_STACK: usize = 256 << 20;
 
+/// Where bugs are reported.
+const ISSUES: &str = "https://gitlab.com/severin-lemaignan/retex/-/issues";
+
+/// Reports a panic as what it is, a bug in retex, and how to report it;
+/// the program then ends with status 101.
+fn panic_hook(info: &std::panic::PanicHookInfo) {
+    if console::interactive() {
+        eprint!("\r\x1b[2K");
+    }
+    let payload = info.payload();
+    let msg = payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic".to_owned());
+    let place = info
+        .location()
+        .map(|l| format!(" ({}:{})", l.file(), l.line()))
+        .unwrap_or_default();
+    eprintln!("retex: internal error: {msg}{place}");
+    eprintln!(
+        "retex: this is a bug in retex {}; please report it at {ISSUES}, with the document \
+         (or the smallest part of it that shows the bug) and the command line",
+        env!("CARGO_PKG_VERSION")
+    );
+    let trace = std::backtrace::Backtrace::capture();
+    if trace.status() == std::backtrace::BacktraceStatus::Captured {
+        eprintln!("{trace}");
+    } else {
+        eprintln!("retex: RUST_BACKTRACE=1 shows where it happened");
+    }
+}
+
 fn main() -> ExitCode {
+    std::panic::set_hook(Box::new(panic_hook));
     let engine = std::thread::Builder::new()
         .name("main".to_owned())
         .stack_size(ENGINE_STACK)
@@ -1115,6 +1368,9 @@ fn run_main() -> ExitCode {
     if let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
         explain::set_main_file(first);
     }
+    console::set_color_choice(args.color);
+    console::set_links(args.hyperlinks, args.hyperlink_format.clone());
+
     for w in &args.warnings {
         eprintln!("retex: {w}");
     }
@@ -1161,8 +1417,7 @@ fn run_main() -> ExitCode {
             .filter(|d| !d.is_empty());
     }
     if args.version {
-        println!("retex {}", env!("CARGO_PKG_VERSION"));
-        println!("A TeX engine compatible with LuaTeX 1.22 (lualatex).");
+        println!("{}", version_line());
         return ExitCode::SUCCESS;
     }
     if args.help {
@@ -1175,12 +1430,29 @@ fn run_main() -> ExitCode {
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);
+    report::configure(report::Config {
+        // `-file-line-error`, which editors' build recipes pass, asks
+        // for `file:line:` messages.
+        format: args.message_format.unwrap_or(if args.file_line_error {
+            report::Format::Short
+        } else {
+            report::Format::Human
+        }),
+        quiet: args.quiet,
+        verbose: args.verbose,
+        friendly,
+        no_clear: args.no_clear,
+        notify: args.notify,
+    });
     let profiling = args.mode == Mode::Profile;
     if profiling && !friendly {
         eprintln!(
             "retex: `retex profile` runs in the default output mode (not with --compat or -ini)"
         );
         return ExitCode::from(2);
+    }
+    if args.interactive && args.watch {
+        eprintln!("retex: --watch never stops at errors; --interactive is ignored");
     }
     if args.stacks.is_some() && !profiling {
         eprintln!("retex: --stacks needs `retex profile`");
@@ -1216,15 +1488,7 @@ fn run_main() -> ExitCode {
     }
     let opts = Options {
         ini: args.ini,
-        // The default mode is interactive on a terminal, as LuaTeX, and
-        // never waits for input otherwise.
-        interaction: args
-            .interaction
-            .unwrap_or(if friendly && !std::io::stdin().is_terminal() {
-                Interaction::NonStop
-            } else {
-                Interaction::ErrorStop
-            }),
+        interaction: interaction(&args, friendly),
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
@@ -1269,8 +1533,22 @@ fn run_main() -> ExitCode {
         watch: false,
         inputs: Vec::new(),
         profile: None,
+        changed: None,
+        restarted: false,
+        resumed: None,
+        previous_errors: None,
+        // A program restarted by `--watch` opened the viewer already.
+        opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
     };
     driver.watch = driver.args.watch && friendly && !profiling;
+    // A program restarted by `--watch` (the preamble changed).
+    if driver.watch
+        && let Some(c) = std::env::var_os(watch::CHANGED_VAR)
+    {
+        driver.restarted = true;
+        console::title_saved();
+        driver.changed = Some(c.into()).filter(|c: &std::path::PathBuf| !c.as_os_str().is_empty());
+    }
     if friendly {
         if let Some(f) = driver
             .args
@@ -1278,10 +1556,11 @@ fn run_main() -> ExitCode {
             .first()
             .filter(|f| !f.starts_with(['\\', '&']))
         {
-            report::preamble(f);
+            progress::set_document(f);
         }
         progress::enable();
         progress::start_pass(1, "");
+        console::handle_interrupts();
     }
     let code = driver.run(snapshots);
     if let Some(summary) = driver.profile.take() {
@@ -1292,10 +1571,65 @@ fn run_main() -> ExitCode {
     }
     // Without a snapshot (it was not taken), each build runs completely.
     loop {
-        watch::wait(&watch::Stamps::of(&driver.inputs));
+        match watch::wait(&watch::Stamps::of(&driver.inputs)) {
+            watch::Event::Changed(p) => driver.changed = Some(p),
+            #[cfg(unix)]
+            watch::Event::Enter => watch::restart(None),
+            #[cfg(not(unix))]
+            watch::Event::Enter => {
+                driver.changed = None;
+                driver.restarted = true;
+            }
+        }
         driver.new_build();
         driver.run(snapshots);
     }
+}
+
+/// `--version`: retex's version and what a bug report needs to know of
+/// the TeX installation it uses, on one line: `retex 1.2.0 (TeX Live
+/// 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`.
+fn version_line() -> String {
+    let mut parts = Vec::new();
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    if let Ok(mut k) = retex_kpath::Kpathsea::new(kopts) {
+        // "TeX Live (https://tug.org/texlive) version 2025".
+        if let Some(root) = k.var_value("TEXMFROOT")
+            && let Ok(release) =
+                std::fs::read_to_string(std::path::Path::new(&root).join("release-texlive.txt"))
+            && let Some(year) = release
+                .lines()
+                .next()
+                .and_then(|l| l.rsplit_once("version "))
+                .map(|(_, y)| y.trim().to_owned())
+        {
+            parts.push(format!("TeX Live {year}"));
+        }
+        // `\edef\fmtversion` followed by `{2025-11-01}` (ltvers.dtx).
+        if let Some(ltx) = k.find_file("latex.ltx", retex_kpath::FileFormat::Tex)
+            && let Ok(text) = std::fs::read(ltx)
+        {
+            let text = String::from_utf8_lossy(&text);
+            if let Some(i) = text.find("\\edef\\fmtversion")
+                && let Some(date) = text[i..]
+                    .split_once('{')
+                    .and_then(|(_, r)| r.split_once('}'))
+                    .map(|(d, _)| d.trim().to_owned())
+            {
+                parts.push(format!("LaTeX {date}"));
+            }
+        }
+    }
+    let tex = if parts.is_empty() {
+        String::new()
+    } else {
+        format!("{}; ", parts.join(", "))
+    };
+    format!(
+        "retex {} ({tex}LuaTeX 1.22 compatible)",
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 /// The owner of the format's macros, for reports.
@@ -1370,10 +1704,17 @@ fn print_descriptions(engine: &mut Engine, args: &Args) -> ! {
         .iter()
         .map(|n| engine.describe(n.as_bytes()))
         .collect();
-    let color = std::io::stdout().is_terminal()
-        && std::env::var_os("NO_COLOR").is_none()
-        && console::escapes();
-    print!("{}", describe::render(&ds, color, &kernel_name(args)));
+    let color = console::color_stdout();
+    if report::config().format == report::Format::Json {
+        for d in &ds {
+            json::explain(d).emit();
+        }
+    } else {
+        print!(
+            "{}",
+            console::ascii_if_needed(&describe::render(&ds, color, &kernel_name(args)))
+        );
+    }
     use std::io::Write;
     let _ = std::io::stdout().flush();
     if let Some(dir) = args
@@ -1396,14 +1737,38 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
         document: args.rest.first().map_or("", String::as_str),
         kernel: &kernel,
     };
-    let color = std::io::stdout().is_terminal()
-        && std::env::var_os("NO_COLOR").is_none()
-        && console::escapes();
-    print!("{}", profile::report(summary, &cx, color));
+    let color = console::color_stdout();
+    if report::config().format == report::Format::Json {
+        json::profile(&profile::tables(summary, &kernel)).emit();
+    } else {
+        print!(
+            "{}",
+            console::ascii_if_needed(&profile::report(summary, &cx, color))
+        );
+    }
     if let Some(path) = &args.stacks
         && let Err(e) = std::fs::write(path, profile::collapsed_stacks(summary))
     {
         eprintln!("retex: {path}: {e}");
+    }
+}
+
+/// The interaction mode: `-interaction`'s; else, in the default mode,
+/// never waiting for input, unless `--interactive` asks for TeX's error
+/// dialog. Answering at the dialog patches the run in memory and fixes
+/// nothing in the file, while a run that goes on reports every error at
+/// once and runs the passes that settle the references. `--watch` never
+/// waits: a rebuild stopped at the dialog would ignore the edits that
+/// follow until someone answers in the terminal, usually hidden behind
+/// the editor. Compatibility mode stops at errors, as LuaTeX.
+fn interaction(args: &Args, friendly: bool) -> Interaction {
+    if let Some(i) = args.interaction {
+        return i;
+    }
+    if !friendly || (args.interactive && !args.watch) {
+        Interaction::ErrorStop
+    } else {
+        Interaction::NonStop
     }
 }
 
@@ -1425,11 +1790,11 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
     let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
         return;
     };
-    match bib::update(&dir, &result.job, &mut kpse) {
-        bib::Outcome::Unchanged => {}
-        bib::Outcome::Ran(bbl) => record_tool_output(result, &bbl),
-        bib::Outcome::Failed(msg) => eprintln!("retex: bibliography tool failed:\n{msg}"),
+    let out = bib::update(&dir, &result.job, &mut kpse);
+    if let Some(bbl) = out.ran {
+        record_tool_output(result, &bbl);
     }
+    result.tools.extend(out.diagnostics);
 }
 
 /// Runs makeindex if needed after a pass and records a changed `.ind`
@@ -1439,11 +1804,11 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
         .output_dir
         .clone()
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    match index::update(&dir, &result.job) {
-        index::Outcome::Unchanged => {}
-        index::Outcome::Ran(ind) => record_tool_output(result, &ind),
-        index::Outcome::Failed(msg) => eprintln!("retex: makeindex failed:\n{msg}"),
+    let out = index::update(&dir, &result.job);
+    if let Some(ind) = out.ran {
+        record_tool_output(result, &ind);
     }
+    result.tools.extend(out.diagnostics);
 }
 
 /// Records that a tool wrote `path` (a `.bbl` or `.ind` file): another
@@ -1635,5 +2000,36 @@ impl retex_engine::shipout::Backend for LazyPdf {
     }
     fn finish(&mut self, engine: &mut Engine) -> Option<retex_engine::shipout::Finished> {
         self.inner.as_mut()?.finish(engine)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interaction_defaults() {
+        let args = |a: &[&str]| cmdline::parse_args(a.iter().map(|s| (*s).to_owned())).unwrap();
+        // Default mode: never waits, except with --interactive (not with
+        // --watch); -interaction wins.
+        assert_eq!(interaction(&args(&[]), true), Interaction::NonStop);
+        assert_eq!(
+            interaction(&args(&["--interactive"]), true),
+            Interaction::ErrorStop
+        );
+        assert_eq!(
+            interaction(&args(&["--interactive", "--watch"]), true),
+            Interaction::NonStop
+        );
+        assert_eq!(
+            interaction(&args(&["--watch", "-interaction=scrollmode"]), true),
+            Interaction::Scroll
+        );
+        // Compatibility mode: as LuaTeX.
+        assert_eq!(interaction(&args(&[]), false), Interaction::ErrorStop);
+        assert_eq!(
+            interaction(&args(&["-interaction=batchmode"]), false),
+            Interaction::Batch
+        );
     }
 }

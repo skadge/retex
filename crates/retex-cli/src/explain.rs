@@ -140,6 +140,11 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         .map(|d| (d.file.clone(), d.line))
         .collect();
     for d in diags {
+        // What the document writes or shows: as it is.
+        if d.severity == Severity::Note {
+            out.push(d.clone());
+            continue;
+        }
         let mut d = d.clone();
         normalize(&mut d);
         if d.severity == Severity::Error
@@ -152,6 +157,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
             continue;
         }
         st.asked_file = false;
+        let layout = is_layout(&d.message);
         let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
             missing_file,
             unreadable_image,
@@ -183,6 +189,9 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         if !rules.iter().any(|r| r(&mut d, ctx, &mut st)) {
             split_long(&mut d);
             tex_help(&mut d);
+        }
+        if layout {
+            d.facts.push(("layout".to_owned(), String::new()));
         }
         if d.severity == Severity::Error {
             st.errors += 1;
@@ -226,6 +235,16 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         out.push(d);
     }
     merge_box_warnings(out)
+}
+
+/// Whether TeX's or LaTeX's `message` is about the layout only: lines
+/// too wide or stretched, a float moved. The document's code is fine,
+/// and there are often many.
+fn is_layout(message: &str) -> bool {
+    ["Overfull \\hbox", "Underfull \\hbox", "Underfull \\vbox"]
+        .iter()
+        .any(|p| message.starts_with(p))
+        || message.contains("float specifier changed to")
 }
 
 /// TeX's "Font … not loadable" for the fonts fontspec tries while it looks
@@ -596,6 +615,18 @@ fn find_after(line: &str, needle: &str, from: usize) -> Option<usize> {
     let start = line.char_indices().nth(from).map_or(line.len(), |(i, _)| i);
     let i = line[start..].find(needle)? + start;
     Some(line[..i].chars().count() + needle.chars().count())
+}
+
+/// Where `key` ends in `line` as an argument of a command (`{key}`, or
+/// in a list: `{a,key}`), else anywhere: a short key is often part of
+/// another word.
+fn find_key(line: &str, key: &str) -> Option<usize> {
+    for (before, after) in [("{", "}"), ("{", ","), (",", "}"), (",", ","), (" ", "}")] {
+        if let Some(end) = find_after(line, &format!("{before}{key}{after}"), 0) {
+            return Some(end - after.chars().count());
+        }
+    }
+    find_after(line, key, 0)
 }
 
 /// The first line (from `from`, 1-based) of `file` containing `needle`,
@@ -2543,7 +2574,7 @@ fn references(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
     if let (Some(file), Some(line)) = (d.file.clone(), d.line)
         && let Some(text) = ctx.source(&file)
         && let Some(src) = line_of(&text, line)
-        && let Some(end) = find_after(src, &key, 0)
+        && let Some(end) = find_key(src, &key)
     {
         locate(d, ctx, &file, line, end);
     }
@@ -3342,6 +3373,14 @@ fn font_shapes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_in_arguments() {
+        let line = "Some \\textbff{bold} and \\ref{x}.";
+        assert_eq!(find_key(line, "x"), Some(line.find("{x}").unwrap() + 2));
+        assert_eq!(find_key("\\cite{a,b}", "b"), Some(9));
+        assert_eq!(find_key("see x", "x"), Some(5));
+    }
 
     fn error(origin: Option<&str>, message: &str, help: &[&str]) -> Diagnostic {
         let mut d = Diagnostic::new(Severity::Error, message);

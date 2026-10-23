@@ -7,7 +7,7 @@
 //! before the fork, [`resume`] starts it again in the pass that continues.
 //! Anything else written to stderr clears the line first ([`clear`]).
 
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -19,6 +19,8 @@ struct Line {
     enabled: bool,
     /// While other output (a terminal prompt) is on the screen.
     paused: bool,
+    /// The document built.
+    document: String,
     /// The pass, from 1.
     pass: u32,
     /// Why this pass runs (the files that changed), or what happens
@@ -26,6 +28,10 @@ struct Line {
     reason: String,
     /// Pages shipped in this pass.
     pages: u32,
+    /// The pages of the previous pass or build, if any.
+    expected: u32,
+    /// Whether progress is shown in the terminal's tab.
+    taskbar: bool,
     /// When the build started.
     started: Option<Instant>,
     /// Whether the line is on the screen.
@@ -37,9 +43,12 @@ struct Line {
 static LINE: Mutex<Line> = Mutex::new(Line {
     enabled: false,
     paused: false,
+    document: String::new(),
     pass: 1,
     reason: String::new(),
     pages: 0,
+    expected: 0,
+    taskbar: false,
     started: None,
     visible: false,
     frame: 0,
@@ -54,6 +63,9 @@ static STOP: AtomicBool = AtomicBool::new(false);
 
 const FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+/// The frames on a terminal without Unicode.
+const ASCII_FRAMES: &[&str] = &["|", "/", "-", "\\"];
+
 /// The redraw interval.
 const TICK: Duration = Duration::from_millis(80);
 
@@ -61,13 +73,17 @@ fn line() -> std::sync::MutexGuard<'static, Line> {
     LINE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Turns the progress line on if stderr is a terminal, for a new build.
+/// Names the document in the line.
+pub fn set_document(name: &str) {
+    line().document = name.to_owned();
+}
+
+/// Turns the progress line on if stderr is a terminal (and not `-q`), for
+/// a new build.
 pub fn enable() {
     {
         let mut l = line();
-        l.enabled = std::io::stderr().is_terminal()
-            && std::env::var_os("TERM").is_none_or(|t| t != "dumb")
-            && crate::console::escapes();
+        l.enabled = crate::console::interactive() && !crate::report::config().quiet;
         l.started = Some(Instant::now());
     }
     resume();
@@ -86,6 +102,12 @@ pub fn start_pass(pass: u32, reason: &str) {
     l.reason = reason.to_owned();
     l.pages = 0;
     l.paused = false;
+}
+
+/// The pages expected in this pass: those of the previous pass or build
+/// (`page 7 of 12`).
+pub fn expect_pages(pages: u32) {
+    line().expected = pages;
 }
 
 /// Shows what happens between passes (`running bibtex`).
@@ -129,6 +151,7 @@ pub fn hold(pause: bool) -> impl Drop {
     if l.visible || l.enabled {
         let mut err = std::io::stderr().lock();
         let _ = write!(err, "\r\x1b[2K");
+        end_taskbar(&mut l, &mut err);
         let _ = err.flush();
         l.visible = false;
     }
@@ -180,25 +203,63 @@ fn draw(l: &mut Line) {
     }
     l.frame = (l.frame + 1) % FRAMES.len();
     let secs = l.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
-    let pages = match l.pages {
-        0 => String::new(),
-        1 => " · 1 page".to_owned(),
-        n => format!(" · {n} pages"),
+    let pages = match (l.pages, l.expected) {
+        (0, _) => String::new(),
+        (n, e) if e >= n => format!(" · page {n} of {e}"),
+        (1, _) => " · 1 page".to_owned(),
+        (n, _) => format!(" · {n} pages"),
     };
     let reason = if l.reason.is_empty() {
         String::new()
     } else {
         format!(" ({})", l.reason)
     };
-    let text = format!("pass {}{reason}{pages} · {secs:.1} s", l.pass);
-    // One line, or `\r` would not go back to its start.
-    let width = std::env::var("COLUMNS")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(80usize);
+    let dot = if crate::console::unicode() { "·" } else { "-" };
+    let document = if l.document.is_empty() {
+        String::new()
+    } else {
+        format!("{} {dot} ", l.document)
+    };
+    let text = format!("{document}pass {}{reason}{pages} {dot} {secs:.1} s", l.pass)
+        .replace(" · ", &format!(" {dot} "));
+    // One line, or `\r` would not go back to its start: the spinner, a
+    // space and the text in one column less than the window (asked again
+    // at each redraw, so the line follows a resized window).
+    let width = crate::console::width().unwrap_or(80);
     let text: String = text.chars().take(width.saturating_sub(3)).collect();
+    let frame = if crate::console::unicode() {
+        FRAMES[l.frame]
+    } else {
+        ASCII_FRAMES[l.frame % ASCII_FRAMES.len()]
+    };
+    let spinner = if crate::console::color() {
+        format!("\x1b[1;36m{frame}\x1b[0m")
+    } else {
+        frame.to_owned()
+    };
+    // The tab or taskbar shows progress once a build takes a while:
+    // the fraction of the pages when it is known.
+    let taskbar = if crate::console::taskbar() && secs > 0.5 {
+        l.taskbar = true;
+        crate::console::taskbar_shown(true);
+        match (l.pages, l.expected) {
+            (n, e) if e > 0 && e >= n => format!("\x1b]9;4;1;{}\x1b\\", n * 100 / e),
+            _ => "\x1b]9;4;3;\x1b\\".to_owned(),
+        }
+    } else {
+        String::new()
+    };
     let mut err = std::io::stderr().lock();
-    let _ = write!(err, "\r\x1b[2K\x1b[1;36m{}\x1b[0m {text}", FRAMES[l.frame]);
+    let _ = write!(err, "\r\x1b[2K{spinner} {text}{taskbar}");
     let _ = err.flush();
     l.visible = true;
+}
+
+/// Ends the progress shown in the tab, if any.
+fn end_taskbar(l: &mut Line, err: &mut impl Write) {
+    if l.taskbar {
+        let _ = write!(err, "{}", crate::console::TASKBAR_END);
+        l.taskbar = false;
+        crate::console::taskbar_shown(false);
+    }
 }

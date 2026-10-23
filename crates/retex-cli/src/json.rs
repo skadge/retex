@@ -1,0 +1,321 @@
+//! `--message-format=json`: what a build reports, as JSON Lines on
+//! stdout, one object per event, for editors and other tools. Nothing
+//! else goes to stdout (except what a document's Lua code prints); the
+//! human messages are not written.
+//!
+//! Records, each with a `type`:
+//!
+//! * `diagnostic`: `severity` (`error`, `warning`, `note`, `hint`),
+//!   `message`, `origin` (who reports it: `LaTeX`, `Package hyperref`,
+//!   `BibTeX`; `null` for TeX), `file`, `line`, `column` (from 1) and
+//!   `end_column` of the marked span, `source` (the line), `notes`,
+//!   `help`;
+//! * `pass`: a pass is rerun: `pass` (from 2) and `reason` (the files
+//!   that changed);
+//! * `build-started` (`--watch`): `changed` (the files that changed);
+//! * `finished`: the end of a build: `status` (`ok`, `errors`, `failed`),
+//!   `output` (the file written, or `null`), `pages`, `bytes`, `seconds`,
+//!   `passes`, `errors`, `warnings`, `log`, and `version`, the version of
+//!   this schema (1; unstable until the language server uses it);
+//! * `profile` (`retex profile`): `total_us`, and lists of objects with
+//!   microseconds (`us`): `phases` (`name`), `slow_pages` (`page`),
+//!   `loading` and `packages` (`package`), `work` (`work`), `macros`
+//!   (`name`, `own_us`, `incl_us`, `calls`);
+//! * `explain` (`retex explain`): `name`, `kind` (`macro`, `primitive`,
+//!   `undefined`, `other`), `meaning`, `parameters`, `defined` and
+//!   `earlier` (places: `file`, `line`, `package`), `aliases`, `native`,
+//!   `similar`, `inner` (the command a robust or document command stands
+//!   for: `how` and its own `explain` object).
+
+use std::io::Write;
+
+use retex_engine::describe::{Description, Kind, Place};
+use retex_engine::diag::{Diagnostic, Severity};
+
+/// The version of the records' schema.
+pub const VERSION: u32 = 1;
+
+/// `s` as a JSON string.
+fn string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A JSON object, built field by field.
+pub struct Object(String);
+
+impl Object {
+    /// An object of type `kind`.
+    pub fn new(kind: &str) -> Object {
+        Object(format!("{{\"type\":{}", string(kind)))
+    }
+
+    /// An object without a type (inside a record).
+    pub fn fields() -> Object {
+        Object("{".to_owned())
+    }
+
+    fn key(&mut self, key: &str) {
+        if !self.0.ends_with('{') {
+            self.0.push(',');
+        }
+        self.0.push_str(&string(key));
+        self.0.push(':');
+    }
+
+    /// A string field.
+    pub fn str(mut self, key: &str, value: &str) -> Object {
+        self.key(key);
+        self.0.push_str(&string(value));
+        self
+    }
+
+    /// A string field, or `null`.
+    pub fn opt_str(mut self, key: &str, value: Option<&str>) -> Object {
+        self.key(key);
+        match value {
+            Some(v) => self.0.push_str(&string(v)),
+            None => self.0.push_str("null"),
+        }
+        self
+    }
+
+    /// A number field, or `null`.
+    pub fn num(mut self, key: &str, value: Option<f64>) -> Object {
+        self.key(key);
+        match value {
+            Some(v) if v.fract() == 0.0 && v.abs() < 1e15 => {
+                self.0.push_str(&format!("{}", v as i64));
+            }
+            Some(v) if v.is_finite() => self.0.push_str(&format!("{v:.3}")),
+            _ => self.0.push_str("null"),
+        }
+        self
+    }
+
+    /// A boolean field.
+    pub fn bool(mut self, key: &str, value: bool) -> Object {
+        self.key(key);
+        self.0.push_str(if value { "true" } else { "false" });
+        self
+    }
+
+    /// An array of strings.
+    pub fn strs(mut self, key: &str, values: &[String]) -> Object {
+        self.key(key);
+        let items: Vec<String> = values.iter().map(|v| string(v)).collect();
+        self.0.push_str(&format!("[{}]", items.join(",")));
+        self
+    }
+
+    /// A field holding JSON as given (an object, an array).
+    pub fn raw(mut self, key: &str, json: &str) -> Object {
+        self.key(key);
+        self.0.push_str(json);
+        self
+    }
+
+    /// The object's JSON text.
+    pub fn finish(mut self) -> String {
+        self.0.push('}');
+        self.0
+    }
+
+    /// Writes the object as a line on stdout.
+    pub fn emit(self) {
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{}", self.finish());
+        let _ = out.flush();
+    }
+}
+
+/// The record of a diagnostic (`hint` for hints about the source), with
+/// its marked span (`span`: the column and the length, from 1).
+pub fn diagnostic(d: &Diagnostic, hint: bool, span: Option<(usize, usize)>) -> Object {
+    let severity = match d.severity {
+        _ if hint => "hint",
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Note => "note",
+    };
+    Object::new("diagnostic")
+        .str("severity", severity)
+        .str("message", &d.message)
+        .opt_str("origin", d.origin.as_deref())
+        .opt_str(
+            "file",
+            d.file.as_deref().map(|f| f.strip_prefix("./").unwrap_or(f)),
+        )
+        .num("line", d.line.map(f64::from))
+        .num("column", span.map(|s| s.0 as f64))
+        .num("end_column", span.map(|s| (s.0 + s.1) as f64))
+        .opt_str("source", d.source.as_deref().map(str::trim_end))
+        .strs("notes", &d.notes)
+        .strs("help", &d.help)
+}
+
+fn place(p: &Place) -> String {
+    Object::fields()
+        .str("file", &p.file)
+        .num("line", Some(f64::from(p.line)))
+        .opt_str("package", p.package.as_deref())
+        .finish()
+}
+
+/// The record of a description of `retex explain`.
+pub fn explain(d: &Description) -> Object {
+    let (kind, flags) = match d.kind {
+        Kind::Undefined => ("undefined", Vec::new()),
+        Kind::Macro {
+            protected,
+            long,
+            outer,
+        } => {
+            let mut f = Vec::new();
+            for (on, name) in [(protected, "protected"), (long, "long"), (outer, "outer")] {
+                if on {
+                    f.push(name.to_owned());
+                }
+            }
+            ("macro", f)
+        }
+        Kind::Primitive => ("primitive", Vec::new()),
+        Kind::Other => ("other", Vec::new()),
+    };
+    let earlier: Vec<String> = d
+        .earlier
+        .iter()
+        .map(|p| p.as_ref().map_or_else(|| "null".to_owned(), place))
+        .collect();
+    let mut o = Object::new("explain")
+        .str("name", &d.name)
+        .str("kind", kind)
+        .strs("prefixes", &flags)
+        .str("meaning", &d.meaning)
+        .str("parameters", &d.parameters)
+        .opt_str("primitive", d.primitive)
+        .raw(
+            "defined",
+            &d.defined.as_ref().map_or_else(|| "null".to_owned(), place),
+        )
+        .bool("from_format", d.from_format)
+        .raw("earlier", &format!("[{}]", earlier.join(",")))
+        .num("definitions", Some((d.redefinitions + 1) as f64))
+        .strs("aliases", &d.aliases)
+        .opt_str("native", d.native)
+        .strs("similar", &d.similar);
+    o = match &d.inner {
+        Some(i) => o.raw(
+            "inner",
+            &Object::fields()
+                .str("how", &i.how)
+                .raw("command", &explain(&i.description).finish())
+                .finish(),
+        ),
+        None => o.raw("inner", "null"),
+    };
+    o
+}
+
+/// The record of `retex profile`'s tables.
+pub fn profile(t: &crate::profile::Tables) -> Object {
+    let list = |items: Vec<String>| format!("[{}]", items.join(","));
+    let named = |key: &str, v: &[(String, u64)]| {
+        list(
+            v.iter()
+                .map(|(n, us)| {
+                    Object::fields()
+                        .str(key, n)
+                        .num("us", Some(*us as f64))
+                        .finish()
+                })
+                .collect(),
+        )
+    };
+    Object::new("profile")
+        .num("total_us", Some(t.total as f64))
+        .raw("phases", &named("name", &t.phases))
+        .raw(
+            "slow_pages",
+            &list(
+                t.slow_pages
+                    .iter()
+                    .map(|(p, us)| {
+                        Object::fields()
+                            .num("page", Some(*p as f64))
+                            .num("us", Some(*us as f64))
+                            .finish()
+                    })
+                    .collect(),
+            ),
+        )
+        .raw("loading", &named("package", &t.loading))
+        .raw("packages", &named("package", &t.packages))
+        .raw(
+            "work",
+            &named(
+                "work",
+                &t.work
+                    .iter()
+                    .map(|(w, us)| (w.map_or("TeX", |w| w.label()).to_owned(), *us))
+                    .collect::<Vec<_>>(),
+            ),
+        )
+        .raw(
+            "macros",
+            &list(
+                t.macros
+                    .iter()
+                    .map(|(n, own, incl, calls)| {
+                        Object::fields()
+                            .str("name", n)
+                            .num("own_us", Some(*own as f64))
+                            .num("incl_us", Some(*incl as f64))
+                            .num("calls", Some(*calls as f64))
+                            .finish()
+                    })
+                    .collect(),
+            ),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records() {
+        let mut d = Diagnostic::new(Severity::Error, "undefined command \\textbff");
+        d.file = Some("./f.tex".into());
+        d.line = Some(5);
+        d.help = vec!["did you mean \"\\textbf\"?".into()];
+        assert_eq!(
+            diagnostic(&d, false, Some((6, 8))).finish(),
+            "{\"type\":\"diagnostic\",\"severity\":\"error\",\
+             \"message\":\"undefined command \\\\textbff\",\"origin\":null,\"file\":\"f.tex\",\
+             \"line\":5,\"column\":6,\"end_column\":14,\"source\":null,\"notes\":[],\
+             \"help\":[\"did you mean \\\"\\\\textbf\\\"?\"]}"
+        );
+        assert_eq!(
+            Object::new("finished")
+                .num("seconds", Some(0.25))
+                .num("pages", Some(3.0))
+                .finish(),
+            "{\"type\":\"finished\",\"seconds\":0.250,\"pages\":3}"
+        );
+        assert_eq!(string("a\u{1}\tb"), "\"a\\u0001\\tb\"");
+    }
+}

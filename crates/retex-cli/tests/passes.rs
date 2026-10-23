@@ -454,7 +454,13 @@ fn watch_rebuilds_from_the_snapshot() {
     std::fs::write(dir.join("doc.tex"), doc("p1", "b1")).unwrap();
     let err_file = dir.join("stderr.txt");
     let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         // No page checkpoints: this test is about the preamble snapshot.
@@ -525,8 +531,14 @@ fn watch_rebuilds_after_a_fatal_error() {
     };
     std::fs::write(dir.join("doc.tex"), doc("\\shipout\\hbox{}")).unwrap();
     let err_file = dir.join("stderr.txt");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+    let child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         .env("RETEX_CHECKPOINT_MS", "100000000")
@@ -535,6 +547,15 @@ fn watch_rebuilds_after_a_fatal_error() {
         .stderr(std::fs::File::create(&err_file).unwrap())
         .spawn()
         .unwrap();
+    /// Stops retex however the test ends.
+    struct Stop(std::process::Child);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let child = Stop(child);
     let wait_for = |n: usize| {
         for _ in 0..300 {
             let err = std::fs::read_to_string(&err_file).unwrap_or_default();
@@ -555,8 +576,7 @@ fn watch_rebuilds_after_a_fatal_error() {
     assert!(!dir.join("doc.pdf").exists());
     std::fs::write(dir.join("doc.tex"), doc("\\shipout\\hbox{}")).unwrap();
     let err = wait_for(3);
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(child);
     assert!(!err.contains("abnormally"), "stderr:\n{err}");
     assert!(err.contains("snapshot not usable"), "stderr:\n{err}");
     assert!(dir.join("doc.pdf").exists(), "stderr:\n{err}");
@@ -596,7 +616,13 @@ fn watch_rebuilds_from_page_checkpoints() {
     std::fs::write(dir.join("doc.tex"), doc(["a", "b", "c", "d"])).unwrap();
     let err_file = dir.join("stderr.txt");
     let child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         .env("RETEX_CHECKPOINT_MS", "0")
@@ -687,7 +713,13 @@ fn watch_splices_the_pages_after_the_edit() {
     std::fs::write(dir.join("doc.tex"), doc([1, 2, 3, 4, 5])).unwrap();
     let err_file = dir.join("stderr.txt");
     let child = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--watch", "--no-aux-dir", "-fmt=snap", "doc.tex"])
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
         .env("RETEX_CACHE", &dir)
         .env("RETEX_DEBUG_PASSES", "1")
         .env("RETEX_CHECKPOINT_MS", "0")
@@ -785,7 +817,7 @@ fn watch_rebuilds_with_the_progress_line() {
     let Ok(mut child) = Command::new("script")
         .args([
             "-qec",
-            &format!("exec timeout 60 {bin} --watch --no-aux-dir -fmt=snap doc.tex"),
+            &format!("exec timeout 60 {bin} --watch --verbose --no-aux-dir -fmt=snap doc.tex"),
             "/dev/null",
         ])
         .env("RETEX_CACHE", &dir)

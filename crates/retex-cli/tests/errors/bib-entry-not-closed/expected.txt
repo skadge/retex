@@ -1,0 +1,10 @@
+error (BibTeX): expected `,` or `}` in a bibliography entry
+  --> refs.bib:4:1
+  |
+4 | @article{turing36, author={Alan Turing}, title={On Computable Numbers},
+  | ^
+  │ the entry before this line may not be closed: its `}` is missing
+  │ BibTeX's transcript is .retex/main-<hash>/main.blg
+  │ help: close each entry with `}`, and separate its fields with `,`
+
+retex: wrote main.pdf with 1 error (1 page, 13 KB) in <time> s, 3 passes; log in .retex/main-<hash>/main.log

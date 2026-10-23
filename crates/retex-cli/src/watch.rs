@@ -5,7 +5,10 @@
 //! polls them. With a preamble snapshot (see [`crate::snapshot`]) the
 //! process holding the snapshot rebuilds from it, so an edit of the
 //! document body costs no preamble at all; an edit of the preamble
-//! restarts the program.
+//! restarts the program, and so does Enter on the terminal (a full
+//! rebuild).
+
+#![allow(unsafe_code)] // audited: see ARCHITECTURE.md
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,30 +40,76 @@ impl Stamps {
     }
 }
 
-/// Waits until one of the files changes; returns it.
-pub fn wait(stamps: &Stamps) -> PathBuf {
-    eprintln!(
-        "retex: watching {} files for changes (Ctrl-C to stop)",
-        stamps.0.len()
-    );
+/// What ends the wait for a change.
+pub enum Event {
+    /// This file changed (relative to the current directory if it is
+    /// under it).
+    Changed(PathBuf),
+    /// Enter was pressed: a full rebuild.
+    Enter,
+}
+
+/// Waits until one of the files changes, or Enter is pressed on the
+/// terminal.
+pub fn wait(stamps: &Stamps) -> Event {
+    if crate::report::config().verbose {
+        eprintln!("retex: watching {} files for changes", stamps.0.len());
+    }
     loop {
         std::thread::sleep(POLL);
+        if enter_pressed() {
+            return Event::Enter;
+        }
         if let Some(p) = stamps.changed() {
             std::thread::sleep(SETTLE);
-            eprintln!("retex: {} changed; rebuilding", p.display());
-            return p.clone();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            return Event::Changed(p.strip_prefix(&cwd).unwrap_or(p).to_path_buf());
         }
     }
 }
 
+/// Whether a line was typed on the terminal (stdin) since the last look,
+/// which is then read. No thread waits on the terminal: the process forks
+/// for its passes, which needs it to have one thread.
+#[cfg(unix)]
+fn enter_pressed() -> bool {
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
+    let mut fds = libc::pollfd {
+        fd: libc::STDIN_FILENO,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: polls one descriptor described by a structure of this
+    // frame, without waiting.
+    let ready = unsafe { libc::poll(&mut fds, 1, 0) } > 0 && fds.revents & libc::POLLIN != 0;
+    if ready {
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+    }
+    ready
+}
+
+#[cfg(not(unix))]
+fn enter_pressed() -> bool {
+    false
+}
+
+/// The variable through which a restarted program (see [`restart`])
+/// learns the file whose change restarted it.
+pub const CHANGED_VAR: &str = "RETEX_WATCH_CHANGED";
+
 /// Starts the program again with the same arguments (the preamble
 /// changed, so the snapshot cannot be used).
 #[cfg(unix)]
-pub fn restart() -> ! {
+pub fn restart(changed: Option<&Path>) -> ! {
     use std::os::unix::process::CommandExt;
     let err = match std::env::current_exe() {
         Ok(exe) => std::process::Command::new(exe)
             .args(std::env::args_os().skip(1))
+            .env(CHANGED_VAR, changed.unwrap_or(Path::new("")))
             .exec(),
         Err(e) => e,
     };

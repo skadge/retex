@@ -29,6 +29,44 @@
   tabularray's documentation: 91 s to 26 s; arXiv 2207.01162 (mhchem's
   `\ce`): 4.1 s to 1.1 s; an l3regex benchmark: 3.0 s to 0.05 s.
 
+The command line, reworked (see `docs/design/cli-ux.md`):
+
+* **Errors no longer stop the run** in the default mode, on a terminal
+  or not: every error is reported and the passes that settle the
+  references run. `--interactive` brings back TeX's error dialog (never
+  with `--watch`, which used to hang at it until someone pressed Enter);
+  `-interaction` and `--compat=lualatex` behave as before.
+* **Quieter, ordered reports**: no banner, the passes and tools named
+  only with `--verbose`; errors before warnings, ten of each in full and
+  ten more on one line, the rest counted; more than three layout
+  warnings on one line each. The summary leaves out zero counts, says
+  whether an older PDF is kept, and is one line with ✓ or ✗ on a
+  terminal. `-q` shows only errors; `-h` and `-v` are `--help` and
+  `--version`.
+* **BibTeX, biber and makeindex** problems are diagnostics with the
+  `.bib` line, shown once per build and counted (they used to be dumped
+  raw after every pass, with exit status 0).
+* **What the document writes or shows** (`\typeout`, `\message`,
+  `\show`, `\showthe`) is listed as notes; `\show` no longer makes the
+  exit status 1.
+* **`--watch`**: on a terminal each rebuild clears the screen and ends
+  with a status line (the time, where it resumed, whether the errors are
+  fixed, what changed); separator lines through a pipe; the window title
+  shows the state; Enter forces a full rebuild; `--no-clear`, `--notify`,
+  `--open`.
+* **For editors and tools**: `--message-format=short` (`file:line:col:
+  error: …`, also selected by `-file-line-error`) and
+  `--message-format=json` (JSON Lines on stdout, also for `profile` and
+  `explain`).
+* **Terminals**: `--color=auto|always|never`, the real terminal width,
+  ASCII symbols without a UTF-8 locale, long source lines cut to the
+  window, clickable locations, PDF and log (`--hyperlinks`,
+  `--hyperlink-format=vscode`, …), progress in the tab or taskbar on
+  terminals that show it, Ctrl-C leaving the terminal clean (status 130),
+  internal errors reported as bugs (status 101).
+* `--help` is grouped, with examples; `--version` names the TeX Live
+  release and the LaTeX version.
+
 ## 1.2.0 (2026-10-21)
 
 Faster `--watch` rebuilds, programs for Linux, Windows and macOS, and a

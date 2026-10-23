@@ -138,27 +138,36 @@ retex runs the passes the document needs and reports what went wrong, with
 its location in the source:
 
 ```text
-retex 1.2.0 · paper.tex
 error: undefined command \textbff
-  --> ./paper.tex:3:6
+  --> paper.tex:3:6
   |
 3 | Some \textbff{bold} text.
   |      ^^^^^^^^
   │ help: did you mean \textbf or \textbar or \textsf?
 
 warning: undefined reference `sec:result`
-  --> ./paper.tex:4:27
+  --> paper.tex:4:27
   |
 4 | See Section~\ref{sec:result}.
   |                           ^
-  │ help: did you mean `sec:results`? (\label{sec:results} in ./paper.tex, line 3)
+  │ help: did you mean `sec:results`? (\label{sec:results} in paper.tex, line 3)
 
-retex: wrote paper.pdf (1 page, 7 KB) in 0.21 s, 2 passes; 1 error, 1 warning (details in .retex/paper-1a2b3c4d/paper.log)
+✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error, 1 warning · log .retex/paper-1a2b3c4d/paper.log
 ```
 
-On a terminal, retex stops at an error as LuaTeX does, so that it can be
-answered, and shows the pass and the pages done so far while it runs.
-Without a terminal (in scripts and CI) it does not stop. After the
+Errors come first, then warnings; a long list is cut short (the log has
+everything), and many layout warnings (lines too wide, stretched
+spacing) are shown on one line each (`--verbose` shows them all in
+full, with the passes run). `-q` shows only the errors. What the document itself writes to the
+terminal (`\typeout`, `\message`) or shows (`\show`, `\showthe`) is
+listed first, as notes with their line. Through a pipe,
+the last line is a sentence (`retex: wrote paper.pdf with 1 error and
+1 warning (1 page, 7 KB) in 0.21 s, 2 passes; log in …`).
+
+retex does not stop at errors: it reports them all and finishes the
+build, so the passes that settle the references run too
+(`--interactive` brings back TeX's error dialog). On a terminal it shows
+the pass and the pages done so far while it runs. After the
 build it may print a few hints about the source, such as `$$ … $$`
 display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
 turns them off.
@@ -171,7 +180,11 @@ Other options:
   for forward and inverse search in editors and viewers.
 * `retex --watch paper.tex` stays running and rebuilds when a file the
   document uses changes, starting from the last page before the edit and
-  reusing the pages after it once the rebuild has caught up.
+  reusing the pages after it once the rebuild has caught up. On a
+  terminal each rebuild replaces the previous one's messages, and a
+  status line says when it ran, what changed and whether the errors are
+  fixed (`--no-clear` keeps everything); Enter forces a full rebuild,
+  and `--open` opens the PDF once it is built.
 * `retex --help` lists the options; every option of `luatex` is accepted.
 
 ## Clean-room provenance

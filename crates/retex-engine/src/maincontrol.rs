@@ -600,6 +600,7 @@ impl Engine {
         let toks = self.scan_toks_expanded();
         let s = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), 10_000_000));
         if c == 0 {
+            self.record_note(&String::from_utf8_lossy(&s));
             if self.printer.term_offset + s.len() > self.printer.max_print_line.saturating_sub(2) {
                 self.printer.print_ln();
             } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {

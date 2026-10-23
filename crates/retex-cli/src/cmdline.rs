@@ -87,6 +87,29 @@ pub struct Args {
     pub compat: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `--message-format`; `None`: as `-file-line-error` says.
+    pub message_format: Option<crate::report::Format>,
+    /// `-q`, `--quiet`: errors only.
+    pub quiet: bool,
+    /// `--verbose`: every warning in full, the passes and the tools run.
+    pub verbose: bool,
+    /// `--hyperlinks`: when to make locations and files clickable.
+    pub hyperlinks: crate::console::LinkChoice,
+    /// `--hyperlink-format`: the URL of a location.
+    pub hyperlink_format: Option<String>,
+    /// `--color`: when to colour messages and reports.
+    pub color: crate::console::ColorChoice,
+    /// `--no-clear`: `--watch` keeps the previous builds' messages on
+    /// the screen.
+    pub no_clear: bool,
+    /// `--notify`: with `--watch`, notify when the document's state
+    /// changes.
+    pub notify: bool,
+    /// `--open`: open the PDF in the viewer after the first good build.
+    pub open: bool,
+    /// `--interactive`: stop at errors and ask, as TeX does on a terminal
+    /// (`-interaction=errorstopmode`, except with `--watch`).
+    pub interactive: bool,
     /// `--version`: print the version and exit.
     pub version: bool,
     /// `--help`: print the usage and exit.
@@ -166,15 +189,31 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("compat", Arg::Required),
     ("passes", Arg::Required),
     ("watch", Arg::No),
+    ("interactive", Arg::No),
+    ("no-clear", Arg::No),
+    ("notify", Arg::No),
+    ("open", Arg::No),
+    ("color", Arg::Required),
+    ("hyperlinks", Arg::Required),
+    ("hyperlink-format", Arg::Required),
+    ("quiet", Arg::No),
+    ("message-format", Arg::Required),
+    ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
 ];
 
 /// The option named `key`: an exact name, or the only one it is a prefix
-/// of.
+/// of. `-h` is `--help` and `-v` is `--version`, as everyone types them
+/// (prefixes of `--halt-on-error` and `--verbose` too).
 fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
     if let Some(&o) = OPTIONS.iter().find(|(n, _)| *n == key) {
         return Ok(o);
+    }
+    match key {
+        "h" => return Ok(("help", Arg::No)),
+        "v" => return Ok(("version", Arg::No)),
+        _ => {}
     }
     let matches: Vec<_> = OPTIONS.iter().filter(|(n, _)| n.starts_with(key)).collect();
     match matches.as_slice() {
@@ -280,6 +319,52 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luaconly" => a.mode = Mode::LuaCOnly,
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
+        "interactive" => a.interactive = true,
+        "no-clear" => a.no_clear = true,
+        "notify" => a.notify = true,
+        "open" => a.open = true,
+        "quiet" => a.quiet = true,
+        "message-format" => {
+            use crate::report::Format;
+            a.message_format = Some(match v().as_str() {
+                "human" => Format::Human,
+                "short" => Format::Short,
+                "json" => Format::Json,
+                other => {
+                    return Err(format!(
+                        "--message-format takes human, short or json, not {other:?}"
+                    ));
+                }
+            })
+        }
+        "verbose" => a.verbose = true,
+        "hyperlinks" => {
+            use crate::console::LinkChoice;
+            a.hyperlinks = match v().as_str() {
+                "auto" => LinkChoice::Auto,
+                "always" => LinkChoice::Always,
+                "never" => LinkChoice::Never,
+                other => {
+                    return Err(format!(
+                        "--hyperlinks takes auto, always or never, not {other:?}"
+                    ));
+                }
+            }
+        }
+        "hyperlink-format" => a.hyperlink_format = value,
+        "color" => {
+            use crate::console::ColorChoice;
+            a.color = match v().as_str() {
+                "auto" => ColorChoice::Auto,
+                "always" => ColorChoice::Always,
+                "never" => ColorChoice::Never,
+                other => {
+                    return Err(format!(
+                        "--color takes auto, always or never, not {other:?}"
+                    ));
+                }
+            }
+        }
         "no-aux-dir" => a.no_aux_dir = true,
         "stacks" => a.stacks = value,
         "compat" => match v().as_str() {
@@ -389,6 +474,25 @@ mod tests {
         let a = parse(&["t.tex", "--jobname=late"]);
         assert_eq!(a.job_name, None);
         assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn short_options() {
+        assert!(parse(&["-h"]).help);
+        assert!(parse(&["-v"]).version);
+        assert!(parse(&["-q", "t"]).quiet);
+        assert!(parse(&["--verb", "t"]).verbose);
+        assert!(parse(&["--vers"]).version);
+        assert!(parse(&["-halt", "t"]).halt_on_error);
+    }
+
+    #[test]
+    fn colors() {
+        use crate::console::ColorChoice;
+        assert_eq!(parse(&["t"]).color, ColorChoice::Auto);
+        assert_eq!(parse(&["--color=always", "t"]).color, ColorChoice::Always);
+        assert_eq!(parse(&["--color", "never", "t"]).color, ColorChoice::Never);
+        assert!(parse_args(["--color=sometimes".to_owned()].into_iter()).is_err());
     }
 
     #[test]

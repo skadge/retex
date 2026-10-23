@@ -4,7 +4,7 @@
 //! location with the line and a marker, and a short help text. The full
 //! TeX transcript is still written to the log file.
 
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 
 use retex_engine::diag::{Diagnostic, Severity};
 
@@ -16,9 +16,7 @@ struct Style {
 impl Style {
     fn new() -> Self {
         Style {
-            color: std::io::stderr().is_terminal()
-                && std::env::var_os("NO_COLOR").is_none()
-                && crate::console::escapes(),
+            color: crate::console::color(),
         }
     }
 
@@ -52,11 +50,20 @@ fn marker(source: &str, column: usize) -> (usize, usize) {
 
 /// Writes one diagnostic.
 fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
-    let head = match d.severity {
+    if config().format == Format::Short {
+        write_short(out, s, d, &head(s, d.severity));
+        return;
+    }
+    write_headed(out, s, d, &head(s, d.severity));
+}
+
+/// The word heading a diagnostic of `severity`.
+fn head(s: &Style, severity: Severity) -> String {
+    match severity {
         Severity::Error => s.paint("1;31", "error"),
         Severity::Warning => s.paint("1;33", "warning"),
-    };
-    write_headed(out, s, d, &head);
+        Severity::Note => s.paint("1;32", "note"),
+    }
 }
 
 /// The hints shown at most; the others are counted.
@@ -92,7 +99,11 @@ fn write_hints(out: &mut impl Write, s: &Style, hints: &[crate::lint::Hint], all
             };
             d.notes.push(format!("also {lines}{list}{tail}"));
         }
-        write_headed(out, s, d, &s.paint("1;36", "hint"));
+        if config().format == Format::Short {
+            write_short(out, s, d, &s.paint("1;36", "hint"));
+        } else {
+            write_headed(out, s, d, &s.paint("1;36", "hint"));
+        }
     }
     let hints = groups;
     if hints.len() > shown {
@@ -118,6 +129,46 @@ fn document_hints() -> Vec<crate::lint::Hint> {
     crate::lint::hints(&root, &main)
 }
 
+/// Writes `d` on one line, as GNU programs and compilers write messages,
+/// which editors and terminals recognize: `file:line:col: kind: message
+/// (help)`.
+fn write_short(out: &mut impl Write, s: &Style, d: &Diagnostic, kind: &str) {
+    let place = match (&d.file, d.line) {
+        (Some(f), Some(l)) => {
+            let col = column(d).map(|c| format!(":{c}")).unwrap_or_default();
+            let text = format!("{}:{l}{col}", shown_path(f));
+            let url = crate::console::file_url(f, d.line, column(d));
+            format!("{}: ", crate::console::link(&url, &text))
+        }
+        (Some(f), None) => format!("{}: ", shown_path(f)),
+        _ => "retex: ".to_owned(),
+    };
+    let origin = d
+        .origin
+        .as_ref()
+        .map(|o| format!(" ({o})"))
+        .unwrap_or_default();
+    let help = if d.help.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", d.help.join("; "))
+    };
+    let _ = writeln!(
+        out,
+        "{}{kind}{origin}: {}{help}",
+        s.paint("1", &place),
+        d.message
+    );
+}
+
+/// The column of `d`'s marker, from 1.
+fn column(d: &Diagnostic) -> Option<usize> {
+    match (&d.source, d.column) {
+        (Some(src), Some(c)) => Some(marker(src, c).0 + 1),
+        _ => None,
+    }
+}
+
 /// Writes one diagnostic headed `head`.
 fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
     let origin = d
@@ -136,18 +187,29 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
             (Some(src), Some(c)) => format!(":{}", marker(src, c).0 + 1),
             _ => String::new(),
         };
-        let _ = writeln!(out, "  {} {file}{line}{col}", s.paint("1;34", "-->"));
+        let place = crate::console::link(
+            &crate::console::file_url(file, d.line, column(d)),
+            &format!("{}{line}{col}", shown_path(file)),
+        );
+        let _ = writeln!(out, "  {} {place}", s.paint("1;34", "-->"));
         if let (Some(src), Some(c), Some(l)) = (&d.source, d.column, d.line) {
             let n = l.to_string();
             let pad = " ".repeat(n.len());
             let (start, len) = marker(src, c);
+            // On a terminal, a long line is cut to the window around the
+            // marker.
+            let room = crate::console::interactive()
+                .then(crate::console::width)
+                .flatten()
+                .map_or(usize::MAX, |w| w.saturating_sub(n.len() + 4));
+            let (src, start) = fit_line(src.trim_end(), start, room);
             let _ = writeln!(out, "{pad} {}", s.paint("1;34", "|"));
             let _ = writeln!(
                 out,
                 "{} {} {}",
                 s.paint("1;34", &n),
                 s.paint("1;34", "|"),
-                src.trim_end()
+                src
             );
             let _ = writeln!(
                 out,
@@ -181,14 +243,40 @@ fn write_headed(out: &mut impl Write, s: &Style, d: &Diagnostic, head: &str) {
     let _ = writeln!(out);
 }
 
-/// The width to wrap notes and help at: the terminal's (`COLUMNS`), at
-/// most 100.
+/// `line` cut to `room` characters around the span marked from `start`,
+/// with `…` where it is cut; and the start of the span in what is
+/// returned.
+fn fit_line(line: &str, start: usize, room: usize) -> (String, usize) {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() <= room {
+        return (line.to_owned(), start);
+    }
+    let room = room.max(20);
+    // Some context before the span, as much as fits after it.
+    let mut from = start.saturating_sub(room / 3);
+    let to = (from + room).min(chars.len());
+    from = from.min(to.saturating_sub(room));
+    let mut text = String::new();
+    let mut shift = from;
+    let (mut a, mut b) = (from, to);
+    if a > 0 {
+        text.push('…');
+        a += 1;
+        shift = a - 1;
+    }
+    if b < chars.len() {
+        b -= 1;
+    }
+    text.extend(&chars[a..b.max(a)]);
+    if b < chars.len() {
+        text.push('…');
+    }
+    (text, start.saturating_sub(shift))
+}
+
+/// The width to wrap notes and help at: the terminal's, at most 100.
 fn text_width() -> usize {
-    std::env::var("COLUMNS")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(100usize)
-        .clamp(40, 100)
+    crate::console::width().unwrap_or(100).clamp(40, 100)
 }
 
 /// `text` broken into lines of at most `width` characters, at spaces.
@@ -247,6 +335,9 @@ pub fn new_pass() {
 /// on the last line reached: what follows may still explain them (LaTeX
 /// reports `\verb` in an argument after the errors it caused).
 pub fn live(diagnostics: &[Diagnostic]) {
+    if config().format == Format::Json {
+        return;
+    }
     let errors = diagnostics
         .iter()
         .filter(|d| d.severity == Severity::Error)
@@ -280,29 +371,39 @@ pub fn live(diagnostics: &[Diagnostic]) {
     }
     let _hold = crate::progress::hold(false);
     let s = Style::new();
-    let mut out = std::io::stderr().lock();
+    let mut out = crate::console::Text(std::io::stderr().lock());
     for d in new {
         write_one(&mut out, &s, d);
     }
     let _ = out.flush();
 }
 
-/// Writes a diagnostic made before any pass (about the command line).
-pub fn early(d: &Diagnostic) {
-    let s = Style::new();
-    let mut out = std::io::stderr().lock();
-    write_one(&mut out, &s, d);
-    let _ = out.flush();
+/// Writes a diagnostic on one line, `retex: file:line: message`, in
+/// compatibility mode (BibTeX's errors).
+pub fn plain(d: &Diagnostic) {
+    let place = match (&d.file, d.line) {
+        (Some(f), Some(l)) => format!("{}:{l}: ", shown_path(f)),
+        (Some(f), None) => format!("{}: ", shown_path(f)),
+        _ => String::new(),
+    };
+    let kind = head(&Style { color: false }, d.severity);
+    let origin = d.origin.as_deref().unwrap_or("retex");
+    eprintln!(
+        "retex: {place}{kind} ({origin}): {}",
+        crate::console::ascii_if_needed(&d.message)
+    );
 }
 
-/// The first line of a build: what is compiled.
-pub fn preamble(file: &str) {
+/// Writes a diagnostic made before any pass (about the command line).
+pub fn early(d: &Diagnostic) {
+    if config().format == Format::Json {
+        crate::json::diagnostic(d, false, json_span(d)).emit();
+        return;
+    }
     let s = Style::new();
-    eprintln!(
-        "{} {} · {file}",
-        s.paint("1;32", "retex"),
-        env!("CARGO_PKG_VERSION")
-    );
+    let mut out = crate::console::Text(std::io::stderr().lock());
+    write_one(&mut out, &s, d);
+    let _ = out.flush();
 }
 
 /// The prompt hook of an interactive run: shows the diagnostics recorded
@@ -310,7 +411,7 @@ pub fn preamble(file: &str) {
 pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
     let _hold = crate::progress::hold(true);
     let s = Style::new();
-    let mut out = std::io::stderr().lock();
+    let mut out = crate::console::Text(std::io::stderr().lock());
     let mut shown = crate::explain::explain(diagnostics, &crate::explain::Context::current());
     // Errors already shown at an earlier prompt are not shown again.
     {
@@ -338,28 +439,353 @@ pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
     true
 }
 
-/// Writes all diagnostics and the summary line to stderr.
-pub fn present(
-    diagnostics: &[Diagnostic],
-    output: Option<&(String, u32, u64)>,
-    log: &str,
-    seconds: f64,
-    passes: u32,
-) {
+/// `--message-format`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Format {
+    /// A headline, the source line with a marker, notes and help.
+    #[default]
+    Human,
+    /// One line per diagnostic, `file:line:col: error: message`.
+    Short,
+    /// JSON Lines on stdout (see [`crate::json`]).
+    Json,
+}
+
+/// How messages are written, from the command line.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Config {
+    /// `--message-format`.
+    pub format: Format,
+    /// `-q`: errors only, and the summary only for a failed build.
+    pub quiet: bool,
+    /// `--verbose`: every warning in full, the passes and the tools run.
+    pub verbose: bool,
+    /// The default output mode (not compatibility mode).
+    pub friendly: bool,
+    /// `--no-clear`: `--watch` does not clear the screen.
+    pub no_clear: bool,
+    /// `--notify`: `--watch` notifies when the state of the document
+    /// changes.
+    pub notify: bool,
+}
+
+static CONFIG: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
+
+/// Sets how messages are written, before anything is.
+pub fn configure(c: Config) {
+    let _ = CONFIG.set(c);
+}
+
+/// How messages are written.
+pub fn config() -> Config {
+    CONFIG.get().copied().unwrap_or_default()
+}
+
+/// Whether the tools run between passes (BibTeX, makeindex) are named on
+/// their own lines: with `--verbose`, and in compatibility mode.
+pub fn name_tools() -> bool {
+    let c = config();
+    c.verbose || !c.friendly
+}
+
+/// How a build ended, for its summary.
+pub struct Outcome<'a> {
+    /// The output file written: name, pages, bytes.
+    pub output: Option<&'a (String, u32, u64)>,
+    /// With no output written, the output file of an earlier build, kept
+    /// as it was.
+    pub kept: Option<String>,
+    /// The directory of the output file.
+    pub dir: String,
+    /// The log file.
+    pub log: &'a str,
+    /// The time the build took.
+    pub seconds: f64,
+    /// The passes run.
+    pub passes: u32,
+    /// For a build of `--watch`: what started it.
+    pub watch: Option<WatchBuild>,
+}
+
+/// A build of `--watch`.
+#[derive(Clone, Debug, Default)]
+pub struct WatchBuild {
+    /// The document.
+    pub document: String,
+    /// The file whose change started the build (`None`: the first).
+    pub changed: Option<String>,
+    /// Where the build resumed (`from page 3`), if not from the start.
+    pub resumed: Option<String>,
+    /// Whether the program restarted for it (the preamble changed).
+    pub restarted: bool,
+    /// The errors of the previous build.
+    pub previous_errors: Option<usize>,
+}
+
+/// Messages about the build that belong with its summary (`--watch`
+/// clears the screen before it): written just before it.
+static BUILD_NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Adds a message shown with the build's summary.
+pub fn build_note(msg: String) {
+    BUILD_NOTES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(msg);
+}
+
+/// The time of day, `22:14:05`, local.
+fn time_of_day() -> String {
+    let t = retex_engine::clock::now();
+    let secs = (t + retex_engine::clock::local_offset(t)).rem_euclid(86_400);
+    format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+}
+
+/// After a build of `--watch` on a terminal (`terminal`): the window
+/// title says whether the document is fine, so that a tab in the
+/// background shows it; with `--notify`, a notification when that
+/// changes.
+fn watch_signals(w: &WatchBuild, errors: usize, output: bool, terminal: bool) {
+    let ok = errors == 0 && output;
+    if terminal {
+        let mark = if ok { "✓" } else { "✗" };
+        crate::console::set_title(&format!("{mark} {} — retex", w.document));
+    }
+    let was_ok = w.previous_errors.map(|n| n == 0);
+    if config().notify && crate::console::interactive() && was_ok.is_some_and(|was| was != ok) {
+        let msg = if ok {
+            format!("{}: fixed", w.document)
+        } else {
+            format!("{}: {}", w.document, plural(errors.max(1), "error"))
+        };
+        crate::console::notify(&msg);
+    }
+}
+
+/// The start of a build's report in `--watch`. On a terminal, the screen
+/// is cleared (the scrollback keeps the previous builds) within a
+/// synchronized update, which ends after the summary, so that the screen
+/// does not flicker; a header names the document. Otherwise (a pipe,
+/// `--no-clear`), a rule line with the time and the cause separates the
+/// builds.
+fn watch_header(out: &mut impl Write, s: &Style, w: &WatchBuild, clear: bool) {
+    if clear {
+        let _ = write!(out, "\x1b[?2026h\x1b[H\x1b[2J");
+        let width = crate::console::width().unwrap_or(80);
+        let left = format!("retex --watch {}", w.document);
+        let right = if cfg!(unix) && std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            "Enter: full rebuild · Ctrl-C: stop"
+        } else {
+            "Ctrl-C to stop"
+        };
+        let pad = width
+            .saturating_sub(left.chars().count() + right.chars().count() + 1)
+            .max(2);
+        let _ = writeln!(
+            out,
+            "{}{}{}\n",
+            s.paint("1", &left),
+            " ".repeat(pad),
+            s.paint("2", right)
+        );
+        return;
+    }
+    let cause = match (&w.changed, w.restarted) {
+        (Some(c), true) => format!("{c} changed (preamble): full rebuild"),
+        (Some(c), false) => format!("{c} changed"),
+        (None, true) => "full rebuild".to_owned(),
+        (None, false) => format!("building {}", w.document),
+    };
+    let head = format!("-- {} {cause} ", time_of_day());
+    let width = crate::console::width().unwrap_or(72).min(72);
+    let fill = "-".repeat(width.saturating_sub(head.chars().count()));
+    let _ = writeln!(out, "{}", s.paint("2", &format!("{head}{fill}")));
+}
+
+/// The errors, and then the warnings, shown in full; as many again are
+/// shown on one line each, and the rest counted.
+const MAX_FULL: usize = 10;
+
+/// Minor warnings are shown in full when there are at most this many.
+const MAX_FULL_MINOR: usize = 3;
+
+/// Whether `d` is minor: about the layout (lines too wide or stretched,
+/// floats moved), where nothing is wrong with the document's code, or
+/// BibTeX's remarks on entries (empty fields). There are often many, so
+/// they are shown on one line each.
+fn is_minor(d: &Diagnostic) -> bool {
+    d.fact("layout").is_some() || d.fact("minor").is_some()
+}
+
+/// A file name as shown: without a leading `./`.
+fn shown_path(file: &str) -> &str {
+    file.strip_prefix("./").unwrap_or(file)
+}
+
+/// Whether a note located in the document's files was written by the
+/// document: not by a package's code run from a hook at
+/// `\begin{document}` or `\end{…}` (the macro the document's text called
+/// is then `\document`, `\end`, or a kernel macro with `@`), nor LaTeX's
+/// prompt for another file name.
+fn is_document_note(d: &Diagnostic) -> bool {
+    let hook = d.fact("called").is_some_and(|m| {
+        matches!(m, "document" | "enddocument" | "begin" | "end") || m.contains(['@', '_', ':'])
+    });
+    !hook && d.message != "Enter file name:"
+}
+
+/// Writes `d` on one line: the headline and the location.
+fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
+    if config().format == Format::Short {
+        return write_one(out, s, d);
+    }
+    let head = head(s, d.severity);
+    let origin = d
+        .origin
+        .as_ref()
+        .map(|o| format!(" ({o})"))
+        .unwrap_or_default();
+    let place = match (&d.file, d.line) {
+        (Some(f), Some(l)) => format!("{}:{l}", shown_path(f)),
+        (Some(f), None) => shown_path(f).to_owned(),
+        _ => String::new(),
+    };
+    let place = match &d.file {
+        Some(f) => format!(
+            "  {}",
+            s.paint(
+                "2",
+                &crate::console::link(&crate::console::file_url(f, d.line, None), &place)
+            )
+        ),
+        None => place,
+    };
+    let _ = writeln!(out, "{head}{origin}: {}{place}", d.message);
+}
+
+/// `n` and `word`, plural if need be.
+fn plural(n: usize, word: &str) -> String {
+    match (n, word.ends_with('s')) {
+        (1, _) => format!("1 {word}"),
+        (_, true) => format!("{n} {word}es"),
+        _ => format!("{n} {word}s"),
+    }
+}
+
+/// Writes `ds` (errors or warnings, `kind` naming them): the first in
+/// full, the next ones (and minor warnings) on one line each, the rest
+/// counted.
+fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, log: &str) {
+    let all = config().verbose;
+    // A few minor warnings are shown in full, with their help.
+    let few = ds.iter().filter(|d| is_minor(d)).count() <= MAX_FULL_MINOR;
+    let (full, compact): (Vec<&Diagnostic>, Vec<&Diagnostic>) =
+        ds.iter().partition(|d| all || few || !is_minor(d));
+    let cap = if all { usize::MAX } else { MAX_FULL };
+    for d in full.iter().take(cap) {
+        write_one(out, s, d);
+    }
+    let rest: Vec<&Diagnostic> = full
+        .iter()
+        .skip(cap)
+        .chain(compact.iter())
+        .copied()
+        .collect();
+    for d in rest.iter().take(cap) {
+        write_compact(out, s, d);
+    }
+    if rest.len() > cap {
+        let _ = writeln!(
+            out,
+            "{}",
+            s.paint(
+                "2",
+                &format!(
+                    "… and {} (all in {log})",
+                    plural(rest.len() - cap, &format!("more {kind}"))
+                )
+            )
+        );
+    }
+    if !compact.is_empty() && config().format == Format::Human {
+        let _ = writeln!(
+            out,
+            "{}",
+            s.paint(
+                "2",
+                "(--verbose shows these warnings in full, with their help)"
+            )
+        );
+    }
+    if !rest.is_empty() && config().format == Format::Human {
+        let _ = writeln!(out);
+    }
+}
+
+/// Writes the diagnostics of a build (with `tools`', BibTeX's and
+/// makeindex's) and its summary line to stderr: errors first, then
+/// warnings, then hints about the source. Returns the number of errors
+/// and warnings.
+pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
+    if config().format == Format::Json {
+        return present_json(diagnostics, tools, end);
+    }
     let _hold = crate::progress::hold(false);
     let s = Style::new();
-    let mut out = std::io::stderr().lock();
+    let cfg = config();
+    let mut out = crate::console::Text(std::io::stderr().lock());
+    let clear = end.watch.is_some()
+        && crate::console::interactive()
+        && !cfg.no_clear
+        && cfg.format == Format::Human;
+    if let Some(w) = &end.watch {
+        watch_header(&mut out, &s, w, clear);
+    }
     let ctx = crate::explain::Context::current();
-    let all = crate::explain::explain(diagnostics, &ctx);
-    // Errors shown while the job ran are only counted.
+    let mut all = crate::explain::explain(diagnostics, &ctx);
+    all.extend(tools.iter().cloned());
+    let errors: Vec<&Diagnostic> = all
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    let warnings: Vec<&Diagnostic> = all
+        .iter()
+        .filter(|d| d.severity == Severity::Warning)
+        .collect();
+    // What the document's own files write to the terminal, or show, in
+    // order (package chatter stays in the log).
+    if !cfg.quiet {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        for d in all.iter().filter(|d| {
+            d.severity == Severity::Note
+                && d.file.as_deref().is_some_and(|f| {
+                    let p = std::path::Path::new(f);
+                    p.is_relative() || p.starts_with(&cwd)
+                })
+                && is_document_note(d)
+        }) {
+            write_compact(&mut out, &s, d);
+        }
+    }
+    // Errors shown while the job ran (at TeX's prompts) are only counted.
     {
         let seen = shown();
-        for d in all
+        let new: Vec<&Diagnostic> = errors
             .iter()
-            .filter(|d| d.severity != Severity::Error || !seen.contains(&key(d)))
-        {
-            write_one(&mut out, &s, d);
-        }
+            .filter(|d| !seen.contains(&key(d)))
+            .copied()
+            .collect();
+        write_some(&mut out, &s, &new, "error", end.log);
+    }
+    if !cfg.quiet {
+        write_some(&mut out, &s, &warnings, "warning", end.log);
+        let hints = document_hints();
+        write_hints(
+            &mut out,
+            &s,
+            &hints,
+            std::env::var("RETEX_HINTS").is_ok_and(|v| v == "all"),
+        );
     }
     // The run ended at a question asked on the terminal (in nonstop mode).
     if diagnostics.iter().any(|d| {
@@ -370,50 +796,207 @@ pub fn present(
     }) {
         let _ = writeln!(
             out,
-            "{}: the run stopped after the last error, where TeX asked a question on the \
-             terminal; fix the error, or run retex in a terminal to answer it",
+            "{}: the run stopped at the last error, where TeX asks for input on the terminal",
             s.paint("1;31", "retex")
         );
     }
+    for n in std::mem::take(&mut *BUILD_NOTES.lock().unwrap_or_else(|e| e.into_inner())) {
+        let _ = writeln!(out, "retex: {n}");
+    }
+    let failed = !errors.is_empty() || end.output.is_none();
+    if !cfg.quiet || failed || end.watch.is_some() {
+        let fancy = crate::console::interactive()
+            && crate::console::unicode()
+            && cfg.format == Format::Human;
+        let _ = writeln!(
+            out,
+            "{}",
+            summary_line(&s, end, errors.len(), warnings.len(), fancy)
+        );
+        if fancy && let Some(w) = &end.watch {
+            let cause = match (&w.changed, w.restarted) {
+                (Some(c), true) => Some(format!("{c} changed in the preamble: full rebuild")),
+                (Some(c), false) => Some(format!("{c} changed")),
+                (None, true) => Some("full rebuild".to_owned()),
+                (None, false) => None,
+            };
+            if let Some(c) = cause {
+                let _ = writeln!(out, "  {}", s.paint("2", &c));
+            }
+        }
+    }
+    if clear {
+        let _ = write!(out, "\x1b[?2026l");
+    }
+    let _ = out.flush();
+    drop(out);
+    if let Some(w) = &end.watch {
+        watch_signals(w, errors.len(), end.output.is_some(), clear);
+    }
+    (errors.len(), warnings.len())
+}
+
+/// The marked span of `d`: its column and length, from 1.
+fn json_span(d: &Diagnostic) -> Option<(usize, usize)> {
+    match (&d.source, d.column) {
+        (Some(src), Some(c)) => {
+            let (start, len) = marker(src, c);
+            Some((start + 1, len))
+        }
+        _ => None,
+    }
+}
+
+/// [`present`] for `--message-format=json`: every diagnostic (the notes
+/// of the document's files, errors, warnings, hints), then the
+/// `finished` record.
+fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
+    let ctx = crate::explain::Context::current();
+    let mut all = crate::explain::explain(diagnostics, &ctx);
+    all.extend(tools.iter().cloned());
+    let cwd = std::env::current_dir().unwrap_or_default();
+    for d in &all {
+        let keep = d.severity != Severity::Note
+            || (d.file.as_deref().is_some_and(|f| {
+                let p = std::path::Path::new(f);
+                p.is_relative() || p.starts_with(&cwd)
+            }) && is_document_note(d));
+        if keep {
+            crate::json::diagnostic(d, false, json_span(d)).emit();
+        }
+    }
+    for h in document_hints() {
+        let d = h.diagnostic();
+        crate::json::diagnostic(&d, true, json_span(&d)).emit();
+    }
     let errors = all.iter().filter(|d| d.severity == Severity::Error).count();
-    let warnings = all.len() - errors;
-    let hints = document_hints();
-    write_hints(
-        &mut out,
-        &s,
-        &hints,
-        std::env::var("RETEX_HINTS").is_ok_and(|v| v == "all"),
-    );
-    let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
-    let wrote = match output {
-        Some((name, pages, bytes)) => format!(
-            "wrote {name} ({}, {} KB)",
+    let warnings = all
+        .iter()
+        .filter(|d| d.severity == Severity::Warning)
+        .count();
+    let status = match (end.output, errors) {
+        (None, _) => "failed",
+        (Some(_), 0) => "ok",
+        _ => "errors",
+    };
+    crate::json::Object::new("finished")
+        .str("status", status)
+        .opt_str("output", end.output.map(|o| o.0.as_str()))
+        .num("pages", end.output.map(|o| f64::from(o.1)))
+        .num("bytes", end.output.map(|o| o.2 as f64))
+        .num("seconds", Some(end.seconds))
+        .num("passes", Some(f64::from(end.passes)))
+        .num("errors", Some(errors as f64))
+        .num("warnings", Some(warnings as f64))
+        .str("log", end.log)
+        .num("version", Some(f64::from(crate::json::VERSION)))
+        .emit();
+    (errors, warnings)
+}
+
+/// The last line of a build. On a terminal that takes Unicode, a mark
+/// (`✓` or `✗`) and the facts separated by `·`; otherwise a sentence
+/// starting with `retex:`, as GNU programs write. Zero counts are left
+/// out, and so is the log when there is nothing in it to look at.
+fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy: bool) -> String {
+    let ok = errors == 0 && end.output.is_some();
+    let show_log = errors + warnings > 0 || config().verbose;
+    let passes = plural(end.passes as usize, "pass");
+    let secs = format!("{:.2} s", end.seconds);
+    if fancy {
+        let mut parts = Vec::new();
+        match (end.output, &end.kept) {
+            (Some((name, pages, bytes)), _) => {
+                let path = std::path::Path::new(&end.dir).join(name);
+                let url = crate::console::file_url(&path.to_string_lossy(), None, None);
+                parts.push(s.paint("1", &crate::console::link(&url, name)));
+                parts.push(plural(*pages as usize, "page"));
+                parts.push(format!("{} KB", bytes.div_ceil(1024)));
+            }
+            (None, Some(name)) => parts.push(format!(
+                "{} not updated (the previous one is kept)",
+                s.paint("1", name)
+            )),
+            (None, None) => parts.push("no PDF written".to_owned()),
+        }
+        let resumed = end.watch.as_ref().and_then(|w| w.resumed.as_deref());
+        parts.push(match (end.passes > 1, resumed) {
+            (true, Some(r)) => format!("{secs} ({r}, {passes})"),
+            (false, Some(r)) => format!("{secs} ({r})"),
+            (true, None) => format!("{secs} ({passes})"),
+            (false, None) => secs,
+        });
+        if let Some(n) = end
+            .watch
+            .as_ref()
+            .and_then(|w| w.previous_errors)
+            .filter(|&n| n > 0 && errors == 0)
+        {
+            parts.push(s.paint("1;32", &format!("fixed {}", plural(n, "error"))));
+        }
+        let mut counts = Vec::new();
+        if errors > 0 {
+            counts.push(s.paint("1;31", &plural(errors, "error")));
+        }
+        if warnings > 0 {
+            counts.push(s.paint("1;33", &plural(warnings, "warning")));
+        }
+        if !counts.is_empty() {
+            parts.push(counts.join(", "));
+        }
+        if show_log {
+            let url = crate::console::file_url(end.log, None, None);
+            parts.push(format!("log {}", crate::console::link(&url, end.log)));
+        }
+        let mark = if ok {
+            s.paint("1;32", "✓")
+        } else {
+            s.paint("1;31", "✗")
+        };
+        let time = match &end.watch {
+            Some(_) => format!("{} ", time_of_day()),
+            None => String::new(),
+        };
+        return format!("{mark} {time}{}", parts.join(" · "));
+    }
+    let with = match (errors, warnings) {
+        (0, 0) => String::new(),
+        (e, 0) => format!(" with {}", plural(e, "error")),
+        (0, w) => format!(" with {}", plural(w, "warning")),
+        (e, w) => format!(" with {} and {}", plural(e, "error"), plural(w, "warning")),
+    };
+    let what = match (end.output, &end.kept) {
+        (Some((name, pages, bytes)), _) => format!(
+            "wrote {name}{with} ({}, {} KB)",
             plural(*pages as usize, "page"),
             bytes.div_ceil(1024)
         ),
-        None => "no output".to_owned(),
+        (None, Some(name)) => format!("{name} not updated (the previous one is kept){with}"),
+        (None, None) => format!("no PDF written{with}"),
     };
-    let status = if errors > 0 {
-        s.paint("1;31", "retex")
+    let log = if show_log {
+        format!("; log in {}", end.log)
     } else {
-        s.paint("1;32", "retex")
+        String::new()
     };
-    let _ = writeln!(
-        out,
-        "{status}: {wrote} in {seconds:.2} s, {}; {}, {}{} (details in {log})",
-        if passes == 1 {
-            "1 pass".to_owned()
-        } else {
-            format!("{passes} passes")
-        },
-        plural(errors, "error"),
-        plural(warnings, "warning"),
-        if hints.is_empty() {
-            String::new()
-        } else {
-            format!(", {}", plural(hints.len(), "hint"))
-        },
-    );
+    let status = if ok {
+        s.paint("1;32", "retex")
+    } else {
+        s.paint("1;31", "retex")
+    };
+    let mut resumed = match end.watch.as_ref().and_then(|w| w.resumed.as_deref()) {
+        Some(r) => format!(", resumed {r}"),
+        None => String::new(),
+    };
+    if let Some(n) = end
+        .watch
+        .as_ref()
+        .and_then(|w| w.previous_errors)
+        .filter(|&n| n > 0 && errors == 0)
+    {
+        resumed.push_str(&format!(", fixing {}", plural(n, "error")));
+    }
+    format!("{status}: {what} in {secs}, {passes}{resumed}{log}")
 }
 
 #[cfg(test)]
@@ -439,8 +1022,139 @@ mod tests {
         write_one(&mut out, &Style { color: false }, &d);
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "error: Undefined control sequence \\foo\n  --> ./f.tex:12:11\n   |\n12 | Some \
+            "error: Undefined control sequence \\foo\n  --> f.tex:12:11\n   |\n12 | Some \
              text \\foo bar\n   |           ^^^^\n  │ help: did you mean \\fo?\n\n"
         );
+    }
+
+    fn outcome<'a>(output: Option<&'a (String, u32, u64)>, kept: Option<&str>) -> Outcome<'a> {
+        Outcome {
+            output,
+            kept: kept.map(str::to_owned),
+            dir: ".".to_owned(),
+            log: "l.log",
+            seconds: 0.5,
+            passes: 2,
+            watch: None,
+        }
+    }
+
+    #[test]
+    fn summary_lines() {
+        let s = Style { color: false };
+        let pdf = ("d.pdf".to_owned(), 3, 4000);
+        let line = |o: &Outcome, e, w, fancy| summary_line(&s, o, e, w, fancy);
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 0, 0, false),
+            "retex: wrote d.pdf (3 pages, 4 KB) in 0.50 s, 2 passes"
+        );
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 0, 0, true),
+            "✓ d.pdf · 3 pages · 4 KB · 0.50 s (2 passes)"
+        );
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 1, 2, false),
+            "retex: wrote d.pdf with 1 error and 2 warnings (3 pages, 4 KB) in 0.50 s, 2 passes; \
+             log in l.log"
+        );
+        assert_eq!(
+            line(&outcome(Some(&pdf), None), 0, 2, true),
+            "✓ d.pdf · 3 pages · 4 KB · 0.50 s (2 passes) · 2 warnings · log l.log"
+        );
+        assert_eq!(
+            line(&outcome(None, Some("d.pdf")), 1, 0, true),
+            "✗ d.pdf not updated (the previous one is kept) · 0.50 s (2 passes) · 1 error · log l.log"
+        );
+        assert_eq!(
+            line(&outcome(None, None), 1, 0, false),
+            "retex: no PDF written with 1 error in 0.50 s, 2 passes; log in l.log"
+        );
+    }
+
+    #[test]
+    fn many_errors_are_cut_short() {
+        let ds: Vec<Diagnostic> = (1..=25)
+            .map(|i| {
+                let mut d = Diagnostic::new(Severity::Error, format!("e{i}"));
+                d.file = Some("./f.tex".into());
+                d.line = Some(i);
+                d
+            })
+            .collect();
+        let refs: Vec<&Diagnostic> = ds.iter().collect();
+        let mut out = Vec::new();
+        write_some(&mut out, &Style { color: false }, &refs, "error", "l.log");
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(out.matches("  --> f.tex:").count(), 10, "{out}");
+        assert!(out.contains("\nerror: e11  f.tex:11\n"), "{out}");
+        assert!(out.contains("\nerror: e20  f.tex:20\n"), "{out}");
+        assert!(!out.contains("e21"), "{out}");
+        assert!(out.contains("… and 5 more errors (all in l.log)"), "{out}");
+    }
+
+    #[test]
+    fn short_form() {
+        let mut d = Diagnostic::new(Severity::Error, "undefined command \\textbff");
+        d.file = Some("./f.tex".into());
+        d.line = Some(5);
+        d.source = Some("Some \\textbff{bold}".into());
+        d.column = Some(13);
+        d.help = vec!["did you mean \\textbf?".into()];
+        let mut out = Vec::new();
+        write_short(&mut out, &Style { color: false }, &d, "error");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "f.tex:5:6: error: undefined command \\textbff (did you mean \\textbf?)\n"
+        );
+        let mut w = Diagnostic::new(Severity::Warning, "no PDF");
+        w.origin = Some("BibTeX".into());
+        let mut out = Vec::new();
+        write_short(&mut out, &Style { color: false }, &w, "warning");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "retex: warning (BibTeX): no PDF\n"
+        );
+    }
+
+    #[test]
+    fn watch_builds() {
+        let s = Style { color: false };
+        let w = WatchBuild {
+            document: "doc.tex".into(),
+            changed: Some("doc.tex".into()),
+            resumed: Some("from page 3".into()),
+            restarted: false,
+            previous_errors: Some(1),
+        };
+        let mut out = Vec::new();
+        watch_header(&mut out, &s, &w, false);
+        let head = String::from_utf8(out).unwrap();
+        assert!(head.starts_with("-- "), "{head}");
+        assert!(head.contains(" doc.tex changed ---"), "{head}");
+        let pdf = ("doc.pdf".to_owned(), 8, 9000);
+        let mut o = outcome(Some(&pdf), None);
+        o.passes = 1;
+        o.watch = Some(w);
+        let line = summary_line(&s, &o, 0, 0, true);
+        assert!(
+            line.ends_with(" doc.pdf · 8 pages · 9 KB · 0.50 s (from page 3) · fixed 1 error"),
+            "{line}"
+        );
+        let line = summary_line(&s, &o, 0, 0, false);
+        assert_eq!(
+            line,
+            "retex: wrote doc.pdf (8 pages, 9 KB) in 0.50 s, 1 pass, resumed from page 3, \
+             fixing 1 error"
+        );
+    }
+
+    #[test]
+    fn long_lines_are_cut_around_the_marker() {
+        let line = format!("{}\\foo{}", "a".repeat(100), "b".repeat(100));
+        let (cut, start) = fit_line(&line, 100, 40);
+        assert_eq!(cut.chars().count(), 40, "{cut}");
+        assert!(cut.starts_with('…') && cut.ends_with('…'), "{cut}");
+        assert_eq!(cut.chars().skip(start).take(4).collect::<String>(), "\\foo");
+        assert_eq!(fit_line("short", 2, 40), ("short".to_owned(), 2));
     }
 }

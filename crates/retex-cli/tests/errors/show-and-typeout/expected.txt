@@ -1,0 +1,5 @@
+note: width is 345.0pt  main.tex:4
+note: \mycmd=\long macro:#1->\textbf {#1}  main.tex:5
+note: \showthe: 15.0pt  main.tex:6
+note: \showbox: see the log  main.tex:7
+retex: wrote main.pdf (1 page, 3 KB) in <time> s, 2 passes

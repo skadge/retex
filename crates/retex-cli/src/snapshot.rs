@@ -278,6 +278,14 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
         };
         from_page = false;
         let mut data = Vec::new();
+        // Where the first pass of a build resumed.
+        if driver.pass == 1 {
+            driver.resumed = match (&resumed, pages.as_ref()) {
+                (Some(_), Some(p)) => Some(p.resumed_page()),
+                _ if !first => Some(0),
+                _ => None,
+            };
+        }
         if let Some(conn) = resumed {
             if let Some(p) = pages.as_mut() {
                 p.serve(conn, &mut data, driver.started);
@@ -313,7 +321,10 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
                     let _ = std::io::stdout().flush();
                     std::process::exit(i32::from(code));
                 }
-                crate::watch::wait(&crate::watch::Stamps::of(&driver.inputs));
+                match crate::watch::wait(&crate::watch::Stamps::of(&driver.inputs)) {
+                    crate::watch::Event::Changed(p) => driver.changed = Some(p),
+                    crate::watch::Event::Enter => crate::watch::restart(None),
+                }
                 driver.new_build();
                 from_page = true;
             }
@@ -394,7 +405,7 @@ fn fork_pass(
 /// new snapshot); otherwise runs the remaining passes completely.
 fn give_up(driver: &mut Driver) -> ! {
     if driver.watch {
-        crate::watch::restart();
+        crate::watch::restart(driver.changed.as_deref());
     }
     let code = driver.run(false);
     let _ = std::io::stdout().flush();
@@ -496,6 +507,7 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.0.push(match d.severity {
             Severity::Error => 0,
             Severity::Warning => 1,
+            Severity::Note => 2,
         });
         e.opt(&d.origin, |e, s| e.str(s));
         e.str(&d.message);
@@ -548,7 +560,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let diagnostics = d.vec(|d| {
         let severity = match d.u8()? {
             0 => Severity::Error,
-            _ => Severity::Warning,
+            1 => Severity::Warning,
+            _ => Severity::Note,
         };
         let mut x = Diagnostic::new(severity, String::new());
         x.origin = d.opt(Dec::str)?;
@@ -589,6 +602,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         log,
         // Profiles are of passes that are not resumed.
         profile: None,
+        tools: Vec::new(),
     })
 }
 
@@ -617,6 +631,7 @@ mod tests {
             watched: vec!["/x/f.png".into()],
             format: Some("/x/lualatex.fmt".into()),
             profile: None,
+            tools: Vec::new(),
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

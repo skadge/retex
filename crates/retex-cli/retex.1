@@ -65,9 +65,15 @@ when their inputs changed.
 Passes after the first resume from a snapshot of the process taken at
 \fB\ebegin{document}\fR, so the preamble runs once.
 
-By default the terminal shows short messages: each error and warning
-with the file, the line and the source text, an explanation and hints,
-then a summary.
+By default the terminal shows short messages: the errors, then the
+warnings, each with the file, the line and the source text, an
+explanation and hints, then a summary line.
+Errors do not stop the run (see
+.BR \-\-interactive ).
+What the document's own files write to the terminal
+(\fB\etypeout\fR, \fB\emessage\fR) or show (\fB\eshow\fR,
+\fB\eshowthe\fR, ...) is shown as notes, with the line; the messages
+of packages go to the log only.
 The log file is the same as LuaTeX's.
 Auxiliary files go to the hidden directory
 .BI .retex/ JOB \- HASH /
@@ -154,6 +160,38 @@ rebuild is in the same state as the previous build, the PDF is written
 at once with the previous build's following pages, then checked by the
 rest of the rebuild.
 An edit of the preamble restarts the program.
+On a terminal, each rebuild clears the screen (the scrollback keeps the
+earlier builds) and ends with a status line: the time, what changed,
+where the rebuild resumed, and whether the errors are fixed; through a
+pipe, a line with the time and the cause separates the builds.
+Errors never stop a rebuild.
+The window title shows whether the document is fine
+(\fB\[u2713]\fR or \fB\[u2717]\fR).
+Pressing Enter in the terminal starts a full rebuild.
+.TP
+.B \-\-notify
+With
+.BR \-\-watch ,
+notify when errors appear or are fixed (a desktop notification in
+iTerm2, WezTerm, Ghostty, kitty and foot; the bell elsewhere).
+.TP
+.B \-\-open
+Open the PDF in the system's viewer after the first build without
+errors.
+.TP
+.B \-\-no\-clear
+With
+.BR \-\-watch ,
+do not clear the screen for a rebuild.
+.TP
+.B \-\-interactive
+Stop at each error and ask what to do, as \*(TX does on a terminal
+(\fB\-interaction=errorstopmode\fR).
+By default
+.B retex
+reports every error and goes on, and so do the passes that follow; with
+.BR \-\-watch ,
+it never stops.
 .TP
 .BI \-\-passes= N
 Run at most
@@ -165,6 +203,88 @@ gives the classic single run.
 .B \-\-compat=lualatex
 LuaTeX's exact terminal output, one pass, auxiliary files next to the
 document.
+.TP
+.BR \-\-color= { auto , always , never }
+Colour the messages and the reports of the commands:
+.B auto
+(the default) when they go to a terminal (see
+.B NO_COLOR
+and
+.B CLICOLOR_FORCE
+below),
+.B always
+even into a pipe or a file
+.RB ( "retex \-\-color=always doc.tex 2>&1 | less \-R" ),
+or
+.BR never .
+.TP
+.BR \-\-message\-format= { human , short , json }
+.B human
+(the default): each message with the source line, a marker under the
+problem, notes and help.
+.BR short :
+one line per message,
+.IB FILE : LINE : COLUMN :
+.BR error :
+.I MESSAGE
+.RI ( HELP ),
+as compilers write them, which editors (vim's
+.BR :make ,
+Emacs's compilation mode, problem matchers) and terminals recognize.
+.B \-file\-line\-error
+selects
+.B short
+too.
+.BR json :
+JSON Lines on the standard output, one object per event, for editors
+and other tools: \fBdiagnostic\fR (severity, message, origin, file,
+line, column, end_column, source, notes, help), \fBpass\fR (a pass
+reruns, and why), \fBbuild-started\fR (with
+.BR \-\-watch ),
+\fBfinished\fR (status, output, pages, bytes, seconds, passes, errors,
+warnings, log, and the version of the schema, 1, unstable for now), and
+for the commands \fBprofile\fR and \fBexplain\fR.
+The human messages are not written.
+.TP
+.BR \-\-hyperlinks= { auto , always , never }
+Make the locations of the messages, the PDF and the log clickable
+(OSC 8 hyperlinks; the text does not change):
+.B auto
+(the default) on terminals known to support them (iTerm2, WezTerm,
+kitty, foot, Ghostty, Alacritty, Konsole, VTE terminals such as GNOME
+Terminal, Windows Terminal, VS Code), not inside
+.B screen
+or
+.BR tmux .
+.TP
+.BI \-\-hyperlink\-format= FORMAT
+Where a location opens:
+.B file
+(the default: the file, with the system's handler),
+.BR vscode ,
+.BR vscodium ,
+.BR cursor ,
+.BR textmate ,
+.B macvim
+(the editor, at the line),
+.B kitty
+(kitty's open actions, at the line), or a template with
+.BR {path} ,
+.BR {line} ,
+.B {column}
+and
+.BR {host} .
+Also
+.BR RETEX_HYPERLINK_FORMAT .
+.TP
+.BR \-q ", " \-\-quiet
+Show only the errors, and the summary line only when the build failed;
+no progress line.
+.TP
+.B \-\-verbose
+Show every warning in full (by default more than three layout warnings,
+such as lines too wide, are shown on one line each, and long lists are
+cut short), the passes run and why, and the tools run.
 .TP
 .BI \-\-stacks= FILE
 With
@@ -183,10 +303,11 @@ Write a PDF file (the default), a DVI file, or one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, with the
 text searchable).
 .TP
-.B \-\-version
-Print the version and exit.
+.BR \-v ", " \-\-version
+Print the version, with the \*(TX Live release and the \*(LX version
+it finds, and exit.
 .TP
-.B \-\-help
+.BR \-h ", " \-\-help
 Print a summary of the options and exit.
 .SS "LuaTeX options"
 .TP
@@ -205,7 +326,14 @@ for the output files instead of the name of the input file.
 .BR scrollmode
 or
 .BR errorstopmode
-(the default: stop at errors and ask, in a terminal).
+(the default:
+.BR nonstopmode ,
+or
+.B errorstopmode
+with
+.B \-\-interactive
+or
+.BR \-\-compat=lualatex ).
 .TP
 .B \-halt\-on\-error
 Stop at the first error.
@@ -282,7 +410,25 @@ none.
 The date of the document and of the PDF file, for reproducible output.
 .TP
 .B NO_COLOR
-No colours in the terminal messages.
+No colours in the terminal messages (if not empty).
+Colours are also left out when the messages do not go to a terminal, or
+when
+.B TERM
+is
+.BR dumb ,
+which also turns off the progress line.
+.TP
+.BR LC_ALL ", " LC_CTYPE ", " LANG
+Unless the locale's character set is UTF-8, the messages use ASCII for
+their symbols (\fB|\fR for \fB\[u2502]\fR, \fB...\fR for
+\fB\[u2026]\fR).
+.TP
+.B CLICOLOR_FORCE
+Colours even when the messages do not go to a terminal (if set to
+anything but
+.B 0
+or nothing), e.g.
+.BR "retex doc.tex 2>&1 | less \-R" .
 .TP
 .B TEXEDIT
 The editor to run when \fBE\fR is answered at an error prompt.
@@ -305,8 +451,17 @@ The log file and the auxiliary files of the document, by default.
 The LaTeX format, built at the first run.
 .\"=====================================================================
 .SH "EXIT STATUS"
-0 if the document was typeset without errors, 1 if there were errors,
-2 for a bad command line.
+0 if the document was typeset without errors, 1 if there were errors
+(including those of BibTeX, biber and makeindex), 2 for a bad command
+line.
+Warnings and \fB\eshow\fR never change the exit status (in the
+default output mode).
+Interrupted by Ctrl-C (which also ends
+.BR \-\-watch ),
+the status is 130, and the terminal is left clean.
+101 for an internal error (a bug in
+.BR retex ,
+reported as such).
 .\"=====================================================================
 .SH "SEE ALSO"
 .BR lualatex (1),
