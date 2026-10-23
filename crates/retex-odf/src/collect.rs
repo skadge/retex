@@ -22,6 +22,10 @@ pub struct Run {
     pub color: [f64; 3],
     /// Whether the run is text in the slide (not drawn in a picture).
     pub taken: bool,
+    /// Whether a line of a paragraph ends after the run, and whether at a
+    /// hyphenation (its hyphen is not text).
+    pub eol: bool,
+    pub hyphen: bool,
 }
 
 /// A marked-content sequence.
@@ -36,6 +40,9 @@ pub struct Node {
     pub start: (f64, f64),
     pub end: (f64, f64),
     pub items: Vec<Item>,
+    /// Whether a line of a paragraph ends after the sequence (a formula
+    /// drawn as a picture).
+    pub eol: bool,
 }
 
 #[derive(Debug)]
@@ -75,9 +82,35 @@ impl Node {
         }
     }
 
+    /// Notes that a line of a paragraph ends after the node's content:
+    /// on its last run, or on its last sequence drawn as a picture.
+    fn end_line(&mut self, hyphen: bool) {
+        match self.items.last_mut() {
+            Some(Item::Run(r)) => {
+                r.eol = true;
+                r.hyphen = hyphen;
+            }
+            Some(Item::Node(n)) => {
+                n.eol |= CAPTURED.contains(&n.role.as_str());
+                n.end_line(hyphen);
+            }
+            _ => {}
+        }
+    }
+
     /// The numeric property `key` of the node's mark.
     pub fn num(&self, key: &str) -> Option<f64> {
         self.mark.prop(key)?.parse().ok()
+    }
+
+    /// Calls `f` on the node and on each of its descendants.
+    pub fn each_node<'a>(&'a self, f: &mut dyn FnMut(&'a Node)) {
+        f(self);
+        for i in &self.items {
+            if let Item::Node(n) = i {
+                n.each_node(f);
+            }
+        }
     }
 
     /// Whether the node or a descendant has role `role`.
@@ -92,7 +125,7 @@ impl Node {
 }
 
 impl Node {
-    /// The tree, for `RETEX_ODP_DEBUG`.
+    /// The tree, for `RETEX_ODF_DEBUG`.
     pub fn dump(&self, depth: usize, out: &mut String) {
         use std::fmt::Write as _;
         let pad = "  ".repeat(depth);
@@ -140,6 +173,10 @@ pub struct PageData {
     pub annotations: Vec<retex_svg::Annotation>,
     /// beamer's notes of the slide.
     pub notes: Vec<String>,
+    /// LaTeX's text block (`[x, y, width, height]`), and the language
+    /// (`\languagename`).
+    pub text_block: Option<[f64; 4]>,
+    pub language: Option<String>,
 }
 
 /// Roles whose content is drawn in its own picture (for `math`, what
@@ -180,7 +217,7 @@ impl<'a> Probe<'a> {
 impl Hooks for Probe<'_> {
     fn begin(&mut self, id: usize, mark: &Mark, _at: (f64, f64)) -> bool {
         self.stack
-            .push((id, mark.tag == "ODP" && mark.prop("R") == Some("math")));
+            .push((id, mark.tag == "ODF" && mark.prop("R") == Some("math")));
         false
     }
 
@@ -206,15 +243,20 @@ pub struct Collector {
     pictures: HashSet<usize>,
     /// The page's size.
     size: (f64, f64),
+    /// Whether for the text front end: floats are drawn in groups of
+    /// their own (for what they draw outside pictures: rules, boxes),
+    /// tabulars are tables.
+    text: bool,
 }
 
 impl Collector {
-    pub fn new(pictures: HashSet<usize>) -> Collector {
+    pub fn new(pictures: HashSet<usize>, text: bool) -> Collector {
         Collector {
             pages: Vec::new(),
             stack: Vec::new(),
             pictures,
             size: (0.0, 0.0),
+            text,
         }
     }
 
@@ -249,7 +291,7 @@ impl Hooks for Collector {
     }
 
     fn begin(&mut self, id: usize, mark: &Mark, at: (f64, f64)) -> bool {
-        let role = if mark.tag == "ODP" {
+        let role = if mark.tag == "ODF" {
             mark.prop("R").unwrap_or_default().to_owned()
         } else if mark.tag == "Included"
             && !self
@@ -263,7 +305,13 @@ impl Hooks for Collector {
         } else {
             String::new()
         };
-        let captured = CAPTURED.contains(&role.as_str());
+        let role = if self.text && role == "mathc" && mark.prop("Table").is_some() {
+            "table".to_owned()
+        } else {
+            role
+        };
+        let captured = CAPTURED.contains(&role.as_str())
+            || (self.text && (role == "float" || role == "table"));
         self.stack.push(Node {
             id,
             role,
@@ -271,6 +319,7 @@ impl Hooks for Collector {
             start: at,
             end: at,
             items: Vec::new(),
+            eol: false,
         });
         captured
     }
@@ -279,8 +328,28 @@ impl Hooks for Collector {
         self.pop(at);
     }
 
-    fn point(&mut self, mark: &Mark, _at: (f64, f64)) {
-        if mark.tag != "ODP" {
+    fn point(&mut self, mark: &Mark, at: (f64, f64)) {
+        if mark.tag != "ODF" {
+            return;
+        }
+        // A label: a node of its own, where it is.
+        if mark.prop("R") == Some("label") {
+            if let Some(top) = self.stack.last_mut() {
+                top.items.push(Item::Node(Node {
+                    id: usize::MAX,
+                    role: "bookmark".into(),
+                    mark: mark.clone(),
+                    start: at,
+                    end: at,
+                    ..Node::default()
+                }));
+            }
+            return;
+        }
+        if let Some(r @ ("eol" | "hyphen")) = mark.prop("R") {
+            if let Some(top) = self.stack.last_mut() {
+                top.end_line(r == "hyphen");
+            }
             return;
         }
         if mark.prop("R") == Some("note")
@@ -290,6 +359,16 @@ impl Hooks for Collector {
             return;
         }
         let num = |k| mark.prop(k).and_then(|v| v.parse::<f64>().ok());
+        if let (Some(x), Some(y), Some(w), Some(h), Some(page)) = (
+            num("TL"),
+            num("TT"),
+            num("TW"),
+            num("TH"),
+            self.pages.last_mut(),
+        ) {
+            page.text_block = Some([at.0 + x, at.1 + y, w, h]);
+            page.language = mark.prop("Lang").map(str::to_owned);
+        }
         if let (Some(f), Some(page)) = (num("Frame"), self.pages.last_mut()) {
             page.frame = Some((f as i64, num("Part").unwrap_or(0.0) as i64));
         }
@@ -364,6 +443,8 @@ impl Hooks for Collector {
                 font: run.font.to_owned(),
                 color: run.color,
                 taken,
+                eol: false,
+                hyphen: false,
             }));
         }
         taken

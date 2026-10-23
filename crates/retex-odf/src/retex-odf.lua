@@ -1,0 +1,544 @@
+-- retex-odf.lua: loaded by retex before the document for
+-- --output-format=odp and odt (see docs/design/odf.md). It marks the document's structure in the
+-- PDF with marked content of tag /ODF, which the conversion to
+-- OpenDocument reads:
+--
+--   paragraphs   /ODF <</R (p) /W hsize /A (j|l|r|c) /D listdepth
+--                  /M totalleftmargin /I parindent /B baselineskip
+--                  /E (environment)>> BDC
+--                at the start of the first line's box and EMC at the end
+--                of the last line's box, both at their positions (the
+--                literals move the origin to the current point); the
+--                ends of the other lines /ODF <</R (eol)>> DP, or
+--                (hyphen) after a hyphenation;
+--   headings     /H level /N number in the mark of a heading's paragraph
+--                (\@startsection's with a skip after; chapter heads, of
+--                level 0 and one number for their paragraphs);
+--   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
+--                (fn) around footnotes' texts, (fnmark) around their
+--                marks; /ODF <</R (float) /K (type)>> BDC around floats,
+--                (caption) around captions, (capnum) around their
+--                numbers; /ODF <</R (label) /K (key)>> DP at \label,
+--                /ODF <</R (ref) /K (key)>> BDC around \ref;
+--   mathematics  R (math): inline, only characters (kept as text);
+--                (mathc): inline, built (fractions, roots, stacked
+--                scripts); (mathd): displayed;
+--   tabulars     (mathc) with /Table 1, or (table) for those that hold
+--                paragraphs; their rows /ODF <</R (row) /T t /B b>> BDC
+--                and cells /ODF <</R (cell) /S span /L l /R r>> BDC;
+--   beamer       R (title) around the frame title; (header), (footer),
+--                (sidebar), (navigation), (background) around the
+--                theme's parts; on title pages, (doctitle), (subtitle),
+--                (author), (institute), (date) around their texts;
+--   pictures     R (picture) around pgf (TikZ) pictures;
+--   lists        R (label) around the labels of list items;
+--   pages        /ODF <</Frame n /Slide k /Part p>> DP: the number of
+--                beamer's frame (counted by this code), the slide in it,
+--                and the page of a frame with frame breaks;
+--                /ODF <</TL x /TT y /TW w /TH h /Lang (name)>> DP:
+--                LaTeX's text block, from the page box's corner, and the
+--                language;
+--   notes        /ODF <</R (note) /T <UTF-8 text>>> DP: the text of
+--                beamer's notes of a slide.
+
+retexodf = retexodf or {}
+
+local bp = 72 / 72.27 / 65536
+
+local function num(v)
+  return string.format("%.3f", (v or 0) * bp)
+end
+
+local function literal(data)
+  local n = node.new("whatsit", "pdf_literal")
+  n.mode = 0
+  n.data = data
+  return n
+end
+
+local function count(name)
+  local ok, v = pcall(function() return tex.count[name] end)
+  return ok and v or nil
+end
+
+local function dimen(name)
+  local ok, v = pcall(function() return tex.dimen[name] end)
+  return ok and v or 0
+end
+
+local HLIST = node.id("hlist")
+local VLIST = node.id("vlist")
+local RULE = node.id("rule")
+local GLUE = node.id("glue")
+local KERN = node.id("kern")
+local PENALTY = node.id("penalty")
+local DISC = node.id("disc")
+local WHATSIT = node.id("whatsit")
+local AUTOMATIC
+for k, v in pairs(node.subtypes("disc")) do
+  if v == "automatic" then
+    AUTOMATIC = k
+  end
+end
+
+-- The alignment of the paragraph being broken: from the stretch of
+-- \leftskip and \rightskip.
+local function alignment()
+  local function stretches(g)
+    return g and (g.stretch or 0) ~= 0
+  end
+  local l, r = stretches(tex.leftskip), stretches(tex.rightskip)
+  if l and r then
+    return "c"
+  elseif r then
+    return "l"
+  elseif l then
+    return "r"
+  end
+  return "j"
+end
+
+luatexbase.add_to_callback("post_linebreak_filter", function(head)
+  local first, last
+  for n in node.traverse_id(HLIST, head) do
+    first = first or n
+    last = n
+  end
+  if not first then
+    return true
+  end
+  local env = token.get_macro("@currenvir") or ""
+  local heading = ""
+  if retexodf.heading then
+    heading = string.format(" /H %d /N %d", retexodf.heading, retexodf.headings)
+  end
+  local props = string.format(
+    "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s>> BDC",
+    num(tex.hsize), alignment(), count("@listdepth") or 0,
+    num(dimen("@totalleftmargin")), num(tex.parindent),
+    num(tex.baselineskip and tex.baselineskip.width), env:gsub("[()\\]", ""), heading)
+  local b = literal(props)
+  if first.head then
+    first.head = node.insert_before(first.head, first.head, b)
+  else
+    first.head = b
+  end
+  local e = literal("EMC")
+  if last.head then
+    node.insert_after(last.head, node.tail(last.head), e)
+  else
+    last.head = e
+  end
+  -- The ends of the lines but the last, (hyphen) where a line is broken
+  -- at a hyphenation (not after a hyphen of the text).
+  for n in node.traverse_id(HLIST, head) do
+    local d = n ~= last and n.head and node.tail(n.head)
+    while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT) do
+      d = d.prev
+    end
+    if d then
+      local hyphen = d.id == DISC and d.subtype ~= AUTOMATIC
+      node.insert_after(n.head, d, literal(hyphen and "/ODF <</R (hyphen)>> DP" or "/ODF <</R (eol)>> DP"))
+    end
+  end
+  if not retexodf.keep then
+    retexodf.heading = nil
+  end
+  return true
+end, "retexodf.paragraphs")
+
+-- Whether a formula is built: rules (fractions, roots) or stacked boxes.
+local function built(h)
+  for n in node.traverse(h) do
+    if n.id == RULE or n.id == VLIST then
+      return true
+    end
+    if n.id == HLIST and n.head and built(n.head) then
+      return true
+    end
+  end
+  return false
+end
+
+local LITERAL = node.subtype("pdf_literal")
+
+-- Whether a list holds paragraphs (beamer's columns are vertically
+-- centred in mathematics: not a formula) or a title page's parts (in
+-- tabulars, set in mathematics).
+local function holds_text(h)
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if role == "p" or role == "doctitle" or role == "subtitle" or role == "author"
+          or role == "institute" or role == "date" then
+        return true
+      end
+    end
+    if (n.id == HLIST or n.id == VLIST) and n.head and holds_text(n.head) then
+      return true
+    end
+  end
+  return false
+end
+
+local ALIGNMENT, CELL
+for k, v in pairs(node.subtypes("hlist")) do
+  if v == "alignment" then
+    ALIGNMENT = k
+  elseif v == "cell" then
+    CELL = k
+  end
+end
+local RUNNING = -1073741824
+
+-- Marks a list around its content.
+local function wrap(box, open)
+  if box.head then
+    box.head = node.insert_before(box.head, box.head, literal(open))
+    node.insert_after(box.head, node.tail(box.head), literal("EMC"))
+  else
+    box.head = literal(open)
+    node.insert_after(box.head, box.head, literal("EMC"))
+  end
+end
+
+-- Whether a cell has a vertical rule at its start (`first`) or end.
+local function vrule(cell, first)
+  local n = first and cell.head or node.tail(cell.head)
+  for _ = 1, 4 do
+    if not n then
+      return false
+    end
+    if n.id == RULE and n.height == RUNNING and n.width > 0 then
+      return true
+    end
+    n = first and n.next or n.prev
+  end
+  return false
+end
+
+-- The rows and cells of a tabular's alignment, marked: /ODF <</R (row)
+-- /T t /B b>> (rules above and below), /ODF <</R (cell) /S span /L l
+-- /R r>> (columns spanned, rules left and right). The cells a cell spans
+-- are empty boxes in LuaTeX.
+local function mark_rows(h)
+  local found = false
+  for n in node.traverse(h) do
+    if n.id == VLIST and n.head then
+      local rows, rule = {}, false
+      for m in node.traverse(n.head) do
+        if m.id == HLIST and m.subtype == ALIGNMENT then
+          rows[#rows + 1] = { box = m, top = rule }
+          rule = false
+        elseif m.id == RULE then
+          rule = true
+        end
+      end
+      for i, row in ipairs(rows) do
+        found = true
+        local cells = {}
+        for c in node.traverse_id(HLIST, row.box.head) do
+          if c.subtype == CELL then
+            if c.head or #cells == 0 then
+              cells[#cells + 1] = { box = c, span = 1 }
+            else
+              cells[#cells].span = cells[#cells].span + 1
+            end
+          end
+        end
+        for _, c in ipairs(cells) do
+          wrap(c.box, string.format("/ODF <</R (cell) /S %d /L %d /R %d>> BDC", c.span,
+            c.box.head and vrule(c.box, true) and 1 or 0, c.box.head and vrule(c.box, false) and 1 or 0))
+        end
+        wrap(row.box, string.format("/ODF <</R (row) /T %d /B %d>> BDC", row.top and 1 or 0,
+          (i == #rows and rule) and 1 or 0))
+      end
+    elseif n.id == HLIST and n.head and mark_rows(n.head) then
+      found = true
+    end
+  end
+  return found
+end
+
+-- Whether a list holds a title page's parts (in a tabular).
+local function holds_title(h)
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if role == "doctitle" or role == "subtitle" or role == "author" or role == "institute"
+          or role == "date" then
+        return true
+      end
+    end
+    if (n.id == HLIST or n.id == VLIST) and n.head and holds_title(n.head) then
+      return true
+    end
+  end
+  return false
+end
+
+luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
+  if not head then
+    return head
+  end
+  -- A tabular is a formula (unless it holds text: paragraphs, a title
+  -- page's parts) that is a table, its rows and cells marked.
+  local env = token.get_macro("@currenvir") or ""
+  local table = display ~= "display" and env:find("^tabular") and not holds_title(head)
+    and mark_rows(head)
+  if holds_text(head) then
+    if table then
+      head = node.insert_before(head, head, literal("/ODF <</R (table)>> BDC"))
+      node.insert_after(head, node.tail(head), literal("EMC"))
+    end
+    return head
+  end
+  local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
+  head = node.insert_before(head, head,
+    literal("/ODF <</R (" .. role .. (table and ") /Table 1" or ")") .. ">> BDC"))
+  node.insert_after(head, node.tail(head), literal("EMC"))
+  return head
+end, "retexodf.math")
+
+-- The vertical list each paragraph was set in (the frame's body, a
+-- column, a block's body) gets a number, written in the paragraphs'
+-- marks as /V: paragraphs of one list make one text frame. The lists are
+-- numbered in the order of the page, counting only those that hold
+-- paragraphs, so that the pages of a frame number them alike.
+local function number_lists(head, state)
+  local here
+  for n in node.traverse(head) do
+    if n.id == HLIST and n.head then
+      local b = n.head
+      if b.id == WHATSIT and b.subtype == LITERAL and b.data
+          and b.data:find("^/ODF <</R %(p%)") and not b.data:find("/V ", 1, true) then
+        if not here then
+          state.n = state.n + 1
+          here = state.n
+        end
+        b.data = b.data:gsub(">> BDC$", string.format(" /V %d>> BDC", here))
+      end
+      number_lists(n.head, state)
+    elseif n.id == VLIST and n.head then
+      number_lists(n.head, state)
+    end
+  end
+end
+
+luatexbase.add_to_callback("pre_shipout_filter", function(box)
+  if box.head then
+    number_lists(box.head, { n = 0 })
+  end
+  -- LaTeX's text block, from the page's top left corner: the page box
+  -- is the side margin and the text width wide.
+  local width = dimen("textwidth")
+  if width > 0 and box.head then
+    local lang = (token.get_macro("languagename") or "english"):gsub("[^%w]", "")
+    local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)>> DP",
+      num(box.width - width), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
+      num(width), num(dimen("textheight")), lang))
+    box.head = node.insert_before(box.head, box.head, p)
+  end
+  -- The frames' own count: beamer's frame number stays the same for
+  -- frames that are not counted (section pages).
+  local frame = count("retexodf@frames")
+  local slide = count("beamer@slideinframe")
+  -- The pages of a frame with frame breaks are frames of their own.
+  local part = count("beamer@autobreakcount") or 0
+  if frame and slide then
+    local p = literal(string.format("/ODF <</Frame %d /Slide %d /Part %d>> DP", frame, slide, part))
+    if box.head then
+      box.head = node.insert_before(box.head, box.head, p)
+    else
+      box.head = p
+    end
+  end
+  return true
+end, "retexodf.pages")
+
+-- The text of a box: paragraphs on lines of their own, list items after
+-- a bullet (their labels left out).
+local GLYPH = node.id("glyph")
+
+local function text_of(head, out, stack)
+  for n in node.traverse(head) do
+    local skip = false
+    for _, k in ipairs(stack) do
+      if k == "label" then
+        skip = true
+      end
+    end
+    if n.id == GLYPH and not skip then
+      if n.components then
+        text_of(n.components, out, stack)
+      elseif n.char < 0xE000 or (n.char > 0xF8FF and n.char < 0x110000) then
+        out[#out + 1] = utf8.char(n.char)
+      end
+    elseif n.id == GLUE and not skip then
+      if #out > 0 and out[#out] ~= " " and out[#out] ~= "\n" then
+        out[#out + 1] = " "
+      end
+    elseif (n.id == HLIST or n.id == VLIST) and n.head then
+      text_of(n.head, out, stack)
+    elseif n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if role then
+        if role == "p" and #out > 0 then
+          out[#out + 1] = "\n"
+        elseif role == "label" then
+          out[#out + 1] = "\u{2022} "
+        end
+        stack[#stack + 1] = role
+      elseif n.data:find("BDC", 1, true) or n.data:find("BMC", 1, true) then
+        stack[#stack + 1] = ""
+      elseif n.data == "EMC" then
+        stack[#stack] = nil
+      end
+    end
+  end
+end
+
+-- beamer's notes of a slide (typeset in box `notes`): a point of role
+-- (note) with the text, in the frame's box `frame`.
+function retexodf.notes(notes, frame)
+  local out = {}
+  text_of(tex.getbox(notes).head, out, {})
+  local text = table.concat(out):gsub("^%s+", ""):gsub("%s+$", "")
+  local box = tex.getbox(frame)
+  if text == "" or not box then
+    return
+  end
+  local hex = text:gsub(".", function(c) return string.format("%02X", c:byte()) end)
+  local p = literal("/ODF <</R (note) /T <" .. hex .. ">>> DP")
+  if box.head then
+    box.head = node.insert_before(box.head, box.head, p)
+  else
+    box.head = p
+  end
+end
+
+-- A mark of role `role` with key `key` (a label's, a float's type):
+-- `kind` BDC (a sequence) or DP (a point).
+function retexodf.keyed(role, key, kind)
+  local k = key:gsub("[\\()]", function(c) return "\\" .. c end)
+  node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, k, kind)))
+end
+
+local tex_code = [[
+\protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
+\protected\def\retexodf@e{\pdfextension literal{EMC}}%
+\protected\def\retexodf@k#1#2#3{\directlua{retexodf.keyed("#1", "\luaescapestring{\detokenize\expandafter{#2}}", "#3")}}%
+\protected\def\retexodf@capnum{\leavevmode\retexodf@b{capnum}}%
+\def\retexodf@part#1#2{\addtobeamertemplate{#1}{\retexodf@b{#2}}{\retexodf@e}}%
+\def\retexodf@wrap#1#2{%
+  \ifx#1\@empty\else
+    \expandafter\let\csname retexodf@#2\endcsname#1%
+    \edef#1{\noexpand\leavevmode\noexpand\retexodf@b{#2}\expandafter\noexpand\csname retexodf@#2\endcsname
+      \noexpand\retexodf@e}%
+  \fi}%
+\def\retexodf@titlepage{%
+  \begingroup
+  \retexodf@wrap\inserttitle{doctitle}%
+  \retexodf@wrap\insertsubtitle{subtitle}%
+  \retexodf@wrap\insertauthor{author}%
+  \retexodf@wrap\insertinstitute{institute}%
+  \retexodf@wrap\insertdate{date}}%
+\newbox\retexodf@notebox
+\newcount\retexodf@frames
+\def\retexodf@notes{%
+  \ifx\beamer@notes\@empty\ifx\beamer@noteitems\@empty\else\retexodf@@notes\fi
+  \else\retexodf@@notes\fi}%
+\def\retexodf@@notes{%
+  \setbox\retexodf@notebox\vbox{\hsize=6in \normalfont\beamer@notes
+    \ifx\beamer@noteitems\@empty\else\begin{itemize}\beamer@noteitems\end{itemize}\fi}%
+  \directlua{retexodf.notes(\number\retexodf@notebox, \number\beamer@framebox)}}%
+\def\retexodf@beamer{%
+  \let\retexodf@frame\frame
+  \def\frame{\global\advance\retexodf@frames\@ne\retexodf@frame}%
+  \let\retexodf@notesend\beamer@framenotesend
+  \def\beamer@framenotesend{\retexodf@notes\retexodf@notesend}%
+  \retexodf@part{frametitle}{title}%
+  \retexodf@part{headline}{header}%
+  \retexodf@part{footline}{footer}%
+  \retexodf@part{sidebar left}{sidebar}%
+  \retexodf@part{sidebar right}{sidebar}%
+  \retexodf@part{navigation symbols}{navigation}%
+  \retexodf@part{background canvas}{background}%
+  \retexodf@part{background}{background}%
+  \addtobeamertemplate{title page}{\retexodf@titlepage}{\endgroup}}%
+\def\retexodf@pgf{%
+  \let\retexodf@bp\pgfsys@beginpicture
+  \let\retexodf@ep\pgfsys@endpicture
+  \def\pgfsys@beginpicture{\retexodf@b{picture}\retexodf@bp}%
+  \def\pgfsys@endpicture{\retexodf@ep\retexodf@e}}%
+\let\retexodf@item\@item
+\def\@item[#1]{\retexodf@item[{\retexodf@b{label}#1\retexodf@e}]}%
+% \maketitle's parts are marked in classes known to typeset them alike.
+\let\retexodf@title\@empty
+\def\retexodf@titled#1{\@ifclassloaded{#1}{\def\retexodf@title{#1}}{}}%
+\def\retexodf@heading#1{\directlua{retexodf.heading = \number#1
+  retexodf.headings = (retexodf.headings or 0) + 1}}%
+\def\retexodf@latex{%
+  \retexodf@titled{article}\retexodf@titled{report}\retexodf@titled{book}%
+  \retexodf@titled{IEEEtran}\retexodf@titled{scrartcl}\retexodf@titled{scrreprt}%
+  \retexodf@titled{scrbook}%
+  \ifx\retexodf@title\@empty\else
+    \let\retexodf@maketitle\maketitle
+    \def\maketitle{\retexodf@wrap\@title{doctitle}\retexodf@wrap\@author{author}%
+      \retexodf@wrap\@date{date}\retexodf@maketitle}%
+  \fi
+  \ifdefined\@startsection
+    \let\retexodf@startsection\@startsection
+    \def\@startsection##1##2{\def\retexodf@level{##2}\retexodf@startsection{##1}{##2}}%
+    \let\retexodf@sect\@sect
+    \def\@sect##1##2##3##4##5{\@tempskipa##5\relax
+      \ifdim\@tempskipa>\z@\retexodf@heading{##2}\fi
+      \retexodf@sect{##1}{##2}{##3}{##4}{##5}}%
+    \let\retexodf@ssect\@ssect
+    \def\@ssect##1##2##3{\@tempskipa##3\relax
+      \ifdim\@tempskipa>\z@\retexodf@heading\retexodf@level\fi
+      \retexodf@ssect{##1}{##2}{##3}}%
+    \let\retexodf@xsect\@xsect
+    \def\@xsect{\directlua{retexodf.heading = nil}\retexodf@xsect}%
+  \fi
+  \ifdefined\@makefntext
+    \let\retexodf@makefntext\@makefntext
+    \long\def\@makefntext##1{\retexodf@b{fn}\retexodf@makefntext{##1}\par\retexodf@e}%
+    \let\retexodf@makefnmark\@makefnmark
+    \def\@makefnmark{\retexodf@b{fnmark}\retexodf@makefnmark\retexodf@e}%
+  \fi
+  \ifdefined\@xfloat
+    \let\retexodf@xfloat\@xfloat
+    \def\@xfloat##1[##2]{\retexodf@xfloat{##1}[{##2}]\retexodf@k{float}{##1}{BDC}}%
+    \let\retexodf@endfloatbox\@endfloatbox
+    \def\@endfloatbox{\par\retexodf@e\retexodf@endfloatbox}%
+  \fi
+  \ifdefined\@makecaption
+    \let\retexodf@makecaption\@makecaption
+    \long\def\@makecaption##1##2{\retexodf@b{caption}%
+      \retexodf@makecaption{\retexodf@capnum##1\retexodf@e}{##2}\retexodf@e}%
+  \fi
+  \let\retexodf@label\label
+  \def\label##1{\retexodf@k{label}{##1}{DP}\retexodf@label{##1}}%
+  \let\retexodf@ref\ref
+  \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
+  \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%
+  \ifdefined\@makechapterhead
+    \retexodf@chapter\@makechapterhead
+    \retexodf@chapter\@makeschapterhead
+  \fi}%
+\def\retexodf@chapter#1{%
+  \expandafter\let\csname retexodf@\string#1\endcsname#1%
+  \edef#1##1{\noexpand\retexodf@heading\z@\noexpand\directlua{retexodf.keep = true}%
+    \expandafter\noexpand\csname retexodf@\string#1\endcsname{##1}%
+    \noexpand\directlua{retexodf.keep = nil retexodf.heading = nil}}}%
+\AtBeginDocument{%
+  \@ifclassloaded{beamer}{\retexodf@beamer}{%
+    \ifdefined\AddToHook\AddToHook{begindocument/end}{\retexodf@latex}\else\retexodf@latex\fi}%
+  \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi}%
+]]
+local lines = {}
+for l in tex_code:gmatch("[^\n]+") do
+  lines[#lines + 1] = l
+end
+tex.print(luatexbase.registernumber("catcodetable@atletter"), lines)

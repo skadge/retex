@@ -1,0 +1,1023 @@
+//! Paragraphs as the support code marks them: their lines, list labels
+//! and spans, shared by the presentation and the text front ends.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use crate::collect::{CAPTURED, Item, Node, Picture, Run};
+use crate::styles::{Fonts, StyleSet, escape, pt, text_content, text_props};
+
+/// What a page's tree holds, in order.
+pub enum Block<'a> {
+    /// A paragraph: its runs, with the pictures (`Hole`) in its lines.
+    Para {
+        node: &'a Node,
+        parts: Vec<Part<'a>>,
+        class: Option<&'static str>,
+    },
+    /// Text outside paragraphs.
+    Loose {
+        runs: Vec<&'a Run>,
+        class: Option<&'static str>,
+    },
+    /// A sequence drawn as a picture.
+    Region(&'a Node),
+    /// An image.
+    Image(&'a Picture),
+    /// What TeX put between the lines of a paragraph from elsewhere (a
+    /// footnote's text, a float, between the columns or pages it is split
+    /// across).
+    Nested(&'a Node),
+}
+
+pub enum Part<'a> {
+    Run(&'a Run),
+    /// A picture in a line.
+    Hole(Hole<'a>),
+    /// A list item's label.
+    Label(&'a Node),
+}
+
+/// A picture in a line of a paragraph.
+#[derive(Clone, Copy)]
+pub enum Hole<'a> {
+    Image(&'a Picture),
+    /// A formula that is not all text.
+    Math(&'a Node),
+    /// Another sequence drawn as a picture.
+    Region(&'a Node),
+}
+
+impl Hole<'_> {
+    /// The sequence of a picture other than a formula.
+    pub fn region(&self) -> Option<usize> {
+        match self {
+            Hole::Region(n) => Some(n.id),
+            _ => None,
+        }
+    }
+}
+
+/// The roles of what TeX puts between the lines of a paragraph from
+/// elsewhere (and, for the text front end, tables).
+pub const NESTED: &[&str] = &["fn", "float"];
+pub const TEXT_NESTED: &[&str] = &["fn", "float", "table"];
+
+/// The presentation class of the text of a role.
+pub fn class_of(role: &str) -> Option<&'static str> {
+    match role {
+        "title" | "doctitle" => Some("title"),
+        "subtitle" => Some("subtitle"),
+        _ => None,
+    }
+}
+
+pub fn blocks<'a>(node: &'a Node, class: Option<&'static str>, out: &mut Vec<Block<'a>>) {
+    for item in &node.items {
+        match item {
+            Item::Run(r) if r.taken => match out.last_mut() {
+                Some(Block::Loose { runs, class: c }) if *c == class => runs.push(r),
+                _ => out.push(Block::Loose {
+                    runs: vec![r],
+                    class,
+                }),
+            },
+            Item::Run(_) => {}
+            Item::Image(i) => out.push(Block::Image(i)),
+            Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => out.push(Block::Region(n)),
+            Item::Node(n) if n.role == "p" => {
+                let mut parts = Vec::new();
+                let mut inner = Vec::new();
+                let mut c = class;
+                para_parts(n, &mut parts, &mut inner, &mut c, NESTED);
+                out.push(Block::Para {
+                    node: n,
+                    parts,
+                    class: c,
+                });
+                out.extend(inner);
+            }
+            Item::Node(n) => blocks(n, class_of(&n.role).or(class), out),
+        }
+    }
+}
+
+/// The runs of paragraph `node` (and of the sequences in it that are not
+/// paragraphs or pictures, which go to `inner`, as those of roles
+/// `nested`).
+pub fn para_parts<'a>(
+    node: &'a Node,
+    parts: &mut Vec<Part<'a>>,
+    inner: &mut Vec<Block<'a>>,
+    class: &mut Option<&'static str>,
+    nested: &[&str],
+) {
+    for item in &node.items {
+        match item {
+            Item::Run(r) if r.taken => parts.push(Part::Run(r)),
+            Item::Run(_) => {}
+            Item::Image(i) => {
+                parts.push(Part::Hole(Hole::Image(i)));
+                inner.push(Block::Image(i));
+            }
+            // Mathematics: its text, then its picture (if some of it is not
+            // text).
+            Item::Node(n) if n.role == "math" => {
+                let runs = n.runs();
+                parts.extend(runs.iter().filter(|r| r.taken).map(|r| Part::Run(r)));
+                if runs.iter().any(|r| !r.taken) {
+                    parts.push(Part::Hole(Hole::Math(n)));
+                    inner.push(Block::Region(n));
+                }
+            }
+            Item::Node(n) if n.role == "label" => parts.push(Part::Label(n)),
+            Item::Node(n) if nested.contains(&n.role.as_str()) => inner.push(Block::Nested(n)),
+            Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
+                parts.push(Part::Hole(Hole::Region(n)));
+                inner.push(Block::Region(n));
+            }
+            // A paragraph in a line (a box of text): a frame of its own.
+            Item::Node(n) if n.role == "p" => {
+                let mut sub = Vec::new();
+                let mut more = Vec::new();
+                let mut c = *class;
+                para_parts(n, &mut sub, &mut more, &mut c, nested);
+                inner.push(Block::Para {
+                    node: n,
+                    parts: sub,
+                    class: c,
+                });
+                inner.extend(more);
+            }
+            Item::Node(n) => {
+                if let Some(c) = class_of(&n.role) {
+                    *class = Some(c);
+                }
+                para_parts(n, parts, inner, class, nested);
+            }
+        }
+    }
+}
+
+/// A line: runs on one baseline, with a tab before the runs after a
+/// picture.
+pub struct Line<'a> {
+    pub runs: Vec<(&'a Run, bool)>,
+}
+
+impl Line<'_> {
+    pub fn x0(&self) -> f64 {
+        self.runs[0].0.x0
+    }
+
+    pub fn x1(&self) -> f64 {
+        self.runs.last().map_or(0.0, |r| r.0.x1)
+    }
+
+    /// The baseline: that of the run with the most characters.
+    pub fn y(&self) -> f64 {
+        self.runs
+            .iter()
+            .max_by_key(|r| r.0.text.trim().chars().count())
+            .map_or(0.0, |r| r.0.y)
+    }
+}
+
+/// Runs in lines, in the order shown.
+pub fn lines<'a>(parts: &[Part<'a>]) -> Vec<Line<'a>> {
+    let mut out: Vec<Line> = Vec::new();
+    let mut hole = false;
+    for p in parts {
+        let r = match p {
+            Part::Label(_) => continue,
+            Part::Hole(_) => {
+                hole = true;
+                continue;
+            }
+            Part::Run(r) => *r,
+        };
+        if let Some(l) = out.last_mut() {
+            let last = l.runs.last().expect("lines are not empty").0;
+            let em = last.size.max(r.size);
+            let same = (r.y - last.y).abs() < 0.6 * em;
+            if same && r.x0 > last.x1 - 0.3 * em && (hole || r.x0 < last.x1 + 3.0 * em) {
+                l.runs.push((r, hole));
+                hole = false;
+                continue;
+            }
+        }
+        out.push(Line {
+            runs: vec![(r, false)],
+        });
+        hole = false;
+    }
+    out
+}
+
+/// The styles of the document.
+pub struct Styles<'a> {
+    pub fonts: Fonts<'a>,
+    pub text: StyleSet,
+    pub para: StyleSet,
+    pub lists: StyleSet,
+    /// The styles of text frames.
+    pub graphic: StyleSet,
+    /// The styles of tables, their columns, rows and cells.
+    pub tables: StyleSet,
+    pub columns: StyleSet,
+    pub rows: StyleSet,
+    pub cells: StyleSet,
+    /// The image files, by content (shared by slides).
+    pub images: HashMap<Vec<u8>, String>,
+    /// The files to add to the package.
+    pub files: Vec<(String, &'static str, Vec<u8>)>,
+    /// The links of the page being laid out: boxes and targets.
+    pub links: Vec<([f64; 4], String)>,
+    /// The slide of each page (from 1, by page index).
+    pub slide_of_page: Vec<usize>,
+    /// Reads a file of the document (a movie's).
+    pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// The media files, by path.
+    pub media: HashMap<String, String>,
+}
+
+impl<'a> Styles<'a> {
+    /// The automatic styles of tables.
+    pub fn table_styles(&self) -> String {
+        format!(
+            "{}{}{}{}",
+            self.tables.xml, self.columns.xml, self.rows.xml, self.cells.xml
+        )
+    }
+
+    pub fn new(fonts: Fonts<'a>, read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Styles<'a> {
+        Styles {
+            fonts,
+            text: StyleSet::new("text", "T"),
+            para: StyleSet::new("paragraph", "P"),
+            lists: StyleSet::new_list("L"),
+            graphic: StyleSet::new("graphic", "gr"),
+            tables: StyleSet::new("table", "Tb"),
+            columns: StyleSet::new("table-column", "TbC"),
+            rows: StyleSet::new("table-row", "TbR"),
+            cells: StyleSet::new("table-cell", "TbX"),
+            images: HashMap::new(),
+            files: Vec::new(),
+            links: Vec::new(),
+            slide_of_page: Vec::new(),
+            read_file,
+            media: HashMap::new(),
+        }
+    }
+
+    /// The link of an annotation, if one: a URI or a slide.
+    pub fn href(&self, a: &retex_svg::Annotation) -> Option<String> {
+        if let Some(u) = &a.uri {
+            return Some(u.clone());
+        }
+        let p = a.page?;
+        let slide = self.slide_of_page.get(p.checked_sub(1)?)?;
+        Some(format!("#page{slide}"))
+    }
+
+    /// The name in the package of a media file (or its path, if it cannot
+    /// be read).
+    pub fn media_file(&mut self, path: &str) -> String {
+        if let Some(n) = self.media.get(path) {
+            return n.clone();
+        }
+        let name = match (self.read_file)(path) {
+            Some(data) => {
+                let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+                let name = format!("Media/{}-{}", self.media.len() + 1, base);
+                let mime = media_type(path).unwrap_or("application/octet-stream");
+                self.files.push((name.clone(), mime, data));
+                name
+            }
+            None => path.to_owned(),
+        };
+        self.media.insert(path.to_owned(), name.clone());
+        name
+    }
+
+    /// The name in the package of an image file.
+    pub fn picture(&mut self, data: &[u8], ext: &'static str) -> String {
+        if let Some(n) = self.images.get(data) {
+            return n.clone();
+        }
+        let name = format!("Pictures/image{}.{ext}", self.images.len() + 1);
+        let mime = if ext == "png" {
+            "image/png"
+        } else {
+            "image/jpeg"
+        };
+        self.files.push((name.clone(), mime, data.to_vec()));
+        self.images.insert(data.to_vec(), name.clone());
+        name
+    }
+}
+
+/// The spans of a line, raised relative to its baseline, and the
+/// line's ascent and descent; tabs (before runs after pictures) are at
+/// their runs' positions from `left`, added to `tabs`.
+pub fn spans(
+    line: &Line,
+    left: f64,
+    styles: &mut Styles,
+    tabs: &mut Vec<f64>,
+) -> (String, f64, f64) {
+    let y = line.y();
+    let mut out = String::new();
+    let (mut ascent, mut descent) = (0.0f64, 0.0f64);
+    let mut prev: Option<&Run> = None;
+    for &(r, tab) in &line.runs {
+        let face = styles.fonts.get(&r.font);
+        ascent = ascent.max(face.ascent * r.size);
+        descent = descent.max(face.descent * r.size);
+        let props = text_props(face, r.size, r.color, y - r.y);
+        let style = styles.text.get(props);
+        let mut text = r.text.clone();
+        let gap = prev.map_or(0.0, |p| (r.x0 - p.x1) / r.size.max(p.size));
+        // A space between words; a wider skip is a tab to the run.
+        let tab = tab || gap > 0.6;
+        if let Some(p) = prev
+            && !tab
+            && gap > 0.15
+            && !p.text.ends_with(' ')
+            && !text.starts_with(' ')
+        {
+            text.insert(0, ' ');
+        }
+        if tab {
+            tabs.push(r.x0 - left);
+            out.push_str("<text:tab/>");
+            text = text.trim_start().to_owned();
+        }
+        let prefix = text.chars().count() as isize - r.text.chars().count() as isize;
+        out.push_str(&linked(r, &text, prefix, &style, &styles.links));
+        prev = Some(r);
+    }
+    (out, ascent, descent)
+}
+
+/// The text of a sequence drawn as a picture (its alternative): its
+/// runs, a space between those apart on a baseline (a table's cells).
+pub fn alt(n: &Node) -> String {
+    let mut out = String::new();
+    let mut prev: Option<&Run> = None;
+    for r in n.runs() {
+        if let Some(p) = prev
+            && (r.y - p.y).abs() < 0.1
+            && r.x0 - p.x1 > 0.15 * r.size
+            && !out.ends_with(' ')
+            && !r.text.starts_with(' ')
+        {
+            out.push(' ');
+        }
+        out.push_str(&r.text);
+        prev = Some(r);
+    }
+    out
+}
+
+/// Text `text` of run `r` (`prefix` more characters before the run's,
+/// spaces) in spans of style `style`, in pieces in and out of the boxes
+/// of `links`.
+pub fn linked(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    style: &str,
+    links: &[([f64; 4], String)],
+) -> String {
+    let mut out = String::new();
+    let my = r.y - r.size * 0.3;
+    let link_at = |i: usize| -> Option<&String> {
+        let i = usize::try_from(i as isize - prefix).ok()?;
+        let x0 = *r.char_x.get(i)?;
+        let x1 = r.char_x.get(i + 1).copied().unwrap_or(r.x1);
+        let mx = (x0 + x1) / 2.0;
+        links
+            .iter()
+            .find(|(b, _)| b[0] <= mx && mx <= b[2] && b[1] <= my && my <= b[3])
+            .map(|(_, h)| h)
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let mut start = 0;
+    while start < chars.len() {
+        let link = link_at(start).cloned();
+        let mut end = start + 1;
+        while end < chars.len() && link_at(end) == link.as_ref() {
+            end += 1;
+        }
+        let piece: String = chars[start..end].iter().collect();
+        let body = match link {
+            Some(href) => format!(
+                "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
+                escape(&href),
+                text_content(&piece)
+            ),
+            None => text_content(&piece),
+        };
+        let _ = write!(
+            out,
+            "<text:span text:style-name=\"{style}\">{body}</text:span>"
+        );
+        start = end;
+    }
+    out
+}
+
+pub fn tab_stops(tabs: &[f64]) -> String {
+    if tabs.is_empty() {
+        return String::new();
+    }
+    let mut t: Vec<f64> = tabs.to_vec();
+    t.sort_by(f64::total_cmp);
+    t.dedup_by(|a, b| (*a - *b).abs() < 0.1);
+    let mut s = String::from("<style:tab-stops>");
+    for x in t {
+        let _ = write!(s, "<style:tab-stop style:position=\"{}\"/>", pt(x));
+    }
+    s.push_str("</style:tab-stops>");
+    s
+}
+
+/// A paragraph ready for a text frame.
+pub struct Para<'a> {
+    pub node: &'a Node,
+    pub lines: Vec<Line<'a>>,
+    pub class: Option<&'static str>,
+    /// The list depth (0 outside lists).
+    pub depth: usize,
+    /// LaTeX's `\@totalleftmargin`.
+    pub margin: f64,
+    /// The runs of the item label, taken out of the first line.
+    pub label: Vec<&'a Run>,
+    /// A picture as the label (beamer's balls): its sequence and box.
+    pub label_pic: Option<(usize, [f64; 4])>,
+    /// The label's sequence, if LaTeX marked it.
+    pub label_node: Option<&'a Node>,
+    /// The picture of a picture label: its file's name and box.
+    pub bullet: Option<(String, [f64; 4])>,
+    /// The left and right edges of the box TeX set the lines in.
+    pub l: f64,
+    pub r: f64,
+    /// The vertical list TeX set the paragraph in (the frame's body, a
+    /// column, a block's body), numbered on the page.
+    pub list: Option<u32>,
+}
+
+impl<'a> Para<'a> {
+    pub fn new(
+        node: &'a Node,
+        parts: &[Part<'a>],
+        class: Option<&'static str>,
+        regions: &[(usize, [f64; 4])],
+    ) -> Option<Para<'a>> {
+        let mut lines = lines(parts);
+        let first = lines.first()?;
+        let l = node.start.0;
+        let mut r = node.end.0;
+        if r < l + 1.0 {
+            r = l + node.num("W").unwrap_or(first.x1() - l);
+        }
+        // In a list (`\@totalleftmargin` set by `\list`; its depth comes
+        // from the margins of the items on the page, see `slide`).
+        let margin = node.num("M").unwrap_or(0.0);
+        let mut label = Vec::new();
+        let marked = parts.iter().any(|p| matches!(p, Part::Label(_)));
+        if margin > 0.5 && !marked {
+            // The label: what of the first line is left of the box.
+            let line = &mut lines[0];
+            while let Some(&(run, _)) = line.runs.first()
+                && run.x1 <= l + 0.3
+            {
+                label.push(run);
+                line.runs.remove(0);
+            }
+            if lines[0].runs.is_empty() {
+                lines.remove(0);
+            }
+        }
+        let mut label_pic = None;
+        // The label LaTeX marked: its text, or its picture.
+        if let Some(Part::Label(n)) = parts
+            .iter()
+            .find(|p| !matches!(p, Part::Hole(h) if h.region().is_none()))
+        {
+            label = n.runs().into_iter().filter(|r| r.taken).collect();
+            // A word (description lists): text, at the start of the line.
+            if is_word_label(&label) {
+                for (k, r) in label.drain(..).enumerate() {
+                    lines[0].runs.insert(k, (r, false));
+                }
+            }
+            if label.is_empty() {
+                label_pic = regions
+                    .iter()
+                    .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
+                    .copied();
+            }
+        } else if margin > 0.5 {
+            // A picture before the text, left of the box.
+            for p in parts {
+                match p {
+                    Part::Run(_) | Part::Label(_) => break,
+                    Part::Hole(h) => {
+                        if let Some(id) = h.region()
+                            && let Some(&(_, b)) = regions.iter().find(|r| r.0 == id)
+                            && b[0] <= b[2]
+                            && b[2] <= l + 0.3
+                        {
+                            label_pic = Some((id, b));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if lines.is_empty() {
+            return None;
+        }
+        let label_node = parts.iter().find_map(|p| match p {
+            Part::Label(n) => Some(*n),
+            _ => None,
+        });
+        Some(Para {
+            bullet: None,
+            label_pic,
+            label_node,
+            node,
+            lines,
+            class,
+            depth: 0,
+            margin,
+            label,
+            l,
+            r,
+            list: node.num("V").map(|v| v as u32),
+        })
+    }
+
+    pub fn first_y(&self) -> f64 {
+        self.lines[0].y()
+    }
+
+    pub fn last_y(&self) -> f64 {
+        self.lines.last().map_or(0.0, Line::y)
+    }
+
+    /// The left edge of what the paragraph shows.
+    pub fn left(&self) -> f64 {
+        let x = self.l.min(self.lines[0].x0());
+        let x = self.label_pic.map_or(x, |(_, b)| x.min(b[0] - 0.5));
+        self.label.first().map_or(x, |r| x.min(r.x0))
+    }
+
+    /// Whether `next` continues this paragraph's text frame: the same
+    /// class, below, in the same column, set in the same vertical list.
+    pub fn continued_by(&self, next: &Para) -> bool {
+        self.class == next.class
+            && self.list == next.list
+            && next.first_y() > self.last_y() + 0.1
+            && self.overlaps(next)
+    }
+
+    /// Whether the two paragraphs share some width.
+    pub fn overlaps(&self, other: &Para) -> bool {
+        self.l.max(other.l) < self.r.min(other.r) - 1.0
+    }
+}
+
+/// A list level's style for its first label.
+pub fn list_level(
+    level: usize,
+    label: &[&Run],
+    indent: f64,
+    width: f64,
+    text_size: f64,
+    styles: &mut Styles,
+) -> String {
+    let text: String = label.iter().map(|r| r.text.as_str()).collect::<String>();
+    let text = text.trim();
+    let props = format!(
+        "<style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\"/>",
+        pt(indent.max(0.0)),
+        pt(width.max(0.0))
+    );
+    let Some(run) = label.first() else {
+        return format!(
+            "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"\u{2022}\">{props}</text:list-level-style-bullet>"
+        );
+    };
+    let face = styles.fonts.get(&run.font);
+    let tprops = format!(
+        "<style:text-properties style:font-name=\"{}\" fo:color=\"{}\" fo:font-size=\"{}%\"/>",
+        escape(&face.decl),
+        crate::styles::hex(run.color),
+        (run.size / text_size.max(1e-6) * 100.0).round()
+    );
+    // Numbers: `1.`, `a)`, `(iv)`, ...
+    let (prefix, rest) = match text.chars().next() {
+        Some(c @ ('(' | '[')) => (if c == '(' { "(" } else { "[" }, &text[1..]),
+        _ => ("", text),
+    };
+    let body: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
+    let suffix = &rest[body.len()..];
+    let format = if !body.is_empty() && body.chars().all(|c| c.is_ascii_digit()) {
+        Some(("1", body.parse::<u32>().unwrap_or(1)))
+    } else if !body.is_empty()
+        && body.chars().all(|c| "ivxlcdm".contains(c))
+        && body.len() <= 4
+        && body != "c"
+        && body != "d"
+    {
+        Some(("i", roman(&body)))
+    } else if !body.is_empty()
+        && body.chars().all(|c| "IVXLCDM".contains(c))
+        && body.len() <= 4
+        && body != "C"
+        && body != "D"
+    {
+        Some(("I", roman(&body.to_ascii_lowercase())))
+    } else if body.len() == 1 && body.chars().all(|c| c.is_ascii_lowercase()) {
+        Some(("a", u32::from(body.as_bytes()[0] - b'a' + 1)))
+    } else if body.len() == 1 && body.chars().all(|c| c.is_ascii_uppercase()) {
+        Some(("A", u32::from(body.as_bytes()[0] - b'A' + 1)))
+    } else {
+        None
+    };
+    match format {
+        Some((f, start)) if !suffix.is_empty() || !prefix.is_empty() || f == "1" => format!(
+            "<text:list-level-style-number text:level=\"{level}\" style:num-format=\"{f}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{tprops}</text:list-level-style-number>",
+            escape(prefix),
+            escape(suffix)
+        ),
+        _ => {
+            let c = text.chars().next().unwrap_or('\u{2022}');
+            format!(
+                "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"{}\">{props}{tprops}</text:list-level-style-bullet>",
+                escape(&c.to_string())
+            )
+        }
+    }
+}
+
+/// Whether a label is a word (a description list's), not a bullet or a
+/// number.
+pub fn is_word_label(label: &[&Run]) -> bool {
+    let text: String = label.iter().map(|r| r.text.as_str()).collect();
+    let t = text.trim().trim_start_matches(['(', '[']);
+    let body: String = t.chars().take_while(|c| c.is_alphanumeric()).collect();
+    body.chars().count() > 1
+        && !body.chars().all(|c| c.is_ascii_digit())
+        && !body.chars().all(|c| "ivxlcdm".contains(c))
+        && !body.chars().all(|c| "IVXLCDM".contains(c))
+}
+
+/// What kind of label a label is: its number format, or its bullet.
+pub fn label_kind(label: &[&Run]) -> String {
+    let text: String = label.iter().map(|r| r.text.as_str()).collect();
+    let t = text.trim().trim_start_matches(['(', '[']);
+    let body: String = t.chars().take_while(|c| c.is_alphanumeric()).collect();
+    if body.is_empty() {
+        return t.chars().next().map(String::from).unwrap_or_default();
+    }
+    match body.chars().next() {
+        Some(c) if c.is_ascii_digit() => "1".into(),
+        Some(c) if c.is_lowercase() => "a".into(),
+        _ => "A".into(),
+    }
+}
+
+pub fn roman(s: &str) -> u32 {
+    let v = |c| match c {
+        'i' => 1,
+        'v' => 5,
+        'x' => 10,
+        'l' => 50,
+        'c' => 100,
+        'd' => 500,
+        'm' => 1000,
+        _ => 0,
+    };
+    let d: Vec<u32> = s.chars().map(v).collect();
+    let mut n = 0;
+    for (k, &x) in d.iter().enumerate() {
+        if d.get(k + 1).is_some_and(|&y| y > x) {
+            n -= x as i64;
+        } else {
+            n += x as i64;
+        }
+    }
+    n.max(1) as u32
+}
+
+/// The media type of a movie or sound file, by its extension.
+pub fn media_type(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit('.').next()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "ogv" => "video/ogg",
+        "mov" => "video/quicktime",
+        "avi" => "video/x-msvideo",
+        "mkv" => "video/x-matroska",
+        "mpg" | "mpeg" => "video/mpeg",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" => "audio/ogg",
+        "flac" => "audio/flac",
+        "m4a" => "audio/mp4",
+        _ => return None,
+    })
+}
+
+/// The lists of paragraphs (each with the left edge its list's indents
+/// are from; `None`: what is not a paragraph, which ends a list): the
+/// list of each, a new one where a top-level label changes kind (an
+/// itemize after an enumerate), and each list's style (`None` for what
+/// is outside lists).
+pub fn lists(
+    paras: &[Option<(&Para, f64)>],
+    styles: &mut Styles,
+) -> (Vec<usize>, Vec<Option<String>>) {
+    let mut segment = vec![0usize; paras.len()];
+    let mut seg = 0;
+    let mut kind: Option<String> = None;
+    for (k, p) in paras.iter().enumerate() {
+        match p {
+            Some((p, _)) if p.depth > 0 => {
+                if p.depth == 1 && (!p.label.is_empty() || p.label_pic.is_some()) {
+                    let key = if p.label.is_empty() {
+                        "picture".into()
+                    } else {
+                        label_kind(&p.label)
+                    };
+                    if kind.as_ref().is_some_and(|k| *k != key) {
+                        seg += 1;
+                    }
+                    kind = Some(key);
+                }
+            }
+            _ => {
+                if kind.take().is_some() {
+                    seg += 1;
+                }
+            }
+        }
+        segment[k] = seg;
+    }
+    // Each list's style: a level for each depth, from its first label.
+    let mut list_styles = Vec::new();
+    for s in 0..=seg {
+        let members: Vec<(&Para, f64)> = paras
+            .iter()
+            .zip(&segment)
+            .filter_map(|(p, k)| p.filter(|p| *k == s && p.0.depth > 0))
+            .collect();
+        let max_depth = members.iter().map(|p| p.0.depth).max().unwrap_or(0);
+        if max_depth == 0 {
+            list_styles.push(None);
+            continue;
+        }
+        let mut levels = String::new();
+        for d in 1..=max_depth {
+            let p = members
+                .iter()
+                .find(|p| p.0.depth == d && (!p.0.label.is_empty() || p.0.label_pic.is_some()));
+            if let Some(&(p, left)) = p
+                && p.label.is_empty()
+                && let Some((name, b)) = &p.bullet
+            {
+                let _ = write!(
+                    levels,
+                    "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\" fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
+                    pt((b[0] - left).max(0.0)),
+                    pt((p.l - b[0]).max(0.0)),
+                    pt(b[2] - b[0]),
+                    pt(b[3] - b[1])
+                );
+                continue;
+            }
+            let (label, indent, width, size) = match p {
+                Some(&(p, left)) if !p.label.is_empty() => (
+                    p.label.as_slice(),
+                    p.label[0].x0 - left,
+                    p.l - p.label[0].x0,
+                    p.lines[0].runs[0].0.size,
+                ),
+                _ => (&[][..], 0.0, 0.0, 10.0),
+            };
+            levels.push_str(&list_level(d, label, indent, width, size, styles));
+        }
+        list_styles.push(Some(styles.lists.get(levels)));
+    }
+    (segment, list_styles)
+}
+
+/// The lists open around the paragraphs being written.
+#[derive(Default)]
+pub struct Nesting {
+    /// The list (see [`lists`]) and how many levels are open.
+    current: Option<usize>,
+    open: usize,
+}
+
+impl Nesting {
+    /// Opens and closes lists for a paragraph of list `segment` at depth
+    /// `depth` (0: outside lists), a new item if it is `labelled`; the
+    /// list's style is `style`.
+    pub fn to(
+        &mut self,
+        out: &mut String,
+        segment: usize,
+        depth: usize,
+        labelled: bool,
+        style: Option<&str>,
+    ) {
+        if self.current != Some(segment) {
+            self.close(out);
+            self.current = Some(segment);
+        }
+        while self.open > depth {
+            out.push_str("</text:list-item></text:list>");
+            self.open -= 1;
+        }
+        if depth > 0 && self.open == depth && labelled {
+            out.push_str("</text:list-item><text:list-item>");
+        }
+        while self.open < depth {
+            match (style, self.open) {
+                (Some(ls), 0) => {
+                    let _ = write!(out, "<text:list text:style-name=\"{ls}\"><text:list-item>");
+                }
+                _ => out.push_str("<text:list><text:list-item>"),
+            }
+            self.open += 1;
+        }
+    }
+
+    /// Closes the lists open.
+    pub fn close(&mut self, out: &mut String) {
+        while self.open > 0 {
+            out.push_str("</text:list-item></text:list>");
+            self.open -= 1;
+        }
+    }
+}
+
+/// A table the support code marked (a tabular): its rows and their
+/// cells, and the widths of its columns.
+pub struct Grid<'a> {
+    pub rows: Vec<(&'a Node, Vec<&'a Node>)>,
+    pub widths: Vec<f64>,
+    /// Where the columns start.
+    starts: Vec<f64>,
+}
+
+impl<'a> Grid<'a> {
+    /// The table of sequence `node`: its columns where the cells of the
+    /// rows with most start, as wide as the widest that spans one.
+    pub fn new(node: &'a Node) -> Option<Grid<'a>> {
+        let mut rows = Vec::new();
+        cells_of(node, "row", &mut rows);
+        let rows: Vec<(&Node, Vec<&Node>)> = rows
+            .into_iter()
+            .map(|r| {
+                let mut cells = Vec::new();
+                cells_of(r, "cell", &mut cells);
+                (r, cells)
+            })
+            .collect();
+        let n = rows
+            .iter()
+            .map(|(_, cells)| cells.iter().map(|c| span(c)).sum::<usize>())
+            .max()?;
+        if n == 0 {
+            return None;
+        }
+        let mut starts = vec![f64::MAX; n];
+        let mut widths = vec![0.0f64; n];
+        for (_, cells) in &rows {
+            if cells.iter().map(|c| span(c)).sum::<usize>() < n {
+                continue;
+            }
+            let mut j = 0;
+            for c in cells {
+                starts[j] = starts[j].min(c.start.0);
+                if span(c) == 1 {
+                    widths[j] = widths[j].max(c.end.0 - c.start.0);
+                }
+                j += span(c);
+            }
+        }
+        Some(Grid {
+            rows,
+            widths,
+            starts,
+        })
+    }
+
+    /// A cell's columns: the one it starts in, and how many it spans (a
+    /// box over several columns may say it spans one).
+    fn place(&self, c: &Node) -> (usize, usize) {
+        let n = self.widths.len();
+        let s = &self.starts;
+        let j = (0..n)
+            .min_by(|&a, &b| {
+                (s[a] - c.start.0)
+                    .abs()
+                    .total_cmp(&(s[b] - c.start.0).abs())
+            })
+            .unwrap_or(0);
+        let covers = (j + 1..n).filter(|&k| s[k] < c.end.0 - 1.0).count();
+        (j, span(c).max(covers + 1).min(n - j))
+    }
+
+    /// The rows as `table:table-row`s, `cell` giving the style and content
+    /// of a cell of a row, its box's right edge from its columns.
+    pub fn rows_xml(
+        &self,
+        mut cell: impl FnMut(&'a Node, &'a Node, f64) -> (String, String),
+    ) -> String {
+        let n = self.widths.len();
+        let empty = "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
+        let mut xml = String::new();
+        for (row, cells) in &self.rows {
+            xml.push_str("<table:table-row>");
+            let mut j = 0;
+            for c in cells {
+                let (at, s) = self.place(c);
+                // Columns before it left empty.
+                for _ in j..at {
+                    xml.push_str(empty);
+                }
+                j = j.max(at);
+                if j >= n {
+                    break;
+                }
+                let s = s.min(n - j).max(1);
+                let right = c.start.0 + self.widths[j..j + s].iter().sum::<f64>();
+                let (style, body) = cell(row, c, right);
+                let spanned = if s > 1 {
+                    format!(" table:number-columns-spanned=\"{s}\"")
+                } else {
+                    String::new()
+                };
+                let body = if body.trim().is_empty() {
+                    "<text:p/>"
+                } else {
+                    body.trim_end()
+                };
+                let _ = write!(
+                    xml,
+                    "<table:table-cell table:style-name=\"{style}\"{spanned} office:value-type=\"string\">{body}</table:table-cell>"
+                );
+                for _ in 1..s {
+                    xml.push_str("<table:covered-table-cell/>");
+                }
+                j += s;
+            }
+            // Rows with fewer cells.
+            for _ in j..n {
+                xml.push_str(empty);
+            }
+            xml.push_str("</table:table-row>\n");
+        }
+        xml
+    }
+}
+
+/// The columns a cell says it spans.
+fn span(c: &Node) -> usize {
+    c.num("S").map_or(1, |s| (s as usize).max(1))
+}
+
+/// The sequences of role `role` in `node`, not in each other's (nor in
+/// tables in it).
+fn cells_of<'a>(node: &'a Node, role: &str, out: &mut Vec<&'a Node>) {
+    for i in &node.items {
+        if let Item::Node(n) = i {
+            if n.role == role {
+                out.push(n);
+            } else if n.role != "table" && n.mark.prop("Table").is_none() {
+                cells_of(n, role, out);
+            }
+        }
+    }
+}
+
+/// The borders of cell `c` of row `row`: TeX's rules.
+pub fn borders(row: &Node, c: &Node) -> String {
+    let rule = "0.4pt solid #000000";
+    let border = |on: bool| if on { rule } else { "none" };
+    format!(
+        " fo:border-top=\"{}\" fo:border-bottom=\"{}\" fo:border-left=\"{}\" fo:border-right=\"{}\"",
+        border(row.num("T") == Some(1.0)),
+        border(row.num("B") == Some(1.0)),
+        border(c.num("L") == Some(1.0)),
+        border(c.num("R") == Some(1.0)),
+    )
+}

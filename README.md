@@ -61,7 +61,8 @@ same suites at their 2026 releases (`docs/tl2026.md`).
 | rebuild on change | external tools | `--watch` |
 | SVG images | converted with Inkscape and `-shell-escape` (`svg` package) | `\includegraphics{figure.svg}` directly, text searchable |
 | SVG output | none (dvisvgm, from DVI) | `--output-format=svg`: one multi-page SVG file |
-| Presentations | none | `--output-format=odp` (experimental): a beamer deck as an OpenDocument presentation, with editable text, lists, overlays as animations, notes, links and videos |
+| Presentations | none | `--output-format=odp` (experimental): a beamer deck as an OpenDocument presentation, with editable text, lists, tables, overlays as animations, notes, links and videos |
+| Word processor documents | none | `--output-format=odt` (experimental): a document as OpenDocument text that Writer (and Word) can edit: flowing text, headings, lists, footnotes, tables, figures with numbered captions, formulas as pictures |
 | SyncTeX | `-synctex=1` | the same, with the same records |
 | command-line options | luatex's | the same set |
 

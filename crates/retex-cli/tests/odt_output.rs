@@ -1,0 +1,193 @@
+//! `--output-format=odt`: an article as an OpenDocument text document.
+
+use std::process::Command;
+
+const ARTICLE: &str = r"\documentclass{article}
+\usepackage{hyperref}
+\title{The Title}
+\author{An Author}
+\date{1 January 2026}
+\begin{document}
+\maketitle
+\section{Introduction}
+Some text with a footnote\footnote{The footnote text.} and an inline
+formula $\frac{a}{b}$, see
+\href{https://example.org}{the site}. This paragraph goes on long enough
+to be broken into several lines by TeX, which Writer breaks again: the
+extraordinarily complicated internationalization of state-of-the-art
+approaches to multiplication.
+\begin{itemize}
+  \item One
+  \item Two
+\end{itemize}
+\[ \int_0^1 f(x)\,dx \]
+\subsection{Details}
+\begin{figure}[h]
+  \centering
+  \rule{2cm}{1cm}
+  \caption{A black box.}\label{fig}
+\end{figure}
+See Figure~\ref{fig}.
+\begin{table}[h]
+  \centering
+  \begin{tabular}{lr}
+    \hline
+    Name & Value \\
+    \hline
+    alpha & $x^2$ \\
+    \multicolumn{2}{c}{both} \\
+    \hline
+  \end{tabular}
+  \caption{A table.}
+\end{table}
+\end{document}
+";
+
+#[test]
+fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
+    let dir = std::env::temp_dir().join(format!("retex-odtout-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("article.tex"), ARTICLE).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odt",
+            "article.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("article.odt")).unwrap_or_else(|_| {
+        panic!(
+            "no ODT:\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    assert!(!dir.join("article.pdf").exists());
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    assert_eq!(files[0].0, "mimetype");
+    assert_eq!(files[0].1, b"application/vnd.oasis.opendocument.text");
+    let file = |name: &str| {
+        let f = files.iter().find(|f| f.0 == name);
+        String::from_utf8(f.unwrap_or_else(|| panic!("no {name}")).1.clone()).unwrap()
+    };
+    let content = file("content.xml");
+    let manifest = file("META-INF/manifest.xml");
+    // The title page's parts are paragraphs of their styles, the title the
+    // document's.
+    let styled = |text: &str| {
+        let i = content
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text}: {content}"));
+        let p = content[..i].rfind("<text:p text:style-name=\"").unwrap();
+        let name = content[p..].split('"').nth(1).unwrap();
+        let def = format!("<style:style style:name=\"{name}\" style:family=\"paragraph\"");
+        let def = content.split(&def).nth(1).unwrap();
+        def.split('>').next().unwrap().to_owned()
+    };
+    assert!(styled(">The Title<").contains("style:parent-style-name=\"Title\""));
+    assert!(styled(">An Author<").contains("style:parent-style-name=\"Author\""));
+    assert!(file("meta.xml").contains("<dc:title>The Title</dc:title>"));
+    // Headings with outline levels.
+    assert!(content.contains("text:outline-level=\"1\"><text:span"));
+    assert!(content.contains(">1 Introduction</text:span></text:h>"));
+    assert!(content.contains("text:outline-level=\"2\""));
+    // The paragraph is one, its lines joined (no line breaks) and its
+    // inline formula a picture anchored as a character.
+    let start = content[..content.find("Some text").unwrap()]
+        .rfind("<text:p ")
+        .unwrap();
+    let end = start + content[start..].find("multiplication.").unwrap();
+    let para = &content[start..end];
+    assert!(!para.contains("<text:line-break/>"), "{para}");
+    assert!(para.contains("text:anchor-type=\"as-char\""), "{para}");
+    assert!(para.contains("<svg:title>ab</svg:title>"), "{para}");
+    assert!(para.contains(
+        "<text:a xlink:type=\"simple\" xlink:href=\"https://example.org\">the site</text:a>"
+    ));
+    // The footnote is a note where its mark is, its text in it.
+    assert!(
+        para.contains("footnote</text:span><text:note text:id=\"ftn0\" text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p "),
+        "{para}"
+    );
+    assert!(para.contains(">The footnote text.</text:span></text:p></text:note-body></text:note>"));
+    assert_eq!(content.matches("The footnote text.").count(), 1);
+    // The list is a list.
+    assert_eq!(content.matches("<text:list-item>").count(), 2, "{content}");
+    assert!(content.contains("<text:list-level-style-bullet text:level=\"1\""));
+    // The displayed formula is a paragraph of its own.
+    assert!(
+        content
+            .split("<text:p ")
+            .any(|p| p.contains("<svg:title>") && p.contains("f(x)") && !p.contains("Some")),
+        "{content}"
+    );
+    // The figure: its picture (a rule, drawn outside pictures) and its
+    // caption, numbered by a sequence, the label a bookmark, the reference
+    // a link to it.
+    let caption = content
+        .split("<text:p ")
+        .find(|p| p.contains("A black box."))
+        .unwrap();
+    assert!(
+        caption.contains("<text:sequence text:ref-name=\"refFigure"),
+        "{caption}"
+    );
+    assert!(caption.contains("text:name=\"Figure\" text:formula=\"ooow:Figure+1\" style:num-format=\"1\">1</text:sequence>"));
+    assert!(caption.contains("<text:bookmark text:name=\"fig\"/>"));
+    assert!(styled("A black box.").contains("style:parent-style-name=\"Caption\""));
+    assert!(
+        content.contains(
+            "<text:sequence-decl text:display-outline-level=\"0\" text:name=\"Figure\"/>"
+        )
+    );
+    let before = &content[..content.find("A black box.").unwrap()];
+    let before = &before[..before.rfind("<text:p ").unwrap()];
+    let picture = before.rsplit("<text:p ").next().unwrap();
+    assert!(picture.contains("<draw:image"), "{picture}");
+    assert!(content.contains("fo:keep-with-next=\"always\""));
+    assert!(
+        content.contains("xlink:href=\"#fig\"><text:span"),
+        "{content}"
+    );
+    // The tabular is a table: its columns, rows and cells, a cell
+    // spanning two, the rules borders; its formula a picture in a cell.
+    let table = content
+        .split("<table:table ")
+        .nth(1)
+        .unwrap()
+        .split("</table:table>")
+        .next()
+        .unwrap();
+    assert_eq!(table.matches("<table:table-column ").count(), 2, "{table}");
+    assert_eq!(table.matches("<table:table-row>").count(), 3, "{table}");
+    assert!(table.contains(">Name</text:span>") && table.contains(">Value</text:span>"));
+    assert!(table.contains("<svg:title>x2</svg:title>"), "{table}");
+    assert!(
+        table.contains("table:number-columns-spanned=\"2\""),
+        "{table}"
+    );
+    assert!(table.contains("<table:covered-table-cell/>"));
+    assert!(content.contains("fo:border-top=\"0.4pt solid #000000\""));
+    assert!(content.contains("text:name=\"Table\" text:formula=\"ooow:Table+1\""));
+    // The page: the PDF's, its margins LaTeX's text block.
+    let styles = file("styles.xml");
+    assert!(styles.contains("fo:page-width=\"612pt\""), "{styles}");
+    // The page number in the foot is a field in the page's foot, not text
+    // of the body.
+    assert!(styles.contains(
+        "<style:footer><text:p text:style-name=\"Footer\"><text:page-number text:select-page=\"current\">"
+    ));
+    assert!(!content.contains(">1</text:span></text:p>\n</office:text>"));
+    // The pictures and fonts are in the package and its manifest.
+    for f in files
+        .iter()
+        .filter(|f| f.0.starts_with("Pictures/") || f.0.starts_with("Fonts/"))
+    {
+        assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

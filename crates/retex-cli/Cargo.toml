@@ -32,7 +32,7 @@ retex-pdf.workspace = true
 retex-font.workspace = true
 retex-image.workspace = true
 retex-svg.workspace = true
-retex-odp.workspace = true
+retex-odf.workspace = true
 libc.workspace = true
 libmimalloc-sys.workspace = true
 

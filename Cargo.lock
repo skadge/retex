@@ -707,7 +707,7 @@ dependencies = [
  "retex-image",
  "retex-kpath",
  "retex-lua",
- "retex-odp",
+ "retex-odf",
  "retex-pdf",
  "retex-svg",
  "windows-sys",
@@ -801,7 +801,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "retex-odp"
+name = "retex-odf"
 version = "1.3.0-alpha.2"
 dependencies = [
  "flate2",

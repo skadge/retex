@@ -1,0 +1,1980 @@
+//! The text front end: the pages of a PDF file as the flowing text of an
+//! ODT document.
+//!
+//! The paragraphs TeX set become paragraphs of the document in reading
+//! order (the order of the content streams, which is TeX's: a column
+//! after the other), their lines joined for Writer to break again, the
+//! hyphens of hyphenations dropped. Headings (marked by the support code
+//! at `\@startsection` and the chapter heads) become `text:h` with
+//! outline levels; the title, authors and date of `\maketitle`
+//! paragraphs of their styles. Formulas and pictures that are not text
+//! become pictures in the lines (anchored as characters), displayed ones
+//! paragraphs of their own. What is outside LaTeX's text block (running
+//! heads and feet) is left out. Two-column text is a section of two
+//! columns.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+
+use retex_image::pdf::PdfFile;
+
+use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run};
+use crate::package::{NS, XML_HEAD, package};
+use crate::para::{
+    Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, borders, lines, linked,
+    lists, para_parts,
+};
+use crate::picture::{cut_group, draws, region_picture};
+use crate::styles::{Fonts, escape, pt, text_content, text_props};
+use crate::{Converted, Options};
+
+const MIME: &str = "application/vnd.oasis.opendocument.text";
+
+/// What a paragraph is.
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    Body,
+    /// A table (its XML).
+    Table,
+    /// A heading: its LaTeX level (0 for chapters) and its number (the
+    /// paragraphs of a chapter head share it).
+    Heading(i64, i64),
+    /// A paragraph of a named style (`Title`, `Author`, ...).
+    Class(&'static str),
+}
+
+/// The `fo:text-align` of a paragraph.
+fn align_of(node: &Node) -> &'static str {
+    match node.mark.prop("A").unwrap_or("j") {
+        "c" => "center",
+        "r" => "end",
+        "l" => "start",
+        _ => "justify",
+    }
+}
+
+/// The paragraph style of the text of a role of the support code.
+fn class_of(role: &str) -> Option<&'static str> {
+    Some(match role {
+        "doctitle" => "Title",
+        "subtitle" => "Subtitle",
+        "author" => "Author",
+        "date" => "Date",
+        "caption" => "Caption",
+        _ => return None,
+    })
+}
+
+/// A paragraph of the document.
+struct Chunk<'a> {
+    /// The paragraph TeX set, if one (lists come from it).
+    para: Option<Para<'a>>,
+    /// The left edge of its column (the lists' indents are from it).
+    left: f64,
+    role: Role,
+    /// `fo:text-align`, the margins and the first line's indent.
+    align: &'static str,
+    margin_left: f64,
+    margin_right: f64,
+    indent: f64,
+    /// The space above it and its line height (0: Writer's).
+    space: f64,
+    line: f64,
+    /// Its content, and its text.
+    xml: String,
+    text: String,
+    /// Its drop cap (see [`Content`]).
+    drop: Option<(usize, usize, f64)>,
+    /// The height of its tallest picture.
+    tall: f64,
+    /// Its tabs (see [`Content`]), the right edge of its column, whether
+    /// a page starts with it and whether it is kept with the next (a
+    /// float's parts).
+    tabs: Vec<(f64, f64, bool)>,
+    right: f64,
+    page_break: bool,
+    keep: bool,
+    /// The box of a picture between paragraphs, and a centred tab stop
+    /// (where a displayed formula with a number is).
+    bbox: Option<[f64; 4]>,
+    center_tab: Option<f64>,
+    /// The columns of the section it is in.
+    cols: usize,
+}
+
+impl Chunk<'_> {
+    fn new(left: f64, role: Role, content: Content, cols: usize) -> Self {
+        Chunk {
+            para: None,
+            left,
+            role,
+            align: "start",
+            margin_left: 0.0,
+            margin_right: 0.0,
+            indent: 0.0,
+            space: 0.0,
+            line: 0.0,
+            xml: content.xml,
+            text: content.text,
+            drop: content.drop,
+            tall: content.tall,
+            tabs: content.tabs,
+            right: left,
+            page_break: false,
+            keep: false,
+            bbox: None,
+            center_tab: None,
+            cols,
+        }
+    }
+}
+
+/// A page number in a page's head or foot: its middle from the text
+/// block's, its baseline from the block's top or bottom, its font.
+struct Footer {
+    head: bool,
+    x: f64,
+    dy: f64,
+    size: f64,
+    font: String,
+    color: [f64; 3],
+}
+
+/// Whether text is a page number (arabic or roman).
+fn is_page_number(t: &str) -> bool {
+    let t = t.trim();
+    !t.is_empty()
+        && t.len() <= 6
+        && (t.chars().all(|c| c.is_ascii_digit()) || t.chars().all(|c| "ivxlcdm".contains(c)))
+}
+
+/// The columns of the document's text.
+struct Columns {
+    /// Their number, width and the space between them.
+    count: usize,
+    width: f64,
+    gap: f64,
+}
+
+/// A footnote's mark in the text: its label, and its XML if it has no
+/// text.
+struct NoteMark {
+    label: String,
+    xml: String,
+}
+
+/// Where footnote `k` goes, until the footnotes are known.
+fn note_mark(k: usize) -> String {
+    format!("\u{1}{k}\u{1}")
+}
+
+/// What the conversion of a page knows.
+struct Ctx<'p> {
+    num: usize,
+    page: &'p retex_svg::Page,
+    /// The page's SVG, pictures cut out of it.
+    svg: String,
+    /// LaTeX's text block.
+    block: [f64; 4],
+    /// The style of the text in the role around (title page parts).
+    class: Option<&'static str>,
+    /// The footnote marks of the page: the mark (its sequence) of each of
+    /// their runs and sequences; whether a footnote's text is being
+    /// converted; the marks met (after `marks_before` on earlier pages).
+    note_of_run: HashMap<*const Run, usize>,
+    note_of_node: HashMap<usize, usize>,
+    note_label: HashMap<usize, String>,
+    in_note: bool,
+    marks: Vec<NoteMark>,
+    marks_before: usize,
+    last_mark: Option<usize>,
+    /// The box of the table cell being converted.
+    cell: Option<(f64, f64)>,
+    /// The runs of captions' numbers, the type of the float around
+    /// (`figure`, `table`); the label each run of a reference is to.
+    numbers: HashSet<*const Run>,
+    float: Option<String>,
+    refs: HashMap<*const Run, String>,
+}
+
+impl Ctx<'_> {
+    /// Whether text at baseline `y` is in the text block (not a running
+    /// head or foot).
+    fn in_block(&self, y: f64) -> bool {
+        y > self.block[1] - 2.0 && y < self.block[1] + self.block[3] + 12.0
+    }
+}
+
+/// The document being built.
+struct Flow<'a> {
+    chunks: Vec<Chunk<'a>>,
+    columns: Columns,
+    /// The paragraph a page break interrupted (its chunk), and its
+    /// continuation on the next page.
+    open: Option<usize>,
+    rest: Vec<Part<'a>>,
+    /// The last baseline on the page so far, and its column's left edge.
+    last: Option<(f64, f64)>,
+    /// Whether the previous page ended early, and the widest space
+    /// between paragraphs on the page so far.
+    page_break: bool,
+    gap: f64,
+    /// The footnotes' marks and texts.
+    marks: Vec<NoteMark>,
+    notes: HashMap<usize, String>,
+    /// The names of the sequences of floats' captions' numbers.
+    sequences: Vec<String>,
+    /// The tables so far.
+    tables: usize,
+    /// The page numbers in the pages' feet.
+    footers: Vec<Footer>,
+    /// The paragraphs converted (those in paragraphs are met again).
+    done: HashSet<(usize, usize)>,
+}
+
+/// Converts every page of `pdf`.
+pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
+    // Two passes: which formulas are pictures, then the pages.
+    let mut probe = Probe::new(Fonts::new(opts.find_font));
+    let _ = retex_svg::convert_pages(pdf, &mut probe);
+    let mut c = Collector::new(probe.pictures, true);
+    let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
+    c.finish_page();
+    let mut styles = Styles::new(probe.fonts, opts.read_file);
+    let empty = PageData::default();
+    let block = |k: usize, p: &retex_svg::Page| {
+        c.pages
+            .get(k)
+            .and_then(|d| d.text_block)
+            .unwrap_or([0.0, 0.0, p.width, p.height])
+    };
+    let mut flow = Flow {
+        chunks: Vec::new(),
+        columns: columns(&c.pages),
+        open: None,
+        rest: Vec::new(),
+        last: None,
+        page_break: false,
+        gap: 0.0,
+        marks: Vec::new(),
+        notes: HashMap::new(),
+        sequences: Vec::new(),
+        tables: 0,
+        done: HashSet::new(),
+        footers: Vec::new(),
+    };
+    for (k, page) in pages.iter().enumerate() {
+        let data = c.pages.get(k).unwrap_or(&empty);
+        if std::env::var_os("RETEX_ODF_DEBUG").is_some() {
+            let mut d = String::new();
+            data.root.dump(0, &mut d);
+            eprintln!("--- page {} {:?}\n{d}", k + 1, data.text_block);
+        }
+        styles.links = data
+            .annotations
+            .iter()
+            .filter_map(|a| Some((a.rect, a.uri.clone()?)))
+            .collect();
+        let mut ctx = Ctx {
+            num: k + 1,
+            page,
+            svg: page.svg.clone(),
+            block: block(k, page),
+            class: None,
+            note_of_run: HashMap::new(),
+            note_of_node: HashMap::new(),
+            note_label: HashMap::new(),
+            in_note: false,
+            marks: Vec::new(),
+            marks_before: flow.marks.len(),
+            last_mark: None,
+            numbers: HashSet::new(),
+            cell: None,
+            float: None,
+            refs: HashMap::new(),
+        };
+        data.root.each_node(&mut |n| {
+            if n.role == "capnum" {
+                ctx.numbers
+                    .extend(n.runs().into_iter().map(|r| r as *const Run));
+            }
+            if n.role == "ref"
+                && let Some(k) = n.mark.prop("K")
+            {
+                for r in n.runs() {
+                    ctx.refs.insert(r as *const Run, k.to_owned());
+                }
+            }
+            if n.role == "fnmark" {
+                n.each_node(&mut |m| {
+                    ctx.note_of_node.insert(m.id, n.id);
+                });
+                for r in n.runs() {
+                    ctx.note_of_run.insert(r as *const Run, n.id);
+                }
+                ctx.note_label.insert(n.id, alt(n).trim().to_owned());
+            }
+        });
+        flow.last = None;
+        flow.gap = 0.0;
+        let mut loose = Vec::new();
+        flow.walk(&data.root, &mut ctx, &mut loose, &mut styles);
+        flow.loose(&mut loose, &mut ctx, &mut styles);
+        flow.end_rest(true, &mut ctx, &mut styles);
+        flow.marks.append(&mut ctx.marks);
+        // A page TeX ended early (less than two thirds full) or spread
+        // (a title page).
+        let b = ctx.block;
+        flow.page_break = flow.open.is_none()
+            && flow.columns.count == 1
+            && flow
+                .last
+                .is_some_and(|(y, _)| y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
+    }
+    let body = flow.body(&mut styles);
+    let title = flow
+        .chunks
+        .iter()
+        .filter(|c| c.role == Role::Class("Title"))
+        .map(|c| c.text.trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut files = std::mem::take(&mut styles.files);
+    files.extend(styles.fonts.files());
+    let decls = styles.fonts.decls();
+    let content = format!(
+        "{XML_HEAD}<office:document-content {NS} office:version=\"1.3\">\n\
+         <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
+         <office:automatic-styles>\n\
+         <style:style style:name=\"grChar\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:padding=\"0pt\" fo:border=\"none\" draw:stroke=\"none\" draw:fill=\"none\"/></style:style>\n\
+         {}{}{}{}{}{}</office:automatic-styles>\n\
+         <office:body><office:text>\n{}{body}</office:text></office:body>\n\
+         </office:document-content>\n",
+        styles.graphic.xml,
+        styles.text.xml,
+        styles.para.xml,
+        styles.lists.xml,
+        flow.section_styles(),
+        styles.table_styles(),
+        sequence_decls(&flow.sequences),
+    );
+    let (w, h) = pages
+        .first()
+        .map_or((612.0, 792.0), |p| (p.width, p.height));
+    let b = pages
+        .first()
+        .map_or([72.0, 72.0, w - 144.0, h - 144.0], |p| block(0, p));
+    let foot = footer(&flow.footers, pages.len(), h, b, &mut styles);
+    let styles_xml = format!(
+        "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
+         <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
+         <office:styles>\n{}{STYLES}{}{}</office:styles>\n\
+         <office:automatic-styles>\n\
+         <style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\"/>{}</style:page-layout>\n\
+         </office:automatic-styles>\n\
+         <office:master-styles>\n\
+         <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{}</style:master-page>\n\
+         </office:master-styles>\n\
+         </office:document-styles>\n",
+        language(c.pages.iter().find_map(|p| p.language.as_deref())),
+        outline_style(),
+        foot.style,
+        pt(w),
+        pt(h),
+        pt(foot.top.unwrap_or(b[1]).max(0.0)),
+        pt(foot.bottom.unwrap_or(h - b[1] - b[3]).max(0.0)),
+        pt(b[0].max(0.0)),
+        pt((w - b[0] - b[2]).max(0.0)),
+        if w > h { "landscape" } else { "portrait" },
+        foot.layout,
+        foot.master,
+    );
+    let title = (!title.is_empty()).then_some(title.as_str());
+    Converted {
+        data: package(MIME, &content, &styles_xml, &files, title),
+        warnings,
+    }
+}
+
+/// The page's head or foot (see [`footer`]).
+struct Foot {
+    /// The paragraph style of its text, the properties of the page's
+    /// layout and master page, and the page's top and bottom margins.
+    style: String,
+    layout: String,
+    master: String,
+    top: Option<f64>,
+    bottom: Option<f64>,
+}
+
+/// The page's head or foot: the page number, where TeX put it on most
+/// pages (`count` pages of height `h`, text block `block`).
+fn footer(numbers: &[Footer], count: usize, h: f64, block: [f64; 4], styles: &mut Styles) -> Foot {
+    let heads = numbers.iter().filter(|f| f.head).count();
+    let head = heads * 2 > numbers.len();
+    let numbers: Vec<&Footer> = numbers.iter().filter(|f| f.head == head).collect();
+    if numbers.is_empty() || numbers.len() * 2 < count {
+        return Foot {
+            style: String::new(),
+            layout: String::new(),
+            master: String::new(),
+            top: None,
+            bottom: None,
+        };
+    }
+    let mut dys: Vec<f64> = numbers.iter().map(|f| f.dy).collect();
+    dys.sort_by(f64::total_cmp);
+    let dy = dys[dys.len() / 2];
+    let f = numbers[numbers.len() / 2];
+    let centred = numbers.iter().filter(|f| f.x.abs() < 10.0).count();
+    let right = numbers.iter().filter(|f| f.x >= 10.0).count();
+    let align = if centred * 2 >= numbers.len() {
+        "center"
+    } else if right * 2 >= numbers.len() {
+        "end"
+    } else {
+        "start"
+    };
+    let face = styles.fonts.get(&f.font);
+    let text = text_props(face, f.size, f.color, 0.0);
+    // The head or foot: from the number's line to the text block; the
+    // page's margin beyond it.
+    let line = 1.2 * f.size;
+    let (name, element) = if head {
+        ("Header", "header")
+    } else {
+        ("Footer", "footer")
+    };
+    let (space, edge) = if head {
+        ((dy - 0.3 * f.size).max(0.0), block[1] - dy - 0.9 * f.size)
+    } else {
+        (
+            (dy + 0.3 * f.size - line).max(0.0),
+            h - (block[1] + block[3] + dy + 0.3 * f.size),
+        )
+    };
+    let gap = if head {
+        "fo:margin-bottom"
+    } else {
+        "fo:margin-top"
+    };
+    Foot {
+        style: format!(
+            "<style:style style:name=\"{name}\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"><style:paragraph-properties fo:text-align=\"{align}\"/>{text}</style:style>\n"
+        ),
+        layout: format!(
+            "<style:{element}-style><style:header-footer-properties fo:min-height=\"{}\" {gap}=\"{}\"/></style:{element}-style>",
+            pt(line),
+            pt(space)
+        ),
+        master: format!(
+            "<style:{element}><text:p text:style-name=\"{name}\"><text:page-number text:select-page=\"current\">1</text:page-number></text:p></style:{element}>"
+        ),
+        top: head.then_some(edge),
+        bottom: (!head).then_some(edge),
+    }
+}
+
+/// The columns of the text: two where most paragraphs are about half
+/// the text block wide.
+fn columns(pages: &[PageData]) -> Columns {
+    let (mut half, mut full) = (0usize, 0usize);
+    let mut widths = Vec::new();
+    let mut text_width = 0.0;
+    for page in pages {
+        let Some(b) = page.text_block else {
+            continue;
+        };
+        text_width = b[2];
+        page.root.each_node(&mut |n| {
+            if n.role != "p" {
+                return;
+            }
+            let Some(w) = n.num("W") else {
+                return;
+            };
+            let chars: usize = n.runs().iter().map(|r| r.text.len()).sum();
+            if w > 0.4 * b[2] && w < 0.55 * b[2] {
+                half += chars;
+                widths.push(w);
+            } else if w > 0.9 * b[2] {
+                full += chars;
+            }
+        });
+    }
+    if half > full {
+        widths.sort_by(f64::total_cmp);
+        let width = widths[widths.len() / 2];
+        Columns {
+            count: 2,
+            width,
+            gap: (text_width - 2.0 * width).max(0.0),
+        }
+    } else {
+        Columns {
+            count: 1,
+            width: 0.0,
+            gap: 0.0,
+        }
+    }
+}
+
+impl<'a> Flow<'a> {
+    /// The paragraphs, pictures and loose text of `node`, in order;
+    /// `loose`: the runs (and formulas) outside paragraphs so far.
+    fn walk(
+        &mut self,
+        node: &'a Node,
+        ctx: &mut Ctx,
+        loose: &mut Vec<Part<'a>>,
+        styles: &mut Styles,
+    ) {
+        for item in &node.items {
+            match item {
+                Item::Run(r) if r.taken => {
+                    // The rest of a paragraph a page break interrupted.
+                    if self.open.is_some() && ctx.class.is_none() && ctx.in_block(r.y) {
+                        self.rest.push(Part::Run(r));
+                    } else {
+                        loose.push(Part::Run(r));
+                    }
+                }
+                Item::Run(_) => {}
+                Item::Image(i) => {
+                    if self.open.is_some() {
+                        self.rest.push(Part::Hole(Hole::Image(i)));
+                        continue;
+                    }
+                    if ctx.cell.is_some() {
+                        loose.push(Part::Hole(Hole::Image(i)));
+                        continue;
+                    }
+                    self.loose(loose, ctx, styles);
+                    let b = [i.x, i.y, i.x + i.width, i.y + i.height];
+                    let xml = image_frame(i, i.y + i.height, styles);
+                    self.picture(b, xml, String::new(), ctx);
+                }
+                Item::Node(n) if n.role == "p" => {
+                    self.loose(loose, ctx, styles);
+                    self.end_rest(false, ctx, styles);
+                    self.paragraph(n, ctx, styles);
+                }
+                Item::Node(n) if n.role == "fn" && !ctx.in_note => {
+                    self.loose(loose, ctx, styles);
+                    self.footnote(n, ctx, styles);
+                }
+                Item::Node(n) if n.role == "float" => {
+                    self.loose(loose, ctx, styles);
+                    self.float(n, ctx, styles);
+                }
+                Item::Node(n) if n.role == "table" => {
+                    self.loose(loose, ctx, styles);
+                    self.end_rest(false, ctx, styles);
+                    self.table(n, ctx, styles);
+                }
+                Item::Node(n) if n.role == "bookmark" => {
+                    self.loose(loose, ctx, styles);
+                    if let (Some(k), Some(c)) = (n.mark.prop("K"), self.chunks.last_mut()) {
+                        let _ = write!(c.xml, "<text:bookmark text:name=\"{}\"/>", escape(k));
+                    }
+                }
+                Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
+                    // Formulas in the rest of an interrupted paragraph, in
+                    // text outside paragraphs (a cell's, a displayed
+                    // alignment's), pictures in cells: in its lines.
+                    if matches!(n.role.as_str(), "math" | "mathc") {
+                        let to = if self.open.is_some() {
+                            &mut self.rest
+                        } else {
+                            &mut *loose
+                        };
+                        formula(n, to);
+                        continue;
+                    }
+                    if ctx.cell.is_some() && n.role == "picture" {
+                        loose.push(Part::Hole(Hole::Region(n)));
+                        continue;
+                    }
+                    self.loose(loose, ctx, styles);
+                    self.end_rest(false, ctx, styles);
+                    if n.role == "navigation" {
+                        continue;
+                    }
+                    // On the formula's baseline (a number on it after it).
+                    let base = (n.start != (0.0, 0.0)).then_some(n.start.1);
+                    if let Some((xml, b)) = region_frame(n, base, ctx, styles) {
+                        self.picture(b, xml, alt(n), ctx);
+                    }
+                }
+                Item::Node(n) => {
+                    let class = ctx.class;
+                    if let Some(c) = class_of(&n.role) {
+                        self.loose(loose, ctx, styles);
+                        ctx.class = Some(c);
+                    }
+                    self.walk(n, ctx, loose, styles);
+                    if ctx.class != class {
+                        self.loose(loose, ctx, styles);
+                        ctx.class = class;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The paragraph of sequence `node`.
+    fn paragraph(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        if !self.done.insert((ctx.num, node.id)) {
+            return;
+        }
+        let mut parts = Vec::new();
+        let mut inner = Vec::new();
+        let mut class = None;
+        para_parts(node, &mut parts, &mut inner, &mut class, TEXT_NESTED);
+        let Some(p) = Para::new(node, &parts, None, &ctx.page.regions) else {
+            // Pictures only (a figure's): a paragraph of them.
+            if parts.iter().any(|p| matches!(p, Part::Hole(_))) {
+                let content = inline(&parts, None, false, ctx, styles);
+                let width = node.num("W").unwrap_or(ctx.block[2]);
+                let left = node.start.0 - node.num("M").unwrap_or(0.0);
+                let mut c = Chunk::new(
+                    left,
+                    Role::Body,
+                    content,
+                    self.cols_of(left, left + width, ctx),
+                );
+                c.align = align_of(node);
+                c.right = left + width;
+                self.push(c);
+            }
+            self.inner(inner, ctx, styles);
+            return;
+        };
+        let mut p = p;
+        // A picture as the label: an image bullet.
+        if let (Some((id, _)), true) = (p.label_pic, p.label.is_empty())
+            && let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, id)
+        {
+            styles.files.push((name.clone(), "image/svg+xml", data));
+            p.bullet = Some((name, b));
+        }
+        let mut content = inline(&parts, Some(&p), false, ctx, styles);
+        content.xml.insert_str(0, &bookmarks(node));
+        let role = match (node.num("H"), node.num("N")) {
+            (Some(h), Some(n)) => Role::Heading(h as i64, n as i64),
+            _ => match ctx.class.or_else(|| class_in(node)) {
+                Some(c) => Role::Class(c),
+                None if node.mark.prop("E") == Some("abstract") => Role::Class("Abstract"),
+                None => Role::Body,
+            },
+        };
+        let width = node.num("W").unwrap_or(ctx.block[2]);
+        let left = p.l - p.margin;
+        let b = node.num("B").unwrap_or(0.0);
+        let align = align_of(node);
+        let mut c = Chunk::new(
+            left,
+            role,
+            content,
+            if self.columns.count > 1 && width < 0.6 * ctx.block[2] {
+                self.columns.count
+            } else {
+                1
+            },
+        );
+        c.align = align;
+        c.margin_left = p.l - left;
+        if matches!(align, "justify" | "start") {
+            c.indent = p.lines[0].x0() - p.l;
+        }
+        if node.end != (0.0, 0.0) && p.r <= left + width + 1.0 {
+            c.margin_right = (left + width - p.r).max(0.0);
+        }
+        c.line = b;
+        c.space = self.space(p.first_y(), b, left);
+        self.last = Some((p.last_y(), left));
+        // A page break interrupts the paragraph: the support code's
+        // sequence is closed at the end of the page.
+        let open = node.end == (0.0, 0.0);
+        c.para = Some(p);
+        c.right = left + width;
+        self.push(c);
+        if open {
+            self.open = Some(self.chunks.len() - 1);
+        }
+        self.inner(inner, ctx, styles);
+    }
+
+    /// What is in a paragraph's lines that is not its text: paragraphs
+    /// in boxes, what TeX put in it from elsewhere.
+    fn inner(&mut self, inner: Vec<Block<'a>>, ctx: &mut Ctx, styles: &mut Styles) {
+        for b in inner {
+            match b {
+                Block::Para { node, .. } => self.paragraph(node, ctx, styles),
+                Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, styles),
+                Block::Nested(n) if n.role == "float" => self.float(n, ctx, styles),
+                Block::Nested(n) if n.role == "table" => self.table(n, ctx, styles),
+                Block::Nested(n) => {
+                    let mut loose = Vec::new();
+                    self.walk(n, ctx, &mut loose, styles);
+                    self.loose(&mut loose, ctx, styles);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The text of a footnote: its paragraphs, apart.
+    fn footnote(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        // Its mark: the first in the text with the label of the mark in
+        // it, not taken yet.
+        let mut label = None;
+        node.each_node(&mut |n| {
+            if label.is_none() && n.role == "fnmark" {
+                label = Some(alt(n).trim().to_owned());
+            }
+        });
+        let mark = label.and_then(|l| {
+            self.marks
+                .iter()
+                .chain(&ctx.marks)
+                .enumerate()
+                .position(|(k, m)| m.label == l && !self.notes.contains_key(&k))
+        });
+        let Some(mark) = mark else {
+            // None: paragraphs where it is.
+            let mut loose = Vec::new();
+            let class = ctx.class.replace("Footnote");
+            ctx.in_note = true;
+            self.walk(node, ctx, &mut loose, styles);
+            self.loose(&mut loose, ctx, styles);
+            (ctx.in_note, ctx.class) = (false, class);
+            return;
+        };
+        let chunks = std::mem::take(&mut self.chunks);
+        let (open, last) = (self.open.take(), self.last.take());
+        let rest = std::mem::take(&mut self.rest);
+        ctx.in_note = true;
+        let mut loose = Vec::new();
+        self.walk(node, ctx, &mut loose, styles);
+        self.loose(&mut loose, ctx, styles);
+        ctx.in_note = false;
+        let mut note = std::mem::replace(&mut self.chunks, chunks);
+        (self.open, self.last, self.rest) = (open, last, rest);
+        for c in &mut note {
+            c.role = Role::Class("Footnote");
+            (c.margin_left, c.indent, c.space, c.cols) = (0.0, 0.0, 0.0, 1);
+        }
+        let xml = render(&mut note, 1, styles);
+        self.notes.insert(mark, xml.trim_end().to_owned());
+    }
+
+    /// A float: its paragraphs (what it draws outside pictures a picture
+    /// first) in a frame of its own.
+    fn float(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        let chunks = std::mem::take(&mut self.chunks);
+        let (open, last) = (self.open.take(), self.last.take());
+        let rest = std::mem::take(&mut self.rest);
+        let kind = node.mark.prop("K").unwrap_or("figure");
+        let mut name: String = kind.chars().take(1).flat_map(char::to_uppercase).collect();
+        name.extend(kind.chars().skip(1));
+        if !self.sequences.contains(&name) {
+            self.sequences.push(name);
+        }
+        let float = ctx.float.replace(kind.to_owned());
+        let mut loose = Vec::new();
+        self.walk(node, ctx, &mut loose, styles);
+        self.loose(&mut loose, ctx, styles);
+        ctx.float = float;
+        let mut inner = std::mem::replace(&mut self.chunks, chunks);
+        (self.open, self.last, self.rest) = (open, last, rest);
+        let bbox = ctx
+            .page
+            .regions
+            .iter()
+            .find(|r| r.0 == node.id && r.1[0] <= r.1[2])
+            .map(|r| r.1);
+        if let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, node.id)
+            && draws(&String::from_utf8_lossy(&data))
+        {
+            let xml = char_frame(&name, Some("image/svg+xml"), b, b[3], "");
+            styles.files.push((name, "image/svg+xml", data));
+            let mut c = Chunk::new(
+                0.0,
+                Role::Body,
+                Content {
+                    xml,
+                    ..Content::default()
+                },
+                1,
+            );
+            c.align = "center";
+            c.space = 6.0;
+            inner.insert(0, c);
+        }
+        // As wide as its paragraphs (a column, or the text for `figure*`).
+        let mut width = 0.0f64;
+        node.each_node(&mut |n| {
+            if n.role == "p" {
+                width = width.max(n.num("W").unwrap_or(0.0));
+            }
+        });
+        if width <= 0.0 {
+            width = bbox.map_or(ctx.block[2], |b| b[2] - b[0]);
+        }
+        let left = node.start.0;
+        let cols = self.cols_of(left, left + width, ctx);
+        let n = inner.len();
+        for (k, mut c) in inner.into_iter().enumerate() {
+            if c.para.is_none() {
+                (c.left, c.right) = (left, left + width);
+            }
+            c.cols = cols;
+            c.keep = k + 1 < n;
+            self.push(c);
+        }
+    }
+
+    /// A tabular: a table, its columns from its cells' boxes.
+    fn table(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        // Its rules are its cells' borders: what it draws outside pictures
+        // is left out (not in a float's picture).
+        let Some(grid) = Grid::new(node) else {
+            return;
+        };
+        let widths = &grid.widths;
+        let width: f64 = widths.iter().sum();
+        let saved = (
+            std::mem::take(&mut self.chunks),
+            self.open.take(),
+            self.last.take(),
+            std::mem::take(&mut self.rest),
+        );
+        let xml = grid.rows_xml(|row, c, right| {
+            let cell = ctx.cell.replace((c.start.0, right));
+            let mut loose = Vec::new();
+            self.walk(c, ctx, &mut loose, styles);
+            self.loose(&mut loose, ctx, styles);
+            ctx.cell = cell;
+            let mut chunks = std::mem::take(&mut self.chunks);
+            for ch in &mut chunks {
+                (ch.space, ch.cols, ch.page_break) = (0.0, 1, false);
+            }
+            let body = render(&mut chunks, 1, styles);
+            self.last = None;
+            let style = styles.cells.get(format!(
+                "<style:table-cell-properties fo:padding-top=\"1pt\" fo:padding-bottom=\"1pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"{}/>",
+                borders(row, c)
+            ));
+            (style, body)
+        });
+        (self.chunks, self.open, self.last, self.rest) = saved;
+        let _ = cut_group(&mut ctx.svg, node.id);
+        let mut columns = String::new();
+        for w in widths {
+            let style = styles.columns.get(format!(
+                "<style:table-column-properties style:column-width=\"{}\"/>",
+                pt(*w)
+            ));
+            let _ = write!(
+                columns,
+                "<table:table-column table:style-name=\"{style}\"/>"
+            );
+        }
+        // Where it is: centred in its column, or from its left edge.
+        let x0 = node.start.0;
+        let (left, col) = self.column_of(x0, x0 + width, ctx);
+        let (l, r) = (x0 - left, left + col - x0 - width);
+        let align = if (l - r).abs() < 3.0 {
+            "table:align=\"center\"".to_owned()
+        } else {
+            format!(
+                "table:align=\"margins\" fo:margin-left=\"{}\"",
+                pt(l.max(0.0))
+            )
+        };
+        let style = styles.tables.get(format!(
+            "<style:table-properties style:width=\"{}\" {align} fo:margin-top=\"3pt\" fo:margin-bottom=\"3pt\"{}/>",
+            pt(width),
+            if ctx.float.is_some() {
+                " fo:keep-with-next=\"always\""
+            } else {
+                ""
+            }
+        ));
+        self.tables += 1;
+        let xml = format!(
+            "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">{columns}\n{xml}</table:table>",
+            self.tables
+        );
+        let mut c = Chunk::new(
+            left,
+            Role::Table,
+            Content {
+                xml,
+                ..Content::default()
+            },
+            self.cols_of(x0, x0 + width, ctx),
+        );
+        c.right = left + col;
+        self.push(c);
+        self.last = Some((node.end.1.max(node.start.1), left));
+    }
+
+    /// The space above a paragraph whose first baseline is `y`, of line
+    /// height `b`, in the column at `left`.
+    fn space(&mut self, y: f64, b: f64, left: f64) -> f64 {
+        if let Some((last, _)) = self.last {
+            self.gap = self.gap.max(y - last);
+        }
+        match self.last {
+            // At most a few lines (not `\vfill`'s).
+            Some((last, l)) if (l - left).abs() < 1.0 && y > last => {
+                (y - last - b).clamp(0.0, 4.0 * b.max(10.0))
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Ends the continuation of an interrupted paragraph; at the end of a
+    /// page (`page_end`), it goes on if its last line does not end it.
+    fn end_rest(&mut self, page_end: bool, ctx: &mut Ctx, styles: &mut Styles) {
+        let Some(k) = self.open.take() else {
+            return;
+        };
+        let rest = std::mem::take(&mut self.rest);
+        let goes_on = rest.iter().rev().find_map(|p| match p {
+            Part::Run(r) => Some(r.eol),
+            _ => None,
+        });
+        if page_end && goes_on != Some(false) {
+            self.open = Some(k);
+        }
+        if rest.is_empty() {
+            return;
+        }
+        let content = inline(&rest, None, false, ctx, styles);
+        let c = &mut self.chunks[k];
+        c.xml.push_str(&content.xml);
+        c.text.push_str(&content.text);
+        let last = lines(&rest).last().map(|l| l.y());
+        if let Some(y) = last {
+            self.last = Some((y, c.left));
+        }
+    }
+
+    /// The runs outside paragraphs (and the formulas in their lines): a
+    /// paragraph a line, those in the text block only (not running heads
+    /// and feet).
+    fn loose(&mut self, loose: &mut Vec<Part<'a>>, ctx: &mut Ctx, styles: &mut Styles) {
+        let boxes: Vec<Option<[f64; 4]>> = loose
+            .iter()
+            .map(|p| match p {
+                Part::Run(r) => Some([r.x0, r.y - r.size * 0.7, r.x1, r.y]),
+                Part::Hole(Hole::Image(i)) => Some([i.x, i.y, i.x + i.width, i.y + i.height]),
+                Part::Hole(Hole::Math(n) | Hole::Region(n)) => ctx
+                    .page
+                    .regions
+                    .iter()
+                    .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
+                    .map(|r| r.1),
+                Part::Label(_) => None,
+            })
+            .collect();
+        // A page number in the head or the foot: where it is.
+        let (top, bottom) = (ctx.block[1], ctx.block[1] + ctx.block[3]);
+        for (p, b) in loose.iter().zip(&boxes) {
+            if let (Part::Run(r), Some(b)) = (p, b)
+                && (b[3] > bottom + 2.0 || r.y < top - 2.0)
+                && is_page_number(&r.text)
+            {
+                styles.fonts.get(&r.font);
+                self.footers.push(Footer {
+                    head: r.y < top,
+                    x: (b[0] + b[2]) / 2.0 - (ctx.block[0] + ctx.block[2] / 2.0),
+                    dy: if r.y < top { top - r.y } else { r.y - bottom },
+                    size: r.size,
+                    font: r.font.clone(),
+                    color: r.color,
+                });
+            }
+        }
+        let parts: Vec<(Part, [f64; 4])> = loose
+            .drain(..)
+            .zip(boxes)
+            .filter_map(|(p, b)| Some((p, b?)))
+            .filter(|(_, b)| ctx.in_block(b[3]))
+            .collect();
+        // The lines: the parts on a baseline (a formula's is where its
+        // sequence starts), scripts with their line.
+        let mut ys: Vec<f64> = Vec::new();
+        let mut by_line: Vec<Vec<(Part, [f64; 4])>> = Vec::new();
+        for (p, b) in parts {
+            let (y, size) = match &p {
+                Part::Run(r) => (r.y, r.size),
+                Part::Hole(Hole::Math(n)) if n.start != (0.0, 0.0) => (n.start.1, 10.0),
+                _ => (b[3], 10.0),
+            };
+            let near = |l: &f64| (l - y).abs() < 0.6 * size.max(6.0);
+            match ys.iter().rposition(near) {
+                Some(k) => by_line[k].push((p, b)),
+                None => {
+                    ys.push(y);
+                    by_line.push(vec![(p, b)]);
+                }
+            }
+        }
+        for (k, line) in by_line.into_iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let x0 = line.iter().map(|(_, b)| b[0]).fold(f64::MAX, f64::min);
+            let x1 = line.iter().map(|(_, b)| b[2]).fold(f64::MIN, f64::max);
+            let y = ys[k];
+            let size = line
+                .iter()
+                .find_map(|(p, _)| match p {
+                    Part::Run(r) => Some(r.size),
+                    _ => None,
+                })
+                .unwrap_or(10.0);
+            let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
+            let content = inline(&parts, None, true, ctx, styles);
+            let (left, width) = self.column_of(x0, x1, ctx);
+            // A displayed formula's number: after it, at the column's right
+            // edge, the formula centred.
+            if self.last.is_some()
+                && content.text.trim().chars().count() <= 8
+                && let Some(c) = self.chunks.last_mut()
+                && let Some(b) = c.bbox
+                && y > b[1] - 2.0
+                && y < b[3] + 4.0
+                && x0 > b[2]
+                && ctx.cell.is_none()
+            {
+                c.xml = format!("<text:tab/>{}<text:tab/>{}", c.xml, content.xml);
+                c.text.push(' ');
+                c.text.push_str(&content.text);
+                c.align = "start";
+                c.margin_left = 0.0;
+                c.center_tab = Some((c.left + c.right) / 2.0);
+                c.tabs.push((x0, x1, false));
+                c.bbox = None;
+                continue;
+            }
+            let mut c = Chunk::new(
+                left,
+                ctx.class.map_or(Role::Body, Role::Class),
+                content,
+                self.cols_of(x0, x1, ctx),
+            );
+            let (l, r) = (x0 - left, left + width - x1);
+            if (l - r).abs() < 2.0 && l > 3.0 {
+                c.align = "center";
+            } else if r < l - 2.0 && (ctx.cell.is_some() || r < 3.0) {
+                c.align = "end";
+                c.margin_right = r.max(0.0);
+            } else {
+                c.margin_left = l.max(0.0);
+            }
+            c.space = self.space(y, size * 1.2, left);
+            c.right = left + width;
+            self.last = Some((y, left));
+            self.push(c);
+        }
+    }
+
+    /// A picture of box `b` (an image, a displayed formula, a TikZ
+    /// picture) in a paragraph of its own.
+    fn picture(&mut self, b: [f64; 4], xml: String, text: String, ctx: &Ctx) {
+        let (left, width) = self.column_of(b[0], b[2], ctx);
+        let mut c = Chunk::new(
+            left,
+            ctx.class.map_or(Role::Body, Role::Class),
+            Content {
+                xml,
+                text,
+                ..Content::default()
+            },
+            self.cols_of(b[0], b[2], ctx),
+        );
+        let (l, r) = (b[0] - left, left + width - b[2]);
+        if (l - r).abs() < 3.0 && l > 1.0 {
+            c.align = "center";
+        } else {
+            c.margin_left = l.max(0.0);
+        }
+        c.space = self.space(b[3], b[3] - b[1], left);
+        c.right = left + width;
+        c.bbox = Some(b);
+        self.last = Some((b[3], left));
+        self.push(c);
+    }
+
+    /// Adds a paragraph, the first of a page after one TeX ended early
+    /// (`\newpage`, a title page, a chapter's end).
+    fn push(&mut self, mut c: Chunk<'a>) {
+        c.page_break = std::mem::take(&mut self.page_break) && !self.chunks.is_empty();
+        self.chunks.push(c);
+    }
+
+    /// The column what spans `x0` to `x1` is in: its left edge and width
+    /// (in a table, the cell's).
+    fn column_of(&self, x0: f64, x1: f64, ctx: &Ctx) -> (f64, f64) {
+        if let Some((l, r)) = ctx.cell {
+            return (l, r - l);
+        }
+        let b = ctx.block;
+        if self.cols_of(x0, x1, ctx) > 1 && (x0 + x1) / 2.0 > b[0] + b[2] / 2.0 {
+            (b[0] + b[2] - self.columns.width, self.columns.width)
+        } else if self.cols_of(x0, x1, ctx) > 1 {
+            (b[0], self.columns.width)
+        } else {
+            (b[0], b[2])
+        }
+    }
+
+    /// The columns of the section of what spans `x0` to `x1`: those of
+    /// the text if it fits a column.
+    fn cols_of(&self, x0: f64, x1: f64, ctx: &Ctx) -> usize {
+        if ctx.cell.is_some() {
+            return 1;
+        }
+        let b = ctx.block;
+        let w = self.columns.width;
+        let fits = |l: f64| x0 > l - 2.0 && x1 < l + w + 2.0;
+        if self.columns.count > 1 && (fits(b[0]) || fits(b[0] + b[2] - w)) {
+            self.columns.count
+        } else {
+            1
+        }
+    }
+
+    /// The document's body.
+    fn body(&mut self, styles: &mut Styles) -> String {
+        let top = self
+            .chunks
+            .iter()
+            .filter_map(|c| match c.role {
+                Role::Heading(l, _) => Some(l),
+                _ => None,
+            })
+            .min()
+            .unwrap_or(1);
+        let mut out = render(&mut self.chunks, top, styles);
+        // The footnotes in their places.
+        for (k, mark) in self.marks.iter().enumerate() {
+            let note = match self.notes.get(&k) {
+                Some(body) => {
+                    let label = if mark.label.parse::<usize>().is_ok() {
+                        String::new()
+                    } else {
+                        format!(" text:label=\"{}\"", escape(&mark.label))
+                    };
+                    format!(
+                        "<text:note text:id=\"ftn{k}\" text:note-class=\"footnote\"><text:note-citation{label}>{}</text:note-citation><text:note-body>{body}</text:note-body></text:note>",
+                        escape(&mark.label)
+                    )
+                }
+                None => mark.xml.clone(),
+            };
+            out = out.replacen(&note_mark(k), &note, 1);
+        }
+        out
+    }
+
+    /// The styles of the sections of columns.
+    fn section_styles(&self) -> String {
+        if self.columns.count < 2 {
+            return String::new();
+        }
+        let n = self.columns.count;
+        format!(
+            "<style:style style:name=\"Sect{n}\" style:family=\"section\"><style:section-properties text:dont-balance-text-columns=\"false\"><style:columns fo:column-count=\"{n}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>\n",
+            pt(self.columns.gap)
+        )
+    }
+}
+
+/// The previous piece of a paragraph's content.
+struct Prev {
+    /// Its line (see [`inline`]) and the line's baseline, its right edge
+    /// and size.
+    line: Option<(usize, f64)>,
+    x1: f64,
+    size: f64,
+    /// Whether a line of the paragraph ends after it, and whether a space
+    /// does.
+    eol: bool,
+    space: bool,
+}
+
+/// A paragraph's content being written.
+#[derive(Default)]
+struct Content {
+    xml: String,
+    text: String,
+    prev: Option<Prev>,
+    /// A drop cap: its lines, characters and the space after it, and its
+    /// run and the size of the text.
+    drop: Option<(usize, usize, f64)>,
+    dropped: Option<(*const Run, f64)>,
+    /// The height of the tallest picture.
+    tall: f64,
+    /// The tabs: where the text after them starts and ends, and whether
+    /// leaders of dots lead to them; whether such leaders come next.
+    tabs: Vec<(f64, f64, bool)>,
+    leader: bool,
+}
+
+impl Content {
+    /// What separates a piece on line `line` starting at `x0` (of size
+    /// `size`) from the previous one: nothing, a space, a tab (`tabs`,
+    /// for wide spaces) or a line break (a box's lines in a line).
+    fn separate(
+        &mut self,
+        line: Option<(usize, f64)>,
+        x0: f64,
+        size: f64,
+        tabs: bool,
+    ) -> &'static str {
+        let Some(p) = &self.prev else {
+            return "";
+        };
+        if p.eol {
+            return "";
+        }
+        // Another line (not runs far apart on a baseline).
+        if let (Some(a), Some(b)) = (line, p.line)
+            && a.0 != b.0
+            && ((a.1 - b.1).abs() > 0.5 * size.max(p.size) || x0 < p.x1)
+        {
+            return "<text:line-break/>";
+        }
+        let gap = (x0 - p.x1) / size.max(p.size).max(1e-6);
+        if gap > 2.0 || (tabs && gap > 1.0) {
+            "<text:tab/>"
+        } else if gap > 0.15 && !p.space {
+            " "
+        } else {
+            ""
+        }
+    }
+
+    /// Run `r` on line `line` of baseline `y`.
+    fn run(
+        &mut self,
+        r: &Run,
+        line: Option<(usize, f64)>,
+        tabs: bool,
+        ctx: &Ctx,
+        styles: &mut Styles,
+    ) {
+        // A space for a wide skip in the run: the parts apart.
+        let chars: Vec<char> = r.text.chars().collect();
+        if let Some(i) = (1..chars.len().saturating_sub(1)).find(|&i| {
+            chars[i] == ' '
+                && r.char_x.len() == chars.len()
+                && r.char_x[i + 1] - r.char_x[i] > 2.0 * r.size
+        }) {
+            let part = |a: usize, b: usize| Run {
+                text: chars[a..b].iter().collect(),
+                char_x: r.char_x[a..b].to_vec(),
+                x0: r.char_x[a],
+                x1: r.char_x.get(b).copied().unwrap_or(r.x1),
+                eol: r.eol && b == chars.len(),
+                hyphen: r.hyphen && b == chars.len(),
+                ..r.clone()
+            };
+            self.run(&part(0, i), line, tabs, ctx, styles);
+            self.run(&part(i + 1, chars.len()), line, tabs, ctx, styles);
+            return;
+        }
+        // Leaders of dots (a table of contents'): a tab's.
+        let t = r.text.trim();
+        if t.len() > 4 && t.chars().all(|c| c == '.' || c == ' ') {
+            self.leader = true;
+            return;
+        }
+        let mut text = r.text.clone();
+        // The characters added before the run's (a space), or taken.
+        let mut prefix = 0isize;
+        match self.separate(line, r.x0, r.size, tabs) {
+            " " if !text.starts_with(' ') => {
+                text.insert(0, ' ');
+                prefix = 1;
+            }
+            " " => {}
+            s => {
+                if s == "<text:tab/>" {
+                    self.tabs
+                        .push((r.x0, r.x1, std::mem::take(&mut self.leader)));
+                }
+                self.xml.push_str(s);
+            }
+        }
+        if self.xml.is_empty() {
+            let t = text.trim_start();
+            prefix -= (text.len() - t.len()) as isize;
+            text = t.to_owned();
+        }
+        if r.hyphen {
+            let t = text.trim_end();
+            text = t
+                .strip_suffix(['-', '\u{2010}', '\u{ad}'])
+                .unwrap_or(t)
+                .to_owned();
+        } else if r.eol && !text.ends_with(' ') {
+            text.push(' ');
+        }
+        let face = styles.fonts.get(&r.font);
+        let (size, raise) = match self.dropped {
+            Some((d, size)) if std::ptr::eq(d, r) => (size, 0.0),
+            _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
+        };
+        let style = styles.text.get(text_props(face, size, r.color, raise));
+        let link = ctx.refs.get(&(r as *const Run));
+        // A reference's link starts after the space before it.
+        if link.is_some() && prefix > 0 && text.starts_with(' ') {
+            self.xml.push_str("<text:s/>");
+            self.text.push(' ');
+            text.remove(0);
+            prefix -= 1;
+        }
+        let mut xml = match ctx.float.as_deref() {
+            // A caption's number: a sequence's value.
+            Some(float) if ctx.numbers.contains(&(r as *const Run)) => {
+                sequence(r, &text, prefix, float, &style, ctx, styles)
+            }
+            _ => linked(r, &text, prefix, &style, &styles.links),
+        };
+        if let Some(k) = link {
+            xml = format!(
+                "<text:a xlink:type=\"simple\" xlink:href=\"#{}\">{xml}</text:a>",
+                escape(k)
+            );
+        }
+        self.xml.push_str(&xml);
+        self.text.push_str(&text);
+        self.prev = Some(Prev {
+            line,
+            x1: r.x1,
+            size: r.size,
+            eol: r.eol,
+            space: text.ends_with(' '),
+        });
+    }
+
+    /// The mark of footnote `id` (its sequence), ending at `x1`: where the
+    /// footnote goes (nothing in a footnote's text).
+    fn note(&mut self, id: usize, x1: f64, ctx: &mut Ctx, styles: &mut Styles) {
+        if !ctx.in_note && ctx.last_mark != Some(id) {
+            let k = ctx.marks_before + ctx.marks.len();
+            self.xml.push_str(&note_mark(k));
+            let label = ctx.note_label.get(&id).cloned().unwrap_or_default();
+            let style = styles
+                .text
+                .get("<style:text-properties style:text-position=\"super 58%\"/>".into());
+            let xml = format!(
+                "<text:span text:style-name=\"{style}\">{}</text:span>",
+                escape(&label)
+            );
+            ctx.marks.push(NoteMark { label, xml });
+        }
+        ctx.last_mark = Some(id);
+        if let Some(p) = &mut self.prev {
+            p.x1 = p.x1.max(x1);
+        }
+    }
+
+    /// A picture (its frame) of box `b` on line `line`.
+    fn picture(&mut self, xml: &str, b: [f64; 4], line: Option<(usize, f64)>, eol: bool) {
+        let size = (b[3] - b[1]).max(1.0);
+        self.tall = self.tall.max(size);
+        match self.separate(line, b[0], size, false) {
+            " " => self.xml.push_str("<text:s/>"),
+            s => self.xml.push_str(s),
+        }
+        self.xml.push_str(xml);
+        self.prev = Some(Prev {
+            line,
+            x1: b[2],
+            size,
+            eol,
+            space: false,
+        });
+        if eol {
+            self.xml.push_str("<text:s/>");
+        }
+    }
+}
+
+/// The content of the parts of a paragraph (`para`: the paragraph they
+/// are of, whose label is left out), as XML and as text: lines joined,
+/// the hyphens of hyphenations dropped, the lines of boxes in a line
+/// broken, pictures in the lines; `tabs`: wide spaces are tabs (text
+/// outside paragraphs).
+fn inline(
+    parts: &[Part],
+    para: Option<&Para>,
+    tabs: bool,
+    ctx: &mut Ctx,
+    styles: &mut Styles,
+) -> Content {
+    let ls = lines(parts);
+    let mut line_of: HashMap<*const Run, (usize, f64)> = HashMap::new();
+    for (k, l) in ls.iter().enumerate() {
+        let y = l.y();
+        for (r, _) in &l.runs {
+            line_of.insert(*r as *const Run, (k, y));
+        }
+    }
+    // The line of a picture: the one whose baseline is in it, nearest
+    // to its middle.
+    let line_at = |b: [f64; 4]| -> Option<(usize, f64)> {
+        let mid = (b[1] + b[3]) / 2.0;
+        ls.iter()
+            .enumerate()
+            .map(|(k, l)| (k, l.y()))
+            .filter(|(_, y)| *y > b[1] - 1.0 && *y < b[3] + 1.0)
+            .min_by(|a, b| (a.1 - mid).abs().total_cmp(&(b.1 - mid).abs()))
+    };
+    let label: HashSet<*const Run> = para
+        .map(|p| p.label.iter().map(|r| *r as *const Run).collect())
+        .unwrap_or_default();
+    let label_pic = para.and_then(|p| p.label_pic.map(|l| l.0));
+    let first = ls.first().map(|l| (0, l.y()));
+    let mut c = Content::default();
+    // A drop cap: a first run of a letter or two much larger than the
+    // next, lowered by some lines.
+    let runs: Vec<&Run> = parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Run(r) => Some(*r),
+            _ => None,
+        })
+        .take(2)
+        .collect();
+    if let [r0, r1] = runs[..]
+        && r0.size > 1.8 * r1.size
+        && r0.text.trim().chars().count() <= 2
+        && r0.y > r1.y + r1.size
+    {
+        let lines = ((r0.y - r1.y) / (r1.size * 1.2)).round() as usize + 1;
+        c.drop = Some((
+            lines,
+            r0.text.trim().chars().count(),
+            (r1.x0 - r0.x1).max(0.0),
+        ));
+        c.dropped = Some((r0 as *const Run, r1.size));
+    }
+    for part in parts {
+        match part {
+            Part::Run(r) if ctx.note_of_run.contains_key(&(*r as *const Run)) => {
+                c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx, styles);
+            }
+            Part::Run(r) if !label.contains(&(*r as *const Run)) => {
+                c.run(
+                    r,
+                    line_of.get(&(*r as *const Run)).copied(),
+                    tabs,
+                    ctx,
+                    styles,
+                );
+            }
+            Part::Run(_) => {}
+            // A word as a label (description lists) is text.
+            Part::Label(n) => {
+                if para.is_some_and(|p| p.label.is_empty() && p.label_pic.is_none()) {
+                    for r in n.runs().into_iter().filter(|r| r.taken) {
+                        c.run(r, first, tabs, ctx, styles);
+                    }
+                }
+            }
+            Part::Hole(Hole::Math(n) | Hole::Region(n)) if ctx.note_of_node.contains_key(&n.id) => {
+                let x1 = ctx
+                    .page
+                    .regions
+                    .iter()
+                    .find(|r| r.0 == n.id)
+                    .map_or(0.0, |r| r.1[2]);
+                c.note(ctx.note_of_node[&n.id], x1, ctx, styles);
+            }
+            Part::Hole(h) => {
+                if label_pic.is_some() && h.region() == label_pic {
+                    continue;
+                }
+                let (xml, b, eol, line) = match h {
+                    Hole::Image(i) => {
+                        let b = [i.x, i.y, i.x + i.width, i.y + i.height];
+                        let line = line_at(b);
+                        let base = line.map_or(b[3], |l| l.1);
+                        (image_frame(i, base, styles), b, false, line)
+                    }
+                    Hole::Math(n) | Hole::Region(n) => {
+                        let Some(b) = ctx
+                            .page
+                            .regions
+                            .iter()
+                            .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
+                            .map(|r| r.1)
+                        else {
+                            continue;
+                        };
+                        // A formula's line: that of the baseline it starts
+                        // on.
+                        let line = ls
+                            .iter()
+                            .enumerate()
+                            .map(|(k, l)| (k, l.y()))
+                            .filter(|(_, y)| n.start != (0.0, 0.0) && (y - n.start.1).abs() < 2.0)
+                            .min_by(|a, c| {
+                                (a.1 - n.start.1).abs().total_cmp(&(c.1 - n.start.1).abs())
+                            })
+                            .or_else(|| line_at(b));
+                        let Some((xml, b)) = region_frame(n, line.map(|l| l.1), ctx, styles) else {
+                            continue;
+                        };
+                        (xml, b, n.eol, line)
+                    }
+                };
+                c.picture(&xml, b, line, eol);
+                c.text.push_str(&match h {
+                    Hole::Math(n) | Hole::Region(n) => alt(n),
+                    Hole::Image(_) => String::new(),
+                });
+            }
+        }
+    }
+    c
+}
+
+/// Text `text` of run `r` (see [`linked`]), a caption's number in a
+/// float of type `float`: the number a sequence's value (`Figure 1`,
+/// `TABLE I`), for Writer to number the floats.
+fn sequence(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    float: &str,
+    style: &str,
+    ctx: &Ctx,
+    styles: &mut Styles,
+) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    // The last word: arabic or roman.
+    let end = chars
+        .iter()
+        .rposition(|c| c.is_alphanumeric())
+        .map_or(0, |e| e + 1);
+    let start = chars[..end]
+        .iter()
+        .rposition(|c| !c.is_alphanumeric())
+        .map_or(0, |s| s + 1);
+    let num: String = chars[start..end].iter().collect();
+    let format = if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
+        "1"
+    } else if !num.is_empty() && num.chars().all(|c| "IVXLC".contains(c)) {
+        "I"
+    } else if !num.is_empty() && num.chars().all(|c| "ivxlc".contains(c)) {
+        "i"
+    } else {
+        return linked(r, text, prefix, style, &styles.links);
+    };
+    // Numbers of chapters' floats (`2.1`) are left alone.
+    if start > 0 && chars[start - 1] == '.' {
+        return linked(r, text, prefix, style, &styles.links);
+    }
+    let mut name: String = float.chars().take(1).flat_map(char::to_uppercase).collect();
+    name.extend(float.chars().skip(1));
+    let before: String = chars[..start].iter().collect();
+    let after: String = chars[end..].iter().collect();
+    let mut out = String::new();
+    if !before.is_empty() {
+        out.push_str(&linked(r, &before, prefix, style, &styles.links));
+    }
+    let _ = write!(
+        out,
+        "<text:span text:style-name=\"{style}\"><text:sequence text:ref-name=\"ref{name}{}_{}\" text:name=\"{name}\" text:formula=\"ooow:{name}+1\" style:num-format=\"{format}\">{num}</text:sequence></text:span>",
+        ctx.num,
+        r.x0.round() as i64
+    );
+    if !after.is_empty() {
+        let _ = write!(
+            out,
+            "<text:span text:style-name=\"{style}\">{}</text:span>",
+            text_content(&after)
+        );
+    }
+    out
+}
+
+/// A picture anchored as a character: file `name` (of media type `mime`
+/// if not an image file's), its box `b` and the baseline of its line.
+fn char_frame(name: &str, mime: Option<&str>, b: [f64; 4], baseline: f64, alt: &str) -> String {
+    let mime = mime.map_or(String::new(), |m| format!(" draw:mime-type=\"{m}\""));
+    let title = if alt.is_empty() {
+        String::new()
+    } else {
+        format!("<svg:title>{}</svg:title>", escape(alt))
+    };
+    format!(
+        "<draw:frame draw:style-name=\"grChar\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{mime}/>{title}</draw:frame>",
+        pt(b[1] - baseline),
+        pt(b[2] - b[0]),
+        pt(b[3] - b[1]),
+        escape(name)
+    )
+}
+
+/// An image in a line of baseline `baseline`.
+fn image_frame(i: &crate::collect::Picture, baseline: f64, styles: &mut Styles) -> String {
+    let name = styles.picture(&i.data, i.ext);
+    char_frame(
+        &name,
+        None,
+        [i.x, i.y, i.x + i.width, i.y + i.height],
+        baseline,
+        "",
+    )
+}
+
+/// The sequence `n` drawn as a picture of its own, in a line of baseline
+/// `baseline` (or on its own): the frame and its box.
+fn region_frame(
+    n: &Node,
+    baseline: Option<f64>,
+    ctx: &mut Ctx,
+    styles: &mut Styles,
+) -> Option<(String, [f64; 4])> {
+    let (name, data, b) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)?;
+    let base = baseline.filter(|y| *y > b[1] && *y <= b[3]).unwrap_or(b[3]);
+    let xml = char_frame(&name, Some("image/svg+xml"), b, base, &alt(n));
+    styles.files.push((name, "image/svg+xml", data));
+    Some((xml, b))
+}
+
+/// A formula in text outside paragraphs: its text, and its picture if not
+/// all of it is text.
+fn formula<'a>(n: &'a Node, to: &mut Vec<Part<'a>>) {
+    let runs = n.runs();
+    if n.role == "math" {
+        to.extend(runs.iter().filter(|r| r.taken).map(|r| Part::Run(r)));
+        if runs.iter().all(|r| r.taken) {
+            return;
+        }
+    }
+    to.push(Part::Hole(Hole::Math(n)));
+}
+
+/// Bookmarks for the labels in paragraph `node` (not in what TeX put in
+/// it from elsewhere).
+fn bookmarks(node: &Node) -> String {
+    let mut out = String::new();
+    for i in &node.items {
+        if let Item::Node(n) = i {
+            if n.role == "bookmark"
+                && let Some(k) = n.mark.prop("K")
+            {
+                let _ = write!(out, "<text:bookmark text:name=\"{}\"/>", escape(k));
+            } else if !TEXT_NESTED.contains(&n.role.as_str()) {
+                out.push_str(&bookmarks(n));
+            }
+        }
+    }
+    out
+}
+
+/// The style of the text of a role in `node` (a title page's part).
+fn class_in(node: &Node) -> Option<&'static str> {
+    let mut found = None;
+    node.each_node(&mut |n| {
+        if found.is_none() {
+            found = class_of(&n.role);
+        }
+    });
+    found
+}
+
+/// The default paragraph style: hyphenated in the document's language
+/// (LaTeX's, English if not given).
+fn language(name: Option<&str>) -> String {
+    let lang = match name.unwrap_or("english") {
+        "english" | "american" | "USenglish" | "usenglish" | "nohyphenation" => Some(("en", "US")),
+        "british" | "UKenglish" | "ukenglish" | "australian" | "canadian" => Some(("en", "GB")),
+        "german" | "ngerman" => Some(("de", "DE")),
+        "austrian" | "naustrian" => Some(("de", "AT")),
+        "swissgerman" | "nswissgerman" => Some(("de", "CH")),
+        "french" | "francais" => Some(("fr", "FR")),
+        "spanish" => Some(("es", "ES")),
+        "italian" => Some(("it", "IT")),
+        "dutch" => Some(("nl", "NL")),
+        "portuguese" | "portuges" => Some(("pt", "PT")),
+        "brazil" | "brazilian" => Some(("pt", "BR")),
+        "russian" => Some(("ru", "RU")),
+        "polish" => Some(("pl", "PL")),
+        "swedish" => Some(("sv", "SE")),
+        "danish" => Some(("da", "DK")),
+        "finnish" => Some(("fi", "FI")),
+        "czech" => Some(("cs", "CZ")),
+        _ => None,
+    };
+    let props = match lang {
+        Some((l, c)) => format!(
+            "<style:text-properties fo:language=\"{l}\" fo:country=\"{c}\" fo:hyphenate=\"true\" fo:hyphenation-remain-char-count=\"2\" fo:hyphenation-push-char-count=\"2\"/>"
+        ),
+        None => String::new(),
+    };
+    format!(
+        "<style:default-style style:family=\"paragraph\"><style:paragraph-properties style:writing-mode=\"page\"/>{props}</style:default-style>\n"
+    )
+}
+
+/// The sequences that number captions: Writer's and those of the
+/// document's floats.
+fn sequence_decls(floats: &[String]) -> String {
+    let mut names: Vec<String> = ["Illustration", "Table", "Text", "Drawing", "Figure"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    for f in floats {
+        if !names.contains(f) {
+            names.push(f.clone());
+        }
+    }
+    let mut s = String::from("<text:sequence-decls>");
+    for n in names {
+        let _ = write!(
+            s,
+            "<text:sequence-decl text:display-outline-level=\"0\" text:name=\"{}\"/>",
+            escape(&n)
+        );
+    }
+    s.push_str("</text:sequence-decls>\n");
+    s
+}
+
+/// The outline: headings without numbers of Writer's (their numbers are
+/// LaTeX's, in their text).
+fn outline_style() -> String {
+    let mut s = String::from("<text:outline-style style:name=\"Outline\">");
+    for l in 1..=10 {
+        let _ = write!(
+            s,
+            "<text:outline-level-style text:level=\"{l}\" style:num-format=\"\"/>"
+        );
+    }
+    s.push_str("</text:outline-style>\n");
+    s
+}
+
+/// The common styles: what the paragraphs' styles derive from.
+const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\"/></style:default-style>\n\
+<style:style style:name=\"Standard\" style:family=\"paragraph\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:next-style-name=\"Standard\" style:class=\"text\"><style:paragraph-properties fo:keep-with-next=\"always\"/></style:style>\n\
+<style:style style:name=\"Heading_20_1\" style:display-name=\"Heading 1\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"1\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_2\" style:display-name=\"Heading 2\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"2\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_3\" style:display-name=\"Heading 3\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"3\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_4\" style:display-name=\"Heading 4\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"4\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_5\" style:display-name=\"Heading 5\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"5\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_6\" style:display-name=\"Heading 6\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"6\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_7\" style:display-name=\"Heading 7\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"7\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_8\" style:display-name=\"Heading 8\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"8\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_9\" style:display-name=\"Heading 9\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"9\" style:class=\"text\"/>\n\
+<style:style style:name=\"Heading_20_10\" style:display-name=\"Heading 10\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"10\" style:class=\"text\"/>\n\
+<style:style style:name=\"Title\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:class=\"chapter\"/>\n\
+<style:style style:name=\"Subtitle\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:class=\"chapter\"/>\n\
+<style:style style:name=\"Author\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
+<style:style style:name=\"Date\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
+<style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n\
+<style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
+<style:style style:name=\"Caption\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
+<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
+<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
+<text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n";
+
+/// Paragraphs as XML, in lists and in sections of columns; `top`: the
+/// level of the top headings.
+fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
+    // List depths: the number of the items' margins open up to a
+    // paragraph's (a paragraph in a margin without items, a quote's,
+    // is not in a list).
+    let mut open: Vec<f64> = Vec::new();
+    for c in chunks.iter_mut() {
+        if matches!(c.role, Role::Heading(..)) {
+            open.clear();
+        }
+        let Some(p) = c.para.as_mut() else {
+            continue;
+        };
+        let labelled = !p.label.is_empty() || p.label_pic.is_some();
+        open.retain(|m| *m < p.margin + 0.5 && (!labelled || *m < p.margin - 0.5));
+        if labelled && p.margin > 0.5 {
+            open.push(p.margin);
+        }
+        p.depth = open.len();
+    }
+    let (segment, list_styles) = lists(
+        &chunks
+            .iter()
+            .map(|c| c.para.as_ref().map(|p| (p, c.left)))
+            .collect::<Vec<_>>(),
+        styles,
+    );
+    let mut out = String::new();
+    let mut nesting = Nesting::default();
+    let mut cols = 1;
+    let mut sections = 0;
+    let mut k = 0;
+    while k < chunks.len() {
+        let c = &chunks[k];
+        if c.xml.trim().is_empty() {
+            k += 1;
+            continue;
+        }
+        if c.cols != cols {
+            nesting.close(&mut out);
+            if cols > 1 {
+                out.push_str("</text:section>\n");
+            }
+            cols = c.cols;
+            if cols > 1 {
+                sections += 1;
+                let _ = writeln!(
+                    out,
+                    "<text:section text:style-name=\"Sect{cols}\" text:name=\"Columns{sections}\">"
+                );
+            }
+        }
+        if c.role == Role::Table {
+            nesting.close(&mut out);
+            out.push_str(&c.xml);
+            out.push('\n');
+            k += 1;
+            continue;
+        }
+        let list =
+            c.para.as_ref().is_some_and(|p| p.depth > 0) && list_styles[segment[k]].is_some();
+        let (margin, indent) = if list {
+            (0.0, 0.0)
+        } else {
+            (c.margin_left, c.indent)
+        };
+        let parent = match c.role {
+            Role::Heading(l, _) => format!("Heading_20_{}", (l - top + 1).clamp(1, 10)),
+            Role::Class(c) => c.to_owned(),
+            Role::Body | Role::Table => "Standard".to_owned(),
+        };
+        // TeX's baselines, but for lines with pictures taller than
+        // them.
+        let line = if c.line <= 0.0 {
+            String::new()
+        } else if c.tall > 0.9 * c.line {
+            format!(" style:line-height-at-least=\"{}\"", pt(c.line))
+        } else {
+            format!(" fo:line-height=\"{}\"", pt(c.line))
+        };
+        let mut tabs = String::new();
+        if !c.tabs.is_empty() {
+            let origin = c.left + margin;
+            tabs.push_str("<style:tab-stops>");
+            if let Some(x) = c.center_tab {
+                let _ = write!(
+                    tabs,
+                    "<style:tab-stop style:position=\"{}\" style:type=\"center\"/>",
+                    pt((x - origin).max(0.0))
+                );
+            }
+            for &(x0, x1, leader) in &c.tabs {
+                let (pos, ty) = if x1 > c.right - c.margin_right - 1.0 {
+                    (x1 - origin, " style:type=\"right\"")
+                } else {
+                    (x0 - origin, "")
+                };
+                let leader = if leader {
+                    " style:leader-style=\"dotted\" style:leader-text=\".\""
+                } else {
+                    ""
+                };
+                let _ = write!(
+                    tabs,
+                    "<style:tab-stop style:position=\"{}\"{ty}{leader}/>",
+                    pt(pos.max(0.0))
+                );
+            }
+            tabs.push_str("</style:tab-stops>");
+        }
+        let mut page = if c.page_break || matches!(c.role, Role::Heading(0, _)) && k > 0 {
+            " fo:break-before=\"page\""
+        } else {
+            ""
+        }
+        .to_owned();
+        if c.keep {
+            page.push_str(" fo:keep-with-next=\"always\"");
+        }
+        let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
+            format!(
+                "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
+                pt(distance)
+            )
+        });
+        let style = styles.para.get_child(
+            &parent,
+            format!(
+                "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}>{tabs}{drop}</style:paragraph-properties>",
+                pt(c.space),
+                pt(margin),
+                pt(c.margin_right),
+                pt(indent),
+                c.align,
+            ),
+        );
+        match c.role {
+            Role::Heading(l, n) => {
+                nesting.close(&mut out);
+                let mut xml = c.xml.trim_end().to_owned();
+                // The paragraphs of a chapter head make one heading.
+                while let Some(next) = chunks.get(k + 1)
+                    && next.role == Role::Heading(l, n)
+                {
+                    xml.push_str("<text:line-break/>");
+                    xml.push_str(next.xml.trim_end());
+                    k += 1;
+                }
+                let _ = writeln!(
+                    out,
+                    "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\">{xml}</text:h>",
+                    (l - top + 1).clamp(1, 10)
+                );
+            }
+            _ => {
+                let (d, labelled) = match &c.para {
+                    Some(p) if list => (p.depth, !p.label.is_empty() || p.label_pic.is_some()),
+                    _ => (0, false),
+                };
+                nesting.to(
+                    &mut out,
+                    segment[k],
+                    d,
+                    labelled,
+                    list_styles[segment[k]].as_deref(),
+                );
+                let _ = write!(
+                    out,
+                    "<text:p text:style-name=\"{style}\">{}</text:p>",
+                    c.xml.trim_end()
+                );
+                if d == 0 {
+                    out.push('\n');
+                }
+            }
+        }
+        k += 1;
+    }
+    nesting.close(&mut out);
+    if cols > 1 {
+        out.push_str("</text:section>\n");
+    }
+    out
+}
