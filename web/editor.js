@@ -1,0 +1,746 @@
+// The editor page: a project of files kept in the browser, the source of
+// one in CodeMirror, and the PDF that retex (worker.js) builds from them,
+// drawn by pdf.js, rebuilt as the source changes.
+
+import { EXAMPLES } from './examples.js';
+
+// Wait for the service worker (index.html); the page loads again first
+// when it was not installed yet.
+if (!(await window.isolation)) await new Promise(() => {});
+
+const $ = (id) => document.getElementById(id);
+const narrow = matchMedia('(max-width: 820px)');
+
+/// Extensions of the files edited as text; the others are kept as bytes.
+const TEXT = new Set([
+  'tex', 'ltx', 'sty', 'cls', 'clo', 'def', 'cfg', 'fd', 'bib', 'bst', 'bbx', 'cbx',
+  'lbx', 'dtx', 'ins', 'ist', 'lua', 'txt', 'md', 'csv', 'dat', 'tikz', 'pgf', 'svg',
+]);
+const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml' };
+const extension = (path) => path.split('.').pop().toLowerCase();
+const isText = (path) => TEXT.has(extension(path));
+const BUILD_DELAY = 700;
+
+// ---------------------------------------------------------------------
+// The project, kept in IndexedDB (when the browser allows it)
+
+const project = { files: {}, main: '', open: '' };
+
+const store = {
+  db: null,
+  async open() {
+    try {
+      this.db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('retex-editor', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('projects');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      this.db = null;
+    }
+  },
+  async load() {
+    if (!this.db) return null;
+    try {
+      return await new Promise((resolve, reject) => {
+        const req = this.db.transaction('projects').objectStore('projects').get('current');
+        req.onsuccess = () => resolve(req.result ?? null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return null;
+    }
+  },
+  save() {
+    if (!this.db) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      try {
+        this.db.transaction('projects', 'readwrite').objectStore('projects')
+          .put({ files: project.files, main: project.main, open: project.open }, 'current');
+      } catch {
+        // Not kept: the page still works.
+      }
+    }, 400);
+  },
+};
+
+// ---------------------------------------------------------------------
+// The build worker
+
+const worker = new Worker('worker.js', { type: 'module' });
+const pending = new Map();
+let nextId = 0;
+worker.onmessage = ({ data }) => {
+  if (data.type === 'fetch') {
+    fetchFor(data);
+    return;
+  }
+  pending.get(data.id)?.(data);
+  pending.delete(data.id);
+};
+
+/// Fetches a file of the TeX tree into the shared memory the build worker
+/// waits on (see worker.js).
+async function fetchFor({ url, control, data }) {
+  try {
+    const response = await fetch(url);
+    if (response.ok) {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      new Uint8Array(data).set(bytes.subarray(0, data.byteLength));
+      control[0] = 1;
+    } else {
+      control[1] = response.status;
+      control[0] = 2;
+    }
+  } catch {
+    control[0] = 2;
+  }
+  Atomics.notify(control, 0);
+}
+const call = (message) => new Promise((resolve) => {
+  const id = nextId++;
+  pending.set(id, resolve);
+  worker.postMessage({ id, ...message });
+});
+
+// ---------------------------------------------------------------------
+// The editor
+
+const editor = CodeMirror($('editor'), {
+  mode: 'stex',
+  lineNumbers: true,
+  lineWrapping: true,
+  indentUnit: 2,
+  tabSize: 2,
+  extraKeys: {
+    'Ctrl-S': () => build(),
+    'Cmd-S': () => build(),
+  },
+});
+const docs = new Map();
+
+function docFor(path) {
+  if (!docs.has(path)) {
+    const doc = CodeMirror.Doc(project.files[path], 'stex');
+    doc.on('change', () => {
+      project.files[path] = doc.getValue();
+      store.save();
+      scheduleBuild();
+    });
+    docs.set(path, doc);
+  }
+  return docs.get(path);
+}
+
+function openFile(path) {
+  project.open = path;
+  store.save();
+  $('current-file').textContent = path;
+  const binary = !isText(path);
+  $('binary-note').hidden = !binary;
+  $('editor').hidden = binary;
+  $('image-preview').hidden = true;
+  if (binary) {
+    const data = project.files[path];
+    $('binary-note').textContent = `${formatSize(data.length)}, used by the document as it is`;
+    const type = IMAGES[extension(path)];
+    if (type) {
+      const img = $('image-preview').querySelector('img');
+      URL.revokeObjectURL(img.src);
+      img.src = URL.createObjectURL(new Blob([data], { type }));
+      img.alt = path;
+      $('image-preview').hidden = false;
+    }
+  } else {
+    editor.swapDoc(docFor(path));
+    markProblems();
+    editor.refresh();
+  }
+  renderFiles();
+  if (narrow.matches) {
+    showView('source');
+    if (!$('workspace').classList.contains('no-files')) toggleFiles();
+  }
+}
+
+// ---------------------------------------------------------------------
+// The file list
+
+function formatSize(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function renderFiles() {
+  const list = $('file-list');
+  list.replaceChildren();
+  const paths = Object.keys(project.files).sort((a, b) => {
+    const da = a.includes('/'), db = b.includes('/');
+    return da === db ? a.localeCompare(b) : da ? 1 : -1;
+  });
+  const bad = new Set(problems.filter((p) => p.severity === 'error').map((p) => p.file));
+  let folder = '';
+  for (const path of paths) {
+    const slash = path.lastIndexOf('/');
+    const dir = slash < 0 ? '' : path.slice(0, slash + 1);
+    if (dir && dir !== folder) {
+      const head = document.createElement('li');
+      head.className = 'folder';
+      head.textContent = dir;
+      list.append(head);
+    }
+    folder = dir;
+    const li = document.createElement('li');
+    if (dir) li.classList.add('nested');
+    if (path === project.open) li.classList.add('current');
+    const button = document.createElement('button');
+    button.className = 'file';
+    button.type = 'button';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = path.slice(dir.length);
+    name.title = path;
+    button.append(name);
+    if (path === project.main) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'main';
+      button.append(tag);
+    } else if (!isText(path)) {
+      const size = document.createElement('span');
+      size.className = 'size';
+      size.textContent = formatSize(project.files[path].length);
+      button.append(size);
+    }
+    if (bad.has(path)) {
+      const dot = document.createElement('span');
+      dot.className = 'bad';
+      dot.setAttribute('aria-label', 'has errors');
+      button.append(dot);
+    }
+    button.addEventListener('click', () => openFile(path));
+    const more = document.createElement('button');
+    more.className = 'more';
+    more.type = 'button';
+    more.setAttribute('aria-label', `Actions for ${path}`);
+    more.textContent = '⋯';
+    more.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showMenu(more, path);
+    });
+    li.append(button, more);
+    list.append(li);
+  }
+}
+
+let menu = null;
+function closeMenu() {
+  menu?.remove();
+  menu = null;
+}
+document.addEventListener('click', closeMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+function showMenu(anchor, path) {
+  closeMenu();
+  menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.setAttribute('role', 'menu');
+  const item = (label, action, danger) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.textContent = label;
+    if (danger) b.className = 'danger';
+    b.addEventListener('click', () => { closeMenu(); action(); });
+    menu.append(b);
+  };
+  if (extension(path) === 'tex' && path !== project.main) item('Build this file', () => setMain(path));
+  item('Rename', () => renameFile(path));
+  item('Download', () => download(path, project.files[path]));
+  item('Delete', () => deleteFile(path), true);
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  menu.style.left = `${Math.min(r.left, innerWidth - menu.offsetWidth - 8)}px`;
+  menu.style.top = `${r.bottom + 4}px`;
+  menu.querySelector('button')?.focus();
+}
+
+function setMain(path) {
+  project.main = path;
+  store.save();
+  renderFiles();
+  build();
+}
+
+function cleanPath(path) {
+  return path.replace(/\\/g, '/').split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
+}
+
+function renameFile(path) {
+  const to = cleanPath(prompt('New name (folders with /):', path) ?? '');
+  if (!to || to === path) return;
+  if (to in project.files && !confirm(`Replace ${to}?`)) return;
+  project.files[to] = project.files[path];
+  delete project.files[path];
+  docs.delete(path);
+  docs.delete(to);
+  if (project.main === path) project.main = to;
+  if (project.open === path) project.open = to;
+  store.save();
+  openFile(project.open);
+  scheduleBuild();
+}
+
+function deleteFile(path) {
+  if (!confirm(`Delete ${path}?`)) return;
+  delete project.files[path];
+  docs.delete(path);
+  if (project.main === path) project.main = Object.keys(project.files).find((p) => extension(p) === 'tex') ?? '';
+  if (project.open === path) project.open = project.main || Object.keys(project.files)[0] || '';
+  store.save();
+  if (project.open) openFile(project.open); else renderFiles();
+  scheduleBuild();
+}
+
+function newFile() {
+  const path = cleanPath(prompt('Name of the new file (folders with /):', 'chapter.tex') ?? '');
+  if (!path) return;
+  if (!(path in project.files)) project.files[path] = isText(path) ? '' : new Uint8Array(0);
+  store.save();
+  openFile(path);
+}
+
+async function addFiles(entries) {
+  let added = 0;
+  for (const { path, file } of entries) {
+    const clean = cleanPath(path);
+    if (!clean) continue;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    project.files[clean] = isText(clean) ? new TextDecoder().decode(bytes) : bytes;
+    docs.delete(clean);
+    added++;
+  }
+  if (!added) return;
+  if (!project.main) project.main = Object.keys(project.files).find((p) => extension(p) === 'tex') ?? '';
+  store.save();
+  if (project.open in project.files) openFile(project.open); else openFile(project.main);
+  scheduleBuild();
+}
+
+/// The files of a drop, folders included (with their paths).
+async function droppedFiles(dataTransfer) {
+  const out = [];
+  const walk = async (entry, prefix) => {
+    if (entry.isFile) {
+      const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+      out.push({ path: prefix + entry.name, file });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+        if (!batch.length) break;
+        for (const child of batch) await walk(child, `${prefix}${entry.name}/`);
+      }
+    }
+  };
+  const entries = [...dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (entries.length) {
+    for (const entry of entries) await walk(entry, '');
+  } else {
+    for (const file of dataTransfer.files) out.push({ path: file.name, file });
+  }
+  return out;
+}
+
+let dragDepth = 0;
+addEventListener('dragenter', (e) => {
+  if (![...e.dataTransfer.types].includes('Files')) return;
+  dragDepth++;
+  $('drop-overlay').hidden = false;
+});
+addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) $('drop-overlay').hidden = true;
+});
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $('drop-overlay').hidden = true;
+  await addFiles(await droppedFiles(e.dataTransfer));
+});
+
+// ---------------------------------------------------------------------
+// Building
+
+let building = false;
+let again = false;
+let timer = null;
+let ready = false;
+let pdfBytes = null;
+let problems = [];
+
+function setStatus(state, text) {
+  $('status').dataset.state = state;
+  $('status-text').textContent = text;
+}
+
+function scheduleBuild() {
+  clearTimeout(timer);
+  timer = setTimeout(build, BUILD_DELAY);
+}
+
+async function build() {
+  clearTimeout(timer);
+  if (!ready || !project.main) return;
+  if (building) {
+    again = true;
+    return;
+  }
+  building = true;
+  again = false;
+  setStatus('busy', firstBuild ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
+  const files = {};
+  for (const [path, content] of Object.entries(project.files)) {
+    files[path] = typeof content === 'string' ? content : content.slice();
+  }
+  const result = await call({ type: 'build', files, main: project.main, args: ['--message-format=json'] });
+  building = false;
+  firstBuild = false;
+  showResult(result);
+  if (again) build();
+}
+let firstBuild = true;
+
+function showResult(result) {
+  if (result.error) {
+    setStatus('errors', 'The engine stopped unexpectedly');
+    showProblems([], result.error);
+    return;
+  }
+  problems = [];
+  let finished = null;
+  const other = [];
+  for (const line of result.output.split('\n')) {
+    if (!line.trim()) continue;
+    let msg = null;
+    if (line.startsWith('{')) {
+      try { msg = JSON.parse(line); } catch { msg = null; }
+    }
+    if (msg?.type === 'diagnostic') {
+      problems.push({ ...msg, file: msg.file ? cleanPath(msg.file) : null });
+    } else if (msg?.type === 'finished') {
+      finished = msg;
+    } else if (!msg) {
+      other.push(line);
+    }
+  }
+  const crashed = result.code === 134 || !finished;
+  if (result.pdf) {
+    pdfBytes = result.pdf;
+    $('download').disabled = false;
+    renderPdf(result.pdf);
+  }
+  const errors = problems.filter((p) => p.severity === 'error').length;
+  const pages = finished?.pages;
+  const seconds = (finished?.seconds ?? result.seconds).toFixed(2);
+  if (crashed) {
+    setStatus('errors', 'The engine stopped unexpectedly');
+  } else if (!result.pdf) {
+    setStatus('errors', `No PDF: ${errors} ${errors === 1 ? 'error' : 'errors'}`);
+  } else {
+    const what = `Built ${pages} ${pages === 1 ? 'page' : 'pages'} in ${seconds} s`;
+    setStatus(errors ? 'errors' : 'ok', errors ? `${what}, ${errors} ${errors === 1 ? 'error' : 'errors'}` : what);
+  }
+  showProblems(problems, crashed ? other.join('\n') : null);
+  markProblems();
+  renderFiles();
+}
+
+function showProblems(list, raw) {
+  const count = (severity) => list.filter((p) => p.severity === severity).length;
+  const errors = count('error');
+  const warnings = count('warning');
+  const notes = list.length - errors - warnings;
+  const parts = [];
+  if (errors) parts.push(`${errors} ${errors === 1 ? 'error' : 'errors'}`);
+  if (warnings) parts.push(`${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`);
+  if (notes) parts.push(`${notes} ${notes === 1 ? 'note' : 'notes'}`);
+  $('problems-count').textContent = raw ? 'What the engine printed' : parts.length ? parts.join(', ') : 'No problems';
+  const ol = $('problem-list');
+  ol.replaceChildren();
+  if (raw) {
+    const pre = document.createElement('pre');
+    pre.textContent = raw;
+    ol.append(pre);
+    $('problems').open = true;
+    return;
+  }
+  for (const p of list) {
+    const li = document.createElement('li');
+    li.className = p.severity;
+    const b = document.createElement('button');
+    b.type = 'button';
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.textContent = { error: 'Error', warning: 'Warning' }[p.severity] ?? 'Note';
+    const text = document.createElement('span');
+    text.className = 'text';
+    text.textContent = p.message;
+    if (p.help?.length) {
+      const help = document.createElement('span');
+      help.className = 'help';
+      help.textContent = p.help[0];
+      text.append(help);
+    }
+    b.append(kind, text);
+    if (p.file && p.line) {
+      const where = document.createElement('span');
+      where.className = 'where';
+      where.textContent = `${p.file}:${p.line}`;
+      b.append(where);
+      b.addEventListener('click', () => goTo(p));
+    }
+    li.append(b);
+    ol.append(li);
+  }
+  if (errors && !$('problems').open) $('problems').open = true;
+}
+
+function goTo(p) {
+  if (!(p.file in project.files)) return;
+  if (project.open !== p.file) openFile(p.file);
+  const line = p.line - 1;
+  const ch = Math.max(0, (p.column ?? 1) - 1);
+  editor.focus();
+  editor.setSelection({ line, ch }, { line, ch: Math.max(ch, (p.end_column ?? p.column ?? 1) - 1) });
+  editor.scrollIntoView({ line, ch }, 80);
+}
+
+let marked = [];
+function markProblems() {
+  for (const [line, cls] of marked) editor.removeLineClass(line, 'wrap', cls);
+  marked = [];
+  for (const p of problems) {
+    if (p.file !== project.open || !p.line || p.severity === 'note') continue;
+    const cls = p.severity === 'error' ? 'line-error' : 'line-warning';
+    const handle = editor.addLineClass(p.line - 1, 'wrap', cls);
+    if (handle) marked.push([handle, cls]);
+  }
+}
+
+// ---------------------------------------------------------------------
+// The PDF, drawn by pdf.js: a new rendering replaces the old one when it
+// is complete, at the same scroll position.
+
+// pdf.js's worker, from the CDN through a worker of this origin.
+pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blob(
+  ["importScripts('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');"],
+  { type: 'text/javascript' })));
+let zoom = 0; // 0: fit the width
+let rendering = null;
+
+async function renderPdf(bytes) {
+  const pagesBox = $('pages');
+  // Not while hidden (the PDF view on a phone): drawn when shown.
+  if (!pagesBox.clientWidth) return;
+  const token = {};
+  rendering = token;
+  let pdf;
+  try {
+    pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  } catch (e) {
+    return;
+  }
+  const width = pagesBox.clientWidth - 48;
+  const ratio = devicePixelRatio || 1;
+  const canvases = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    if (rendering !== token) return;
+    const base = page.getViewport({ scale: 1 });
+    const scale = zoom || Math.max(0.3, Math.min(3, width / base.width));
+    const viewport = page.getViewport({ scale: scale * ratio });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = `${Math.floor(viewport.width / ratio)}px`;
+    canvas.style.height = `${Math.floor(viewport.height / ratio)}px`;
+    canvas.setAttribute('aria-label', `Page ${n}`);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    if (rendering !== token) return;
+    canvases.push(canvas);
+  }
+  const top = pagesBox.scrollTop;
+  pagesBox.replaceChildren(...canvases);
+  pagesBox.scrollTop = top;
+  updatePageNumber();
+  pdf.destroy();
+}
+
+function updatePageNumber() {
+  const box = $('pages');
+  const pages = [...box.querySelectorAll('canvas')];
+  if (!pages.length) { $('page-number').textContent = ''; return; }
+  const middle = box.scrollTop + box.clientHeight / 3;
+  let current = 1;
+  for (const [i, c] of pages.entries()) if (c.offsetTop <= middle) current = i + 1;
+  $('page-number').textContent = `Page ${current} of ${pages.length}`;
+}
+$('pages').addEventListener('scroll', updatePageNumber, { passive: true });
+
+function setZoom(z) {
+  zoom = z;
+  $('zoom-fit').setAttribute('aria-pressed', String(!z));
+  if (pdfBytes) renderPdf(pdfBytes);
+}
+$('zoom-fit').addEventListener('click', () => setZoom(0));
+$('zoom-in').addEventListener('click', () => setZoom(Math.min(4, currentScale() * 1.2)));
+$('zoom-out').addEventListener('click', () => setZoom(Math.max(0.3, currentScale() / 1.2)));
+function currentScale() {
+  if (zoom) return zoom;
+  const c = $('pages').querySelector('canvas');
+  return c ? parseFloat(c.style.width) / 595 : 1;
+}
+let resizeTimer = null;
+new ResizeObserver(() => {
+  if (zoom || !pdfBytes) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => renderPdf(pdfBytes), 150);
+}).observe($('pages'));
+
+// ---------------------------------------------------------------------
+// The page's controls
+
+function download(name, data) {
+  const blob = new Blob([data], { type: typeof data === 'string' ? 'text/plain' : 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name.split('/').pop();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('download').addEventListener('click', () => {
+  if (!pdfBytes) return;
+  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = project.main.replace(/\.tex$/, '.pdf').split('/').pop();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('build').addEventListener('click', () => build());
+$('new-file').addEventListener('click', newFile);
+$('upload').addEventListener('change', async (e) => {
+  await addFiles([...e.target.files].map((file) => ({ path: file.name, file })));
+  e.target.value = '';
+});
+
+function toggleFiles() {
+  const hidden = $('workspace').classList.toggle('no-files');
+  $('toggle-files').setAttribute('aria-expanded', String(!hidden));
+  if (!narrow.matches) {
+    try { localStorage.setItem('retex-files-hidden', hidden ? '1' : ''); } catch { /* not kept */ }
+  }
+  editor.refresh();
+}
+$('toggle-files').addEventListener('click', toggleFiles);
+
+function showView(view) {
+  $('workspace').dataset.view = view;
+  $('view-source').setAttribute('aria-selected', String(view === 'source'));
+  $('view-pdf').setAttribute('aria-selected', String(view === 'pdf'));
+  if (view === 'source') editor.refresh();
+  if (view === 'pdf' && pdfBytes) renderPdf(pdfBytes);
+}
+$('view-source').addEventListener('click', () => showView('source'));
+$('view-pdf').addEventListener('click', () => showView('pdf'));
+
+for (const [key, example] of Object.entries(EXAMPLES)) {
+  const option = document.createElement('option');
+  option.value = key;
+  option.textContent = example.label;
+  $('example').append(option);
+}
+$('example').addEventListener('change', (e) => {
+  const example = EXAMPLES[e.target.value];
+  e.target.value = '';
+  if (!example) return;
+  if (Object.keys(project.files).length && !confirm('Replace the current project with this example? Its files are deleted.')) return;
+  loadProject({ files: { ...example.files }, main: example.main, open: example.main });
+  build();
+});
+
+// The splitter between the source and the PDF.
+{
+  const splitter = $('splitter');
+  const set = (ratio) => {
+    ratio = Math.max(0.2, Math.min(0.8, ratio));
+    $('workspace').style.setProperty('--source', `${(ratio / (1 - ratio)).toFixed(3)}fr`);
+    try { localStorage.setItem('retex-split', String(ratio)); } catch { /* not kept */ }
+  };
+  splitter.addEventListener('pointerdown', (e) => {
+    splitter.setPointerCapture(e.pointerId);
+    splitter.classList.add('dragging');
+    const source = document.querySelector('.source').getBoundingClientRect();
+    const preview = document.querySelector('.preview').getBoundingClientRect();
+    const move = (m) => set((m.clientX - source.left) / (preview.right - source.left));
+    const up = () => {
+      splitter.classList.remove('dragging');
+      splitter.removeEventListener('pointermove', move);
+      editor.refresh();
+    };
+    splitter.addEventListener('pointermove', move);
+    splitter.addEventListener('pointerup', up, { once: true });
+  });
+  splitter.addEventListener('keydown', (e) => {
+    const source = document.querySelector('.source').getBoundingClientRect().width;
+    const preview = document.querySelector('.preview').getBoundingClientRect().width;
+    const ratio = source / (source + preview);
+    if (e.key === 'ArrowLeft') set(ratio - 0.05);
+    if (e.key === 'ArrowRight') set(ratio + 0.05);
+  });
+  try {
+    const saved = Number(localStorage.getItem('retex-split'));
+    if (saved) set(saved);
+    if (narrow.matches || localStorage.getItem('retex-files-hidden')) toggleFiles();
+  } catch { /* defaults */ }
+}
+
+function loadProject(p) {
+  project.files = p.files;
+  project.main = p.main;
+  project.open = p.open in p.files ? p.open : p.main;
+  docs.clear();
+  problems = [];
+  store.save();
+  openFile(project.open);
+}
+
+// ---------------------------------------------------------------------
+// Start
+
+(async () => {
+  await store.open();
+  const saved = await store.load();
+  if (saved && Object.keys(saved.files).length) {
+    loadProject(saved);
+  } else {
+    const example = EXAMPLES.article;
+    loadProject({ files: { ...example.files }, main: example.main, open: example.main });
+  }
+  setStatus('busy', 'Loading the engine…');
+  const init = await call({ type: 'init' });
+  if (init.error) {
+    setStatus('errors', 'The engine could not be loaded');
+    showProblems([], init.error);
+    return;
+  }
+  ready = true;
+  build();
+})();
