@@ -356,8 +356,23 @@ de Figueiredo.
 /// Builds format `name` from `name.ini` into the cache directory.
 /// `base` supplies the job's date.
 fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let dir = &std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    // Built in a directory of its own, then moved into place: another
+    // retex that builds the same format at the same time (the first runs
+    // after an update) never reads a format being written.
+    let build = dir.join(format!(".build-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&build).map_err(|e| format!("{}: {e}", build.display()))?;
+    let result = build_format_in(name, &build, base);
+    for ext in ["log", "fmt"] {
+        let file = format!("{name}.{ext}");
+        let _ = std::fs::rename(build.join(&file), dir.join(&file));
+    }
+    let _ = std::fs::remove_dir_all(&build);
+    result.map_err(|e| e.replace(&build.display().to_string(), &dir.display().to_string()))
+}
+
+/// Builds the format `name` in the directory `dir`.
+fn build_format_in(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
     let opts = Options {
         ini: true,
         interaction: Interaction::Batch,
