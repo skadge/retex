@@ -56,6 +56,88 @@ pub struct Converted {
     pub warnings: Vec<String>,
 }
 
+/// A marked-content sequence or point (`BMC`/`BDC`, `MP`/`DP`).
+#[derive(Clone, Debug, Default)]
+pub struct Mark {
+    /// The tag.
+    pub tag: String,
+    /// The entries of the properties dictionary whose values are names,
+    /// strings or numbers, as text.
+    pub props: Vec<(String, String)>,
+}
+
+impl Mark {
+    /// The value of property `key`.
+    pub fn prop(&self, key: &str) -> Option<&str> {
+        self.props
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// A run of text shown by one `Tj` or `TJ` (see [`Hooks::text`]).
+#[derive(Debug)]
+pub struct TextRun<'a> {
+    /// The text, with a space where a kern moves right by more than a
+    /// fifth of an em.
+    pub text: String,
+    /// The baseline's start, in points from the page's top left corner
+    /// (y downwards).
+    pub start: (f64, f64),
+    /// The baseline's end (after the last glyph's advance).
+    pub end: (f64, f64),
+    /// The font size on the page, in points.
+    pub size: f64,
+    /// The font's name (`BaseFont`, without a subset prefix).
+    pub font: &'a str,
+    /// The fill colour (sRGB, 0 to 1).
+    pub color: [f64; 3],
+    /// The fill opacity.
+    pub alpha: f64,
+    /// Whether the glyphs are painted (not rendering mode 3 or 7).
+    pub visible: bool,
+    /// The marked-content sequences open around the text, outermost first.
+    pub marks: &'a [usize],
+}
+
+/// What a caller of [`convert_pages`] learns of the content, and decides.
+pub trait Hooks {
+    /// The start of page `number` (from 1).
+    fn start_page(&mut self, _number: usize) {}
+    /// The start of marked-content sequence `id`. True to draw its content
+    /// in a group `<g id="markN">` whose box is in [`Page::regions`].
+    fn begin(&mut self, _id: usize, _mark: &Mark) -> bool {
+        false
+    }
+    /// The end of marked-content sequence `id`.
+    fn end(&mut self, _id: usize) {}
+    /// A marked-content point.
+    fn point(&mut self, _mark: &Mark) {}
+    /// A run of text. True to leave its glyphs out of the SVG.
+    fn text(&mut self, _run: &TextRun) -> bool {
+        false
+    }
+}
+
+struct NoHooks;
+
+impl Hooks for NoHooks {}
+
+/// One page of [`convert_pages`].
+pub struct Page {
+    /// The page's width, in points.
+    pub width: f64,
+    /// The page's height, in points.
+    pub height: f64,
+    /// The page as a standalone SVG document (no background).
+    pub svg: String,
+    /// The groups of the marked-content sequences [`Hooks::begin`] asked
+    /// for, with the boxes (`[x0, y0, x1, y1]`, points from the page's top
+    /// left corner) of what they draw.
+    pub regions: Vec<(usize, [f64; 4])>,
+}
+
 /// The space between pages, in points.
 const GAP: f64 = 20.0;
 
@@ -106,6 +188,17 @@ fn invert(m: M) -> Option<M> {
     }
     let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
     Some([a, b, c, d, -(m[4] * a + m[5] * c), -(m[4] * b + m[5] * d)])
+}
+
+/// An empty box (`[x0, y0, x1, y1]`).
+const EMPTY: [f64; 4] = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+
+/// Extends box `b` to point `p`.
+fn grow(b: &mut [f64; 4], p: (f64, f64)) {
+    b[0] = b[0].min(p.0);
+    b[1] = b[1].min(p.1);
+    b[2] = b[2].max(p.0);
+    b[3] = b[3].max(p.1);
 }
 
 fn apply(m: M, x: f64, y: f64) -> (f64, f64) {
@@ -247,6 +340,17 @@ struct Frame {
 
 struct Writer<'a> {
     pdf: &'a PdfFile,
+    hooks: &'a mut dyn Hooks,
+    /// Whether text gets an invisible `<text>` layer.
+    text_layer: bool,
+    /// PDF page space to the page's SVG space (y down).
+    flip: M,
+    /// The marked-content sequences open: id, and whether drawn as a group.
+    marks: Vec<(usize, bool)>,
+    next_mark: usize,
+    /// The groups of marked-content sequences on the page, with their
+    /// boxes in page space.
+    regions: Vec<(usize, [f64; 4])>,
     defs: String,
     warnings: Vec<String>,
     next_id: usize,
@@ -275,18 +379,8 @@ impl Writer<'_> {
 
 /// Converts every page of `pdf`.
 pub fn convert(pdf: &PdfFile) -> Converted {
-    let mut w = Writer {
-        pdf,
-        defs: String::new(),
-        warnings: Vec::new(),
-        next_id: 0,
-        fonts: HashMap::new(),
-        next_font_key: 1 << 24,
-        glyphs: HashMap::new(),
-        images: HashMap::new(),
-        page_numbers: HashMap::new(),
-        page_box: [0.0; 4],
-    };
+    let mut hooks = NoHooks;
+    let mut w = Writer::new(pdf, &mut hooks);
     let count = pdf.page_count();
     let mut pages = Vec::new();
     for i in 1..=count {
@@ -296,14 +390,7 @@ pub fn convert(pdf: &PdfFile) -> Converted {
         }
     }
     // The canvas: pages one below the other.
-    let sizes: Vec<(f64, f64)> = pages
-        .iter()
-        .map(|p| {
-            let b = p.bbox(PageBox::Crop);
-            let (w, h) = (b[2] - b[0], b[3] - b[1]);
-            if p.rotate % 180 == 90 { (h, w) } else { (w, h) }
-        })
-        .collect();
+    let sizes: Vec<(f64, f64)> = pages.iter().map(|p| page_size(p)).collect();
     let width = sizes.iter().map(|s| s.0).fold(0.0, f64::max);
     let height =
         sizes.iter().map(|s| s.1).sum::<f64>() + GAP * sizes.len().saturating_sub(1) as f64;
@@ -326,41 +413,8 @@ pub fn convert(pdf: &PdfFile) -> Converted {
             n(*pw),
             n(*ph)
         );
-        let b = p.bbox(PageBox::Crop);
-        // PDF page space to the canvas: y flipped, the page box at (0, y),
-        // then the page's rotation (clockwise).
-        let flip = match p.rotate {
-            90 => [0.0, 1.0, 1.0, 0.0, -b[1], y - b[0]],
-            180 => [-1.0, 0.0, 0.0, 1.0, b[2], y - b[1]],
-            270 => [0.0, -1.0, -1.0, 0.0, b[3], y + b[2]],
-            _ => [1.0, 0.0, 0.0, -1.0, -b[0], y + b[3]],
-        };
-        let _ = writeln!(body, "<g{}>", matrix_attr(flip));
-        w.page_box = b;
-        let clip = w.id("c");
-        let _ = writeln!(
-            w.defs,
-            "<clipPath id=\"{clip}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>",
-            n(b[0]),
-            n(b[1]),
-            n(b[2] - b[0]),
-            n(b[3] - b[1])
-        );
-        let _ = writeln!(body, "<g clip-path=\"url(#{clip})\">");
-        let res = Resources::new(pdf, p.resources.as_ref());
-        let data = page_contents(pdf, p.contents());
-        let mut frame = Frame {
-            res,
-            base: ID,
-            forced: None,
-            depth: 0,
-        };
-        let mut out = String::new();
-        w.run(&data, &mut frame, GState::new(ID), &mut out);
-        body.push_str(&out);
+        w.page(p, y, &mut body);
         body.push_str("</g>\n");
-        w.links(&p.dict, &mut body);
-        body.push_str("</g>\n</g>\n");
         y += ph + GAP;
     }
     let svg = format!(
@@ -380,6 +434,200 @@ pub fn convert(pdf: &PdfFile) -> Converted {
     Converted {
         svg,
         warnings: w.warnings,
+    }
+}
+
+/// Converts every page of `pdf` to its own SVG document, without the
+/// text layer, telling `hooks` about the text and marked content. Also
+/// returns what could not be converted.
+pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<String>) {
+    let mut w = Writer::new(pdf, hooks);
+    w.text_layer = false;
+    let mut out = Vec::new();
+    for i in 1..=pdf.page_count() {
+        let Ok(p) = pdf.page(i) else {
+            continue;
+        };
+        w.page_numbers.insert(p.obj, i as usize);
+        w.hooks.start_page(i as usize);
+        let (width, height) = page_size(&p);
+        w.defs.clear();
+        w.glyphs.clear();
+        w.images.clear();
+        w.regions.clear();
+        let mut body = String::new();
+        w.page(&p, 0.0, &mut body);
+        let flip = w.flip;
+        let regions = w
+            .regions
+            .iter()
+            .filter(|(_, b)| b[0] <= b[2])
+            .map(|&(id, b)| {
+                let (x0, y0) = apply(flip, b[0], b[1]);
+                let (x1, y1) = apply(flip, b[2], b[3]);
+                (id, [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+            })
+            .collect();
+        let svg = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \
+             version=\"1.1\" width=\"{w}pt\" height=\"{h}pt\" viewBox=\"0 0 {w} {h}\">\n\
+             <defs>\n{defs}</defs>\n{body}</svg>\n",
+            w = n(width),
+            h = n(height),
+            defs = w.defs,
+        );
+        out.push(Page {
+            width,
+            height,
+            svg,
+            regions,
+        });
+    }
+    (out, w.warnings)
+}
+
+/// The size of a page as shown (its crop box, rotated).
+fn page_size(p: &retex_image::pdf::Page) -> (f64, f64) {
+    let b = p.bbox(PageBox::Crop);
+    let (w, h) = (b[2] - b[0], b[3] - b[1]);
+    if p.rotate % 180 == 90 { (h, w) } else { (w, h) }
+}
+
+impl<'a> Writer<'a> {
+    fn new(pdf: &'a PdfFile, hooks: &'a mut dyn Hooks) -> Writer<'a> {
+        Writer {
+            pdf,
+            hooks,
+            text_layer: true,
+            flip: ID,
+            marks: Vec::new(),
+            next_mark: 0,
+            regions: Vec::new(),
+            defs: String::new(),
+            warnings: Vec::new(),
+            next_id: 0,
+            fonts: HashMap::new(),
+            next_font_key: 1 << 24,
+            glyphs: HashMap::new(),
+            images: HashMap::new(),
+            page_numbers: HashMap::new(),
+            page_box: [0.0; 4],
+        }
+    }
+}
+
+impl Writer<'_> {
+    /// Draws page `p` at `y` on the canvas.
+    fn page(&mut self, p: &retex_image::pdf::Page, y: f64, body: &mut String) {
+        let pdf = self.pdf;
+        let b = p.bbox(PageBox::Crop);
+        // PDF page space to the canvas: y flipped, the page box at (0, y),
+        // then the page's rotation (clockwise).
+        let flip = match p.rotate {
+            90 => [0.0, 1.0, 1.0, 0.0, -b[1], y - b[0]],
+            180 => [-1.0, 0.0, 0.0, 1.0, b[2], y - b[1]],
+            270 => [0.0, -1.0, -1.0, 0.0, b[3], y + b[2]],
+            _ => [1.0, 0.0, 0.0, -1.0, -b[0], y + b[3]],
+        };
+        self.flip = flip;
+        let _ = writeln!(body, "<g{}>", matrix_attr(flip));
+        self.page_box = b;
+        let clip = self.id("c");
+        let _ = writeln!(
+            self.defs,
+            "<clipPath id=\"{clip}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>",
+            n(b[0]),
+            n(b[1]),
+            n(b[2] - b[0]),
+            n(b[3] - b[1])
+        );
+        let _ = writeln!(body, "<g clip-path=\"url(#{clip})\">");
+        let res = Resources::new(pdf, p.resources.as_ref());
+        let data = page_contents(pdf, p.contents());
+        let mut frame = Frame {
+            res,
+            base: ID,
+            forced: None,
+            depth: 0,
+        };
+        let mut out = String::new();
+        self.run(&data, &mut frame, GState::new(ID), &mut out);
+        // Sequences left open by the page.
+        for (id, group) in std::mem::take(&mut self.marks).into_iter().rev() {
+            if group {
+                out.push_str("</g>\n");
+            }
+            self.hooks.end(id);
+        }
+        body.push_str(&out);
+        body.push_str("</g>\n");
+        self.links(&p.dict, body);
+        body.push_str("</g>\n");
+    }
+
+    /// Extends the boxes of the groups of open marked-content sequences
+    /// by the rectangle `r` of a space that `m` maps to page space.
+    fn cover(&mut self, m: M, r: [f64; 4]) {
+        if !self.marks.iter().any(|m| m.1) {
+            return;
+        }
+        let pts =
+            [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|(x, y)| apply(m, x, y));
+        for &(id, group) in &self.marks {
+            if !group {
+                continue;
+            }
+            if let Some((_, b)) = self.regions.iter_mut().find(|(i, _)| *i == id) {
+                for (x, y) in pts {
+                    b[0] = b[0].min(x);
+                    b[1] = b[1].min(y);
+                    b[2] = b[2].max(x);
+                    b[3] = b[3].max(y);
+                }
+            }
+        }
+    }
+
+    /// A marked-content sequence's or point's tag and properties.
+    fn mark(&self, frame: &Frame, args: &[Object]) -> Mark {
+        let pdf = self.pdf;
+        let tag = match args.first() {
+            Some(Object::Name(nm)) => String::from_utf8_lossy(&decode_name(nm)).into_owned(),
+            _ => String::new(),
+        };
+        let props = match args.get(1) {
+            Some(Object::Dict(d)) => Some(d.clone()),
+            Some(Object::Name(nm)) => frame
+                .res
+                .get(pdf, b"Properties", nm)
+                .and_then(|o| resolve(pdf, &o))
+                .and_then(|o| match o {
+                    Object::Dict(d) => Some(d),
+                    _ => None,
+                }),
+            _ => None,
+        };
+        let mut out = Vec::new();
+        if let Some(d) = props {
+            for (k, v) in &d.0 {
+                let v = match resolve(pdf, v) {
+                    Some(Object::Name(nm)) => {
+                        String::from_utf8_lossy(&decode_name(&nm)).into_owned()
+                    }
+                    Some(Object::String(s)) => {
+                        String::from_utf8_lossy(&content::string_bytes(&s)).into_owned()
+                    }
+                    Some(o) => match o.as_f64() {
+                        Some(x) => n(x),
+                        None => continue,
+                    },
+                    None => continue,
+                };
+                out.push((String::from_utf8_lossy(&decode_name(k)).into_owned(), v));
+            }
+        }
+        Mark { tag, props: out }
     }
 }
 
@@ -418,6 +666,8 @@ impl Writer<'_> {
         let mut cur = (0.0, 0.0);
         let mut start = (0.0, 0.0);
         let mut clip: Option<bool> = None;
+        // The path's box in user space.
+        let mut pbox = EMPTY;
         let mut tm = ID;
         let mut tlm = ID;
         for op in &ops {
@@ -460,14 +710,19 @@ impl Writer<'_> {
                 b"m" => {
                     cur = (f(0), f(1));
                     start = cur;
+                    grow(&mut pbox, cur);
                     let _ = write!(path, "M{} {}", n(cur.0), n(cur.1));
                 }
                 b"l" => {
                     cur = (f(0), f(1));
+                    grow(&mut pbox, cur);
                     let _ = write!(path, "L{} {}", n(cur.0), n(cur.1));
                 }
                 b"c" => {
                     cur = (f(4), f(5));
+                    for k in 0..3 {
+                        grow(&mut pbox, (f(2 * k), f(2 * k + 1)));
+                    }
                     let _ = write!(
                         path,
                         "C{} {} {} {} {} {}",
@@ -480,6 +735,8 @@ impl Writer<'_> {
                     );
                 }
                 b"v" => {
+                    grow(&mut pbox, (f(0), f(1)));
+                    grow(&mut pbox, (f(2), f(3)));
                     let _ = write!(
                         path,
                         "C{} {} {} {} {} {}",
@@ -493,6 +750,8 @@ impl Writer<'_> {
                     cur = (f(2), f(3));
                 }
                 b"y" => {
+                    grow(&mut pbox, (f(0), f(1)));
+                    grow(&mut pbox, (f(2), f(3)));
                     let _ = write!(
                         path,
                         "C{} {} {} {} {} {}",
@@ -511,6 +770,8 @@ impl Writer<'_> {
                 }
                 b"re" => {
                     let (x, y, w, h) = (f(0), f(1), f(2), f(3));
+                    grow(&mut pbox, (x, y));
+                    grow(&mut pbox, (x + w, y + h));
                     let _ = write!(
                         path,
                         "M{} {}H{}V{}H{}Z",
@@ -535,6 +796,11 @@ impl Writer<'_> {
                     let even_odd = matches!(o, b"f*" | b"B*" | b"b*");
                     if (fill || stroke) && !path.is_empty() {
                         self.paint(frame, &gs, &path, fill, stroke, even_odd, out);
+                        let pad = if stroke { gs.line_width / 2.0 } else { 0.0 };
+                        self.cover(
+                            gs.ctm,
+                            [pbox[0] - pad, pbox[1] - pad, pbox[2] + pad, pbox[3] + pad],
+                        );
                     }
                     if let Some(eo) = clip.take()
                         && !path.is_empty()
@@ -550,6 +816,7 @@ impl Writer<'_> {
                         gs.open += 1;
                     }
                     path.clear();
+                    pbox = EMPTY;
                 }
                 // Colours.
                 b"CS" | b"cs" => {
@@ -629,6 +896,7 @@ impl Writer<'_> {
                             pts.iter().map(|p| p.1).fold(f64::MAX, f64::min),
                             pts.iter().map(|p| p.1).fold(f64::MIN, f64::max),
                         );
+                        self.cover(gs.ctm, [x0, y0, x1, y1]);
                         let _ = writeln!(
                             out,
                             "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"url(#{grad})\"{}{}/>",
@@ -700,8 +968,30 @@ impl Writer<'_> {
                     };
                     self.show(frame, &gs, &mut tm, &items, out);
                 }
-                b"d0" | b"d1" | b"BX" | b"EX" | b"BMC" | b"BDC" | b"EMC" | b"MP" | b"DP"
-                | b"ri" | b"i" => {}
+                b"BMC" | b"BDC" => {
+                    let mark = self.mark(frame, a);
+                    let id = self.next_mark;
+                    self.next_mark += 1;
+                    let group = self.hooks.begin(id, &mark);
+                    if group {
+                        let _ = writeln!(out, "<g id=\"mark{id}\">");
+                        self.regions.push((id, EMPTY));
+                    }
+                    self.marks.push((id, group));
+                }
+                b"EMC" => {
+                    if let Some((id, group)) = self.marks.pop() {
+                        if group {
+                            out.push_str("</g>\n");
+                        }
+                        self.hooks.end(id);
+                    }
+                }
+                b"MP" | b"DP" => {
+                    let mark = self.mark(frame, a);
+                    self.hooks.point(&mark);
+                }
+                b"d0" | b"d1" | b"BX" | b"EX" | b"ri" | b"i" => {}
                 b"BI" => self.warn("inline images are not supported"),
                 _ => {}
             }
@@ -1006,6 +1296,7 @@ impl Writer<'_> {
             }
         };
         let m = mul([1.0, 0.0, 0.0, -1.0, 0.0, 1.0], gs.ctm);
+        self.cover(gs.ctm, [0.0, 0.0, 1.0, 1.0]);
         let opacity = if gs.fill_alpha < 1.0 {
             format!(" opacity=\"{}\"", n(gs.fill_alpha))
         } else {
@@ -1255,13 +1546,12 @@ impl Writer<'_> {
         let first = mul(mul(base, *tm), gs.ctm);
         let mut text = String::new();
         let mut xs: Vec<f64> = Vec::new();
+        // The text for the hooks, with spaces for wide kerns.
+        let mut spaced = String::new();
+        let mut glyphs: Vec<(u32, M, f64)> = Vec::new();
         let mut advance = 0.0;
         let type3 = matches!(font.program, Program::Type3 { .. });
-        let fill = if gs.mode == 3 || gs.mode == 7 {
-            None
-        } else {
-            Some(self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha))
-        };
+        let visible = gs.mode != 3 && gs.mode != 7;
         for item in items {
             match item {
                 Object::String(raw) => {
@@ -1281,9 +1571,7 @@ impl Writer<'_> {
                                 0.0
                             })
                             * th;
-                        if let Some(fill) = &fill {
-                            self.draw_glyph(frame, gs, &font, code, trm, fill, out);
-                        }
+                        glyphs.push((code, trm, w0));
                         // The text layer: positions in the first glyph's
                         // units (one em), spread over a ligature's advance.
                         let t = font.text(code, len);
@@ -1295,19 +1583,54 @@ impl Writer<'_> {
                             );
                             text.push(c);
                         }
+                        spaced.push_str(&t);
                         advance += adv;
                         *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
                     }
                 }
                 o => {
                     let adj = num(o).unwrap_or(0.0);
+                    if adj < -200.0 && !spaced.is_empty() && !spaced.ends_with(' ') {
+                        spaced.push(' ');
+                    }
                     let adv = -adj / 1000.0 * size * th;
                     advance += adv;
                     *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
                 }
             }
         }
-        if !text.trim().is_empty() {
+        let taken = if spaced.is_empty() {
+            false
+        } else {
+            let last = mul(mul(base, *tm), gs.ctm);
+            let color = match (&frame.forced, &gs.fill) {
+                (Some(c), _) | (None, Paint::Color(c)) => *c,
+                _ => [0.0; 3],
+            };
+            let flip = self.flip;
+            let page = |m: M| apply(flip, m[4], m[5]);
+            let marks: Vec<usize> = self.marks.iter().map(|m| m.0).collect();
+            let run = TextRun {
+                text: spaced,
+                start: page(first),
+                end: page(last),
+                size: first[2].hypot(first[3]),
+                font: font.base_font.rsplit('+').next().unwrap_or(""),
+                color,
+                alpha: gs.fill_alpha,
+                visible,
+                marks: &marks,
+            };
+            self.hooks.text(&run)
+        };
+        if visible && !taken {
+            let fill = self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha);
+            for (code, trm, w0) in glyphs {
+                self.draw_glyph(frame, gs, &font, code, trm, &fill, out);
+                self.cover(trm, [0.0, -0.25, w0.max(0.0), 0.85]);
+            }
+        }
+        if self.text_layer && !text.trim().is_empty() {
             let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
             let x: Vec<String> = xs.iter().map(|v| n(*v)).collect();
             let _ = writeln!(
