@@ -208,6 +208,8 @@ pub static NATIVES: &[Native] = &[
     etoolbox::IFBLANK,
     etoolbox::NOTBLANK,
     l3tl::TRIM_SPACES,
+    latex::PGFUTIL_IFNEXTCHAR,
+    latex::PGFKEYS_IFNEXTCHAR,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
