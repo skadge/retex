@@ -47,6 +47,7 @@ mod etoolbox;
 mod hyperxmp;
 mod l3fp;
 mod l3keyval;
+mod l3regex;
 mod l3tl;
 mod latex;
 mod pgfdim;
@@ -208,6 +209,13 @@ pub static NATIVES: &[Native] = &[
     etoolbox::IFBLANK,
     etoolbox::NOTBLANK,
     l3tl::TRIM_SPACES,
+    l3regex::IF_MATCH,
+    l3regex::COUNT,
+    l3regex::EXTRACT_ONCE,
+    l3regex::EXTRACT_ALL,
+    l3regex::SPLIT,
+    l3regex::REPLACE_ONCE,
+    l3regex::REPLACE_ALL,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any

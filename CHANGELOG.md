@@ -22,6 +22,12 @@
   (mhchem's `\ce`, tabularray, codehigh): their Lua functions run
   natively. One pass of tabularray's documentation: 158 s to 101 s
   (lualatex 91 s).
+* expl3's regular expressions (l3regex) run natively: matching,
+  counting, extracting, splitting, replacing and regex cases, with
+  exactly the TeX code's results and the state it leaves (syntax with
+  errors and a few rare features still run as TeX). One pass of
+  tabularray's documentation: 91 s to 26 s; arXiv 2207.01162 (mhchem's
+  `\ce`): 4.1 s to 1.1 s; an l3regex benchmark: 3.0 s to 0.05 s.
 
 ## 1.2.0 (2026-10-21)
 
