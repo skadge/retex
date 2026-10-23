@@ -92,7 +92,7 @@ impl Node {
 }
 
 impl Node {
-    /// The tree, for `RETEX_ODP_DEBUG`.
+    /// The tree, for `RETEX_ODF_DEBUG`.
     pub fn dump(&self, depth: usize, out: &mut String) {
         use std::fmt::Write as _;
         let pad = "  ".repeat(depth);
@@ -180,7 +180,7 @@ impl<'a> Probe<'a> {
 impl Hooks for Probe<'_> {
     fn begin(&mut self, id: usize, mark: &Mark, _at: (f64, f64)) -> bool {
         self.stack
-            .push((id, mark.tag == "ODP" && mark.prop("R") == Some("math")));
+            .push((id, mark.tag == "ODF" && mark.prop("R") == Some("math")));
         false
     }
 
@@ -249,7 +249,7 @@ impl Hooks for Collector {
     }
 
     fn begin(&mut self, id: usize, mark: &Mark, at: (f64, f64)) -> bool {
-        let role = if mark.tag == "ODP" {
+        let role = if mark.tag == "ODF" {
             mark.prop("R").unwrap_or_default().to_owned()
         } else if mark.tag == "Included"
             && !self
@@ -280,7 +280,7 @@ impl Hooks for Collector {
     }
 
     fn point(&mut self, mark: &Mark, _at: (f64, f64)) {
-        if mark.tag != "ODP" {
+        if mark.tag != "ODF" {
             return;
         }
         if mark.prop("R") == Some("note")

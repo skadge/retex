@@ -1234,7 +1234,7 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
 
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
 /// SVG document of all pages (see `retex-svg`), written in its place
-/// (`--output-format=odp`: an ODP presentation, see `retex-odp`).
+/// (`--output-format=odp`: an ODP presentation, see `retex-odf`).
 fn svg_output(args: &Args, r: &mut PassResult) {
     if args.output_format == Some(cmdline::OutputFormat::Odp) {
         return odp_output(args, r);
@@ -1272,17 +1272,17 @@ fn svg_output(args: &Args, r: &mut PassResult) {
 }
 
 /// `--output-format=odp`: the first line and job name that load
-/// retex-odp's support code (it marks the document's structure for the
+/// retex-odf's support code (it marks the document's structure for the
 /// conversion) before the document, whose name stays the job's.
 fn odp_first_line(args: &Args) -> Option<(String, Option<String>)> {
     if args.output_format != Some(cmdline::OutputFormat::Odp) || args.ini {
         return None;
     }
-    let dir = cache_dir().join("odp");
+    let dir = cache_dir().join("odf");
     std::fs::create_dir_all(&dir).ok()?;
-    let path = dir.join(format!("retex-odp-{}.lua", env!("CARGO_PKG_VERSION")));
-    if std::fs::read_to_string(&path).ok().as_deref() != Some(retex_odp::SUPPORT) {
-        std::fs::write(&path, retex_odp::SUPPORT).ok()?;
+    let path = dir.join(format!("retex-odf-{}.lua", env!("CARGO_PKG_VERSION")));
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(retex_odf::SUPPORT) {
+        std::fs::write(&path, retex_odf::SUPPORT).ok()?;
     }
     let p = path.to_string_lossy().replace('\\', "/");
     if p.contains(['"', '%', '#', '{', '}', '\\']) {
@@ -1316,7 +1316,7 @@ fn odp_first_line(args: &Args) -> Option<(String, Option<String>)> {
 }
 
 /// `--output-format=odp`: after the final pass, the PDF file becomes an
-/// ODP presentation (see `retex-odp`), written in its place.
+/// ODP presentation (see `retex-odf`), written in its place.
 fn odp_output(args: &Args, r: &mut PassResult) {
     let Some((name, pages, _)) = r.output.clone() else {
         return;
@@ -1366,9 +1366,9 @@ fn odp_output(args: &Args, r: &mut PassResult) {
         })
         .ok()
     };
-    let c = retex_odp::convert(
+    let c = retex_odf::convert(
         &pdf,
-        &retex_odp::Options {
+        &retex_odf::Options {
             find_font: &find_font,
             read_file: &read_file,
         },

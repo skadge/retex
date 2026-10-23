@@ -101,7 +101,7 @@ fn beamer_slides_titles_lists_and_formulas() {
         )
     });
     assert!(!dir.join("deck.pdf").exists());
-    let files = retex_odp::unzip(&data).expect("a ZIP package");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
     assert_eq!(files[0].0, "mimetype");
     assert_eq!(
         files[0].1,

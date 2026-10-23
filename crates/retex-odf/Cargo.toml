@@ -1,6 +1,6 @@
 [package]
-name = "retex-odp"
-description = "OpenDocument output for retex: the pages of a PDF file as an ODP presentation"
+name = "retex-odf"
+description = "OpenDocument output for retex: the pages of a PDF file as an ODP presentation or an ODT text document"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

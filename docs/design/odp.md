@@ -14,8 +14,8 @@ view, videos that play.
 The conversion has two halves.
 
 **In TeX.** With `--output-format=odp`, retex runs
-`crates/retex-odp/src/retex-odp.lua` before the document. The Lua code
-tags the document's structure in the PDF as marked content (`/ODP
+`crates/retex-odf/src/retex-odf.lua` before the document. The Lua code
+tags the document's structure in the PDF as marked content (`/ODF
 <<…>> BDC … EMC`), with literals in origin mode so that the conversion
 also knows where each mark is:
 
@@ -30,9 +30,9 @@ also knows where each mark is:
 | notes | beamer's `\beamer@framenotesend`: the notes typeset in a box, their text extracted | a point with the text |
 
 **In Rust.** `retex-svg` interprets the PDF's content streams (as for the
-SVG output) and tells `retex-odp` about text runs, marks, images and
+SVG output) and tells `retex-odf` about text runs, marks, images and
 annotations through a `Hooks` trait; it can draw a marked sequence as a
-group of its own, whose box it reports. `retex-odp` builds the tree of
+group of its own, whose box it reports. `retex-odf` builds the tree of
 marks of each page and lays it out:
 
 - **Paragraphs** become text frames in the box TeX set them in (its left

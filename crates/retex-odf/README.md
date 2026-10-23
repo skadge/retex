@@ -1,4 +1,4 @@
-# retex-odp
+# retex-odf
 
 OpenDocument presentation output for retex (experimental).
 

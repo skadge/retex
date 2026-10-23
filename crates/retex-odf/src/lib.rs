@@ -27,7 +27,7 @@ pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
 /// to run before the document (see the file's comments).
-pub const SUPPORT: &str = include_str!("retex-odp.lua");
+pub const SUPPORT: &str = include_str!("retex-odf.lua");
 
 /// How to convert.
 pub struct Options<'a> {
@@ -101,7 +101,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         let mut elems = Vec::new();
         for (j, page) in pages.iter().enumerate().take(end).skip(k) {
             let data = c.pages.get(j).unwrap_or(&empty);
-            if std::env::var_os("RETEX_ODP_DEBUG").is_some() {
+            if std::env::var_os("RETEX_ODF_DEBUG").is_some() {
                 let mut d = String::new();
                 data.root.dump(0, &mut d);
                 eprintln!("--- page {} {:?}\n{d}", j + 1, data.frame);

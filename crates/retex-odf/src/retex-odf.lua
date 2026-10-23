@@ -1,8 +1,8 @@
--- retex-odp.lua: loaded by retex before the document for
+-- retex-odf.lua: loaded by retex before the document for
 -- --output-format=odp. It marks the document's structure in the PDF with
--- marked content of tag /ODP, which the conversion to ODP reads:
+-- marked content of tag /ODF, which the conversion to OpenDocument reads:
 --
---   paragraphs   /ODP <</R (p) /W hsize /A (j|l|r|c) /D listdepth
+--   paragraphs   /ODF <</R (p) /W hsize /A (j|l|r|c) /D listdepth
 --                  /M totalleftmargin /I parindent /B baselineskip
 --                  /E (environment)>> BDC
 --                at the start of the first line's box and EMC at the end
@@ -17,13 +17,13 @@
 --                (author), (institute), (date) around their texts;
 --   pictures     R (picture) around pgf (TikZ) pictures;
 --   lists        R (label) around the labels of list items;
---   pages        /ODP <</Frame n /Slide k /Part p>> DP: the number of
+--   pages        /ODF <</Frame n /Slide k /Part p>> DP: the number of
 --                beamer's frame (counted by this code), the slide in it,
 --                and the page of a frame with frame breaks;
---   notes        /ODP <</R (note) /T <UTF-8 text>>> DP: the text of
+--   notes        /ODF <</R (note) /T <UTF-8 text>>> DP: the text of
 --                beamer's notes of a slide.
 
-retexodp = retexodp or {}
+retexodf = retexodf or {}
 
 local bp = 72 / 72.27 / 65536
 
@@ -80,7 +80,7 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   end
   local env = token.get_macro("@currenvir") or ""
   local props = string.format(
-    "/ODP <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)>> BDC",
+    "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)>> BDC",
     num(tex.hsize), alignment(), count("@listdepth") or 0,
     num(dimen("@totalleftmargin")), num(tex.parindent),
     num(tex.baselineskip and tex.baselineskip.width), env:gsub("[()\\]", ""))
@@ -97,7 +97,7 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     last.head = e
   end
   return true
-end, "retexodp.paragraphs")
+end, "retexodf.paragraphs")
 
 -- Whether a formula is built: rules (fractions, roots) or stacked boxes.
 local function built(h)
@@ -120,7 +120,7 @@ local LITERAL = node.subtype("pdf_literal")
 local function holds_paragraphs(h)
   for n in node.traverse(h) do
     if n.id == WHATSIT and n.subtype == LITERAL and n.data
-        and n.data:find("/ODP <</R (p)", 1, true) then
+        and n.data:find("/ODF <</R (p)", 1, true) then
       return true
     end
     if (n.id == HLIST or n.id == VLIST) and n.head and holds_paragraphs(n.head) then
@@ -135,10 +135,10 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
     return head
   end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
-  head = node.insert_before(head, head, literal("/ODP <</R (" .. role .. ")>> BDC"))
+  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")>> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head
-end, "retexodp.math")
+end, "retexodf.math")
 
 -- The vertical list each paragraph was set in (the frame's body, a
 -- column, a block's body) gets a number, written in the paragraphs'
@@ -151,7 +151,7 @@ local function number_lists(head, state)
     if n.id == HLIST and n.head then
       local b = n.head
       if b.id == WHATSIT and b.subtype == LITERAL and b.data
-          and b.data:find("^/ODP <</R %(p%)") and not b.data:find("/V ", 1, true) then
+          and b.data:find("^/ODF <</R %(p%)") and not b.data:find("/V ", 1, true) then
         if not here then
           state.n = state.n + 1
           here = state.n
@@ -171,12 +171,12 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
   end
   -- The frames' own count: beamer's frame number stays the same for
   -- frames that are not counted (section pages).
-  local frame = count("retexodp@frames")
+  local frame = count("retexodf@frames")
   local slide = count("beamer@slideinframe")
   -- The pages of a frame with frame breaks are frames of their own.
   local part = count("beamer@autobreakcount") or 0
   if frame and slide then
-    local p = literal(string.format("/ODP <</Frame %d /Slide %d /Part %d>> DP", frame, slide, part))
+    local p = literal(string.format("/ODF <</Frame %d /Slide %d /Part %d>> DP", frame, slide, part))
     if box.head then
       box.head = node.insert_before(box.head, box.head, p)
     else
@@ -184,7 +184,7 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     end
   end
   return true
-end, "retexodp.pages")
+end, "retexodf.pages")
 
 -- The text of a box: paragraphs on lines of their own, list items after
 -- a bullet (their labels left out).
@@ -212,7 +212,7 @@ local function text_of(head, out, stack)
     elseif (n.id == HLIST or n.id == VLIST) and n.head then
       text_of(n.head, out, stack)
     elseif n.id == WHATSIT and n.subtype == LITERAL and n.data then
-      local role = n.data:match("^/ODP <</R %((%a+)%)")
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
       if role then
         if role == "p" and #out > 0 then
           out[#out + 1] = "\n"
@@ -231,7 +231,7 @@ end
 
 -- beamer's notes of a slide (typeset in box `notes`): a point of role
 -- (note) with the text, in the frame's box `frame`.
-function retexodp.notes(notes, frame)
+function retexodf.notes(notes, frame)
   local out = {}
   text_of(tex.getbox(notes).head, out, {})
   local text = table.concat(out):gsub("^%s+", ""):gsub("%s+$", "")
@@ -240,7 +240,7 @@ function retexodp.notes(notes, frame)
     return
   end
   local hex = text:gsub(".", function(c) return string.format("%02X", c:byte()) end)
-  local p = literal("/ODP <</R (note) /T <" .. hex .. ">>> DP")
+  local p = literal("/ODF <</R (note) /T <" .. hex .. ">>> DP")
   if box.head then
     box.head = node.insert_before(box.head, box.head, p)
   else
@@ -249,55 +249,55 @@ function retexodp.notes(notes, frame)
 end
 
 local tex_code = [[
-\protected\def\retexodp@b#1{\pdfextension literal{/ODP <</R (#1)>> BDC}}%
-\protected\def\retexodp@e{\pdfextension literal{EMC}}%
-\def\retexodp@part#1#2{\addtobeamertemplate{#1}{\retexodp@b{#2}}{\retexodp@e}}%
-\def\retexodp@wrap#1#2{%
+\protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
+\protected\def\retexodf@e{\pdfextension literal{EMC}}%
+\def\retexodf@part#1#2{\addtobeamertemplate{#1}{\retexodf@b{#2}}{\retexodf@e}}%
+\def\retexodf@wrap#1#2{%
   \ifx#1\@empty\else
-    \expandafter\let\csname retexodp@#2\endcsname#1%
-    \edef#1{\noexpand\leavevmode\noexpand\retexodp@b{#2}\expandafter\noexpand\csname retexodp@#2\endcsname
-      \noexpand\retexodp@e}%
+    \expandafter\let\csname retexodf@#2\endcsname#1%
+    \edef#1{\noexpand\leavevmode\noexpand\retexodf@b{#2}\expandafter\noexpand\csname retexodf@#2\endcsname
+      \noexpand\retexodf@e}%
   \fi}%
-\def\retexodp@titlepage{%
+\def\retexodf@titlepage{%
   \begingroup
-  \retexodp@wrap\inserttitle{doctitle}%
-  \retexodp@wrap\insertsubtitle{subtitle}%
-  \retexodp@wrap\insertauthor{author}%
-  \retexodp@wrap\insertinstitute{institute}%
-  \retexodp@wrap\insertdate{date}}%
-\newbox\retexodp@notebox
-\newcount\retexodp@frames
-\def\retexodp@notes{%
-  \ifx\beamer@notes\@empty\ifx\beamer@noteitems\@empty\else\retexodp@@notes\fi
-  \else\retexodp@@notes\fi}%
-\def\retexodp@@notes{%
-  \setbox\retexodp@notebox\vbox{\hsize=6in \normalfont\beamer@notes
+  \retexodf@wrap\inserttitle{doctitle}%
+  \retexodf@wrap\insertsubtitle{subtitle}%
+  \retexodf@wrap\insertauthor{author}%
+  \retexodf@wrap\insertinstitute{institute}%
+  \retexodf@wrap\insertdate{date}}%
+\newbox\retexodf@notebox
+\newcount\retexodf@frames
+\def\retexodf@notes{%
+  \ifx\beamer@notes\@empty\ifx\beamer@noteitems\@empty\else\retexodf@@notes\fi
+  \else\retexodf@@notes\fi}%
+\def\retexodf@@notes{%
+  \setbox\retexodf@notebox\vbox{\hsize=6in \normalfont\beamer@notes
     \ifx\beamer@noteitems\@empty\else\begin{itemize}\beamer@noteitems\end{itemize}\fi}%
-  \directlua{retexodp.notes(\number\retexodp@notebox, \number\beamer@framebox)}}%
-\def\retexodp@beamer{%
-  \let\retexodp@frame\frame
-  \def\frame{\global\advance\retexodp@frames\@ne\retexodp@frame}%
-  \let\retexodp@notesend\beamer@framenotesend
-  \def\beamer@framenotesend{\retexodp@notes\retexodp@notesend}%
-  \retexodp@part{frametitle}{title}%
-  \retexodp@part{headline}{header}%
-  \retexodp@part{footline}{footer}%
-  \retexodp@part{sidebar left}{sidebar}%
-  \retexodp@part{sidebar right}{sidebar}%
-  \retexodp@part{navigation symbols}{navigation}%
-  \retexodp@part{background canvas}{background}%
-  \retexodp@part{background}{background}%
-  \addtobeamertemplate{title page}{\retexodp@titlepage}{\endgroup}}%
-\def\retexodp@pgf{%
-  \let\retexodp@bp\pgfsys@beginpicture
-  \let\retexodp@ep\pgfsys@endpicture
-  \def\pgfsys@beginpicture{\retexodp@b{picture}\retexodp@bp}%
-  \def\pgfsys@endpicture{\retexodp@ep\retexodp@e}}%
-\let\retexodp@item\@item
-\def\@item[#1]{\retexodp@item[{\retexodp@b{label}#1\retexodp@e}]}%
+  \directlua{retexodf.notes(\number\retexodf@notebox, \number\beamer@framebox)}}%
+\def\retexodf@beamer{%
+  \let\retexodf@frame\frame
+  \def\frame{\global\advance\retexodf@frames\@ne\retexodf@frame}%
+  \let\retexodf@notesend\beamer@framenotesend
+  \def\beamer@framenotesend{\retexodf@notes\retexodf@notesend}%
+  \retexodf@part{frametitle}{title}%
+  \retexodf@part{headline}{header}%
+  \retexodf@part{footline}{footer}%
+  \retexodf@part{sidebar left}{sidebar}%
+  \retexodf@part{sidebar right}{sidebar}%
+  \retexodf@part{navigation symbols}{navigation}%
+  \retexodf@part{background canvas}{background}%
+  \retexodf@part{background}{background}%
+  \addtobeamertemplate{title page}{\retexodf@titlepage}{\endgroup}}%
+\def\retexodf@pgf{%
+  \let\retexodf@bp\pgfsys@beginpicture
+  \let\retexodf@ep\pgfsys@endpicture
+  \def\pgfsys@beginpicture{\retexodf@b{picture}\retexodf@bp}%
+  \def\pgfsys@endpicture{\retexodf@ep\retexodf@e}}%
+\let\retexodf@item\@item
+\def\@item[#1]{\retexodf@item[{\retexodf@b{label}#1\retexodf@e}]}%
 \AtBeginDocument{%
-  \@ifclassloaded{beamer}{\retexodp@beamer}{}%
-  \ifdefined\pgfsys@beginpicture\retexodp@pgf\fi}%
+  \@ifclassloaded{beamer}{\retexodf@beamer}{}%
+  \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi}%
 ]]
 local lines = {}
 for l in tex_code:gmatch("[^\n]+") do
