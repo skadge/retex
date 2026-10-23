@@ -242,6 +242,7 @@ pub const TASKBAR_END: &str = "\x1b]9;4;0;\x1b\\";
 
 /// The sequence that restores the window title saved before `--watch`
 /// set it.
+#[cfg(any(unix, windows))]
 pub const TITLE_RESTORE: &str = "\x1b[23;0t";
 
 /// What the terminal shows that Ctrl-C must reset: the progress line,
@@ -310,6 +311,7 @@ pub fn handle_interrupts() {
 }
 
 /// The bytes the interrupt handler writes.
+#[cfg(any(unix, windows))]
 fn reset_sequences(out: &mut dyn FnMut(&[u8])) {
     use std::sync::atomic::Ordering::Relaxed;
     out(b"\r\x1b[2K");

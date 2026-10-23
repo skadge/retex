@@ -1,0 +1,107 @@
+//! `cargo xtask wasm`: retex as a WebAssembly module (`wasm32-wasip1`), for
+//! the browser.
+//!
+//! What it takes, and why:
+//!
+//! * The bundled Lua is C: it is compiled with wasi-sdk's clang and its
+//!   sysroot (`WASI_SDK_PATH` or `--wasi-sdk`), whose `libsetjmp` makes
+//!   Lua's `setjmp`/`longjmp` WebAssembly exceptions
+//!   (`-mllvm -wasm-enable-sjlj`).
+//! * TeX's `jump_out` (the end of every job) unwinds to the top of the
+//!   engine: Rust's unwinding on WebAssembly exceptions needs the standard
+//!   library rebuilt with `panic=unwind`, which needs a nightly toolchain
+//!   with `rust-src` (`-Zbuild-std`). Native builds stay on stable.
+//! * Both use the standard encoding of exceptions (`exnref`), which current
+//!   Firefox, Chrome and Safari run, as does wasmtime with
+//!   `-W exceptions=y`.
+//! * The engine runs on a 256 MB thread natively; WASI has no threads, so
+//!   the module's own stack is made large instead.
+//!
+//! The module is written stripped to `<target>/wasm/retex.wasm`.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::util::{self, Args, Result};
+
+const USAGE: &str = "usage: cargo xtask wasm [--wasi-sdk DIR]";
+
+/// The stack of the module (the engine's recursion).
+const STACK: usize = 128 << 20;
+
+/// The flags of exception handling for C and Rust code alike.
+const EXCEPTIONS_C: &str =
+    "-mllvm -wasm-enable-sjlj -mexception-handling -mllvm -wasm-use-legacy-eh=false";
+
+pub fn run(mut args: Args) -> Result<bool> {
+    let sdk = args
+        .value(&["--wasi-sdk"])?
+        .or_else(|| std::env::var("WASI_SDK_PATH").ok())
+        .ok_or("wasi-sdk is needed: set WASI_SDK_PATH or pass --wasi-sdk DIR")?;
+    if !args.positional()?.is_empty() {
+        return Err(USAGE.into());
+    }
+    let sdk = PathBuf::from(sdk);
+    let sysroot = sdk.join("share/wasi-sysroot");
+    if !sdk.join("bin/clang").is_file() || !sysroot.is_dir() {
+        return Err(format!("{}: not a wasi-sdk directory", sdk.display()));
+    }
+    let root = util::workspace_root();
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"));
+    let rustflags = format!(
+        "-L {} -C link-arg=-zstack-size={STACK} -C panic=unwind \
+         -C target-feature=+exception-handling -C llvm-args=-wasm-use-legacy-eh=false",
+        sysroot.join("lib/wasm32-wasip1").display()
+    );
+    eprintln!("$ cargo +nightly build --release --target wasm32-wasip1 -p retex");
+    let ok = Command::new("cargo")
+        .args([
+            "+nightly",
+            "build",
+            "--release",
+            "--target",
+            "wasm32-wasip1",
+        ])
+        .args(["-Zbuild-std=std,panic_unwind", "-p", "retex"])
+        .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
+        .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))
+        .env(
+            "CFLAGS_wasm32_wasip1",
+            format!("--sysroot={} {EXCEPTIONS_C}", sysroot.display()),
+        )
+        .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", rustflags)
+        .current_dir(&root)
+        .status()
+        .map_err(|e| format!("cannot run cargo +nightly: {e}"))?
+        .success();
+    if !ok {
+        return Ok(false);
+    }
+    let built = target_dir.join("wasm32-wasip1/release/retex.wasm");
+    let out = target_dir.join("wasm/retex.wasm");
+    strip(&sdk, &built, &out)?;
+    let size = std::fs::metadata(&out)
+        .map_err(|e| format!("{}: {e}", out.display()))?
+        .len();
+    eprintln!("{}: {:.1} MB", out.display(), size as f64 / 1e6);
+    Ok(true)
+}
+
+/// Writes `from` without its debugging sections to `to`.
+fn strip(sdk: &Path, from: &Path, to: &Path) -> Result<()> {
+    let dir = to.parent().expect("a file in a directory");
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let status = Command::new(sdk.join("bin/llvm-strip"))
+        .arg(from)
+        .arg("-o")
+        .arg(to)
+        .status()
+        .map_err(|e| format!("cannot run llvm-strip: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("llvm-strip failed on {}", from.display()))
+    }
+}

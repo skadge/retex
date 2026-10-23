@@ -11,6 +11,7 @@
 //! * `cargo xtask svg`: SVG conversion on resvg's test suite.
 //! * `cargo xtask corpus`: real-world documents (arXiv papers, CTAN
 //!   package documentation) compiled with lualatex and the candidate.
+//! * `cargo xtask wasm`: retex as a WebAssembly module, for the browser.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
@@ -27,6 +28,7 @@ mod pgf;
 mod raster;
 mod svg;
 mod util;
+mod wasm;
 
 use std::process::{Command, ExitCode};
 
@@ -51,6 +53,8 @@ commands:
          [--filter TEXT] [-j N] [--save-baseline] [--list]
   corpus list|fetch|run|add|search  arXiv and CTAN documents (corpus/manifest.toml)
          (cargo xtask corpus help for the options)
+  wasm                    retex as a WebAssembly module (nightly, wasi-sdk)
+         [--wasi-sdk DIR]
 
 The default candidate engine is target/release/retex.";
 
@@ -73,6 +77,7 @@ fn main() -> ExitCode {
         "svg" => svg::run(args),
         "cross" => cross::run(args),
         "corpus" => corpus::run(args),
+        "wasm" => wasm::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)
