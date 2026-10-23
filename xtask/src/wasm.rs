@@ -126,6 +126,10 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
         written.files - written.packed,
         written.bytes as f64 / 1e6
     );
+    // The site's build: what the module and the tree are.
+    let mut key = std::fs::read(dir.join("tree/index.txt")).map_err(|e| e.to_string())?;
+    key.extend(std::fs::read(module).map_err(|e| e.to_string())?);
+    let build = format!("{:016x}", fnv(&key));
     let web = root.join("web");
     for entry in std::fs::read_dir(&web).map_err(|e| format!("{}: {e}", web.display()))? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -135,12 +139,26 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
         );
         if page && path.is_file() {
             let to = dir.join(path.file_name().expect("a file"));
-            std::fs::copy(&path, &to).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut text = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if path.ends_with("sw.js") {
+                // The cache of the service worker is the site's.
+                text = String::from_utf8_lossy(&text)
+                    .replace("@BUILD@", &build)
+                    .into_bytes();
+            }
+            std::fs::write(&to, text).map_err(|e| format!("{}: {e}", to.display()))?;
         }
     }
     std::fs::copy(module, dir.join("retex.wasm")).map_err(|e| e.to_string())?;
     eprintln!("{}: the site", dir.display());
     Ok(true)
+}
+
+/// FNV-1a.
+fn fnv(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// Writes `from` without its debugging sections to `to`.

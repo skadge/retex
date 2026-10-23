@@ -11,9 +11,21 @@ import { Exit, FileSystem, Wasi } from './wasi.js';
 const fs = new FileSystem();
 let module = null;
 
-/// The bytes at `url`, fetched synchronously (allowed in workers: WASI
-/// calls cannot wait for a promise).
-function fetchSync(url) {
+/// The `size` bytes at `url`, fetched while the module waits (WASI calls
+/// cannot wait for a promise). When the page is cross-origin isolated
+/// (see sw.js), the page fetches them into shared memory and the worker
+/// waits for it; otherwise with a synchronous request, which Firefox
+/// serves but Chrome fails once the worker has run for a few seconds
+/// without returning to its event loop (observed).
+function fetchSync(url, size) {
+  if (self.crossOriginIsolated) {
+    const control = new Int32Array(new SharedArrayBuffer(8));
+    const data = new SharedArrayBuffer(Math.max(size, 1));
+    self.postMessage({ type: 'fetch', url, control, data });
+    Atomics.wait(control, 0, 0);
+    if (control[0] !== 1) throw new Error(`${url}: ${control[1] ? `HTTP ${control[1]}` : 'not fetched'}`);
+    return new Uint8Array(data).slice(0, size);
+  }
   const req = new XMLHttpRequest();
   req.open('GET', url, false);
   req.responseType = 'arraybuffer';
@@ -30,17 +42,23 @@ async function init() {
   module = wasm;
   let files = 0;
   const packs = new Map();
+  const packSizes = new Map();
   const pack = (n) => {
-    if (!packs.has(n)) packs.set(n, fetchSync(`tree/packs/${n}`));
+    if (!packs.has(n)) packs.set(n, fetchSync(`tree/packs/${n}`, packSizes.get(n)));
     return packs.get(n);
   };
   for (const line of index.split('\n')) {
     const [size, path, n, offset] = line.split(' ');
     if (!path) continue;
     const bytes = Number(size);
-    const fetch = n === undefined
-      ? () => fetchSync(`tree${path}`)
-      : () => pack(n).slice(Number(offset), Number(offset) + bytes);
+    let fetch;
+    if (n === undefined) {
+      fetch = () => fetchSync(`tree${path}`, bytes);
+    } else {
+      const start = Number(offset);
+      packSizes.set(n, Math.max(packSizes.get(n) ?? 0, start + bytes));
+      fetch = () => pack(n).slice(start, start + bytes);
+    }
     fs.add(path, null, fetch, bytes);
     files++;
   }

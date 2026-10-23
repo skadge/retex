@@ -30,8 +30,9 @@ const server = createServer(async (req, res) => {
   const path = normalize(join(root, decodeURIComponent(url.pathname)));
   if (!path.startsWith(normalize(root))) { res.statusCode = 403; return res.end(); }
   try {
-    const data = await readFile(path.endsWith('/') ? join(path, 'index.html') : path);
-    res.setHeader('Content-Type', TYPES[extname(path)] ?? 'application/octet-stream');
+    const file = url.pathname.endsWith('/') ? join(path, 'index.html') : path;
+    const data = await readFile(file);
+    res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
     res.end(data);
   } catch {
     res.statusCode = 404;
