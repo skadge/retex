@@ -678,8 +678,11 @@ impl Engine {
                     id::GLUE => {
                         if auto_breaking {
                             let pt = self.nodes.id(prev_p);
+                            // Observed: not after the paragraph's local_par
+                            // node (`\noindent\hskip0pt` makes no empty first
+                            // line; soul's syllable analysis relies on it).
                             let legal = pt == id::GLYPH
-                                || crate::page::precedes_break(pt)
+                                || (crate::page::precedes_break(pt) && pt != id::LOCAL_PAR)
                                 || (pt == id::KERN
                                     && !matches!(
                                         self.nodes.subtype(prev_p),

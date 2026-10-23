@@ -520,10 +520,19 @@ impl Engine {
         }
     }
 
-    /// A protected glyph node for a math character.
+    /// A protected glyph node for a math character. Observed: without
+    /// language data (language 0, hyphen minima 0, no `\uchyph`), so that
+    /// language-specific processing of the list (babel-french's spacing
+    /// before `;` and `:`) leaves it alone.
     fn new_math_glyph(&mut self, f: u32, c: u32) -> NodeRef {
         let g = self.new_char_node(f, c);
         self.nodes.set_subtype(g, PROTECTED_GLYPH);
+        if let NodeData::Glyph(d) = &mut self.nodes.get_mut(g).data {
+            d.lang = 0;
+            d.left = 0;
+            d.right = 0;
+            d.uchyph = false;
+        }
         g
     }
 
@@ -733,8 +742,12 @@ impl Engine {
             if z0 == 0 && x0 == 0 {
                 continue;
             }
+            // Observed: only the fonts of the current size are searched
+            // (TeX also tries the smaller sizes' fonts; LuaTeX takes the
+            // large variant of the script font, cmex8, before the small
+            // variant of the text font).
             let mut z = s as i32;
-            while z >= 0 {
+            while z == s as i32 {
                 let g = self.fam_fnt(z0, z as u32);
                 if g != 0 {
                     let mut y = x0;

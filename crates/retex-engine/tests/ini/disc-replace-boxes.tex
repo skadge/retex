@@ -1,0 +1,6 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% A discretionary that is not broken shows its replacement, boxes and
+% rules included (crop's \discretionary{}{}{\hbox{\kern.5em---\kern.5em}}).
+\font\f=cmr10 \f
+\shipout\hbox{A\discretionary{}{}{\hbox{\kern2pt B\kern2pt}\vrule width 1pt height 3pt\lower2pt\hbox{C}}D}
+\end

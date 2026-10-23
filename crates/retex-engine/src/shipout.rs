@@ -1018,28 +1018,50 @@ impl Engine {
                                 - items_before_width(self, replace, q)
                                 - self.replace_item_width(q);
                         }
-                        if let NodeData::Glyph(g) = &self.nodes.get(q).data {
-                            let (font, chr, ef) = (g.font, g.chr, g.expansion_factor);
-                            self.out_glyph(w, font, chr, cur_h, base_line, ef);
-                            if w.sync {
-                                self.synctex.glyph();
+                        match &self.nodes.get(q).data {
+                            NodeData::Glyph(g) => {
+                                let (font, chr, ef) = (g.font, g.chr, g.expansion_factor);
+                                self.out_glyph(w, font, chr, cur_h, base_line, ef);
+                                if w.sync {
+                                    self.synctex.glyph();
+                                }
+                                cur_h += crate::expansion::expanded_width(
+                                    self.font_char_dimen(font, chr, 0),
+                                    ef,
+                                );
                             }
-                            cur_h += crate::expansion::expanded_width(
-                                self.font_char_dimen(font, chr, 0),
-                                ef,
-                            );
-                        } else if let NodeData::Kern {
-                            kern,
-                            expansion_factor,
-                        } = &self.nodes.get(q).data
-                        {
-                            let wd = kern + expansion_factor;
-                            if w.sync {
-                                self.synctex.end_run(cur_h, base_line);
-                                let f = self.sync_of(q);
-                                self.synctex.kern(f, *kern);
+                            NodeData::Kern {
+                                kern,
+                                expansion_factor,
+                            } => {
+                                let wd = kern + expansion_factor;
+                                if w.sync {
+                                    self.synctex.end_run(cur_h, base_line);
+                                    let f = self.sync_of(q);
+                                    self.synctex.kern(f, *kern);
+                                }
+                                cur_h += wd;
                             }
-                            cur_h += wd;
+                            // Boxes and rules, as in the list (crop's
+                            // `\discretionary{}{}{\hbox{---}}`).
+                            NodeData::Box(inner) => {
+                                let (iw, shift, head) = (inner.width, inner.shift, inner.head);
+                                if !head.is_null() {
+                                    self.out_box(w, q, cur_h, base_line + shift);
+                                }
+                                cur_h += iw;
+                            }
+                            NodeData::Rule {
+                                width,
+                                depth,
+                                height,
+                                ..
+                            } => {
+                                let (wd, ht, dpt) = (*width, *height, *depth);
+                                Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                                cur_h += wd;
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -1072,6 +1094,8 @@ impl Engine {
                 kern,
                 expansion_factor,
             } => kern + expansion_factor,
+            NodeData::Box(b) => b.width,
+            NodeData::Rule { width, .. } => *width,
             _ => 0,
         }
     }

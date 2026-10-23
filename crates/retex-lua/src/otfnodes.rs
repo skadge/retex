@@ -25,6 +25,9 @@
 //!   in the post-break list.
 //! * When two discretionaries follow each other directly, nothing is
 //!   shaped across them (`W\-\-o` gets no kern).
+//! * In base mode, the discretionaries of hyphenation and of explicit
+//!   hyphens get no boundary kern before their pre-break text, nor
+//!   explicit hyphens in their replacement (as with TFM fonts).
 //!
 //! `mode=harf` fonts (polyglossia's default) differ, as HarfBuzz reports
 //! where breaking the shaped text is safe: a discretionary also takes the
@@ -239,6 +242,7 @@ fn build(
     items: &[ShapedItem],
     src: &[NodeRef],
     reused: &mut HashSet<NodeRef>,
+    base: bool,
 ) -> Vec<NodeRef> {
     let mut out = Vec::with_capacity(items.len());
     let Some(&last_src) = src.last() else {
@@ -258,7 +262,14 @@ fn build(
                 data.xoffset = g.x_offset;
                 data.yoffset = g.y_offset;
                 data.components = NodeRef::NULL;
-                let mut subtype = glyph_sub::CHARACTER | PROTECTED;
+                // Observed: in base mode, where TeX's own ligaturing and
+                // kerning run, glyphs lose the character bit and ligatures
+                // are marked as such (box displays show "(ligature …)").
+                let mut subtype = if base {
+                    PROTECTED
+                } else {
+                    glyph_sub::CHARACTER | PROTECTED
+                };
                 if !g.components.is_empty() {
                     let mut ch = NodeRef::NULL;
                     let mut tail = NodeRef::NULL;
@@ -275,10 +286,14 @@ fn build(
                         tail = n;
                     }
                     data.components = ch;
-                    // luaotfload keeps the components but does not mark
-                    // the glyph as a ligature (observed subtype 256), so
-                    // box displays show no "(ligature …)".
-                    subtype = PROTECTED;
+                    // In node mode luaotfload keeps the components but does
+                    // not mark the glyph as a ligature (observed subtype
+                    // 256), so box displays show no "(ligature …)".
+                    subtype = if base {
+                        PROTECTED | glyph_sub::LIGATURE
+                    } else {
+                        PROTECTED
+                    };
                 }
                 let n = if data.components.is_null() && reused.insert(s) {
                     let node = e.nodes.get_mut(s);
@@ -456,15 +471,20 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         });
     let first = run[0];
     let last = *run.last().expect("non-empty run");
+    let base = lf.request.mode == retex_font::Mode::Base;
     if unchanged {
         for &n in run {
-            e.nodes.get_mut(n).subtype |= PROTECTED;
+            let node = e.nodes.get_mut(n);
+            if base {
+                node.subtype &= !glyph_sub::CHARACTER;
+            }
+            node.subtype |= PROTECTED;
         }
         return first;
     }
     let mut reused = HashSet::new();
     let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
-    let new = build(e, &items, run, &mut reused);
+    let new = build(e, &items, run, &mut reused, base);
     let new_first = splice(e, prev, next, &new);
     free_glyphs(e, run, &reused);
     new_first
@@ -487,6 +507,7 @@ fn shape_disc_run(
     ctx: &Context,
 ) -> Option<NodeRef> {
     let k = run.discs.len();
+    let base = lf.request.mode == retex_font::Mode::Base;
     let harf = lf.request.mode == retex_font::request::Mode::Harf;
     // The run's neighbours, before its glyphs move into new lists.
     let first = run.segs[0][0];
@@ -524,6 +545,9 @@ fn shape_disc_run(
         post: (Vec<ShapedItem>, Vec<NodeRef>),
         lo: usize,
         hi: usize,
+        /// Where the replacement list starts (after `lo` for an explicit
+        /// hyphen, whose kern with the glyph before it goes).
+        rep_lo: usize,
         /// The discretionary, and those merged into it (harf mode).
         disc: NodeRef,
         merged: Vec<NodeRef>,
@@ -624,11 +648,26 @@ fn shape_disc_run(
         qsrc.extend(&usrc[b..cb]);
         let mut pre_items = shape(&psrc);
         let mut post_items = shape(&qsrc);
+        // Observed in base mode, where TeX's own kerning runs, as with TFM
+        // fonts: the discretionaries of explicit hyphens (subtype 2) and
+        // of hyphenation (3) get no kern with the glyph before them in
+        // their pre-break text, nor (explicit hyphens) in their
+        // replacement. luaotfload's node mode kerns them.
+        let sub = e.nodes.get(run.discs[first]).subtype;
+        let left_kerns = !(base && matches!(sub, 2 | 3));
+        let mut rep_lo = lo;
+        if base && sub == 2 {
+            while rep_lo < hi && is_kern(rep_lo) {
+                rep_lo += 1;
+            }
+        }
         if !harf {
-            if let (Some(l), Some(r)) = (
-                lo.checked_sub(1).and_then(|i| glyph_id(&u[i])),
-                pre_items.first().and_then(glyph_id),
-            ) {
+            if left_kerns
+                && let (Some(l), Some(r)) = (
+                    lo.checked_sub(1).and_then(|i| glyph_id(&u[i])),
+                    pre_items.first().and_then(glyph_id),
+                )
+            {
                 let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
                 if k != 0 {
                     pre_items.insert(0, ShapedItem::Kern(k));
@@ -649,6 +688,7 @@ fn shape_disc_run(
             post: (post_items, qsrc),
             lo,
             hi,
+            rep_lo,
             disc: run.discs[first],
             merged: run.discs[first + 1..=last].to_vec(),
         });
@@ -658,17 +698,17 @@ fn shape_disc_run(
     let mut pos = 0usize;
     let mut reused = HashSet::new();
     for pc in &pieces {
-        out.extend(build(e, &u[pos..pc.lo], &usrc, &mut reused));
-        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused);
-        let post = build(e, &pc.post.0, &pc.post.1, &mut reused);
-        let rep = build(e, &u[pc.lo..pc.hi], &usrc, &mut reused);
+        out.extend(build(e, &u[pos..pc.lo], &usrc, &mut reused, base));
+        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused, base);
+        let post = build(e, &pc.post.0, &pc.post.1, &mut reused, base);
+        let rep = build(e, &u[pc.rep_lo..pc.hi], &usrc, &mut reused, base);
         let d = pc.disc;
         let lists = [link_all(e, &pre), link_all(e, &post), link_all(e, &rep)];
         set_disc_lists(e, d, lists);
         out.push(d);
         pos = pc.hi;
     }
-    out.extend(build(e, &u[pos..], &usrc, &mut reused));
+    out.extend(build(e, &u[pos..], &usrc, &mut reused, base));
     // Splice, then free the old glyphs.
     let new_first = splice(e, prev, next, &out);
     for seg in &run.segs {

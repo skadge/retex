@@ -1,0 +1,60 @@
+ restricted system commands enabled.
+(./linebreak-localpar-glue.tex
+! Undefined control sequence.
+l.6 ...f=cmr10 \f \hbadness=10000 \hfuzz=\maxdimen
+                                                   \tolerance=10000 \pretole...
+
+! Illegal unit of measure (pt inserted).
+<to be read again> 
+                   =
+l.6 ...hbadness=10000 \hfuzz=\maxdimen \tolerance=
+                                                  10000 \pretolerance=-1
+> \box0=
+\vbox(6.94444+0.0)x0.00002, direction TLT
+.\hbox(6.94444+0.0)x0.00002, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\glue 0.0
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+l.9 \showbox0
+             
+> \box0=
+\vbox(13.88889+0.0)x0.00002, direction TLT
+.\hbox(6.94444+0.0)x0.00002, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\glue 0.0
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x0.00002, direction TLT
+..\f d
+..\f e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+l.11 \showbox0
+              
+[0] [0])
+(see the transcript file for additional information)
+Output written on linebreak-localpar-glue.dvi (2 pages, 232 bytes).
+Transcript written on linebreak-localpar-glue.log.
