@@ -1,0 +1,104 @@
+//! `--output-format=odp`: a beamer deck as an OpenDocument presentation.
+//! Skipped when beamer is not installed.
+
+use std::process::Command;
+
+fn have(file: &str) -> bool {
+    Command::new("kpsewhich")
+        .arg(file)
+        .output()
+        .map(|o| o.status.success() && !o.stdout.is_empty())
+        .unwrap_or(false)
+}
+
+const DECK: &str = r"\documentclass{beamer}
+\title{The Title}
+\author{An Author}
+\begin{document}
+\begin{frame}
+  \titlepage
+\end{frame}
+\begin{frame}{Frame Title}
+  Some text.
+  \begin{itemize}
+    \item One
+    \item Two
+  \end{itemize}
+  \begin{enumerate}
+    \item First
+  \end{enumerate}
+  \[ \frac{a}{b} \]
+\end{frame}
+\end{document}
+";
+
+#[test]
+fn beamer_slides_titles_lists_and_formulas() {
+    if !have("beamer.cls") {
+        eprintln!("skipped: beamer is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-odpout-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("deck.tex"), DECK).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odp",
+            "deck.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("deck.odp")).unwrap_or_else(|_| {
+        panic!(
+            "no ODP:\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    assert!(!dir.join("deck.pdf").exists());
+    let files = retex_odp::unzip(&data).expect("a ZIP package");
+    assert_eq!(files[0].0, "mimetype");
+    assert_eq!(
+        files[0].1,
+        b"application/vnd.oasis.opendocument.presentation"
+    );
+    let file = |name: &str| {
+        let f = files.iter().find(|f| f.0 == name);
+        String::from_utf8(f.unwrap_or_else(|| panic!("no {name}")).1.clone()).unwrap()
+    };
+    let manifest = file("META-INF/manifest.xml");
+    let content = file("content.xml");
+    assert_eq!(content.matches("<draw:page ").count(), 2);
+    // The title page's title and the frame's title are titles.
+    let titles: Vec<&str> = content
+        .split("presentation:class=\"title\"")
+        .skip(1)
+        .collect();
+    assert_eq!(titles.len(), 2, "{content}");
+    assert!(titles[0].contains(">The Title<") && titles[1].contains(">Frame Title<"));
+    // The paragraph and the lists in one text frame, the lists as lists:
+    // bullets, then numbers.
+    let body = content
+        .split("Some text.")
+        .nth(1)
+        .unwrap()
+        .split("</draw:frame>")
+        .next()
+        .unwrap();
+    assert_eq!(body.matches("<text:list-item>").count(), 3, "{body}");
+    assert!(content.contains("<text:list-level-style-bullet text:level=\"1\""));
+    assert!(
+        content.contains("<text:list-level-style-number text:level=\"1\" style:num-format=\"1\"")
+    );
+    // The fraction is a picture of its own, its text the alternative.
+    assert!(content.contains("<svg:title>ab</svg:title>"), "{content}");
+    // The pictures are in the package and its manifest.
+    for f in files.iter().filter(|f| f.0.starts_with("Pictures/")) {
+        assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

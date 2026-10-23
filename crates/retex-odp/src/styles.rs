@@ -1,0 +1,246 @@
+//! Fonts and automatic styles, and XML helpers.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use retex_font::font::OpenTypeFont;
+
+/// A font as the document's styles use it.
+pub struct FontFace {
+    /// The name of its `style:font-face` declaration.
+    pub decl: String,
+    pub family: String,
+    pub bold: bool,
+    pub italic: bool,
+    /// The ascent and descent of a line, in ems.
+    pub ascent: f64,
+    pub descent: f64,
+    /// The font file to embed, and its name in the package.
+    pub file: Option<(String, Vec<u8>)>,
+}
+
+impl FontFace {
+    pub fn new(ps_name: &str, data: Option<Vec<u8>>) -> FontFace {
+        let lower = ps_name.to_ascii_lowercase();
+        let style_of = |s: &str| {
+            let s = s.to_ascii_lowercase();
+            (
+                s.contains("bold") || s.contains("black") || s.contains("heavy"),
+                s.contains("italic") || s.contains("oblique"),
+            )
+        };
+        if let Some(data) = data
+            && let Ok(f) = OpenTypeFont::parse(&data, 0)
+        {
+            let family = f.name(1).unwrap_or(ps_name).to_owned();
+            let (bold, italic) = style_of(f.name(2).unwrap_or(&lower));
+            let upem = f64::from(f.units_per_em().max(1));
+            let (asc, desc) = (f64::from(f.hhea.ascender), f64::from(f.hhea.descender));
+            let ext = if data.starts_with(b"OTTO") {
+                "otf"
+            } else {
+                "ttf"
+            };
+            return FontFace {
+                decl: family.clone(),
+                family,
+                bold,
+                italic,
+                ascent: asc / upem,
+                descent: -desc / upem,
+                file: Some((format!("Fonts/{ps_name}.{ext}"), data)),
+            };
+        }
+        let family = ps_name.split('-').next().unwrap_or(ps_name).to_owned();
+        let (bold, italic) = style_of(&lower);
+        FontFace {
+            decl: family.clone(),
+            family,
+            bold,
+            italic,
+            ascent: 0.8,
+            descent: 0.2,
+            file: None,
+        }
+    }
+}
+
+/// The fonts of a document, by PostScript name.
+pub struct Fonts<'a> {
+    pub faces: HashMap<String, FontFace>,
+    find: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+}
+
+impl<'a> Fonts<'a> {
+    pub fn new(find: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Fonts<'a> {
+        Fonts {
+            faces: HashMap::new(),
+            find,
+        }
+    }
+
+    pub fn get(&mut self, ps_name: &str) -> &FontFace {
+        let find = self.find;
+        self.faces
+            .entry(ps_name.to_owned())
+            .or_insert_with(|| FontFace::new(ps_name, find(ps_name)))
+    }
+
+    /// The `style:font-face` declarations.
+    pub fn decls(&self) -> String {
+        let mut out = String::new();
+        let mut names: Vec<&String> = self.faces.keys().collect();
+        names.sort();
+        let mut declared: Vec<&str> = Vec::new();
+        for ps in names {
+            let f = &self.faces[ps];
+            if declared.contains(&f.decl.as_str()) && f.file.is_none() {
+                continue;
+            }
+            let src = match &f.file {
+                Some((path, _)) => format!(
+                    "<svg:font-face-src><svg:font-face-uri xlink:href=\"{}\" xlink:type=\"simple\"><svg:font-face-format svg:string=\"{}\"/></svg:font-face-uri></svg:font-face-src>",
+                    escape(path),
+                    if path.ends_with(".otf") {
+                        "opentype"
+                    } else {
+                        "truetype"
+                    }
+                ),
+                None => String::new(),
+            };
+            let _ = writeln!(
+                out,
+                "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{1}&apos;\" svg:font-weight=\"{2}\" svg:font-style=\"{3}\">{src}</style:font-face>",
+                escape(&f.decl),
+                escape(&f.family),
+                if f.bold { "bold" } else { "normal" },
+                if f.italic { "italic" } else { "normal" },
+            );
+            declared.push(&f.decl);
+        }
+        out
+    }
+}
+
+/// Automatic styles of one family, shared by equal properties.
+pub struct StyleSet {
+    /// The style family (empty: list styles).
+    family: &'static str,
+    prefix: &'static str,
+    keys: HashMap<String, String>,
+    pub xml: String,
+}
+
+impl StyleSet {
+    pub fn new(family: &'static str, prefix: &'static str) -> StyleSet {
+        StyleSet {
+            family,
+            prefix,
+            keys: HashMap::new(),
+            xml: String::new(),
+        }
+    }
+
+    /// List styles (`text:list-style`).
+    pub fn new_list(prefix: &'static str) -> StyleSet {
+        StyleSet::new("", prefix)
+    }
+
+    /// The name of the style with the elements `body` (its properties).
+    pub fn get(&mut self, body: String) -> String {
+        if let Some(n) = self.keys.get(&body) {
+            return n.clone();
+        }
+        let name = format!("{}{}", self.prefix, self.keys.len() + 1);
+        if self.family.is_empty() {
+            let _ = writeln!(
+                self.xml,
+                "<text:list-style style:name=\"{name}\">{body}</text:list-style>"
+            );
+        } else {
+            let _ = writeln!(
+                self.xml,
+                "<style:style style:name=\"{name}\" style:family=\"{}\">{body}</style:style>",
+                self.family
+            );
+        }
+        self.keys.insert(body, name.clone());
+        name
+    }
+}
+
+/// The text properties of text in `face` at `size`, raised by `raise`
+/// points.
+pub fn text_props(face: &FontFace, size: f64, color: [f64; 3], raise: f64) -> String {
+    let mut props = format!(
+        "<style:text-properties style:font-name=\"{}\" fo:font-size=\"{}\" fo:color=\"{}\" fo:font-weight=\"{}\" fo:font-style=\"{}\"",
+        escape(&face.decl),
+        pt(size),
+        hex(color),
+        if face.bold { "bold" } else { "normal" },
+        if face.italic { "italic" } else { "normal" },
+    );
+    let percent = (raise / size.max(1e-6) * 100.0).round();
+    if percent != 0.0 {
+        let _ = write!(props, " style:text-position=\"{percent}% 100%\"");
+    }
+    props.push_str("/>");
+    props
+}
+
+/// A length in points.
+pub fn pt(v: f64) -> String {
+    let s = format!("{v:.3}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    format!("{}pt", if s == "-0" { "0" } else { s })
+}
+
+pub fn hex(c: [f64; 3]) -> String {
+    let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
+}
+
+pub fn escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c if (c as u32) < 0x20 && c != '\t' && c != '\n' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Text as paragraph content: runs of spaces as `text:s`.
+pub fn text_content(s: &str) -> String {
+    let mut out = String::new();
+    let mut spaces = 0;
+    let flush = |out: &mut String, spaces: &mut usize, at_start: bool| {
+        match *spaces {
+            0 => {}
+            1 if !at_start => out.push(' '),
+            k => {
+                let _ = write!(out, "<text:s text:c=\"{k}\"/>");
+            }
+        }
+        *spaces = 0;
+    };
+    for c in s.chars() {
+        if c == ' ' {
+            spaces += 1;
+        } else {
+            let at_start = out.is_empty();
+            flush(&mut out, &mut spaces, at_start);
+            out.push_str(&escape(&c.to_string()));
+        }
+    }
+    let at_start = out.is_empty();
+    flush(&mut out, &mut spaces, at_start);
+    out
+}

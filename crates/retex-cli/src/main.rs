@@ -1031,6 +1031,50 @@ fn svg_output(args: &Args, r: &mut PassResult) {
     r.output = Some((svg_name, pages, c.svg.len() as u64));
 }
 
+/// `--output-format=odp`: the first line and job name that load
+/// retex-odp's support code (it marks the document's structure for the
+/// conversion) before the document, whose name stays the job's.
+fn odp_first_line(args: &Args) -> Option<(String, Option<String>)> {
+    if args.output_format != Some(cmdline::OutputFormat::Odp) || args.ini {
+        return None;
+    }
+    let dir = cache_dir().join("odp");
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join(format!("retex-odp-{}.lua", env!("CARGO_PKG_VERSION")));
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(retex_odp::SUPPORT) {
+        std::fs::write(&path, retex_odp::SUPPORT).ok()?;
+    }
+    let p = path.to_string_lossy().replace('\\', "/");
+    if p.contains(['"', '%', '#', '{', '}', '\\']) {
+        return None;
+    }
+    let mut parts = args.rest.clone();
+    let fmt = if parts.first()?.starts_with('&') {
+        Some(parts.remove(0))
+    } else {
+        None
+    };
+    let doc = parts.join(" ");
+    let job = args.job_name.clone().or_else(|| {
+        let first = parts.first().filter(|f| !f.starts_with('\\'))?;
+        let stem = std::path::Path::new(first).file_stem()?;
+        Some(stem.to_string_lossy().into_owned())
+    });
+    let doc = if doc.starts_with('\\') {
+        doc
+    } else {
+        format!("\\input {doc}")
+    };
+    let line = format!("\\directlua{{dofile(\"{p}\")}}{doc}");
+    Some((
+        match fmt {
+            Some(f) => format!("{f} {line}"),
+            None => line,
+        },
+        job,
+    ))
+}
+
 /// `--output-format=odp`: after the final pass, the PDF file becomes an
 /// ODP presentation (see `retex-odp`), written in its place.
 fn odp_output(args: &Args, r: &mut PassResult) {
@@ -1272,6 +1316,7 @@ fn run_main() -> ExitCode {
         report::early(&d);
         return ExitCode::from(1);
     }
+    let odp = odp_first_line(&args);
     let opts = Options {
         ini: args.ini,
         // The default mode is interactive on a terminal, as LuaTeX, and
@@ -1283,7 +1328,9 @@ fn run_main() -> ExitCode {
             } else {
                 Interaction::ErrorStop
             }),
-        job_name: args.job_name.clone(),
+        job_name: odp
+            .as_ref()
+            .map_or_else(|| args.job_name.clone(), |o| o.1.clone()),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
             // External programs (-shell-escape) expect LuaTeX's file
@@ -1291,7 +1338,7 @@ fn run_main() -> ExitCode {
             None if friendly && !args.no_aux_dir && args.shell_escape != Some(1) => aux_dir(&args),
             None => None,
         },
-        first_line: args.rest.join(" "),
+        first_line: odp.map_or_else(|| args.rest.join(" "), |o| o.0),
         file_line_error: args.file_line_error,
         // One date for all passes.
         epoch: Some(

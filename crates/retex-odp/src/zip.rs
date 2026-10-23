@@ -114,3 +114,61 @@ impl Zip {
         self.buf
     }
 }
+
+/// The files of an archive written by [`Zip`] (local headers in order,
+/// stored or deflated), or `None` if it is not one.
+pub fn unzip(data: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
+    use std::io::Read as _;
+    let u16_at = |i: usize| Some(u16::from_le_bytes(data.get(i..i + 2)?.try_into().ok()?));
+    let u32_at = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?));
+    let mut out = Vec::new();
+    let mut i = 0;
+    while u32_at(i)? == 0x0403_4b50 {
+        let method = u16_at(i + 8)?;
+        let compressed = u32_at(i + 18)? as usize;
+        let name_len = usize::from(u16_at(i + 26)?);
+        let extra = usize::from(u16_at(i + 28)?);
+        let name = String::from_utf8(data.get(i + 30..i + 30 + name_len)?.to_vec()).ok()?;
+        let start = i + 30 + name_len + extra;
+        let body = data.get(start..start + compressed)?;
+        let content = match method {
+            0 => body.to_vec(),
+            8 => {
+                let mut v = Vec::new();
+                flate2::read::DeflateDecoder::new(body)
+                    .read_to_end(&mut v)
+                    .ok()?;
+                v
+            }
+            _ => return None,
+        };
+        out.push((name, content));
+        i = start + compressed;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip() {
+        let mut z = Zip::default();
+        z.add("mimetype", b"application/x-test", false);
+        let big = "content ".repeat(100);
+        z.add("dir/a.xml", big.as_bytes(), true);
+        let data = z.finish();
+        // The first entry stored, its name right after the header (what
+        // identifies an OpenDocument package).
+        assert_eq!(&data[30..38], b"mimetype");
+        assert_eq!(&data[38..56], b"application/x-test");
+        let files = unzip(&data).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[1].0, "dir/a.xml");
+        assert_eq!(files[1].1, big.as_bytes());
+        // Deflated, and the end of central directory record at the end.
+        assert!(data.len() < big.len());
+        assert_eq!(&data[data.len() - 22..data.len() - 18], &[0x50, 0x4b, 5, 6]);
+    }
+}
