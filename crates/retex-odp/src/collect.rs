@@ -251,6 +251,15 @@ impl Hooks for Collector {
     fn begin(&mut self, id: usize, mark: &Mark, at: (f64, f64)) -> bool {
         let role = if mark.tag == "ODP" {
             mark.prop("R").unwrap_or_default().to_owned()
+        } else if mark.tag == "Included"
+            && !self
+                .stack
+                .iter()
+                .any(|n| CAPTURED.contains(&n.role.as_str()) || DRAWN.contains(&n.role.as_str()))
+        {
+            // An included PDF page (a figure) is a picture, its text
+            // drawn in it, unless a part around it is drawn already.
+            "picture".to_owned()
         } else {
             String::new()
         };

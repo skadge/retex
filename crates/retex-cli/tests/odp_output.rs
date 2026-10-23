@@ -38,6 +38,9 @@ const DECK: &str = r"\documentclass{beamer}
   \href{run:clip.mp4?start=2&noaudio}{\rule{2cm}{1cm}}
   \note{A note.}
 \end{frame}
+\begin{frame}{Figure}
+  \includegraphics{fig.pdf}
+\end{frame}
 \end{document}
 ";
 
@@ -52,6 +55,19 @@ fn beamer_slides_titles_lists_and_formulas() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("deck.tex"), DECK).unwrap();
     std::fs::write(dir.join("clip.mp4"), b"not really a video").unwrap();
+    // A figure with text, as a PDF file to include.
+    std::fs::write(
+        dir.join("fig.tex"),
+        "\\documentclass{article}\\pagestyle{empty}\\begin{document}Figure label\\end{document}\n",
+    )
+    .unwrap();
+    let fig = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "fig.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(dir.join("fig.pdf").exists(), "{fig:?}");
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "-interaction=nonstopmode",
@@ -82,14 +98,14 @@ fn beamer_slides_titles_lists_and_formulas() {
     };
     let manifest = file("META-INF/manifest.xml");
     let content = file("content.xml");
-    // Three frames, three slides (the overlays of the third merged).
-    assert_eq!(content.matches("<draw:page ").count(), 3);
+    // Four frames, four slides (the overlays of the third merged).
+    assert_eq!(content.matches("<draw:page ").count(), 4);
     // The title page's title and the frame's title are titles.
     let titles: Vec<&str> = content
         .split("presentation:class=\"title\"")
         .skip(1)
         .collect();
-    assert_eq!(titles.len(), 3, "{content}");
+    assert_eq!(titles.len(), 4, "{content}");
     assert!(titles[0].contains(">The Title<") && titles[1].contains(">Frame Title<"));
     // The paragraph and the lists in one text frame, the lists as lists:
     // bullets, then numbers.
@@ -108,7 +124,13 @@ fn beamer_slides_titles_lists_and_formulas() {
     // The fraction is a picture of its own, its text the alternative.
     assert!(content.contains("<svg:title>ab</svg:title>"), "{content}");
     // The second item appears on a click: a paragraph of the list, by id.
-    let last = content.split("<draw:page ").nth(3).unwrap();
+    let last = content
+        .split("<draw:page ")
+        .nth(3)
+        .unwrap()
+        .split("</draw:page>")
+        .next()
+        .unwrap();
     let id = last
         .split("xml:id=\"")
         .find_map(|p| {
@@ -135,6 +157,13 @@ fn beamer_slides_titles_lists_and_formulas() {
     );
     assert!(last.contains("<draw:param draw:name=\"Mute\" draw:value=\"true\"/>"));
     assert!(manifest.contains("manifest:full-path=\"Media/1-clip.mp4\""));
+    // The included PDF page is a picture, its text drawn in it.
+    let figure = content.split("<draw:page ").nth(4).unwrap();
+    assert!(
+        figure.contains("<svg:title>Figure label</svg:title>"),
+        "{figure}"
+    );
+    assert!(!figure.contains(">Figure label</text:span>"), "{figure}");
     // The pictures are in the package and its manifest.
     for f in files.iter().filter(|f| f.0.starts_with("Pictures/")) {
         assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));

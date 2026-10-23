@@ -54,7 +54,9 @@ marks of each page and lays it out:
   picture's title. A pass over the pages first finds which formulas
   those are, so that a formula is all text or all picture.
 - **Images** (`\includegraphics` of PNG and JPEG) become pictures from
-  their files; everything else that is drawn (backgrounds, rules, the
+  their files; included PDF pages (forms with `/PTEX.PageNumber` or
+  `/PTEX.InfoDict`, which `retex-svg` reports as a marked sequence
+  `Included`) become SVG pictures of their own, with their text; everything else that is drawn (backgrounds, rules, the
   theme's head and foot lines) is one SVG picture per slide, under the
   rest. Navigation symbols are left out.
 - **Titles**: frame titles and the title page's title are `title`

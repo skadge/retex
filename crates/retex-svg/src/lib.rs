@@ -1295,6 +1295,33 @@ impl Writer<'_> {
             return;
         };
         match s.dict.get(b"Subtype") {
+            // A page of an included PDF file is a marked sequence of its
+            // own (tag `Included`), for hooks that keep it in one piece.
+            Some(Object::Name(t))
+                if t == b"Form"
+                    && (s.dict.get(b"PTEX.PageNumber").is_some()
+                        || s.dict.get(b"PTEX.InfoDict").is_some()) =>
+            {
+                let id = self.next_mark;
+                self.next_mark += 1;
+                let mark = Mark {
+                    tag: "Included".to_owned(),
+                    props: Vec::new(),
+                };
+                let at = apply(self.flip, gs.ctm[4], gs.ctm[5]);
+                let group = self.hooks.begin(id, &mark, at);
+                if group {
+                    let _ = writeln!(out, "<g id=\"mark{id}\">");
+                    self.regions.push((id, EMPTY));
+                }
+                self.marks.push((id, group));
+                self.form(frame, gs, &s, out, false);
+                self.marks.pop();
+                if group {
+                    out.push_str("</g>\n");
+                }
+                self.hooks.end(id, at);
+            }
             Some(Object::Name(t)) if t == b"Form" => self.form(frame, gs, &s, out, false),
             Some(Object::Name(t)) if t == b"Image" => self.image(frame, gs, &s, key, out),
             _ => {}
