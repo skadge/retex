@@ -1060,11 +1060,13 @@ impl Driver {
             if d.args.recorder {
                 write_recorder(&d.opts, r);
             }
-            // The tools' errors fail the build too.
-            let tool_errors = r
-                .tools
-                .iter()
-                .any(|t| t.severity == retex_engine::diag::Severity::Error);
+            // The tools' errors fail the build too, in the default mode
+            // (lualatex's exit status is its own, whatever BibTeX or
+            // makeindex report).
+            let tool_errors = d.friendly
+                && r.tools
+                    .iter()
+                    .any(|t| t.severity == retex_engine::diag::Severity::Error);
             if !d.friendly {
                 for t in &r.tools {
                     report::plain(t);
@@ -1951,7 +1953,12 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
         .output_dir
         .clone()
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    let out = index::update(&dir, &result.job);
+    // Documentation made with the doc package: doc's index style.
+    let doc = result
+        .read
+        .iter()
+        .any(|(p, _)| p.file_name().is_some_and(|n| n == "doc.sty"));
+    let out = index::update(&dir, &result.job, doc.then_some("gind.ist"));
     if let Some(ind) = out.ran {
         record_tool_output(result, &ind);
     }
