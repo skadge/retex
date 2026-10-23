@@ -14,6 +14,12 @@ use std::process::Command;
 fn normalize(out: &str) -> String {
     let mut s = String::new();
     for line in out.lines() {
+        // The first run of a new version builds the format.
+        if line.starts_with("retex: building the lualatex format")
+            || line.starts_with("retex: format built in")
+        {
+            continue;
+        }
         let mut l = line.to_owned();
         if let Some(i) = l.find(" in ")
             && l.starts_with("retex: ")
