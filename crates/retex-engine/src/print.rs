@@ -420,6 +420,10 @@ impl Printer {
                 return;
             }
         };
+        // Observed: like other text from Lua, its log lines may run one
+        // character past `max_print_line` (overfull box messages with
+        // luaotfload's `glyph_info`).
+        let slack = std::mem::replace(&mut self.log_slack, 1);
         let mut i = 0;
         while i < s.len() {
             let (c, n) = utf8x::decode(s, i);
@@ -439,6 +443,7 @@ impl Printer {
             self.tally += 1;
             i += n;
         }
+        self.log_slack = slack;
     }
 
     /// Prints digits and other characters TeX prints one by one with

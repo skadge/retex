@@ -1,0 +1,27 @@
+ restricted system commands enabled.
+**overfull-line-length.tex
+(./overfull-line-length.tex
+Overfull \hbox (999.00305pt too wide) detected at line 6
+\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+\hbox(4.30554+0.0)x1.0, direction TLT []
+
+
+Overfull \hbox (511.77924pt too wide) detected at line 7
+\b bb\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+\hbox(6.94444+0.0)x1.0, direction TLT []
+
+
+Overfull \hbox (564.55515pt too wide) detected at line 8
+\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\b bbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+\hbox(6.94444+0.0)x1.0, direction TLT []
+
+)
+No pages of output.
+

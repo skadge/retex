@@ -1,0 +1,9 @@
+\catcode`\{=1 \catcode`\}=2
+% Without a glyph_info callback, the characters of an overfull box
+% message wrap at max_print_line (79); with luaotfload's, as Lua text,
+% they may run one past it (tested with lualatex in the corpus).
+\font\f=cmr10 \font\b=cmbx10 \f \hbadness=0 \hfuzz=0pt
+\setbox0\hbox to 1pt{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+\setbox0\hbox to 1pt{\b bb\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+\setbox0\hbox to 1pt{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\b bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+\end

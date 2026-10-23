@@ -1,0 +1,18 @@
+ restricted system commands enabled.
+(./overfull-line-length.tex
+Overfull \hbox (999.00305pt too wide) detected at line 6
+\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Overfull \hbox (511.77924pt too wide) detected at line 7
+\b bb\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+Overfull \hbox (564.55515pt too wide) detected at line 8
+\f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\b bbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on overfull-line-length.log.
