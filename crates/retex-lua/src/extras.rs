@@ -184,6 +184,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 .unwrap_or(0.0))
         })?,
     )?;
+    // WebAssembly (WASI) has no processor time: Lua's os.clock fails
+    // there. The time since the start stands in for it.
+    if cfg!(target_os = "wasi") {
+        let start = std::time::Instant::now();
+        os.set(
+            "clock",
+            lua.create_function(move |_, ()| Ok(start.elapsed().as_secs_f64()))?,
+        )?;
+    }
     os.set(
         "uname",
         lua.create_function(|lua, ()| {
@@ -211,7 +220,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let mut seed = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(1, |d| d.as_nanos() as u64)
-                ^ u64::from(std::process::id()) << 32;
+                ^ u64::from(retex_kpath::process_id()) << 32;
             for _ in 0..100 {
                 let mut name = stem.to_owned();
                 for _ in 0..6 {
