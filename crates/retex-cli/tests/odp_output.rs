@@ -41,6 +41,21 @@ const DECK: &str = r"\documentclass{beamer}
 \begin{frame}{Figure}
   \includegraphics{fig.pdf}
 \end{frame}
+\begin{frame}{Columns}
+  Above the columns.
+  \begin{columns}[T]
+    \begin{column}{0.45\textwidth}
+      Left text.
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      Right text.
+    \end{column}
+  \end{columns}
+  \begin{itemize}
+    \item Below one
+    \item Below two
+  \end{itemize}
+\end{frame}
 \end{document}
 ";
 
@@ -98,14 +113,14 @@ fn beamer_slides_titles_lists_and_formulas() {
     };
     let manifest = file("META-INF/manifest.xml");
     let content = file("content.xml");
-    // Four frames, four slides (the overlays of the third merged).
-    assert_eq!(content.matches("<draw:page ").count(), 4);
+    // Five frames, five slides (the overlays of the third merged).
+    assert_eq!(content.matches("<draw:page ").count(), 5);
     // The title page's title and the frame's title are titles.
     let titles: Vec<&str> = content
         .split("presentation:class=\"title\"")
         .skip(1)
         .collect();
-    assert_eq!(titles.len(), 4, "{content}");
+    assert_eq!(titles.len(), 5, "{content}");
     assert!(titles[0].contains(">The Title<") && titles[1].contains(">Frame Title<"));
     // The paragraph and the lists in one text frame, the lists as lists:
     // bullets, then numbers.
@@ -164,6 +179,28 @@ fn beamer_slides_titles_lists_and_formulas() {
         "{figure}"
     );
     assert!(!figure.contains(">Figure label</text:span>"), "{figure}");
+    // A text frame for each vertical list TeX set paragraphs in: the
+    // columns apart, and the text above and below them apart too.
+    let columns = content.split("<draw:page ").nth(5).unwrap();
+    let frames: Vec<&str> = columns
+        .split("<draw:text-box>")
+        .skip(1)
+        .map(|f| f.split("</draw:text-box>").next().unwrap())
+        .collect();
+    let frame_of = |t: &str| frames.iter().position(|f| f.contains(t)).unwrap();
+    let k = [
+        frame_of("Above the columns."),
+        frame_of("Left text."),
+        frame_of("Right text."),
+        frame_of("Below one"),
+    ];
+    assert!(
+        k.iter()
+            .enumerate()
+            .all(|(i, a)| k[i + 1..].iter().all(|b| a != b)),
+        "{columns}"
+    );
+    assert_eq!(frame_of("Below one"), frame_of("Below two"));
     // The pictures are in the package and its manifest.
     for f in files.iter().filter(|f| f.0.starts_with("Pictures/")) {
         assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));

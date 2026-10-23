@@ -620,13 +620,20 @@ pub fn compose(pages: Vec<Vec<Elem>>, styles: &mut Styles) -> Slide {
             .then(paras[a].0.l.total_cmp(&paras[b].0.l))
     });
     let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut placed: Vec<usize> = Vec::new();
     for i in order {
         let p = paras[i].0;
         match groups
             .iter_mut()
             .filter(|g| {
                 let last = paras[*g.last().expect("not empty")].0;
-                last.continued_by(p) && !too_close(last, p, styles)
+                // Nor across text in between (the eyebrow and the list
+                // around a row of columns, in one list).
+                let between = placed.iter().any(|&q: &usize| {
+                    let q = paras[q].0;
+                    q.first_y() > last.last_y() + 0.1 && q.first_y() < p.first_y() && q.overlaps(p)
+                });
+                last.continued_by(p) && !between && !too_close(last, p, styles)
             })
             .max_by(|a, b| {
                 let y = |g: &Vec<usize>| paras[*g.last().expect("not empty")].0.last_y();
@@ -635,6 +642,7 @@ pub fn compose(pages: Vec<Vec<Elem>>, styles: &mut Styles) -> Slide {
             Some(g) => g.push(i),
             None => groups.push(vec![i]),
         }
+        placed.push(i);
     }
     for g in groups {
         let members: Vec<&Para> = g.iter().map(|&i| paras[i].0).collect();
@@ -816,6 +824,9 @@ pub struct Para<'a> {
     /// The left and right edges of the box TeX set the lines in.
     l: f64,
     r: f64,
+    /// The vertical list TeX set the paragraph in (the frame's body, a
+    /// column, a block's body), numbered on the page.
+    list: Option<u32>,
 }
 
 impl<'a> Para<'a> {
@@ -903,6 +914,7 @@ impl<'a> Para<'a> {
             label,
             l,
             r,
+            list: node.num("V").map(|v| v as u32),
         })
     }
 
@@ -922,11 +934,17 @@ impl<'a> Para<'a> {
     }
 
     /// Whether `next` continues this paragraph's text frame: the same
-    /// class, below, in the same column.
+    /// class, below, in the same column, set in the same vertical list.
     fn continued_by(&self, next: &Para) -> bool {
         self.class == next.class
+            && self.list == next.list
             && next.first_y() > self.last_y() + 0.1
-            && self.l.max(next.l) < self.r.min(next.r) - 1.0
+            && self.overlaps(next)
+    }
+
+    /// Whether the two paragraphs share some width.
+    fn overlaps(&self, other: &Para) -> bool {
+        self.l.max(other.l) < self.r.min(other.r) - 1.0
     }
 }
 

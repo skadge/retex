@@ -140,7 +140,35 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   return head
 end, "retexodp.math")
 
+-- The vertical list each paragraph was set in (the frame's body, a
+-- column, a block's body) gets a number, written in the paragraphs'
+-- marks as /V: paragraphs of one list make one text frame. The lists are
+-- numbered in the order of the page, counting only those that hold
+-- paragraphs, so that the pages of a frame number them alike.
+local function number_lists(head, state)
+  local here
+  for n in node.traverse(head) do
+    if n.id == HLIST and n.head then
+      local b = n.head
+      if b.id == WHATSIT and b.subtype == LITERAL and b.data
+          and b.data:find("^/ODP <</R %(p%)") and not b.data:find("/V ", 1, true) then
+        if not here then
+          state.n = state.n + 1
+          here = state.n
+        end
+        b.data = b.data:gsub(">> BDC$", string.format(" /V %d>> BDC", here))
+      end
+      number_lists(n.head, state)
+    elseif n.id == VLIST and n.head then
+      number_lists(n.head, state)
+    end
+  end
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
+  if box.head then
+    number_lists(box.head, { n = 0 })
+  end
   -- The frames' own count: beamer's frame number stays the same for
   -- frames that are not counted (section pages).
   local frame = count("retexodp@frames")

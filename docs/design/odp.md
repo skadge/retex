@@ -39,7 +39,9 @@ marks of each page and lays it out:
   edge and width from the marks' positions), with TeX's line breaks
   (`text:line-break`), its baselines (fixed line heights; the first
   baseline placed from the font's descent), alignment and indentation.
-  Stacked paragraphs of a column share a frame; columns get their own.
+  The paragraphs set in one vertical list (the frame's body, a column, a
+  block's body or a table cell: the support code numbers them at
+  shipout, `/V`) share a frame, unless other text lies between them.
 - **Lists**: paragraphs inside a list margin are list items, nested by
   the margins of the items on the page (LaTeX's `\@listdepth` is off by
   one at the paragraphs that a list's start or end breaks). The label
