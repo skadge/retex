@@ -559,16 +559,30 @@ impl Content {
     /// computed by [`crate::import::form_matrix`]. LuaTeX writes `a`–`d`
     /// with 6 decimals and the translation like other positions.
     pub fn form(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
-        self.xobject("Im", n, x, y, m);
+        self.xobject_rounded("Im", n, x, y, m, form_translation);
     }
 
     /// Draws XObject `/<prefix><n>` with matrix `m` (whose translation is
     /// added to (`x`, `y`)): `q a b c d x y cm /<prefix><n> Do Q`.
     pub fn xobject(&mut self, prefix: &str, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
+        self.xobject_rounded(prefix, n, x, y, m, |v| v.round() as i64);
+    }
+
+    /// [`xobject`](Self::xobject), with the translation rounded to output
+    /// units by `round`.
+    fn xobject_rounded(
+        &mut self,
+        prefix: &str,
+        n: u32,
+        x: Sp,
+        y: Sp,
+        m: [f64; 6],
+        round: fn(f64) -> i64,
+    ) {
         self.end_text();
         let unit = self.l as f64;
-        let tx = self.scaled(x) + (m[4] * unit).round() as i64;
-        let ty = self.scaled(y) + (m[5] * unit).round() as i64;
+        let tx = self.scaled(x) + round(m[4] * unit);
+        let ty = self.scaled(y) + round(m[5] * unit);
         let (dx, dy) = (tx - self.origin.0, ty - self.origin.1);
         self.buf.extend_from_slice(b"q\n");
         for v in &m[..4] {
@@ -617,6 +631,17 @@ enum Shape {
     Rect,
     HLine,
     VLine,
+}
+
+/// How LuaTeX rounds the translation of an included PDF page (its box's
+/// offset) to output units: towards zero unless the fraction is large
+/// (observed with `/CropBox` offsets 1.0006 → 1, 51.0228 → 51.022,
+/// 51.0229 → 51.023, 99.0009 → 99.001 at three decimals: the threshold is
+/// between 0.8 and 0.9, here 0.85, away from both as the scale factor
+/// applied to the offset is not exactly 1).
+fn form_translation(v: f64) -> i64 {
+    let r = (v.abs() + 0.15).floor() as i64;
+    if v < 0.0 { -r } else { r }
 }
 
 #[cfg(test)]
