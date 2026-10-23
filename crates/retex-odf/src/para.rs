@@ -222,6 +222,11 @@ pub struct Styles<'a> {
     pub lists: StyleSet,
     /// The styles of text frames.
     pub graphic: StyleSet,
+    /// The styles of tables, their columns, rows and cells.
+    pub tables: StyleSet,
+    pub columns: StyleSet,
+    pub rows: StyleSet,
+    pub cells: StyleSet,
     /// The image files, by content (shared by slides).
     pub images: HashMap<Vec<u8>, String>,
     /// The files to add to the package.
@@ -237,6 +242,14 @@ pub struct Styles<'a> {
 }
 
 impl<'a> Styles<'a> {
+    /// The automatic styles of tables.
+    pub fn table_styles(&self) -> String {
+        format!(
+            "{}{}{}{}",
+            self.tables.xml, self.columns.xml, self.rows.xml, self.cells.xml
+        )
+    }
+
     pub fn new(fonts: Fonts<'a>, read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Styles<'a> {
         Styles {
             fonts,
@@ -244,6 +257,10 @@ impl<'a> Styles<'a> {
             para: StyleSet::new("paragraph", "P"),
             lists: StyleSet::new_list("L"),
             graphic: StyleSet::new("graphic", "gr"),
+            tables: StyleSet::new("table", "Tb"),
+            columns: StyleSet::new("table-column", "TbC"),
+            rows: StyleSet::new("table-row", "TbR"),
+            cells: StyleSet::new("table-cell", "TbX"),
             images: HashMap::new(),
             files: Vec::new(),
             links: Vec::new(),
@@ -849,4 +866,158 @@ impl Nesting {
             self.open -= 1;
         }
     }
+}
+
+/// A table the support code marked (a tabular): its rows and their
+/// cells, and the widths of its columns.
+pub struct Grid<'a> {
+    pub rows: Vec<(&'a Node, Vec<&'a Node>)>,
+    pub widths: Vec<f64>,
+    /// Where the columns start.
+    starts: Vec<f64>,
+}
+
+impl<'a> Grid<'a> {
+    /// The table of sequence `node`: its columns where the cells of the
+    /// rows with most start, as wide as the widest that spans one.
+    pub fn new(node: &'a Node) -> Option<Grid<'a>> {
+        let mut rows = Vec::new();
+        cells_of(node, "row", &mut rows);
+        let rows: Vec<(&Node, Vec<&Node>)> = rows
+            .into_iter()
+            .map(|r| {
+                let mut cells = Vec::new();
+                cells_of(r, "cell", &mut cells);
+                (r, cells)
+            })
+            .collect();
+        let n = rows
+            .iter()
+            .map(|(_, cells)| cells.iter().map(|c| span(c)).sum::<usize>())
+            .max()?;
+        if n == 0 {
+            return None;
+        }
+        let mut starts = vec![f64::MAX; n];
+        let mut widths = vec![0.0f64; n];
+        for (_, cells) in &rows {
+            if cells.iter().map(|c| span(c)).sum::<usize>() < n {
+                continue;
+            }
+            let mut j = 0;
+            for c in cells {
+                starts[j] = starts[j].min(c.start.0);
+                if span(c) == 1 {
+                    widths[j] = widths[j].max(c.end.0 - c.start.0);
+                }
+                j += span(c);
+            }
+        }
+        Some(Grid {
+            rows,
+            widths,
+            starts,
+        })
+    }
+
+    /// A cell's columns: the one it starts in, and how many it spans (a
+    /// box over several columns may say it spans one).
+    fn place(&self, c: &Node) -> (usize, usize) {
+        let n = self.widths.len();
+        let s = &self.starts;
+        let j = (0..n)
+            .min_by(|&a, &b| {
+                (s[a] - c.start.0)
+                    .abs()
+                    .total_cmp(&(s[b] - c.start.0).abs())
+            })
+            .unwrap_or(0);
+        let covers = (j + 1..n).filter(|&k| s[k] < c.end.0 - 1.0).count();
+        (j, span(c).max(covers + 1).min(n - j))
+    }
+
+    /// The rows as `table:table-row`s, `cell` giving the style and content
+    /// of a cell of a row, its box's right edge from its columns.
+    pub fn rows_xml(
+        &self,
+        mut cell: impl FnMut(&'a Node, &'a Node, f64) -> (String, String),
+    ) -> String {
+        let n = self.widths.len();
+        let empty = "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
+        let mut xml = String::new();
+        for (row, cells) in &self.rows {
+            xml.push_str("<table:table-row>");
+            let mut j = 0;
+            for c in cells {
+                let (at, s) = self.place(c);
+                // Columns before it left empty.
+                for _ in j..at {
+                    xml.push_str(empty);
+                }
+                j = j.max(at);
+                if j >= n {
+                    break;
+                }
+                let s = s.min(n - j).max(1);
+                let right = c.start.0 + self.widths[j..j + s].iter().sum::<f64>();
+                let (style, body) = cell(row, c, right);
+                let spanned = if s > 1 {
+                    format!(" table:number-columns-spanned=\"{s}\"")
+                } else {
+                    String::new()
+                };
+                let body = if body.trim().is_empty() {
+                    "<text:p/>"
+                } else {
+                    body.trim_end()
+                };
+                let _ = write!(
+                    xml,
+                    "<table:table-cell table:style-name=\"{style}\"{spanned} office:value-type=\"string\">{body}</table:table-cell>"
+                );
+                for _ in 1..s {
+                    xml.push_str("<table:covered-table-cell/>");
+                }
+                j += s;
+            }
+            // Rows with fewer cells.
+            for _ in j..n {
+                xml.push_str(empty);
+            }
+            xml.push_str("</table:table-row>\n");
+        }
+        xml
+    }
+}
+
+/// The columns a cell says it spans.
+fn span(c: &Node) -> usize {
+    c.num("S").map_or(1, |s| (s as usize).max(1))
+}
+
+/// The sequences of role `role` in `node`, not in each other's (nor in
+/// tables in it).
+fn cells_of<'a>(node: &'a Node, role: &str, out: &mut Vec<&'a Node>) {
+    for i in &node.items {
+        if let Item::Node(n) = i {
+            if n.role == role {
+                out.push(n);
+            } else if n.role != "table" && n.mark.prop("Table").is_none() {
+                cells_of(n, role, out);
+            }
+        }
+    }
+}
+
+/// The borders of cell `c` of row `row`: TeX's rules.
+pub fn borders(row: &Node, c: &Node) -> String {
+    let rule = "0.4pt solid #000000";
+    let border = |on: bool| if on { rule } else { "none" };
+    format!(
+        " fo:border-top=\"{}\" fo:border-bottom=\"{}\" fo:border-left=\"{}\" fo:border-right=\"{}\"",
+        border(row.num("T") == Some(1.0)),
+        border(row.num("B") == Some(1.0)),
+        border(c.num("L") == Some(1.0)),
+        border(c.num("R") == Some(1.0)),
+    )
 }

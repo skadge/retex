@@ -18,11 +18,11 @@ use std::fmt::Write as _;
 
 use retex_image::pdf::PdfFile;
 
-use crate::collect::{Collector, PageData, Probe};
+use crate::collect::{Collector, Node, PageData, Probe};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
-    Block, Line, Nesting, Para, Part, Styles, alt, blocks, lines, lists, media_type, spans,
-    tab_stops,
+    Block, Grid, Line, Nesting, Para, Part, Styles, alt, blocks, borders, lines, lists, media_type,
+    spans, tab_stops,
 };
 use crate::picture::{cut_group, draws, prune, region_picture, strip_marks};
 use crate::styles::{Fonts, StyleSet, escape, pt};
@@ -110,8 +110,12 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
     files.extend(styles.fonts.files());
     let decls = styles.fonts.decls();
     let auto_styles = format!(
-        "{}{}{}{}",
-        styles.graphic.xml, styles.text.xml, styles.para.xml, styles.lists.xml
+        "{}{}{}{}{}",
+        styles.graphic.xml,
+        styles.text.xml,
+        styles.para.xml,
+        styles.lists.xml,
+        styles.table_styles()
     );
     let content = format!(
         "{XML_HEAD}<office:document-content {NS} office:version=\"1.3\">\n\
@@ -335,6 +339,18 @@ pub fn page_elements<'a>(
                     let _ = cut_group(&mut svg, n.id);
                     continue;
                 }
+                // A tabular: a table, its rules the cells' borders.
+                if n.mark.prop("Table").is_some()
+                    && let Some(xml) = table_shape(n, page, styles)
+                {
+                    let _ = cut_group(&mut svg, n.id);
+                    out.push(Elem::Shape {
+                        key: xml.clone(),
+                        xml,
+                        files: Vec::new(),
+                    });
+                    continue;
+                }
                 let Some((name, data, b)) = region_picture(&mut svg, page, num, n.id) else {
                     continue;
                 };
@@ -490,6 +506,104 @@ fn media_shape(a: &retex_svg::Annotation, styles: &mut Styles) -> Option<String>
         pt((b[3] - b[1]).max(1.0)),
         escape(&href),
         escape(file)
+    ))
+}
+
+/// A tabular as a table shape, if its text can be text: in fonts that
+/// can be embedded, without built formulas or pictures.
+fn table_shape(n: &Node, page: &retex_svg::Page, styles: &mut Styles) -> Option<String> {
+    let b = page
+        .regions
+        .iter()
+        .find(|r| r.0 == n.id && r.1[0] <= r.1[2])?
+        .1;
+    // Not off the page (beamer's covered overlays).
+    if b[2] < 0.0 || b[0] > page.width || b[3] < 0.0 || b[1] > page.height {
+        return None;
+    }
+    let mut text = true;
+    n.each_node(&mut |m| {
+        if m.id != n.id && matches!(m.role.as_str(), "mathc" | "mathd" | "picture" | "p") {
+            text = false;
+        }
+    });
+    if !text
+        || n.runs()
+            .iter()
+            .any(|r| styles.fonts.get(&r.font).file.is_none())
+    {
+        return None;
+    }
+    let grid = Grid::new(n)?;
+    // The rows' heights: from the table's top to the first baseline and
+    // its descent, between baselines.
+    let ys: Vec<f64> = grid.rows.iter().map(|(r, _)| r.start.1).collect();
+    let mut edges = vec![b[1]];
+    for w in ys.windows(2) {
+        edges.push(w[0] + (w[1] - w[0]) * 0.3);
+    }
+    edges.push(b[3]);
+    let xml = grid.rows_xml(|row, c, right| {
+        let parts: Vec<Part> = c.runs().into_iter().map(Part::Run).collect();
+        let mut body = String::new();
+        for line in lines(&parts) {
+            let mut tabs = Vec::new();
+            let (spans, _, _) = spans(&line, line.x0(), styles, &mut tabs);
+            let (l, r) = (line.x0() - c.start.0, right - line.x1());
+            let align = if (l - r).abs() < 2.0 {
+                "center"
+            } else if r < l {
+                "end"
+            } else {
+                "start"
+            };
+            let style = styles.para.get(format!(
+                "<style:paragraph-properties fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-align=\"{align}\"/>",
+                pt(if align == "start" { l.max(0.0) } else { 0.0 }),
+                pt(if align == "end" { r.max(0.0) } else { 0.0 }),
+            ));
+            let _ = write!(body, "<text:p text:style-name=\"{style}\">{spans}</text:p>");
+        }
+        let style = styles.cells.get(format!(
+            "<style:graphic-properties draw:fill=\"none\" draw:textarea-vertical-align=\"bottom\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/><style:paragraph-properties{}/>",
+            borders(row, c)
+        ));
+        (style, body)
+    });
+    // The rows' styles: their heights.
+    let mut rows = String::new();
+    for (k, part) in xml.split("<table:table-row>").enumerate() {
+        if k > 0 {
+            let h = edges
+                .get(k)
+                .zip(edges.get(k - 1))
+                .map_or(10.0, |(a, b)| a - b);
+            let style = styles.rows.get(format!(
+                "<style:table-row-properties style:row-height=\"{}\"/>",
+                pt(h.max(1.0))
+            ));
+            let _ = write!(rows, "<table:table-row table:style-name=\"{style}\">");
+        }
+        rows.push_str(part);
+    }
+    let mut columns = String::new();
+    for w in &grid.widths {
+        let style = styles.columns.get(format!(
+            "<style:table-column-properties style:column-width=\"{}\"/>",
+            pt(*w)
+        ));
+        let _ = write!(
+            columns,
+            "<table:table-column table:style-name=\"{style}\"/>"
+        );
+    }
+    let width: f64 = grid.widths.iter().sum();
+    Some(format!(
+        "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><table:table>{columns}{rows}</table:table></draw:frame>\n",
+        pt(n.start.0),
+        pt(b[1]),
+        pt(width),
+        pt(b[3] - b[1])
     ))
 }
 

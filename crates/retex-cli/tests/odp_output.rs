@@ -41,6 +41,15 @@ const DECK: &str = r"\documentclass{beamer}
 \begin{frame}{Figure}
   \includegraphics{fig.pdf}
 \end{frame}
+\begin{frame}{Table}
+  \begin{tabular}{lr}
+    \hline
+    Name & Value \\
+    \hline
+    alpha & 1.5 \\
+    \hline
+  \end{tabular}
+\end{frame}
 \begin{frame}{Columns}
   Above the columns.
   \begin{columns}[T]
@@ -113,14 +122,14 @@ fn beamer_slides_titles_lists_and_formulas() {
     };
     let manifest = file("META-INF/manifest.xml");
     let content = file("content.xml");
-    // Five frames, five slides (the overlays of the third merged).
-    assert_eq!(content.matches("<draw:page ").count(), 5);
+    // Six frames, six slides (the overlays of the third merged).
+    assert_eq!(content.matches("<draw:page ").count(), 6);
     // The title page's title and the frame's title are titles.
     let titles: Vec<&str> = content
         .split("presentation:class=\"title\"")
         .skip(1)
         .collect();
-    assert_eq!(titles.len(), 5, "{content}");
+    assert_eq!(titles.len(), 6, "{content}");
     assert!(titles[0].contains(">The Title<") && titles[1].contains(">Frame Title<"));
     // The paragraph and the lists in one text frame, the lists as lists:
     // bullets, then numbers.
@@ -179,9 +188,18 @@ fn beamer_slides_titles_lists_and_formulas() {
         "{figure}"
     );
     assert!(!figure.contains(">Figure label</text:span>"), "{figure}");
+    // The tabular is a table, its rules the cells' borders.
+    let table = content.split("<draw:page ").nth(5).unwrap();
+    assert!(
+        table.contains("<table:table><table:table-column "),
+        "{table}"
+    );
+    assert_eq!(table.matches("<table:table-row ").count(), 2, "{table}");
+    assert!(table.contains(">alpha</text:span>") && table.contains(">1.5</text:span>"));
+    assert!(content.contains("fo:border-top=\"0.4pt solid #000000\""));
     // A text frame for each vertical list TeX set paragraphs in: the
     // columns apart, and the text above and below them apart too.
-    let columns = content.split("<draw:page ").nth(5).unwrap();
+    let columns = content.split("<draw:page ").nth(6).unwrap();
     let frames: Vec<&str> = columns
         .split("<draw:text-box>")
         .skip(1)
