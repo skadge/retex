@@ -622,6 +622,19 @@ fn shown_path(file: &str) -> &str {
     file.strip_prefix("./").unwrap_or(file)
 }
 
+/// Whether `file` is one of the document's: in the working directory, and
+/// not in a TeX tree there (the TeX Live trees are all `texmf…`; in the
+/// browser version the working directory is the root, the TeX tree in it).
+fn is_document_file(file: &str, cwd: &std::path::Path) -> bool {
+    let p = std::path::Path::new(file);
+    let inside = p.is_relative() || p.starts_with(cwd);
+    let rel = p.strip_prefix(cwd).unwrap_or(p);
+    inside
+        && !rel
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy().starts_with("texmf"))
+}
+
 /// Whether a note located in the document's files was written by the
 /// document: not by a package's code run from a hook at
 /// `\begin{document}` or `\end{…}` (the macro the document's text called
@@ -758,10 +771,7 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         let cwd = std::env::current_dir().unwrap_or_default();
         for d in all.iter().filter(|d| {
             d.severity == Severity::Note
-                && d.file.as_deref().is_some_and(|f| {
-                    let p = std::path::Path::new(f);
-                    p.is_relative() || p.starts_with(&cwd)
-                })
+                && d.file.as_deref().is_some_and(|f| is_document_file(f, &cwd))
                 && is_document_note(d)
         }) {
             write_compact(&mut out, &s, d);
@@ -857,10 +867,8 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
     let cwd = std::env::current_dir().unwrap_or_default();
     for d in &all {
         let keep = d.severity != Severity::Note
-            || (d.file.as_deref().is_some_and(|f| {
-                let p = std::path::Path::new(f);
-                p.is_relative() || p.starts_with(&cwd)
-            }) && is_document_note(d));
+            || (d.file.as_deref().is_some_and(|f| is_document_file(f, &cwd))
+                && is_document_note(d));
         if keep {
             crate::json::diagnostic(d, false, json_span(d)).emit();
         }
@@ -1002,6 +1010,24 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn document_files() {
+        let home = std::path::Path::new("/home/a/paper");
+        assert!(is_document_file("main.tex", home));
+        assert!(is_document_file("/home/a/paper/sec/intro.tex", home));
+        assert!(!is_document_file(
+            "/usr/share/texlive/texmf-dist/tex/latex/base/article.cls",
+            home
+        ));
+        // The browser version: the project at the root, the tree in it.
+        let root = std::path::Path::new("/");
+        assert!(is_document_file("/main.tex", root));
+        assert!(!is_document_file(
+            "/texlive/texmf-dist/tex/latex/amsmath/amsmath.sty",
+            root
+        ));
+    }
 
     #[test]
     fn markers() {
