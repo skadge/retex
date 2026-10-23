@@ -1,0 +1,75 @@
+# Using retex
+
+```sh
+retex paper.tex
+```
+
+retex runs the passes the document needs and reports what went wrong, with
+its location in the source:
+
+```text
+error: undefined command \textbff
+  --> paper.tex:3:6
+  |
+3 | Some \textbff{bold} text.
+  |      ^^^^^^^^
+  │ help: did you mean \textbf or \textbar or \textsf?
+
+warning: undefined reference `sec:result`
+  --> paper.tex:4:27
+  |
+4 | See Section~\ref{sec:result}.
+  |                           ^
+  │ help: did you mean `sec:results`? (\label{sec:results} in paper.tex, line 3)
+
+✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error, 1 warning · log .retex/paper-1a2b3c4d/paper.log
+```
+
+Errors come first, then warnings; a long list is cut short (the log has
+everything), and many layout warnings (lines too wide, stretched
+spacing) are shown on one line each (`--verbose` shows them all in
+full, with the passes run). `-q` shows only the errors. What the document itself writes to the
+terminal (`\typeout`, `\message`) or shows (`\show`, `\showthe`) is
+listed first, as notes with their line. Through a pipe,
+the last line is a sentence (`retex: wrote paper.pdf with 1 error and
+1 warning (1 page, 7 KB) in 0.21 s, 2 passes; log in …`).
+
+retex does not stop at errors: it reports them all and finishes the
+build, so the passes that settle the references run too
+(`--interactive` brings back TeX's error dialog). On a terminal it shows
+the pass and the pages done so far while it runs. After the
+build it may print a few hints about the source, such as `$$ … $$`
+display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
+turns them off.
+
+Other options:
+
+* `--no-aux-dir` keeps the auxiliary files next to the document, as do
+  `-shell-escape`, `-output-directory` and `--compat=lualatex`.
+* `retex -synctex=1 paper.tex` writes `paper.synctex.gz` next to the PDF
+  for forward and inverse search in editors and viewers.
+* `retex --watch paper.tex` stays running and rebuilds when a file the
+  document uses changes, starting from the last page before the edit and
+  reusing the pages after it once the rebuild has caught up. On a
+  terminal each rebuild replaces the previous one's messages, and a
+  status line says when it ran, what changed and whether the errors are
+  fixed (`--no-clear` keeps everything); Enter forces a full rebuild,
+  and `--open` opens the PDF once it is built.
+* `--message-format=json` writes the diagnostics as JSON Lines on
+  stdout, for editors and other tools; `--message-format=short` one line
+  each.
+* `--output-format=svg`, `odp` or `odt` write an SVG file, an OpenDocument
+  presentation or an OpenDocument text document instead of the PDF (see
+  [lualatex.md](lualatex.md)).
+* `retex profile doc.tex` shows where the time of a pass goes, and
+  `retex explain '\section' doc.tex` what a command is and where it was
+  defined.
+* `retex --help` lists the options; every option of `luatex` is accepted.
+
+## As LuaTeX
+
+retex can also run under the name `luatex` or `lualatex`, or with
+`--compat=lualatex`: it then behaves as LuaTeX for the tools that drive TeX
+themselves (latexmk, l3build), with LuaTeX's terminal output and a single
+pass.
+
