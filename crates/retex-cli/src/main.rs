@@ -450,7 +450,8 @@ Build:
   -shell-escape          allow \\write18 and os.execute (default: restricted;
                          -no-shell-escape: never)
   -synctex=1             write <job>.synctex.gz for editors and viewers
-  -output-format=FMT     pdf (default), dvi, or svg (one SVG file)
+  -output-format=FMT     pdf (default), dvi, svg (one SVG file), or odp
+                         (an OpenDocument presentation, experimental)
   -draftmode             typeset without writing the PDF
 Files:
   -output-directory=DIR  write all output files to DIR
@@ -1211,8 +1212,12 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
 }
 
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
-/// SVG document of all pages (see `retex-svg`), written in its place.
+/// SVG document of all pages (see `retex-svg`), written in its place
+/// (`--output-format=odp`: an ODP presentation, see `retex-odp`).
 fn svg_output(args: &Args, r: &mut PassResult) {
+    if args.output_format == Some(cmdline::OutputFormat::Odp) {
+        return odp_output(args, r);
+    }
     if args.output_format != Some(cmdline::OutputFormat::Svg) {
         return;
     }
@@ -1243,6 +1248,124 @@ fn svg_output(args: &Args, r: &mut PassResult) {
     }
     let _ = std::fs::remove_file(&pdf_path);
     r.output = Some((svg_name, pages, c.svg.len() as u64));
+}
+
+/// `--output-format=odp`: the first line and job name that load
+/// retex-odp's support code (it marks the document's structure for the
+/// conversion) before the document, whose name stays the job's.
+fn odp_first_line(args: &Args) -> Option<(String, Option<String>)> {
+    if args.output_format != Some(cmdline::OutputFormat::Odp) || args.ini {
+        return None;
+    }
+    let dir = cache_dir().join("odp");
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join(format!("retex-odp-{}.lua", env!("CARGO_PKG_VERSION")));
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(retex_odp::SUPPORT) {
+        std::fs::write(&path, retex_odp::SUPPORT).ok()?;
+    }
+    let p = path.to_string_lossy().replace('\\', "/");
+    if p.contains(['"', '%', '#', '{', '}', '\\']) {
+        return None;
+    }
+    let mut parts = args.rest.clone();
+    let fmt = if parts.first()?.starts_with('&') {
+        Some(parts.remove(0))
+    } else {
+        None
+    };
+    let doc = parts.join(" ");
+    let job = args.job_name.clone().or_else(|| {
+        let first = parts.first().filter(|f| !f.starts_with('\\'))?;
+        let stem = std::path::Path::new(first).file_stem()?;
+        Some(stem.to_string_lossy().into_owned())
+    });
+    let doc = if doc.starts_with('\\') {
+        doc
+    } else {
+        format!("\\input {doc}")
+    };
+    let line = format!("\\directlua{{dofile(\"{p}\")}}{doc}");
+    Some((
+        match fmt {
+            Some(f) => format!("{f} {line}"),
+            None => line,
+        },
+        job,
+    ))
+}
+
+/// `--output-format=odp`: after the final pass, the PDF file becomes an
+/// ODP presentation (see `retex-odp`), written in its place.
+fn odp_output(args: &Args, r: &mut PassResult) {
+    let Some((name, pages, _)) = r.output.clone() else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
+    let pdf_path = dir.join(&name);
+    let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("retex: {}: {e}", pdf_path.display());
+            return;
+        }
+    };
+    // The fonts' files, to embed, by PostScript name.
+    let names = std::cell::OnceCell::new();
+    let find_font = |ps: &str| -> Option<Vec<u8>> {
+        let db = names.get_or_init(|| {
+            let mut kopts = retex_kpath::Options::lualatex();
+            kopts.cache_dir = Some(cache_dir().join("kpse"));
+            let Ok(mut k) = retex_kpath::Kpathsea::new(kopts) else {
+                return std::sync::Arc::default();
+            };
+            let dirs = retex_font::loader::name_dirs(&mut k);
+            retex_font::names::NameDatabase::shared(dirs, k.cache_dir())
+        });
+        let want = retex_font::names::normalize(ps);
+        let e = db.entries.iter().find(|e| e.psname == want)?;
+        std::fs::read(&e.path).ok()
+    };
+    // Files the document refers to (movies): from its directory.
+    let doc_dir = args
+        .rest
+        .iter()
+        .find(|a| !a.starts_with(['\\', '&']))
+        .and_then(|a| {
+            std::path::Path::new(a)
+                .parent()
+                .map(std::path::Path::to_path_buf)
+        })
+        .unwrap_or_default();
+    let read_file = |name: &str| -> Option<Vec<u8>> {
+        let p = std::path::Path::new(name);
+        std::fs::read(if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            doc_dir.join(p)
+        })
+        .ok()
+    };
+    let c = retex_odp::convert(
+        &pdf,
+        &retex_odp::Options {
+            find_font: &find_font,
+            read_file: &read_file,
+        },
+    );
+    for w in &c.warnings {
+        eprintln!("retex: ODP output: {w}");
+    }
+    let odp_name = std::path::Path::new(&name)
+        .with_extension("odp")
+        .to_string_lossy()
+        .into_owned();
+    let odp_path = dir.join(&odp_name);
+    if let Err(e) = std::fs::write(&odp_path, &c.odp) {
+        eprintln!("retex: {}: {e}", odp_path.display());
+        return;
+    }
+    let _ = std::fs::remove_file(&pdf_path);
+    r.output = Some((odp_name, pages, c.odp.len() as u64));
 }
 
 /// The stack size of the thread that runs the engine. TeX's procedures
@@ -1486,10 +1609,13 @@ fn run_main() -> ExitCode {
         report::early(&d);
         return ExitCode::from(1);
     }
+    let odp = odp_first_line(&args);
     let opts = Options {
         ini: args.ini,
         interaction: interaction(&args, friendly),
-        job_name: args.job_name.clone(),
+        job_name: odp
+            .as_ref()
+            .map_or_else(|| args.job_name.clone(), |o| o.1.clone()),
         output_dir: match &args.output_dir {
             Some(d) => Some(d.into()),
             // External programs (-shell-escape) expect LuaTeX's file
@@ -1497,7 +1623,7 @@ fn run_main() -> ExitCode {
             None if friendly && !args.no_aux_dir && args.shell_escape != Some(1) => aux_dir(&args),
             None => None,
         },
-        first_line: args.rest.join(" "),
+        first_line: odp.map_or_else(|| args.rest.join(" "), |o| o.0),
         file_line_error: args.file_line_error,
         // One date for all passes.
         epoch: Some(

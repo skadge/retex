@@ -25,6 +25,7 @@ retex-pdf = { path = "crates/retex-pdf", version = "1.2.0" }
 retex-lpeg = { path = "crates/retex-lpeg", version = "1.2.0" }
 retex-image = { path = "crates/retex-image", version = "1.2.0" }
 retex-svg = { path = "crates/retex-svg", version = "1.2.0" }
+retex-odp = { path = "crates/retex-odp", version = "1.2.0" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"

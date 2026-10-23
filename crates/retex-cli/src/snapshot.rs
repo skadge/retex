@@ -246,13 +246,16 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
         eprintln!("[passes] snapshot at \\begin{{document}}");
     }
     // With `--watch`, passes also take checkpoints after their pages (not
-    // for SVG output, which replaces the PDF they continue).
-    let mut pages =
-        if driver.watch && driver.args.output_format != Some(crate::cmdline::OutputFormat::Svg) {
-            crate::pages::Holder::new(engine)
-        } else {
-            None
-        };
+    // for SVG or ODP output, which replaces the PDF they continue).
+    let converted = matches!(
+        driver.args.output_format,
+        Some(crate::cmdline::OutputFormat::Svg | crate::cmdline::OutputFormat::Odp)
+    );
+    let mut pages = if driver.watch && !converted {
+        crate::pages::Holder::new(engine)
+    } else {
+        None
+    };
     let mut first = true;
     // New contents of the files being read, for the next resumed pass.
     let mut reload = None;

@@ -1,0 +1,20 @@
+[package]
+name = "retex-odp"
+description = "OpenDocument output for retex: the pages of a PDF file as an ODP presentation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+retex-image.workspace = true
+retex-font.workspace = true
+retex-svg.workspace = true
+flate2.workspace = true
