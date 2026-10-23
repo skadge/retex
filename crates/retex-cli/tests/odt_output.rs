@@ -10,7 +10,8 @@ const ARTICLE: &str = r"\documentclass{article}
 \begin{document}
 \maketitle
 \section{Introduction}
-Some text with an inline formula $\frac{a}{b}$, see
+Some text with a footnote\footnote{The footnote text.} and an inline
+formula $\frac{a}{b}$, see
 \href{https://example.org}{the site}. This paragraph goes on long enough
 to be broken into several lines by TeX, which Writer breaks again: the
 extraordinarily complicated internationalization of state-of-the-art
@@ -26,7 +27,7 @@ The end.
 ";
 
 #[test]
-fn article_flowing_text_headings_lists_and_formulas() {
+fn article_flowing_text_headings_lists_footnotes_and_formulas() {
     let dir = std::env::temp_dir().join(format!("retex-odtout-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -79,17 +80,24 @@ fn article_flowing_text_headings_lists_and_formulas() {
     assert!(content.contains("text:outline-level=\"2\""));
     // The paragraph is one, its lines joined (no line breaks) and its
     // inline formula a picture anchored as a character.
-    let para = content
-        .split("<text:p ")
-        .find(|p| p.contains("Some text"))
+    let start = content[..content.find("Some text").unwrap()]
+        .rfind("<text:p ")
         .unwrap();
-    assert!(para.contains("multiplication."), "{para}");
+    let end = start + content[start..].find("multiplication.").unwrap();
+    let para = &content[start..end];
     assert!(!para.contains("<text:line-break/>"), "{para}");
     assert!(para.contains("text:anchor-type=\"as-char\""), "{para}");
     assert!(para.contains("<svg:title>ab</svg:title>"), "{para}");
     assert!(para.contains(
         "<text:a xlink:type=\"simple\" xlink:href=\"https://example.org\">the site</text:a>"
     ));
+    // The footnote is a note where its mark is, its text in it.
+    assert!(
+        para.contains("footnote</text:span><text:note text:id=\"ftn0\" text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p "),
+        "{para}"
+    );
+    assert!(para.contains(">The footnote text.</text:span></text:p></text:note-body></text:note>"));
+    assert_eq!(content.matches("The footnote text.").count(), 1);
     // The list is a list.
     assert_eq!(content.matches("<text:list-item>").count(), 2, "{content}");
     assert!(content.contains("<text:list-level-style-bullet text:level=\"1\""));

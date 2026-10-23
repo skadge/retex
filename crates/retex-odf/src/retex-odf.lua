@@ -15,6 +15,8 @@
 --                (\@startsection's with a skip after; chapter heads, of
 --                level 0 and one number for their paragraphs);
 --   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
+--                (fn) around footnotes' texts, (fnmark) around their
+--                marks;
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
 --                scripts); (mathd): displayed;
@@ -368,6 +370,12 @@ local tex_code = [[
       \retexodf@ssect{##1}{##2}{##3}}%
     \let\retexodf@xsect\@xsect
     \def\@xsect{\directlua{retexodf.heading = nil}\retexodf@xsect}%
+  \fi
+  \ifdefined\@makefntext
+    \let\retexodf@makefntext\@makefntext
+    \long\def\@makefntext##1{\retexodf@b{fn}\retexodf@makefntext{##1}\par\retexodf@e}%
+    \let\retexodf@makefnmark\@makefnmark
+    \def\@makefnmark{\retexodf@b{fnmark}\retexodf@makefnmark\retexodf@e}%
   \fi
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead

@@ -20,7 +20,7 @@ use retex_image::pdf::PdfFile;
 
 use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run};
 use crate::package::{NS, XML_HEAD, package};
-use crate::para::{Hole, Nesting, Para, Part, Styles, lines, linked, lists, para_parts};
+use crate::para::{Block, Hole, Nesting, Para, Part, Styles, lines, linked, lists, para_parts};
 use crate::picture::region_picture;
 use crate::styles::{Fonts, escape, pt, text_props};
 use crate::{Converted, Options};
@@ -122,6 +122,18 @@ struct Columns {
     gap: f64,
 }
 
+/// A footnote's mark in the text: its label, and its XML if it has no
+/// text.
+struct NoteMark {
+    label: String,
+    xml: String,
+}
+
+/// Where footnote `k` goes, until the footnotes are known.
+fn note_mark(k: usize) -> String {
+    format!("\u{1}{k}\u{1}")
+}
+
 /// What the conversion of a page knows.
 struct Ctx<'p> {
     num: usize,
@@ -132,6 +144,16 @@ struct Ctx<'p> {
     block: [f64; 4],
     /// The style of the text in the role around (title page parts).
     class: Option<&'static str>,
+    /// The footnote marks of the page: the mark (its sequence) of each of
+    /// their runs and sequences; whether a footnote's text is being
+    /// converted; the marks met (after `marks_before` on earlier pages).
+    note_of_run: HashMap<*const Run, usize>,
+    note_of_node: HashMap<usize, usize>,
+    note_label: HashMap<usize, String>,
+    in_note: bool,
+    marks: Vec<NoteMark>,
+    marks_before: usize,
+    last_mark: Option<usize>,
 }
 
 impl Ctx<'_> {
@@ -156,6 +178,9 @@ struct Flow<'a> {
     /// between paragraphs on the page so far.
     page_break: bool,
     gap: f64,
+    /// The footnotes' marks and texts.
+    marks: Vec<NoteMark>,
+    notes: HashMap<usize, String>,
 }
 
 /// Converts every page of `pdf`.
@@ -182,6 +207,8 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         last: None,
         page_break: false,
         gap: 0.0,
+        marks: Vec::new(),
+        notes: HashMap::new(),
     };
     for (k, page) in pages.iter().enumerate() {
         let data = c.pages.get(k).unwrap_or(&empty);
@@ -201,13 +228,32 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
             svg: page.svg.clone(),
             block: block(k, page),
             class: None,
+            note_of_run: HashMap::new(),
+            note_of_node: HashMap::new(),
+            note_label: HashMap::new(),
+            in_note: false,
+            marks: Vec::new(),
+            marks_before: flow.marks.len(),
+            last_mark: None,
         };
+        data.root.each_node(&mut |n| {
+            if n.role == "fnmark" {
+                n.each_node(&mut |m| {
+                    ctx.note_of_node.insert(m.id, n.id);
+                });
+                for r in n.runs() {
+                    ctx.note_of_run.insert(r as *const Run, n.id);
+                }
+                ctx.note_label.insert(n.id, alt(n).trim().to_owned());
+            }
+        });
         flow.last = None;
         flow.gap = 0.0;
         let mut loose = Vec::new();
         flow.walk(&data.root, &mut ctx, &mut loose, &mut styles);
         flow.loose(&mut loose, &mut ctx, &mut styles);
         flow.end_rest(true, &mut ctx, &mut styles);
+        flow.marks.append(&mut ctx.marks);
         // A page TeX ended early (less than two thirds full) or spread
         // (a title page).
         let b = ctx.block;
@@ -356,6 +402,10 @@ impl<'a> Flow<'a> {
                     self.end_rest(false, ctx, styles);
                     self.paragraph(n, ctx, styles);
                 }
+                Item::Node(n) if n.role == "fn" && !ctx.in_note => {
+                    self.loose(loose, ctx, styles);
+                    self.footnote(n, ctx, styles);
+                }
                 Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                     if self.open.is_some() && matches!(n.role.as_str(), "math" | "mathc") {
                         self.rest.push(Part::Hole(Hole::Math(n)));
@@ -454,10 +504,62 @@ impl<'a> Flow<'a> {
             self.open = Some(self.chunks.len() - 1);
         }
         for b in inner {
-            if let crate::para::Block::Para { node, .. } = b {
-                self.paragraph(node, ctx, styles);
+            match b {
+                Block::Para { node, .. } => self.paragraph(node, ctx, styles),
+                Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, styles),
+                Block::Nested(n) => {
+                    let mut loose = Vec::new();
+                    self.walk(n, ctx, &mut loose, styles);
+                    self.loose(&mut loose, ctx, styles);
+                }
+                _ => {}
             }
         }
+    }
+
+    /// The text of a footnote: its paragraphs, apart.
+    fn footnote(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        // Its mark: the first in the text with the label of the mark in
+        // it, not taken yet.
+        let mut label = None;
+        node.each_node(&mut |n| {
+            if label.is_none() && n.role == "fnmark" {
+                label = Some(alt(n).trim().to_owned());
+            }
+        });
+        let mark = label.and_then(|l| {
+            self.marks
+                .iter()
+                .chain(&ctx.marks)
+                .enumerate()
+                .position(|(k, m)| m.label == l && !self.notes.contains_key(&k))
+        });
+        let Some(mark) = mark else {
+            // None: paragraphs where it is.
+            let mut loose = Vec::new();
+            let class = ctx.class.replace("Footnote");
+            ctx.in_note = true;
+            self.walk(node, ctx, &mut loose, styles);
+            self.loose(&mut loose, ctx, styles);
+            (ctx.in_note, ctx.class) = (false, class);
+            return;
+        };
+        let chunks = std::mem::take(&mut self.chunks);
+        let (open, last) = (self.open.take(), self.last.take());
+        let rest = std::mem::take(&mut self.rest);
+        ctx.in_note = true;
+        let mut loose = Vec::new();
+        self.walk(node, ctx, &mut loose, styles);
+        self.loose(&mut loose, ctx, styles);
+        ctx.in_note = false;
+        let mut note = std::mem::replace(&mut self.chunks, chunks);
+        (self.open, self.last, self.rest) = (open, last, rest);
+        for c in &mut note {
+            c.role = Role::Class("Footnote");
+            (c.margin_left, c.indent, c.space, c.cols) = (0.0, 0.0, 0.0, 1);
+        }
+        let xml = render(&mut note, 1, styles);
+        self.notes.insert(mark, xml.trim_end().to_owned());
     }
 
     /// The space above a paragraph whose first baseline is `y`, of line
@@ -595,32 +697,6 @@ impl<'a> Flow<'a> {
 
     /// The document's body.
     fn body(&mut self, styles: &mut Styles) -> String {
-        // List depths: the number of the items' margins open up to a
-        // paragraph's (a paragraph in a margin without items, a quote's,
-        // is not in a list).
-        let mut open: Vec<f64> = Vec::new();
-        for c in &mut self.chunks {
-            if matches!(c.role, Role::Heading(..)) {
-                open.clear();
-            }
-            let Some(p) = c.para.as_mut() else {
-                continue;
-            };
-            let labelled = !p.label.is_empty() || p.label_pic.is_some();
-            open.retain(|m| *m < p.margin + 0.5 && (!labelled || *m < p.margin - 0.5));
-            if labelled && p.margin > 0.5 {
-                open.push(p.margin);
-            }
-            p.depth = open.len();
-        }
-        let (segment, list_styles) = lists(
-            &self
-                .chunks
-                .iter()
-                .map(|c| c.para.as_ref().map(|p| (p, c.left)))
-                .collect::<Vec<_>>(),
-            styles,
-        );
         let top = self
             .chunks
             .iter()
@@ -630,142 +706,24 @@ impl<'a> Flow<'a> {
             })
             .min()
             .unwrap_or(1);
-        let mut out = String::new();
-        let mut nesting = Nesting::default();
-        let mut cols = 1;
-        let mut sections = 0;
-        let mut k = 0;
-        while k < self.chunks.len() {
-            let c = &self.chunks[k];
-            if c.xml.trim().is_empty() {
-                k += 1;
-                continue;
-            }
-            if c.cols != cols {
-                nesting.close(&mut out);
-                if cols > 1 {
-                    out.push_str("</text:section>\n");
-                }
-                cols = c.cols;
-                if cols > 1 {
-                    sections += 1;
-                    let _ = writeln!(
-                        out,
-                        "<text:section text:style-name=\"Sect{cols}\" text:name=\"Columns{sections}\">"
-                    );
-                }
-            }
-            let list =
-                c.para.as_ref().is_some_and(|p| p.depth > 0) && list_styles[segment[k]].is_some();
-            let (margin, indent) = if list {
-                (0.0, 0.0)
-            } else {
-                (c.margin_left, c.indent)
-            };
-            let parent = match c.role {
-                Role::Heading(l, _) => format!("Heading_20_{}", (l - top + 1).clamp(1, 10)),
-                Role::Class(c) => c.to_owned(),
-                Role::Body => "Standard".to_owned(),
-            };
-            // TeX's baselines, but for lines with pictures taller than
-            // them.
-            let line = if c.line <= 0.0 {
-                String::new()
-            } else if c.tall > 0.9 * c.line {
-                format!(" style:line-height-at-least=\"{}\"", pt(c.line))
-            } else {
-                format!(" fo:line-height=\"{}\"", pt(c.line))
-            };
-            let mut tabs = String::new();
-            if !c.tabs.is_empty() {
-                let origin = c.left + margin;
-                tabs.push_str("<style:tab-stops>");
-                for &(x0, x1, leader) in &c.tabs {
-                    let (pos, ty) = if x1 > c.right - c.margin_right - 1.0 {
-                        (x1 - origin, " style:type=\"right\"")
+        let mut out = render(&mut self.chunks, top, styles);
+        // The footnotes in their places.
+        for (k, mark) in self.marks.iter().enumerate() {
+            let note = match self.notes.get(&k) {
+                Some(body) => {
+                    let label = if mark.label.parse::<usize>().is_ok() {
+                        String::new()
                     } else {
-                        (x0 - origin, "")
+                        format!(" text:label=\"{}\"", escape(&mark.label))
                     };
-                    let leader = if leader {
-                        " style:leader-style=\"dotted\" style:leader-text=\".\""
-                    } else {
-                        ""
-                    };
-                    let _ = write!(
-                        tabs,
-                        "<style:tab-stop style:position=\"{}\"{ty}{leader}/>",
-                        pt(pos.max(0.0))
-                    );
+                    format!(
+                        "<text:note text:id=\"ftn{k}\" text:note-class=\"footnote\"><text:note-citation{label}>{}</text:note-citation><text:note-body>{body}</text:note-body></text:note>",
+                        escape(&mark.label)
+                    )
                 }
-                tabs.push_str("</style:tab-stops>");
-            }
-            let page = if c.page_break || matches!(c.role, Role::Heading(0, _)) && k > 0 {
-                " fo:break-before=\"page\""
-            } else {
-                ""
+                None => mark.xml.clone(),
             };
-            let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
-                format!(
-                    "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
-                    pt(distance)
-                )
-            });
-            let style = styles.para.get_child(
-                &parent,
-                format!(
-                    "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}>{tabs}{drop}</style:paragraph-properties>",
-                    pt(c.space),
-                    pt(margin),
-                    pt(c.margin_right),
-                    pt(indent),
-                    c.align,
-                ),
-            );
-            match c.role {
-                Role::Heading(l, n) => {
-                    nesting.close(&mut out);
-                    let mut xml = c.xml.trim_end().to_owned();
-                    // The paragraphs of a chapter head make one heading.
-                    while let Some(next) = self.chunks.get(k + 1)
-                        && next.role == Role::Heading(l, n)
-                    {
-                        xml.push_str("<text:line-break/>");
-                        xml.push_str(next.xml.trim_end());
-                        k += 1;
-                    }
-                    let _ = writeln!(
-                        out,
-                        "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\">{xml}</text:h>",
-                        (l - top + 1).clamp(1, 10)
-                    );
-                }
-                _ => {
-                    let (d, labelled) = match &c.para {
-                        Some(p) if list => (p.depth, !p.label.is_empty() || p.label_pic.is_some()),
-                        _ => (0, false),
-                    };
-                    nesting.to(
-                        &mut out,
-                        segment[k],
-                        d,
-                        labelled,
-                        list_styles[segment[k]].as_deref(),
-                    );
-                    let _ = write!(
-                        out,
-                        "<text:p text:style-name=\"{style}\">{}</text:p>",
-                        c.xml.trim_end()
-                    );
-                    if d == 0 {
-                        out.push('\n');
-                    }
-                }
-            }
-            k += 1;
-        }
-        nesting.close(&mut out);
-        if cols > 1 {
-            out.push_str("</text:section>\n");
+            out = out.replacen(&note_mark(k), &note, 1);
         }
         out
     }
@@ -914,6 +872,28 @@ impl Content {
         });
     }
 
+    /// The mark of footnote `id` (its sequence), ending at `x1`: where the
+    /// footnote goes (nothing in a footnote's text).
+    fn note(&mut self, id: usize, x1: f64, ctx: &mut Ctx, styles: &mut Styles) {
+        if !ctx.in_note && ctx.last_mark != Some(id) {
+            let k = ctx.marks_before + ctx.marks.len();
+            self.xml.push_str(&note_mark(k));
+            let label = ctx.note_label.get(&id).cloned().unwrap_or_default();
+            let style = styles
+                .text
+                .get("<style:text-properties style:text-position=\"super 58%\"/>".into());
+            let xml = format!(
+                "<text:span text:style-name=\"{style}\">{}</text:span>",
+                escape(&label)
+            );
+            ctx.marks.push(NoteMark { label, xml });
+        }
+        ctx.last_mark = Some(id);
+        if let Some(p) = &mut self.prev {
+            p.x1 = p.x1.max(x1);
+        }
+    }
+
     /// A picture (its frame) of box `b` on line `line`.
     fn picture(&mut self, xml: &str, b: [f64; 4], line: Option<usize>, eol: bool) {
         let size = (b[3] - b[1]).max(1.0);
@@ -997,6 +977,9 @@ fn inline(
     }
     for part in parts {
         match part {
+            Part::Run(r) if ctx.note_of_run.contains_key(&(*r as *const Run)) => {
+                c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx, styles);
+            }
             Part::Run(r) if !label.contains(&(*r as *const Run)) => {
                 c.run(r, line_of.get(&(*r as *const Run)).copied(), tabs, styles);
             }
@@ -1008,6 +991,15 @@ fn inline(
                         c.run(r, first, tabs, styles);
                     }
                 }
+            }
+            Part::Hole(Hole::Math(n) | Hole::Region(n)) if ctx.note_of_node.contains_key(&n.id) => {
+                let x1 = ctx
+                    .page
+                    .regions
+                    .iter()
+                    .find(|r| r.0 == n.id)
+                    .map_or(0.0, |r| r.1[2]);
+                c.note(ctx.note_of_node[&n.id], x1, ctx, styles);
             }
             Part::Hole(h) => {
                 if label_pic.is_some() && h.region() == label_pic {
@@ -1179,4 +1171,176 @@ const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graph
 <style:style style:name=\"Subtitle\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:class=\"chapter\"/>\n\
 <style:style style:name=\"Author\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
 <style:style style:name=\"Date\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
-<style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n";
+<style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n\
+<style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
+<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
+<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
+<text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n";
+
+/// Paragraphs as XML, in lists and in sections of columns; `top`: the
+/// level of the top headings.
+fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
+    // List depths: the number of the items' margins open up to a
+    // paragraph's (a paragraph in a margin without items, a quote's,
+    // is not in a list).
+    let mut open: Vec<f64> = Vec::new();
+    for c in chunks.iter_mut() {
+        if matches!(c.role, Role::Heading(..)) {
+            open.clear();
+        }
+        let Some(p) = c.para.as_mut() else {
+            continue;
+        };
+        let labelled = !p.label.is_empty() || p.label_pic.is_some();
+        open.retain(|m| *m < p.margin + 0.5 && (!labelled || *m < p.margin - 0.5));
+        if labelled && p.margin > 0.5 {
+            open.push(p.margin);
+        }
+        p.depth = open.len();
+    }
+    let (segment, list_styles) = lists(
+        &chunks
+            .iter()
+            .map(|c| c.para.as_ref().map(|p| (p, c.left)))
+            .collect::<Vec<_>>(),
+        styles,
+    );
+    let mut out = String::new();
+    let mut nesting = Nesting::default();
+    let mut cols = 1;
+    let mut sections = 0;
+    let mut k = 0;
+    while k < chunks.len() {
+        let c = &chunks[k];
+        if c.xml.trim().is_empty() {
+            k += 1;
+            continue;
+        }
+        if c.cols != cols {
+            nesting.close(&mut out);
+            if cols > 1 {
+                out.push_str("</text:section>\n");
+            }
+            cols = c.cols;
+            if cols > 1 {
+                sections += 1;
+                let _ = writeln!(
+                    out,
+                    "<text:section text:style-name=\"Sect{cols}\" text:name=\"Columns{sections}\">"
+                );
+            }
+        }
+        let list =
+            c.para.as_ref().is_some_and(|p| p.depth > 0) && list_styles[segment[k]].is_some();
+        let (margin, indent) = if list {
+            (0.0, 0.0)
+        } else {
+            (c.margin_left, c.indent)
+        };
+        let parent = match c.role {
+            Role::Heading(l, _) => format!("Heading_20_{}", (l - top + 1).clamp(1, 10)),
+            Role::Class(c) => c.to_owned(),
+            Role::Body => "Standard".to_owned(),
+        };
+        // TeX's baselines, but for lines with pictures taller than
+        // them.
+        let line = if c.line <= 0.0 {
+            String::new()
+        } else if c.tall > 0.9 * c.line {
+            format!(" style:line-height-at-least=\"{}\"", pt(c.line))
+        } else {
+            format!(" fo:line-height=\"{}\"", pt(c.line))
+        };
+        let mut tabs = String::new();
+        if !c.tabs.is_empty() {
+            let origin = c.left + margin;
+            tabs.push_str("<style:tab-stops>");
+            for &(x0, x1, leader) in &c.tabs {
+                let (pos, ty) = if x1 > c.right - c.margin_right - 1.0 {
+                    (x1 - origin, " style:type=\"right\"")
+                } else {
+                    (x0 - origin, "")
+                };
+                let leader = if leader {
+                    " style:leader-style=\"dotted\" style:leader-text=\".\""
+                } else {
+                    ""
+                };
+                let _ = write!(
+                    tabs,
+                    "<style:tab-stop style:position=\"{}\"{ty}{leader}/>",
+                    pt(pos.max(0.0))
+                );
+            }
+            tabs.push_str("</style:tab-stops>");
+        }
+        let page = if c.page_break || matches!(c.role, Role::Heading(0, _)) && k > 0 {
+            " fo:break-before=\"page\""
+        } else {
+            ""
+        };
+        let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
+            format!(
+                "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
+                pt(distance)
+            )
+        });
+        let style = styles.para.get_child(
+            &parent,
+            format!(
+                "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}>{tabs}{drop}</style:paragraph-properties>",
+                pt(c.space),
+                pt(margin),
+                pt(c.margin_right),
+                pt(indent),
+                c.align,
+            ),
+        );
+        match c.role {
+            Role::Heading(l, n) => {
+                nesting.close(&mut out);
+                let mut xml = c.xml.trim_end().to_owned();
+                // The paragraphs of a chapter head make one heading.
+                while let Some(next) = chunks.get(k + 1)
+                    && next.role == Role::Heading(l, n)
+                {
+                    xml.push_str("<text:line-break/>");
+                    xml.push_str(next.xml.trim_end());
+                    k += 1;
+                }
+                let _ = writeln!(
+                    out,
+                    "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\">{xml}</text:h>",
+                    (l - top + 1).clamp(1, 10)
+                );
+            }
+            _ => {
+                let (d, labelled) = match &c.para {
+                    Some(p) if list => (p.depth, !p.label.is_empty() || p.label_pic.is_some()),
+                    _ => (0, false),
+                };
+                nesting.to(
+                    &mut out,
+                    segment[k],
+                    d,
+                    labelled,
+                    list_styles[segment[k]].as_deref(),
+                );
+                let _ = write!(
+                    out,
+                    "<text:p text:style-name=\"{style}\">{}</text:p>",
+                    c.xml.trim_end()
+                );
+                if d == 0 {
+                    out.push('\n');
+                }
+            }
+        }
+        k += 1;
+    }
+    nesting.close(&mut out);
+    if cols > 1 {
+        out.push_str("</text:section>\n");
+    }
+    out
+}

@@ -387,6 +387,7 @@ pub fn page_elements<'a>(
                     files,
                 });
             }
+            Block::Nested(_) => {}
             Block::Loose { runs, class } => {
                 let parts: Vec<Part> = runs.iter().map(|r| Part::Run(r)).collect();
                 for line in lines(&parts) {

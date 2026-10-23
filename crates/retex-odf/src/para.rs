@@ -24,6 +24,10 @@ pub enum Block<'a> {
     Region(&'a Node),
     /// An image.
     Image(&'a Picture),
+    /// What TeX put between the lines of a paragraph from elsewhere (a
+    /// footnote's text, a float, between the columns or pages it is split
+    /// across).
+    Nested(&'a Node),
 }
 
 pub enum Part<'a> {
@@ -53,6 +57,10 @@ impl Hole<'_> {
         }
     }
 }
+
+/// The roles of what TeX puts between the lines of a paragraph from
+/// elsewhere.
+pub const NESTED: &[&str] = &["fn", "float"];
 
 /// The presentation class of the text of a role.
 pub fn class_of(role: &str) -> Option<&'static str> {
@@ -120,6 +128,7 @@ pub fn para_parts<'a>(
                 }
             }
             Item::Node(n) if n.role == "label" => parts.push(Part::Label(n)),
+            Item::Node(n) if NESTED.contains(&n.role.as_str()) => inner.push(Block::Nested(n)),
             Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                 parts.push(Part::Hole(Hole::Region(n)));
                 inner.push(Block::Region(n));
