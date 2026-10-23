@@ -18,14 +18,18 @@
 //! * The engine runs on a 256 MB thread natively; WASI has no threads, so
 //!   the module's own stack is made large instead.
 //!
-//! The module is written stripped to `<target>/wasm/retex.wasm`.
+//! The module is written stripped to `<target>/wasm/retex.wasm`. With
+//! `--site DIR`, the site of the browser version is assembled in `DIR`:
+//! the module, the pages of `web/` and the TeX tree (see [`tree`]).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::util::{self, Args, Result};
 
-const USAGE: &str = "usage: cargo xtask wasm [--wasi-sdk DIR]";
+mod tree;
+
+const USAGE: &str = "usage: cargo xtask wasm [--wasi-sdk DIR] [--site DIR]";
 
 /// The stack of the module (the engine's recursion).
 const STACK: usize = 128 << 20;
@@ -39,6 +43,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         .value(&["--wasi-sdk"])?
         .or_else(|| std::env::var("WASI_SDK_PATH").ok())
         .ok_or("wasi-sdk is needed: set WASI_SDK_PATH or pass --wasi-sdk DIR")?;
+    let site = args.value(&["--site"])?.map(PathBuf::from);
     if !args.positional()?.is_empty() {
         return Err(USAGE.into());
     }
@@ -87,6 +92,54 @@ pub fn run(mut args: Args) -> Result<bool> {
         .map_err(|e| format!("{}: {e}", out.display()))?
         .len();
     eprintln!("{}: {:.1} MB", out.display(), size as f64 / 1e6);
+    match site {
+        Some(dir) => assemble(&dir, &out, &target_dir),
+        None => Ok(true),
+    }
+}
+
+/// Assembles the site in `dir`: the module, the pages and the TeX tree.
+fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
+    let root = util::workspace_root();
+    eprintln!("$ cargo build --release -p retex");
+    let ok = Command::new("cargo")
+        .args(["build", "--release", "-p", "retex"])
+        .current_dir(&root)
+        .status()
+        .map_err(|e| format!("cannot run cargo: {e}"))?
+        .success();
+    if !ok {
+        return Ok(false);
+    }
+    let retex = target_dir
+        .join("release")
+        .join(format!("retex{}", std::env::consts::EXE_SUFFIX));
+    eprintln!("the TeX tree of web/tree.txt:");
+    let tree = tree::select(&root.join("web/tree.txt"), &retex)?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let written = tree::write(&tree, &dir.join("tree"))?;
+    eprintln!(
+        "{}: {} files ({} packs and {} files alone), {:.1} MB",
+        dir.join("tree").display(),
+        written.files,
+        written.packs,
+        written.files - written.packed,
+        written.bytes as f64 / 1e6
+    );
+    let web = root.join("web");
+    for entry in std::fs::read_dir(&web).map_err(|e| format!("{}: {e}", web.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let page = matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("html" | "js" | "css" | "svg")
+        );
+        if page && path.is_file() {
+            let to = dir.join(path.file_name().expect("a file"));
+            std::fs::copy(&path, &to).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    std::fs::copy(module, dir.join("retex.wasm")).map_err(|e| e.to_string())?;
+    eprintln!("{}: the site", dir.display());
     Ok(true)
 }
 

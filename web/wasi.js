@@ -22,13 +22,16 @@ class WasiError extends Error {
   constructor(errno) { super(`errno ${errno}`); this.errno = errno; }
 }
 
-/// A file: its bytes (grown as written), or a `fetch` that makes them.
+/// A file: its bytes (grown as written), or a `fetch` that makes them,
+/// with their size (known without fetching them: a file of the TeX tree,
+/// listed with its size, keeps the time 0, so that the caches made from
+/// it stay valid from page to page).
 class File {
-  constructor(data, fetch) {
+  constructor(data, fetch, size) {
     this.data = data ?? new Uint8Array(0);
-    this.size = data ? data.length : 0;
+    this.size = data ? data.length : (size ?? 0);
     this.fetch = fetch;
-    this.mtime = BigInt(Date.now()) * 1000000n;
+    this.mtime = fetch ? 0n : BigInt(Date.now()) * 1000000n;
   }
   bytes() {
     if (this.fetch) {
@@ -90,11 +93,20 @@ export class FileSystem {
     return node;
   }
 
-  /// Adds a file at `path`, with its bytes or a function fetching them.
-  add(path, data, fetch) {
+  /// Adds a file at `path`, with its bytes or a function fetching them
+  /// and their size.
+  add(path, data, fetch, size) {
     const parts = split(path);
     const name = parts.pop();
-    this.mkdirs(parts.join('/')).children.set(name, new File(data, fetch));
+    this.mkdirs(parts.join('/')).children.set(name, new File(data, fetch, size));
+  }
+
+  /// Removes the file at `path`, if there is one.
+  remove(path) {
+    const parts = split(path);
+    const name = parts.pop();
+    const dir = this.lookup(parts.join('/'));
+    if (dir instanceof Dir) dir.children.delete(name);
   }
 
   /// The bytes of the file at `path`, or undefined.
@@ -165,10 +177,7 @@ export class Wasi {
     for (let i = 0; i < 64; i += 8) v.setBigUint64(ptr + i, 0n, true);
     v.setUint8(ptr + 16, node instanceof Dir ? FILETYPE.DIRECTORY : FILETYPE.REGULAR);
     v.setBigUint64(ptr + 24, 1n, true);
-    if (node instanceof File) {
-      if (node.fetch) node.bytes();
-      v.setBigUint64(ptr + 32, BigInt(node.size), true);
-    }
+    if (node instanceof File) v.setBigUint64(ptr + 32, BigInt(node.size), true);
     v.setBigUint64(ptr + 40, node.mtime, true);
     v.setBigUint64(ptr + 48, node.mtime, true);
     v.setBigUint64(ptr + 56, node.mtime, true);
@@ -319,7 +328,6 @@ export class Wasi {
       fd_seek: (fd, offset, whence, ptr) => {
         const f = file(fd);
         if (!(f.node instanceof File)) return ERRNO.BADF;
-        if (whence === 2) f.node.bytes();
         const base = [0, f.pos, f.node.size][whence];
         if (base === undefined) return ERRNO.INVAL;
         const pos = base + Number(offset);

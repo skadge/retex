@@ -1,8 +1,10 @@
 // The build worker: retex's WebAssembly module over an in-memory file
-// system. The TeX tree is listed by `tree/index.txt` (one path per line,
-// as in the TeX installation retex expects) and each file is fetched from
-// `tree/<path>` the first time retex opens it. The format and the other
-// caches stay in memory from build to build.
+// system. The TeX tree is listed by `tree/index.txt`, a line per file: its
+// size and its path (under `/texlive`), then, for the small files fetched
+// with the others of their directory, the number of their pack
+// (`tree/packs/N`) and their offset in it. A file is fetched the first
+// time retex opens it, from `tree/<path>` or with its pack. The format
+// and the other caches stay in memory from build to build.
 
 import { Exit, FileSystem, Wasi } from './wasi.js';
 
@@ -27,22 +29,44 @@ async function init() {
   ]);
   module = wasm;
   let files = 0;
-  for (const path of index.split('\n')) {
+  const packs = new Map();
+  const pack = (n) => {
+    if (!packs.has(n)) packs.set(n, fetchSync(`tree/packs/${n}`));
+    return packs.get(n);
+  };
+  for (const line of index.split('\n')) {
+    const [size, path, n, offset] = line.split(' ');
     if (!path) continue;
-    fs.add(path, null, () => fetchSync(`tree${path}`));
+    const bytes = Number(size);
+    const fetch = n === undefined
+      ? () => fetchSync(`tree${path}`)
+      : () => pack(n).slice(Number(offset), Number(offset) + bytes);
+    fs.add(path, null, fetch, bytes);
     files++;
   }
   fs.mkdirs('/cache');
   return files;
 }
 
-/// Runs retex on the project's files; returns its output and the PDF.
+/// The project's files written by the last build, removed from the file
+/// system when the project no longer has them.
+let written = new Set();
+
+/// Runs retex on the project's files (text or bytes, by path); returns
+/// its output and the PDF.
 async function build({ files, main, args }) {
   // The project is at the root: wasi-libc resolves relative paths from
   // its current directory, `/` when a program starts.
-  for (const [name, text] of Object.entries(files)) {
-    fs.add(`/${name}`, new TextEncoder().encode(text));
+  const encoder = new TextEncoder();
+  for (const [name, content] of Object.entries(files)) {
+    fs.add(`/${name}`, typeof content === 'string' ? encoder.encode(content) : content);
   }
+  for (const name of written) {
+    if (!(name in files)) fs.remove(`/${name}`);
+  }
+  written = new Set(Object.keys(files));
+  const job = main.replace(/\.tex$/, '');
+  fs.remove(`/${job}.pdf`);
   const out = [];
   const decoder = new TextDecoder();
   const wasi = new Wasi({
@@ -51,9 +75,10 @@ async function build({ files, main, args }) {
     env: {
       HOME: '/home',
       RETEX_CACHE: '/cache',
-      SELFAUTOLOC: '/usr/bin',
-      SELFAUTODIR: '/usr',
-      SELFAUTOPARENT: '/',
+      TEXMFCNF: '/texlive/texmf-dist/web2c',
+      SELFAUTOLOC: '/texlive/bin/wasm32-wasi',
+      SELFAUTODIR: '/texlive/bin',
+      SELFAUTOPARENT: '/texlive',
       SELFAUTOGRANDPARENT: '/',
     },
     stdout: (b) => out.push(decoder.decode(b, { stream: true })),
@@ -68,7 +93,6 @@ async function build({ files, main, args }) {
     out.push(`\n[worker] ${e instanceof Exit ? `exit ${e.code}` : e.stack ?? e}\n`);
     code = 134;
   }
-  const job = main.replace(/\.tex$/, '');
   const pdf = fs.read(`/${job}.pdf`);
   return { code, output: out.join(''), pdf, seconds: (performance.now() - started) / 1000 };
 }
