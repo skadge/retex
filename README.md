@@ -23,7 +23,7 @@ automatic machine-translation of the work of D.E. Knuth and hundreds of
 volunteers who worked after him to make TeX a fantastic typesetting system. All
 credits goes to them.
 
-**Status:** 1.2.0. Large documents compile
+**Status:** 1.3.0-alpha.1. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
@@ -61,6 +61,7 @@ same suites at their 2026 releases (`docs/tl2026.md`).
 | rebuild on change | external tools | `--watch` |
 | SVG images | converted with Inkscape and `-shell-escape` (`svg` package) | `\includegraphics{figure.svg}` directly, text searchable |
 | SVG output | none (dvisvgm, from DVI) | `--output-format=svg`: one multi-page SVG file |
+| Presentations | none | `--output-format=odp` (experimental): a beamer deck as an OpenDocument presentation, with editable text, lists, overlays as animations, notes, links and videos |
 | SyncTeX | `-synctex=1` | the same, with the same records |
 | command-line options | luatex's | the same set |
 

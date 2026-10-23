@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-alpha.1 (2026-10-23)
+
+An alpha release, to test three larger changes before 1.3.0: a reworked
+command line, much faster expl3 and pgf documents, and an experimental
+OpenDocument output for beamer presentations. One pass of tabularray's
+documentation takes 21 s (lualatex 76 s), of pgf's manual 122 s
+(lualatex 268 s); see the README for more timings. The output of all
+the corpus documents is unchanged.
 
 * `retex profile doc.tex`: one pass with a sampling profiler, then where
   the time went: phases and slowest pages, the time reading each
@@ -28,6 +35,24 @@
   errors and a few rare features still run as TeX). One pass of
   tabularray's documentation: 91 s to 26 s; arXiv 2207.01162 (mhchem's
   `\ce`): 4.1 s to 1.1 s; an l3regex benchmark: 3.0 s to 0.05 s.
+* pgfkeys and pgfmath run natively in more cases: the dispatch of a key
+  (trimming, paths, `\pgfkeys@unpack`), `\pgfutil@ifnextchar`, and
+  expressions with `\pgfkeysvalueof`, `\csname`, `\expandafter` and
+  `\ifcsname`. One pass of pgf's manual: 12% faster, chemfig's 9%.
+* luapstricks (pstricks with LuaLaTeX): virtual fonts from Lua, the `vf`
+  library, `\latelua` functions and `\luafunction` calls.
+* Fixes found by the corpus of arXiv papers and CTAN documentation
+  (`xtask corpus`, see `docs/corpus.md`): bitmap (PK) fonts, font names
+  shared by several members of a family, a shipped `.bbl` file kept when
+  its databases are missing, BibTeX databases looked up as BibTeX does,
+  discretionary kerns of base-mode OpenType fonts, left protrusion, math
+  delimiters, `\pdfextension fontattr`, `node.current_attr`, and more
+  of luaotfload's and the `token` library's functions.
+* `--watch` no longer stops when a build after an error finds an output
+  file gone, and no longer watches the files the build writes.
+* Several retex started at once after an update no longer fail with
+  "not a format file for this version of retex": each builds the format
+  in a directory of its own.
 
 The command line, reworked (see `docs/design/cli-ux.md`):
 
@@ -66,6 +91,18 @@ The command line, reworked (see `docs/design/cli-ux.md`):
   internal errors reported as bugs (status 101).
 * `--help` is grouped, with examples; `--version` names the TeX Live
   release and the LaTeX version.
+
+OpenDocument presentations (experimental, see `docs/design/odp.md`):
+
+* `--output-format=odp` writes a beamer presentation as an OpenDocument
+  presentation for LibreOffice Impress (and, through it, PowerPoint):
+  editable text in the document's fonts, at TeX's positions with its
+  line breaks; frame titles and the title page as title placeholders;
+  itemize, enumerate and description lists as lists; TikZ pictures and
+  the formulas that cannot be text as pictures; overlays as animations,
+  paragraph by paragraph; `\note` in the notes view; links; slide
+  transitions; and movies, sounds and launched media files embedded and
+  played in place.
 
 ## 1.2.0 (2026-10-21)
 
