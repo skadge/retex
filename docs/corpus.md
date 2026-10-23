@@ -133,6 +133,13 @@ Other options: `-j N` runs N entries at a time (times are noisier: use
 `--keep` keeps the candidate's directories. Times of a cached reference
 come from the run that made it.
 
+Both engines compile in a copy of the tree under the temporary directory
+(`TMPDIR`). epstopdf converts EPS figures with `repstopdf`, that is
+Ghostscript, and Ubuntu's AppArmor profile for `gs` only lets it write in
+the home directory, `/tmp`, `/mnt` and `/media`: with `TMPDIR` elsewhere
+(under `/run/media`, say) the figures are left out, pages get shorter and
+the page counts differ. `run` warns when `gs` cannot write there.
+
 ## Adding entries
 
 ```sh
