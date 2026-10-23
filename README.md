@@ -79,6 +79,25 @@ lualatex runs against a single `retex doc.tex`):
 | 30-page project proposal (biblatex, TikZ, many packages), one pass | 7.6 s | 4.2 s |
 | the same, full build | 24.0 s | 13.5 s |
 
+On large package manuals and presentations from CTAN (same machine, one
+document at a time; one pass: the third lualatex run against a second
+`retex --compat=lualatex` run, both with the auxiliary files of a
+finished build; full build: three lualatex runs against a single `retex
+doc.tex` from a clean directory, which reruns until the auxiliary files
+settle). All of them give pages pixel-identical to lualatex's:
+
+| document | pages | lualatex, one pass | retex, one pass | lualatex, 3 runs | retex, full build |
+|---|---|---|---|---|---|
+| pgf/TikZ manual (`pgfmanual`) | 1323 | 268 s | 122 s | 800 s | 505 s |
+| chemfig manual | 93 | 73 s | 57 s | 220 s | 173 s |
+| tabularray manual | 222 | 76 s | 21 s | 228 s | 64 s |
+| forest (`forest.dtx`) | 170 | 5.5 s | 2.3 s | 16.5 s | 7.1 s |
+| tikz-cd manual | 18 | 4.5 s | 2.6 s | 13.4 s | 7.0 s |
+| metropolis beamer demo | 33 | 3.5 s | 3.8 s | 10.8 s | 3.9 s |
+
+(Measured on 2026-10-23 with retex 1.2.0 plus the native pgfkeys code;
+the tikz-cd full build includes building retex's format cache.)
+
 retex can also run under the name `luatex` or `lualatex`, or with
 `--compat=lualatex`: it then behaves as LuaTeX for the tools that drive TeX
 themselves (latexmk, l3build), with LuaTeX's terminal output and a single
