@@ -802,13 +802,13 @@ pub fn lists(
                 continue;
             }
             let (label, indent, width, size) = match p {
-                Some(&(p, left)) => (
+                Some(&(p, left)) if !p.label.is_empty() => (
                     p.label.as_slice(),
                     p.label[0].x0 - left,
                     p.l - p.label[0].x0,
                     p.lines[0].runs[0].0.size,
                 ),
-                None => (&[][..], 0.0, 0.0, 10.0),
+                _ => (&[][..], 0.0, 0.0, 10.0),
             };
             levels.push_str(&list_level(d, label, indent, width, size, styles));
         }

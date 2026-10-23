@@ -642,6 +642,14 @@ impl<'a> Flow<'a> {
             self.inner(inner, ctx, styles);
             return;
         };
+        let mut p = p;
+        // A picture as the label: an image bullet.
+        if let (Some((id, _)), true) = (p.label_pic, p.label.is_empty())
+            && let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, id)
+        {
+            styles.files.push((name.clone(), "image/svg+xml", data));
+            p.bullet = Some((name, b));
+        }
         let mut content = inline(&parts, Some(&p), false, ctx, styles);
         content.xml.insert_str(0, &bookmarks(node));
         let role = match (node.num("H"), node.num("N")) {
