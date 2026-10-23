@@ -1,0 +1,79 @@
+ restricted system commands enabled.
+(./math-delimiter-sizes.tex
+> \box0=
+\hbox(8.93037+5.82977)x13.03485, direction TLT
+.\mathon
+.\hbox(8.93037+5.82977)x13.03485, direction TLT
+..\hbox(0.36+14.04015)x8.50012, shifted -8.21037, direction TLT
+...\sex q
+..\vbox(8.93037+3.7706)x4.53473, direction TLT
+...\kern0.36 (font)
+...\rule(0.36+0.0)x*
+...\kern2.50917 (font)
+...\hbox(5.7012+3.7706)x4.53473, direction TLT
+....\hbox(0.0+0.0)x0.0, shifted -1.75, direction TLT
+....\vbox(5.7012+3.7706)x4.53473, direction TLT
+.....\hbox(3.01389+0.0)x4.53473, direction TLT
+......\si x
+.....\kern0.75731 (font)
+.....\rule(0.36+0.0)x*
+.....\kern0.9656 (font)
+.....\hbox(3.01389+1.3611)x4.53473, glue set 0.114fil, direction TLT
+......\glue 0.0 plus 1.0fil minus 1.0fil
+......\si y
+......\kern0.25116 (font)
+......\glue 0.0 plus 1.0fil minus 1.0fil
+....\hbox(0.0+0.0)x0.0, shifted -1.75, direction TLT
+.\mathoff
+
+! OK.
+l.14 ...style\radical"270370 {x\over y}$}\showbox0
+                                                  
+> \box0=
+\hbox(8.95007+5.45007)x9.61119, direction TLT
+.\mathon
+.\hbox(8.95007+5.45007)x9.61119, direction TLT
+..\hbox(0.36+14.04015)x5.07646, shifted -8.59007, direction TLT
+...\sex ^^P
+..\hbox(5.7012+3.7706)x4.53473, direction TLT
+...\hbox(5.7012+3.7706)x4.53473, direction TLT
+....\hbox(0.0+0.0)x0.0, shifted -1.75, direction TLT
+....\vbox(5.7012+3.7706)x4.53473, direction TLT
+.....\hbox(3.01389+0.0)x4.53473, direction TLT
+......\si x
+.....\kern0.75731 (font)
+.....\rule(0.36+0.0)x*
+.....\kern0.9656 (font)
+.....\hbox(3.01389+1.3611)x4.53473, glue set 0.114fil, direction TLT
+......\glue 0.0 plus 1.0fil minus 1.0fil
+......\si y
+......\kern0.25116 (font)
+......\glue 0.0 plus 1.0fil minus 1.0fil
+....\hbox(0.0+0.0)x0.0, shifted -1.75, direction TLT
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+l.15 ...miter"4268300 {x\over y}\right.$}\showbox0
+                                                  
+> \box0=
+\hbox(7.07199+2.8881)x13.03485, direction TLT
+.\mathon
+.\hbox(7.07199+2.8881)x13.03485, direction TLT
+..\hbox(0.36+9.2401)x8.50012, shifted -6.35199, direction TLT
+...\sex p
+..\vbox(7.07199+0.0)x4.53473, direction TLT
+...\kern0.36 (font)
+...\rule(0.36+0.0)x*
+...\kern3.3381 (font)
+...\hbox(3.01389+0.0)x4.53473, direction TLT
+....\si x
+.\mathoff
+
+! OK.
+l.16 ...\scriptstyle\radical"470370 {x}$}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on math-delimiter-sizes.log.

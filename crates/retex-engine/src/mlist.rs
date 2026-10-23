@@ -742,8 +742,12 @@ impl Engine {
             if z0 == 0 && x0 == 0 {
                 continue;
             }
+            // Observed: only the fonts of the current size are searched
+            // (TeX also tries the smaller sizes' fonts; LuaTeX takes the
+            // large variant of the script font, cmex8, before the small
+            // variant of the text font).
             let mut z = s as i32;
-            while z >= 0 {
+            while z == s as i32 {
                 let g = self.fam_fnt(z0, z as u32);
                 if g != 0 {
                     let mut y = x0;

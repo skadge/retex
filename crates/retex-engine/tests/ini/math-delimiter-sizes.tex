@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8
+% Delimiters are searched in the fonts of the current size only (TeX also
+% tries the smaller sizes'): a radical in a script fraction takes cmex8's
+% large variant, not cmsy10's small one; a family without a script font
+% gives a null delimiter there.
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\font\tr=cmr10 \font\sr=cmr7 \font\ti=cmmi10 \font\si=cmmi7
+\font\tsy=cmsy10 \font\ssy=cmsy7 \font\tex=cmex10 \font\sex=cmex8
+\textfont0=\tr \scriptfont0=\sr \scriptscriptfont0=\sr
+\textfont1=\ti \scriptfont1=\si \scriptscriptfont1=\si
+\textfont2=\tsy \scriptfont2=\ssy \scriptscriptfont2=\ssy
+\textfont3=\tex \scriptfont3=\sex \scriptscriptfont3=\sex
+\textfont4=\tsy % no script font
+\setbox0\hbox{$\scriptstyle\radical"270370 {x\over y}$}\showbox0
+\setbox0\hbox{$\scriptstyle\left\delimiter"4268300 {x\over y}\right.$}\showbox0
+\setbox0\hbox{$\scriptstyle\radical"470370 {x}$}\showbox0
+\end
