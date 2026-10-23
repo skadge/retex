@@ -86,6 +86,20 @@ impl<'a> Fonts<'a> {
             .or_insert_with(|| FontFace::new(ps_name, find(ps_name)))
     }
 
+    /// The font files to embed: name in the package, media type and data,
+    /// by name.
+    pub fn files(&self) -> Vec<(String, &'static str, Vec<u8>)> {
+        let mut out: Vec<_> = self
+            .faces
+            .values()
+            .filter_map(|f| f.file.clone())
+            .map(|(path, data)| (path, "application/x-font-otf", data))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.dedup_by(|a, b| a.0 == b.0);
+        out
+    }
+
     /// The `style:font-face` declarations.
     pub fn decls(&self) -> String {
         let mut out = String::new();

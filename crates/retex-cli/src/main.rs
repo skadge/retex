@@ -1366,7 +1366,7 @@ fn odp_output(args: &Args, r: &mut PassResult) {
         })
         .ok()
     };
-    let c = retex_odf::convert(
+    let c = retex_odf::odp(
         &pdf,
         &retex_odf::Options {
             find_font: &find_font,
@@ -1381,12 +1381,12 @@ fn odp_output(args: &Args, r: &mut PassResult) {
         .to_string_lossy()
         .into_owned();
     let odp_path = dir.join(&odp_name);
-    if let Err(e) = std::fs::write(&odp_path, &c.odp) {
+    if let Err(e) = std::fs::write(&odp_path, &c.data) {
         eprintln!("retex: {}: {e}", odp_path.display());
         return;
     }
     let _ = std::fs::remove_file(&pdf_path);
-    r.output = Some((odp_name, pages, c.odp.len() as u64));
+    r.output = Some((odp_name, pages, c.data.len() as u64));
 }
 
 /// The stack size of the thread that runs the engine. TeX's procedures
