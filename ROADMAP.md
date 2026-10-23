@@ -110,6 +110,25 @@ deployed on GitLab Pages, a static site with no server of its own.
 6. **Deployment**: a GitLab Pages job in `.gitlab-ci.yml` that builds the
    WebAssembly module, the package index and the page, on each release.
 
+A first size budget, measured on 2026-10-23 with 1.3.0-alpha.2 on the
+hello-world sample m0 (an `article` with one line), compressed with gzip
+(GitLab Pages serves precompressed `.gz` files) / xz (close to brotli):
+
+| part | size | compressed |
+|---|---|---|
+| the engine (the Linux x86-64 program, stripped, as a stand-in for WebAssembly) | 13.6 MB | 5.5 / 4.0 MB |
+| retex's `lualatex.fmt`, built once from `latex.ltx` (or built in the browser from its sources: 86 files, 5.2 MB, 0.63 MB with xz) | 10.3 MB | 1.1 / 0.6 MB |
+| the files m0 reads with the format (11: `article.cls`, `size10.clo`, `lmroman10-regular.otf`, the kernel's Lua, l3backend) | 240 KB | 84 / 73 KB |
+| the index of TeX Live's files (from `ls-R`, 161 000 entries) | 4 MB | 0.6 / 0.4 MB |
+| total for a first visit | | about 7 / 5 MB |
+
+The engine dominates. It is not built for size yet (`opt-level = "z"`,
+LTO, `panic = "abort"` and `wasm-opt -Oz` usually save 20–40%, and the
+browser does not need the command line or the ODP support), so 3–6 MB
+compressed is the expectation, to measure first. Later documents fetch
+only their own packages and fonts (pgf is 1–2 MB uncompressed, an
+OpenType font 0.1–1 MB).
+
 Done when: the samples and a beamer deck build in the published page with
 the same pages as the native retex (raster-identical), from a cold cache
 in a reasonable time on an ordinary connection, and an edit in a
