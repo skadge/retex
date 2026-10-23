@@ -213,6 +213,62 @@ fn runs_makeindex_when_index_entries_change() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The index of documentation made with the doc package is made with
+/// doc's style (`gind.ist`: `=` separates the sort key); in the
+/// compatibility mode, what makeindex rejects does not change the exit
+/// status, as with lualatex.
+#[test]
+fn makeindex_uses_doc_style_and_keeps_lualatex_exit_status() {
+    if Command::new("makeindex")
+        .arg("-q")
+        .arg("/dev/null")
+        .output()
+        .is_err()
+    {
+        return; // makeindex is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-makeindex-doc-{}", std::process::id()));
+    setup(&dir);
+    let run = |entries: &str| {
+        std::fs::write(
+            dir.join("idx.tex"),
+            format!(
+                "\\input doc.sty\n\\immediate\\openout2=idx.idx\n{entries}\
+                 \\immediate\\closeout2\n\\csname end\\endcsname\n"
+            ),
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(dir.join("idx.ind"));
+        Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "--compat=lualatex",
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "idx.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    // A stand-in for doc.sty: only its name matters.
+    std::fs::write(dir.join("doc.sty"), "\\relax\n").unwrap();
+    let entry = |e: &str| format!("\\immediate\\write2{{\\string\\indexentry{{{e}}}{{1}}}}\n");
+    let out = run(&entry("key=shown"));
+    let ind = std::fs::read_to_string(dir.join("idx.ind")).unwrap();
+    assert!(
+        ind.contains("shown") && !ind.contains("key=shown"),
+        "{ind}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Four levels: makeindex rejects the entry.
+    let out = run(&entry("a>b>c>d>e"));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("makeindex"), "stderr:\n{err}");
+    assert_eq!(out.status.code(), Some(0), "stderr:\n{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// In the default mode, an index tool the document runs itself (imakeidx
 /// runs `makeindex <job>.idx`) works in the hidden directory where the
 /// `.idx` file is, its messages go to the log, and the pass driver leaves

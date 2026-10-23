@@ -9,6 +9,11 @@
 //! Its messages (the `.ilg` transcript: entries it rejected, unmatched
 //! ranges) become diagnostics, read again while the entries stay the same.
 //!
+//! The entries of documentation made with the doc package (`.dtx`
+//! files, l3doc) use doc's characters (`=` for the sort key, `!` as the
+//! quote, `>` for levels): makeindex runs with doc's style, `gind.ist`, as
+//! the documentation of those packages says to run it.
+//!
 //! An `.ind` file newer than the `.idx` file was made during the pass
 //! itself: imakeidx runs makeindex through the shell escape, with the
 //! options the document gave, and retex leaves its result alone.
@@ -43,7 +48,7 @@ fn modified(p: &Path) -> Option<std::time::SystemTime> {
 }
 
 /// Runs makeindex for job `job` in `dir` if its entries changed.
-pub fn update(dir: &Path, job: &str) -> Outcome {
+pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
     let idx = dir.join(format!("{job}.idx"));
     let Ok(entries) = std::fs::read(&idx) else {
         return Outcome::default();
@@ -60,7 +65,7 @@ pub fn update(dir: &Path, job: &str) -> Outcome {
             out.diagnostics = diagnostics(&String::from_utf8_lossy(&t), &entries, &ilg);
         }
     };
-    let key = format!("{:016x}", hash(&entries));
+    let key = format!("{:016x}{}", hash(&entries), style.unwrap_or_default());
     let state = dir.join(format!("{job}.retex-idx"));
     if ind.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
         let mut out = Outcome::default();
@@ -72,11 +77,12 @@ pub fn update(dir: &Path, job: &str) -> Outcome {
         let _hold = crate::progress::hold(false);
         eprintln!("retex: running makeindex {job}");
     }
-    let out = Command::new("makeindex")
-        .arg("-q")
-        .arg(format!("{job}.idx"))
-        .current_dir(dir)
-        .output();
+    let mut cmd = Command::new("makeindex");
+    cmd.arg("-q");
+    if let Some(s) = style {
+        cmd.args(["-s", s]);
+    }
+    let out = cmd.arg(format!("{job}.idx")).current_dir(dir).output();
     match out {
         Ok(o) => {
             let mut out = Outcome::default();
@@ -158,7 +164,7 @@ mod tests {
     fn no_entries_no_run() {
         let dir = std::env::temp_dir().join(format!("retex-index-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let out = update(&dir, "none");
+        let out = update(&dir, "none", None);
         assert!(out.ran.is_none() && out.diagnostics.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

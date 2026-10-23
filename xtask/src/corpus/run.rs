@@ -228,8 +228,13 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
         // itself (imakeidx runs makeindex through the shell escape).
         let made_by_document =
             matches!((modified(&idx), modified(&ind)), (Some(i), Some(o)) if o > i);
+        // Documentation made with the doc package: doc's index style, as
+        // retex chooses it.
+        let doc = fs::read(work.join(format!("{job}.log")))
+            .is_ok_and(|log| log.windows(8).any(|w| w == b"/doc.sty"));
+        let args: &[&str] = if doc { &["-s", "gind.ist"] } else { &[] };
         if !made_by_document {
-            run_if_changed(work, job, "makeindex", &[], &entries);
+            run_if_changed(work, job, "makeindex", args, &entries);
         }
     }
 }
