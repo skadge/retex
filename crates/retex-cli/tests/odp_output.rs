@@ -35,6 +35,7 @@ const DECK: &str = r"\documentclass{beamer}
     \item<2-> Later
   \end{itemize}
   See \href{https://example.org}{the site}.
+  \href{run:clip.mp4?start=2&noaudio}{\rule{2cm}{1cm}}
   \note{A note.}
 \end{frame}
 \end{document}
@@ -50,6 +51,7 @@ fn beamer_slides_titles_lists_and_formulas() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("deck.tex"), DECK).unwrap();
+    std::fs::write(dir.join("clip.mp4"), b"not really a video").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "-interaction=nonstopmode",
@@ -125,6 +127,14 @@ fn beamer_slides_titles_lists_and_formulas() {
         last.contains("presentation:class=\"notes\"><draw:text-box><text:p>A note.</text:p>"),
         "{last}"
     );
+    // The video that the link launches plays in place, embedded, without
+    // the player options of the link.
+    assert!(
+        last.contains("<draw:plugin xlink:href=\"Media/1-clip.mp4\""),
+        "{last}"
+    );
+    assert!(last.contains("<draw:param draw:name=\"Mute\" draw:value=\"true\"/>"));
+    assert!(manifest.contains("manifest:full-path=\"Media/1-clip.mp4\""));
     // The pictures are in the package and its manifest.
     for f in files.iter().filter(|f| f.0.starts_with("Pictures/")) {
         assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));

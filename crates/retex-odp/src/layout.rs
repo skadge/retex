@@ -488,7 +488,13 @@ fn media_type(path: &str) -> Option<&'static str> {
 /// The shape of a movie or sound of an annotation: a media player where
 /// the PDF has it, its file embedded.
 fn media_shape(a: &retex_svg::Annotation, styles: &mut Styles) -> Option<String> {
-    let file = a.file.as_deref()?;
+    // A launched file can carry player options (`clip.mp4?start=22&noaudio`).
+    let (file, query) = a
+        .file
+        .as_deref()?
+        .split_once('?')
+        .unwrap_or((a.file.as_deref()?, ""));
+    let flag = |k: &str| query.split('&').any(|o| o == k);
     let media = matches!(
         a.subtype.as_str(),
         "Movie" | "Sound" | "Screen" | "RichMedia"
@@ -503,10 +509,11 @@ fn media_shape(a: &retex_svg::Annotation, styles: &mut Styles) -> Option<String>
             .find(|(n, _)| n == k)
             .map(|(_, v)| v.as_str())
     };
-    let looped = matches!(opt("Mode"), Some("Repeat" | "Palindrome"));
+    let looped = matches!(opt("Mode"), Some("Repeat" | "Palindrome")) || flag("loop");
+    let muted = flag("noaudio") || flag("mute");
     let b = a.rect;
     Some(format!(
-        "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:plugin xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"application/vnd.sun.star.media\"><draw:param draw:name=\"Loop\" draw:value=\"{looped}\"/><draw:param draw:name=\"Mute\" draw:value=\"false\"/><draw:param draw:name=\"VolumeDB\" draw:value=\"0\"/><draw:param draw:name=\"Zoom\" draw:value=\"fit\"/></draw:plugin><svg:title>{}</svg:title></draw:frame>\n",
+        "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:plugin xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"application/vnd.sun.star.media\"><draw:param draw:name=\"Loop\" draw:value=\"{looped}\"/><draw:param draw:name=\"Mute\" draw:value=\"{muted}\"/><draw:param draw:name=\"VolumeDB\" draw:value=\"0\"/><draw:param draw:name=\"Zoom\" draw:value=\"fit\"/></draw:plugin><svg:title>{}</svg:title></draw:frame>\n",
         pt(b[0]),
         pt(b[1]),
         pt((b[2] - b[0]).max(1.0)),
