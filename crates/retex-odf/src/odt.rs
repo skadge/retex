@@ -123,6 +123,25 @@ impl Chunk<'_> {
     }
 }
 
+/// A page number in a page's head or foot: its middle from the text
+/// block's, its baseline from the block's top or bottom, its font.
+struct Footer {
+    head: bool,
+    x: f64,
+    dy: f64,
+    size: f64,
+    font: String,
+    color: [f64; 3],
+}
+
+/// Whether text is a page number (arabic or roman).
+fn is_page_number(t: &str) -> bool {
+    let t = t.trim();
+    !t.is_empty()
+        && t.len() <= 6
+        && (t.chars().all(|c| c.is_ascii_digit()) || t.chars().all(|c| "ivxlcdm".contains(c)))
+}
+
 /// The columns of the document's text.
 struct Columns {
     /// Their number, width and the space between them.
@@ -201,6 +220,8 @@ struct Flow<'a> {
     sequences: Vec<String>,
     /// The tables so far.
     tables: usize,
+    /// The page numbers in the pages' feet.
+    footers: Vec<Footer>,
     /// The paragraphs converted (those in paragraphs are met again).
     done: HashSet<(usize, usize)>,
 }
@@ -234,6 +255,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         sequences: Vec::new(),
         tables: 0,
         done: HashSet::new(),
+        footers: Vec::new(),
     };
     for (k, page) in pages.iter().enumerate() {
         let data = c.pages.get(k).unwrap_or(&empty);
@@ -336,31 +358,114 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
     let b = pages
         .first()
         .map_or([72.0, 72.0, w - 144.0, h - 144.0], |p| block(0, p));
+    let foot = footer(&flow.footers, pages.len(), h, b, &mut styles);
     let styles_xml = format!(
         "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
          <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
-         <office:styles>\n{}{STYLES}{}</office:styles>\n\
+         <office:styles>\n{}{STYLES}{}{}</office:styles>\n\
          <office:automatic-styles>\n\
-         <style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\"/></style:page-layout>\n\
+         <style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\"/>{}</style:page-layout>\n\
          </office:automatic-styles>\n\
          <office:master-styles>\n\
-         <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/>\n\
+         <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{}</style:master-page>\n\
          </office:master-styles>\n\
          </office:document-styles>\n",
         language(c.pages.iter().find_map(|p| p.language.as_deref())),
         outline_style(),
+        foot.style,
         pt(w),
         pt(h),
-        pt(b[1].max(0.0)),
-        pt((h - b[1] - b[3]).max(0.0)),
+        pt(foot.top.unwrap_or(b[1]).max(0.0)),
+        pt(foot.bottom.unwrap_or(h - b[1] - b[3]).max(0.0)),
         pt(b[0].max(0.0)),
         pt((w - b[0] - b[2]).max(0.0)),
         if w > h { "landscape" } else { "portrait" },
+        foot.layout,
+        foot.master,
     );
     let title = (!title.is_empty()).then_some(title.as_str());
     Converted {
         data: package(MIME, &content, &styles_xml, &files, title),
         warnings,
+    }
+}
+
+/// The page's head or foot (see [`footer`]).
+struct Foot {
+    /// The paragraph style of its text, the properties of the page's
+    /// layout and master page, and the page's top and bottom margins.
+    style: String,
+    layout: String,
+    master: String,
+    top: Option<f64>,
+    bottom: Option<f64>,
+}
+
+/// The page's head or foot: the page number, where TeX put it on most
+/// pages (`count` pages of height `h`, text block `block`).
+fn footer(numbers: &[Footer], count: usize, h: f64, block: [f64; 4], styles: &mut Styles) -> Foot {
+    let heads = numbers.iter().filter(|f| f.head).count();
+    let head = heads * 2 > numbers.len();
+    let numbers: Vec<&Footer> = numbers.iter().filter(|f| f.head == head).collect();
+    if numbers.is_empty() || numbers.len() * 2 < count {
+        return Foot {
+            style: String::new(),
+            layout: String::new(),
+            master: String::new(),
+            top: None,
+            bottom: None,
+        };
+    }
+    let mut dys: Vec<f64> = numbers.iter().map(|f| f.dy).collect();
+    dys.sort_by(f64::total_cmp);
+    let dy = dys[dys.len() / 2];
+    let f = numbers[numbers.len() / 2];
+    let centred = numbers.iter().filter(|f| f.x.abs() < 10.0).count();
+    let right = numbers.iter().filter(|f| f.x >= 10.0).count();
+    let align = if centred * 2 >= numbers.len() {
+        "center"
+    } else if right * 2 >= numbers.len() {
+        "end"
+    } else {
+        "start"
+    };
+    let face = styles.fonts.get(&f.font);
+    let text = text_props(face, f.size, f.color, 0.0);
+    // The head or foot: from the number's line to the text block; the
+    // page's margin beyond it.
+    let line = 1.2 * f.size;
+    let (name, element) = if head {
+        ("Header", "header")
+    } else {
+        ("Footer", "footer")
+    };
+    let (space, edge) = if head {
+        ((dy - 0.3 * f.size).max(0.0), block[1] - dy - 0.9 * f.size)
+    } else {
+        (
+            (dy + 0.3 * f.size - line).max(0.0),
+            h - (block[1] + block[3] + dy + 0.3 * f.size),
+        )
+    };
+    let gap = if head {
+        "fo:margin-bottom"
+    } else {
+        "fo:margin-top"
+    };
+    Foot {
+        style: format!(
+            "<style:style style:name=\"{name}\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"><style:paragraph-properties fo:text-align=\"{align}\"/>{text}</style:style>\n"
+        ),
+        layout: format!(
+            "<style:{element}-style><style:header-footer-properties fo:min-height=\"{}\" {gap}=\"{}\"/></style:{element}-style>",
+            pt(line),
+            pt(space)
+        ),
+        master: format!(
+            "<style:{element}><text:p text:style-name=\"{name}\"><text:page-number text:select-page=\"current\">1</text:page-number></text:p></style:{element}>"
+        ),
+        top: head.then_some(edge),
+        bottom: (!head).then_some(edge),
     }
 }
 
@@ -858,6 +963,24 @@ impl<'a> Flow<'a> {
                 Part::Label(_) => None,
             })
             .collect();
+        // A page number in the head or the foot: where it is.
+        let (top, bottom) = (ctx.block[1], ctx.block[1] + ctx.block[3]);
+        for (p, b) in loose.iter().zip(&boxes) {
+            if let (Part::Run(r), Some(b)) = (p, b)
+                && (b[3] > bottom + 2.0 || r.y < top - 2.0)
+                && is_page_number(&r.text)
+            {
+                styles.fonts.get(&r.font);
+                self.footers.push(Footer {
+                    head: r.y < top,
+                    x: (b[0] + b[2]) / 2.0 - (ctx.block[0] + ctx.block[2] / 2.0),
+                    dy: if r.y < top { top - r.y } else { r.y - bottom },
+                    size: r.size,
+                    font: r.font.clone(),
+                    color: r.color,
+                });
+            }
+        }
         let parts: Vec<(Part, [f64; 4])> = loose
             .drain(..)
             .zip(boxes)

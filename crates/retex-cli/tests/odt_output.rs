@@ -176,6 +176,12 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     // The page: the PDF's, its margins LaTeX's text block.
     let styles = file("styles.xml");
     assert!(styles.contains("fo:page-width=\"612pt\""), "{styles}");
+    // The page number in the foot is a field in the page's foot, not text
+    // of the body.
+    assert!(styles.contains(
+        "<style:footer><text:p text:style-name=\"Footer\"><text:page-number text:select-page=\"current\">"
+    ));
+    assert!(!content.contains(">1</text:span></text:p>\n</office:text>"));
     // The pictures and fonts are in the package and its manifest.
     for f in files
         .iter()
