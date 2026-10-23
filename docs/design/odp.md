@@ -26,7 +26,7 @@ also knows where each mark is:
 | formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed) |
 | TikZ/pgf pictures | `\pgfsys@beginpicture`/`\pgfsys@endpicture` | `picture` |
 | beamer's parts | `\addtobeamertemplate` on frametitle, headline, footline, sidebars, navigation symbols, backgrounds; the title page's `\inserttitle` & co | `title`, `header`, `footer`, … , `doctitle`, `subtitle`, `author`, `institute`, `date` |
-| frames and overlays | `pre_shipout_filter` | a point with beamer's frame and slide numbers |
+| frames and overlays | `\frame` counted; `pre_shipout_filter` | a point with the frame's count, beamer's slide number and frame-break page |
 | notes | beamer's `\beamer@framenotesend`: the notes typeset in a box, their text extracted | a point with the text |
 
 **In Rust.** `retex-svg` interprets the PDF's content streams (as for the
@@ -69,6 +69,9 @@ marks of each page and lays it out:
   link's box (runs are cut at the box's edges); links to pages go to
   their slides.
 - **Notes** (`\note`) go to the slide's notes page.
+- **Transitions** (`\transdissolve`, `\transwipe`, …, from the pages'
+  `/Trans`) become slide transitions, `\transduration` (`/Dur`) a timed
+  advance.
 - **Movies and sounds** (`multimedia`'s `\movie`, `\sound`, and links
   that launch a media file) become media players (`draw:plugin`) where
   the PDF has them, the file embedded in the package (`Media/`).
@@ -86,7 +89,6 @@ paragraph, the notes, the links and the embedded video.
   in a line of text.
 - Formulas could become LibreOffice Math objects (MathML, e.g. from
   `luamml`); themes could become master pages (what is the same on all
-  slides); `media9`'s RichMedia annotations and beamer's transitions
-  are not converted yet.
+  slides); `media9`'s RichMedia annotations are not converted yet.
 - Text that is not in paragraphs (TikZ node text, `\hbox`es) is kept in
   pictures or in frames of one line each.
