@@ -119,8 +119,10 @@ paragraph, the notes, the links and the embedded video.
   pages). The title, authors and date are paragraphs of their styles, the
   title the document's; the abstract's paragraphs are `Abstract`.
 - **Formulas and pictures** are pictures anchored as characters, at their
-  place in the line; displayed ones and pictures between paragraphs are
-  paragraphs of their own, where TeX put them (centred, or from the left).
+  place in the line, on its baseline; displayed ones and pictures between
+  paragraphs are paragraphs of their own, where TeX put them (centred, or
+  from the left), a formula's number at the column's right edge. The
+  cells of displayed alignments are pictures in the lines of their rows.
 - **Footnotes** are `text:note`s, their text at the first mark in the
   text with its label (LaTeX's symbols are the notes' labels); texts
   without a mark (`\thanks` in most classes) stay paragraphs.
