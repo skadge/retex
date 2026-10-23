@@ -10,6 +10,9 @@
 #
 # The tests are not run here: before a release, `cargo xtask ci --full` and
 # `cargo xtask cross --wine` (CONTRIBUTING.md).
+#
+# The same pipelines publish the browser version on GitLab Pages ("pages"
+# job, docs/design/browser.md).
 
 workflow:
   rules:
@@ -19,6 +22,7 @@ workflow:
 stages:
   - build
   - release
+  - deploy
 
 variables:
   PACKAGE_URL: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retex
@@ -138,3 +142,42 @@ release:
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-x86_64-macos.tar.gz
           filepath: /retex-x86_64-macos.tar.gz
           link_type: package
+
+# The browser version on GitLab Pages: the WebAssembly module, the editor
+# page and the TeX tree, chosen by typesetting web/tree.txt's documents
+# with the TeX Live of the image (`cargo xtask wasm --site`). The files are
+# also written compressed: GitLab Pages sends those to browsers that take
+# them.
+pages:
+  stage: deploy
+  image: texlive/texlive:latest
+  needs:
+    - job: build
+      optional: true
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
+    RUSTUP_HOME: ${CI_PROJECT_DIR}/.rustup-home
+    WASI_SDK: "34"
+  cache:
+    key: pages
+    paths:
+      - .cargo-home/registry
+  script:
+    - |
+      set -eu
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev xz-utils
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+        sh -s -- -y --profile minimal --default-toolchain stable
+      export PATH=$CARGO_HOME/bin:$PATH
+      rustup toolchain install nightly --profile minimal --component rust-src
+      curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK/wasi-sdk-$WASI_SDK.0-x86_64-linux.tar.gz" |
+        tar xz -C /opt
+      export WASI_SDK_PATH=/opt/wasi-sdk-$WASI_SDK.0-x86_64-linux
+      cargo xtask wasm --site public
+      find public -type f -size +1k ! -name '*.gz' -exec gzip -k -9 {} +
+      du -sh public
+  artifacts:
+    paths:
+      - public
+  pages: true
