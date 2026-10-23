@@ -28,10 +28,30 @@ pub enum Block<'a> {
 
 pub enum Part<'a> {
     Run(&'a Run),
-    /// A picture: the sequence drawn as a picture, if one.
-    Hole(Option<usize>),
+    /// A picture in a line.
+    Hole(Hole<'a>),
     /// A list item's label.
     Label(&'a Node),
+}
+
+/// A picture in a line of a paragraph.
+#[derive(Clone, Copy)]
+pub enum Hole<'a> {
+    Image(&'a Picture),
+    /// A formula that is not all text.
+    Math(&'a Node),
+    /// Another sequence drawn as a picture.
+    Region(&'a Node),
+}
+
+impl Hole<'_> {
+    /// The sequence of a picture other than a formula.
+    pub fn region(&self) -> Option<usize> {
+        match self {
+            Hole::Region(n) => Some(n.id),
+            _ => None,
+        }
+    }
 }
 
 /// The presentation class of the text of a role.
@@ -86,7 +106,7 @@ pub fn para_parts<'a>(
             Item::Run(r) if r.taken => parts.push(Part::Run(r)),
             Item::Run(_) => {}
             Item::Image(i) => {
-                parts.push(Part::Hole(None));
+                parts.push(Part::Hole(Hole::Image(i)));
                 inner.push(Block::Image(i));
             }
             // Mathematics: its text, then its picture (if some of it is not
@@ -95,13 +115,13 @@ pub fn para_parts<'a>(
                 let runs = n.runs();
                 parts.extend(runs.iter().filter(|r| r.taken).map(|r| Part::Run(r)));
                 if runs.iter().any(|r| !r.taken) {
-                    parts.push(Part::Hole(None));
+                    parts.push(Part::Hole(Hole::Math(n)));
                     inner.push(Block::Region(n));
                 }
             }
             Item::Node(n) if n.role == "label" => parts.push(Part::Label(n)),
             Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
-                parts.push(Part::Hole(Some(n.id)));
+                parts.push(Part::Hole(Hole::Region(n)));
                 inner.push(Block::Region(n));
             }
             // A paragraph in a line (a box of text): a frame of its own.
@@ -204,7 +224,23 @@ pub struct Styles<'a> {
     pub media: HashMap<String, String>,
 }
 
-impl Styles<'_> {
+impl<'a> Styles<'a> {
+    pub fn new(fonts: Fonts<'a>, read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Styles<'a> {
+        Styles {
+            fonts,
+            text: StyleSet::new("text", "T"),
+            para: StyleSet::new("paragraph", "P"),
+            lists: StyleSet::new_list("L"),
+            graphic: StyleSet::new("graphic", "gr"),
+            images: HashMap::new(),
+            files: Vec::new(),
+            links: Vec::new(),
+            slide_of_page: Vec::new(),
+            read_file,
+            media: HashMap::new(),
+        }
+    }
+
     /// The link of an annotation, if one: a URI or a slide.
     pub fn href(&self, a: &retex_svg::Annotation) -> Option<String> {
         if let Some(u) = &a.uri {
@@ -288,46 +324,59 @@ pub fn spans(
             out.push_str("<text:tab/>");
             text = text.trim_start().to_owned();
         }
-        // The run in pieces in and out of links' boxes.
-        let prefix = text.chars().count().saturating_sub(r.text.chars().count());
-        let my = r.y - r.size * 0.3;
-        let link_at = |i: usize| -> Option<&String> {
-            let i = i.checked_sub(prefix)?;
-            let x0 = *r.char_x.get(i)?;
-            let x1 = r.char_x.get(i + 1).copied().unwrap_or(r.x1);
-            let mx = (x0 + x1) / 2.0;
-            styles
-                .links
-                .iter()
-                .find(|(b, _)| b[0] <= mx && mx <= b[2] && b[1] <= my && my <= b[3])
-                .map(|(_, h)| h)
-        };
-        let chars: Vec<char> = text.chars().collect();
-        let mut start = 0;
-        while start < chars.len() {
-            let link = link_at(start).cloned();
-            let mut end = start + 1;
-            while end < chars.len() && link_at(end) == link.as_ref() {
-                end += 1;
-            }
-            let piece: String = chars[start..end].iter().collect();
-            let body = match link {
-                Some(href) => format!(
-                    "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
-                    escape(&href),
-                    text_content(&piece)
-                ),
-                None => text_content(&piece),
-            };
-            let _ = write!(
-                out,
-                "<text:span text:style-name=\"{style}\">{body}</text:span>"
-            );
-            start = end;
-        }
+        let prefix = text.chars().count() as isize - r.text.chars().count() as isize;
+        out.push_str(&linked(r, &text, prefix, &style, &styles.links));
         prev = Some(r);
     }
     (out, ascent, descent)
+}
+
+/// Text `text` of run `r` (`prefix` more characters before the run's,
+/// spaces) in spans of style `style`, in pieces in and out of the boxes
+/// of `links`.
+pub fn linked(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    style: &str,
+    links: &[([f64; 4], String)],
+) -> String {
+    let mut out = String::new();
+    let my = r.y - r.size * 0.3;
+    let link_at = |i: usize| -> Option<&String> {
+        let i = usize::try_from(i as isize - prefix).ok()?;
+        let x0 = *r.char_x.get(i)?;
+        let x1 = r.char_x.get(i + 1).copied().unwrap_or(r.x1);
+        let mx = (x0 + x1) / 2.0;
+        links
+            .iter()
+            .find(|(b, _)| b[0] <= mx && mx <= b[2] && b[1] <= my && my <= b[3])
+            .map(|(_, h)| h)
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let mut start = 0;
+    while start < chars.len() {
+        let link = link_at(start).cloned();
+        let mut end = start + 1;
+        while end < chars.len() && link_at(end) == link.as_ref() {
+            end += 1;
+        }
+        let piece: String = chars[start..end].iter().collect();
+        let body = match link {
+            Some(href) => format!(
+                "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
+                escape(&href),
+                text_content(&piece)
+            ),
+            None => text_content(&piece),
+        };
+        let _ = write!(
+            out,
+            "<text:span text:style-name=\"{style}\">{body}</text:span>"
+        );
+        start = end;
+    }
+    out
 }
 
 pub fn tab_stops(tabs: &[f64]) -> String {
@@ -404,7 +453,10 @@ impl<'a> Para<'a> {
         }
         let mut label_pic = None;
         // The label LaTeX marked: its text, or its picture.
-        if let Some(Part::Label(n)) = parts.iter().find(|p| !matches!(p, Part::Hole(None))) {
+        if let Some(Part::Label(n)) = parts
+            .iter()
+            .find(|p| !matches!(p, Part::Hole(h) if h.region().is_none()))
+        {
             label = n.runs().into_iter().filter(|r| r.taken).collect();
             // A word (description lists): text, at the start of the line.
             if is_word_label(&label) {
@@ -423,16 +475,16 @@ impl<'a> Para<'a> {
             for p in parts {
                 match p {
                     Part::Run(_) | Part::Label(_) => break,
-                    Part::Hole(Some(id)) => {
-                        if let Some(&(_, b)) = regions.iter().find(|r| r.0 == *id)
+                    Part::Hole(h) => {
+                        if let Some(id) = h.region()
+                            && let Some(&(_, b)) = regions.iter().find(|r| r.0 == id)
                             && b[0] <= b[2]
                             && b[2] <= l + 0.3
                         {
-                            label_pic = Some((*id, b));
+                            label_pic = Some((id, b));
                             break;
                         }
                     }
-                    Part::Hole(None) => {}
                 }
             }
         }
@@ -631,4 +683,138 @@ pub fn media_type(path: &str) -> Option<&'static str> {
         "m4a" => "audio/mp4",
         _ => return None,
     })
+}
+
+/// The lists of paragraphs (each with the left edge its list's indents
+/// are from; `None`: what is not a paragraph, which ends a list): the
+/// list of each, a new one where a top-level label changes kind (an
+/// itemize after an enumerate), and each list's style (`None` for what
+/// is outside lists).
+pub fn lists(
+    paras: &[Option<(&Para, f64)>],
+    styles: &mut Styles,
+) -> (Vec<usize>, Vec<Option<String>>) {
+    let mut segment = vec![0usize; paras.len()];
+    let mut seg = 0;
+    let mut kind: Option<String> = None;
+    for (k, p) in paras.iter().enumerate() {
+        match p {
+            Some((p, _)) if p.depth > 0 => {
+                if p.depth == 1 && (!p.label.is_empty() || p.label_pic.is_some()) {
+                    let key = if p.label.is_empty() {
+                        "picture".into()
+                    } else {
+                        label_kind(&p.label)
+                    };
+                    if kind.as_ref().is_some_and(|k| *k != key) {
+                        seg += 1;
+                    }
+                    kind = Some(key);
+                }
+            }
+            _ => {
+                if kind.take().is_some() {
+                    seg += 1;
+                }
+            }
+        }
+        segment[k] = seg;
+    }
+    // Each list's style: a level for each depth, from its first label.
+    let mut list_styles = Vec::new();
+    for s in 0..=seg {
+        let members: Vec<(&Para, f64)> = paras
+            .iter()
+            .zip(&segment)
+            .filter_map(|(p, k)| p.filter(|p| *k == s && p.0.depth > 0))
+            .collect();
+        let max_depth = members.iter().map(|p| p.0.depth).max().unwrap_or(0);
+        if max_depth == 0 {
+            list_styles.push(None);
+            continue;
+        }
+        let mut levels = String::new();
+        for d in 1..=max_depth {
+            let p = members
+                .iter()
+                .find(|p| p.0.depth == d && (!p.0.label.is_empty() || p.0.label_pic.is_some()));
+            if let Some(&(p, left)) = p
+                && p.label.is_empty()
+                && let Some((name, b)) = &p.bullet
+            {
+                let _ = write!(
+                    levels,
+                    "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\" fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
+                    pt((b[0] - left).max(0.0)),
+                    pt((p.l - b[0]).max(0.0)),
+                    pt(b[2] - b[0]),
+                    pt(b[3] - b[1])
+                );
+                continue;
+            }
+            let (label, indent, width, size) = match p {
+                Some(&(p, left)) => (
+                    p.label.as_slice(),
+                    p.label[0].x0 - left,
+                    p.l - p.label[0].x0,
+                    p.lines[0].runs[0].0.size,
+                ),
+                None => (&[][..], 0.0, 0.0, 10.0),
+            };
+            levels.push_str(&list_level(d, label, indent, width, size, styles));
+        }
+        list_styles.push(Some(styles.lists.get(levels)));
+    }
+    (segment, list_styles)
+}
+
+/// The lists open around the paragraphs being written.
+#[derive(Default)]
+pub struct Nesting {
+    /// The list (see [`lists`]) and how many levels are open.
+    current: Option<usize>,
+    open: usize,
+}
+
+impl Nesting {
+    /// Opens and closes lists for a paragraph of list `segment` at depth
+    /// `depth` (0: outside lists), a new item if it is `labelled`; the
+    /// list's style is `style`.
+    pub fn to(
+        &mut self,
+        out: &mut String,
+        segment: usize,
+        depth: usize,
+        labelled: bool,
+        style: Option<&str>,
+    ) {
+        if self.current != Some(segment) {
+            self.close(out);
+            self.current = Some(segment);
+        }
+        while self.open > depth {
+            out.push_str("</text:list-item></text:list>");
+            self.open -= 1;
+        }
+        if depth > 0 && self.open == depth && labelled {
+            out.push_str("</text:list-item><text:list-item>");
+        }
+        while self.open < depth {
+            match (style, self.open) {
+                (Some(ls), 0) => {
+                    let _ = write!(out, "<text:list text:style-name=\"{ls}\"><text:list-item>");
+                }
+                _ => out.push_str("<text:list><text:list-item>"),
+            }
+            self.open += 1;
+        }
+    }
+
+    /// Closes the lists open.
+    pub fn close(&mut self, out: &mut String) {
+        while self.open > 0 {
+            out.push_str("</text:list-item></text:list>");
+            self.open -= 1;
+        }
+    }
 }

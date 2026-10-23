@@ -163,7 +163,21 @@ impl StyleSet {
 
     /// The name of the style with the elements `body` (its properties).
     pub fn get(&mut self, body: String) -> String {
-        if let Some(n) = self.keys.get(&body) {
+        self.style(None, body)
+    }
+
+    /// The name of the style with the elements `body` whose parent is
+    /// the common style `parent`.
+    pub fn get_child(&mut self, parent: &str, body: String) -> String {
+        self.style(Some(parent), body)
+    }
+
+    fn style(&mut self, parent: Option<&str>, body: String) -> String {
+        let key = match parent {
+            Some(p) => format!("{p}|{body}"),
+            None => body.clone(),
+        };
+        if let Some(n) = self.keys.get(&key) {
             return n.clone();
         }
         let name = format!("{}{}", self.prefix, self.keys.len() + 1);
@@ -173,13 +187,16 @@ impl StyleSet {
                 "<text:list-style style:name=\"{name}\">{body}</text:list-style>"
             );
         } else {
+            let parent = parent.map_or(String::new(), |p| {
+                format!(" style:parent-style-name=\"{}\"", escape(p))
+            });
             let _ = writeln!(
                 self.xml,
-                "<style:style style:name=\"{name}\" style:family=\"{}\">{body}</style:style>",
+                "<style:style style:name=\"{name}\" style:family=\"{}\"{parent}>{body}</style:style>",
                 self.family
             );
         }
-        self.keys.insert(body, name.clone());
+        self.keys.insert(key, name.clone());
         name
     }
 }

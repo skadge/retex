@@ -21,8 +21,7 @@ use retex_image::pdf::PdfFile;
 use crate::collect::{Collector, PageData, Probe};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
-    Block, Line, Para, Part, Styles, blocks, label_kind, lines, list_level, media_type, spans,
-    tab_stops,
+    Block, Line, Nesting, Para, Part, Styles, blocks, lines, lists, media_type, spans, tab_stops,
 };
 use crate::picture::{cut_group, draws, prune, region_picture, strip_marks};
 use crate::styles::{Fonts, StyleSet, escape, pt};
@@ -37,19 +36,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
     let mut files: Vec<(String, &'static str, Vec<u8>)> = Vec::new();
-    let mut styles = Styles {
-        fonts: probe.fonts,
-        text: StyleSet::new("text", "T"),
-        para: StyleSet::new("paragraph", "P"),
-        lists: StyleSet::new_list("L"),
-        graphic: StyleSet::new("graphic", "gr"),
-        images: Default::default(),
-        files: Vec::new(),
-        links: Vec::new(),
-        slide_of_page: Vec::new(),
-        read_file: opts.read_file,
-        media: Default::default(),
-    };
+    let mut styles = Styles::new(probe.fonts, opts.read_file);
     // The slides: the pages of a beamer frame make one.
     let frame_of = |k: usize| c.pages.get(k).and_then(|d| d.frame);
     let continues =
@@ -161,7 +148,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         pt(h)
     );
     Converted {
-        data: package(MIME, &content, &styles_xml, &files),
+        data: package(MIME, &content, &styles_xml, &files, None),
         warnings,
     }
 }
@@ -712,78 +699,12 @@ fn text_frame(paras: &[&Para], ids: &[Option<String>], id: &str, styles: &mut St
     };
     let left = paras.iter().map(|p| p.left()).fold(f64::MAX, f64::min);
     let right = paras.iter().map(|p| p.r).fold(f64::MIN, f64::max);
-    // The lists: paragraphs in lists, a new one where a top-level label
-    // changes kind (an itemize after an enumerate).
-    let mut segment = vec![0usize; paras.len()];
-    let mut seg = 0;
-    let mut kind: Option<String> = None;
-    for (k, p) in paras.iter().enumerate() {
-        if p.depth == 0 {
-            if kind.take().is_some() {
-                seg += 1;
-            }
-        } else if p.depth == 1 && (!p.label.is_empty() || p.label_pic.is_some()) {
-            let key = if p.label.is_empty() {
-                "picture".into()
-            } else {
-                label_kind(&p.label)
-            };
-            if kind.as_ref().is_some_and(|k| *k != key) {
-                seg += 1;
-            }
-            kind = Some(key);
-        }
-        segment[k] = seg;
-    }
-    // Each list's style: a level for each depth, from its first label.
-    let mut list_styles = Vec::new();
-    for s in 0..=seg {
-        let members: Vec<&Para> = paras
-            .iter()
-            .zip(&segment)
-            .filter(|(p, k)| **k == s && p.depth > 0)
-            .map(|(p, _)| *p)
-            .collect();
-        let max_depth = members.iter().map(|p| p.depth).max().unwrap_or(0);
-        if max_depth == 0 {
-            list_styles.push(None);
-            continue;
-        }
-        let mut levels = String::new();
-        for d in 1..=max_depth {
-            let p = members
-                .iter()
-                .find(|p| p.depth == d && (!p.label.is_empty() || p.label_pic.is_some()));
-            if let Some(p) = p
-                && p.label.is_empty()
-                && let Some((name, b)) = &p.bullet
-            {
-                let _ = write!(
-                    levels,
-                    "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\" fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
-                    pt((b[0] - left).max(0.0)),
-                    pt((p.l - b[0]).max(0.0)),
-                    pt(b[2] - b[0]),
-                    pt(b[3] - b[1])
-                );
-                continue;
-            }
-            let (label, indent, width, size) = match p {
-                Some(p) => (
-                    p.label.as_slice(),
-                    p.label[0].x0 - left,
-                    p.l - p.label[0].x0,
-                    p.lines[0].runs[0].0.size,
-                ),
-                None => (&[][..], 0.0, 0.0, 10.0),
-            };
-            levels.push_str(&list_level(d, label, indent, width, size, styles));
-        }
-        list_styles.push(Some(styles.lists.get(levels)));
-    }
-    let mut current = usize::MAX;
+    let (segment, list_styles) = lists(
+        &paras.iter().map(|p| Some((*p, left))).collect::<Vec<_>>(),
+        styles,
+    );
+    let mut nesting = Nesting::default();
     let mut out = String::new();
-    let mut open = 0;
     let mut cursor: Option<f64> = None;
     let mut top = 0.0;
     let mut bottom = 0.0;
@@ -865,35 +786,11 @@ fn text_frame(paras: &[&Para], ids: &[Option<String>], id: &str, styles: &mut St
         };
         let para_xml = format!("<text:p text:style-name=\"{pstyle}\"{pid}>{text}</text:p>");
         let d = if list { p.depth } else { 0 };
-        if segment[k] != current {
-            while open > 0 {
-                out.push_str("</text:list-item></text:list>");
-                open -= 1;
-            }
-            current = segment[k];
-        }
-        while open > d {
-            out.push_str("</text:list-item></text:list>");
-            open -= 1;
-        }
-        if d > 0 && open == d && (!p.label.is_empty() || p.label_pic.is_some()) {
-            out.push_str("</text:list-item><text:list-item>");
-        }
-        while open < d {
-            match (list_style, open) {
-                (Some(ls), 0) => {
-                    let _ = write!(out, "<text:list text:style-name=\"{ls}\"><text:list-item>");
-                }
-                _ => out.push_str("<text:list><text:list-item>"),
-            }
-            open += 1;
-        }
+        let labelled = !p.label.is_empty() || p.label_pic.is_some();
+        nesting.to(&mut out, segment[k], d, labelled, list_style.as_deref());
         out.push_str(&para_xml);
     }
-    while open > 0 {
-        out.push_str("</text:list-item></text:list>");
-        open -= 1;
-    }
+    nesting.close(&mut out);
     format!(
         "<draw:frame draw:id=\"{id}\" xml:id=\"{id}\" {} draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:text-box>{out}</draw:text-box></draw:frame>\n",
         frame_style(

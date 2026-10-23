@@ -471,8 +471,9 @@ Build:
   -shell-escape          allow \\write18 and os.execute (default: restricted;
                          -no-shell-escape: never)
   -synctex=1             write <job>.synctex.gz for editors and viewers
-  -output-format=FMT     pdf (default), dvi, svg (one SVG file), or odp
-                         (an OpenDocument presentation, experimental)
+  -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
+                         OpenDocument presentation) or odt (an OpenDocument
+                         text document; both experimental)
   -draftmode             typeset without writing the PDF
 Files:
   -output-directory=DIR  write all output files to DIR
@@ -1234,10 +1235,14 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
 
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
 /// SVG document of all pages (see `retex-svg`), written in its place
-/// (`--output-format=odp`: an ODP presentation, see `retex-odf`).
+/// (`--output-format=odp` or `odt`: an OpenDocument file, see
+/// `retex-odf`).
 fn svg_output(args: &Args, r: &mut PassResult) {
-    if args.output_format == Some(cmdline::OutputFormat::Odp) {
-        return odp_output(args, r);
+    if args
+        .output_format
+        .is_some_and(cmdline::OutputFormat::is_odf)
+    {
+        return odf_output(args, r);
     }
     if args.output_format != Some(cmdline::OutputFormat::Svg) {
         return;
@@ -1271,11 +1276,15 @@ fn svg_output(args: &Args, r: &mut PassResult) {
     r.output = Some((svg_name, pages, c.svg.len() as u64));
 }
 
-/// `--output-format=odp`: the first line and job name that load
+/// `--output-format=odp` or `odt`: the first line and job name that load
 /// retex-odf's support code (it marks the document's structure for the
 /// conversion) before the document, whose name stays the job's.
-fn odp_first_line(args: &Args) -> Option<(String, Option<String>)> {
-    if args.output_format != Some(cmdline::OutputFormat::Odp) || args.ini {
+fn odf_first_line(args: &Args) -> Option<(String, Option<String>)> {
+    if !args
+        .output_format
+        .is_some_and(cmdline::OutputFormat::is_odf)
+        || args.ini
+    {
         return None;
     }
     let dir = cache_dir().join("odf");
@@ -1315,9 +1324,10 @@ fn odp_first_line(args: &Args) -> Option<(String, Option<String>)> {
     ))
 }
 
-/// `--output-format=odp`: after the final pass, the PDF file becomes an
-/// ODP presentation (see `retex-odf`), written in its place.
-fn odp_output(args: &Args, r: &mut PassResult) {
+/// `--output-format=odp` or `odt`: after the final pass, the PDF file
+/// becomes an ODP presentation or an ODT text document (see
+/// `retex-odf`), written in its place.
+fn odf_output(args: &Args, r: &mut PassResult) {
     let Some((name, pages, _)) = r.output.clone() else {
         return;
     };
@@ -1366,27 +1376,29 @@ fn odp_output(args: &Args, r: &mut PassResult) {
         })
         .ok()
     };
-    let c = retex_odf::odp(
-        &pdf,
-        &retex_odf::Options {
-            find_font: &find_font,
-            read_file: &read_file,
-        },
-    );
+    let opts = retex_odf::Options {
+        find_font: &find_font,
+        read_file: &read_file,
+    };
+    let (c, ext) = if args.output_format == Some(cmdline::OutputFormat::Odt) {
+        (retex_odf::odt(&pdf, &opts), "odt")
+    } else {
+        (retex_odf::odp(&pdf, &opts), "odp")
+    };
     for w in &c.warnings {
-        eprintln!("retex: ODP output: {w}");
+        eprintln!("retex: {} output: {w}", ext.to_ascii_uppercase());
     }
-    let odp_name = std::path::Path::new(&name)
-        .with_extension("odp")
+    let out_name = std::path::Path::new(&name)
+        .with_extension(ext)
         .to_string_lossy()
         .into_owned();
-    let odp_path = dir.join(&odp_name);
-    if let Err(e) = std::fs::write(&odp_path, &c.data) {
-        eprintln!("retex: {}: {e}", odp_path.display());
+    let out_path = dir.join(&out_name);
+    if let Err(e) = std::fs::write(&out_path, &c.data) {
+        eprintln!("retex: {}: {e}", out_path.display());
         return;
     }
     let _ = std::fs::remove_file(&pdf_path);
-    r.output = Some((odp_name, pages, c.data.len() as u64));
+    r.output = Some((out_name, pages, c.data.len() as u64));
 }
 
 /// The stack size of the thread that runs the engine. TeX's procedures
@@ -1630,11 +1642,11 @@ fn run_main() -> ExitCode {
         report::early(&d);
         return ExitCode::from(1);
     }
-    let odp = odp_first_line(&args);
+    let odf = odf_first_line(&args);
     let opts = Options {
         ini: args.ini,
         interaction: interaction(&args, friendly),
-        job_name: odp
+        job_name: odf
             .as_ref()
             .map_or_else(|| args.job_name.clone(), |o| o.1.clone()),
         output_dir: match &args.output_dir {
@@ -1644,7 +1656,7 @@ fn run_main() -> ExitCode {
             None if friendly && !args.no_aux_dir && args.shell_escape != Some(1) => aux_dir(&args),
             None => None,
         },
-        first_line: odp.map_or_else(|| args.rest.join(" "), |o| o.0),
+        first_line: odf.map_or_else(|| args.rest.join(" "), |o| o.0),
         file_line_error: args.file_line_error,
         // One date for all passes.
         epoch: Some(

@@ -1,13 +1,20 @@
 -- retex-odf.lua: loaded by retex before the document for
--- --output-format=odp. It marks the document's structure in the PDF with
--- marked content of tag /ODF, which the conversion to OpenDocument reads:
+-- --output-format=odp and odt. It marks the document's structure in the
+-- PDF with marked content of tag /ODF, which the conversion to
+-- OpenDocument reads:
 --
 --   paragraphs   /ODF <</R (p) /W hsize /A (j|l|r|c) /D listdepth
 --                  /M totalleftmargin /I parindent /B baselineskip
 --                  /E (environment)>> BDC
 --                at the start of the first line's box and EMC at the end
 --                of the last line's box, both at their positions (the
---                literals move the origin to the current point);
+--                literals move the origin to the current point); the
+--                ends of the other lines /ODF <</R (eol)>> DP, or
+--                (hyphen) after a hyphenation;
+--   headings     /H level /N number in the mark of a heading's paragraph
+--                (\@startsection's with a skip after; chapter heads, of
+--                level 0 and one number for their paragraphs);
+--   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
 --                scripts); (mathd): displayed;
@@ -20,6 +27,9 @@
 --   pages        /ODF <</Frame n /Slide k /Part p>> DP: the number of
 --                beamer's frame (counted by this code), the slide in it,
 --                and the page of a frame with frame breaks;
+--                /ODF <</TL x /TT y /TW w /TH h /Lang (name)>> DP:
+--                LaTeX's text block, from the page box's corner, and the
+--                language;
 --   notes        /ODF <</R (note) /T <UTF-8 text>>> DP: the text of
 --                beamer's notes of a slide.
 
@@ -51,6 +61,17 @@ end
 local HLIST = node.id("hlist")
 local VLIST = node.id("vlist")
 local RULE = node.id("rule")
+local GLUE = node.id("glue")
+local KERN = node.id("kern")
+local PENALTY = node.id("penalty")
+local DISC = node.id("disc")
+local WHATSIT = node.id("whatsit")
+local AUTOMATIC
+for k, v in pairs(node.subtypes("disc")) do
+  if v == "automatic" then
+    AUTOMATIC = k
+  end
+end
 
 -- The alignment of the paragraph being broken: from the stretch of
 -- \leftskip and \rightskip.
@@ -79,11 +100,15 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     return true
   end
   local env = token.get_macro("@currenvir") or ""
+  local heading = ""
+  if retexodf.heading then
+    heading = string.format(" /H %d /N %d", retexodf.heading, retexodf.headings)
+  end
   local props = string.format(
-    "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)>> BDC",
+    "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s>> BDC",
     num(tex.hsize), alignment(), count("@listdepth") or 0,
     num(dimen("@totalleftmargin")), num(tex.parindent),
-    num(tex.baselineskip and tex.baselineskip.width), env:gsub("[()\\]", ""))
+    num(tex.baselineskip and tex.baselineskip.width), env:gsub("[()\\]", ""), heading)
   local b = literal(props)
   if first.head then
     first.head = node.insert_before(first.head, first.head, b)
@@ -95,6 +120,21 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     node.insert_after(last.head, node.tail(last.head), e)
   else
     last.head = e
+  end
+  -- The ends of the lines but the last, (hyphen) where a line is broken
+  -- at a hyphenation (not after a hyphen of the text).
+  for n in node.traverse_id(HLIST, head) do
+    local d = n ~= last and n.head and node.tail(n.head)
+    while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT) do
+      d = d.prev
+    end
+    if d then
+      local hyphen = d.id == DISC and d.subtype ~= AUTOMATIC
+      node.insert_after(n.head, d, literal(hyphen and "/ODF <</R (hyphen)>> DP" or "/ODF <</R (eol)>> DP"))
+    end
+  end
+  if not retexodf.keep then
+    retexodf.heading = nil
   end
   return true
 end, "retexodf.paragraphs")
@@ -112,18 +152,21 @@ local function built(h)
   return false
 end
 
-local WHATSIT = node.id("whatsit")
 local LITERAL = node.subtype("pdf_literal")
 
 -- Whether a list holds paragraphs (beamer's columns are vertically
--- centred in mathematics: not a formula).
-local function holds_paragraphs(h)
+-- centred in mathematics: not a formula) or a title page's parts (in
+-- tabulars, set in mathematics).
+local function holds_text(h)
   for n in node.traverse(h) do
-    if n.id == WHATSIT and n.subtype == LITERAL and n.data
-        and n.data:find("/ODF <</R (p)", 1, true) then
-      return true
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if role == "p" or role == "doctitle" or role == "subtitle" or role == "author"
+          or role == "institute" or role == "date" then
+        return true
+      end
     end
-    if (n.id == HLIST or n.id == VLIST) and n.head and holds_paragraphs(n.head) then
+    if (n.id == HLIST or n.id == VLIST) and n.head and holds_text(n.head) then
       return true
     end
   end
@@ -131,7 +174,7 @@ local function holds_paragraphs(h)
 end
 
 luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
-  if not head or holds_paragraphs(head) then
+  if not head or holds_text(head) then
     return head
   end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
@@ -169,6 +212,16 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
   end
+  -- LaTeX's text block, from the page's top left corner: the page box
+  -- is the side margin and the text width wide.
+  local width = dimen("textwidth")
+  if width > 0 and box.head then
+    local lang = (token.get_macro("languagename") or "english"):gsub("[^%w]", "")
+    local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)>> DP",
+      num(box.width - width), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
+      num(width), num(dimen("textheight")), lang))
+    box.head = node.insert_before(box.head, box.head, p)
+  end
   -- The frames' own count: beamer's frame number stays the same for
   -- frames that are not counted (section pages).
   local frame = count("retexodf@frames")
@@ -189,7 +242,6 @@ end, "retexodf.pages")
 -- The text of a box: paragraphs on lines of their own, list items after
 -- a bullet (their labels left out).
 local GLYPH = node.id("glyph")
-local GLUE = node.id("glue")
 
 local function text_of(head, out, stack)
   for n in node.traverse(head) do
@@ -295,8 +347,39 @@ local tex_code = [[
   \def\pgfsys@endpicture{\retexodf@ep\retexodf@e}}%
 \let\retexodf@item\@item
 \def\@item[#1]{\retexodf@item[{\retexodf@b{label}#1\retexodf@e}]}%
+\def\retexodf@heading#1{\directlua{retexodf.heading = \number#1
+  retexodf.headings = (retexodf.headings or 0) + 1}}%
+\def\retexodf@latex{%
+  \ifdefined\maketitle
+    \let\retexodf@maketitle\maketitle
+    \def\maketitle{\retexodf@wrap\@title{doctitle}\retexodf@wrap\@author{author}%
+      \retexodf@wrap\@date{date}\retexodf@maketitle}%
+  \fi
+  \ifdefined\@startsection
+    \let\retexodf@startsection\@startsection
+    \def\@startsection##1##2{\def\retexodf@level{##2}\retexodf@startsection{##1}{##2}}%
+    \let\retexodf@sect\@sect
+    \def\@sect##1##2##3##4##5{\@tempskipa##5\relax
+      \ifdim\@tempskipa>\z@\retexodf@heading{##2}\fi
+      \retexodf@sect{##1}{##2}{##3}{##4}{##5}}%
+    \let\retexodf@ssect\@ssect
+    \def\@ssect##1##2##3{\@tempskipa##3\relax
+      \ifdim\@tempskipa>\z@\retexodf@heading\retexodf@level\fi
+      \retexodf@ssect{##1}{##2}{##3}}%
+    \let\retexodf@xsect\@xsect
+    \def\@xsect{\directlua{retexodf.heading = nil}\retexodf@xsect}%
+  \fi
+  \ifdefined\@makechapterhead
+    \retexodf@chapter\@makechapterhead
+    \retexodf@chapter\@makeschapterhead
+  \fi}%
+\def\retexodf@chapter#1{%
+  \expandafter\let\csname retexodf@\string#1\endcsname#1%
+  \edef#1##1{\noexpand\retexodf@heading\z@\noexpand\directlua{retexodf.keep = true}%
+    \expandafter\noexpand\csname retexodf@\string#1\endcsname{##1}%
+    \noexpand\directlua{retexodf.keep = nil retexodf.heading = nil}}}%
 \AtBeginDocument{%
-  \@ifclassloaded{beamer}{\retexodf@beamer}{}%
+  \@ifclassloaded{beamer}{\retexodf@beamer}{\retexodf@latex}%
   \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi}%
 ]]
 local lines = {}

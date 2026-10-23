@@ -10,6 +10,7 @@
 
 mod collect;
 mod odp;
+mod odt;
 mod package;
 mod para;
 mod picture;
@@ -43,4 +44,9 @@ pub struct Converted {
 /// Converts every page of `pdf` to a slide of an ODP presentation.
 pub fn odp(pdf: &PdfFile, opts: &Options) -> Converted {
     odp::convert(pdf, opts)
+}
+
+/// Converts the pages of `pdf` to the flowing text of an ODT document.
+pub fn odt(pdf: &PdfFile, opts: &Options) -> Converted {
+    odt::convert(pdf, opts)
 }
