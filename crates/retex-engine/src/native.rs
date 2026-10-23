@@ -211,6 +211,7 @@ pub static NATIVES: &[Native] = &[
     l3tl::TRIM_SPACES,
     latex::PGFUTIL_IFNEXTCHAR,
     latex::PGFKEYS_IFNEXTCHAR,
+    pgfkeys::UNPACK,
     pgfkeys::SPDEF,
     pgfkeys::ADD_PATH,
     pgfkeys::SPLIT_PATH,

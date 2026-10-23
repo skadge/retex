@@ -23,7 +23,7 @@ const DOC: &str = r"\documentclass{article}
 \makeatletter
 \newwrite\out \immediate\openout\out=\jobname.res
 \def\M#1{[\expandafter\meaning\csname#1\endcsname]}
-\def\S#1{\immediate\write\out{#1: \expandafter\string\lastnamedcs
+\def\S#1{\immediate\write\out{#1: \the\currentiflevel\space\expandafter\string\lastnamedcs
   \M{pgfkeyscurrentkey}\M{pgfkeyscurrentkeyRAW}\M{pgfkeyscurrentname}%
   \M{pgfkeyscurrentvalue}[\the\pgfkeys@pathtoks][\the\pgfkeys@temptoks]%
   \M{pgfkeys@possiblespace}\M{pgfkeys@possibleslash}\M{pgfkeys@code}%
@@ -39,7 +39,9 @@ const DOC: &str = r"\documentclass{article}
   /t/.unknown/.code={\S{unknown \pgfkeyscurrentname=#1}},
   /t/sub/.is family,
   /t/x/y/z/.code={\S{xyz=#1}},
-  r/.code={\T{r[\detokenize{#1}]}}}
+  r/.code={\T{r[\detokenize{#1}]}},
+  p/.code={\futurelet\nexttok\shownext}}
+\def\shownext{\T{next: \meaning\nexttok, \the\currentiflevel}}
 \def\kk{a}
 \long\def\BODY{
 \pgfkeys{/t/.cd, a=1, a = 2 , a= {3} , a={ 4 }, a=  {{5}}  , a={{6}},
@@ -49,7 +51,8 @@ const DOC: &str = r"\documentclass{article}
 \pgfkeys{/t/.cd, h/.try=1, a/.try=2, {a}=7, a=\relax, a={##}, \kk=8, \kk ,
   r= { {a} } , r={{{a}}}, r= {{a}}, r={ a }, r=, r= , r={}, r={ }, r={{}},
   r=\@sptoken, r= {a}{b} , r={a} {b}, r=\par, r= a b }
-\pgfqkeys{/t}{a=q1,  a  =  q2}
+\pgfqkeys{/t}{a=q1,  a  =  q2, p, p=1}
+\pgfkeys{/t/.cd, a/.default=dd, a, p/.default=pd, p}
 \pgfkeys{/t/a=abs, t/a=rel, /t/c, /t/c=13, /t/c}
 \T{c is \pgfkeysvalueof{/t/c}, d is \dval}
 \begingroup \pgfkeys{/t/c=99, /t/a=grp} \S{in}\endgroup \S{out}

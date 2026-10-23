@@ -1,10 +1,41 @@
 //! pgfkeys (`pgfkeys.code.tex`, pgf 3.1.11a): the macros that every key
 //! of a `\pgfkeys` or `\tikzset` list goes through. `\pgfkeys@parse`
 //! splits the list at its commas with delimited arguments and calls
-//! `\pgfkeys@unpack#1=#2=#3\pgfkeys@stop` for each item; those stay TeX
-//! code (TeX's own argument matching does that job fast), as does
-//! `\pgfkeys@unpack` itself, whose open conditionals surround the key's
-//! code. The native implementations replace the parts it calls:
+//! `\pgfkeys@unpack#1=#2=#3\pgfkeys@stop` for each item; the splitting
+//! stays TeX code (TeX's own argument matching does that job fast). The
+//! native implementations replace what follows:
+//!
+//! * `\pgfkeys@unpack` itself:
+//!
+//!   ```tex
+//!   \long\def\pgfkeys@unpack#1=#2=#3\pgfkeys@stop{%
+//!     \pgfkeys@spdef\pgfkeyscurrentkey{#1}%
+//!     \edef\pgfkeyscurrentkey{\pgfkeyscurrentkey}%
+//!     \ifx\pgfkeyscurrentkey\pgfkeys@empty
+//!     \else
+//!       \pgfkeys@add@path@as@needed
+//!       \pgfkeys@spdef\pgfkeyscurrentvalue{#2}%
+//!       \ifx\pgfkeyscurrentvalue\pgfkeysnovalue@text
+//!         \pgfkeysifdefined{\pgfkeyscurrentkey/.@def}%
+//!         {\pgfkeysgetvalue{\pgfkeyscurrentkey/.@def}{\pgfkeyscurrentvalue}}{}%
+//!       \fi
+//!       \ifx\pgfkeyscurrentvalue\pgfkeysvaluerequired
+//!         <error>
+//!       \else
+//!         \pgfkeys@case@one
+//!       \fi
+//!     \fi}
+//!   ```
+//!
+//!   It makes the assignments of the two `\pgfkeys@spdef`s, the `\edef`
+//!   (with [`deps::edef`]), `\pgfkeys@add@path@as@needed` and the default
+//!   value, then leaves the condition stack as TeX does at
+//!   `\pgfkeys@case@one` (two `\ifx`s in their `\else` branches: the
+//!   key's code runs inside them, where `\currentiflevel` and a look at
+//!   the next token can see it) and puts back `\pgfkeys@case@one\fi\fi`.
+//!   It declines for a key that requires a value and has none (an error).
+//!   The macros it replaces also have their own native implementations,
+//!   for their other callers.
 //!
 //! * `\pgfkeys@spdef#1#2`, which strips the spaces around a key or value
 //!   and defines `#1` as the rest:
@@ -108,6 +139,14 @@ use crate::primitives_gen::assign_int as ip;
 use crate::scan::REG_OFFSET;
 use crate::token::{Macro, Token, TokenList};
 
+/// `\pgfkeys@unpack`.
+pub(super) const UNPACK: Native = Native {
+    name: "pgfkeys@unpack",
+    fingerprints: &[(110, 0x06cf_faad_e3e9_985f)],
+    executes: true,
+    run: run_unpack,
+};
+
 /// `\pgfkeys@spdef`.
 pub(super) const SPDEF: Native = Native {
     name: "pgfkeys@spdef",
@@ -208,6 +247,9 @@ const KEY_NAMES: &[&str] = &[
     "pgfkeys@secondoftwo",
     "pgfkeys@split@path",
 ];
+const UNPACK_NAMES: &[&str] = &["pgfkeys@spdef", "pgfkeys@add@path@as@needed"];
+const UNPACK_KNOWN: &[u64] = &[0x8c1a_b7c4_72f7_8d77];
+
 const KEY_KNOWN: &[u64] = &[0x5d68_cef1_7c12_10b9];
 
 thread_local! {
@@ -216,6 +258,8 @@ thread_local! {
         RefCell::new(Deps::new("pgfkeys add path", PATH_NAMES, PATH_KNOWN));
     static SPLIT_DEPS: RefCell<Deps> =
         RefCell::new(Deps::new("pgfkeys split path", SPLIT_NAMES, SPLIT_KNOWN));
+    static UNPACK_DEPS: RefCell<Deps> =
+        RefCell::new(Deps::new("pgfkeys unpack", UNPACK_NAMES, UNPACK_KNOWN));
     static KEY_DEPS: RefCell<Deps> = RefCell::new(Deps::new("pgfkeys keys", KEY_NAMES, KEY_KNOWN));
 }
 
@@ -447,6 +491,10 @@ enum N {
     NoValueText,
     Path,
     HandlersUnknown,
+    Empty,
+    ValueRequired,
+    CaseOne,
+    Fi,
 }
 
 const N_NAMES: &[&[u8]] = &[
@@ -477,6 +525,10 @@ const N_NAMES: &[&[u8]] = &[
     b"pgfkeysnovalue@text",
     b"pgfkeyscurrentpath",
     b"pgfk@/handlers/.unknown/.@cmd",
+    b"pgfkeys@empty",
+    b"pgfkeysvaluerequired",
+    b"pgfkeys@case@one",
+    b"fi",
 ];
 
 thread_local! {
@@ -505,6 +557,82 @@ fn lookup(e: &Engine, names: &[N]) -> Option<Vec<CsId>> {
 
 // ----- \pgfkeys@spdef --------------------------------------------------------
 
+/// The control sequences of the trimming.
+struct SpIds {
+    stop: CsId,
+    relax: CsId,
+    possible: CsId,
+    sptoken: CsId,
+    temptoks: CsId,
+    reg: u32,
+}
+
+fn sp_ids(e: &Engine) -> Option<SpIds> {
+    let ids = lookup(
+        e,
+        &[N::Stop, N::Relax, N::PossibleSpace, N::SpToken, N::TempToks],
+    )?;
+    Some(SpIds {
+        stop: ids[0],
+        relax: ids[1],
+        possible: ids[2],
+        sptoken: ids[3],
+        temptoks: ids[4],
+        reg: toks_register(e, ids[4])?,
+    })
+}
+
+/// `\pgfkeys@spdef<target>{<value>}`: the meaning `\futurelet` gives
+/// `\pgfkeys@possiblespace` and the trimmed value.
+fn trim(
+    e: &Engine,
+    ids: &SpIds,
+    target: Token,
+    value: &[Token],
+) -> Result<(Meaning, Vec<Token>), &'static str> {
+    if !target.is_cs() {
+        return Err("target not a control sequence");
+    }
+    if target.cs_id() == ids.possible || target.cs_id() == ids.temptoks {
+        return Err("target assigned by the code");
+    }
+    let (stop, relax, sp) = (Token::cs(ids.stop), Token::cs(ids.relax), Token::SPACE);
+    let first = value.first().copied().unwrap_or(stop);
+    let first_meaning = token_meaning(e, first);
+    if matches!(first_meaning.cmd, Cmd::OuterCall | Cmd::LongOuterCall) {
+        return Err("outer");
+    }
+    // \pgfkeys@sp@a: a space is put in front unless there is one.
+    let mut s = Vec::with_capacity(value.len() + 7);
+    if !ifx(&first_meaning, e.eqtb.meaning(ids.sptoken)) {
+        s.push(sp);
+    }
+    s.extend_from_slice(value);
+    s.extend_from_slice(&[stop, stop, sp, stop, relax, target]);
+    // \pgfkeys@sp@b<space>#1<space>\pgfkeys@stop.
+    if s[0] != sp {
+        return Err("implicit space");
+    }
+    let (end, next) = delimited(&s, 1, &[sp, stop]).ok_or("unmatched")?;
+    // \pgfkeys@sp@c#1\pgfkeys@stop#2\relax#3.
+    let mut c = strip(&s[1..end]).to_vec();
+    c.extend_from_slice(&s[next..]);
+    let (end1, next1) = delimited(&c, 0, &[stop]).ok_or("unmatched")?;
+    let (_, next2) = delimited(&c, next1, &[relax]).ok_or("unmatched")?;
+    if c[next2..] != [target] {
+        return Err("unusual value");
+    }
+    let result = strip(&c[..end1]).to_vec();
+    Ok((first_meaning, result))
+}
+
+/// Makes the assignments of `\pgfkeys@spdef`.
+fn commit_trim(e: &mut Engine, ids: &SpIds, target: CsId, first: Meaning, result: &[Token]) {
+    e.eq_define(Loc::Cs(ids.possible), Val::Meaning(first));
+    e.eq_define(Loc::Toks(ids.reg), Val::Toks(token_list(result)));
+    e.eq_define(Loc::Cs(target), Val::Meaning(macro_meaning(result)));
+}
+
 fn run_spdef(e: &mut Engine, args: &[TokenList]) -> bool {
     const W: &str = "pgfkeys@spdef";
     if !plain_state(e) {
@@ -513,80 +641,37 @@ fn run_spdef(e: &mut Engine, args: &[TokenList]) -> bool {
     let [target] = &args[0][..] else {
         return why(W, "target not one token");
     };
-    let target = *target;
-    if !target.is_cs() {
-        return why(W, "target not a control sequence");
-    }
     if !SP_DEPS.with(|d| d.borrow_mut().check(e)) {
         return why(W, "dependencies");
     }
-    let Some(ids) = lookup(
-        e,
-        &[N::Stop, N::Relax, N::PossibleSpace, N::SpToken, N::TempToks],
-    ) else {
+    let Some(ids) = sp_ids(e) else {
         return false;
     };
-    let [stop, relax, possible, sptoken, temptoks] = ids[..] else {
-        return false;
+    let (first, result) = match trim(e, &ids, *target, &args[1]) {
+        Ok(r) => r,
+        Err(reason) => return why(W, reason),
     };
-    if target.cs_id() == possible || target.cs_id() == temptoks {
-        return why(W, "target assigned by the code");
-    }
-    let Some(reg) = toks_register(e, temptoks) else {
-        return false;
-    };
-    let value = &args[1][..];
-    let (stop, relax, sp) = (Token::cs(stop), Token::cs(relax), Token::SPACE);
-    let first = value.first().copied().unwrap_or(stop);
-    let first_meaning = token_meaning(e, first);
-    if matches!(first_meaning.cmd, Cmd::OuterCall | Cmd::LongOuterCall) {
-        return why(W, "outer");
-    }
-    // \pgfkeys@sp@a: a space is put in front unless there is one.
-    let mut s = Vec::with_capacity(value.len() + 7);
-    if !ifx(&first_meaning, e.eqtb.meaning(sptoken)) {
-        s.push(sp);
-    }
-    s.extend_from_slice(value);
-    s.extend_from_slice(&[stop, stop, sp, stop, relax, target]);
-    // \pgfkeys@sp@b<space>#1<space>\pgfkeys@stop.
-    if s[0] != sp {
-        return why(W, "implicit space");
-    }
-    let Some((end, next)) = delimited(&s, 1, &[sp, stop]) else {
-        return why(W, "unmatched");
-    };
-    // \pgfkeys@sp@c#1\pgfkeys@stop#2\relax#3.
-    let mut c = strip(&s[1..end]).to_vec();
-    c.extend_from_slice(&s[next..]);
-    let Some((end1, next1)) = delimited(&c, 0, &[stop]) else {
-        return why(W, "unmatched");
-    };
-    let Some((_, next2)) = delimited(&c, next1, &[relax]) else {
-        return why(W, "unmatched");
-    };
-    if c[next2..] != [target] {
-        return why(W, "unusual value");
-    }
-    let result = strip(&c[..end1]);
-    // Commit.
-    e.eq_define(Loc::Cs(possible), Val::Meaning(first_meaning));
-    e.eq_define(Loc::Toks(reg), Val::Toks(token_list(result)));
-    e.eq_define(Loc::Cs(target.cs_id()), Val::Meaning(macro_meaning(result)));
+    commit_trim(e, &ids, target.cs_id(), first, &result);
     true
 }
 
 // ----- \pgfkeys@add@path@as@needed -------------------------------------------
 
-fn run_add_path(e: &mut Engine, _: &[TokenList]) -> bool {
-    const W: &str = "pgfkeys@add@path@as@needed";
-    if !plain_state(e) {
-        return false;
-    }
-    if !PATH_DEPS.with(|d| d.borrow_mut().check(e)) {
-        return why(W, "dependencies");
-    }
-    let Some(ids) = lookup(
+/// The control sequences of the path prefixing.
+struct PathIds {
+    key: CsId,
+    possible: CsId,
+    raw: CsId,
+    flag: CsId,
+    default: CsId,
+    relax: CsId,
+    iftrue: CsId,
+    iffalse: CsId,
+    par: CsId,
+}
+
+fn path_ids(e: &Engine) -> Option<PathIds> {
+    let ids = lookup(
         e,
         &[
             N::Key,
@@ -599,73 +684,219 @@ fn run_add_path(e: &mut Engine, _: &[TokenList]) -> bool {
             N::IfFalse,
             N::Par,
         ],
-    ) else {
-        return false;
-    };
-    let [
-        key,
-        possible,
-        raw,
-        flag,
-        default,
-        relax,
-        iftrue,
-        iffalse,
-        par,
-    ] = ids[..]
-    else {
-        return false;
-    };
-    let Some(body) = deps::plain_body(e, key) else {
-        return why(W, "key not a macro");
-    };
-    if !plain_tokens(e, body, Some(par)) {
-        return why(W, "unusual key");
+    )?;
+    Some(PathIds {
+        key: ids[0],
+        possible: ids[1],
+        raw: ids[2],
+        flag: ids[3],
+        default: ids[4],
+        relax: ids[5],
+        iftrue: ids[6],
+        iffalse: ids[7],
+        par: ids[8],
+    })
+}
+
+/// What `\pgfkeys@add@path@as@needed` does with a key whose body is
+/// `body`: the meaning `\futurelet` gives `\pgfkeys@possibleslash`, and,
+/// for a key without a leading slash, `\pgfkeyscurrentkeyRAW` and the new
+/// key.
+type PathResult = (Meaning, Option<(Vec<Token>, Vec<Token>)>);
+
+fn add_path(e: &Engine, ids: &PathIds, body: &[Token]) -> Result<PathResult, &'static str> {
+    if !plain_tokens(e, body, Some(ids.par)) {
+        return Err("unusual key");
     }
-    let relax_t = Token::cs(relax);
+    let relax_t = Token::cs(ids.relax);
     let first = body.first().copied().unwrap_or(relax_t);
     let first_meaning = token_meaning(e, first);
     let slash = Meaning::prim(Cmd::OtherChar, u32::from(b'/'));
     // \pgfkeys@nevermind#1\relax or \pgfkeys@addpath#1\relax.
     let mut s = body.to_vec();
     s.push(relax_t);
-    let Some((end, next)) = delimited(&s, 0, &[relax_t]) else {
-        return why(W, "unmatched");
-    };
+    let (end, next) = delimited(&s, 0, &[relax_t]).ok_or("unmatched")?;
     if next != s.len() {
-        return why(W, "\\relax in the key");
+        return Err("\\relax in the key");
     }
-    let arg = strip(&s[..end]);
-    let new_key = if ifx(&first_meaning, &slash) {
-        None
-    } else {
-        let mut t = vec![Token::cs(default)];
-        t.extend_from_slice(arg);
-        let Some(x) = deps::edef(e, &t) else {
-            return why(W, "default path");
-        };
-        if x.iter().any(|&t| is_param(t)) {
-            return why(W, "parameter characters");
-        }
-        Some(x)
-    };
-    // Commit.
-    e.eq_define(Loc::Cs(possible), Val::Meaning(first_meaning));
-    match new_key {
+    if ifx(&first_meaning, &slash) {
+        return Ok((first_meaning, None));
+    }
+    let arg = strip(&s[..end]).to_vec();
+    let mut t = vec![Token::cs(ids.default)];
+    t.extend_from_slice(&arg);
+    let x = deps::edef(e, &t).ok_or("default path")?;
+    if x.iter().any(|&t| is_param(t)) {
+        return Err("parameter characters");
+    }
+    Ok((first_meaning, Some((arg, x))))
+}
+
+/// Makes the assignments of `\pgfkeys@add@path@as@needed`.
+fn commit_path(e: &mut Engine, ids: &PathIds, r: PathResult) {
+    e.eq_define(Loc::Cs(ids.possible), Val::Meaning(r.0));
+    match r.1 {
         None => {
-            let f = e.eqtb.meaning(iffalse).clone();
-            e.eq_define(Loc::Cs(flag), Val::Meaning(f));
-            let k = e.eqtb.meaning(key).clone();
-            e.eq_define(Loc::Cs(raw), Val::Meaning(k));
+            let f = e.eqtb.meaning(ids.iffalse).clone();
+            e.eq_define(Loc::Cs(ids.flag), Val::Meaning(f));
+            let k = e.eqtb.meaning(ids.key).clone();
+            e.eq_define(Loc::Cs(ids.raw), Val::Meaning(k));
         }
-        Some(x) => {
-            let t = e.eqtb.meaning(iftrue).clone();
-            e.eq_define(Loc::Cs(flag), Val::Meaning(t));
-            let r = macro_meaning(arg);
-            e.eq_define(Loc::Cs(raw), Val::Meaning(r));
-            e.eq_define(Loc::Cs(key), Val::Meaning(macro_meaning(&x)));
+        Some((raw, key)) => {
+            let t = e.eqtb.meaning(ids.iftrue).clone();
+            e.eq_define(Loc::Cs(ids.flag), Val::Meaning(t));
+            e.eq_define(Loc::Cs(ids.raw), Val::Meaning(macro_meaning(&raw)));
+            e.eq_define(Loc::Cs(ids.key), Val::Meaning(macro_meaning(&key)));
         }
     }
+}
+
+fn run_add_path(e: &mut Engine, _: &[TokenList]) -> bool {
+    const W: &str = "pgfkeys@add@path@as@needed";
+    if !plain_state(e) {
+        return false;
+    }
+    if !PATH_DEPS.with(|d| d.borrow_mut().check(e)) {
+        return why(W, "dependencies");
+    }
+    let Some(ids) = path_ids(e) else {
+        return false;
+    };
+    let Some(body) = deps::plain_body(e, ids.key) else {
+        return why(W, "key not a macro");
+    };
+    let r = match add_path(e, &ids, body) {
+        Ok(r) => r,
+        Err(reason) => return why(W, reason),
+    };
+    commit_path(e, &ids, r);
+    true
+}
+
+// ----- \pgfkeys@unpack ------------------------------------------------------
+
+/// Opens a conditional as an `\ifx` that was false and whose `\else` has
+/// been read: what TeX's condition stack holds while the `\else` branch
+/// runs.
+fn open_ifx_else(e: &mut Engine) {
+    use crate::cond::{CondRecord, FI_CODE, if_codes::IFX};
+    let c = &mut e.cond;
+    c.stack.push(CondRecord {
+        if_limit: c.if_limit,
+        cur_if: c.cur_if,
+        if_line: c.if_line,
+    });
+    c.cur_if = IFX;
+    c.if_limit = FI_CODE;
+    c.if_line = e.input.line();
+}
+
+fn run_unpack(e: &mut Engine, args: &[TokenList]) -> bool {
+    const W: &str = "pgfkeys@unpack";
+    if !plain_state(e) {
+        return false;
+    }
+    for (deps, label) in [
+        (&UNPACK_DEPS, "dependencies"),
+        (&SP_DEPS, "spdef dependencies"),
+        (&PATH_DEPS, "path dependencies"),
+        (&KEY_DEPS, "key dependencies"),
+    ] {
+        if !deps.with(|d| d.borrow_mut().check(e)) {
+            return why(W, label);
+        }
+    }
+    let (Some(sp), Some(p), Some(ids)) = (
+        sp_ids(e),
+        path_ids(e),
+        lookup(
+            e,
+            &[
+                N::Value,
+                N::Empty,
+                N::NoValueText,
+                N::ValueRequired,
+                N::CaseOne,
+                N::Fi,
+            ],
+        ),
+    ) else {
+        return false;
+    };
+    let [value, empty, novalue, required, case_one, fi] = ids[..] else {
+        return false;
+    };
+    // \pgfkeys@spdef\pgfkeyscurrentkey{#1}.
+    let (kfirst, kt) = match trim(e, &sp, Token::cs(p.key), &args[0]) {
+        Ok(r) => r,
+        Err(reason) => return why(W, reason),
+    };
+    // \edef\pgfkeyscurrentkey{\pgfkeyscurrentkey}: the trimmed key
+    // expanded (with the meanings before the trimming's assignments,
+    // which must not matter).
+    if kt
+        .iter()
+        .any(|&t| is_param(t) || t == Token::cs(p.key) || t == Token::cs(sp.possible))
+    {
+        return why(W, "unusual key");
+    }
+    let Some(k) = deps::edef(e, &kt) else {
+        return why(W, "key expansion");
+    };
+    if k.iter().any(|&t| is_param(t)) {
+        return why(W, "parameter characters");
+    }
+    if ifx(&macro_meaning(&k), e.eqtb.meaning(empty)) {
+        // An empty key: skipped.
+        commit_trim(e, &sp, p.key, kfirst, &kt);
+        e.eq_define(Loc::Cs(p.key), Val::Meaning(macro_meaning(&k)));
+        return true;
+    }
+    // \pgfkeys@add@path@as@needed.
+    let path = match add_path(e, &p, &k) {
+        Ok(r) => r,
+        Err(reason) => return why(W, reason),
+    };
+    // \pgfkeys@spdef\pgfkeyscurrentvalue{#2}.
+    let (vfirst, vt) = match trim(e, &sp, Token::cs(value), &args[1]) {
+        Ok(r) => r,
+        Err(reason) => return why(W, reason),
+    };
+    // Without a value, the default (\pgfkeysifdefined and
+    // \pgfkeysgetvalue{<key>/.@def}{\pgfkeyscurrentvalue}).
+    let mut vmeaning = macro_meaning(&vt);
+    let mut default = None;
+    if ifx(&vmeaning, e.eqtb.meaning(novalue)) {
+        let key = path.1.as_ref().map_or(&k, |(_, x)| x);
+        let d = match key_cs(e, &[key], b"/.@def") {
+            Ok(d) => d,
+            Err(()) => return why(W, "key name"),
+        };
+        if let Some(d) = d {
+            vmeaning = e.eqtb.meaning(d).clone();
+        }
+        default = Some(d);
+    }
+    if ifx(&vmeaning, e.eqtb.meaning(required)) {
+        return why(W, "value required");
+    }
+    // Commit.
+    commit_trim(e, &sp, p.key, kfirst, &kt);
+    e.eq_define(Loc::Cs(p.key), Val::Meaning(macro_meaning(&k)));
+    commit_path(e, &p, path);
+    commit_trim(e, &sp, value, vfirst, &vt);
+    match default {
+        Some(Some(d)) => {
+            e.eq_define(Loc::Cs(value), Val::Meaning(vmeaning));
+            e.last_cs_name = d;
+        }
+        Some(None) => e.last_cs_name = UNDEFINED_CS,
+        None => {}
+    }
+    // \pgfkeys@case@one runs inside both \ifx's \else branches.
+    open_ifx_else(e);
+    open_ifx_else(e);
+    e.native_insert(vec![Token::cs(case_one), Token::cs(fi), Token::cs(fi)]);
     true
 }
 
