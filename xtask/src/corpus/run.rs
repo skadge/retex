@@ -578,6 +578,27 @@ fn run_entry(
     Ok(out)
 }
 
+/// Whether `gs` (as `repstopdf` runs it) can write a file in `dir`, where
+/// the documents are compiled. Ubuntu's AppArmor profile for `gs` allows
+/// writing in the home directory, `/tmp`, `/mnt` and `/media` only, and
+/// epstopdf then leaves its figures out. True without `gs`.
+fn ghostscript_writes_in(dir: &Path) -> bool {
+    let probe = dir.join(format!("retex-xtask-gs-{}", std::process::id()));
+    if fs::create_dir_all(&probe).is_err() {
+        return true;
+    }
+    let ran = Command::new("gs")
+        .args(["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite"])
+        .args(["-sOutputFile=probe.pdf", "-c", "quit"])
+        .current_dir(&probe)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let ok = ran.is_err() || probe.join("probe.pdf").is_file();
+    let _ = fs::remove_dir_all(&probe);
+    ok
+}
+
 /// Runs the selected entries; returns whether no entry regressed against
 /// the baseline.
 pub fn run(entries: &[(Entry, PathBuf)], opts: &RunOptions) -> Result<bool> {
@@ -590,6 +611,13 @@ pub fn run(entries: &[(Entry, PathBuf)], opts: &RunOptions) -> Result<bool> {
         opts.jobs,
         opts.dpi
     );
+    if !ghostscript_writes_in(&std::env::temp_dir()) {
+        println!(
+            "warning: Ghostscript cannot write in {} (an AppArmor profile?): EPS figures \
+             converted by repstopdf will be missing; set TMPDIR to another directory",
+            std::env::temp_dir().display()
+        );
+    }
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<Outcome>>> =
         Mutex::new((0..entries.len()).map(|_| None).collect());
@@ -902,6 +930,13 @@ mod tests {
         assert!(rank("identical") > rank("differs"));
         assert!(rank("differs") > rank("crash"));
         assert_eq!(rank("ref-fail"), 0);
+    }
+
+    #[test]
+    fn ghostscript_probe() {
+        // A directory that cannot be made: no warning. (Whether `gs` may
+        // write in the temporary directory depends on the machine.)
+        assert!(ghostscript_writes_in(Path::new("/dev/null/x")));
     }
 
     #[test]
