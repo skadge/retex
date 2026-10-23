@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-rc.1 (2026-10-23)
+
+The release candidate of 1.3.0: OpenDocument text output, and fixes found
+by the corpus.
 
 OpenDocument text documents (experimental, see `docs/design/odf.md`):
 
@@ -20,6 +23,20 @@ OpenDocument text documents (experimental, see `docs/design/odf.md`):
   `retex-odf`): tabulars become tables there too, the URW fonts of
   `times` & co. are replaced by TeX Gyre's, and words set with spaces
   of a fifth of an em or less no longer run together.
+
+Fixes:
+
+* `--compat=lualatex`: what BibTeX and makeindex report (entries defined
+  twice in a `.bib` file, entries makeindex rejected) no longer changes
+  the exit status, which is lualatex's own.
+* makeindex runs with doc's style (`gind.ist`) for documentation made
+  with doc, l3doc or ltxdoc, whose index entries it rejected by the
+  thousands.
+
+The README is shorter: the highlights first, then installation
+(`docs/install.md`), usage (`docs/usage.md`), the comparison with
+lualatex (`docs/lualatex.md`), benchmarks (`docs/benchmarks.md`) and the
+clean-room provenance (`docs/provenance.md`) on pages of their own.
 
 ## 1.3.0-alpha.2 (2026-10-23)
 
