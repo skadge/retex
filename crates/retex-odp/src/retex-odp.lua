@@ -17,8 +17,11 @@
 --                (author), (institute), (date) around their texts;
 --   pictures     R (picture) around pgf (TikZ) pictures;
 --   lists        R (label) around the labels of list items;
---   pages        /ODP <</Frame n /Slide k>> DP: beamer's frame number
---                and the slide in the frame.
+--   pages        /ODP <</Frame n /Slide k /Part p>> DP: the number of
+--                beamer's frame (counted by this code), the slide in it,
+--                and the page of a frame with frame breaks;
+--   notes        /ODP <</R (note) /T <UTF-8 text>>> DP: the text of
+--                beamer's notes of a slide.
 
 retexodp = retexodp or {}
 
@@ -138,10 +141,14 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
 end, "retexodp.math")
 
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
-  local frame = count("c@framenumber")
+  -- The frames' own count: beamer's frame number stays the same for
+  -- frames that are not counted (section pages).
+  local frame = count("retexodp@frames")
   local slide = count("beamer@slideinframe")
+  -- The pages of a frame with frame breaks are frames of their own.
+  local part = count("beamer@autobreakcount") or 0
   if frame and slide then
-    local p = literal(string.format("/ODP <</Frame %d /Slide %d>> DP", frame, slide))
+    local p = literal(string.format("/ODP <</Frame %d /Slide %d /Part %d>> DP", frame, slide, part))
     if box.head then
       box.head = node.insert_before(box.head, box.head, p)
     else
@@ -150,6 +157,68 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
   end
   return true
 end, "retexodp.pages")
+
+-- The text of a box: paragraphs on lines of their own, list items after
+-- a bullet (their labels left out).
+local GLYPH = node.id("glyph")
+local GLUE = node.id("glue")
+
+local function text_of(head, out, stack)
+  for n in node.traverse(head) do
+    local skip = false
+    for _, k in ipairs(stack) do
+      if k == "label" then
+        skip = true
+      end
+    end
+    if n.id == GLYPH and not skip then
+      if n.components then
+        text_of(n.components, out, stack)
+      elseif n.char < 0xE000 or (n.char > 0xF8FF and n.char < 0x110000) then
+        out[#out + 1] = utf8.char(n.char)
+      end
+    elseif n.id == GLUE and not skip then
+      if #out > 0 and out[#out] ~= " " and out[#out] ~= "\n" then
+        out[#out + 1] = " "
+      end
+    elseif (n.id == HLIST or n.id == VLIST) and n.head then
+      text_of(n.head, out, stack)
+    elseif n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODP <</R %((%a+)%)")
+      if role then
+        if role == "p" and #out > 0 then
+          out[#out + 1] = "\n"
+        elseif role == "label" then
+          out[#out + 1] = "\u{2022} "
+        end
+        stack[#stack + 1] = role
+      elseif n.data:find("BDC", 1, true) or n.data:find("BMC", 1, true) then
+        stack[#stack + 1] = ""
+      elseif n.data == "EMC" then
+        stack[#stack] = nil
+      end
+    end
+  end
+end
+
+-- beamer's notes of a slide (typeset in box `notes`): a point of role
+-- (note) with the text, in the frame's box `frame`.
+function retexodp.notes(notes, frame)
+  local out = {}
+  text_of(tex.getbox(notes).head, out, {})
+  local text = table.concat(out):gsub("^%s+", ""):gsub("%s+$", "")
+  local box = tex.getbox(frame)
+  if text == "" or not box then
+    return
+  end
+  local hex = text:gsub(".", function(c) return string.format("%02X", c:byte()) end)
+  local p = literal("/ODP <</R (note) /T <" .. hex .. ">>> DP")
+  if box.head then
+    box.head = node.insert_before(box.head, box.head, p)
+  else
+    box.head = p
+  end
+end
 
 local tex_code = [[
 \protected\def\retexodp@b#1{\pdfextension literal{/ODP <</R (#1)>> BDC}}%
@@ -168,7 +237,20 @@ local tex_code = [[
   \retexodp@wrap\insertauthor{author}%
   \retexodp@wrap\insertinstitute{institute}%
   \retexodp@wrap\insertdate{date}}%
+\newbox\retexodp@notebox
+\newcount\retexodp@frames
+\def\retexodp@notes{%
+  \ifx\beamer@notes\@empty\ifx\beamer@noteitems\@empty\else\retexodp@@notes\fi
+  \else\retexodp@@notes\fi}%
+\def\retexodp@@notes{%
+  \setbox\retexodp@notebox\vbox{\hsize=6in \normalfont\beamer@notes
+    \ifx\beamer@noteitems\@empty\else\begin{itemize}\beamer@noteitems\end{itemize}\fi}%
+  \directlua{retexodp.notes(\number\retexodp@notebox, \number\beamer@framebox)}}%
 \def\retexodp@beamer{%
+  \let\retexodp@frame\frame
+  \def\frame{\global\advance\retexodp@frames\@ne\retexodp@frame}%
+  \let\retexodp@notesend\beamer@framenotesend
+  \def\beamer@framenotesend{\retexodp@notes\retexodp@notesend}%
   \retexodp@part{frametitle}{title}%
   \retexodp@part{headline}{header}%
   \retexodp@part{footline}{footer}%

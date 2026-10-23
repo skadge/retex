@@ -29,6 +29,14 @@ const DECK: &str = r"\documentclass{beamer}
   \end{enumerate}
   \[ \frac{a}{b} \]
 \end{frame}
+\begin{frame}{Overlays}
+  \begin{itemize}
+    \item Shown
+    \item<2-> Later
+  \end{itemize}
+  See \href{https://example.org}{the site}.
+  \note{A note.}
+\end{frame}
 \end{document}
 ";
 
@@ -72,13 +80,14 @@ fn beamer_slides_titles_lists_and_formulas() {
     };
     let manifest = file("META-INF/manifest.xml");
     let content = file("content.xml");
-    assert_eq!(content.matches("<draw:page ").count(), 2);
+    // Three frames, three slides (the overlays of the third merged).
+    assert_eq!(content.matches("<draw:page ").count(), 3);
     // The title page's title and the frame's title are titles.
     let titles: Vec<&str> = content
         .split("presentation:class=\"title\"")
         .skip(1)
         .collect();
-    assert_eq!(titles.len(), 2, "{content}");
+    assert_eq!(titles.len(), 3, "{content}");
     assert!(titles[0].contains(">The Title<") && titles[1].contains(">Frame Title<"));
     // The paragraph and the lists in one text frame, the lists as lists:
     // bullets, then numbers.
@@ -96,6 +105,26 @@ fn beamer_slides_titles_lists_and_formulas() {
     );
     // The fraction is a picture of its own, its text the alternative.
     assert!(content.contains("<svg:title>ab</svg:title>"), "{content}");
+    // The second item appears on a click: a paragraph of the list, by id.
+    let last = content.split("<draw:page ").nth(3).unwrap();
+    let id = last
+        .split("xml:id=\"")
+        .find_map(|p| {
+            let (id, rest) = p.split_once('"')?;
+            (id.starts_with('p') && rest.trim_start_matches('>').contains("Later")).then_some(id)
+        })
+        .unwrap_or_else(|| panic!("no paragraph id: {last}"));
+    assert!(last.contains("presentation:node-type=\"on-click\""));
+    assert!(last.contains(&format!("smil:targetElement=\"{id}\"")));
+    assert!(last.contains("smil:to=\"visible\""));
+    // The link, and the note in the notes view.
+    assert!(last.contains(
+        "<text:a xlink:type=\"simple\" xlink:href=\"https://example.org\">the site</text:a>"
+    ));
+    assert!(
+        last.contains("presentation:class=\"notes\"><draw:text-box><text:p>A note.</text:p>"),
+        "{last}"
+    );
     // The pictures are in the package and its manifest.
     for f in files.iter().filter(|f| f.0.starts_with("Pictures/")) {
         assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));

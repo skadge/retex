@@ -1106,10 +1106,31 @@ fn odp_output(args: &Args, r: &mut PassResult) {
         let e = db.entries.iter().find(|e| e.psname == want)?;
         std::fs::read(&e.path).ok()
     };
+    // Files the document refers to (movies): from its directory.
+    let doc_dir = args
+        .rest
+        .iter()
+        .find(|a| !a.starts_with(['\\', '&']))
+        .and_then(|a| {
+            std::path::Path::new(a)
+                .parent()
+                .map(std::path::Path::to_path_buf)
+        })
+        .unwrap_or_default();
+    let read_file = |name: &str| -> Option<Vec<u8>> {
+        let p = std::path::Path::new(name);
+        std::fs::read(if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            doc_dir.join(p)
+        })
+        .ok()
+    };
     let c = retex_odp::convert(
         &pdf,
         &retex_odp::Options {
             find_font: &find_font,
+            read_file: &read_file,
         },
     );
     for w in &c.warnings {

@@ -193,13 +193,53 @@ pub struct Styles<'a> {
     pub text: StyleSet,
     pub para: StyleSet,
     pub lists: StyleSet,
+    /// The styles of text frames.
+    pub graphic: StyleSet,
     /// The image files, by content (shared by slides).
     pub images: HashMap<Vec<u8>, String>,
     /// The files to add to the package.
     pub files: Vec<(String, &'static str, Vec<u8>)>,
+    /// The links of the page being laid out: boxes and targets.
+    pub links: Vec<([f64; 4], String)>,
+    /// The slide of each page (from 1, by page index).
+    pub slide_of_page: Vec<usize>,
+    /// Reads a file of the document (a movie's).
+    pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// The media files, by path.
+    pub media: HashMap<String, String>,
 }
 
 impl Styles<'_> {
+    /// The link of an annotation, if one: a URI or a slide.
+    pub fn href(&self, a: &retex_svg::Annotation) -> Option<String> {
+        if let Some(u) = &a.uri {
+            return Some(u.clone());
+        }
+        let p = a.page?;
+        let slide = self.slide_of_page.get(p.checked_sub(1)?)?;
+        Some(format!("#page{slide}"))
+    }
+
+    /// The name in the package of a media file (or its path, if it cannot
+    /// be read).
+    fn media_file(&mut self, path: &str) -> String {
+        if let Some(n) = self.media.get(path) {
+            return n.clone();
+        }
+        let name = match (self.read_file)(path) {
+            Some(data) => {
+                let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+                let name = format!("Media/{}-{}", self.media.len() + 1, base);
+                let mime = media_type(path).unwrap_or("application/octet-stream");
+                self.files.push((name.clone(), mime, data));
+                name
+            }
+            None => path.to_owned(),
+        };
+        self.media.insert(path.to_owned(), name.clone());
+        name
+    }
+
     /// The name in the package of an image file.
     fn picture(&mut self, data: &[u8], ext: &'static str) -> String {
         if let Some(n) = self.images.get(data) {
@@ -217,12 +257,48 @@ impl Styles<'_> {
     }
 }
 
-pub fn slide(num: usize, data: &PageData, page: &retex_svg::Page, styles: &mut Styles) -> Slide {
+/// What a page shows, before it becomes the shapes of a slide (the pages
+/// of a beamer frame are merged).
+pub enum Elem<'a> {
+    /// A shape's XML (without its id), the files it uses, and its key
+    /// (equal for what looks the same).
+    Shape {
+        key: String,
+        xml: String,
+        files: Vec<(String, Vec<u8>)>,
+    },
+    /// A paragraph, the files it uses, and its key.
+    Para {
+        key: String,
+        para: Box<Para<'a>>,
+        files: Vec<(String, Vec<u8>)>,
+    },
+}
+
+impl Elem<'_> {
+    fn key(&self) -> &str {
+        match self {
+            Elem::Shape { key, .. } | Elem::Para { key, .. } => key,
+        }
+    }
+}
+
+/// The elements of a page, in the order shown.
+pub fn page_elements<'a>(
+    num: usize,
+    data: &'a PageData,
+    page: &retex_svg::Page,
+    styles: &mut Styles,
+) -> Vec<Elem<'a>> {
     let mut bs = Vec::new();
     blocks(&data.root, None, &mut bs);
     let mut svg = page.svg.clone();
-    let mut pictures = Vec::new();
-    let mut shapes = String::new();
+    let mut out = Vec::new();
+    styles.links = data
+        .annotations
+        .iter()
+        .filter_map(|a| Some((a.rect, styles.href(a)?)))
+        .collect();
     let mut paras: Vec<Option<Para>> = bs
         .iter()
         .map(|b| match b {
@@ -241,31 +317,24 @@ pub fn slide(num: usize, data: &PageData, page: &retex_svg::Page, styles: &mut S
         .collect();
     margins.sort_by(f64::total_cmp);
     margins.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    let mut bullet_files: HashMap<usize, (String, Vec<u8>)> = HashMap::new();
     for p in paras.iter_mut().flatten() {
         if p.margin > 0.5 {
             p.depth = margins.iter().filter(|m| **m <= p.margin + 0.5).count();
         }
-    }
-    // Pictures as labels: list bullets.
-    let mut bullets: HashMap<usize, (String, [f64; 4])> = HashMap::new();
-    for p in paras.iter().flatten() {
+        // Pictures as labels: list bullets.
         if let (Some((id, _)), true) = (p.label_pic, p.label.is_empty())
             && let Some((name, data, b)) = region_picture(&mut svg, page, num, id)
         {
-            pictures.push((name.clone(), data));
-            bullets.insert(id, (name, b));
+            bullet_files.insert(id, (name.clone(), data));
+            p.bullet = Some((name, b));
         }
         // What else a label draws goes with it (a ball behind a number).
         if let Some(n) = p.label_node {
             let _ = cut_group(&mut svg, n.id);
         }
     }
-    let mut group: Vec<Para> = Vec::new();
     for (k, b) in bs.iter().enumerate() {
-        if matches!(b, Block::Loose { .. }) && !group.is_empty() {
-            shapes.push_str(&text_frame(&group, styles, &bullets));
-            group.clear();
-        }
         match b {
             Block::Region(n) => {
                 if n.role == "navigation" {
@@ -281,69 +350,354 @@ pub fn slide(num: usize, data: &PageData, page: &retex_svg::Page, styles: &mut S
                     .map(|r| r.text.as_str())
                     .collect::<Vec<_>>()
                     .join("");
-                let _ = writeln!(
-                    shapes,
-                    "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"image/svg+xml\"/><svg:title>{}</svg:title></draw:frame>",
+                let xml = format!(
+                    "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"image/svg+xml\"/><svg:title>{}</svg:title></draw:frame>\n",
                     pt(b[0]),
                     pt(b[1]),
                     pt(b[2] - b[0]),
                     pt(b[3] - b[1]),
                     escape(&alt)
                 );
-                pictures.push((name, data));
+                out.push(Elem::Shape {
+                    key: String::from_utf8_lossy(&data).into_owned(),
+                    xml,
+                    files: vec![(name, data)],
+                });
             }
             Block::Image(i) => {
                 let name = styles.picture(&i.data, i.ext);
-                let _ = writeln!(
-                    shapes,
-                    "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>",
+                let xml = format!(
+                    "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>\n",
                     pt(i.x),
                     pt(i.y),
                     pt(i.width),
                     pt(i.height)
                 );
+                out.push(Elem::Shape {
+                    key: xml.clone(),
+                    xml,
+                    files: Vec::new(),
+                });
             }
             Block::Para { .. } => {
                 let Some(p) = paras[k].take() else {
                     continue;
                 };
-                if group.last().is_some_and(|last| !last.continued_by(&p)) {
-                    shapes.push_str(&text_frame(&group, styles, &bullets));
-                    group.clear();
-                }
-                group.push(p);
+                let files = p
+                    .label_pic
+                    .and_then(|(id, _)| bullet_files.remove(&id))
+                    .into_iter()
+                    .collect();
+                out.push(Elem::Para {
+                    key: para_key(&p),
+                    para: Box::new(p),
+                    files,
+                });
             }
             Block::Loose { runs, class } => {
                 let parts: Vec<Part> = runs.iter().map(|r| Part::Run(r)).collect();
                 for line in lines(&parts) {
-                    shapes.push_str(&loose_line(&line, *class, styles));
+                    let xml = loose_line(&line, *class, styles);
+                    out.push(Elem::Shape {
+                        key: xml.clone(),
+                        xml,
+                        files: Vec::new(),
+                    });
                 }
             }
         }
     }
-    if !group.is_empty() {
-        shapes.push_str(&text_frame(&group, styles, &bullets));
+    // Movies and sounds, over the rest.
+    for a in &data.annotations {
+        if let Some(xml) = media_shape(a, styles) {
+            out.push(Elem::Shape {
+                key: xml.clone(),
+                xml,
+                files: Vec::new(),
+            });
+        }
     }
-    let mut xml = String::new();
+    // What is drawn off the page is hidden (beamer's covered overlays).
+    for &(id, b) in &page.regions {
+        if b[0] > b[2] || b[2] < 0.0 || b[0] > page.width || b[3] < 0.0 || b[1] > page.height {
+            let _ = cut_group(&mut svg, id);
+        }
+    }
+    // The groups left (their ids differ from page to page).
+    let svg = prune(&svg).replace("<g id=\"mark", "<g data-mark=\"");
+    let svg = strip_marks(&svg);
     if draws(&svg) {
         let name = format!("Pictures/s{num}.svg");
-        let _ = writeln!(
-            xml,
-            "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"0pt\" svg:y=\"0pt\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"image/svg+xml\"/></draw:frame>",
+        let xml = format!(
+            "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"0pt\" svg:y=\"0pt\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"image/svg+xml\"/></draw:frame>\n",
             pt(page.width),
             pt(page.height)
         );
-        pictures.insert(0, (name, svg.into_bytes()));
+        out.insert(
+            0,
+            Elem::Shape {
+                key: svg.clone(),
+                xml,
+                files: vec![(name, svg.into_bytes())],
+            },
+        );
     }
-    xml.push_str(&shapes);
+    out
+}
+
+/// Whether the first line of paragraph `next`, of several lines, is too
+/// close to `prev` for a frame (its line height would need a negative
+/// space above it): it then gets a frame of its own.
+fn too_close(prev: &Para, next: &Para, styles: &mut Styles) -> bool {
+    let n = next.lines.len();
+    if n < 2 {
+        return false;
+    }
+    let mut descent = |line: &Line| {
+        line.runs
+            .iter()
+            .map(|(r, _)| styles.fonts.get(&r.font).descent * r.size)
+            .fold(0.0f64, f64::max)
+    };
+    let h = (next.last_y() - next.first_y()) / (n - 1) as f64;
+    let d_prev = prev.lines.last().map_or(0.0, &mut descent);
+    let d_next = descent(&next.lines[0]);
+    next.first_y() - (h - d_next) < prev.last_y() + d_prev - 0.5
+}
+
+/// The media type of a movie or sound file, by its extension.
+fn media_type(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit('.').next()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "ogv" => "video/ogg",
+        "mov" => "video/quicktime",
+        "avi" => "video/x-msvideo",
+        "mkv" => "video/x-matroska",
+        "mpg" | "mpeg" => "video/mpeg",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" => "audio/ogg",
+        "flac" => "audio/flac",
+        "m4a" => "audio/mp4",
+        _ => return None,
+    })
+}
+
+/// The shape of a movie or sound of an annotation: a media player where
+/// the PDF has it, its file embedded.
+fn media_shape(a: &retex_svg::Annotation, styles: &mut Styles) -> Option<String> {
+    let file = a.file.as_deref()?;
+    let media = matches!(
+        a.subtype.as_str(),
+        "Movie" | "Sound" | "Screen" | "RichMedia"
+    );
+    if !media && media_type(file).is_none() {
+        return None;
+    }
+    let href = styles.media_file(file);
+    let opt = |k: &str| {
+        a.activation
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
+    };
+    let looped = matches!(opt("Mode"), Some("Repeat" | "Palindrome"));
+    let b = a.rect;
+    Some(format!(
+        "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:plugin xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"application/vnd.sun.star.media\"><draw:param draw:name=\"Loop\" draw:value=\"{looped}\"/><draw:param draw:name=\"Mute\" draw:value=\"false\"/><draw:param draw:name=\"VolumeDB\" draw:value=\"0\"/><draw:param draw:name=\"Zoom\" draw:value=\"fit\"/></draw:plugin><svg:title>{}</svg:title></draw:frame>\n",
+        pt(b[0]),
+        pt(b[1]),
+        pt((b[2] - b[0]).max(1.0)),
+        pt((b[3] - b[1]).max(1.0)),
+        escape(&href),
+        escape(file)
+    ))
+}
+
+/// What identifies a paragraph's look: its place, label and text.
+fn para_key(p: &Para) -> String {
+    let mut k = format!(
+        "{:.1} {:.1} {} {}|",
+        p.l,
+        p.first_y(),
+        p.depth,
+        p.bullet.is_some()
+    );
+    for r in &p.label {
+        let _ = write!(k, "{}{:?}", r.text, r.color);
+    }
+    k.push('|');
+    for line in &p.lines {
+        for (r, tab) in &line.runs {
+            let _ = write!(
+                k,
+                "{}/{}/{:.2}/{:?}/{:.1}/{tab};",
+                r.text, r.font, r.size, r.color, r.x0
+            );
+        }
+        k.push('\n');
+    }
+    k
+}
+
+/// The slide of pages shown one after the other (the slides of a beamer
+/// frame): what they show, what appears and disappears on each click.
+pub fn compose(pages: Vec<Vec<Elem>>, styles: &mut Styles) -> Slide {
+    let n = pages.len();
+    // The elements of all the pages, and on which pages they show.
+    let mut union: Vec<(Elem, Vec<bool>)> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for (k, elems) in pages.into_iter().enumerate() {
+        for e in elems {
+            match index.get(e.key()) {
+                Some(&i) => union[i].1[k] = true,
+                None => {
+                    index.insert(e.key().to_owned(), union.len());
+                    let mut vis = vec![false; n];
+                    vis[k] = true;
+                    union.push((e, vis));
+                }
+            }
+        }
+    }
+    let mut xml = String::new();
+    let mut pictures = Vec::new();
+    // Per click: (id, entrance) of what changes.
+    let mut clicks: Vec<Vec<(String, bool)>> = vec![Vec::new(); n.saturating_sub(1)];
+    let animate = |id: &str, vis: &[bool], clicks: &mut Vec<Vec<(String, bool)>>| {
+        for c in 1..vis.len() {
+            if vis[c] != vis[c - 1] {
+                clicks[c - 1].push((id.to_owned(), vis[c]));
+            }
+        }
+    };
+    let mut next_id = 0;
+    let mut id = |prefix: &str| {
+        next_id += 1;
+        format!("{prefix}{next_id}")
+    };
+    // Shapes first (pictures under the text), in order.
+    let mut paras: Vec<(&Para, &Vec<bool>)> = Vec::new();
+    for (e, vis) in &union {
+        match e {
+            Elem::Shape { xml: x, files, .. } => {
+                let sid = id("s");
+                let _ = write!(
+                    xml,
+                    "{}",
+                    x.replacen(
+                        "<draw:frame ",
+                        &format!("<draw:frame draw:id=\"{sid}\" xml:id=\"{sid}\" "),
+                        1
+                    )
+                );
+                pictures.extend(files.iter().cloned());
+                animate(&sid, vis, &mut clicks);
+            }
+            Elem::Para { para, files, .. } => {
+                pictures.extend(files.iter().cloned());
+                paras.push((para, vis));
+            }
+        }
+    }
+    // Paragraphs in text frames: each continues the frame of the paragraph
+    // it is under (columns side by side make frames of their own).
+    let mut order: Vec<usize> = (0..paras.len()).collect();
+    order.sort_by(|&a, &b| {
+        paras[a]
+            .0
+            .first_y()
+            .total_cmp(&paras[b].0.first_y())
+            .then(paras[a].0.l.total_cmp(&paras[b].0.l))
+    });
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for i in order {
+        let p = paras[i].0;
+        match groups
+            .iter_mut()
+            .filter(|g| {
+                let last = paras[*g.last().expect("not empty")].0;
+                last.continued_by(p) && !too_close(last, p, styles)
+            })
+            .max_by(|a, b| {
+                let y = |g: &Vec<usize>| paras[*g.last().expect("not empty")].0.last_y();
+                y(a).total_cmp(&y(b))
+            }) {
+            Some(g) => g.push(i),
+            None => groups.push(vec![i]),
+        }
+    }
+    for g in groups {
+        let members: Vec<&Para> = g.iter().map(|&i| paras[i].0).collect();
+        let fid = id("t");
+        let same = g.iter().all(|&i| paras[i].1 == paras[g[0]].1);
+        let ids: Vec<Option<String>> = g
+            .iter()
+            .map(|&i| (!same && paras[i].1.iter().any(|v| !v)).then(|| id("p")))
+            .collect();
+        xml.push_str(&text_frame(&members, &ids, &fid, styles));
+        if same {
+            animate(&fid, paras[g[0]].1, &mut clicks);
+        } else {
+            for (k, &i) in g.iter().enumerate() {
+                if let Some(pid) = &ids[k] {
+                    animate(pid, paras[i].1, &mut clicks);
+                }
+            }
+        }
+    }
+    xml.push_str(&timing(&clicks));
     Slide { xml, pictures }
 }
 
+/// The animations of a slide: on each click, what appears and what
+/// disappears (beamer's overlays).
+fn timing(clicks: &[Vec<(String, bool)>]) -> String {
+    if clicks.iter().all(Vec::is_empty) {
+        return String::new();
+    }
+    let mut s = String::from(
+        "<anim:par presentation:node-type=\"timing-root\"><anim:seq presentation:node-type=\"main-sequence\">",
+    );
+    for effects in clicks.iter().filter(|c| !c.is_empty()) {
+        s.push_str("<anim:par smil:begin=\"next\"><anim:par smil:begin=\"0s\">");
+        for (k, (target, enter)) in effects.iter().enumerate() {
+            let (class, preset, to) = if *enter {
+                ("entrance", "ooo-entrance-appear", "visible")
+            } else {
+                ("exit", "ooo-exit-disappear", "hidden")
+            };
+            let node = if k == 0 { "on-click" } else { "with-previous" };
+            let _ = write!(
+                s,
+                "<anim:par smil:begin=\"0s\" smil:fill=\"hold\" presentation:node-type=\"{node}\" presentation:preset-class=\"{class}\" presentation:preset-id=\"{preset}\"><anim:set smil:begin=\"0s\" smil:dur=\"0.001s\" smil:fill=\"hold\" smil:targetElement=\"{target}\" smil:attributeName=\"visibility\" smil:to=\"{to}\"/></anim:par>"
+            );
+        }
+        s.push_str("</anim:par></anim:par>");
+    }
+    s.push_str("</anim:seq></anim:par>\n");
+    s
+}
+
 /// The attributes that give a text frame its style (and class).
-fn frame_style(class: Option<&str>) -> String {
+/// A frame of text set flush left (`grow`) grows wider rather than wrap
+/// a line that is wider in LibreOffice than in TeX (it is at least
+/// `width` wide; others keep their width, for centring).
+fn frame_style(class: Option<&str>, width: f64, grow: bool, styles: &mut Styles) -> String {
+    if !grow && class.is_none() {
+        return "draw:style-name=\"grText\"".into();
+    }
+    let props = format!(
+        "<style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\" draw:auto-grow-height=\"false\" draw:auto-grow-width=\"true\" fo:min-width=\"{}\" draw:textarea-vertical-align=\"top\" draw:textarea-horizontal-align=\"left\" draw:fit-to-size=\"false\" style:shrink-to-fit=\"false\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/>",
+        pt(width)
+    );
     match class {
+        // Placeholders keep their width (Impress lays out growing ones
+        // differently).
         Some(c) => format!("presentation:style-name=\"prText\" presentation:class=\"{c}\""),
-        None => "draw:style-name=\"grText\"".into(),
+        None => format!("draw:style-name=\"{}\"", styles.graphic.get(props)),
     }
 }
 
@@ -378,11 +732,43 @@ fn spans(line: &Line, left: f64, styles: &mut Styles, tabs: &mut Vec<f64>) -> (S
             out.push_str("<text:tab/>");
             text = text.trim_start().to_owned();
         }
-        let _ = write!(
-            out,
-            "<text:span text:style-name=\"{style}\">{}</text:span>",
-            text_content(&text)
-        );
+        // The run in pieces in and out of links' boxes.
+        let prefix = text.chars().count().saturating_sub(r.text.chars().count());
+        let my = r.y - r.size * 0.3;
+        let link_at = |i: usize| -> Option<&String> {
+            let i = i.checked_sub(prefix)?;
+            let x0 = *r.char_x.get(i)?;
+            let x1 = r.char_x.get(i + 1).copied().unwrap_or(r.x1);
+            let mx = (x0 + x1) / 2.0;
+            styles
+                .links
+                .iter()
+                .find(|(b, _)| b[0] <= mx && mx <= b[2] && b[1] <= my && my <= b[3])
+                .map(|(_, h)| h)
+        };
+        let chars: Vec<char> = text.chars().collect();
+        let mut start = 0;
+        while start < chars.len() {
+            let link = link_at(start).cloned();
+            let mut end = start + 1;
+            while end < chars.len() && link_at(end) == link.as_ref() {
+                end += 1;
+            }
+            let piece: String = chars[start..end].iter().collect();
+            let body = match link {
+                Some(href) => format!(
+                    "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
+                    escape(&href),
+                    text_content(&piece)
+                ),
+                None => text_content(&piece),
+            };
+            let _ = write!(
+                out,
+                "<text:span text:style-name=\"{style}\">{body}</text:span>"
+            );
+            start = end;
+        }
         prev = Some(r);
     }
     (out, ascent, descent)
@@ -404,7 +790,7 @@ fn tab_stops(tabs: &[f64]) -> String {
 }
 
 /// A paragraph ready for a text frame.
-struct Para<'a> {
+pub struct Para<'a> {
     node: &'a Node,
     lines: Vec<Line<'a>>,
     class: Option<&'static str>,
@@ -418,6 +804,8 @@ struct Para<'a> {
     label_pic: Option<(usize, [f64; 4])>,
     /// The label's sequence, if LaTeX marked it.
     label_node: Option<&'a Node>,
+    /// The picture of a picture label: its file's name and box.
+    bullet: Option<(String, [f64; 4])>,
     /// The left and right edges of the box TeX set the lines in.
     l: f64,
     r: f64,
@@ -459,8 +847,17 @@ impl<'a> Para<'a> {
         // The label LaTeX marked: its text, or its picture.
         if let Some(Part::Label(n)) = parts.iter().find(|p| !matches!(p, Part::Hole(None))) {
             label = n.runs().into_iter().filter(|r| r.taken).collect();
+            // A word (description lists): text, at the start of the line.
+            if is_word_label(&label) {
+                for (k, r) in label.drain(..).enumerate() {
+                    lines[0].runs.insert(k, (r, false));
+                }
+            }
             if label.is_empty() {
-                label_pic = regions.iter().find(|r| r.0 == n.id).copied();
+                label_pic = regions
+                    .iter()
+                    .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
+                    .copied();
             }
         } else if margin > 0.5 {
             // A picture before the text, left of the box.
@@ -469,6 +866,7 @@ impl<'a> Para<'a> {
                     Part::Run(_) | Part::Label(_) => break,
                     Part::Hole(Some(id)) => {
                         if let Some(&(_, b)) = regions.iter().find(|r| r.0 == *id)
+                            && b[0] <= b[2]
                             && b[2] <= l + 0.3
                         {
                             label_pic = Some((*id, b));
@@ -487,6 +885,7 @@ impl<'a> Para<'a> {
             _ => None,
         });
         Some(Para {
+            bullet: None,
             label_pic,
             label_node,
             node,
@@ -598,6 +997,18 @@ fn list_level(
     }
 }
 
+/// Whether a label is a word (a description list's), not a bullet or a
+/// number.
+fn is_word_label(label: &[&Run]) -> bool {
+    let text: String = label.iter().map(|r| r.text.as_str()).collect();
+    let t = text.trim().trim_start_matches(['(', '[']);
+    let body: String = t.chars().take_while(|c| c.is_alphanumeric()).collect();
+    body.chars().count() > 1
+        && !body.chars().all(|c| c.is_ascii_digit())
+        && !body.chars().all(|c| "ivxlcdm".contains(c))
+        && !body.chars().all(|c| "IVXLCDM".contains(c))
+}
+
 /// What kind of label a label is: its number format, or its bullet.
 fn label_kind(label: &[&Run]) -> String {
     let text: String = label.iter().map(|r| r.text.as_str()).collect();
@@ -638,15 +1049,13 @@ fn roman(s: &str) -> u32 {
 
 /// Paragraphs as one text frame: each in the box TeX set it in, its
 /// lines broken where TeX broke them, list items as lists.
-fn text_frame(
-    paras: &[Para],
-    styles: &mut Styles,
-    bullets: &HashMap<usize, (String, [f64; 4])>,
-) -> String {
+/// `ids`: the paragraphs' ids (those animated on their own); `id`: the
+/// frame's.
+fn text_frame(paras: &[&Para], ids: &[Option<String>], id: &str, styles: &mut Styles) -> String {
     let Some(p0) = paras.first() else {
         return String::new();
     };
-    let left = paras.iter().map(Para::left).fold(f64::MAX, f64::min);
+    let left = paras.iter().map(|p| p.left()).fold(f64::MAX, f64::min);
     let right = paras.iter().map(|p| p.r).fold(f64::MIN, f64::max);
     // The lists: paragraphs in lists, a new one where a top-level label
     // changes kind (an itemize after an enumerate).
@@ -678,7 +1087,7 @@ fn text_frame(
             .iter()
             .zip(&segment)
             .filter(|(p, k)| **k == s && p.depth > 0)
-            .map(|(p, _)| p)
+            .map(|(p, _)| *p)
             .collect();
         let max_depth = members.iter().map(|p| p.depth).max().unwrap_or(0);
         if max_depth == 0 {
@@ -692,8 +1101,7 @@ fn text_frame(
                 .find(|p| p.depth == d && (!p.label.is_empty() || p.label_pic.is_some()));
             if let Some(p) = p
                 && p.label.is_empty()
-                && let Some((id, _)) = p.label_pic
-                && let Some((name, b)) = bullets.get(&id)
+                && let Some((name, b)) = &p.bullet
             {
                 let _ = write!(
                     levels,
@@ -727,7 +1135,7 @@ fn text_frame(
     for (k, p) in paras.iter().enumerate() {
         let list_style = &list_styles[segment[k]];
         let n = p.lines.len();
-        let h = if n > 1 {
+        let mut h = if n > 1 {
             (p.last_y() - p.first_y()) / (n - 1) as f64
         } else {
             p.node
@@ -739,13 +1147,14 @@ fn text_frame(
         let tab_origin = if list { p.l } else { left };
         let mut tabs = Vec::new();
         let mut text = String::new();
-        let (mut a0, mut line_h) = (0.0f64, h);
+        let (mut a0, mut line_h, mut d0) = (0.0f64, h, 0.0);
         for (k, line) in p.lines.iter().enumerate() {
             let (s, _, desc) = spans(line, tab_origin, styles, &mut tabs);
             if k == 0 {
                 // Where the paragraph's first baseline is in its line.
                 a0 = h - desc;
                 line_h = h;
+                d0 = desc;
             }
             if k > 0 {
                 text.push_str("<text:line-break/>");
@@ -766,6 +1175,16 @@ fn text_frame(
         } else {
             (p.l - left, 0.0)
         };
+        // A line closer to the previous paragraph than its line height
+        // (boxes stacked tightly): a smaller line height.
+        if n == 1
+            && let Some(c) = cursor
+            && p.first_y() - a0 < c
+        {
+            h = (p.first_y() + d0 - c).max(d0 + 0.5);
+            a0 = h - d0;
+            line_h = h;
+        }
         let line_top = p.first_y() - a0;
         let space = match cursor {
             None => {
@@ -785,7 +1204,11 @@ fn text_frame(
             pt(h),
             tab_stops(&tabs)
         ));
-        let para_xml = format!("<text:p text:style-name=\"{pstyle}\">{text}</text:p>");
+        let pid = match &ids[k] {
+            Some(i) => format!(" xml:id=\"{i}\""),
+            None => String::new(),
+        };
+        let para_xml = format!("<text:p text:style-name=\"{pstyle}\"{pid}>{text}</text:p>");
         let d = if list { p.depth } else { 0 };
         if segment[k] != current {
             while open > 0 {
@@ -817,8 +1240,15 @@ fn text_frame(
         open -= 1;
     }
     format!(
-        "<draw:frame {} draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:text-box>{out}</draw:text-box></draw:frame>\n",
-        frame_style(p0.class),
+        "<draw:frame draw:id=\"{id}\" xml:id=\"{id}\" {} draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:text-box>{out}</draw:text-box></draw:frame>\n",
+        frame_style(
+            p0.class,
+            right - left,
+            paras
+                .iter()
+                .all(|p| matches!(p.node.mark.prop("A").unwrap_or("j"), "j" | "l")),
+            styles
+        ),
         pt(left),
         pt(top),
         pt(right - left),
@@ -837,7 +1267,7 @@ fn loose_line(line: &Line, class: Option<&str>, styles: &mut Styles) -> String {
     let width = (line.x1() - line.x0()) * 1.02 + 1.0;
     format!(
         "<draw:frame {} draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:text-box><text:p text:style-name=\"{pstyle}\">{s}</text:p></draw:text-box></draw:frame>\n",
-        frame_style(class),
+        frame_style(class, width, true, styles),
         pt(line.x0()),
         pt(line.y() - ascent),
         pt(width),
@@ -854,7 +1284,10 @@ fn region_picture(
     id: usize,
 ) -> Option<(String, Vec<u8>, [f64; 4])> {
     let group = cut_group(svg, id)?;
-    let &(_, bbox) = page.regions.iter().find(|r| r.0 == id)?;
+    let &(_, bbox) = page
+        .regions
+        .iter()
+        .find(|r| r.0 == id && r.1[0] <= r.1[2])?;
     let name = format!("Pictures/s{num}-{id}.svg");
     let pad = 0.5;
     let (x, y, w, h) = (
@@ -872,7 +1305,7 @@ fn region_picture(
          <defs>{defs}</defs>\n<g transform=\"matrix({} {} {} {} {} {})\">\n{group}</g>\n</svg>\n",
         f[0], f[1], f[2], f[3], f[4], f[5]
     );
-    Some((name, doc.into_bytes(), [x, y, x + w, y + h]))
+    Some((name, prune(&doc).into_bytes(), [x, y, x + w, y + h]))
 }
 
 /// Removes the group of marked-content sequence `id` from `svg`; returns
@@ -901,6 +1334,95 @@ fn cut_group(svg: &mut String, id: usize) -> Option<String> {
         }
     }
     None
+}
+
+/// `svg` without the attributes that name the groups of marked content.
+fn strip_marks(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(i) = rest.find(" data-mark=\"") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 12..];
+        rest = after.split_once('"').map_or("", |(_, r)| r);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `svg` without the definitions nothing uses (those of the groups cut
+/// out of it, ...).
+fn prune(svg: &str) -> String {
+    let (Some(a), Some(b)) = (svg.find("<defs>"), svg.find("</defs>")) else {
+        return svg.to_owned();
+    };
+    let defs = &svg[a + 6..b];
+    // The top-level elements of the definitions, with their ids.
+    let mut elems: Vec<(Option<&str>, &str)> = Vec::new();
+    let bytes = defs.as_bytes();
+    let (mut i, mut depth, mut start) = (0, 0usize, 0);
+    while let Some(lt) = defs[i..].find('<') {
+        let at = i + lt;
+        let Some(gt) = defs[at..].find('>') else {
+            break;
+        };
+        let end = at + gt + 1;
+        let closing = bytes.get(at + 1) == Some(&b'/');
+        let selfclosing = bytes[end - 2] == b'/';
+        if depth == 0 && !closing {
+            start = at;
+        }
+        if closing {
+            depth = depth.saturating_sub(1);
+        } else if !selfclosing {
+            depth += 1;
+        }
+        if depth == 0 {
+            let e = &defs[start..end];
+            let id = e
+                .split_once(" id=\"")
+                .and_then(|(_, r)| r.split_once('"'))
+                .map(|(id, _)| id);
+            elems.push((id, e));
+        }
+        i = end;
+    }
+    let body = &svg[b..];
+    let refs = |text: &str, out: &mut Vec<String>| {
+        for part in text.split('#').skip(1) {
+            let id: String = part
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .collect();
+            out.push(id);
+        }
+    };
+    let mut used: Vec<String> = Vec::new();
+    refs(body, &mut used);
+    let mut keep = vec![false; elems.len()];
+    loop {
+        let mut more = false;
+        for (k, (id, e)) in elems.iter().enumerate() {
+            if !keep[k] && id.is_some_and(|id| used.iter().any(|u| u == id)) {
+                keep[k] = true;
+                refs(e, &mut used);
+                more = true;
+            }
+        }
+        if !more {
+            break;
+        }
+    }
+    let mut out = String::with_capacity(svg.len());
+    out.push_str(&svg[..a + 6]);
+    out.push('\n');
+    for (k, (_, e)) in elems.iter().enumerate() {
+        if keep[k] {
+            out.push_str(e);
+            out.push('\n');
+        }
+    }
+    out.push_str(body);
+    out
 }
 
 fn defs_of(svg: &str) -> &str {

@@ -33,6 +33,8 @@ pub const SUPPORT: &str = include_str!("retex-odp.lua");
 pub struct Options<'a> {
     /// The data of a font file, by the font's PostScript name.
     pub find_font: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// The data of a file the document refers to (a movie), by its name.
+    pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
 }
 
 /// The converted document.
@@ -57,29 +59,81 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         text: StyleSet::new("text", "T"),
         para: StyleSet::new("paragraph", "P"),
         lists: StyleSet::new_list("L"),
+        graphic: StyleSet::new("graphic", "gr"),
         images: Default::default(),
         files: Vec::new(),
+        links: Vec::new(),
+        slide_of_page: Vec::new(),
+        read_file: opts.read_file,
+        media: Default::default(),
     };
+    // The slides: the pages of a beamer frame make one.
+    let frame_of = |k: usize| c.pages.get(k).and_then(|d| d.frame);
+    let continues =
+        |k: usize| k > 0 && matches!((frame_of(k - 1), frame_of(k)), (Some(a), Some(b)) if a == b);
+    for k in 0..pages.len() {
+        let same = continues(k);
+        let last = styles.slide_of_page.last().copied().unwrap_or(0);
+        styles
+            .slide_of_page
+            .push(if same { last } else { last + 1 });
+    }
     let mut body = String::new();
-    for (k, page) in pages.iter().enumerate() {
-        let num = k + 1;
+    let mut page_styles = StyleSet::new("drawing-page", "dp");
+    // The pages of a beamer frame make one slide.
+    let empty = PageData::default();
+    let mut k = 0;
+    let mut num = 0;
+    while k < pages.len() {
+        let mut end = k + 1;
+        while end < pages.len() && continues(end) {
+            end += 1;
+        }
+        num += 1;
+        // The transition to the frame's first slide, the time its last
+        // one is shown.
+        let page_style =
+            page_styles.get(drawing_page(&pages[k].transition, pages[end - 1].duration));
         let _ = writeln!(
             body,
-            "<draw:page draw:name=\"page{num}\" draw:style-name=\"dp1\" draw:master-page-name=\"Default\">"
+            "<draw:page draw:name=\"page{num}\" draw:style-name=\"{page_style}\" draw:master-page-name=\"Default\">"
         );
-        let empty = PageData::default();
-        let data = c.pages.get(k).unwrap_or(&empty);
-        if std::env::var_os("RETEX_ODP_DEBUG").is_some() {
-            let mut d = String::new();
-            data.root.dump(0, &mut d);
-            eprintln!("--- page {num} {:?}\n{d}", data.frame);
+        let mut elems = Vec::new();
+        for (j, page) in pages.iter().enumerate().take(end).skip(k) {
+            let data = c.pages.get(j).unwrap_or(&empty);
+            if std::env::var_os("RETEX_ODP_DEBUG").is_some() {
+                let mut d = String::new();
+                data.root.dump(0, &mut d);
+                eprintln!("--- page {} {:?}\n{d}", j + 1, data.frame);
+                for a in &data.annotations {
+                    eprintln!("annotation {a:?}");
+                }
+            }
+            elems.push(layout::page_elements(j + 1, data, page, &mut styles));
         }
-        let s = layout::slide(num, data, page, &mut styles);
+        let s = layout::compose(elems, &mut styles);
         body.push_str(&s.xml);
+        let mut notes: Vec<&str> = Vec::new();
+        for j in k..end {
+            for n in c
+                .pages
+                .get(j)
+                .map(|d| d.notes.as_slice())
+                .unwrap_or_default()
+            {
+                if !notes.contains(&n.as_str()) {
+                    notes.push(n);
+                }
+            }
+        }
+        body.push_str(&notes_page(&notes));
         for (name, data) in s.pictures {
-            files.push((name, "image/svg+xml", data));
+            if !files.iter().any(|f| f.0 == name) {
+                files.push((name, "image/svg+xml", data));
+            }
         }
         body.push_str("</draw:page>\n");
+        k = end;
     }
     files.append(&mut styles.files);
     let decls = styles.fonts.decls();
@@ -88,19 +142,24 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
             files.push((path.clone(), "application/x-font-otf", data.clone()));
         }
     }
-    let auto_styles = format!("{}{}{}", styles.text.xml, styles.para.xml, styles.lists.xml);
+    let auto_styles = format!(
+        "{}{}{}{}",
+        styles.graphic.xml, styles.text.xml, styles.para.xml, styles.lists.xml
+    );
     let content = format!(
         "{XML_HEAD}<office:document-content {NS} office:version=\"1.3\">\n\
          <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
          <office:automatic-styles>\n\
-         <style:style style:name=\"dp1\" style:family=\"drawing-page\"/>\n\
+         <style:style style:name=\"dpNotes\" style:family=\"drawing-page\"/>\n\
+         {}\
          <style:style style:name=\"grPic\" style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\"/></style:style>\n\
          <style:style style:name=\"grText\" style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\" draw:auto-grow-height=\"false\" draw:auto-grow-width=\"false\" fo:wrap-option=\"no-wrap\" draw:textarea-vertical-align=\"top\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/></style:style>\n\
+         <style:style style:name=\"prNotes\" style:family=\"presentation\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\"/></style:style>\n\
          <style:style style:name=\"prText\" style:family=\"presentation\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\" draw:auto-grow-height=\"false\" draw:auto-grow-width=\"false\" fo:wrap-option=\"no-wrap\" draw:textarea-vertical-align=\"top\" draw:fit-to-size=\"false\" style:shrink-to-fit=\"false\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/></style:style>\n\
          {}</office:automatic-styles>\n\
          <office:body><office:presentation>\n{body}</office:presentation></office:body>\n\
          </office:document-content>\n",
-        auto_styles
+        page_styles.xml, auto_styles
     );
     let (w, h) = pages
         .first()
@@ -171,6 +230,95 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         odp: z.finish(),
         warnings,
     }
+}
+
+/// The properties of a slide: the transition to it (from a PDF page's
+/// `/Trans`), and how long it is shown (`/Dur`).
+fn drawing_page(trans: &[(String, String)], duration: Option<f64>) -> String {
+    let get = |k: &str| trans.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    let mut props = String::new();
+    let horizontal = get("Dm") == Some("H");
+    let inward = get("M") == Some("I");
+    let dir = get("Di").and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0) as i64;
+    // PDF directions: 0 left to right, 90 bottom to top, 180 right to left,
+    // 270 top to bottom.
+    let from = match dir {
+        90 => "fromBottom",
+        180 => "fromRight",
+        270 => "fromTop",
+        _ => "fromLeft",
+    };
+    let wipe = match dir {
+        90 => ("topToBottom", true),
+        180 => ("leftToRight", true),
+        270 => ("topToBottom", false),
+        _ => ("leftToRight", false),
+    };
+    let t = match get("S").unwrap_or("R") {
+        "Split" => Some((
+            "barnDoorWipe",
+            if horizontal { "horizontal" } else { "vertical" },
+            !inward,
+        )),
+        "Blinds" => Some((
+            "blindsWipe",
+            if horizontal { "horizontal" } else { "vertical" },
+            false,
+        )),
+        "Box" => Some(("irisWipe", "rectangle", !inward)),
+        "Wipe" => Some(("barWipe", wipe.0, wipe.1)),
+        "Dissolve" | "Glitter" => Some(("dissolve", "", false)),
+        "Fly" | "Cover" => Some(("slideWipe", from, false)),
+        "Uncover" => Some(("slideWipe", from, true)),
+        "Push" => Some(("pushWipe", from, false)),
+        "Fade" => Some(("fade", "crossfade", false)),
+        _ => None,
+    };
+    if let Some((ty, sub, reverse)) = t {
+        let _ = write!(props, " smil:type=\"{ty}\"");
+        if !sub.is_empty() {
+            let _ = write!(props, " smil:subtype=\"{sub}\"");
+        }
+        if reverse {
+            props.push_str(" smil:direction=\"reverse\"");
+        }
+        let d = get("D").and_then(|d| d.parse::<f64>().ok()).unwrap_or(1.0);
+        let _ = write!(
+            props,
+            " presentation:transition-speed=\"{}\"",
+            if d < 0.75 {
+                "fast"
+            } else if d < 1.5 {
+                "medium"
+            } else {
+                "slow"
+            }
+        );
+    }
+    if let Some(d) = duration {
+        let _ = write!(
+            props,
+            " presentation:transition-type=\"automatic\" presentation:duration=\"PT{:.0}S\"",
+            d.max(0.0)
+        );
+    }
+    format!("<style:drawing-page-properties{props}/>")
+}
+
+/// The notes of a slide (beamer's `\note`s), a paragraph per line.
+fn notes_page(notes: &[&str]) -> String {
+    if notes.is_empty() {
+        return String::new();
+    }
+    let mut paras = String::new();
+    for n in notes {
+        for line in n.lines() {
+            let _ = write!(paras, "<text:p>{}</text:p>", escape(line));
+        }
+    }
+    format!(
+        "<presentation:notes draw:style-name=\"dpNotes\"><draw:page-thumbnail draw:layer=\"layout\" svg:x=\"2.2cm\" svg:y=\"2.6cm\" svg:width=\"16.6cm\" svg:height=\"12.5cm\" presentation:class=\"page\"/><draw:frame presentation:style-name=\"prNotes\" draw:layer=\"layout\" svg:x=\"2cm\" svg:y=\"16cm\" svg:width=\"17cm\" svg:height=\"11cm\" presentation:class=\"notes\"><draw:text-box>{paras}</draw:text-box></draw:frame></presentation:notes>\n"
+    )
 }
 
 const MIME: &str = "application/vnd.oasis.opendocument.presentation";

@@ -11,6 +11,8 @@ use crate::styles::Fonts;
 #[derive(Clone, Debug)]
 pub struct Run {
     pub text: String,
+    /// Where each character starts.
+    pub char_x: Vec<f64>,
     pub x0: f64,
     pub x1: f64,
     /// The baseline.
@@ -131,8 +133,13 @@ impl Node {
 #[derive(Debug, Default)]
 pub struct PageData {
     pub root: Node,
-    /// beamer's frame number and the slide in the frame.
+    /// beamer's frame (counted by the support code) and the page of a
+    /// frame with frame breaks.
     pub frame: Option<(i64, i64)>,
+    /// The page's annotations.
+    pub annotations: Vec<retex_svg::Annotation>,
+    /// beamer's notes of the slide.
+    pub notes: Vec<String>,
 }
 
 /// Roles whose content is drawn in its own picture (for `math`, what
@@ -267,15 +274,26 @@ impl Hooks for Collector {
         if mark.tag != "ODP" {
             return;
         }
-        let num = |k| mark.prop(k).and_then(|v| v.parse::<f64>().ok());
-        if let (Some(f), Some(s), Some(page)) = (num("Frame"), num("Slide"), self.pages.last_mut())
+        if mark.prop("R") == Some("note")
+            && let (Some(t), Some(page)) = (mark.prop("T"), self.pages.last_mut())
         {
-            page.frame = Some((f as i64, s as i64));
+            page.notes.push(t.to_owned());
+            return;
+        }
+        let num = |k| mark.prop(k).and_then(|v| v.parse::<f64>().ok());
+        if let (Some(f), Some(page)) = (num("Frame"), self.pages.last_mut()) {
+            page.frame = Some((f as i64, num("Part").unwrap_or(0.0) as i64));
         }
     }
 
     fn wants_images(&self) -> bool {
         true
+    }
+
+    fn annotation(&mut self, a: &retex_svg::Annotation) {
+        if let Some(page) = self.pages.last_mut() {
+            page.annotations.push(a.clone());
+        }
     }
 
     fn image(&mut self, image: &retex_svg::Image) -> bool {
@@ -322,9 +340,14 @@ impl Hooks for Collector {
             && !run.text.trim().is_empty()
             && !drawn
             && !picture;
+        // Hidden text is neither text nor drawn.
+        if !on_page {
+            return true;
+        }
         if let Some(top) = self.stack.last_mut() {
             top.items.push(Item::Run(Run {
                 text: run.text.clone(),
+                char_x: run.char_x.to_vec(),
                 x0: run.start.0,
                 x1: run.end.0,
                 y: run.start.1,
