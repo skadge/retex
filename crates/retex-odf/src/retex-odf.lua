@@ -1,5 +1,5 @@
 -- retex-odf.lua: loaded by retex before the document for
--- --output-format=odp and odt. It marks the document's structure in the
+-- --output-format=odp and odt (see docs/design/odf.md). It marks the document's structure in the
 -- PDF with marked content of tag /ODF, which the conversion to
 -- OpenDocument reads:
 --

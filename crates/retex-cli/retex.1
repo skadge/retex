@@ -298,12 +298,15 @@ microseconds), for flame graph tools.
 Write the auxiliary files next to the document instead of under
 .BR .retex/ .
 .TP
-.BR \-output\-format= { pdf , dvi , svg , odp }
+.BR \-output\-format= { pdf , dvi , svg , odp , odt }
 Write a PDF file (the default), a DVI file, one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, with the
-text searchable), or, for a beamer presentation, an OpenDocument
+text searchable), for a beamer presentation an OpenDocument
 presentation (experimental: frames become slides, overlays animations,
-with editable text, lists, notes, links and videos).
+with editable text, lists, notes, links and videos), or an OpenDocument
+text document (experimental: the text flows, with headings, lists,
+footnotes, tables, figures with their captions, formulas as pictures in
+the lines, and links).
 .TP
 .BR \-v ", " \-\-version
 Print the version, with the \*(TX Live release and the \*(LX version
