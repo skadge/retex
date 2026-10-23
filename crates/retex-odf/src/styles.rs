@@ -82,7 +82,13 @@ impl<'a> Fonts<'a> {
     pub fn get(&mut self, ps_name: &str) -> &FontFace {
         let find = self.find;
         self.faces.entry(ps_name.to_owned()).or_insert_with(|| {
-            let data = find(ps_name).or_else(|| substitute(ps_name).and_then(|s| find(&s)));
+            // The TrueType versions of Computer Modern found on systems
+            // (BaKoMa's) have their glyphs at other characters.
+            let data = if computer_modern(ps_name) {
+                substitute(ps_name).and_then(|s| find(&s))
+            } else {
+                find(ps_name).or_else(|| substitute(ps_name).and_then(|s| find(&s)))
+            };
             FontFace::new(ps_name, data)
         })
     }
@@ -159,10 +165,45 @@ impl<'a> Fonts<'a> {
     }
 }
 
+/// Whether a font is one of Computer Modern's or the AMS's Type 1 fonts
+/// (`CMR10`, `CMMI7`, `MSBM10`, ...).
+fn computer_modern(ps_name: &str) -> bool {
+    let n = ps_name.to_ascii_uppercase();
+    let letters = n.trim_end_matches(|c: char| c.is_ascii_digit());
+    letters.len() < n.len()
+        && ["CM", "MSAM", "MSBM", "EUFM", "EUSM", "EURM"]
+            .iter()
+            .any(|p| letters.starts_with(p))
+}
+
 /// A font with the metrics of a font that has no OpenType file (the URW
 /// Type 1 fonts of `times`, `helvet`, ..., the PDF's base fonts): TeX
-/// Gyre's, by PostScript name.
+/// Gyre's; Computer Modern's text fonts: Latin Modern's; by PostScript
+/// name.
 fn substitute(ps_name: &str) -> Option<String> {
+    if computer_modern(ps_name) {
+        let n = ps_name.to_ascii_uppercase();
+        let letters = n.trim_end_matches(|c: char| c.is_ascii_digit());
+        let size: u32 = n[letters.len()..].parse().ok()?;
+        let (family, style, sizes): (&str, &str, &[u32]) = match letters {
+            "CMR" => ("LMRoman", "Regular", &[5, 6, 7, 8, 9, 10, 12, 17]),
+            "CMBX" => ("LMRoman", "Bold", &[5, 6, 7, 8, 9, 10, 12]),
+            "CMTI" => ("LMRoman", "Italic", &[7, 8, 9, 10, 12]),
+            "CMSL" => ("LMRoman", "Oblique", &[8, 9, 10, 12]),
+            "CMBXTI" => ("LMRoman", "BoldItalic", &[10]),
+            "CMCSC" => ("LMRomanCaps", "Regular", &[10]),
+            "CMTT" => ("LMMono", "Regular", &[8, 9, 10, 12]),
+            "CMSS" => ("LMSans", "Regular", &[8, 9, 10, 12, 17]),
+            "CMSSBX" => ("LMSans", "Bold", &[10]),
+            _ => return None,
+        };
+        let size = sizes
+            .iter()
+            .min_by_key(|s| s.abs_diff(size))
+            .copied()
+            .unwrap_or(10);
+        return Some(format!("{family}{size}-{style}"));
+    }
     let (family, style) = ps_name.split_once('-').unwrap_or((ps_name, ""));
     let gyre = match family {
         "NimbusRomNo9L" | "Times" | "NimbusRoman" => "TeXGyreTermes",

@@ -573,14 +573,16 @@ impl<'a> Flow<'a> {
                     }
                 }
                 Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
-                    if self.open.is_some() && matches!(n.role.as_str(), "math" | "mathc") {
-                        self.rest.push(Part::Hole(Hole::Math(n)));
-                        continue;
-                    }
-                    // Formulas in text outside paragraphs (a cell's), and
-                    // pictures in cells, in its lines.
+                    // Formulas in the rest of an interrupted paragraph, in
+                    // text outside paragraphs (a cell's, a displayed
+                    // alignment's), pictures in cells: in its lines.
                     if matches!(n.role.as_str(), "math" | "mathc") {
-                        loose.push(Part::Hole(Hole::Math(n)));
+                        let to = if self.open.is_some() {
+                            &mut self.rest
+                        } else {
+                            &mut *loose
+                        };
+                        formula(n, to);
                         continue;
                     }
                     if ctx.cell.is_some() && n.role == "picture" {
@@ -987,29 +989,24 @@ impl<'a> Flow<'a> {
             .filter_map(|(p, b)| Some((p, b?)))
             .filter(|(_, b)| ctx.in_block(b[3]))
             .collect();
-        // The lines: those of the runs, a formula in that whose baseline
-        // is in it.
-        let runs: Vec<Part> = parts
-            .iter()
-            .filter_map(|(p, _)| match p {
-                Part::Run(r) => Some(Part::Run(r)),
-                _ => None,
-            })
-            .collect();
-        let ys: Vec<f64> = lines(&runs).iter().map(|l| l.y()).collect();
-        let mut by_line: Vec<Vec<(Part, [f64; 4])>> =
-            (0..ys.len().max(1)).map(|_| Vec::new()).collect();
+        // The lines: the parts on a baseline (a formula's is where its
+        // sequence starts), scripts with their line.
+        let mut ys: Vec<f64> = Vec::new();
+        let mut by_line: Vec<Vec<(Part, [f64; 4])>> = Vec::new();
         for (p, b) in parts {
-            let y = match p {
-                Part::Run(r) => r.y,
-                _ => (b[1] + b[3]) / 2.0,
+            let (y, size) = match &p {
+                Part::Run(r) => (r.y, r.size),
+                Part::Hole(Hole::Math(n)) if n.start != (0.0, 0.0) => (n.start.1, 10.0),
+                _ => (b[3], 10.0),
             };
-            let k = ys
-                .iter()
-                .enumerate()
-                .min_by(|a, c| (a.1 - y).abs().total_cmp(&(c.1 - y).abs()))
-                .map_or(0, |(k, _)| k);
-            by_line[k].push((p, b));
+            let near = |l: &f64| (l - y).abs() < 0.6 * size.max(6.0);
+            match ys.iter().rposition(near) {
+                Some(k) => by_line[k].push((p, b)),
+                None => {
+                    ys.push(y);
+                    by_line.push(vec![(p, b)]);
+                }
+            }
         }
         for (k, line) in by_line.into_iter().enumerate() {
             if line.is_empty() {
@@ -1017,7 +1014,7 @@ impl<'a> Flow<'a> {
             }
             let x0 = line.iter().map(|(_, b)| b[0]).fold(f64::MAX, f64::min);
             let x1 = line.iter().map(|(_, b)| b[2]).fold(f64::MIN, f64::max);
-            let y = ys.get(k).copied().unwrap_or_else(|| line[0].1[3]);
+            let y = ys[k];
             let size = line
                 .iter()
                 .find_map(|(p, _)| match p {
@@ -1163,8 +1160,9 @@ impl<'a> Flow<'a> {
 
 /// The previous piece of a paragraph's content.
 struct Prev {
-    /// Its line (see [`inline`]), right edge and size.
-    line: Option<usize>,
+    /// Its line (see [`inline`]) and the line's baseline, its right edge
+    /// and size.
+    line: Option<(usize, f64)>,
     x1: f64,
     size: f64,
     /// Whether a line of the paragraph ends after it, and whether a space
@@ -1195,14 +1193,24 @@ impl Content {
     /// What separates a piece on line `line` starting at `x0` (of size
     /// `size`) from the previous one: nothing, a space, a tab (`tabs`,
     /// for wide spaces) or a line break (a box's lines in a line).
-    fn separate(&mut self, line: Option<usize>, x0: f64, size: f64, tabs: bool) -> &'static str {
+    fn separate(
+        &mut self,
+        line: Option<(usize, f64)>,
+        x0: f64,
+        size: f64,
+        tabs: bool,
+    ) -> &'static str {
         let Some(p) = &self.prev else {
             return "";
         };
         if p.eol {
             return "";
         }
-        if line.is_some() && p.line.is_some() && line != p.line {
+        // Another line (not runs far apart on a baseline).
+        if let (Some(a), Some(b)) = (line, p.line)
+            && a.0 != b.0
+            && ((a.1 - b.1).abs() > 0.5 * size.max(p.size) || x0 < p.x1)
+        {
             return "<text:line-break/>";
         }
         let gap = (x0 - p.x1) / size.max(p.size).max(1e-6);
@@ -1253,7 +1261,7 @@ impl Content {
         let mut text = r.text.clone();
         // The characters added before the run's (a space), or taken.
         let mut prefix = 0isize;
-        match self.separate(line.map(|l| l.0), r.x0, r.size, tabs) {
+        match self.separate(line, r.x0, r.size, tabs) {
             " " if !text.starts_with(' ') => {
                 text.insert(0, ' ');
                 prefix = 1;
@@ -1311,7 +1319,7 @@ impl Content {
         self.xml.push_str(&xml);
         self.text.push_str(&text);
         self.prev = Some(Prev {
-            line: line.map(|l| l.0),
+            line,
             x1: r.x1,
             size: r.size,
             eol: r.eol,
@@ -1342,7 +1350,7 @@ impl Content {
     }
 
     /// A picture (its frame) of box `b` on line `line`.
-    fn picture(&mut self, xml: &str, b: [f64; 4], line: Option<usize>, eol: bool) {
+    fn picture(&mut self, xml: &str, b: [f64; 4], line: Option<(usize, f64)>, eol: bool) {
         let size = (b[3] - b[1]).max(1.0);
         self.tall = self.tall.max(size);
         match self.separate(line, b[0], size, false) {
@@ -1481,7 +1489,7 @@ fn inline(
                         (xml, b, n.eol)
                     }
                 };
-                c.picture(&xml, b, line_at(b).map(|l| l.0), eol);
+                c.picture(&xml, b, line_at(b), eol);
                 c.text.push_str(&match h {
                     Hole::Math(n) | Hole::Region(n) => alt(n),
                     Hole::Image(_) => String::new(),
@@ -1600,6 +1608,19 @@ fn region_frame(
     );
     styles.files.push((name, "image/svg+xml", data));
     Some((xml, b))
+}
+
+/// A formula in text outside paragraphs: its text, and its picture if not
+/// all of it is text.
+fn formula<'a>(n: &'a Node, to: &mut Vec<Part<'a>>) {
+    let runs = n.runs();
+    if n.role == "math" {
+        to.extend(runs.iter().filter(|r| r.taken).map(|r| Part::Run(r)));
+        if runs.iter().all(|r| r.taken) {
+            return;
+        }
+    }
+    to.push(Part::Hole(Hole::Math(n)));
 }
 
 /// Bookmarks for the labels in paragraph `node` (not in what TeX put in

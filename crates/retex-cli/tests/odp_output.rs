@@ -141,7 +141,11 @@ fn beamer_slides_titles_lists_and_formulas() {
         .next()
         .unwrap();
     assert_eq!(body.matches("<text:list-item>").count(), 3, "{body}");
-    assert!(content.contains("<text:list-level-style-bullet text:level=\"1\""));
+    // beamer's bullets (AMS symbols, drawn) are image bullets.
+    assert!(
+        content.contains("<text:list-level-style-bullet text:level=\"1\"")
+            || content.contains("<text:list-level-style-image text:level=\"1\"")
+    );
     assert!(
         content.contains("<text:list-level-style-number text:level=\"1\" style:num-format=\"1\"")
     );
