@@ -81,9 +81,10 @@ impl<'a> Fonts<'a> {
 
     pub fn get(&mut self, ps_name: &str) -> &FontFace {
         let find = self.find;
-        self.faces
-            .entry(ps_name.to_owned())
-            .or_insert_with(|| FontFace::new(ps_name, find(ps_name)))
+        self.faces.entry(ps_name.to_owned()).or_insert_with(|| {
+            let data = find(ps_name).or_else(|| substitute(ps_name).and_then(|s| find(&s)));
+            FontFace::new(ps_name, data)
+        })
     }
 
     /// The font files to embed: name in the package, media type and data,
@@ -123,9 +124,30 @@ impl<'a> Fonts<'a> {
                 ),
                 None => String::new(),
             };
+            // A font that is not embedded: what kind it is, for the font
+            // that replaces it.
+            let generic = if f.file.is_some() {
+                String::new()
+            } else {
+                let name = f.family.to_ascii_lowercase();
+                let kind = if ["mono", "courier", "typewriter", "cmtt"]
+                    .iter()
+                    .any(|k| name.contains(k))
+                {
+                    "modern\" style:font-pitch=\"fixed"
+                } else if ["sans", "helvet", "arial", "cmss"]
+                    .iter()
+                    .any(|k| name.contains(k))
+                {
+                    "swiss"
+                } else {
+                    "roman"
+                };
+                format!(" style:font-family-generic=\"{kind}\"")
+            };
             let _ = writeln!(
                 out,
-                "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{1}&apos;\" svg:font-weight=\"{2}\" svg:font-style=\"{3}\">{src}</style:font-face>",
+                "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{1}&apos;\" svg:font-weight=\"{2}\" svg:font-style=\"{3}\"{generic}>{src}</style:font-face>",
                 escape(&f.decl),
                 escape(&f.family),
                 if f.bold { "bold" } else { "normal" },
@@ -135,6 +157,34 @@ impl<'a> Fonts<'a> {
         }
         out
     }
+}
+
+/// A font with the metrics of a font that has no OpenType file (the URW
+/// Type 1 fonts of `times`, `helvet`, ..., the PDF's base fonts): TeX
+/// Gyre's, by PostScript name.
+fn substitute(ps_name: &str) -> Option<String> {
+    let (family, style) = ps_name.split_once('-').unwrap_or((ps_name, ""));
+    let gyre = match family {
+        "NimbusRomNo9L" | "Times" | "NimbusRoman" => "TeXGyreTermes",
+        "NimbusSanL" | "Helvetica" | "NimbusSans" => "TeXGyreHeros",
+        "NimbusMonL" | "Courier" | "NimbusMono" | "NimbusMonoPS" => "TeXGyreCursor",
+        "URWPalladioL" | "Palatino" => "TeXGyrePagella",
+        "URWBookmanL" | "Bookman" => "TeXGyreBonum",
+        "CenturySchL" | "NewCenturySchlbk" => "TeXGyreSchola",
+        "URWChanceryL" | "ZapfChancery" => "TeXGyreChorus",
+        "URWGothicL" | "AvantGarde" => "TeXGyreAdventor",
+        _ => return None,
+    };
+    let s = style.to_ascii_lowercase();
+    let bold = s.contains("medi") || s.contains("bold") || s.contains("demi");
+    let italic = s.contains("ital") || s.contains("obli");
+    let style = match (bold, italic) {
+        (true, true) => "BoldItalic",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (false, false) => "Regular",
+    };
+    Some(format!("{gyre}-{style}"))
 }
 
 /// Automatic styles of one family, shared by equal properties.
