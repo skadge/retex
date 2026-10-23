@@ -16,8 +16,9 @@
 //! and kerns of width zero, rules of zero width, height and depth, math
 //! nodes without surround, direction and local paragraph nodes, empty
 //! zero-sized hlists, inserts, marks, adjusts, boundaries and whatsits. A
-//! non-empty hlist is searched recursively. Anything else ends the search
-//! without a protruding character.
+//! non-empty hlist is searched recursively; at the left edge, when it has
+//! no character, only a character right after it continues. Anything else
+//! ends the search without a protruding character.
 //!
 //! The line breaker searches a little differently from the post-line-break
 //! pass:
@@ -131,12 +132,18 @@ impl Engine {
 
     /// Searches forwards from `p` for the character at the left edge.
     fn protchar_left_from(&self, mut p: NodeRef) -> Found {
+        // Observed: after a non-empty hlist without a character, only a
+        // character directly after it continues the search (a kern,
+        // penalty, glue, whatsit or box there ends it: hyperref's anchor
+        // box before a theorem head).
+        let mut after_box = false;
         while !p.is_null() {
             match self.nodes.id(p) {
                 id::GLYPH => return Found::Char(p),
+                _ if after_box => return Found::Blocked,
                 id::HLIST if !self.nodes.list_ptr(p).is_null() => {
                     match self.protchar_left_from(self.nodes.list_ptr(p)) {
-                        Found::End => {}
+                        Found::End => after_box = true,
                         f => return f,
                     }
                 }

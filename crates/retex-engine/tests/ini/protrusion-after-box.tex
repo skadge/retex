@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Left protrusion after a non-empty hbox without a character: only a
+% character right after it protrudes (hyperref's anchor box before a
+% theorem head, then \kern0pt, gets none).
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\font\f=cmr10 \f \protrudechars=2 \lpcode\f`T=200 \hsize=100pt
+\parfillskip=0pt plus 1fil \hbadness=10000
+\def\t#1{\setbox0\vbox{\noindent #1Tall trees grow.}\showbox0 }
+\t{\hbox{\penalty10000}}
+\t{\penalty10000 \hbox{\hbox{\penalty10000}}}
+\t{\hbox{\penalty10000}\kern0pt }
+\t{\hbox{\penalty10000}\penalty10000 }
+\t{\hbox{}\kern0pt }
+\t{\kern0pt }
+\end
