@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>retex test</title>
+<!-- Builds a document twice in the worker and posts what happened to
+     /result (for a headless browser driven by a test server). -->
+<script type="module">
+const worker = new Worker('worker.js', { type: 'module' });
+let next = 0;
+const pending = new Map();
+worker.onmessage = ({ data }) => { pending.get(data.id)(data); pending.delete(data.id); };
+const call = (msg) => new Promise((resolve) => {
+  const id = next++;
+  pending.set(id, resolve);
+  worker.postMessage({ id, ...msg });
+});
+const report = (r) => fetch('/result', { method: 'POST', body: JSON.stringify(r) });
+const params = new URLSearchParams(location.search);
+const doc = params.get('doc') ?? 'm0.tex';
+try {
+  const started = performance.now();
+  const init = await call({ type: 'init' });
+  const source = await fetch(`docs/${doc}`).then((r) => r.text());
+  const runs = [];
+  for (let i = 0; i < 2; i++) {
+    const r = await call({ type: 'build', files: { [doc]: source }, main: doc });
+    runs.push({ code: r.code, seconds: r.seconds, output: r.output, error: r.error, pdf: r.pdf ? Array.from(r.pdf) : null });
+  }
+  await report({ ua: navigator.userAgent, init, total: (performance.now() - started) / 1000, runs });
+} catch (e) {
+  await report({ error: String(e.stack ?? e) });
+}
+</script>
