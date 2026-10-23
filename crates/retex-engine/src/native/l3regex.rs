@@ -27,7 +27,14 @@
 //! `\regex_match:nnTF` and friends: the native code sets
 //! `\g__regex_success_bool` and the `\__regex_return:` that follows runs
 //! as usual), `\__regex_count:nnN`, `\__regex_extract_once:nnN`,
-//! `\__regex_extract_all:nnN` and `\__regex_split:nnN`.
+//! `\__regex_extract_all:nnN` and `\__regex_split:nnN`. Their first
+//! argument can also be `\__regex_case_build:e {\__regex_tl_odd_items:n
+//! {<cases>}}` (`\regex_match_case:nn`, `\regex_replace_case_once:nN`,
+//! `\regex_replace_case_all:nN`), with the replacement
+//! `\__regex_replacement:e {\tl_item:nn {<cases>} {…}}` or
+//! `\__regex_case_replacement:e {\__regex_tl_even_items:n {<cases>}}`;
+//! then `\g__regex_case_int`, `\g__regex_case_balance_tl` and
+//! `\g__regex_case_replacement_tl` are reproduced too.
 //!
 //! Everything inside the operation's group is local and vanishes at its
 //! end, except what the native code reproduces:
@@ -59,8 +66,8 @@
 //! not reproduce: regex or replacement syntax on which l3regex issues a
 //! message (or not covered: `\u` in regexes, `\c{<regex>}` that is not a
 //! list of names, category groups `\cX(…)` in replacements), results or
-//! submatches with unbalanced braces, case variants (`\regex_match_case`
-//! …), tokens it cannot classify, `\globaldefs`, a pending
+//! submatches with unbalanced braces, `\peek_regex…`, tokens it cannot
+//! classify, `\globaldefs`, a pending
 //! `\afterassignment`, other definitions of the macros involved, and
 //! when Lua's intarrays are not reachable natively (before the first
 //! intarray function ran).
@@ -587,7 +594,41 @@ const EXTRACT_NAMES: &[&str] = &[
     "seq_put_right:No",
 ];
 
+/// The regex cases (`\regex_match_case:nn`, `\regex_replace_case_…`).
+const CASE_NAMES: &[&str] = &[
+    "__regex_case_build:n",
+    "__regex_case_build:e",
+    "__regex_case_build_aux:Nn",
+    "__regex_case_build_loop:n",
+    "__regex_compile_use:n",
+    "__regex_compile_use_aux:w",
+    "__regex_tl_odd_items:n",
+    "__regex_tl_even_items:n",
+    "__regex_tl_even_items_loop:nn",
+    "__regex_use_none_delimit_by_q_nil:w",
+    "__regex_case_replacement:n",
+    "__regex_case_replacement:e",
+    "__regex_case_replacement_aux:n",
+    "__regex_replacement:e",
+    "tl_item:nn",
+    "tl_if_single_token:nT",
+    "token_to_meaning:N",
+    "str_if_eq:nnT",
+    "int_gincr:N",
+    "int_gzero:N",
+    "int_gset:Nn",
+    "int_max:nn",
+    "seq_pop:NN",
+    "seq_push:No",
+    "tl_map_tokens:nn",
+    "tl_gset:Nn",
+    "tl_gset:No",
+    "tl_gset_eq:NN",
+    "tl_gput_right:No",
+];
+
 thread_local! {
+    static CASES: RefCell<Deps> = RefCell::new(Deps::new("l3regex cases", CASE_NAMES, &[0xe540_29c7_ed8b_b7f4]));
     static CORE: RefCell<Deps> = RefCell::new(Deps::new("l3regex", CORE_NAMES, &[0x99de_28d1_bf8d_3631]));
     static COMPILE: RefCell<Deps> =
         RefCell::new(Deps::new("l3regex compiler", COMPILE_NAMES, &[0x7e49_ce9c_8da6_4e15]));
@@ -670,6 +711,25 @@ const MORE: &[&str] = &[
     "__intarray:w",
     "l__regex_end_flag0",
     "__intarray_gset:w",
+    "__regex_case_build:e",
+    "__regex_tl_odd_items:n",
+    "__regex_tl_even_items:n",
+    "__regex_replacement:e",
+    "tl_item:nn",
+    "__regex_case_replacement:e",
+    "q__regex_nil",
+    "if_case:w",
+    "or:",
+    "__kernel_intarray_item:Nn",
+    "exp_not:N",
+    "exp_not:c",
+    "__regex_replacement_exp_not:N",
+    "__regex_replacement_exp_not:V",
+    "__regex_query_submatch:n",
+    "cs:w",
+    "cs_end:",
+    "g__regex_case_replacement_tl",
+    "g__regex_case_balance_tl",
 ];
 
 /// Indices in [`Ids`] of the names of [`MORE`].
@@ -713,7 +773,26 @@ mod id {
     pub const INTARRAY_MARKER: usize = B + 37;
     pub const END_FLAG0: usize = B + 38;
     pub const INTARRAY_GSET_W: usize = B + 39;
-    pub const COUNT: usize = B + 40;
+    pub const CASE_BUILD_E: usize = B + 40;
+    pub const TL_ODD_ITEMS: usize = B + 41;
+    pub const TL_EVEN_ITEMS: usize = B + 42;
+    pub const REPLACEMENT_E: usize = B + 43;
+    pub const TL_ITEM: usize = B + 44;
+    pub const CASE_REPLACEMENT_E: usize = B + 45;
+    pub const Q_NIL: usize = B + 46;
+    pub const IF_CASE: usize = B + 47;
+    pub const OR: usize = B + 48;
+    pub const INTARRAY_ITEM: usize = B + 49;
+    pub const EXP_NOT_N: usize = B + 50;
+    pub const EXP_NOT_C: usize = B + 51;
+    pub const REPL_EXP_NOT_N: usize = B + 52;
+    pub const REPL_EXP_NOT_V: usize = B + 53;
+    pub const QUERY_SUBMATCH: usize = B + 54;
+    pub const CS_W: usize = B + 55;
+    pub const CS_END: usize = B + 56;
+    pub const CASE_REPLACEMENT_TL: usize = B + 57;
+    pub const CASE_BALANCE_TL: usize = B + 58;
+    pub const COUNT: usize = B + 59;
 }
 
 impl Ids {
@@ -771,6 +850,10 @@ struct Plan {
     balance: Option<(Vec<Token>, Vec<Token>)>,
     last: Last,
     tail: Vec<Token>,
+    /// `\g__regex_case_int`, after a regex case.
+    case_int: Option<i64>,
+    /// `\g__regex_case_balance_tl` and `\g__regex_case_replacement_tl`.
+    case_tls: Option<(Vec<Token>, Vec<Token>)>,
 }
 
 /// `\lastnamedcs` afterwards.
@@ -1051,6 +1134,162 @@ fn balanced(toks: &[Token]) -> bool {
     d == 0
 }
 
+/// The items of a token list as N-type arguments take them (`\tl_map_…`,
+/// `\__regex_tl_even_items:n`, `\tl_item:nn`): spaces skipped, a braced
+/// group without its braces, or a token.
+fn items(toks: &[Token]) -> Option<Vec<&[Token]>> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        let t = toks[i];
+        if t == Token::SPACE {
+            i += 1;
+        } else if !t.is_cs() && t.cmd_code() == Cmd::LeftBrace as u32 {
+            let mut depth = 0;
+            let mut j = i;
+            loop {
+                let u = *toks.get(j)?;
+                if !u.is_cs() && u.cmd_code() == Cmd::LeftBrace as u32 {
+                    depth += 1;
+                } else if !u.is_cs() && u.cmd_code() == Cmd::RightBrace as u32 {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            out.push(&toks[i + 1..j]);
+            i = j + 1;
+        } else if !t.is_cs() && t.cmd_code() == Cmd::RightBrace as u32 {
+            return None;
+        } else {
+            out.push(&toks[i..=i]);
+            i += 1;
+        }
+    }
+    Some(out)
+}
+
+/// [`regex`]'s result: the automaton, what compiling leaves in
+/// `\g__regex_tmp_tl`, the list of a regex case.
+type RegexArg = (Rc<nfa::Build>, Option<Vec<Token>>, Option<Vec<Token>>);
+
+/// The automaton of the regex argument (`\__regex_build:n {<regex>}`,
+/// `\__regex_build:N <variable>` or `\__regex_case_build:e
+/// {\__regex_tl_odd_items:n {<cases>}}`), what compiling leaves in
+/// `\g__regex_tmp_tl` (if anything), and the list of a regex case.
+fn regex(e: &mut Engine, ids: &[Option<CsId>], arg: &[Token]) -> Option<RegexArg> {
+    if let Some(inner) = braced_after(arg, ids[id::BUILD_N]) {
+        if !COMPILE.with(|d| d.borrow_mut().check(e)) {
+            return why("dependencies");
+        }
+        let s = detokenize(e, inner);
+        let tmp = other_string(&s);
+        if let Some(b) = CACHE.with(|c| c.borrow().by_text.get(&s).cloned()) {
+            return Some((b, Some(tmp), None));
+        }
+        let Some(c) = syntax::compile(&s) else {
+            return why("regex syntax");
+        };
+        let b = automaton(&c)?;
+        CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            c.trim();
+            c.by_text.insert(s, b.clone());
+        });
+        return Some((b, Some(tmp), None));
+    }
+    if arg.len() == 2 && Some(arg[0]) == ids[id::BUILD_NN].map(Token::cs) && arg[1].is_cs() {
+        let m = e.eqtb.meaning(arg[1].cs_id());
+        let Some(mac) = m
+            .mac
+            .clone()
+            .filter(|_| matches!(m.cmd, Cmd::Call | Cmd::LongCall))
+        else {
+            return why("regex variable");
+        };
+        let key = Rc::as_ptr(&mac) as usize;
+        let hit = CACHE.with(|c| {
+            c.borrow()
+                .by_var
+                .get(&key)
+                .filter(|(m, _)| Rc::ptr_eq(m, &mac))
+                .map(|(_, b)| b.clone())
+        });
+        if let Some(b) = hit {
+            return Some((b, None, None));
+        }
+        let Some(body) = body(e, arg[1].cs_id()) else {
+            return why("regex variable");
+        };
+        let Some(c) = from_tokens(ids, body) else {
+            return why("regex variable contents");
+        };
+        let b = automaton(&c)?;
+        CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            c.trim();
+            c.by_var.insert(key, (mac, b.clone()));
+        });
+        return Some((b, None, None));
+    }
+    // \__regex_case_build:e {\__regex_tl_odd_items:n {<list>}}
+    let inner = braced_after(arg, ids[id::CASE_BUILD_E])?;
+    let list = braced_after(inner, ids[id::TL_ODD_ITEMS])?;
+    if !CASES.with(|d| d.borrow_mut().check(e)) {
+        return why("dependencies");
+    }
+    if ids[id::Q_NIL].is_some_and(|q| list.contains(&Token::cs(q))) {
+        return why("quark in the cases");
+    }
+    let all = items(list)?;
+    let mut tmp = None;
+    let mut trees = Vec::new();
+    let branch = Token::cs(ids[0]?);
+    for item in all.iter().step_by(2) {
+        // \__regex_compile_use:n: a regex variable (whose meaning starts
+        // with `macro:->\__regex_branch:n`), or a regex to compile.
+        let var = match item {
+            [t] if t.is_cs() => {
+                let m = e.eqtb.meaning(t.cs_id());
+                m.mac
+                    .as_ref()
+                    .filter(|mac| {
+                        m.cmd == Cmd::Call
+                            && !mac.protected
+                            && mac.tokens.first() == Some(&Token::END_MATCH)
+                            && mac.tokens.get(1) == Some(&branch)
+                    })
+                    .map(|mac| mac.tokens[1..].to_vec())
+            }
+            _ => None,
+        };
+        let c = match var {
+            Some(body) => from_tokens(ids, &body)?,
+            None => {
+                if !COMPILE.with(|d| d.borrow_mut().check(e)) {
+                    return why("dependencies");
+                }
+                let s = detokenize(e, item);
+                tmp = Some(other_string(&s));
+                let Some(c) = syntax::compile(&s) else {
+                    return why("regex syntax");
+                };
+                c
+            }
+        };
+        let Some(tree) = syntax::parse(&c) else {
+            return why("compiled regex");
+        };
+        trees.push(tree);
+    }
+    let Some(b) = nfa::build_case(&trees, 1) else {
+        return why("automaton size");
+    };
+    Some((Rc::new(b), tmp, Some(list.to_vec())))
+}
+
 /// The automaton of a compiled regex.
 fn automaton(compiled: &[C]) -> Option<Rc<nfa::Build>> {
     let Some(tree) = syntax::parse(compiled) else {
@@ -1095,64 +1334,10 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
         return why("flag");
     }
     // The regex.
-    let arg = &args[0];
-    let (b, tmp_regex) = if let Some(inner) = braced_after(arg, ids[id::BUILD_N]) {
-        if !COMPILE.with(|d| d.borrow_mut().check(e)) {
-            return why("dependencies");
-        }
-        let s = detokenize(e, inner);
-        let tmp = other_string(&s);
-        if let Some(b) = CACHE.with(|c| c.borrow().by_text.get(&s).cloned()) {
-            (b, Some(tmp))
-        } else {
-            let Some(c) = syntax::compile(&s) else {
-                return why("regex syntax");
-            };
-            let b = automaton(&c)?;
-            CACHE.with(|c| {
-                let mut c = c.borrow_mut();
-                c.trim();
-                c.by_text.insert(s, b.clone());
-            });
-            (b, Some(tmp))
-        }
-    } else if arg.len() == 2 && Some(arg[0]) == ids[id::BUILD_NN].map(Token::cs) && arg[1].is_cs() {
-        let m = e.eqtb.meaning(arg[1].cs_id());
-        let Some(mac) = m
-            .mac
-            .clone()
-            .filter(|_| matches!(m.cmd, Cmd::Call | Cmd::LongCall))
-        else {
-            return why("regex variable");
-        };
-        let key = Rc::as_ptr(&mac) as usize;
-        let hit = CACHE.with(|c| {
-            c.borrow()
-                .by_var
-                .get(&key)
-                .filter(|(m, _)| Rc::ptr_eq(m, &mac))
-                .map(|(_, b)| b.clone())
-        });
-        if let Some(b) = hit {
-            (b, None)
-        } else {
-            let Some(body) = body(e, arg[1].cs_id()) else {
-                return why("regex variable");
-            };
-            let Some(c) = from_tokens(&ids, body) else {
-                return why("regex variable contents");
-            };
-            let b = automaton(&c)?;
-            CACHE.with(|c| {
-                let mut c = c.borrow_mut();
-                c.trim();
-                c.by_var.insert(key, (mac, b.clone()));
-            });
-            (b, None)
-        }
-    } else {
+    let Some((b, tmp_regex, case_list)) = regex(e, &ids, &args[0]) else {
         return why("regex argument");
     };
+    let case = if case_list.is_some() { 0 } else { case };
     // The token list.
     let replace = matches!(op, Op::ReplaceOnce | Op::ReplaceAll);
     let toks: Vec<Token> = if replace {
@@ -1231,6 +1416,8 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
         balance: None,
         last: Last::Cs(out.last),
         tail: Vec::new(),
+        case_int: case_list.as_ref().map(|_| out.case),
+        case_tls: None,
     };
     let cs = |k: usize| ids[k].map(Token::cs);
     let other = |c: u8| Token::other(u32::from(c));
@@ -1280,19 +1467,25 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
         |k: i32| balance_at(get(&out.sub_end, k)) - balance_at(get(&out.sub_begin, k));
     let max_pos = n as i64 + 2;
     if replace {
-        // \__regex_replacement:n
-        let Some(inner) = braced_after(&args[1], ids[id::REPLACEMENT]) else {
-            return why("replacement argument");
-        };
         let lc = e.eqtb.code_table(CodeKind::Lc);
         if lc.get(u32::from(b'{')) != 0 || lc.get(u32::from(b'}')) != 0 {
             return why("\\lccode of braces");
         }
-        let s = detokenize(e, inner);
-        let cat = |c: u32| e.eqtb.catcode(c);
-        let Some(r) = syntax::compile_replacement(&s, groups as u32, &cat) else {
-            return why("replacement syntax");
+        // The replacement texts: one, or those of the cases.
+        let Some(texts) = replacement_texts(&ids, &args[1], case_list.as_deref(), op, out.case)
+        else {
+            return why("replacement argument");
         };
+        let mut reps = Vec::with_capacity(texts.len());
+        for t in &texts {
+            let s = detokenize(e, t);
+            let cat = |c: u32| e.eqtb.catcode(c);
+            let Some(r) = syntax::compile_replacement(&s, groups as u32, &cat) else {
+                return why("replacement syntax");
+            };
+            reps.push(r);
+        }
+        let by_case = case_list.is_some() && op == Op::ReplaceAll;
         // The matches: the zeroth submatch of each.
         let zeroths: Vec<i32> = if op == Op::ReplaceOnce {
             vec![1]
@@ -1302,6 +1495,14 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
         let mut res = Vec::new();
         let mut total = 0i64;
         for &z in &zeroths {
+            let k = if by_case {
+                get(&out.sub_case, z) - 1
+            } else {
+                0
+            };
+            let Some(r) = usize::try_from(k).ok().and_then(|k| reps.get(k)) else {
+                return why("case");
+            };
             query_range(
                 &toks,
                 get(&out.sub_prev, z),
@@ -1364,40 +1565,36 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
         }
         p.tmp_tl = Some(res);
         // \g__regex_balance_tl and \__regex_replacement_balance_one_match:n
-        let (sb, ie, ss) = (
-            cs(id::SUBMATCH_BALANCE)?,
-            cs(id::INT_EVAL)?,
-            cs(id::SCAN_STOP)?,
-        );
-        let mut bt = Vec::new();
-        let mut one = Vec::new();
-        for digits in &r.balance_subs {
-            for (v, param) in [
-                (&mut bt, Token::char(Cmd::MacParam, u32::from(b'#'))),
-                (&mut one, Token::out_param(1)),
-            ] {
-                v.extend([other(b'+'), sb, Token::LEFT_BRACE, ie]);
-                v.extend(digits.iter().map(|&d| Token::other(d)));
-                v.push(other(b'+'));
-                if param.cmd_code() == Cmd::MacParam as u32 {
-                    v.extend([param, other(b'1')]);
-                } else {
-                    v.push(param);
-                }
-                v.extend([ss, Token::RIGHT_BRACE]);
+        // (\__regex_replacement_set:n); with cases (\__regex_case_replacement:n)
+        // \g__regex_case_balance_tl and \g__regex_case_replacement_tl too.
+        let bt = if by_case {
+            cs(id::CASE_BALANCE_TL)?;
+            cs(id::CASE_REPLACEMENT_TL)?;
+            let prefix = [
+                cs(id::IF_CASE)?,
+                cs(id::INTARRAY_ITEM)?,
+                cs(id::THREAD_INFO + 4)?,
+                Token::LEFT_BRACE,
+                Token::char(Cmd::MacParam, u32::from(b'#')),
+                other(b'1'),
+                Token::RIGHT_BRACE,
+            ];
+            let mut cb = prefix.to_vec();
+            let mut cr = prefix.to_vec();
+            for r in &reps {
+                cb.push(cs(id::OR)?);
+                cb.extend(balance_tl(&ids, r)?);
+                cr.push(cs(id::OR)?);
+                cr.extend(build_tl(e, &ids, r)?);
             }
-        }
-        for v in [&mut bt, &mut one] {
-            v.push(other(b'+'));
-            v.extend(r.balance.to_string().bytes().map(other));
-        }
-        one.extend([
-            other(b'-'),
-            sb,
-            Token::LEFT_BRACE,
-            Token::out_param(1),
-            Token::RIGHT_BRACE,
-        ]);
+            let mut bt = cb.clone();
+            bt.push(cs(id::FI)?);
+            p.case_tls = Some((cb, cr));
+            bt
+        } else {
+            balance_tl(&ids, &reps[0])?
+        };
+        let one = one_match_body(&ids, &bt)?;
         p.balance = Some((bt, one));
         p.last = Last::ReplicateZero;
         p.tail = vec![cs(id::TL_SET_EQ)?, args[2][0], cs(id::G_TMP_TL)?];
@@ -1443,6 +1640,208 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
     }
     p.writes.push((Array::Balance, 1, bal));
     Some(p)
+}
+
+/// The replacement texts of `#2` (`\__regex_replacement:n {<text>}`), or
+/// with cases: `\__regex_replacement:e {\tl_item:nn {<cases>} {2 *
+/// \g__regex_case_int}}` (once; the case that matched) or
+/// `\__regex_case_replacement:e {\__regex_tl_even_items:n {<cases>}}`
+/// (all).
+fn replacement_texts<'a>(
+    ids: &[Option<CsId>],
+    arg: &'a [Token],
+    cases: Option<&'a [Token]>,
+    op: Op,
+    case: i64,
+) -> Option<Vec<&'a [Token]>> {
+    let Some(cases) = cases else {
+        return Some(vec![braced_after(arg, ids[id::REPLACEMENT])?]);
+    };
+    let call = |inner: &'a [Token], f: usize| -> Option<Vec<&'a [Token]>> {
+        let it = items(inner)?;
+        (inner.first() == ids[f].map(Token::cs).as_ref()
+            && inner.get(1).is_some_and(|t| {
+                *t == Token::LEFT_BRACE || (!t.is_cs() && t.cmd_code() == Cmd::LeftBrace as u32)
+            })
+            && it.get(1) == Some(&cases))
+        .then_some(it)
+    };
+    if op == Op::ReplaceOnce {
+        let inner = braced_after(arg, ids[id::REPLACEMENT_E])?;
+        let it = call(inner, id::TL_ITEM)?;
+        let index = [
+            Token::other(u32::from(b'2')),
+            Token::other(u32::from(b'*')),
+            Token::cs(ids[id::CASE_INT]?),
+        ];
+        if it.len() != 3 || it[2] != index {
+            return None;
+        }
+        let all = items(cases)?;
+        let k = usize::try_from(2 * case - 1).ok()?;
+        Some(vec![*all.get(k)?])
+    } else {
+        let inner = braced_after(arg, ids[id::CASE_REPLACEMENT_E])?;
+        let it = call(inner, id::TL_EVEN_ITEMS)?;
+        if it.len() != 2 {
+            return None;
+        }
+        Some(items(cases)?.into_iter().skip(1).step_by(2).collect())
+    }
+}
+
+/// `\g__regex_balance_tl` after `\__regex_replacement_apply:Nn` of `r`:
+/// `+ \__regex_submatch_balance:n {\__regex_int_eval:w <k> + #1
+/// \scan_stop:}` for each submatch, then `+ <braces>`.
+fn balance_tl(ids: &[Option<CsId>], r: &syntax::Replacement) -> Option<Vec<Token>> {
+    let cs = |k: usize| ids[k].map(Token::cs);
+    let other = |c: u8| Token::other(u32::from(c));
+    let (sb, ie, ss) = (
+        cs(id::SUBMATCH_BALANCE)?,
+        cs(id::INT_EVAL)?,
+        cs(id::SCAN_STOP)?,
+    );
+    let mut v = Vec::new();
+    for digits in &r.balance_subs {
+        v.extend([other(b'+'), sb, Token::LEFT_BRACE, ie]);
+        v.extend(digits.iter().map(|&d| Token::other(d)));
+        v.extend([
+            other(b'+'),
+            Token::char(Cmd::MacParam, u32::from(b'#')),
+            other(b'1'),
+            ss,
+            Token::RIGHT_BRACE,
+        ]);
+    }
+    v.push(other(b'+'));
+    v.extend(r.balance.to_string().bytes().map(other));
+    Some(v)
+}
+
+/// The body of `\__regex_replacement_balance_one_match:n` made by
+/// `\cs_gset:Npn … #1 {<balance tl> - \__regex_submatch_balance:n {#1}}`.
+fn one_match_body(ids: &[Option<CsId>], bt: &[Token]) -> Option<Vec<Token>> {
+    let hash = Token::char(Cmd::MacParam, u32::from(b'#'));
+    let one = Token::other(u32::from(b'1'));
+    let mut v = Vec::with_capacity(bt.len() + 5);
+    let mut i = 0;
+    while i < bt.len() {
+        if bt[i] == hash && bt.get(i + 1) == Some(&one) {
+            v.push(Token::out_param(1));
+            i += 2;
+        } else {
+            v.push(bt[i]);
+            i += 1;
+        }
+    }
+    v.extend([
+        Token::other(u32::from(b'-')),
+        Token::cs(ids[id::SUBMATCH_BALANCE]?),
+        Token::LEFT_BRACE,
+        Token::out_param(1),
+        Token::RIGHT_BRACE,
+    ]);
+    Some(v)
+}
+
+/// `\l__regex_build_tl` of a compiled replacement, as
+/// `\__regex_replacement_apply:Nn` passes it on (for
+/// `\g__regex_case_replacement_tl`).
+fn build_tl(e: &mut Engine, ids: &[Option<CsId>], r: &syntax::Replacement) -> Option<Vec<Token>> {
+    let cs = |k: usize| ids[k].map(Token::cs);
+    let (exp_not, exp_after, if_false, fi) = (
+        cs(id::EXP_NOT)?,
+        cs(id::EXP_AFTER)?,
+        cs(id::IF_FALSE)?,
+        cs(id::FI)?,
+    );
+    let mut v = Vec::new();
+    let name = |v: &mut Vec<Token>, name: &[u32], f: Token| -> Option<()> {
+        v.extend([
+            exp_not,
+            Token::LEFT_BRACE,
+            exp_after,
+            f,
+            cs(id::CS_W)?,
+            Token::RIGHT_BRACE,
+        ]);
+        v.extend(name.iter().map(|&c| {
+            if c == u32::from(b' ') {
+                Token::SPACE
+            } else {
+                Token::other(c)
+            }
+        }));
+        v.push(cs(id::CS_END)?);
+        Some(())
+    };
+    for piece in &r.pieces {
+        match *piece {
+            Piece::Char(13, c) => v.extend([
+                exp_not,
+                Token::LEFT_BRACE,
+                cs(id::EXP_NOT_N)?,
+                Token::cs(e.hash.active(c)),
+                Token::RIGHT_BRACE,
+            ]),
+            Piece::Char(1, c) => v.extend([
+                exp_not,
+                Token::LEFT_BRACE,
+                exp_after,
+                Token::char(Cmd::LeftBrace, c),
+                if_false,
+                Token::RIGHT_BRACE,
+                fi,
+                Token::RIGHT_BRACE,
+            ]),
+            Piece::Char(2, c) => v.extend([
+                exp_not,
+                Token::LEFT_BRACE,
+                if_false,
+                Token::LEFT_BRACE,
+                fi,
+                Token::char(Cmd::RightBrace, c),
+                Token::RIGHT_BRACE,
+            ]),
+            Piece::Char(6, c) => v.extend([
+                exp_not,
+                Token::LEFT_BRACE,
+                exp_not,
+                Token::LEFT_BRACE,
+                Token::char(Cmd::MacParam, c),
+                Token::char(Cmd::MacParam, c),
+                Token::RIGHT_BRACE,
+                Token::RIGHT_BRACE,
+            ]),
+            Piece::Char(0, c) => v.extend([
+                cs(id::EXP_NOT_N)?,
+                cs(id::REPL_EXP_NOT_N)?,
+                cs(id::EXP_NOT_C)?,
+                Token::LEFT_BRACE,
+                Token::other(c),
+                Token::RIGHT_BRACE,
+            ]),
+            Piece::Char(cat, c) => v.push(Token::char(Cmd::from_u8(cat), c)),
+            Piece::Sub(k) => {
+                v.extend([
+                    cs(id::QUERY_SUBMATCH)?,
+                    Token::LEFT_BRACE,
+                    cs(id::INT_EVAL)?,
+                ]);
+                v.extend(k.to_string().bytes().map(|d| Token::other(u32::from(d))));
+                v.extend([
+                    Token::other(u32::from(b'+')),
+                    Token::char(Cmd::MacParam, u32::from(b'#')),
+                    Token::other(u32::from(b'1')),
+                    cs(id::SCAN_STOP)?,
+                    Token::RIGHT_BRACE,
+                ]);
+            }
+            Piece::Cs(ref n) => name(&mut v, n, cs(id::REPL_EXP_NOT_N)?)?,
+            Piece::Var(ref n) => name(&mut v, n, cs(id::REPL_EXP_NOT_V)?)?,
+        }
+    }
+    Some(v)
 }
 
 /// The number of intarray `cs` (`\__intarray:w <n>`).
@@ -1559,6 +1958,20 @@ fn commit(e: &mut Engine, p: Plan) -> bool {
         let mut v = vec![Token::match_token(u32::from(b'#')), Token::END_MATCH];
         v.extend(one);
         gdef(e, cs(id::BALANCE_ONE), true, false, v);
+    }
+    if let Some(v) = p.case_int
+        && let Some(cs) = ids[id::CASE_INT]
+    {
+        let m = e.eqtb.meaning(cs);
+        let reg = m.chr - REG_OFFSET;
+        e.define(true, Loc::Count(reg), Val::Int(v));
+    }
+    if let Some((cb, cr)) = p.case_tls {
+        for (k, t) in [(id::CASE_BALANCE_TL, cb), (id::CASE_REPLACEMENT_TL, cr)] {
+            let mut v = vec![Token::END_MATCH];
+            v.extend(t);
+            gdef(e, cs(k), false, false, v);
+        }
     }
     let level = p.base + 1;
     gdef_map(

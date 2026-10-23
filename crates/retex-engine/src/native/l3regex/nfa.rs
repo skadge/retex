@@ -37,6 +37,8 @@ pub(super) enum Act {
     Assert(Test, bool, i32),
     /// `\__regex_command_K:`'s actions around the free transition.
     K(i32),
+    /// `\int_gset:Nn \g__regex_case_int {k}` (regex cases).
+    SetCase(u32),
 }
 
 /// A class: whether it is positive, and its items.
@@ -184,6 +186,65 @@ pub(super) fn build(regex: &[Vec<Node>], min_state: i32) -> Option<Build> {
     b.group(GroupKind::Capture, regex, 1, 0, false)?;
     let r = b.right;
     b.right_of(r, Act::Success)?;
+    Some(b)
+}
+
+/// `\__regex_case_build:n` of compiled regexes (`\__regex_case_build_aux:Nn`
+/// with the wildcard): the regexes' branches side by side, each regex
+/// ending in `\__regex_action_submatch:nN \c_zero_int >`, `\int_gset:Nn
+/// \g__regex_case_int {<its number>}` and the success.
+pub(super) fn build_case(regexes: &[Vec<Vec<Node>>], min_state: i32) -> Option<Build> {
+    let mut b = Build {
+        toks: Vec::new(),
+        classes: Vec::new(),
+        min_state,
+        max: min_state,
+        left: 0,
+        right: 0,
+        tmpa: 0,
+        tmpb: 0,
+        tmpc: 0,
+        left_seq: Vec::new(),
+        right_seq: Vec::new(),
+        groups: 0,
+    };
+    b.new_state()?;
+    b.new_state()?;
+    let l = b.left;
+    b.right_of(l, Act::StartWildcard(true))?;
+    b.new_state()?;
+    let l = b.left;
+    b.left_of(l, Act::Submatch(0, true))?;
+    b.push_lr();
+    let mut top = 0;
+    for (k, regex) in regexes.iter().enumerate() {
+        // \__regex_case_build_loop:n
+        b.groups = 1;
+        for br in regex {
+            b.branch(br)?;
+        }
+        top = top.max(b.groups);
+        b.right = b.right_seq.pop()?;
+        let r = b.right;
+        let t = b.toks(r)?;
+        t.splice(
+            0..0,
+            [
+                Act::Submatch(0, false),
+                Act::SetCase(k as u32 + 1),
+                Act::Success,
+            ],
+        );
+        let m = b.max;
+        b.toks(m)?.clear();
+        b.right_seq.push(m);
+        b.max += 1;
+        if b.max > MAX_STATE {
+            return None;
+        }
+    }
+    b.groups = top;
+    b.pop_lr()?;
     Some(b)
 }
 
@@ -515,6 +576,8 @@ pub(super) struct Outcome {
     /// (replays), relative to the level of the analysis map (0: none).
     pub max_replay: i32,
     pub last: LastCs,
+    /// `\g__regex_case_int` at the end.
+    pub case: i64,
 }
 
 /// The matcher (the `\l__regex_…` variables of a match).
@@ -650,6 +713,7 @@ pub(super) fn run(
         empty_success: s.empty_success,
         max_replay: s.max_replay,
         last: s.last,
+        case: s.case,
     })
 }
 
@@ -924,6 +988,10 @@ impl Sim<'_> {
                 if r == positive {
                     self.free(d, false)?;
                 }
+                Ok(())
+            }
+            Act::SetCase(k) => {
+                self.case = i64::from(k);
                 Ok(())
             }
             Act::K(d) => {

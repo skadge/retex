@@ -22,6 +22,12 @@ public one goes through:
 | `\__regex_split:nnN` | `\regex_split:nnN(TF)`, `:NnN(TF)` |
 | `\__regex_replace_once_aux:nnN`, `\__regex_replace_all_aux:nnN` | `\regex_replace_once/all:nnN(TF)`, `:NnN(TF)` |
 
+The regex cases go through the same functions: `\regex_match_case:nn(TF)`
+through `\__regex_if_match:nn` with `\__regex_case_build:e {…}` as first
+argument, `\regex_replace_case_once:nN(TF)` and `…_all:nN(TF)` through
+the replacement functions with `\__regex_replacement:e {\tl_item:nn …}`
+or `\__regex_case_replacement:e {…}` as second.
+
 Their first argument is `\__regex_build:n {<regex>}` (compiled natively)
 or `\__regex_build:N <variable>` (the compiled form TeX stored, read
 back); the replacements' second argument is `\__regex_replacement:n
@@ -59,6 +65,9 @@ remains, and what the natives reproduce exactly:
 - `\g__regex_success_bool`, `\g__regex_tmp_tl` (the result, or the
   regex as `\__kernel_str_to_other_fast:n` made it), `\g__regex_balance_tl`
   and the global definition of `\__regex_replacement_balance_one_match:n`;
+  with cases `\g__regex_case_int` (set by the automaton's actions as it
+  runs), `\g__regex_case_balance_tl` and `\g__regex_case_replacement_tl`
+  (the replacements in l3regex's compiled form);
 - `\g__tl_analysis_result_tl`, the analysis of the token list
   (`\tl_analysis_map_inline:nn`). The brace in the representation of a
   brace is lowercased: `\__tl_analysis_disable_char:N` sets the
@@ -90,8 +99,7 @@ The TeX code runs, with its messages, for:
   of a replacement, `\u` of something other than a parameterless macro;
 - results and extracted submatches whose braces do not balance (TeX adds
   braces and an error);
-- the case variants (`\regex_match_case:nn`, `\regex_replace_case_…`)
-  and `\peek_regex…`, which are not native;
+- `\peek_regex…`, which is not native;
 - token lists with tokens the analysis would not classify as expected
   (`out_param` tokens), the null control sequence in a `\c{…}` test;
 - `\globaldefs`, a pending `\afterassignment`, unusual values of l3regex's
@@ -117,7 +125,7 @@ cases) were identical too.
 
 - Precompiled regexes: cache the automaton of a regex variable (mhchem
   matches the same constants again and again) and of a regex string.
-- The case variants (`\__regex_case_build:n`), `\peek_regex…`, `\u` in
-  regexes, `\c{<regex>}`.
+- `\peek_regex…`, `\u` in regexes, `\c{<regex>}`, category groups in
+  replacements.
 - `\regex_set:Nn` and friends (compiling only): not hot, but they would
   let the tests compare compiled forms directly.

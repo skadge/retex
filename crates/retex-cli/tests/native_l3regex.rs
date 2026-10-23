@@ -7,8 +7,8 @@
 //! `\lastnamedcs` and the first entries of l3regex's intarrays. Fixed
 //! cases cover every operation, long token lists (`\tl_build_…` levels),
 //! chains of matches (nested replays), empty matches, the replacement
-//! escapes and the paths that decline (errors, unbalanced results, case
-//! variants); random cases mix regexes of the supported syntax (and some
+//! escapes, regex cases, and the paths that decline (errors, unbalanced
+//! results); random cases mix regexes of the supported syntax (and some
 //! that decline) with token lists of every category. Skipped when LaTeX
 //! is not installed.
 
@@ -79,6 +79,9 @@ const HEAD: &str = r"\documentclass{article}
     \iow_log:e { int:~ \int_use:N \l_tmpa_int }
     \iow_log:e { tmp:~ \token_to_meaning:N \__regex_tmp:w }
     \iow_log:e { balance:~ \token_to_meaning:N \g__regex_balance_tl }
+    \iow_log:e { case:~ \int_use:N \g__regex_case_int }
+    \rxshowtoks:N \g__regex_case_balance_tl
+    \rxshowtoks:N \g__regex_case_replacement_tl
     \iow_log:e { one:~ \token_to_meaning:N \__regex_replacement_balance_one_match:n }
     \rxshowtoks:N \g__tl_analysis_result_tl
     \iow_log:e { map:~ \int_use:N \g__kernel_prg_map_int }
@@ -489,7 +492,7 @@ fn document(seed: u64, n: usize) -> String {
         doc.push_str(&input(&mut r));
         doc.push('\n');
         let re = regex(&mut r, 0);
-        let op = r.below(10);
+        let op = r.below(12);
         let label = match op {
             0 => {
                 writeln!(
@@ -532,6 +535,20 @@ fn document(seed: u64, n: usize) -> String {
                 )
                 .unwrap();
                 "replace_all_N"
+            }
+            10 | 11 => {
+                let f = ["replace_case_once:nNTF", "replace_case_all:nNTF"][op - 10];
+                let mut cases = String::new();
+                for _ in 0..1 + r.below(3) {
+                    let re = regex(&mut r, 1);
+                    write!(cases, "{{{re}}} {{{}}} ", replacement(&mut r)).unwrap();
+                }
+                writeln!(
+                    doc,
+                    "\\tl_set_eq:NN \\l_tmpa_tl \\l_in_tl\n\\regex_{f} {{ {cases} }} \\l_tmpa_tl {{ \\iow_log:n {{T}} }} {{ \\iow_log:n {{F}} }}"
+                )
+                .unwrap();
+                f
             }
             _ => {
                 let f = ["replace_once", "replace_all"][op - 8];
@@ -604,7 +621,7 @@ fn native_l3regex_matches_tex_code() {
         let ops = native.matches("\n== ").count();
         assert!(ops >= 150, "seed {seed}: only {ops} operations logged");
         assert!(
-            declines * 3 < ops,
+            declines * 2 < ops,
             "seed {seed}: {declines} of {ops} operations declined:\n{}",
             common::native_lines(&debug, "l3regex")
         );
