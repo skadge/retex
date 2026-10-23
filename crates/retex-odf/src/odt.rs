@@ -21,8 +21,8 @@ use retex_image::pdf::PdfFile;
 use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{Block, Hole, Nesting, Para, Part, Styles, lines, linked, lists, para_parts};
-use crate::picture::region_picture;
-use crate::styles::{Fonts, escape, pt, text_props};
+use crate::picture::{draws, region_picture};
+use crate::styles::{Fonts, escape, pt, text_content, text_props};
 use crate::{Converted, Options};
 
 const MIME: &str = "application/vnd.oasis.opendocument.text";
@@ -55,6 +55,7 @@ fn class_of(role: &str) -> Option<&'static str> {
         "subtitle" => "Subtitle",
         "author" => "Author",
         "date" => "Date",
+        "caption" => "Caption",
         _ => return None,
     })
 }
@@ -81,11 +82,13 @@ struct Chunk<'a> {
     drop: Option<(usize, usize, f64)>,
     /// The height of its tallest picture.
     tall: f64,
-    /// Its tabs (see [`Content`]), the right edge of its column, and
-    /// whether a page starts with it.
+    /// Its tabs (see [`Content`]), the right edge of its column, whether
+    /// a page starts with it and whether it is kept with the next (a
+    /// float's parts).
     tabs: Vec<(f64, f64, bool)>,
     right: f64,
     page_break: bool,
+    keep: bool,
     /// The columns of the section it is in.
     cols: usize,
 }
@@ -109,6 +112,7 @@ impl Chunk<'_> {
             tabs: content.tabs,
             right: left,
             page_break: false,
+            keep: false,
             cols,
         }
     }
@@ -154,6 +158,11 @@ struct Ctx<'p> {
     marks: Vec<NoteMark>,
     marks_before: usize,
     last_mark: Option<usize>,
+    /// The runs of captions' numbers, the type of the float around
+    /// (`figure`, `table`); the label each run of a reference is to.
+    numbers: HashSet<*const Run>,
+    float: Option<String>,
+    refs: HashMap<*const Run, String>,
 }
 
 impl Ctx<'_> {
@@ -181,6 +190,10 @@ struct Flow<'a> {
     /// The footnotes' marks and texts.
     marks: Vec<NoteMark>,
     notes: HashMap<usize, String>,
+    /// The names of the sequences of floats' captions' numbers.
+    sequences: Vec<String>,
+    /// The paragraphs converted (those in paragraphs are met again).
+    done: HashSet<(usize, usize)>,
 }
 
 /// Converts every page of `pdf`.
@@ -188,7 +201,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
     // Two passes: which formulas are pictures, then the pages.
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
-    let mut c = Collector::new(probe.pictures);
+    let mut c = Collector::new(probe.pictures, true);
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
     let mut styles = Styles::new(probe.fonts, opts.read_file);
@@ -209,6 +222,8 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         gap: 0.0,
         marks: Vec::new(),
         notes: HashMap::new(),
+        sequences: Vec::new(),
+        done: HashSet::new(),
     };
     for (k, page) in pages.iter().enumerate() {
         let data = c.pages.get(k).unwrap_or(&empty);
@@ -235,8 +250,22 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
             marks: Vec::new(),
             marks_before: flow.marks.len(),
             last_mark: None,
+            numbers: HashSet::new(),
+            float: None,
+            refs: HashMap::new(),
         };
         data.root.each_node(&mut |n| {
+            if n.role == "capnum" {
+                ctx.numbers
+                    .extend(n.runs().into_iter().map(|r| r as *const Run));
+            }
+            if n.role == "ref"
+                && let Some(k) = n.mark.prop("K")
+            {
+                for r in n.runs() {
+                    ctx.refs.insert(r as *const Run, k.to_owned());
+                }
+            }
             if n.role == "fnmark" {
                 n.each_node(&mut |m| {
                     ctx.note_of_node.insert(m.id, n.id);
@@ -280,13 +309,14 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
          <office:automatic-styles>\n\
          <style:style style:name=\"grChar\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:padding=\"0pt\" fo:border=\"none\" draw:stroke=\"none\" draw:fill=\"none\"/></style:style>\n\
          {}{}{}{}{}</office:automatic-styles>\n\
-         <office:body><office:text>\n{body}</office:text></office:body>\n\
+         <office:body><office:text>\n{}{body}</office:text></office:body>\n\
          </office:document-content>\n",
         styles.graphic.xml,
         styles.text.xml,
         styles.para.xml,
         styles.lists.xml,
         flow.section_styles(),
+        sequence_decls(&flow.sequences),
     );
     let (w, h) = pages
         .first()
@@ -406,6 +436,16 @@ impl<'a> Flow<'a> {
                     self.loose(loose, ctx, styles);
                     self.footnote(n, ctx, styles);
                 }
+                Item::Node(n) if n.role == "float" => {
+                    self.loose(loose, ctx, styles);
+                    self.float(n, ctx, styles);
+                }
+                Item::Node(n) if n.role == "bookmark" => {
+                    self.loose(loose, ctx, styles);
+                    if let (Some(k), Some(c)) = (n.mark.prop("K"), self.chunks.last_mut()) {
+                        let _ = write!(c.xml, "<text:bookmark text:name=\"{}\"/>", escape(k));
+                    }
+                }
                 Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                     if self.open.is_some() && matches!(n.role.as_str(), "math" | "mathc") {
                         self.rest.push(Part::Hole(Hole::Math(n)));
@@ -438,6 +478,9 @@ impl<'a> Flow<'a> {
 
     /// The paragraph of sequence `node`.
     fn paragraph(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        if !self.done.insert((ctx.num, node.id)) {
+            return;
+        }
         let mut parts = Vec::new();
         let mut inner = Vec::new();
         let mut class = None;
@@ -458,9 +501,11 @@ impl<'a> Flow<'a> {
                 c.right = left + width;
                 self.push(c);
             }
+            self.inner(inner, ctx, styles);
             return;
         };
-        let content = inline(&parts, Some(&p), false, ctx, styles);
+        let mut content = inline(&parts, Some(&p), false, ctx, styles);
+        content.xml.insert_str(0, &bookmarks(node));
         let role = match (node.num("H"), node.num("N")) {
             (Some(h), Some(n)) => Role::Heading(h as i64, n as i64),
             _ => match ctx.class.or_else(|| class_in(node)) {
@@ -503,10 +548,17 @@ impl<'a> Flow<'a> {
         if open {
             self.open = Some(self.chunks.len() - 1);
         }
+        self.inner(inner, ctx, styles);
+    }
+
+    /// What is in a paragraph's lines that is not its text: paragraphs
+    /// in boxes, what TeX put in it from elsewhere.
+    fn inner(&mut self, inner: Vec<Block<'a>>, ctx: &mut Ctx, styles: &mut Styles) {
         for b in inner {
             match b {
                 Block::Para { node, .. } => self.paragraph(node, ctx, styles),
                 Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, styles),
+                Block::Nested(n) if n.role == "float" => self.float(n, ctx, styles),
                 Block::Nested(n) => {
                     let mut loose = Vec::new();
                     self.walk(n, ctx, &mut loose, styles);
@@ -560,6 +612,72 @@ impl<'a> Flow<'a> {
         }
         let xml = render(&mut note, 1, styles);
         self.notes.insert(mark, xml.trim_end().to_owned());
+    }
+
+    /// A float: its paragraphs (what it draws outside pictures a picture
+    /// first) in a frame of its own.
+    fn float(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        let chunks = std::mem::take(&mut self.chunks);
+        let (open, last) = (self.open.take(), self.last.take());
+        let rest = std::mem::take(&mut self.rest);
+        let kind = node.mark.prop("K").unwrap_or("figure");
+        let mut name: String = kind.chars().take(1).flat_map(char::to_uppercase).collect();
+        name.extend(kind.chars().skip(1));
+        if !self.sequences.contains(&name) {
+            self.sequences.push(name);
+        }
+        let float = ctx.float.replace(kind.to_owned());
+        let mut loose = Vec::new();
+        self.walk(node, ctx, &mut loose, styles);
+        self.loose(&mut loose, ctx, styles);
+        ctx.float = float;
+        let mut inner = std::mem::replace(&mut self.chunks, chunks);
+        (self.open, self.last, self.rest) = (open, last, rest);
+        let bbox = ctx
+            .page
+            .regions
+            .iter()
+            .find(|r| r.0 == node.id && r.1[0] <= r.1[2])
+            .map(|r| r.1);
+        if let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, node.id)
+            && draws(&String::from_utf8_lossy(&data))
+        {
+            let xml = char_frame(&name, Some("image/svg+xml"), b, b[3], "");
+            styles.files.push((name, "image/svg+xml", data));
+            let mut c = Chunk::new(
+                0.0,
+                Role::Body,
+                Content {
+                    xml,
+                    ..Content::default()
+                },
+                1,
+            );
+            c.align = "center";
+            c.space = 6.0;
+            inner.insert(0, c);
+        }
+        // As wide as its paragraphs (a column, or the text for `figure*`).
+        let mut width = 0.0f64;
+        node.each_node(&mut |n| {
+            if n.role == "p" {
+                width = width.max(n.num("W").unwrap_or(0.0));
+            }
+        });
+        if width <= 0.0 {
+            width = bbox.map_or(ctx.block[2], |b| b[2] - b[0]);
+        }
+        let left = node.start.0;
+        let cols = self.cols_of(left, left + width, ctx);
+        let n = inner.len();
+        for (k, mut c) in inner.into_iter().enumerate() {
+            if c.para.is_none() {
+                (c.left, c.right) = (left, left + width);
+            }
+            c.cols = cols;
+            c.keep = k + 1 < n;
+            self.push(c);
+        }
     }
 
     /// The space above a paragraph whose first baseline is `y`, of line
@@ -796,7 +914,14 @@ impl Content {
     }
 
     /// Run `r` on line `line` of baseline `y`.
-    fn run(&mut self, r: &Run, line: Option<(usize, f64)>, tabs: bool, styles: &mut Styles) {
+    fn run(
+        &mut self,
+        r: &Run,
+        line: Option<(usize, f64)>,
+        tabs: bool,
+        ctx: &Ctx,
+        styles: &mut Styles,
+    ) {
         // A space for a wide skip in the run: the parts apart.
         let chars: Vec<char> = r.text.chars().collect();
         if let Some(i) = (1..chars.len().saturating_sub(1)).find(|&i| {
@@ -813,8 +938,8 @@ impl Content {
                 hyphen: r.hyphen && b == chars.len(),
                 ..r.clone()
             };
-            self.run(&part(0, i), line, tabs, styles);
-            self.run(&part(i + 1, chars.len()), line, tabs, styles);
+            self.run(&part(0, i), line, tabs, ctx, styles);
+            self.run(&part(i + 1, chars.len()), line, tabs, ctx, styles);
             return;
         }
         // Leaders of dots (a table of contents'): a tab's.
@@ -860,8 +985,28 @@ impl Content {
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
         let style = styles.text.get(text_props(face, size, r.color, raise));
-        self.xml
-            .push_str(&linked(r, &text, prefix, &style, &styles.links));
+        let link = ctx.refs.get(&(r as *const Run));
+        // A reference's link starts after the space before it.
+        if link.is_some() && prefix > 0 && text.starts_with(' ') {
+            self.xml.push_str("<text:s/>");
+            self.text.push(' ');
+            text.remove(0);
+            prefix -= 1;
+        }
+        let mut xml = match ctx.float.as_deref() {
+            // A caption's number: a sequence's value.
+            Some(float) if ctx.numbers.contains(&(r as *const Run)) => {
+                sequence(r, &text, prefix, float, &style, ctx, styles)
+            }
+            _ => linked(r, &text, prefix, &style, &styles.links),
+        };
+        if let Some(k) = link {
+            xml = format!(
+                "<text:a xlink:type=\"simple\" xlink:href=\"#{}\">{xml}</text:a>",
+                escape(k)
+            );
+        }
+        self.xml.push_str(&xml);
         self.text.push_str(&text);
         self.prev = Some(Prev {
             line: line.map(|l| l.0),
@@ -981,14 +1126,20 @@ fn inline(
                 c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx, styles);
             }
             Part::Run(r) if !label.contains(&(*r as *const Run)) => {
-                c.run(r, line_of.get(&(*r as *const Run)).copied(), tabs, styles);
+                c.run(
+                    r,
+                    line_of.get(&(*r as *const Run)).copied(),
+                    tabs,
+                    ctx,
+                    styles,
+                );
             }
             Part::Run(_) => {}
             // A word as a label (description lists) is text.
             Part::Label(n) => {
                 if para.is_some_and(|p| p.label.is_empty() && p.label_pic.is_none()) {
                     for r in n.runs().into_iter().filter(|r| r.taken) {
-                        c.run(r, first, tabs, styles);
+                        c.run(r, first, tabs, ctx, styles);
                     }
                 }
             }
@@ -1037,6 +1188,66 @@ fn inline(
         }
     }
     c
+}
+
+/// Text `text` of run `r` (see [`linked`]), a caption's number in a
+/// float of type `float`: the number a sequence's value (`Figure 1`,
+/// `TABLE I`), for Writer to number the floats.
+fn sequence(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    float: &str,
+    style: &str,
+    ctx: &Ctx,
+    styles: &mut Styles,
+) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    // The last word: arabic or roman.
+    let end = chars
+        .iter()
+        .rposition(|c| c.is_alphanumeric())
+        .map_or(0, |e| e + 1);
+    let start = chars[..end]
+        .iter()
+        .rposition(|c| !c.is_alphanumeric())
+        .map_or(0, |s| s + 1);
+    let num: String = chars[start..end].iter().collect();
+    let format = if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
+        "1"
+    } else if !num.is_empty() && num.chars().all(|c| "IVXLC".contains(c)) {
+        "I"
+    } else if !num.is_empty() && num.chars().all(|c| "ivxlc".contains(c)) {
+        "i"
+    } else {
+        return linked(r, text, prefix, style, &styles.links);
+    };
+    // Numbers of chapters' floats (`2.1`) are left alone.
+    if start > 0 && chars[start - 1] == '.' {
+        return linked(r, text, prefix, style, &styles.links);
+    }
+    let mut name: String = float.chars().take(1).flat_map(char::to_uppercase).collect();
+    name.extend(float.chars().skip(1));
+    let before: String = chars[..start].iter().collect();
+    let after: String = chars[end..].iter().collect();
+    let mut out = String::new();
+    if !before.is_empty() {
+        out.push_str(&linked(r, &before, prefix, style, &styles.links));
+    }
+    let _ = write!(
+        out,
+        "<text:span text:style-name=\"{style}\"><text:sequence text:ref-name=\"ref{name}{}_{}\" text:name=\"{name}\" text:formula=\"ooow:{name}+1\" style:num-format=\"{format}\">{num}</text:sequence></text:span>",
+        ctx.num,
+        r.x0.round() as i64
+    );
+    if !after.is_empty() {
+        let _ = write!(
+            out,
+            "<text:span text:style-name=\"{style}\">{}</text:span>",
+            text_content(&after)
+        );
+    }
+    out
 }
 
 /// A picture anchored as a character: file `name` (of media type `mime`
@@ -1089,6 +1300,24 @@ fn region_frame(
     Some((xml, b))
 }
 
+/// Bookmarks for the labels in paragraph `node` (not in what TeX put in
+/// it from elsewhere).
+fn bookmarks(node: &Node) -> String {
+    let mut out = String::new();
+    for i in &node.items {
+        if let Item::Node(n) = i {
+            if n.role == "bookmark"
+                && let Some(k) = n.mark.prop("K")
+            {
+                let _ = write!(out, "<text:bookmark text:name=\"{}\"/>", escape(k));
+            } else if !crate::para::NESTED.contains(&n.role.as_str()) {
+                out.push_str(&bookmarks(n));
+            }
+        }
+    }
+    out
+}
+
 /// The text of a sequence drawn as a picture.
 fn alt(n: &Node) -> String {
     n.runs().iter().map(|r| r.text.as_str()).collect()
@@ -1139,6 +1368,30 @@ fn language(name: Option<&str>) -> String {
     )
 }
 
+/// The sequences that number captions: Writer's and those of the
+/// document's floats.
+fn sequence_decls(floats: &[String]) -> String {
+    let mut names: Vec<String> = ["Illustration", "Table", "Text", "Drawing", "Figure"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    for f in floats {
+        if !names.contains(f) {
+            names.push(f.clone());
+        }
+    }
+    let mut s = String::from("<text:sequence-decls>");
+    for n in names {
+        let _ = write!(
+            s,
+            "<text:sequence-decl text:display-outline-level=\"0\" text:name=\"{}\"/>",
+            escape(&n)
+        );
+    }
+    s.push_str("</text:sequence-decls>\n");
+    s
+}
+
 /// The outline: headings without numbers of Writer's (their numbers are
 /// LaTeX's, in their text).
 fn outline_style() -> String {
@@ -1173,6 +1426,7 @@ const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graph
 <style:style style:name=\"Date\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
 <style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n\
 <style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
+<style:style style:name=\"Caption\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
 <style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
 <style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
 <text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n";
@@ -1274,11 +1528,15 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
             }
             tabs.push_str("</style:tab-stops>");
         }
-        let page = if c.page_break || matches!(c.role, Role::Heading(0, _)) && k > 0 {
+        let mut page = if c.page_break || matches!(c.role, Role::Heading(0, _)) && k > 0 {
             " fo:break-before=\"page\""
         } else {
             ""
-        };
+        }
+        .to_owned();
+        if c.keep {
+            page.push_str(" fo:keep-with-next=\"always\"");
+        }
         let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
             format!(
                 "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",

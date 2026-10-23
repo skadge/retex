@@ -32,7 +32,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
     // Two passes: which formulas are pictures, then the pages.
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
-    let mut c = Collector::new(probe.pictures);
+    let mut c = Collector::new(probe.pictures, false);
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
     let mut files: Vec<(String, &'static str, Vec<u8>)> = Vec::new();

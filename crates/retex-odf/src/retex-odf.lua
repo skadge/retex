@@ -16,7 +16,10 @@
 --                level 0 and one number for their paragraphs);
 --   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
 --                (fn) around footnotes' texts, (fnmark) around their
---                marks;
+--                marks; /ODF <</R (float) /K (type)>> BDC around floats,
+--                (caption) around captions, (capnum) around their
+--                numbers; /ODF <</R (label) /K (key)>> DP at \label,
+--                /ODF <</R (ref) /K (key)>> BDC around \ref;
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
 --                scripts); (mathd): displayed;
@@ -302,9 +305,18 @@ function retexodf.notes(notes, frame)
   end
 end
 
+-- A mark of role `role` with key `key` (a label's, a float's type):
+-- `kind` BDC (a sequence) or DP (a point).
+function retexodf.keyed(role, key, kind)
+  local k = key:gsub("[\\()]", function(c) return "\\" .. c end)
+  node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, k, kind)))
+end
+
 local tex_code = [[
 \protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
 \protected\def\retexodf@e{\pdfextension literal{EMC}}%
+\protected\def\retexodf@k#1#2#3{\directlua{retexodf.keyed("#1", "\luaescapestring{\detokenize\expandafter{#2}}", "#3")}}%
+\protected\def\retexodf@capnum{\retexodf@b{capnum}}%
 \def\retexodf@part#1#2{\addtobeamertemplate{#1}{\retexodf@b{#2}}{\retexodf@e}}%
 \def\retexodf@wrap#1#2{%
   \ifx#1\@empty\else
@@ -377,6 +389,22 @@ local tex_code = [[
     \let\retexodf@makefnmark\@makefnmark
     \def\@makefnmark{\retexodf@b{fnmark}\retexodf@makefnmark\retexodf@e}%
   \fi
+  \ifdefined\@xfloat
+    \let\retexodf@xfloat\@xfloat
+    \def\@xfloat##1[##2]{\retexodf@xfloat{##1}[{##2}]\retexodf@k{float}{##1}{BDC}}%
+    \let\retexodf@endfloatbox\@endfloatbox
+    \def\@endfloatbox{\par\retexodf@e\retexodf@endfloatbox}%
+  \fi
+  \ifdefined\@makecaption
+    \let\retexodf@makecaption\@makecaption
+    \long\def\@makecaption##1##2{\retexodf@b{caption}%
+      \retexodf@makecaption{\retexodf@capnum##1\retexodf@e}{##2}\retexodf@e}%
+  \fi
+  \let\retexodf@label\label
+  \def\label##1{\retexodf@k{label}{##1}{DP}\retexodf@label{##1}}%
+  \let\retexodf@ref\ref
+  \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
+  \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead
@@ -387,7 +415,8 @@ local tex_code = [[
     \expandafter\noexpand\csname retexodf@\string#1\endcsname{##1}%
     \noexpand\directlua{retexodf.keep = nil retexodf.heading = nil}}}%
 \AtBeginDocument{%
-  \@ifclassloaded{beamer}{\retexodf@beamer}{\retexodf@latex}%
+  \@ifclassloaded{beamer}{\retexodf@beamer}{%
+    \ifdefined\AddToHook\AddToHook{begindocument/end}{\retexodf@latex}\else\retexodf@latex\fi}%
   \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi}%
 ]]
 local lines = {}

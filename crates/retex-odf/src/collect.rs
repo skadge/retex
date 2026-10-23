@@ -243,15 +243,19 @@ pub struct Collector {
     pictures: HashSet<usize>,
     /// The page's size.
     size: (f64, f64),
+    /// Whether floats are drawn in groups of their own (for what they
+    /// draw outside pictures: rules, boxes).
+    floats: bool,
 }
 
 impl Collector {
-    pub fn new(pictures: HashSet<usize>) -> Collector {
+    pub fn new(pictures: HashSet<usize>, floats: bool) -> Collector {
         Collector {
             pages: Vec::new(),
             stack: Vec::new(),
             pictures,
             size: (0.0, 0.0),
+            floats,
         }
     }
 
@@ -300,7 +304,7 @@ impl Hooks for Collector {
         } else {
             String::new()
         };
-        let captured = CAPTURED.contains(&role.as_str());
+        let captured = CAPTURED.contains(&role.as_str()) || (self.floats && role == "float");
         self.stack.push(Node {
             id,
             role,
@@ -319,6 +323,20 @@ impl Hooks for Collector {
 
     fn point(&mut self, mark: &Mark, at: (f64, f64)) {
         if mark.tag != "ODF" {
+            return;
+        }
+        // A label: a node of its own, where it is.
+        if mark.prop("R") == Some("label") {
+            if let Some(top) = self.stack.last_mut() {
+                top.items.push(Item::Node(Node {
+                    id: usize::MAX,
+                    role: "bookmark".into(),
+                    mark: mark.clone(),
+                    start: at,
+                    end: at,
+                    ..Node::default()
+                }));
+            }
             return;
         }
         if let Some(r @ ("eol" | "hyphen")) = mark.prop("R") {

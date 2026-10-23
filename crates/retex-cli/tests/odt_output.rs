@@ -22,12 +22,17 @@ approaches to multiplication.
 \end{itemize}
 \[ \int_0^1 f(x)\,dx \]
 \subsection{Details}
-The end.
+\begin{figure}[h]
+  \centering
+  \rule{2cm}{1cm}
+  \caption{A black box.}\label{fig}
+\end{figure}
+See Figure~\ref{fig}.
 \end{document}
 ";
 
 #[test]
-fn article_flowing_text_headings_lists_footnotes_and_formulas() {
+fn article_flowing_text_headings_lists_footnotes_formulas_and_figures() {
     let dir = std::env::temp_dir().join(format!("retex-odtout-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -106,6 +111,34 @@ fn article_flowing_text_headings_lists_footnotes_and_formulas() {
         content
             .split("<text:p ")
             .any(|p| p.contains("<svg:title>") && p.contains("f(x)dx") && !p.contains("Some")),
+        "{content}"
+    );
+    // The figure: its picture (a rule, drawn outside pictures) and its
+    // caption, numbered by a sequence, the label a bookmark, the reference
+    // a link to it.
+    let caption = content
+        .split("<text:p ")
+        .find(|p| p.contains("A black box."))
+        .unwrap();
+    assert!(
+        caption.contains("<text:sequence text:ref-name=\"refFigure"),
+        "{caption}"
+    );
+    assert!(caption.contains("text:name=\"Figure\" text:formula=\"ooow:Figure+1\" style:num-format=\"1\">1</text:sequence>"));
+    assert!(caption.contains("<text:bookmark text:name=\"fig\"/>"));
+    assert!(styled("A black box.").contains("style:parent-style-name=\"Caption\""));
+    assert!(
+        content.contains(
+            "<text:sequence-decl text:display-outline-level=\"0\" text:name=\"Figure\"/>"
+        )
+    );
+    let before = &content[..content.find("A black box.").unwrap()];
+    let before = &before[..before.rfind("<text:p ").unwrap()];
+    let picture = before.rsplit("<text:p ").next().unwrap();
+    assert!(picture.contains("<draw:image"), "{picture}");
+    assert!(content.contains("fo:keep-with-next=\"always\""));
+    assert!(
+        content.contains("xlink:href=\"#fig\"><text:span"),
         "{content}"
     );
     // The page: the PDF's, its margins LaTeX's text block.
