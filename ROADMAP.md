@@ -42,6 +42,7 @@ gates as defined), `docs/design/performance.md` (P3),
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
 | 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
 | 1.3 | 1.3.0-alpha.1 and alpha.2 on 2026-10-23: the reworked command line, native l3regex, intarrays and pgfkeys, `retex profile` and `retex explain` (P8), experimental ODP output |
+| browser | next milestone: a client-side editor with live preview on GitLab Pages (see below) |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (README); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 
@@ -71,12 +72,57 @@ gates as defined), `docs/design/performance.md` (P3),
 3. **Release programs**: a tag's GitLab pipeline builds retex for Linux,
    Windows and macOS. A manual page, `retex.1`.
 
+## Integration target: retex in the browser
+
+The next milestone brings several items together (P2, P4, P10, the SVG
+output, the JSON messages, SyncTeX): a lightweight editor in a web
+page, the source on the left and the typeset pages on the right,
+rebuilt as one types, with everything running in the browser. It is
+deployed on GitLab Pages, a static site with no server of its own.
+
+1. **retex in WebAssembly** (P10). The engine and its Lua, built for
+   `wasm32` (the vendored Lua is C: a WebAssembly C toolchain such as
+   wasi-sdk or Emscripten). Missing there: `fork` (preamble snapshots
+   and page checkpoints kept in memory instead), the file system
+   (kpathsea and the output files over a virtual file system), threads
+   (GitLab Pages cannot send the cross-origin isolation headers that
+   shared memory needs), external programs (no shell escape; BibTeX
+   natively or prebuilt `.bbl` files first, biber later or not at all).
+2. **Packages from CTAN, cached in the browser** (P2). An index of TeX
+   Live's files (which package holds `tikz.sty`, which archive), built
+   from the TeX Live database and published with the site; the archives
+   fetched from a CTAN mirror on first use (or from a copy published
+   with the site where mirrors do not allow cross-origin requests),
+   unpacked and kept in the browser's storage (IndexedDB or the origin
+   private file system), per TeX Live version. The format and the fonts
+   the same way: the first build downloads the base, later ones nothing.
+3. **Pages without a PDF viewer**: each page as SVG (retex-svg), shown as
+   it is shipped out, the build running in a Web Worker so that typing
+   never waits.
+4. **Rebuilds as one types** (P4): resuming from the last page checkpoint
+   before the edit; a typical edit visible in well under a second once
+   the packages are cached.
+5. **The editor**: a small code editor (CodeMirror, say), retex's
+   diagnostics (`--message-format=json`) shown at their lines, clicks
+   from the source to the page and back (SyncTeX), the PDF to download,
+   the project's files (several `.tex` files, images, `.bib`) kept in the
+   browser.
+6. **Deployment**: a GitLab Pages job in `.gitlab-ci.yml` that builds the
+   WebAssembly module, the package index and the page, on each release.
+
+Done when: the samples and a beamer deck build in the published page with
+the same pages as the native retex (raster-identical), from a cold cache
+in a reasonable time on an ordinary connection, and an edit in a
+cached document shows in under a second; the page works in current
+Firefox, Chrome and Safari.
+
 ## Next
 
 Larger features first (P2, P3), then features beyond what lualatex offers
 (P4–P13), using what only an engine that knows its own state, can snapshot
-it and is fast enough to rerun constantly can do. Suggested order: P8, P4
-and P5, P6, then P7, P9 and P10.
+it and is fast enough to rerun constantly can do. Suggested order: the
+browser target above (P2, P10 and the preview of P4), then P5, P6, P7
+and P9.
 
 - **P2 — Packages on demand**: fetch a missing TeX Live package, cache it
   and go on, so `cargo install retex` is enough for most documents
@@ -104,7 +150,8 @@ and P5, P6, then P7, P9 and P10.
 - **P9 — retex as a library and a math renderer**: a Rust API with Python
   bindings; formulas to SVG at millisecond latency.
 - **P10 — WebAssembly build**: retex in the browser with P2's fetcher;
-  needs a replacement for `fork` and a file-system abstraction.
+  needs a replacement for `fork` and a file-system abstraction. Part of
+  the browser target above.
 - **P11 — Reproducible builds**: `retex.lock` and byte-identical PDFs
   anywhere.
 - **P12 — Accessibility checks**: PDF/UA checks of the tagged structure,
