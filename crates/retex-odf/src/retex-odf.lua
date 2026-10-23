@@ -428,7 +428,7 @@ local tex_code = [[
 \protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
 \protected\def\retexodf@e{\pdfextension literal{EMC}}%
 \protected\def\retexodf@k#1#2#3{\directlua{retexodf.keyed("#1", "\luaescapestring{\detokenize\expandafter{#2}}", "#3")}}%
-\protected\def\retexodf@capnum{\retexodf@b{capnum}}%
+\protected\def\retexodf@capnum{\leavevmode\retexodf@b{capnum}}%
 \def\retexodf@part#1#2{\addtobeamertemplate{#1}{\retexodf@b{#2}}{\retexodf@e}}%
 \def\retexodf@wrap#1#2{%
   \ifx#1\@empty\else

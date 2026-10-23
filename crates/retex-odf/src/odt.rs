@@ -94,6 +94,10 @@ struct Chunk<'a> {
     right: f64,
     page_break: bool,
     keep: bool,
+    /// The box of a picture between paragraphs, and a centred tab stop
+    /// (where a displayed formula with a number is).
+    bbox: Option<[f64; 4]>,
+    center_tab: Option<f64>,
     /// The columns of the section it is in.
     cols: usize,
 }
@@ -118,6 +122,8 @@ impl Chunk<'_> {
             right: left,
             page_break: false,
             keep: false,
+            bbox: None,
+            center_tab: None,
             cols,
         }
     }
@@ -594,7 +600,9 @@ impl<'a> Flow<'a> {
                     if n.role == "navigation" {
                         continue;
                     }
-                    if let Some((xml, b)) = region_frame(n, None, ctx, styles) {
+                    // On the formula's baseline (a number on it after it).
+                    let base = (n.start != (0.0, 0.0)).then_some(n.start.1);
+                    if let Some((xml, b)) = region_frame(n, base, ctx, styles) {
                         self.picture(b, xml, alt(n), ctx);
                     }
                 }
@@ -1033,6 +1041,27 @@ impl<'a> Flow<'a> {
             let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
             let content = inline(&parts, None, true, ctx, styles);
             let (left, width) = self.column_of(x0, x1, ctx);
+            // A displayed formula's number: after it, at the column's right
+            // edge, the formula centred.
+            if self.last.is_some()
+                && content.text.trim().chars().count() <= 8
+                && let Some(c) = self.chunks.last_mut()
+                && let Some(b) = c.bbox
+                && y > b[1] - 2.0
+                && y < b[3] + 4.0
+                && x0 > b[2]
+                && ctx.cell.is_none()
+            {
+                c.xml = format!("<text:tab/>{}<text:tab/>{}", c.xml, content.xml);
+                c.text.push(' ');
+                c.text.push_str(&content.text);
+                c.align = "start";
+                c.margin_left = 0.0;
+                c.center_tab = Some((c.left + c.right) / 2.0);
+                c.tabs.push((x0, x1, false));
+                c.bbox = None;
+                continue;
+            }
             let mut c = Chunk::new(
                 left,
                 ctx.class.map_or(Role::Body, Role::Class),
@@ -1042,7 +1071,7 @@ impl<'a> Flow<'a> {
             let (l, r) = (x0 - left, left + width - x1);
             if (l - r).abs() < 2.0 && l > 3.0 {
                 c.align = "center";
-            } else if ctx.cell.is_some() && r < l - 2.0 {
+            } else if r < l - 2.0 && (ctx.cell.is_some() || r < 3.0) {
                 c.align = "end";
                 c.margin_right = r.max(0.0);
             } else {
@@ -1077,6 +1106,7 @@ impl<'a> Flow<'a> {
         }
         c.space = self.space(b[3], b[3] - b[1], left);
         c.right = left + width;
+        c.bbox = Some(b);
         self.last = Some((b[3], left));
         self.push(c);
     }
@@ -1474,11 +1504,12 @@ fn inline(
                 if label_pic.is_some() && h.region() == label_pic {
                     continue;
                 }
-                let (xml, b, eol) = match h {
+                let (xml, b, eol, line) = match h {
                     Hole::Image(i) => {
                         let b = [i.x, i.y, i.x + i.width, i.y + i.height];
-                        let base = line_at(b).map_or(b[3], |l| l.1);
-                        (image_frame(i, base, styles), b, false)
+                        let line = line_at(b);
+                        let base = line.map_or(b[3], |l| l.1);
+                        (image_frame(i, base, styles), b, false, line)
                     }
                     Hole::Math(n) | Hole::Region(n) => {
                         let Some(b) = ctx
@@ -1490,14 +1521,24 @@ fn inline(
                         else {
                             continue;
                         };
-                        let base = line_at(b).map(|l| l.1);
-                        let Some((xml, b)) = region_frame(n, base, ctx, styles) else {
+                        // A formula's line: that of the baseline it starts
+                        // on.
+                        let line = ls
+                            .iter()
+                            .enumerate()
+                            .map(|(k, l)| (k, l.y()))
+                            .filter(|(_, y)| n.start != (0.0, 0.0) && (y - n.start.1).abs() < 2.0)
+                            .min_by(|a, c| {
+                                (a.1 - n.start.1).abs().total_cmp(&(c.1 - n.start.1).abs())
+                            })
+                            .or_else(|| line_at(b));
+                        let Some((xml, b)) = region_frame(n, line.map(|l| l.1), ctx, styles) else {
                             continue;
                         };
-                        (xml, b, n.eol)
+                        (xml, b, n.eol, line)
                     }
                 };
-                c.picture(&xml, b, line_at(b), eol);
+                c.picture(&xml, b, line, eol);
                 c.text.push_str(&match h {
                     Hole::Math(n) | Hole::Region(n) => alt(n),
                     Hole::Image(_) => String::new(),
@@ -1607,13 +1648,8 @@ fn region_frame(
     styles: &mut Styles,
 ) -> Option<(String, [f64; 4])> {
     let (name, data, b) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)?;
-    let xml = char_frame(
-        &name,
-        Some("image/svg+xml"),
-        b,
-        baseline.unwrap_or(b[3]),
-        &alt(n),
-    );
+    let base = baseline.filter(|y| *y > b[1] && *y <= b[3]).unwrap_or(b[3]);
+    let xml = char_frame(&name, Some("image/svg+xml"), b, base, &alt(n));
     styles.files.push((name, "image/svg+xml", data));
     Some((xml, b))
 }
@@ -1842,6 +1878,13 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
         if !c.tabs.is_empty() {
             let origin = c.left + margin;
             tabs.push_str("<style:tab-stops>");
+            if let Some(x) = c.center_tab {
+                let _ = write!(
+                    tabs,
+                    "<style:tab-stop style:position=\"{}\" style:type=\"center\"/>",
+                    pt((x - origin).max(0.0))
+                );
+            }
             for &(x0, x1, leader) in &c.tabs {
                 let (pos, ty) = if x1 > c.right - c.margin_right - 1.0 {
                     (x1 - origin, " style:type=\"right\"")
