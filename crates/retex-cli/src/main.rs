@@ -362,22 +362,28 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
     // after an update) never reads a format being written.
     let build = dir.join(format!(".build-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&build).map_err(|e| format!("{}: {e}", build.display()))?;
-    let result = build_format_in(name, &build, base);
+    let result = build_format_in(name, dir, &build, base);
     for ext in ["log", "fmt"] {
         let file = format!("{name}.{ext}");
         let _ = std::fs::rename(build.join(&file), dir.join(&file));
     }
     let _ = std::fs::remove_dir_all(&build);
-    result.map_err(|e| e.replace(&build.display().to_string(), &dir.display().to_string()))
+    result
 }
 
-/// Builds the format `name` in the directory `dir`.
-fn build_format_in(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
+/// Builds the format `name` in the directory `dir`, writing it and its
+/// log to the directory `out`.
+fn build_format_in(
+    name: &str,
+    dir: &std::path::Path,
+    out: &std::path::Path,
+    base: &Options,
+) -> Result<Vec<u8>, String> {
     let opts = Options {
         ini: true,
         interaction: Interaction::Batch,
         job_name: Some(name.to_owned()),
-        output_dir: Some(dir.to_path_buf()),
+        output_dir: Some(out.to_path_buf()),
         first_line: format!("{name}.ini"),
         file_line_error: false,
         epoch: base.epoch,
@@ -406,7 +412,7 @@ fn build_format_in(name: &str, dir: &std::path::Path, base: &Options) -> Result<
             dir.join(format!("{name}.log")).display()
         ));
     }
-    std::fs::read(dir.join(format!("{name}.fmt"))).map_err(|e| e.to_string())
+    std::fs::read(out.join(format!("{name}.fmt"))).map_err(|e| e.to_string())
 }
 
 /// The directory for the auxiliary files of the job in the default mode:
