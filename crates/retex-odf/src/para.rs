@@ -59,8 +59,9 @@ impl Hole<'_> {
 }
 
 /// The roles of what TeX puts between the lines of a paragraph from
-/// elsewhere.
+/// elsewhere (and, for the text front end, tables).
 pub const NESTED: &[&str] = &["fn", "float"];
+pub const TEXT_NESTED: &[&str] = &["fn", "float", "table"];
 
 /// The presentation class of the text of a role.
 pub fn class_of(role: &str) -> Option<&'static str> {
@@ -88,7 +89,7 @@ pub fn blocks<'a>(node: &'a Node, class: Option<&'static str>, out: &mut Vec<Blo
                 let mut parts = Vec::new();
                 let mut inner = Vec::new();
                 let mut c = class;
-                para_parts(n, &mut parts, &mut inner, &mut c);
+                para_parts(n, &mut parts, &mut inner, &mut c, NESTED);
                 out.push(Block::Para {
                     node: n,
                     parts,
@@ -102,12 +103,14 @@ pub fn blocks<'a>(node: &'a Node, class: Option<&'static str>, out: &mut Vec<Blo
 }
 
 /// The runs of paragraph `node` (and of the sequences in it that are not
-/// paragraphs or pictures, which go to `inner`).
+/// paragraphs or pictures, which go to `inner`, as those of roles
+/// `nested`).
 pub fn para_parts<'a>(
     node: &'a Node,
     parts: &mut Vec<Part<'a>>,
     inner: &mut Vec<Block<'a>>,
     class: &mut Option<&'static str>,
+    nested: &[&str],
 ) {
     for item in &node.items {
         match item {
@@ -128,7 +131,7 @@ pub fn para_parts<'a>(
                 }
             }
             Item::Node(n) if n.role == "label" => parts.push(Part::Label(n)),
-            Item::Node(n) if NESTED.contains(&n.role.as_str()) => inner.push(Block::Nested(n)),
+            Item::Node(n) if nested.contains(&n.role.as_str()) => inner.push(Block::Nested(n)),
             Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                 parts.push(Part::Hole(Hole::Region(n)));
                 inner.push(Block::Region(n));
@@ -138,7 +141,7 @@ pub fn para_parts<'a>(
                 let mut sub = Vec::new();
                 let mut more = Vec::new();
                 let mut c = *class;
-                para_parts(n, &mut sub, &mut more, &mut c);
+                para_parts(n, &mut sub, &mut more, &mut c, nested);
                 inner.push(Block::Para {
                     node: n,
                     parts: sub,
@@ -150,7 +153,7 @@ pub fn para_parts<'a>(
                 if let Some(c) = class_of(&n.role) {
                     *class = Some(c);
                 }
-                para_parts(n, parts, inner, class);
+                para_parts(n, parts, inner, class, nested);
             }
         }
     }
@@ -338,6 +341,26 @@ pub fn spans(
         prev = Some(r);
     }
     (out, ascent, descent)
+}
+
+/// The text of a sequence drawn as a picture (its alternative): its
+/// runs, a space between those apart on a baseline (a table's cells).
+pub fn alt(n: &Node) -> String {
+    let mut out = String::new();
+    let mut prev: Option<&Run> = None;
+    for r in n.runs() {
+        if let Some(p) = prev
+            && (r.y - p.y).abs() < 0.1
+            && r.x0 - p.x1 > 0.15 * r.size
+            && !out.ends_with(' ')
+            && !r.text.starts_with(' ')
+        {
+            out.push(' ');
+        }
+        out.push_str(&r.text);
+        prev = Some(r);
+    }
+    out
 }
 
 /// Text `text` of run `r` (`prefix` more characters before the run's,

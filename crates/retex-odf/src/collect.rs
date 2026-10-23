@@ -243,19 +243,20 @@ pub struct Collector {
     pictures: HashSet<usize>,
     /// The page's size.
     size: (f64, f64),
-    /// Whether floats are drawn in groups of their own (for what they
-    /// draw outside pictures: rules, boxes).
-    floats: bool,
+    /// Whether for the text front end: floats are drawn in groups of
+    /// their own (for what they draw outside pictures: rules, boxes),
+    /// tabulars are tables.
+    text: bool,
 }
 
 impl Collector {
-    pub fn new(pictures: HashSet<usize>, floats: bool) -> Collector {
+    pub fn new(pictures: HashSet<usize>, text: bool) -> Collector {
         Collector {
             pages: Vec::new(),
             stack: Vec::new(),
             pictures,
             size: (0.0, 0.0),
-            floats,
+            text,
         }
     }
 
@@ -304,7 +305,13 @@ impl Hooks for Collector {
         } else {
             String::new()
         };
-        let captured = CAPTURED.contains(&role.as_str()) || (self.floats && role == "float");
+        let role = if self.text && role == "mathc" && mark.prop("Table").is_some() {
+            "table".to_owned()
+        } else {
+            role
+        };
+        let captured = CAPTURED.contains(&role.as_str())
+            || (self.text && (role == "float" || role == "table"));
         self.stack.push(Node {
             id,
             role,

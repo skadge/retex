@@ -21,7 +21,8 @@ use retex_image::pdf::PdfFile;
 use crate::collect::{Collector, PageData, Probe};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
-    Block, Line, Nesting, Para, Part, Styles, blocks, lines, lists, media_type, spans, tab_stops,
+    Block, Line, Nesting, Para, Part, Styles, alt, blocks, lines, lists, media_type, spans,
+    tab_stops,
 };
 use crate::picture::{cut_group, draws, prune, region_picture, strip_marks};
 use crate::styles::{Fonts, StyleSet, escape, pt};
@@ -337,12 +338,7 @@ pub fn page_elements<'a>(
                 let Some((name, data, b)) = region_picture(&mut svg, page, num, n.id) else {
                     continue;
                 };
-                let alt: String = n
-                    .runs()
-                    .iter()
-                    .map(|r| r.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join("");
+                let alt = alt(n);
                 let xml = format!(
                     "<draw:frame draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"image/svg+xml\"/><svg:title>{}</svg:title></draw:frame>\n",
                     pt(b[0]),

@@ -20,9 +20,11 @@ use retex_image::pdf::PdfFile;
 
 use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run};
 use crate::package::{NS, XML_HEAD, package};
-use crate::para::{Block, Hole, Nesting, Para, Part, Styles, lines, linked, lists, para_parts};
-use crate::picture::{draws, region_picture};
-use crate::styles::{Fonts, escape, pt, text_content, text_props};
+use crate::para::{
+    Block, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, lines, linked, lists, para_parts,
+};
+use crate::picture::{cut_group, draws, region_picture};
+use crate::styles::{Fonts, StyleSet, escape, pt, text_content, text_props};
 use crate::{Converted, Options};
 
 const MIME: &str = "application/vnd.oasis.opendocument.text";
@@ -31,6 +33,8 @@ const MIME: &str = "application/vnd.oasis.opendocument.text";
 #[derive(Clone, Copy, PartialEq)]
 enum Role {
     Body,
+    /// A table (its XML).
+    Table,
     /// A heading: its LaTeX level (0 for chapters) and its number (the
     /// paragraphs of a chapter head share it).
     Heading(i64, i64),
@@ -158,6 +162,8 @@ struct Ctx<'p> {
     marks: Vec<NoteMark>,
     marks_before: usize,
     last_mark: Option<usize>,
+    /// The box of the table cell being converted.
+    cell: Option<(f64, f64)>,
     /// The runs of captions' numbers, the type of the float around
     /// (`figure`, `table`); the label each run of a reference is to.
     numbers: HashSet<*const Run>,
@@ -192,6 +198,11 @@ struct Flow<'a> {
     notes: HashMap<usize, String>,
     /// The names of the sequences of floats' captions' numbers.
     sequences: Vec<String>,
+    /// The tables so far, and their styles, their columns' and cells'.
+    tables: usize,
+    table_styles: StyleSet,
+    column_styles: StyleSet,
+    cell_styles: StyleSet,
     /// The paragraphs converted (those in paragraphs are met again).
     done: HashSet<(usize, usize)>,
 }
@@ -223,6 +234,10 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         marks: Vec::new(),
         notes: HashMap::new(),
         sequences: Vec::new(),
+        tables: 0,
+        table_styles: StyleSet::new("table", "Tb"),
+        column_styles: StyleSet::new("table-column", "TbC"),
+        cell_styles: StyleSet::new("table-cell", "TbX"),
         done: HashSet::new(),
     };
     for (k, page) in pages.iter().enumerate() {
@@ -251,6 +266,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
             marks_before: flow.marks.len(),
             last_mark: None,
             numbers: HashSet::new(),
+            cell: None,
             float: None,
             refs: HashMap::new(),
         };
@@ -308,7 +324,7 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
          <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
          <office:automatic-styles>\n\
          <style:style style:name=\"grChar\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:padding=\"0pt\" fo:border=\"none\" draw:stroke=\"none\" draw:fill=\"none\"/></style:style>\n\
-         {}{}{}{}{}</office:automatic-styles>\n\
+         {}{}{}{}{}{}{}{}</office:automatic-styles>\n\
          <office:body><office:text>\n{}{body}</office:text></office:body>\n\
          </office:document-content>\n",
         styles.graphic.xml,
@@ -316,6 +332,9 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         styles.para.xml,
         styles.lists.xml,
         flow.section_styles(),
+        flow.table_styles.xml,
+        flow.column_styles.xml,
+        flow.cell_styles.xml,
         sequence_decls(&flow.sequences),
     );
     let (w, h) = pages
@@ -398,12 +417,12 @@ fn columns(pages: &[PageData]) -> Columns {
 
 impl<'a> Flow<'a> {
     /// The paragraphs, pictures and loose text of `node`, in order;
-    /// `loose`: the runs outside paragraphs so far.
+    /// `loose`: the runs (and formulas) outside paragraphs so far.
     fn walk(
         &mut self,
         node: &'a Node,
         ctx: &mut Ctx,
-        loose: &mut Vec<&'a Run>,
+        loose: &mut Vec<Part<'a>>,
         styles: &mut Styles,
     ) {
         for item in &node.items {
@@ -413,13 +432,17 @@ impl<'a> Flow<'a> {
                     if self.open.is_some() && ctx.class.is_none() && ctx.in_block(r.y) {
                         self.rest.push(Part::Run(r));
                     } else {
-                        loose.push(r);
+                        loose.push(Part::Run(r));
                     }
                 }
                 Item::Run(_) => {}
                 Item::Image(i) => {
                     if self.open.is_some() {
                         self.rest.push(Part::Hole(Hole::Image(i)));
+                        continue;
+                    }
+                    if ctx.cell.is_some() {
+                        loose.push(Part::Hole(Hole::Image(i)));
                         continue;
                     }
                     self.loose(loose, ctx, styles);
@@ -440,6 +463,11 @@ impl<'a> Flow<'a> {
                     self.loose(loose, ctx, styles);
                     self.float(n, ctx, styles);
                 }
+                Item::Node(n) if n.role == "table" => {
+                    self.loose(loose, ctx, styles);
+                    self.end_rest(false, ctx, styles);
+                    self.table(n, ctx, styles);
+                }
                 Item::Node(n) if n.role == "bookmark" => {
                     self.loose(loose, ctx, styles);
                     if let (Some(k), Some(c)) = (n.mark.prop("K"), self.chunks.last_mut()) {
@@ -449,6 +477,16 @@ impl<'a> Flow<'a> {
                 Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                     if self.open.is_some() && matches!(n.role.as_str(), "math" | "mathc") {
                         self.rest.push(Part::Hole(Hole::Math(n)));
+                        continue;
+                    }
+                    // Formulas in text outside paragraphs (a cell's), and
+                    // pictures in cells, in its lines.
+                    if matches!(n.role.as_str(), "math" | "mathc") {
+                        loose.push(Part::Hole(Hole::Math(n)));
+                        continue;
+                    }
+                    if ctx.cell.is_some() && n.role == "picture" {
+                        loose.push(Part::Hole(Hole::Region(n)));
                         continue;
                     }
                     self.loose(loose, ctx, styles);
@@ -484,7 +522,7 @@ impl<'a> Flow<'a> {
         let mut parts = Vec::new();
         let mut inner = Vec::new();
         let mut class = None;
-        para_parts(node, &mut parts, &mut inner, &mut class);
+        para_parts(node, &mut parts, &mut inner, &mut class, TEXT_NESTED);
         let Some(p) = Para::new(node, &parts, None, &ctx.page.regions) else {
             // Pictures only (a figure's): a paragraph of them.
             if parts.iter().any(|p| matches!(p, Part::Hole(_))) {
@@ -559,6 +597,7 @@ impl<'a> Flow<'a> {
                 Block::Para { node, .. } => self.paragraph(node, ctx, styles),
                 Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, styles),
                 Block::Nested(n) if n.role == "float" => self.float(n, ctx, styles),
+                Block::Nested(n) if n.role == "table" => self.table(n, ctx, styles),
                 Block::Nested(n) => {
                     let mut loose = Vec::new();
                     self.walk(n, ctx, &mut loose, styles);
@@ -680,6 +719,180 @@ impl<'a> Flow<'a> {
         }
     }
 
+    /// A tabular: a table, its columns from its cells' boxes.
+    fn table(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        // Its rules are its cells' borders: what it draws outside pictures
+        // is left out (not in a float's picture).
+        let mut rows = Vec::new();
+        cells_of(node, "row", &mut rows);
+        let rows: Vec<(&Node, Vec<&Node>)> = rows
+            .into_iter()
+            .map(|r| {
+                let mut cells = Vec::new();
+                cells_of(r, "cell", &mut cells);
+                (r, cells)
+            })
+            .collect();
+        let span = |c: &Node| c.num("S").map_or(1, |s| (s as usize).max(1));
+        // The columns: where the cells of the rows with most start, the
+        // widths of those that span one.
+        let n = rows
+            .iter()
+            .map(|(_, cells)| cells.iter().map(|c| span(c)).sum::<usize>())
+            .max()
+            .unwrap_or(0);
+        if n == 0 {
+            return;
+        }
+        let mut starts = vec![f64::MAX; n];
+        let mut widths = vec![0.0f64; n];
+        for (_, cells) in &rows {
+            if cells.iter().map(|c| span(c)).sum::<usize>() < n {
+                continue;
+            }
+            let mut j = 0;
+            for c in cells {
+                starts[j] = starts[j].min(c.start.0);
+                if span(c) == 1 {
+                    widths[j] = widths[j].max(c.end.0 - c.start.0);
+                }
+                j += span(c);
+            }
+        }
+        // A cell's columns: from the one it starts in, those that start
+        // in it (a box over several columns may say it spans one).
+        let place = |c: &Node| -> (usize, usize) {
+            let j = (0..n)
+                .min_by(|&a, &b| {
+                    (starts[a] - c.start.0)
+                        .abs()
+                        .total_cmp(&(starts[b] - c.start.0).abs())
+                })
+                .unwrap_or(0);
+            let covers = (j + 1..n).filter(|&k| starts[k] < c.end.0 - 1.0).count();
+            (j, span(c).max(covers + 1).min(n - j))
+        };
+        let width: f64 = widths.iter().sum();
+        let saved = (
+            std::mem::take(&mut self.chunks),
+            self.open.take(),
+            self.last.take(),
+            std::mem::take(&mut self.rest),
+        );
+        let mut xml = String::new();
+        for (row, cells) in &rows {
+            xml.push_str("<table:table-row>");
+            let mut j = 0;
+            for c in cells {
+                let (at, s) = place(c);
+                // Columns before it left empty.
+                for _ in j..at {
+                    xml.push_str("<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>");
+                }
+                j = j.max(at);
+                let s = s.min(n - j.min(n)).max(1);
+                let right = c.start.0 + widths[j.min(n - 1)..(j + s).min(n)].iter().sum::<f64>();
+                let cell = ctx.cell.replace((c.start.0, right));
+                let mut loose = Vec::new();
+                self.walk(c, ctx, &mut loose, styles);
+                self.loose(&mut loose, ctx, styles);
+                ctx.cell = cell;
+                let mut chunks = std::mem::take(&mut self.chunks);
+                for ch in &mut chunks {
+                    (ch.space, ch.cols, ch.page_break) = (0.0, 1, false);
+                }
+                let body = render(&mut chunks, 1, styles);
+                self.last = None;
+                let rule = "0.4pt solid #000000";
+                let border = |on: bool| if on { rule } else { "none" };
+                let style = self.cell_styles.get(format!(
+                    "<style:table-cell-properties fo:padding-top=\"1pt\" fo:padding-bottom=\"1pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\" fo:border-top=\"{}\" fo:border-bottom=\"{}\" fo:border-left=\"{}\" fo:border-right=\"{}\"/>",
+                    border(row.num("T") == Some(1.0)),
+                    border(row.num("B") == Some(1.0)),
+                    border(c.num("L") == Some(1.0)),
+                    border(c.num("R") == Some(1.0)),
+                ));
+                let spanned = if s > 1 {
+                    format!(" table:number-columns-spanned=\"{s}\"")
+                } else {
+                    String::new()
+                };
+                let body = if body.trim().is_empty() {
+                    "<text:p/>".to_owned()
+                } else {
+                    body
+                };
+                let _ = write!(
+                    xml,
+                    "<table:table-cell table:style-name=\"{style}\"{spanned} office:value-type=\"string\">{}</table:table-cell>",
+                    body.trim_end()
+                );
+                for _ in 1..s {
+                    xml.push_str("<table:covered-table-cell/>");
+                }
+                j += s;
+            }
+            // Rows with fewer cells.
+            for _ in j..n {
+                xml.push_str(
+                    "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>",
+                );
+            }
+            xml.push_str("</table:table-row>\n");
+        }
+        (self.chunks, self.open, self.last, self.rest) = saved;
+        let _ = cut_group(&mut ctx.svg, node.id);
+        let mut columns = String::new();
+        for w in &widths {
+            let style = self.column_styles.get(format!(
+                "<style:table-column-properties style:column-width=\"{}\"/>",
+                pt(*w)
+            ));
+            let _ = write!(
+                columns,
+                "<table:table-column table:style-name=\"{style}\"/>"
+            );
+        }
+        // Where it is: centred in its column, or from its left edge.
+        let x0 = node.start.0;
+        let (left, col) = self.column_of(x0, x0 + width, ctx);
+        let (l, r) = (x0 - left, left + col - x0 - width);
+        let align = if (l - r).abs() < 3.0 {
+            "table:align=\"center\"".to_owned()
+        } else {
+            format!(
+                "table:align=\"margins\" fo:margin-left=\"{}\"",
+                pt(l.max(0.0))
+            )
+        };
+        let style = self.table_styles.get(format!(
+            "<style:table-properties style:width=\"{}\" {align} fo:margin-top=\"3pt\" fo:margin-bottom=\"3pt\"{}/>",
+            pt(width),
+            if ctx.float.is_some() {
+                " fo:keep-with-next=\"always\""
+            } else {
+                ""
+            }
+        ));
+        self.tables += 1;
+        let xml = format!(
+            "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">{columns}\n{xml}</table:table>",
+            self.tables
+        );
+        let mut c = Chunk::new(
+            left,
+            Role::Table,
+            Content {
+                xml,
+                ..Content::default()
+            },
+            self.cols_of(x0, x0 + width, ctx),
+        );
+        c.right = left + col;
+        self.push(c);
+        self.last = Some((node.end.1.max(node.start.1), left));
+    }
+
     /// The space above a paragraph whose first baseline is `y`, of line
     /// height `b`, in the column at `left`.
     fn space(&mut self, y: f64, b: f64, left: f64) -> f64 {
@@ -722,19 +935,70 @@ impl<'a> Flow<'a> {
         }
     }
 
-    /// The runs outside paragraphs: a paragraph a line, those in the
-    /// text block only (not running heads and feet).
-    fn loose(&mut self, runs: &mut Vec<&'a Run>, ctx: &mut Ctx, styles: &mut Styles) {
-        let parts: Vec<Part> = runs
-            .drain(..)
-            .filter(|r| ctx.in_block(r.y))
-            .map(Part::Run)
+    /// The runs outside paragraphs (and the formulas in their lines): a
+    /// paragraph a line, those in the text block only (not running heads
+    /// and feet).
+    fn loose(&mut self, loose: &mut Vec<Part<'a>>, ctx: &mut Ctx, styles: &mut Styles) {
+        let boxes: Vec<Option<[f64; 4]>> = loose
+            .iter()
+            .map(|p| match p {
+                Part::Run(r) => Some([r.x0, r.y - r.size * 0.7, r.x1, r.y]),
+                Part::Hole(Hole::Image(i)) => Some([i.x, i.y, i.x + i.width, i.y + i.height]),
+                Part::Hole(Hole::Math(n) | Hole::Region(n)) => ctx
+                    .page
+                    .regions
+                    .iter()
+                    .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
+                    .map(|r| r.1),
+                Part::Label(_) => None,
+            })
             .collect();
-        for line in lines(&parts) {
-            let parts: Vec<Part> = line.runs.iter().map(|(r, _)| Part::Run(r)).collect();
+        let parts: Vec<(Part, [f64; 4])> = loose
+            .drain(..)
+            .zip(boxes)
+            .filter_map(|(p, b)| Some((p, b?)))
+            .filter(|(_, b)| ctx.in_block(b[3]))
+            .collect();
+        // The lines: those of the runs, a formula in that whose baseline
+        // is in it.
+        let runs: Vec<Part> = parts
+            .iter()
+            .filter_map(|(p, _)| match p {
+                Part::Run(r) => Some(Part::Run(r)),
+                _ => None,
+            })
+            .collect();
+        let ys: Vec<f64> = lines(&runs).iter().map(|l| l.y()).collect();
+        let mut by_line: Vec<Vec<(Part, [f64; 4])>> =
+            (0..ys.len().max(1)).map(|_| Vec::new()).collect();
+        for (p, b) in parts {
+            let y = match p {
+                Part::Run(r) => r.y,
+                _ => (b[1] + b[3]) / 2.0,
+            };
+            let k = ys
+                .iter()
+                .enumerate()
+                .min_by(|a, c| (a.1 - y).abs().total_cmp(&(c.1 - y).abs()))
+                .map_or(0, |(k, _)| k);
+            by_line[k].push((p, b));
+        }
+        for (k, line) in by_line.into_iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let x0 = line.iter().map(|(_, b)| b[0]).fold(f64::MAX, f64::min);
+            let x1 = line.iter().map(|(_, b)| b[2]).fold(f64::MIN, f64::max);
+            let y = ys.get(k).copied().unwrap_or_else(|| line[0].1[3]);
+            let size = line
+                .iter()
+                .find_map(|(p, _)| match p {
+                    Part::Run(r) => Some(r.size),
+                    _ => None,
+                })
+                .unwrap_or(10.0);
+            let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
             let content = inline(&parts, None, true, ctx, styles);
-            let (x0, x1, y) = (line.x0(), line.x1(), line.y());
-            let size = line.runs[0].0.size;
             let (left, width) = self.column_of(x0, x1, ctx);
             let mut c = Chunk::new(
                 left,
@@ -745,6 +1009,9 @@ impl<'a> Flow<'a> {
             let (l, r) = (x0 - left, left + width - x1);
             if (l - r).abs() < 2.0 && l > 3.0 {
                 c.align = "center";
+            } else if ctx.cell.is_some() && r < l - 2.0 {
+                c.align = "end";
+                c.margin_right = r.max(0.0);
             } else {
                 c.margin_left = l.max(0.0);
             }
@@ -788,8 +1055,12 @@ impl<'a> Flow<'a> {
         self.chunks.push(c);
     }
 
-    /// The column what spans `x0` to `x1` is in: its left edge and width.
+    /// The column what spans `x0` to `x1` is in: its left edge and width
+    /// (in a table, the cell's).
     fn column_of(&self, x0: f64, x1: f64, ctx: &Ctx) -> (f64, f64) {
+        if let Some((l, r)) = ctx.cell {
+            return (l, r - l);
+        }
         let b = ctx.block;
         if self.cols_of(x0, x1, ctx) > 1 && (x0 + x1) / 2.0 > b[0] + b[2] / 2.0 {
             (b[0] + b[2] - self.columns.width, self.columns.width)
@@ -803,6 +1074,9 @@ impl<'a> Flow<'a> {
     /// The columns of the section of what spans `x0` to `x1`: those of
     /// the text if it fits a column.
     fn cols_of(&self, x0: f64, x1: f64, ctx: &Ctx) -> usize {
+        if ctx.cell.is_some() {
+            return 1;
+        }
         let b = ctx.block;
         let w = self.columns.width;
         let fits = |l: f64| x0 > l - 2.0 && x1 < l + w + 2.0;
@@ -1300,6 +1574,19 @@ fn region_frame(
     Some((xml, b))
 }
 
+/// The sequences of role `role` in `node`, not in each other's.
+fn cells_of<'a>(node: &'a Node, role: &str, out: &mut Vec<&'a Node>) {
+    for i in &node.items {
+        if let Item::Node(n) = i {
+            if n.role == role {
+                out.push(n);
+            } else if n.role != "table" {
+                cells_of(n, role, out);
+            }
+        }
+    }
+}
+
 /// Bookmarks for the labels in paragraph `node` (not in what TeX put in
 /// it from elsewhere).
 fn bookmarks(node: &Node) -> String {
@@ -1310,17 +1597,12 @@ fn bookmarks(node: &Node) -> String {
                 && let Some(k) = n.mark.prop("K")
             {
                 let _ = write!(out, "<text:bookmark text:name=\"{}\"/>", escape(k));
-            } else if !crate::para::NESTED.contains(&n.role.as_str()) {
+            } else if !TEXT_NESTED.contains(&n.role.as_str()) {
                 out.push_str(&bookmarks(n));
             }
         }
     }
     out
-}
-
-/// The text of a sequence drawn as a picture.
-fn alt(n: &Node) -> String {
-    n.runs().iter().map(|r| r.text.as_str()).collect()
 }
 
 /// The style of the text of a role in `node` (a title page's part).
@@ -1484,6 +1766,13 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
                 );
             }
         }
+        if c.role == Role::Table {
+            nesting.close(&mut out);
+            out.push_str(&c.xml);
+            out.push('\n');
+            k += 1;
+            continue;
+        }
         let list =
             c.para.as_ref().is_some_and(|p| p.depth > 0) && list_styles[segment[k]].is_some();
         let (margin, indent) = if list {
@@ -1494,7 +1783,7 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
         let parent = match c.role {
             Role::Heading(l, _) => format!("Heading_20_{}", (l - top + 1).clamp(1, 10)),
             Role::Class(c) => c.to_owned(),
-            Role::Body => "Standard".to_owned(),
+            Role::Body | Role::Table => "Standard".to_owned(),
         };
         // TeX's baselines, but for lines with pictures taller than
         // them.

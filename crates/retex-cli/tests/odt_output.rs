@@ -28,11 +28,23 @@ approaches to multiplication.
   \caption{A black box.}\label{fig}
 \end{figure}
 See Figure~\ref{fig}.
+\begin{table}[h]
+  \centering
+  \begin{tabular}{lr}
+    \hline
+    Name & Value \\
+    \hline
+    alpha & $x^2$ \\
+    \multicolumn{2}{c}{both} \\
+    \hline
+  \end{tabular}
+  \caption{A table.}
+\end{table}
 \end{document}
 ";
 
 #[test]
-fn article_flowing_text_headings_lists_footnotes_formulas_and_figures() {
+fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     let dir = std::env::temp_dir().join(format!("retex-odtout-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -110,7 +122,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_and_figures() {
     assert!(
         content
             .split("<text:p ")
-            .any(|p| p.contains("<svg:title>") && p.contains("f(x)dx") && !p.contains("Some")),
+            .any(|p| p.contains("<svg:title>") && p.contains("f(x)") && !p.contains("Some")),
         "{content}"
     );
     // The figure: its picture (a rule, drawn outside pictures) and its
@@ -141,6 +153,26 @@ fn article_flowing_text_headings_lists_footnotes_formulas_and_figures() {
         content.contains("xlink:href=\"#fig\"><text:span"),
         "{content}"
     );
+    // The tabular is a table: its columns, rows and cells, a cell
+    // spanning two, the rules borders; its formula a picture in a cell.
+    let table = content
+        .split("<table:table ")
+        .nth(1)
+        .unwrap()
+        .split("</table:table>")
+        .next()
+        .unwrap();
+    assert_eq!(table.matches("<table:table-column ").count(), 2, "{table}");
+    assert_eq!(table.matches("<table:table-row>").count(), 3, "{table}");
+    assert!(table.contains(">Name</text:span>") && table.contains(">Value</text:span>"));
+    assert!(table.contains("<svg:title>x2</svg:title>"), "{table}");
+    assert!(
+        table.contains("table:number-columns-spanned=\"2\""),
+        "{table}"
+    );
+    assert!(table.contains("<table:covered-table-cell/>"));
+    assert!(content.contains("fo:border-top=\"0.4pt solid #000000\""));
+    assert!(content.contains("text:name=\"Table\" text:formula=\"ooow:Table+1\""));
     // The page: the PDF's, its margins LaTeX's text block.
     let styles = file("styles.xml");
     assert!(styles.contains("fo:page-width=\"612pt\""), "{styles}");

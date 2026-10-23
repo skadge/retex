@@ -23,6 +23,9 @@
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
 --                scripts); (mathd): displayed;
+--   tabulars     (mathc) with /Table 1, or (table) for those that hold
+--                paragraphs; their rows /ODF <</R (row) /T t /B b>> BDC
+--                and cells /ODF <</R (cell) /S span /L l /R r>> BDC;
 --   beamer       R (title) around the frame title; (header), (footer),
 --                (sidebar), (navigation), (background) around the
 --                theme's parts; on title pages, (doctitle), (subtitle),
@@ -178,12 +181,121 @@ local function holds_text(h)
   return false
 end
 
+local ALIGNMENT, CELL
+for k, v in pairs(node.subtypes("hlist")) do
+  if v == "alignment" then
+    ALIGNMENT = k
+  elseif v == "cell" then
+    CELL = k
+  end
+end
+local RUNNING = -1073741824
+
+-- Marks a list around its content.
+local function wrap(box, open)
+  if box.head then
+    box.head = node.insert_before(box.head, box.head, literal(open))
+    node.insert_after(box.head, node.tail(box.head), literal("EMC"))
+  else
+    box.head = literal(open)
+    node.insert_after(box.head, box.head, literal("EMC"))
+  end
+end
+
+-- Whether a cell has a vertical rule at its start (`first`) or end.
+local function vrule(cell, first)
+  local n = first and cell.head or node.tail(cell.head)
+  for _ = 1, 4 do
+    if not n then
+      return false
+    end
+    if n.id == RULE and n.height == RUNNING and n.width > 0 then
+      return true
+    end
+    n = first and n.next or n.prev
+  end
+  return false
+end
+
+-- The rows and cells of a tabular's alignment, marked: /ODF <</R (row)
+-- /T t /B b>> (rules above and below), /ODF <</R (cell) /S span /L l
+-- /R r>> (columns spanned, rules left and right). The cells a cell spans
+-- are empty boxes in LuaTeX.
+local function mark_rows(h)
+  local found = false
+  for n in node.traverse(h) do
+    if n.id == VLIST and n.head then
+      local rows, rule = {}, false
+      for m in node.traverse(n.head) do
+        if m.id == HLIST and m.subtype == ALIGNMENT then
+          rows[#rows + 1] = { box = m, top = rule }
+          rule = false
+        elseif m.id == RULE then
+          rule = true
+        end
+      end
+      for i, row in ipairs(rows) do
+        found = true
+        local cells = {}
+        for c in node.traverse_id(HLIST, row.box.head) do
+          if c.subtype == CELL then
+            if c.head or #cells == 0 then
+              cells[#cells + 1] = { box = c, span = 1 }
+            else
+              cells[#cells].span = cells[#cells].span + 1
+            end
+          end
+        end
+        for _, c in ipairs(cells) do
+          wrap(c.box, string.format("/ODF <</R (cell) /S %d /L %d /R %d>> BDC", c.span,
+            c.box.head and vrule(c.box, true) and 1 or 0, c.box.head and vrule(c.box, false) and 1 or 0))
+        end
+        wrap(row.box, string.format("/ODF <</R (row) /T %d /B %d>> BDC", row.top and 1 or 0,
+          (i == #rows and rule) and 1 or 0))
+      end
+    elseif n.id == HLIST and n.head and mark_rows(n.head) then
+      found = true
+    end
+  end
+  return found
+end
+
+-- Whether a list holds a title page's parts (in a tabular).
+local function holds_title(h)
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if role == "doctitle" or role == "subtitle" or role == "author" or role == "institute"
+          or role == "date" then
+        return true
+      end
+    end
+    if (n.id == HLIST or n.id == VLIST) and n.head and holds_title(n.head) then
+      return true
+    end
+  end
+  return false
+end
+
 luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
-  if not head or holds_text(head) then
+  if not head then
+    return head
+  end
+  -- A tabular is a formula (unless it holds text: paragraphs, a title
+  -- page's parts) that is a table, its rows and cells marked.
+  local env = token.get_macro("@currenvir") or ""
+  local table = display ~= "display" and env:find("^tabular") and not holds_title(head)
+    and mark_rows(head)
+  if holds_text(head) then
+    if table then
+      head = node.insert_before(head, head, literal("/ODF <</R (table)>> BDC"))
+      node.insert_after(head, node.tail(head), literal("EMC"))
+    end
     return head
   end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
-  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")>> BDC"))
+  head = node.insert_before(head, head,
+    literal("/ODF <</R (" .. role .. (table and ") /Table 1" or ")") .. ">> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head
 end, "retexodf.math")
