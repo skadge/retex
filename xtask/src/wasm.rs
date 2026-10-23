@@ -11,9 +11,10 @@
 //!   engine: Rust's unwinding on WebAssembly exceptions needs the standard
 //!   library rebuilt with `panic=unwind`, which needs a nightly toolchain
 //!   with `rust-src` (`-Zbuild-std`). Native builds stay on stable.
-//! * Both use the standard encoding of exceptions (`exnref`), which current
-//!   Firefox, Chrome and Safari run, as does wasmtime with
-//!   `-W exceptions=y`.
+//! * Both use the first encoding of exceptions ("legacy" exception
+//!   handling), which every browser of the last years runs (Chrome 95,
+//!   Firefox 100, Safari 15.2), as does Node 22; the newer `exnref` one,
+//!   the only one wasmtime runs, needs Chrome 137 or Safari 18.4.
 //! * The engine runs on a 256 MB thread natively; WASI has no threads, so
 //!   the module's own stack is made large instead.
 //!
@@ -31,7 +32,7 @@ const STACK: usize = 128 << 20;
 
 /// The flags of exception handling for C and Rust code alike.
 const EXCEPTIONS_C: &str =
-    "-mllvm -wasm-enable-sjlj -mexception-handling -mllvm -wasm-use-legacy-eh=false";
+    "-mllvm -wasm-enable-sjlj -mexception-handling -mllvm -wasm-use-legacy-eh=true";
 
 pub fn run(mut args: Args) -> Result<bool> {
     let sdk = args
@@ -52,7 +53,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         .unwrap_or_else(|| root.join("target"));
     let rustflags = format!(
         "-L {} -C link-arg=-zstack-size={STACK} -C panic=unwind \
-         -C target-feature=+exception-handling -C llvm-args=-wasm-use-legacy-eh=false",
+         -C target-feature=+exception-handling -C llvm-args=-wasm-use-legacy-eh=true",
         sysroot.join("lib/wasm32-wasip1").display()
     );
     eprintln!("$ cargo +nightly build --release --target wasm32-wasip1 -p retex");
