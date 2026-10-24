@@ -733,7 +733,8 @@ $('download').addEventListener('click', () => {
 // Other formats: a build of their own, after the current one; the
 // preview and the problems stay those of the PDF unless the export fails.
 const FORMATS = {
-  svg: { name: 'SVG', label: 'SVG image', detail: 'All the pages in one file', type: 'image/svg+xml' },
+  'svg-editable': { name: 'SVG', ext: 'svg', label: 'SVG, editable text', detail: 'For Inkscape: the text as text, in your fonts', type: 'image/svg+xml' },
+  svg: { name: 'SVG', label: 'SVG image', detail: 'All the pages in one file, as typeset', type: 'image/svg+xml' },
   odt: { name: 'ODT', label: 'OpenDocument text', detail: 'For LibreOffice Writer or Word', type: 'application/vnd.oasis.opendocument.text' },
   odp: { name: 'ODP', label: 'OpenDocument presentation', detail: 'For LibreOffice Impress or PowerPoint', type: 'application/vnd.oasis.opendocument.presentation' },
 };
@@ -743,7 +744,7 @@ let exportNext = null;
 $('export').addEventListener('click', (e) => {
   e.stopPropagation();
   const slides = /\\documentclass\s*(\[[^\]]*\])?\s*\{beamer\}/.test(project.files[project.main] ?? '');
-  const order = slides ? ['odp', 'odt', 'svg'] : ['odt', 'odp', 'svg'];
+  const order = slides ? ['odp', 'odt', 'svg-editable', 'svg'] : ['odt', 'odp', 'svg-editable', 'svg'];
   openMenu(e.currentTarget, (item) => {
     for (const fmt of order) item(FORMATS[fmt].label, () => exportAs(fmt), { detail: FORMATS[fmt].detail });
   });
@@ -756,16 +757,17 @@ async function exportAs(fmt) {
     return;
   }
   const { name, type } = FORMATS[fmt];
+  const ext = FORMATS[fmt].ext ?? fmt;
   const before = [$('status').dataset.state, $('status-text').textContent];
   exporting = true;
   setStatus('busy', `Exporting ${name}…`);
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main,
-    args: ['--message-format=json', `--output-format=${fmt}`], output: fmt,
+    args: ['--message-format=json', `--output-format=${fmt}`], output: ext,
   });
   exporting = false;
   if (result.file && result.code !== 134) {
-    download(project.main.replace(/\.tex$/, `.${fmt}`), result.file, type);
+    download(project.main.replace(/\.tex$/, `.${ext}`), result.file, type);
     setStatus(...before);
   } else {
     showResult(result);
