@@ -27,9 +27,11 @@ self.addEventListener('fetch', (event) => {
     let response = cached ? await caches.match(event.request) : undefined;
     if (!response) {
       response = await fetch(event.request);
+      // Kept while the response goes on, so that the engine compiles as
+      // it downloads instead of once it is in the cache.
       if (cached && response.ok) {
-        const cache = await caches.open(CACHE);
-        await cache.put(event.request, response.clone());
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {}));
       }
     }
     const headers = new Headers(response.headers);
