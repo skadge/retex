@@ -244,29 +244,42 @@ function closeMenu() {
 document.addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
-function showMenu(anchor, path) {
+/// Opens a menu under `anchor`: `fill` adds its items with
+/// `item(label, action, { danger, detail })`.
+function openMenu(anchor, fill) {
   closeMenu();
   menu = document.createElement('div');
   menu.className = 'menu';
   menu.setAttribute('role', 'menu');
-  const item = (label, action, danger) => {
+  fill((label, action, { danger, detail } = {}) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('role', 'menuitem');
     b.textContent = label;
+    if (detail) {
+      const d = document.createElement('span');
+      d.className = 'detail';
+      d.textContent = detail;
+      b.append(d);
+    }
     if (danger) b.className = 'danger';
     b.addEventListener('click', () => { closeMenu(); action(); });
     menu.append(b);
-  };
-  if (extension(path) === 'tex' && path !== project.main) item('Build this file', () => setMain(path));
-  item('Rename', () => renameFile(path));
-  item('Download', () => download(path, project.files[path]));
-  item('Delete', () => deleteFile(path), true);
+  });
   document.body.append(menu);
   const r = anchor.getBoundingClientRect();
-  menu.style.left = `${Math.min(r.left, innerWidth - menu.offsetWidth - 8)}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${r.bottom + 4}px`;
   menu.querySelector('button')?.focus();
+}
+
+function showMenu(anchor, path) {
+  openMenu(anchor, (item) => {
+    if (extension(path) === 'tex' && path !== project.main) item('Build this file', () => setMain(path));
+    item('Rename', () => renameFile(path));
+    item('Download', () => download(path, project.files[path]));
+    item('Delete', () => deleteFile(path), { danger: true });
+  });
 }
 
 function setMain(path) {
@@ -414,24 +427,30 @@ function scheduleBuild() {
 async function build() {
   clearTimeout(timer);
   if (!ready || !project.main) return;
-  if (building) {
+  if (building || exporting) {
     again = true;
     return;
   }
   building = true;
   again = false;
   setStatus('busy', firstBuild ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
-  const files = {};
-  for (const [path, content] of Object.entries(project.files)) {
-    files[path] = typeof content === 'string' ? content : content.slice();
-  }
-  const result = await call({ type: 'build', files, main: project.main, args: ['--message-format=json'] });
+  const result = await call({ type: 'build', files: projectFiles(), main: project.main, args: ['--message-format=json'] });
   building = false;
   firstBuild = false;
   showResult(result);
   if (again) build();
+  else exportNext?.();
 }
 let firstBuild = true;
+
+/// The project's files for the worker (bytes copied: they are transferred).
+function projectFiles() {
+  const files = {};
+  for (const [path, content] of Object.entries(project.files)) {
+    files[path] = typeof content === 'string' ? content : content.slice();
+  }
+  return files;
+}
 
 function showResult(result) {
   if (result.error) {
@@ -697,8 +716,8 @@ new ResizeObserver(() => {
 // ---------------------------------------------------------------------
 // The page's controls
 
-function download(name, data) {
-  const blob = new Blob([data], { type: typeof data === 'string' ? 'text/plain' : 'application/octet-stream' });
+function download(name, data, type) {
+  const blob = new Blob([data], { type: type ?? (typeof data === 'string' ? 'text/plain' : 'application/octet-stream') });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name.split('/').pop();
@@ -708,13 +727,52 @@ function download(name, data) {
 
 $('download').addEventListener('click', () => {
   if (!pdfBytes) return;
-  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = project.main.replace(/\.tex$/, '.pdf').split('/').pop();
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  download(project.main.replace(/\.tex$/, '.pdf'), pdfBytes, 'application/pdf');
 });
+
+// Other formats: a build of their own, after the current one; the
+// preview and the problems stay those of the PDF unless the export fails.
+const FORMATS = {
+  svg: { name: 'SVG', label: 'SVG image', detail: 'All the pages in one file', type: 'image/svg+xml' },
+  odt: { name: 'ODT', label: 'OpenDocument text', detail: 'For LibreOffice Writer or Word', type: 'application/vnd.oasis.opendocument.text' },
+  odp: { name: 'ODP', label: 'OpenDocument presentation', detail: 'For LibreOffice Impress or PowerPoint', type: 'application/vnd.oasis.opendocument.presentation' },
+};
+let exporting = false;
+let exportNext = null;
+
+$('export').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const slides = /\\documentclass\s*(\[[^\]]*\])?\s*\{beamer\}/.test(project.files[project.main] ?? '');
+  const order = slides ? ['odp', 'odt', 'svg'] : ['odt', 'odp', 'svg'];
+  openMenu(e.currentTarget, (item) => {
+    for (const fmt of order) item(FORMATS[fmt].label, () => exportAs(fmt), { detail: FORMATS[fmt].detail });
+  });
+});
+
+async function exportAs(fmt) {
+  if (!ready || !project.main || exporting) return;
+  if (building) {
+    exportNext = () => { exportNext = null; exportAs(fmt); };
+    return;
+  }
+  const { name, type } = FORMATS[fmt];
+  const before = [$('status').dataset.state, $('status-text').textContent];
+  exporting = true;
+  setStatus('busy', `Exporting ${name}…`);
+  const result = await call({
+    type: 'build', files: projectFiles(), main: project.main,
+    args: ['--message-format=json', `--output-format=${fmt}`], output: fmt,
+  });
+  exporting = false;
+  if (result.file && result.code !== 134) {
+    download(project.main.replace(/\.tex$/, `.${fmt}`), result.file, type);
+    setStatus(...before);
+  } else {
+    showResult(result);
+    setStatus('errors', `No ${name}: see the problems`);
+  }
+  if (again) build();
+}
 $('build').addEventListener('click', () => build());
 $('new-file').addEventListener('click', newFile);
 $('upload').addEventListener('change', async (e) => {

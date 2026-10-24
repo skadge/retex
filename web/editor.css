@@ -262,6 +262,20 @@ button.icon, label.icon {
 }
 .menu button:hover, .menu button:focus-visible { background: var(--accent-soft); }
 .menu button.danger { color: var(--error); }
+.menu .detail { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+
+/* Download PDF and, joined to it, the menu of other formats */
+.split { display: flex; }
+.bar .split #download { border-radius: 6px 0 0 6px; }
+.bar .split #export {
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; padding: 0; border-radius: 0 6px 6px 0;
+  background: var(--accent); border-color: var(--accent); color: #FFFFFF;
+  border-left-color: color-mix(in srgb, var(--paper) 45%, var(--accent));
+}
+.bar .split #export svg { width: 18px; height: 18px; }
+:root[data-theme="dark"] .bar .split #export { color: #0E1114; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bar .split #export { color: #0E1114; } }
 
 .drop-hint {
   margin: 12px;

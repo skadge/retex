@@ -44,7 +44,13 @@
       </select>
     </label>
     <button id="build" title="Build now (Ctrl+S)">Build</button>
-    <button id="download" disabled>Download PDF</button>
+    <div class="split">
+      <button id="download" disabled>Download PDF</button>
+      <button id="export" aria-haspopup="menu" title="Other formats">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="sr">Other formats</span>
+      </button>
+    </div>
   </div>
   <div class="views" role="tablist" aria-label="View">
     <button role="tab" id="view-source" aria-selected="true">Source</button>

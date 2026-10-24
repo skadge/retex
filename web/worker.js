@@ -71,8 +71,9 @@ async function init() {
 let written = new Set();
 
 /// Runs retex on the project's files (text or bytes, by path); returns
-/// its output and the PDF.
-async function build({ files, main, args }) {
+/// its output and the PDF, or the file of another output format
+/// (`output`: its extension, with `--output-format` in `args`).
+async function build({ files, main, args, output }) {
   // The project is at the root: wasi-libc resolves relative paths from
   // its current directory, `/` when a program starts.
   const encoder = new TextEncoder();
@@ -85,6 +86,7 @@ async function build({ files, main, args }) {
   written = new Set(Object.keys(files));
   const job = main.replace(/\.tex$/, '');
   fs.remove(`/${job}.pdf`);
+  if (output) fs.remove(`/${job}.${output}`);
   const out = [];
   const decoder = new TextDecoder();
   const wasi = new Wasi({
@@ -111,8 +113,9 @@ async function build({ files, main, args }) {
     out.push(`\n[worker] ${e instanceof Exit ? `exit ${e.code}` : e.stack ?? e}\n`);
     code = 134;
   }
-  const pdf = fs.read(`/${job}.pdf`);
-  return { code, output: out.join(''), pdf, seconds: (performance.now() - started) / 1000 };
+  const pdf = output ? null : fs.read(`/${job}.pdf`);
+  const file = output ? fs.read(`/${job}.${output}`) : null;
+  return { code, output: out.join(''), pdf, file, seconds: (performance.now() - started) / 1000 };
 }
 
 self.onmessage = async ({ data }) => {
@@ -121,7 +124,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ id: data.id, files: await init() });
     } else if (data.type === 'build') {
       const result = await build(data);
-      self.postMessage({ id: data.id, ...result }, result.pdf ? [result.pdf.buffer] : []);
+      self.postMessage({ id: data.id, ...result }, [result.pdf, result.file].filter(Boolean).map((b) => b.buffer));
     }
   } catch (e) {
     self.postMessage({ id: data.id, error: String(e.stack ?? e) });
