@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.3.0-rc.2 (2026-10-24)
+
+The second release candidate of 1.3.0: retex in the browser.
+
+The browser version (experimental, see `docs/design/browser.md`):
+
+* retex builds as a WebAssembly module (`cargo xtask wasm`, with a
+  nightly toolchain and wasi-sdk), and `cargo xtask wasm --site DIR`
+  builds a static site: an editor page that typesets the document as you
+  type, entirely in the browser, with the PDF beside the source, errors
+  and warnings marked at their lines and listed with retex's help, the
+  project's files (dropped or chosen) kept in the browser, example
+  projects, and export to ODT, ODP and SVG.
+* The site carries a selection of TeX Live (the classes of papers,
+  theses and slides, and the packages papers use most: 8080 files,
+  185 MB), of which a document fetches the files it reads.
+* GitLab CI publishes the site on GitLab Pages, at every push to the
+  default branch and every release.
+
+Fixes:
+
+* `-recorder` lists the OpenType fonts loaded by name, the font map and
+  the Type 1 fonts the PDF embeds, as LuaTeX does.
+* Messages that packages write to the terminal are no longer shown as
+  warnings when their files are in a TeX tree under the working
+  directory (`texmf…`).
+
 ## 1.3.0-rc.1 (2026-10-23)
 
 The release candidate of 1.3.0: OpenDocument text output, and fixes found

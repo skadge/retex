@@ -697,7 +697,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "retex"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "libc",
@@ -715,14 +715,14 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "retex-engine"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "proptest",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "retex-font"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "harfrust 0.14.0",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "retex-fuzz"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "retex-font",
  "retex-hyph",
@@ -757,14 +757,14 @@ dependencies = [
 
 [[package]]
 name = "retex-hyph"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-image"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "png",
@@ -775,21 +775,21 @@ dependencies = [
 
 [[package]]
 name = "retex-kpath"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lua"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "mlua",
  "retex-engine",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "retex-odf"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "retex-font",
@@ -812,7 +812,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "png",
@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "retex-svg"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "flate2",
  "png",
@@ -1219,7 +1219,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "1.3.0-rc.1"
+version = "1.3.0-rc.2"
 dependencies = [
  "png",
  "regex",
