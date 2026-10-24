@@ -92,7 +92,7 @@ More in [docs/usage.md](docs/usage.md).
 
 ## Status
 
-**Status:** 1.3.0-rc.3. Large documents compile
+**Status:** 1.3.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,

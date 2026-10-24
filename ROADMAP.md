@@ -42,8 +42,8 @@ gates as defined), `docs/design/performance.md` (P3),
 | 1.0 | released 2026-10-20: conformance, command line and SyncTeX gates met, five suite tests accepted as exceptions (four latex2e `tlb-utf8-*-cp1252`, pgf `pgfmanual-en-base-images`) |
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
 | 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
-| 1.3 | 1.3.0-alpha.1, alpha.2 and rc.1 on 2026-10-23, rc.2 and rc.3 on 2026-10-24: the reworked command line, native l3regex, intarrays and pgfkeys, `retex profile` and `retex explain` (P8), experimental ODP and ODT output |
-| browser | experimental, in 1.3.0-rc.3: the editor runs in Chrome and Firefox, the site builds with `cargo xtask wasm --site` and is published on GitLab Pages by CI; the format kept in the browser after the first visit; next: a prebuilt format (see below, `docs/design/browser.md`) |
+| 1.3 | 1.3.0-alpha.1, alpha.2 and rc.1 on 2026-10-23, rc.2, rc.3 and 1.3.0 on 2026-10-24: the reworked command line, native l3regex, intarrays and pgfkeys, `retex profile` and `retex explain` (P8), experimental ODP and ODT output |
+| browser | experimental, in 1.3.0: the editor runs in Chrome and Firefox, the site builds with `cargo xtask wasm --site` and is published on GitLab Pages by CI; the format kept in the browser after the first visit; next: a prebuilt format (see below, `docs/design/browser.md`) |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/benchmarks.md); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 

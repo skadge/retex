@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.3.0 (2026-10-24)
+
+retex in the browser, a reworked command line, much faster expl3 and pgf
+documents, and OpenDocument output. The details are in the sections of
+the alphas and release candidates below.
+
+Highlights since 1.2.0:
+
+* **retex in the browser** (experimental): an editor that typesets the
+  document as you type, entirely in the browser, with errors marked at
+  their lines and export to ODT, ODP and SVG. The engine is a
+  WebAssembly module, and the TeX packages are fetched once and kept in
+  the browser. Try it at https://severin-lemaignan.gitlab.io/retex; the
+  site is built with `cargo xtask wasm --site` and published by GitLab
+  CI.
+* **A reworked command line**: errors no longer stop the run, and the
+  reports are quieter and ordered (errors first, each with its line and
+  help). BibTeX, biber and makeindex problems are reported with their
+  `.bib` line. `--watch` shows each rebuild's status and never hangs at
+  TeX's error prompt. `--message-format=short|json` is there for editors
+  and tools, and terminals get colours, clickable locations and
+  progress in the tab.
+* **Faster expl3 and pgf**: expl3's regular expressions and intarrays,
+  and more of pgfkeys and pgfmath, run natively. One pass of
+  tabularray's documentation takes 21 s (158 s in 1.2.0, lualatex 76 s),
+  of pgf's manual 122 s (lualatex 268 s).
+* **OpenDocument output** (experimental): `--output-format=odp` turns a
+  beamer presentation into an Impress presentation, with editable text,
+  lists, overlays as animations, notes, transitions and embedded media.
+  `--output-format=odt` turns an article, report or book into a Writer
+  document with headings, lists, footnotes, tables, cross-references and
+  floats.
+* **SVG output with editable text**, the pages side by side for
+  Inkscape, and files about five times smaller.
+* `retex profile doc.tex` shows where a pass spends its time (phases,
+  pages, packages, macros), and `retex explain '\cmd' doc.tex` shows
+  what a command is and where it was defined.
+* Fixes found by a corpus of arXiv papers and CTAN documentation, and
+  luapstricks support.
+
+Since 1.3.0-rc.3:
+
+* The editor in the browser builds the LaTeX format again on the
+  deployed site: the site's TeX tree now holds every file the format
+  reads (`glyphtounicode.tex` was missing, and the format waited on it
+  forever).
+* The editor starts compiling while the TeX tree downloads, instead of
+  once it is in the browser's cache.
+* New examples in the editor: a longer article that presents retex, with
+  made-up mathematics, a TikZ diagram and a pgfplots chart, and slides in
+  a modern Beamer class of their own (`retexslides.cls`). The site's tree
+  holds whatever the examples load.
+* A logo, used as the editor's favicon; the README links to the editor
+  on GitLab Pages.
+
 ## 1.3.0-rc.3 (2026-10-24)
 
 * SVG output: the text is editable text (in the fonts' families, each
