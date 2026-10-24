@@ -5,7 +5,7 @@
 [![Windows x86_64](https://img.shields.io/badge/Windows-x86__64-blue?logo=windows&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-windows.zip)
 [![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)
 [![macOS Intel](https://img.shields.io/badge/macOS-Intel-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz)
-[![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://retex-ef747d.gitlab.io/)
+[![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://severin-lemaignan.gitlab.io/retex)
 
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
 reimplementation of `lualatex`: it reads the same LaTeX packages and fonts from
@@ -14,10 +14,7 @@ the pages are pixel-identical to lualatex's at 300 dpi. It is faster, runs as
 many passes as a document needs on its own, and reports errors in a form that
 says what is wrong and how to fix it.
 
-**[Try retex in your browser](https://retex-ef747d.gitlab.io/)**: a LaTeX
-editor with a live preview, where the engine runs as WebAssembly in the page
-and fetches the TeX packages it needs once. Nothing to install, and your files
-stay on your computer.
+**[Try retex in your browser](https://severin-lemaignan.gitlab.io/retex)** (runs entirely in your webbrowser, your files do not leave your computer)
 
 ![A page typeset by retex: article layout, TikZ figure, transformed images, rotated mathematics, and Arabic and Hindi text](samples/hero/hero.png)
 
