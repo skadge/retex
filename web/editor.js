@@ -384,9 +384,24 @@ let ready = false;
 let pdfBytes = null;
 let problems = [];
 
+// Icons for the status banner and the problems, drawn in currentColor.
+const ICONS = {
+  busy: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="30 14" stroke-linecap="round"/></svg>',
+  ok: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="currentColor"/><path d="M6.2 10.3l2.5 2.5 5-5.2" fill="none" stroke="var(--on-icon)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  error: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="currentColor"/><path d="M7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6" stroke="var(--on-icon)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  warning: '<svg viewBox="0 0 20 20"><path d="M10 2.5l8 14.5H2z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8v4" stroke="var(--on-icon)" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.6" r="1.05" fill="var(--on-icon)"/></svg>',
+  note: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="6.4" r="1.05" fill="currentColor"/></svg>',
+};
+ICONS.errors = ICONS.error;
+ICONS.warnings = ICONS.warning;
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 function setStatus(state, text) {
   $('status').dataset.state = state;
+  $('status-icon').innerHTML = ICONS[state];
   $('status-text').textContent = text;
+  $('view-pdf').dataset.state = state;
 }
 
 function scheduleBuild() {
@@ -451,10 +466,13 @@ function showResult(result) {
   if (crashed) {
     setStatus('errors', 'The engine stopped unexpectedly');
   } else if (!result.pdf) {
-    setStatus('errors', `No PDF: ${errors} ${errors === 1 ? 'error' : 'errors'}`);
+    setStatus('errors', `No PDF: ${plural(errors, 'error')}`);
   } else {
-    const what = `Built ${pages} ${pages === 1 ? 'page' : 'pages'} in ${seconds} s`;
-    setStatus(errors ? 'errors' : 'ok', errors ? `${what}, ${errors} ${errors === 1 ? 'error' : 'errors'}` : what);
+    const warnings = problems.filter((p) => p.severity === 'warning').length;
+    const what = `Built ${plural(pages, 'page')} in ${seconds} s`;
+    if (errors) setStatus('errors', `${what}, ${plural(errors, 'error')}`);
+    else if (warnings) setStatus('warnings', `${what}, ${plural(warnings, 'warning')}`);
+    else setStatus('ok', what);
   }
   showProblems(problems, crashed ? other.join('\n') : null);
   markProblems();
@@ -466,11 +484,17 @@ function showProblems(list, raw) {
   const errors = count('error');
   const warnings = count('warning');
   const notes = list.length - errors - warnings;
-  const parts = [];
-  if (errors) parts.push(`${errors} ${errors === 1 ? 'error' : 'errors'}`);
-  if (warnings) parts.push(`${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`);
-  if (notes) parts.push(`${notes} ${notes === 1 ? 'note' : 'notes'}`);
-  $('problems-count').textContent = raw ? 'What the engine printed' : parts.length ? parts.join(', ') : 'No problems';
+  const summary = $('problems-count');
+  summary.replaceChildren();
+  const tally = [['error', errors], ['warning', warnings], ['note', notes]].filter(([, n]) => n);
+  if (raw || !tally.length) summary.textContent = raw ? 'What the engine printed' : 'No problems';
+  for (const [severity, n] of tally) {
+    const chip = document.createElement('span');
+    chip.className = `tally ${severity}`;
+    chip.innerHTML = ICONS[severity];
+    chip.append(plural(n, severity));
+    summary.append(chip);
+  }
   const ol = $('problem-list');
   ol.replaceChildren();
   if (raw) {
@@ -487,7 +511,8 @@ function showProblems(list, raw) {
     b.type = 'button';
     const kind = document.createElement('span');
     kind.className = 'kind';
-    kind.textContent = { error: 'Error', warning: 'Warning' }[p.severity] ?? 'Note';
+    kind.innerHTML = ICONS[p.severity] ?? ICONS.note;
+    kind.append({ error: 'Error', warning: 'Warning' }[p.severity] ?? 'Note');
     const text = document.createElement('span');
     text.className = 'text';
     text.textContent = p.message;
