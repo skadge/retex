@@ -4,12 +4,44 @@
 // with the others of their directory, the number of their pack
 // (`tree/packs/N`) and their offset in it. A file is fetched the first
 // time retex opens it, from `tree/<path>` or with its pack. The format
-// and the other caches stay in memory from build to build.
+// and the other caches stay in memory from build to build, and are kept
+// in the browser's cache for the next visit (under the site's build, as
+// sw.js keeps the engine: a new site makes them again).
 
 import { Exit, FileSystem, Wasi } from './wasi.js';
 
 const fs = new FileSystem();
 let module = null;
+
+/// The browser's cache of retex's caches (`/cache`): what a build wrote
+/// there, by path, with the time it was saved at.
+const STATE = 'retex-@BUILD@-state';
+const saved = new Map();
+const stateUrl = (path) => new URL(`state${path}`, self.location).href;
+
+async function restoreState() {
+  try {
+    const cache = await caches.open(STATE);
+    const prefix = stateUrl('');
+    for (const req of await cache.keys()) {
+      const res = await cache.match(req);
+      const path = req.url.slice(prefix.length);
+      fs.add(path, new Uint8Array(await res.arrayBuffer()));
+      saved.set(path, fs.lookup(path).mtime);
+    }
+  } catch { /* none kept: made again */ }
+}
+
+async function saveState() {
+  try {
+    const cache = await caches.open(STATE);
+    for (const [path, file] of fs.files('/cache')) {
+      if (saved.get(path) === file.mtime) continue;
+      saved.set(path, file.mtime);
+      await cache.put(stateUrl(path), new Response(file.contents()));
+    }
+  } catch { /* not kept */ }
+}
 
 /// The `size` bytes at `url`, fetched while the module waits (WASI calls
 /// cannot wait for a promise). When the page is cross-origin isolated
@@ -63,6 +95,7 @@ async function init() {
     files++;
   }
   fs.mkdirs('/cache');
+  await restoreState();
   return files;
 }
 
@@ -125,6 +158,7 @@ self.onmessage = async ({ data }) => {
     } else if (data.type === 'build') {
       const result = await build(data);
       self.postMessage({ id: data.id, ...result }, [result.pdf, result.file].filter(Boolean).map((b) => b.buffer));
+      await saveState();
     }
   } catch (e) {
     self.postMessage({ id: data.id, error: String(e.stack ?? e) });

@@ -11,7 +11,9 @@ module (`wasm32-wasip1`, 12 MB, 3.5 MB compressed), the editor page
 editor typesets as you type: in Chrome the article example's first build
 (with the LaTeX format) takes 4.8 s, a rebuild 0.5 s; in Firefox an ACM
 paper (acmart) 9 s and 2.8 s, beamer slides 5.2 s and 0.9 s. The pages are those of the
-native build. The `pages` job of `.gitlab-ci.yml` builds and publishes
+native build. The build worker keeps retex's caches (the format, the
+index of the tree's files: 10.7 MB) in the browser's cache, under the
+site's build: after a reload, the article's first build takes 1.6 s. The `pages` job of `.gitlab-ci.yml` builds and publishes
 the site (not run yet).
 
 ## The editor
@@ -114,8 +116,8 @@ embeds), now fixed.
 1. Run the `pages` job; check the site on GitLab Pages (compressed
    files, the service worker under the project's path), and in Safari.
 2. Build the format and the font name index with the site (in Node), and
-   fetch them instead of building them in the browser (3 s, and a scan of
-   the fonts for `fontspec`'s names).
+   fetch them instead of building them on the first visit (3 s, and a
+   scan of the fonts for `fontspec`'s names; later visits keep them).
 3. A message for files outside the tree ("the browser version has no
    `mhchem`"), from an index of all of TeX Live.
 4. SyncTeX: from the PDF to the source and back.

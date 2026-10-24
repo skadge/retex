@@ -11,6 +11,10 @@
   article).
 * SVG output: the pages are side by side, and the document has the first
   page's size, as Inkscape expects (its first page held all the others).
+* The editor in the browser keeps the LaTeX format in the browser's
+  cache: after a reload, the first build takes 1.6 s instead of 4.9 s.
+  A build or export that fails without an error shows what the engine
+  printed.
 
 ## 1.3.0-rc.2 (2026-10-24)
 

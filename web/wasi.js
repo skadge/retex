@@ -109,6 +109,17 @@ export class FileSystem {
     if (dir instanceof Dir) dir.children.delete(name);
   }
 
+  /// The files under the directory `path`, at any depth, as
+  /// `[path, file]`.
+  *files(path) {
+    const node = this.lookup(path);
+    if (!(node instanceof Dir)) return;
+    for (const [name, child] of node.children) {
+      const sub = `${path}/${name}`;
+      if (child instanceof Dir) yield* this.files(sub); else yield [sub, child];
+    }
+  }
+
   /// The bytes of the file at `path`, or undefined.
   read(path) {
     const node = this.lookup(path);

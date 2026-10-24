@@ -141,8 +141,9 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
         if page && path.is_file() {
             let to = dir.join(path.file_name().expect("a file"));
             let mut text = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            if path.ends_with("sw.js") {
-                // The cache of the service worker is the site's.
+            if path.ends_with("sw.js") || path.ends_with("worker.js") {
+                // The caches of the service worker and the build worker
+                // are the site's.
                 text = String::from_utf8_lossy(&text)
                     .replace("@BUILD@", &build)
                     .into_bytes();
