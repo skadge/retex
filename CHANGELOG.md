@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-rc.3 (2026-10-24)
 
 * SVG output: the text is editable text (in the fonts' families, each
   character at its place) instead of glyph outlines with an invisible
