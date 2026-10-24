@@ -39,9 +39,15 @@ fn pages_glyphs_text_and_links() {
         )
     });
     assert!(!dir.join("doc.pdf").exists());
-    // Two pages, one below the other, 20pt apart.
+    // Two pages side by side, 20pt apart; the document's size is the
+    // first page's (Inkscape's first page).
     assert_eq!(svg.matches("<inkscape:page ").count(), 2);
-    assert!(svg.contains("viewBox=\"0 0 200 220\""), "{}", &svg[..400]);
+    assert!(svg.contains("viewBox=\"0 0 200 100\""), "{}", &svg[..400]);
+    assert!(
+        svg.contains("<inkscape:page x=\"220\" y=\"0\""),
+        "{}",
+        &svg[..800]
+    );
     assert!(svg.contains("inkscape:groupmode=\"layer\""));
     // Glyphs as shared outlines, the text in an invisible layer.
     assert!(svg.contains("<use xlink:href=\"#f"));

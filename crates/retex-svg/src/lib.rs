@@ -1,10 +1,12 @@
 //! SVG output: the pages of a PDF file as one SVG document.
 //!
 //! The document is laid out as Inkscape lays out a multi-page document:
-//! the pages one below the other on one canvas (user units are PDF
-//! points), each declared as an `inkscape:page` in `sodipodi:namedview`
-//! and drawn in its own layer group (`inkscape:groupmode="layer"`, with
-//! the page's number as `id="pageN"`). The PDF content streams are
+//! the pages side by side on one canvas (user units are PDF points), each
+//! declared as an `inkscape:page` in `sodipodi:namedview` and drawn in its
+//! own layer group (`inkscape:groupmode="layer"`, with the page's number
+//! as `id="pageN"`). The document's size and `viewBox` are the first
+//! page's: Inkscape takes them for its first page, the others are beside
+//! it (a browser shows the first page only). The PDF content streams are
 //! interpreted:
 //!
 //! * paths, fills and strokes become `<path>` elements with the current
@@ -472,33 +474,31 @@ pub fn convert(pdf: &PdfFile) -> Converted {
             pages.push(p);
         }
     }
-    // The canvas: pages one below the other.
+    // The canvas: pages side by side, the first one the document's.
     let sizes: Vec<(f64, f64)> = pages.iter().map(|p| page_size(p)).collect();
-    let width = sizes.iter().map(|s| s.0).fold(0.0, f64::max);
-    let height =
-        sizes.iter().map(|s| s.1).sum::<f64>() + GAP * sizes.len().saturating_sub(1) as f64;
+    let (width, height) = sizes.first().copied().unwrap_or((0.0, 0.0));
     let mut namedview = String::new();
     let mut body = String::new();
-    let mut y = 0.0;
+    let mut x = 0.0;
     for (k, (p, (pw, ph))) in pages.iter().zip(&sizes).enumerate() {
         let num = k + 1;
         let _ = writeln!(
             namedview,
-            "<inkscape:page x=\"0\" y=\"{}\" width=\"{}\" height=\"{}\" id=\"inkscape-page{num}\" inkscape:label=\"{num}\"/>",
-            n(y),
+            "<inkscape:page x=\"{}\" y=\"0\" width=\"{}\" height=\"{}\" id=\"inkscape-page{num}\" inkscape:label=\"{num}\"/>",
+            n(x),
             n(*pw),
             n(*ph)
         );
         let _ = writeln!(
             body,
-            "<g id=\"page{num}\" inkscape:groupmode=\"layer\" inkscape:label=\"Page {num}\">\n<rect x=\"0\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"#ffffff\"/>",
-            n(y),
+            "<g id=\"page{num}\" inkscape:groupmode=\"layer\" inkscape:label=\"Page {num}\">\n<rect x=\"{}\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"#ffffff\"/>",
+            n(x),
             n(*pw),
             n(*ph)
         );
-        w.page(p, y, &mut body);
+        w.page(p, x, &mut body);
         body.push_str("</g>\n");
-        y += ph + GAP;
+        x += pw + GAP;
     }
     let svg = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
@@ -634,17 +634,17 @@ impl<'a> Writer<'a> {
 }
 
 impl Writer<'_> {
-    /// Draws page `p` at `y` on the canvas.
-    fn page(&mut self, p: &retex_image::pdf::Page, y: f64, body: &mut String) {
+    /// Draws page `p` at `x` on the canvas.
+    fn page(&mut self, p: &retex_image::pdf::Page, x: f64, body: &mut String) {
         let pdf = self.pdf;
         let b = p.bbox(PageBox::Crop);
-        // PDF page space to the canvas: y flipped, the page box at (0, y),
+        // PDF page space to the canvas: y flipped, the page box at (x, 0),
         // then the page's rotation (clockwise).
         let flip = match p.rotate {
-            90 => [0.0, 1.0, 1.0, 0.0, -b[1], y - b[0]],
-            180 => [-1.0, 0.0, 0.0, 1.0, b[2], y - b[1]],
-            270 => [0.0, -1.0, -1.0, 0.0, b[3], y + b[2]],
-            _ => [1.0, 0.0, 0.0, -1.0, -b[0], y + b[3]],
+            90 => [0.0, 1.0, 1.0, 0.0, x - b[1], -b[0]],
+            180 => [-1.0, 0.0, 0.0, 1.0, x + b[2], -b[1]],
+            270 => [0.0, -1.0, -1.0, 0.0, x + b[3], b[2]],
+            _ => [1.0, 0.0, 0.0, -1.0, x - b[0], b[3]],
         };
         self.flip = flip;
         let _ = writeln!(body, "<g{}>", matrix_attr(flip));
