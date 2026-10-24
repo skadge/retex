@@ -7,12 +7,14 @@
 # `package NAME…` and `class NAME…`: a document loading each package or
 # class alone, typeset as above.
 # `dir PATH`: a directory of the trees taken whole.
+# `examples FILE`: the documents of the editor's examples, typeset as above.
 
 doc samples/m0.tex
 doc samples/m1/*.tex
 doc samples/m3/*.tex
 doc samples/m5/*.tex
 doc web/seeds/*.tex
+examples web/examples.js
 
 # The classes of papers, theses and slides.
 class article report book letter amsart amsbook IEEEtran IEEEconf acmart

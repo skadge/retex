@@ -171,6 +171,42 @@ fn test_document(name: &str, class: bool) -> String {
     }
 }
 
+/// The documents of the editor's examples (`web/examples.js`), each
+/// written with its files to a directory under `dir`: their main files.
+/// An example is a `main: 'NAME'` followed by its files,
+/// `'NAME': String.raw\`TEXT\``.
+fn examples(file: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
+    let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let main = regex::Regex::new(r"main: '([^']+)'").expect("a regex");
+    let source = regex::Regex::new(r"'([^']+)': String\.raw`([^`]*)`").expect("a regex");
+    let starts: Vec<_> = main.captures_iter(&text).collect();
+    let mut out = Vec::new();
+    for (k, m) in starts.iter().enumerate() {
+        let start = m.get(0).expect("a match").end();
+        let end = starts
+            .get(k + 1)
+            .map_or(text.len(), |n| n.get(0).expect("a match").start());
+        let example = dir.join(format!("example-{k}"));
+        fs::create_dir_all(&example).map_err(|e| e.to_string())?;
+        for f in source.captures_iter(&text[start..end]) {
+            fs::write(example.join(&f[1]), &f[2]).map_err(|e| e.to_string())?;
+        }
+        let main = example.join(&m[1]);
+        if !main.is_file() {
+            return Err(format!(
+                "{}: no file {} in an example",
+                file.display(),
+                &m[1]
+            ));
+        }
+        out.push(main);
+    }
+    if out.is_empty() {
+        return Err(format!("{}: no examples", file.display()));
+    }
+    Ok(out)
+}
+
 /// The tree that `spec` (`web/tree.txt`) describes, `retex` (a native
 /// build) typesetting its documents.
 pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
@@ -197,6 +233,10 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
                     return Err(format!("{}: no document matches {pattern}", spec.display()));
                 }
                 docs.extend(found);
+            }
+            Some(("examples", file)) => {
+                let file = root.join(file.trim());
+                docs.extend(examples(&file, generated.path())?);
             }
             Some((kind @ ("package" | "class"), names)) => {
                 for name in names.split_whitespace() {
