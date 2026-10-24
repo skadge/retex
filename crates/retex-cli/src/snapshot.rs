@@ -251,7 +251,7 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
     let converted = driver
         .args
         .output_format
-        .is_some_and(|f| f.is_svg() || f.is_odf());
+        .is_some_and(|f| f == crate::cmdline::OutputFormat::Svg || f.is_odf());
     let mut pages = if driver.watch && !converted {
         crate::pages::Holder::new(engine)
     } else {

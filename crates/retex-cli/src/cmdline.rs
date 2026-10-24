@@ -45,9 +45,6 @@ pub enum OutputFormat {
     Pdf,
     /// One SVG document of all pages (retex's own; the PDF is converted).
     Svg,
-    /// The same, its text as editable text in the fonts' families (the
-    /// viewer's fonts) instead of glyph outlines.
-    SvgEditable,
     /// An OpenDocument presentation, a slide per page (retex's own; the
     /// PDF is converted).
     Odp,
@@ -60,11 +57,6 @@ impl OutputFormat {
     /// Whether the PDF becomes an OpenDocument file.
     pub fn is_odf(self) -> bool {
         matches!(self, OutputFormat::Odp | OutputFormat::Odt)
-    }
-
-    /// Whether the PDF becomes an SVG document.
-    pub fn is_svg(self) -> bool {
-        matches!(self, OutputFormat::Svg | OutputFormat::SvgEditable)
     }
 }
 
@@ -424,7 +416,6 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "dvi" => OutputFormat::Dvi,
                 "pdf" => OutputFormat::Pdf,
                 "svg" => OutputFormat::Svg,
-                "svg-editable" => OutputFormat::SvgEditable,
                 "odp" => OutputFormat::Odp,
                 "odt" => OutputFormat::Odt,
                 // luatex: "bad output format" and PDF.

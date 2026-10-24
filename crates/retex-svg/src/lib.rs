@@ -19,12 +19,14 @@
 //!   `<pattern>`s; forms are drawn in place, transparency groups with
 //!   their opacity;
 //! * images become `data:` URIs (JPEG passed through, others as PNG);
-//! * glyphs become shared `<path>` definitions in glyph units, from the
-//!   embedded Type 1, CFF and TrueType programs (Type 3 glyphs are drawn
-//!   from their procedures), placed with `<use>`; over them, the text
-//!   (from the fonts' ToUnicode maps) in `<text>` elements of opacity 0
-//!   (`fill-opacity`: SVG 1.1 has no `transparent` colour, and Inkscape
-//!   paints it black), so it can be searched and copied;
+//! * text becomes `<text>` elements (from the fonts' ToUnicode maps), in
+//!   the fonts' families, weights and styles, each character at its
+//!   position, so it can be edited: it is drawn with the fonts the viewer
+//!   has. Where text cannot be given back that way (math fonts, Type 3
+//!   fonts, glyphs without Unicode, scripts a viewer would shape again)
+//!   the glyphs become shared `<path>` definitions in glyph units, from
+//!   the embedded Type 1, CFF and TrueType programs (Type 3 glyphs are
+//!   drawn from their procedures), placed with `<use>`;
 //! * link annotations become `<a>` elements (`#pageN` for links inside
 //!   the document).
 //!
@@ -205,7 +207,7 @@ pub struct Page {
 /// Whether `c` belongs to a script whose glyphs a viewer would shape
 /// again (reordered, joined, marks placed): right-to-left and Indic
 /// scripts, those of South-East Asia, combining marks. Such text stays
-/// outlines in editable SVG: its characters in logical order, each at
+/// outlines: its characters in logical order, each at
 /// its own position, do not give the glyphs back.
 fn needs_shaping(c: char) -> bool {
     matches!(
@@ -231,7 +233,7 @@ fn needs_shaping(c: char) -> bool {
 
 /// Whether `base_font` is a math font, whose glyphs (variants of the same
 /// character in several sizes, pieces of extensible delimiters) stay
-/// outlines in editable SVG.
+/// outlines.
 fn is_math_font(base_font: &str) -> bool {
     let name = base_font.rsplit('+').next().unwrap_or(base_font);
     let upper = name.to_ascii_uppercase();
@@ -536,11 +538,10 @@ struct Frame {
 struct Writer<'a> {
     pdf: &'a PdfFile,
     hooks: &'a mut dyn Hooks,
-    /// Whether text gets an invisible `<text>` layer.
-    text_layer: bool,
-    /// Whether text is drawn as visible `<text>` in the fonts' families
-    /// (editable, the fonts the viewer has), instead of glyph outlines;
-    /// math fonts stay outlines.
+    /// Whether text is drawn as `<text>` in the fonts' families
+    /// (editable, in the fonts the viewer has) where it can be, and links
+    /// as `<a>`; otherwise (pages for the OpenDocument output) glyphs are
+    /// outlines and annotations go to the hooks.
     editable: bool,
     /// PDF page space to the page's SVG space (y down).
     flip: M,
@@ -578,18 +579,9 @@ impl Writer<'_> {
 
 /// Converts every page of `pdf`.
 pub fn convert(pdf: &PdfFile) -> Converted {
-    convert_with(pdf, false)
-}
-
-/// Converts every page of `pdf`, its text as editable `<text>`.
-pub fn convert_editable(pdf: &PdfFile) -> Converted {
-    convert_with(pdf, true)
-}
-
-fn convert_with(pdf: &PdfFile, editable: bool) -> Converted {
     let mut hooks = NoHooks;
     let mut w = Writer::new(pdf, &mut hooks);
-    w.editable = editable;
+    w.editable = true;
     let count = pdf.page_count();
     let mut pages = Vec::new();
     for i in 1..=count {
@@ -632,7 +624,6 @@ fn convert_with(pdf: &PdfFile, editable: bool) -> Converted {
          version=\"1.1\" width=\"{w}pt\" height=\"{h}pt\" viewBox=\"0 0 {w} {h}\" style=\"background-color:#d8d8d8\">\n\
          <sodipodi:namedview id=\"namedview\" pagecolor=\"#ffffff\" bordercolor=\"#666666\" inkscape:document-units=\"pt\">\n\
          {namedview}</sodipodi:namedview>\n\
-         <style>.t{{fill:#000;fill-opacity:0;font-family:sans-serif;white-space:pre}}</style>\n\
          <defs>\n{defs}</defs>\n{body}</svg>\n",
         w = n(width),
         h = n(height),
@@ -644,12 +635,11 @@ fn convert_with(pdf: &PdfFile, editable: bool) -> Converted {
     }
 }
 
-/// Converts every page of `pdf` to its own SVG document, without the
-/// text layer, telling `hooks` about the text and marked content. Also
+/// Converts every page of `pdf` to its own SVG document, its glyphs as
+/// outlines, telling `hooks` about the text and marked content. Also
 /// returns what could not be converted.
 pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<String>) {
     let mut w = Writer::new(pdf, hooks);
-    w.text_layer = false;
     for i in 1..=pdf.page_count() {
         if let Ok(p) = pdf.page(i) {
             w.page_numbers.insert(p.obj, i as usize);
@@ -739,7 +729,6 @@ impl<'a> Writer<'a> {
         Writer {
             pdf,
             hooks,
-            text_layer: true,
             editable: false,
             flip: ID,
             marks: Vec::new(),
@@ -803,7 +792,7 @@ impl Writer<'_> {
         }
         body.push_str(&out);
         body.push_str("</g>\n");
-        if self.text_layer {
+        if self.editable {
             self.links(&p.dict, body);
         } else {
             self.annotations(&p.dict);
@@ -1998,16 +1987,6 @@ impl Writer<'_> {
                     escape(&text)
                 );
             }
-        } else if self.text_layer && !self.editable && !text.trim().is_empty() {
-            let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
-            let x: Vec<String> = xs.iter().map(|v| n(*v)).collect();
-            let _ = writeln!(
-                out,
-                "<text class=\"t\" xml:space=\"preserve\" font-size=\"1\" x=\"{}\" y=\"0\"{}>{}</text>",
-                x.join(" "),
-                matrix_attr(flip),
-                escape(&text)
-            );
         }
     }
 

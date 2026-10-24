@@ -51,11 +51,7 @@ the PDF can show is covered, included PDF pages and TikZ graphics too:
   XObjects, transparency groups and blend modes.
 - **Images**: JPEG data passed through (CMYK and masked JPEGs too); other
   images re-encoded as PNG.
-- **Text**: glyphs become shared `<path>` definitions from the embedded
-  Type 1, CFF and TrueType outlines, placed with `<use>`; the text is kept
-  in an invisible `<text>` layer for searching and copying.
-- **Editable text** (`--output-format=svg-editable`): the text is
-  visible `<text>` instead, one element per text-showing operator, each
+- **Text**: editable `<text>`, one element per text-showing operator, each
   character at its position, in the font's family, weight and style
   (TeX's fonts by the families they are installed as, Computer Modern as
   Latin Modern), at its size (CFF fonts with units per em other than
@@ -66,11 +62,14 @@ the PDF can show is covered, included PDF pages and TikZ graphics too:
   the shapes are the fallback font's. Math fonts (variants and pieces
   of delimiters), glyphs without Unicode, and scripts that a viewer
   would shape again (right-to-left, Indic, South-East Asian, combining
-  marks) stay outlines.
+  marks) stay outlines: shared `<path>` definitions from the embedded
+  Type 1, CFF and TrueType outlines, placed with `<use>`. (Until
+  1.3.0-rc.2 all glyphs were outlines, with the text in an invisible
+  layer on top for searching: editing it in Inkscape changed nothing
+  visible.)
 - **Links**: URI links and internal links to `#pageN`.
-- **Not done**: mesh shadings, JPEG 2000 images. Files are large (about
-  18× the PDF for the 30-page proposal), mostly embedded images and glyph
-  references.
+- **Not done**: mesh shadings, JPEG 2000 images. Files can be large: images are
+  embedded as `data:` URIs.
 
 ## References
 
