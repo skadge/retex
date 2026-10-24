@@ -120,3 +120,5 @@ embeds), now fixed.
 4. SyncTeX: from the PDF to the source and back.
 5. Speed: snapshots without `fork` (the preamble snapshot and page
    checkpoints as memory images), size (`opt-level = "z"`, `wasm-opt`).
+6. Editing together from a shared link, without a server of ours:
+   `docs/design/collaboration.md`.

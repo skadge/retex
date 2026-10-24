@@ -14,7 +14,8 @@ gates as defined), `docs/design/performance.md` (P3),
 `docs/design/svg.md` (P1 and SVG output),
 `docs/design/profiling.md` (P8),
 `docs/design/packages-on-demand.md` (P2),
-`docs/design/incremental-rebuilds.md` (P4) and `docs/tl2026.md` (P14).
+`docs/design/incremental-rebuilds.md` (P4), `docs/design/collaboration.md`
+(editing together in the browser) and `docs/tl2026.md` (P14).
 
 ## Principles
 
