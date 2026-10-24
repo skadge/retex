@@ -84,12 +84,44 @@ fn recorded(retex: &Path, file: &Path) -> Result<Vec<PathBuf>> {
         .find(|(_, p)| p.file_name() == Some(fls.as_os_str()))
         .ok_or_else(|| format!("{}: no -recorder file", file_label(file)))?
         .1;
-    let text = fs::read_to_string(&fls).map_err(|e| format!("{}: {e}", fls.display()))?;
+    inputs(&fls, tmp.path())
+}
+
+/// The files the LaTeX format reads, built with `retex` as it builds it in
+/// its cache. The documents' recordings leave them out (the format is
+/// built before their runs), and not all of them are in packages the
+/// documents read (`glyphtounicode.tex`, which the format reads into a
+/// macro that every job then runs).
+fn format_recorded(retex: &Path) -> Result<Vec<PathBuf>> {
+    let tmp = util::TempDir::new("tree-format", false)?;
+    let status = Command::new(retex)
+        .args([
+            "-ini",
+            "-recorder",
+            "-interaction=nonstopmode",
+            "-jobname=lualatex",
+        ])
+        .arg("lualatex.ini")
+        .current_dir(tmp.path())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("cannot run {}: {e}", retex.display()))?;
+    if !status.success() {
+        return Err("the LaTeX format has errors".into());
+    }
+    inputs(&tmp.path().join("lualatex.fls"), tmp.path())
+}
+
+/// The files that the `-recorder` file `fls` lists as read, outside the
+/// job's directory `dir`.
+fn inputs(fls: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
+    let text = fs::read_to_string(fls).map_err(|e| format!("{}: {e}", fls.display()))?;
     Ok(text
         .lines()
         .filter_map(|l| l.strip_prefix("INPUT "))
         .map(PathBuf::from)
-        .filter(|p| p.is_absolute() && !p.starts_with(tmp.path()))
+        .filter(|p| p.is_absolute() && !p.starts_with(dir))
         .collect())
 }
 
@@ -182,7 +214,7 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
     }
     eprintln!("  {} documents", docs.len());
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let read: Vec<Result<Vec<PathBuf>>> = std::thread::scope(|scope| {
+    let mut read: Vec<Result<Vec<PathBuf>>> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..4)
             .map(|_| {
                 scope.spawn(|| {
@@ -200,6 +232,7 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
             .flat_map(|w| w.join().expect("a worker"))
             .collect()
     });
+    read.push(format_recorded(retex));
     let mut outside = BTreeSet::new();
     for files in read {
         let files = files.unwrap_or_else(|e| {
