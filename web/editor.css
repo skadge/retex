@@ -305,6 +305,7 @@ button.icon, label.icon {
 .line-error { background: var(--error-soft); }
 .line-error .CodeMirror-linenumber { color: var(--error); font-weight: 500; box-shadow: inset 3px 0 0 var(--error); }
 .line-warning .CodeMirror-linenumber { color: var(--warning); box-shadow: inset 3px 0 0 var(--warning); }
+.line-hint .CodeMirror-linenumber { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 
 .problems { flex: none; max-height: 38%; overflow: auto; background: var(--bar); border-top: 1px solid var(--line); }
 .problems summary { padding: 10px 16px; cursor: pointer; font-weight: 500; position: sticky; top: 0; background: var(--bar); }
@@ -313,6 +314,7 @@ button.icon, label.icon {
 .tally svg, .problems .kind svg { flex: none; width: 16px; height: 16px; }
 .tally.error { color: var(--error); }
 .tally.warning { color: var(--warning); }
+.tally.hint, .problems .hint .kind { color: var(--accent); }
 .tally.note { color: var(--muted); }
 .problems ol { list-style: none; margin: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 4px; }
 .problems li button {
@@ -323,6 +325,7 @@ button.icon, label.icon {
 .problems li button:hover { background: var(--paper); border-color: var(--line); }
 .problems li.error button { background: var(--error-soft); box-shadow: inset 3px 0 0 var(--error); }
 .problems li.warning button { background: var(--warning-soft); box-shadow: inset 3px 0 0 var(--warning); }
+.problems li.hint button { box-shadow: inset 3px 0 0 var(--accent); }
 .problems li.error button:hover, .problems li.warning button:hover { border-color: var(--line); }
 .problems .kind { flex: none; display: flex; align-items: flex-start; gap: 6px; width: 92px; font-weight: 600; }
 .problems .error .kind { color: var(--error); }
