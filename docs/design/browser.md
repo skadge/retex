@@ -39,7 +39,8 @@ the site (not run yet).
   included) unwinds to the top of the engine (`catch_unwind`). Rust's
   WebAssembly targets abort on panics unless the standard library is
   rebuilt with `panic=unwind` on WebAssembly exceptions, which needs a
-  nightly toolchain with `rust-src` (`-Zbuild-std`). Native builds stay
+  nightly toolchain with `rust-src` (`-Zbuild-std`) and the
+  `wasm32-wasip1` target (its `libunwind.a`). Native builds stay
   on stable.
 - **Exception encoding.** The first ("legacy") encoding, which Chrome 95,
   Firefox 100 and Safari 15.2 and later run, as does Node 22; the newer

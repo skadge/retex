@@ -10,7 +10,8 @@
 //! * TeX's `jump_out` (the end of every job) unwinds to the top of the
 //!   engine: Rust's unwinding on WebAssembly exceptions needs the standard
 //!   library rebuilt with `panic=unwind`, which needs a nightly toolchain
-//!   with `rust-src` (`-Zbuild-std`). Native builds stay on stable.
+//!   with `rust-src` (`-Zbuild-std`) and the `wasm32-wasip1` target (for
+//!   its `libunwind.a`). Native builds stay on stable.
 //! * Both use the first encoding of exceptions ("legacy" exception
 //!   handling), which every browser of the last years runs (Chrome 95,
 //!   Firefox 100, Safari 15.2), as does Node 22; the newer `exnref` one,
