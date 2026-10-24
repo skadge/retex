@@ -136,7 +136,7 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
         let path = entry.map_err(|e| e.to_string())?.path();
         let page = matches!(
             path.extension().and_then(|e| e.to_str()),
-            Some("html" | "js" | "css" | "svg")
+            Some("html" | "js" | "css" | "svg" | "png")
         );
         if page && path.is_file() {
             let to = dir.join(path.file_name().expect("a file"));

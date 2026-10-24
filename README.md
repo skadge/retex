@@ -1,4 +1,4 @@
-# retex
+# <img src="docs/logo/retex.svg" alt="" width="48" align="center"> retex
 
 [![crates.io](https://img.shields.io/crates/v/retex)](https://crates.io/crates/retex)
 [![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-blue?logo=linux&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-linux.tar.gz)
