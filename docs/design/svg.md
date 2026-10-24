@@ -40,9 +40,11 @@ either; the references are given at the end.
 the PDF (`retex-svg`). It translates retex's finished PDF, so everything
 the PDF can show is covered, included PDF pages and TikZ graphics too:
 
-- **Layout**: as Inkscape lays out a multi-page document. Pages are
-  stacked vertically, 20pt apart; each is declared as an `inkscape:page`
-  in `sodipodi:namedview` and drawn in its own layer group `pageN`.
+- **Layout**: as Inkscape lays out a multi-page document. Pages are side
+  by side, 20pt apart; each is declared as an `inkscape:page` in
+  `sodipodi:namedview` and drawn in its own layer group `pageN`. The
+  document's size and `viewBox` are the first page's, as Inkscape takes
+  them for its first page (a browser shows the first page only).
 - **Graphics**: a PDF content-stream interpreter: paths with the absolute
   transformation, clipping as `<clipPath>`, soft masks as `<mask>`, axial
   and radial shadings as gradients, tiling patterns as `<pattern>`, form
@@ -52,6 +54,19 @@ the PDF can show is covered, included PDF pages and TikZ graphics too:
 - **Text**: glyphs become shared `<path>` definitions from the embedded
   Type 1, CFF and TrueType outlines, placed with `<use>`; the text is kept
   in an invisible `<text>` layer for searching and copying.
+- **Editable text** (`--output-format=svg-editable`): the text is
+  visible `<text>` instead, one element per text-showing operator, each
+  character at its position, in the font's family, weight and style
+  (TeX's fonts by the families they are installed as, Computer Modern as
+  Latin Modern), at its size (CFF fonts with units per em other than
+  1000: the ratio of the program's `FontBBox` to the descriptor's). It is
+  drawn with the fonts the viewer has: with them, the pages differ from
+  the outlines by anti-aliasing only (0.25% of pixels for the math
+  sample, rendered by Inkscape); without them, the positions hold and
+  the shapes are the fallback font's. Math fonts (variants and pieces
+  of delimiters), glyphs without Unicode, and scripts that a viewer
+  would shape again (right-to-left, Indic, South-East Asian, combining
+  marks) stay outlines.
 - **Links**: URI links and internal links to `#pageN`.
 - **Not done**: mesh shadings, JPEG 2000 images. Files are large (about
   18× the PDF for the 30-page proposal), mostly embedded images and glyph

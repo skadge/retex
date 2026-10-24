@@ -471,9 +471,10 @@ Build:
   -shell-escape          allow \\write18 and os.execute (default: restricted;
                          -no-shell-escape: never)
   -synctex=1             write <job>.synctex.gz for editors and viewers
-  -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
-                         OpenDocument presentation) or odt (an OpenDocument
-                         text document; both experimental)
+  -output-format=FMT     pdf (default), dvi, svg (one SVG file),
+                         svg-editable (the same, with editable text), odp
+                         (an OpenDocument presentation) or odt (an
+                         OpenDocument text document; both experimental)
   -draftmode             typeset without writing the PDF
 Files:
   -output-directory=DIR  write all output files to DIR
@@ -1227,7 +1228,7 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
     }
     let ext = match args.output_format {
         Some(cmdline::OutputFormat::Dvi) => "dvi",
-        Some(cmdline::OutputFormat::Svg) => "svg",
+        Some(f) if f.is_svg() => "svg",
         _ => "pdf",
     };
     let name = format!("{}.{ext}", r.job);
@@ -1235,8 +1236,9 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
     dir.join(&name).is_file().then_some(name)
 }
 
-/// `--output-format=svg`: after the final pass, the PDF file becomes one
-/// SVG document of all pages (see `retex-svg`), written in its place
+/// `--output-format=svg` or `svg-editable`: after the final pass, the PDF
+/// file becomes one SVG document of all pages (see `retex-svg`), written
+/// in its place
 /// (`--output-format=odp` or `odt`: an OpenDocument file, see
 /// `retex-odf`).
 fn svg_output(args: &Args, r: &mut PassResult) {
@@ -1246,9 +1248,9 @@ fn svg_output(args: &Args, r: &mut PassResult) {
     {
         return odf_output(args, r);
     }
-    if args.output_format != Some(cmdline::OutputFormat::Svg) {
+    let Some(format) = args.output_format.filter(|f| f.is_svg()) else {
         return;
-    }
+    };
     let Some((name, pages, _)) = r.output.clone() else {
         return;
     };
@@ -1261,7 +1263,11 @@ fn svg_output(args: &Args, r: &mut PassResult) {
             return;
         }
     };
-    let c = retex_svg::convert(&pdf);
+    let c = if format == cmdline::OutputFormat::SvgEditable {
+        retex_svg::convert_editable(&pdf)
+    } else {
+        retex_svg::convert(&pdf)
+    };
     for w in &c.warnings {
         eprintln!("retex: SVG output: {w}");
     }

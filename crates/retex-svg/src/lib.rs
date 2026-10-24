@@ -202,6 +202,116 @@ pub struct Page {
     pub regions: Vec<(usize, [f64; 4])>,
 }
 
+/// Whether `c` belongs to a script whose glyphs a viewer would shape
+/// again (reordered, joined, marks placed): right-to-left and Indic
+/// scripts, those of South-East Asia, combining marks. Such text stays
+/// outlines in editable SVG: its characters in logical order, each at
+/// its own position, do not give the glyphs back.
+fn needs_shaping(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0300..=0x036F
+            | 0x0483..=0x0489
+            | 0x0590..=0x08FF
+            | 0x0900..=0x0DFF
+            | 0x0E00..=0x0FFF
+            | 0x1000..=0x109F
+            | 0x1780..=0x17FF
+            | 0x1A00..=0x1AFF
+            | 0x1DC0..=0x1DFF
+            | 0x20D0..=0x20FF
+            | 0xA8E0..=0xA8FF
+            | 0xFB1D..=0xFDFF
+            | 0xFE20..=0xFE2F
+            | 0xFE70..=0xFEFF
+            | 0x10800..=0x10FFF
+            | 0x1E800..=0x1EFFF
+    )
+}
+
+/// Whether `base_font` is a math font, whose glyphs (variants of the same
+/// character in several sizes, pieces of extensible delimiters) stay
+/// outlines in editable SVG.
+fn is_math_font(base_font: &str) -> bool {
+    let name = base_font.rsplit('+').next().unwrap_or(base_font);
+    let upper = name.to_ascii_uppercase();
+    [
+        "CMMI", "CMSY", "CMEX", "CMBSY", "MSAM", "MSBM", "EUFM", "EUSM", "RSFS", "STMARY",
+        "LMMATH", "MATH",
+    ]
+    .iter()
+    .any(|p| upper.starts_with(p) || (*p == "MATH" && upper.contains(p)))
+}
+
+/// The CSS family, weight and italic style of a PDF font name: TeX's
+/// fonts by the families they are installed as (Latin Modern for
+/// Computer Modern), others with spaces between the words of the name.
+fn css_font(base_font: &str) -> (String, u32, bool) {
+    let name = base_font.rsplit('+').next().unwrap_or(base_font);
+    let (stem, style) = name.split_once(['-', ',']).unwrap_or((name, ""));
+    let all = name.to_ascii_lowercase();
+    let mut weight = if all.contains("bold") || all.starts_with("cmbx") || all.starts_with("cmb") {
+        700
+    } else {
+        400
+    };
+    for (w, k) in [
+        (600, "semibold"),
+        (600, "demi"),
+        (500, "medium"),
+        (300, "light"),
+    ] {
+        if style.to_ascii_lowercase().contains(k) {
+            weight = w;
+        }
+    }
+    let italic = ["italic", "oblique", "slant"]
+        .iter()
+        .any(|k| all.contains(k))
+        || ["cmti", "cmsl", "cmbxti", "cmitt", "cmssi"]
+            .iter()
+            .any(|k| all.starts_with(k));
+    let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+    let lower = stem.to_ascii_lowercase();
+    let generic =
+        if lower.contains("mono") || lower.starts_with("cmtt") || lower.contains("courier") {
+            "monospace"
+        } else if lower.contains("sans") || lower.starts_with("cmss") {
+            "sans-serif"
+        } else {
+            "serif"
+        };
+    let family = if let Some(rest) = stem.strip_prefix("LM") {
+        format!("Latin Modern {}", words(rest).replace("Slant", "Slanted"))
+    } else if lower.starts_with("cm") {
+        match generic {
+            "monospace" => "Latin Modern Mono".to_owned(),
+            "sans-serif" => "Latin Modern Sans".to_owned(),
+            _ => "Latin Modern Roman".to_owned(),
+        }
+    } else {
+        words(stem).replace("Te X", "TeX")
+    };
+    (format!("'{family}', {generic}"), weight, italic)
+}
+
+/// `CamelCase` as words: `TeXGyrePagella` gives `Te X Gyre Pagella`.
+fn words(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if i > 0 && c.is_uppercase() {
+            let prev = chars[i - 1];
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+            if prev.is_lowercase() || (prev.is_uppercase() && next_lower) {
+                out.push(' ');
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// The space between pages, in points.
 const GAP: f64 = 20.0;
 
@@ -428,6 +538,10 @@ struct Writer<'a> {
     hooks: &'a mut dyn Hooks,
     /// Whether text gets an invisible `<text>` layer.
     text_layer: bool,
+    /// Whether text is drawn as visible `<text>` in the fonts' families
+    /// (editable, the fonts the viewer has), instead of glyph outlines;
+    /// math fonts stay outlines.
+    editable: bool,
     /// PDF page space to the page's SVG space (y down).
     flip: M,
     /// The marked-content sequences open: id, and whether drawn as a group.
@@ -464,8 +578,18 @@ impl Writer<'_> {
 
 /// Converts every page of `pdf`.
 pub fn convert(pdf: &PdfFile) -> Converted {
+    convert_with(pdf, false)
+}
+
+/// Converts every page of `pdf`, its text as editable `<text>`.
+pub fn convert_editable(pdf: &PdfFile) -> Converted {
+    convert_with(pdf, true)
+}
+
+fn convert_with(pdf: &PdfFile, editable: bool) -> Converted {
     let mut hooks = NoHooks;
     let mut w = Writer::new(pdf, &mut hooks);
+    w.editable = editable;
     let count = pdf.page_count();
     let mut pages = Vec::new();
     for i in 1..=count {
@@ -616,6 +740,7 @@ impl<'a> Writer<'a> {
             pdf,
             hooks,
             text_layer: true,
+            editable: false,
             flip: ID,
             marks: Vec::new(),
             next_mark: 0,
@@ -1776,6 +1901,10 @@ impl Writer<'_> {
                 o => {
                     let adj = num(o).unwrap_or(0.0);
                     if adj <= -150.0 && !spaced.is_empty() && !spaced.ends_with(' ') {
+                        if self.editable {
+                            xs.push(advance / (size * th).max(1e-9));
+                            text.push(' ');
+                        }
                         spaced.push(' ');
                         let m = mul(mul(base, *tm), gs.ctm);
                         char_x.push(apply(self.flip, m[4], m[5]).0);
@@ -1811,14 +1940,65 @@ impl Writer<'_> {
             };
             self.hooks.text(&run)
         };
-        if visible && !taken {
+        let as_text = self.editable
+            && visible
+            && !type3
+            && !text.trim().is_empty()
+            && !is_math_font(&font.base_font)
+            && !text.chars().any(needs_shaping)
+            && glyphs.iter().all(|&(code, _, _)| {
+                !font
+                    .text(code, if font.two_byte { 2 } else { 1 })
+                    .is_empty()
+            });
+        if visible && !taken && !as_text {
             let fill = self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha);
             for (code, trm, w0) in glyphs {
                 self.draw_glyph(frame, gs, &font, code, trm, &fill, out);
                 self.cover(gs, trm, [0.0, -0.25, w0.max(0.0), 0.85]);
             }
         }
-        if self.text_layer && !text.trim().is_empty() {
+        if as_text {
+            let fill = self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha);
+            let (family, weight, style) = css_font(&font.base_font);
+            let mut attrs = format!(" font-family=\"{}\"", escape(&family));
+            if weight != 400 {
+                let _ = write!(attrs, " font-weight=\"{weight}\"");
+            }
+            if style {
+                attrs.push_str(" font-style=\"italic\"");
+            }
+            let _ = write!(attrs, " fill=\"{fill}\"");
+            if gs.fill_alpha < 1.0 {
+                let _ = write!(attrs, " fill-opacity=\"{}\"", n(gs.fill_alpha));
+            }
+            // One text unit (an em) in page space (y up, in the page's
+            // flipped group): upright text gets its size and positions in
+            // points, flipped back; other text a transform.
+            let c = first;
+            if c[1].abs() < 1e-9 && c[2].abs() < 1e-9 && c[0] > 0.0 && c[3] > 0.0 {
+                let x: Vec<String> = xs.iter().map(|v| n(c[4] + v * c[0])).collect();
+                let _ = writeln!(
+                    out,
+                    "<text xml:space=\"preserve\" font-size=\"{}\"{attrs} x=\"{}\" y=\"{}\" transform=\"scale(1,-1)\">{}</text>",
+                    n(c[3] * font.em),
+                    x.join(" "),
+                    n(-c[5]),
+                    escape(&text)
+                );
+            } else {
+                let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
+                let x: Vec<String> = xs.iter().map(|v| n(*v)).collect();
+                let _ = writeln!(
+                    out,
+                    "<text xml:space=\"preserve\" font-size=\"{}\"{attrs} x=\"{}\" y=\"0\"{}>{}</text>",
+                    n(font.em),
+                    x.join(" "),
+                    matrix_attr(flip),
+                    escape(&text)
+                );
+            }
+        } else if self.text_layer && !self.editable && !text.trim().is_empty() {
             let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
             let x: Vec<String> = xs.iter().map(|v| n(*v)).collect();
             let _ = writeln!(
@@ -2231,5 +2411,38 @@ mod tests {
         assert_eq!(n(-0.0001), "0");
         assert_eq!(n(2.5), "2.5");
         assert_eq!(n(1.23456), "1.235");
+    }
+
+    #[test]
+    fn font_names() {
+        let f = |name| css_font(name);
+        assert_eq!(
+            f("ABCDEF+LMRoman10-Regular"),
+            ("'Latin Modern Roman', serif".to_owned(), 400, false)
+        );
+        assert_eq!(
+            f("LMRomanSlant10-Regular"),
+            ("'Latin Modern Roman Slanted', serif".to_owned(), 400, true)
+        );
+        assert_eq!(
+            f("LMMono10-Regular"),
+            ("'Latin Modern Mono', monospace".to_owned(), 400, false)
+        );
+        assert_eq!(
+            f("CMBX12"),
+            ("'Latin Modern Roman', serif".to_owned(), 700, false)
+        );
+        assert!(f("CMTI10").2);
+        assert_eq!(
+            f("TeXGyrePagella-BoldItalic"),
+            ("'TeX Gyre Pagella', serif".to_owned(), 700, true)
+        );
+        assert_eq!(
+            f("Inter-Regular"),
+            ("'Inter', serif".to_owned(), 400, false)
+        );
+        assert!(is_math_font("XYZ+CMMI10") && is_math_font("LatinModernMath-Regular"));
+        assert!(!is_math_font("LMRoman10-Regular"));
+        assert!(needs_shaping('ب') && needs_shaping('\u{301}') && !needs_shaping('é'));
     }
 }

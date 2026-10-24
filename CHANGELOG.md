@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+* `--output-format=svg-editable`: the SVG output with its text as
+  editable text (in the fonts' families, each character at its place)
+  instead of glyph outlines with an invisible copy on top, for editing in
+  Inkscape. With the fonts installed, the pages differ from the outlines
+  by anti-aliasing only; math and scripts that need shaping stay
+  outlines. The editor in the browser exports it too.
+* SVG output: the pages are side by side, and the document has the first
+  page's size, as Inkscape expects (its first page held all the others).
+
 ## 1.3.0-rc.2 (2026-10-24)
 
 The second release candidate of 1.3.0: retex in the browser.

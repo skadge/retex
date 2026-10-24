@@ -2,9 +2,10 @@
 
 use std::process::Command;
 
-#[test]
-fn pages_glyphs_text_and_links() {
-    let dir = std::env::temp_dir().join(format!("retex-svgout-{}", std::process::id()));
+/// The SVG of a two-page document: a link to the second page on the
+/// first, and a red rule.
+fn convert(format: &str) -> (std::path::PathBuf, String) {
+    let dir = std::env::temp_dir().join(format!("retex-svgout-{format}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -24,7 +25,7 @@ fn pages_glyphs_text_and_links() {
         .args([
             "-ini",
             "-interaction=nonstopmode",
-            "--output-format=svg",
+            &format!("--output-format={format}"),
             "doc.tex",
         ])
         .env("RETEX_CACHE", &dir)
@@ -38,6 +39,12 @@ fn pages_glyphs_text_and_links() {
             String::from_utf8_lossy(&out.stderr)
         )
     });
+    (dir, svg)
+}
+
+#[test]
+fn pages_glyphs_text_and_links() {
+    let (dir, svg) = convert("svg");
     assert!(!dir.join("doc.pdf").exists());
     // Two pages side by side, 20pt apart; the document's size is the
     // first page's (Inkscape's first page).
@@ -58,5 +65,24 @@ fn pages_glyphs_text_and_links() {
     // The rule in red, the link to the second page.
     assert!(svg.contains("fill=\"#ff0000\""));
     assert!(svg.contains("<a xlink:href=\"#page2\">"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn editable_text() {
+    let (dir, svg) = convert("svg-editable");
+    assert!(!dir.join("doc.pdf").exists());
+    // The text visible, in Latin Modern for cmr10, at its size (10pt is
+    // 9.963bp) and
+    // position; no glyph outlines and no invisible layer.
+    assert!(
+        svg.contains("font-family=\"'Latin Modern Roman', serif\""),
+        "{svg}"
+    );
+    assert!(
+        svg.contains("font-size=\"9.963\"") && svg.contains(">Hi</text>"),
+        "{svg}"
+    );
+    assert!(!svg.contains("<use xlink:href=\"#f") && !svg.contains("class=\"t\""));
     let _ = std::fs::remove_dir_all(&dir);
 }

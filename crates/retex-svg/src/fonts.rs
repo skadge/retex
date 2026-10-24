@@ -58,6 +58,9 @@ pub struct Font {
     to_unicode: Option<ToUnicode>,
     /// The base font name (for fonts without a program).
     pub base_font: String,
+    /// The size of the font's em in text space (1 but for CFF fonts
+    /// whose units per em are not 1000: see [`em_size`]).
+    pub em: f64,
     /// Whether the font is symbolic (TrueType code lookup).
     symbolic: bool,
 }
@@ -178,6 +181,7 @@ impl Font {
                 .as_ref()
                 .map(|fd| load_program(pdf, fd, &base_font, warn))
                 .unwrap_or((Program::None, [0.001, 0.0, 0.0, 0.001, 0.0, 0.0]));
+            let em = em_size(pdf, fd.as_ref(), &program, matrix);
             return Some(Font {
                 key,
                 two_byte: true,
@@ -190,6 +194,7 @@ impl Font {
                 to_unicode,
                 base_font,
                 symbolic: false,
+                em,
             });
         }
         // A simple font.
@@ -281,6 +286,7 @@ impl Font {
             to_unicode,
             base_font,
             symbolic,
+            em: 1.0,
         })
     }
 
@@ -390,6 +396,40 @@ impl Font {
             .filter(|c| !c.is_control())
             .map(String::from)
             .unwrap_or_default()
+    }
+}
+
+/// The size of a font's em in text space. A CFF font whose units per em
+/// are not 1000 keeps them as glyph units with the `FontMatrix` of a
+/// thousandth, LuaTeX scaling the `Tf` size instead: its em is then
+/// units/1000. The descriptor's `/FontBBox` is in thousandths of an em
+/// and the program's in its units, so their heights give the ratio
+/// (2.048 for Inter, 1.024 for Crimson, 1 for Latin Modern).
+fn em_size(pdf: &PdfFile, fd: Option<&Dict>, program: &Program, matrix: [f64; 6]) -> f64 {
+    let Program::Cff { cff, .. } = program else {
+        return 1.0;
+    };
+    if (matrix[3] - 0.001).abs() > 1e-9 {
+        return 1.0;
+    }
+    let program_height = match cff.top.get(5) {
+        Some(v) if v.len() == 4 => v[3].as_f64() - v[1].as_f64(),
+        _ => return 1.0,
+    };
+    let descriptor_height = match fd
+        .and_then(|d| d.get(b"FontBBox"))
+        .and_then(|b| resolve(pdf, b))
+    {
+        Some(Object::Array(b)) if b.len() == 4 => {
+            num(&b[3]).unwrap_or(0.0) - num(&b[1]).unwrap_or(0.0)
+        }
+        _ => return 1.0,
+    };
+    let ratio = program_height / descriptor_height;
+    if ratio.is_finite() && (0.1..=20.0).contains(&ratio) {
+        ratio
+    } else {
+        1.0
     }
 }
 

@@ -298,10 +298,13 @@ microseconds), for flame graph tools.
 Write the auxiliary files next to the document instead of under
 .BR .retex/ .
 .TP
-.BR \-output\-format= { pdf , dvi , svg , odp , odt }
+.BR \-output\-format= { pdf , dvi , svg , svg\-editable , odp , odt }
 Write a PDF file (the default), a DVI file, one SVG file holding all
-pages (laid out as Inkscape lays out a multi-page document, with the
-text searchable), for a beamer presentation an OpenDocument
+pages (laid out as Inkscape lays out a multi-page document, the glyphs
+drawn as outlines, the text searchable), the same with the text as
+editable text in the fonts' families (\fBsvg\-editable\fR: drawn in the
+fonts the viewer has; math and scripts that need shaping stay
+outlines), for a beamer presentation an OpenDocument
 presentation (experimental: frames become slides, overlays animations,
 with editable text, lists, notes, links and videos), or an OpenDocument
 text document (experimental: the text flows, with headings, lists,
