@@ -393,6 +393,7 @@ const ICONS = {
   note: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="6.4" r="1.05" fill="currentColor"/></svg>',
 };
 ICONS.hint = '<svg viewBox="0 0 20 20"><path d="M10 2.5a5.5 5.5 0 0 0-3.2 10c.5.4.7.9.7 1.5h5c0-.6.2-1.1.7-1.5A5.5 5.5 0 0 0 10 2.5z" fill="currentColor"/><path d="M7.8 16.2h4.4M8.6 18h2.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+ICONS.other = '<svg viewBox="0 0 20 20"><path d="M10 2.5l8 14.5H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.6" r="1.05" fill="currentColor"/></svg>';
 ICONS.errors = ICONS.error;
 ICONS.warnings = ICONS.warning;
 
@@ -469,7 +470,7 @@ function showResult(result) {
   } else if (!result.pdf) {
     setStatus('errors', `No PDF: ${plural(errors, 'error')}`);
   } else {
-    const warnings = problems.filter((p) => p.severity === 'warning').length;
+    const warnings = problems.filter((p) => kindOf(p) === 'warning').length;
     const what = `Built ${plural(pages, 'page')} in ${seconds} s`;
     if (errors) setStatus('errors', `${what}, ${plural(errors, 'error')}`);
     else if (warnings) setStatus('warnings', `${what}, ${plural(warnings, 'warning')}`);
@@ -480,67 +481,114 @@ function showResult(result) {
   renderFiles();
 }
 
-// The kinds of problems, in the order they are listed.
-const SEVERITIES = ['error', 'warning', 'hint', 'note'];
-const rank = (p) => {
-  const i = SEVERITIES.indexOf(p.severity);
-  return i < 0 ? SEVERITIES.length : i;
-};
+// The kinds of problems, in the order they are listed. "Other warnings"
+// are those the browser's user can do little about, such as fonts the
+// site lacks (it has fewer than TeX Live), replaced by others: they are
+// listed last, folded, and leave the status green.
+const SEVERITIES = ['error', 'warning', 'hint', 'note', 'other'];
+const NAMES = { error: 'error', warning: 'warning', hint: 'hint', note: 'note', other: 'other warning' };
+const OTHER_WARNINGS = [/^font shape `.*` is not available/];
+const isOther = (p) => p.severity === 'warning' && OTHER_WARNINGS.some((re) => re.test(p.message));
+const kindOf = (p) => (isOther(p) ? 'other' : SEVERITIES.includes(p.severity) ? p.severity : 'note');
 
 function showProblems(list, raw) {
-  list = [...list].sort((a, b) => rank(a) - rank(b));
-  const count = (severity) => list.filter((p) => p.severity === severity).length;
-  const errors = count('error');
+  const groups = Object.fromEntries(SEVERITIES.map((k) => [k, []]));
+  for (const p of list) groups[kindOf(p)].push(p);
   const summary = $('problems-count');
   summary.replaceChildren();
-  const tally = SEVERITIES.map((severity) => [severity, count(severity)]).filter(([, n]) => n);
-  if (raw || !tally.length) summary.textContent = raw ? 'What the engine printed' : 'No problems';
-  for (const [severity, n] of tally) {
-    const chip = document.createElement('span');
-    chip.className = `tally ${severity}`;
-    chip.innerHTML = ICONS[severity];
-    chip.append(plural(n, severity));
-    summary.append(chip);
-  }
   const ol = $('problem-list');
   ol.replaceChildren();
   if (raw) {
+    summary.textContent = 'What the engine printed';
     const pre = document.createElement('pre');
     pre.textContent = raw;
     ol.append(pre);
     $('problems').open = true;
     return;
   }
-  for (const p of list) {
-    const li = document.createElement('li');
-    li.className = p.severity;
-    const b = document.createElement('button');
-    b.type = 'button';
-    const kind = document.createElement('span');
-    kind.className = 'kind';
-    kind.innerHTML = ICONS[p.severity] ?? ICONS.note;
-    kind.append({ error: 'Error', warning: 'Warning', hint: 'Hint' }[p.severity] ?? 'Note');
-    const text = document.createElement('span');
-    text.className = 'text';
-    text.textContent = p.message;
-    if (p.help?.length) {
-      const help = document.createElement('span');
-      help.className = 'help';
-      help.textContent = p.help[0];
-      text.append(help);
+  if (!list.length) summary.textContent = 'No problems';
+  for (const kind of SEVERITIES) {
+    const items = groups[kind];
+    if (!items.length) continue;
+    const chip = document.createElement('a');
+    chip.className = `tally ${kind}`;
+    chip.href = `#problems-${kind}`;
+    chip.innerHTML = ICONS[kind];
+    chip.append(plural(items.length, NAMES[kind]));
+    chip.addEventListener('click', (event) => {
+      event.preventDefault();
+      showGroup(kind);
+    });
+    summary.append(chip);
+    if (kind === 'other') {
+      const li = document.createElement('li');
+      li.className = 'others';
+      li.id = 'problems-other';
+      const fold = document.createElement('details');
+      const head = document.createElement('summary');
+      head.innerHTML = ICONS.other;
+      head.append(plural(items.length, 'other warning'));
+      const why = document.createElement('span');
+      why.className = 'help';
+      why.textContent = 'Mostly fonts replaced by others: the browser version has fewer fonts than TeX Live.';
+      head.append(why);
+      const inner = document.createElement('ol');
+      for (const p of items) inner.append(problemItem(p, 'other'));
+      fold.append(head, inner);
+      li.append(fold);
+      ol.append(li);
+    } else {
+      items.forEach((p, i) => {
+        const li = problemItem(p, kind);
+        if (i === 0) li.id = `problems-${kind}`;
+        ol.append(li);
+      });
     }
-    b.append(kind, text);
-    if (p.file && p.line) {
-      const where = document.createElement('span');
-      where.className = 'where';
-      where.textContent = `${p.file}:${p.line}`;
-      b.append(where);
-      b.addEventListener('click', () => goTo(p));
-    }
-    li.append(b);
-    ol.append(li);
   }
-  if (errors && !$('problems').open) $('problems').open = true;
+  if (groups.error.length && !$('problems').open) $('problems').open = true;
+}
+
+function problemItem(p, kind) {
+  const li = document.createElement('li');
+  li.className = kind;
+  const b = document.createElement('button');
+  b.type = 'button';
+  const label = document.createElement('span');
+  label.className = 'kind';
+  label.innerHTML = ICONS[kind];
+  label.append({ error: 'Error', warning: 'Warning', hint: 'Hint', note: 'Note', other: 'Warning' }[kind]);
+  const text = document.createElement('span');
+  text.className = 'text';
+  text.textContent = p.message;
+  if (p.help?.length) {
+    const help = document.createElement('span');
+    help.className = 'help';
+    help.textContent = p.help[0];
+    text.append(help);
+  }
+  b.append(label, text);
+  if (p.file && p.line) {
+    const where = document.createElement('span');
+    where.className = 'where';
+    where.textContent = `${p.file}:${p.line}`;
+    b.append(where);
+    b.addEventListener('click', () => goTo(p));
+  }
+  li.append(b);
+  return li;
+}
+
+// Opens the list at the first problem of a kind, below the sticky summary.
+function showGroup(kind) {
+  const panel = $('problems');
+  const first = document.getElementById(`problems-${kind}`);
+  if (!first) return;
+  panel.open = true;
+  if (kind === 'other') first.querySelector('details').open = true;
+  panel.scrollTop = first.offsetTop - panel.querySelector(':scope > summary').offsetHeight - 4;
+  first.classList.remove('flash');
+  void first.offsetWidth;
+  first.classList.add('flash');
 }
 
 function goTo(p) {
@@ -558,8 +606,9 @@ function markProblems() {
   for (const [line, cls] of marked) editor.removeLineClass(line, 'wrap', cls);
   marked = [];
   for (const p of problems) {
-    if (p.file !== project.open || !p.line || p.severity === 'note') continue;
-    const cls = { error: 'line-error', warning: 'line-warning' }[p.severity] ?? 'line-hint';
+    const kind = kindOf(p);
+    if (p.file !== project.open || !p.line || kind === 'note' || kind === 'other') continue;
+    const cls = { error: 'line-error', warning: 'line-warning' }[kind] ?? 'line-hint';
     const handle = editor.addLineClass(p.line - 1, 'wrap', cls);
     if (handle) marked.push([handle, cls]);
   }

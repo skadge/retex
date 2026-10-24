@@ -307,15 +307,29 @@ button.icon, label.icon {
 .line-warning .CodeMirror-linenumber { color: var(--warning); box-shadow: inset 3px 0 0 var(--warning); }
 .line-hint .CodeMirror-linenumber { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 
-.problems { flex: none; max-height: 38%; overflow: auto; background: var(--bar); border-top: 1px solid var(--line); }
+.problems { position: relative; flex: none; max-height: 38%; overflow: auto; background: var(--bar); border-top: 1px solid var(--line); }
 .problems summary { padding: 10px 16px; cursor: pointer; font-weight: 500; position: sticky; top: 0; background: var(--bar); }
 #problems-count { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; vertical-align: middle; }
-.tally { display: inline-flex; align-items: center; gap: 6px; }
+.tally { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; border-radius: 4px; }
+.tally:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tally svg, .problems .kind svg { flex: none; width: 16px; height: 16px; }
 .tally.error { color: var(--error); }
 .tally.warning { color: var(--warning); }
 .tally.hint, .problems .hint .kind { color: var(--accent); }
-.tally.note { color: var(--muted); }
+.tally.note, .tally.other { color: var(--muted); }
+.tally.other { font-weight: 400; }
+.problems li.others details { border-radius: 6px; }
+.problems li.others summary {
+  position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px;
+  padding: 8px; background: transparent; color: var(--muted); font-weight: 400;
+}
+.problems li.others summary svg { flex: none; width: 16px; height: 16px; }
+.problems li.others summary .help { flex-basis: 100%; padding-left: 24px; margin: 0; }
+.problems li.others ol { padding: 0 0 0 16px; }
+.problems .other .kind, .problems .other .text { color: var(--muted); font-weight: 400; }
+.problems li.flash > button, .problems li.flash > details { animation: flash 0.9s ease-out; }
+@keyframes flash { from { outline: 2px solid var(--accent); outline-offset: -2px; } to { outline: 2px solid transparent; outline-offset: -2px; } }
+@media (prefers-reduced-motion: reduce) { .problems li.flash > button, .problems li.flash > details { animation: none; } }
 .problems ol { list-style: none; margin: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 4px; }
 .problems li button {
   display: flex; gap: 12px; width: 100%; padding: 8px;
