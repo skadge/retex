@@ -38,6 +38,16 @@ fn tounicode_of_ligatures_matches_luatex() {
     // Unencoded variants get the text of their base glyph.
     assert_eq!(font.glyph_name(1), Some("acute.dup"));
     assert_eq!(text(1), [0xB4]);
+    // A ligature in the private use area is its letters (LuaTeX: Linux
+    // Libertine's Th, U+E049, is extracted as "Th").
+    let mut k = common::kpse().expect("kpse");
+    if let Some(path) = common::find_font(&mut k, "LinLibertine_R") {
+        let data = std::fs::read(&path).unwrap();
+        let font = OpenTypeFont::parse(&data, 0).expect("parse");
+        let req = FontRequest::parse("[LinLibertine_R]:+liga;").expect("request");
+        let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+        assert_eq!(tex.tounicode(0xE049), [0x54, 0x68]);
+    }
 }
 
 #[test]

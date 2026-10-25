@@ -809,10 +809,13 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
                             // A ligature with a character of its own (the
                             // dashes and quotes of TeX's ligatures) is that
                             // character, as for LuaTeX; those of the
-                            // presentation forms (ﬁ, ﬃ) and unencoded ones
-                            // are their letters.
+                            // presentation forms (ﬁ, ﬃ), of the private use
+                            // area (Linux Libertine's Th at U+E049) and
+                            // unencoded ones are their letters.
                             let lc = code(lig.glyph);
-                            let own = lc < PRIVATE_BASE && !(0xFB00..=0xFB4F).contains(&lc);
+                            let own = lc < PRIVATE_BASE
+                                && !(0xFB00..=0xFB4F).contains(&lc)
+                                && !(0xE000..=0xF8FF).contains(&lc);
                             if lc == u32::MAX || own || out.contains_key(&lc) {
                                 continue;
                             }
@@ -866,7 +869,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT4";
+const MAGIC: &[u8; 8] = b"RTXFONT5";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());
