@@ -1,0 +1,17 @@
+% \prevgraf is that of the enclosing vertical list (tex.web §422, §1244),
+% also in the paragraph that resumes after a display, where it already
+% counts the display's three lines (lineno relies on it).
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10 \rm
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\hsize=100pt \parfillskip=0pt plus 1fil \tracingonline=1
+\setbox0\vbox{text text $$a$$\showthe\prevgraf\par\showthe\prevgraf}
+\setbox0\vbox{text text $$a$$\showthe\prevgraf\ x\par\showthe\prevgraf}
+\setbox0\vbox{text text $$a$$\hbox{\showthe\prevgraf}\par}
+\setbox0\vbox{text text $$a$$\prevgraf=7 x\par\showthe\prevgraf}
+\setbox0\vbox{text \showthe\prevgraf\prevgraf=2 \showthe\prevgraf\par\showthe\prevgraf}
+\setbox0\vbox{text $$\showthe\prevgraf a$$ x\par}
+\end

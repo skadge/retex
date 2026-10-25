@@ -356,11 +356,8 @@ impl Engine {
             self.help(&["I allow only nonnegative values here."]);
             self.int_error(v);
         } else {
-            // TeX stores \prevgraf in the innermost non-math level.
-            let mut p = self.nest.len() - 1;
-            while self.nest[p].mode.abs_kind() == crate::maincontrol::ModeKind::Math && p > 0 {
-                p -= 1;
-            }
+            // TeX stores \prevgraf in the innermost vertical list (§1244).
+            let p = self.prev_graf_level();
             self.nest[p].prev_graf = v;
         }
     }
@@ -429,11 +426,19 @@ impl Engine {
         if self.mode == crate::maincontrol::Mode::None {
             return 0;
         }
+        let p = self.prev_graf_level();
+        self.nest[p].prev_graf
+    }
+
+    /// The nest level whose \prevgraf `\prevgraf` reads and sets: the
+    /// innermost vertical list (tex.web §422), which in the paragraph
+    /// that resumes after a display already counts its three lines.
+    fn prev_graf_level(&self) -> usize {
         let mut p = self.nest.len() - 1;
-        while self.nest[p].mode.abs_kind() == crate::maincontrol::ModeKind::Math && p > 0 {
+        while self.nest[p].mode.abs_kind() != crate::maincontrol::ModeKind::Vertical && p > 0 {
             p -= 1;
         }
-        self.nest[p].prev_graf
+        p
     }
 
     /// `\pagegoal` etc. values.

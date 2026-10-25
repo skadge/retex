@@ -1,0 +1,37 @@
+ restricted system commands enabled.
+(./prevgraf-display.tex
+> 4.
+l.11 ...box0\vbox{text text $$a$$\showthe\prevgraf
+                                                  \par\showthe\prevgraf}
+> 4.
+l.11 ...$a$$\showthe\prevgraf\par\showthe\prevgraf
+                                                  }
+> 4.
+l.12 ...box0\vbox{text text $$a$$\showthe\prevgraf
+                                                  \ x\par\showthe\prevgraf}
+> 5.
+l.12 ...$\showthe\prevgraf\ x\par\showthe\prevgraf
+                                                  }
+> 4.
+l.13 ...box{text text $$a$$\hbox{\showthe\prevgraf
+                                                  }\par}
+> 8.
+l.14 ...xt $$a$$\prevgraf=7 x\par\showthe\prevgraf
+                                                  }
+> 0.
+l.15 \setbox0\vbox{text \showthe\prevgraf
+                                         \prevgraf=2 \showthe\prevgraf\par\s...
+
+> 2.
+l.15 ...wthe\prevgraf\prevgraf=2 \showthe\prevgraf
+                                                  \par\showthe\prevgraf}
+> 3.
+l.15 ...f=2 \showthe\prevgraf\par\showthe\prevgraf
+                                                  }
+> 1.
+l.16 \setbox0\vbox{text $$\showthe\prevgraf
+                                            a$$ x\par}
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on prevgraf-display.log.
