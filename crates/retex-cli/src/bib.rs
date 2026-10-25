@@ -9,6 +9,11 @@
 //!   `\bibdata` and `\bibstyle` lines of the `.aux` files (following
 //!   `\@input`), and the `.bib` and `.bst` files they name.
 //!
+//! Both run in process (retex-bib), reading their inputs through
+//! kpathsea; `RETEX_BIB=external` runs the installed programs instead.
+//! biber falls back to the installed program for what retex-bib does not
+//! do yet.
+//!
 //! A hash of the inputs is kept next to the `.bbl` file (`<job>.retex-bib`),
 //! so unchanged documents do not rerun either tool, even when the last run
 //! failed. The tool's messages (its `.blg` transcript) become diagnostics,
@@ -16,6 +21,7 @@
 //! them once. A `.bbl` file is never remade while a database it needs is
 //! missing (a shipped bibliography).
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -136,7 +142,7 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
         return Outcome::default();
     }
     let sources = bcf_datasources(control);
-    let mut out = run_if_changed(dir, job, &contents, "biber");
+    let mut out = run_if_changed(dir, job, &contents, "biber", kpse);
     if let Ok(blg) = std::fs::read(dir.join(format!("{job}.blg"))) {
         out.diagnostics
             .extend(biber_diagnostics(&String::from_utf8_lossy(&blg), &sources));
@@ -146,7 +152,13 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
 
 /// Runs `tool` on `job` unless the hash of `contents` matches the one
 /// recorded at its last run (which may have failed).
-fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Outcome {
+fn run_if_changed(
+    dir: &Path,
+    job: &str,
+    contents: &[Vec<u8>],
+    tool: &str,
+    kpse: &mut Kpathsea,
+) -> Outcome {
     let parts: Vec<&[u8]> = contents.iter().map(Vec::as_slice).collect();
     let key = format!("{:016x}", hash(&parts));
     let bbl = dir.join(format!("{job}.bbl"));
@@ -161,6 +173,27 @@ fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Ou
     if crate::report::name_tools() {
         let _hold = crate::progress::hold(false);
         eprintln!("retex: running {tool} {job}");
+    }
+    if !external() {
+        match run_internal(dir, job, tool, kpse) {
+            Ok(failed) => {
+                let mark = if failed { " failed" } else { "" };
+                let _ = std::fs::write(&state, format!("{key}{mark}\n"));
+                return Outcome {
+                    ran: bbl.is_file().then_some(bbl),
+                    diagnostics: Vec::new(),
+                };
+            }
+            // What retex-bib does not do yet goes to the installed
+            // program.
+            Err(retex_bib::Error::Unsupported(_)) => {}
+            Err(e) => {
+                return Outcome {
+                    ran: None,
+                    diagnostics: vec![tool_error(tool, format!("{tool}: {e}"))],
+                };
+            }
+        }
     }
     let mut cmd = Command::new(tool);
     cmd.arg(job).current_dir(dir);
@@ -192,6 +225,66 @@ fn run_if_changed(dir: &Path, job: &str, contents: &[Vec<u8>], tool: &str) -> Ou
             diagnostics: vec![tool_error(tool, format!("cannot run {tool}: {e}"))],
         },
     }
+}
+
+/// Whether the installed programs run instead of retex-bib
+/// (`RETEX_BIB=external`).
+fn external() -> bool {
+    std::env::var("RETEX_BIB").is_ok_and(|v| v == "external")
+}
+
+/// The inputs of retex-bib: the output directory first (the `.aux` and
+/// `.bcf` files are there), then kpathsea's search (the current
+/// directory, then the installation).
+struct KpseFiles<'a> {
+    dir: &'a Path,
+    kpse: RefCell<&'a mut Kpathsea>,
+}
+
+impl retex_bib::FileAccess for KpseFiles<'_> {
+    fn read(&self, name: &str, kind: retex_bib::FileKind) -> Option<(String, Vec<u8>)> {
+        use retex_bib::FileKind;
+        let local = self.dir.join(name);
+        if matches!(kind, FileKind::Aux | FileKind::Bcf) {
+            let data = std::fs::read(&local).ok()?;
+            return Some((name.to_owned(), data));
+        }
+        let fmt = match kind {
+            FileKind::Bst => FileFormat::Bst,
+            FileKind::Bib => FileFormat::Bib,
+            _ => FileFormat::Tex,
+        };
+        let mut kpse = self.kpse.borrow_mut();
+        let path = kpse
+            .find_file(&local.to_string_lossy(), fmt)
+            .or_else(|| kpse.find_file(name, fmt))?;
+        let data = std::fs::read(&path).ok()?;
+        Some((path.to_string_lossy().into_owned(), data))
+    }
+}
+
+/// Runs `tool` in process and writes its `.bbl` and `.blg` files; true
+/// if it reported errors.
+fn run_internal(
+    dir: &Path,
+    job: &str,
+    tool: &str,
+    kpse: &mut Kpathsea,
+) -> Result<bool, retex_bib::Error> {
+    let files = KpseFiles {
+        dir,
+        kpse: RefCell::new(kpse),
+    };
+    let output = if tool == "biber" {
+        retex_bib::biber::run(job, &files, &retex_bib::biber::Options::default())?
+    } else {
+        retex_bib::bibtex::run(job, &files, &retex_bib::bibtex::Options::default())?
+    };
+    if let Some(bbl) = &output.bbl {
+        let _ = std::fs::write(dir.join(format!("{job}.bbl")), bbl);
+    }
+    let _ = std::fs::write(dir.join(format!("{job}.blg")), &output.blg);
+    Ok(output.status >= retex_bib::Status::Errors)
 }
 
 /// An error reported by `tool`, without location.
@@ -454,7 +547,7 @@ fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
     if missing && keep_bbl(dir, job) {
         return Outcome::default();
     }
-    let mut out = run_if_changed(dir, job, &contents, "bibtex");
+    let mut out = run_if_changed(dir, job, &contents, "bibtex", kpse);
     let log = dir.join(format!("{job}.blg"));
     if let Ok(blg) = std::fs::read(&log) {
         let files: Vec<String> = bib

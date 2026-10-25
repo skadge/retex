@@ -717,6 +717,7 @@ dependencies = [
  "flate2",
  "libc",
  "libmimalloc-sys",
+ "retex-bib",
  "retex-engine",
  "retex-font",
  "retex-image",

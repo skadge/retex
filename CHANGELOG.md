@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* BibTeX runs in process: retex-bib reimplements BibTeX 0.99d, with the
+  same `.bbl` file byte for byte on every case of the test corpus (1249
+  runs: every style of TeX Live on three databases, the corpus
+  documents). No `bibtex` program is needed, which is what bibliographies
+  in the browser need. `RETEX_BIB=external` runs the installed `bibtex`
+  and `biber` instead.
 * `--output-format=html` and `--output-format=md` (experimental): the
   flowing text of the ODT output as one HTML file or as Markdown. HTML:
   headings, the title page as the header, lists, tables, floats as

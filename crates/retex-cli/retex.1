@@ -62,6 +62,9 @@ or
 and
 .BR makeindex (1)
 when their inputs changed.
+BibTeX runs in process, as retex's own implementation with the same
+output (see
+.BR RETEX_BIB ).
 Passes after the first resume from a snapshot of the process taken at
 \fB\ebegin{document}\fR, so the preamble runs once.
 
@@ -410,6 +413,14 @@ or
 .BR ~/Library/Caches/retex/ \fIVERSION\fR,
 on Windows
 .BR %LOCALAPPDATA%\eretex\e \fIVERSION\fR).
+.TP
+.B RETEX_BIB
+.B external
+runs the installed
+.BR bibtex (1)
+and
+.BR biber (1)
+programs instead of retex's own BibTeX (and, later, biber).
 .TP
 .B RETEX_HINTS
 .B all

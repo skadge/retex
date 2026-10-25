@@ -42,6 +42,12 @@ build it may print a few hints about the source, such as `$$ … $$`
 display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
 turns them off.
 
+Bibliographies: retex runs BibTeX or biber between passes when their
+inputs changed. BibTeX runs in process, as retex's own implementation
+(the same `.bbl` file as BibTeX 0.99d, see [bib.md](bib.md));
+`RETEX_BIB=external` runs the installed `bibtex` and `biber` programs
+instead.
+
 Other options:
 
 * `--no-aux-dir` keeps the auxiliary files next to the document, as do
