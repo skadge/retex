@@ -27,9 +27,10 @@ pub struct Output { bbl: Option<Vec<u8>>, blg: String, diagnostics: Vec<Diagnost
 ```
 
 `MemFiles` (files in memory) and `DirFiles` (directories searched in order)
-implement `FileAccess`; retex will pass one over its kpathsea search. The
-processors do no I/O of their own. BibTeX is done (phase 1); biber is
-a stub that returns `Error::Unsupported`. The `bibtool` example runs them as programs
+implement `FileAccess`; retex passes one over its kpathsea search. The
+processors do no I/O of their own. Both are done (phases 1 and 2); biber
+returns `Error::Unsupported` for data sources it does not read (retex
+then runs the installed program). The `bibtool` example runs them as programs
 (`bibtool bibtex [-min-crossrefs=N] JOB`, `bibtool biber [--sortlocale=L]
 JOB`), which is what the harness runs.
 
@@ -306,6 +307,22 @@ as cases of error recovery; those of `bibtex-unit` are its error cases.
 | `bibtex-unit` | 101 | 101 |
 | `bibtex-styles` | 1083 | 1083 |
 | `bibtex-corpus` | 65 | 65 |
+| `biber-unit` | 33 | 32 |
+| `biber-examples` | 50 | 50 |
+| `biber-sweep` | 66 | 66 |
+
+(`biber-examples` without its two skipped cases.) The one failure,
+`biber-unit/sorting-template`, is a `uniquename` value biber gives the
+name `smith, adam` (written in lower case) that retex-bib does not
+reproduce.
+
+Beyond the corpus, biber and retex-bib were run on the `.bib` files of
+`bibtex-corpus` with every entry cited (the `authoryear` control file of
+`biber-sweep`): on 55 of 71 runs the `.bbl` files are identical. The
+differences left are uniqueness values in rarer configurations
+(`uniquename` levels where given names differ only in initials or
+punctuation, `uniquelist` against lists of other lengths), and a few
+name hashes of names with unusual LaTeX.
 
 The baseline, `bench/bib-baseline.json`, holds these results: a change
 that makes a passing case fail fails the gate.

@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! bibtool bibtex [-min-crossrefs=N] JOB    reads JOB.aux
-//! bibtool biber [--sortlocale=L] JOB       reads JOB.bcf
+//! bibtool biber [--sortlocale=L] [--output-safechars] [--input-encoding=E] JOB
+//!                                         reads JOB.bcf
 //! ```
 //!
 //! Inputs are read from the current directory, then from the directories
@@ -39,6 +40,10 @@ fn run(args: &[String]) -> Result<u8, String> {
             bibtex_options.min_crossrefs = n.parse().map_err(|_| format!("bad option {a}"))?;
         } else if let Some(l) = a.strip_prefix("--sortlocale=") {
             biber_options.sort_locale = Some(l.to_owned());
+        } else if a == "--output-safechars" {
+            biber_options.output_safechars = true;
+        } else if let Some(l) = a.strip_prefix("--input-encoding=") {
+            biber_options.input_encoding = Some(l.to_owned());
         } else if a.starts_with('-') {
             return Err(format!("unknown option {a}\n{usage}"));
         } else {

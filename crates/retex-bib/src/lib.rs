@@ -22,6 +22,7 @@ pub mod biber;
 pub mod bibtex;
 pub mod collate;
 mod files;
+mod md5;
 
 pub use files::{DirFiles, FileAccess, FileKind, MemFiles};
 
@@ -106,6 +107,10 @@ pub enum Error {
     /// The main input (the `.aux` or `.bcf` file) was not found.
     #[error("cannot find {0}")]
     NotFound(String),
+    /// The main input is not what it should be (a control file that is
+    /// not XML).
+    #[error("{0}")]
+    Invalid(String),
     /// Something this implementation does not do (yet).
     #[error("not supported yet: {0}")]
     Unsupported(String),

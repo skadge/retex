@@ -740,6 +740,7 @@ dependencies = [
 name = "retex-bib"
 version = "1.3.0"
 dependencies = [
+ "roxmltree",
  "thiserror",
 ]
 

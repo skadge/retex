@@ -51,15 +51,118 @@ struct Tables {
     ducet: Ducet,
     nfd: Nfd,
     tailorings: HashMap<String, Tailoring>,
+    /// Canonical compositions of pairs.
+    compose: HashMap<(u32, u32), u32>,
 }
 
 fn tables() -> &'static Tables {
     static TABLES: OnceLock<Tables> = OnceLock::new();
-    TABLES.get_or_init(|| Tables {
-        ducet: data::ducet(),
-        nfd: data::nfd(),
-        tailorings: data::tailorings(),
+    TABLES.get_or_init(|| {
+        let nfd = data::nfd();
+        let compose = compositions(&nfd);
+        Tables {
+            ducet: data::ducet(),
+            nfd,
+            tailorings: data::tailorings(),
+            compose,
+        }
     })
+}
+
+/// The pairs that compose canonically: each composite's decomposition
+/// one level deep, but singletons, decompositions starting with a
+/// combining character and the composition exclusions.
+fn compositions(nfd: &Nfd) -> HashMap<(u32, u32), u32> {
+    let excluded = |c: u32| {
+        matches!(c,
+            0x0958..=0x095F | 0x09DC | 0x09DD | 0x09DF | 0x0A33 | 0x0A36 | 0x0A59..=0x0A5B
+            | 0x0A5E | 0x0B5C | 0x0B5D | 0x0F43 | 0x0F4D | 0x0F52 | 0x0F57 | 0x0F5C | 0x0F69
+            | 0x0F76 | 0x0F78 | 0x0F93 | 0x0F9D | 0x0FA2 | 0x0FA7 | 0x0FAC | 0x0FB9 | 0xFB1D
+            | 0xFB1F | 0xFB2A..=0xFB36 | 0xFB38..=0xFB3C | 0xFB3E | 0xFB40 | 0xFB41 | 0xFB43
+            | 0xFB44 | 0xFB46..=0xFB4E | 0x2ADC | 0x1D15E..=0x1D164 | 0x1D1BB..=0x1D1C0
+            | 0x0344 | 0x0F73 | 0x0F75 | 0x0F81)
+    };
+    let by_full: HashMap<&[u32], u32> = nfd
+        .decomp
+        .iter()
+        .filter(|(c, d)| d.len() > 1 && !excluded(**c))
+        .map(|(c, d)| (d.as_slice(), *c))
+        .collect();
+    let mut out = HashMap::new();
+    for (&c, d) in &nfd.decomp {
+        if d.len() < 2 || excluded(c) || nfd.ccc.contains_key(&d[0]) {
+            continue;
+        }
+        let last = d[d.len() - 1];
+        let first = if d.len() == 2 {
+            Some(d[0])
+        } else {
+            by_full.get(&d[..d.len() - 1]).copied()
+        };
+        // Singleton decompositions (Å the angstrom sign to Å) share
+        // the full decomposition of the character they stand for, which
+        // has the lower code point.
+        if let Some(f) = first {
+            let slot = out.entry((f, last)).or_insert(c);
+            *slot = (*slot).min(c);
+        }
+    }
+    out
+}
+
+/// The canonical decomposition of `s` (NFD).
+pub(crate) fn nfd(s: &str) -> String {
+    let c = Collator {
+        tailoring: None,
+        options: Options::default(),
+    };
+    c.decompose(s)
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect()
+}
+
+/// The canonical composition of `s` (NFC).
+pub(crate) fn nfc(s: &str) -> String {
+    let t = tables();
+    let ccc = |c: u32| t.nfd.ccc.get(&c).copied().unwrap_or(0);
+    let d: Vec<u32> = nfd(s).chars().map(|c| c as u32).collect();
+    let mut out: Vec<u32> = Vec::with_capacity(d.len());
+    let mut starter: Option<usize> = None;
+    let mut last_class: i32 = -1;
+    for &c in &d {
+        let class = ccc(c);
+        if let Some(si) = starter {
+            let blocked = last_class != -1 && (last_class == 0 || last_class >= i32::from(class));
+            let s = out[si];
+            let composed = hangul_compose(s, c).or_else(|| t.compose.get(&(s, c)).copied());
+            if !blocked && let Some(x) = composed {
+                out[si] = x;
+                continue;
+            }
+        }
+        if class == 0 {
+            starter = Some(out.len());
+            last_class = -1;
+        } else {
+            last_class = i32::from(class);
+        }
+        out.push(c);
+    }
+    out.into_iter().filter_map(char::from_u32).collect()
+}
+
+fn hangul_compose(a: u32, b: u32) -> Option<u32> {
+    if (0x1100..0x1113).contains(&a) && (0x1161..0x1176).contains(&b) {
+        return Some(0xAC00 + ((a - 0x1100) * 21 + (b - 0x1161)) * 28);
+    }
+    if (0xAC00..0xAC00 + 11172).contains(&a)
+        && (a - 0xAC00).is_multiple_of(28)
+        && (0x11A8..0x11C3).contains(&b)
+    {
+        return Some(a + b - 0x11A7);
+    }
+    None
 }
 
 /// The tailoring of a locale as biber names them (`da_DK`, `sv-SE`,
