@@ -407,6 +407,8 @@ impl Engine {
             doing_leaders: false,
             page: true,
             sync,
+            matrix: None,
+            matrix_stack: Vec::new(),
         };
         // Observed: a right-to-left hbox shipped out as the page has its
         // right edge at the origin.
@@ -776,6 +778,8 @@ impl Engine {
             doing_leaders: false,
             page: false,
             sync,
+            matrix: None,
+            matrix_stack: Vec::new(),
         };
         if self.nodes.id(r.list) == id::VLIST {
             self.vlist_out(&mut walker, r.list, 0, bh);
@@ -1584,16 +1588,21 @@ impl Engine {
                 self.last_y_pos = y;
             }
             Whatsit::PdfSave => {
+                w.matrix_stack.push(w.matrix);
                 if let Some(be) = w.backend.as_deref_mut() {
                     be.save(x, y);
                 }
             }
             Whatsit::PdfRestore => {
+                if let Some(m) = w.matrix_stack.pop() {
+                    w.matrix = m;
+                }
                 if let Some(be) = w.backend.as_deref_mut() {
                     be.restore(x, y);
                 }
             }
             Whatsit::PdfSetmatrix { data } => {
+                w.set_matrix(x, y, &data);
                 if let Some(be) = w.backend.as_deref_mut() {
                     be.set_matrix(x, y, &data);
                 }
@@ -1798,6 +1807,12 @@ pub(crate) struct Walker {
     pub(crate) page: bool,
     /// Whether SyncTeX records this sheet.
     sync: bool,
+    /// The transformation `\pdfextension setmatrix` set up, in page
+    /// coordinates (sp): `[a, b, c, d, e, f]` maps (x, y) to
+    /// (ax + cy + e, bx + dy + f); `None` is the identity.
+    pub(crate) matrix: Option<[f64; 6]>,
+    /// The transformations `\pdfextension save` keeps for `restore`.
+    matrix_stack: Vec<Option<[f64; 6]>>,
 }
 
 impl Walker {
@@ -1806,6 +1821,54 @@ impl Walker {
     pub(crate) fn pos(&self, h: i32, v: i32) -> (i32, i32) {
         (self.h_origin + h, self.page_height - (self.v_origin + v))
     }
+
+    /// `\pdfextension setmatrix{a b c d}` at page point (`x`, `y`): the
+    /// matrix applies around that point, after the current one.
+    fn set_matrix(&mut self, x: i32, y: i32, data: &[u8]) {
+        let text = String::from_utf8_lossy(data);
+        let v: Vec<f64> = text
+            .split_ascii_whitespace()
+            .filter_map(|t| t.parse::<f64>().ok())
+            .collect();
+        let [a, b, c, d] = match v.as_slice() {
+            [a, b, c, d, ..] => [*a, *b, *c, *d],
+            _ => return,
+        };
+        let (x, y) = (f64::from(x), f64::from(y));
+        // p -> (x, y) + M (p - (x, y)), then the current matrix.
+        let m = [a, b, c, d, x - a * x - c * y, y - b * x - d * y];
+        self.matrix = Some(match self.matrix {
+            None => m,
+            Some(o) => [
+                o[0] * m[0] + o[2] * m[1],
+                o[1] * m[0] + o[3] * m[1],
+                o[0] * m[2] + o[2] * m[3],
+                o[1] * m[2] + o[3] * m[3],
+                o[0] * m[4] + o[2] * m[5] + o[4],
+                o[1] * m[4] + o[3] * m[5] + o[5],
+            ],
+        });
+    }
+}
+
+/// The bounding box of rectangle `r` (`[x1, y1, x2, y2]`, page
+/// coordinates) under transformation `m` (observed: LuaTeX transforms
+/// the rectangles of links and annotations, before adding the margin).
+pub(crate) fn transform_rect(m: Option<[f64; 6]>, r: [i32; 4]) -> [i32; 4] {
+    let Some(m) = m else { return r };
+    let corners = [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])];
+    let (mut lo_x, mut lo_y, mut hi_x, mut hi_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for (x, y) in corners {
+        let (x, y) = (f64::from(x), f64::from(y));
+        let tx = m[0] * x + m[2] * y + m[4];
+        let ty = m[1] * x + m[3] * y + m[5];
+        lo_x = lo_x.min(tx);
+        lo_y = lo_y.min(ty);
+        hi_x = hi_x.max(tx);
+        hi_y = hi_y.max(ty);
+    }
+    let r = |v: f64| v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+    [r(lo_x), r(lo_y), r(hi_x), r(hi_y)]
 }
 
 /// The state of a virtual character's packet being run.

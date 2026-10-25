@@ -1,0 +1,20 @@
+% Rectangles of links and annotations under \pdfextension setmatrix: the
+% rectangle is transformed (around the point where the matrix was set),
+% then grown by the link margin (observed; graphicx's \scalebox,
+% \resizebox and \rotatebox).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=200pt \pdfvariable linkmargin=1pt
+\font\x=cmr10 \x
+\def\L#1{\pdfextension startlink user{/Subtype/Link/A<</S/URI/URI(u)>>}#1\pdfextension endlink}
+\shipout\vbox{\hsize=200pt \parindent=0pt
+ \hbox{\L{plain link}}
+ \hbox{\kern10pt\pdfextension save\pdfextension setmatrix{0.5 0 0 0.5}\L{scaled link}\pdfextension restore}
+ \hbox{\kern10pt\pdfextension save\pdfextension setmatrix{2 0 0 1}\L{wide}\pdfextension restore x\L{after}}
+ \hbox{\kern10pt\pdfextension save\pdfextension setmatrix{0 1 -1 0}\L{rot}\pdfextension restore}
+ \hbox{\kern10pt\pdfextension save\pdfextension setmatrix{0.5 0 0 0.5}x\pdfextension save
+   \pdfextension setmatrix{1 0 0 3}\L{nested}\pdfextension restore\pdfextension restore}
+ \hbox{\kern10pt\pdfextension save\pdfextension setmatrix{0.5 0 0 0.5}\pdfextension annot width 20pt height 5pt depth 1pt {/Subtype/Text}\pdfextension restore}
+}
+\end

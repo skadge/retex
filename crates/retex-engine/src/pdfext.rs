@@ -327,6 +327,10 @@ pub struct ActiveLink {
     pub attr: Vec<u8>,
     /// The action.
     pub action: PdfAction,
+    /// The current rectangle before transformation and margin.
+    pub raw: [i32; 4],
+    /// The transformation (`\pdfextension setmatrix`) where it started.
+    pub matrix: Option<[f64; 6]>,
 }
 
 /// An annotation's rectangle (sp, page coordinates) and text.

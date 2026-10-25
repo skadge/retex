@@ -53,6 +53,20 @@ impl Engine {
         dims: [i32; 3],
         margin: i32,
     ) -> [i32; 4] {
+        let [x1, y1, x2, y2] = Self::whatsit_raw_rect(w, ctx, h, v, dims);
+        [x1 - margin, y1 - margin, x2 + margin, y2 + margin]
+    }
+
+    /// The rectangle of a link or annotation: `raw` under transformation
+    /// `m` (`\pdfextension setmatrix`), grown by `margin`.
+    fn transformed_rect(m: Option<[f64; 6]>, raw: [i32; 4], margin: i32) -> [i32; 4] {
+        let [x1, y1, x2, y2] = crate::shipout::transform_rect(m, raw);
+        [x1 - margin, y1 - margin, x2 + margin, y2 + margin]
+    }
+
+    /// The rectangle (page coordinates) of a whatsit at (`h`, `v`) with
+    /// dimensions `dims`, before any transformation and margin.
+    fn whatsit_raw_rect(w: &Walker, ctx: &BoxCtx, h: i32, v: i32, dims: [i32; 3]) -> [i32; 4] {
         let x2 = if dims[0] == RUNNING {
             ctx.left + ctx.width
         } else {
@@ -70,7 +84,7 @@ impl Engine {
         };
         let (x1, y1) = w.pos(h, bottom);
         let (x2, y2) = w.pos(x2, top);
-        [x1 - margin, y1 - margin, x2 + margin, y2 + margin]
+        [x1, y1, x2, y2]
     }
 
     /// `\pdfextension annot` at (`h`, `v`).
@@ -88,7 +102,8 @@ impl Engine {
         if !w.page {
             return;
         }
-        let rect = Self::whatsit_rect(w, ctx, h, v, dims, 0);
+        let raw = Self::whatsit_raw_rect(w, ctx, h, v, dims);
+        let rect = Self::transformed_rect(w.matrix, raw, 0);
         self.pdf
             .page
             .annots
@@ -112,12 +127,13 @@ impl Engine {
             return;
         }
         let margin = self.eqtb.dimen(LINK_MARGIN);
-        let mut rect = Self::whatsit_rect(w, ctx, h, v, dims, margin);
+        let mut raw = Self::whatsit_raw_rect(w, ctx, h, v, dims);
         let fixed_width = dims[0] != RUNNING;
         if !fixed_width {
             // The right edge is set by the endlink or the end of the box.
-            rect[2] = rect[0];
+            raw[2] = raw[0];
         }
+        let rect = Self::transformed_rect(w.matrix, raw, margin);
         self.pdf.page.links.push(LinkPiece {
             objnum,
             rect,
@@ -134,6 +150,8 @@ impl Engine {
             continued: false,
             attr: attr.to_vec(),
             action: action.clone(),
+            raw,
+            matrix: w.matrix,
         });
     }
 
@@ -155,7 +173,9 @@ impl Engine {
             && let Some(i) = l.piece
             && let Some(p) = self.pdf.page.links.get_mut(i)
         {
-            p.rect[2] = w.pos(h, v).0 + margin;
+            let mut raw = l.raw;
+            raw[2] = w.pos(h, v).0;
+            p.rect = Self::transformed_rect(l.matrix, raw, margin);
         }
     }
 
@@ -170,7 +190,8 @@ impl Engine {
                 continue;
             }
             let objnum = self.pdf_alloc_obj(ObjKind::Link);
-            let rect = Self::whatsit_rect(w, ctx, ctx.left, ctx.base, [RUNNING; 3], 0);
+            let raw = Self::whatsit_raw_rect(w, ctx, ctx.left, ctx.base, [RUNNING; 3]);
+            let rect = Self::transformed_rect(w.matrix, raw, 0);
             let l = &self.pdf.active_links[i];
             let piece = LinkPiece {
                 objnum,
@@ -186,6 +207,8 @@ impl Engine {
             l.piece = Some(n);
             l.first_open = false;
             l.continued = true;
+            l.raw = raw;
+            l.matrix = w.matrix;
         }
     }
 
@@ -199,7 +222,9 @@ impl Engine {
         for l in &mut self.pdf.active_links {
             if l.level == w.cur_s && l.first_open {
                 if let Some(p) = l.piece.and_then(|i| self.pdf.page.links.get_mut(i)) {
-                    p.rect[2] = right + l.margin;
+                    let mut raw = l.raw;
+                    raw[2] = right;
+                    p.rect = Self::transformed_rect(l.matrix, raw, l.margin);
                 }
                 l.first_open = false;
             }

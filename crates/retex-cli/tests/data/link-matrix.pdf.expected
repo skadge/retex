@@ -1,0 +1,149 @@
+10: << /Length 976 >>
+BT
+/F1 9.96264 Tf
+1 0 0 1 0 192.334 Tm [(plain)-333(link)]TJ
+ET
+1 0 0 1 9.963 183.479 cm
+q
+0.5 0 0 0.5 0 0 cm
+1 0 0 1 -9.963 -183.479 cm
+BT
+/F1 9.96264 Tf
+1 0 0 1 9.963 183.479 Tm [(scaled)-333(link)]TJ
+ET
+1 0 0 1 55.68 183.479 cm
+Q
+1 0 0 1 -45.717 -6.919 cm
+q
+2 0 0 1 0 0 cm
+1 0 0 1 -9.963 -176.56 cm
+BT
+/F1 9.96264 Tf
+1 0 0 1 9.963 176.56 Tm [(wide)]TJ
+ET
+1 0 0 1 29.888 176.56 cm
+Q
+1 0 0 1 -29.888 -176.56 cm
+BT
+/F1 9.96264 Tf
+1 0 0 1 33.209 176.56 Tm [(xafter)]TJ
+ET
+1 0 0 1 9.963 170.432 cm
+q
+0 1 -1 0 0 0 cm
+1 0 0 1 -9.963 -170.432 cm
+BT
+/F1 9.96264 Tf
+1 0 0 1 9.963 170.432 Tm [(rot)]TJ
+ET
+1 0 0 1 22.72 170.432 cm
+Q
+1 0 0 1 -12.757 -6.918 cm
+q
+0.5 0 0 0.5 0 0 cm
+1 0 0 1 -9.963 -163.514 cm
+BT
+/F1 9.96264 Tf
+1 0 0 1 9.963 163.514 Tm [(x)]TJ
+ET
+1 0 0 1 15.221 163.514 cm
+q
+1 0 0 1 3.321 0 cm
+1 0 0 3 0 0 cm
+1 0 0 1 -18.542 -163.514 cm
+BT
+/F1 9.96264 Tf
+1 0 0 1 18.542 163.514 Tm [(nested)]TJ
+ET
+1 0 0 1 46.271 163.514 cm
+Q
+Q
+1 0 0 1 -36.308 0 cm
+q
+0.5 0 0 0.5 0 0 cm
+Q
+
+[endstream]
+9: << /Type /Page /Contents 10 0 R /Resources 8 0 R /MediaBox [ 0 0 298.879 199.253 ] /Parent 12 0 R /Annots 13 0 R >>
+13: [ 7 0 R 1 0 R 2 0 R 3 0 R 4 0 R 5 0 R 6 0 R ]
+7: << /Type /Annot /Subtype/Text /Rect [ 9.963 163.016 19.925 166.004 ] >>
+1: << /Type /Annot /Rect [ -0.996 189.401 42.231 200.249 ]
+ /Subtype/Link/A<</S/URI/URI(u)>>
+ >>
+2: << /Type /Annot /Rect [ 8.966 182.482 33.818 187.934 ]
+ /Subtype/Link/A<</S/URI/URI(u)>>
+ >>
+3: << /Type /Annot /Rect [ 8.966 175.564 50.81 184.475 ]
+ /Subtype/Link/A<</S/URI/URI(u)>>
+ >>
+4: << /Type /Annot /Rect [ 37.471 175.564 59.693 184.475 ]
+ /Subtype/Link/A<</S/URI/URI(u)>>
+ >>
+5: << /Type /Annot /Rect [ 2.839 169.436 10.959 184.186 ]
+ /Subtype/Link/A<</S/URI/URI(u)>>
+ >>
+6: << /Type /Annot /Rect [ 13.256 162.518 29.113 174.888 ]
+ /Subtype/Link/A<</S/URI/URI(u)>>
+ >>
+8: << /Font << /F1 11 0 R >> /ProcSet [ /PDF /Text ] >>
+14: [500 0 444.4 555.6 444.4 305.6 0 0 277.8 0 527.8 277.8 0 555.6 500 555.6 0 391.7 394.4 388.9 0 0 722.2 527.8 ]
+16: << /Length1 1609 /Length2 11082 /Length3 0 /Length 12691 >>
+%!PS-AdobeFont-1.0: CMR10 003.002
+%%Title: CMR10
+%Version: 003.002
+%%CreationDate: Mon Jul 13 16:17:00 2009
+%%Creator: David M. Jones
+%Copyright: Copyright (c) 1997, 2009 American Mathematical Society
+%Copyright: (<http://www.ams.org>), with Reserved Font Name CMR10.
+% This Font Software is licensed under the SIL Open Font License, Version 1.1.
+% This license is in the accompanying file OFL.txt, and is also
+% available with a FAQ at: http://scripts.sil.org/OFL.
+%%EndComments
+FontDirectory/CMR10 known{/CMR10 findfont dup/UniqueID known{dup
+/UniqueID get 5000793 eq exch/FontType get 1 eq and}{pop false}ifelse
+{save true}{false}ifelse}{false}ifelse
+11 dict begin
+/FontType 1 def
+/FontMatrix [0.001 0 0 0.001 0 0 ]readonly def
+/FontName /TAG+CMR10 def
+/FontBBox {-40 -250 1009 750 }readonly def
+/UniqueID 5000793 def
+/PaintType 0 def
+/FontInfo 9 dict dup begin
+/version (003.002) readonly def
+/Notice (Copyright \050c\051 1997, 2009 American Mathematical Society \050<http://www.ams.org>\051, with Reserved Font Name CMR10.) readonly def
+/FullName (CMR10) readonly def
+/FamilyName (Computer Modern) readonly def
+/Weight (Medium) readonly def
+/ItalicAngle 0 def
+/isFixedPitch false def
+/UnderlinePosition -100 def
+/UnderlineThickness 50 def
+end readonly def
+/Encoding 256 array
+0 1 255 {1 index exch /.notdef put} for
+dup 97 /a put
+dup 99 /c put
+dup 100 /d put
+dup 101 /e put
+dup 102 /f put
+dup 105 /i put
+dup 107 /k put
+dup 108 /l put
+dup 110 /n put
+dup 111 /o put
+dup 112 /p put
+dup 114 /r put
+dup 115 /s put
+dup 116 /t put
+dup 119 /w put
+dup 120 /x put
+readonly def
+currentdict end
+currentfile eexec
+[endstream]
+15: << /Type /FontDescriptor /FontName /TAG+CMR10 /Flags 4 /FontBBox [ -40 -250 1009 750 ] /Ascent 694 /CapHeight 683 /Descent -194 /ItalicAngle 0 /StemV 69 /XHeight 431 /CharSet( /a /c /d /e /f /i /k /l /n /o /p /r /s /t /w /x) /FontFile 16 0 R >>
+11: << /Type /Font /Subtype /Type1 /BaseFont /TAG+CMR10 /FontDescriptor 15 0 R /FirstChar 97 /LastChar 120 /Widths 14 0 R >>
+12: << /Type /Pages  /Count 1 /Kids [ 9 0 R ] >>
+17: << /Type /Catalog /Pages 12 0 R >>
+18: << /Producer (LuaTeX-1.22.0) /Creator (TeX) /CreationDate (D:19700101000000Z) /ModDate (D:19700101000000Z) /Trapped /False /PTEX.FullBanner (This is LuaTeX, Version 1.22.0 (TeX Live 2025/Debian)) >>

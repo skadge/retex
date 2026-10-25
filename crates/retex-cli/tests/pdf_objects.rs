@@ -9,6 +9,8 @@
 //!   order of their objects), with built-in and file encodings, fonts
 //!   sharing a font file and an encoding, and `\pdfvariable gentounicode`;
 //! * `struct-dests`: the numbering of structure destinations of links;
+//! * `link-matrix`: rectangles of links and annotations under
+//!   `\pdfextension setmatrix`;
 //! * `image-order`: images written after the first page or form using
 //!   them, before its resources.
 
@@ -109,6 +111,7 @@ const FIXTURES: &[(&str, &[&str])] = &[
         ],
     ),
     ("struct-dests", &["cmr10.pfb"]),
+    ("link-matrix", &["cmr10.pfb"]),
     (
         "image-order",
         &[
