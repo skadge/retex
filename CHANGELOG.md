@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.0-beta.2 (2026-10-25)
+
+The browser editor goes between the source and the PDF (SyncTeX) and
+follows the PDF's links; more corpus documents are identical to
+lualatex's (571 of 613).
 
 * SyncTeX in the browser editor: a double-click in the PDF preview goes
   to the source line there (in its file), a Ctrl- or Cmd-click in the
