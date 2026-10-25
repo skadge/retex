@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.4.0-beta.1 (2026-10-25)
+
+Bibliographies and indexes without external programs, HTML and Markdown
+output, and a test corpus of 613 documents (arXiv papers and CTAN
+manuals) compared page by page with lualatex.
+
+Highlights:
+
+* **BibTeX, biber and makeindex in process.** retex reimplements the
+  three tools, with the same output byte for byte on almost all of their
+  test cases (BibTeX 1249 of 1249, biber 148 of 149, makeindex 546 of
+  549), so no external program is needed: bibliographies and indexes now
+  work in the browser editor too.
+* **HTML and Markdown output** (experimental), from the same analysis as
+  the ODT output.
+* **The corpus**: 613 documents that lualatex compiles, compared with
+  lualatex's pages as images; the engine fixes it led to are listed
+  below.
+
+Changes:
 
 * BibTeX runs in process: retex-bib reimplements BibTeX 0.99d, with the
   same `.bbl` file byte for byte on every case of the test corpus (1249
@@ -63,6 +82,21 @@
   boxes, paragraph lines, displays and alignment rows appended to a
   vertical list, and `node.prepend_prevdepth` adds TeX's interline glue
   (lua-ul's underlines set the depth of their lines through them).
+* The browser editor: the preview shows the PDF, HTML or Markdown; the
+  examples use biber (the article), BibTeX (the ACM and IEEE papers) and
+  makeindex (a new report with an index); links to the project.
+* `--watch`: page checkpoints that connect late (on a busy machine) are
+  no longer lost, so a rebuild resumes from the page edited.
+* Engine fixes found with the corpus, each compared with LuaTeX's output:
+  `\prevgraf` is that of the innermost vertical list (lineno numbered a
+  phantom line after displays); `\predisplaysize` counts the replacement
+  text of discretionaries; no hyphenation in a glyph run that ends at
+  math, a mark or a discretionary, nor inside a formula's text; the atom
+  after `\middle` is spaced as after a closing delimiter; font expansion
+  stretches the moves of virtual characters; the local fonts of virtual
+  fonts are shared with later `\font` requests of their size; a
+  character substituted in base mode kerns with its new glyph; link and
+  annotation rectangles follow `\pdfextension setmatrix`.
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 
