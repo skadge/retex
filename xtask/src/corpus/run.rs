@@ -6,11 +6,12 @@
 //! oracle does, with the tools a build driver (latexmk) runs between
 //! passes: biber when biblatex's control file changed, BibTeX when the
 //! `.aux` file's bibliography lines changed, and makeindex when the index
-//! entries changed (see [`drive_tools`]). A `.bbl` file shipped with the
-//! source (arXiv asks for one) is kept, unless every database it was made
-//! from is present too. The result (PDF, log, exit status, time) is cached
-//! in `<cache>/reference/<name>/`, keyed by the archive's hash, the main
-//! file, and lualatex's version, so later runs only compile the candidate.
+//! entries or doc's change history changed (see [`drive_tools`]). A
+//! `.bbl` file shipped with the source (arXiv asks for one) is kept,
+//! unless every database it was made from is present too. The result
+//! (PDF, log, exit status, time) is cached in `<cache>/reference/<name>/`,
+//! keyed by the archive's hash, the main file, and lualatex's version, so
+//! later runs only compile the candidate.
 //!
 //! # Candidate
 //!
@@ -56,7 +57,7 @@ pub const STATUSES: &[&str] = &[
 
 /// Version of the reference driver; changing it invalidates cached
 /// reference results.
-const DRIVER_VERSION: u32 = 1;
+const DRIVER_VERSION: u32 = 2;
 
 /// The lualatex reference.
 pub fn lualatex() -> EngineCmd {
@@ -235,6 +236,29 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
         let args: &[&str] = if doc { &["-s", "gind.ist"] } else { &[] };
         if !made_by_document {
             run_if_changed(work, job, "makeindex", args, &entries);
+        }
+    }
+    // doc's change history (`\RecordChanges`), as retex makes it and
+    // l3build does for a package's documentation.
+    let glo = work.join(format!("{job}.glo"));
+    let doc = fs::read(work.join(format!("{job}.log")))
+        .is_ok_and(|log| log.windows(8).any(|w| w == b"/doc.sty"));
+    if doc && let Ok(entries) = fs::read(&glo) {
+        let state = work.join(".xtask-makeindex-glo-state");
+        let key = format!("{:016x}", fnv(&entries));
+        if !fs::read_to_string(&state).is_ok_and(|s| s == key) {
+            let mut cmd = Command::new("makeindex");
+            cmd.args(["-s", "gglo.ist", "-o"])
+                .arg(format!("{job}.gls"))
+                .arg("-t")
+                .arg(format!("{job}.glg"))
+                .arg(format!("{job}.glo"))
+                .current_dir(work);
+            util::deterministic_env(&mut cmd);
+            let out = work.join(".xtask-makeindex-glo.txt");
+            if util::run_logged(&mut cmd, &out, Duration::from_secs(300)).is_ok() {
+                let _ = fs::write(&state, key);
+            }
         }
     }
 }
