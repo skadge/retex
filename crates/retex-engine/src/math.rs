@@ -1613,7 +1613,7 @@ impl Engine {
                 bd.shift = s;
             }
             self.nodes.set_subtype(a, 7);
-            self.append_to_vlist(a);
+            self.append_to_vlist(a, "equation_number");
             let pen = self.new_penalty_node(10000);
             self.tail_append(pen);
         } else {
@@ -1646,7 +1646,7 @@ impl Engine {
         if let Some(bd) = self.nodes.box_data_mut(b) {
             bd.shift = s + d;
         }
-        self.append_to_vlist(b);
+        self.append_to_vlist(b, "equation");
         // The glue or equation number following the display.
         if !a.is_null() && e == 0 && !l {
             let pen = self.new_penalty_node(10000);
@@ -1656,7 +1656,7 @@ impl Engine {
                 bd.shift = s + z - aw;
             }
             self.nodes.set_subtype(a, 7);
-            self.append_to_vlist(a);
+            self.append_to_vlist(a, "equation_number");
             g2 = 0;
         }
         if t != adj_head {

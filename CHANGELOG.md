@@ -59,6 +59,10 @@
 * Stretchy math accents wider than their font's largest variant use the
   font's assembly, as in LuaTeX (unicode-math's `\overbracket`,
   `\underbracket`, `\overbrace` over wide formulas).
+* The `append_to_vlist_filter` callback is called, as in LuaTeX, for
+  boxes, paragraph lines, displays and alignment rows appended to a
+  vertical list, and `node.prepend_prevdepth` adds TeX's interline glue
+  (lua-ul's underlines set the depth of their lines through them).
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

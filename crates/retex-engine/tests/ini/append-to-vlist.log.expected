@@ -1,0 +1,249 @@
+ restricted system commands enabled.
+**append-to-vlist.tex
+(./append-to-vlist.tex
+! Illegal parameter number in definition of \test.
+<to be read again> 
+                   \cr 
+l.26 \halign{#\cr
+                  a\cr b\cr}\par}\showbox0}
+You meant to type ## instead of #, right?
+Or maybe a } was forgotten somewhere earlier, and things
+are all screwed up? I'm going to assume that you meant ##.
+
+AV box hlist -65536000 false
+AV box hlist 0 false
+AV post_linebreak hlist 0 false
+AV equation hlist 0 false
+AV post_linebreak hlist 163840 false
+AV alignment hlist 0 false
+AV alignment hlist 0 false
+> \box0=
+\vbox(78.83331+0.0)x100.0, direction TLT
+.\hbox(6.83331+0.0)x7.50002, direction TLT
+..\rm A
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x7.08336, direction TLT
+..\rm B
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x100.0, glue set 61.66658fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\rm t
+..\rm e
+..\rm x
+..\rm t
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\rm t
+..\rm e
+..\rm x
+..\rm t
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 0.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x100.0, direction TLT
+..\kern47.14236 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\mi x
+..\kern34.36455 (font)
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\rm (
+...\rm 1
+...\rm )
+.\penalty 0
+.\glue(\belowdisplayskip) 0.0
+.\glue(\baselineskip) 5.19446
+.\hbox(4.30554+0.0)x100.0, glue set 78.30551fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\rm m
+..\rm o
+..\rm r
+..\rm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.55557, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.55557, direction TLT
+...\rm a
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x5.55557, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x5.55557, direction TLT
+...\rm b
+..\glue(\tabskip) 0.0
+
+! OK.
+<to be read again> 
+                   \setbox 
+...
+l.27 \test{list}\test{only}
+                           \test{depth}
+
+AV box hlist -65536000 false
+AV box hlist -65536000 false
+AV post_linebreak hlist -65536000 false
+AV equation hlist -65536000 false
+AV post_linebreak hlist -65536000 false
+AV alignment hlist -65536000 false
+AV alignment hlist -65536000 false
+> \box0=
+\vbox(45.37294+0.0)x100.0, direction TLT
+.\hbox(6.83331+0.0)x7.50002, direction TLT
+..\rm A
+.\hbox(6.83331+0.0)x7.08336, direction TLT
+..\rm B
+.\glue(\parskip) 0.0
+.\hbox(6.15079+0.0)x100.0, glue set 61.66658fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\rm t
+..\rm e
+..\rm x
+..\rm t
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\rm t
+..\rm e
+..\rm x
+..\rm t
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 0.0
+.\hbox(7.5+2.5)x100.0, direction TLT
+..\kern47.14236 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\mi x
+..\kern34.36455 (font)
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\rm (
+...\rm 1
+...\rm )
+.\penalty 0
+.\glue(\belowdisplayskip) 0.0
+.\hbox(4.30554+0.0)x100.0, glue set 78.30551fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\rm m
+..\rm o
+..\rm r
+..\rm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+0.0)x5.55557, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.55557, direction TLT
+...\rm a
+..\glue(\tabskip) 0.0
+.\hbox(6.94444+0.0)x5.55557, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x5.55557, direction TLT
+...\rm b
+..\glue(\tabskip) 0.0
+
+! OK.
+<to be read again> 
+                   \setbox 
+...
+l.27 \test{list}\test{only}\test{depth}
+                                       
+
+AV box hlist -65536000 false
+AV box hlist 12345 false
+AV post_linebreak hlist 12345 false
+AV equation hlist 12345 false
+AV post_linebreak hlist 12345 false
+AV alignment hlist 12345 false
+AV alignment hlist 12345 false
+> \box0=
+\vbox(45.37294+0.0)x100.0, direction TLT
+.\hbox(6.83331+0.0)x7.50002, direction TLT
+..\rm A
+.\hbox(6.83331+0.0)x7.08336, direction TLT
+..\rm B
+.\glue(\parskip) 0.0
+.\hbox(6.15079+0.0)x100.0, glue set 61.66658fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\rm t
+..\rm e
+..\rm x
+..\rm t
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\rm t
+..\rm e
+..\rm x
+..\rm t
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 0.0
+.\hbox(7.5+2.5)x100.0, direction TLT
+..\kern47.14236 (font)
+..\hbox(4.30554+0.0)x5.71527, direction TLT
+...\mi x
+..\kern34.36455 (font)
+..\hbox(7.5+2.5)x12.77782, direction TLT
+...\rm (
+...\rm 1
+...\rm )
+.\penalty 0
+.\glue(\belowdisplayskip) 0.0
+.\hbox(4.30554+0.0)x100.0, glue set 78.30551fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\rm m
+..\rm o
+..\rm r
+..\rm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+0.0)x5.55557, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.55557, direction TLT
+...\rm a
+..\glue(\tabskip) 0.0
+.\hbox(6.94444+0.0)x5.55557, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x5.55557, direction TLT
+...\rm b
+..\glue(\tabskip) 0.0
+
+! OK.
+l.27 \test{list}\test{only}\test{depth}
+                                       
+
+)
+No pages of output.
+

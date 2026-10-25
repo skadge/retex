@@ -767,6 +767,43 @@ impl LuaHost for LuaTexHost {
         r.map(|p| live(engine, p)).filter(|p| !p.is_null())
     }
 
+    fn append_to_vlist_filter(
+        &self,
+        engine: &mut Engine,
+        b: retex_engine::nodes::NodeRef,
+        location: &str,
+        prev_depth: i32,
+    ) -> Option<(retex_engine::nodes::NodeRef, Option<i32>)> {
+        let f = callback::get(&self.lua, "append_to_vlist_filter")?;
+        let r = self.lend(engine, |lua| {
+            let bx = Value::UserData(lua.create_userdata(nodelib::LNode(b.0))?);
+            // The last argument (mirrored) is false for the boxes TeX
+            // appends (observed).
+            f.call::<(Value, Value)>((bx, location, prev_depth, false))
+        });
+        match r {
+            Ok((list, depth)) => {
+                let head = match &list {
+                    Value::UserData(u) => u
+                        .borrow::<nodelib::LNode>()
+                        .map(|n| live(engine, retex_engine::nodes::NodeRef(n.0)))
+                        .unwrap_or(retex_engine::nodes::NodeRef::NULL),
+                    _ => retex_engine::nodes::NodeRef::NULL,
+                };
+                let depth = match depth {
+                    Value::Integer(d) => Some(d as i32),
+                    Value::Number(d) => Some(d.round() as i32),
+                    _ => None,
+                };
+                Some((head, depth))
+            }
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                Some((b, None))
+            }
+        }
+    }
+
     fn mlist_to_hlist(
         &self,
         engine: &mut Engine,

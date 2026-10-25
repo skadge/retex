@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+(./dimensions-glue-set.tex
+DM 1,1,0 -> 183334 / 183333
+DM 0.5,1,0 -> 166667 / 166667
+DM 0.333,1,0 -> 161100 / 161100
+DM 1,2,0 -> 88885 / 138886
+DM 0.7,2,0 -> 107219 / 142220
+DM 1,1,1 -> 220001 / 220001
+DM 2.5,1,1 -> 325003 / 325003
+DM 1,0,0 -> 150000 / 150000
+DM 0.6,2,1 -> 150000 / 150000
+DM n 150000 / 150000)
+No pages of output.
+Transcript written on dimensions-glue-set.log.

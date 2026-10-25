@@ -206,6 +206,21 @@ pub trait LuaHost {
         None
     }
 
+    /// Calls the `append_to_vlist_filter` callback for box `b`, about to be
+    /// appended to a vertical list at `location` (`box`, `post_linebreak`,
+    /// `equation`, `equation_number`, `alignment`) after `prev_depth`:
+    /// `None` if none is set; else the list to append instead (null for
+    /// none) and the new `\prevdepth`, if it gave one.
+    fn append_to_vlist_filter(
+        &self,
+        _engine: &mut Engine,
+        _b: nodes::NodeRef,
+        _location: &str,
+        _prev_depth: i32,
+    ) -> Option<(nodes::NodeRef, Option<i32>)> {
+        None
+    }
+
     /// Calls the `mlist_to_hlist` callback on math list `head` in style
     /// `style` (0–7); `None` if the callback failed or none is set.
     fn mlist_to_hlist(

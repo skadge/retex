@@ -611,7 +611,7 @@ impl Engine {
             let first = self.filter_list("hpack_filter", first, "fin_row");
             let p = self.hpack(first, PackSpec::NATURAL);
             self.pop_nest();
-            self.append_to_vlist(p);
+            self.append_to_vlist(p, "alignment");
             let (ah, at) = (self.al().adj_head, self.al().adj_tail);
             if ah != at {
                 let f = self.nodes.next(ah);

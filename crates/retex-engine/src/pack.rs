@@ -452,6 +452,51 @@ impl Engine {
         (w, h, d)
     }
 
+    /// Like [`natural_dimensions`](Self::natural_dimensions), with the
+    /// glue set as in a box with `glue_set`, `sign` (1 stretching, 2
+    /// shrinking) and `order` (`node.dimensions` with glue settings).
+    /// Observed: the glue widths are rounded as TeX outputs a box
+    /// (§625), from the running total of the stretch or shrink.
+    pub fn set_dimensions(
+        &self,
+        mut p: NodeRef,
+        stop: NodeRef,
+        glue_set: f64,
+        sign: i32,
+        order: i32,
+    ) -> (i32, i32, i32) {
+        let (mut w, mut h, mut d) = (0i64, 0i32, 0i32);
+        let (mut cur_glue, mut cur_g) = (0f64, 0i64);
+        while !p.is_null() && p != stop {
+            if let NodeData::Glue { spec, .. } = self.nodes.data(p) {
+                let mut wd = i64::from(spec.width) - cur_g;
+                let set = match sign {
+                    1 if i32::from(spec.stretch_order) == order => {
+                        cur_glue += f64::from(spec.stretch);
+                        true
+                    }
+                    2 if i32::from(spec.shrink_order) == order => {
+                        cur_glue -= f64::from(spec.shrink);
+                        true
+                    }
+                    _ => false,
+                };
+                if set {
+                    cur_g = (glue_set * cur_glue).clamp(-1e9, 1e9).round() as i64;
+                }
+                wd += cur_g;
+                w += wd;
+            } else {
+                let (pw, ph, pd) = self.natural_dimensions(p, self.nodes.next(p));
+                w += i64::from(pw);
+                h = h.max(ph);
+                d = d.max(pd);
+            }
+            p = self.nodes.next(p);
+        }
+        (w as i32, h, d)
+    }
+
     /// Width, height and depth of a node in a discretionary text.
     fn simple_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {

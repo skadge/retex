@@ -1,0 +1,28 @@
+% The append_to_vlist_filter callback: called for boxes, paragraph lines,
+% displays and alignment rows appended to a vertical list, with the
+% location and \prevdepth; what it returns is appended without interline
+% glue, and \prevdepth becomes the depth it returns (unchanged without
+% one). node.prepend_prevdepth adds TeX's interline glue.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\font\rm=cmr10 \rm \textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\font\mi=cmmi10 \textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\font\sy=cmsy10 \textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\font\ex=cmex10 \textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\hsize=100pt \baselineskip=12pt \parfillskip=0pt plus 1fil \tracingonline=1
+\showboxdepth=10 \showboxbreadth=100
+\directlua{
+  function avtest(mode)
+    callback.register("append_to_vlist_filter", function(b, loc, pd, mirrored)
+      texio.write_nl("AV " .. loc .. " " .. node.type(b.id) .. " " .. pd .. " " .. tostring(mirrored))
+      if mode == "only" then return b end
+      if mode == "depth" then return b, 12345 end
+      local h, d = node.prepend_prevdepth(b, pd)
+      return h, d
+    end)
+  end}
+\def\test#1{\directlua{avtest("#1")}%
+\setbox0\vbox{\hbox{A}\hbox{B}text text $$x\eqno(1)$$ more\par
+\halign{#\cr a\cr b\cr}\par}\showbox0}
+\test{list}\test{only}\test{depth}
+\end

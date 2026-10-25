@@ -1657,7 +1657,7 @@ impl Engine {
             }
             self.append_adjust_material(pre_h);
             self.notify_callback("contribute_filter", "box");
-            self.append_to_vlist(just_box);
+            self.append_to_vlist(just_box, "post_linebreak");
             let adj_h = self.ts.adjust_head;
             if !adj_h.is_null() && !self.nodes.next(adj_h).is_null() {
                 self.notify_callback("contribute_filter", "adjust");

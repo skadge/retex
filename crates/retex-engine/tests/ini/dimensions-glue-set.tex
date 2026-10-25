@@ -1,0 +1,18 @@
+% node.dimensions with glue settings (glue_set, sign, order): the glue is
+% set as TeX outputs a box, rounded from the running total of the stretch
+% or shrink (lua-ul measures its underlines so); direct nodes are numbers.
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+local d = node.direct
+local function g(w, st, sh, so, ho)
+  local n = d.new("glue") d.setglue(n, w, st, sh, so or 0, ho or 0) return n
+end
+local a = g(100000, 33333, 11111) local b = g(50000, 70001, 3, 1, 0) local c = g(0, 1, 50001)
+d.setlink(a, b) d.setlink(b, c)
+for _, args in ipairs{{1, 1, 0}, {0.5, 1, 0}, {0.333, 1, 0}, {1, 2, 0}, {0.7, 2, 0}, {1, 1, 1}, {2.5, 1, 1}, {1, 0, 0}, {0.6, 2, 1}} do
+  local w = d.dimensions(args[1], args[2], args[3], a)
+  local w2 = d.dimensions(args[1], args[2], args[3], a, c)
+  texio.write_nl("DM " .. table.concat(args, ",") .. " -> " .. w .. " / " .. w2)
+end
+texio.write_nl("DM n " .. d.dimensions(a) .. " / " .. d.dimensions(a, c))}
+\end

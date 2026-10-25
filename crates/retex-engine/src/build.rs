@@ -890,7 +890,7 @@ impl Engine {
             let h = self.ts.pre_adjust_head;
             self.append_adjust_list(h);
         }
-        self.append_to_vlist(b);
+        self.append_to_vlist(b, "box");
         if active {
             let h = self.ts.adjust_head;
             self.append_adjust_list(h);
@@ -1709,24 +1709,53 @@ impl Engine {
     }
 
     /// Appends a box to the current vertical list with interline glue
-    /// (`append_to_vlist`).
-    pub fn append_to_vlist(&mut self, b: NodeRef) {
+    /// (`append_to_vlist`). With an `append_to_vlist_filter` callback
+    /// (told `location`), the list it returns is appended instead, with
+    /// no interline glue of the engine's, and `\prevdepth` becomes the
+    /// depth it returns, if any (observed: unchanged otherwise).
+    pub fn append_to_vlist(&mut self, b: NodeRef, location: &str) {
         let pd = self.cur_list().prev_depth;
-        if pd > IGNORE_DEPTH {
-            let bs = self.eqtb.glue(gp::BASELINESKIP);
-            let h = self.node_height(b);
-            let d = bs.width - pd - h;
-            let p = if d < self.eqtb.dimen(dp::LINESKIPLIMIT) {
-                self.new_param_glue(glue_sub::LINE_SKIP)
-            } else {
-                let g = Glue { width: d, ..bs };
-                self.new_glue_node(g, glue_sub::BASELINE_SKIP)
-            };
+        if let Some(h) = self.lua.clone()
+            && h.has_callback("append_to_vlist_filter")
+        {
+            if let Some((list, depth)) = h.append_to_vlist_filter(self, b, location, pd) {
+                let mut p = list;
+                while !p.is_null() {
+                    let next = self.nodes.next(p);
+                    self.tail_append(p);
+                    p = next;
+                }
+                if let Some(d) = depth {
+                    self.cur_list_mut().prev_depth = d;
+                }
+            }
+            return;
+        }
+        if let Some(p) = self.interline_glue(b, pd) {
             self.tail_append(p);
         }
         self.tail_append(b);
         let d = self.node_depth(b);
         self.cur_list_mut().prev_depth = d;
+    }
+
+    /// The interline glue before box `b` after depth `prev_depth`:
+    /// `\baselineskip` less the depth and the box's height, or
+    /// `\lineskip` below `\lineskiplimit`; none after the ignored depth
+    /// (also `node.prepend_prevdepth`).
+    pub fn interline_glue(&mut self, b: NodeRef, prev_depth: i32) -> Option<NodeRef> {
+        if prev_depth <= IGNORE_DEPTH {
+            return None;
+        }
+        let bs = self.eqtb.glue(gp::BASELINESKIP);
+        let h = self.node_height(b);
+        let d = bs.width - prev_depth - h;
+        Some(if d < self.eqtb.dimen(dp::LINESKIPLIMIT) {
+            self.new_param_glue(glue_sub::LINE_SKIP)
+        } else {
+            let g = Glue { width: d, ..bs };
+            self.new_glue_node(g, glue_sub::BASELINE_SKIP)
+        })
     }
 
     /// Right braces closing box groups and other non-simple groups

@@ -1543,6 +1543,32 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         })?,
     )?;
     t.set(
+        "prepend_prevdepth",
+        // The box with the interline glue TeX would put before it after
+        // depth `pd`, and the box's depth (as LuaTeX: for an
+        // append_to_vlist_filter callback).
+        lua.create_function(move |lua, (n, pd): (Value, Option<i64>)| {
+            let Some(n) = to_ref(&n) else {
+                return Ok(MultiValue::from_iter([Value::Nil]));
+            };
+            let pd = pd.unwrap_or(i64::from(retex_engine::maincontrol::IGNORE_DEPTH)) as i32;
+            let (head, depth) = with_engine(lua, |e| {
+                let depth = e.node_depth(n);
+                match e.interline_glue(n, pd) {
+                    Some(g) => {
+                        e.nodes.link(g, n);
+                        (g, depth)
+                    }
+                    None => (n, depth),
+                }
+            })?;
+            Ok(MultiValue::from_iter([
+                wrap(lua, head, direct)?,
+                Value::Integer(i64::from(depth)),
+            ]))
+        })?,
+    )?;
+    t.set(
         "remove",
         lua.create_function(move |lua, (h, c): (Value, Value)| {
             // Observed: without a node to remove, the head comes back.
@@ -1744,13 +1770,32 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "dimensions",
         lua.create_function(|lua, args: MultiValue| {
             // dimensions([glue_set, glue_sign, glue_order,] n [, t]): the
-            // natural size of the list from n up to t (exclusive).
-            let refs: Vec<NodeRef> = args.iter().filter_map(to_ref).collect();
+            // size of the list from n up to t (exclusive), its glue set
+            // as given. Direct nodes are numbers too, so four or more
+            // arguments start with the glue settings.
+            let args: Vec<Value> = args.into_iter().collect();
+            let (set, rest) = if args.len() >= 4 {
+                let num = |v: &Value| match v {
+                    Value::Integer(i) => *i as f64,
+                    Value::Number(f) => *f,
+                    _ => 0.0,
+                };
+                (
+                    Some((num(&args[0]), num(&args[1]) as i32, num(&args[2]) as i32)),
+                    &args[3..],
+                )
+            } else {
+                (None, &args[..])
+            };
+            let refs: Vec<NodeRef> = rest.iter().filter_map(to_ref).collect();
             let Some(&first) = refs.first() else {
                 return Ok((0, 0, 0));
             };
             let stop = refs.get(1).copied().unwrap_or(NodeRef::NULL);
-            with_engine(lua, |e| e.natural_dimensions(first, stop))
+            with_engine(lua, |e| match set {
+                Some((gs, sign, order)) => e.set_dimensions(first, stop, gs, sign, order),
+                None => e.natural_dimensions(first, stop),
+            })
         })?,
     )?;
     t.set(
