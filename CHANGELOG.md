@@ -21,6 +21,9 @@
 * `\ignoreligaturesinfont` takes a font and no value, as in LuaTeX
   (microtype's `\DisableLigatures` stopped with "Missing number"), and
   the font then makes no ligatures.
+* `\letterspacefont` makes a letterspaced font (it was the font itself),
+  as microtype's `\textls` and letterspaced small caps ask for with
+  TeX metric fonts.
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

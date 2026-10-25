@@ -1,0 +1,16 @@
+% \letterspacefont: a new font each time, every character wider by the
+% amount in thousandths of a quad, drawn after a move of half that width
+% scaled again by the size over 16pt (a virtual font); kerns, ligatures,
+% heights and parameters are the font's; the name gets `+100ls'.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", {"letterspacefont", "fontcharwd", "fontcharht", "fontcharic"})}
+\font\a=cmr10 \letterspacefont\b=\a 100 \letterspacefont\c\a -50
+\font\t=cmtt10 at 12pt \letterspacefont\u=\t 400
+\message{[\fontname\b|\fontname\c|\fontname\u]}
+\message{[\the\fontcharwd\a`A|\the\fontcharwd\b`A|\the\fontcharwd\c`A]}
+\message{[\the\fontcharht\b`A|\the\fontcharic\b`f|\the\fontdimen2\b|\the\fontdimen6\b]}
+\letterspacefont\d=\a 100 \message{[\ifx\b\d same\else different\fi]}
+\showboxdepth=10 \showboxbreadth=100 \tracingonline=1
+\setbox0\hbox{\a A\b AV fi\c AV\u AB\a A}\showbox0
+\shipout\box0
+\end
