@@ -1,0 +1,24 @@
+% Output line wrapping: BibTeX breaks .bbl lines longer than 79 characters
+% at spaces, and cannot break long words. Written for retex's test suite
+% (CC0).
+
+@misc{long-words,
+  author = {Alice Alpha},
+  title = {Averyveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryverylongwordwithoutspaces and then short words},
+  howpublished = {\url{https://example.org/a/very/long/path/without/any/space/at/all/that/goes/on/and/on/index.html}}}
+@misc{exactly-79,
+  author = {Bob Beta},
+  title = {aaaaaaaaa bbbbbbbbb ccccccccc ddddddddd eeeeeeeee fffffffff ggggggggg hhhhhhhhh iiiiiiiii jjjjjjjjj kkkkkkkkk lllllllll mmmmmmmmm nnnnnnnnn ooooooooo ppppppppp}}
+@misc{tilde-breaks,
+  author = {Carol Gamma},
+  title = {Ties~do~not~break~lines~but~spaces~do~and~this~title~uses~only~ties~between~its~many~words~so~that~it~is~long}}
+@misc{tabs-newlines,
+  author = {Dan Delta},
+  title = {Tabs	and
+  newlines	in a field	value   collapse   to single spaces when read, and the line is long enough to wrap}}
+@misc{utf8-wrap,
+  author = {Émile Ödön},
+  title = {Ééééééééé Ééééééééé Ééééééééé Ééééééééé Ééééééééé Ééééééééé Ééééééééé Ééééééééé Ééééééééé}}
+@misc{braces-wrap,
+  author = {Eve Epsilon},
+  title = {{A braced group that is long enough to need a break inside the braces themselves, and more text after it}}}

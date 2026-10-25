@@ -1,0 +1,64 @@
+% Name parsing: the parts (First, von, Last, Jr), their separators, braces,
+% accents and the "and" separator. Written for retex's test suite (CC0).
+
+@misc{first-last,       author = {Donald Ervin Knuth}}
+@misc{last-first,       author = {Knuth, Donald Ervin}}
+@misc{initials,         author = {D. E. Knuth}}
+@misc{initials-tight,   author = {D.E. Knuth}}
+@misc{ties,             author = {Donald~E.~Knuth}}
+@misc{von-first,        author = {Ludwig van Beethoven}}
+@misc{von-comma,        author = {van Beethoven, Ludwig}}
+@misc{von-multi,        author = {Charles Louis Xavier Joseph de la Vall{\'e}e Poussin}}
+@misc{von-multi-comma,  author = {de la Vall{\'e}e Poussin, Charles Louis Xavier Joseph}}
+@misc{von-only-lower,   author = {jean de la fontaine}}
+@misc{von-capital,      author = {Jean De La Fontaine}}
+@misc{von-braced,       author = {{von Neumann}, John}}
+@misc{von-braced-last,  author = {John {von Neumann}}}
+@misc{von-in-brace-low, author = {Ludwig {van} Beethoven}}
+@misc{von-brace-upper,  author = {Ludwig {V}an Beethoven}}
+@misc{von-special-low,  author = {Ludwig {\noop{a}V}an Beethoven}}
+@misc{von-accent-low,   author = {Jean {\'e}l{\'e}gant Dupont}}
+@misc{jr-comma,         author = {Ford, Jr., Henry}}
+@misc{jr-von,           author = {van der Ford, III, Henry}}
+@misc{empty-jr,         author = {Ford, , Henry}}
+@misc{last-only,        author = {Aristotle}}
+@misc{corporate,        author = {{Barnes and Noble, Inc.}}}
+@misc{corporate-and,    author = {{Barnes and Noble, Inc.} and Smith, John}}
+@misc{multi-word-last,  author = {Brinch Hansen, Per}}
+@misc{multi-word-last2, author = {Per Brinch Hansen}}
+@misc{hyphen-first,     author = {Jean-Paul Sartre}}
+@misc{hyphen-initials,  author = {J.-P. Sartre}}
+@misc{hyphen-lower,     author = {Jean-paul Sartre}}
+@misc{hyphen-last,      author = {Marie Sk{\l}odowska-Curie}}
+@misc{relax-initial,    author = {{\relax Ch}ristopher Columbus}}
+@misc{accent-first,     author = {{\'E}mile Zola}}
+@misc{accent-cmd,       author = {{\AA}ngstr{\"o}m, Anders Jonas}}
+@misc{accent-nobrace,   author = {\AA ngstr\"om, Anders Jonas}}
+@misc{accent-special,   author = {{\v{S}}imon {\v{C}}ech}}
+@misc{utf8-first,       author = {Émile Zola}}
+@misc{utf8-last,        author = {Øyvind Ålesund}}
+@misc{utf8-von,         author = {Émile ødegaard Zola}}
+@misc{utf8-initials,    author = {Ögmundur Ásgeirsson and Łukasz Żółć}}
+@misc{two-authors,      author = {Alice Alpha and Bob Beta}}
+@misc{three-authors,    author = {Alice Alpha and Bob Beta and Carol Gamma}}
+@misc{others,           author = {Alice Alpha and others}}
+@misc{others-only,      author = {others}}
+@misc{and-upper,        author = {Alice Alpha AND Bob Beta}}
+@misc{and-mixed,        author = {Alice Alpha aNd Bob Beta}}
+@misc{and-in-word,      author = {Sandy Anderson and Andrea Band}}
+@misc{and-tie,          author = {Alice Alpha~and~Bob Beta}}
+@misc{spaces,           author = {   Donald     Ervin
+                                     Knuth   }}
+@misc{tabs,             author = {Donald	Ervin	Knuth}}
+@misc{empty-author,     author = {}}
+@misc{space-author,     author = { }}
+@misc{brace-group,      author = {{Ludwig van} Beethoven}}
+@misc{brace-whole,      author = {{Ludwig van Beethoven}}}
+@misc{nested-braces,    author = {{{Ludwig} van} Beethoven}}
+@misc{digit-von,        author = {Juan 1st Carlos}}
+@misc{lower-last,       author = {Alice alpha}}
+@misc{all-lower-comma,  author = {alpha, alice}}
+@misc{math-name,        author = {Albert $\alpha$ Einstein}}
+@misc{dash-sep,         author = {Smith--Jones, Jane}}
+@misc{many-names,       author = {A One and B Two and C Three and D Four and E Five and F Six and G Seven and H Eight}}
+@misc{editor-too,       author = {Alice Alpha}, editor = {Bob Beta and others}}

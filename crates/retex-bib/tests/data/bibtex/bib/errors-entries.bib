@@ -1,0 +1,37 @@
+% Errors that BibTeX recovers from, each followed by a correct entry.
+% Written for retex's test suite (CC0).
+
+@misc{ok-1, title = {OK one}}
+@misc{missing-comma title = {No comma after the key}}
+@misc{ok-2, title = {OK two}}
+@misc{missing-equals, title {No equals sign}}
+@misc{ok-3, title = {OK three}}
+@misc{unknown-macro, title = undefinedmacro}
+@misc{ok-4, title = {OK four}}
+@misc{duplicate, title = {First duplicate}}
+@misc{duplicate, title = {Second duplicate}}
+@misc{DUPLICATE, title = {Case-variant duplicate}}
+@misc{ok-5, title = {OK five}}
+@misc{repeated-field, title = {First}, title = {Second}}
+@misc{ok-6, title = {OK six}}
+@misc{, title = {Empty key}}
+@misc{ok-7, title = {OK seven}}
+@misc{bad-value, title = }
+@misc{ok-8, title = {OK eight}}
+@misc{bad-concat, title = {a} # }
+@misc{ok-9, title = {OK nine}}
+@unknowntype{unknown-type, title = {Unknown entry type}}
+@misc{ok-10, title = {OK ten}}
+@misc{quote-unbalanced, title = "a {b" c}"}
+@misc{ok-11, title = {OK eleven}}
+@misc{bad-field-name, 1title = {Field name starting with a digit}}
+@misc{ok-12, title = {OK twelve}}
+@misc{wrong-close, title = {Wrong closing delimiter})
+@misc{ok-13, title = {OK thirteen}}
+@ misc{space-after-at, title = {Space after the at sign}}
+@misc{ok-14, title = {OK fourteen}}
+@misc{string-in-key, title = {x} @string{late = "late"}}
+@misc{ok-15, title = {OK fifteen}}
+@string{bad string = "x"}
+@misc{ok-16, title = {OK sixteen}}
+@misc{ok-17, title = {OK seventeen}, note = late}

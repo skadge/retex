@@ -1,0 +1,29 @@
+% Sorting: equal sort keys (the sort is stable), case, accents and purified
+% sort keys, numbers, labels that need a suffix (alpha's 'a', 'b').
+% Written for retex's test suite (CC0).
+
+@book{same-1, author = {John Smith}, title = {Same Title}, year = 2000, publisher = {P}}
+@book{same-2, author = {John Smith}, title = {Same Title}, year = 2000, publisher = {P}}
+@book{same-3, author = {John Smith}, title = {Same Title}, year = 2000, publisher = {P}}
+@book{case-lower, author = {john smith}, title = {Lower}, year = 2000, publisher = {P}}
+@book{case-upper, author = {JOHN SMITH}, title = {Upper}, year = 2000, publisher = {P}}
+@book{accent-a, author = {{\"A}rger, Hans}, title = {A}, year = 1990, publisher = {P}}
+@book{accent-b, author = {Arger, Hans}, title = {B}, year = 1990, publisher = {P}}
+@book{accent-c, author = {Ärger, Hans}, title = {C}, year = 1990, publisher = {P}}
+@book{accent-d, author = {Zander, Hans}, title = {D}, year = 1990, publisher = {P}}
+@book{von-sort, author = {van der Berg, Anna}, title = {Von}, year = 1990, publisher = {P}}
+@book{von-sort-2, author = {Berg, Anna}, title = {Von 2}, year = 1990, publisher = {P}}
+@book{noopsort, author = {{\noopsort{Zz}}Aardvark, Bo}, title = {Noopsort}, year = 1990, publisher = {P}}
+@book{year-1999, author = {Mia Kay}, title = {T}, year = 1999, publisher = {P}}
+@book{year-2001, author = {Mia Kay}, title = {T}, year = 2001, publisher = {P}}
+@book{year-0999, author = {Mia Kay}, title = {T}, year = 999, publisher = {P}}
+@book{no-author, title = {No Author Here}, year = 2002, publisher = {P}}
+@book{key-field, key = {Kkey}, title = {Key Field}, year = 2002, publisher = {P}}
+@book{editor-only, editor = {Eddie Tor}, title = {Edited}, year = 2002, publisher = {P}}
+@book{alpha-1, author = {Knuth, Donald}, title = {One}, year = 1984, publisher = {P}}
+@book{alpha-2, author = {Knuth, Donald}, title = {Two}, year = 1984, publisher = {P}}
+@book{alpha-3, author = {Knuth, Donald}, title = {Three}, year = 1984, publisher = {P}}
+@book{alpha-many, author = {Alpha, A. and Beta, B. and Gamma, C. and Delta, D. and Epsilon, E.}, title = {Many}, year = 1984, publisher = {P}}
+@book{alpha-others, author = {Alpha, A. and others}, title = {Others}, year = 1984, publisher = {P}}
+@book{utf8-sort, author = {Ørsted, Hans}, title = {UTF-8}, year = 1820, publisher = {P}}
+@book{digit-name, author = {{3M} Company}, title = {Digits}, year = 2000, publisher = {P}}

@@ -1,0 +1,55 @@
+% The database syntax: string macros, concatenation, preambles, comments
+% (an at sign starts an entry even in a TeX comment), parentheses as delimiters, quotes, numbers, month macros, text between
+% entries. Written for retex's test suite (CC0).
+
+Text before the first entry is a comment.
+
+@string{acm = "Association for Computing Machinery"}
+@STRING{ieee = {IEEE}}
+@String(pub = acm # " and " # ieee)
+@string{empty = ""}
+@string{twice = "first"}
+@string{twice = "second"}
+@string{nested = "outer " # pub}
+@preamble{"\newcommand{\noopsort}[1]{} "}
+@PREAMBLE{ "\newcommand{\singleletter}[1]{#1} " # "\providecommand{\x}{y}" }
+@preamble("\def\z{parens}")
+
+@comment{this is a comment @misc{not-an-entry, title={x}}}
+@Comment this one has no braces
+
+@misc{macro,       title = acm}
+@misc{macro-upper, title = ACM}
+@misc{concat,      title = "The " # acm # " Press"}
+@misc{concat-num,  title = "Volume " # 3}
+@misc{nested,      title = nested}
+@misc{twice,       title = twice}
+@misc{empty-macro, title = empty # "x" # empty}
+@misc{months,      title = jan # " " # feb # " " # mar # " " # apr # " " # may # " " # jun # " " # jul # " " # aug # " " # sep # " " # oct # " " # nov # " " # dec}
+@misc{number,      title = 2024, note = 007}
+@misc{quotes,      title = "Quoted {"}inner{"} text"}
+@misc{quote-brace, title = "Braces {inside} quotes"}
+@misc{brace-quote, title = {Quotes "inside" braces}}
+@misc(parens,      title = {Parenthesis delimiters})
+@misc(parens-brace, title = {A ) inside} )
+@MISC{upper-type,  TITLE = {Upper case type and field}}
+@misc{spaces ,  title   =   {  Spaces   around
+     and   inside  } , }
+@misc{trailing-comma, title = {Trailing comma},}
+@misc{no-fields}
+@misc{key-chars:a/b-c_d.e+f, title = {Key characters}}
+@misc{Key-Case,    title = {Mixed case key}}
+@misc{multiline,   title = {Line one
+  line two
+
+  after an empty line}}
+@misc{tab,         title = {Tab	inside}}
+@misc{all-fields,
+  address = {Address}, annote = {Annote}, author = {Alice Alpha},
+  booktitle = {Booktitle}, chapter = {3}, edition = {Second},
+  editor = {Bob Beta}, howpublished = {Howpublished}, institution = {Inst},
+  journal = {Journal}, key = {Key}, month = jun, note = {Note}, number = {7},
+  organization = {Org}, pages = {1--10}, publisher = {Publisher},
+  school = {School}, series = {Series}, type = {Type}, volume = {12},
+  year = {2001}, url = {https://example.org/}, doi = {10.1000/xyz}}
+Text after the last entry.

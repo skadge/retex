@@ -1,0 +1,118 @@
+# BibTeX unit cases: each line is a run of BibTeX on a generated .aux file.
+#
+#   name  style  bibs  citations  [options...]
+#
+# bibs is a comma-separated list of databases (bib/NAME.bib, else installed);
+# style is bst/NAME.bst, else an installed style; citations is a
+# comma-separated list of keys in citation order, `*` citing every entry
+# (it may be combined with keys); options are passed to bibtex
+# (-min-crossrefs=N). The .aux files under aux/ are run as they are.
+# See docs/bib.md.
+
+# Names: format.name$ and num.names$, then the standard styles.
+names-probe           probe-names     names              *
+names-probe-utf8      probe-names     utf8               *
+names-probe-latin1    probe-names     latin1             *
+names-probe-crossref  probe-names     crossref           *
+names-probe-errors    probe-names     names-errors       *
+names-plain-errors    plain           names-errors       *
+names-plain           plain           names              *
+names-alpha           alpha           names              *
+names-abbrv           abbrv           names              *
+names-plainnat        plainnat        names              *
+names-apalike         apalike         names              *
+names-ieeetran        IEEEtran        names              *
+
+# String functions.
+strings-probe         probe-strings   strings            *
+strings-probe-utf8    probe-strings   utf8               *
+strings-probe-latin1  probe-strings   latin1             *
+strings-probe-wrap    probe-strings   wrap               *
+strings-plain         plain           strings            *
+strings-alpha         alpha           strings            *
+
+# The database parser: macros, concatenation, preambles, delimiters.
+fields-macros         probe-fields    macros             *
+fields-crossref       probe-fields    crossref           *
+fields-wrap           probe-fields    wrap               *
+fields-rich           probe-fields    rich               *
+macros-plain          plain           macros             *
+macros-alpha          alpha           macros             *
+
+# The stack machine and the remaining built-in functions; SORT, REVERSE.
+builtins-sorting      probe-builtins  sorting            *
+builtins-rich         probe-builtins  rich               *
+builtins-subset       probe-builtins  rich               book-full,article-full,misc-nothing
+
+# Cross-references and -min-crossrefs.
+crossref-one          plain           crossref           paper-a
+crossref-two          plain           crossref           paper-a,paper-b
+crossref-two-min3     plain           crossref           paper-a,paper-b      -min-crossrefs=3
+crossref-one-min1     plain           crossref           paper-a              -min-crossrefs=1
+crossref-explicit     plain           crossref           paper-a,proc
+crossref-target-first plain           crossref           proc,paper-a
+crossref-all          plain           crossref           *
+crossref-all-alpha    alpha           crossref           *
+crossref-all-abbrv    abbrv           crossref           *
+crossref-all-natbib   plainnat        crossref           *
+crossref-chain        plain           crossref,crossref-errors  chain-a
+crossref-chain-fields probe-fields    crossref,crossref-errors  chain-a,chain-b
+crossref-case         plain           crossref,crossref-errors  case-mismatch
+crossref-missing      plain           crossref,crossref-errors  missing-target
+crossref-self         plain           crossref,crossref-errors  self-ref
+crossref-fields-one   probe-fields    crossref           paper-a,paper-c,chapter-a,inbook-a,article-x
+crossref-fields-min1  probe-fields    crossref           paper-a,paper-c      -min-crossrefs=1
+crossref-incollection plain           crossref           chapter-a,inbook-a,article-x,crossref-first
+crossref-errors-all   plain           crossref,crossref-errors *
+crossref-errors-probe probe-fields    crossref,crossref-errors *
+
+# Sorting (stable on equal keys), labels, citation order.
+sorting-plain         plain           sorting            *
+sorting-alpha         alpha           sorting            *
+sorting-abbrv         abbrv           sorting            *
+sorting-unsrt         unsrt           sorting            *
+sorting-plainnat      plainnat        sorting            *
+sorting-apalike       apalike         sorting            *
+sorting-amsplain      amsplain        sorting            *
+sorting-unsrt-order   unsrt           sorting            year-2001,same-3,same-1,alpha-2,same-2
+sorting-cite-then-all unsrt           sorting            alpha-3,alpha-1,*
+sorting-alpha-subset  alpha           sorting            alpha-3,alpha-1,alpha-2,alpha-many,alpha-others
+
+# 8-bit input: UTF-8 and Latin-1 bytes.
+utf8-plain            plain           utf8               *
+utf8-alpha            alpha           utf8               *
+utf8-plainnat         plainnat        utf8               *
+utf8-ieeetran         IEEEtran        utf8               *
+utf8-apalike          apalike         utf8               *
+latin1-alpha          alpha           latin1             *
+latin1-plain          plain           latin1             *
+
+# Output line wrapping.
+wrap-plain            plain           wrap               *
+wrap-unsrt            unsrt           wrap               *
+wrap-plainnat         plainnat        wrap               *
+
+# Errors and warnings.
+errors-entries        plain           errors-entries     *
+errors-entries-fields probe-fields    errors-entries     *
+errors-eof            plain           errors-eof         *
+errors-braces         plain           errors-braces      *
+errors-braces-fields  probe-fields    errors-braces      *
+missing-plain         plain           fields-missing     *
+missing-alpha         alpha           fields-missing     *
+missing-plainnat      plainnat        fields-missing     *
+missing-ieeetran      IEEEtran        fields-missing     *
+missing-amsplain      amsplain        fields-missing     *
+error-stack           error-stack     strings            plain,lower
+error-parse           error-parse     strings            plain
+cite-undefined        plain           rich               book-full,nosuchkey,article-full
+cite-case-mismatch    plain           rich               book-full,BOOK-FULL
+cite-all-and-keys     plain           rich               book-full,*,article-full
+
+# The style sweep's own database with the standard styles.
+rich-plain            plain           rich               *
+rich-unsrt            unsrt           rich               *
+rich-alpha            alpha           rich               *
+rich-abbrv            abbrv           rich               *
+rich-plainnat         plainnat        rich               *
+rich-ieeetran         IEEEtran        rich               *

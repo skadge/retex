@@ -1,0 +1,36 @@
+% Cross-references: inherited fields, min_crossrefs, entries cited directly
+% and through others; the bad ones are in crossref-errors.bib. Written for
+% retex's test suite (CC0).
+
+@inproceedings{paper-a,
+  author = {Alice Alpha}, title = {First Paper}, pages = {1--10},
+  crossref = {proc}}
+@inproceedings{paper-b,
+  author = {Bob Beta}, title = {Second Paper}, pages = {11--20},
+  crossref = {proc}}
+@inproceedings{paper-c,
+  author = {Carol Gamma}, title = {Third Paper}, pages = {21--30},
+  booktitle = {Own Booktitle Wins}, crossref = {proc}}
+@incollection{chapter-a,
+  author = {Dan Delta}, title = {A Chapter}, chapter = {2},
+  crossref = {coll}}
+@inbook{inbook-a,
+  author = {Eve Epsilon}, title = {Inbook}, pages = {5}, crossref = {book-x}}
+@article{article-x,
+  author = {Fay Zeta}, title = {Article with a journal crossref},
+  crossref = {journal-issue}, pages = {3--4}}
+@proceedings{proc,
+  editor = {Pat Lambda and Quinn Mu}, title = {Proceedings of the Conference},
+  booktitle = {Proceedings of the Conference}, publisher = {Conf Press},
+  address = {Lyon}, year = 2005, month = sep, volume = {42},
+  series = {Lecture Notes}}
+@book{coll,
+  editor = {Ray Nu}, title = {The Collection}, booktitle = {The Collection},
+  publisher = {Coll Pub}, year = 2003}
+@book{book-x,
+  author = {Sam Xi}, title = {Book X}, publisher = {X Press}, year = 1999}
+@article{journal-issue,
+  key = {JI}, journal = {Journal of Issues}, volume = {7}, number = {2},
+  year = 2008}
+@inproceedings{crossref-first,
+  crossref = {proc}, author = {Uma Pi}, title = {Crossref field first}}

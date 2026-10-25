@@ -1,0 +1,17 @@
+% Bad cross-references: a target that differs in case, a missing target, a
+% chain of cross-references, an entry that refers to itself; with
+% crossref.bib. Written for retex's test suite (CC0).
+
+@inproceedings{case-mismatch,
+  author = {Gil Eta}, title = {Case Mismatch}, crossref = {PROC}}
+@inproceedings{missing-target,
+  author = {Hal Theta}, title = {Missing Target}, crossref = {nowhere}}
+@inproceedings{chain-a,
+  author = {Ian Iota}, title = {Chain A}, crossref = {chain-b}}
+@proceedings{chain-b,
+  title = {Chain B Proceedings}, booktitle = {Chain B}, crossref = {chain-c},
+  year = 2010}
+@proceedings{chain-c,
+  editor = {Jan Kappa}, title = {Chain C}, publisher = {Pub C}, year = 2011}
+@inproceedings{self-ref,
+  author = {Tom Omicron}, title = {Self}, crossref = {self-ref}}

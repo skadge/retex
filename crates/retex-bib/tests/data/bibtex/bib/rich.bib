@@ -1,0 +1,86 @@
+% A database for the style sweep: every standard entry type with the
+% fields modern styles read (url, doi, isbn, eprint...), names with von
+% and Jr parts, accents, a cross-reference, a string macro and a preamble.
+% Written for retex's test suite (CC0); the entries are invented.
+
+@preamble{"\providecommand{\noopsort}[1]{} "}
+@string{jcs = {Journal of Computational Studies}}
+@string{lncs = {Lecture Notes in Computer Science}}
+
+@article{article-full,
+  author = {Ada Lovelace and Charles Babbage and van der Berg, Jr., Jan},
+  title = {On the {Analytical Engine}: A Report},
+  journal = jcs, year = 1843, volume = 3, number = 2, pages = {101--130},
+  month = oct, note = {Translated notes}, doi = {10.1000/ae.1843},
+  url = {https://example.org/ae}, issn = {1234-5678},
+  keywords = {engines, history}, abstract = {An abstract.}}
+@article{article-minimal,
+  author = {Grace Hopper}, title = {Compilers}, journal = {Computing}, year = 1952}
+@article{article-eprint,
+  author = {Alan Turing and others}, title = {Computable Numbers, Revisited},
+  journal = {Preprint}, year = 2020, eprint = {2001.01234},
+  archivePrefix = {arXiv}, primaryClass = {cs.LO}}
+@book{book-full,
+  author = {Donald E. Knuth}, title = {The Art of Computer Programming},
+  publisher = {Addison-Wesley}, address = {Reading, MA}, year = 1997,
+  edition = {Third}, volume = 1, series = {Computer Science},
+  isbn = {0-201-89683-4}, url = {https://example.org/taocp}}
+@book{book-editor,
+  editor = {{\'E}mile Borel and Henri Lebesgue}, title = {Le{\c c}ons},
+  publisher = {Gauthier-Villars}, address = {Paris}, year = 1905,
+  language = {french}}
+@book{book-corporate,
+  author = {{World Health Organization}}, title = {Annual Report},
+  publisher = {WHO Press}, year = 2019, number = 12, series = {Reports}}
+@booklet{booklet,
+  author = {Max Mustermann}, title = {A Booklet}, howpublished = {Leaflet},
+  address = {Berlin}, month = may, year = 2001}
+@inbook{inbook,
+  author = {Niklaus Wirth}, title = {Algorithms}, chapter = {4},
+  pages = {50--70}, publisher = {Prentice Hall}, year = 1976, type = {Section}}
+@incollection{incollection,
+  author = {Edsger W. Dijkstra}, title = {Cooperating Sequential Processes},
+  booktitle = {Programming Languages}, editor = {F. Genuys},
+  publisher = {Academic Press}, address = {New York}, year = 1968,
+  pages = {43--112}, chapter = 2}
+@inproceedings{inproceedings,
+  author = {Barbara Liskov and Jeannette Wing}, title = {Behavioral Subtyping},
+  booktitle = {Proceedings of the Symposium}, year = 1994,
+  pages = {1--10}, organization = {ACM}, publisher = {ACM Press},
+  address = {New York}, series = lncs, volume = 800, month = jun,
+  doi = {10.1000/bs}}
+@inproceedings{inproceedings-xref,
+  author = {Leslie Lamport}, title = {Time, Clocks},
+  pages = {11--20}, crossref = {proceedings}}
+@inproceedings{inproceedings-xref2,
+  author = {Tony Hoare}, title = {Communicating Processes},
+  pages = {21--30}, crossref = {proceedings}}
+@proceedings{proceedings,
+  editor = {Robin Milner and Dana Scott}, title = {Concurrency Conference},
+  booktitle = {Concurrency Conference}, publisher = {Springer},
+  address = {Berlin}, year = 1978, volume = 12, series = lncs}
+@manual{manual,
+  title = {The Reference Manual}, organization = {Example Corp.},
+  address = {Springfield}, edition = {2nd}, year = 2005}
+@mastersthesis{mastersthesis,
+  author = {John Doe}, title = {A Thesis}, school = {University of Examples},
+  year = 2010, address = {Exampleton}, type = {{M.Sc.} thesis}}
+@phdthesis{phdthesis,
+  author = {Marie Sk{\l}odowska Curie}, title = {Recherches sur les substances radioactives},
+  school = {Facult{\'e} des sciences de Paris}, year = 1903}
+@techreport{techreport,
+  author = {Ken Thompson and Dennis M. Ritchie}, title = {The {UNIX} System},
+  institution = {Bell Laboratories}, number = {TR-1}, year = 1974,
+  type = {Technical Memorandum}, address = {Murray Hill}}
+@misc{misc-url,
+  author = {Tim Berners-Lee}, title = {Information Management: A Proposal},
+  howpublished = {\url{https://example.org/proposal}}, year = 1989,
+  note = {Accessed 2020-01-01}}
+@misc{misc-nothing}
+@unpublished{unpublished,
+  author = {Ludwig Wittgenstein}, title = {Notes}, note = {Manuscript}, year = 1914}
+@article{utf8-article,
+  author = {Søren Kierkegaard and Émilie du Châtelet}, title = {Ægir und Ödön},
+  journal = {Tidsskrift}, year = 1844, pages = {7–9}}
+@article{sort-noop,
+  author = {{\noopsort{Aa}}Zylberberg, A.}, title = {Sorted First}, journal = {J}, year = 2000}
