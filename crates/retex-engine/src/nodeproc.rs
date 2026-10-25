@@ -251,8 +251,8 @@ impl Engine {
     /// start and what follows it lets a word end. The list start and glue
     /// let words start; once the list has had a glyph, kerns, penalties,
     /// discretionaries, marks and `\vadjust`s stop that until the next
-    /// glue; other glyphs, boxes, rules, whatsits, math and direction
-    /// nodes leave it as it is. A word followed by a discretionary, a math
+    /// glue; other glyphs, boxes, rules, whatsits, formulas (with all
+    /// they hold) and direction nodes leave it as it is. A word followed by a discretionary, a math
     /// node or a mark is not hyphenated; nor is any word of a run of glyphs
     /// (with the automatic discretionaries of explicit hyphens) that ends
     /// at a math node, a mark or another discretionary, even one followed
@@ -300,6 +300,18 @@ impl Engine {
             }
             if !(self.nodes.id(p) == id::DISC && self.nodes.subtype(p) == 2) {
                 unit_kill = None;
+            }
+            // Observed: a formula's contents leave the state as it is
+            // (`$T-$dependencies` is hyphenated after the kern and the
+            // glyphs of the formula).
+            if self.nodes.id(p) == id::MATH && self.nodes.subtype(p) == 0 {
+                let mut q = self.nodes.next(p);
+                while !(q.is_null() || (self.nodes.id(q) == id::MATH && self.nodes.subtype(q) == 1))
+                {
+                    q = self.nodes.next(q);
+                }
+                p = if q.is_null() { q } else { self.nodes.next(q) };
+                continue;
             }
             match self.nodes.id(p) {
                 id::GLUE => can_start = true,

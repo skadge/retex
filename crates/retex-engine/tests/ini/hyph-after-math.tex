@@ -1,0 +1,24 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% A formula's contents leave the hyphenation pass's state as it is: the
+% kerns and penalties in it do not stop the next word from starting
+% (`$T-$dependencies`).
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\lccode`a=`a \lccode`b=`b \lccode`c=`c
+\savinghyphcodes=1 \patterns{a1b b1c} \lefthyphenmin=1 \righthyphenmin=1
+\defaulthyphenchar=`- \font\f=cmr10 \f
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10
+\textfont0=\f \scriptfont0=\f \scriptscriptfont0=\f
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\mathcode`T="7154 \mathcode`-="2200 \mathcode`+="202B
+\hbadness=10000 \hsize=200pt \parindent=0pt \parfillskip=0pt plus 1fil
+\def\t#1{\setbox0\vbox{\noindent #1\par}\showbox0 }
+\t{abc $T-$abcabc}
+\t{abc $T$abcabc}
+\t{c$\kern1pt$abcabc}
+\t{c$\penalty0$abcabc}
+\t{abc $T+T$abcabc}
+\t{c\kern1pt$T$abcabc}
+\end

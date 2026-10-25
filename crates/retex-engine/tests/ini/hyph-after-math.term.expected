@@ -1,0 +1,257 @@
+ restricted system commands enabled.
+(./hyph-after-math.tex
+> \box0=
+\vbox(7.77777+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.83333)x200.0, glue set 135.82277fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mi T
+..\kern1.3889 (italic)
+..\sy 
+
+..\mathoff
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.18 \t{abc $T-$abcabc}
+                       
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 143.60057fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mi T
+..\kern1.3889 (italic)
+..\mathoff
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.19 \t{abc $T$abcabc}
+                      
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 163.99992fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f c
+..\mathon
+..\kern1.0
+..\mathoff
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.20 \t{c$\kern1pt$abcabc}
+                          
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 164.99992fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f c
+..\mathon
+..\penalty 0
+..\mathoff
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.21 \t{c$\penalty0$abcabc}
+                           
+> \box0=
+\vbox(7.77777+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.83333)x200.0, glue set 128.59012fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mi T
+..\kern1.3889 (italic)
+..\glue(\medmuskip) 0.0
+..\f +
+..\penalty 0
+..\glue(\medmuskip) 0.0
+..\mi T
+..\kern1.3889 (italic)
+..\mathoff
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\f a
+..\discretionary (penalty 0)
+...< \f -
+..\f b
+..\discretionary (penalty 0)
+...< \f -
+...= \kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.22 \t{abc $T+T$abcabc}
+                        
+> \box0=
+\vbox(6.94444+0.0)x200.0, direction TLT
+.\hbox(6.94444+0.0)x200.0, glue set 156.76727fil, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\f c
+..\kern1.0
+..\mathon
+..\mi T
+..\kern1.3889 (italic)
+..\mathoff
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\f a
+..\f b
+..\kern0.27779 (font)
+..\f c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+
+! OK.
+\t ...setbox 0\vbox {\noindent #1\par }\showbox 0 
+                                                  
+l.23 \t{c\kern1pt$T$abcabc}
+                           
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on hyph-after-math.log.
