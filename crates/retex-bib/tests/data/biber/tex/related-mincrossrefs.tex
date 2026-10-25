@@ -1,0 +1,8 @@
+% biber unit case: mincrossrefs=1 and minxrefs=1. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=numeric,mincrossrefs=1,minxrefs=1]{biblatex}
+\addbibresource{related.bib}
+\begin{document}
+\nocite{in-a,in-book,x-a}
+\printbibliography
+\end{document}

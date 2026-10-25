@@ -1,0 +1,13 @@
+% biber unit case: source maps. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=authoryear]{biblatex}
+\addbibresource{names.bib}
+\DeclareSourcemap{\maps[datatype=bibtex]{
+  \map{\step[fieldsource=title, match=\regexp{T(\d)}, replace=\regexp{Title $1}]}
+  \map{\pertype{book}\step[fieldset=keywords, fieldvalue={mapped}, append]}
+  \map{\step[fieldsource=translator, final]\step[typesource=book, typetarget=collection]}
+}}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

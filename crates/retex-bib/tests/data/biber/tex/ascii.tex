@@ -1,0 +1,10 @@
+% biber unit case: an ASCII .bbl (texencoding=ascii). Written for retex's
+% test suite (CC0).
+\documentclass{article}
+\usepackage[style=authoryear,texencoding=ascii,bibencoding=utf8]{biblatex}
+\addbibresource{decoding.bib}
+\addbibresource{names.bib}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

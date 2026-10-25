@@ -1,0 +1,8 @@
+% biber unit case: dates with ISO formats and EDTF features enabled. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=authoryear,alldates=iso,seconds=true,timezones=true,dateuncertain=true,datecirca=true,dateera=christian,dateeraauto=1000]{biblatex}
+\addbibresource{dates.bib}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

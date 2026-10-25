@@ -1,0 +1,19 @@
+% biber unit case: several refsections and reference contexts with their
+% own sorting. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=numeric,defernumbers=true]{biblatex}
+\addbibresource{unique.bib}
+\addbibresource{sorting.bib}
+\begin{document}
+\begin{refsection}
+\nocite{smith-john-2000,doe-a-2005,a1}
+\printbibliography
+\end{refsection}
+\begin{refsection}
+\nocite{*}
+\newrefcontext[sorting=ydnt]
+\printbibliography[title=By year]
+\newrefcontext[sorting=nty]
+\printbibliography[title=By name]
+\end{refsection}
+\end{document}

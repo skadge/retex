@@ -1,0 +1,8 @@
+% biber unit case: single and unique titles. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=authortitle,singletitle=true,uniquetitle=true,uniquebaretitle=true,uniquework=true,uniqueprimaryauthor=true]{biblatex}
+\addbibresource{unique.bib}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

@@ -1,0 +1,16 @@
+% LaTeX to Unicode decoding of fields by biber: accents, special letters,
+% dashes, math, text commands, and what is kept as LaTeX. Written for
+% retex's test suite (CC0).
+
+@misc{accents,  author = {Fran{\c{c}}ois M{\"u}ller}, title = {{\'E}t{\'e} {\`a} l'{\^\i}le, {\~n}, {\v{s}}, {\H{o}}, {\r{a}}, {\u{g}}, {\={o}}, {\.{z}}, {\k{a}}, {\d{s}}}, date = 2001}
+@misc{letters,  author = {S{\o}ren {\L}ukasz}, title = {{\ss} {\SS} {\ae} {\AE} {\oe} {\OE} {\aa} {\AA} {\o} {\O} {\l} {\L} {\i} {\j} {\dh} {\th} {\ng}}, date = 2001}
+@misc{nobraces, author = {M\"uller, J\"urgen}, title = {\'Et\'e \`a \"Osterreich}, date = 2001}
+@misc{dashes,   author = {Ann Author}, title = {en--dash, em---dash, ``quotes'' and `single'}, date = 2001}
+@misc{math,     author = {Ann Author}, title = {The $\alpha$-$\beta$ rule and $x^2 + y_1$}, date = 2001}
+@misc{commands, author = {Ann Author}, title = {\textbf{Bold} \emph{emph} \textsc{Small Caps} \mkbibquote{quoted} {\TeX} \LaTeX}, date = 2001}
+@misc{specials, author = {Ann Author}, title = {100\% \& \$5 \# \_ \textbackslash{} \{\}}, date = 2001}
+@misc{utf8,     author = {Ægir Ødegård}, title = {Ça — ü “quoted” ∑ 😀}, date = 2001}
+@misc{protect,  author = {Ann Author}, title = {{\relax Ch} \noexpand\foo{} \url{https://example.org/~a_b}}, date = 2001, url = {https://example.org/~a_b%20c}}
+@misc{verbatim, author = {Ann Author}, title = {Verbatim fields}, date = 2001, doi = {10.1000/a_b<c>}, eprint = {math/0101001}, eprinttype = {arxiv}, file = {C:\files\a b.pdf}}
+@misc{ranges,   author = {Ann Author}, title = {Page ranges}, date = 2001, pages = {1-10, 12--15, 20---25, 30–35, XII-XV}}
+@misc{keywords, author = {Ann Author}, title = {Keywords}, date = 2001, keywords = {alpha, beta,gamma , delta}}

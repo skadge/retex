@@ -1,0 +1,16 @@
+% biber unit case: a custom sorting template and nosort/noinit. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=authoryear,sorting=custom]{biblatex}
+\addbibresource{sorting.bib}
+\DeclareSortingTemplate{custom}{
+  \sort{\field{presort}}
+  \sort[direction=descending]{\field{sortyear}\field{year}}
+  \sort[final]{\field{sortkey}}
+  \sort{\name{sortname}\name{author}\name{editor}\field{sorttitle}\field{title}}
+}
+\DeclareNosort{\nosort{setnames}{\regexp{\A\p{L}{2}\p{Pd}}}}
+\DeclareNoinit{\noinit{\regexp{\b(van|von|de)\s}}}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

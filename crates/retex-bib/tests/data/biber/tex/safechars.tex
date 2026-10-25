@@ -1,0 +1,10 @@
+% biber unit case: LaTeX decoding with output-safechars (biber option).
+% Written for retex's test suite (CC0).
+% biber-options: --output-safechars
+\documentclass{article}
+\usepackage[style=authoryear]{biblatex}
+\addbibresource{decoding.bib}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

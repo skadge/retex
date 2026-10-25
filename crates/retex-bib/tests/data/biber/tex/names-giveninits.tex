@@ -1,0 +1,8 @@
+% biber unit case: initials and prefixes. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=authoryear,giveninits=true,uniquename=init,useprefix=true]{biblatex}
+\addbibresource{names.bib}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}

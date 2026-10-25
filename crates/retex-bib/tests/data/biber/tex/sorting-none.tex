@@ -1,0 +1,8 @@
+% biber unit case: citation order. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=numeric,sorting=none]{biblatex}
+\addbibresource{sorting.bib}
+\begin{document}
+\nocite{f3,a2,b1,d1,a1}
+\printbibliography
+\end{document}

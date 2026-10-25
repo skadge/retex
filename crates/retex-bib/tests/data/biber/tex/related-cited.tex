@@ -1,0 +1,8 @@
+% biber unit case: the same, citing some entries only (mincrossrefs). Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=numeric]{biblatex}
+\addbibresource{related.bib}
+\begin{document}
+\nocite{in-a,in-b,in-book,mv-vol,x-a,x-b,xd-a,the-set,orig,missing-xref}
+\printbibliography
+\end{document}

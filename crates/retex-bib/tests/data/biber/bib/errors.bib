@@ -1,0 +1,16 @@
+% Errors and warnings of biber: duplicate keys, bad dates, unbalanced
+% braces, unknown entry types and fields, too many commas in a name, a
+% missing crossref target. Written for retex's test suite (CC0).
+
+@book{ok-1, author = {Ann Author}, title = {OK one}, date = 2000}
+@book{dup, author = {Ann Author}, title = {First duplicate}, date = 2000}
+@book{dup, author = {Ann Author}, title = {Second duplicate}, date = 2000}
+@book{bad-date, author = {Ann Author}, title = {Bad date}, date = {2000-15-40}}
+@book{bad-name, author = {Ford, Jr., Henry, Esq.}, title = {Bad name}, date = 2000}
+@unknowntype{unknown, author = {Ann Author}, title = {Unknown type}, date = 2000}
+@book{unknown-field, author = {Ann Author}, title = {Unknown field}, nosuchfield = {x}, date = 2000}
+@book{bad-crossref, author = {Ann Author}, title = {Bad crossref}, crossref = {nowhere}, date = 2000}
+@book{empty-field, author = {Ann Author}, title = {}, date = 2000}
+@book{ok-2, author = {Ann Author}, title = {OK two}, date = 2000}
+@book{unbalanced, author = {Ann Author}, title = {Unbalanced {brace}, date = 2000}
+@book{ok-3, author = {Ann Author}, title = {OK three}, date = 2000}

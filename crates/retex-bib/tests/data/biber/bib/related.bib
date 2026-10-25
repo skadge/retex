@@ -1,0 +1,27 @@
+% Relations between entries for biber: crossref and inheritance, xref,
+% xdata (whole and granular), static sets, related entries, and their
+% minimum citation counts. Written for retex's test suite (CC0).
+
+@proceedings{proc, editor = {Ed Itor}, title = {The Proceedings}, subtitle = {Sub},
+  publisher = {Pub}, location = {Lyon}, date = 2005, eventtitle = {Conf 2005}}
+@inproceedings{in-a, author = {Ann A}, title = {Paper A}, pages = {1--10}, crossref = {proc}}
+@inproceedings{in-b, author = {Ben B}, title = {Paper B}, pages = {11--20}, crossref = {proc}}
+@inproceedings{in-c, author = {Cat C}, title = {Paper C}, pages = {21--30}, crossref = {proc}, booktitle = {Own}}
+@book{coll-book, author = {Dan D}, title = {Collected}, date = 1999, publisher = {CP}}
+@inbook{in-book, title = {A Chapter}, chapter = 3, crossref = {coll-book}}
+@mvbook{mv, author = {Eve E}, title = {Multi-Volume Work}, date = {1990/1995}, volumes = 4}
+@book{mv-vol, title = {Volume Two}, volume = 2, crossref = {mv}}
+@article{x-a, author = {Fay F}, title = {Xref A}, xref = {x-target}, date = 2001}
+@article{x-b, author = {Gus G}, title = {Xref B}, xref = {x-target}, date = 2001}
+@periodical{x-target, title = {The Journal}, issue = {Spring}, date = 2001}
+@xdata{pub-xdata, publisher = {XData Publisher}, location = {Paris and London}}
+@xdata{author-xdata, author = {Hal H and Ida I}}
+@book{xd-a, title = {XData A}, xdata = {pub-xdata}, date = 2002, author = {Jan J}}
+@book{xd-b, title = {XData B}, xdata = {pub-xdata,author-xdata}, date = 2003}
+@book{xd-granular, title = {Granular}, author = {Kim K and xdata=author-xdata-author-2}, date = 2004}
+@set{the-set, entryset = {set-a,set-b}}
+@article{set-a, author = {Lea L}, title = {Set member A}, journal = {J}, date = 2006}
+@article{set-b, author = {Max M}, title = {Set member B}, journal = {J}, date = 2006}
+@book{orig, author = {Ned N}, title = {Original}, date = 1900, related = {trans}, relatedtype = {translationas}}
+@book{trans, author = {Ned N}, translator = {Olga O}, title = {Translation}, date = 1950}
+@inproceedings{missing-xref, author = {Pam P}, title = {Missing}, crossref = {nowhere}}

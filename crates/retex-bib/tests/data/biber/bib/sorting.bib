@@ -1,0 +1,33 @@
+% Sorting for biber: accented and non-Latin names under several locales,
+% case, prefixes, presort, sortkey, sortname, sorttitle, numbers.
+% Written for retex's test suite (CC0).
+
+@book{a1, author = {Zola, Émile},       title = {Germinal}, date = 1885}
+@book{a2, author = {Ärger, Hans},       title = {Ärger}, date = 1990}
+@book{a3, author = {Arger, Hans},       title = {Arger}, date = 1990}
+@book{a4, author = {Åberg, Sven},       title = {Åberg}, date = 1990}
+@book{a5, author = {Öberg, Olle},       title = {Öberg}, date = 1990}
+@book{a6, author = {Oberg, Olle},       title = {Oberg}, date = 1990}
+@book{a7, author = {Ørsted, Hans},      title = {Ørsted}, date = 1820}
+@book{a8, author = {Çelik, Ali},        title = {Çelik}, date = 2000}
+@book{a9, author = {Celik, Ali},        title = {Celik}, date = 2000}
+@book{b1, author = {smith, adam},       title = {lowercase}, date = 2000}
+@book{b2, author = {Smith, Adam},       title = {Capital}, date = 2000}
+@book{b3, author = {SMITH, ADAM},       title = {UPPER}, date = 2000}
+@book{c1, author = {van der Berg, Anna}, title = {Von}, date = 1990}
+@book{c2, author = {Berg, Anna},         title = {No von}, date = 1990}
+@book{c3, author = {de Gaulle, Charles}, title = {Mémoires}, date = 1954, options = {useprefix=true}}
+@book{d1, author = {Zed, Zack}, presort = {aa}, title = {Presorted}, date = 2000}
+@book{d2, author = {Yan, Yuri}, sortkey = {aaa}, title = {Sortkey}, date = 2000}
+@book{d3, author = {Mao Zedong}, sortname = {Mao, Zedong}, title = {Sortname}, date = 1960}
+@book{d4, author = {Xu, Xia}, title = {The Title}, sorttitle = {Title, The}, date = 2000}
+@book{e1, author = {Num, Ned}, title = {Volume 10}, volume = 10, date = 2000}
+@book{e2, author = {Num, Ned}, title = {Volume 9}, volume = 9, date = 2000}
+@book{e3, author = {Num, Ned}, title = {Volume 2}, volume = 2, date = 2000}
+@book{f1, author = {Иванов, Иван},     title = {Кириллица}, date = 2000}
+@book{f2, author = {Σωκράτης},          title = {Ἀπολογία}, date = -399}
+@book{f3, author = {山田, 太郎},         title = {日本}, date = 2000}
+@book{g1, title = {No Author, Title Sort}, date = 2000}
+@book{g2, editor = {Eddie Editor}, title = {Edited}, date = 2000}
+@book{h1, author = {Smith, Adam}, title = {Same}, date = 2000}
+@book{h2, author = {Smith, Adam}, title = {Same}, date = 2000}

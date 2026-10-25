@@ -1,0 +1,32 @@
+% Names for biber: the BibTeX name format with von and Jr parts, braces
+% and accents, the extended name format (family=..., given=...), "and
+% others", corporate names, initials of hyphenated names, name hashes.
+% Written for retex's test suite (CC0).
+
+@book{first-last,   author = {Donald Ervin Knuth}, title = {T1}, date = 2001}
+@book{last-first,   author = {Knuth, Donald Ervin}, title = {T2}, date = 2001}
+@book{von,          author = {Ludwig van Beethoven}, title = {T3}, date = 2001}
+@book{von-comma,    author = {van Beethoven, Ludwig}, title = {T4}, date = 2001}
+@book{von-multi,    author = {Charles de la Vall{\'e}e Poussin}, title = {T5}, date = 2001}
+@book{jr,           author = {Ford, Jr., Henry}, title = {T6}, date = 2001}
+@book{jr-von,       author = {van der Ford, III, Henry}, title = {T7}, date = 2001}
+@book{braced-von,   author = {{von Neumann}, John}, title = {T8}, date = 2001}
+@book{corporate,    author = {{Barnes and Noble, Inc.}}, title = {T9}, date = 2001}
+@book{hyphen,       author = {Jean-Paul Sartre}, title = {T10}, date = 2001}
+@book{hyphen-init,  author = {J.-P. Sartre}, title = {T11}, date = 2001}
+@book{accents,      author = {{\AA}ngstr{\"o}m, Anders and D{\"u}rst, Martin}, title = {T12}, date = 2001}
+@book{utf8,         author = {Ångström, Anders and Dürst, Martin}, title = {T13}, date = 2001}
+@book{relax,        author = {{\relax Ch}ristopher Columbus}, title = {T14}, date = 2001}
+@book{others,       author = {Alice Alpha and Bob Beta and others}, title = {T15}, date = 2001}
+@book{many,         author = {A. One and B. Two and C. Three and D. Four and E. Five}, title = {T16}, date = 2001}
+@book{extended,     author = {family=Beethoven, given=Ludwig, prefix=van, useprefix=true}, title = {T17}, date = 2001}
+@book{extended-i,   author = {family=Smith, given=Jonathan, given-i={Jo}}, title = {T18}, date = 2001}
+@book{extended-mix, author = {given=Ada, family=Lovelace and Babbage, Charles}, title = {T19}, date = 2001}
+@book{useprefix,    author = {van Beethoven, Ludwig}, options = {useprefix=true}, title = {T20}, date = 2001}
+@book{editor,       editor = {Eddie Tor and Ed Itor}, title = {T21}, date = 2001}
+@book{translator,   author = {Homer}, translator = {Robert Fagles}, title = {T22}, date = 2001}
+@book{cjk,          author = {山田, 太郎}, title = {T23}, date = 2001}
+@book{lowercase,    author = {jean de la fontaine}, title = {T24}, date = 2001}
+@book{initials,     author = {D. E. Knuth}, title = {T25}, date = 2001}
+@book{shortauthor,  author = {Deutsches Institut f{\"u}r Normung}, shortauthor = {DIN}, title = {T26}, date = 2001}
+@book{sortname,     author = {Mao Zedong}, sortname = {Zedong, Mao}, title = {T27}, date = 2001}

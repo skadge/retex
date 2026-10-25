@@ -1,0 +1,38 @@
+% Dates for biber: ISO 8601 and its EDTF extensions (ranges, open ranges,
+% uncertain, approximate, unspecified digits, eras, seasons, times and
+% zones), the legacy year and month fields, invalid dates. Written for
+% retex's test suite (CC0).
+
+@misc{year,          title = {Year}, date = {2020}}
+@misc{year-month,    title = {Year month}, date = {2020-05}}
+@misc{full,          title = {Full}, date = {2020-05-17}}
+@misc{range,         title = {Range}, date = {2020/2021}}
+@misc{range-full,    title = {Full range}, date = {2020-05-17/2021-01-02}}
+@misc{range-open,    title = {Open range}, date = {2020/}}
+@misc{range-open2,   title = {Open start}, date = {../2020}}
+@misc{range-dots,    title = {Open end with dots}, date = {2020/..}}
+@misc{uncertain,     title = {Uncertain}, date = {2020?}}
+@misc{approximate,   title = {Approximate}, date = {2020~}}
+@misc{both,          title = {Uncertain and approximate}, date = {2020%}}
+@misc{unspec-year,   title = {Unspecified decade}, date = {19XX}}
+@misc{unspec-month,  title = {Unspecified month}, date = {2020-XX}}
+@misc{unspec-day,    title = {Unspecified day}, date = {2020-05-XX}}
+@misc{era-bce,       title = {BCE}, date = {-0399}}
+@misc{era-zero,      title = {Year zero}, date = {0000}}
+@misc{season,        title = {Season}, date = {2020-22}}
+@misc{time,          title = {Time}, date = {2020-05-17T10:20:30}}
+@misc{time-zulu,     title = {Time Z}, date = {2020-05-17T10:20:30Z}}
+@misc{time-zone,     title = {Time zone}, date = {2020-05-17T10:20:30+05:30}}
+@misc{time-range,    title = {Time range}, date = {2020-05-17T10:20/2020-05-17T11:30}}
+@misc{legacy,        title = {Legacy year and month}, year = {1999}, month = {jun}}
+@misc{legacy-num,    title = {Legacy numeric month}, year = {1999}, month = {6}}
+@misc{legacy-text,   title = {Legacy text year}, year = {forthcoming}}
+@misc{legacy-range,  title = {Legacy year range}, year = {1999--2001}}
+@misc{invalid,       title = {Invalid date}, date = {2020-13-45}}
+@misc{invalid-text,  title = {Text date}, date = {May 2020}}
+@misc{other-dates,   title = {Other dates}, date = {2001}, origdate = {1850},
+                     eventdate = {2000-07-01/2000-07-03}, urldate = {2021-02-03},
+                     url = {https://example.org/}}
+@misc{same-year-a,   author = {Ann Author}, title = {Same year A}, date = {2010}}
+@misc{same-year-b,   author = {Ann Author}, title = {Same year B}, date = {2010}}
+@misc{same-year-c,   author = {Ann Author}, title = {Same year C}, date = {2010-03}}

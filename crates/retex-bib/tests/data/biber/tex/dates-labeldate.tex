@@ -1,0 +1,8 @@
+% biber unit case: the label date from a custom specification. Written for retex's test suite (CC0).
+\documentclass{article}
+\usepackage[style=authoryear,labeldateparts=true,labeldatespec={eventdate,origdate,date,year,nodate}]{biblatex}
+\addbibresource{dates.bib}
+\begin{document}
+\nocite{*}
+\printbibliography
+\end{document}
