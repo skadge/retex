@@ -2120,8 +2120,8 @@
       "status": "identical"
     },
     "apacite": {
-      "pages_differing": 3,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "beamerposter": {
       "pages_differing": 0,
@@ -2196,8 +2196,8 @@
       "status": "identical"
     },
     "classicthesis": {
-      "pages_differing": 28,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "cleveref": {
       "pages_differing": 0,
@@ -2208,8 +2208,8 @@
       "status": "identical"
     },
     "derivative": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "ebproof-dtx": {
       "pages_differing": 0,
@@ -2272,8 +2272,8 @@
       "status": "identical"
     },
     "lua-ul": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "luacode": {
       "pages_differing": 0,
@@ -2297,7 +2297,7 @@
     },
     "moderncv": {
       "pages_differing": 0,
-      "status": "no-pdf"
+      "status": "identical"
     },
     "multirow-dtx": {
       "pages_differing": 0,
@@ -2332,8 +2332,8 @@
       "status": "identical"
     },
     "pgfornament": {
-      "pages_differing": 39,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "pgfplotsexample": {
       "pages_differing": 0,
@@ -2356,8 +2356,8 @@
       "status": "identical"
     },
     "sidenotes": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "soul-dtx": {
       "pages_differing": 0,

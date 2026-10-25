@@ -52,8 +52,10 @@ documentation. See [docs/provenance.md](docs/provenance.md).
   line, its cause and, where it can, a fix ("did you mean `\textbf`?");
   retex reports them all instead of stopping at the first.
 * **Every pass on its own.** References, tables of contents,
-  bibliographies (BibTeX, biber) and indexes settle without latexmk.
-  `--watch` rebuilds as you save, from the page you edited.
+  bibliographies and indexes settle without latexmk, and without
+  external programs: retex has its own BibTeX, biber and makeindex, with
+  the same output. `--watch` rebuilds as you save, from the page you
+  edited.
 * **SVG in and out.** `\includegraphics{figure.svg}` works without
   Inkscape, and `--output-format=svg` writes the document as one SVG file.
 * **OpenDocument out** (experimental). `--output-format=odp` turns a
@@ -67,6 +69,27 @@ documentation. See [docs/provenance.md](docs/provenance.md).
 
 The full comparison with lualatex, and the test suites retex passes, are
 in [docs/lualatex.md](docs/lualatex.md).
+
+## Test corpus
+
+retex is tested on a corpus of real documents: 524 arXiv papers (from
+2005 to 2026, 99 subject categories, the journal classes of revtex,
+amsart, IEEEtran, llncs, acmart, elsarticle...) and 89 CTAN package
+manuals, every one of which lualatex compiles. Each is built with
+lualatex and with retex, and their pages are compared as images.
+
+![retex on the test corpus: 566 of 613 documents identical to lualatex's; the speed-up of a full build, median 2.9×](docs/corpus.svg)
+
+* 566 documents (92%) have every page identical to lualatex's; the other
+  47 differ on a few pages, mostly by a fraction of a point (one pixel
+  of antialiasing, a glyph shifted in a figure).
+* retex writes a PDF for every document, with the same number of pages,
+  and none crashes or times out.
+* A full build is a median 2.9× faster than lualatex's.
+
+`cargo xtask corpus run` runs it ([docs/corpus.md](docs/corpus.md)); the
+results of each document are in `bench/corpus-baseline.json`, and
+`bench/corpus-figure.py` draws the figure.
 
 ## Getting started
 
