@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Words after the automatic discretionary of an explicit hyphen: the word
+% attached to it is not hyphenated, later words of the run are (a URL
+% such as article-pdf/doi/.../online.pdf); after -- none is.
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\lccode`a=`a \lccode`b=`b \lccode`c=`c
+\savinghyphcodes=1 \patterns{a1b b1c} \lefthyphenmin=1 \righthyphenmin=1
+\defaulthyphenchar=`- \exhyphenchar=`- \font\f=cmr10 \f
+\hbadness=10000 \hsize=200pt \parindent=0pt \parfillskip=0pt plus 1fil
+\def\t#1{\setbox0\vbox{\noindent #1\par}\showbox0 }
+\t{abc-abc/abcabc}
+\t{abc-abcabc/abcabc/abcabc}
+\t{abc--abc/abcabc}
+\t{abc-abc abcabc}
+\t{abc-/abcabc}
+\t{abc\kern1pt abcabc/abcabc}
+\t{abc\penalty0 abcabc/abcabc}
+\end

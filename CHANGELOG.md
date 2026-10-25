@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* Hyphenation: after the discretionary of an explicit hyphen, the later
+  words of a run of glyphs are hyphenated, only the word attached to the
+  hyphen is not (as in LuaTeX: URLs set as text).
+
 ## 1.4.0-beta.1 (2026-10-25)
 
 Bibliographies and indexes without external programs, HTML and Markdown

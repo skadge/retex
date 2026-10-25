@@ -275,7 +275,9 @@ impl Engine {
     /// by punctuation or by other words of the run (`AUROC($x$)`,
     /// `word,word-word\mark{}`). With `\automatichyphenmode` > 0 automatic
     /// discretionaries (from explicit hyphens) count as letting words
-    /// start and end.
+    /// start and end. Otherwise the automatic discretionary of a single
+    /// explicit hyphen lets words start again, but not the word attached
+    /// to it (`ab-online/on-line`); after `--` none does.
     fn pattern_hyphenate(&mut self, head: NodeRef) {
         let hpen = self.eqtb.int(ip::HYPHENPENALTY);
         let auto_ok = self.eqtb.int(ip::AUTOMATICHYPHENMODE) != 0;
@@ -285,6 +287,9 @@ impl Engine {
         let mut pos: Vec<usize> = Vec::new();
         let mut can_start = true;
         let mut seen_glyph = false;
+        // The run starts right after the automatic discretionary of a
+        // single explicit hyphen: its first word is not hyphenated.
+        let mut skip_first = false;
         // Whether the current unit (runs joined by automatic
         // discretionaries) ends where its words cannot be hyphenated.
         let mut unit_kill: Option<bool> = None;
@@ -308,9 +313,10 @@ impl Engine {
                         _ => true,
                     };
                 let kill = *unit_kill.get_or_insert_with(|| self.unit_ends_badly(q));
-                let bounds = (can_start && !kill, end_ok);
+                let bounds = (can_start && !kill, end_ok, skip_first);
                 self.hyphenate_run(&run, hpen, bounds, &mut word, &mut codes, &mut pos);
                 seen_glyph = true;
+                skip_first = false;
                 p = q;
                 continue;
             }
@@ -333,11 +339,27 @@ impl Engine {
                 id::GLUE => can_start = true,
                 id::KERN | id::PENALTY | id::MARK | id::ADJUST => can_start &= !seen_glyph,
                 id::DISC if auto_ok && self.nodes.subtype(p) == 2 => can_start = true,
+                id::DISC if self.nodes.subtype(p) == 2 && self.single_hyphen_disc(p) => {
+                    can_start = true;
+                    skip_first = true;
+                }
                 id::DISC => can_start &= !seen_glyph,
                 _ => {}
             }
             p = self.nodes.next(p);
         }
+    }
+
+    /// Whether automatic discretionary `d` comes from a single explicit
+    /// hyphen: after a glyph other than the hyphen character.
+    fn single_hyphen_disc(&self, d: NodeRef) -> bool {
+        let ex = self.eqtb.int(ip::EXHYPHENCHAR);
+        let prev = self.nodes.prev(d);
+        !prev.is_null()
+            && self
+                .nodes
+                .glyph(prev)
+                .is_some_and(|g| ex <= 0 || g.chr != ex as u32)
     }
 
     /// Whether the unit of glyph runs and automatic discretionaries that
@@ -365,7 +387,7 @@ impl Engine {
         &mut self,
         run: &[NodeRef],
         hpen: i32,
-        bounds: (bool, bool),
+        bounds: (bool, bool, bool),
         word: &mut Vec<NodeRef>,
         codes: &mut Vec<u32>,
         pos: &mut Vec<usize>,
@@ -414,7 +436,7 @@ impl Engine {
                 codes.push(code);
                 i += 1;
             }
-            if word.len() < 2 || with_hyphen {
+            if word.len() < 2 || with_hyphen || (bounds.2 && word.first() == run.first()) {
                 continue;
             }
             if !bounds.1 && word.last() == run.last() {
