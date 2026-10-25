@@ -4413,3 +4413,817 @@ source = "arxiv:2110.13375v1"
 sha256 = "2746368669cbe42a7b02762af9dacca94b9d7d6ab762e8ec24ef431b54b4d112"
 main = "main.tex"
 tags = ["arxiv", "physics", "article", "microtype", "listings", "subfig", "hyperref", "xcolor", "mathtools", "bbl"]
+
+[[entry]]
+name = "2212.06233v1"
+title = "Controlling Purity, Indistinguishability and Quantum Yield of Incoherently Pumped Two-Level System by Spectral Filters (quant-ph, 2022)"
+source = "arxiv:2212.06233v1"
+sha256 = "f70a10edb19eb15ad8d875cf072072c7a10c9ad5058b290112a663b059ebc06c"
+main = "TradeOff.tex"
+tags = ["arxiv", "physics", "revtex4-2", "xcolor", "bbl"]
+
+[[entry]]
+name = "2212.02347v1"
+title = "A passive bias-free ultrabroadband optical isolator based on unidirectional self-induced transparency (physics.optics, 2022)"
+source = "arxiv:2212.02347v1"
+sha256 = "71889ca340b64caaec7581edcf4aa348a0bdc8eaa7b8096876ae09fcbd3f1e79"
+main = "isolator-based-on-SIT.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
+tags = ["arxiv", "physics", "revtex4-2", "hyperref"]
+
+[[entry]]
+name = "1305.4763v1"
+title = "Analysis of transient growth using an orthogonal decomposition of the velocity field in the Orr-Sommerfeld Squire equations (physics.flu-dyn, 2013)"
+source = "arxiv:1305.4763v1"
+sha256 = "eaa61f2dc4d9b629e2dfc1b67bd530dbb100292deab1241ba1969b0243ea5501"
+main = "reportOS.tex"
+exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "physics", "revtex4-1", "babel", "subfig", "xcolor", "bbl"]
+
+[[entry]]
+name = "1307.1199v1"
+title = "Solving two dual problems of splicing vortex and potential flows with Goldshtik's variational method (math.AP, 2013)"
+source = "arxiv:1307.1199v1"
+sha256 = "aaa0bad951cd5d0229b28617b12186618ba79c49668429aff3286a7d3fe2afb5"
+main = "article.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "math", "article", "babel", "amsthm"]
+
+[[entry]]
+name = "1309.5542v2"
+title = "Wall to Wall Optimal Transport (physics.flu-dyn, 2013)"
+source = "arxiv:1309.5542v2"
+sha256 = "a81bc7762e20f6880706bc051b683eb3e24f4ddbf3c05b2933b3891dd7fdd566"
+main = "OptTr_v9.tex"
+exclude = "lualatex exit 1, no PDF: ! String contains an invalid utf-8 sequence. l.115 ...nal of Nonlinear Science\\/} {\\bf 24}, 185"
+tags = ["arxiv", "physics", "jfm", "natbib", "subfig", "figures", "bbl"]
+
+[[entry]]
+name = "1309.6325v2"
+title = "Forced Fluid Dynamics from Gravity in Arbitrary Dimensions (hep-th, 2013)"
+source = "arxiv:1309.6325v2"
+sha256 = "de34443b8d5cdfc85de5563395d945d981f19124a91baf223a1c96f9ec0e68d3"
+main = "Forced_Fluid_Dynamics.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `jheppub.sty' not found."
+tags = ["arxiv", "physics", "article"]
+
+[[entry]]
+name = "1307.6353v1"
+title = "On the necessary conditions for bursts of convection within the rapidly rotating cylindrical annulus (physics.flu-dyn, 2013)"
+source = "arxiv:1307.6353v1"
+sha256 = "2f679015d4c4a988de90cc1774bc2f6daf5e6e76ad59d304e900e006ff50350c"
+main = "paper4.tex"
+exclude = "lualatex exit 1: ! Extra \\endgroup. \\document ->\\endgroup"
+tags = ["arxiv", "physics", "revtex4-1", "natbib", "hyperref", "figures"]
+
+[[entry]]
+name = "1809.01647v5"
+title = "Alchemical perturbation density functional theory (APDFT) (physics.chem-ph, 2018)"
+source = "arxiv:1809.01647v5"
+sha256 = "3f7d338ce6a25aa693951de25b8666d0bfec22306d4575a33e9120e844d0ec8a"
+main = "main.tex"
+tags = ["arxiv", "physics", "revtex4-1", "bbl"]
+
+[[entry]]
+name = "1808.06164v1"
+title = "Size-dependent phase morphologies in LiFePO4 battery particles (physics.chem-ph, 2018)"
+source = "arxiv:1808.06164v1"
+sha256 = "a9fc2f6f5aad5d5ca2afea02fc19cb2cc4e16765cf1019b10a9f6beacfb3738d"
+main = "micron-particles.tex"
+tags = ["arxiv", "physics", "elsarticle", "mhchem", "subfig", "figures", "bbl"]
+
+[[entry]]
+name = "1809.06915v1"
+title = "Hyperfine-resolved rotation-vibration line list of ammonia (NH$_3$) (physics.chem-ph, 2018)"
+source = "arxiv:1809.06915v1"
+sha256 = "59662b2a758ce23c44a92776a5016f9ceb168c47743cdebb66af5917e09effb3"
+main = "arxiv_hyperfine_nh3.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.1 \\pdfoutput"
+tags = ["arxiv", "physics", "aastex62", "hyperref", "xcolor", "mathtools", "figures"]
+
+[[entry]]
+name = "2508.21530v1"
+title = "A universal animal communication tempo resonates with the receiver's brain (q-bio.NC, 2025)"
+source = "arxiv:2508.21530v1"
+sha256 = "a8a68866754e335b757967ae748fecdde7d5d3fb45aa1de23b20ad7be98bc1f1"
+main = "2HzArXiv.tex"
+tags = ["arxiv", "q-bio", "article", "microtype", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2512.14482v1"
+title = "A Compact Incubation Platform for Long-Term Cultivation of Biological Samples for Nitrogen-Vacancy Center Widefield Microscopy (physics.bio-ph, 2025)"
+source = "arxiv:2512.14482v1"
+sha256 = "cbb189bcd9a4e814d892638f63929885c9dd06a056928caff206a5e1830a522d"
+main = "main.tex"
+tags = ["arxiv", "physics", "article", "siunitx", "mhchem", "hyperref", "bbl"]
+
+[[entry]]
+name = "2511.09462v2"
+title = "Depth-enhanced molecular imaging with two-photon oblique plane microscopy (physics.optics, 2025)"
+source = "arxiv:2511.09462v2"
+sha256 = "343e72b9aa98a0df0a5b5d2a5dd944a3fd9cbce822b8b7d495472f49c7e08a05"
+main = "2P-OPM_main_vf.tex"
+exclude = "lualatex exit 1, no PDF: ! Extra \\or. <argument> ...pach \\ifcase \\@chclass \\@classz \\or"
+tags = ["arxiv", "physics", "revtex4-2", "siunitx", "hyperref", "figures"]
+
+[[entry]]
+name = "2509.04316v1"
+title = "Control of lumen morphology by lateral and basal cell surfaces (cond-mat.soft, 2025)"
+source = "arxiv:2509.04316v1"
+sha256 = "259ba887ec7783bbc9ca0785a80a7ffd00084b264cc340950fd4766b26531a43"
+main = "main.tex"
+tags = ["arxiv", "physics", "revtex4-2", "tikz", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2503.20511v2"
+title = "From reductionism to realism: Holistic mathematical modelling for complex biological systems (physics.bio-ph, 2025)"
+source = "arxiv:2503.20511v2"
+sha256 = "905eddcb4a381e24bce7f7b453cad3a5dfa1d9db7df30cea84b868e17dd39048"
+main = "paper.tex"
+tags = ["arxiv", "physics", "ieeetran", "siunitx", "hyperref", "bbl"]
+
+[[entry]]
+name = "1704.07828v2"
+title = "Friendships, Rivalries, and Trysts: Characterizing Relations between Ideas in Texts (cs.SI, 2017)"
+source = "arxiv:1704.07828v2"
+sha256 = "4c4e0ff3a8a55eaa5593d90992a7aa756ef9cbcd8acf8fdb6c6b90514ce91747"
+main = "submission.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `plots/data_exp/immigration/{immigration_lda_n oaxis_romance_immigration,imm_immigration,det}.pdf' not found: using draft sett"
+tags = ["arxiv", "cs", "article", "tikz", "natbib", "subcaption", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "1703.03765v1"
+title = "The Case for Pyriproxyfen as a Potential Cause for Microcephaly; From Biology to Epidemiology (q-bio.TO, 2017)"
+source = "arxiv:1703.03765v1"
+sha256 = "181b50c2f2231ffe0f313991fdc9fa77ac139e801278dea6c3e2c246a4f22b26"
+main = "Pyri_41.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: Unknown option 'tables' for package xcolor."
+tags = ["arxiv", "q-bio", "revtex4", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "1709.03392v1"
+title = "A game theoretic model of wealth distribution (physics.soc-ph, 2017)"
+source = "arxiv:1709.03392v1"
+sha256 = "9082aeae27ffa0820e998874964ae8cfd4b6bd470cac34912aa80ba7ecb05b39"
+main = "wealth25iv17.tex"
+tags = ["arxiv", "physics", "amsart", "algorithm2e", "hyperref", "figures"]
+
+[[entry]]
+name = "1709.02857v1"
+title = "Resource heterogeneity leads to unjust effort distribution in climate change mitigation (physics.soc-ph, 2017)"
+source = "arxiv:1709.02857v1"
+sha256 = "c9b81f40def9d15bf9e1bb072b3266d956bf4b0e2b867b68b8144651a616a073"
+main = "draft_arXiv.tex"
+exclude = "lualatex exit 1: ! Missing $ inserted. <inserted text>"
+tags = ["arxiv", "physics", "selfarx", "babel", "microtype", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "2512.11518v1"
+title = "Exploring Students' Understanding of Linear and Quadratic Relationships in a Projectile Motion Context (physics.ed-ph, 2025)"
+source = "arxiv:2512.11518v1"
+sha256 = "c0e6f348bd58d42f29fc9f3772d2e412dfa1aefefb0656217fcd636abeb04cdd"
+main = "icre-preprint.tex"
+tags = ["arxiv", "physics", "article", "tikz", "unicode-math", "microtype", "subcaption", "hyperref", "xcolor"]
+
+[[entry]]
+name = "2504.08904v1"
+title = "Exploring the Feasibility of Employing a Hybrid Machine Learning Method to Unpack Student Reasoning Patterns in Physics Essays (physics.ed-ph, 2025)"
+source = "arxiv:2504.08904v1"
+sha256 = "5cc7da78aa4246c7c66f9beca2f4c79e8e566970eebd6876ea4ca922fb5ed138"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! Extra \\or. <argument> ...pach \\ifcase \\@chclass \\@classz \\or"
+tags = ["arxiv", "physics", "revtex4-2", "tikz", "tcolorbox", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2502.18543v2"
+title = "From Staging to Insight: An Educational Path to Understanding Bell's Inequalities (physics.ed-ph, 2025)"
+source = "arxiv:2502.18543v2"
+sha256 = "e257445afbcd332182c416a287d20f529f862123621b710810b8599fdbb509e5"
+main = "StagingBell.tex"
+tags = ["arxiv", "physics", "sn-jnl", "natbib", "listings", "algorithmicx", "hyperref", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "2210.01517v1"
+title = "Mutually unbiased maximally entangled bases from difference matrices (quant-ph, 2022)"
+source = "arxiv:2210.01517v1"
+sha256 = "460b4cf2f2ae7fcb825386f7fca138936647eef3d96174dbec5faa8efaa80da2"
+main = "main.tex"
+tags = ["arxiv", "physics", "revtex4-1", "algorithm2e", "hyperref"]
+
+[[entry]]
+name = "2210.01740v1"
+title = "Periodic oscillations in the restricted Hip-Hop 2N+1 body problem (math.DS, 2022)"
+source = "arxiv:2210.01740v1"
+sha256 = "5bae457ccbfbcb953357fae6d825be34b097dc3e0d54d90fc64e871611f81d5f"
+main = "pruebademasaArXiv.tex"
+tags = ["arxiv", "math", "amsart", "babel", "subcaption", "hyperref", "xcolor", "amsthm", "figures"]
+
+[[entry]]
+name = "2210.02958v2"
+title = "Random Splitting of Fluid Models: Positive Lyapunov Exponents (math.DS, 2022)"
+source = "arxiv:2210.02958v2"
+sha256 = "c2336167d0a25146ae250c0858030de5feff3003cb93465fec605e0e21ca70a7"
+main = "draft2.tex"
+tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "microtype", "listings", "cleveref", "subcaption", "hyperref", "xcolor", "mathtools", "amsthm", "expl3", "bbl"]
+
+[[entry]]
+name = "2210.02047v4"
+title = "Quantum symmetries of Hadamard matrices (math.QA, 2022)"
+source = "arxiv:2210.02047v4"
+sha256 = "1d7d48d7b1f522cfec73357b81a73e62c0a810e73feaeb2cb0a12863b2a00c3e"
+main = "main.tex"
+tags = ["arxiv", "math", "amsart", "tikz", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "2011.11122v1"
+title = "Controlling symmetries and clustered dynamics of complex networks (physics.soc-ph, 2020)"
+source = "arxiv:2011.11122v1"
+sha256 = "22a9979ded8486b9f8fe714e12610b842afc3e59f948ac98d844ddf34ff84b6e"
+main = "papersimmetrie.tex"
+exclude = "lualatex exit 1: ! Package luatex.def Error: File `Fig5anumChangeWS-eps-converted-to.pdf' not fo und: using draft setting."
+tags = ["arxiv", "physics", "ieeetran", "figures"]
+
+[[entry]]
+name = "2008.01654v4"
+title = "Fractional susceptibility functions for the quadratic family: Misiurewicz-Thurston parameters (math.DS, 2020)"
+source = "arxiv:2008.01654v4"
+sha256 = "4ef5392a72512dcdbd5e20e55fd4dd6083e90afab744ec519d531978107a6e5a"
+main = "0-00fracsus.tex"
+tags = ["arxiv", "math", "amsart", "xcolor", "amsthm", "pdftex-primitives"]
+
+[[entry]]
+name = "2007.07286v3"
+title = "On regular and chaotic dynamics of a non-${\\cal{PT}}$-symmetric Hamiltonian system of a coupled Duffing oscillator with balanced loss and gain (nlin.CD, 2020)"
+source = "arxiv:2007.07286v3"
+sha256 = "de3d7e911bbee2e2d24571a033638f19f35a1b18896d39a7d3306ab4e73fed66"
+main = "jpa_v1.tex"
+tags = ["arxiv", "physics", "article", "subcaption", "figures"]
+
+[[entry]]
+name = "2005.03686v1"
+title = "Mortality makes coexistence vulnerable in evolutionary game of rock-paper-scissors (q-bio.PE, 2020)"
+source = "arxiv:2005.03686v1"
+sha256 = "ce717d4acdba21fe5e237e25c0f0f28ed246bc07cb49f5ccd9f240e78180f91f"
+main = "sbch_arxiv.tex"
+tags = ["arxiv", "q-bio", "revtex4-1", "tcolorbox", "hyperref", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "2009.13076v3"
+title = "Modeling and analysis of the effect of COVID-19 on the stock price: V and L-shape recovery (q-fin.ST, 2020)"
+source = "arxiv:2009.13076v3"
+sha256 = "75fb6a7cb83f2d41483bd6f7b357cef6ec73d7311eaba5fd92322847921776b1"
+main = "apssamp_final.tex"
+tags = ["arxiv", "q-fin", "revtex4-1", "bbl"]
+
+[[entry]]
+name = "1003.3165v1"
+title = "Evolutionary establishment of moral and double moral standards through spatial interactions (physics.soc-ph, 2010)"
+source = "arxiv:1003.3165v1"
+sha256 = "ca44960e943c0e7748a8dbf15edeb1f331edfcd14cbbe720e60b02c30e99f912"
+main = "moral.tex"
+tags = ["arxiv", "physics", "article"]
+
+[[entry]]
+name = "1006.0685v1"
+title = "Epidemiological dynamics of the 2009 Influenza A(H1N1)v outbreak in India (q-bio.PE, 2010)"
+source = "arxiv:1006.0685v1"
+sha256 = "b8ec37e0e909c9c6c68872f2ce4155a1f8e1ed2a8ff03b146f344e029f11f36d"
+main = "H1N1_analysis_110510.tex"
+tags = ["arxiv", "q-bio", "revtex4"]
+
+[[entry]]
+name = "1011.2395v2"
+title = "Voter models on weighted networks (cond-mat.stat-mech, 2010)"
+source = "arxiv:1011.2395v2"
+sha256 = "a71fd4b1aee85ba3e6b116844c7ff3d50301ca95b522e533788a55c555efac22"
+main = "WVoter_arxiv_final.tex"
+tags = ["arxiv", "physics", "revtex4", "figures"]
+
+[[entry]]
+name = "1003.1304v2"
+title = "Error thresholds for self- and cross-specific enzymatic replication (q-bio.PE, 2010)"
+source = "arxiv:1003.1304v2"
+sha256 = "1a6a148c518bf31401a80318a3e91021924d2bbf61c2878818eca4bd051a7e05"
+main = "specific.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: File `figure1' not found."
+tags = ["arxiv", "q-bio", "elsarticle", "natbib"]
+
+[[entry]]
+name = "0912.1637v1"
+title = "Fast non-negative deconvolution for spike train inference from population calcium imaging (q-bio.QM, 2009)"
+source = "arxiv:0912.1637v1"
+sha256 = "0aa4104ea74fea255332115ed74d0e375661b10bba9a4e89eb8137d8074a45e0"
+main = "fast_oopsi.tex"
+tags = ["arxiv", "q-bio", "article", "hyperref", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "0909.0700v1"
+title = "Maximally informative pairwise interactions in networks (physics.bio-ph, 2009)"
+source = "arxiv:0909.0700v1"
+sha256 = "56f0c664d4d4091fc9d2a768883e97434df2a25153d1791c1d4ebb65ec25173e"
+main = "PRE_08102009_TS.tex"
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.46 ...ng voltage pulses commonly referred to as"
+tags = ["arxiv", "physics", "revtex4", "amsthm"]
+
+[[entry]]
+name = "0912.5232v1"
+title = "The emergence of stereotyped behaviors in C. elegans (q-bio.NC, 2009)"
+source = "arxiv:0912.5232v1"
+sha256 = "32488f54edbbaed2fc520e635d4e8e5dac950e1c97a7dc0b3f6c65da08bbc916"
+main = "reversals_arxiv.tex"
+tags = ["arxiv", "q-bio", "revtex4"]
+
+[[entry]]
+name = "0912.0265v2"
+title = "Mapping the spatiotemporal dynamics of calcium signaling in cellular neural networks using optical flow (cs.CE, 2009)"
+source = "arxiv:0912.0265v2"
+sha256 = "8ce3e3ac987a27ae9806919638438184acce660074f51140ce62fc00346cc180"
+main = "optiflow.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. \\set@color ->\\pdfcolorstack"
+tags = ["arxiv", "cs", "article", "tikz", "hyperref", "bbl"]
+
+[[entry]]
+name = "2001.09182v1"
+title = "iGLU 2.0: A new non-invasive, accurate serum glucometer for smart healthcare (eess.SP, 2020)"
+source = "arxiv:2001.09182v1"
+sha256 = "b6ae3180893478d9e8828cbedf7f0f9856b43f0b65c30a99dea57c5940cb27f3"
+main = "arXiv_2020_iGLU2.tex"
+tags = ["arxiv", "eess", "article", "babel", "xcolor", "mathtools", "amsthm", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2004.13119v1"
+title = "PARCE: Protocol for Amino acid Refinement through Computational Evolution (q-bio.BM, 2020)"
+source = "arxiv:2004.13119v1"
+sha256 = "e94f9da3fe0005d26eed6b027df205cfc299ed8fed4fa47dc6fa4b5b45bf7ea8"
+main = "main.tex"
+tags = ["arxiv", "q-bio", "elsarticle", "natbib", "bbl"]
+
+[[entry]]
+name = "2006.01924v3"
+title = "Eigenvectors from Eigenvalues Sparse Principal Component Analysis (EESPCA) (stat.ME, 2020)"
+source = "arxiv:2006.01924v3"
+sha256 = "6ff573a8e2128a72eb77495fd20686f0c70a6b68faf3a6ddc82723d5ef413d02"
+main = "EESPCA_arXiv_v3.tex"
+tags = ["arxiv", "stat", "article", "natbib", "hyperref", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "1305.3556v1"
+title = "Viral genome structures are optimal for capsid assembly (q-bio.BM, 2013)"
+source = "arxiv:1305.3556v1"
+sha256 = "fee139069c04b704617dd41547cec61f979cb8c631d54173f7f31915798fe897"
+main = "Perlmutter2013.tex"
+tags = ["arxiv", "q-bio", "revtex4-1", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "1310.0889v2"
+title = "Structural flexibility of intrinsically disordered proteins induces stepwise target recognition (q-bio.BM, 2013)"
+source = "arxiv:1310.0889v2"
+sha256 = "910e5f23c7e28f597f79e9ad73be181710da908cc56b5c82bc8baa2c08c17a4a"
+main = "IDP2013_arXiv_v2.tex"
+tags = ["arxiv", "q-bio", "revtex4-1", "figures"]
+
+[[entry]]
+name = "1310.4058v1"
+title = "Mapping the intramolecular signal transduction of G-protein coupled receptors (q-bio.BM, 2013)"
+source = "arxiv:1310.4058v1"
+sha256 = "fcbf45d94b48d2c5b18b441468dec6b34fef30f8ae9e1cee099ad9ef4e1975a5"
+main = "Network_analysis_GPCR_Qbio.tex"
+tags = ["arxiv", "q-bio", "revtex4", "hyperref", "amsthm", "figures", "pdftex-primitives"]
+
+[[entry]]
+name = "0805.3798v1"
+title = "Estimation of Large Precision Matrices Through Block Penalization (stat.ME, 2008)"
+source = "arxiv:0805.3798v1"
+sha256 = "3a6b94d575755ee0abed8a2d8a1d99fe1db7bd7dbd843ce898d8715fba2a8d1f"
+main = "LCOV2v3_arXiv.tex"
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.1529 \\item Banerjee, O., d"
+tags = ["arxiv", "stat", "article"]
+
+[[entry]]
+name = "0805.3831v1"
+title = "Missing observation analysis for matrix-variate time series data (stat.ME, 2008)"
+source = "arxiv:0805.3831v1"
+sha256 = "6299a1ff902c2dd942055c0f69a0609315b666e477951ca5df1433a92ce9e13c"
+main = "mvdlm_v5revised_2.tex"
+tags = ["arxiv", "stat", "article", "amsthm"]
+
+[[entry]]
+name = "0805.1768v1"
+title = "Panel Cointegration with Global Stochastic Trends (math.ST, 2008)"
+source = "arxiv:0805.1768v1"
+sha256 = "91bf151d1c7a7f050c6684b4f44f1fa2a8bb9066b1fb6dce8903438331073ff3"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! I can't find file `tcilatex'. l.33 \\input tcilatex"
+tags = ["arxiv", "math", "article"]
+
+[[entry]]
+name = "1506.06472v2"
+title = "A Theory of Local Learning, the Learning Channel, and the Optimality of Backpropagation (cs.LG, 2015)"
+source = "arxiv:1506.06472v2"
+sha256 = "5db033ecf11c2499e223606bfac97313e5659c2da12c1062e40399ee2b9c8dba"
+main = "LocalLearning2016FF.tex"
+tags = ["arxiv", "cs", "article", "tikz", "pstricks", "natbib", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "1506.00976v2"
+title = "Toward a generic representation of random variables for machine learning (cs.LG, 2015)"
+source = "arxiv:1506.00976v2"
+sha256 = "b1c427e2293c9960e283739675c2c77cc30ec6bf9196ae286b412debf1a6385f"
+main = "clustering_GNPR_2015.tex"
+tags = ["arxiv", "cs", "article", "natbib", "xcolor", "amsthm", "figures"]
+
+[[entry]]
+name = "1506.00354v2"
+title = "Learning with hidden variables (q-bio.NC, 2015)"
+source = "arxiv:1506.00354v2"
+sha256 = "6e3b82a6f84f5fdd0f325d791d52c1c3e18b2136476ccd4a30b6ddc29fd3e8b6"
+main = "CurrOp_YRGT_V14.tex"
+tags = ["arxiv", "q-bio", "elsarticle", "hyperref", "xcolor", "bbl"]
+
+[[entry]]
+name = "1506.00852v2"
+title = "Peer Grading in a Course on Algorithms and Data Structures: Machine Learning Algorithms do not Improve over Simple Baselines (cs.LG, 2015)"
+source = "arxiv:1506.00852v2"
+sha256 = "cfa3ce47445da1e209b72793446c15e4760dd30f5d857a29b69ab642fcbf659f"
+main = "SajjadiAlamgirLuxburg2015.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <recently read> \\pdfoutput"
+tags = ["arxiv", "cs", "sigchi", "microtype", "hyperref", "figures"]
+
+[[entry]]
+name = "1702.05254v1"
+title = "A Biased Look at Phase Locking: Brief Critical Review and Proposed Remedy (q-bio.NC, 2017)"
+source = "arxiv:1702.05254v1"
+sha256 = "73fa9aa66ebc9947019853df81cb43da4435bf18388cef204ec2a4734f944450"
+main = "awPLV_manuscript.tex"
+tags = ["arxiv", "q-bio", "ieeetran", "amsthm", "bbl"]
+
+[[entry]]
+name = "1704.03177v1"
+title = "Time, Frequency & Time-Varying Causality Measures in Neuroscience (stat.AP, 2017)"
+source = "arxiv:1704.03177v1"
+sha256 = "1c4557ccf8d3437dc3c0739f6fcce4eb93ced299e5c2d65416b226c227a37b88"
+main = "LITT_REV_ArXives.tex"
+tags = ["arxiv", "stat", "article", "natbib", "amsthm", "tocloft", "bbl"]
+
+[[entry]]
+name = "1702.07422v1"
+title = "sourceR: Classification and Source Attribution of Infectious Agents among Heterogeneous Populations (stat.AP, 2017)"
+source = "arxiv:1702.07422v1"
+sha256 = "c951edcf5e4d4dcd1419153c9644be130029f295a59d822ee6add410afc39cf4"
+main = "master_ArXiv.tex"
+tags = ["arxiv", "stat", "article", "listings", "algorithm2e", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "1704.03876v1"
+title = "Seismic fragility curves for structures using non-parametric representations (stat.AP, 2017)"
+source = "arxiv:1704.03876v1"
+sha256 = "d833d4dfb6f9f98f9fa9b47e84634375a2c6b4447048e07701e0ec9afad4a101"
+main = "Mail_et_al_FragilityCurves_NeutralFormat.tex"
+tags = ["arxiv", "stat", "article", "tikz", "natbib", "hyperref", "xcolor", "amsthm", "figures"]
+
+[[entry]]
+name = "1702.07326v1"
+title = "Time-Series Adaptive Estimation of Vaccination Uptake Using Web Search Queries (cs.IR, 2017)"
+source = "arxiv:1702.07326v1"
+sha256 = "cc6e21f5c54760bf1eaa13a4fecde3b7e4af54aa9bbc586c206c9a7b16f12559"
+main = "www_paper-CL-camera_ready.tex"
+tags = ["arxiv", "cs", "sig-alternate-2013", "siunitx"]
+
+[[entry]]
+name = "1112.4671v5"
+title = "Finding D-optimal designs by randomised decomposition and switching (math.CO, 2011)"
+source = "arxiv:1112.4671v5"
+sha256 = "a68fce306fbef401f0fb1727d29e8ad2db87d8883306a5f3da3596d00f87e4d1"
+main = "rpb245v5.tex"
+tags = ["arxiv", "math", "article", "hyperref", "amsthm"]
+
+[[entry]]
+name = "1112.4755v2"
+title = "Approximate Bayesian computation and Bayes linear analysis: Towards high-dimensional ABC (stat.ME, 2011)"
+source = "arxiv:1112.4755v2"
+sha256 = "e8fd5852cf4af7a26b49a89881bfadddf425023487ea0de263281c079235b876"
+main = "bayes_linear_abc_Revision_final.tex"
+tags = ["arxiv", "stat", "article", "figures", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "1105.4823v1"
+title = "Simulation in Statistics (stat.CO, 2011)"
+source = "arxiv:1105.4823v1"
+sha256 = "8511c0b7848f723bf755d57b31348c8bf120d32924c16d80ba55e092abb1cc79"
+main = "phoenix.tex"
+tags = ["arxiv", "stat", "wscpaperproc", "amsthm", "bbl"]
+
+[[entry]]
+name = "1103.3508v1"
+title = "Approximating Probability Densities by Iterated Laplace Approximations (stat.CO, 2011)"
+source = "arxiv:1103.3508v1"
+sha256 = "43ff266b613f78c5eedcf649da1ca336d82121f02417a430a30349771ddc55a3"
+main = "iterL.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "stat", "article", "amsthm", "bbl"]
+
+[[entry]]
+name = "1102.2878v1"
+title = "Dual-Tree Fast Gauss Transforms (stat.CO, 2011)"
+source = "arxiv:1102.2878v1"
+sha256 = "051f37a02d689014a5bcc31aa03980f3ac621989dd55feea24a1823ce22b0721"
+main = "submit.tex"
+tags = ["arxiv", "stat", "article", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2404.17049v1"
+title = "Overidentification in Shift-Share Designs (econ.EM, 2024)"
+source = "arxiv:2404.17049v1"
+sha256 = "d641b4be385e2b4e60881d79a13a4ad60d3ba4a2eac14686e83799bd57b80529"
+main = "main.tex"
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "hyperref", "xcolor", "mathtools", "amsthm", "pdftex-primitives", "large"]
+
+[[entry]]
+name = "2405.13224v2"
+title = "Integrating behavioral experimental findings into dynamical models to inform social change interventions (physics.soc-ph, 2024)"
+source = "arxiv:2405.13224v2"
+sha256 = "8ce0617e3ceffd71c8bb880fb4cf497ebd53a647aa6608ad94d83ad6ccfddef0"
+main = "tp-final-merged.tex"
+tags = ["arxiv", "physics", "revtex4-1", "subfig", "hyperref", "mathtools", "figures", "large"]
+
+[[entry]]
+name = "2410.17105v4"
+title = "General Seemingly Unrelated Local Projections (econ.EM, 2024)"
+source = "arxiv:2410.17105v4"
+sha256 = "038bd3d7e56abf00b4ade09b0f83009f06f8c390c58c31404f3473314b76e471"
+main = "HMP_main.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "econ", "article", "natbib", "cleveref", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2405.04973v2"
+title = "SVARs with breaks: Identification and inference (econ.EM, 2024)"
+source = "arxiv:2405.04973v2"
+sha256 = "1814f8b2b0a3976ff4cf13636eeb68b90841f6cb41f119f6d63c90726b0ba6dc"
+main = "BK_LocIdentification_SVARWB_20260308_arXiv.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "babel", "mathtools", "amsthm", "figures"]
+
+[[entry]]
+name = "2410.16017v2"
+title = "Semiparametric Bayesian Inference for a Conditional Moment Equality Model (econ.EM, 2024)"
+source = "arxiv:2410.16017v2"
+sha256 = "cb572525221683e88f48eadbc114d8b8fe0dff02e2eff55b2a094fd4163e5ed6"
+main = "PapertoSubmitV1.tex"
+tags = ["arxiv", "econ", "amsart", "natbib", "algorithm2e", "hyperref", "amsthm"]
+
+[[entry]]
+name = "2307.03994v4"
+title = "Market Design for Capacity Sharing in Networks (cs.GT, 2023)"
+source = "arxiv:2307.03994v4"
+sha256 = "08fc8d005e5d476ee8098a52460f3d30cd6233589f8f15c4255163083c9381f9"
+main = "arxiv_main.tex"
+tags = ["arxiv", "cs", "article", "tikz", "natbib", "algorithm2e", "subcaption", "hyperref", "xcolor", "amsthm", "large"]
+
+[[entry]]
+name = "2304.12647v3"
+title = "Learned Collusion (econ.TH, 2023)"
+source = "arxiv:2304.12647v3"
+sha256 = "72e52e66fce9bb364507306e128271fe7d029675712879de01ed6925880ed6d3"
+main = "arxivQbEquilibriav2025c.tex"
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "cleveref", "subcaption", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2309.15760v2"
+title = "Linearity, Geometry, and Substitution in Aggregate Production (econ.TH, 2023)"
+source = "arxiv:2309.15760v2"
+sha256 = "e793a04f1f8c0c3073fcd5f8be2512bbe557d7220bb8507892cf6732d2a2f7c9"
+main = "agg_prod_8.tex"
+tags = ["arxiv", "econ", "article", "tikz", "biblatex", "hyperref", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "2310.07157v1"
+title = "Operating-Envelopes-Aware Decentralized Welfare Maximization for Energy Communities (eess.SY, 2023)"
+source = "arxiv:2310.07157v1"
+sha256 = "f9568ec24d4088586414bd5f56a7112e2c9ce599997d42bd1998426fec722fca"
+main = "main.tex"
+tags = ["arxiv", "eess", "ieeetran", "hyperref", "xcolor", "amsthm", "bbl"]
+
+[[entry]]
+name = "2312.14256v4"
+title = "An extension of May's Theorem to three alternatives: axiomatizing Minimax voting (econ.TH, 2023)"
+source = "arxiv:2312.14256v4"
+sha256 = "8de29abefd251b7422610a57b4c70b11d6dc11a3eb95623555a8ad49dfe19a9b"
+main = "May_Minimax.tex"
+exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "hyperref", "amsthm", "thmtools", "tikz-heavy", "bbl"]
+
+[[entry]]
+name = "1906.04522v1"
+title = "Bayesian Estimation of Economic Simulation Models using Neural Networks (econ.GN, 2019)"
+source = "arxiv:1906.04522v1"
+sha256 = "6cd13b2116ab5d980d3e0c3a2664cdc4fb96f0e98bd9263bd244073977f8bbc3"
+main = "ABM_Estimation_Neural_Networks.tex"
+exclude = "lualatex exit 1: ! LaTeX Error: Command `\\eth' already defined."
+tags = ["arxiv", "econ", "scrartcl", "tikz", "pgfplots", "natbib", "subcaption", "amsthm", "bbl"]
+
+[[entry]]
+name = "1905.11004v2"
+title = "Contest Architecture with Public Disclosures (econ.TH, 2019)"
+source = "arxiv:1905.11004v2"
+sha256 = "0d92d61abe3fabbc869f5946e26dde915e1e916698571933acc55109aa10f60e"
+main = "contest_architecture.tex"
+tags = ["arxiv", "econ", "article", "tikz", "natbib", "cleveref", "subfig", "hyperref", "amsthm", "thmtools", "bbl"]
+
+[[entry]]
+name = "1905.12104v2"
+title = "Heuristics in Multi-Winner Approval Voting (cs.GT, 2019)"
+source = "arxiv:1905.12104v2"
+sha256 = "cf6d82bde9399cff2bcec1e1198c55893df06a53168c209f83323d7af29e8bc9"
+main = "voting_heuristics_ec.tex"
+tags = ["arxiv", "cs", "acmart", "natbib", "microtype", "subcaption", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "1904.09967v1"
+title = "Investment in EV charging spots for parking (cs.GT, 2019)"
+source = "arxiv:1904.09967v1"
+sha256 = "21b6abf32c000b8843847f4abdcd3d2927f4ead57c907fbcdafc181bcbbeec99"
+main = "Economics_Modern_Networks_Manuscript.tex"
+tags = ["arxiv", "cs", "ieeetran", "subcaption", "xcolor", "amsthm", "figures", "pdftex-primitives"]
+
+[[entry]]
+name = "2008.02815v1"
+title = "IEEE 802.11be: Wi-Fi 7 Strikes Back (cs.NI, 2020)"
+source = "arxiv:2008.02815v1"
+sha256 = "0802d665e4eaff54b5456a1cc8992bbe032326dc043dfa4b8505bee9b24ce184"
+main = "ComMag_WiFi7.tex"
+tags = ["arxiv", "cs", "ieeetran", "babel", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2008.03497v1"
+title = "Optimizing Co-flows Scheduling and Routing in Data Centre Networks for Big Data Applications (cs.NI, 2020)"
+source = "arxiv:2008.03497v1"
+sha256 = "584be26fe33b2b4e4c1e50865703b0e6800031be90dde9540ac8839ba1947b50"
+main = "J45.tex"
+tags = ["arxiv", "cs", "ieeetran", "figures", "bbl"]
+
+[[entry]]
+name = "2006.01278v1"
+title = "RSSI Fingerprinting-based Localization Using Machine Learning in LoRa Networks (eess.SP, 2020)"
+source = "arxiv:2006.01278v1"
+sha256 = "c8299535c9404123d1462d96fab350632bee6c9dc0050fcef4c18f027e0aa06d"
+main = "bare_jrnl_compsoc.tex"
+exclude = "lualatex exit 1, no PDF: ! Incomplete \\iffalse; all text was ignored after line 12. <inserted text>"
+tags = ["arxiv", "eess", "ieeetran", "xcolor"]
+
+[[entry]]
+name = "2008.03715v1"
+title = "A Modular Approach for Synchronized Wireless Multimodal Multisensor Data Acquisition in Highly Dynamic Social Settings (eess.SP, 2020)"
+source = "arxiv:2008.03715v1"
+sha256 = "f27e8ea89a4c479ad15a0f13f7ae2235b25e1f9b17e36ecd7d516a7a3b2b9e5b"
+main = "syncPaper.tex"
+tags = ["arxiv", "eess", "acmart", "natbib", "microtype", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
+
+[[entry]]
+name = "2012.14029v1"
+title = "Modeling, Vibration Control, and Trajectory Tracking of a Kinematically Constrained Planar Hybrid Cable-Driven Parallel Robot (cs.RO, 2020)"
+source = "arxiv:2012.14029v1"
+sha256 = "82c0977cf14c632502849f6a714985655a303a1fe03261dc98b8158c85199dac"
+main = "J5-asme2ej.tex"
+tags = ["arxiv", "cs", "asme2ej", "siunitx", "hyperref", "xcolor", "mathtools", "figures", "bbl"]
+
+[[entry]]
+name = "2006.04055v2"
+title = "Green Resource Allocation and Energy Management in Heterogeneous Small Cell Networks Powered by Hybrid Energy (cs.NI, 2020)"
+source = "arxiv:2006.04055v2"
+sha256 = "8dc8c9d8a16005eff631124bbfdc0dc9f8d4e03b8e547f2fbbeaa8a2dc556e4b"
+main = "arXiv_20200614_doi.tex"
+exclude = "lualatex exit 1: ! String contains an invalid utf-8 sequence. l.46 ...or{Qiaoni Han, Bo Yang, Nan Song, Yuwei Li"
+tags = ["arxiv", "cs", "ieeetran"]
+
+[[entry]]
+name = "2012.12403v1"
+title = "Performance Analysis of Adaptive Dynamic Tube MPC (eess.SY, 2020)"
+source = "arxiv:2012.12403v1"
+sha256 = "d12f9771f8466f1ab5e898105286c3ac52022579beacd03e7c4070764130ba28"
+main = "main.tex"
+tags = ["arxiv", "eess", "new-aiaa", "natbib", "microtype", "siunitx", "mhchem", "subcaption", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2005.13609v1"
+title = "Hybrid Voltage Stability and Security Assessment using Synchrophasors with Consideration of Generator Q-limits (eess.SY, 2020)"
+source = "arxiv:2005.13609v1"
+sha256 = "2a611862c5996ea3ade5ade03d8fcfb39665e15b5053a9a1bed76ed0095962bb"
+main = "Main.tex"
+tags = ["arxiv", "eess", "cta-author", "tikz", "natbib", "subcaption", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
+
+[[entry]]
+name = "2005.14504v1"
+title = "Towards Traffic Bisimulation of Linear Periodic Event-Triggered Controllers (eess.SY, 2020)"
+source = "arxiv:2005.14504v1"
+sha256 = "6d601e1dc067ec404ab97e06f98ee5e007d902ea682b4f111702f91d05023dcd"
+main = "bisim_arxiv.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.7 \\pdfoutput"
+tags = ["arxiv", "eess", "article", "tikz", "pgfplots", "microtype", "xcolor", "mathtools", "bbl"]
+
+[[entry]]
+name = "2603.12581v1"
+title = "Multiscale Structure-Guided Latent Diffusion for Multimodal MRI Translation (eess.IV, 2026)"
+source = "arxiv:2603.12581v1"
+sha256 = "aa30ba90cd5a35dcd59711dd3c4442c2706c3a68e007dea71dddd383153b2c1a"
+main = "MICCAI2026-main_conference_paper_template.tex"
+tags = ["arxiv", "eess", "llncs", "subcaption", "hyperref"]
+
+[[entry]]
+name = "2603.04696v1"
+title = "When Denoising Becomes Unsigning: Theoretical and Empirical Analysis of Watermark Fragility Under Diffusion-Based Image Editing (cs.CR, 2026)"
+source = "arxiv:2603.04696v1"
+sha256 = "8d9fccf02943e27d039160bf755706aef2ea98c5c7a7dc20a3fb5503019a6fad"
+main = "example_paper.tex"
+tags = ["arxiv", "cs", "article", "natbib", "microtype", "cleveref", "hyperref", "xcolor", "mathtools", "amsthm", "bbl", "pdftex-primitives"]
+
+[[entry]]
+name = "2605.00971v1"
+title = "Reconstruction Interval Z-Phase Dependence of AI Detection Sensitivity in CT Lung Nodule Screening (eess.IV, 2026)"
+source = "arxiv:2605.00971v1"
+sha256 = "4d1bea8fe3eaac4415e35fa0ff1aa31b0e0f40ade2468bad54486e658d0bad52"
+main = "zphase_preprint.tex"
+tags = ["arxiv", "eess", "article", "natbib", "microtype", "hyperref"]
+
+[[entry]]
+name = "2604.08060v1"
+title = "TinyDEVO: Deep Event-based Visual Odometry on Ultra-low-power Multi-core Microcontrollers (eess.IV, 2026)"
+source = "arxiv:2604.08060v1"
+sha256 = "8f563767d890ad36f0e624640bc569dbaf11ca71c38bc9235c5859ae4dfd918b"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.350 \\pdfoptionpdfminorversion"
+tags = ["arxiv", "eess", "article", "natbib", "siunitx", "cleveref", "tabularray", "subcaption", "hyperref", "xcolor"]
+
+[[entry]]
+name = "2106.03494v1"
+title = "Weakly-supervised word-level pronunciation error detection in non-native English speech (eess.AS, 2021)"
+source = "arxiv:2106.03494v1"
+sha256 = "7e55cb52ae886ae732d1dba1bb86ed274c41313173288e05be154b7f72d44afc"
+main = "weakly_supervised_pronunciation_assessment_IS2021.tex"
+tags = ["arxiv", "eess", "article", "bbl"]
+
+[[entry]]
+name = "2111.11755v4"
+title = "Guided-TTS: A Diffusion Model for Text-to-Speech via Classifier Guidance (cs.SD, 2021)"
+source = "arxiv:2111.11755v4"
+sha256 = "84f1da6dc806d815283a248adf7a29c4951e31f7e8577429419bdc577cbd8570"
+main = "main.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+tags = ["arxiv", "cs", "article", "natbib", "microtype", "cleveref", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
+
+[[entry]]
+name = "2110.07957v3"
+title = "Don't speak too fast: The impact of data bias on self-supervised speech models (eess.AS, 2021)"
+source = "arxiv:2110.07957v3"
+sha256 = "55f5dec6541cbbacef58ec652dd6dd54bf9ca46f697767261afc5f2126169183"
+main = "Template.tex"
+tags = ["arxiv", "eess", "article", "subcaption", "hyperref", "bbl"]
+
+[[entry]]
+name = "2111.10235v1"
+title = "Interpreting deep urban sound classification using Layer-wise Relevance Propagation (cs.SD, 2021)"
+source = "arxiv:2111.10235v1"
+sha256 = "670ced2431a0057d5dc62fa624b71343a776f6eb0ee0fb839ac2ff2288131233"
+main = "FUZZ-IEEE_2021.tex"
+exclude = "lualatex exit 1: ! Undefined control sequence. l.78 ...g with our code which can be found at \\url"
+tags = ["arxiv", "cs", "ieeetran", "bbl"]
+
+[[entry]]
+name = "2110.09150v2"
+title = "Tackling the Score Shift in Cross-Lingual Speaker Verification by Exploiting Language Information (eess.AS, 2021)"
+source = "arxiv:2110.09150v2"
+sha256 = "159e3ab9976ca0a29d05d74cc288fa6daf28fbf24819640756181359816c10bc"
+main = "Template.tex"
+tags = ["arxiv", "eess", "article", "hyperref", "bbl"]
+
+[[entry]]
+name = "1609.02349v2"
+title = "A superhedging approach to stochastic integration (q-fin.MF, 2016)"
+source = "arxiv:1609.02349v2"
+sha256 = "3a00fb001d48eb54d620a22fb4b3d9a91ec6c8896528ca0c05e8c319c07ed747"
+main = "modelfreeItoV15.tex"
+tags = ["arxiv", "q-fin", "amsart", "hyperref", "amsthm", "bbl"]
+
+[[entry]]
+name = "1607.07099v2"
+title = "Inverse Optimization of Convex Risk Functions (math.OC, 2016)"
+source = "arxiv:1607.07099v2"
+sha256 = "b309c05b6f3554949d1477c9923391bc1e9c255e4092ee36b8f0aa41a6c0c8ce"
+main = "MS_2020_Final.tex"
+tags = ["arxiv", "math", "informs3", "natbib", "hyperref", "figures", "bbl", "large"]
+
+[[entry]]
+name = "1608.05145v1"
+title = "Filling the gaps smoothly (q-fin.CP, 2016)"
+source = "arxiv:1608.05145v1"
+sha256 = "d2c19f94652bf90c9182ab0e89a88c90962027ca3ed491041d7a37773b7649d8"
+main = "LinearLocVolArxiv.tex"
+tags = ["arxiv", "q-fin", "elsarticle", "tikz", "natbib", "babel", "mathtools", "pdftex-primitives"]
+
+[[entry]]
+name = "1608.02068v2"
+title = "Arbitrage and utility maximization in market models with an insider (q-fin.RM, 2016)"
+source = "arxiv:1608.02068v2"
+sha256 = "a5031f591cdebdb14f05182e2503ab18e65df300ce5cf91c7fb31ba8fac30a67"
+main = "main.tex"
+tags = ["arxiv", "q-fin", "article", "amsthm"]
