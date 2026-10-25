@@ -8,6 +8,11 @@
   documents). No `bibtex` program is needed, which is what bibliographies
   in the browser need. `RETEX_BIB=external` runs the installed `bibtex`
   and `biber` instead.
+* biber runs in process too: retex-bib reimplements biber 2.21 for
+  biblatex (`.bcf` control files, BibTeX data sources, names, dates,
+  sorting with its own Unicode collation, labels, uniqueness, crossrefs,
+  sets, source maps), with the same `.bbl` file as biber on 148 of the
+  149 corpus cases. No Perl or `biber` program is needed.
 * `--output-format=html` and `--output-format=md` (experimental): the
   flowing text of the ODT output as one HTML file or as Markdown. HTML:
   headings, the title page as the header, lists, tables, floats as

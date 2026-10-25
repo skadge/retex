@@ -43,8 +43,9 @@ display math or a `\label` placed before its `\caption`; `RETEX_HINTS=0`
 turns them off.
 
 Bibliographies: retex runs BibTeX or biber between passes when their
-inputs changed. BibTeX runs in process, as retex's own implementation
-(the same `.bbl` file as BibTeX 0.99d, see [bib.md](bib.md));
+inputs changed. Both run in process, as retex's own implementations
+(the same `.bbl` file as BibTeX 0.99d and biber 2.21, see
+[bib.md](bib.md));
 `RETEX_BIB=external` runs the installed `bibtex` and `biber` programs
 instead.
 

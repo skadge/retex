@@ -11,8 +11,8 @@
 //!
 //! Both run in process (retex-bib), reading their inputs through
 //! kpathsea; `RETEX_BIB=external` runs the installed programs instead.
-//! biber falls back to the installed program for what retex-bib does not
-//! do yet.
+//! What retex-bib does not support (other data source types than
+//! BibTeX files) goes to the installed program.
 //!
 //! A hash of the inputs is kept next to the `.bbl` file (`<job>.retex-bib`),
 //! so unchanged documents do not rerun either tool, even when the last run

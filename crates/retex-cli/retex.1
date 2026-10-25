@@ -62,8 +62,8 @@ or
 and
 .BR makeindex (1)
 when their inputs changed.
-BibTeX runs in process, as retex's own implementation with the same
-output (see
+BibTeX and biber run in process, as retex's own implementations with
+the same output (see
 .BR RETEX_BIB ).
 Passes after the first resume from a snapshot of the process taken at
 \fB\ebegin{document}\fR, so the preamble runs once.
@@ -420,7 +420,7 @@ runs the installed
 .BR bibtex (1)
 and
 .BR biber (1)
-programs instead of retex's own BibTeX (and, later, biber).
+programs instead of retex's own.
 .TP
 .B RETEX_HINTS
 .B all
