@@ -94,17 +94,24 @@
 
   <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize"></div>
 
-  <section class="preview" aria-label="PDF">
+  <section class="preview" id="preview" aria-label="Preview">
     <div class="status" id="status" role="status" aria-live="polite" data-state="busy">
       <span class="status-icon" id="status-icon" aria-hidden="true"></span>
       <span id="status-text">Loading the engine…</span>
     </div>
     <div class="preview-head">
+      <div class="formats" id="formats" role="radiogroup" aria-label="Preview as">
+        <button role="radio" data-format="pdf" aria-checked="true">PDF</button>
+        <button role="radio" data-format="html" aria-checked="false">HTML</button>
+        <button role="radio" data-format="md" aria-checked="false">Markdown</button>
+      </div>
       <span id="page-number"></span>
       <span class="grow"></span>
-      <button id="zoom-out" aria-label="Zoom out">−</button>
-      <button id="zoom-fit" aria-pressed="true">Fit width</button>
-      <button id="zoom-in" aria-label="Zoom in">+</button>
+      <span class="zoom" id="zoom">
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <button id="zoom-fit" aria-pressed="true">Fit width</button>
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+      </span>
     </div>
     <div class="pages" id="pages">
       <p class="empty" id="empty">The PDF appears here after the first build.</p>

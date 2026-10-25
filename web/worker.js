@@ -105,7 +105,8 @@ let written = new Set();
 
 /// Runs retex on the project's files (text or bytes, by path); returns
 /// its output and the PDF, or the file of another output format
-/// (`output`: its extension, with `--output-format` in `args`).
+/// (`output`: its extension, with `--output-format` in `args`) and, for
+/// Markdown, its pictures.
 async function build({ files, main, args, output }) {
   // The project is at the root: wasi-libc resolves relative paths from
   // its current directory, `/` when a program starts.
@@ -148,7 +149,12 @@ async function build({ files, main, args, output }) {
   }
   const pdf = output ? null : fs.read(`/${job}.pdf`);
   const file = output ? fs.read(`/${job}.${output}`) : null;
-  return { code, output: out.join(''), pdf, file, seconds: (performance.now() - started) / 1000 };
+  // Markdown's pictures, by their path from the document.
+  const media = {};
+  if (output === 'md') {
+    for (const [path, f] of fs.files(`/${job}_files`)) media[path.slice(1)] = f.contents();
+  }
+  return { code, output: out.join(''), pdf, file, media, seconds: (performance.now() - started) / 1000 };
 }
 
 self.onmessage = async ({ data }) => {
@@ -157,7 +163,8 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ id: data.id, files: await init() });
     } else if (data.type === 'build') {
       const result = await build(data);
-      self.postMessage({ id: data.id, ...result }, [result.pdf, result.file].filter(Boolean).map((b) => b.buffer));
+      const buffers = [result.pdf, result.file, ...Object.values(result.media)].filter(Boolean).map((b) => b.buffer);
+      self.postMessage({ id: data.id, ...result }, [...new Set(buffers)]);
       await saveState();
     }
   } catch (e) {

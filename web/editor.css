@@ -387,6 +387,25 @@ button.icon, label.icon {
   box-shadow: 0 1px 2px rgba(20, 30, 45, 0.18), 0 6px 18px rgba(20, 30, 45, 0.12);
 }
 .empty { margin: auto; max-width: 32ch; text-align: center; color: var(--muted); }
+.zoom { display: flex; gap: 6px; }
+.zoom[hidden] { display: none; }
+/* The preview's format: one segmented control. */
+.formats { display: flex; }
+.preview-head .formats button {
+  border-radius: 0; margin-left: -1px; color: var(--muted);
+}
+.preview-head .formats button:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+.preview-head .formats button:last-child { border-radius: 0 5px 5px 0; }
+.preview-head .formats button[aria-checked="true"] {
+  position: relative; background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 500;
+}
+.preview-head button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; position: relative; }
+/* An HTML or Markdown document: a sheet the width of the preview. */
+.pages.document { padding: 0; }
+.pages iframe {
+  flex: 1; align-self: stretch; width: 100%; min-height: 100%; border: 0;
+  background: #FFFFFF;
+}
 
 .drop-overlay {
   position: fixed; inset: 0; z-index: 20;

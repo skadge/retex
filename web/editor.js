@@ -1,6 +1,8 @@
 // The editor page: a project of files kept in the browser, the source of
 // one in CodeMirror, and the PDF that retex (worker.js) builds from them,
-// drawn by pdf.js, rebuilt as the source changes.
+// drawn by pdf.js, rebuilt as the source changes; or, instead of the
+// PDF, the document as HTML or as Markdown (shown as markdown-it makes
+// it HTML).
 
 import { EXAMPLES } from './examples.js';
 
@@ -434,7 +436,14 @@ async function build() {
   building = true;
   again = false;
   setStatus('busy', firstBuild ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
-  const result = await call({ type: 'build', files: projectFiles(), main: project.main, args: ['--message-format=json'] });
+  const format = preview;
+  const doc = format !== 'pdf';
+  const result = await call({
+    type: 'build', files: projectFiles(), main: project.main,
+    args: ['--message-format=json', ...(doc ? [`--output-format=${format}`] : [])],
+    output: doc ? format : undefined,
+  });
+  result.format = format;
   building = false;
   firstBuild = false;
   showResult(result);
@@ -476,18 +485,28 @@ function showResult(result) {
     }
   }
   const crashed = result.code === 134 || !finished;
+  const built = result.pdf ?? result.file;
+  const label = (PREVIEWS[result.format] ?? FORMATS[result.format])?.name ?? 'PDF';
   if (result.pdf) {
     pdfBytes = result.pdf;
-    $('download').disabled = false;
-    renderPdf(result.pdf);
+    if (preview === 'pdf') {
+      $('download').disabled = false;
+      renderPdf(result.pdf);
+    }
+  } else if (result.file && result.format in PREVIEWS) {
+    documents[result.format] = result;
+    if (preview === result.format) {
+      $('download').disabled = false;
+      renderDoc(result);
+    }
   }
   const errors = problems.filter((p) => p.severity === 'error').length;
   const pages = finished?.pages;
   const seconds = (finished?.seconds ?? result.seconds).toFixed(2);
   if (crashed) {
     setStatus('errors', 'The engine stopped unexpectedly');
-  } else if (!result.pdf) {
-    setStatus('errors', `No PDF: ${plural(errors, 'error')}`);
+  } else if (!built) {
+    setStatus('errors', `No ${label}: ${plural(errors, 'error')}`);
   } else {
     const warnings = problems.filter((p) => kindOf(p) === 'warning').length;
     const what = `Built ${plural(pages, 'page')} in ${seconds} s`;
@@ -497,7 +516,7 @@ function showResult(result) {
   }
   // Without a result or an error to say why (the command line refused,
   // say), what the engine printed.
-  const silent = !errors && !result.pdf && !result.file;
+  const silent = !errors && !built;
   showProblems(problems, crashed || silent ? other.join('\n') : null);
   markProblems();
   renderFiles();
@@ -650,7 +669,7 @@ let rendering = null;
 async function renderPdf(bytes) {
   const pagesBox = $('pages');
   // Not while hidden (the PDF view on a phone): drawn when shown.
-  if (!pagesBox.clientWidth) return;
+  if (!pagesBox.clientWidth || preview !== 'pdf') return;
   const token = {};
   rendering = token;
   let pdf;
@@ -678,7 +697,9 @@ async function renderPdf(bytes) {
     if (rendering !== token) return;
     canvases.push(canvas);
   }
+  if (preview !== 'pdf') return;
   const top = pagesBox.scrollTop;
+  pagesBox.classList.remove('document');
   pagesBox.replaceChildren(...canvases);
   pagesBox.scrollTop = top;
   updatePageNumber();
@@ -699,7 +720,7 @@ $('pages').addEventListener('scroll', updatePageNumber, { passive: true });
 function setZoom(z) {
   zoom = z;
   $('zoom-fit').setAttribute('aria-pressed', String(!z));
-  if (pdfBytes) renderPdf(pdfBytes);
+  if (pdfBytes && preview === 'pdf') renderPdf(pdfBytes);
 }
 $('zoom-fit').addEventListener('click', () => setZoom(0));
 $('zoom-in').addEventListener('click', () => setZoom(Math.min(4, currentScale() * 1.2)));
@@ -711,16 +732,215 @@ function currentScale() {
 }
 let resizeTimer = null;
 new ResizeObserver(() => {
-  if (zoom || !pdfBytes) return;
+  if (zoom || !pdfBytes || preview !== 'pdf') return;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => renderPdf(pdfBytes), 150);
 }).observe($('pages'));
 
 // ---------------------------------------------------------------------
+// The document as HTML or Markdown, instead of the PDF: a build of its
+// own (`--output-format`), shown in a frame without scripts, at the same
+// scroll position when it changes.
+
+const PREVIEWS = {
+  pdf: { name: 'PDF' },
+  html: { name: 'HTML' },
+  md: { name: 'Markdown' },
+};
+let preview = 'pdf';
+try {
+  const kept = localStorage.getItem('retex-preview');
+  if (kept in PREVIEWS) preview = kept;
+} catch { /* not kept */ }
+/// The last HTML and Markdown builds, by format.
+const documents = {};
+
+function setPreview(format) {
+  if (format === preview) return;
+  preview = format;
+  try { localStorage.setItem('retex-preview', format); } catch { /* not kept */ }
+  showPreviewFormat();
+  build();
+}
+
+function showPreviewFormat() {
+  const { name } = PREVIEWS[preview];
+  for (const b of $('formats').querySelectorAll('button')) {
+    b.setAttribute('aria-checked', String(b.dataset.format === preview));
+  }
+  $('zoom').hidden = preview !== 'pdf';
+  $('page-number').hidden = preview !== 'pdf';
+  $('view-pdf').textContent = name;
+  $('download').textContent = `Download ${name}`;
+  const box = $('pages');
+  if (preview === 'pdf' ? pdfBytes : documents[preview]) {
+    $('download').disabled = false;
+    if (preview === 'pdf') renderPdf(pdfBytes); else renderDoc(documents[preview]);
+  } else {
+    $('download').disabled = true;
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = `The ${name === 'PDF' ? 'PDF' : `${name} document`} appears here after the next build.`;
+    box.classList.remove('document');
+    box.replaceChildren(empty);
+  }
+}
+for (const b of $('formats').querySelectorAll('button')) {
+  b.addEventListener('click', () => setPreview(b.dataset.format));
+}
+$('formats').addEventListener('keydown', (e) => {
+  const keys = Object.keys(PREVIEWS);
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const next = keys[(keys.indexOf(preview) + step + keys.length) % keys.length];
+  setPreview(next);
+  $('formats').querySelector(`[data-format="${next}"]`).focus();
+});
+
+async function renderDoc(result) {
+  const html = result.format === 'html'
+    ? new TextDecoder().decode(result.file)
+    : await markdownPage(result);
+  if (preview !== result.format) return;
+  const box = $('pages');
+  let frame = box.querySelector('iframe');
+  let top = 0;
+  try { top = frame?.contentWindow?.scrollY ?? 0; } catch { /* another document */ }
+  if (!frame) {
+    frame = document.createElement('iframe');
+    // Links in the document, but no scripts.
+    frame.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    box.classList.add('document');
+    box.replaceChildren(frame);
+  }
+  frame.title = `The document as ${PREVIEWS[result.format].name}`;
+  frame.addEventListener('load', () => {
+    try { frame.contentWindow.scrollTo(0, top); } catch { /* not kept */ }
+  }, { once: true });
+  // Links to other sites open in a tab of their own.
+  frame.srcdoc = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener" href="$1');
+}
+
+/// A script from the CDN, once.
+const scripts = new Map();
+function loadScript(src) {
+  if (!scripts.has(src)) {
+    scripts.set(src, new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.crossOrigin = 'anonymous';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error(`${src} did not load`));
+      document.head.append(s);
+    }));
+  }
+  return scripts.get(src);
+}
+
+let markdownIt = null;
+
+/// A Markdown build as a page: markdown-it's HTML (with footnotes), the
+/// pictures as data URLs.
+async function markdownPage(result) {
+  let text = new TextDecoder().decode(result.file);
+  if (!markdownIt) {
+    try {
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/markdown-it/13.0.2/markdown-it.min.js');
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/markdown-it-footnote/4.0.0/markdown-it-footnote.min.js');
+      markdownIt = window.markdownit({ html: true }).use(window.markdownitFootnote);
+    } catch {
+      return `<!DOCTYPE html><meta charset="utf-8"><pre style="white-space:pre-wrap;font:13px/1.5 monospace;padding:16px">${text.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</pre>`;
+    }
+  }
+  for (const [path, bytes] of Object.entries(result.media ?? {})) {
+    const url = `data:${IMAGES[extension(path)] ?? 'image/png'};base64,${base64(bytes)}`;
+    text = text.split(`(${path})`).join(`(${url})`).split(`"${path}"`).join(`"${url}"`);
+  }
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${MARKDOWN_CSS}</style></head><body><article>${markdownIt.render(text)}</article></body></html>`;
+}
+
+const MARKDOWN_CSS = `
+body { margin: 0; background: #fff; color: #1f2328; font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+article { max-width: 46rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 1.6em 0 0.6em; }
+h1 { font-size: 2em; padding-bottom: 0.3em; border-bottom: 1px solid #d1d9e0; }
+h2 { font-size: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid #d1d9e0; }
+p, ul, ol, table { margin: 0 0 1em; }
+a { color: #0969da; }
+img { max-width: 100%; vertical-align: middle; }
+code { padding: 0.15em 0.35em; background: #eff1f3; border-radius: 4px; font: 0.88em ui-monospace, monospace; }
+table { border-collapse: collapse; }
+th, td { padding: 6px 13px; border: 1px solid #d1d9e0; }
+tr:nth-child(2n) td { background: #f6f8fa; }
+.footnotes { font-size: 0.875em; color: #59636e; }
+hr { border: 0; border-top: 1px solid #d1d9e0; }
+`;
+
+/// Bytes in base64.
+function base64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/// Files (bytes or text, by path) as a ZIP archive, stored.
+function zip(files) {
+  const crcTable = new Uint32Array(256).map((_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc32 = (b) => {
+    let c = 0xFFFFFFFF;
+    for (const x of b) c = crcTable[(c ^ x) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  };
+  const enc = new TextEncoder();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const [path, content] of Object.entries(files)) {
+    const data = typeof content === 'string' ? enc.encode(content) : content;
+    const name = enc.encode(path);
+    const crc = crc32(data);
+    const head = new DataView(new ArrayBuffer(30));
+    head.setUint32(0, 0x04034B50, true);
+    head.setUint16(4, 20, true);
+    head.setUint16(6, 0x0800, true); // UTF-8 names
+    head.setUint32(14, crc, true);
+    head.setUint32(18, data.length, true);
+    head.setUint32(22, data.length, true);
+    head.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(head.buffer), name, data);
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014B50, true);
+    entry.setUint16(4, 20, true);
+    entry.setUint16(6, 20, true);
+    entry.setUint16(8, 0x0800, true);
+    entry.setUint32(16, crc, true);
+    entry.setUint32(20, data.length, true);
+    entry.setUint32(24, data.length, true);
+    entry.setUint16(28, name.length, true);
+    entry.setUint32(42, offset, true);
+    central.push(new Uint8Array(entry.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((n, p) => n + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054B50, true);
+  end.setUint16(8, Object.keys(files).length, true);
+  end.setUint16(10, Object.keys(files).length, true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+
+// ---------------------------------------------------------------------
 // The page's controls
 
 function download(name, data, type) {
-  const blob = new Blob([data], { type: type ?? (typeof data === 'string' ? 'text/plain' : 'application/octet-stream') });
+  const blob = data instanceof Blob ? data : new Blob([data], { type: type ?? (typeof data === 'string' ? 'text/plain' : 'application/octet-stream') });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name.split('/').pop();
@@ -729,8 +949,19 @@ function download(name, data, type) {
 }
 
 $('download').addEventListener('click', () => {
-  if (!pdfBytes) return;
-  download(project.main.replace(/\.tex$/, '.pdf'), pdfBytes, 'application/pdf');
+  const base = project.main.replace(/\.tex$/, '');
+  if (preview === 'pdf') {
+    if (pdfBytes) download(`${base}.pdf`, pdfBytes, 'application/pdf');
+    return;
+  }
+  const r = documents[preview];
+  if (!r) return;
+  if (preview === 'html') {
+    download(`${base}.html`, r.file, 'text/html');
+  } else {
+    // The Markdown file and its pictures' directory.
+    download(`${base}-markdown.zip`, zip({ [`${base.split('/').pop()}.md`]: r.file, ...r.media }));
+  }
 });
 
 // Other formats: a build of their own, after the current one; the
@@ -739,6 +970,8 @@ const FORMATS = {
   svg: { name: 'SVG', label: 'SVG', detail: 'For Inkscape: all the pages, the text editable', type: 'image/svg+xml' },
   odt: { name: 'ODT', label: 'OpenDocument text', detail: 'For LibreOffice Writer or Word', type: 'application/vnd.oasis.opendocument.text' },
   odp: { name: 'ODP', label: 'OpenDocument presentation', detail: 'For LibreOffice Impress or PowerPoint', type: 'application/vnd.oasis.opendocument.presentation' },
+  html: { name: 'HTML', label: 'HTML', detail: 'One web page: the text in its fonts, the figures', type: 'text/html' },
+  md: { name: 'Markdown', label: 'Markdown', detail: 'The text and its pictures, in a ZIP file', type: 'application/zip' },
 };
 let exporting = false;
 let exportNext = null;
@@ -746,7 +979,7 @@ let exportNext = null;
 $('export').addEventListener('click', (e) => {
   e.stopPropagation();
   const slides = /\\documentclass\s*(\[[^\]]*\])?\s*\{beamer\}/.test(project.files[project.main] ?? '');
-  const order = slides ? ['odp', 'odt', 'svg'] : ['odt', 'odp', 'svg'];
+  const order = slides ? ['odp', 'odt', 'html', 'md', 'svg'] : ['odt', 'html', 'md', 'odp', 'svg'];
   openMenu(e.currentTarget, (item) => {
     for (const fmt of order) item(FORMATS[fmt].label, () => exportAs(fmt), { detail: FORMATS[fmt].detail });
   });
@@ -767,8 +1000,14 @@ async function exportAs(fmt) {
     args: ['--message-format=json', `--output-format=${fmt}`], output: fmt,
   });
   exporting = false;
+  result.format = fmt;
   if (result.file && result.code !== 134) {
-    download(project.main.replace(/\.tex$/, `.${fmt}`), result.file, type);
+    const base = project.main.replace(/\.tex$/, '');
+    if (fmt === 'md') {
+      download(`${base}-markdown.zip`, zip({ [`${base.split('/').pop()}.md`]: result.file, ...result.media }));
+    } else {
+      download(`${base}.${fmt}`, result.file, type);
+    }
     setStatus(...before);
   } else {
     showResult(result);
@@ -798,7 +1037,7 @@ function showView(view) {
   $('view-source').setAttribute('aria-selected', String(view === 'source'));
   $('view-pdf').setAttribute('aria-selected', String(view === 'pdf'));
   if (view === 'source') editor.refresh();
-  if (view === 'pdf' && pdfBytes) renderPdf(pdfBytes);
+  if (view === 'pdf' && pdfBytes && preview === 'pdf') renderPdf(pdfBytes);
 }
 $('view-source').addEventListener('click', () => showView('source'));
 $('view-pdf').addEventListener('click', () => showView('pdf'));
@@ -876,6 +1115,7 @@ function loadProject(p) {
     const example = EXAMPLES.article;
     loadProject({ files: { ...example.files }, main: example.main, open: example.main });
   }
+  showPreviewFormat();
   setStatus('busy', 'Loading the engine…');
   const init = await call({ type: 'init' });
   if (init.error) {
