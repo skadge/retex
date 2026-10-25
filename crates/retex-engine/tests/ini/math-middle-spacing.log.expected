@@ -1,0 +1,33 @@
+ restricted system commands enabled.
+**math-middle-spacing.tex
+(./math-middle-spacing.tex [23.18985pt] [25.96756pt] [28.74527pt] [31.52298pt]
+[38.74545pt] [32.23837pt] [27.63426pt] [27.07875pt] [32.23837pt] [27.07875pt]
+[60.41188pt] [36.52307pt] [30.96765pt]
+> \box0=
+\hbox(7.5+2.5)x36.52307, direction TLT
+.\mathon
+.\hbox(7.5+2.5)x36.52307, direction TLT
+..\hbox(7.5+2.5)x3.8889, direction TLT
+...\rm (
+..\mi v
+..\kern0.35878 (italic)
+..\hbox(7.5+2.5)x2.77779, direction TLT
+...\sy j
+..\glue(\thickmuskip) 2.77771 plus 2.77771
+..\hbox(3.66875+0.0)x7.7778, direction TLT
+...\rm =
+..\glue(\thickmuskip) 2.77771 plus 2.77771
+..\mi w
+..\kern0.26909 (italic)
+..\hbox(7.5+2.5)x3.8889, direction TLT
+...\rm )
+.\mathoff
+
+
+! OK.
+l.30 ...wboxdepth=10 \showboxbreadth=100 \showbox0
+                                                  
+
+)
+No pages of output.
+

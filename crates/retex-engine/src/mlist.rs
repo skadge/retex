@@ -2471,9 +2471,9 @@ impl Engine {
                     p = z;
                 }
             }
-            if nt == NoadType::Right {
-                t = NoadType::Open;
-            }
+            // e-TeX spaces the atom after a \middle as after an opening
+            // delimiter; LuaTeX keeps the closing class on both sides
+            // (observed: `\middle|\mathrel{=}` gets a thick space).
             r_type = Some(t);
             // delete_q:
             self.nodes.set_next(q, NodeRef::NULL);

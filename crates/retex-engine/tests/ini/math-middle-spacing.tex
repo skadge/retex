@@ -1,0 +1,31 @@
+% Spacing around \middle: LuaTeX classes the middle delimiter as a closing
+% one on both sides (so `\middle|\mathrel{}` gets a thick space before the
+% relation, `\middle|\mathop` a thin one), unlike e-TeX, where the atom
+% after it is spaced as after an opening one.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\delcode`(="028300 \delcode`)="029301 \delcode`|="26A30C
+\mathcode`+="202B \mathcode`=="303D \mathcode`v="7176 \mathcode`w="7177
+\mathcode`x="7178 \mathcode`,="613B
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\def\t#1{\setbox0\hbox{$\displaystyle #1$}\message{[\the\wd0]}}
+\t{\left( v \middle| w \right)}
+\t{\left( v \mathrel{}\middle| w \right)}
+\t{\left( v \middle|\mathrel{} w \right)}
+\t{\left( v \mathrel{}\middle|\mathrel{} w \right)}
+\t{\left( v \mathbin{+}\middle|\mathbin{+} w \right)}
+\t{\left( v \middle|\mathop{x} w \right)}
+\t{\left( v \middle|\mathpunct{,} w \right)}
+\t{\left( v \middle|\mathclose{)} w \right)}
+\t{\left( v \middle|\mathinner{x} w \right)}
+\t{\left( v \middle|\mathopen{(} w \right)}
+\t{\left( v \mathrel{=} \middle| \mathrel{=} \middle| \mathrel{=} w \right)}
+\t{\textstyle\left( v \middle|\mathrel{=} w \right)}
+\t{\scriptstyle\left( v \middle|\mathrel{=} w \right)}
+\setbox0\hbox{$\left( v \middle|\mathrel{=} w \right)$}
+\showboxdepth=10 \showboxbreadth=100 \showbox0
+\end
