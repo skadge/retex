@@ -38,14 +38,15 @@ documentation. See [docs/provenance.md](docs/provenance.md).
   of your TeX Live installation, and on the documents we test its pages
   are pixel-identical to lualatex's at 300 dpi.
 * **Faster.** One pass takes a third to a half of lualatex's time on most
-  documents, and full builds are up to six times faster: later passes
+  documents, and full builds are three to seven times faster: later passes
   resume after the preamble. A few numbers (more in
   [docs/benchmarks.md](docs/benchmarks.md)):
 
   | document | lualatex | retex |
   |---|---|---|
   | one-page article, one pass | 0.58 s | 0.077 s |
-  | 3-page ACM article with BibTeX, full build | 16.7 s | 2.7 s |
+  | 3-page ACM article with BibTeX, full build | 17.0 s | 2.5 s |
+  | 30-page proposal with biblatex, full build | 23.8 s | 7.5 s |
   | the pgf/TikZ manual (1323 pages), one pass | 268 s | 122 s |
 
 * **Errors you can read.** Each error and warning comes with its source

@@ -9,11 +9,16 @@ lualatex runs against a single `retex doc.tex`):
 |---|---|---|
 | one-page article ("Hello world"), one pass | 0.58 s | 0.077 s |
 | 3-page ACM article (acmart, BibTeX), one pass | 5.6 s | 1.8 s |
-| the same, full build | 16.7 s | 2.7 s |
+| the same, full build | 17.0 s | 2.5 s |
 | 9-page ACM article (acmart, biblatex), one pass | 7.7 s | 4.3 s |
-| the same, full build | 25.8 s | 9.9 s |
+| the same, full build | 26.9 s | 7.3 s |
 | 30-page project proposal (biblatex, TikZ, many packages), one pass | 7.6 s | 4.2 s |
-| the same, full build | 24.0 s | 13.5 s |
+| the same, full build | 23.8 s | 7.5 s |
+
+The full builds were measured again on 2026-10-25 (retex 1.4.0-beta.1,
+median of three runs), now that retex runs BibTeX and biber in process:
+the biblatex documents gained most (biber took 1.7 to 3.9 s of each
+build). The bibliographies and the pages are identical to lualatex's.
 
 On large package manuals and presentations from CTAN (same machine, one
 document at a time; one pass: the third lualatex run against a second
