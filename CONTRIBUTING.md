@@ -312,6 +312,21 @@ times and speedups. `run` also needs `curl`, `tar`, `gzip`, `unzip`,
 `sha256sum`, and `biber`, `bibtex` and `makeindex` for the reference. See
 `docs/corpus.md`.
 
+### Bibliographies (BibTeX, biber)
+
+```sh
+cargo xtask bib run -j 3                  # -> target/bib/results.json
+cargo xtask bib run --self --tool bibtex  # self-test: all must pass
+cargo xtask bib run 'bibtex-unit/names-*'
+```
+
+retex-bib's `bibtool` example against the installed `bibtex` and `biber`
+(cached references) on targeted cases, every installed `.bst` file,
+corpus databases, biblatex's examples and an option sweep; `.bbl` files,
+exit statuses and normalized warnings are compared. Also needs
+`lualatex` and `gzip`. See `docs/bib.md`, which also states the
+clean-room rules of the area.
+
 ### Windows and macOS
 
 ```sh
