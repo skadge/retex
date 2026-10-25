@@ -392,6 +392,12 @@ button.icon, label.icon {
   background: #FFFFFF;
   box-shadow: 0 1px 2px rgba(20, 30, 45, 0.18), 0 6px 18px rgba(20, 30, 45, 0.12);
 }
+/* A page and its links, over the drawing (internal ones scroll the
+   preview, web ones open a tab). */
+.pages .sheet { position: relative; flex: none; }
+.pdf-link { position: absolute; display: block; border-radius: 2px; }
+.pdf-link:hover { background: rgba(43, 84, 201, 0.12); }
+.pdf-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .empty { margin: auto; max-width: 32ch; text-align: center; color: var(--muted); }
 .zoom { display: flex; gap: 6px; }
 .zoom[hidden] { display: none; }

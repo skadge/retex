@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* The browser editor's PDF preview has the document's links: internal
+  ones (contents, references, the index) scroll the preview to their
+  target, web ones open a tab.
 * Hyphenation: after the discretionary of an explicit hyphen, the later
   words of a run of glyphs are hyphenated, only the word attached to the
   hyphen is not (as in LuaTeX: URLs set as text).

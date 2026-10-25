@@ -680,12 +680,15 @@ async function renderPdf(bytes) {
   }
   const width = pagesBox.clientWidth - 48;
   const ratio = devicePixelRatio || 1;
-  const canvases = [];
+  const sheets = [];
+  const views = [];
+  const internal = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
     if (rendering !== token) return;
     const base = page.getViewport({ scale: 1 });
     const scale = zoom || Math.max(0.3, Math.min(3, width / base.width));
+    const view = page.getViewport({ scale });
     const viewport = page.getViewport({ scale: scale * ratio });
     const canvas = document.createElement('canvas');
     canvas.width = Math.floor(viewport.width);
@@ -695,20 +698,100 @@ async function renderPdf(bytes) {
     canvas.setAttribute('aria-label', `Page ${n}`);
     await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
     if (rendering !== token) return;
-    canvases.push(canvas);
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.append(canvas);
+    for (const link of await linkAnnotations(page)) {
+      const [x1, y1, x2, y2] = view.convertToViewportRectangle(link.rect);
+      const a = document.createElement('a');
+      a.className = 'pdf-link';
+      a.style.left = `${Math.min(x1, x2)}px`;
+      a.style.top = `${Math.min(y1, y2)}px`;
+      a.style.width = `${Math.abs(x2 - x1)}px`;
+      a.style.height = `${Math.abs(y2 - y1)}px`;
+      if (link.url) {
+        a.href = link.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.title = link.url;
+      } else {
+        a.href = '#';
+        internal.push({ a, dest: link.dest });
+      }
+      sheet.append(a);
+    }
+    sheets.push(sheet);
+    views.push(view);
+  }
+  // Internal links: their target page and point, found while the
+  // document is open; a click scrolls the preview there.
+  for (const { a, dest } of internal) {
+    const target = await resolveDest(pdf, dest, views);
+    if (rendering !== token) return;
+    if (!target) {
+      a.remove();
+      continue;
+    }
+    a.title = `Page ${target.page + 1}`;
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      scrollToTarget(target);
+    });
   }
   if (preview !== 'pdf') return;
   const top = pagesBox.scrollTop;
   pagesBox.classList.remove('document');
-  pagesBox.replaceChildren(...canvases);
+  pagesBox.replaceChildren(...sheets);
   pagesBox.scrollTop = top;
   updatePageNumber();
   pdf.destroy();
 }
 
+// The link annotations of a page: web links (`url`) and links within the
+// document (`dest`, a name or an explicit destination).
+async function linkAnnotations(page) {
+  try {
+    const annotations = await page.getAnnotations({ intent: 'display' });
+    return annotations.filter((a) => a.subtype === 'Link' && a.rect && (a.url || a.dest));
+  } catch (e) {
+    return [];
+  }
+}
+
+// The page index and the point (in CSS pixels on that page) a
+// destination points at; null if it cannot be found.
+async function resolveDest(pdf, dest, views) {
+  try {
+    const explicit = typeof dest === 'string' ? await pdf.getDestination(dest) : dest;
+    if (!Array.isArray(explicit)) return null;
+    const ref = explicit[0];
+    const page = typeof ref === 'number' ? ref : await pdf.getPageIndex(ref);
+    const view = views[page];
+    if (!view) return null;
+    // /XYZ left top zoom, /FitH top, /FitBH top: a point; others: the page.
+    const kind = explicit[1] && explicit[1].name;
+    let y = null;
+    if (kind === 'XYZ' && typeof explicit[3] === 'number') y = explicit[3];
+    else if ((kind === 'FitH' || kind === 'FitBH') && typeof explicit[2] === 'number') y = explicit[2];
+    const top = y === null ? 0 : Math.max(0, view.convertToViewportPoint(0, y)[1]);
+    return { page, top };
+  } catch (e) {
+    return null;
+  }
+}
+
+function scrollToTarget(target) {
+  const box = $('pages');
+  const sheet = box.querySelectorAll('.sheet')[target.page];
+  if (!sheet) return;
+  const offset = sheet.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.scrollTo({ top: Math.max(0, offset + target.top - 12), behavior: smooth ? 'smooth' : 'auto' });
+}
+
 function updatePageNumber() {
   const box = $('pages');
-  const pages = [...box.querySelectorAll('canvas')];
+  const pages = [...box.querySelectorAll('.sheet')];
   if (!pages.length) { $('page-number').textContent = ''; return; }
   const middle = box.scrollTop + box.clientHeight / 3;
   let current = 1;
