@@ -30,8 +30,9 @@ pub struct Output {
     /// The `.bbl` file, if one was written (a fatal error can stop a run
     /// before it, or leave it incomplete).
     pub bbl: Option<Vec<u8>>,
-    /// The log (`.blg` file).
-    pub blg: String,
+    /// The log (`.blg` file), bytes as the programs write them (BibTeX
+    /// copies its inputs' bytes).
+    pub blg: Vec<u8>,
     /// The warnings and errors, also in the log.
     pub diagnostics: Vec<Diagnostic>,
     /// The outcome, as the exit status of the programs reports it.
@@ -64,9 +65,14 @@ pub enum Status {
 }
 
 impl Status {
-    /// The exit status of BibTeX for this outcome (0 to 3).
+    /// The exit status of BibTeX for this outcome: 0 for no errors
+    /// (warnings included), 2 for errors, 3 for a fatal error.
     pub fn code(self) -> i32 {
-        self as i32
+        match self {
+            Status::Spotless | Status::Warnings => 0,
+            Status::Errors => 2,
+            Status::Fatal => 3,
+        }
     }
 }
 
@@ -111,6 +117,7 @@ mod tests {
     #[test]
     fn status_codes_order_as_bibtex_history() {
         assert_eq!(Status::Spotless.code(), 0);
+        assert_eq!(Status::Warnings.code(), 0);
         assert_eq!(Status::Fatal.code(), 3);
         assert!(Status::Warnings < Status::Errors);
     }
