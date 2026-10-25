@@ -440,7 +440,7 @@ async function build() {
   const doc = format !== 'pdf';
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main,
-    args: ['--message-format=json', ...(doc ? [`--output-format=${format}`] : [])],
+    args: ['--message-format=json', ...(doc ? [`--output-format=${format}`] : ['-synctex=-1'])],
     output: doc ? format : undefined,
   });
   result.format = format;
@@ -489,6 +489,7 @@ function showResult(result) {
   const label = (PREVIEWS[result.format] ?? FORMATS[result.format])?.name ?? 'PDF';
   if (result.pdf) {
     pdfBytes = result.pdf;
+    synctex = result.synctex ? parseSyncTeX(result.synctex) : null;
     if (preview === 'pdf') {
       $('download').disabled = false;
       renderPdf(result.pdf);
@@ -700,6 +701,7 @@ async function renderPdf(bytes) {
     if (rendering !== token) return;
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
+    sheet.dataset.scale = String(scale);
     sheet.append(canvas);
     for (const link of await linkAnnotations(page)) {
       const [x1, y1, x2, y2] = view.convertToViewportRectangle(link.rect);
@@ -778,6 +780,153 @@ async function resolveDest(pdf, dest, views) {
   } catch (e) {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------
+// SyncTeX: from a point of the PDF to its source line (double-click in
+// the preview), and from a source line to the PDF (Ctrl- or Cmd-click in
+// the source).
+
+let synctex = null;
+// SyncTeX positions are in TeX points (sp) from the page's top left
+// corner; the preview's are in PDF points times the page's scale.
+const SP_PER_BP = 65536 * 72.27 / 72;
+
+/// The pages of a SyncTeX file: for each, its line boxes (hbox records,
+/// `(`) with the records of their glyphs, glue and kerns.
+function parseSyncTeX(text) {
+  const inputs = {};
+  const pages = [];
+  let page = null;
+  const stack = [];
+  const record = /^([[(hxkg$])(\d+),(\d+):(-?\d+),(-?\d+)(?::(-?\d+)(?:,(-?\d+),(-?\d+))?)?/;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('Input:')) {
+      const m = /^Input:(\d+):(.*)$/.exec(line);
+      if (m) inputs[m[1]] = cleanPath(m[2]);
+    } else if (line[0] === '{') {
+      page = { boxes: [] };
+      pages[parseInt(line.slice(1), 10) - 1] = page;
+      stack.length = 0;
+    } else if (line[0] === '}') {
+      page = null;
+    } else if (page && (line[0] === ')' || line[0] === ']')) {
+      stack.pop();
+    } else if (page) {
+      const m = record.exec(line);
+      if (!m) continue;
+      const r = { kind: m[1], tag: m[2], line: +m[3], h: +m[4], v: +m[5], w: +(m[6] ?? 0), ht: +(m[7] ?? 0), dp: +(m[8] ?? 0) };
+      if (r.kind === '[' || r.kind === '(') {
+        r.leaves = [];
+        stack.push(r);
+        if (r.kind === '(') page.boxes.push(r);
+      } else {
+        const box = stack[stack.length - 1];
+        if (box) box.leaves.push(r);
+      }
+    }
+  }
+  return { inputs, pages };
+}
+
+/// The source line at point (x, y) of page `index` (in PDF points).
+function syncFromPdf(index, x, y) {
+  const page = synctex?.pages[index];
+  if (!page || !page.boxes.length) return null;
+  const px = x * SP_PER_BP;
+  const py = y * SP_PER_BP;
+  // The line box under the point, else the nearest one.
+  let best = null;
+  let bestScore = Infinity;
+  for (const b of page.boxes) {
+    const dy = py < b.v - b.ht ? b.v - b.ht - py : py > b.v + b.dp ? py - b.v - b.dp : 0;
+    const dx = px < b.h ? b.h - px : px > b.h + b.w ? px - b.h - b.w : 0;
+    const score = dy * 4 + dx + (dy === 0 && dx === 0 ? -b.w * 1e-6 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = b;
+    }
+  }
+  // In it, the last glyph, glue or kern at or left of the point.
+  let leaf = null;
+  for (const r of best.leaves) {
+    if (r.h <= px && (!leaf || r.h >= leaf.h)) leaf = r;
+  }
+  const r = leaf ?? best.leaves[0] ?? best;
+  const file = synctex.inputs[r.tag];
+  return file && r.line > 0 ? { file, line: r.line } : null;
+}
+
+/// Where source line `line` of `file` is in the PDF: the page and the
+/// rectangle (PDF points) of its first stretch of text.
+function syncToPdf(file, line) {
+  if (!synctex) return null;
+  const tags = Object.keys(synctex.inputs).filter((t) => synctex.inputs[t] === file);
+  if (!tags.length) return null;
+  // The line itself, else the nearest one below with output, else above.
+  for (const want of [...Array(40).keys()].map((d) => line + d).concat([...Array(40).keys()].map((d) => line - d - 1))) {
+    for (const [index, page] of synctex.pages.entries()) {
+      if (!page) continue;
+      let rect = null;
+      for (const b of page.boxes) {
+        const hits = b.leaves.filter((r) => r.line === want && tags.includes(r.tag));
+        if (!hits.length && !(b.line === want && tags.includes(b.tag) && !b.leaves.length)) continue;
+        const x1 = hits.length ? Math.min(...hits.map((r) => r.h)) : b.h;
+        const x2 = hits.length ? Math.max(...hits.map((r) => r.h + Math.max(r.w, 0))) : b.h + b.w;
+        const box = { x1, x2: Math.max(x2, x1 + 4 * SP_PER_BP), y1: b.v - b.ht, y2: b.v + b.dp };
+        rect = rect ? { x1: Math.min(rect.x1, box.x1), x2: Math.max(rect.x2, box.x2), y1: Math.min(rect.y1, box.y1), y2: Math.max(rect.y2, box.y2) } : box;
+      }
+      if (rect) {
+        const bp = (v) => v / SP_PER_BP;
+        return { page: index, x1: bp(rect.x1), x2: bp(rect.x2), y1: bp(rect.y1), y2: bp(rect.y2) };
+      }
+    }
+  }
+  return null;
+}
+
+// Double-click in the preview: the source line there.
+$('pages').addEventListener('dblclick', (e) => {
+  const sheet = e.target.closest?.('.sheet');
+  if (!sheet || !synctex) return;
+  const sheets = [...$('pages').querySelectorAll('.sheet')];
+  const scale = parseFloat(sheet.dataset.scale) || 1;
+  const rect = sheet.getBoundingClientRect();
+  const target = syncFromPdf(sheets.indexOf(sheet), (e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale);
+  if (!target || !(target.file in project.files)) return;
+  e.preventDefault();
+  if (narrowLayout()) showView('source');
+  goTo({ file: target.file, line: target.line, column: 1 });
+  const l = target.line - 1;
+  editor.addLineClass(l, 'background', 'sync-line');
+  setTimeout(() => editor.removeLineClass(l, 'background', 'sync-line'), 1500);
+});
+
+// Ctrl- or Cmd-click in the source: that line in the preview.
+editor.on('mousedown', async (cm, e) => {
+  if (!(e.ctrlKey || e.metaKey) || preview !== 'pdf') return;
+  const pos = cm.coordsChar({ left: e.clientX, top: e.clientY }, 'window');
+  const target = syncToPdf(project.open, pos.line + 1);
+  if (!target) return;
+  e.preventDefault();
+  // On a phone the preview is a view of its own, drawn when shown.
+  if (narrowLayout() && $('workspace').dataset.view !== 'pdf') await showView('pdf');
+  const sheet = $('pages').querySelectorAll('.sheet')[target.page];
+  if (!sheet) return;
+  const scale = parseFloat(sheet.dataset.scale) || 1;
+  scrollToTarget({ page: target.page, top: Math.max(0, target.y1 * scale - 60) });
+  const mark = document.createElement('div');
+  mark.className = 'sync-mark';
+  mark.style.left = `${target.x1 * scale - 2}px`;
+  mark.style.top = `${target.y1 * scale - 2}px`;
+  mark.style.width = `${(target.x2 - target.x1) * scale + 4}px`;
+  mark.style.height = `${(target.y2 - target.y1) * scale + 4}px`;
+  sheet.append(mark);
+  setTimeout(() => mark.remove(), 1800);
+});
+
+function narrowLayout() {
+  return matchMedia('(max-width: 820px)').matches;
 }
 
 function scrollToTarget(target) {
@@ -1120,7 +1269,8 @@ function showView(view) {
   $('view-source').setAttribute('aria-selected', String(view === 'source'));
   $('view-pdf').setAttribute('aria-selected', String(view === 'pdf'));
   if (view === 'source') editor.refresh();
-  if (view === 'pdf' && pdfBytes && preview === 'pdf') renderPdf(pdfBytes);
+  if (view === 'pdf' && pdfBytes && preview === 'pdf') return renderPdf(pdfBytes);
+  return Promise.resolve();
 }
 $('view-source').addEventListener('click', () => showView('source'));
 $('view-pdf').addEventListener('click', () => showView('pdf'));

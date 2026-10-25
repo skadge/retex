@@ -120,6 +120,7 @@ async function build({ files, main, args, output }) {
   written = new Set(Object.keys(files));
   const job = main.replace(/\.tex$/, '');
   fs.remove(`/${job}.pdf`);
+  fs.remove(`/${job}.synctex`);
   if (output) fs.remove(`/${job}.${output}`);
   const out = [];
   const decoder = new TextDecoder();
@@ -148,13 +149,17 @@ async function build({ files, main, args, output }) {
     code = 134;
   }
   const pdf = output ? null : fs.read(`/${job}.pdf`);
+  // SyncTeX (uncompressed, `-synctex=-1`), for going between the source
+  // and the PDF.
+  const sync = output ? null : fs.read(`/${job}.synctex`);
+  const synctex = sync ? decoder.decode(sync) : null;
   const file = output ? fs.read(`/${job}.${output}`) : null;
   // Markdown's pictures, by their path from the document.
   const media = {};
   if (output === 'md') {
     for (const [path, f] of fs.files(`/${job}_files`)) media[path.slice(1)] = f.contents();
   }
-  return { code, output: out.join(''), pdf, file, media, seconds: (performance.now() - started) / 1000 };
+  return { code, output: out.join(''), pdf, synctex, file, media, seconds: (performance.now() - started) / 1000 };
 }
 
 self.onmessage = async ({ data }) => {

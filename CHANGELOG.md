@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* SyncTeX in the browser editor: a double-click in the PDF preview goes
+  to the source line there (in its file), a Ctrl- or Cmd-click in the
+  source shows where the line is in the PDF.
 * The browser editor's PDF preview has the document's links: internal
   ones (contents, references, the index) scroll the preview to their
   target, web ones open a tab.

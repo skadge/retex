@@ -398,6 +398,16 @@ button.icon, label.icon {
 .pdf-link { position: absolute; display: block; border-radius: 2px; }
 .pdf-link:hover { background: rgba(43, 84, 201, 0.12); }
 .pdf-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* SyncTeX: where a source line is in the PDF, and the source line of a
+   point of the PDF, shown for a moment. */
+.sync-mark {
+  position: absolute; pointer-events: none; border-radius: 3px;
+  background: rgba(43, 84, 201, 0.18); outline: 2px solid rgba(43, 84, 201, 0.55);
+  animation: sync-fade 1.8s ease-out forwards;
+}
+@keyframes sync-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.cm-s-default .sync-line, .sync-line { background: var(--accent-soft); }
+@media (prefers-reduced-motion: reduce) { .sync-mark { animation: none; } }
 .empty { margin: auto; max-width: 32ch; text-align: center; color: var(--muted); }
 .zoom { display: flex; gap: 6px; }
 .zoom[hidden] { display: none; }
