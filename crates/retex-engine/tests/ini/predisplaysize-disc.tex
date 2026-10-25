@@ -1,0 +1,27 @@
+% \predisplaysize counts the replacement text of a discretionary up to its
+% last glyph, box or rule: LuaTeX's explicit hyphens are discretionaries
+% whose replacement is the hyphen (`cut-off` before a display).
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10 \rm
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\hyphenchar\rm=`- \exhyphenchar=`- \hsize=200pt \parfillskip=0pt plus 1fil
+\def\t#1{\setbox0\vbox{\noindent #1$$\message{[\the\predisplaysize]}$$}}
+\t{word}
+\t{word-off}
+\t{word-}
+\t{word\discretionary{}{}{xxx}}
+\t{word\discretionary{}{}{xxx}\kern5pt}
+\t{word\discretionary{}{}{\kern5pt}}
+\t{word\discretionary{}{}{\kern5pt}x}
+\t{word\discretionary{}{}{x\kern5pt x}}
+\t{word\discretionary{}{}{x\kern5pt}}
+\t{word\discretionary{}{}{\kern5pt x}}
+\t{word\discretionary{}{}{x}\kern7pt x}
+\t{word\discretionary{yy}{zz}{}x}
+\t{word\-x}
+\t{word\discretionary{}{}{\hbox to 5pt{}}}
+\t{word\discretionary{}{}{\vrule width 5pt}}
+\end

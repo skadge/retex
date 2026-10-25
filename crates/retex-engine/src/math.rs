@@ -368,6 +368,28 @@ impl Engine {
                         self.nodes.subtype(p) >= crate::nodes::glue_sub::A_LEADERS,
                     )
                 }
+                // Observed: the replacement text of a discretionary counts
+                // up to its last glyph, box or rule (an explicit hyphen is
+                // one in LuaTeX).
+                NodeData::Disc { replace, .. } => {
+                    let mut r = *replace;
+                    let (mut u, mut last) = (0, None);
+                    while !r.is_null() {
+                        let (d, vis) = match self.nodes.data(r) {
+                            NodeData::Glyph(_) => (self.glyph_dimensions(r).0, true),
+                            NodeData::Box(bx) => (bx.width, true),
+                            NodeData::Rule { width, .. } => (*width, true),
+                            NodeData::Kern { kern, .. } => (*kern, false),
+                            _ => (0, false),
+                        };
+                        u += d;
+                        if vis {
+                            last = Some(u);
+                        }
+                        r = self.nodes.next(r);
+                    }
+                    last.map_or((0, false), |u| (u, true))
+                }
                 _ => (0, false),
             };
             if visible {
