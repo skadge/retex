@@ -254,6 +254,8 @@ impl Holder {
         while let Ok((s, _)) = self.listener.accept() {
             self.add(s);
         }
+        // Checkpoint processes connect in any order on a busy machine.
+        self.checkpoints.sort_by_key(|c| c.page);
     }
 
     /// Takes in a new connection if it is a checkpoint of the current
@@ -287,6 +289,9 @@ impl Holder {
     }
 
     pub fn resume(&mut self) -> Option<UnixStream> {
+        // The checkpoints that connected after the pass ended (taken in
+        // before the pass number changes, which would drop them).
+        self.collect();
         self.pass += 1;
         // A checkpoint is usable if everything read and written before it
         // is unchanged, so all checkpoints before a usable one are usable
