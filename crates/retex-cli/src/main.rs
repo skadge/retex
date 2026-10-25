@@ -472,8 +472,9 @@ Build:
                          -no-shell-escape: never)
   -synctex=1             write <job>.synctex.gz for editors and viewers
   -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
-                         OpenDocument presentation) or odt (an OpenDocument
-                         text document; both experimental)
+                         OpenDocument presentation), odt (an OpenDocument
+                         text document), html or md (Markdown and a
+                         directory of pictures); the last four experimental
   -draftmode             typeset without writing the PDF
 Files:
   -output-directory=DIR  write all output files to DIR
@@ -1225,11 +1226,7 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
     if r.output.is_some() || args.draftmode {
         return None;
     }
-    let ext = match args.output_format {
-        Some(cmdline::OutputFormat::Dvi) => "dvi",
-        Some(cmdline::OutputFormat::Svg) => "svg",
-        _ => "pdf",
-    };
+    let ext = args.output_format.map_or("pdf", cmdline::OutputFormat::ext);
     let name = format!("{}.{ext}", r.job);
     let dir = std::path::Path::new(args.output_dir.as_deref().unwrap_or("."));
     dir.join(&name).is_file().then_some(name)
@@ -1326,8 +1323,9 @@ fn odf_first_line(args: &Args) -> Option<(String, Option<String>)> {
     ))
 }
 
-/// `--output-format=odp` or `odt`: after the final pass, the PDF file
-/// becomes an ODP presentation or an ODT text document (see
+/// `--output-format=odp`, `odt`, `html` or `md`: after the final pass,
+/// the PDF file becomes an ODP presentation, an ODT text document, an
+/// HTML document or a Markdown document and its pictures (see
 /// `retex-odf`), written in its place.
 fn odf_output(args: &Args, r: &mut PassResult) {
     let Some((name, pages, _)) = r.output.clone() else {
@@ -1382,25 +1380,62 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         find_font: &find_font,
         read_file: &read_file,
     };
-    let (c, ext) = if args.output_format == Some(cmdline::OutputFormat::Odt) {
-        (retex_odf::odt(&pdf, &opts), "odt")
-    } else {
-        (retex_odf::odp(&pdf, &opts), "odp")
-    };
-    for w in &c.warnings {
-        eprintln!("retex: {} output: {w}", ext.to_ascii_uppercase());
-    }
+    let format = args.output_format.unwrap_or(cmdline::OutputFormat::Odt);
+    let ext = format.ext();
     let out_name = std::path::Path::new(&name)
         .with_extension(ext)
         .to_string_lossy()
         .into_owned();
+    // Markdown's pictures: in `<job>_files/` beside it.
+    let media = format!(
+        "{}_files",
+        std::path::Path::new(&name)
+            .file_stem()
+            .map_or_else(|| r.job.clone(), |s| s.to_string_lossy().into_owned())
+    );
+    let (data, files, warnings) = match format {
+        cmdline::OutputFormat::Markdown => {
+            let m = retex_odf::markdown(&pdf, &opts, &media);
+            (m.text.into_bytes(), m.files, m.warnings)
+        }
+        f => {
+            let c = match f {
+                cmdline::OutputFormat::Odp => retex_odf::odp(&pdf, &opts),
+                cmdline::OutputFormat::Html => retex_odf::html(&pdf, &opts),
+                _ => retex_odf::odt(&pdf, &opts),
+            };
+            (c.data, Vec::new(), c.warnings)
+        }
+    };
+    let label = match format {
+        cmdline::OutputFormat::Markdown => "Markdown".to_owned(),
+        _ => ext.to_ascii_uppercase(),
+    };
+    for w in &warnings {
+        eprintln!("retex: {label} output: {w}");
+    }
     let out_path = dir.join(&out_name);
-    if let Err(e) = std::fs::write(&out_path, &c.data) {
+    if let Err(e) = std::fs::write(&out_path, &data) {
         eprintln!("retex: {}: {e}", out_path.display());
         return;
     }
+    if !files.is_empty() {
+        let media_dir = dir.join(&media);
+        // The pictures of an earlier build go.
+        let _ = std::fs::remove_dir_all(&media_dir);
+        if let Err(e) = std::fs::create_dir_all(&media_dir) {
+            eprintln!("retex: {}: {e}", media_dir.display());
+            return;
+        }
+        for (file, bytes) in &files {
+            let p = media_dir.join(file);
+            if let Err(e) = std::fs::write(&p, bytes) {
+                eprintln!("retex: {}: {e}", p.display());
+            }
+        }
+    }
     let _ = std::fs::remove_file(&pdf_path);
-    r.output = Some((out_name, pages, c.data.len() as u64));
+    r.output = Some((out_name, pages, data.len() as u64));
 }
 
 /// The stack size of the thread that runs the engine. TeX's procedures

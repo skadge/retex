@@ -232,8 +232,27 @@ struct Flow<'a> {
     done: HashSet<(usize, usize)>,
 }
 
+/// An ODT document before it is packaged: its content and styles, the
+/// files they use (name, media type and data), its title.
+pub struct Built {
+    pub content: String,
+    pub styles: String,
+    pub files: Vec<(String, &'static str, Vec<u8>)>,
+    pub title: Option<String>,
+    pub warnings: Vec<String>,
+}
+
 /// Converts every page of `pdf`.
 pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
+    let b = build(pdf, opts);
+    Converted {
+        data: package(MIME, &b.content, &b.styles, &b.files, b.title.as_deref()),
+        warnings: b.warnings,
+    }
+}
+
+/// Converts every page of `pdf`, without packaging the document.
+pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
     // Two passes: which formulas are pictures, then the pages.
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
@@ -389,9 +408,11 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
         foot.layout,
         foot.master,
     );
-    let title = (!title.is_empty()).then_some(title.as_str());
-    Converted {
-        data: package(MIME, &content, &styles_xml, &files, title),
+    Built {
+        content,
+        styles: styles_xml,
+        files,
+        title: (!title.is_empty()).then_some(title),
         warnings,
     }
 }

@@ -1,0 +1,139 @@
+//! `--output-format=html` and `md`: an article as an HTML document and
+//! as Markdown with its pictures.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+const ARTICLE: &str = r"\documentclass[twocolumn]{article}
+\usepackage{hyperref}
+\title{The Title}
+\author{An Author}
+\date{1 January 2026}
+\begin{document}
+\maketitle
+\section{Introduction}
+Some text with a footnote\footnote{The footnote text.} and an inline
+formula $\frac{a}{b}$, see \href{https://example.org}{the site}, some
+\textbf{bold}, \emph{emphasised} and \texttt{typewriter} words. This
+paragraph goes on long enough to be broken into several lines by TeX:
+the extraordinarily complicated internationalization of
+state-of-the-art approaches to multiplication, in two columns.
+\begin{enumerate}
+  \item One
+  \item Two
+\end{enumerate}
+\subsection{Details}
+\begin{figure}[htbp]
+  \centering
+  \rule{2cm}{1cm}
+  \caption{A black box.}\label{fig}
+\end{figure}
+See Figure~\ref{fig}.
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{lr}
+    \hline
+    Name & Value \\
+    \hline
+    alpha & beta \\
+    \hline
+  \end{tabular}
+  \caption{A table.}
+\end{table}
+\end{document}
+";
+
+/// Typesets the article in a directory of its own with `format`.
+fn typeset(name: &str, format: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("retex-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("article.tex"), ARTICLE).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            &format!("--output-format={format}"),
+            "article.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!dir.join("article.pdf").exists());
+    dir
+}
+
+#[test]
+fn html_headings_columns_lists_footnotes_figures_tables_and_fonts() {
+    let dir = typeset("htmlout", "html");
+    let html = std::fs::read_to_string(dir.join("article.html")).unwrap();
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<title>The Title</title>"), "{html}");
+    // The title page in the header, the title the first heading.
+    assert!(html.contains("<header>\n<h1 class=\"p0\">"), "{html}");
+    assert!(html.contains("An Author</span></p>"));
+    assert!(html.contains("1 Introduction</span></h2>"));
+    assert!(html.contains("1.1 Details</span></h3>"));
+    // Two columns.
+    assert!(html.contains("<div class=\"cols\" style=\"column-count:2;"));
+    assert!(html.contains("<ol class=\"l0\">") && html.contains("<li><p"));
+    // The footnote at the end, linked both ways.
+    assert!(html.contains("<a href=\"#fn1\" id=\"fnref1\">1</a></sup>"));
+    assert!(html.contains("<div class=\"footnote\" id=\"fn1\">"));
+    assert!(html.contains("The footnote text."));
+    assert!(html.contains("<a href=\"https://example.org\">"));
+    // Formulas and figures are SVG in the page, with their own ids.
+    assert!(html.contains("<span class=\"pic\" role=\"img\" aria-label=\"ab\""));
+    assert!(html.contains("<path id=\"i1-f"));
+    assert!(!html.contains("<?xml"));
+    // Floats are figures with their captions; references link to labels.
+    assert!(html.contains("<figure>"));
+    assert!(html.contains("A black box.</span><a id=\"fig\"></a></figcaption>"));
+    assert!(html.contains("<a href=\"#fig\">"));
+    assert!(html.contains("<table") && html.contains("border-top:1px solid"));
+    // The fonts are in the page.
+    assert!(html.contains("@font-face{font-family:\"LM Roman 10\""));
+    assert!(html.contains("font-weight:bold;"));
+    assert!(html.contains("font-style:italic;"));
+}
+
+#[test]
+fn markdown_headings_emphasis_lists_footnotes_tables_and_pictures() {
+    let dir = typeset("mdout", "md");
+    let md = std::fs::read_to_string(dir.join("article.md")).unwrap();
+    assert!(
+        md.starts_with("# The Title\n\nAn Author\n\n1 January 2026\n"),
+        "{md}"
+    );
+    assert!(md.contains("\n## 1 Introduction\n"), "{md}");
+    assert!(md.contains("\n### 1.1 Details\n"), "{md}");
+    assert!(
+        md.contains("some **bold**, *emphasised* and `typewriter` words"),
+        "{md}"
+    );
+    assert!(md.contains("[the site](https://example.org)"), "{md}");
+    assert!(md.contains("\n1. One\n2. Two\n"), "{md}");
+    assert!(
+        md.contains("a footnote[^1]") && md.contains("\n[^1]: The footnote text."),
+        "{md}"
+    );
+    // Formulas and figures are PNG files beside the document.
+    assert!(
+        md.contains("<img src=\"article_files/picture1.png\" alt=\"ab\""),
+        "{md}"
+    );
+    let png = std::fs::read(dir.join("article_files/picture1.png")).unwrap();
+    assert!(png.starts_with(b"\x89PNG"));
+    assert!(md.contains("A black box.<a id=\"fig\"></a>"), "{md}");
+    assert!(md.contains("See Figure [1](#fig)."), "{md}");
+    assert!(
+        md.contains("| Name | Value |\n|---|---|\n| alpha | beta |\n"),
+        "{md}"
+    );
+}

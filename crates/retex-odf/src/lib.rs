@@ -1,14 +1,19 @@
 //! OpenDocument output: the pages of a PDF file typeset with the support
 //! code ([`SUPPORT`]) as an ODP presentation ([`odp`]) or an ODT text
-//! document ([`odt`]).
+//! document ([`odt`]); the text document also as HTML ([`html`]) or
+//! Markdown ([`markdown`]).
 //!
 //! The PDF content streams are interpreted by `retex-svg`; the marks of
 //! the support code give their structure (`collect`). What the two front
 //! ends share: the paragraphs, their lines, lists and spans (`para`), the
 //! fonts and automatic styles (`styles`), the pictures cut out of a page
-//! (`picture`) and the package (`package`).
+//! (`picture`) and the package (`package`). The HTML and Markdown writers
+//! read the text document back (`flow`).
 
 mod collect;
+mod flow;
+mod html;
+mod md;
 mod odp;
 mod odt;
 mod package;
@@ -49,4 +54,36 @@ pub fn odp(pdf: &PdfFile, opts: &Options) -> Converted {
 /// Converts the pages of `pdf` to the flowing text of an ODT document.
 pub fn odt(pdf: &PdfFile, opts: &Options) -> Converted {
     odt::convert(pdf, opts)
+}
+
+/// Converts the pages of `pdf` to the flowing text of an HTML document
+/// (one file: fonts, pictures and images in it).
+pub fn html(pdf: &PdfFile, opts: &Options) -> Converted {
+    let f = flow::read(odt::build(pdf, opts));
+    Converted {
+        data: html::write(&f).into_bytes(),
+        warnings: f.warnings,
+    }
+}
+
+/// A Markdown document and its pictures.
+pub struct Markdown {
+    /// The document.
+    pub text: String,
+    /// The pictures: name in the media directory, data.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// What could not be converted, one note each.
+    pub warnings: Vec<String>,
+}
+
+/// Converts the pages of `pdf` to the flowing text of a Markdown
+/// document, whose pictures are files in directory `media`.
+pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str) -> Markdown {
+    let f = flow::read(odt::build(pdf, opts));
+    let m = md::write(&f, media);
+    Markdown {
+        text: m.text,
+        files: m.files,
+        warnings: f.warnings,
+    }
 }

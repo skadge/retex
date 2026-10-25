@@ -51,12 +51,35 @@ pub enum OutputFormat {
     /// An OpenDocument text document, the text flowing (retex's own; the
     /// PDF is converted).
     Odt,
+    /// An HTML document, the text flowing (retex's own; the PDF is
+    /// converted).
+    Html,
+    /// A Markdown document and its pictures (retex's own; the PDF is
+    /// converted).
+    Markdown,
 }
 
 impl OutputFormat {
-    /// Whether the PDF becomes an OpenDocument file.
+    /// Whether the PDF is converted by `retex-odf` (an OpenDocument file,
+    /// HTML or Markdown).
     pub fn is_odf(self) -> bool {
-        matches!(self, OutputFormat::Odp | OutputFormat::Odt)
+        matches!(
+            self,
+            OutputFormat::Odp | OutputFormat::Odt | OutputFormat::Html | OutputFormat::Markdown
+        )
+    }
+
+    /// The extension of the output file.
+    pub fn ext(self) -> &'static str {
+        match self {
+            OutputFormat::Dvi => "dvi",
+            OutputFormat::Pdf => "pdf",
+            OutputFormat::Svg => "svg",
+            OutputFormat::Odp => "odp",
+            OutputFormat::Odt => "odt",
+            OutputFormat::Html => "html",
+            OutputFormat::Markdown => "md",
+        }
     }
 }
 
@@ -418,6 +441,8 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "svg" => OutputFormat::Svg,
                 "odp" => OutputFormat::Odp,
                 "odt" => OutputFormat::Odt,
+                "html" => OutputFormat::Html,
+                "md" | "markdown" => OutputFormat::Markdown,
                 // luatex: "bad output format" and PDF.
                 other => {
                     a.warnings.push(format!("bad output format '{other}'"));

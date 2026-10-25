@@ -58,9 +58,11 @@ Other options:
 * `--message-format=json` writes the diagnostics as JSON Lines on
   stdout, for editors and other tools; `--message-format=short` one line
   each.
-* `--output-format=svg`, `odp` or `odt` write an SVG file (all pages,
-  the text as text, to edit in Inkscape), an OpenDocument presentation or an OpenDocument text
-  document instead of the PDF (see [lualatex.md](lualatex.md)).
+* `--output-format=svg`, `odp`, `odt`, `html` or `md` write an SVG file
+  (all pages, the text as text, to edit in Inkscape), an OpenDocument
+  presentation, an OpenDocument text document, an HTML file or a Markdown
+  file (its pictures in `<job>_files/`) instead of the PDF (see
+  [lualatex.md](lualatex.md) and [design/odf.md](design/odf.md)).
 * `retex profile doc.tex` shows where the time of a pass goes, and
   `retex explain '\section' doc.tex` what a command is and where it was
   defined.

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+* `--output-format=html` and `--output-format=md` (experimental): the
+  flowing text of the ODT output as one HTML file or as Markdown. HTML:
+  headings, the title page as the header, lists, tables, floats as
+  figures with their captions, footnotes at the end linked both ways,
+  references linked to their labels; the text in the document's fonts
+  (embedded) and sizes with TeX's alignment, indents and spaces,
+  two-column text in two columns (one on narrow screens); formulas,
+  TikZ pictures and PDF figures as SVG in the page, images as data URLs.
+  Markdown (CommonMark with GitHub's tables and footnotes): emphasis,
+  strong emphasis and code from the fonts, links, footnotes, pipe tables;
+  pictures as PNG files in `<job>_files/`.
+* ODT output: the letters of the LaTeX logo stay on their line (a line
+  break was put before the raised A).
+
 ## 1.3.0 (2026-10-24)
 
 retex in the browser, a reworked command line, much faster expl3 and pgf

@@ -1,4 +1,4 @@
-# OpenDocument output (`--output-format=odp`, `odt`)
+# OpenDocument output (`--output-format=odp`, `odt`), HTML and Markdown
 
 Status: experimental.
 
@@ -139,6 +139,43 @@ paragraph, the notes, the links and the embedded video.
   foot. Two-column text is in sections of two columns (what spans both,
   a `figure*`, between them); a page TeX ended early (`\newpage`, a title
   page, a chapter's end) makes the next start a page.
+
+### HTML and Markdown (`html.rs`, `md.rs`)
+
+`--output-format=html` and `md` are the text document's: the ODT
+document is built as for `odt`, then read back (`flow.rs`, with
+`roxmltree`) as blocks (headings, paragraphs and their styles' roles,
+lists and their labels, tables, sections of columns) and lines (text in
+its style, links, pictures, footnotes, anchors), which the two writers
+share. One analysis serves the three formats; what improves the ODT
+output improves them.
+
+- **HTML** is one file. The title page's paragraphs are the `header`
+  (the title an `h1`, headings `h2` and below), floats `figure`s (their
+  parts kept together, with a caption: `figcaption`), the abstract a
+  `section`, footnotes `div`s at the end linked both ways, labels
+  anchors that references link to. The text is in the document's fonts
+  (the font files as data URLs) and sizes; paragraphs keep TeX's
+  alignment, indents, spaces (at most a couple of lines: larger ones are
+  between parts TeX put apart) and baselines. Lengths are in `rem` of
+  the size of most of the text, so that the page has the PDF's
+  proportions (its text block's width) and follows the browser's font
+  size. Sections of two columns are CSS columns, one on screens narrower
+  than the text block. Lists keep their labels (`::marker` with LaTeX's
+  number format, a bullet's character); a formula with its number at the
+  right (tab stops) is a grid, a table of contents' line a flex row with
+  its dotted leader. Pictures (formulas, TikZ pictures, PDF figures) are
+  SVG in the page (their ids prefixed with the picture's number), images
+  data URLs; tables are auto-sized, TeX's rules their cells' borders.
+- **Markdown** is CommonMark with GitHub's tables and footnotes: bold,
+  italic and typewriter text (from the fonts, families of bold fonts
+  included) as strong emphasis, emphasis and code, raised and lowered
+  text as `<sup>`/`<sub>` (but for the letters of the TeX and LaTeX
+  logos), links, footnotes, pipe tables (cells' paragraphs on one line).
+  Pictures become PNG files in `<job>_files/` (drawn by `resvg` at twice
+  their size, on white) referred to with `<img>` and their size;
+  images keep their files (`![]()` when alone in a paragraph). A formula
+  of one letter is the letter, in italics.
 
 ## Limits and next steps
 

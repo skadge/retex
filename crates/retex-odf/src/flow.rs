@@ -1,0 +1,834 @@
+//! The flowing document of the text front end, read back from its ODT
+//! content and styles, for the HTML and Markdown writers: headings,
+//! paragraphs and their roles, lists, tables, sections of columns, and in
+//! the lines text in its styles, links, pictures, footnotes and anchors.
+//!
+//! The ODT document is the structure the text front end found (see
+//! `odt.rs`); writing it and reading it back keeps one analysis for the
+//! three formats.
+
+use std::collections::HashMap;
+
+use roxmltree::Node;
+
+use crate::odt::Built;
+
+const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+const FO: &str = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+const SVG: &str = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+const XLINK: &str = "http://www.w3.org/1999/xlink";
+
+/// The style of a run of text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextStyle {
+    /// The font's family (its declaration's name), size in points and
+    /// colour (`#rrggbb`).
+    pub family: Option<String>,
+    pub size: Option<f64>,
+    pub color: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+    /// Raised by this fraction of the size (lowered if negative).
+    pub raise: f64,
+}
+
+impl TextStyle {
+    /// Whether the text is bold (in a bold font, or a family of one).
+    pub fn strong(&self) -> bool {
+        self.bold || self.family_has(&["bold", "black", "heavy", "semibold", "demi"])
+    }
+
+    /// Whether the text is italic (in an italic font, or a family of
+    /// one).
+    pub fn emphasis(&self) -> bool {
+        self.italic || self.family_has(&["italic", "oblique"])
+    }
+
+    fn family_has(&self, words: &[&str]) -> bool {
+        self.family.as_deref().is_some_and(|f| {
+            let f = f.to_ascii_lowercase();
+            words.iter().any(|w| f.contains(w))
+        })
+    }
+
+    /// Whether the font is a typewriter's.
+    pub fn mono(&self) -> bool {
+        self.family.as_deref().is_some_and(|f| {
+            let f = f.to_ascii_lowercase();
+            [
+                "mono",
+                "typewriter",
+                "courier",
+                "consol",
+                "inconsolata",
+                "cmtt",
+            ]
+            .iter()
+            .any(|m| f.contains(m))
+        })
+    }
+}
+
+/// A tab stop: whether it is right-aligned or centred, and whether dots
+/// lead to it.
+#[derive(Clone, Copy, Debug)]
+pub struct TabStop {
+    pub kind: TabKind,
+    pub leader: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TabKind {
+    Left,
+    Center,
+    Right,
+}
+
+/// The style of a paragraph.
+#[derive(Clone, Debug, Default)]
+pub struct ParaStyle {
+    /// The common style it derives from: its role (`Standard`, `Title`,
+    /// `Heading_20_1`, `Caption`, ...).
+    pub parent: String,
+    /// `start`, `center`, `end` or `justify`.
+    pub align: String,
+    pub margin_top: f64,
+    pub margin_left: f64,
+    pub margin_right: f64,
+    pub indent: f64,
+    /// TeX's baselines (at least, where a picture is taller).
+    pub line: Option<f64>,
+    pub line_at_least: bool,
+    pub page_break: bool,
+    /// Kept with the next paragraph (a float's parts).
+    pub keep: bool,
+    pub tabs: Vec<TabStop>,
+    /// A drop cap: its lines and characters.
+    pub drop: Option<(usize, usize)>,
+}
+
+/// How a list level labels its items.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Label {
+    /// A number: its format (`1`, `a`, `A`, `i`, `I`), what comes before
+    /// and after it, the first one.
+    Number {
+        format: String,
+        prefix: String,
+        suffix: String,
+        start: u32,
+    },
+    Bullet(String),
+    /// A picture (its file).
+    Image(String),
+}
+
+/// A font file the document uses.
+#[derive(Clone, Debug)]
+pub struct Font {
+    pub family: String,
+    pub bold: bool,
+    pub italic: bool,
+    /// The file's name in the package.
+    pub file: String,
+}
+
+/// Something in a line.
+#[derive(Clone, Debug)]
+pub enum Inline {
+    Text(String, usize),
+    /// A link to a URL or (`#name`) an anchor.
+    Link(String, Vec<Inline>),
+    /// A picture: its file, its width and height, how far its top is above
+    /// the baseline, its text.
+    Picture {
+        file: String,
+        width: f64,
+        height: f64,
+        above: f64,
+        alt: String,
+    },
+    /// A footnote: its label and text.
+    Note(String, Vec<Block>),
+    Anchor(String),
+    Break,
+    Tab,
+}
+
+/// A cell of a table: the columns it spans, its rules (top, bottom,
+/// left, right) and its content.
+#[derive(Clone, Debug)]
+pub struct Cell {
+    pub span: usize,
+    pub rules: [bool; 4],
+    pub blocks: Vec<Block>,
+}
+
+/// A part of the document.
+#[derive(Clone, Debug)]
+pub enum Block {
+    /// A paragraph: its style, its content.
+    Para(usize, Vec<Inline>),
+    /// A heading: its level (1 for the top), style and content.
+    Heading(usize, usize, Vec<Inline>),
+    /// A list: the labels of its levels (the first is its own), its
+    /// items.
+    List(Vec<Label>, Vec<Vec<Block>>),
+    /// A table: its columns' widths, where it is (centred, or its left
+    /// margin) and its rows.
+    Table {
+        widths: Vec<f64>,
+        margin: Option<f64>,
+        keep: bool,
+        rows: Vec<Vec<Cell>>,
+    },
+    /// Text in columns: their number, the space between them, the
+    /// content.
+    Columns(usize, f64, Vec<Block>),
+}
+
+/// The flowing document.
+pub struct Flow {
+    pub title: Option<String>,
+    /// The document's language (`en-US`).
+    pub lang: Option<String>,
+    /// The page: its width, its text block's left margin and width.
+    pub page_width: f64,
+    pub text_left: f64,
+    pub text_width: f64,
+    pub blocks: Vec<Block>,
+    pub text_styles: Vec<TextStyle>,
+    pub para_styles: Vec<ParaStyle>,
+    pub fonts: Vec<Font>,
+    /// The files the document uses: media type and data, by name.
+    pub files: HashMap<String, (&'static str, Vec<u8>)>,
+    pub warnings: Vec<String>,
+}
+
+impl Flow {
+    /// The blocks, the lines of the title (paragraphs of their own) one
+    /// paragraph.
+    pub fn joined_blocks(&self) -> Vec<Block> {
+        let title =
+            |b: &Block| matches!(b, Block::Para(s, _) if self.para_styles[*s].parent == "Title");
+        // The size of a paragraph's first text.
+        let size = |b: &Block| match b {
+            Block::Para(_, l) => l.iter().find_map(|i| match i {
+                Inline::Text(_, s) => self.text_styles[*s].size,
+                _ => None,
+            }),
+            _ => None,
+        };
+        let mut out: Vec<Block> = Vec::with_capacity(self.blocks.len());
+        for b in &self.blocks {
+            // A line of the title (centred, in its size) that is not
+            // marked as one.
+            let more = |prev: &Block| {
+                title(b)
+                    || matches!(b, Block::Para(s, _) if self.para_styles[*s].parent == "Standard"
+                        && self.para_styles[*s].align == "center")
+                        && size(b).is_some()
+                        && size(b) == size(prev)
+            };
+            if let Some(prev) = out.last_mut()
+                && title(prev)
+                && more(prev)
+                && let (Block::Para(_, l), Block::Para(_, more)) = (prev, b)
+            {
+                l.push(Inline::Break);
+                l.extend(more.iter().cloned());
+                continue;
+            }
+            out.push(b.clone());
+        }
+        out
+    }
+
+    /// The size of most of the text.
+    pub fn text_size(&self) -> f64 {
+        let mut chars: HashMap<i64, usize> = HashMap::new();
+        fn count(blocks: &[Block], f: &Flow, chars: &mut HashMap<i64, usize>) {
+            for b in blocks {
+                match b {
+                    Block::Para(_, l) | Block::Heading(_, _, l) => line(l, f, chars),
+                    Block::List(_, items) => items.iter().for_each(|i| count(i, f, chars)),
+                    Block::Table { rows, .. } => rows
+                        .iter()
+                        .flatten()
+                        .for_each(|c| count(&c.blocks, f, chars)),
+                    Block::Columns(_, _, b) => count(b, f, chars),
+                }
+            }
+        }
+        fn line(l: &[Inline], f: &Flow, chars: &mut HashMap<i64, usize>) {
+            for i in l {
+                match i {
+                    Inline::Text(t, s) => {
+                        if let Some(size) = f.text_styles[*s].size {
+                            *chars.entry((size * 100.0).round() as i64).or_default() +=
+                                t.chars().count();
+                        }
+                    }
+                    Inline::Link(_, l) => line(l, f, chars),
+                    _ => {}
+                }
+            }
+        }
+        count(&self.blocks, self, &mut chars);
+        chars
+            .into_iter()
+            .max_by_key(|(size, n)| (*n, *size))
+            .map_or(10.0, |(size, _)| size as f64 / 100.0)
+    }
+}
+
+/// A length (`12pt`, `1.5cm`, ...) in points.
+fn length(s: &str) -> Option<f64> {
+    let s = s.trim();
+    let unit = s.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == '-');
+    let v: f64 = s[..s.len() - unit.len()].parse().ok()?;
+    Some(match unit {
+        "pt" | "" => v,
+        "in" => v * 72.0,
+        "cm" => v * 72.0 / 2.54,
+        "mm" => v * 72.0 / 25.4,
+        "px" => v * 0.75,
+        _ => return None,
+    })
+}
+
+fn attr<'a>(n: Node<'a, '_>, ns: &str, name: &str) -> Option<&'a str> {
+    n.attribute((ns, name))
+}
+
+fn is(n: Node, ns: &str, name: &str) -> bool {
+    n.is_element() && n.tag_name().namespace() == Some(ns) && n.tag_name().name() == name
+}
+
+fn child<'a, 'i>(n: Node<'a, 'i>, ns: &str, name: &str) -> Option<Node<'a, 'i>> {
+    n.children().find(|c| is(*c, ns, name))
+}
+
+/// What the styles of the document say, by name.
+#[derive(Default)]
+struct Styles {
+    text: HashMap<String, TextStyle>,
+    para: HashMap<String, ParaStyle>,
+    lists: HashMap<String, Vec<Label>>,
+    cells: HashMap<String, [bool; 4]>,
+    /// Tables: centred, or their left margin; whether kept with the
+    /// next paragraph.
+    tables: HashMap<String, (Option<f64>, bool)>,
+    columns: HashMap<String, f64>,
+    sections: HashMap<String, (usize, f64)>,
+}
+
+impl Styles {
+    fn read(&mut self, root: Node) {
+        for n in root.descendants() {
+            if is(n, TEXT, "list-style") {
+                let Some(name) = attr(n, STYLE, "name") else {
+                    continue;
+                };
+                let mut levels = Vec::new();
+                for l in n.children().filter(|c| c.is_element()) {
+                    let label = match l.tag_name().name() {
+                        "list-level-style-number" => Label::Number {
+                            format: attr(l, STYLE, "num-format").unwrap_or("1").to_owned(),
+                            prefix: attr(l, STYLE, "num-prefix").unwrap_or("").to_owned(),
+                            suffix: attr(l, STYLE, "num-suffix").unwrap_or("").to_owned(),
+                            start: attr(l, TEXT, "start-value")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(1),
+                        },
+                        "list-level-style-bullet" => Label::Bullet(
+                            attr(l, TEXT, "bullet-char")
+                                .unwrap_or("\u{2022}")
+                                .to_owned(),
+                        ),
+                        "list-level-style-image" => {
+                            Label::Image(attr(l, XLINK, "href").unwrap_or("").to_owned())
+                        }
+                        _ => continue,
+                    };
+                    levels.push(label);
+                }
+                self.lists.insert(name.to_owned(), levels);
+                continue;
+            }
+            if !is(n, STYLE, "style") {
+                continue;
+            }
+            let Some(name) = attr(n, STYLE, "name") else {
+                continue;
+            };
+            match attr(n, STYLE, "family").unwrap_or("") {
+                "text" => {
+                    if let Some(p) = child(n, STYLE, "text-properties") {
+                        self.text.insert(name.to_owned(), text_style(p));
+                    }
+                }
+                "paragraph" => {
+                    let mut s = ParaStyle {
+                        parent: attr(n, STYLE, "parent-style-name")
+                            .unwrap_or("Standard")
+                            .to_owned(),
+                        align: "start".to_owned(),
+                        ..ParaStyle::default()
+                    };
+                    if let Some(p) = child(n, STYLE, "paragraph-properties") {
+                        let len = |k: &str| attr(p, FO, k).and_then(length).unwrap_or(0.0);
+                        s.align = attr(p, FO, "text-align").unwrap_or("start").to_owned();
+                        s.margin_top = len("margin-top");
+                        s.margin_left = len("margin-left");
+                        s.margin_right = len("margin-right");
+                        s.indent = len("text-indent");
+                        if let Some(l) = attr(p, FO, "line-height").and_then(length) {
+                            s.line = Some(l);
+                        } else if let Some(l) =
+                            attr(p, STYLE, "line-height-at-least").and_then(length)
+                        {
+                            (s.line, s.line_at_least) = (Some(l), true);
+                        }
+                        s.page_break = attr(p, FO, "break-before") == Some("page");
+                        s.keep = attr(p, FO, "keep-with-next") == Some("always");
+                        if let Some(t) = child(p, STYLE, "tab-stops") {
+                            for t in t.children().filter(|t| is(*t, STYLE, "tab-stop")) {
+                                s.tabs.push(TabStop {
+                                    kind: match attr(t, STYLE, "type") {
+                                        Some("right") => TabKind::Right,
+                                        Some("center") => TabKind::Center,
+                                        _ => TabKind::Left,
+                                    },
+                                    leader: attr(t, STYLE, "leader-style")
+                                        .is_some_and(|l| l != "none"),
+                                });
+                            }
+                        }
+                        if let Some(d) = child(p, STYLE, "drop-cap") {
+                            let n = |k: &str| {
+                                attr(d, STYLE, k).and_then(|v| v.parse().ok()).unwrap_or(1)
+                            };
+                            s.drop = Some((n("lines"), n("length")));
+                        }
+                    }
+                    self.para.insert(name.to_owned(), s);
+                }
+                "table-cell" => {
+                    if let Some(p) = child(n, STYLE, "table-cell-properties") {
+                        let rule = |k: &str| attr(p, FO, k).is_some_and(|v| v != "none");
+                        self.cells.insert(
+                            name.to_owned(),
+                            [
+                                rule("border-top"),
+                                rule("border-bottom"),
+                                rule("border-left"),
+                                rule("border-right"),
+                            ],
+                        );
+                    }
+                }
+                "table" => {
+                    if let Some(p) = child(n, STYLE, "table-properties") {
+                        let margin = (attr(p, TABLE, "align") != Some("center"))
+                            .then(|| attr(p, FO, "margin-left").and_then(length).unwrap_or(0.0));
+                        let keep = attr(p, FO, "keep-with-next") == Some("always");
+                        self.tables.insert(name.to_owned(), (margin, keep));
+                    }
+                }
+                "table-column" => {
+                    if let Some(w) = child(n, STYLE, "table-column-properties")
+                        .and_then(|p| attr(p, STYLE, "column-width"))
+                        .and_then(length)
+                    {
+                        self.columns.insert(name.to_owned(), w);
+                    }
+                }
+                "section" => {
+                    if let Some(c) = n.descendants().find(|c| is(*c, STYLE, "columns")) {
+                        let count = attr(c, FO, "column-count")
+                            .and_then(|v| v.parse().ok())
+                            .unwrap_or(1);
+                        let gap = attr(c, FO, "column-gap").and_then(length).unwrap_or(0.0);
+                        self.sections.insert(name.to_owned(), (count, gap));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn text_style(p: Node) -> TextStyle {
+    let size = attr(p, FO, "font-size").and_then(length);
+    let raise = attr(p, STYLE, "text-position")
+        .and_then(|v| {
+            let first = v.split_whitespace().next()?;
+            match first {
+                "super" => Some(0.33),
+                "sub" => Some(-0.33),
+                f => f.strip_suffix('%')?.parse::<f64>().ok().map(|v| v / 100.0),
+            }
+        })
+        .unwrap_or(0.0);
+    TextStyle {
+        family: attr(p, STYLE, "font-name").map(str::to_owned),
+        size,
+        color: attr(p, FO, "color").map(str::to_owned),
+        bold: attr(p, FO, "font-weight") == Some("bold"),
+        italic: attr(p, FO, "font-style") == Some("italic"),
+        raise,
+    }
+}
+
+/// Reads the flowing document back from the ODT document `built`.
+pub fn read(built: Built) -> Flow {
+    let mut flow = Flow {
+        title: built.title,
+        lang: None,
+        page_width: 612.0,
+        text_left: 72.0,
+        text_width: 468.0,
+        blocks: Vec::new(),
+        text_styles: Vec::new(),
+        para_styles: Vec::new(),
+        fonts: Vec::new(),
+        files: HashMap::new(),
+        warnings: built.warnings,
+    };
+    let mut styles = Styles::default();
+    let mut reader = Reader {
+        text_index: HashMap::new(),
+        para_index: HashMap::new(),
+        notes: 0,
+    };
+    if let Ok(doc) = roxmltree::Document::parse(&built.styles) {
+        styles.read(doc.root());
+        for n in doc.descendants() {
+            if is(n, STYLE, "page-layout-properties") {
+                let len = |k: &str| attr(n, FO, k).and_then(length);
+                if let Some(w) = len("page-width") {
+                    let (l, r) = (
+                        len("margin-left").unwrap_or(72.0),
+                        len("margin-right").unwrap_or(72.0),
+                    );
+                    flow.page_width = w;
+                    flow.text_left = l;
+                    flow.text_width = (w - l - r).max(72.0);
+                }
+            }
+            if is(n, STYLE, "default-style")
+                && attr(n, STYLE, "family") == Some("paragraph")
+                && let Some(p) = child(n, STYLE, "text-properties")
+                && let Some(l) = attr(p, FO, "language")
+            {
+                flow.lang = Some(match attr(p, FO, "country") {
+                    Some(c) => format!("{l}-{c}"),
+                    None => l.to_owned(),
+                });
+            }
+        }
+    }
+    let Ok(doc) = roxmltree::Document::parse(&built.content) else {
+        flow.warnings
+            .push("the document's structure could not be read".to_owned());
+        return flow;
+    };
+    styles.read(doc.root());
+    for n in doc.descendants() {
+        if is(n, STYLE, "font-face")
+            && let Some(family) = attr(n, STYLE, "name")
+            && let Some(uri) = n.descendants().find(|u| is(*u, SVG, "font-face-uri"))
+            && let Some(file) = attr(uri, XLINK, "href")
+        {
+            let lower = file.to_ascii_lowercase();
+            let style = lower.rsplit('/').next().unwrap_or("");
+            flow.fonts.push(Font {
+                family: family.to_owned(),
+                bold: ["bold", "black", "heavy", "semibold"]
+                    .iter()
+                    .any(|w| style.contains(w)),
+                italic: style.contains("italic") || style.contains("oblique"),
+                file: file.to_owned(),
+            });
+        }
+    }
+    if let Some(body) = doc.descendants().find(|n| {
+        is(
+            *n,
+            "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+            "text",
+        )
+    }) {
+        flow.blocks = reader.blocks(body, &styles, &mut flow);
+    }
+    for (name, mime, data) in built.files {
+        flow.files.insert(name, (mime, data));
+    }
+    flow
+}
+
+struct Reader {
+    /// The index of each style in the flow's styles, by name.
+    text_index: HashMap<String, usize>,
+    para_index: HashMap<String, usize>,
+    notes: usize,
+}
+
+impl Reader {
+    fn text_style(&mut self, name: Option<&str>, styles: &Styles, flow: &mut Flow) -> usize {
+        let name = name.unwrap_or("");
+        if let Some(k) = self.text_index.get(name) {
+            return *k;
+        }
+        flow.text_styles
+            .push(styles.text.get(name).cloned().unwrap_or_default());
+        let k = flow.text_styles.len() - 1;
+        self.text_index.insert(name.to_owned(), k);
+        k
+    }
+
+    fn para_style(&mut self, name: Option<&str>, styles: &Styles, flow: &mut Flow) -> usize {
+        let name = name.unwrap_or("");
+        if let Some(k) = self.para_index.get(name) {
+            return *k;
+        }
+        flow.para_styles
+            .push(styles.para.get(name).cloned().unwrap_or(ParaStyle {
+                parent: if name.is_empty() { "Standard" } else { name }.to_owned(),
+                align: "start".to_owned(),
+                ..ParaStyle::default()
+            }));
+        let k = flow.para_styles.len() - 1;
+        self.para_index.insert(name.to_owned(), k);
+        k
+    }
+
+    /// The blocks in `node`.
+    fn blocks(&mut self, node: Node, styles: &Styles, flow: &mut Flow) -> Vec<Block> {
+        let mut out = Vec::new();
+        for n in node.children().filter(|n| n.is_element()) {
+            if is(n, TEXT, "p") {
+                let s = self.para_style(attr(n, TEXT, "style-name"), styles, flow);
+                let l = self.inlines(n, None, styles, flow);
+                out.push(Block::Para(s, l));
+            } else if is(n, TEXT, "h") {
+                let s = self.para_style(attr(n, TEXT, "style-name"), styles, flow);
+                let level = attr(n, TEXT, "outline-level")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1);
+                let l = self.inlines(n, None, styles, flow);
+                out.push(Block::Heading(level, s, l));
+            } else if is(n, TEXT, "list") {
+                let labels = attr(n, TEXT, "style-name")
+                    .and_then(|s| styles.lists.get(s))
+                    .cloned()
+                    .unwrap_or_default();
+                out.push(self.list(n, &labels, 0, styles, flow));
+            } else if is(n, TABLE, "table") {
+                out.push(self.table(n, styles, flow));
+            } else if is(n, TEXT, "section") {
+                let (count, gap) = attr(n, TEXT, "style-name")
+                    .and_then(|s| styles.sections.get(s))
+                    .copied()
+                    .unwrap_or((1, 0.0));
+                let inner = self.blocks(n, styles, flow);
+                if count > 1 {
+                    out.push(Block::Columns(count, gap, inner));
+                } else {
+                    out.extend(inner);
+                }
+            }
+        }
+        out
+    }
+
+    /// A list at depth `depth` of the list style with `labels`.
+    fn list(
+        &mut self,
+        node: Node,
+        labels: &[Label],
+        depth: usize,
+        styles: &Styles,
+        flow: &mut Flow,
+    ) -> Block {
+        let mut items = Vec::new();
+        for item in node.children().filter(|n| is(*n, TEXT, "list-item")) {
+            let mut blocks = Vec::new();
+            for c in item.children().filter(|n| n.is_element()) {
+                if is(c, TEXT, "list") {
+                    blocks.push(self.list(c, labels, depth + 1, styles, flow));
+                } else {
+                    // A paragraph (or anything else), as in the body.
+                    let mut one = self.blocks_of(c, styles, flow);
+                    blocks.append(&mut one);
+                }
+            }
+            items.push(blocks);
+        }
+        Block::List(labels.get(depth..).unwrap_or(&[]).to_vec(), items)
+    }
+
+    /// The blocks of element `c` itself.
+    fn blocks_of(&mut self, c: Node, styles: &Styles, flow: &mut Flow) -> Vec<Block> {
+        // Its parent's other children are not wanted: a list of one.
+        let mut out = Vec::new();
+        if is(c, TEXT, "p") {
+            let s = self.para_style(attr(c, TEXT, "style-name"), styles, flow);
+            let l = self.inlines(c, None, styles, flow);
+            out.push(Block::Para(s, l));
+        } else if is(c, TEXT, "h") {
+            let s = self.para_style(attr(c, TEXT, "style-name"), styles, flow);
+            let level = attr(c, TEXT, "outline-level")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1);
+            let l = self.inlines(c, None, styles, flow);
+            out.push(Block::Heading(level, s, l));
+        } else if is(c, TABLE, "table") {
+            out.push(self.table(c, styles, flow));
+        }
+        out
+    }
+
+    fn table(&mut self, node: Node, styles: &Styles, flow: &mut Flow) -> Block {
+        let widths = node
+            .children()
+            .filter(|c| is(*c, TABLE, "table-column"))
+            .map(|c| {
+                attr(c, TABLE, "style-name")
+                    .and_then(|s| styles.columns.get(s))
+                    .copied()
+                    .unwrap_or(0.0)
+            })
+            .collect();
+        let (margin, keep) = attr(node, TABLE, "style-name")
+            .and_then(|s| styles.tables.get(s))
+            .copied()
+            .unwrap_or((None, false));
+        let mut rows = Vec::new();
+        for r in node.descendants().filter(|r| is(*r, TABLE, "table-row")) {
+            let mut cells = Vec::new();
+            for c in r.children().filter(|c| is(*c, TABLE, "table-cell")) {
+                let span = attr(c, TABLE, "number-columns-spanned")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1);
+                let rules = attr(c, TABLE, "style-name")
+                    .and_then(|s| styles.cells.get(s))
+                    .copied()
+                    .unwrap_or_default();
+                let blocks = self.blocks(c, styles, flow);
+                cells.push(Cell {
+                    span,
+                    rules,
+                    blocks,
+                });
+            }
+            rows.push(cells);
+        }
+        Block::Table {
+            widths,
+            margin,
+            keep,
+            rows,
+        }
+    }
+
+    /// The content of `node` (in style `style`, a span's).
+    fn inlines(
+        &mut self,
+        node: Node,
+        style: Option<&str>,
+        styles: &Styles,
+        flow: &mut Flow,
+    ) -> Vec<Inline> {
+        let mut out = Vec::new();
+        for n in node.children() {
+            if n.is_text() {
+                let t = n.text().unwrap_or("");
+                if !t.is_empty() {
+                    let s = self.text_style(style, styles, flow);
+                    push_text(&mut out, t, s);
+                }
+                continue;
+            }
+            if !n.is_element() {
+                continue;
+            }
+            let name = n.tag_name().name();
+            match (n.tag_name().namespace(), name) {
+                (Some(TEXT), "span") => {
+                    let s = attr(n, TEXT, "style-name").or(style);
+                    out.extend(self.inlines(n, s, styles, flow));
+                }
+                (Some(TEXT), "s") => {
+                    let count = attr(n, TEXT, "c").and_then(|v| v.parse().ok()).unwrap_or(1);
+                    let s = self.text_style(style, styles, flow);
+                    push_text(&mut out, &" ".repeat(count), s);
+                }
+                (Some(TEXT), "tab") => out.push(Inline::Tab),
+                (Some(TEXT), "line-break") => out.push(Inline::Break),
+                (Some(TEXT), "a") => {
+                    let href = attr(n, XLINK, "href").unwrap_or("").to_owned();
+                    let inner = self.inlines(n, style, styles, flow);
+                    out.push(Inline::Link(href, inner));
+                }
+                (Some(TEXT), "bookmark" | "bookmark-start") => {
+                    if let Some(k) = attr(n, TEXT, "name") {
+                        out.push(Inline::Anchor(k.to_owned()));
+                    }
+                }
+                (Some(TEXT), "note") => {
+                    self.notes += 1;
+                    let label = child(n, TEXT, "note-citation")
+                        .map(|c| {
+                            attr(c, TEXT, "label")
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| c.text().unwrap_or("").to_owned())
+                        })
+                        .unwrap_or_else(|| self.notes.to_string());
+                    let body = child(n, TEXT, "note-body")
+                        .map(|b| self.blocks(b, styles, flow))
+                        .unwrap_or_default();
+                    out.push(Inline::Note(label, body));
+                }
+                (Some(TEXT), "sequence") => {
+                    out.extend(self.inlines(n, style, styles, flow));
+                }
+                (Some(DRAW), "frame") => {
+                    let len = |k: &str| attr(n, SVG, k).and_then(length).unwrap_or(0.0);
+                    let Some(file) = child(n, DRAW, "image").and_then(|i| attr(i, XLINK, "href"))
+                    else {
+                        continue;
+                    };
+                    let alt = child(n, SVG, "title")
+                        .and_then(|t| t.text())
+                        .unwrap_or("")
+                        .to_owned();
+                    out.push(Inline::Picture {
+                        file: file.to_owned(),
+                        width: len("width"),
+                        height: len("height"),
+                        above: -len("y"),
+                        alt,
+                    });
+                }
+                _ => out.extend(self.inlines(n, style, styles, flow)),
+            }
+        }
+        out
+    }
+}
+
+/// Adds text `t` of style `s`, to the previous text if of the same style.
+fn push_text(out: &mut Vec<Inline>, t: &str, s: usize) {
+    if let Some(Inline::Text(prev, ps)) = out.last_mut()
+        && *ps == s
+    {
+        prev.push_str(t);
+        return;
+    }
+    out.push(Inline::Text(t.to_owned(), s));
+}
