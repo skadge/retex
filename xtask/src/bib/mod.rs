@@ -11,6 +11,7 @@
 //! See `docs/bib.md`.
 
 mod cases;
+mod collation;
 mod prepare;
 mod run;
 
@@ -35,6 +36,7 @@ commands:
   prepare                 materialize the cases in the cache (lualatex for biber cases)
   ref                     prepare, and run bibtex/biber for the reference outputs (cached)
   run                     prepare, reference, run the candidate and compare
+  collation-data          regenerate retex-bib's collation tables [--from DIR]
 
 options:
   --set S                 cases of the sets matching S (repeatable, wildcards)
@@ -137,6 +139,9 @@ enum Stage {
 
 /// Runs the command.
 pub fn run(mut args: Args) -> Result<bool> {
+    if args.flag("collation-data") {
+        return collation::run(args);
+    }
     let root = util::workspace_root();
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let mut sets = Vec::new();
