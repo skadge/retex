@@ -57,6 +57,8 @@ package glossaries-extra datetime2 fmtcount xfrac
 
 # What the format is built from (the format is built in the browser, and
 # not recorded).
+# makeindex's styles (gind.ist, gglo.ist...), for retex's makeindex.
+dir makeindex
 dir tex/generic/config
 dir tex/generic/babel
 dir tex/generic/hyphen

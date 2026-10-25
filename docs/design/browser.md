@@ -55,8 +55,10 @@ the site (not run yet).
   place; the progress line and `--watch` do not apply), processor time
   (`os.clock` from the time since the start), `fork` (no preamble
   snapshots or page checkpoints yet: every pass runs from the start, as
-  on Windows), external programs (no shell escape, BibTeX, biber or
-  makeindex).
+  on Windows), external programs (no shell escape, BibTeX or biber;
+  makeindex runs in process, retex-index, also for the makeindex
+  commands of the shell escape: an imakeidx document with two indexes
+  builds in Chrome in two passes).
 - Node 22 crashes now and then running the module (a segmentation fault
   in V8, about one run in six, also for `--version`); not seen in the
   browsers.
@@ -96,6 +98,7 @@ CTAN's mirrors send no CORS headers (checked on `mirrors.ctan.org`, its
 redirect targets and seven large mirrors): a page cannot fetch from them.
 So the TeX files come from the site itself, chosen by `web/tree.txt`:
 
+- makeindex's styles (`makeindex/`);
 - documents typeset natively with `-recorder`: the samples, seeds in
   `web/seeds/`, and a document per class (the classes of papers, theses
   and slides) and per package (the 228 packages the corpus's papers use
