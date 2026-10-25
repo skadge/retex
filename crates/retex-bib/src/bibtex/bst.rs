@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use super::{Bibtex, Function, Scanner, Stop, Sym, Tok, is_id_char, is_white};
+use super::{Bibtex, Function, Scanner, Stop, Sym, Tok, is_alpha, is_id_char, is_white};
 
 /// How parsing a command failed.
 pub(super) enum BstErr {
@@ -182,7 +182,8 @@ impl Bibtex<'_> {
 
     fn bst_command(&mut self, sc: &mut Scanner) -> R<()> {
         let c = sc.peek().unwrap_or(b' ');
-        let Some(cmd) = Self::scan_id(sc) else {
+        let cmd = if is_alpha(c) { Self::scan_id(sc) } else { None };
+        let Some(cmd) = cmd else {
             let msg = [b'"', c, b'"'];
             self.log.print(msg);
             return Err(self.bst_err_msg(sc, " can't start a style-file command"));
@@ -313,19 +314,13 @@ impl Bibtex<'_> {
     /// is the name being defined (a function cannot call itself).
     fn scan_fn_def(&mut self, sc: &mut Scanner, f: usize, outer: &[u8]) -> R<()> {
         let mut body = Vec::new();
-        let result = self.scan_fn_tokens(sc, f, outer, &mut body);
+        let result = self.scan_fn_tokens(sc, outer, &mut body);
         // A body cut short by an error keeps what was compiled.
         self.functions[f].body = Rc::from(body);
         result
     }
 
-    fn scan_fn_tokens(
-        &mut self,
-        sc: &mut Scanner,
-        f: usize,
-        outer: &[u8],
-        body: &mut Vec<Tok>,
-    ) -> R<()> {
+    fn scan_fn_tokens(&mut self, sc: &mut Scanner, outer: &[u8], body: &mut Vec<Tok>) -> R<()> {
         self.eat_white_in(sc, "function")?;
         while sc.peek() != Some(b'}') {
             match sc.peek() {
@@ -354,6 +349,7 @@ impl Bibtex<'_> {
                         None => {
                             self.log.print("No `\"' to end string literal");
                             self.skip_token(sc);
+                            sc.pos = sc.buf.len();
                         }
                     }
                 }
@@ -366,8 +362,8 @@ impl Bibtex<'_> {
                 Some(b'{') => {
                     sc.pos += 1;
                     let inner = self.functions.len();
-                    let mut name = self.functions[f].name.clone();
-                    name.push(b'\'');
+                    let name = format!("'{}", self.inline_count).into_bytes();
+                    self.inline_count += 1;
                     self.functions.push(Function {
                         name,
                         body: Rc::from(Vec::new()),

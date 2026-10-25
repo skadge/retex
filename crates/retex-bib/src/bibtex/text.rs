@@ -165,6 +165,7 @@ pub(super) fn change_case(s: &[u8], mode: Case) -> Vec<u8> {
             b'{' => {
                 level += 1;
                 out.push(c);
+                prev_colon = false;
             }
             b'}' => {
                 level = level.saturating_sub(1);

@@ -270,6 +270,9 @@ struct Bibtex<'a> {
     macros: HashMap<Vec<u8>, Rc<[u8]>>,
     entry_seen: bool,
     read_seen: bool,
+    /// The number of inner functions (`{...}` in bodies), which are
+    /// named by it.
+    inline_count: usize,
     /// The line of the style command being executed.
     cmd_line: u32,
 
@@ -394,6 +397,7 @@ impl<'a> Bibtex<'a> {
             macros: HashMap::new(),
             entry_seen: false,
             read_seen: false,
+            inline_count: 0,
             cmd_line: 0,
             entries: Vec::new(),
             order: Vec::new(),

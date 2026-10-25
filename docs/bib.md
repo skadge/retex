@@ -28,8 +28,8 @@ pub struct Output { bbl: Option<Vec<u8>>, blg: String, diagnostics: Vec<Diagnost
 
 `MemFiles` (files in memory) and `DirFiles` (directories searched in order)
 implement `FileAccess`; retex will pass one over its kpathsea search. The
-processors do no I/O of their own. Both are stubs for now and return
-`Error::Unsupported`. The `bibtool` example runs them as programs
+processors do no I/O of their own. BibTeX is done (phase 1); biber is
+a stub that returns `Error::Unsupported`. The `bibtool` example runs them as programs
 (`bibtool bibtex [-min-crossrefs=N] JOB`, `bibtool biber [--sortlocale=L]
 JOB`), which is what the harness runs.
 
@@ -42,8 +42,10 @@ Phases:
    breaking, and the warning and error messages. The target is BibTeX 0.99d
    as TeX Live ships it. It works on bytes: UTF-8 is passed through but
    measured, cut (`text.prefix$`, `substring$`) and purified as bytes, so a
-   label can end in half a character; it sorts on the bytes of `sort.key$`
-   with a stable sort; it breaks `.bbl` lines longer than 79 characters.
+   label can end in half a character; it sorts on the bytes of `sort.key$`,
+   equal keys in citation order (not in the order before the sort, which
+   matters for a style that sorts twice); it breaks `.bbl` lines longer
+   than 79 characters.
    The capacities of TeX Live's BibTeX (`max_strings` and so on) are not
    reproduced as limits. bibtex8 and bibtexu are not targets.
 2. **biber**, the subset that documents use: the `.bcf` control file
@@ -62,16 +64,18 @@ Phases:
 The exit statuses are BibTeX's: 0 (spotless), 1 (warnings), 2 (errors),
 3 (fatal); biber's are what biber returns.
 
-### Open decision: collation
+### Collation
 
 biber sorts with Perl's `Unicode::Collate` (the Unicode Collation
 Algorithm with the DUCET of Unicode 13.0 in biber 2.21, and CLDR
-tailorings per locale, `sortlocale`). Choices: our own UCA implementation
-(DUCET and the needed CLDR tailorings as data files, generated from the
-Unicode data), or the `icu_collator` crate (ICU4X; its data are a newer
-Unicode version than biber's, which changes the order of some characters,
-and they add to the size of the WebAssembly module). Not decided yet; the
-`biber-unit/sorting-*` cases and the `sortlocale` sweeps measure either.
+tailorings per locale, `sortlocale`). Decided: our own implementation of
+the UCA, with the DUCET of Unicode 13.0 and the CLDR tailorings of the
+locales the corpus uses, as compact data files generated from the Unicode
+and CLDR data (`cargo xtask bib collation-data`, provenance in
+`crates/retex-bib/data/README.md`). A byte-identical `.bbl` file needs
+biber's exact order, which a newer collation table (ICU4X's
+`icu_collator`) does not give, and our tables keep the WebAssembly module
+small (about 80 KB).
 
 ## Clean-room rules for this area
 
@@ -293,6 +297,15 @@ The tool errors of `bibtex-styles` are styles that fail on some entries
 of the three databases (fields they expect, unusual entry types), kept
 as cases of error recovery; those of `bibtex-unit` are its error cases.
 
-No baseline is committed while the processors are stubs (every case
-fails); `--save-baseline` writes `bench/bib-baseline.json` once they
-pass some.
+## Results
+
+`bibtool` (retex-bib) against the reference programs, TeX Live 2025:
+
+| set | cases | pass |
+|---|---|---|
+| `bibtex-unit` | 101 | 101 |
+| `bibtex-styles` | 1083 | 1083 |
+| `bibtex-corpus` | 65 | 65 |
+
+The baseline, `bench/bib-baseline.json`, holds these results: a change
+that makes a passing case fail fails the gate.

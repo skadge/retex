@@ -55,7 +55,8 @@ impl FileAccess for MemFiles {
 }
 
 /// Files in directories, searched in order whatever their kind (a run's
-/// directory, then directories of styles and databases).
+/// directory, then directories of styles and databases). As kpathsea
+/// does, a name not found as it is is looked for without regard to case.
 #[derive(Debug, Clone, Default)]
 pub struct DirFiles {
     dirs: Vec<PathBuf>,
@@ -72,10 +73,27 @@ impl DirFiles {
 
 impl FileAccess for DirFiles {
     fn read(&self, name: &str, _kind: FileKind) -> Option<(String, Vec<u8>)> {
-        self.dirs.iter().find_map(|d| {
+        let exact = self.dirs.iter().find_map(|d| {
             let path = d.join(name);
             let bytes = std::fs::read(&path).ok()?;
             Some((path.to_string_lossy().into_owned(), bytes))
+        });
+        exact.or_else(|| {
+            let (sub, base) = match name.rsplit_once('/') {
+                Some((s, b)) => (Some(s), b),
+                None => (None, name),
+            };
+            self.dirs.iter().find_map(|d| {
+                let dir = sub.map_or_else(|| d.clone(), |s| d.join(s));
+                std::fs::read_dir(&dir).ok()?.flatten().find_map(|e| {
+                    let n = e.file_name();
+                    if !n.to_str()?.eq_ignore_ascii_case(base) {
+                        return None;
+                    }
+                    let bytes = std::fs::read(e.path()).ok()?;
+                    Some((e.path().to_string_lossy().into_owned(), bytes))
+                })
+            })
         })
     }
 }

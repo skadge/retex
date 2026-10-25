@@ -173,8 +173,9 @@ impl Bibtex<'_> {
             }
             Lit::Fn(sym) => {
                 let name = self.sym_name(*sym);
+                self.log.print("`");
                 self.log.print(name);
-                self.log.print(" is a function literal");
+                self.log.print("' is a function literal");
             }
             Lit::Missing(f) => {
                 let name = self.field_names[*f].clone();
@@ -351,12 +352,13 @@ impl Bibtex<'_> {
         self.cur = None;
     }
 
-    /// `SORT`: a stable sort on the bytes of `sort.key$`.
+    /// `SORT`: on the bytes of `sort.key$`, equal keys in citation
+    /// order (not in the current order).
     pub(super) fn cmd_sort(&mut self) {
         let mut order = std::mem::take(&mut self.order);
-        let key = |c: &usize| -> Rc<[u8]> {
+        let key = |c: &usize| -> (Rc<[u8]>, usize) {
             let e = self.cites[*c].entry.unwrap_or(0);
-            self.entries[e].strs[0].clone()
+            (self.entries[e].strs[0].clone(), *c)
         };
         order.sort_by_cached_key(key);
         self.order = order;
@@ -456,12 +458,11 @@ impl Bibtex<'_> {
                 };
                 match self.entries[e].ty {
                     Some(f) => self.execute(Sym::Wizard(f)),
-                    None => match self.syms.get(&b"default.type"[..]).copied() {
-                        Some(sym) => self.execute(sym),
-                        None => {
-                            self.ex_warn("You haven't defined default.type");
+                    None => {
+                        if let Some(sym) = self.syms.get(&b"default.type"[..]).copied() {
+                            self.execute(sym);
                         }
-                    },
+                    }
                 }
             }
             Builtin::ChangeCase => {
@@ -527,7 +528,8 @@ impl Bibtex<'_> {
                     Lit::Missing(_) => 1,
                     Lit::Empty => 0,
                     _ => {
-                        self.wrong_type(&l, Expect::Str);
+                        self.print_lit_desc(&l);
+                        self.ex_warn(", not a string or missing field,");
                         0
                     }
                 };
@@ -651,11 +653,11 @@ impl Bibtex<'_> {
             }
             Builtin::TextLength => {
                 let l = self.pop();
-                let r = match self.as_str(&l) {
-                    Some(s) => text::text_length(&s),
-                    None => 0,
-                };
-                self.push(Lit::Int(r));
+                // BibTeX pushes the empty string after a wrong type.
+                match self.as_str(&l) {
+                    Some(s) => self.push(Lit::Int(text::text_length(&s))),
+                    None => self.push(Lit::Str(empty_str())),
+                }
             }
             Builtin::TextPrefix => {
                 let l1 = self.pop();
