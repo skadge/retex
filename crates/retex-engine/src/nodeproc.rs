@@ -480,8 +480,12 @@ impl Engine {
     }
 
     /// The ligature step for (`l`, `r`) in font `f`, if it is a ligature.
+    /// A font with `\ignoreligaturesinfont` has none (its kerns stay).
     #[inline]
     fn lig_step(&self, f: u32, l: u32, r: u32) -> Option<(u8, u32)> {
+        if self.font(f).ignore_ligatures != 0 {
+            return None;
+        }
         match self.lig_kern_step(f, l, r) {
             Some(LigOp::Lig { op, chr }) => Some((op, chr)),
             _ => None,

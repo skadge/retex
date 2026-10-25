@@ -1,0 +1,15 @@
+% \ignoreligaturesinfont takes a font and no value: it sets 1, globally;
+% the font then makes no ligatures but keeps its kerns (microtype's
+% \DisableLigatures).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", {"ignoreligaturesinfont"})}
+\font\a=cmr10 \font\b=cmr10 at 11pt \font\c=cmr10 at 12pt
+\message{[\the\ignoreligaturesinfont\b]}
+\begingroup \ignoreligaturesinfont\b \endgroup
+\message{[\the\ignoreligaturesinfont\b]}
+\ignoreligaturesinfont\c=5
+\message{[\the\ignoreligaturesinfont\c]}
+\setbox0\hbox{\a AV ffi --}\message{[\the\wd0]}
+\setbox0\hbox{\b AV ffi --}\message{[\the\wd0]}
+\showbox0
+\end

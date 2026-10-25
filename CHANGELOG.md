@@ -18,6 +18,9 @@
   and compressed once, then kept in the cache for the next passes and
   builds. A paper with 35 such figures: 2–2.5× faster clean builds, 2×
   faster rebuilds; the PDF is unchanged.
+* `\ignoreligaturesinfont` takes a font and no value, as in LuaTeX
+  (microtype's `\DisableLigatures` stopped with "Missing number"), and
+  the font then makes no ligatures.
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

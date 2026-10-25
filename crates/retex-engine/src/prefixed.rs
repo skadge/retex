@@ -449,6 +449,10 @@ impl Engine {
                     self.scan_optional_equals();
                     self.scan_int();
                     self.set_font_char_code(f, n, c, self.cur_val);
+                } else if n == 6 {
+                    // \ignoreligaturesinfont takes no value: it sets 1
+                    // (observed in LuaTeX 1.22; `=5` after it is text).
+                    self.set_font_int_param(f, n, 1);
                 } else {
                     self.scan_optional_equals();
                     self.scan_int();
