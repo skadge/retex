@@ -1247,7 +1247,7 @@ impl Content {
         // Another line (not runs far apart on a baseline).
         if let (Some(a), Some(b)) = (line, p.line)
             && a.0 != b.0
-            && ((a.1 - b.1).abs() > 0.5 * size.max(p.size) || x0 < p.x1)
+            && ((a.1 - b.1).abs() > 0.5 * size.max(p.size) || x0 < p.x1 - 0.5 * size.max(p.size))
         {
             return "<text:line-break/>";
         }
