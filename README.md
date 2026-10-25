@@ -79,10 +79,10 @@ amsart, IEEEtran, llncs, acmart, elsarticle...) and 89 CTAN package
 manuals, every one of which lualatex compiles. Each is built with
 lualatex and with retex, and their pages are compared as images.
 
-![retex on the test corpus: 566 of 613 documents identical to lualatex's; the speed-up of a full build, median 2.9×](docs/corpus.svg)
+![retex on the test corpus: 571 of 613 documents identical to lualatex's; the speed-up of a full build, median 2.9×](docs/corpus.svg)
 
-* 566 documents (92%) have every page identical to lualatex's; the other
-  47 differ on a few pages, mostly by a fraction of a point (one pixel
+* 571 documents (93%) have every page identical to lualatex's; the other
+  42 differ on a few pages, mostly by a fraction of a point (one pixel
   of antialiasing, a glyph shifted in a figure).
 * retex writes a PDF for every document, with the same number of pages,
   and none crashes or times out.
