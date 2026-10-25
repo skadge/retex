@@ -273,8 +273,8 @@ struct Slot {
     y_off: i32,
     /// Input index of the first character (see [`ShapedGlyph::cluster`]).
     cluster: usize,
-    /// The glyph pair kerning sees, when not `glyph`: in `mode=base`, a
-    /// character `tlig` substitutes is kerned as its own glyph.
+    /// The glyph pair kerning sees on the right of a pair, when not
+    /// `glyph`: in `mode=base`, the character's own glyph.
     kern_glyph: Option<u16>,
     /// Whether `kern` stays at the end of the run (it cancels the space
     /// glyph of a hidden character).
@@ -536,9 +536,11 @@ impl Shaper {
         }
         if self.base {
             // The character table holds the base-mode substitutions
-            // (`smcp`, `tlig`'s quotes, …), but kerning sees each
-            // character's own glyph (observed: no kern between `C` and
-            // `a` with `smcp`, nor between `s` and `'` with `tlig`).
+            // (`smcp`, `tlig`'s quotes, …): a character's kerns are those
+            // of its substituted glyph, with the characters whose own glyph
+            // follows (observed: `'s` is kerned as `’s`, but there is no
+            // kern between `s` and `'`, nor between `C` and `a` with
+            // `smcp`).
             for slot in &mut run.slots {
                 if slot.components.is_empty()
                     && let Some(g) = font.cmap.glyph(slot.code)
@@ -1147,7 +1149,6 @@ impl Run<'_> {
                     sets,
                     pairs,
                 } => {
-                    let g = self.slots[i].kern_glyph.unwrap_or(g);
                     let Some(&(start, len)) = coverage.get(g).and_then(|k| sets.get(k as usize))
                     else {
                         continue;
@@ -1182,7 +1183,6 @@ impl Run<'_> {
                     class2_count,
                     values,
                 } => {
-                    let g = self.slots[i].kern_glyph.unwrap_or(g);
                     if coverage.get(g).is_none() {
                         continue;
                     }
