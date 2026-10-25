@@ -253,7 +253,11 @@ impl Engine {
     /// discretionaries, marks and `\vadjust`s stop that until the next
     /// glue; other glyphs, boxes, rules, whatsits, math and direction
     /// nodes leave it as it is. A word followed by a discretionary, a math
-    /// node or a mark is not hyphenated. With `\automatichyphenmode` > 0 automatic
+    /// node or a mark is not hyphenated; nor is any word of a run of glyphs
+    /// (with the automatic discretionaries of explicit hyphens) that ends
+    /// at a math node, a mark or another discretionary, even one followed
+    /// by punctuation or by other words of the run (`AUROC($x$)`,
+    /// `word,word-word\mark{}`). With `\automatichyphenmode` > 0 automatic
     /// discretionaries (from explicit hyphens) count as letting words
     /// start and end.
     fn pattern_hyphenate(&mut self, head: NodeRef) {
@@ -265,6 +269,9 @@ impl Engine {
         let mut pos: Vec<usize> = Vec::new();
         let mut can_start = true;
         let mut seen_glyph = false;
+        // Whether the current unit (runs joined by automatic
+        // discretionaries) ends where its words cannot be hyphenated.
+        let mut unit_kill: Option<bool> = None;
         let mut p = self.nodes.next(head);
         while !p.is_null() {
             if self.nodes.is_glyph(p) && self.nodes.subtype(p) & glyph_sub::CHARACTER != 0 {
@@ -284,11 +291,15 @@ impl Engine {
                         id::MATH | id::MARK => false,
                         _ => true,
                     };
-                let bounds = (can_start, end_ok);
+                let kill = *unit_kill.get_or_insert_with(|| self.unit_ends_badly(q));
+                let bounds = (can_start && !kill, end_ok);
                 self.hyphenate_run(&run, hpen, bounds, &mut word, &mut codes, &mut pos);
                 seen_glyph = true;
                 p = q;
                 continue;
+            }
+            if !(self.nodes.id(p) == id::DISC && self.nodes.subtype(p) == 2) {
+                unit_kill = None;
             }
             match self.nodes.id(p) {
                 id::GLUE => can_start = true,
@@ -298,6 +309,25 @@ impl Engine {
                 _ => {}
             }
             p = self.nodes.next(p);
+        }
+    }
+
+    /// Whether the unit of glyph runs and automatic discretionaries that
+    /// goes on at `q` (the node after a run) ends at a math node, a mark or
+    /// a discretionary other than an automatic one.
+    fn unit_ends_badly(&self, mut q: NodeRef) -> bool {
+        loop {
+            if q.is_null() {
+                return false;
+            }
+            match self.nodes.id(q) {
+                id::DISC if self.nodes.subtype(q) == 2 => {}
+                id::DISC | id::MATH | id::MARK => return true,
+                _ if self.nodes.is_glyph(q)
+                    && self.nodes.subtype(q) & glyph_sub::CHARACTER != 0 => {}
+                _ => return false,
+            }
+            q = self.nodes.next(q);
         }
     }
 
