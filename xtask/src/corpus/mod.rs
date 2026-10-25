@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::util::{self, Args, EngineCmd, Result};
-use manifest::Entry;
+pub use manifest::Entry;
 
 const USAGE: &str = "usage: cargo xtask corpus <command> [options]
 

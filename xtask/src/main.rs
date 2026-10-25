@@ -13,6 +13,8 @@
 //!   package documentation) compiled with lualatex and the candidate.
 //! * `cargo xtask bib`: BibTeX and biber (retex-bib) against the installed
 //!   programs.
+//! * `cargo xtask index`: makeindex (retex-index) against the installed
+//!   program.
 //! * `cargo xtask wasm`: retex as a WebAssembly module, for the browser.
 //!
 //! See CONTRIBUTING.md for the full option lists.
@@ -23,6 +25,7 @@ mod bib;
 mod corpus;
 mod cross;
 mod diff;
+mod index;
 mod l3build;
 mod latex;
 mod lognorm;
@@ -58,6 +61,8 @@ commands:
          (cargo xtask corpus help for the options)
   bib sets|list|prepare|ref|run  BibTeX and biber against the installed programs
          (cargo xtask bib help for the options)
+  index sets|list|prepare|ref|run  makeindex against the installed program
+         (cargo xtask index help for the options)
   wasm                    retex as a WebAssembly module (nightly, wasi-sdk)
          [--wasi-sdk DIR]
 
@@ -83,6 +88,7 @@ fn main() -> ExitCode {
         "cross" => cross::run(args),
         "corpus" => corpus::run(args),
         "bib" => bib::run(args),
+        "index" => index::run(args),
         "wasm" => wasm::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
