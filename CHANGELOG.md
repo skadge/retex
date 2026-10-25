@@ -27,6 +27,10 @@
 * OpenType fonts with luaotfload's `kernfactor=` or `letterspace=`
   option (microtype's `\textls`) are letterspaced as luaotfload does:
   kerns between glyphs, wider word spaces, inside discretionaries too.
+* OpenType fonts requested by a name with a space are named in quotes,
+  as luaotfload does, so LaTeX's font substitution can reload them
+  (`\slshape` in a sans family without slanted shape stopped with "not
+  loadable").
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

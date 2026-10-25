@@ -935,8 +935,16 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
                 },
             );
         }
+        // luaotfload quotes a name with a space (observed in the font
+        // table and so in \fontname), which LaTeX's font substitution
+        // relies on: it reloads the font with `\font\x=\fontname\font`.
+        let name = if tex.name.contains(' ') {
+            format!("\"{}\"", tex.name).into_bytes()
+        } else {
+            tex.name.clone().into_bytes()
+        };
         let info = FontInfo {
-            name: tex.name.clone().into_bytes(),
+            name,
             size: tex.size,
             design_size,
             checksum: 0,

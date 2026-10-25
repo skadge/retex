@@ -4,7 +4,9 @@
 % files are reused for identical requests (no size is `scaled 1000`), and
 % the local fonts a virtual font loads (not those it finds loaded) for an
 % `at` request of their size. Also
-% the codes of named glyphs (`resources.unicodes`, used by fontawesome5).
+% the codes of named glyphs (`resources.unicodes`, used by fontawesome5),
+% and the font names, quoted when they have a space (LaTeX's font
+% substitution reloads a font with `\font\x=\fontname\font`).
 \font\a={[lmroman7-regular]:+tlig;} at 7pt
 \font\b={[lmroman7-regular]:+tlig;}
 \font\c={[lmroman7-regular]:+tlig;} at 7pt
@@ -15,6 +17,7 @@
 \font\j=file:cmr10 \font\k=cmr10 at 10pt
 \font\l=aer8 \font\m=cmr8 at 8pt \font\n=cmr8 \font\o=cmr8 at 8pt
 \font\p=cmr9 at 9pt \font\q=aer9 \font\r=aer12 at 10pt \font\s=cmr12 at 10pt
+\font\t={name:Latin Modern Sans:+tlig;} at 10pt
 \directlua{
   local out = io.open(tex.jobname .. ".ids", "w")
   local base = font.id("a")
@@ -25,6 +28,9 @@
   local unicodes = font.getfont(base).resources.unicodes
   for _, name in ipairs{"A", "fi", "f_f", "Euro", "dotlessi", "uni0237", "nonexistent"} do
     out:write(name, " ", tostring(unicodes[name]), "\string\n")
+  end
+  for _, cs in ipairs{"a", "t"} do
+    out:write(font.getfont(font.id(cs)).name, "\string\n")
   end
   out:close()
 }
