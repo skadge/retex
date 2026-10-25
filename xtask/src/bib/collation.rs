@@ -127,6 +127,10 @@ const OVERRIDES: &[(&str, &str, &str)] = &[
     ("da", "Aa", "22FD.0020.0007 0000.0000.0002"),
     ("da", "aA", "22FD.0020.0007 0000.0000.0008"),
     ("da", "AA", "22FD.0020.0008 0000.0000.0007"),
+    // Unicode::Collate::Locale's Danish has ę after ä, as older CLDR
+    // versions did.
+    ("da", "ę", "22FB.0022.0002"),
+    ("da", "Ę", "22FB.0022.0008"),
 ];
 
 /// Runs the command.

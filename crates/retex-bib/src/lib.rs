@@ -20,6 +20,7 @@
 
 pub mod biber;
 pub mod bibtex;
+pub mod collate;
 mod files;
 
 pub use files::{DirFiles, FileAccess, FileKind, MemFiles};
