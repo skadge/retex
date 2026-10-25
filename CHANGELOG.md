@@ -56,6 +56,9 @@
   (apacite's URLs, set as math, broke after their hyphens).
 * PDF text: ligatures whose character is in the private use area (Linux
   Libertine's "Th") are extracted as their letters, as with LuaTeX.
+* Stretchy math accents wider than their font's largest variant use the
+  font's assembly, as in LuaTeX (unicode-math's `\overbracket`,
+  `\underbracket`, `\overbrace` over wide formulas).
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

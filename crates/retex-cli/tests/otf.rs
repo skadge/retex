@@ -163,6 +163,19 @@ fn delimiter_variants_before_assemblies() {
     compare(&run("otf-delims-ini", "dl"), &expected);
 }
 
+/// Accents over wide nuclei take the font's horizontal assembly once its
+/// variants are too narrow, compared with lualatex (`otf-accents-latex.tex`
+/// produced `otf-accents.expected`).
+#[test]
+fn accent_assemblies_after_variants() {
+    if !have_font("latinmodern-math.otf") {
+        eprintln!("latinmodern-math.otf not installed; skipped");
+        return;
+    }
+    let expected = std::fs::read_to_string(data("otf-accents.expected")).unwrap();
+    compare(&run("otf-accents-ini", "acc"), &expected);
+}
+
 /// luaotfload says that it loaded its lookup cache at the first lookup by
 /// name, if there is a lookup cache (observed with lualatex).
 #[test]

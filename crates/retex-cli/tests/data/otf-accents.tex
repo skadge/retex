@@ -1,0 +1,16 @@
+% OpenType math accents over wide nuclei: the variants of U+23B5 and
+% U+23B4 in Latin Modern Math, then their assembly stretched to the
+% nucleus once the widest variant is too narrow (as unicode-math's
+% \underbracket and \overbracket); U+0302 has no assembly and stays at
+% its widest variant (see tests/otf.rs).
+\font\m={file:latinmodern-math.otf:mode=base;script=math} at 10pt
+\textfont0=\m \scriptfont0=\m \scriptscriptfont0=\m
+\textfont1=\m \scriptfont1=\m \scriptscriptfont1=\m
+\textfont2=\m \scriptfont2=\m \scriptscriptfont2=\m
+\textfont3=\m \scriptfont3=\m \scriptscriptfont3=\m
+\directlua{dofile(kpse.find_file("otf-accents.lua", "lua") or "otf-accents.lua")}
+\def\t#1{\setbox0\hbox{$\Umathaccent bottom "0 "0 "23B5 {\vrule width #1 height 5pt}$}\directlua{accdump()}%
+  \setbox0\hbox{$\Umathaccent "0 "0 "23B4 {\vrule width #1 height 5pt}$}\directlua{accdump()}%
+  \setbox0\hbox{$\Umathaccent "0 "0 "0302 {\vrule width #1 height 5pt}$}\directlua{accdump()}}
+\t{5pt}\t{20pt}\t{29pt}\t{31pt}\t{48pt}\t{100pt}
+\directlua{accclose()}

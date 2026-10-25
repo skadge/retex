@@ -1,0 +1,8 @@
+% lualatex driver for otf-accents.tex. Regenerate the expected output with
+%   lualatex otf-accents-latex && mv otf-accents-latex.acc otf-accents.expected
+\documentclass{article}
+% LaTeX would set its own math fonts in math mode.
+\makeatletter \let\check@mathfonts\relax \makeatother
+\input otf-accents
+\begin{document}
+\end{document}

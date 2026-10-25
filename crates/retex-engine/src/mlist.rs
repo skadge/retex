@@ -1352,6 +1352,24 @@ impl Engine {
         b
     }
 
+    /// The box of accent character `c` of font `f` (the variant chosen
+    /// for width `w`): if it is the last variant, narrower than `w`, and
+    /// the font has an assembly for it, that assembly stretched to `w`
+    /// (observed: LuaTeX's `\overbracket` and `\underbracket` of
+    /// unicode-math over wide formulas). The flag tells which.
+    fn accent_char_box(&mut self, f: u32, c: u32, w: i32, fixed: bool) -> (NodeRef, bool) {
+        if !fixed
+            && self.is_opentype_math_font(f)
+            && self.char_tag(f, c).0 != 2
+            && self.fonts.char_metrics(f, c).is_some_and(|m| m.width < w)
+            && let Some(parts) = self.math_char(f, c).and_then(|mc| mc.horiz.clone())
+        {
+            let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
+            return (self.ot_h_extensible_box(f, &parts, w, overlap), true);
+        }
+        (self.char_box(f, c), false)
+    }
+
     /// The horizontal assembly of `parts` (left first) in font `f`, `w`
     /// wide (see [`Engine::ot_extensible_box`]).
     fn ot_h_extensible_box(
@@ -1519,7 +1537,7 @@ impl Engine {
         }
         // The accent's box takes the accent's attributes (observed).
         let saved = self.attr_from(acc);
-        let y = self.char_box(f, c);
+        let (y, assembled) = self.accent_char_box(f, c, w, fixed);
         self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
         let shift = if opentype {
@@ -1536,6 +1554,7 @@ impl Engine {
             let b = self
                 .math_char(f, c)
                 .and_then(|m| m.top_accent)
+                .filter(|_| !assembled)
                 .unwrap_or(half(yw));
             a - b
         } else if char_nucleus {
@@ -1657,7 +1676,7 @@ impl Engine {
             }
         }
         let saved = self.attr_set(bot_attr);
-        let y = self.char_box(f, c);
+        let (y, assembled) = self.accent_char_box(f, c, w, fixed);
         self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
         let shift = if self.is_opentype_math_font(f) {
@@ -1668,6 +1687,7 @@ impl Engine {
             let b = self
                 .math_char(f, c)
                 .and_then(|m| m.top_accent)
+                .filter(|_| !assembled)
                 .unwrap_or(half(yw));
             a - b
         } else if nuc_char.is_some() {
