@@ -7250,3 +7250,802 @@ sha256 = "c99832b06db370a7913b5e72fb0dea91025e917fdeff74685abaa09d9f5685ec"
 main = "main.tex"
 exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
 tags = ["arxiv", "math", "article", "babel", "amsthm"]
+
+[[entry]]
+name = "acro"
+source = "texlive:acro.doc"
+sha256 = "08f52a48bbfec075b00809f47eea7e20d9882b73ddd212cf95443e6b823a6261"
+main = "doc/latex/acro/acro-manual.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `acro-manual.cls' not found."
+tags = ["ctan", "acro-manual", "babel", "siunitx", "hyperref"]
+
+[[entry]]
+name = "algorithmicx"
+source = "texlive:algorithmicx.doc"
+sha256 = "4b22eb788e55200518c980b3f210cae03bccf1ce6d6202b2eb296d78e75001a0"
+main = "doc/latex/algorithmicx/algorithmicx.tex"
+tags = ["ctan", "article", "algorithmicx"]
+
+[[entry]]
+name = "algpseudocodex"
+source = "texlive:algpseudocodex.doc"
+sha256 = "12154d6e16f8edf78b846261895bee27a15e7bed2333cc8e09bb96c02174a5d1"
+main = "doc/latex/algpseudocodex/algpseudocodex.tex"
+tags = ["ctan", "article", "babel", "microtype", "cleveref", "hyperref", "xcolor"]
+
+[[entry]]
+name = "apacite"
+source = "texlive:apacite.doc"
+sha256 = "e3b03edfd9ff7ab57b47387ff677d03c5650ddea20e536e74f7a1cc2613dd530"
+main = "doc/bibtex/apacite/apacxmpl.tex"
+tags = ["ctan", "article"]
+
+[[entry]]
+name = "awesomebox"
+source = "texlive:awesomebox.doc"
+sha256 = "efee16fab66029f1e71d9afe506f9ddc583961b52f4933f0fbd397e41e3bcb1e"
+main = "doc/latex/awesomebox/awesomebox.tex"
+exclude = "lualatex exit 1: ! Package fontspec Error:  (fontspec)                The font \"Inconsolata\" cannot be found; this may"
+tags = ["ctan", "article", "polyglossia", "minted", "hyperref"]
+
+[[entry]]
+name = "babel-french"
+source = "texlive:babel-french.doc"
+sha256 = "c192ffb1831a559e47f9b4ee24e2d47a6a9ea6e540047e6f9fa78e153082efda"
+main = "doc/generic/babel-french/frenchb-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `realscripts.sty' not found."
+tags = ["ctan", "article", "tikz", "fontspec", "babel", "microtype", "hyperref", "xcolor"]
+
+[[entry]]
+name = "bclogo"
+source = "texlive:bclogo.doc"
+sha256 = "4bb34d8e7a6b4d05ce814a5d9667f6f563068d8715140a9e27c15311efaa0013"
+main = "doc/latex/bclogo/bclogo-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. \\__hook begindocument ...fter {\\bbl@main@language"
+tags = ["ctan", "article", "tikz", "babel", "microtype", "listings", "hyperref", "xcolor", "figures"]
+
+[[entry]]
+name = "biblatex-apa"
+source = "texlive:biblatex-apa.doc"
+sha256 = "84bd6dd6795cd3420b17626770aaf79386d5bcbb2072c22ac06a1333fc73101e"
+main = "doc/latex/biblatex-apa/biblatex-apa-test.tex"
+tags = ["ctan", "article", "biblatex", "fontspec", "polyglossia", "babel", "listings", "hyperref"]
+
+[[entry]]
+name = "biblatex-chicago"
+source = "texlive:biblatex-chicago.doc"
+sha256 = "4e0aba892ca8a26f75ee43b0e83bd983c012a0f023f842b0307a4eb34d675a5b"
+main = "doc/latex/biblatex-chicago/cms-notes-intro.tex"
+exclude = "lualatex exit 1"
+tags = ["ctan", "article", "biblatex", "fontspec", "babel", "microtype", "hyperref", "xcolor"]
+
+[[entry]]
+name = "biblatex-ext"
+source = "texlive:biblatex-ext.doc"
+sha256 = "fed2f40df78e485bba948d30990da0af0c1ef9972cc4ef5185b9e10dc7576368"
+main = "doc/latex/biblatex-ext/biblatex-ext.tex"
+exclude = "lualatex exit 1, no PDF: ! Package fontspec Error:  (fontspec)                The font \"Bitstream Vera Sans Mono\" cannot be"
+tags = ["ctan", "article", "tikz", "biblatex", "fontspec", "unicode-math", "babel", "microtype", "tcolorbox", "cleveref", "xcolor", "tikz-heavy"]
+
+[[entry]]
+name = "biblatex-ieee"
+source = "texlive:biblatex-ieee.doc"
+sha256 = "197d55d505631cd43395e54c27c612fee19eabff0cfe5d996c9ae5ad31296af9"
+main = "doc/latex/biblatex-ieee/biblatex-ieee.tex"
+tags = ["ctan", "ltxdoc", "biblatex", "microtype", "hyperref"]
+
+[[entry]]
+name = "blkarray"
+source = "texlive:blkarray.doc"
+sha256 = "0b34b9607e789cc743b5e393a60cd9fee1f453eb6530d98aeeddc7a7c7ceed2a"
+main = "doc/latex/blkarray/blkarray.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: Missing \\begin{document}."
+tags = ["ctan"]
+
+[[entry]]
+name = "bussproofs"
+source = "texlive:bussproofs.doc"
+sha256 = "16c412c56f235794f54e4566319902d68e2ec99f1f2b3e5715e55191632f9e83"
+main = "doc/latex/bussproofs/BussGuide2.tex"
+tags = ["ctan", "article"]
+
+[[entry]]
+name = "bytefield"
+source = "texlive:bytefield.doc"
+sha256 = "bb48524ee79e375567d868531008c7dc79b4a5ccf3f8880fcfba60168f89ed23"
+main = "doc/latex/bytefield/bf-example.tex"
+tags = ["ctan", "article", "hyperref"]
+
+[[entry]]
+name = "chemformula"
+source = "texlive:chemformula.doc"
+sha256 = "f9c5e520b758bba5ad5ec4894cccfdde5d87b9264d3b0826bdc498ccb44c37fd"
+main = "doc/latex/chemformula/chemformula-manual.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `libertinehologopatch.sty' not found."
+tags = ["ctan", "chemformula-manual", "tikz", "biblatex", "tcolorbox", "mhchem", "chemfig", "imakeidx"]
+
+[[entry]]
+name = "chemmacros"
+source = "texlive:chemmacros.doc"
+sha256 = "b9ca8e94ae5966114e86baedad6b9b63a167e0510e1df89d289bbc3d0273342f"
+main = "doc/latex/chemmacros/chemmacros-manual.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `chemmacros-manual.cls' not found."
+tags = ["ctan", "chemmacros-manual", "tikz"]
+
+[[entry]]
+name = "classicthesis"
+source = "texlive:classicthesis.doc"
+sha256 = "275e799ef37412bf23e21b693621e8e8dbeead5ef926a615a5322d8e75829b01"
+main = "doc/latex/classicthesis/ClassicThesis.tex"
+tags = ["ctan", "scrreprt", "biblatex", "babel", "listings", "subfig"]
+
+[[entry]]
+name = "csvsimple"
+source = "texlive:csvsimple.doc"
+sha256 = "cedadd46e6bb967a92ec265db54da827ba7cf573ef2a7d03a91736954a82eb35"
+main = "doc/latex/csvsimple/csvsimple-l3.tex"
+exclude = "lualatex exit 1, no PDF: ! Package minted Error: You must invoke LaTeX with the -shell-escape flag."
+tags = ["ctan", "ltxdoc", "tikz", "babel", "siunitx", "tcolorbox", "cleveref", "tabularray", "hyperref", "xcolor", "makeidx", "expl3"]
+
+[[entry]]
+name = "datetime2"
+source = "texlive:datetime2.doc"
+sha256 = "4e6813db761273847ee94b2811d947174ad3f94ae55afd65feffb4947098367a"
+main = "doc/latex/datetime2/samples/datetime2-sample-babel.tex"
+tags = ["ctan", "article", "babel", "hyperref"]
+
+[[entry]]
+name = "derivative"
+source = "texlive:derivative.doc"
+sha256 = "c8b377fa60295a4316381c492ea101da2e9b672dc438d1e3ea04e7c8d8f1a796"
+main = "doc/latex/derivative/derivative.tex"
+tags = ["ctan", "scrartcl", "fontspec", "unicode-math", "babel", "microtype", "siunitx", "listings", "cleveref", "hyperref", "xcolor", "amsthm", "imakeidx", "expl3"]
+
+[[entry]]
+name = "diffcoeff"
+source = "texlive:diffcoeff.doc"
+sha256 = "717ba4eed52b9c94342afa8b13aa9d443e7cbd9bd47fe94142f8cb6e66c6c8cd"
+main = "doc/latex/diffcoeff/diffcoeff.tex"
+exclude = "lualatex exit 1: ! LaTeX template Error: The instance 'difs.s' of type 'diffcoeff' is unknown."
+tags = ["ctan", "report", "babel", "subfig", "hyperref", "xcolor"]
+
+[[entry]]
+name = "enotez"
+source = "texlive:enotez.doc"
+sha256 = "3aa540ccf5455b59224b616177e3fd2907ebd03c113628922f783cbe15265800"
+main = "doc/latex/enotez/enotez_en.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `libertinehologopatch.sty' not found."
+tags = ["ctan", "cnltx-doc", "babel", "hyperref"]
+
+[[entry]]
+name = "fancyvrb"
+source = "texlive:fancyvrb.doc"
+sha256 = "192967ebfcd6261b929a1529764aebea3708646b420c38845159ca9517abbba0"
+main = "doc/latex/fancyvrb/fancyvrb-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `lucida-otf.sty' not found."
+tags = ["ctan", "article", "biblatex", "hyperref"]
+
+[[entry]]
+name = "fontawesome"
+source = "texlive:fontawesome.doc"
+sha256 = "92650d56aa4079fb0f88cbebf8919175ed1df08eeafcdb4440a6bec4bacf009a"
+main = "doc/fonts/fontawesome/fontawesome.tex"
+tags = ["ctan", "ltxdoc", "tikz", "hyperref", "xcolor"]
+
+[[entry]]
+name = "footmisc"
+source = "texlive:footmisc.doc"
+sha256 = "c5bdc0a3eed5a4edc420a3c6a7b8aec7c5918c6d54eeefa858b6ea47ce337e15"
+main = "doc/latex/footmisc/footmisc-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `footmisc.dtx' not found."
+tags = ["ctan"]
+
+[[entry]]
+name = "fourier"
+source = "texlive:fourier.doc"
+sha256 = "5cbb133071034cadae1afff43b0040160d3ad6494059180584633c17237c67e4"
+main = "doc/fonts/fourier/fourier-doc-en.tex"
+tags = ["ctan", "article", "babel", "xcolor"]
+
+[[entry]]
+name = "framed"
+source = "texlive:framed.doc"
+sha256 = "868ff13b17a36c7b0e69d358b60e28158f69ac9d67bcdb4bbb3d9897ef52947f"
+main = "doc/latex/framed/framed.tex"
+tags = ["ctan", "scrartcl", "microtype", "hyperref"]
+
+[[entry]]
+name = "glossaries"
+source = "texlive:glossaries.doc"
+sha256 = "99125cad288a7df09960bac3d199bb1e27377b117a0447d1066f9fac06e8ecdd"
+main = "texmf-dist/doc/latex/glossaries/glossaries-user-examples/glossaries-user-example001.tex"
+tags = ["ctan", "article", "babel", "siunitx", "hyperref", "xcolor", "glossaries"]
+
+[[entry]]
+name = "lettrine"
+source = "texlive:lettrine.doc"
+sha256 = "8e086db6d42cf0f047b1d0d68ee7bcde00ceb441a9212a290497c3e3328b4a54"
+main = "doc/latex/lettrine/lettrine-demo-lua.tex"
+exclude = "lualatex exit 1: ! Package fontspec Error:  (fontspec)                The font \"UnifrakturMaguntia\" cannot be found;"
+tags = ["ctan", "scrartcl", "fontspec", "babel", "microtype", "hyperref", "xcolor"]
+
+[[entry]]
+name = "libertinus-otf"
+source = "texlive:libertinus-otf.doc"
+sha256 = "75b2bce3fa997b7923c3ae940c6cf7e8ea308d02de5206d1da56d7f45ed7bf48"
+main = "doc/fonts/libertinus-otf/libertinus-otf-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! Package babel Error: Unknown option 'spanish'. (babel)                Suggested actions:"
+tags = ["ctan", "article", "babel", "listings", "xcolor"]
+
+[[entry]]
+name = "luamplib"
+source = "texlive:luamplib.doc"
+sha256 = "400010049ce959c15bb848fbf33bed6d80ab89f1335ca613a19a9a14c277ddc5"
+main = "doc/luatex/luamplib/test-luamplib-latex.tex"
+exclude = "lualatex exit 1: ! I can't open file `plain.mp'. <*> input plain.mp"
+tags = ["ctan", "article", "fontspec", "unicode-math", "xcolor"]
+
+[[entry]]
+name = "luaotfload"
+source = "texlive:luaotfload.doc"
+sha256 = "4ef473676fd9e280133e1e437df17712cbfe70a52949885f33967b2869102763"
+main = "texmf-dist/doc/luatex/luaotfload/luaotfload-latex.tex"
+exclude = "lualatex exit 1: ! Font \\varfont=Fraunces/B:mode=node;axis={wght=Regular}; at 10pt not loadable:  metric data not found or bad."
+tags = ["ctan", "ltxdoc", "tikz", "fontspec", "unicode-math", "listings", "hyperref", "xcolor", "tocloft"]
+
+[[entry]]
+name = "lua-visual-debug"
+source = "texlive:lua-visual-debug.doc"
+sha256 = "6b572151d214a44b880d0c8f23fe36ebdadf550bb72d6554582954bae149b05c"
+main = "doc/luatex/lua-visual-debug/lvdebug-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! error:  (file lvdebugdetail1-num.png) (pdf backend): reading image file failed"
+tags = ["ctan", "article", "unicode-math", "listings", "expl3"]
+
+[[entry]]
+name = "luaxml"
+source = "texlive:luaxml.doc"
+sha256 = "db591f46286d0a33e5dc38a8ef479c816b2fbcf89217a7a2ddce7ecaa6f2e2b0"
+main = "doc/luatex/luaxml/luaxml.tex"
+exclude = "lualatex exit 1, no PDF: ! Argument of \\date  has an extra }. <inserted text>"
+tags = ["ctan", "ltxdoc", "babel", "hyperref"]
+
+[[entry]]
+name = "makecell"
+source = "texlive:makecell.doc"
+sha256 = "f2dd6b81bfbf86e33bbd8844cb6435ec7f3d1af1863ee7b8b090b7cd421c2e6d"
+main = "doc/latex/makecell/makecell-rus.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.46 \\DeclareUnicodeCharacter"
+tags = ["ctan", "ltxdoc", "babel", "hyperref"]
+
+[[entry]]
+name = "mdframed"
+source = "texlive:mdframed.doc"
+sha256 = "160eb56ebbf92bb2e4d1ca948f1c32747b065bcc8bc813a573f91ae4c33c953f"
+main = "doc/latex/mdframed/mdframed-example-tikz.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <recently read> \\pdftex_if_engine:TF"
+tags = ["ctan", "ltxmdf", "tikz"]
+
+[[entry]]
+name = "mhchem"
+source = "texlive:mhchem.doc"
+sha256 = "987206974b1b5a44054538fd62f580a1565730f660b2c0c23aae2149e4ccd095"
+main = "doc/latex/mhchem/mhchem.tex"
+tags = ["ctan", "scrreprt", "tikz", "babel", "mhchem", "hyperref", "xcolor"]
+
+[[entry]]
+name = "moderncv"
+source = "texlive:moderncv.doc"
+sha256 = "d90440ecec67bf42dcaaffda07ed21b904eaf8511d51df6eaf75131a7682c903"
+main = "doc/latex/moderncv/template.tex"
+tags = ["ctan", "moderncv", "fontspec", "unicode-math", "babel", "microtype", "listings", "hyperref", "xcolor"]
+
+[[entry]]
+name = "modiagram"
+source = "texlive:modiagram.doc"
+sha256 = "1ff24f0c9380059dd6afc368e3e2b8d86e7c70d155226e66cd6af6702fc65bb6"
+main = "doc/latex/modiagram/modiagram_en.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `libertinehologopatch.sty' not found."
+tags = ["ctan", "cnltx-doc", "tikz"]
+
+[[entry]]
+name = "newtx"
+source = "texlive:newtx.doc"
+sha256 = "dda14e870bf08f4c93bb83cfbe7bdfdb753b3e81bcd3ea985440a80046312674"
+main = "doc/fonts/newtx/newtxdoc.tex"
+tags = ["ctan", "article", "fontspec", "unicode-math", "polyglossia", "babel", "hyperref", "xcolor", "amsthm"]
+
+[[entry]]
+name = "nomencl"
+source = "texlive:nomencl.doc"
+sha256 = "4568f7b95dea60938e43e51f4a624e39467d74e03c320e43c442df3ccd4ab62c"
+main = "doc/latex/nomencl/sample01.tex"
+tags = ["ctan", "article", "siunitx"]
+
+[[entry]]
+name = "numprint"
+source = "texlive:numprint.doc"
+sha256 = "014b8181e16167d4e449208f4ebb5b42351623ac8779644542e542a8811364e4"
+main = "doc/latex/numprint/numprinttest.tex"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'portuges'. (babel)                Suggested actions:"
+tags = ["ctan", "article", "babel"]
+
+[[entry]]
+name = "parskip"
+source = "texlive:parskip.doc"
+sha256 = "3ff77234bac32b5895eccaaa68c82560e4f69f26151b74dacc675ba4ae9d84b4"
+main = "doc/latex/parskip/parskip.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `parskip.dtx' not found."
+tags = ["ctan"]
+
+[[entry]]
+name = "pdfcomment"
+source = "texlive:pdfcomment.doc"
+sha256 = "c6bb9a563d0817a6009bd6ebb488f8c29be002b5f3f089bda5224b61ce7c5721"
+main = "doc/latex/pdfcomment/example.tex"
+exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "scrartcl", "tikz", "fontspec", "babel", "microtype", "listings", "xcolor", "tikz-heavy"]
+
+[[entry]]
+name = "pdfpages"
+source = "texlive:pdfpages.doc"
+sha256 = "557972faefd8585281c69ee50606afec317d0a629be639dcbe21644420d0fd22"
+main = "doc/latex/pdfpages/pdf-ex.tex"
+tags = ["ctan", "article", "hyperref"]
+
+[[entry]]
+name = "pgfornament"
+source = "texlive:pgfornament.doc"
+sha256 = "6b333fb93d167a4c8e9453cbf5e5418c56a3a0dc01db1702fc4a0f4f1b8a2cc8"
+main = "doc/latex/pgfornament/ornaments.tex"
+tags = ["ctan", "tufte-handout", "tikz", "fontspec", "babel", "microtype", "xcolor", "makeidx", "tikz-heavy"]
+
+[[entry]]
+name = "pgf-umlsd"
+source = "texlive:pgf-umlsd.doc"
+sha256 = "f2792c47a06efc5aca7c09fb1afb212307624cd329d32a86986f3e22a93a7161"
+main = "doc/latex/pgf-umlsd/demo/call.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: Environment sequencediagram undefined."
+tags = ["ctan", "listings", "hyperref"]
+
+[[entry]]
+name = "physics"
+source = "texlive:physics.doc"
+sha256 = "5956b0917d890bf6533cec1d5c26e8d8c3ba76e088f57ad94159546cf3353623"
+main = "doc/latex/physics/physics.tex"
+tags = ["ctan", "article", "physics", "hyperref", "xcolor"]
+
+[[entry]]
+name = "piton"
+source = "texlive:piton.doc"
+sha256 = "5b4a8b509b89013f1bba33d7e3e40bcd2c6ad10a010b983d69a76bf69edde66f"
+main = "doc/lualatex/piton/piton.tex"
+exclude = "lualatex exit 1: ! Package PyLuaTeX Error: Shell escape is required (add --shell-escape option)."
+tags = ["ctan", "article", "fontspec", "polyglossia", "tcolorbox", "hyperref", "xcolor", "makeidx", "expl3"]
+
+[[entry]]
+name = "polyglossia"
+source = "texlive:polyglossia.doc"
+sha256 = "47b02ceb810831e14e9f931113cf76f7b23cf987bb92b61ab06fa17133091925"
+main = "doc/latex/polyglossia/polyglossia.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `luabidi.sty' not found."
+tags = ["ctan", "ltxdoc", "polyglossia", "microtype", "hyperref", "xcolor", "expl3"]
+
+[[entry]]
+name = "prooftrees"
+source = "texlive:prooftrees.doc"
+sha256 = "29c423918155f586fb1d439d124a8819376e7fd3c903ce13c78546226e890dc3"
+main = "doc/latex/prooftrees/prooftrees-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `prooftrees.dtx' not found."
+tags = ["ctan"]
+
+[[entry]]
+name = "pst-plot"
+source = "texlive:pst-plot.doc"
+sha256 = "307c525bdc18424c2d53e458fb69e053a95cfe55723ca33e577f250967917300"
+main = "doc/generic/pst-plot/pst-plot-doc.tex"
+exclude = "lualatex exit 1: ! Undefined control sequence. <recently read> \\DeclareDocumentMetadata"
+tags = ["ctan", "pst-doc"]
+
+[[entry]]
+name = "quantikz"
+source = "texlive:quantikz.doc"
+sha256 = "596a55b5e037ba388c085c23325e56cde918fa9a4a8f99cb4e91194128950094"
+main = "doc/latex/quantikz/quantikz.tex"
+tags = ["ctan", "revtex4-2", "tikz", "tcolorbox", "hyperref"]
+
+[[entry]]
+name = "selnolig"
+source = "texlive:selnolig.doc"
+sha256 = "1899709c8babffaf1918b5dc714114b6de3148e883affe8a2e37f11829a71e8e"
+main = "doc/lualatex/selnolig/selnolig-english-test.tex"
+exclude = "lualatex exit 1: ! Package fontspec Error:  (fontspec)                The font \"Garamond Premier Pro\" cannot be found;"
+tags = ["ctan", "article", "fontspec", "babel", "microtype", "cleveref", "hyperref", "xcolor", "tocloft"]
+
+[[entry]]
+name = "setspace"
+source = "texlive:setspace.doc"
+sha256 = "f8652866c7406880a7e8eaa2bed7a0743136d37e6bf34cb2032401eef8c0b4e5"
+main = "doc/latex/setspace/setspace-doc.tex"
+tags = ["ctan", "article"]
+
+[[entry]]
+name = "sidenotes"
+source = "texlive:sidenotes.doc"
+sha256 = "bd0952a3da66a2818fd0d40f67299f00a6119a337e9e0d3518a23ec44a56da53"
+main = "doc/latex/sidenotes/caesar_example.tex"
+tags = ["ctan", "caesar_book", "biblatex", "babel"]
+
+[[entry]]
+name = "stix2-otf"
+source = "texlive:stix2-otf.doc"
+sha256 = "f9b0e84856632506cfe8c1043a6e95da8fbc9357d7b15ff43ef795f0a95b2131"
+main = "doc/fonts/stix2-otf/Math-features.tex"
+exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.3 \\pdfbookmark"
+tags = ["ctan", "unicode-math"]
+
+[[entry]]
+name = "tagpdf"
+source = "texlive:tagpdf.doc"
+sha256 = "4f5a970d92d3e23ee0de55faf18c976847eeb0bd7887cfcdbd3b65714ba7968c"
+main = "doc/latex/tagpdf/ex-list.tex"
+tags = ["ctan", "book", "tikz", "biblatex", "fontspec", "unicode-math", "babel", "microtype", "tcolorbox", "listings", "hyperref", "tikz-heavy", "expl3"]
+
+[[entry]]
+name = "tasks"
+source = "texlive:tasks.doc"
+sha256 = "a24605d5d22e3179b972d9e2397b13bf7fd85fbe430252623e6fccb4e305c922"
+main = "doc/latex/tasks/tasks-manual.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `libertinehologopatch.sty' not found."
+tags = ["ctan", "tasks-manual", "tikz", "biblatex", "siunitx", "tcolorbox", "imakeidx"]
+
+[[entry]]
+name = "thmtools"
+source = "texlive:thmtools.doc"
+sha256 = "5aaca3543d645a2f79a78239ddf63123dc7de1f14589abc2cf3b2a7f27a31f79"
+main = "doc/latex/thmtools/thmtools-manual.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `luximono.sty' not found."
+tags = ["ctan", "scrreprt", "tikz", "listings", "cleveref", "hyperref", "xcolor", "amsthm", "thmtools"]
+
+[[entry]]
+name = "threeparttable"
+source = "texlive:threeparttable.doc"
+sha256 = "13270732f7d049ed900522662d5b7c864cd5572f6558c4a75bd1883999cbc4a8"
+main = "doc/latex/threeparttable/threeparttable.tex"
+tags = ["ctan", "article", "hyperref"]
+
+[[entry]]
+name = "tikz-3dplot"
+source = "texlive:tikz-3dplot.doc"
+sha256 = "5d1fef07266554ccee271baac43ace6f5f7ee50f1eb293b3f7da9a7ea8facf81"
+main = "doc/latex/tikz-3dplot/tikz-3dplot_documentation.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: Missing \\begin{document}."
+tags = ["ctan", "memoir", "tikz", "hyperref", "tikz-heavy"]
+
+[[entry]]
+name = "tikzlings"
+source = "texlive:tikzlings.doc"
+sha256 = "995608fd0333869db578b84242d0c3839d793a5400f8befde063e47c4316dcf1"
+main = "doc/latex/tikzlings/tikzlings-doc.tex"
+exclude = "lualatex exit 1: ! Package minted Error: minted v3+ executable is not installed, is not added to PATH, or is not permitted with restricted shell escape; or MiKTeX is being use"
+tags = ["ctan", "scrartcl", "tikz", "babel", "tcolorbox", "minted", "hyperref", "xcolor", "tikz-heavy", "expl3"]
+
+[[entry]]
+name = "tikz-network"
+source = "texlive:tikz-network.doc"
+sha256 = "0344de82da8ad3a7ab7d3eb737cfc186a3b5dd88513d390dc4e54bd97aee3f32"
+main = "doc/latex/tikz-network/tikz-network.tex"
+exclude = "lualatex exit 1: ! Package siunitx Error: Package 'units' incompatible."
+tags = ["ctan", "tufte-book", "tikz", "siunitx", "listings", "makeidx", "tikz-heavy"]
+
+[[entry]]
+name = "tikzpeople"
+source = "texlive:tikzpeople.doc"
+sha256 = "0c3ec340dafa7058092abcd75b49732be2a9ecf25457d4b07ed83afa80735f92"
+main = "doc/latex/tikzpeople/tikzpeople.tex"
+tags = ["ctan", "ltxdoc", "tikz", "microtype", "tcolorbox", "hyperref", "tikz-heavy"]
+
+[[entry]]
+name = "tikzposter"
+source = "texlive:tikzposter.doc"
+sha256 = "6098ec9a6c0152d55a61589914585b6d9327e61870ba1c45cf30fb73edcd6805"
+main = "doc/latex/tikzposter/tikzposter-example.tex"
+tags = ["ctan", "tikzposter", "tikz"]
+
+[[entry]]
+name = "tikz-qtree"
+source = "texlive:tikz-qtree.doc"
+sha256 = "12c79b859137d37a374f1461feacd611065b92327097762722495d4c8c42acab"
+main = "doc/latex/tikz-qtree/tikz-qtree-manual.tex"
+exclude = "lualatex exit 1, no PDF: ! Emergency stop. <read *>"
+tags = ["ctan", "article", "tikz", "tikz-heavy"]
+
+[[entry]]
+name = "tipa"
+source = "texlive:tipa.doc"
+sha256 = "c59999d40d0af79123c917f24c222b577ff4b377094e6436881a34b82aeb0aa6"
+main = "doc/fonts/tipa/tipaman.tex"
+tags = ["ctan", "book", "natbib", "large"]
+
+[[entry]]
+name = "titlesec"
+source = "texlive:titlesec.doc"
+sha256 = "1aaf5935d94d7b1bcce43383e1145aa37275d8f9fa4f6625ff2498fb3027dbee"
+main = "doc/latex/titlesec/titlesec.tex"
+tags = ["ctan", "ltxguide", "hyperref"]
+
+[[entry]]
+name = "tufte-latex"
+source = "texlive:tufte-latex.doc"
+sha256 = "6f77bb7f914c72646c233a91908666856e55cd816ac0077e9dc2a645688cf03e"
+main = "doc/latex/tufte-latex/sample-book.tex"
+exclude = "lualatex exit 1: ! Argument of \\MakeTextUppercase  has an extra }. <inserted text>"
+tags = ["ctan", "tufte-book", "makeidx", "figures"]
+
+[[entry]]
+name = "unicode-math"
+source = "texlive:unicode-math.doc"
+sha256 = "0132431e4ee441f3c53956cce1e5cf9f63500c6bd896fe3be16ee3874e6ef983"
+main = "doc/latex/unicode-math/um-doc-main.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: Environment abstract undefined."
+tags = ["ctan", "fontspec", "unicode-math", "hyperref", "xcolor", "expl3"]
+
+[[entry]]
+name = "wrapfig"
+source = "texlive:wrapfig.doc"
+sha256 = "889256e1ad28cf1159cd244291ceeb65c5feb68623ad0f4dbf190aca204e028c"
+main = "doc/latex/wrapfig/wrapfig-doc.tex"
+tags = ["ctan", "scrartcl", "tikz", "microtype", "hyperref", "xcolor"]
+
+[[entry]]
+name = "xcookybooky"
+source = "texlive:xcookybooky.doc"
+sha256 = "4548cf95ecfe22c85c51463fa09303d015c8c9a5e96172d017ce6318fd94da80"
+main = "doc/latex/xcookybooky/example/example.tex"
+exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+tags = ["ctan", "article", "babel", "hyperref"]
+
+[[entry]]
+name = "xsim"
+source = "texlive:xsim.doc"
+sha256 = "5d7c15dc64e3cb0f75cdb172ac886301a1317af2e7f3f0c3cf842ce3705474d0"
+main = "doc/latex/xsim/examples/xsim.code-and-output.tex"
+exclude = "lualatex exit 1: ! You can't use `\\spacefactor' in vertical mode. \\@->\\spacefactor"
+tags = ["ctan", "article", "tikz", "babel", "microtype", "siunitx", "tcolorbox", "listings", "hyperref", "xcolor", "amsthm"]
+
+[[entry]]
+name = "xstring"
+source = "texlive:xstring.doc"
+sha256 = "13bb4a911b377ae9fefe920bfd6bbaeaf8c3bb1ad42536d9be852819da8d6f72"
+main = "doc/generic/xstring/xstring-en.tex"
+tags = ["ctan", "article", "fontspec", "babel", "hyperref", "xcolor"]
+
+[[entry]]
+name = "yquant"
+source = "texlive:yquant.doc"
+sha256 = "a2aecf7ec0be296b88169d0a2db15e61c6773257c3f9ed25cbbec9184c95f67e"
+main = "doc/latex/yquant/yquant-doc.tex"
+exclude = "lualatex exit 1, no PDF: ! Package minted Error: You must invoke LaTeX with the -shell-escape flag."
+tags = ["ctan", "scrartcl", "tikz", "fontspec", "unicode-math", "babel", "microtype", "cleveref", "hyperref", "xcolor", "mathtools", "tikz-heavy"]
+
+[[entry]]
+name = "zref"
+source = "texlive:zref.doc"
+sha256 = "a47c857767bab43fcdae65f49dc72f5104fe98d5ec238e6d3c8353308b00f49b"
+main = "doc/latex/zref/zref-example.tex"
+tags = ["ctan", "book", "babel"]
+
+[[entry]]
+name = "markdown"
+source = "texlive:markdown.doc"
+sha256 = "35906820a4340f9d94935d9acae3e7d71cefd720b176759f66893d6f5f649bbd"
+main = "texmf-dist/doc/latex/markdown/examples/latex-luatex.tex"
+exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `verse.sty' not found."
+tags = ["ctan", "book", "fontspec", "polyglossia", "babel"]
+
+[[entry]]
+name = "cases"
+source = "texlive:cases.doc"
+sha256 = "46d042a777409e6a1a54061914016c7a627f7ba5826296e0dc9378401640fbfc"
+main = "doc/latex/cases/cases.tex"
+tags = ["ctan", "scrartcl", "microtype", "hyperref"]
+
+[[entry]]
+name = "braket"
+source = "texlive:braket.doc"
+sha256 = "9402339aa56a000cce0678695f44e82313454cc140c2ebb525fbf935a1b61608"
+main = "doc/latex/braket/braket.tex"
+tags = ["ctan", "scrartcl", "microtype"]
+
+[[entry]]
+name = "hyperxmp"
+source = "texlive:hyperxmp.doc"
+sha256 = "5dbf49314324d4391590130a46785d8a3835bb89d6cd4ad2bfa3fc9a51bd6642"
+main = "texmf-dist/doc/latex/hyperxmp/einstein-xmp.tex"
+exclude = "lualatex exit 1, no PDF: ! Text line contains an invalid character. l.1 ^^A"
+tags = ["ctan"]
+
+[[entry]]
+name = "a0poster"
+source = "texlive:a0poster.doc"
+sha256 = "f47d416c7bb83972bb94bae4830d15cb0e63d3f4d40660227e5ec0eb8e5745d2"
+main = "doc/latex/a0poster/a0_eng.tex"
+tags = ["ctan", "article", "pstricks"]
+
+[[entry]]
+name = "changes"
+source = "texlive:changes.doc"
+sha256 = "0b90a4cc6dd887c66f117f6c4adc3b8c87c3e20941d3748d4d1e133c8f2b80fe"
+main = "doc/latex/changes/examples/changes.example.addedmarkup.colored.tex"
+tags = ["ctan", "article", "babel", "listings", "hyperref"]
+
+[[entry]]
+name = "fvextra-dtx"
+source = "texlive:fvextra.source"
+sha256 = "736b7dc666e34cdc9934ed464c374be7938e51a111111466863f1c522f8cc054"
+main = "source/latex/fvextra/fvextra.dtx"
+exclude = "lualatex exit 1: ! Undefined control sequence. \\kvtcb@listingencoding ->\\inputencodingname"
+tags = ["ctan", "ltxdoc", "microtype", "tcolorbox", "cleveref", "hyperref", "xcolor", "expl3", "dtx"]
+
+[[entry]]
+name = "tocloft-dtx"
+source = "texlive:tocloft.source"
+sha256 = "3e4d52b6b817538be9542acaab94c30557b32c24727efbe36f98704964b2fbf5"
+main = "source/latex/tocloft/tocloft.dtx"
+tags = ["ctan", "ltxdoc", "dtx", "large"]
+
+[[entry]]
+name = "multirow-dtx"
+source = "texlive:multirow.source"
+sha256 = "8f825e75f86e0abd972225f2c97637ebe2a30cfbc7534098577de7cdd4a3c6d7"
+main = "source/latex/multirow/multirow.dtx"
+tags = ["ctan", "ltxdoc", "tikz", "hyperref", "xcolor", "dtx"]
+
+[[entry]]
+name = "ebproof-dtx"
+source = "texlive:ebproof.source"
+sha256 = "77266415de28ab5d9c0b3ebcf8f8ce3510c74723a94d7cba51714fcb3f55623e"
+main = "source/latex/ebproof/ebproof.dtx"
+tags = ["ctan", "l3doc", "tikz", "expl3", "dtx"]
+
+[[entry]]
+name = "caption-dtx"
+source = "texlive:caption.source"
+sha256 = "e02c8ea8517479bff41e90a5ad2e9c725303dbad90b3ac0cc324ec2faf4fbbaf"
+main = "source/latex/caption/caption.dtx"
+tags = ["ctan", "captiondoc", "tikz", "babel", "subcaption", "dtx", "large"]
+
+[[entry]]
+name = "xfrac-dtx"
+source = "texlive:xfrac.source"
+sha256 = "a39f00e86712f4e1417d7e755b4092d3c0d87232140bfd65ca4fbf8a521ae5bd"
+main = "source/latex/xfrac/xfrac.dtx"
+tags = ["ctan", "l3doc", "expl3", "dtx"]
+
+[[entry]]
+name = "tikzmark-dtx"
+source = "texlive:tikzmark.source"
+sha256 = "422ea31dc5bca1a349910b215a17d844ff3676a2292d06c84afd3693342d76de"
+main = "source/latex/tikzmark/tikzmark.dtx"
+tags = ["ctan", "ltxdoc", "tikz", "listings", "hyperref", "tikz-heavy", "expl3", "dtx", "large"]
+
+[[entry]]
+name = "paralist-dtx"
+source = "texlive:paralist.source"
+sha256 = "9b92e4801a7c73d88128c93e6c39aa9a0f97b43999c31af683e1c300ba62ec11"
+main = "source/latex/paralist/paralist.dtx"
+exclude = "lualatex exit 1: ! Use of \\@item doesn't match its definition. \\t@st@ic ...ed@b \\expandafter =\\reserved@a \\relax"
+tags = ["ctan", "ltxdoc", "dtx"]
+
+[[entry]]
+name = "titling-dtx"
+source = "texlive:titling.source"
+sha256 = "8f676a22b04c2c185389d4c95779626e2a8be150a366a15af926bb0039e0872e"
+main = "source/latex/titling/titling.dtx"
+tags = ["ctan", "ltxdoc", "dtx"]
+
+[[entry]]
+name = "footmisc-dtx"
+source = "texlive:footmisc.source"
+sha256 = "989288e25f9aa02efc9ee25f1735454f46fba394a7ce3587af91dd74a4e4e3b8"
+main = "source/latex/footmisc/footmisc.dtx"
+tags = ["ctan", "ltxdoc", "hyperref", "dtx"]
+
+[[entry]]
+name = "parskip-dtx"
+source = "texlive:parskip.source"
+sha256 = "fe649d4722de5f18485cbe6b868946e24dcb08495a8e6cf8c6164be4a6c1bd12"
+main = "source/latex/parskip/parskip.dtx"
+exclude = "lualatex exit 1: ! LaTeX Error: Command \\cs already defined. Or name \\end... illegal, see p.192 of the manual."
+tags = ["ctan", "article", "dtx"]
+
+[[entry]]
+name = "prooftrees-dtx"
+source = "texlive:prooftrees.source"
+sha256 = "5d4c282993df78496eea0a83a7c0e10a01bddebac05d1b1e58038ebd226471a3"
+main = "source/latex/prooftrees/prooftrees.dtx"
+exclude = "lualatex exit 1, no PDF: ! Package memoize Error: Extraction of externs from document \"prooftrees.pdf\" us ing method \"perl\" was unsuccessful."
+tags = ["ctan", "ltxdoc", "tikz", "forest", "biblatex", "babel", "microtype", "tcolorbox", "cleveref", "xcolor", "mathtools", "makeidx", "expl3", "dtx"]
+
+[[entry]]
+name = "tools-array"
+source = "texlive:tools.source"
+sha256 = "c28af684dabedfb52e30721d32a0bf9ac623a0740b8884e8e2176f79ee32816e"
+main = "source/latex/tools/array.dtx"
+tags = ["ctan", "l3doc", "expl3", "dtx"]
+
+[[entry]]
+name = "tools-longtable"
+source = "texlive:tools.source"
+sha256 = "c28af684dabedfb52e30721d32a0bf9ac623a0740b8884e8e2176f79ee32816e"
+main = "source/latex/tools/longtable.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "tools-multicol"
+source = "texlive:tools.source"
+sha256 = "c28af684dabedfb52e30721d32a0bf9ac623a0740b8884e8e2176f79ee32816e"
+main = "source/latex/tools/multicol.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "tools-tabularx"
+source = "texlive:tools.source"
+sha256 = "c28af684dabedfb52e30721d32a0bf9ac623a0740b8884e8e2176f79ee32816e"
+main = "source/latex/tools/tabularx.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "tools-bm"
+source = "texlive:tools.source"
+sha256 = "c28af684dabedfb52e30721d32a0bf9ac623a0740b8884e8e2176f79ee32816e"
+main = "source/latex/tools/bm.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "tools-dcolumn"
+source = "texlive:tools.source"
+sha256 = "c28af684dabedfb52e30721d32a0bf9ac623a0740b8884e8e2176f79ee32816e"
+main = "source/latex/tools/dcolumn.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "graphicx-dtx"
+source = "texlive:graphics.source"
+sha256 = "27b30472efe09737d86d5e0a8d44e3fae1bc0ec68ccb68f98cfae05c3ff430d2"
+main = "source/latex/graphics/graphicx.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "rotating-dtx"
+source = "texlive:graphics.source"
+sha256 = "27b30472efe09737d86d5e0a8d44e3fae1bc0ec68ccb68f98cfae05c3ff430d2"
+main = "source/latex/graphics/rotating.dtx"
+tags = ["ctan", "ltxdoc", "expl3", "dtx"]
+
+[[entry]]
+name = "amsclass-dtx"
+source = "texlive:amscls.source"
+sha256 = "964de8f5f94f9f6bdac6d92f7fd4ddb20ebb32c374dbcca070ccb5ec7add5b24"
+main = "source/latex/amscls/amsclass.dtx"
+tags = ["ctan", "amsdtx", "hyperref", "amsthm", "dtx", "large"]
+
+[[entry]]
+name = "natbib-dtx"
+source = "texlive:natbib.source"
+sha256 = "dc7f641fe29d8ad17ec562f42b13304844f75fb533cc91f32f24f59c112a1871"
+main = "source/latex/natbib/natbib.dtx"
+tags = ["ctan", "ltxdoc", "natbib", "dtx"]
+
+[[entry]]
+name = "float-dtx"
+source = "texlive:float.source"
+sha256 = "cc4c5e6b3cd348d053d09a6475da0df6e22632c0a93ccef8bd65ea0fa774ab60"
+main = "source/latex/float/float.dtx"
+tags = ["ctan", "ltxdoc", "dtx"]
+
+[[entry]]
+name = "soul-dtx"
+source = "texlive:soul.source"
+sha256 = "1b7b515ca9ca6c1c93dc4d52de4a500686ee6a48fb25b2b869104aea5736b9f8"
+main = "source/generic/soul/soul.dtx"
+tags = ["ctan", "ltxdoc", "hyperref", "dtx"]
