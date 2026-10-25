@@ -101,6 +101,34 @@ fn compressed_streams_are_copied_raw() {
     assert!(s.contains("/BitsPerComponent 8 /Length 2 >>\nstream\n\x00\u{FFFD}\nendstream"));
 }
 
+/// Joined contents compressed through the cache are the same bytes, and
+/// the next run takes them from the cache.
+#[test]
+fn joined_contents_are_cached() {
+    let dir = std::env::temp_dir().join(format!("retex-import-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let f = file("copy.pdf");
+    let write = |imp: &mut PdfImport| {
+        let mut w = writer(9, 0);
+        let form = w.alloc();
+        imp.write_page(&mut w, &f, 1, &ImportOptions::default(), form)
+            .unwrap();
+        w.finish(&Trailer::default()).unwrap()
+    };
+    let plain = write(&mut PdfImport::new());
+    assert_eq!(write(&mut PdfImport::with_cache(dir.clone())), plain);
+    let entries: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+    assert_eq!(entries.len(), 1);
+    let path = entries[0].path();
+    assert!(path.to_string_lossy().ends_with("-9.flate"));
+    // A changed cache entry shows that it is read.
+    let mut c = std::fs::read(&path).unwrap();
+    c.push(b'%');
+    std::fs::write(&path, &c).unwrap();
+    assert_ne!(write(&mut PdfImport::with_cache(dir.clone())), plain);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn suppressed_ptex_keys() {
     let f = file("copy.pdf");

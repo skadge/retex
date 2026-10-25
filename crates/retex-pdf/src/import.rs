@@ -25,7 +25,9 @@
 //!   filters: `/Length L /Filter /FlateDecode >>`. A page whose
 //!   `/Contents` is an array (even of one stream) gets the decoded streams
 //!   joined by single spaces, compressed like any stream of the document;
-//!   so does a page without contents (empty data).
+//!   so does a page without contents (empty data). Compressing them is
+//!   the costly part of including such pages (figures from many tools),
+//!   so [`PdfImport::with_cache`] keeps the compressed data between runs.
 //!
 //! Every object reachable from what is copied is copied too, breadth
 //! first: an object gets its output number when the first reference to it
@@ -45,6 +47,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
+use std::path::PathBuf;
 
 use retex_image::PageBox;
 use retex_image::pdf::{Dict, Object, PdfFile, Stream};
@@ -95,6 +98,7 @@ impl Default for ImportOptions<'_> {
 pub struct PdfImport {
     map: HashMap<u32, ObjRef>,
     queue: VecDeque<(u32, ObjRef)>,
+    cache: Option<PathBuf>,
 }
 
 impl PdfImport {
@@ -115,6 +119,16 @@ impl PdfImport {
     /// No objects copied yet.
     pub fn new() -> Self {
         PdfImport::default()
+    }
+
+    /// No objects copied yet; joined page contents are compressed once and
+    /// kept in directory `dir` (keyed by their content and the compression
+    /// level), for the next passes and builds.
+    pub fn with_cache(dir: PathBuf) -> Self {
+        PdfImport {
+            cache: Some(dir),
+            ..PdfImport::default()
+        }
     }
 
     /// Writes page `page` of `file` as form XObject `form` (allocated by
@@ -200,12 +214,57 @@ impl PdfImport {
                         data.extend_from_slice(&decoded);
                     }
                 }
-                w.write_stream(form, &d, &data, true)?;
+                match self.compressed(w, &data)? {
+                    Some(c) => w.write_stream_compressed(form, &d, &c)?,
+                    None => w.write_stream(form, &d, &data, true)?,
+                }
             }
             _ => w.write_stream(form, &d, b"", true)?,
         }
         warnings.extend(self.flush(w, file)?);
         Ok(warnings)
+    }
+
+    /// `data` compressed for `w`: from the cache directory if it was
+    /// compressed before, else compressed and stored there. `None` if
+    /// streams are not compressed.
+    fn compressed<W: Write>(
+        &self,
+        w: &PdfWriter<W>,
+        data: &[u8],
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let Some(dir) = &self.cache else {
+            return w.compress(data);
+        };
+        if w.compress_level() == 0 {
+            return Ok(None);
+        }
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in data {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        let key = format!("{h:016x}-{:x}-{}.flate", data.len(), w.compress_level());
+        let path = dir.join(&key);
+        if let Ok(c) = std::fs::read(&path) {
+            return Ok(Some(c));
+        }
+        let c = w.compress(data)?;
+        if let Some(c) = &c {
+            // Written under a temporary name and renamed, so that
+            // concurrent runs never read a partial file. WebAssembly (WASI)
+            // has no process ids, nor other processes.
+            let pid = if cfg!(target_os = "wasi") {
+                0
+            } else {
+                std::process::id()
+            };
+            let tmp = dir.join(format!("{key}.{pid}"));
+            if std::fs::create_dir_all(dir).is_ok() && std::fs::write(&tmp, c).is_ok() {
+                let _ = std::fs::rename(&tmp, &path);
+            }
+        }
+        Ok(c)
     }
 
     /// The output number of source object `n`, queueing it for copying the

@@ -13,6 +13,11 @@
   Markdown (CommonMark with GitHub's tables and footnotes): emphasis,
   strong emphasis and code from the fonts, links, footnotes, pipe tables;
   pictures as PNG files in `<job>_files/`.
+* Faster documents with PDF figures: a figure page whose contents are
+  several streams (as many plotting tools write them) has them joined
+  and compressed once, then kept in the cache for the next passes and
+  builds. A paper with 35 such figures: 2–2.5× faster clean builds, 2×
+  faster rebuilds; the PDF is unchanged.
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

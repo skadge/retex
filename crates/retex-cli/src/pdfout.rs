@@ -605,7 +605,10 @@ impl PdfBackend {
                 retex_image::pdf::PdfFile::open_cached(&img.path).map_err(|e| e.to_string())?;
             self.pdf_files.insert(
                 img.path.clone(),
-                (file, retex_pdf::import::PdfImport::new()),
+                (
+                    file,
+                    retex_pdf::import::PdfImport::with_cache(crate::cache_dir().join("pdfpages")),
+                ),
             );
         }
         let Some((file, import)) = self.pdf_files.get_mut(&img.path) else {
