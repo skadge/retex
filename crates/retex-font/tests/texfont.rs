@@ -29,6 +29,12 @@ fn tounicode_of_ligatures_matches_luatex() {
     assert_eq!(text(0x7B), [0x66, 0x66, 0x69]);
     assert_eq!(text(0x7D), [0x66, 0x69]);
     assert_eq!(text(0x3E), [0x48]);
+    // TeX's ligatures of dashes and quotes are their characters (LuaTeX:
+    // "a--b---c" is extracted as "a–b—c").
+    let lig = |c: u32| tex.tounicode(c);
+    assert_eq!(lig(0x2013), [0x2013]);
+    assert_eq!(lig(0x2014), [0x2014]);
+    assert_eq!(lig(0x201C), [0x201C]);
     // Unencoded variants get the text of their base glyph.
     assert_eq!(font.glyph_name(1), Some("acute.dup"));
     assert_eq!(text(1), [0xB4]);

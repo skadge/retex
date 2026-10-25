@@ -806,8 +806,14 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
                 if let GsubSubtable::Ligature { coverage, sets } = st {
                     for (first, set) in coverage.glyphs().into_iter().zip(sets) {
                         for lig in set {
+                            // A ligature with a character of its own (the
+                            // dashes and quotes of TeX's ligatures) is that
+                            // character, as for LuaTeX; those of the
+                            // presentation forms (ﬁ, ﬃ) and unencoded ones
+                            // are their letters.
                             let lc = code(lig.glyph);
-                            if lc == u32::MAX || out.contains_key(&lc) {
+                            let own = lc < PRIVATE_BASE && !(0xFB00..=0xFB4F).contains(&lc);
+                            if lc == u32::MAX || own || out.contains_key(&lc) {
                                 continue;
                             }
                             let mut text = Vec::new();
@@ -860,7 +866,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT3";
+const MAGIC: &[u8; 8] = b"RTXFONT4";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());
