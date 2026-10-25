@@ -1,0 +1,6 @@
+encap_prefix "<"
+encap_infix ">("
+encap_suffix ")"
+delim_n "; "
+delim_r "..."
+delim_t "."

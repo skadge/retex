@@ -1,0 +1,5 @@
+preamble "\\begin{myindex}\n  % multi
+line\n"
+postamble "\n\\end{myindex}"
+setpage_prefix "\n\\setpage{"
+setpage_suffix "}"

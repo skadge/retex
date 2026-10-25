@@ -1,0 +1,18 @@
+[package]
+name = "retex-index"
+description = "Index processing for retex: makeindex (.idx and .ist files to .ind), in process"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true

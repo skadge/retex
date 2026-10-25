@@ -1,0 +1,19 @@
+\indexentry{a"!b}{1}
+\indexentry{a"@b}{1}
+\indexentry{a"|b}{1}
+\indexentry{a""b}{1}
+\indexentry{a\"b}{1}
+\indexentry{a\\"!b}{1}
+\indexentry{a\!b}{1}
+\indexentry{"a}{1}
+\indexentry{b\{x}{1}
+\indexentry{c"{x}{1}
+\indexentry{d\}x}{1}
+\indexentry{e"}x}{1}
+\indexentry{f{"}}x}{1}
+\indexentry{quoted"}{1}
+\indexentry{x@y"@z}{1}
+\indexentry{x|see{"!}}{2}
+\indexentry{fur@f\"{u}r}{4}
+\indexentry{quote (\verb+""+)}{5}
+\indexentry{exclaim ("!)!loudly}{3}

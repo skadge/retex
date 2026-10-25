@@ -1,0 +1,30 @@
+\indexentry{alpha}{1}
+  \indexentry{leading blanks}{2}
+\index entry{blank in keyword}{3}
+\indexentry {blank before}{4}
+\indexentry{blank between}  {5}
+\indexentry{trailing}{6}   
+junk \indexentry{junk}{1}
+\indexentry{two}{1}\indexentry{on a line}{2}
+\indexentryfoo{x}{1}
+{a}{1}
+\indexentry
+\indexentry{nopage}
+\indexentry{x}{1} x
+\indexentry{x}{1}{2}
+\indexentry{x}y{1}
+\indexentry{unbalanced{}{1}
+\indexentry{x}{1
+\indexentry{page}{ 3}
+\indexentry{page}{3 }
+\indexentry{page}{1 2}
+\indexentry{page}{1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111}
+\indexentry{page}{111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111}
+
+   
+\indexentry{braces {a}{b} c}{7}
+\indexentry{a}}{1}{}
+\indexentry{after blank lines}{8}
+\indexentry{p}
+{2}
+\indexentry{last}{9}

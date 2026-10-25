@@ -1,0 +1,25 @@
+foo "x"
+preamble x
+actual "@"
+level 'ab'
+quote '!
+encap '|'
+range_open ''
+line_max 0
+line_max -5
+indent_length -1
+headings_flag x
+quote '\\'
+escape '"'
+lethead_flag 1
+  % a comment
+delim_0 ", " delim_1 "; " % two on a line
+headings_flag
+1
+heading_prefix "<" heading_suffix ">"
+preamble "a\tb\\c\"d\xe\n"
+postamble "\nend"
+line_max 5x
+item_0 "\n  \\item "
+preamble "unterminated
+

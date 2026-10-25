@@ -1,0 +1,7 @@
+%% a style with comments
+  preamble "P\n" % trailing comment
+%%
+postamble "\nQ\n"
+headings_flag +2
+line_max
+60

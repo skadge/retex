@@ -1,0 +1,83 @@
+# Cases of `cargo xtask index`, set index-unit: one per line, a name and
+# the makeindex command line (the files it names are taken from this
+# directory, else from the TeX installation). See docs/makeindex.md.
+
+# Reading entries
+input            input.idx
+quote            quote.idx
+levels           levels.idx
+empty            empty.idx
+rejected         rejected.idx
+dots             dots.idx
+dots-quiet       -q dots.idx
+
+# Order of keys
+order            order.idx
+order-letter     -l order.idx
+order-compress   -c order.idx
+order-both       -l -c order.idx
+order8           order8.idx
+numbers          numbers.idx
+numbers-collide  numbers-collide.idx
+german           -g -s german.ist german.idx
+german-head      -g -s german-head.ist german.idx
+german-noquote   -g german.idx
+
+# Page numbers
+pages            pages.idx
+pages-rnaRA      -s pp-rnaRA.ist pages.idx
+pages-nraAR      -s pp-nraAR.ist pages.idx
+pages-Rr         -s pp-Rr.ist pages.idx
+pages-Aa         -s pp-Aa.ist pages.idx
+pages-aRnrA      -s pp-aRnrA.ist pages.idx
+pages-errors     pageerr.idx
+pages-context    context.idx
+pages-collide    pages-collide.idx
+
+# Ranges and encapsulators
+ranges           ranges.idx
+ranges-r         -r ranges.idx
+encap            encap.idx
+encap-r          -r encap.idx
+suffix-2p        -s out-suffix-2p.ist suffix.idx
+suffix-3p        -s out-suffix-3p.ist suffix.idx
+suffix-mp        -s out-suffix-mp.ist suffix.idx
+suffix-all       -s out-suffix-all.ist suffix.idx
+suffix-all-r     -r -s out-suffix-all.ist suffix.idx
+
+# Output styles
+items            -s out-items.ist items.idx
+items-default    items.idx
+headings         -s out-headings.ist order.idx
+headings-neg     -s out-headings-neg.ist order.idx
+headings-big     -s out-headings-big.ist items.idx
+encap-style      -s out-encap.ist encap.idx
+wrap             wrap.idx
+wrap-40          -s out-wrap.ist wrap.idx
+wrap-tiny        -s out-wrap-tiny.ist ranges.idx
+preamble         -s out-preamble.ist -p 7 levels.idx
+chars            -s in-chars.ist chars.idx
+troff            -s troff.ist troff.idx
+style-errors     -s style-errors.ist levels.idx
+style-ok         -s style-ok.ist levels.idx
+doc              -s gind.ist doc.idx
+doc-glossary     -s gglo.ist -o doc.gls doc.glo
+doc-glossary-t   -s gglo.ist -o doc.gls -t doc.glg doc.glo
+
+# Command line
+start-page       -p 12 levels.idx
+start-any        -p any logpage.idx
+start-odd        -p odd logpage.idx
+start-even       -p even logpage.idx
+start-nolog      -p any levels.idx
+output-names     -o other.ind -t other.ilg levels.idx
+two-inputs       multi1.idx multi2.idx
+two-inputs-mst   multi1 multi2
+mst              withmst
+mst-overridden   -s style-ok.ist withmst
+no-extension     levels
+missing-input    nonexistent
+missing-style    -s nonexistent.ist levels.idx
+grouped-flags    -qcr levels.idx
+bad-option       -x levels.idx
+attached-value   -sgind.ist doc.idx
