@@ -568,8 +568,10 @@ impl Html<'_> {
              .pic>svg{{display:block;width:100%;height:100%;overflow:visible}}\n\
              table{{border-collapse:collapse;margin-top:0.3rem;margin-bottom:0.3rem}}\n\
              td{{padding:0.1rem 0.45rem;vertical-align:top;text-align:left}}\n\
-             .eq{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-indent:0}}\n\
-             .eq>:last-child{{justify-self:end}}\n\
+             .eq{{display:flex;align-items:center;text-indent:0}}\n\
+             .eq>:first-child{{flex:1 1 0}}\n\
+             .eq>:nth-child(2){{flex:0 1 auto;min-width:0}}\n\
+             .eq>:last-child{{flex:1 0 0;text-align:right;white-space:nowrap;padding-left:0.5em}}\n\
              .tabs{{display:flex;align-items:baseline;text-indent:0}}\n\
              .tabs>.fill{{flex:1;min-width:1em}}\n\
              .tabs>.leader{{border-bottom:1px dotted;margin:0 0.3em}}\n\
