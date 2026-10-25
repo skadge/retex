@@ -1,7 +1,9 @@
 % Font ids of repeated requests (input by otf-ids-ini.tex and
 % otf-ids-latex.tex; see tests/otf.rs): an `at` request and a `scaled`
 % request of the same size give two fonts; each is reused. TeX metric
-% files are reused for identical requests (no size is `scaled 1000`). Also
+% files are reused for identical requests (no size is `scaled 1000`), and
+% the local fonts a virtual font loads (not those it finds loaded) for an
+% `at` request of their size. Also
 % the codes of named glyphs (`resources.unicodes`, used by fontawesome5).
 \font\a={[lmroman7-regular]:+tlig;} at 7pt
 \font\b={[lmroman7-regular]:+tlig;}
@@ -11,10 +13,12 @@
 \font\f={[lmroman7-regular]:+tlig;} at 14pt
 \font\g=cmr10 \font\h=cmr10 scaled 1000 \font\i=cmr10 at 10pt
 \font\j=file:cmr10 \font\k=cmr10 at 10pt
+\font\l=aer8 \font\m=cmr8 at 8pt \font\n=cmr8 \font\o=cmr8 at 8pt
+\font\p=cmr9 at 9pt \font\q=aer9 \font\r=aer12 at 10pt \font\s=cmr12 at 10pt
 \directlua{
   local out = io.open(tex.jobname .. ".ids", "w")
   local base = font.id("a")
-  for _, cs in ipairs{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"} do
+  for _, cs in ipairs{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s"} do
     local id = font.id(cs)
     out:write(cs, " ", id - base, " ", math.floor(font.getfont(id).size), "\string\n")
   end

@@ -628,15 +628,28 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
     if let Ok(req) = retex_font::FontRequest::parse(name)
         && let retex_font::FontSource::Any(base) = &req.source
     {
-        let id = with_engine(lua, |e| {
+        let (first_new, id) = with_engine(lua, |e| {
+            let first_new = e.fonts.fonts.len() as u32;
             let f = e.load_tfm_font(base.as_bytes(), size, name.as_bytes());
             if let Some(f) = f {
                 e.check_lua_loaded_font(f);
             }
-            f
+            (first_new, f)
         })?;
         if let Some(i) = id {
             remember(i);
+            // Observed: the local fonts a virtual font loads are shared
+            // with later requests for the same name at the same size
+            // (`aer9` loads `cmr9`, which `\font\x=cmr9 at 9pt` then
+            // gets); not the loaded fonts it reuses (at 10pt, the format's
+            // `cmr10`).
+            let locals = with_engine(lua, |e| e.virtual_font_locals(i))?;
+            let mut st = state.borrow_mut();
+            for (n, s, l) in locals.into_iter().filter(|l| l.2 >= first_new) {
+                st.tfm_ids
+                    .entry((String::from_utf8_lossy(&n).into_owned(), s))
+                    .or_insert(l);
+            }
             return Ok(Value::Integer(i64::from(i)));
         }
     }

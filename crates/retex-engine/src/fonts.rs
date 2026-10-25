@@ -884,6 +884,32 @@ impl Engine {
         Some(f)
     }
 
+    /// The local fonts of virtual font `f` and, in turn, of those that are
+    /// virtual: their names, sizes and ids, in loading order.
+    pub fn virtual_font_locals(&self, f: u32) -> Vec<(Vec<u8>, i32, u32)> {
+        let mut out: Vec<(Vec<u8>, i32, u32)> = Vec::new();
+        let mut todo = vec![f];
+        while let Some(g) = todo.pop() {
+            let Some(vf) = self
+                .fonts
+                .fonts
+                .get(g as usize)
+                .and_then(|fi| fi.vf.as_ref())
+            else {
+                continue;
+            };
+            for &l in &vf.fonts {
+                if l == 0 || l == f || out.iter().any(|o| o.2 == l) {
+                    continue;
+                }
+                let fi = &self.fonts.fonts[l as usize];
+                out.push((fi.name.clone(), fi.size, l));
+                todo.push(l);
+            }
+        }
+        out
+    }
+
     /// Reads the VF file `name` for font `f` (loaded at `size`), if there
     /// is one, and loads its local fonts.
     fn attach_virtual_font(&mut self, f: u32, name: &[u8], size: i32, depth: u32) {
