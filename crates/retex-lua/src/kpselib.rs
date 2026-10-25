@@ -22,6 +22,7 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
         "fmt" => FileFormat::Fmt,
         "bib" => FileFormat::Bib,
         "bst" => FileFormat::Bst,
+        "ist" => FileFormat::Ist,
         "graphic/figure" => FileFormat::Pict,
         "PostScript header" => FileFormat::PsHeader,
         _ => return None,

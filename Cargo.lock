@@ -721,6 +721,7 @@ dependencies = [
  "retex-engine",
  "retex-font",
  "retex-image",
+ "retex-index",
  "retex-kpath",
  "retex-lua",
  "retex-odf",

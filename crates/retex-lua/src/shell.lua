@@ -5,7 +5,7 @@
 -- os.execute() returns that mode; os.execute(cmd) returns the raw wait
 -- status (exit code * 256) or nil plus a message; io.popen refuses with
 -- its own messages.
-local output_directory, private_output_directory = ...
+local output_directory, private_output_directory, command_hook = ...
 local execute, popen = os.execute, io.popen
 local find, gsub, sub = string.find, string.gsub, string.sub
 
@@ -131,15 +131,37 @@ local function wait_status(ok, how, code)
   return ok and 0 or 256
 end
 
+-- Commands retex runs in process (its makeindex): in the directory the
+-- program would run in. Returns the status and the terminal output, or
+-- nil; with `dry`, only whether it would.
+local function in_process(cmd, dry)
+  local w = words(cmd)[1]
+  local dir = output_directory()
+  if not (dir and private_output_directory() and w and aux_tools[w]) then dir = "." end
+  return command_hook(cmd, dir, dry or false)
+end
+
+-- Where the terminal output of a command run in process goes (retex's
+-- default mode sends it to the log).
+function os.retex_tool_output(out)
+  io.stderr:write(out)
+end
+
 function os.execute(cmd)
   local m = mode()
   if cmd == nil then return m end
   if m == 0 then return nil, "All command execution disabled." end
+  local given = cmd
   if m == 2 then
     local why
     cmd, why = restricted(cmd)
     if why then return nil, "Quoting error in system command line." end
     if not cmd then return nil, "Command execution disabled via shell_escape='p'" end
+  end
+  local status, out = in_process(given)
+  if status then
+    os.retex_tool_output(out)
+    return status * 256
   end
   return wait_status(execute(with_output_directory(cmd)))
 end
@@ -147,6 +169,9 @@ end
 -- `merge_stderr`: also read what the command writes to its standard
 -- error (retex's default mode keeps both out of the terminal).
 local function do_popen(cmd, how, merge_stderr)
+  -- A command run in process is not read from a pipe: os.execute runs it
+  -- (retex's default mode falls back to it).
+  if merge_stderr and in_process(cmd, true) then return nil end
   local m = mode()
   if m == 0 then return nil, "all command execution is disabled" end
   if m == 2 then

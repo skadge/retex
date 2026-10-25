@@ -27,6 +27,8 @@ pub enum FileFormat {
     Bib,
     /// BibTeX styles (`.bst`).
     Bst,
+    /// makeindex style files (`.ist`).
+    Ist,
     /// Graphics and other files read by the backend (`TEXPICTS`).
     Pict,
     /// PostScript headers (`.pro`), which luapstricks reads.
@@ -85,6 +87,7 @@ impl FileFormat {
             FileFormat::Vf => (&["VFFONTS", "TEXFONTS"], &[".vf"]),
             FileFormat::Bib => (&["BIBINPUTS", "TEXBIB"], &[".bib"]),
             FileFormat::Bst => (&["BSTINPUTS"], &[".bst"]),
+            FileFormat::Ist => (&["TEXINDEXSTYLE", "INDEXSTYLE"], &[".ist"]),
             FileFormat::Pict => (&["TEXPICTS", "TEXINPUTS"], &[]),
             FileFormat::PsHeader => (&["TEXPSHEADERS", "PSHEADERS"], &[".pro"]),
             // See [`FileFormat::variables`].

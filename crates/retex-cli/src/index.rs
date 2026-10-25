@@ -6,22 +6,31 @@
 //! entries is kept next to the `.ind` file (`<job>.retex-idx`), so an
 //! unchanged index does not rerun it.
 //!
+//! makeindex runs in process (retex-index), reading its style through
+//! kpathsea; `RETEX_MAKEINDEX=external` runs the installed program
+//! instead. [`command_hook`] also runs in process the makeindex commands
+//! documents start through the shell escape (imakeidx).
+//!
 //! Its messages (the `.ilg` transcript: entries it rejected, unmatched
 //! ranges) become diagnostics, read again while the entries stay the same.
 //!
 //! The entries of documentation made with the doc package (`.dtx`
 //! files, l3doc) use doc's characters (`=` for the sort key, `!` as the
 //! quote, `>` for levels): makeindex runs with doc's style, `gind.ist`, as
-//! the documentation of those packages says to run it.
+//! the documentation of those packages says to run it, and makes the
+//! change history (`<job>.glo`, from `\RecordChanges`) into `<job>.gls`
+//! with `gglo.ist` (transcript `<job>.glg`, hash `<job>.retex-glo`).
 //!
 //! An `.ind` file newer than the `.idx` file was made during the pass
 //! itself: imakeidx runs makeindex through the shell escape, with the
 //! options the document gave, and retex leaves its result alone.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use retex_engine::diag::{Diagnostic, Severity};
+use retex_kpath::{FileFormat, Kpathsea};
 
 /// The outcome of [`update`].
 #[derive(Default)]
@@ -49,24 +58,55 @@ fn modified(p: &Path) -> Option<std::time::SystemTime> {
 
 /// Runs makeindex for job `job` in `dir` if its entries changed.
 pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
-    let idx = dir.join(format!("{job}.idx"));
+    update_file(dir, job, Kind::Index, style)
+}
+
+/// Makes doc's change history, `<job>.glo` into `<job>.gls`, if it
+/// changed.
+pub fn update_changes(dir: &Path, job: &str) -> Outcome {
+    update_file(dir, job, Kind::Changes, Some("gglo.ist"))
+}
+
+/// What a run makes.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// `.idx` into `.ind` (transcript `.ilg`).
+    Index,
+    /// `.glo` into `.gls` (transcript `.glg`).
+    Changes,
+}
+
+impl Kind {
+    /// The extensions of the input, the output, the transcript and the
+    /// hash file.
+    fn exts(self) -> [&'static str; 4] {
+        match self {
+            Kind::Index => ["idx", "ind", "ilg", "retex-idx"],
+            Kind::Changes => ["glo", "gls", "glg", "retex-glo"],
+        }
+    }
+}
+
+fn update_file(dir: &Path, job: &str, kind: Kind, style: Option<&str>) -> Outcome {
+    let [e_in, e_out, e_log, e_state] = kind.exts();
+    let idx = dir.join(format!("{job}.{e_in}"));
     let Ok(entries) = std::fs::read(&idx) else {
         return Outcome::default();
     };
-    let ind = dir.join(format!("{job}.ind"));
+    let ind = dir.join(format!("{job}.{e_out}"));
     if let (Some(i), Some(o)) = (modified(&idx), modified(&ind))
         && o > i
     {
         return Outcome::default();
     }
-    let ilg = dir.join(format!("{job}.ilg"));
+    let ilg = dir.join(format!("{job}.{e_log}"));
     let transcript = |out: &mut Outcome| {
         if let Ok(t) = std::fs::read(&ilg) {
             out.diagnostics = diagnostics(&String::from_utf8_lossy(&t), &entries, &ilg);
         }
     };
     let key = format!("{:016x}{}", hash(&entries), style.unwrap_or_default());
-    let state = dir.join(format!("{job}.retex-idx"));
+    let state = dir.join(format!("{job}.{e_state}"));
     if ind.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
         let mut out = Outcome::default();
         transcript(&mut out);
@@ -75,26 +115,38 @@ pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
     crate::progress::note("running makeindex");
     if crate::report::name_tools() {
         let _hold = crate::progress::hold(false);
-        eprintln!("retex: running makeindex {job}");
+        eprintln!("retex: running makeindex {job}.{e_in}");
     }
-    let mut cmd = Command::new("makeindex");
-    cmd.arg("-q");
+    let mut args: Vec<String> = vec!["-q".into()];
     if let Some(s) = style {
-        cmd.args(["-s", s]);
+        args.extend(["-s".into(), s.into()]);
     }
-    let out = cmd.arg(format!("{job}.idx")).current_dir(dir).output();
-    match out {
-        Ok(o) => {
+    if kind == Kind::Changes {
+        args.extend([
+            "-o".into(),
+            format!("{job}.{e_out}"),
+            "-t".into(),
+            format!("{job}.{e_log}"),
+        ]);
+    }
+    args.push(format!("{job}.{e_in}"));
+    let result = if external() {
+        run_external(dir, &args)
+    } else {
+        run_internal(dir, &args).map(|(code, _)| (code, String::new()))
+    };
+    match result {
+        Ok((code, stderr)) => {
             let mut out = Outcome::default();
-            let failure = if o.status.success() {
+            let failure = if code == 0 {
                 let _ = std::fs::write(&state, format!("{key}\n"));
                 out.ran = Some(ind);
                 None
             } else {
                 let _ = std::fs::remove_file(&state);
-                let msg = String::from_utf8_lossy(&o.stderr).trim().to_owned();
+                let msg = stderr.trim().to_owned();
                 Some(error(if msg.is_empty() {
-                    format!("makeindex failed ({})", o.status)
+                    format!("makeindex failed (exit status {code})")
                 } else {
                     msg
                 }))
@@ -105,9 +157,154 @@ pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
         }
         Err(e) => Outcome {
             ran: None,
-            diagnostics: vec![error(format!("cannot run makeindex: {e}"))],
+            diagnostics: vec![error(e)],
         },
     }
+}
+
+/// Whether the installed makeindex runs instead of retex-index
+/// (`RETEX_MAKEINDEX=external`).
+pub fn external() -> bool {
+    std::env::var("RETEX_MAKEINDEX").is_ok_and(|v| v == "external")
+}
+
+/// Runs the installed makeindex in `dir`: its exit status and standard
+/// error.
+fn run_external(dir: &Path, args: &[String]) -> Result<(i32, String), String> {
+    let o = Command::new("makeindex")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| format!("cannot run makeindex: {e}"))?;
+    Ok((
+        o.status.code().unwrap_or(1),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    ))
+}
+
+/// The inputs of retex-index: the run's directory, then kpathsea's search
+/// for styles.
+struct Files<'a> {
+    dir: &'a Path,
+    kpse: RefCell<Option<Kpathsea>>,
+}
+
+impl retex_index::FileAccess for Files<'_> {
+    fn read(&self, name: &str, kind: retex_index::FileKind) -> Option<(String, Vec<u8>)> {
+        let local = self.dir.join(name);
+        if kind != retex_index::FileKind::Ist {
+            return std::fs::read(&local).ok().map(|d| (name.to_owned(), d));
+        }
+        // kpathsea names a style of the current directory `./name`.
+        if let Ok(d) = std::fs::read(&local) {
+            let shown = if Path::new(name).is_absolute() || name.starts_with("./") {
+                name.to_owned()
+            } else {
+                format!("./{name}")
+            };
+            return Some((shown, d));
+        }
+        let mut kpse = self.kpse.borrow_mut();
+        if kpse.is_none() {
+            let mut kopts = retex_kpath::Options::lualatex();
+            kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
+            *kpse = Kpathsea::new(kopts).ok();
+        }
+        let path = kpse.as_mut()?.find_file(name, FileFormat::Ist)?;
+        let data = std::fs::read(&path).ok()?;
+        Some((path.to_string_lossy().into_owned(), data))
+    }
+}
+
+/// Runs retex-index with makeindex's arguments `args` in `dir`, writing
+/// its files there: its exit status and terminal output.
+fn run_internal(dir: &Path, args: &[String]) -> Result<(i32, Vec<u8>), String> {
+    let usage = |m: String| (1, format!("{m}\n{}", retex_index::USAGE).into_bytes());
+    let inv = match retex_index::Invocation::parse(args) {
+        Ok(i) => i,
+        Err(e) => return Ok(usage(e.to_string())),
+    };
+    if inv.stdin || inv.options.inputs.is_empty() {
+        return Err("makeindex: reading the standard input is not supported in process".into());
+    }
+    let files = Files {
+        dir,
+        kpse: RefCell::new(None),
+    };
+    let out = match retex_index::run(&files, &inv.options) {
+        Ok(o) => o,
+        Err(e) => return Ok(usage(e.to_string())),
+    };
+    let write = |name: &str, data: &[u8]| {
+        std::fs::write(dir.join(name), data).map_err(|e| format!("makeindex: {name}: {e}"))
+    };
+    if let Some((name, data)) = &out.ind {
+        write(name, data)?;
+    }
+    write(&out.ilg.0, &out.ilg.1)?;
+    Ok((out.status.code(), out.terminal))
+}
+
+/// The words of a command line, as a shell splits them (quotes; no
+/// substitutions), or `None` if it uses what only a shell does (pipes,
+/// redirections, several commands, variables).
+fn shell_words(cmd: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut cur = String::new();
+    let mut inword = false;
+    let mut chars = cmd.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' => {
+                inword = true;
+                loop {
+                    match chars.next() {
+                        Some(q) if q == c => break,
+                        Some('$' | '`') if c == '"' => return None,
+                        Some(x) => cur.push(x),
+                        None => return None,
+                    }
+                }
+            }
+            c if c.is_whitespace() => {
+                if inword {
+                    words.push(std::mem::take(&mut cur));
+                    inword = false;
+                }
+            }
+            '|' | '&' | ';' | '<' | '>' | '$' | '`' | '(' | ')' | '*' | '?' | '\\' => return None,
+            c => {
+                cur.push(c);
+                inword = true;
+            }
+        }
+    }
+    if inword {
+        words.push(cur);
+    }
+    Some(words)
+}
+
+/// The command hook of the shell escape: makeindex command lines run in
+/// process (unless `RETEX_MAKEINDEX=external`).
+pub fn command_hook() -> retex_lua::CommandHook {
+    std::rc::Rc::new(|cmd: &str, dir: &Path, dry: bool| {
+        if external() {
+            return None;
+        }
+        let words = shell_words(cmd)?;
+        let (prog, args) = words.split_first()?;
+        if Path::new(prog).file_name()? != "makeindex" {
+            return None;
+        }
+        if dry {
+            return Some((0, Vec::new()));
+        }
+        match run_internal(dir, args) {
+            Ok(r) => Some(r),
+            Err(e) => Some((1, format!("{e}\n").into_bytes())),
+        }
+    })
 }
 
 fn error(message: String) -> Diagnostic {

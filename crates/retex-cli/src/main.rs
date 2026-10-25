@@ -641,6 +641,9 @@ if execute and popen then
     if out and #out > 0 then texio.write_nl('log', out) end
     return f:close()
   end
+  os.retex_tool_output = function(out)
+    if #out > 0 then texio.write_nl('log', out) end
+  end
 end
 ";
 
@@ -755,6 +758,10 @@ fn run_pass(
     {
         eprintln!("retex: {e}");
     }
+    // makeindex commands of the shell escape (imakeidx) run in process in
+    // the default mode; in the compatibility mode the installed program
+    // runs, as with lualatex, but where no program can be started.
+    retex_lua::set_command_hook((friendly || cfg!(target_os = "wasi")).then(index::command_hook));
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
         // Not found as given, the script is looked for in LUATEXDIR
@@ -1997,7 +2004,7 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
 }
 
 /// Runs makeindex if needed after a pass and records a changed `.ind`
-/// file.
+/// (or doc's `.gls`) file.
 fn run_makeindex(opts: &Options, result: &mut PassResult) {
     let dir = opts
         .output_dir
@@ -2008,11 +2015,17 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
         .read
         .iter()
         .any(|(p, _)| p.file_name().is_some_and(|n| n == "doc.sty"));
-    let out = index::update(&dir, &result.job, doc.then_some("gind.ist"));
-    if let Some(ind) = out.ran {
-        record_tool_output(result, &ind);
+    let mut outs = vec![index::update(&dir, &result.job, doc.then_some("gind.ist"))];
+    // And its change history.
+    if doc {
+        outs.push(index::update_changes(&dir, &result.job));
     }
-    result.tools.extend(out.diagnostics);
+    for out in outs {
+        if let Some(ind) = out.ran {
+            record_tool_output(result, &ind);
+        }
+        result.tools.extend(out.diagnostics);
+    }
 }
 
 /// Records that a tool wrote `path` (a `.bbl` or `.ind` file): another

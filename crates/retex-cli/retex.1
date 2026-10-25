@@ -65,6 +65,11 @@ when their inputs changed.
 BibTeX and biber run in process, as retex's own implementations with
 the same output (see
 .BR RETEX_BIB ).
+makeindex runs in process, as retex's own implementation with the same
+output (see
+.BR RETEX_MAKEINDEX ),
+also for the makeindex commands a document runs through the shell escape
+(imakeidx), but in the compatibility mode.
 Passes after the first resume from a snapshot of the process taken at
 \fB\ebegin{document}\fR, so the preamble runs once.
 
@@ -427,6 +432,12 @@ programs instead of retex's own.
 shows every kind of hint about the document's source,
 .B 0
 none.
+.TP
+.B RETEX_MAKEINDEX
+.B external
+runs the installed
+.BR makeindex (1)
+program instead of retex's own makeindex.
 .TP
 .B SOURCE_DATE_EPOCH
 The date of the document and of the PDF file, for reproducible output.

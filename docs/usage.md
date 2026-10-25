@@ -49,6 +49,15 @@ inputs changed. Both run in process, as retex's own implementations
 `RETEX_BIB=external` runs the installed `bibtex` and `biber` programs
 instead.
 
+Indexes: retex runs makeindex between passes when the index entries
+changed (with doc's styles for `.dtx` documentation, its change history
+included). makeindex runs in process, as retex's own implementation (the
+same `.ind` file as makeindex 2.17, see [makeindex.md](makeindex.md)),
+and so do the makeindex commands a document runs itself through the
+shell escape, as imakeidx does for its indexes (in the compatibility
+mode the installed program runs, as with lualatex);
+`RETEX_MAKEINDEX=external` runs the installed `makeindex` instead.
+
 Other options:
 
 * `--no-aux-dir` keeps the auxiliary files next to the document, as do

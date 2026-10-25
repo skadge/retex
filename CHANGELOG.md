@@ -13,6 +13,16 @@
   sorting with its own Unicode collation, labels, uniqueness, crossrefs,
   sets, source maps), with the same `.bbl` file as biber on 148 of the
   149 corpus cases. No Perl or `biber` program is needed.
+* makeindex in process (`crates/retex-index`): the same `.ind` files as
+  makeindex 2.17, its transcript and messages, without the external
+  program, so documents with an index also build in the browser. The
+  pass driver uses it, with doc's `gind.ist` for `.dtx` documentation,
+  and now also makes doc's change history (`.glo` into `.gls` with
+  `gglo.ist`); makeindex commands a document runs through the shell
+  escape (imakeidx's indexes) run in process too, in the default mode.
+  `RETEX_MAKEINDEX=external` runs the installed program.
+  `cargo xtask index` compares it with the installed makeindex on
+  hand-written, generated, style and corpus cases (`docs/makeindex.md`).
 * `--output-format=html` and `--output-format=md` (experimental): the
   flowing text of the ODT output as one HTML file or as Markdown. HTML:
   headings, the title page as the header, lists, tables, floats as

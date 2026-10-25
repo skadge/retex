@@ -141,14 +141,6 @@ fn runs_bibtex_when_citations_change() {
 
 #[test]
 fn runs_makeindex_when_index_entries_change() {
-    if Command::new("makeindex")
-        .arg("-q")
-        .arg("/dev/null")
-        .output()
-        .is_err()
-    {
-        return; // makeindex is not installed.
-    }
     let dir = std::env::temp_dir().join(format!("retex-makeindex-{}", std::process::id()));
     setup(&dir);
     // Writes index entries as makeidx's \makeindex does and reports
@@ -219,14 +211,6 @@ fn runs_makeindex_when_index_entries_change() {
 /// status, as with lualatex.
 #[test]
 fn makeindex_uses_doc_style_and_keeps_lualatex_exit_status() {
-    if Command::new("makeindex")
-        .arg("-q")
-        .arg("/dev/null")
-        .output()
-        .is_err()
-    {
-        return; // makeindex is not installed.
-    }
     let dir = std::env::temp_dir().join(format!("retex-makeindex-doc-{}", std::process::id()));
     setup(&dir);
     let run = |entries: &str| {
@@ -271,18 +255,10 @@ fn makeindex_uses_doc_style_and_keeps_lualatex_exit_status() {
 
 /// In the default mode, an index tool the document runs itself (imakeidx
 /// runs `makeindex <job>.idx`) works in the hidden directory where the
-/// `.idx` file is, its messages go to the log, and the pass driver leaves
-/// the `.ind` file it made alone.
+/// `.idx` file is, in process, its messages go to the log, and the pass
+/// driver leaves the `.ind` file it made alone.
 #[test]
 fn index_tools_run_in_the_hidden_directory() {
-    if Command::new("makeindex")
-        .arg("-q")
-        .arg("/dev/null")
-        .output()
-        .is_err()
-    {
-        return; // makeindex is not installed.
-    }
     let dir = std::env::temp_dir().join(format!("retex-imakeidx-{}", std::process::id()));
     setup(&dir);
     std::fs::write(
@@ -310,12 +286,49 @@ fn index_tools_run_in_the_hidden_directory() {
         .collect();
     let ind = std::fs::read_to_string(aux[0].join("ix.ind")).unwrap_or_default();
     assert!(ind.contains("alpha"), "stdout:\n{term}\nstderr:\n{err}");
+    let ilg = std::fs::read_to_string(aux[0].join("ix.ilg")).unwrap_or_default();
+    assert!(ilg.contains("[retex "), "{ilg}");
     assert!(!dir.join("ix.ind").exists());
     assert!(
         !err.contains("running makeindex") && !err.contains("Scanning input"),
         "stderr:\n{err}"
     );
     assert!(!term.contains("Scanning input"), "stdout:\n{term}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// doc's change history (`.glo`) is made into `.gls` with `gglo.ist`,
+/// in process.
+#[test]
+fn makeindex_makes_the_change_history_of_doc() {
+    let dir = std::env::temp_dir().join(format!("retex-makeindex-glo-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(dir.join("doc.sty"), "\\relax\n").unwrap();
+    std::fs::write(
+        dir.join("g.tex"),
+        "\\input doc.sty\n\\immediate\\openout2=g.glo\n\
+         \\immediate\\write2{\\string\\glossaryentry{v1.0=v1.0>General:>First}{1}}\n\
+         \\immediate\\closeout2\n\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "g.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let gls = std::fs::read_to_string(dir.join("g.gls")).unwrap_or_default();
+    assert!(
+        gls.contains("theglossary") && gls.contains("First"),
+        "{gls}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(dir.join("g.glg").is_file());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -79,6 +79,23 @@ const PLAIN_ERRORS_KEY: &str = "retex.plainerrors";
 /// function raised the last error.
 const SETNAME_KEY: &str = "retex.plainerrors.setname";
 
+/// Runs a command of the shell escape in process (retex's own makeindex,
+/// where no program can be started or retex's output modes want it):
+/// given the command line, the directory it runs in, and whether to only
+/// say if it would (`dry`), its exit status and terminal output, or
+/// `None` to leave the command to the shell.
+pub type CommandHook = std::rc::Rc<dyn Fn(&str, &std::path::Path, bool) -> Option<(i32, Vec<u8>)>>;
+
+thread_local! {
+    static COMMAND_HOOK: std::cell::RefCell<Option<CommandHook>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Installs (or removes) the [`CommandHook`] of `os.execute`.
+pub fn set_command_hook(hook: Option<CommandHook>) {
+    COMMAND_HOOK.with(|h| *h.borrow_mut() = hook);
+}
+
 thread_local! {
     /// The name (`tex.getcatcode`) of the wrapped library function that
     /// raised the last error, for the traceback (see [`lua_error_message`]).
@@ -317,9 +334,19 @@ impl LuaTexHost {
         let private_output_directory = lua.create_function(|lua, ()| {
             Ok(crate::with_engine(lua, |e| e.files.private_output_dir).unwrap_or(false))
         })?;
+        // The command hook, for shell.lua: status and output, or nil.
+        let command_hook =
+            lua.create_function(|lua, (cmd, dir, dry): (mlua::String, String, bool)| {
+                let hook = COMMAND_HOOK.with(|h| h.borrow().clone());
+                let cmd = cmd.to_str()?.to_owned();
+                match hook.and_then(|h| h(&cmd, std::path::Path::new(&dir), dry)) {
+                    Some((status, out)) => Ok((Some(status), Some(lua.create_string(&out)?))),
+                    None => Ok((None, None)),
+                }
+            })?;
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
-            .call::<()>((output_directory, private_output_directory))?;
+            .call::<()>((output_directory, private_output_directory, command_hook))?;
         // LuaTeX's libraries are also in package.loaded (require("tex")).
         lua.load(
             "for _, n in ipairs({'callback', 'fio', 'font', 'fontloader', 'gzip', 'img',
