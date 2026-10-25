@@ -167,7 +167,167 @@ luaotfload.main = function()
     lb.create_callback("pre_shaping_filter", "list")
     lb.create_callback("post_shaping_filter", "reverselist")
   end
-  local shape = native.node_processor
+  -- Letterspacing (`kernfactor=f` or `letterspace=p`, p = 100 f, as
+  -- microtype's \textls asks for): after shaping, a glyph of such a font
+  -- that follows a glyph of one gets the font's quad times f before it.
+  -- Observed with luaotfload 3.29: an adjacent glyph or whatsit gets a
+  -- new font kern; a kern (not an italic correction) is enlarged; glue of
+  -- positive width too, its stretch and shrink in proportion (not with
+  -- `keepwordspacing`); penalties, rules, boxes and math get nothing.
+  -- Discretionaries get the kerns inside their lists: the pre-break text
+  -- after the glyph before, the post-break text before the glyph after,
+  -- the replacement on both sides. Ligatures are split into their
+  -- characters unless `keepligature` (true or a function of the direct
+  -- node) keeps them. Processed glyphs get the attribute
+  -- `luaotfload.letterspace_done`, so that a list packed again is not
+  -- spaced twice.
+  local letterspaced = {}
+  local any_letterspaced = false
+  local GLYPH_ID, KERN_ID, GLUE_ID, DISC_ID, WHATSIT_ID =
+    node.id("glyph"), node.id("kern"), node.id("glue"), node.id("disc"), node.id("whatsit")
+  local ITALIC = 3
+  local ls_done
+  local function ls_kern(amount, model)
+    local k = node.new(KERN_ID, 0)
+    k.kern = amount
+    k.attr = model.attr
+    return k
+  end
+  local function keep_ligature(n)
+    local keep = luaotfload.letterspace.keepligature
+    if type(keep) == "function" then
+      return keep(node.direct.todirect(n))
+    end
+    return keep
+  end
+  -- The characters of ligature `n`, ligatures among them split too.
+  local function split_ligature(n)
+    local first, last
+    local c = n.components
+    while c do
+      local nxt = c.next
+      local parts = c.components and split_ligature(c) or node.copy(c)
+      if c.components then
+        parts.prev = nil
+      else
+        parts.next = nil
+        parts.prev = nil
+      end
+      if last then
+        last.next = parts
+        parts.prev = last
+      else
+        first = parts
+      end
+      last = node.tail(parts)
+      c = nxt
+    end
+    return first
+  end
+  local letterspace_list
+  -- Adds the space before the glyph `after` that follows the list `head`
+  -- (a discretionary's): the list's last node is to it what a glyph's
+  -- predecessor is.
+  local function space_after(head, after)
+    local amount = letterspaced[after.font]
+    local t = node.tail(head)
+    local id = t.id
+    if id == KERN_ID and t.subtype ~= ITALIC then
+      t.kern = t.kern + amount
+    elseif id == GLUE_ID then
+      local w = t.width
+      if w > 0 and not luaotfload.letterspace.keepwordspacing then
+        local nw = w + amount
+        t.stretch = math.floor(t.stretch * nw / w + 0.5)
+        t.shrink = math.floor(t.shrink * nw / w + 0.5)
+        t.width = nw
+      end
+    elseif id == GLYPH_ID or id == WHATSIT_ID then
+      node.insert_after(head, t, ls_kern(amount, after))
+    end
+  end
+  -- Spaces the glyph `n` after `last` (the glyph before it, if any).
+  local function space_glyph(head, n, last)
+    local amount = letterspaced[n.font]
+    if not amount or not last or not letterspaced[last.font]
+        or node.has_attribute(n, ls_done) then
+      return head
+    end
+    local p = n.prev
+    local id = p and p.id
+    -- The first glyph of a discretionary's list follows `last` outside.
+    if not p or id == GLYPH_ID or id == WHATSIT_ID then
+      head = node.insert_before(head, n, ls_kern(amount, n))
+    elseif id == KERN_ID and p.subtype ~= ITALIC then
+      p.kern = p.kern + amount
+    elseif id == GLUE_ID then
+      local w = p.width
+      if w <= 0 or luaotfload.letterspace.keepwordspacing then return head end
+      local nw = w + amount
+      p.stretch = math.floor(p.stretch * nw / w + 0.5)
+      p.shrink = math.floor(p.shrink * nw / w + 0.5)
+      p.width = nw
+    else
+      return head
+    end
+    node.set_attribute(n, ls_done, 1)
+    return head
+  end
+  -- Letterspaces the list `head` whose glyph before is `last`; returns
+  -- the new head and the last glyph.
+  letterspace_list = function(head, last)
+    local n = head
+    while n do
+      local id = n.id
+      if id == GLYPH_ID then
+        if n.components and letterspaced[n.font] and not keep_ligature(n) then
+          local parts = split_ligature(n)
+          local first = parts
+          head = node.insert_before(head, n, parts)
+          head = node.remove(head, n)
+          node.free(n)
+          n = first
+        end
+        head = space_glyph(head, n, last)
+        last = n
+      elseif id == DISC_ID then
+        -- A discretionary before any glyph is left alone (observed).
+        if last and not node.has_attribute(n, ls_done) then
+          local nxt = n.next
+          local after = nxt and nxt.id == GLYPH_ID and letterspaced[nxt.font] and nxt
+          local pre, post, replace = n.pre, n.post, n.replace
+          local tail
+          pre = letterspace_list(pre, last)
+          post, tail = letterspace_list(post, nil)
+          if post and tail and after and letterspaced[tail.font] then
+            space_after(post, after)
+          end
+          if replace then
+            replace, tail = letterspace_list(replace, last)
+            if tail and after and letterspaced[tail.font] then
+              space_after(replace, after)
+            end
+          elseif after and letterspaced[last.font] then
+            replace = ls_kern(letterspaced[after.font], after)
+          end
+          n.pre, n.post, n.replace = pre, post, replace
+          node.set_attribute(n, ls_done, 1)
+        end
+      end
+      n = n.next
+    end
+    return head, last
+  end
+  local native_shape = native.node_processor
+  local function shape(head, groupcode)
+    local result = native_shape(head, groupcode)
+    if not any_letterspaced or result == false then
+      return result
+    end
+    local h = result == true and head or result
+    if not h then return result end
+    return (letterspace_list(h, nil))
+  end
   local dispatch = shape
   local call_callback = lb.call_callback
   local function with_shaping_filters(head, groupcode, _, _, direction)
@@ -234,6 +394,15 @@ luaotfload.main = function()
   local function define_font(name, size, id)
     local f = native.define_font(name, size, id)
     if type(f) == "number" and type(name) == "string" then
+      local factor = tonumber(name:match("[:;]kernfactor=([-%d.]+)") or "")
+      local percent = tonumber(name:match("[:;]letterspace=([-%d.]+)") or "")
+      factor = factor or (percent and percent / 100)
+      if factor and factor ~= 0 then
+        local quad = font.getfont(f).parameters.quad
+        letterspaced[f] = math.floor(factor * quad + 0.5)
+        ls_done = ls_done or luatexbase.attributes["luaotfload.letterspace_done"]
+        any_letterspaced = true
+      end
       local value = name:match("[:;]color={?([^;}]+)}?")
       local literal = value and not colors[f] and color_literal(value)
       if literal then

@@ -24,6 +24,9 @@
 * `\letterspacefont` makes a letterspaced font (it was the font itself),
   as microtype's `\textls` and letterspaced small caps ask for with
   TeX metric fonts.
+* OpenType fonts with luaotfload's `kernfactor=` or `letterspace=`
+  option (microtype's `\textls`) are letterspaced as luaotfload does:
+  kerns between glyphs, wider word spaces, inside discretionaries too.
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 

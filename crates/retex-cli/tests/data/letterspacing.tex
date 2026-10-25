@@ -1,0 +1,45 @@
+% Letterspacing compared with lualatex (tests/letterspacing.rs): luaotfload's
+% kernfactor/letterspace font option and microtype's \textls. Regenerate the
+% expected output with
+%   lualatex letterspacing && mv letterspacing.ls letterspacing.expected
+\documentclass{article}
+\usepackage{fontspec}
+\usepackage{microtype}
+\directlua{
+  local out = io.open(tex.jobname .. ".ls", "w")
+  local function list(h)
+    local t = {}
+    for n in node.traverse(h) do
+      local id = node.type(n.id)
+      if id == "glyph" then t[\string#t + 1] = "G" .. n.char
+      elseif id == "kern" then t[\string#t + 1] = "K" .. n.kern .. "/" .. n.subtype
+      elseif id == "glue" then t[\string#t + 1] = "S" .. n.width .. "+" .. n.stretch .. "-" .. n.shrink
+      elseif id == "disc" then t[\string#t + 1] = "D{" .. list(n.pre) .. "|" .. list(n.post) .. "|" .. list(n.replace) .. "}"
+      else t[\string#t + 1] = id end
+    end
+    return table.concat(t, " ")
+  end
+  function lsdump() out:write(list(tex.box[0].head), "\string\n") end
+}
+\newcommand\lscase[1]{\setbox0\hbox{#1}\directlua{lsdump()}}
+\begin{document}
+\font\q={file:texgyrepagella-regular.otf:kernfactor=0.2;} at 10pt
+\font\Q={file:texgyrepagella-regular.otf:letterspace=10;} at 10pt
+\font\p=texgyrepagella-regular.otf at 10pt
+\lscase{\q AVfi T. ab c}
+\lscase{\q ab\-cd aff\-ib ab-cd a\discretionary{x}{y}{z}b}
+\lscase{\q ff\-i}
+\lscase{\q a\kern1pt\kern2pt b a\kern1pt\hskip2pt b a\/b}
+\lscase{\q a\hbox{x}b a\hbox{x}\hskip2pt b a$x$\hskip2pt b a\vrule\hskip2pt b}
+\lscase{\q a\special{x}b a\penalty0 b a\penalty0\hskip2pt b a\hskip2pt\penalty0 b}
+\lscase{\q a\hskip 3pt plus 1pt minus 1pt b a\hskip 3pt plus 1fil b a\hskip -3pt plus 1pt b}
+\lscase{\q a\Q b\p c\q d \Q e\hskip2pt\q f}
+\lscase{\hbox{x}\hskip2pt\q a \p b\kern1pt\q a}
+\lscase{\q x\unhcopy0 y}
+\lscase{\textls[200]{Tantau} \textls{AVfi}}
+\directlua{luaotfload.letterspace.keepligature = false}
+\lscase{\q fi affib}
+\directlua{luaotfload.letterspace.keepligature = true
+  luaotfload.letterspace.keepwordspacing = true}
+\lscase{\q a b a\hskip2pt b}
+\end{document}
