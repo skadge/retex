@@ -564,8 +564,8 @@ impl Html<'_> {
              ul,ol{{padding-left:2em}}\n\
              figure{{break-inside:avoid;margin:0.6rem 0}}\n\
              .cols{{column-fill:balance}}\n\
-             .pic{{display:inline-block;max-width:100%;height:auto;line-height:0}}\n\
-             .pic>svg{{width:100%;height:100%;overflow:visible}}\n\
+             .pic{{display:inline-block;max-width:100%;height:auto;line-height:0;text-indent:0}}\n\
+             .pic>svg{{display:block;width:100%;height:100%;overflow:visible}}\n\
              table{{border-collapse:collapse;margin-top:0.3rem;margin-bottom:0.3rem}}\n\
              td{{padding:0.1rem 0.45rem;vertical-align:top;text-align:left}}\n\
              .eq{{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-indent:0}}\n\
@@ -619,6 +619,21 @@ impl Html<'_> {
                 && !s.line_at_least
             {
                 let _ = write!(props, "line-height:{};", self.rem(l));
+            }
+            // A drop cap: the first letter over its lines, the others
+            // beside it (TeX's indent for them is the letter's room).
+            if let Some((lines, _)) = s.drop {
+                let line = s.line.unwrap_or(1.2 * self.base);
+                props = props
+                    .split(';')
+                    .filter(|p| !p.starts_with("margin-left") && !p.starts_with("text-indent"))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                let _ = writeln!(
+                    css,
+                    ".p{k}::first-letter{{float:left;font-size:{};line-height:1;margin:0.05em 0.08em 0 0}}",
+                    self.rem(lines as f64 * line * 0.95)
+                );
             }
             let _ = writeln!(css, ".p{k}{{{props}}}");
         }
