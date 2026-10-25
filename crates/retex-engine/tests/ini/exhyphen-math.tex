@@ -1,0 +1,14 @@
+% Explicit hyphens in a formula do not become discretionaries in a
+% paragraph (apacite sets URLs as math, hyphens as \mathchar"2D); those
+% after it do.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\#=6
+\font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10 \font\rm=cmr10 \rm
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\hsize=100pt \parfillskip=0pt plus 1fil \tracingonline=1 \exhyphenchar=`\-
+\showboxdepth=10 \showboxbreadth=100
+\setbox0\vbox{x $\mathchar"7041\mathchar"702D\mathchar"7041$ x\par}\showbox0
+\setbox0\vbox{x $\mathchar"7041\mathbin{}\mathchar"702D\mathchar"7041$-x x\par}\showbox0
+\end

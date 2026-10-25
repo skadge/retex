@@ -174,6 +174,22 @@ impl Engine {
             let mut prev = head;
             let mut p = self.nodes.next(head);
             while !p.is_null() {
+                // Observed: hyphens in a formula stay as they are (a URL
+                // set as math, with apacite's `\mathbin{}\mathchar"2D`).
+                if self.nodes.id(p) == id::MATH && self.nodes.subtype(p) == 0 {
+                    let mut q = self.nodes.next(p);
+                    while !(q.is_null()
+                        || (self.nodes.id(q) == id::MATH && self.nodes.subtype(q) == 1))
+                    {
+                        q = self.nodes.next(q);
+                    }
+                    if q.is_null() {
+                        break;
+                    }
+                    prev = q;
+                    p = self.nodes.next(q);
+                    continue;
+                }
                 if !is_hyphen(self, p) {
                     match self.nodes.id(p) {
                         id::GLUE => armed = true,

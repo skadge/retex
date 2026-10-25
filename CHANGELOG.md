@@ -31,6 +31,8 @@
   as luaotfload does, so LaTeX's font substitution can reload them
   (`\slshape` in a sans family without slanted shape stopped with "not
   loadable").
+* Hyphens in a formula no longer become discretionaries in a paragraph
+  (apacite's URLs, set as math, broke after their hyphens).
 * ODT output: the letters of the LaTeX logo stay on their line (a line
   break was put before the raised A).
 
