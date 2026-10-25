@@ -594,7 +594,12 @@ impl Engine {
                 }
                 st.h = st.h.wrapping_add(*width);
             }
-            PacketCommand::Right(x) => st.h = st.h.wrapping_add(*x),
+            // Observed: font expansion stretches the packet's moves like
+            // its characters (the kern of a Times `ff` made of two `f`s).
+            PacketCommand::Right(x) => {
+                st.h =
+                    st.h.wrapping_add(crate::expansion::expanded_width(*x, st.ef))
+            }
             PacketCommand::Down(y) => st.v = st.v.wrapping_add(*y),
             PacketCommand::Push => st.stack.push((st.h, st.v)),
             PacketCommand::Pop => {

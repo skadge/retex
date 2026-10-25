@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% Font expansion of a virtual font: the moves of a character's packet are
+% expanded like its characters (Times' `ff` is two `f`s with a kern).
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=300pt \pageheight=100pt \hoffset=-72.27pt \voffset=-72.27pt
+\font\x=ptmr8t at 10pt \x
+\expandglyphsinfont\x 20 20 1
+\adjustspacing=2
+\hsize=150pt \parindent=0pt \parfillskip=0pt \tolerance=10000
+\lccode`f=`f
+\vbox{diffusion {\char27} differ off}
+\vbox{\hbox to 60pt{{\char27} {\char27} {\char27}}}
+\vbox{\hbox to 50pt{{\char27} {\char27} {\char27}}}
+\end

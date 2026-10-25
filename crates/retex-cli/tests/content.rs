@@ -158,6 +158,8 @@ const OBSERVED: &[(&str, &[&str], &[&str])] = &[
     // Functions as `\latelua` data, which insert a virtual character
     // drawing with the `vf` library (as luapstricks does).
     ("latelua-fn", &["--compat=lualatex", "-fmt=luatex"], &[]),
+    // Font expansion of a virtual font's packets.
+    ("vf-expansion", &["-ini"], &["-ini"]),
 ];
 
 #[test]
