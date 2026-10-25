@@ -51,6 +51,13 @@ pub fn manifest_path() -> PathBuf {
     util::workspace_root().join("corpus/manifest.toml")
 }
 
+/// The manifest's entries.
+pub fn manifest_entries() -> Result<Vec<Entry>> {
+    manifest::read(&manifest_path())
+}
+
+pub use fetch::cache_dir;
+
 /// Runs the command.
 pub fn run(mut args: Args) -> Result<bool> {
     let root = util::workspace_root();

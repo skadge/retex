@@ -11,12 +11,15 @@
 //! * `cargo xtask svg`: SVG conversion on resvg's test suite.
 //! * `cargo xtask corpus`: real-world documents (arXiv papers, CTAN
 //!   package documentation) compiled with lualatex and the candidate.
+//! * `cargo xtask bib`: BibTeX and biber (retex-bib) against the installed
+//!   programs.
 //! * `cargo xtask wasm`: retex as a WebAssembly module, for the browser.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
 mod babel;
 mod bench;
+mod bib;
 mod corpus;
 mod cross;
 mod diff;
@@ -53,6 +56,8 @@ commands:
          [--filter TEXT] [-j N] [--save-baseline] [--list]
   corpus list|fetch|run|add|search  arXiv and CTAN documents (corpus/manifest.toml)
          (cargo xtask corpus help for the options)
+  bib sets|list|prepare|ref|run  BibTeX and biber against the installed programs
+         (cargo xtask bib help for the options)
   wasm                    retex as a WebAssembly module (nightly, wasi-sdk)
          [--wasi-sdk DIR]
 
@@ -77,6 +82,7 @@ fn main() -> ExitCode {
         "svg" => svg::run(args),
         "cross" => cross::run(args),
         "corpus" => corpus::run(args),
+        "bib" => bib::run(args),
         "wasm" => wasm::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
