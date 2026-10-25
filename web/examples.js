@@ -7,6 +7,10 @@ export const EXAMPLES = {
     files: {
       'main.tex': String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage{retexdemo}
+% The references are in refs.bib; biber sorts and formats them, in the
+% browser too.
+\usepackage[style=numeric-comp, sorting=nyt, maxbibnames=4]{biblatex}
+\addbibresource{refs.bib}
 
 \title{\textbf{retex}: a \TeX{} engine that reruns itself,\\
   so that you do not have to}
@@ -34,7 +38,8 @@ export const EXAMPLES = {
   panel under the source. The fonts and colours are in
   \texttt{retexdemo.sty}, beside this file. Drop figures, styles or
   bibliographies on the file list to use them: nothing leaves your
-  computer.
+  computer. Add an entry to \texttt{refs.bib} and cite it: biber runs on
+  its own.
 \end{tryit}
 
 \section{Introduction}
@@ -196,20 +201,65 @@ they come from and what to do about them.
 \section{Conclusion}
 We have shown that a \TeX{} engine can rerun itself, point at your
 mistakes, and fit in a browser tab, all without changing a single line of
-your documents. Future work includes a sequel~\cite{rerun} and a theorem about
+your documents. Future work includes a sequel~\cite{rerun}, a study of
+programs that explain themselves~\cite{literate, goto}, and a theorem about
 bibliographies, for which the margin of this document is, as usual, too
-narrow.
+narrow. The bibliography below was sorted by biber, which ran in this
+browser tab between two passes~\cite{biblatex, luatex}.
 
-\begin{thebibliography}{9}
-  \bibitem{texbook} Donald E. Knuth. \emph{The \TeX{}book}. Addison-Wesley,
-    1984.
-  \bibitem{lamport} Leslie Lamport. \emph{\LaTeX: A Document Preparation
-    System}. Addison-Wesley, second edition, 1994.
-  \bibitem{rerun} The retex authors. \emph{Rerun to get cross-references
-    right: a retrospective}. To appear, after one more pass.
-\end{thebibliography}
+\printbibliography
 
 \end{document}
+`,
+      'refs.bib': String.raw`% The references of the article, formatted by biblatex and biber.
+@book{texbook,
+  author    = {Donald E. Knuth},
+  title     = {The {\TeX}book},
+  publisher = {Addison-Wesley},
+  year      = {1984},
+}
+@book{lamport,
+  author    = {Leslie Lamport},
+  title     = {{\LaTeX}: A Document Preparation System},
+  edition   = {2},
+  publisher = {Addison-Wesley},
+  year      = {1994},
+}
+@article{literate,
+  author  = {Donald E. Knuth},
+  title   = {Literate Programming},
+  journal = {The Computer Journal},
+  volume  = {27},
+  number  = {2},
+  pages   = {97--111},
+  year    = {1984},
+}
+@article{goto,
+  author  = {Edsger W. Dijkstra},
+  title   = {Go To Statement Considered Harmful},
+  journal = {Communications of the ACM},
+  volume  = {11},
+  number  = {3},
+  pages   = {147--148},
+  year    = {1968},
+}
+@manual{biblatex,
+  author = {Philip Kime and Moritz Wemheuer and Philipp Lehman},
+  title  = {The \texttt{biblatex} Package},
+  note   = {Programmable bibliographies and citations},
+  year   = {2024},
+}
+@manual{luatex,
+  author = {{LuaTeX development team}},
+  title  = {{Lua\TeX} Reference Manual},
+  year   = {2023},
+}
+@unpublished{rerun,
+  author = {{The retex authors}},
+  title  = {Rerun to Get Cross-References Right: A Retrospective},
+  note   = {To appear, after one more pass},
+  year   = {2026},
+}
 `,
       'retexdemo.sty': String.raw`% The style of the article: fonts, colours, figures and the "Try it" box.
 \NeedsTeXFormat{LaTeX2e}
@@ -551,6 +601,79 @@ narrow.
 `,
     },
   },
+  report: {
+    label: 'Report with an index',
+    main: 'report.tex',
+    files: {
+      'report.tex': String.raw`\documentclass[11pt,a4paper]{report}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{makeidx}
+\usepackage{xcolor}
+\usepackage[colorlinks, allcolors=blue!50!black]{hyperref}
+% \index entries go to report.idx; makeindex sorts them into report.ind,
+% which \printindex reads. retex runs makeindex itself, in the browser too.
+\makeindex
+
+\title{A Field Guide to \TeX{} Errors}
+\author{The retex authors}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\chapter{Before you compile}
+Every \TeX{} session starts with hope\index{hope} and a blank
+file\index{file!blank}. This guide helps you keep the first and fill the
+second. Each error\index{error|textbf} has a habitat, a call and a remedy.
+Look them up in the index at the end: it was made by makeindex, which retex
+ran between two passes.
+
+\section{Where errors live}
+Errors live in braces\index{braces|see{grouping}} that were never closed,
+in macros\index{macro!undefined} that were never defined, and in the space
+between a backslash and the letter you meant to type.
+Grouping\index{grouping} is the root of most of them.
+
+\chapter{Common species}
+\section{The undefined control sequence}
+\index{error!undefined control sequence|(}
+The most common species. It is recognised by its call,
+\texttt{!~Undefined control sequence}, and by the line number it shows,
+which is usually the line after the one at fault. Remedies: check the
+spelling\index{spelling}, and load the package\index{package!missing} that
+defines the command.
+\index{error!undefined control sequence|)}
+
+\section{The runaway argument}
+\index{error!runaway argument}
+A brace\index{braces} opened in a paragraph and closed in another chapter.
+retex points at where the argument started, which is where to look.
+
+\section{The overfull box}
+\index{box!overfull}\index{badness}
+Not an error at all, but a warning\index{warning} that a line sticks out
+into the margin. Rewording a sentence usually helps; so does
+hyphenation\index{hyphenation}.
+
+\chapter{After you compile}
+\section{Rerunning}
+\index{rerun}
+\LaTeX{} asks for another run when references\index{references} change.
+retex reruns on its own until they stop changing\index{fixed point},
+and runs makeindex\index{makeindex} and the bibliography tools in between.
+
+\section{Editing the index}
+Add \verb|\index{word}| anywhere in the text: the index below updates as you
+type. Subentries are written \verb|\index{word!subentry}|, cross-references
+\verb|\index{word|\verb+|+\verb|see{other}}|, and page ranges with
+\verb+|(+ and \verb+|)+.\index{index!subentry}\index{index!page range}
+
+\printindex
+\end{document}
+`,
+    },
+  },
   acmart: {
     label: 'ACM paper',
     main: 'paper.tex',
@@ -574,14 +697,22 @@ narrow.
 \maketitle
 
 \section{Introduction}
-The text of the paper, with a citation~\cite{knuth}.
+The text of the paper, with a citation~\cite{knuth} (BibTeX formats the
+references from \texttt{refs.bib}).
 
-\begin{thebibliography}{1}
-\bibitem{knuth} Donald E. Knuth. 1984. \emph{The \TeX book}.
-  Addison-Wesley.
-\end{thebibliography}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
 
 \end{document}
+`,
+      'refs.bib': String.raw`% The references of the paper, formatted by BibTeX.
+@book{knuth,
+  author    = {Donald E. Knuth},
+  title     = {The {\TeX}book},
+  publisher = {Addison-Wesley},
+  address   = {Reading, MA},
+  year      = {1984},
+}
 `,
     },
   },
@@ -605,13 +736,22 @@ The text of the paper, with a citation~\cite{knuth}.
 \end{abstract}
 
 \section{Introduction}
-The text of the paper, with a citation~\cite{knuth}.
+The text of the paper, with a citation~\cite{knuth} (BibTeX formats the
+references from \texttt{refs.bib}).
 
-\begin{thebibliography}{1}
-\bibitem{knuth} D.~E. Knuth, \emph{The \TeX book}. Addison-Wesley, 1984.
-\end{thebibliography}
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
 
 \end{document}
+`,
+      'refs.bib': String.raw`% The references of the paper, formatted by BibTeX.
+@book{knuth,
+  author    = {Donald E. Knuth},
+  title     = {The {\TeX}book},
+  publisher = {Addison-Wesley},
+  address   = {Reading, MA},
+  year      = {1984},
+}
 `,
     },
   },

@@ -55,10 +55,14 @@ package tabu ltablex threeparttablex outlines dirtree svg standalone
 package animate media9 multimedia beamerposter acronym nomencl
 package glossaries-extra datetime2 fmtcount xfrac
 
-# What the format is built from (the format is built in the browser, and
-# not recorded).
 # makeindex's styles (gind.ist, gglo.ist...), for retex's makeindex.
 dir makeindex
+# BibTeX's styles, for retex's BibTeX (read between passes, so not found
+# by typesetting documents).
+dir bibtex/bst
+
+# What the format is built from (the format is built in the browser, and
+# not recorded).
 dir tex/generic/config
 dir tex/generic/babel
 dir tex/generic/hyphen
