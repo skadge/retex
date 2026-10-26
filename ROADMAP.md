@@ -192,9 +192,14 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
 - **P12 — Accessibility checks**: `--accessible` (done): LaTeX's tagging
   for any document, PDF/UA-2 as veraPDF checks it, and checks of what
   screen readers need (title, language, alternative text of images and
-  TikZ pictures). Next: more of the structure checked natively (tables'
-  headers, reading order, contrast), and an accessible preview in the
-  browser editor.
+  TikZ pictures). Tagged builds of 41 arXiv papers from 2024
+  (`corpus run --prelude '\DocumentMetadata{tagging=on}'`): of the 31
+  that both engines finish, 21 are identical to tagged lualatex's; in
+  some of the others lualatex leaves the first page without marked
+  content and retex does not. Next: those differences, tagging's speed
+  (retex is only as fast as lualatex there: tagging runs in Lua
+  callbacks), more of the structure checked natively (tables' headers,
+  reading order), and an accessible preview in the browser editor.
 - **P13 — Colour fonts and emoji**: COLR/CPAL and SVG-in-OpenType glyphs.
 - **P14 — Other TeX Live versions**: TeX Live 2026 is done; later years
   the same way (observe the new luatex, choose its behaviour from the
