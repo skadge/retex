@@ -417,6 +417,7 @@ impl Engine {
     /// with the box, `\pack_begin_line` and the current line).
     fn call_pack_quality(&mut self, cb: &str, kind: &str, detail: i32, r: NodeRef) -> NodeRef {
         let (first, last) = (self.ts.pack_begin_line, self.input.line());
+        self.figure_callback(cb);
         match self.lua.clone() {
             Some(h) => h.pack_quality(self, cb, kind, detail, r, first, last),
             None => NodeRef::NULL,

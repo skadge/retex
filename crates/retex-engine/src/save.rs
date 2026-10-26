@@ -234,6 +234,9 @@ impl Engine {
         if tracing {
             self.restore_trace(loc, "globally changing");
         }
+        if self.figures.recording() {
+            self.figures.global(loc);
+        }
         self.eqtb.set(loc, val, LEVEL_ONE);
         if tracing {
             self.restore_trace(loc, "into");
@@ -291,6 +294,9 @@ impl Engine {
                     self.group_warning();
                     self.save.cur_group = group;
                     self.save.cur_boundary = boundary;
+                    if self.figures.recording() {
+                        self.check_figure_end(!after.is_empty());
+                    }
                     if !after.is_empty() {
                         after.reverse();
                         self.back_list(std::rc::Rc::from(after));

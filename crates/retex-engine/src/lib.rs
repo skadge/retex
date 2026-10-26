@@ -32,6 +32,7 @@ pub mod eqtb;
 pub mod error;
 pub mod expand;
 pub mod expansion;
+pub mod figures;
 pub mod files;
 pub mod fingerprint;
 pub mod fonts;
@@ -147,6 +148,13 @@ pub trait LuaHost {
     /// Whether a Lua function is registered for callback `name`.
     fn has_callback(&self, _name: &str) -> bool {
         false
+    }
+
+    /// Whether callback `name` runs Lua code of a package's own, not only
+    /// retex's native luaotfload (whose results depend on the fonts
+    /// only): for the figure cache.
+    fn foreign_callback(&self, name: &str) -> bool {
+        self.has_callback(name)
     }
 
     /// Calls the `define_font` callback. Returns the id of the font it
@@ -318,7 +326,10 @@ impl Engine {
         group: &str,
     ) -> ListFilter {
         match self.lua.clone() {
-            Some(h) if h.has_callback(callback) => h.list_filter(self, callback, head, group),
+            Some(h) if h.has_callback(callback) => {
+                self.figure_callback(callback);
+                h.list_filter(self, callback, head, group)
+            }
             _ => ListFilter::Keep(head),
         }
     }
@@ -341,6 +352,7 @@ impl Engine {
         if let Some(h) = self.lua.clone()
             && h.has_callback("mlist_to_hlist")
         {
+            self.figure_callback("mlist_to_hlist");
             if let Some(r) = h.mlist_to_hlist(self, head, style, penalties) {
                 if !r.is_null() {
                     self.nodes.set_prev(r, nodes::NodeRef::NULL);
@@ -532,6 +544,8 @@ pub struct Engine {
     pub origins: Option<Box<profile::Origins>>,
     /// The sampling profiler (`retex profile`).
     pub profiler: Option<Box<profile::Profiler>>,
+    /// The figure cache's recording (`docs/design/figure-cache.md`).
+    pub figures: figures::Figures,
     /// Integer parameters set from the command line when the job starts
     /// ([`init::Options::int_params`]).
     pub start_ints: Vec<(u32, i32)>,

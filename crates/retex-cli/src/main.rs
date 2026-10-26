@@ -808,6 +808,10 @@ fn run_pass(
         engine.snapshot_cs = engine.hash.lookup(b"document");
         engine.snapshot_hook = Some(hook);
     }
+    // The figure cache's statistics (`docs/design/figure-cache.md`).
+    if std::env::var("RETEX_FIGURES").is_ok_and(|v| v == "stats") {
+        engine.figures.cs = Some(engine.hash.lookup_or_insert(b"tikzpicture"));
+    }
     if args.mode == Mode::Explain {
         let names: Vec<Vec<u8>> = args.explain.iter().map(|n| n.as_bytes().to_vec()).collect();
         engine.watch_definitions(&names);

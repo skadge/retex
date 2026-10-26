@@ -1718,6 +1718,7 @@ impl Engine {
         if let Some(h) = self.lua.clone()
             && h.has_callback("append_to_vlist_filter")
         {
+            self.figure_callback("append_to_vlist_filter");
             if let Some((list, depth)) = h.append_to_vlist_filter(self, b, location, pd) {
                 let mut p = list;
                 while !p.is_null() {

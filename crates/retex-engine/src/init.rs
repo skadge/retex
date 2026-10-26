@@ -188,6 +188,7 @@ impl Engine {
             one_step: false,
             origins: None,
             profiler: None,
+            figures: Default::default(),
             start_ints: options.int_params.clone(),
             output_comment: options.output_comment.clone(),
             start_time: crate::clock::StartTime::default(),

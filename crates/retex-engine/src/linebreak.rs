@@ -363,6 +363,7 @@ impl Engine {
         let old_tail = self.cur_list().tail;
         let replaced = match self.lua.clone() {
             Some(h) if h.has_callback("linebreak_filter") => {
+                self.figure_callback("linebreak_filter");
                 let first = self.nodes.next(temp_head);
                 h.linebreak_filter(self, first, display)
             }

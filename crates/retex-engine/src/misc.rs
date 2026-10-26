@@ -252,6 +252,10 @@ impl Engine {
 
     /// Expands and writes a `\write` text (`write_out`).
     pub fn write_out(&mut self, stream: i32, list: &TokenList) {
+        // To the log or the terminal only, unless a file is open.
+        if self.figures.recording() && self.write_file_open(stream) {
+            self.figures.taint("\\immediate\\write");
+        }
         // Expand the list as \edef does, with \endwrite as terminator.
         let mut toks: Vec<Token> = Vec::with_capacity(list.len() + 2);
         toks.push(Token::RIGHT_BRACE);
@@ -417,11 +421,13 @@ impl Engine {
     /// `\uniformdeviate n`: METAFONT's `unif_rand(n)`, between 0
     /// (inclusive) and `n` (exclusive).
     pub fn uniform_deviate(&mut self, n: i32) -> i32 {
+        self.figures.taint("random numbers");
         self.randoms.unif_rand(n)
     }
 
     /// `\normaldeviate`: METAFONT's `norm_rand`, a scaled normal deviate.
     pub fn normal_deviate(&mut self) -> i32 {
+        self.figures.taint("random numbers");
         self.randoms.norm_rand()
     }
 
@@ -501,6 +507,7 @@ impl Engine {
             self.error();
             return;
         };
+        self.figures.taint("Lua code");
         let t0 = std::time::Instant::now();
         let r = host.run(self, "\\directlua", code);
         crate::timing::LUA.with(|a| a.add(t0));
@@ -554,6 +561,7 @@ impl Engine {
         let Some(host) = self.lua.clone() else {
             return self.run_lua(b"");
         };
+        self.figure_lua_function();
         let t0 = std::time::Instant::now();
         let r = host.call_function(self, n);
         crate::timing::LUA.with(|a| a.add(t0));

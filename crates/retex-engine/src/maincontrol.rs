@@ -671,6 +671,9 @@ impl Engine {
 
     /// Cleans up after `main_control` ends (`final_cleanup`).
     pub fn final_cleanup(&mut self) {
+        if self.figures.cs.is_some() {
+            eprint!("{}", self.figures.summary());
+        }
         let c = self.cur_chr;
         if c != 1 {
             self.eqtb.int_par[pg::assign_int::NEWLINECHAR as usize].val = -1;

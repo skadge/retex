@@ -602,6 +602,26 @@ impl LuaHost for LuaTexHost {
         callback::get(&self.lua, name).is_some()
     }
 
+    fn foreign_callback(&self, name: &str) -> bool {
+        if !self.has_callback(name) {
+            return false;
+        }
+        // luatexbase's descriptions of the functions in the callback's
+        // list; without luatexbase, a function registered directly.
+        let descriptions = self
+            .lua
+            .globals()
+            .get::<mlua::Table>("luatexbase")
+            .and_then(|t| t.get::<mlua::Function>("callback_descriptions"))
+            .and_then(|f| f.call::<mlua::Table>(name));
+        let Ok(descriptions) = descriptions else {
+            return true;
+        };
+        descriptions
+            .sequence_values::<String>()
+            .any(|d| d.map_or(true, |d| !d.starts_with("luaotfload.")))
+    }
+
     fn define_font(&self, engine: &mut Engine, name: &[u8], size: i32) -> Option<u32> {
         let f = callback::get(&self.lua, "define_font")?;
         let next_id = engine.fonts.fonts.len() as i64;

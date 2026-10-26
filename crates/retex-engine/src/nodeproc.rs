@@ -100,7 +100,12 @@ impl Engine {
         // built-in passes (a registered false skips them).
         let host = self.lua.clone();
         let pass = |e: &mut Engine, cb: &str| match &host {
-            Some(h) => h.node_pass(e, cb, head),
+            Some(h) => {
+                if e.figures.recording() && h.has_callback(cb) {
+                    e.figure_callback(cb);
+                }
+                h.node_pass(e, cb, head)
+            }
             None => false,
         };
         if !pass(self, "hyphenate") {

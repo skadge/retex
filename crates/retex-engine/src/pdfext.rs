@@ -495,6 +495,7 @@ impl Engine {
 
     /// Allocates a PDF object number of kind `kind`.
     pub fn pdf_alloc_obj(&mut self, kind: ObjKind) -> i32 {
+        self.figures.taint("PDF objects");
         let n = self.pdf.counter.get() + 1;
         self.pdf.counter.set(n);
         let n = n as i32;
