@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 
 [workspace.package]
 description = "A TeX engine written in Rust: a drop-in replacement for lualatex, with pixel-identical PDF output, automatic multi-pass compilation (BibTeX and biber included) and readable error messages"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 edition = "2024"
 rust-version = "1.88"
 license = "CC0-1.0"
@@ -15,19 +15,19 @@ keywords = ["tex", "latex", "luatex", "typesetting", "pdf"]
 categories = ["text-processing", "command-line-utilities"]
 
 [workspace.dependencies]
-retex-arith = { path = "crates/retex-arith", version = "1.4.0-beta.5" }
-retex-kpath = { path = "crates/retex-kpath", version = "1.4.0-beta.5" }
-retex-font = { path = "crates/retex-font", version = "1.4.0-beta.5" }
-retex-hyph = { path = "crates/retex-hyph", version = "1.4.0-beta.5" }
-retex-index = { path = "crates/retex-index", version = "1.4.0-beta.5" }
-retex-engine = { path = "crates/retex-engine", version = "1.4.0-beta.5" }
-retex-lua = { path = "crates/retex-lua", version = "1.4.0-beta.5" }
-retex-pdf = { path = "crates/retex-pdf", version = "1.4.0-beta.5" }
-retex-lpeg = { path = "crates/retex-lpeg", version = "1.4.0-beta.5" }
-retex-image = { path = "crates/retex-image", version = "1.4.0-beta.5" }
-retex-svg = { path = "crates/retex-svg", version = "1.4.0-beta.5" }
-retex-odf = { path = "crates/retex-odf", version = "1.4.0-beta.5" }
-retex-bib = { path = "crates/retex-bib", version = "1.4.0-beta.5" }
+retex-arith = { path = "crates/retex-arith", version = "1.4.0-beta.6" }
+retex-kpath = { path = "crates/retex-kpath", version = "1.4.0-beta.6" }
+retex-font = { path = "crates/retex-font", version = "1.4.0-beta.6" }
+retex-hyph = { path = "crates/retex-hyph", version = "1.4.0-beta.6" }
+retex-index = { path = "crates/retex-index", version = "1.4.0-beta.6" }
+retex-engine = { path = "crates/retex-engine", version = "1.4.0-beta.6" }
+retex-lua = { path = "crates/retex-lua", version = "1.4.0-beta.6" }
+retex-pdf = { path = "crates/retex-pdf", version = "1.4.0-beta.6" }
+retex-lpeg = { path = "crates/retex-lpeg", version = "1.4.0-beta.6" }
+retex-image = { path = "crates/retex-image", version = "1.4.0-beta.6" }
+retex-svg = { path = "crates/retex-svg", version = "1.4.0-beta.6" }
+retex-odf = { path = "crates/retex-odf", version = "1.4.0-beta.6" }
+retex-bib = { path = "crates/retex-bib", version = "1.4.0-beta.6" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"

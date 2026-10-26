@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "retex"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "libc",
@@ -732,14 +732,14 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "retex-bib"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "roxmltree",
  "thiserror",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "retex-engine"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "proptest",
@@ -761,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "retex-font"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "harfrust 0.14.0",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "retex-fuzz"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "retex-font",
  "retex-hyph",
@@ -782,14 +782,14 @@ dependencies = [
 
 [[package]]
 name = "retex-hyph"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-image"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "png",
@@ -800,28 +800,28 @@ dependencies = [
 
 [[package]]
 name = "retex-index"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-kpath"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lua"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "mlua",
  "retex-engine",
@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "retex-odf"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "resvg",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "png",
@@ -856,7 +856,7 @@ dependencies = [
 
 [[package]]
 name = "retex-svg"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "flate2",
  "png",
@@ -1277,7 +1277,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "1.4.0-beta.5"
+version = "1.4.0-beta.6"
 dependencies = [
  "png",
  "regex",

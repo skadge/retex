@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0-beta.6 (2026-10-26)
+
+* The browser editor shows what a build is doing after "Building…": the
+  file it downloads, the file it reads in the preamble, the pass and the
+  page (`pass 2, page 5 of 12`), the tools between passes; and the
+  version of retex in the page, with its commit, beside the name.
+* `--message-format=json` writes `progress` records: the pass, the pages
+  shipped and expected, the file read before the first page, the step
+  between passes.
+* The browser version could fail to load the engine on a first visit in
+  Chrome ("Response body loading was aborted"): the downloads through
+  the service worker broke off together. The engine and the indexes are
+  now downloaded again, and the service worker falls back to the
+  network when its cache fails.
+* The corpus includes the beamer user guide (238 pages,
+  raster-identical): entries can run jobs before the document
+  (`prepare`), here the decks that make its pictures of the themes.
+
 ## 1.4.0-beta.5 (2026-10-26)
 
 * The browser version's first build of a project made from an example
