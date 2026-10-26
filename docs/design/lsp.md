@@ -1,0 +1,202 @@
+# A language server driven by the engine (P7)
+
+Status: design (2026-10-26). Nothing implemented yet.
+
+The goal: diagnostics, quick fixes, hover, go to definition, completion
+and an outline for LaTeX documents, from what retex knows after typesetting
+them, not from guesses about the source. The same server must run natively
+(`retex lsp`, for VS Code, Neovim, Emacs, Helix…) and in the browser editor,
+with no server of its own. Every decision below is checked against the
+browser.
+
+## What the browser allows
+
+- **A build is a fresh run.** The worker instantiates the WebAssembly
+  module for each build and runs `_start` to the end (`web/worker.js`).
+  When it returns, the engine's state is gone. There is no `fork`, so
+  there are no preamble snapshots or page checkpoints.
+- **The build worker is busy while it builds.** WASI calls are
+  synchronous. A build holds its worker for 0.5–10 s, and the worker
+  answers nothing else in that time.
+- **No processes and no threads in the module.** Shared memory exists:
+  the service worker makes the page cross-origin isolated, and the fetches
+  use it. But the module has no threads.
+- **Files are in memory.** The project is in IndexedDB and copied into the
+  WASI file system for each build. The TeX tree is fetched on demand.
+
+So the language server cannot keep a live engine to query. It also cannot
+live in the build worker: completion must answer within ~50 ms, even in
+the middle of a three-second build.
+
+## Design
+
+Three parts.
+
+### 1. The build reports what it knows
+
+Builds already report diagnostics as JSON records
+(`--message-format=json`), with retex's help and fixes. A new record,
+`symbols`, comes with the end of the last pass when `--symbols` is given.
+It holds the document's index:
+
+- **commands**: user-level control sequences (letters only, no `@`, `_`
+  or `:`), with their kind and their parameters as `\show` prints them.
+  Where a command was defined: a file and line, and the package.
+  `retex explain`'s origins give those (`Engine::record_origins`); the
+  format already carries its own (`dump_origins`). Also the number of
+  arguments and the default of an optional one, for completion snippets.
+  The meaning is shortened for hover.
+- **environments**: the names with `\begin`-able definitions, and where
+  they come from.
+- **labels**, **citations**, **sections**, **inputs**: the call sites of
+  `\label`, `\ref` and its kin, `\cite` and its kin, the sectioning
+  commands, and `\input`/`\include`/`\includegraphics`, with their
+  arguments, file, line and column. The engine records them with a small
+  table of tracked macros. A call is recorded when one of them is expanded
+  while a document file is read: one lookup per expansion from those
+  files, nothing for package code.
+- **bibliography entries**: key, type, title and authors, with the place
+  in the `.bib` file, from retex-bib, which already parses them.
+
+It is data, the same natively and in the browser. A server that reads the
+records needs no engine. Still to measure: the cost of origins on an
+ordinary build (they are off unless profiling), and the record's size
+(target: under 1 MB for an acmart paper, before the user-level filter).
+
+The records' schema goes to version 2 and is declared stable: the
+language server is what it was waiting for (`json.rs`).
+
+### 2. `retex-lsp`: the protocol without I/O
+
+A new crate holds the whole server as a state machine:
+
+```rust
+impl Server {
+    fn handle(&mut self, input: Input) -> Vec<Output>;
+}
+enum Input  { Message(lsp::Message), Records(BuildId, Vec<Record>), Finished(BuildId) }
+enum Output { Message(lsp::Message), Build(BuildRequest), Cancel(BuildId) }
+```
+
+- **No I/O.** It has no threads, no clock (the host passes times in), no
+  file system and no processes. The source of open documents comes from
+  the protocol (`didOpen`/`didChange`). Builds are requests to the host,
+  and their records come back as input.
+- **No engine.** It depends on the diagnostic types only. Those
+  (`Diagnostic`, `Fix`, `Severity`) move out of retex-engine into a small
+  crate, `retex-diag`, which the engine re-exports. The lint
+  (`retex-cli/src/lint.rs`) works on source text and moves into
+  retex-lsp, so hints update on every keystroke without a build. The CLI
+  keeps calling it from there.
+- **Last good build.** It keeps the last build's index and diagnostics.
+  It moves their positions through later edits (each edit's line delta),
+  until the next build replaces them.
+- **Positions.** The records count columns in characters. LSP's default
+  is UTF-16, and UTF-8 or UTF-32 can be negotiated
+  (`positionEncoding`). The conversion is done in one place, on the open
+  document's text.
+
+The crate builds for the host and for `wasm32-unknown-unknown`. It is
+plain Rust with no C (no Lua), so the module stays small (target: under
+500 KB compressed).
+
+### 3. Two hosts
+
+**Native: `retex lsp`.** It speaks JSON-RPC over stdio, with
+`Content-Length` framing written by hand (~50 lines). It runs the server
+on the main thread. A build is a child process: the same executable,
+with `--message-format=json --symbols`, its records read from the child's
+stdout. A child per build is what the browser does too: memory comes back
+at the end, and a crash in a build does not take down the editor. A newer
+build kills an older one.
+
+- When: on save, as most TeX language servers do, since retex reads
+  files from disk. Unsaved buffers through an in-memory overlay is a
+  later step.
+- Later on Linux: a single long-lived `--watch` child, for the
+  checkpointed incremental rebuilds (P4).
+
+**Browser: an LSP worker.** retex-lsp is compiled to a small module and
+run in its own worker, alongside the build worker. It exports
+`alloc`/`handle` with a C ABI, plus ~30 lines of glue: no wasm-bindgen.
+The page and the LSP worker exchange LSP messages. Its `Build` requests
+go to the build worker, as the editor's builds do today, and the records
+come back.
+
+- Builds cannot be cancelled mid-run, so the latest request wins and the
+  others are dropped from the queue.
+- The editor becomes a small LSP client:
+  - publishDiagnostics feeds its existing problem marks, gutter and
+    popover.
+  - codeAction feeds the "Apply hint/fix" buttons.
+  - Hover is shown in the popover.
+  - Completion uses CodeMirror 5's show-hint addon (cdnjs, like the
+    rest).
+
+  The editor's current parsing of the records moves into the server: one
+  path, used by both.
+
+Rejected:
+
+- **A live engine to query** (a reactor module kept between builds).
+  Instances end with the build, and natively the passes run in forked
+  children. Answers would wait behind builds.
+- **`retex lsp` inside the retex module, over WASI stdio.** It would block
+  the build worker. Answering while a build runs is the point.
+- **The server in JavaScript for the browser.** That would mean two
+  implementations to keep in step.
+
+## Features, and where their answers come from
+
+| request | answer |
+|---|---|
+| publishDiagnostics | the build's diagnostics (with retex's help), plus the live lint |
+| codeAction | the diagnostics' `fixes` as quick fixes ("Fix all hints" as a source action) |
+| hover | a command's parameters, meaning, place and package; a label's section and page; a citation's entry |
+| definition | a command's definition (the project's file, or the tree's file: read-only in the browser editor, an absolute path natively); a label's `\label`; a key's `.bib` entry |
+| references | the uses of a label or a key |
+| completion | after `\`: commands with argument snippets; in `\begin{`: environments; in `\ref{`, `\cite{`: labels, keys; in `\input{`, `\includegraphics{`: the project's files |
+| documentSymbol | the sections |
+| documentLink | the inputs |
+| rename (later) | labels and keys, from the call sites |
+
+All of this is the state at the end of the run. A command defined halfway
+through the document is offered everywhere. That is good enough for a
+first version, and the place in the index shows where it starts.
+
+## Dependencies
+
+`serde_json` and `lsp-types`, both long established. Not `lsp-server`: it
+uses threads and channels. Not `tower-lsp`: it brings tokio. Neither runs
+in the browser. The JSON the CLI writes stays hand-written. Only the
+server parses JSON.
+
+## Steps
+
+1. `retex-diag`, and the lint moved into a new `retex-lsp` crate. No
+   change in behaviour.
+2. `retex lsp`: diagnostics and code actions from builds on save. Tested
+   with a scripted client (an integration test speaking the protocol),
+   then by hand in VS Code and Neovim.
+3. The `symbols` record. The cost of origins and the record's size are
+   measured on the samples and the real-world documents.
+4. Hover, definition, completion, symbols and links.
+5. The browser: the LSP worker and the editor as a client. It replaces
+   the editor's own handling of records.
+6. Natively: unsaved buffers, and incremental builds through `--watch`.
+
+Done when: in VS Code and in the browser editor, an acmart paper shows its
+errors with fixes and completes its labels, keys and the class's commands,
+and a hover or a jump to a definition answers in under 50 ms during a
+build.
+
+## Open questions
+
+- Multi-file projects: which file is the main one. The server takes
+  `%!TEX root` magic comments, then a `.tex` file with
+  `\documentclass` in the workspace. The browser has its own setting.
+- A VS Code extension (a thin client that starts `retex lsp`), or the
+  generic LSP clients only at first.
+- The state at a point (what is defined at line N) would need a build to
+  stop there. That fits with checkpoints (P4) and P8's "explaining a
+  command at a line", later.

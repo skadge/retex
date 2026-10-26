@@ -14,7 +14,8 @@ gates as defined), `docs/design/performance.md` (P3),
 `docs/design/svg.md` (P1 and SVG output),
 `docs/design/profiling.md` (P8),
 `docs/design/packages-on-demand.md` (P2),
-`docs/design/incremental-rebuilds.md` (P4), `docs/design/collaboration.md`
+`docs/design/incremental-rebuilds.md` (P4), `docs/design/lsp.md` (P7),
+`docs/design/collaboration.md`
 (editing together in the browser) and `docs/tl2026.md` (P14).
 
 ## Principles
@@ -162,7 +163,8 @@ and P9.
 - **P6 — Syntax highlighting without shell escape**: minted highlighted
   natively, without Python or Pygments.
 - **P7 — A language server driven by the engine**: diagnostics, go to
-  definition, completion and hover from the engine's own state.
+  definition, completion and hover from the engine's own state, natively
+  (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).
 - **P8 — Profiling and explaining documents**: `retex profile` (which
   packages and macros take the time) and `retex explain '\macro'` (what
   a command is and where it was defined, down to `latex.ltx` lines) are
