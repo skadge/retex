@@ -641,7 +641,8 @@ fn is_document_file(file: &str, cwd: &std::path::Path) -> bool {
 /// is then `\document`, `\end`, or a kernel macro with `@`), nor LaTeX's
 /// prompt for another file name.
 fn is_document_note(d: &Diagnostic) -> bool {
-    let hook = d.fact("called").is_some_and(|m| {
+    // A robust command's inner macro has a space at the end (`\end `).
+    let hook = d.fact("called").map(str::trim_end).is_some_and(|m| {
         matches!(m, "document" | "enddocument" | "begin" | "end") || m.contains(['@', '_', ':'])
     });
     !hook && d.message != "Enter file name:"
@@ -1012,6 +1013,20 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_notes() {
+        let note = |called: &str| {
+            let mut d = Diagnostic::new(Severity::Note, "MathML statistic");
+            d.facts.push(("called".to_owned(), called.to_owned()));
+            is_document_note(&d)
+        };
+        assert!(note("typeout"));
+        // From a hook at \end{document}, through the robust \end.
+        assert!(!note("end "));
+        assert!(!note("begin"));
+        assert!(!note("@xfloat"));
+    }
 
     #[test]
     fn document_files() {
