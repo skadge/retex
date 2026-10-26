@@ -322,10 +322,53 @@ button.icon, label.icon {
 .cm-s-default .cm-string, .cm-s-default .cm-builtin { color: #8A5A00; }
 :root[data-theme="dark"] .cm-s-default .cm-atom { color: #C6A3F0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cm-s-default .cm-atom { color: #C6A3F0; } }
+/* The problems in the source: an icon in the gutter, the text they are
+   about underlined, a popover with their help and fixes. */
 .line-error { background: var(--error-soft); }
-.line-error .CodeMirror-linenumber { color: var(--error); font-weight: 500; box-shadow: inset 3px 0 0 var(--error); }
-.line-warning .CodeMirror-linenumber { color: var(--warning); box-shadow: inset 3px 0 0 var(--warning); }
-.line-hint .CodeMirror-linenumber { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.CodeMirror-gutter.problems { width: 22px; }
+.gutter-problem {
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 1.55em; padding: 0 0 0 4px;
+  border: 0; background: none; cursor: pointer;
+}
+.gutter-problem svg { width: 14px; height: 14px; }
+.gutter-problem.error { color: var(--error); }
+.gutter-problem.warning { color: var(--warning); }
+.gutter-problem.hint { color: var(--accent); }
+.gutter-problem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 3px; }
+.squiggle { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-skip-ink: none; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.squiggle-error { text-decoration-color: var(--error); }
+.squiggle-warning { text-decoration-color: var(--warning); }
+.squiggle-hint { text-decoration-color: var(--accent); }
+
+.problem-popover {
+  position: fixed; z-index: 50; max-height: 50vh; overflow: auto;
+  padding: 6px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--paper); color: var(--ink); font-size: 13.5px;
+  box-shadow: 0 6px 24px rgba(20, 30, 45, 0.18);
+}
+.problem-popover[hidden] { display: none; }
+.pop-item { padding: 8px; border-radius: 5px; }
+.pop-item + .pop-item { border-top: 1px solid var(--line); border-radius: 0; }
+.pop-head { display: flex; gap: 10px; align-items: flex-start; }
+.pop-head .kind { flex: none; display: flex; align-items: center; gap: 5px; font-weight: 600; }
+.pop-head .kind svg { width: 15px; height: 15px; }
+.pop-item.error .kind { color: var(--error); }
+.pop-item.warning .kind { color: var(--warning); }
+.pop-item.hint .kind { color: var(--accent); }
+.pop-item .help { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.pop-fixes, .problems .fixes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.problems .fixes { margin: 2px 0 4px 112px; }
+button.fix, button.fix-all {
+  min-height: 26px; padding: 2px 9px;
+  border: 1px solid var(--line); border-radius: 5px;
+  background: var(--paper); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer;
+}
+button.fix:hover, button.fix-all:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+button.fix:focus-visible, button.fix-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.fix code { font: 12.5px var(--mono); color: var(--ink); }
+button.fix-all { min-height: 24px; padding: 1px 10px; font-weight: 500; color: var(--accent-ink); }
+@media (max-width: 820px) { .problems .fixes { margin-left: 8px; } }
 
 .problems { position: relative; flex: none; max-height: 38%; overflow: auto; background: var(--bar); border-top: 1px solid var(--line); }
 .problems summary { padding: 10px 16px; cursor: pointer; font-weight: 500; position: sticky; top: 0; background: var(--bar); }
@@ -351,16 +394,16 @@ button.icon, label.icon {
 @keyframes flash { from { outline: 2px solid var(--accent); outline-offset: -2px; } to { outline: 2px solid transparent; outline-offset: -2px; } }
 @media (prefers-reduced-motion: reduce) { .problems li.flash > button, .problems li.flash > details { animation: none; } }
 .problems ol { list-style: none; margin: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 4px; }
-.problems li button {
+.problems li > button {
   display: flex; gap: 12px; width: 100%; padding: 8px;
   border: 1px solid transparent; border-radius: 6px; background: transparent;
   text-align: left; cursor: pointer;
 }
-.problems li button:hover { background: var(--paper); border-color: var(--line); }
-.problems li.error button { background: var(--error-soft); box-shadow: inset 3px 0 0 var(--error); }
-.problems li.warning button { background: var(--warning-soft); box-shadow: inset 3px 0 0 var(--warning); }
-.problems li.hint button { box-shadow: inset 3px 0 0 var(--accent); }
-.problems li.error button:hover, .problems li.warning button:hover { border-color: var(--line); }
+.problems li > button:hover { background: var(--paper); border-color: var(--line); }
+.problems li.error > button { background: var(--error-soft); box-shadow: inset 3px 0 0 var(--error); }
+.problems li.warning > button { background: var(--warning-soft); box-shadow: inset 3px 0 0 var(--warning); }
+.problems li.hint > button { box-shadow: inset 3px 0 0 var(--accent); }
+.problems li.error > button:hover, .problems li.warning > button:hover { border-color: var(--line); }
 .problems .kind { flex: none; display: flex; align-items: flex-start; gap: 6px; width: 92px; font-weight: 600; }
 .problems .error .kind { color: var(--error); }
 .problems .warning .kind { color: var(--warning); }

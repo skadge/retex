@@ -114,11 +114,14 @@ const editor = CodeMirror($('editor'), {
   mode: 'stex',
   lineNumbers: true,
   lineWrapping: true,
+  gutters: ['problems', 'CodeMirror-linenumbers'],
   indentUnit: 2,
   tabSize: 2,
   extraKeys: {
     'Ctrl-S': () => build(),
     'Cmd-S': () => build(),
+    'Ctrl-.': () => quickFix(),
+    'Cmd-.': () => quickFix(),
   },
 });
 const docs = new Map();
@@ -156,8 +159,9 @@ function openFile(path) {
       $('image-preview').hidden = false;
     }
   } else {
+    hidePopover();
     editor.swapDoc(docFor(path));
-    markProblems();
+    renderGutter();
     editor.refresh();
   }
   renderFiles();
@@ -518,8 +522,8 @@ function showResult(result) {
   // Without a result or an error to say why (the command line refused,
   // say), what the engine printed.
   const silent = !errors && !built;
-  showProblems(problems, crashed || silent ? other.join('\n') : null);
   markProblems();
+  showProblems(problems, crashed || silent ? other.join('\n') : null);
   renderFiles();
 }
 
@@ -587,6 +591,23 @@ function showProblems(list, raw) {
       });
     }
   }
+  // The hints retex can fix, all at once.
+  const fixable = list.filter((p) => {
+    const m = marks.get(p);
+    return m?.kind === 'hint' && m.fixes.length === 1 && m.applies(m.fixes[0]);
+  }).length;
+  if (fixable) {
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.className = 'fix-all';
+    all.textContent = `Fix ${plural(fixable, 'hint')}`;
+    all.title = 'Apply the fix of every hint that has one';
+    all.addEventListener('click', (event) => {
+      event.preventDefault();
+      fixAllHints();
+    });
+    summary.append(all);
+  }
   if (groups.error.length && !$('problems').open) $('problems').open = true;
 }
 
@@ -617,6 +638,14 @@ function problemItem(p, kind) {
     b.addEventListener('click', () => goTo(p));
   }
   li.append(b);
+  const m = marks.get(p);
+  const fixes = m ? fixButtons(m) : [];
+  if (fixes.length) {
+    const row = document.createElement('div');
+    row.className = 'fixes';
+    row.append(...fixes);
+    li.append(row);
+  }
   return li;
 }
 
@@ -636,24 +665,319 @@ function showGroup(kind) {
 function goTo(p) {
   if (!(p.file in project.files)) return;
   if (project.open !== p.file) openFile(p.file);
-  const line = p.line - 1;
-  const ch = Math.max(0, (p.column ?? 1) - 1);
+  // Where the problem is now, if the source changed since the build.
+  const range = marks.get(p)?.range();
+  const line = range ? range.from.line : p.line - 1;
+  const from = range?.from ?? { line, ch: 0 };
+  const to = range?.to ?? from;
   editor.focus();
-  editor.setSelection({ line, ch }, { line, ch: Math.max(ch, (p.end_column ?? p.column ?? 1) - 1) });
-  editor.scrollIntoView({ line, ch }, 80);
+  editor.setSelection(from, to);
+  editor.scrollIntoView(from, 80);
 }
 
-let marked = [];
-function markProblems() {
-  for (const [line, cls] of marked) editor.removeLineClass(line, 'wrap', cls);
-  marked = [];
-  for (const p of problems) {
-    const kind = kindOf(p);
-    if (p.file !== project.open || !p.line || kind === 'note' || kind === 'other') continue;
-    const cls = { error: 'line-error', warning: 'line-warning' }[kind] ?? 'line-hint';
-    const handle = editor.addLineClass(p.line - 1, 'wrap', cls);
-    if (handle) marked.push([handle, cls]);
+// ---------------------------------------------------------------------
+// The problems in the source: an icon in the gutter of their lines, the
+// text they are about underlined, and their fixes (retex gives some: an
+// ellipsis for three periods, the command meant for a misspelled one),
+// applied from the problem's popover or the problem list.
+//
+// A problem's place is tracked as the text changes: its underline is a
+// CodeMirror mark, its fix two bookmarks around the text it replaces,
+// which is applied only while that text is unchanged.
+
+const MARKED = new Set(['error', 'warning', 'hint']);
+const RANK = { error: 0, warning: 1, hint: 2 };
+const LABELS = { error: 'Error', warning: 'Warning', hint: 'Hint', note: 'Note', other: 'Warning' };
+const marks = new Map();
+
+/// The UTF-16 offset in `text` of the character at `index` (retex counts
+/// characters, CodeMirror UTF-16 units).
+function unitOffset(text, index) {
+  let units = 0;
+  for (const c of text) {
+    if (index-- <= 0) break;
+    units += c.length;
   }
+  return units;
+}
+
+/// The line of `doc` that `p` is about: its number, or, when the source
+/// changed during the build, the nearest line with the text retex saw.
+function findLine(doc, p) {
+  const want = p.line - 1;
+  if (p.source == null) return want < doc.lineCount() ? want : -1;
+  const same = (l) => l >= 0 && l < doc.lineCount() && doc.getLine(l).trimEnd() === p.source;
+  for (let d = 0; d <= 30; d++) {
+    if (same(want - d)) return want - d;
+    if (same(want + d)) return want + d;
+  }
+  return -1;
+}
+
+class Mark {
+  constructor(p, doc, line) {
+    this.p = p;
+    this.doc = doc;
+    this.kind = kindOf(p);
+    this.handle = doc.getLineHandle(line);
+    const text = doc.getLine(line);
+    if (p.column && p.end_column > p.column) {
+      const from = { line, ch: unitOffset(text, p.column - 1) };
+      const to = { line, ch: unitOffset(text, p.end_column - 1) };
+      this.underline = doc.markText(from, to, { className: `squiggle squiggle-${this.kind}` });
+    }
+    if (this.kind === 'error') doc.addLineClass(this.handle, 'background', 'line-error');
+    this.fixes = (p.fixes ?? []).map((f) => {
+      const from = { line, ch: unitOffset(text, f.column - 1) };
+      const to = { line, ch: unitOffset(text, f.end_column - 1) };
+      return {
+        replacement: f.replacement,
+        original: doc.getRange(from, to),
+        // Text typed at either end stays outside.
+        start: doc.setBookmark(from, { insertLeft: true }),
+        end: doc.setBookmark(to),
+      };
+    });
+  }
+
+  /// The current line (-1 when it was deleted).
+  line() {
+    return this.doc.getLineNumber(this.handle) ?? -1;
+  }
+
+  /// The underlined text now, or the start of the line.
+  range() {
+    const r = this.underline?.find();
+    if (r) return r;
+    const line = this.line();
+    return line < 0 ? null : { from: { line, ch: 0 }, to: { line, ch: 0 } };
+  }
+
+  /// Whether fix `f` still applies: its text is unchanged.
+  applies(f) {
+    const from = f.start.find(), to = f.end.find();
+    return !!from && !!to && this.doc.getRange(from, to) === f.original;
+  }
+
+  apply(f) {
+    if (!this.applies(f)) return false;
+    this.doc.replaceRange(f.replacement, f.start.find(), f.end.find(), '+fix');
+    this.clear();
+    marks.delete(this.p);
+    return true;
+  }
+
+  clear() {
+    this.underline?.clear();
+    this.doc.removeLineClass(this.handle, 'background', 'line-error');
+    for (const f of this.fixes) {
+      f.start.clear();
+      f.end.clear();
+    }
+  }
+}
+
+/// Marks the problems of the last build in their files.
+function markProblems() {
+  for (const m of marks.values()) m.clear();
+  marks.clear();
+  for (const p of problems) {
+    if (!MARKED.has(kindOf(p)) || !p.line || !isText(p.file ?? '') || !(p.file in project.files)) continue;
+    const doc = docFor(p.file);
+    const line = findLine(doc, p);
+    if (line >= 0) marks.set(p, new Mark(p, doc, line));
+  }
+  renderGutter();
+}
+
+/// The open file's gutter: an icon on each line with problems, for the
+/// most serious of them.
+function renderGutter() {
+  editor.clearGutter('problems');
+  const doc = editor.getDoc();
+  const lines = new Map();
+  for (const m of marks.values()) {
+    if (m.doc !== doc) continue;
+    const line = m.line();
+    if (line < 0) continue;
+    if (!lines.has(line)) lines.set(line, []);
+    lines.get(line).push(m);
+  }
+  for (const [line, list] of lines) {
+    list.sort((a, b) => RANK[a.kind] - RANK[b.kind]);
+    const icon = document.createElement('button');
+    icon.type = 'button';
+    icon.className = `gutter-problem ${list[0].kind}`;
+    icon.innerHTML = ICONS[list[0].kind];
+    const what = list.map((m) => `${LABELS[m.kind]}: ${m.p.message}`).join('\n');
+    icon.title = what;
+    icon.setAttribute('aria-label', what);
+    icon.addEventListener('click', (event) => {
+      event.stopPropagation();
+      showPopover(list, icon.getBoundingClientRect(), true);
+    });
+    editor.setGutterMarker(line, 'problems', icon);
+  }
+}
+
+/// The marks of the open file at position `pos` (`{line, ch}`), or on its
+/// line when `wholeLine`.
+function marksAt(pos, wholeLine) {
+  const doc = editor.getDoc();
+  const out = [];
+  for (const m of marks.values()) {
+    if (m.doc !== doc || m.line() !== pos.line) continue;
+    const r = m.underline?.find();
+    if (wholeLine || (r && r.from.ch <= pos.ch && pos.ch <= r.to.ch)) out.push(m);
+  }
+  return out.sort((a, b) => RANK[a.kind] - RANK[b.kind]);
+}
+
+/// What a fix does, in words: `Insert {}`, `Replace ... with \dots`.
+function fixLabel(f, button) {
+  const code = (text) => {
+    const c = document.createElement('code');
+    c.textContent = text;
+    return c;
+  };
+  if (!f.original) button.append('Insert ', code(f.replacement));
+  else button.append('Replace ', code(f.original), ' with ', code(f.replacement));
+}
+
+/// The buttons applying the fixes of `m` (alternatives: one each).
+function fixButtons(m, after) {
+  return m.fixes.filter((f) => m.applies(f)).map((f) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fix';
+    fixLabel(f, b);
+    b.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (m.apply(f)) fixed();
+      after?.();
+    });
+    return b;
+  });
+}
+
+/// After fixes: the problems left, in the gutter and the list (the
+/// change starts the next build, which brings the new ones).
+function fixed() {
+  renderGutter();
+  showProblems(problems.filter((p) => marks.has(p) || !MARKED.has(kindOf(p)) || !p.fixes?.length), null);
+}
+
+const popover = document.createElement('div');
+popover.className = 'problem-popover';
+popover.hidden = true;
+popover.setAttribute('role', 'dialog');
+popover.setAttribute('aria-label', 'Problems');
+document.body.append(popover);
+let popoverTimer = null;
+
+/// Shows the problems of `list` under (or over) the rectangle `at`;
+/// `focus` moves the focus to its first fix (keyboard, clicks).
+function showPopover(list, at, focus) {
+  clearTimeout(popoverTimer);
+  popover.replaceChildren();
+  for (const m of list) {
+    const item = document.createElement('div');
+    item.className = `pop-item ${m.kind}`;
+    const head = document.createElement('div');
+    head.className = 'pop-head';
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.innerHTML = ICONS[m.kind];
+    kind.append(LABELS[m.kind]);
+    const message = document.createElement('span');
+    message.textContent = m.p.message;
+    head.append(kind, message);
+    item.append(head);
+    for (const h of m.p.help ?? []) {
+      const help = document.createElement('p');
+      help.className = 'help';
+      help.textContent = h;
+      item.append(help);
+    }
+    const buttons = fixButtons(m, hidePopover);
+    if (buttons.length) {
+      const row = document.createElement('div');
+      row.className = 'pop-fixes';
+      row.append(...buttons);
+      item.append(row);
+    }
+    popover.append(item);
+  }
+  popover.hidden = false;
+  const width = Math.min(380, innerWidth - 32);
+  popover.style.width = `${width}px`;
+  const left = Math.max(16, Math.min(at.left, innerWidth - width - 16));
+  popover.style.left = `${left}px`;
+  const below = at.bottom + 6;
+  const height = popover.offsetHeight;
+  popover.style.top = `${below + height < innerHeight - 8 ? below : Math.max(8, at.top - height - 6)}px`;
+  if (focus) (popover.querySelector('button.fix') ?? popover).focus?.();
+}
+
+function hidePopover() {
+  clearTimeout(popoverTimer);
+  popover.hidden = true;
+}
+
+// Hovering underlined text shows its problems; the popover stays while
+// the pointer moves onto it.
+const wrapper = editor.getWrapperElement();
+wrapper.addEventListener('mousemove', (event) => {
+  const span = event.target.closest?.('.squiggle');
+  clearTimeout(popoverTimer);
+  if (!span) {
+    if (!popover.hidden) popoverTimer = setTimeout(hidePopover, 300);
+    return;
+  }
+  popoverTimer = setTimeout(() => {
+    const pos = editor.coordsChar({ left: event.clientX, top: event.clientY }, 'window');
+    const list = marksAt(pos, false);
+    if (list.length) showPopover(list, span.getBoundingClientRect(), false);
+  }, popover.hidden ? 350 : 0);
+});
+wrapper.addEventListener('mouseleave', () => {
+  clearTimeout(popoverTimer);
+  if (!popover.hidden) popoverTimer = setTimeout(hidePopover, 300);
+});
+popover.addEventListener('mouseenter', () => clearTimeout(popoverTimer));
+popover.addEventListener('mouseleave', () => {
+  if (!popover.contains(document.activeElement)) popoverTimer = setTimeout(hidePopover, 300);
+});
+popover.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    hidePopover();
+    editor.focus();
+  }
+});
+document.addEventListener('mousedown', (event) => {
+  if (!popover.hidden && !popover.contains(event.target)) hidePopover();
+});
+editor.on('change', hidePopover);
+editor.on('scroll', hidePopover);
+
+/// Ctrl-. (Cmd-.): the problems at the cursor, or on its line.
+function quickFix() {
+  const pos = editor.getCursor();
+  let list = marksAt(pos, false);
+  if (!list.length) list = marksAt(pos, true);
+  if (!list.length) return;
+  const at = editor.cursorCoords(pos, 'window');
+  showPopover(list, { left: at.left, top: at.top, bottom: at.bottom }, true);
+}
+
+/// Applies the fix of every hint that has one (hints have at most one;
+/// the alternatives of errors are for the user to choose).
+function fixAllHints() {
+  let n = 0;
+  for (const m of [...marks.values()]) {
+    if (m.kind === 'hint' && m.fixes.length === 1 && m.apply(m.fixes[0])) n++;
+  }
+  if (n) fixed();
 }
 
 // ---------------------------------------------------------------------

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+* The browser editor shows the problems in the source: an icon in the
+  gutter of their lines, the text they are about underlined with a wavy
+  line, and their help in a popover (hover the text, click the icon, or
+  Ctrl-. at the cursor).
+* Fixes: hints that retex can fix (three periods for `\dots`, `x^10`,
+  straight quotes, a hyphen in a range, `{\bf …}`, a missing tie before
+  `\ref`, …) and misspelled commands (`\textbff` for `\textbf`) carry
+  the change that fixes them; the browser editor applies them from the
+  popover or the problem list, or all the hints' at once.
+  `--message-format=json` gives them as `fixes` (column, end_column,
+  replacement).
+
 ## 1.4.0-beta.2 (2026-10-25)
 
 The browser editor goes between the source and the PDF (SyncTeX) and
