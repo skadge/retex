@@ -249,7 +249,7 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
 }
 
 /// The files `\input{…}` and `\include{…}` name.
-fn included_files(text: &str) -> Vec<String> {
+pub(crate) fn included_files(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for l in text.lines() {
         let code = l.split('%').next().unwrap_or("");

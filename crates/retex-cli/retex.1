@@ -187,6 +187,17 @@ iTerm2, WezTerm, Ghostty, kitty and foot; the bell elsewhere).
 Open the PDF in the system's viewer after the first build without
 errors.
 .TP
+.B \-\-accessible
+Make a tagged, accessible PDF (PDF/UA-2, PDF 2.0) with LaTeX's own
+tagging, as if the document began with
+\fB\\DocumentMetadata{tagging=on,pdfstandard=ua-2,pdfversion=2.0}\fR
+(a document with its own \fB\\DocumentMetadata\fR keeps it; the beamer
+class is left untagged, as LaTeX does not support its tagging yet).
+Tagging changes the layout a little, as with lualatex, and takes longer.
+Then check what screen readers need: a title, a language, alternative
+text for images and TikZ pictures. These checks also run for documents
+that turn tagging on themselves.
+.TP
 .B \-\-no\-clear
 With
 .BR \-\-watch ,

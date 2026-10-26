@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+* `--accessible`: a tagged, accessible PDF (PDF/UA-2) with LaTeX's own
+  tagging, for a document that does not ask for it, and checks of what
+  screen readers need: a title, a language, alternative text for images
+  and TikZ pictures (whose drawings LaTeX otherwise hides from screen
+  readers without a word). The checks also run for documents with
+  `\DocumentMetadata{tagging=on}`. retex's tagged PDFs have the same
+  structure as lualatex's and pass veraPDF's PDF/UA-2 profile; LaTeX's
+  tagging messages are explained (missing alternative text, formulas
+  without MathML, the language taken by default, beamer).
+* Messages that packages write from `\end{document}`'s hooks (tagpdf's,
+  luamml's) are no longer shown as notes.
+* `cargo xtask corpus run --prelude TEX`: TeX code both engines run
+  before each document (to compare tagged builds, say); entries can
+  run jobs before the document (`prepare`).
+
 ## 1.4.0 (2026-10-26)
 
 Bibliographies and indexes without external programs, HTML and Markdown

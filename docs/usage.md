@@ -79,6 +79,15 @@ Other options:
   presentation, an OpenDocument text document, an HTML file or a Markdown
   file (its pictures in `<job>_files/`) instead of the PDF (see
   [lualatex.md](lualatex.md) and [design/odf.md](design/odf.md)).
+* `retex --accessible paper.tex` makes a tagged, accessible PDF
+  (PDF/UA-2) with LaTeX's own tagging, for a document that does not ask
+  for it, and reports what screen readers would miss: no title or
+  language, images and TikZ pictures without alternative text
+  (`\includegraphics[alt={…}]`, `\begin{tikzpicture}[alt={…}]`). The
+  checks also run for documents with `\DocumentMetadata{tagging=on}`.
+  In our tests the PDFs pass veraPDF's PDF/UA-2 profile as lualatex's
+  do; tagging changes the layout a little and takes longer, so it is not
+  the default.
 * `retex profile doc.tex` shows where the time of a pass goes, and
   `retex explain '\section' doc.tex` what a command is and where it was
   defined.

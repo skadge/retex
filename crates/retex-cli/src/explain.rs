@@ -197,6 +197,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
             missing_file,
             unreadable_image,
+            tagging,
             missing_svg,
             undefined_command,
             unknown_environment,
@@ -598,6 +599,65 @@ fn unreadable_image(d: &mut Diagnostic, _: &Context, st: &mut State) -> bool {
         .push("the file may be damaged or incomplete: export it again".to_owned());
     st.bad_image = Some((d.file.clone(), d.line));
     true
+}
+
+/// LaTeX's tagging (`\DocumentMetadata{tagging=on}`, `--accessible`):
+/// what its messages mean for the readers of the PDF.
+fn tagging(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
+    let m = d.message.clone();
+    if let Some(name) = m
+        .strip_prefix("Alternative text for graphic is missing. Using '")
+        .and_then(|r| r.split_once('\''))
+        .map(|(n, _)| n.to_owned())
+    {
+        rewrite(d, format!("image `{name}` has no alternative text"));
+        d.notes
+            .push("screen readers read its file name instead of a description".to_owned());
+        let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+        d.help.push(format!(
+            "describe it: \\includegraphics[alt={{…}}]{{{stem}}}; a decorative image: \\includegraphics[artifact]{{{stem}}}"
+        ));
+        return true;
+    }
+    if m.starts_with("The package unicode-math is missing luamml will not create") {
+        rewrite(d, "formulas are tagged without MathML");
+        d.notes.push(
+            "screen readers read MathML best; luamml makes it from unicode-math's formulas"
+                .to_owned(),
+        );
+        d.help.push(
+            "load unicode-math (it also changes the math fonts), or silence this with \\tagpdfsetup{math/mathml/luamml/load=false}"
+                .to_owned(),
+        );
+        return true;
+    }
+    if let Some(lang) = m
+        .strip_prefix("The language has not been set in \\DocumentMetadata. Setting it to '")
+        .and_then(|r| r.split_once('\''))
+        .map(|(l, _)| l.to_owned())
+    {
+        rewrite(d, format!("the PDF's language is taken to be `{lang}`"));
+        d.severity = Severity::Note;
+        d.help.push(
+            "if that is wrong, set \\DocumentMetadata{lang=…} or babel's main language".to_owned(),
+        );
+        return true;
+    }
+    if let Some(class) = m
+        .strip_prefix("The ")
+        .and_then(|r| r.strip_suffix(" class is not compatible with \\DocumentMetadata"))
+    {
+        let class = class.to_owned();
+        rewrite(
+            d,
+            format!("the {class} class does not support LaTeX's tagging yet"),
+        );
+        d.help.push(format!(
+            "remove \\DocumentMetadata to build the {class} document untagged"
+        ));
+        return true;
+    }
+    false
 }
 
 /// For errors no rule explains: the help of a package's error, but not

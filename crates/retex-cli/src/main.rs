@@ -10,6 +10,7 @@ use std::process::ExitCode;
 #[global_allocator]
 static GLOBAL: alloc::MiMalloc = alloc::MiMalloc;
 
+mod a11y;
 mod alloc;
 mod bib;
 mod cmdline;
@@ -464,6 +465,8 @@ Build:
   --no-clear             with --watch: do not clear the screen for a rebuild
   --notify               with --watch: notify when errors appear or are fixed
   --open                 open the PDF in the viewer after the first good build
+  --accessible           a tagged, accessible PDF (PDF/UA-2) with LaTeX's
+                         tagging, and checks of what screen readers need
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
@@ -1031,9 +1034,20 @@ impl Driver {
         }
         let present = |d: &mut Driver, r: &PassResult, pass: u32| {
             if d.friendly {
+                // The accessibility of a tagged PDF (`--accessible`, or a
+                // document that turns tagging on).
+                let mut tools = r.tools.clone();
+                if let Some((name, _, _)) = &r.output
+                    && name.ends_with(".pdf")
+                    && a11y::wanted(&d.args)
+                {
+                    let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
+                    let main = d.args.rest.first().cloned().unwrap_or_default();
+                    tools.extend(a11y::check(&dir.join(name), &main, d.args.accessible));
+                }
                 let (errors, _) = report::present(
                     &r.diagnostics,
-                    &r.tools,
+                    &tools,
                     &report::Outcome {
                         output: r.output.as_ref(),
                         kept: kept_output(&d.args, r),
@@ -1285,10 +1299,9 @@ fn svg_output(args: &Args, r: &mut PassResult) {
     r.output = Some((svg_name, pages, c.svg.len() as u64));
 }
 
-/// `--output-format=odp` or `odt`: the first line and job name that load
-/// retex-odf's support code (it marks the document's structure for the
-/// conversion) before the document, whose name stays the job's.
-fn odf_first_line(args: &Args) -> Option<(String, Option<String>)> {
+/// `--output-format=odp` or `odt`: the code that loads retex-odf's
+/// support code (it marks the document's structure for the conversion).
+fn odf_prelude(args: &Args) -> Option<String> {
     if !args
         .output_format
         .is_some_and(cmdline::OutputFormat::is_odf)
@@ -1304,6 +1317,16 @@ fn odf_first_line(args: &Args) -> Option<(String, Option<String>)> {
     }
     let p = path.to_string_lossy().replace('\\', "/");
     if p.contains(['"', '%', '#', '{', '}', '\\']) {
+        return None;
+    }
+    Some(format!("\\directlua{{dofile(\"{p}\")}}"))
+}
+
+/// The first line and job name that run `preludes` (retex-odf's support
+/// code, `--accessible`'s `\DocumentMetadata`) before the document, whose
+/// name stays the job's; `None` without preludes.
+fn prelude_first_line(args: &Args, preludes: &[String]) -> Option<(String, Option<String>)> {
+    if preludes.is_empty() {
         return None;
     }
     let mut parts = args.rest.clone();
@@ -1323,7 +1346,7 @@ fn odf_first_line(args: &Args) -> Option<(String, Option<String>)> {
     } else {
         format!("\\input {doc}")
     };
-    let line = format!("\\directlua{{dofile(\"{p}\")}}{doc}");
+    let line = format!("{}{doc}", preludes.concat());
     Some((
         match fmt {
             Some(f) => format!("{f} {line}"),
@@ -1691,11 +1714,13 @@ fn run_main() -> ExitCode {
         report::early(&d);
         return ExitCode::from(1);
     }
-    let odf = odf_first_line(&args);
+    let mut preludes: Vec<String> = odf_prelude(&args).into_iter().collect();
+    preludes.extend(a11y::prelude(&args).map(str::to_owned));
+    let wrapped = prelude_first_line(&args, &preludes);
     let opts = Options {
         ini: args.ini,
         interaction: interaction(&args, friendly),
-        job_name: odf
+        job_name: wrapped
             .as_ref()
             .map_or_else(|| args.job_name.clone(), |o| o.1.clone()),
         output_dir: match &args.output_dir {
@@ -1705,7 +1730,7 @@ fn run_main() -> ExitCode {
             None if friendly && !args.no_aux_dir && args.shell_escape != Some(1) => aux_dir(&args),
             None => None,
         },
-        first_line: odf.map_or_else(|| args.rest.join(" "), |o| o.0),
+        first_line: wrapped.map_or_else(|| args.rest.join(" "), |o| o.0),
         file_line_error: args.file_line_error,
         // One date for all passes.
         epoch: Some(

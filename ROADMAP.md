@@ -187,8 +187,12 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
   replacement for `fork` (snapshots as memory images), the module's size.
 - **P11 — Reproducible builds**: `retex.lock` and byte-identical PDFs
   anywhere.
-- **P12 — Accessibility checks**: PDF/UA checks of the tagged structure,
-  as friendly diagnostics.
+- **P12 — Accessibility checks**: `--accessible` (done): LaTeX's tagging
+  for any document, PDF/UA-2 as veraPDF checks it, and checks of what
+  screen readers need (title, language, alternative text of images and
+  TikZ pictures). Next: more of the structure checked natively (tables'
+  headers, reading order, contrast), and an accessible preview in the
+  browser editor.
 - **P13 — Colour fonts and emoji**: COLR/CPAL and SVG-in-OpenType glyphs.
 - **P14 — Other TeX Live versions**: TeX Live 2026 is done; later years
   the same way (observe the new luatex, choose its behaviour from the
