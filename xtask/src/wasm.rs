@@ -132,6 +132,7 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
     let mut key = std::fs::read(dir.join("tree/index.txt")).map_err(|e| e.to_string())?;
     key.extend(std::fs::read(module).map_err(|e| e.to_string())?);
     let build = format!("{:016x}", fnv(&key));
+    let (shown, commit) = version(&retex, &root);
     let web = root.join("web");
     for entry in std::fs::read_dir(&web).map_err(|e| format!("{}: {e}", web.display()))? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -142,6 +143,13 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
         if page && path.is_file() {
             let to = dir.join(path.file_name().expect("a file"));
             let mut text = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if path.ends_with("index.html") {
+                // Which retex the page runs, to tell which one is tested.
+                text = String::from_utf8_lossy(&text)
+                    .replace("@VERSION@", &shown)
+                    .replace("@COMMIT@", &commit)
+                    .into_bytes();
+            }
             if path.ends_with("sw.js") || path.ends_with("worker.js") {
                 // The caches of the service worker and the build worker
                 // are the site's.
@@ -206,6 +214,31 @@ fn prebuild(dir: &Path, root: &Path) -> Result<()> {
 }
 
 /// FNV-1a.
+/// The version of retex, as the editor shows it (`1.4.0 (1a2b3c4d)`,
+/// with the commit when the checkout has one, `+` when it has changes),
+/// and the commit (or the tag) it links to.
+fn version(retex: &Path, root: &Path) -> (String, String) {
+    let output = |cmd: &mut Command| {
+        cmd.output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    };
+    let version = output(Command::new(retex).arg("--version"))
+        .and_then(|v| v.split_whitespace().nth(1).map(str::to_owned))
+        .unwrap_or_else(|| "unknown".to_owned());
+    let git = |args: &[&str]| output(Command::new("git").args(args).current_dir(root));
+    match git(&["rev-parse", "--short=8", "HEAD"]) {
+        Some(commit) => {
+            let changed = git(&["status", "--porcelain", "--untracked-files=no"])
+                .is_some_and(|s| !s.is_empty());
+            let mark = if changed { "+" } else { "" };
+            (format!("{version} ({commit}{mark})"), commit)
+        }
+        None => (version.clone(), version),
+    }
+}
+
 fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)

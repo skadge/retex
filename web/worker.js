@@ -48,7 +48,7 @@ async function saveState() {
 /// waits for it; otherwise with a synchronous request, which Firefox
 /// serves but Chrome fails once the worker has run for a few seconds
 /// without returning to its event loop (observed).
-function fetchSync(url, size) {
+function fetchSync(url, size, path = url) {
   fetched.add(url);
   const ready = prefetched.get(url);
   if (ready) {
@@ -58,7 +58,7 @@ function fetchSync(url, size) {
   if (self.crossOriginIsolated) {
     const control = new Int32Array(new SharedArrayBuffer(8));
     const data = new SharedArrayBuffer(Math.max(size, 1));
-    self.postMessage({ type: 'fetch', url, control, data });
+    self.postMessage({ type: 'fetch', url, control, data, name: path.slice(path.lastIndexOf('/') + 1) });
     Atomics.wait(control, 0, 0);
     if (control[0] !== 1) throw new Error(`${url}: ${control[1] ? `HTTP ${control[1]}` : 'not fetched'}`);
     return new Uint8Array(data).slice(0, size);
@@ -103,6 +103,7 @@ async function prefetch(example) {
     if (response.ok) list = await response.text();
   } catch { /* none: read as retex asks */ }
   const urls = list.split('\n').filter((url) => url && !fetched.has(url) && !prefetched.has(url));
+  if (urls.length) self.postMessage({ type: 'progress', note: `downloading ${urls.length} files` });
   let next = 0;
   const fetchSome = async () => {
     while (next < urls.length) {
@@ -116,12 +117,29 @@ async function prefetch(example) {
   await Promise.all(Array.from({ length: 8 }, fetchSome));
 }
 
+/// `task()` again, a few times, when it fails: a download can also break
+/// off after its response began (on a first visit in Chrome, every
+/// request through the service worker at once: observed).
+async function again(task) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await task();
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+}
+
 async function init() {
   const [wasm, index, seed] = await Promise.all([
-    WebAssembly.compileStreaming(fetchAgain('retex.wasm')),
-    fetchAgain('tree/index.txt').then((r) => r.text()),
+    again(() => WebAssembly.compileStreaming(fetchAgain('retex.wasm'))),
+    again(() => fetchAgain('tree/index.txt').then((r) => {
+      if (!r.ok) throw new Error(`tree/index.txt: HTTP ${r.status}`);
+      return r.text();
+    })),
     // A site built without Node has none: the first build makes them.
-    fetchAgain('seed/index.txt').then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    again(() => fetchAgain('seed/index.txt').then((r) => (r.ok ? r.text() : ''))).catch(() => ''),
   ]);
   module = wasm;
   const files = addTree(fs, index, fetchSync);
@@ -159,11 +177,23 @@ async function build({ files, main, args, output, example }) {
   if (output) fs.remove(`/${job}.${output}`);
   const out = [];
   const decoder = new TextDecoder();
+  // retex's `progress` records, sent to the page as they are written.
+  let partial = '';
+  const stdout = (b) => {
+    const text = decoder.decode(b, { stream: true });
+    out.push(text);
+    const lines = (partial + text).split('\n');
+    partial = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('{"type":"progress"')) continue;
+      try { self.postMessage(JSON.parse(line)); } catch { /* not a record */ }
+    }
+  };
   const wasi = new Wasi({
     fs,
     args: ['retex', '--color=never', ...(args ?? []), main],
     env: ENV,
-    stdout: (b) => out.push(decoder.decode(b, { stream: true })),
+    stdout,
     stderr: (b) => out.push(decoder.decode(b, { stream: true })),
   });
   const instance = await WebAssembly.instantiate(module, wasi.imports());

@@ -26,7 +26,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cached = url.pathname.endsWith('/retex.wasm') || url.pathname.includes('/tree/')
       || url.pathname.includes('/seed/');
-    let response = cached ? await caches.match(event.request) : undefined;
+    let response;
+    // A cache that fails (seen on a first visit in Chrome, every request
+    // failing at once) leaves the network.
+    if (cached) {
+      try {
+        response = await caches.match(event.request);
+      } catch { /* the network */ }
+    }
     if (!response) {
       response = await fetch(event.request);
       // Kept while the response goes on, so that the engine compiles as

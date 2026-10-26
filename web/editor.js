@@ -78,7 +78,12 @@ const pending = new Map();
 let nextId = 0;
 worker.onmessage = ({ data }) => {
   if (data.type === 'fetch') {
+    showProgress(`downloading ${data.name}`);
     fetchFor(data);
+    return;
+  }
+  if (data.type === 'progress') {
+    showProgress(progressText(data));
     return;
   }
   pending.get(data.id)?.(data);
@@ -429,7 +434,23 @@ function setStatus(state, text) {
   $('status').dataset.state = state;
   $('status-icon').innerHTML = ICONS[state];
   $('status-text').textContent = text;
+  $('status-detail').textContent = '';
   $('view-pdf').dataset.state = state;
+}
+
+/// What a build is doing, after "Building…": the downloads, and retex's
+/// `progress` records (the pass, the pages, the file read in the
+/// preamble, the tools between passes).
+function showProgress(text) {
+  if ($('status').dataset.state === 'busy') $('status-detail').textContent = text;
+}
+
+function progressText({ pass, pages, expected, file, note }) {
+  const where = pass > 1 ? `pass ${pass}, ` : '';
+  if (note?.startsWith('running') || note?.startsWith('downloading') || note?.startsWith('building')) return note;
+  if (pages) return `${where}page ${pages}${expected ? ` of ${expected}` : ''}`;
+  if (file) return `${where}reading ${file}`;
+  return pass > 1 ? `pass ${pass}` : '';
 }
 
 function scheduleBuild() {

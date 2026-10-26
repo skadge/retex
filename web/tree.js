@@ -20,13 +20,14 @@ export const ENV = {
 };
 
 /// Adds the files of the tree listed by `index` to `fs`; returns their
-/// number.
+/// number. `read(url, size, path)` fetches a file (`path`: the file read,
+/// for the progress shown).
 export function addTree(fs, index, read) {
   let files = 0;
   const packs = new Map();
   const packSizes = new Map();
-  const pack = (n) => {
-    if (!packs.has(n)) packs.set(n, read(`tree/packs/${n}`, packSizes.get(n)));
+  const pack = (n, path) => {
+    if (!packs.has(n)) packs.set(n, read(`tree/packs/${n}`, packSizes.get(n), path));
     return packs.get(n);
   };
   for (const line of index.split('\n')) {
@@ -35,11 +36,11 @@ export function addTree(fs, index, read) {
     const bytes = Number(size);
     let fetch;
     if (n === undefined) {
-      fetch = () => read(`tree${path}`, bytes);
+      fetch = () => read(`tree${path}`, bytes, path);
     } else {
       const start = Number(offset);
       packSizes.set(n, Math.max(packSizes.get(n) ?? 0, start + bytes));
-      fetch = () => pack(n).slice(start, start + bytes);
+      fetch = () => pack(n, path).slice(start, start + bytes);
     }
     fs.add(path, null, fetch, bytes);
     files++;
@@ -56,7 +57,7 @@ export function addSeed(fs, index, read) {
     const [size, path] = line.split(' ');
     if (!path || fs.lookup(path)) continue;
     const bytes = Number(size);
-    fs.add(path, null, () => read(`seed${path}`, bytes), bytes);
+    fs.add(path, null, () => read(`seed${path}`, bytes, path), bytes);
     added.push(path);
   }
   return added;
