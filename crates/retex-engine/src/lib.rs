@@ -32,6 +32,7 @@ pub mod eqtb;
 pub mod error;
 pub mod expand;
 pub mod expansion;
+mod figfile;
 pub mod figures;
 pub mod files;
 pub mod fingerprint;

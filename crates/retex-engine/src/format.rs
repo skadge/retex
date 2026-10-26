@@ -166,7 +166,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn cmd_of(b: u8) -> Result<Cmd, FormatError> {
+pub(crate) fn cmd_of(b: u8) -> Result<Cmd, FormatError> {
     Cmd::ALL
         .get(b as usize)
         .copied()

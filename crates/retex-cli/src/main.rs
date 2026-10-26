@@ -808,9 +808,18 @@ fn run_pass(
         engine.snapshot_cs = engine.hash.lookup(b"document");
         engine.snapshot_hook = Some(hook);
     }
-    // The figure cache's statistics (`docs/design/figure-cache.md`).
-    if std::env::var("RETEX_FIGURES").is_ok_and(|v| v == "stats") {
+    // The figure cache (`docs/design/figure-cache.md`).
+    let figures = match std::env::var("RETEX_FIGURES").as_deref() {
+        Ok("stats") => retex_engine::figures::FigureMode::Stats,
+        Ok("on") => retex_engine::figures::FigureMode::On,
+        Ok("verify") => retex_engine::figures::FigureMode::Verify,
+        _ => retex_engine::figures::FigureMode::Off,
+    };
+    if figures != retex_engine::figures::FigureMode::Off {
+        engine.figures.mode = figures;
         engine.figures.cs = Some(engine.hash.lookup_or_insert(b"tikzpicture"));
+        engine.figures.end_cs = Some(engine.hash.lookup_or_insert(b"endtikzpicture"));
+        engine.figures.dir = Some(cache_dir().join("figures"));
     }
     if args.mode == Mode::Explain {
         let names: Vec<Vec<u8>> = args.explain.iter().map(|n| n.as_bytes().to_vec()).collect();

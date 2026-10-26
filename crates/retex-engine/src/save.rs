@@ -294,7 +294,7 @@ impl Engine {
                     self.group_warning();
                     self.save.cur_group = group;
                     self.save.cur_boundary = boundary;
-                    if self.figures.recording() {
+                    if self.figures.busy() {
                         self.check_figure_end(!after.is_empty());
                     }
                     if !after.is_empty() {

@@ -372,7 +372,9 @@ impl Engine {
     pub fn macro_call(&mut self) {
         let one_step = std::mem::take(&mut self.one_step);
         self.check_snapshot();
-        self.check_figure();
+        if self.check_figure() {
+            return;
+        }
         if self.profiler.is_some() {
             self.profile_call(self.cur_cs);
         }

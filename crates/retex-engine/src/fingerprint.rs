@@ -43,6 +43,11 @@ impl std::fmt::Write for Fp {
 }
 
 impl Fp {
+    /// Goes on from a hash taken earlier with [`Fp::get`].
+    pub fn resume(h: u64) -> Fp {
+        Fp(h)
+    }
+
     /// The hash so far.
     pub fn get(&self) -> u64 {
         self.0
@@ -172,7 +177,7 @@ impl Engine {
     }
 
     /// Adds a meaning.
-    fn fp_meaning(&self, h: &mut Fp, m: &Meaning) {
+    pub(crate) fn fp_meaning(&self, h: &mut Fp, m: &Meaning) {
         h.u(m.cmd as u64);
         h.u(m.chr.into());
         match &m.mac {
@@ -286,7 +291,7 @@ impl Engine {
     }
 
     /// Adds the node list starting at `p` (null for none).
-    fn fp_list(&self, h: &mut Fp, mut p: NodeRef) {
+    pub(crate) fn fp_list(&self, h: &mut Fp, mut p: NodeRef) {
         while !p.is_null() {
             self.fp_node(h, p);
             p = self.nodes.next(p);
@@ -408,7 +413,7 @@ impl Engine {
     }
 
     /// Adds a saved or current value.
-    fn fp_val(&self, h: &mut Fp, v: &Val) {
+    pub(crate) fn fp_val(&self, h: &mut Fp, v: &Val) {
         match v {
             Val::Meaning(m) => self.fp_meaning(h, m),
             Val::Node(p) => self.fp_list(h, *p),
@@ -457,7 +462,7 @@ impl Engine {
     }
 
     /// The control sequences and their meanings.
-    fn fp_meanings(&self) -> u64 {
+    pub(crate) fn fp_meanings(&self) -> u64 {
         let mut h = Fp::default();
         h.u(self.hash.len() as u64);
         for (name, kind) in self.hash.entries() {
@@ -472,7 +477,7 @@ impl Engine {
     }
 
     /// Parameters, registers and code tables.
-    fn fp_registers(&self) -> u64 {
+    pub(crate) fn fp_registers(&self) -> u64 {
         let mut h = Fp::default();
         let e = &self.eqtb;
         let ints = |h: &mut Fp, v: &[crate::eqtb::Slot<i32>]| {
