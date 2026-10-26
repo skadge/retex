@@ -144,8 +144,11 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
     let sources = bcf_datasources(control);
     let mut out = run_if_changed(dir, job, &contents, "biber", kpse);
     if let Ok(blg) = std::fs::read(dir.join(format!("{job}.blg"))) {
-        out.diagnostics
-            .extend(biber_diagnostics(&String::from_utf8_lossy(&blg), &sources));
+        out.diagnostics.extend(biber_diagnostics(
+            &String::from_utf8_lossy(&blg),
+            &sources,
+            dir,
+        ));
     }
     out
 }
@@ -487,7 +490,7 @@ fn explain_bibtex(d: &mut Diagnostic, excerpt: &[&str]) {
 /// The diagnostics of biber's transcript `blg` (its `ERROR -` and
 /// `WARN -` lines). `sources` are the data sources of the control file:
 /// with one, biber's temporary copies of it are named after it.
-fn biber_diagnostics(blg: &str, sources: &[String]) -> Vec<Diagnostic> {
+fn biber_diagnostics(blg: &str, sources: &[String], dir: &Path) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for line in blg.lines() {
         let (severity, msg) = if let Some((_, m)) = line.split_once("> ERROR - ") {
@@ -500,23 +503,103 @@ fn biber_diagnostics(blg: &str, sources: &[String]) -> Vec<Diagnostic> {
         if msg.starts_with("I didn't find a database entry") {
             continue;
         }
-        // `BibTeX subsystem: /tmp/biber_tmp_x/<hash>_<pid>.utf8, line 2, …`.
-        let mut msg = msg.to_owned();
-        if let Some(start) = msg.find("/biber_tmp_")
-            && let Some(len) = msg[start..].find(".utf8")
-        {
-            let begin = msg[..start].rfind(' ').map_or(0, |i| i + 1);
-            let name = match sources {
-                [one] => one.clone(),
-                _ => "a .bib file".to_owned(),
-            };
-            msg.replace_range(begin..start + len + 5, &name);
-        }
-        let mut d = Diagnostic::new(severity, msg);
+        let mut d = match msg.strip_prefix("BibTeX subsystem: ") {
+            Some(rest) => bib_syntax(severity, rest, sources, dir),
+            None => {
+                let mut d = Diagnostic::new(severity, msg);
+                // `Entry k does not parse correctly`: at the entry.
+                if let Some(key) = msg
+                    .strip_prefix("Entry ")
+                    .and_then(|r| r.strip_suffix(" does not parse correctly"))
+                {
+                    d.message = format!("entry `{key}` is left out: it does not parse");
+                    if let Some((f, n, src)) = find_entry(sources, dir, key) {
+                        d.file = Some(f);
+                        d.line = Some(n);
+                        d.source = Some(src);
+                        d.column = Some(0);
+                    }
+                }
+                d
+            }
+        };
         d.origin = Some("biber".to_owned());
         out.push(d);
     }
     out
+}
+
+/// biber's report of a syntax error in a data source, `<temporary copy>,
+/// line N, <what>` (the copy is biber's UTF-8 one: `/tmp/biber_tmp_…`),
+/// at its place in the `.bib` file, in words.
+fn bib_syntax(severity: Severity, rest: &str, sources: &[String], dir: &Path) -> Diagnostic {
+    let mut parts = rest.splitn(3, ", ");
+    let (_, line, what) = (parts.next(), parts.next(), parts.next());
+    let line: Option<u32> = line
+        .and_then(|l| l.strip_prefix("line "))
+        .and_then(|n| n.parse().ok());
+    let what = what.unwrap_or(rest);
+    // `found "@article", expected end of entry ("}" or ")") (skipping to
+    // next "@")`.
+    let found = what
+        .split_once("found \"")
+        .and_then(|(_, r)| r.split_once('"'))
+        .map(|(f, _)| f.to_owned());
+    let skipping = what.contains("(skipping to next \"@\")");
+    let mut d = if let Some(name) = what
+        .strip_prefix("warning: undefined macro \"")
+        .and_then(|r| r.strip_suffix('"'))
+    {
+        let mut d = Diagnostic::new(severity, format!("undefined @string `{name}`"));
+        d.help.push(format!(
+            "define it with @string{{{name} = {{…}}}} before it is used, or put the value in braces"
+        ));
+        d
+    } else if let Some(f) = found
+        .as_deref()
+        .filter(|_| what.contains("expected end of entry"))
+    {
+        let mut d = Diagnostic::new(severity, format!("entry not closed before `{f}`"));
+        d.help.push(
+            "close the entry before this line with `}`, or add what its last field misses \
+             (a closing brace or quote, a comma between fields)"
+                .to_owned(),
+        );
+        d
+    } else {
+        let text = what
+            .trim_start_matches("syntax error: ")
+            .trim_end_matches(" (skipping to next \"@\")");
+        Diagnostic::new(severity, format!("syntax error in the .bib file: {text}"))
+    };
+    if severity == Severity::Error {
+        d.notes.push(
+            "biber stops at a syntax error: the bibliography is empty until it is fixed".to_owned(),
+        );
+    } else if skipping {
+        d.notes.push(
+            "biber skipped from here to the next `@`: the entry it was reading is left out"
+                .to_owned(),
+        );
+    }
+    // Which source: the only one (with several, biber's copy does not say).
+    if let ([file], Some(n)) = (sources, line) {
+        d.file = Some(file.clone());
+        d.line = Some(n);
+        d.source = source_line(file, dir, n);
+        let mark = found
+            .as_deref()
+            .or_else(|| what.split('"').nth(1))
+            .filter(|m| !m.is_empty());
+        if let Some(src) = &d.source {
+            // The text found, or the start of the line.
+            d.column = Some(
+                mark.and_then(|m| src.find(m))
+                    .map_or(0, |i| src[..i].chars().count() + 1),
+            );
+        }
+    }
+    d
 }
 
 /// Runs BibTeX if its inputs changed.
@@ -681,16 +764,26 @@ mod tests {
 
     #[test]
     fn biber_transcript() {
+        let dir = std::env::temp_dir().join(format!("retex-biberblg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("refs.bib"),
+            "@book{a, title={X}\n  @article{b, title={Y}}\n",
+        )
+        .unwrap();
         let blg = "[207] Utils.pm:468> ERROR - BibTeX subsystem: \
-            /tmp/biber_tmp_uX4X/8fe4c98_3909149.utf8, line 2, syntax error\n\
+            /tmp/biber_tmp_uX4X/8fe4c98_3909149.utf8, line 2, syntax error: found \"@article\", \
+            expected end of entry (\"}\" or \")\") (skipping to next \"@\")\n\
             [208] Biber.pm:132> WARN - Duplicate entry key: 'k' in file 'refs.bib', skipping ...\n\
             [208] Biber.pm:134> INFO - WARNINGS: 1\n";
-        let ds = biber_diagnostics(blg, &["refs.bib".to_owned()]);
+        let ds = biber_diagnostics(blg, &["refs.bib".to_owned()], &dir);
+        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(ds.len(), 2);
-        assert_eq!(
-            ds[0].message,
-            "BibTeX subsystem: refs.bib, line 2, syntax error"
-        );
+        assert_eq!(ds[0].message, "entry not closed before `@article`");
+        assert_eq!(ds[0].file.as_deref(), Some("refs.bib"));
+        assert_eq!(ds[0].line, Some(2));
+        // The `@` marked.
+        assert_eq!(ds[0].column, Some(3));
         assert_eq!(ds[1].severity, Severity::Warning);
     }
 
