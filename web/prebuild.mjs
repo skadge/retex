@@ -1,0 +1,85 @@
+// Makes retex's caches with the site, so that the page does not make them
+// on its first build (the format takes seconds, the index of the fonts'
+// names a scan of all of them):
+//
+//   node web/prebuild.mjs SITE_DIR
+//
+// runs the site's module on the examples of the editor (examples.js),
+// over the site's tree, as the build worker does (tree.js), and writes
+// the format and the indexes they made to `SITE_DIR/seed/`, listed by
+// `seed/index.txt`; the worker fetches them when retex reads them. Run by
+// `cargo xtask wasm --site` when Node (18 or later) is there.
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { Exit, FileSystem, Wasi } from './wasi.js';
+import { ENV, addTree } from './tree.js';
+import { EXAMPLES } from './examples.js';
+
+const site = process.argv[2];
+if (!site) {
+  console.error('usage: node prebuild.mjs SITE_DIR');
+  process.exit(2);
+}
+const read = (path) => new Uint8Array(readFileSync(join(site, path)));
+
+const fs = new FileSystem();
+addTree(fs, readFileSync(join(site, 'tree/index.txt'), 'utf8'), read);
+fs.mkdirs('/cache');
+const module = await WebAssembly.compile(readFileSync(join(site, 'retex.wasm')));
+
+/// Builds `example` as the editor does; returns whether a PDF came out.
+async function build(name, example) {
+  const encoder = new TextEncoder();
+  for (const [path, content] of Object.entries(example.files)) {
+    fs.add(`/${path}`, typeof content === 'string' ? encoder.encode(content) : content);
+  }
+  const out = [];
+  const decoder = new TextDecoder();
+  const wasi = new Wasi({
+    fs,
+    args: ['retex', '--color=never', '--message-format=json', '-synctex=-1', example.main],
+    env: ENV,
+    stdout: (b) => out.push(decoder.decode(b, { stream: true })),
+    stderr: (b) => out.push(decoder.decode(b, { stream: true })),
+  });
+  const instance = await WebAssembly.instantiate(module, wasi.imports());
+  const started = performance.now();
+  try {
+    wasi.start(instance);
+  } catch (e) {
+    if (!(e instanceof Exit)) throw e;
+  }
+  const job = example.main.replace(/\.tex$/, '');
+  const ok = !!fs.read(`/${job}.pdf`);
+  console.error(`${name}: ${ok ? 'built' : 'no PDF'} in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  if (!ok) console.error(out.join(''));
+  // The next example starts from an empty project.
+  for (const path of [...fs.root.children.keys()]) {
+    if (path !== 'texlive' && path !== 'cache') fs.remove(`/${path}`);
+  }
+  return ok;
+}
+
+let failed = 0;
+for (const [name, example] of Object.entries(EXAMPLES)) {
+  if (!(await build(name, example))) failed++;
+}
+
+// What every project uses: the formats and the indexes of the tree (not
+// the logs, nor what belongs to one document).
+const keep = (path) => /^\/cache\/([^/]+\.fmt|kpse\/[^/]+\.idx)$/.test(path);
+const lines = [];
+let bytes = 0;
+for (const [path, file] of fs.files('/cache')) {
+  if (!keep(path)) continue;
+  const to = join(site, 'seed', path);
+  mkdirSync(dirname(to), { recursive: true });
+  const data = file.contents();
+  writeFileSync(to, data);
+  lines.push(`${data.length} ${path}`);
+  bytes += data.length;
+}
+writeFileSync(join(site, 'seed/index.txt'), `${lines.join('\n')}\n`);
+console.error(`${join(site, 'seed')}: ${lines.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
+process.exit(failed ? 1 : 0);

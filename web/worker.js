@@ -1,14 +1,13 @@
 // The build worker: retex's WebAssembly module over an in-memory file
-// system. The TeX tree is listed by `tree/index.txt`, a line per file: its
-// size and its path (under `/texlive`), then, for the small files fetched
-// with the others of their directory, the number of their pack
-// (`tree/packs/N`) and their offset in it. A file is fetched the first
-// time retex opens it, from `tree/<path>` or with its pack. The format
-// and the other caches stay in memory from build to build, and are kept
-// in the browser's cache for the next visit (under the site's build, as
-// sw.js keeps the engine: a new site makes them again).
+// system, with the TeX tree (tree.js) fetched as retex reads it. The
+// format and the other caches come with the site (made by prebuild.mjs,
+// fetched when retex reads them), stay in memory from build to build, and
+// what a build writes there is kept in the browser's cache for the next
+// visit (under the site's build, as sw.js keeps the engine: a new site
+// has new ones).
 
 import { Exit, FileSystem, Wasi } from './wasi.js';
+import { ENV, addSeed, addTree } from './tree.js';
 
 const fs = new FileSystem();
 let module = null;
@@ -67,36 +66,20 @@ function fetchSync(url, size) {
 }
 
 async function init() {
-  const [wasm, index] = await Promise.all([
+  const [wasm, index, seed] = await Promise.all([
     WebAssembly.compileStreaming(fetch('retex.wasm')),
     fetch('tree/index.txt').then((r) => r.text()),
+    // A site built without Node has none: the first build makes them.
+    fetch('seed/index.txt').then((r) => (r.ok ? r.text() : '')).catch(() => ''),
   ]);
   module = wasm;
-  let files = 0;
-  const packs = new Map();
-  const packSizes = new Map();
-  const pack = (n) => {
-    if (!packs.has(n)) packs.set(n, fetchSync(`tree/packs/${n}`, packSizes.get(n)));
-    return packs.get(n);
-  };
-  for (const line of index.split('\n')) {
-    const [size, path, n, offset] = line.split(' ');
-    if (!path) continue;
-    const bytes = Number(size);
-    let fetch;
-    if (n === undefined) {
-      fetch = () => fetchSync(`tree${path}`, bytes);
-    } else {
-      const start = Number(offset);
-      packSizes.set(n, Math.max(packSizes.get(n) ?? 0, start + bytes));
-      fetch = () => pack(n).slice(start, start + bytes);
-    }
-    fs.add(path, null, fetch, bytes);
-    files++;
-  }
+  const files = addTree(fs, index, fetchSync);
   fs.mkdirs('/cache');
   await restoreState();
-  return files;
+  // Not copied to the browser's cache unless a build changes them: the
+  // site has them.
+  for (const path of addSeed(fs, seed, fetchSync)) saved.set(path, 0n);
+  return { files, seeded: fs.lookup('/cache/lualatex.fmt') !== undefined };
 }
 
 /// The project's files written by the last build, removed from the file
@@ -127,15 +110,7 @@ async function build({ files, main, args, output }) {
   const wasi = new Wasi({
     fs,
     args: ['retex', '--color=never', ...(args ?? []), main],
-    env: {
-      HOME: '/home',
-      RETEX_CACHE: '/cache',
-      TEXMFCNF: '/texlive/texmf-dist/web2c',
-      SELFAUTOLOC: '/texlive/bin/wasm32-wasi',
-      SELFAUTODIR: '/texlive/bin',
-      SELFAUTOPARENT: '/texlive',
-      SELFAUTOGRANDPARENT: '/',
-    },
+    env: ENV,
     stdout: (b) => out.push(decoder.decode(b, { stream: true })),
     stderr: (b) => out.push(decoder.decode(b, { stream: true })),
   });
@@ -165,7 +140,7 @@ async function build({ files, main, args, output }) {
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'init') {
-      self.postMessage({ id: data.id, files: await init() });
+      self.postMessage({ id: data.id, ...(await init()) });
     } else if (data.type === 'build') {
       const result = await build(data);
       const buffers = [result.pdf, result.file, ...Object.values(result.media)].filter(Boolean).map((b) => b.buffer);

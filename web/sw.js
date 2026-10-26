@@ -1,9 +1,10 @@
 // The service worker of the editor page. It makes the page cross-origin
 // isolated, which GitLab Pages cannot do with headers of its own, so that
 // the build worker can wait for the files the page fetches for it (see
-// worker.js); and it keeps the engine and the TeX tree in the browser's
-// cache. `cargo xtask wasm --site` puts the site's build in the cache's
-// name: a new site replaces the cache.
+// worker.js); and it keeps the engine, the TeX tree and the caches made
+// with the site (the format) in the browser's cache. `cargo xtask wasm
+// --site` puts the site's build in the cache's name: a new site replaces
+// the cache.
 
 const CACHE = 'retex-@BUILD@';
 
@@ -23,7 +24,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== location.origin || event.request.method !== 'GET') return;
   event.respondWith((async () => {
-    const cached = url.pathname.endsWith('/retex.wasm') || url.pathname.includes('/tree/');
+    const cached = url.pathname.endsWith('/retex.wasm') || url.pathname.includes('/tree/')
+      || url.pathname.includes('/seed/');
     let response = cached ? await caches.match(event.request) : undefined;
     if (!response) {
       response = await fetch(event.request);

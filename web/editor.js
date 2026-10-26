@@ -84,20 +84,23 @@ worker.onmessage = ({ data }) => {
 };
 
 /// Fetches a file of the TeX tree into the shared memory the build worker
-/// waits on (see worker.js).
+/// waits on (see worker.js); again, a few times, when the network fails
+/// (observed on first visits, while many files come at once).
 async function fetchFor({ url, control, data }) {
-  try {
-    const response = await fetch(url);
-    if (response.ok) {
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      new Uint8Array(data).set(bytes.subarray(0, data.byteLength));
-      control[0] = 1;
-    } else {
+  control[0] = 2;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 250 * attempt));
+    try {
+      const response = await fetch(url);
+      if (response.ok) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        new Uint8Array(data).set(bytes.subarray(0, data.byteLength));
+        control[0] = 1;
+        break;
+      }
       control[1] = response.status;
-      control[0] = 2;
-    }
-  } catch {
-    control[0] = 2;
+      if (response.status < 500) break;
+    } catch { /* again */ }
   }
   Atomics.notify(control, 0);
 }
@@ -439,7 +442,7 @@ async function build() {
   }
   building = true;
   again = false;
-  setStatus('busy', firstBuild ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
+  setStatus('busy', firstBuild && !seeded ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
   const format = preview;
   const doc = format !== 'pdf';
   const result = await call({
@@ -455,6 +458,8 @@ async function build() {
   else exportNext?.();
 }
 let firstBuild = true;
+/// Whether the site has the format, made with it (worker.js).
+let seeded = false;
 
 /// The project's files for the worker (bytes copied: they are transferred).
 function projectFiles() {
@@ -1672,6 +1677,7 @@ function loadProject(p) {
     showProblems([], init.error);
     return;
   }
+  seeded = init.seeded;
   ready = true;
   build();
 })();

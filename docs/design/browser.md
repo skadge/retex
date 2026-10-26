@@ -118,9 +118,17 @@ embeds), now fixed.
 
 1. Run the `pages` job; check the site on GitLab Pages (compressed
    files, the service worker under the project's path), and in Safari.
-2. Build the format and the font name index with the site (in Node), and
-   fetch them instead of building them on the first visit (3 s, and a
-   scan of the fonts for `fontspec`'s names; later visits keep them).
+2. ~~Build the format with the site~~: done (2026-10-26).
+   `web/prebuild.mjs` runs the site's module in Node on the editor's
+   examples, over the site's tree, and keeps what every project uses
+   (the format, the index of the tree's `ls-R`) in `seed/`; the worker
+   fetches them when retex reads them. The tree's files have the time 0
+   in the page's file system, so the caches made from them are valid
+   there. A fresh visit's first build of the article example: 12.6 s
+   without, 9.9 s with (Chrome, local server); the rest is fetching the
+   packages it reads and its three passes. The examples use no font by
+   name, so the index of the fonts' names is still made by the first
+   document that does.
 3. A message for files outside the tree ("the browser version has no
    `mhchem`"), from an index of all of TeX Live.
 4. SyncTeX: from the PDF to the source and back.

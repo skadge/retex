@@ -21,7 +21,8 @@
 //!
 //! The module is written stripped to `<target>/wasm/retex.wasm`. With
 //! `--site DIR`, the site of the browser version is assembled in `DIR`:
-//! the module, the pages of `web/` and the TeX tree (see [`tree`]).
+//! the module, the pages of `web/`, the TeX tree (see [`tree`]) and,
+//! with Node, the format made from them (`web/prebuild.mjs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -152,8 +153,56 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
         }
     }
     std::fs::copy(module, dir.join("retex.wasm")).map_err(|e| e.to_string())?;
+    prebuild(dir, &root)?;
     eprintln!("{}: the site", dir.display());
     Ok(true)
+}
+
+/// Makes the format and the indexes of the tree with the site
+/// (`web/prebuild.mjs`, in Node: `NODE`, or `node`), so that the page
+/// fetches them instead of making them on its first build. Without Node
+/// 20 or later (WebAssembly exceptions, `crypto`), the site has none and
+/// the page makes them.
+fn prebuild(dir: &Path, root: &Path) -> Result<()> {
+    // Those of an earlier module would not fit.
+    let seed = dir.join("seed");
+    if seed.exists() {
+        std::fs::remove_dir_all(&seed).map_err(|e| format!("{}: {e}", seed.display()))?;
+    }
+    let node = std::env::var("NODE").unwrap_or_else(|_| "node".to_owned());
+    let version = Command::new(&node)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+    let major = version.as_deref().and_then(|v| {
+        v.trim_start_matches('v')
+            .split('.')
+            .next()?
+            .parse::<u32>()
+            .ok()
+    });
+    if major.is_none_or(|m| m < 20) {
+        eprintln!(
+            "warning: no Node 20 or later ({}): the site has no prebuilt format, the page \
+             makes it on its first build (set NODE to another Node)",
+            version.as_deref().unwrap_or("not found")
+        );
+        return Ok(());
+    }
+    eprintln!("$ {node} web/prebuild.mjs {}", dir.display());
+    let ok = Command::new(&node)
+        .arg(root.join("web/prebuild.mjs"))
+        .arg(dir)
+        .status()
+        .map_err(|e| format!("cannot run {node}: {e}"))?
+        .success();
+    if ok {
+        Ok(())
+    } else {
+        Err("web/prebuild.mjs failed: the examples do not build".to_owned())
+    }
 }
 
 /// FNV-1a.

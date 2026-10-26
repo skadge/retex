@@ -13,6 +13,16 @@
   popover or the problem list, or all the hints' at once.
   `--message-format=json` gives them as `fixes` (column, end_column,
   replacement).
+* The browser version fetches the LaTeX format, made with the site
+  (`cargo xtask wasm --site` runs the engine on the editor's examples in
+  Node), instead of building it on the first visit.
+* biber's syntax errors are reported at their line of the `.bib` file,
+  in words ("entry not closed before `@article`"), and marked there in
+  the browser editor; after a bibliography error, the warnings that
+  follow from it (empty bibliography, undefined citations, "Please
+  (re)run Biber") are not shown.
+* Errors no rule explains no longer show TeX's help, written for its
+  interactive dialog; "Missing } inserted" and its kind are explained.
 
 ## 1.4.0-beta.2 (2026-10-25)
 
