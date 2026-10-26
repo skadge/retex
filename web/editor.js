@@ -1181,24 +1181,38 @@ function syncFromPdf(index, x, y) {
   if (!page || !page.boxes.length) return null;
   const px = x * SP_PER_BP;
   const py = y * SP_PER_BP;
-  // The line box under the point, else the nearest one.
+  // The line box under the point, else the nearest one, the innermost
+  // (smallest) on a tie. A box taller than a few lines (made by the output
+  // routine, around the page's lines) counts only when no line is near:
+  // its line is where the output routine ran.
+  const TALL = 30 * SP_PER_BP;
   let best = null;
   let bestScore = Infinity;
+  let bestArea = Infinity;
   for (const b of page.boxes) {
     const dy = py < b.v - b.ht ? b.v - b.ht - py : py > b.v + b.dp ? py - b.v - b.dp : 0;
     const dx = px < b.h ? b.h - px : px > b.h + b.w ? px - b.h - b.w : 0;
-    const score = dy * 4 + dx + (dy === 0 && dx === 0 ? -b.w * 1e-6 : 0);
-    if (score < bestScore) {
+    const score = dy * 4 + dx + (b.ht + b.dp > TALL ? TALL : 0);
+    const area = b.w * (b.ht + b.dp);
+    if (score < bestScore || (score === bestScore && area < bestArea)) {
       bestScore = score;
+      bestArea = area;
       best = b;
     }
   }
-  // In it, the last glyph, glue or kern at or left of the point.
+  // In it, the nearest glyph, glue or kern at or left of the point (else
+  // right of it), of the box's file and not after the box's own line: a
+  // paragraph's lines carry the line where it ended, and nodes made later
+  // (by the output routine) the line where that ran.
+  const usable = best.leaves.filter((r) => r.line > 0 && (r.tag !== best.tag || !best.line || r.line <= best.line));
+  const sameFile = usable.filter((r) => r.tag === best.tag);
+  const leaves = sameFile.length ? sameFile : usable;
   let leaf = null;
-  for (const r of best.leaves) {
-    if (r.h <= px && (!leaf || r.h >= leaf.h)) leaf = r;
+  for (const r of leaves) {
+    const d = r.h <= px ? px - r.h : (r.h - px) * 4;
+    if (!leaf || d < leaf.d) leaf = { r, d };
   }
-  const r = leaf ?? best.leaves[0] ?? best;
+  const r = leaf?.r ?? best;
   const file = synctex.inputs[r.tag];
   return file && r.line > 0 ? { file, line: r.line } : null;
 }
@@ -1220,6 +1234,9 @@ function syncToPdf(file, line) {
         const x1 = hits.length ? Math.min(...hits.map((r) => r.h)) : b.h;
         const x2 = hits.length ? Math.max(...hits.map((r) => r.h + Math.max(r.w, 0))) : b.h + b.w;
         const box = { x1, x2: Math.max(x2, x1 + 4 * SP_PER_BP), y1: b.v - b.ht, y2: b.v + b.dp };
+        // The first stretch only: the lines that follow it, not the same
+        // source line's text elsewhere on the page (a footnote).
+        if (rect && box.y1 - rect.y2 > 6 * SP_PER_BP) continue;
         rect = rect ? { x1: Math.min(rect.x1, box.x1), x2: Math.max(rect.x2, box.x2), y1: Math.min(rect.y1, box.y1), y2: Math.max(rect.y2, box.y2) } : box;
       }
       if (rect) {
