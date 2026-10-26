@@ -16,6 +16,7 @@ cargo xtask corpus run --tag beamer        # entries with a tag
 cargo xtask corpus run '2104.*' siunitx    # entries by name (wildcards)
 cargo xtask corpus run --engine lualatex   # self-test: all must be identical
 cargo xtask corpus run --engine "target/release/retex profile"
+cargo xtask corpus run '24*' --prelude '\DocumentMetadata{tagging=on}'  # both engines, tagged
 cargo xtask corpus list --tag tikz-heavy
 ```
 

@@ -31,6 +31,7 @@ commands:
   run [NAME...] [--tag T]...          compile with lualatex and the candidate, compare
         [--engine CMD] [-j N] [--timeout SECS] [--dpi N] [--fresh-reference]
         [--keep] [--no-compat] [--results FILE] [--compare FILE] [--save-baseline]
+        [--prelude TEX]               TeX code both engines run before each document
   add SOURCE...                       add entries (arxiv:ID[vN], a bare arXiv id,
         [--main FILE] [--name N]      texlive:PKG.doc|PKG.source, url:URL); each is
         [--title T] [--tags A,B]      fetched, tagged and compiled with lualatex
@@ -82,6 +83,7 @@ pub fn run(mut args: Args) -> Result<bool> {
     let results = args.value(&["--results"])?;
     let compare = args.value(&["--compare"])?;
     let save_baseline = args.flag("--save-baseline");
+    let prelude = args.value(&["--prelude"])?;
     let main = args.value(&["--main"])?;
     let name = args.value(&["--name"])?;
     let title = args.value(&["--title"])?;
@@ -130,6 +132,10 @@ pub fn run(mut args: Args) -> Result<bool> {
             let selected: Vec<(Entry, PathBuf)> = entries
                 .into_iter()
                 .filter_map(|e| entry_dir(&e).map(|d| (e, d)))
+                .map(|(mut e, d)| {
+                    e.prelude = prelude.clone();
+                    (e, d)
+                })
                 .collect();
             let engine = engine
                 .unwrap_or_else(|| root.join("target/release/retex").to_string_lossy().into());
@@ -138,6 +144,8 @@ pub fn run(mut args: Args) -> Result<bool> {
             let classic = engine.program_name().starts_with("lua");
             let baseline = match compare {
                 Some(f) => Some(cwd.join(f)),
+                // The baseline is of the documents as they are.
+                None if prelude.is_some() => None,
                 None => Some(root.join("bench/corpus-baseline.json")).filter(|p| p.is_file()),
             };
             let opts = run::RunOptions {

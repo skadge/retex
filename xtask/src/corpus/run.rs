@@ -295,14 +295,24 @@ pub fn lualatex_version() -> String {
 
 fn reference_key(entry: &Entry, version: &str) -> String {
     format!(
-        "{} {} {} {DRIVER_VERSION} {:?}",
-        entry.sha256, entry.main, version, entry.prepare
+        "{} {} {} {DRIVER_VERSION} {:?} {:?}",
+        entry.sha256, entry.main, version, entry.prepare, entry.prelude
     )
+}
+
+/// Where an entry's reference is cached: with a prelude, apart from the
+/// plain one.
+fn reference_dir(entry: &Entry, cache: &Path) -> PathBuf {
+    let dir = match &entry.prelude {
+        Some(p) => cache.join(format!("reference-{:016x}", fnv(p.as_bytes()))),
+        None => cache.join("reference"),
+    };
+    dir.join(&entry.name)
 }
 
 /// The cached reference result of an entry, if it is up to date.
 pub fn cached_reference(entry: &Entry, cache: &Path, version: &str) -> Option<Reference> {
-    let dir = cache.join("reference").join(&entry.name);
+    let dir = reference_dir(entry, cache);
     let job = job_of(&entry.main);
     let meta = util::read_json(&dir.join("reference.json"))?;
     if meta["key"] != reference_key(entry, version) {
@@ -335,7 +345,7 @@ pub fn reference(
     if !fresh && let Some(r) = cached_reference(entry, cache, version) {
         return Ok(r);
     }
-    let dir = cache.join("reference").join(&entry.name);
+    let dir = reference_dir(entry, cache);
     let key = reference_key(entry, version);
     let job = job_of(&entry.main);
     let meta_path = dir.join("reference.json");
@@ -354,6 +364,7 @@ pub fn reference(
         extra_args: &[],
         between_passes: Some(&tools),
         prepare: &entry.prepare,
+        prelude: entry.prelude.as_deref(),
     })?;
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -543,6 +554,7 @@ fn run_entry(
             None
         },
         prepare: &entry.prepare,
+        prelude: entry.prelude.as_deref(),
     })?;
     if opts.keep {
         println!("  {}: kept {}", entry.name, side.dir.path().display());

@@ -93,6 +93,9 @@ pub struct Compile<'a> {
     /// `fixpoint`. Files a document needs that its build makes first
     /// (the beamer user guide's pictures of the themes). Not timed.
     pub prepare: &'a [String],
+    /// TeX code run before the document (`-jobname=STEM CODE\input{FILE}`):
+    /// `\DocumentMetadata{tagging=on}`, say.
+    pub prelude: Option<&'a str>,
 }
 
 /// A function run between two engine runs, with the work directory and the
@@ -213,6 +216,7 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
         extra_args: &[],
         between_passes: None,
         prepare: &[],
+        prelude: None,
     };
     let (ref_side, cand_side) = std::thread::scope(|s| {
         let r = s.spawn(|| compile(&job(&reference, "ref", opts.reference_passes)));
@@ -367,10 +371,14 @@ pub fn compile(c: &Compile) -> Result<Side> {
         passes += 1;
         let before = util::snapshot_dir(&work);
         let mut cmd = c.engine.command();
-        cmd.args(c.extra_args)
-            .arg("-interaction=nonstopmode")
-            .arg(&file_name)
-            .current_dir(&work);
+        cmd.args(c.extra_args).arg("-interaction=nonstopmode");
+        match c.prelude {
+            Some(code) => cmd
+                .arg(format!("-jobname={stem}"))
+                .arg(format!("{code}\\input{{{file_name}}}")),
+            None => cmd.arg(&file_name),
+        };
+        cmd.current_dir(&work);
         util::deterministic_env(&mut cmd);
         let terminal = work.join(format!(".xtask-terminal-{passes}.txt"));
         let outcome = util::run_logged(&mut cmd, &terminal, c.timeout)?;

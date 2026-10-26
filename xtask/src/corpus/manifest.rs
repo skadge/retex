@@ -33,6 +33,9 @@ pub struct Entry {
     /// Jobs each engine runs before the document, `JOB=CODE` (see
     /// [`crate::oracle::Compile::prepare`]).
     pub prepare: Vec<String>,
+    /// TeX code run before the document by both engines (`corpus run
+    /// --prelude`), not in the manifest.
+    pub prelude: Option<String>,
 }
 
 /// Where an archive is downloaded from.
@@ -403,6 +406,7 @@ mod tests {
             exclude: Some("lualatex fails".into()),
             timeout: Some(1200),
             prepare: vec!["a=\\def\\x{y}\\input{b}".into()],
+            prelude: None,
         };
         let text = format!("# comment\n\n{}", e.to_toml());
         assert_eq!(parse(&text).unwrap(), vec![e]);
