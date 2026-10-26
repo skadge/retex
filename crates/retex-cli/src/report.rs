@@ -755,8 +755,7 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         watch_header(&mut out, &s, w, clear);
     }
     let ctx = crate::explain::Context::current();
-    let mut all = crate::explain::explain(diagnostics, &ctx);
-    all.extend(tools.iter().cloned());
+    let all = crate::explain::with_tools(diagnostics, tools, &ctx);
     let errors: Vec<&Diagnostic> = all
         .iter()
         .filter(|d| d.severity == Severity::Error)
@@ -862,8 +861,7 @@ fn json_span(d: &Diagnostic) -> Option<(usize, usize)> {
 /// `finished` record.
 fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
     let ctx = crate::explain::Context::current();
-    let mut all = crate::explain::explain(diagnostics, &ctx);
-    all.extend(tools.iter().cloned());
+    let all = crate::explain::with_tools(diagnostics, tools, &ctx);
     let cwd = std::env::current_dir().unwrap_or_default();
     for d in &all {
         let keep = d.severity != Severity::Note

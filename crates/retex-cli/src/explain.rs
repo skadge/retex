@@ -129,6 +129,42 @@ struct State {
     bad_image: Option<(Option<String>, Option<u32>)>,
 }
 
+/// The diagnostics to show for the engine's `diags` and the tools' `tools`
+/// (biber, BibTeX, makeindex), these last.
+pub fn with_tools(diags: &[Diagnostic], tools: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
+    // When biber or BibTeX failed, the document's empty bibliography and
+    // undefined citations follow from the error reported: not repeated.
+    let bib_failed = tools.iter().any(|d| {
+        d.severity == Severity::Error
+            && matches!(d.origin.as_deref(), Some("biber" | "BibTeX" | "bibtex"))
+    });
+    let shown: Vec<Diagnostic> = if bib_failed {
+        diags
+            .iter()
+            .filter(|d| !follows_bib_failure(d))
+            .cloned()
+            .collect()
+    } else {
+        diags.to_vec()
+    };
+    let mut all = explain(&shown, ctx);
+    all.extend(tools.iter().cloned());
+    all
+}
+
+/// Whether `d` is what a document says when its bibliography could not be
+/// made: no bibliography, citations undefined, biber or BibTeX to be run.
+fn follows_bib_failure(d: &Diagnostic) -> bool {
+    let m = d.message.as_str();
+    d.severity == Severity::Warning
+        && (m.starts_with("Empty bibliography")
+            || m.starts_with("There were undefined references")
+            || m.starts_with("Please (re)run Biber")
+            || m.starts_with("Please (re)run BibTeX")
+            || m.starts_with("Please rerun BibTeX")
+            || (m.starts_with("Citation ") && m.contains(" undefined")))
+}
+
 /// The diagnostics to show for `diags`.
 pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = Vec::with_capacity(diags.len());
@@ -3574,5 +3610,25 @@ mod tests {
     fn distances() {
         assert_eq!(edit_distance("kitten", "sitting"), 3);
         assert_eq!(edit_distance("abc", "abc"), 0);
+    }
+
+    #[test]
+    fn no_bibliography_warnings_after_a_bib_error() {
+        let ctx = Context::new(std::env::temp_dir(), None);
+        let warn = |m: &str| Diagnostic::new(Severity::Warning, m);
+        let diags = [
+            warn("Citation 'a' on page 1 undefined on input line 5."),
+            warn("Empty bibliography on input line 6."),
+            warn("There were undefined references."),
+            warn("Please (re)run Biber on the file: bb and rerun LaTeX afterwards."),
+            warn("Overfull \\hbox (3.0pt too wide) in paragraph at lines 3--4"),
+        ];
+        let mut error = Diagnostic::new(Severity::Error, "entry not closed before `@article`");
+        error.origin = Some("biber".to_owned());
+        let all = with_tools(&diags, &[error.clone()], &ctx);
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(all[1], error);
+        // Without the error, they stay.
+        assert_eq!(with_tools(&diags, &[], &ctx).len(), 5);
     }
 }
