@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0-beta.5 (2026-10-26)
+
+* The browser version's first build of a project made from an example
+  fetches the files the example reads all at once, instead of one after
+  the other as retex reads them (listed when the site is built): a
+  first visit takes about half as long.
+
 ## 1.4.0-beta.4 (2026-10-26)
 
 * The browser version could stop at its first build ("not fetched"): a
