@@ -85,23 +85,25 @@ worker.onmessage = ({ data }) => {
 
 /// Fetches a file of the TeX tree into the shared memory the build worker
 /// waits on (see worker.js); again, a few times, when the network fails
-/// (observed on first visits, while many files come at once).
+/// (Chrome cancels requests when the machine's network changes).
 async function fetchFor({ url, control, data }) {
-  control[0] = 2;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, 250 * attempt));
+  // The worker waits while `control[0]` is 0: it is set once, at the end.
+  let done = 2;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 300 * attempt));
     try {
       const response = await fetch(url);
       if (response.ok) {
         const bytes = new Uint8Array(await response.arrayBuffer());
         new Uint8Array(data).set(bytes.subarray(0, data.byteLength));
-        control[0] = 1;
+        done = 1;
         break;
       }
       control[1] = response.status;
       if (response.status < 500) break;
     } catch { /* again */ }
   }
+  Atomics.store(control, 0, done);
   Atomics.notify(control, 0);
 }
 const call = (message) => new Promise((resolve) => {

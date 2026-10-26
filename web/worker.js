@@ -65,12 +65,26 @@ function fetchSync(url, size) {
   return new Uint8Array(req.response);
 }
 
+/// `fetch(url)`, again a few times when the network fails (Chrome cancels
+/// requests when the machine's network changes: observed while Docker
+/// starts containers).
+async function fetchAgain(url) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url);
+    } catch (e) {
+      if (attempt >= 5) throw e;
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+  }
+}
+
 async function init() {
   const [wasm, index, seed] = await Promise.all([
-    WebAssembly.compileStreaming(fetch('retex.wasm')),
-    fetch('tree/index.txt').then((r) => r.text()),
+    WebAssembly.compileStreaming(fetchAgain('retex.wasm')),
+    fetchAgain('tree/index.txt').then((r) => r.text()),
     // A site built without Node has none: the first build makes them.
-    fetch('seed/index.txt').then((r) => (r.ok ? r.text() : '')).catch(() => ''),
+    fetchAgain('seed/index.txt').then((r) => (r.ok ? r.text() : '')).catch(() => ''),
   ]);
   module = wasm;
   const files = addTree(fs, index, fetchSync);
