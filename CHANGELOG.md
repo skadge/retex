@@ -1,5 +1,70 @@
 # Changelog
 
+## 1.4.0 (2026-10-26)
+
+Bibliographies and indexes without external programs, HTML and Markdown
+output, and a browser editor that marks the problems in the source,
+fixes them, and goes between the source and the PDF. The details are in
+the sections of the betas below.
+
+Highlights since 1.3.0:
+
+* **BibTeX, biber and makeindex in process**: retex reimplements the
+  three tools, with the same output byte for byte on almost all of their
+  test cases (BibTeX 1249 of 1249, biber 148 of 149, makeindex 546 of
+  549). No external program is needed, so bibliographies and indexes
+  work in the browser editor too. biber's syntax errors are reported at
+  their line of the `.bib` file, in words.
+* **HTML and Markdown output** (experimental), from the same analysis as
+  the ODT output.
+* **The browser editor** (https://retex-ef747d.gitlab.io/):
+  - problems marked in the source (gutter icons, wavy underlines, help in
+    a popover), with fixes applied in one click or all hints at once;
+  - SyncTeX between the source and the PDF, and the PDF's links;
+  - the LaTeX format and the files each example reads come with the
+    site, so a first visit no longer builds the format: its first build
+    of the article takes about 18 s on GitLab Pages;
+  - what a build is doing shown as it runs, and the version of retex in
+    the page.
+* **Fixes**: hints retex can fix (`...` for `\dots`, `x^10`, straight
+  quotes, `{\bf …}`, a missing tie before `\ref`) and misspelled
+  commands carry the change that fixes them; `--message-format=json`
+  gives them as `fixes`, and writes `progress` records.
+* **Clearer messages**: errors no rule explains no longer show TeX's
+  help written for its interactive dialog; missing braces,
+  `\endgroup` and `\left` without `\right` are explained; after a
+  bibliography error, the warnings that follow from it are not shown.
+* **A corpus of 614 documents** (arXiv papers and CTAN manuals, the
+  beamer user guide among them) compared with lualatex's pages as
+  images (`cargo xtask corpus`): 571 of 613 identical at beta.2, up
+  from 559.
+* **Engine fixes found with the corpus**, each checked against LuaTeX:
+  - fonts: `\letterspacefont` and luaotfload's `kernfactor` and
+    `letterspace` (microtype's `\textls`), `\ignoreligaturesinfont`,
+    font names with spaces, font expansion of virtual characters,
+    kerning of substituted characters in base mode;
+  - paragraphs and math: hyphenation after explicit hyphens and around
+    formulas, hyphens in formulas, `\prevgraf`, `\predisplaysize`,
+    spacing after `\middle`, stretchy accents wider than their largest
+    variant;
+  - PDF: text extracted from TeX's dash and quote ligatures and from
+    private-use ligatures, link rectangles under
+    `\pdfextension setmatrix`;
+  - Lua: the `append_to_vlist_filter` callback and
+    `node.prepend_prevdepth` (lua-ul).
+* Faster documents with multi-stream PDF figures (2–2.5× faster clean
+  builds on a paper with 35 of them).
+* `--watch`: page checkpoints that connect late are no longer lost, so a
+  rebuild resumes from the page edited.
+
+Since 1.4.0-beta.6:
+
+* SyncTeX in the browser editor: a double-click in the PDF goes to the
+  line under it. It went to the line where LaTeX's output routine ran
+  (line 70 or 204 of the article example) because the lookup preferred
+  the widest box around the point. From the source to the PDF, the mark
+  covers the line's first stretch of text only.
+
 ## 1.4.0-beta.6 (2026-10-26)
 
 * The browser editor shows what a build is doing after "Building…": the
