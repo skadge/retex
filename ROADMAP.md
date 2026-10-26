@@ -14,7 +14,8 @@ gates as defined), `docs/design/performance.md` (P3),
 `docs/design/svg.md` (P1 and SVG output),
 `docs/design/profiling.md` (P8),
 `docs/design/packages-on-demand.md` (P2),
-`docs/design/incremental-rebuilds.md` (P4), `docs/design/lsp.md` (P7),
+`docs/design/incremental-rebuilds.md` (P4), `docs/design/figure-cache.md`
+(P5), `docs/design/lsp.md` (P7),
 `docs/design/collaboration.md`
 (editing together in the browser) and `docs/tl2026.md` (P14).
 
@@ -169,6 +170,7 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
   `fork` for the browser (`docs/design/incremental-rebuilds.md`).
 - **P5 — Automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.
+  Designed (`docs/design/figure-cache.md`).
 - **P6 — Syntax highlighting without shell escape**: minted highlighted
   natively, without Python or Pygments.
 - **P7 — A language server driven by the engine**: diagnostics, go to
