@@ -295,8 +295,8 @@ pub fn lualatex_version() -> String {
 
 fn reference_key(entry: &Entry, version: &str) -> String {
     format!(
-        "{} {} {} {DRIVER_VERSION}",
-        entry.sha256, entry.main, version
+        "{} {} {} {DRIVER_VERSION} {:?}",
+        entry.sha256, entry.main, version, entry.prepare
     )
 }
 
@@ -353,6 +353,7 @@ pub fn reference(
         copy_all: true,
         extra_args: &[],
         between_passes: Some(&tools),
+        prepare: &entry.prepare,
     })?;
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -541,6 +542,7 @@ fn run_entry(
         } else {
             None
         },
+        prepare: &entry.prepare,
     })?;
     if opts.keep {
         println!("  {}: kept {}", entry.name, side.dir.path().display());

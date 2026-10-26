@@ -30,6 +30,9 @@ pub struct Entry {
     pub exclude: Option<String>,
     /// Limit of each engine run in seconds, instead of the default.
     pub timeout: Option<u64>,
+    /// Jobs each engine runs before the document, `JOB=CODE` (see
+    /// [`crate::oracle::Compile::prepare`]).
+    pub prepare: Vec<String>,
 }
 
 /// Where an archive is downloaded from.
@@ -143,6 +146,10 @@ impl Entry {
         }
         let tags: Vec<String> = self.tags.iter().map(|t| quote(t)).collect();
         s.push_str(&format!("tags = [{}]\n", tags.join(", ")));
+        if !self.prepare.is_empty() {
+            let jobs: Vec<String> = self.prepare.iter().map(|j| quote(j)).collect();
+            s.push_str(&format!("prepare = [{}]\n", jobs.join(", ")));
+        }
         s
     }
 }
@@ -260,6 +267,7 @@ fn parse_unvalidated(text: &str) -> Result<Vec<Entry>> {
             ("exclude", Value::Str(s)) => entry.exclude = Some(s),
             ("timeout", Value::Int(t)) => entry.timeout = Some(t),
             ("tags", Value::List(l)) => entry.tags = l,
+            ("prepare", Value::List(l)) => entry.prepare = l,
             (k, _) => return Err(err(&format!("unknown key or wrong type: `{k}`"))),
         }
     }
@@ -394,6 +402,7 @@ mod tests {
             title: Some("A \\LaTeX\" paper".into()),
             exclude: Some("lualatex fails".into()),
             timeout: Some(1200),
+            prepare: vec!["a=\\def\\x{y}\\input{b}".into()],
         };
         let text = format!("# comment\n\n{}", e.to_toml());
         assert_eq!(parse(&text).unwrap(), vec![e]);

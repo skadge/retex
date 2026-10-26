@@ -88,6 +88,11 @@ pub struct Compile<'a> {
     /// Run after each engine run except the last, in the work directory with
     /// the job name: the tools a build driver runs between passes.
     pub between_passes: Option<PassHook<'a>>,
+    /// Jobs run before the document, each `JOB=CODE`: the engine runs
+    /// `CODE` (TeX code) as job `JOB`, to the fixed point with
+    /// `fixpoint`. Files a document needs that its build makes first
+    /// (the beamer user guide's pictures of the themes). Not timed.
+    pub prepare: &'a [String],
 }
 
 /// A function run between two engine runs, with the work directory and the
@@ -207,6 +212,7 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
         copy_all: false,
         extra_args: &[],
         between_passes: None,
+        prepare: &[],
     };
     let (ref_side, cand_side) = std::thread::scope(|s| {
         let r = s.spawn(|| compile(&job(&reference, "ref", opts.reference_passes)));
@@ -326,6 +332,34 @@ pub fn compile(c: &Compile) -> Result<Side> {
             || name.ends_with(".synctex.gz")
             || name.starts_with(".xtask")
     };
+    for job in c.prepare {
+        let (name, code) = job
+            .split_once('=')
+            .ok_or_else(|| format!("prepare `{job}`: expected JOB=CODE"))?;
+        for pass in 1..=MAX_PASSES {
+            let before = util::snapshot_dir(&work);
+            let mut cmd = c.engine.command();
+            cmd.args(c.extra_args)
+                .arg("-interaction=nonstopmode")
+                .arg(format!("-jobname={name}"))
+                .arg(code)
+                .current_dir(&work);
+            util::deterministic_env(&mut cmd);
+            let terminal = work.join(format!(".xtask-prepare-{name}-{pass}.txt"));
+            let outcome = util::run_logged(&mut cmd, &terminal, c.timeout)?;
+            if !c.fixpoint || outcome.status.is_none() {
+                break;
+            }
+            let after = util::snapshot_dir(&work);
+            if !after
+                .iter()
+                .filter(|(name, _)| !is_output(name))
+                .any(|(name, hash)| before.get(name) != Some(hash))
+            {
+                break;
+            }
+        }
+    }
     let start = std::time::Instant::now();
     let mut passes = 0;
     let mut exit;

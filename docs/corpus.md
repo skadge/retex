@@ -56,6 +56,11 @@ tags = ["arxiv", "cs", "article", "natbib", "microtype", "hyperref", "xcolor"]
 * **`exclude`**: why the entry is not run (lualatex fails on it, for
   example). Such entries document the attempt; `--all` includes them.
 * **`timeout`**: limit of each engine run in seconds (default 600).
+* **`prepare`**: jobs each engine runs before the document, in its
+  directory, each `JOB=CODE` (`-jobname=JOB` with `CODE` as the first
+  line), for files the document's own build makes first: the beamer user
+  guide's pictures of the themes, one small deck each. They are not
+  timed, and only the document's PDF is compared.
 
 The documents are not in the repository: their licenses vary.
 
