@@ -614,38 +614,37 @@ function showProblems(list, raw) {
 function problemItem(p, kind) {
   const li = document.createElement('li');
   li.className = kind;
-  const b = document.createElement('button');
-  b.type = 'button';
+  // The row goes to the problem's place; its place is the button for
+  // the keyboard (the fixes are buttons too, which a button cannot hold).
+  const row = document.createElement('div');
+  row.className = 'row';
   const label = document.createElement('span');
   label.className = 'kind';
   label.innerHTML = ICONS[kind];
-  label.append({ error: 'Error', warning: 'Warning', hint: 'Hint', note: 'Note', other: 'Warning' }[kind]);
+  label.append(LABELS[kind]);
   const text = document.createElement('span');
   text.className = 'text';
   text.textContent = p.message;
-  if (p.help?.length) {
-    const help = document.createElement('span');
-    help.className = 'help';
-    help.textContent = p.help[0];
-    text.append(help);
-  }
-  b.append(label, text);
-  if (p.file && p.line) {
-    const where = document.createElement('span');
-    where.className = 'where';
-    where.textContent = `${p.file}:${p.line}`;
-    b.append(where);
-    b.addEventListener('click', () => goTo(p));
-  }
-  li.append(b);
+  const help = document.createElement('span');
+  help.className = 'help';
+  if (p.help?.length) help.append(p.help[0]);
   const m = marks.get(p);
   const fixes = m ? fixButtons(m) : [];
-  if (fixes.length) {
-    const row = document.createElement('div');
-    row.className = 'fixes';
-    row.append(...fixes);
-    li.append(row);
+  help.append(...fixes);
+  if (help.childNodes.length) text.append(help);
+  row.append(label, text);
+  if (p.file && p.line) {
+    const where = document.createElement('button');
+    where.type = 'button';
+    where.className = 'where';
+    where.textContent = `${p.file}:${p.line}`;
+    row.append(where);
+    row.classList.add('goes');
+    row.addEventListener('click', (event) => {
+      if (!event.target.closest('button.fix')) goTo(p);
+    });
   }
+  li.append(row);
   return li;
 }
 
@@ -834,23 +833,25 @@ function marksAt(pos, wholeLine) {
 }
 
 /// What a fix does, in words: `Insert {}`, `Replace ... with \dots`.
-function fixLabel(f, button) {
-  const code = (text) => {
-    const c = document.createElement('code');
-    c.textContent = text;
-    return c;
-  };
-  if (!f.original) button.append('Insert ', code(f.replacement));
-  else button.append('Replace ', code(f.original), ' with ', code(f.replacement));
-}
+const fixTitle = (f) => (f.original ? `Replace ${f.original} with ${f.replacement}` : `Insert ${f.replacement}`);
 
-/// The buttons applying the fixes of `m` (alternatives: one each).
+/// Small buttons applying the fixes of `m`, set after its help: `Apply
+/// hint` for its one fix, or each alternative's text (the commands a
+/// misspelled one may be), what they change in their tooltip.
 function fixButtons(m, after) {
-  return m.fixes.filter((f) => m.applies(f)).map((f) => {
+  const fixes = m.fixes.filter((f) => m.applies(f));
+  return fixes.map((f) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'fix';
-    fixLabel(f, b);
+    b.title = fixTitle(f);
+    if (fixes.length === 1) {
+      b.textContent = m.kind === 'hint' ? 'Apply hint' : 'Apply fix';
+    } else {
+      const c = document.createElement('code');
+      c.textContent = f.replacement;
+      b.append(c);
+    }
     b.addEventListener('click', (event) => {
       event.stopPropagation();
       if (m.apply(f)) fixed();
@@ -893,19 +894,10 @@ function showPopover(list, at, focus) {
     message.textContent = m.p.message;
     head.append(kind, message);
     item.append(head);
-    for (const h of m.p.help ?? []) {
-      const help = document.createElement('p');
-      help.className = 'help';
-      help.textContent = h;
-      item.append(help);
-    }
-    const buttons = fixButtons(m, hidePopover);
-    if (buttons.length) {
-      const row = document.createElement('div');
-      row.className = 'pop-fixes';
-      row.append(...buttons);
-      item.append(row);
-    }
+    const help = document.createElement('p');
+    help.className = 'help';
+    help.append((m.p.help ?? []).join(' '), ...fixButtons(m, hidePopover));
+    if (help.childNodes.length > 1 || help.textContent) item.append(help);
     popover.append(item);
   }
   popover.hidden = false;
