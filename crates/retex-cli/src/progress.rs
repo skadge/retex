@@ -6,6 +6,11 @@
 //! to be the only one working: [`suspend`] stops the spinner's thread
 //! before the fork, [`resume`] starts it again in the pass that continues.
 //! Anything else written to stderr clears the line first ([`clear`]).
+//!
+//! With `--message-format=json`, the same progress goes to stdout as
+//! `progress` records instead (the browser editor shows them): at each
+//! pass, page and step between passes, and for the files read, at most
+//! every 100 ms.
 
 use std::io::Write;
 use std::sync::Mutex;
@@ -38,6 +43,10 @@ struct Line {
     visible: bool,
     /// The spinner frame.
     frame: usize,
+    /// The file read last (its name), while no page is shipped yet.
+    file: String,
+    /// When the last `progress` record was written.
+    recorded: Option<Instant>,
 }
 
 static LINE: Mutex<Line> = Mutex::new(Line {
@@ -52,6 +61,8 @@ static LINE: Mutex<Line> = Mutex::new(Line {
     started: None,
     visible: false,
     frame: 0,
+    file: String::new(),
+    recorded: None,
 });
 
 /// The spinner's thread, while it runs, and the process that started it
@@ -102,6 +113,8 @@ pub fn start_pass(pass: u32, reason: &str) {
     l.reason = reason.to_owned();
     l.pages = 0;
     l.paused = false;
+    l.file.clear();
+    record(&mut l, true);
 }
 
 /// The pages expected in this pass: those of the previous pass or build
@@ -112,15 +125,58 @@ pub fn expect_pages(pages: u32) {
 
 /// Shows what happens between passes (`running bibtex`).
 pub fn note(what: &str) {
-    line().reason = what.to_owned();
+    let mut l = line();
+    l.reason = what.to_owned();
+    record(&mut l, true);
 }
 
 /// `pages` were shipped so far in this pass; the engine is working again
 /// (after a terminal prompt).
 pub fn set_pages(pages: u32) {
     let mut l = line();
+    let shipped = pages != l.pages;
     l.pages = pages;
     l.paused = false;
+    if shipped {
+        l.file.clear();
+    }
+    record(&mut l, shipped);
+}
+
+/// The engine opened `file` (shown in the `progress` records until the
+/// first page).
+pub fn reading(file: &std::path::Path) {
+    let mut l = line();
+    if l.pages == 0 {
+        l.file = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        record(&mut l, false);
+    }
+}
+
+/// With `--message-format=json`: writes a `progress` record, if `now` or
+/// if the last one is 100 ms old.
+fn record(l: &mut Line, now: bool) {
+    if crate::report::config().format != crate::report::Format::Json {
+        return;
+    }
+    let due = l
+        .recorded
+        .is_none_or(|t| t.elapsed() >= Duration::from_millis(100));
+    if !now && !due {
+        return;
+    }
+    l.recorded = Some(Instant::now());
+    let text = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+    crate::json::Object::new("progress")
+        .num("pass", Some(f64::from(l.pass)))
+        .num("pages", Some(f64::from(l.pages)))
+        .num("expected", (l.expected > 0).then(|| f64::from(l.expected)))
+        .opt_str("file", text(&l.file).as_deref())
+        .opt_str("note", text(&l.reason).as_deref())
+        .emit();
 }
 
 /// Clears the line before other output on stderr; with `pause`, it stays

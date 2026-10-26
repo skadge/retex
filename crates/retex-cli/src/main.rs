@@ -621,6 +621,9 @@ struct PassResult {
 /// the errors so far.
 fn on_progress(engine: &mut Engine) {
     progress::set_pages(engine.total_pages);
+    if let Some(file) = engine.files.read_log.last() {
+        progress::reading(&file.path);
+    }
     if let Some(d) = &engine.diagnostics {
         report::live(d);
     }
@@ -1163,9 +1166,9 @@ impl Driver {
             let _hold = progress::hold(false);
             eprintln!("retex: pass {}: {changed} changed ({why})", self.pass);
         }
-        if progress::enabled() {
-            progress::start_pass(self.pass, &why);
-        } else if !self.friendly {
+        // Also for the `progress` records, without a progress line.
+        progress::start_pass(self.pass, &why);
+        if !progress::enabled() && !self.friendly {
             eprintln!(
                 "retex: rerunning (pass {}) because {changed} changed",
                 self.pass
