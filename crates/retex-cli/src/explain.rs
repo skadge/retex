@@ -564,20 +564,38 @@ fn unreadable_image(d: &mut Diagnostic, _: &Context, st: &mut State) -> bool {
     true
 }
 
-/// For errors no rule explains: TeX's help, unless it only makes sense in
-/// TeX's interactive dialog.
+/// For errors no rule explains: the help of a package's error, but not
+/// TeX's own, written for its interactive dialog in its own voice ("I've
+/// inserted something that you may have forgotten", "try typing `2'
+/// now"): that stays in the log.
 fn tex_help(d: &mut Diagnostic) {
     if d.severity != Severity::Error {
         return;
     }
     let joined = d.help.join(" ");
     let useless = joined.is_empty()
-        || joined.contains("Hercule Poirot")
+        || d.origin.is_none()
         || joined.contains("See the LaTeX manual or LaTeX Companion")
         || joined.contains("Try typing  <return>")
         || joined.contains("Type  I <command> <return>")
-        || joined.contains("Your command was ignored");
+        || joined.contains("Your command was ignored")
+        || dialog_voice(&joined);
     d.help = if useless { Vec::new() } else { vec![joined] };
+}
+
+/// Whether `help` speaks as TeX does in its dialog: in the first person,
+/// or about what to type.
+fn dialog_voice(help: &str) -> bool {
+    let words: Vec<&str> = help
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.iter().any(|w| {
+        matches!(
+            *w,
+            "I" | "I've" | "I'll" | "I'm" | "I'd" | "me" | "my" | "typing" | "type" | "Type"
+        )
+    })
 }
 
 /// Clears what TeX said and sets the new headline.
@@ -1851,6 +1869,62 @@ fn unmatched_braces(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
             );
             d.help
                 .push("check the braces and `$` of this formula".to_owned());
+            true
+        }
+        // A group ended (by an \end, a `$`, \endgroup) while a group
+        // opened inside it is still open: TeX closed that one first.
+        "Missing } inserted" => {
+            rewrite(d, "missing `}`");
+            d.notes.push(
+                "a `{` opened earlier is still open where this group or environment ends"
+                    .to_owned(),
+            );
+            d.help.push(
+                "add the `}` where the braced text ends (check the braces of the commands' \
+                 arguments before this point)"
+                    .to_owned(),
+            );
+            true
+        }
+        "Missing \\endgroup inserted" => {
+            rewrite(d, "missing \\endgroup");
+            d.notes.push(
+                "a \\begingroup opened earlier is still open where this group ends".to_owned(),
+            );
+            d.help
+                .push("add the \\endgroup that closes it before this point".to_owned());
+            true
+        }
+        "Missing \\right. inserted" => {
+            rewrite(d, "\\left without \\right");
+            d.notes.push(
+                "a \\left in this formula has no matching \\right before the formula ends"
+                    .to_owned(),
+            );
+            d.help.push(
+                "add the \\right delimiter (or \\right. for none) in the same formula, \
+                 and in the same line of an alignment"
+                    .to_owned(),
+            );
+            true
+        }
+        "Extra \\endgroup" | "Extra \\right." | "Extra \\right" => {
+            let what = d
+                .message
+                .trim_start_matches("Extra ")
+                .trim_end_matches('.')
+                .to_owned();
+            rewrite(d, format!("unmatched {what}"));
+            let opener = if what == "\\endgroup" {
+                "\\begingroup"
+            } else {
+                "\\left"
+            };
+            d.notes
+                .push(format!("this {what} has no {opener} before it"));
+            d.help.push(format!(
+                "remove it, or add the {opener} it is meant to close"
+            ));
             true
         }
         _ => false,
