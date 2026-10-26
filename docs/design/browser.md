@@ -1,7 +1,9 @@
 # retex in the browser
 
-Status: in progress (branch `browser`). The roadmap's integration target:
-a client-side editor with live preview, deployed on GitLab Pages.
+Status: experimental, published at https://retex-ef747d.gitlab.io/ by
+the `pages` job of each release (1.4.0-beta.6 on 2026-10-26). The
+roadmap's integration target: a client-side editor with live preview,
+deployed on GitLab Pages.
 
 ## What works (2026-10-24)
 
@@ -14,7 +16,7 @@ paper (acmart) 9 s and 2.8 s, beamer slides 5.2 s and 0.9 s. The pages are those
 native build. The build worker keeps retex's caches (the format, the
 index of the tree's files: 10.7 MB) in the browser's cache, under the
 site's build: after a reload, the article's first build takes 1.6 s. The `pages` job of `.gitlab-ci.yml` builds and publishes
-the site (not run yet).
+the site.
 
 ## The editor
 
@@ -116,8 +118,10 @@ embeds), now fixed.
 
 ## Next steps
 
-1. Run the `pages` job; check the site on GitLab Pages (compressed
-   files, the service worker under the project's path), and in Safari.
+1. ~~Run the `pages` job~~: done, with each release; the site works on
+   GitLab Pages (compressed files, the service worker under the
+   project's path). A fresh visit's first build of the article: 18 s
+   (beta.5). Open: Safari, not tried yet.
 2. ~~Build the format with the site~~: done (2026-10-26).
    `web/prebuild.mjs` runs the site's module in Node on the editor's
    examples, over the site's tree, and keeps what every project uses
@@ -138,7 +142,11 @@ embeds), now fixed.
    Pages, 37 s before.
 3. A message for files outside the tree ("the browser version has no
    `mhchem`"), from an index of all of TeX Live.
-4. SyncTeX: from the PDF to the source and back.
+4. ~~SyncTeX~~: done (1.4.0-beta.2): from the PDF to the source and
+   back, and the links in the preview.
+   Also done since: the problems marked in the source with their fixes
+   (beta.3), what a build is doing shown as it runs and the version in
+   the page (beta.6).
 5. Speed: snapshots without `fork` (the preamble snapshot and page
    checkpoints as memory images), size (`opt-level = "z"`, `wasm-opt`).
 6. Editing together from a shared link, without a server of ours:

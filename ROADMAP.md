@@ -44,8 +44,8 @@ gates as defined), `docs/design/performance.md` (P3),
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
 | 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
 | 1.3 | 1.3.0-alpha.1, alpha.2 and rc.1 on 2026-10-23, rc.2, rc.3 and 1.3.0 on 2026-10-24: the reworked command line, native l3regex, intarrays and pgfkeys, `retex profile` and `retex explain` (P8), experimental ODP and ODT output |
-| 1.4 | 1.4.0-beta.1 and beta.2 on 2026-10-25, beta.3 to beta.6 on 2026-10-26: BibTeX, biber and makeindex in process (no external programs, bibliographies and indexes in the browser), HTML and Markdown output, a corpus of 613 documents |
-| browser | experimental, in 1.4.0-beta.6: what a build is doing shown as it runs, problems marked in the source with their fixes, the format made with the site; SyncTeX between the source and the PDF, links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex) build in the browser; the editor runs in Chrome and Firefox, the site builds with `cargo xtask wasm --site` and is published on GitLab Pages by CI; the format made with the site (no format to build on the first visit); next: see `docs/design/browser.md` |
+| 1.4 | 1.4.0-beta.1 and beta.2 on 2026-10-25, beta.3 to beta.6 on 2026-10-26: BibTeX, biber and makeindex in process (no external programs, bibliographies and indexes in the browser), HTML and Markdown output, a corpus of 614 documents (the beamer user guide included), `progress` records in the JSON output |
+| browser | experimental, in 1.4.0-beta.6, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; next: see `docs/design/browser.md` |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/benchmarks.md); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 
@@ -132,6 +132,14 @@ compressed is the expectation, to measure first. Later documents fetch
 only their own packages and fonts (pgf is 1–2 MB uncompressed, an
 OpenType font 0.1–1 MB).
 
+Status (2026-10-26): items 1, 3, 5 and 6 are in place. Item 2 serves
+the packages from the site itself (CTAN mirrors send no CORS headers),
+the format and the files the examples read made with it. Item 4 runs
+every build whole: no checkpoints without `fork` yet. Open against the
+goal below: Safari, the cold-cache time (18 s for the article on the live
+site), the samples checked in the page, edits under a second in large
+documents.
+
 Done when: the samples and a beamer deck build in the published page with
 the same pages as the native retex (raster-identical), from a cold cache
 in a reasonable time on an ordinary connection, and an edit in a
@@ -142,13 +150,14 @@ Firefox, Chrome and Safari.
 
 Larger features first (P2, P3), then features beyond what lualatex offers
 (P4–P13), using what only an engine that knows its own state, can snapshot
-it and is fast enough to rerun constantly can do. Suggested order: the
-browser target above (P2, P10 and the preview of P4), then P5, P6, P7
-and P9.
+it and is fast enough to rerun constantly can do. The browser target
+above is in place (P10, P2's half for the browser); next P7 (designed,
+`docs/design/lsp.md`), then P5, P6 and P9.
 
 - **P2 — Packages on demand**: fetch a missing TeX Live package, cache it
   and go on, so `cargo install retex` is enough for most documents
-  (`docs/design/packages-on-demand.md`).
+  (`docs/design/packages-on-demand.md`). Not started natively; the
+  browser version fetches its packages from the site.
 - **P3 — Faster macro execution**: more native libraries (l3keys,
   transcendental l3fp functions, pgf points), then precompiled macro
   bodies, inline caches, expansion traces, and only then native code
@@ -156,15 +165,16 @@ and P9.
 - **P4 — Sub-second rebuilds and live preview**: `--watch` resumes from
   the last page checkpoint before an edit and, once the state is the
   previous build's again, writes the PDF from both builds at once, then
-  checks it (done). Next: a preview server
-  (`docs/design/incremental-rebuilds.md`).
+  checks it (done). Next: a preview server, and checkpoints without
+  `fork` for the browser (`docs/design/incremental-rebuilds.md`).
 - **P5 — Automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.
 - **P6 — Syntax highlighting without shell escape**: minted highlighted
   natively, without Python or Pygments.
 - **P7 — A language server driven by the engine**: diagnostics, go to
   definition, completion and hover from the engine's own state, natively
-  (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).
+  (`retex lsp`) and in the browser editor. Designed
+  (`docs/design/lsp.md`); next.
 - **P8 — Profiling and explaining documents**: `retex profile` (which
   packages and macros take the time) and `retex explain '\macro'` (what
   a command is and where it was defined, down to `latex.ltx` lines) are
@@ -172,9 +182,9 @@ and P9.
   (`docs/design/profiling.md`).
 - **P9 — retex as a library and a math renderer**: a Rust API with Python
   bindings; formulas to SVG at millisecond latency.
-- **P10 — WebAssembly build**: retex in the browser with P2's fetcher;
-  needs a replacement for `fork` and a file-system abstraction. Part of
-  the browser target above.
+- **P10 — WebAssembly build**: done, the browser target above (WASI,
+  an in-memory file system, files fetched from the site). Open: a
+  replacement for `fork` (snapshots as memory images), the module's size.
 - **P11 — Reproducible builds**: `retex.lock` and byte-identical PDFs
   anywhere.
 - **P12 — Accessibility checks**: PDF/UA checks of the tagged structure,
