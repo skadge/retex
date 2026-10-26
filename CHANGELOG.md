@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0-beta.4 (2026-10-26)
+
+* The browser version could stop at its first build ("not fetched"): a
+  race between the page and the build worker over a fetched file, now
+  fixed; the engine and the tree's index are fetched again when the
+  network fails, as the tree's files are.
+
 ## 1.4.0-beta.3 (2026-10-26)
 
 The browser editor marks the problems in the source and applies the
