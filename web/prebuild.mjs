@@ -7,13 +7,17 @@
 // runs the site's module on the examples of the editor (examples.js),
 // over the site's tree, as the build worker does (tree.js), and writes
 // the format and the indexes they made to `SITE_DIR/seed/`, listed by
-// `seed/index.txt`; the worker fetches them when retex reads them. Run by
-// `cargo xtask wasm --site` when Node (18 or later) is there.
+// `seed/index.txt`; the worker fetches them when retex reads them. Then
+// it builds each example again, as on a first visit, and lists what that
+// fetches (`seed/reads/EXAMPLE.txt`): the worker fetches those files all
+// at once before the first build of a project made from the example,
+// instead of one after the other as retex reads them. Run by `cargo
+// xtask wasm --site` when Node (20 or later) is there.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Exit, FileSystem, Wasi } from './wasi.js';
-import { ENV, addTree } from './tree.js';
+import { ENV, addSeed, addTree } from './tree.js';
 import { EXAMPLES } from './examples.js';
 
 const site = process.argv[2];
@@ -23,8 +27,9 @@ if (!site) {
 }
 const read = (path) => new Uint8Array(readFileSync(join(site, path)));
 
-const fs = new FileSystem();
-addTree(fs, readFileSync(join(site, 'tree/index.txt'), 'utf8'), read);
+const index = readFileSync(join(site, 'tree/index.txt'), 'utf8');
+let fs = new FileSystem();
+addTree(fs, index, read);
 fs.mkdirs('/cache');
 const module = await WebAssembly.compile(readFileSync(join(site, 'retex.wasm')));
 
@@ -82,4 +87,21 @@ for (const [path, file] of fs.files('/cache')) {
 }
 writeFileSync(join(site, 'seed/index.txt'), `${lines.join('\n')}\n`);
 console.error(`${join(site, 'seed')}: ${lines.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
+
+// What a first build of each example fetches, the seed with the tree.
+const seedIndex = `${lines.join('\n')}\n`;
+mkdirSync(join(site, 'seed/reads'), { recursive: true });
+for (const [name, example] of Object.entries(EXAMPLES)) {
+  const reads = [];
+  const record = (path) => {
+    reads.push(path);
+    return read(path);
+  };
+  fs = new FileSystem();
+  addTree(fs, index, record);
+  fs.mkdirs('/cache');
+  addSeed(fs, seedIndex, record);
+  if (!(await build(name, example))) failed++;
+  writeFileSync(join(site, 'seed/reads', `${name}.txt`), `${reads.join('\n')}\n`);
+}
 process.exit(failed ? 1 : 0);

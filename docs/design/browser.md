@@ -129,6 +129,13 @@ embeds), now fixed.
    packages it reads and its three passes. The examples use no font by
    name, so the index of the fonts' names is still made by the first
    document that does.
+   The script also lists what a first build of each example fetches
+   (`seed/reads/`); a project made from an example (the editor remembers
+   which) fetches those files all at once, eight at a time, before its
+   first build, instead of one after the other as retex reads them: the
+   article's 118 requests, 27 MB. With 100 ms added to each request by
+   the local server, a first visit takes 14 s instead of 25 s; on GitLab
+   Pages, 37 s before.
 3. A message for files outside the tree ("the browser version has no
    `mhchem`"), from an index of all of TeX Live.
 4. SyncTeX: from the PDF to the source and back.

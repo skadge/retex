@@ -49,6 +49,12 @@ async function saveState() {
 /// serves but Chrome fails once the worker has run for a few seconds
 /// without returning to its event loop (observed).
 function fetchSync(url, size) {
+  fetched.add(url);
+  const ready = prefetched.get(url);
+  if (ready) {
+    prefetched.delete(url);
+    return ready;
+  }
   if (self.crossOriginIsolated) {
     const control = new Int32Array(new SharedArrayBuffer(8));
     const data = new SharedArrayBuffer(Math.max(size, 1));
@@ -79,6 +85,37 @@ async function fetchAgain(url) {
   }
 }
 
+/// The site's files fetched so far, and those fetched ahead, not read yet.
+const fetched = new Set();
+const prefetched = new Map();
+const prefetchedFor = new Set();
+
+/// Fetches, all at once (a few at a time), the files a first build of
+/// `example` reads (seed/reads/, made with the site): on a first visit,
+/// the files retex reads one after the other would each wait for the
+/// network.
+async function prefetch(example) {
+  if (!example || prefetchedFor.has(example)) return;
+  prefetchedFor.add(example);
+  let list = '';
+  try {
+    const response = await fetchAgain(`seed/reads/${encodeURIComponent(example)}.txt`);
+    if (response.ok) list = await response.text();
+  } catch { /* none: read as retex asks */ }
+  const urls = list.split('\n').filter((url) => url && !fetched.has(url) && !prefetched.has(url));
+  let next = 0;
+  const fetchSome = async () => {
+    while (next < urls.length) {
+      const url = urls[next++];
+      try {
+        const response = await fetchAgain(url);
+        if (response.ok) prefetched.set(url, new Uint8Array(await response.arrayBuffer()));
+      } catch { /* fetched when read */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, fetchSome));
+}
+
 async function init() {
   const [wasm, index, seed] = await Promise.all([
     WebAssembly.compileStreaming(fetchAgain('retex.wasm')),
@@ -104,7 +141,8 @@ let written = new Set();
 /// its output and the PDF, or the file of another output format
 /// (`output`: its extension, with `--output-format` in `args`) and, for
 /// Markdown, its pictures.
-async function build({ files, main, args, output }) {
+async function build({ files, main, args, output, example }) {
+  await prefetch(example);
   // The project is at the root: wasi-libc resolves relative paths from
   // its current directory, `/` when a program starts.
   const encoder = new TextEncoder();

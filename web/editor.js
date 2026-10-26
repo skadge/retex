@@ -26,7 +26,9 @@ const BUILD_DELAY = 700;
 // ---------------------------------------------------------------------
 // The project, kept in IndexedDB (when the browser allows it)
 
-const project = { files: {}, main: '', open: '' };
+/// The project; `example`: the example it was made from, if it was (its
+/// first build fetches what the example reads, all at once).
+const project = { files: {}, main: '', open: '', example: '' };
 
 const store = {
   db: null,
@@ -60,7 +62,7 @@ const store = {
     this.timer = setTimeout(() => {
       try {
         this.db.transaction('projects', 'readwrite').objectStore('projects')
-          .put({ files: project.files, main: project.main, open: project.open }, 'current');
+          .put({ files: project.files, main: project.main, open: project.open, example: project.example }, 'current');
       } catch {
         // Not kept: the page still works.
       }
@@ -448,7 +450,7 @@ async function build() {
   const format = preview;
   const doc = format !== 'pdf';
   const result = await call({
-    type: 'build', files: projectFiles(), main: project.main,
+    type: 'build', files: projectFiles(), main: project.main, example: project.example,
     args: ['--message-format=json', ...(doc ? [`--output-format=${format}`] : ['-synctex=-1'])],
     output: doc ? format : undefined,
   });
@@ -1551,7 +1553,7 @@ async function exportAs(fmt) {
   exporting = true;
   setStatus('busy', `Exporting ${name}…`);
   const result = await call({
-    type: 'build', files: projectFiles(), main: project.main,
+    type: 'build', files: projectFiles(), main: project.main, example: project.example,
     args: ['--message-format=json', `--output-format=${fmt}`], output: fmt,
   });
   exporting = false;
@@ -1605,11 +1607,12 @@ for (const [key, example] of Object.entries(EXAMPLES)) {
   $('example').append(option);
 }
 $('example').addEventListener('change', (e) => {
-  const example = EXAMPLES[e.target.value];
+  const name = e.target.value;
+  const example = EXAMPLES[name];
   e.target.value = '';
   if (!example) return;
   if (Object.keys(project.files).length && !confirm('Replace the current project with this example? Its files are deleted.')) return;
-  loadProject({ files: { ...example.files }, main: example.main, open: example.main });
+  loadProject({ files: { ...example.files }, main: example.main, open: example.main, example: name });
   build();
 });
 
@@ -1653,6 +1656,7 @@ function loadProject(p) {
   project.files = p.files;
   project.main = p.main;
   project.open = p.open in p.files ? p.open : p.main;
+  project.example = p.example ?? '';
   docs.clear();
   problems = [];
   store.save();
@@ -1669,7 +1673,7 @@ function loadProject(p) {
     loadProject(saved);
   } else {
     const example = EXAMPLES.article;
-    loadProject({ files: { ...example.files }, main: example.main, open: example.main });
+    loadProject({ files: { ...example.files }, main: example.main, open: example.main, example: 'article' });
   }
   showPreviewFormat();
   setStatus('busy', 'Loading the engine…');
