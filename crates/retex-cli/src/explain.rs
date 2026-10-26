@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use retex_engine::diag::{Diagnostic, Severity};
+use retex_engine::diag::{Diagnostic, Fix, Severity};
 
 /// The document named on the command line, if any.
 static MAIN_FILE: OnceLock<String> = OnceLock::new();
@@ -1392,13 +1392,16 @@ fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
         }
         return true;
     }
+    // A known command glued to a word before names merely close to it.
+    if let Some((help, fix)) = glued_command(bare) {
+        d.help.push(help);
+        set_fixes(d, &name, vec![fix]);
+        return true;
+    }
     if !similar.is_empty() {
         d.help
             .push(format!("did you mean {}?", similar.join(" or ")));
-        return true;
-    }
-    if let Some(glued) = glued_command(bare) {
-        d.help.push(glued);
+        set_fixes(d, &name, similar);
         return true;
     }
     d.help.push(
@@ -1409,9 +1412,28 @@ fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
     true
 }
 
+/// The fixes of `d` that replace the command `name`, where its source
+/// line shows it, by each of `replacements`.
+fn set_fixes(d: &mut Diagnostic, name: &str, replacements: Vec<String>) {
+    if marked_cs(d).as_deref() != Some(name) {
+        return;
+    }
+    let len = d.source.as_deref().map_or(0, |s| s.chars().count());
+    let end = d.column.unwrap_or(0).min(len);
+    let start = end - name.chars().count();
+    d.fixes = replacements
+        .into_iter()
+        .map(|replacement| Fix {
+            start,
+            end,
+            replacement,
+        })
+        .collect();
+}
+
 /// A known command followed by letters (`\LaTeXis`): the space or braces
-/// that should separate them.
-fn glued_command(name: &str) -> Option<String> {
+/// that should separate them, and the name fixed.
+fn glued_command(name: &str) -> Option<(String, String)> {
     for known in [
         "LaTeX",
         "TeX",
@@ -1446,8 +1468,11 @@ fn glued_command(name: &str) -> Option<String> {
             && !tail.is_empty()
             && tail.chars().all(|c| c.is_ascii_alphabetic())
         {
-            return Some(format!(
-                "a command name ends at the first non-letter: write \\{known}{{}}{tail} or \\{known} {tail}"
+            return Some((
+                format!(
+                    "a command name ends at the first non-letter: write \\{known}{{}}{tail} or \\{known} {tail}"
+                ),
+                format!("\\{known}{{}}{tail}"),
             ));
         }
     }

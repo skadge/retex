@@ -165,6 +165,23 @@ pub fn diagnostic(d: &Diagnostic, hint: bool, span: Option<(usize, usize)>) -> O
         .opt_str("source", d.source.as_deref().map(str::trim_end))
         .strs("notes", &d.notes)
         .strs("help", &d.help)
+        .raw("fixes", &fixes(d))
+}
+
+/// The fixes of `d`: their columns from 1, the end excluded.
+fn fixes(d: &Diagnostic) -> String {
+    let items: Vec<String> = d
+        .fixes
+        .iter()
+        .map(|f| {
+            Object::fields()
+                .num("column", Some((f.start + 1) as f64))
+                .num("end_column", Some((f.end + 1) as f64))
+                .str("replacement", &f.replacement)
+                .finish()
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 fn place(p: &Place) -> String {
@@ -302,12 +319,18 @@ mod tests {
         d.file = Some("./f.tex".into());
         d.line = Some(5);
         d.help = vec!["did you mean \"\\textbf\"?".into()];
+        d.fixes = vec![retex_engine::diag::Fix {
+            start: 5,
+            end: 13,
+            replacement: "\\textbf".into(),
+        }];
         assert_eq!(
             diagnostic(&d, false, Some((6, 8))).finish(),
             "{\"type\":\"diagnostic\",\"severity\":\"error\",\
              \"message\":\"undefined command \\\\textbff\",\"origin\":null,\"file\":\"f.tex\",\
              \"line\":5,\"column\":6,\"end_column\":14,\"source\":null,\"notes\":[],\
-             \"help\":[\"did you mean \\\"\\\\textbf\\\"?\"]}"
+             \"help\":[\"did you mean \\\"\\\\textbf\\\"?\"],\
+             \"fixes\":[{\"column\":6,\"end_column\":14,\"replacement\":\"\\\\textbf\"}]}"
         );
         assert_eq!(
             Object::new("finished")

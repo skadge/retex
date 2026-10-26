@@ -45,6 +45,21 @@ pub struct Diagnostic {
     /// undefined one), `token` (the token that caused a "Missing $"),
     /// `math_line` (where the current formula began), …
     pub facts: Vec<(String, String)>,
+    /// Changes to the source line that would fix the problem, as
+    /// alternatives (the first is the likeliest).
+    pub fixes: Vec<Fix>,
+}
+
+/// A change to the source line of a diagnostic: some of its characters
+/// replaced by others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fix {
+    /// The 0-based character offset of the first character replaced.
+    pub start: usize,
+    /// The offset after the last one (equal to `start` to insert).
+    pub end: usize,
+    /// The new text.
+    pub replacement: String,
 }
 
 impl Diagnostic {
@@ -61,6 +76,7 @@ impl Diagnostic {
             help: Vec::new(),
             notes: Vec::new(),
             facts: Vec::new(),
+            fixes: Vec::new(),
         }
     }
 

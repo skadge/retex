@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use retex_engine::diag::{Diagnostic, Severity};
+use retex_engine::diag::{Diagnostic, Fix, Severity};
 
 /// A hint: where, what, how to fix it.
 pub struct Hint {
@@ -24,6 +24,12 @@ pub struct Hint {
     pub column: usize,
     pub message: String,
     pub help: String,
+    /// The marked text, from and to 0-based character offsets, when it
+    /// is known exactly (for editors; the terminal output guesses it from
+    /// `column`).
+    pub span: Option<(usize, usize)>,
+    /// A change of the source line that does what `help` says.
+    pub fix: Option<Fix>,
 }
 
 impl Hint {
@@ -35,7 +41,25 @@ impl Hint {
         d.source = Some(self.source.clone());
         d.column = Some(self.column);
         d.help = vec![self.help.clone()];
+        d.fixes = self.fix.iter().cloned().collect();
         d
+    }
+
+    /// The hint marking the characters `start..end`.
+    fn span(mut self, start: usize, end: usize) -> Hint {
+        self.span = Some((start, end));
+        self
+    }
+
+    /// The hint with a fix: characters `start..end` replaced by
+    /// `replacement`.
+    fn fix(mut self, start: usize, end: usize, replacement: impl Into<String>) -> Hint {
+        self.fix = Some(Fix {
+            start,
+            end,
+            replacement: replacement.into(),
+        });
+        self
     }
 }
 
@@ -163,7 +187,14 @@ impl Line<'_> {
             column: end,
             message: message.into(),
             help: help.into(),
+            span: None,
+            fix: None,
         }
+    }
+
+    /// The source text of characters `start..end` (not masked).
+    fn raw(&self, start: usize, end: usize) -> String {
+        self.text.chars().skip(start).take(end - start).collect()
     }
 
     /// Whether the code part of the line contains `s` at character `i`.
@@ -495,6 +526,8 @@ fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut 
             column: col,
             message: "cleveref is loaded before hyperref".to_owned(),
             help: "load cleveref after hyperref, or its references are not links".to_owned(),
+            span: None,
+            fix: None,
         });
     }
     let later: Vec<&str> = packages[h + 1..]
@@ -517,6 +550,8 @@ fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut 
             help: "hyperref should be loaded last (except cleveref and a few others), as it \
                    changes commands of the packages loaded before it"
                 .to_owned(),
+            span: None,
+            fix: None,
         });
     }
 }
@@ -532,19 +567,31 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
         let c = chars[i];
         let math = line.math[i];
         if line.at(i, "$$") && !line.escaped(i) {
-            out.push(line.hint(
+            let hint = line.hint(
                 i + 2,
                 "`$$ … $$` is plain TeX: in LaTeX it gives wrong spacing",
                 "write display math as \\[ … \\] (or an equation environment)",
-            ));
+            );
+            // Both ends on the line: the fix.
+            let close = (i + 2..code).find(|&j| line.at(j, "$$") && !line.escaped(j));
+            out.push(match close {
+                Some(j) => {
+                    hint.span(i, j + 2)
+                        .fix(i, j + 2, format!("\\[{}\\]", line.raw(i + 2, j)))
+                }
+                None => hint.span(i, i + 2),
+            });
             return;
         }
         if line.at(i, "\\begin{eqnarray") {
-            out.push(line.hint(
-                i + 15,
-                "eqnarray puts too much space around the relation signs",
-                "use the align environment of amsmath: a &= b \\\\ c &= d",
-            ));
+            out.push(
+                line.hint(
+                    i + 15,
+                    "eqnarray puts too much space around the relation signs",
+                    "use the align environment of amsmath: a &= b \\\\ c &= d",
+                )
+                .span(i, i + 15),
+            );
             return;
         }
         if c == '\\' {
@@ -567,13 +614,30 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
             if let Some((cmd, decl)) = modern
                 && !next.is_some_and(|c| c.is_ascii_alphabetic())
             {
-                out.push(line.hint(
-                    end,
-                    format!("\\{name} is an obsolete font command"),
-                    format!(
-                        "use {cmd}, or {decl} inside a group (they combine: bold italic works)"
-                    ),
-                ));
+                let mut hint = line
+                    .hint(
+                        end,
+                        format!("\\{name} is an obsolete font command"),
+                        format!(
+                            "use {cmd}, or {decl} inside a group (they combine: bold italic works)"
+                        ),
+                    )
+                    .span(i, end);
+                // {\bf text} on one line, in text, without another of these
+                // commands inside (they do not combine): \textbf{text}.
+                if !math
+                    && i > 0
+                    && chars[i - 1] == '{'
+                    && next == Some(' ')
+                    && let Some(close) = closing_brace(chars, end, code)
+                {
+                    let inner = line.raw(end + 1, close);
+                    if !has_old_font_command(&inner) {
+                        let command = cmd.trim_end_matches("{…}");
+                        hint = hint.fix(i - 1, close + 1, format!("{command}{{{inner}}}"));
+                    }
+                }
+                out.push(hint);
                 i = end;
                 continue;
             }
@@ -585,11 +649,15 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                 && next == Some(' ')
                 && chars.get(end + 1).is_some_and(|c| c.is_alphanumeric())
             {
-                out.push(line.hint(
-                    end,
-                    format!("the space after \\{name} is swallowed"),
-                    format!("write \\{name}{{}} followed by the space (or `\\{name}\\ `)"),
-                ));
+                out.push(
+                    line.hint(
+                        end,
+                        format!("the space after \\{name} is swallowed"),
+                        format!("write \\{name}{{}} followed by the space (or `\\{name}\\ `)"),
+                    )
+                    .span(i, end)
+                    .fix(end, end, "{}"),
+                );
             }
             if name == "ref" || name == "eqref" {
                 // Figure \ref{x}: a line may break before the number.
@@ -607,11 +675,16 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                         .rev()
                         .collect();
                     if REFERENCE_WORDS.contains(&word.as_str()) {
-                        out.push(line.hint(
-                            i,
-                            format!("a line can break between `{word}` and the \\{name}"),
-                            format!("tie them: {word}~\\{name}{{…}}"),
-                        ));
+                        let start = i - 1 - word.chars().count();
+                        out.push(
+                            line.hint(
+                                i,
+                                format!("a line can break between `{word}` and the \\{name}"),
+                                format!("tie them: {word}~\\{name}{{…}}"),
+                            )
+                            .span(start, end)
+                            .fix(i - 1, i, "~"),
+                        );
                     }
                 }
             }
@@ -632,14 +705,21 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                 {
                     let first = run.chars().next().unwrap_or(' ');
                     let rest: String = run.chars().skip(1).collect();
-                    out.push(line.hint(
-                        i + 1 + run.chars().count(),
-                        format!(
-                            "`{c}{run}` sets only `{first}` as the {}",
-                            if c == '^' { "superscript" } else { "subscript" }
-                        ),
-                        format!("brace it: {c}{{{run}}} (as typed, it means {c}{{{first}}}{rest})"),
-                    ));
+                    let end = i + 1 + run.chars().count();
+                    out.push(
+                        line.hint(
+                            end,
+                            format!(
+                                "`{c}{run}` sets only `{first}` as the {}",
+                                if c == '^' { "superscript" } else { "subscript" }
+                            ),
+                            format!(
+                                "brace it: {c}{{{run}}} (as typed, it means {c}{{{first}}}{rest})"
+                            ),
+                        )
+                        .span(i, end)
+                        .fix(i + 1, end, format!("{{{run}}}")),
+                    );
                 }
             }
             // sin(x) in math: italic letters.
@@ -656,11 +736,15 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                         .get(i + word.len())
                         .is_some_and(|c| matches!(c, '(' | ' ' | '_' | '^' | '{'))
                 {
-                    out.push(line.hint(
-                        i + word.len(),
-                        format!("`{word}` in math is set as the italic letters {}", word.chars().map(|c| c.to_string()).collect::<Vec<_>>().join(" ")),
-                        format!("write \\{word} (for other names: \\operatorname{{…}} or \\DeclareMathOperator)"),
-                    ));
+                    out.push(
+                        line.hint(
+                            i + word.len(),
+                            format!("`{word}` in math is set as the italic letters {}", word.chars().map(|c| c.to_string()).collect::<Vec<_>>().join(" ")),
+                            format!("write \\{word} (for other names: \\operatorname{{…}} or \\DeclareMathOperator)"),
+                        )
+                        .span(i, i + word.len())
+                        .fix(i, i, "\\"),
+                    );
                 }
             }
             i += 1;
@@ -673,11 +757,25 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                 && chars.get(i + 1).is_some_and(|c| c.is_alphanumeric())
             {
                 if !quoted {
-                    out.push(line.hint(
+                    let hint = line.hint(
                         i + 1,
                         "straight double quote in text",
                         "write ``quoted'' (two backquotes, two apostrophes), or \\enquote{quoted} with csquotes",
-                    ));
+                    );
+                    // The closing quote on the line: the fix.
+                    let close = (i + 2..code).find(|&j| {
+                        chars[j] == '"'
+                            && !chars[j - 1].is_whitespace()
+                            && !line.escaped(j)
+                            && !chars.get(j + 1).is_some_and(|c| c.is_alphanumeric())
+                    });
+                    out.push(match close {
+                        Some(j) => {
+                            hint.span(i, j + 1)
+                                .fix(i, j + 1, format!("``{}''", line.raw(i + 1, j)))
+                        }
+                        None => hint.span(i, i + 1),
+                    });
                 }
                 quoted = true;
             }
@@ -686,22 +784,35 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
             && (i == 0 || !matches!(chars[i - 1], '.' | ','))
             && !matches!(chars.get(i + 3), Some('.' | ','))
         {
-            out.push(line.hint(
-                i + 3,
-                "three periods instead of an ellipsis",
-                "write \\dots",
-            ));
+            // \dots swallows the space after it, and takes the letters
+            // after it as part of its name.
+            let glued = chars
+                .get(i + 3)
+                .is_some_and(|c| c.is_alphabetic() || *c == ' ');
+            out.push(
+                line.hint(
+                    i + 3,
+                    "three periods instead of an ellipsis",
+                    "write \\dots",
+                )
+                .span(i, i + 3)
+                .fix(i, i + 3, if glued { "\\dots{}" } else { "\\dots" }),
+            );
             i += 3;
             continue;
         }
         if (line.at(i, "e.g. ") || line.at(i, "i.e. ")) && (i == 0 || !chars[i - 1].is_alphabetic())
         {
             let abbr: String = chars[i..i + 4].iter().collect();
-            out.push(line.hint(
-                i + 4,
-                format!("TeX puts a sentence space after the period of `{abbr}`"),
-                format!("write {abbr}\\ or {abbr}, (with a comma)"),
-            ));
+            out.push(
+                line.hint(
+                    i + 4,
+                    format!("TeX puts a sentence space after the period of `{abbr}`"),
+                    format!("write {abbr}\\ or {abbr}, (with a comma)"),
+                )
+                .span(i, i + 4)
+                .fix(i + 4, i + 5, "\\ "),
+            );
             i += 4;
             continue;
         }
@@ -735,11 +846,15 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                 && !just_before.is_some_and(|c| c.is_alphanumeric() || "[{=/:#".contains(c))
                 && !just_after.is_some_and(|c| c.is_alphanumeric() || c == ']')
             {
-                out.push(line.hint(
-                    i + 1,
-                    format!("`{before}-{after}` uses a hyphen for a range"),
-                    format!("use an en dash for ranges: {before}--{after}"),
-                ));
+                out.push(
+                    line.hint(
+                        i + 1,
+                        format!("`{before}-{after}` uses a hyphen for a range"),
+                        format!("use an en dash for ranges: {before}--{after}"),
+                    )
+                    .span(i - before.len(), i + 1 + after.len())
+                    .fix(i, i + 1, "--"),
+                );
             }
         }
         // Section 3, Figure 2: numbers that \ref would keep right.
@@ -763,11 +878,15 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                     .take_while(|c| c.is_ascii_digit() || **c == '.')
                     .collect();
                 let num = num.trim_end_matches('.');
-                out.push(line.hint(
-                    i + word.len() + num.len(),
-                    format!("hard-coded number in `{}{num}`", word),
-                    "give the target a \\label{…} and write \\ref{…} (or \\cref{…}): numbers then stay right when the document changes",
-                ));
+                let end = i + word.len() + num.len();
+                out.push(
+                    line.hint(
+                        end,
+                        format!("hard-coded number in `{}{num}`", word),
+                        "give the target a \\label{…} and write \\ref{…} (or \\cref{…}): numbers then stay right when the document changes",
+                    )
+                    .span(i, end),
+                );
             }
         }
         i += 1;
@@ -775,13 +894,51 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
     // Float placement [h] alone.
     for env in ["figure", "table"] {
         if let Some(end) = find(line, &format!("\\begin{{{env}}}[h]")) {
-            out.push(line.hint(
-                end,
-                format!("[h] alone often sends the {env} to the end of the chapter"),
-                "allow other placements: [htbp]",
-            ));
+            out.push(
+                line.hint(
+                    end,
+                    format!("[h] alone often sends the {env} to the end of the chapter"),
+                    "allow other placements: [htbp]",
+                )
+                .span(end - 3, end)
+                .fix(end - 2, end - 1, "htbp"),
+            );
         }
     }
+}
+
+/// The offset of the `}` closing the group open before `from`, on the line.
+fn closing_brace(chars: &[char], from: usize, code: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut j = from;
+    while j < code {
+        match chars[j] {
+            '\\' => j += 1,
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some(j),
+            '}' => depth -= 1,
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Whether `text` contains one of the obsolete font commands (`\bf`, …).
+fn has_old_font_command(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    (0..chars.len()).any(|i| {
+        chars[i] == '\\' && {
+            let name: String = chars[i + 1..]
+                .iter()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect();
+            matches!(
+                name.as_str(),
+                "bf" | "it" | "rm" | "sf" | "tt" | "sc" | "sl"
+            )
+        }
+    })
 }
 
 #[cfg(test)]
@@ -821,6 +978,38 @@ mod tests {
         assert_eq!(messages("as in Section 3.2 above\n").len(), 1);
         assert!(messages("% Section 3 in a comment\n").is_empty());
         assert_eq!(messages("\\LaTeX is fine\n").len(), 1);
+    }
+
+    /// The line `text` with the fix of its only hint applied.
+    fn fixed(text: &str) -> String {
+        let mut out = Vec::new();
+        file_hints("./t.tex", text, false, &mut out);
+        assert_eq!(out.len(), 1, "{text}");
+        let fix = out[0].fix.as_ref().expect("a fix");
+        let chars: Vec<char> = text.chars().collect();
+        let head: String = chars[..fix.start].iter().collect();
+        let tail: String = chars[fix.end..].iter().collect();
+        format!("{head}{}{tail}", fix.replacement)
+    }
+
+    #[test]
+    fn fixes() {
+        assert_eq!(fixed("Wait... then"), "Wait\\dots{} then");
+        assert_eq!(fixed("and so on..."), "and so on\\dots");
+        assert_eq!(fixed("a $$x+y$$ b"), "a \\[x+y\\] b");
+        assert_eq!(fixed("a {\\bf bold} b"), "a \\textbf{bold} b");
+        assert_eq!(fixed("$x^10$"), "$x^{10}$");
+        assert_eq!(fixed("$sin(x)$"), "$\\sin(x)$");
+        assert_eq!(fixed("He said \"hello\"."), "He said ``hello''.");
+        assert_eq!(fixed("See Figure \\ref{f}."), "See Figure~\\ref{f}.");
+        assert_eq!(fixed("pages 10-20"), "pages 10--20");
+        assert_eq!(fixed("as e.g. here"), "as e.g.\\ here");
+        assert_eq!(fixed("\\LaTeX is"), "\\LaTeX{} is");
+        assert_eq!(fixed("\\begin{figure}[h]"), "\\begin{figure}[htbp]");
+        // No fix where it would change the meaning.
+        let mut out = Vec::new();
+        file_hints("./t.tex", "{\\bf x \\it y}\n\\bf z\n", false, &mut out);
+        assert!(out.iter().all(|h| h.fix.is_none()));
     }
 
     #[test]

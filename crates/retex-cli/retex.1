@@ -246,7 +246,9 @@ too.
 .BR json :
 JSON Lines on the standard output, one object per event, for editors
 and other tools: \fBdiagnostic\fR (severity, message, origin, file,
-line, column, end_column, source, notes, help), \fBpass\fR (a pass
+line, column, end_column, source, notes, help, and fixes: changes of
+the line that fix the problem, each a column, an end_column and a
+replacement), \fBpass\fR (a pass
 reruns, and why), \fBbuild-started\fR (with
 .BR \-\-watch ),
 \fBfinished\fR (status, output, pages, bytes, seconds, passes, errors,

@@ -875,7 +875,11 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
     }
     for h in document_hints() {
         let d = h.diagnostic();
-        crate::json::diagnostic(&d, true, json_span(&d)).emit();
+        let span = h
+            .span
+            .map(|(a, b)| (a + 1, b - a))
+            .or_else(|| json_span(&d));
+        crate::json::diagnostic(&d, true, span).emit();
     }
     let errors = all.iter().filter(|d| d.severity == Severity::Error).count();
     let warnings = all
