@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.0-beta.3 (2026-10-26)
+
+The browser editor marks the problems in the source and applies the
+fixes retex knows, and no longer builds the LaTeX format on a first
+visit; clearer bibliography errors.
 
 * The browser editor shows the problems in the source: an icon in the
   gutter of their lines, the text they are about underlined with a wavy
