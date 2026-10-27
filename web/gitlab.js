@@ -40,8 +40,13 @@ export function parseLink(value, ref = '') {
 /// The key under which a project from GitLab is stored.
 export const projectKey = ({ instance, path }) => `gitlab:${instance}/${path}`;
 
-/// An error to show as it is.
-export class GitLabError extends Error {}
+/// An error to show as it is; `status`: GitLab's answer, if any.
+export class GitLabError extends Error {
+  constructor(message, status = 0) {
+    super(message);
+    this.status = status;
+  }
+}
 
 /// Requests sent recently to each instance (times), shared by its `Api`s:
 /// gitlab.com allows 100 API requests a minute to a user on the Free plan.
@@ -77,18 +82,25 @@ export class Api {
     times.push(this.now());
   }
 
-  /// The response to `GET /api/v4/PATH`, retried when the network fails
-  /// and, twice, a minute after GitLab's limit on requests (unless `wait`
-  /// is false); an error in words otherwise.
-  async request(path, { wait = true } = {}) {
+  /// The response to `GET /api/v4/PATH` (or `method`, with `body` sent as
+  /// JSON), retried when the network fails (a `GET`: a commit that may
+  /// have been made is not sent again) and, twice, a minute after GitLab's
+  /// limit on requests (unless `wait` is false); an error in words
+  /// otherwise.
+  async request(path, { wait = true, method = 'GET', body } = {}) {
     const headers = this.token ? { Authorization: `Bearer ${this.token}` } : {};
+    const init = { headers, method };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
     let response;
     for (let attempt = 0, limited = 0; ; attempt++) {
       await this.pace();
       try {
-        response = await this.fetch(`${this.base}/${path}`, { headers });
+        response = await this.fetch(`${this.base}/${path}`, init);
       } catch (e) {
-        if (attempt === 2) throw new GitLabError(`GitLab cannot be reached (${e.message})`);
+        if (attempt === 2 || method !== 'GET') throw new GitLabError(`GitLab cannot be reached (${e.message})`);
         await this.sleep(500 * (attempt + 1));
         continue;
       }
@@ -99,12 +111,19 @@ export class Api {
       await this.sleep(61000);
     }
     if (response.ok) return response;
-    if (response.status === 404 || response.status === 401) {
+    const { status } = response;
+    // What GitLab says of a refused change (`{ message }`).
+    const said = method === 'GET' ? '' : await response.json().then((a) => {
+      const m = a?.message ?? a?.error;
+      return typeof m === 'string' ? m : m ? JSON.stringify(m) : '';
+    }, () => '');
+    if (said && status !== 429) throw new GitLabError(said, status);
+    if (status === 404 || status === 401) {
       throw new GitLabError(this.token
         ? 'Not found, or not visible to your GitLab account'
-        : 'Not found: the project does not exist or is private');
+        : 'Not found: the project does not exist or is private', status);
     }
-    if (response.status === 403) throw new GitLabError('GitLab refused the request (403)');
+    if (status === 403) throw new GitLabError('GitLab refused the request (403)', status);
     if (response.status === 429) {
       // Retry-After is not among the headers GitLab lets a page read
       // (Node sees it).
@@ -113,13 +132,13 @@ export class Api {
       const when = !after ? 'later' : minutes <= 1 ? 'in a minute' : `in ${minutes} minutes`;
       throw new GitLabError(this.token
         ? `Too many requests to GitLab: try again ${when}`
-        : `GitLab limits requests without an account: try again ${when}, or sign in`);
+        : `GitLab limits requests without an account: try again ${when}, or sign in`, status);
     }
-    throw new GitLabError(`GitLab answered ${response.status} ${response.statusText}`);
+    throw new GitLabError(`GitLab answered ${status} ${response.statusText}`, status);
   }
 
-  async json(path) {
-    return (await this.request(path)).json();
+  async json(path, options) {
+    return (await this.request(path, options)).json();
   }
 
   async bytes(path, options) {
@@ -276,6 +295,185 @@ export function guessMain(texts) {
   const top = tex.filter((p) => !p.includes('/') && /^[^%\n]*\\documentclass/m.test(texts[p]));
   return top.find((p) => p === 'main.tex') ?? top[0]
     ?? tex.find((p) => /^[^%\n]*\\documentclass/m.test(texts[p])) ?? tex[0] ?? '';
+}
+
+// ---------------------------------------------------------------------
+// Changes, the branch's new commits, and commits
+
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+/// The git blob id of `bytes`: the SHA-1 of `blob LENGTH\0` and them, as
+/// the tree lists it.
+export async function blobId(bytes) {
+  const head = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(head.length + bytes.length);
+  all.set(head);
+  all.set(bytes, head.length);
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-1', all)));
+}
+
+/// A file's contents as committed: text (kept with `\n`) with the line
+/// endings it had (`eol`), bytes as they are.
+export function fileBytes(content, eol = '\n') {
+  if (typeof content !== 'string') return content;
+  return new TextEncoder().encode(eol === '\r\n' ? content.replace(/\n/g, '\r\n') : content);
+}
+
+/// A text file from GitLab as the editor keeps it: `{ text, eol }`, the
+/// text with `\n`, `eol` the line ending it had.
+export function fileText(bytes) {
+  const text = new TextDecoder().decode(bytes);
+  return text.includes('\r\n') ? { text: text.replace(/\r\n/g, '\n'), eol: '\r\n' } : { text, eol: '\n' };
+}
+
+/// The blob ids of the files as they are, by path, computed again only
+/// for the contents that changed.
+const known = new Map();
+async function idOf(path, content, eol) {
+  const k = known.get(path);
+  if (k && k.content === content && k.eol === eol) return k.id;
+  const id = await blobId(fileBytes(content, eol));
+  known.set(path, { content, eol, id });
+  return id;
+}
+
+/// The changes to a project from GitLab (`source`: its `blobs` at the base,
+/// `eol`, `skipped`), from the git blob ids of its files (`files`, text or
+/// bytes): `{ list, ids }`, `list` sorted by path, of `{ kind, path, from }`
+/// (`kind`: added, modified, deleted, renamed from `from`), `ids` the files'
+/// blob ids. A deleted file and an added one with the same contents are a
+/// rename. Files not loaded (over the limit) are not deleted.
+export async function changes(files, { blobs, eol = {}, skipped = [] }) {
+  const ids = {};
+  for (const [path, content] of Object.entries(files)) ids[path] = await idOf(path, content, eol[path]);
+  const list = [];
+  const added = [];
+  for (const [path, id] of Object.entries(ids)) {
+    if (!(path in blobs)) added.push(path);
+    else if (blobs[path] !== id) list.push({ kind: 'modified', path });
+  }
+  const deleted = Object.keys(blobs).filter((path) => !(path in files) && !skipped.includes(path));
+  for (const path of added) {
+    const i = deleted.findIndex((d) => blobs[d] === ids[path]);
+    if (i < 0) list.push({ kind: 'added', path });
+    else list.push({ kind: 'renamed', path, from: deleted.splice(i, 1)[0] });
+  }
+  for (const path of deleted) list.push({ kind: 'deleted', path });
+  list.sort((a, b) => a.path.localeCompare(b.path));
+  return { list, ids };
+}
+
+/// The paths a change touches.
+const touched = (c) => (c.from ? [c.path, c.from] : [c.path]);
+
+function base64(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+/// The commits API's actions for `list` (`changes`).
+export function commitActions(list, files, eol = {}) {
+  return list.map((c) => {
+    if (c.kind === 'deleted') return { action: 'delete', file_path: c.path };
+    if (c.kind === 'renamed') return { action: 'move', file_path: c.path, previous_path: c.from };
+    return {
+      action: c.kind === 'added' ? 'create' : 'update',
+      file_path: c.path,
+      content: base64(fileBytes(files[c.path], eol[c.path])),
+      encoding: 'base64',
+    };
+  });
+}
+
+/// The branch's state (`GET …/branches/:ref`): `{ head, canPush }`.
+export async function branchState(api, path, ref) {
+  const b = await api.json(`projects/${encodeURIComponent(path)}/repository/branches/${encodeURIComponent(ref)}`);
+  return { head: b.commit.id, canPush: b.can_push !== false };
+}
+
+/// What the branch's commits since the base mean for the project, with
+/// the changes made here (`list`, from `changes`): the files changed only
+/// on GitLab are taken in, those changed on both sides merged by line
+/// (text files; `merge(base, ours, theirs)` from merge.js), the others in
+/// conflict. Nothing is applied; returns `{ head, canPush, upToDate,
+/// blobs, taken, merged, conflicts }`: `blobs` the head's blob ids,
+/// `taken` the files to take by path (`{ content, eol }`, null to delete),
+/// `merged` the merged texts by path, `conflicts` `[{ path, theirs }]`
+/// (`theirs` like `taken`'s). `isText(path)` tells text files.
+export async function catchUp({ api, source, files, list, isText, merge }) {
+  const { path: project, ref, commit: base, blobs, skipped = [] } = source;
+  const id = encodeURIComponent(project);
+  const { head, canPush } = await branchState(api, project, ref);
+  if (head === base) return { head, canPush, upToDate: true, blobs, taken: {}, merged: {}, conflicts: [] };
+  const theirs = {};
+  for (const e of await api.all(`projects/${id}/repository/tree?ref=${head}&recursive=true`)) {
+    if (e.type === 'blob') theirs[e.path] = e.id;
+  }
+  const ours = new Set(list.flatMap(touched));
+  const changedThere = [...new Set([...Object.keys(blobs), ...Object.keys(theirs)])]
+    .filter((p) => blobs[p] !== theirs[p] && !skipped.includes(p));
+  const fetchFile = async (p, blob) => {
+    const bytes = await api.bytes(`projects/${id}/repository/blobs/${blob}/raw`);
+    if (!isText(p)) return { content: bytes, eol: '\n' };
+    const { text, eol } = fileText(bytes);
+    return { content: text, eol };
+  };
+  const taken = {};
+  const merged = {};
+  const conflicts = [];
+  await pool(changedThere, 8, async (p) => {
+    if (!ours.has(p)) {
+      taken[p] = theirs[p] ? await fetchFile(p, theirs[p]) : null;
+      return;
+    }
+    // Changed on both sides: the same now, merged, or in conflict.
+    const mine = p in files ? await idOf(p, files[p], source.eol?.[p]) : undefined;
+    if (mine === theirs[p]) return;
+    const their = theirs[p] ? await fetchFile(p, theirs[p]) : null;
+    if (their && p in files && blobs[p] && isText(p)) {
+      const old = await fetchFile(p, blobs[p]);
+      const m = merge(old.content, files[p], their.content);
+      if (!m.conflicts) {
+        merged[p] = m.text;
+        return;
+      }
+    }
+    conflicts.push({ path: p, theirs: their });
+  });
+  conflicts.sort((a, b) => a.path.localeCompare(b.path));
+  return { head, canPush, upToDate: false, blobs: theirs, taken, merged, conflicts };
+}
+
+/// Commits `actions` (`commitActions`) to `branch`, or to a new branch
+/// `newBranch` from commit `from` with a merge request into `branch`.
+/// Returns `{ commit, parent, webUrl, mergeRequest }` (`mergeRequest`:
+/// `{ iid, webUrl }`). GitLab's refusals are errors with its words.
+export async function commit({ api, path, branch, message, actions, newBranch = '', from = '' }) {
+  const id = encodeURIComponent(path);
+  const body = { branch: newBranch || branch, commit_message: message, actions };
+  if (newBranch) body.start_sha = from;
+  const made = await api.json(`projects/${id}/repository/commits`, { method: 'POST', body });
+  const result = { commit: made.id, parent: made.parent_ids?.[0] ?? '', webUrl: made.web_url ?? '', mergeRequest: null };
+  if (newBranch) {
+    const mr = await api.json(`projects/${id}/merge_requests`, {
+      method: 'POST',
+      body: { source_branch: newBranch, target_branch: branch, title: message.split('\n')[0], remove_source_branch: true },
+    });
+    result.mergeRequest = { iid: mr.iid, webUrl: mr.web_url };
+  }
+  return result;
+}
+
+/// The base's blob ids after a commit of `list` (`changes`, with `ids`).
+export function committedBlobs(blobs, list, ids) {
+  const out = { ...blobs };
+  for (const c of list) {
+    if (c.from) delete out[c.from];
+    if (c.kind === 'deleted') delete out[c.path];
+    else out[c.path] = ids[c.path];
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------

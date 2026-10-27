@@ -10,7 +10,10 @@ import { join } from 'node:path';
 import {
   parseLink, projectKey, gunzip, untar, loadProject, guessMain, GitLabError,
   pkce, authorizeUrl, exchangeCode, refreshToken, expired,
+  Api, blobId, fileText, changes, commitActions, catchUp, commit, committedBlobs,
 } from '../gitlab.js';
+import { merge3 } from '../merge.js';
+import { gitlabOverGit } from './fake-gitlab.mjs';
 
 test('links name a project', () => {
   assert.deepEqual(parseLink('group/project'), { instance: 'https://gitlab.com', path: 'group/project', ref: '' });
@@ -209,4 +212,189 @@ test('the archive\'s failure is said when the files one by one fail too', async 
   await assert.rejects(
     loadProject({ instance: 'https://gitlab.com', path: 'g/p', ref: '' }, { fetchImpl: gl.fetchImpl }),
     /\(the project's archive could not be used: GitLab limits requests without an account/);
+});
+
+// ---------------------------------------------------------------------
+// Changes and commits, against a fake GitLab over a real repository
+
+/// A repository with `files` on main, and its fake GitLab.
+function repository(files, options) {
+  const dir = mkdtempSync(join(tmpdir(), 'retex-repo-'));
+  for (const [p, c] of Object.entries(files)) {
+    mkdirSync(join(dir, p, '..'), { recursive: true });
+    writeFileSync(join(dir, p), c);
+  }
+  const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]).toString().trim();
+  git('init', '-q', '-b', 'main');
+  git('add', '.');
+  git('commit', '-qm', 'files');
+  /// Someone else's commit: `changed` by path (null deletes).
+  const push = (changed) => {
+    for (const [p, c] of Object.entries(changed)) {
+      if (c === null) rmSync(join(dir, p));
+      else {
+        mkdirSync(join(dir, p, '..'), { recursive: true });
+        writeFileSync(join(dir, p), c);
+      }
+    }
+    git('add', '-A');
+    git('commit', '-qm', 'theirs');
+  };
+  return { dir, git, push, gl: gitlabOverGit(dir, options), done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+const isText = (p) => /\.(tex|bib|txt)$/.test(p);
+
+/// A project loaded as the editor keeps it (editor.js's fromGitLab).
+async function open(gl, token = 't') {
+  const loaded = await loadProject({ instance: 'http://gitlab.test', path: 'g/p', ref: '' }, { token, fetchImpl: gl.fetchImpl });
+  const files = {};
+  const eol = {};
+  for (const [p, bytes] of Object.entries(loaded.files)) {
+    if (!isText(p)) files[p] = bytes;
+    else {
+      const t = fileText(bytes);
+      files[p] = t.text;
+      if (t.eol === '\r\n') eol[p] = '\r\n';
+    }
+  }
+  return { files, source: { path: 'g/p', ref: loaded.ref, commit: loaded.commit, blobs: loaded.blobs, eol, skipped: loaded.skipped } };
+}
+
+test('blob ids are git\'s', async () => {
+  const r = repository({ 'a.tex': 'Hello\n', 'crlf.tex': 'One\r\nTwo\r\n' });
+  try {
+    assert.equal(await blobId(new TextEncoder().encode('Hello\n')), r.git('rev-parse', 'HEAD:a.tex'));
+    // Unchanged files are unchanged, \r\n line endings included.
+    const p = await open(r.gl);
+    assert.equal(p.files['crlf.tex'], 'One\nTwo\n');
+    assert.deepEqual((await changes(p.files, p.source)).list, []);
+  } finally {
+    r.done();
+  }
+});
+
+test('changes: added, modified, deleted, renamed', async () => {
+  const r = repository({ 'a.tex': 'A\n', 'b.tex': 'B\n', 'c.tex': 'C\n', 'fig.png': Buffer.from([1, 2, 3]) });
+  try {
+    const p = await open(r.gl);
+    p.files['a.tex'] = 'A, changed\n';
+    delete p.files['b.tex'];
+    p.files['moved/c.tex'] = p.files['c.tex'];
+    delete p.files['c.tex'];
+    p.files['new.tex'] = 'New\n';
+    const { list } = await changes(p.files, p.source);
+    assert.deepEqual(list, [
+      { kind: 'modified', path: 'a.tex' },
+      { kind: 'deleted', path: 'b.tex' },
+      { kind: 'renamed', path: 'moved/c.tex', from: 'c.tex' },
+      { kind: 'added', path: 'new.tex' },
+    ]);
+    // Skipped files (too large to load) are not deleted.
+    delete p.files['fig.png'];
+    assert.equal((await changes(p.files, { ...p.source, skipped: ['fig.png'] })).list.length, 4);
+  } finally {
+    r.done();
+  }
+});
+
+test('a commit to the branch, then the base moves', async () => {
+  const r = repository({ 'paper.tex': 'One\r\nTwo\r\n', 'old.tex': 'Old\n', 'fig.png': Buffer.from([0, 255]) });
+  try {
+    const p = await open(r.gl);
+    p.files['paper.tex'] = 'One\nTwo, edited\n';
+    p.files['fig.png'] = new Uint8Array([9, 9, 9]);
+    p.files['moved.tex'] = p.files['old.tex'];
+    delete p.files['old.tex'];
+    const { list, ids } = await changes(p.files, p.source);
+    const api = new Api('http://gitlab.test', 't', r.gl.fetchImpl);
+    const state = await catchUp({ api, source: p.source, files: p.files, list, isText, merge: merge3 });
+    assert.ok(state.upToDate);
+    const made = await commit({ api, path: 'g/p', branch: 'main', message: 'Edits from retex', actions: commitActions(list, p.files, p.source.eol) });
+    assert.equal(made.parent, p.source.commit);
+    assert.equal(r.git('rev-parse', 'main'), made.commit);
+    // The line endings kept, the binary file as it was written.
+    assert.equal(r.git('show', 'main:paper.tex'), 'One\r\nTwo, edited');
+    assert.deepEqual([...execFileSync('git', ['-C', r.dir, 'show', 'main:fig.png'])], [9, 9, 9]);
+    assert.equal(r.git('ls-tree', '--name-only', 'main').split('\n').sort().join(' '), 'fig.png moved.tex paper.tex');
+    // The new base's blob ids are the commit's.
+    const blobs = committedBlobs(p.source.blobs, list, ids);
+    for (const path of Object.keys(blobs)) assert.equal(blobs[path], r.git('rev-parse', `main:${path}`), path);
+    assert.deepEqual((await changes(p.files, { ...p.source, commit: made.commit, blobs })).list, []);
+  } finally {
+    r.done();
+  }
+});
+
+test('catching up: their files taken, both sides merged, conflicts', async () => {
+  const text = 'one\ntwo\nthree\nfour\nfive\n';
+  const r = repository({ 'a.tex': text, 'b.tex': text, 'c.tex': text, 'd.tex': text, 'e.tex': text });
+  try {
+    const p = await open(r.gl);
+    p.files['b.tex'] = text.replace('one', 'ONE');
+    p.files['c.tex'] = text.replace('two', 'mine');
+    p.files['d.tex'] = text.replace('four', 'FOUR');
+    r.push({
+      'a.tex': text.replace('five', 'FIVE'), // theirs only
+      'b.tex': text.replace('five', 'FIVE'), // both, apart: merged
+      'c.tex': text.replace('two', 'theirs'), // both, same line: conflict
+      'd.tex': text.replace('four', 'FOUR'), // both, the same change
+      'e.tex': null, // deleted there
+      'new.tex': 'New\n', // added there
+    });
+    const { list } = await changes(p.files, p.source);
+    const api = new Api('http://gitlab.test', 't', r.gl.fetchImpl);
+    const s = await catchUp({ api, source: p.source, files: p.files, list, isText, merge: merge3 });
+    assert.ok(!s.upToDate);
+    assert.equal(s.head, r.git('rev-parse', 'main'));
+    assert.deepEqual(Object.keys(s.taken).sort(), ['a.tex', 'e.tex', 'new.tex']);
+    assert.equal(s.taken['a.tex'].content, text.replace('five', 'FIVE'));
+    assert.equal(s.taken['e.tex'], null);
+    assert.deepEqual(s.merged, { 'b.tex': text.replace('one', 'ONE').replace('five', 'FIVE') });
+    assert.deepEqual(s.conflicts.map((c) => c.path), ['c.tex']);
+    assert.equal(s.conflicts[0].theirs.content, text.replace('two', 'theirs'));
+  } finally {
+    r.done();
+  }
+});
+
+test('a new branch and a merge request, from the base', async () => {
+  const r = repository({ 'a.tex': 'A\n' });
+  try {
+    const p = await open(r.gl);
+    const base = p.source.commit;
+    r.push({ 'a.tex': 'Theirs\n' });
+    p.files['a.tex'] = 'Mine\n';
+    const { list } = await changes(p.files, p.source);
+    const api = new Api('http://gitlab.test', 't', r.gl.fetchImpl);
+    const made = await commit({ api, path: 'g/p', branch: 'main', message: 'Mine\n\nFrom retex', actions: commitActions(list, p.files), newBranch: 'retex-edits', from: base });
+    assert.equal(made.parent, base);
+    assert.equal(r.git('show', 'retex-edits:a.tex'), 'Mine');
+    assert.equal(r.git('show', 'main:a.tex'), 'Theirs');
+    assert.deepEqual(r.gl.mergeRequests, [{ iid: 1, source: 'retex-edits', target: 'main', title: 'Mine' }]);
+    assert.equal(made.mergeRequest.iid, 1);
+    // GitLab's refusals in its words: the branch exists now.
+    await assert.rejects(
+      commit({ api, path: 'g/p', branch: 'main', message: 'Again', actions: commitActions(list, p.files), newBranch: 'retex-edits', from: base }),
+      (e) => e instanceof GitLabError && e.status === 400 && /already exists/.test(e.message));
+  } finally {
+    r.done();
+  }
+});
+
+test('a protected branch refuses commits', async () => {
+  const r = repository({ 'a.tex': 'A\n' }, { protectedBranches: ['main'] });
+  try {
+    const p = await open(r.gl);
+    p.files['a.tex'] = 'Mine\n';
+    const { list } = await changes(p.files, p.source);
+    const api = new Api('http://gitlab.test', 't', r.gl.fetchImpl);
+    const s = await catchUp({ api, source: p.source, files: p.files, list, isText, merge: merge3 });
+    assert.equal(s.canPush, false);
+    await assert.rejects(
+      commit({ api, path: 'g/p', branch: 'main', message: 'Mine', actions: commitActions(list, p.files) }),
+      (e) => e.status === 403 && /not allowed to push/.test(e.message));
+  } finally {
+    r.done();
+  }
 });
