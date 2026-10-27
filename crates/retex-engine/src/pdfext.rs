@@ -592,6 +592,7 @@ impl Engine {
     /// Makes sure the predefined colour stack 0 exists.
     pub fn pdf_ensure_colorstacks(&mut self) {
         if self.pdf.colorstacks.is_empty() {
+            self.figures.taint("makes a colour stack");
             self.pdf.colorstacks.push(ColorStack {
                 page: true,
                 mode: literal_mode::DIRECT,
@@ -604,6 +605,7 @@ impl Engine {
     /// predefined one (`\pdffeedback colorstackinit`, `pdf.newcolorstack`).
     pub fn pdf_new_colorstack(&mut self, init: Vec<u8>, page: bool, mode: u8) -> i32 {
         self.pdf_ensure_colorstacks();
+        self.figures.taint("makes a colour stack");
         self.pdf.colorstacks.push(ColorStack { page, mode, init });
         (self.pdf.colorstacks.len() - 1) as i32
     }

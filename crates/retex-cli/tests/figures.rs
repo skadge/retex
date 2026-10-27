@@ -7,17 +7,12 @@ use std::process::Command;
 const DOC: &str = "\\documentclass{article}
 \\usepackage{tikz}
 \\begin{document}
-Some text before the picture.
-
-\\begin{figure}[htbp]
-\\centering
+Some text before the picture,
 \\begin{tikzpicture}
   \\draw[thick] (0,0) rectangle (2,1);
   \\node at (1,0.5) {A node};
 \\end{tikzpicture}
-\\caption{A picture.}
-\\end{figure}
-And after it, \\begin{tikzpicture}[baseline]\\draw (0,0) circle (2pt);\\end{tikzpicture} in a line.
+and after it, \\begin{tikzpicture}[baseline]\\draw (0,0) circle (2pt);\\end{tikzpicture} in a line.
 \\end{document}
 ";
 

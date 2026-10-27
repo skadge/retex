@@ -662,14 +662,6 @@ impl Engine {
         if self.list_hash(old.nodes) != self.list_hash(new.nodes) {
             diff.push("nodes");
         }
-        match (&old.paragraph, &new.paragraph) {
-            (None, None) => {}
-            (Some(a), Some(b))
-                if self.list_hash(a.outer) == self.list_hash(b.outer)
-                    && a.prev_graf == b.prev_graf
-                    && a.clang == b.clang => {}
-            _ => diff.push("paragraph"),
-        }
         let same_names = old.names.len() == new.names.len()
             && old.names.iter().zip(&new.names).all(|(a, b)| {
                 a.0 == b.0
@@ -726,7 +718,7 @@ impl Engine {
             return Err("gives messages");
         }
         let cl = self.cur_list().clone();
-        let (nodes, paragraph) = if self.nest.len() == r.nest && cl.head == r.head {
+        let nodes = if self.nest.len() == r.nest && cl.head == r.head {
             // The nodes after the list's tail when it began, which must
             // still be in the list.
             let mut p = cl.head;
@@ -736,32 +728,13 @@ impl Engine {
             if p.is_null() {
                 return Err("changes the list before it");
             }
-            (self.nodes.copy_list(self.nodes.next(r.tail)), None)
-        } else if r.vertical
-            && self.nest.len() == r.nest + 1
-            && cl.mode == Mode::Horizontal
-            && self.nest[r.nest - 1].head == r.head
-        {
-            // It started a paragraph: what the start added to the vertical
-            // list around it (after that list's tail when the picture
-            // began, which must still be there), and the whole paragraph.
-            let outer = self.nest[r.nest - 1].clone();
-            let mut p = outer.head;
-            while p != r.tail && !p.is_null() {
-                p = self.nodes.next(p);
-            }
-            if p.is_null() {
-                return Err("changes the list before it");
-            }
-            let paragraph = crate::figfile::Paragraph {
-                outer: self.nodes.copy_list(self.nodes.next(r.tail)),
-                prev_graf: cl.prev_graf,
-                clang: cl.clang,
-            };
-            (
-                self.nodes.copy_list(self.nodes.next(cl.head)),
-                Some(paragraph),
-            )
+            self.nodes.copy_list(self.nodes.next(r.tail))
+        } else if r.vertical {
+            // It started its paragraph (pgfpicture's `\leavevmode`, at its
+            // end), which LaTeX's paragraph hooks end and start again: not
+            // replayed exactly yet (a picture in a paragraph or a formula
+            // is).
+            return Err("starts a paragraph");
         } else {
             return Err("changes the semantic nest");
         };
@@ -806,7 +779,6 @@ impl Engine {
         }
         Ok(Record {
             line: r.line,
-            paragraph,
             names,
             fonts,
             font_ids,
@@ -829,8 +801,7 @@ impl Engine {
     }
 
     /// Ends the replay of the picture with key `key`, at the end of its
-    /// group: its nodes (with the paragraph it started, as it left it:
-    /// LaTeX's paragraph hooks do not run again) and global assignments.
+    /// group: its nodes and global assignments.
     fn finish_replay(&mut self, key: u64) {
         let Some(entry) = self.figures.cache.get(&key) else {
             return;
@@ -841,25 +812,7 @@ impl Engine {
             entry.space_factor,
             entry.us,
         );
-        let paragraph = entry
-            .paragraph
-            .as_ref()
-            .map(|p| (p.outer, p.prev_graf, p.clang));
-        match paragraph {
-            Some((outer, prev_graf, clang)) => {
-                self.append_copy(outer);
-                self.push_nest(Mode::Horizontal);
-                let cl = self.cur_list_mut();
-                cl.prev_graf = prev_graf;
-                cl.clang = clang;
-                self.append_copy(nodes);
-                // As when a paragraph starts in the outer vertical mode.
-                if self.nest.len() == 2 {
-                    self.build_page_from("new_graf");
-                }
-            }
-            None => self.append_copy(nodes),
-        }
+        self.append_copy(nodes);
         for (l, v) in globals {
             let v = match v {
                 Val::Node(b) => Val::Node(self.nodes.copy_list(b)),
