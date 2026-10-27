@@ -162,6 +162,8 @@ let snapshot = null;
 
 /// The exit status of a resume whose snapshot no longer fits the files.
 const STALE = 75;
+/// The exit status of a resumed pass that calls for another.
+const RERUN = 76;
 
 /// Runs retex on the project's files (text or bytes, by path); returns
 /// its output and the PDF, or the file of another output format
@@ -228,6 +230,10 @@ async function build({ files, main, args, output, example }) {
   let resumed = false;
   if (snapshot && snapshot.key === key && !output) {
     code = await run(snapshot);
+    // Another pass: from the snapshot again, with the driver's state that
+    // the pass left (see snapshot_wasm.rs).
+    for (let pass = 0; code === RERUN && pass < 10; pass++) code = await run(snapshot);
+    fs.remove('/.retex-resume');
     resumed = code !== STALE;
     if (!resumed) {
       // The preamble's files changed: from the start, with a new snapshot.

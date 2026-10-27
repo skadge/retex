@@ -14,7 +14,10 @@
 //! auxiliary files, which `\begin{document}` reads next), then the driver
 //! goes on as after a first pass. Otherwise the module exits with
 //! [`STALE`] and the page runs the build from the start, which takes a new
-//! snapshot.
+//! snapshot. When the pass calls for another (new cross-references), the
+//! module writes the driver's state to [`STATE_FILE`] and exits with
+//! [`RERUN`]: the page resumes from the snapshot again, and the next pass
+//! goes on from that state.
 
 #![allow(unsafe_code)] // audited: see ARCHITECTURE.md
 
@@ -31,6 +34,62 @@ use crate::{Driver, PassResult};
 /// The exit code of [`retex_resume`] when the snapshot no longer fits the
 /// files: the page then runs the build from the start.
 pub const STALE: i32 = 75;
+
+/// The exit code of [`retex_resume`] when another pass is needed: the page
+/// resumes from the snapshot again.
+pub const RERUN: i32 = 76;
+
+/// Where a resumed pass leaves the driver's state for the next one (and
+/// finds it): the page removes it when the build is over.
+const STATE_FILE: &str = "/.retex-resume";
+
+/// Writes the driver's state for the next resumed pass: the pass, the time
+/// so far, what each pass wrote.
+fn save_state(driver: &Driver) {
+    let mut s = format!(
+        "{}\n{}\n",
+        driver.pass,
+        driver.started.elapsed().as_secs_f64()
+    );
+    for written in &driver.seen {
+        s.push_str("--\n");
+        for (path, hash) in written {
+            s.push_str(&format!("{hash}\t{}\n", path.display()));
+        }
+    }
+    let _ = std::fs::write(STATE_FILE, s);
+}
+
+/// Restores the driver's state left by the previous resumed pass, if any.
+fn load_state(driver: &mut Driver) {
+    let Ok(s) = std::fs::read_to_string(STATE_FILE) else {
+        return;
+    };
+    let mut lines = s.lines();
+    let (Some(Ok(pass)), Some(Ok(secs))) = (
+        lines.next().map(str::parse::<u32>),
+        lines.next().map(str::parse::<f64>),
+    ) else {
+        return;
+    };
+    driver.pass = pass;
+    if let Some(t) =
+        std::time::Instant::now().checked_sub(std::time::Duration::from_secs_f64(secs.max(0.0)))
+    {
+        driver.started = t;
+    }
+    driver.seen.clear();
+    for line in lines {
+        if line == "--" {
+            driver.seen.push(Vec::new());
+        } else if let (Some(w), Some((hash, path))) =
+            (driver.seen.last_mut(), line.split_once('\t'))
+            && let Ok(hash) = hash.parse()
+        {
+            w.push((PathBuf::from(path), hash));
+        }
+    }
+}
 
 /// What a resumed pass continues with.
 struct Taken {
@@ -140,10 +199,21 @@ pub extern "C-unwind" fn retex_resume() {
     engine.reload_inputs(reload);
     let mut driver = t.driver;
     driver.started = std::time::Instant::now();
+    load_state(&mut driver);
+    if driver.pass > 1 {
+        crate::progress::start_pass(driver.pass, "");
+    }
     let args = driver.args.clone();
     let run = engine.resume_run();
     let code = match crate::finish_pass(&args, engine, t.format, run) {
-        Ok(result) => driver.run_from(false, Some(result)),
+        Ok(result) => match driver.after_pass(result, &[]) {
+            crate::Next::Done(code) => code,
+            crate::Next::Rerun => {
+                save_state(&driver);
+                let _ = std::io::stdout().flush();
+                std::process::exit(RERUN);
+            }
+        },
         Err(code) => code,
     };
     let _ = std::io::stdout().flush();
