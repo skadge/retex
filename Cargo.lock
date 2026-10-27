@@ -892,6 +892,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "retex-lsp-wasm"
+version = "1.5.0"
+dependencies = [
+ "retex-lsp",
+]
+
+[[package]]
 name = "retex-lua"
 version = "1.5.0"
 dependencies = [

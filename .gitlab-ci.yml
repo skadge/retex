@@ -176,6 +176,8 @@ pages:
         sh -s -- -y --profile minimal --default-toolchain stable
       export PATH=$CARGO_HOME/bin:$PATH
       rustup toolchain install nightly --profile minimal --component rust-src --target wasm32-wasip1
+      # The language server's module (lsp.wasm), on stable.
+      rustup target add wasm32-unknown-unknown
       curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK/wasi-sdk-$WASI_SDK.0-x86_64-linux.tar.gz" |
         tar xz -C /opt
       export WASI_SDK_PATH=/opt/wasi-sdk-$WASI_SDK.0-x86_64-linux

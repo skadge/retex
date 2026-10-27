@@ -21,8 +21,10 @@
 //!
 //! The module is written stripped to `<target>/wasm/retex.wasm`. With
 //! `--site DIR`, the site of the browser version is assembled in `DIR`:
-//! the module, the pages of `web/`, the TeX tree (see [`tree`]) and,
-//! with Node, the format made from them (`web/prebuild.mjs`).
+//! the module, the language server's module (`retex-lsp-wasm`, for
+//! `wasm32-unknown-unknown`: plain Rust, on stable), the pages of `web/`,
+//! the TeX tree (see [`tree`]) and, with Node, the format made from them
+//! (`web/prebuild.mjs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -95,14 +97,32 @@ pub fn run(mut args: Args) -> Result<bool> {
         .len();
     eprintln!("{}: {:.1} MB", out.display(), size as f64 / 1e6);
     match site {
-        Some(dir) => assemble(&dir, &out, &target_dir),
+        Some(dir) => assemble(&dir, &out, &target_dir, &sdk),
         None => Ok(true),
     }
 }
 
 /// Assembles the site in `dir`: the module, the pages and the TeX tree.
-fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
+fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<bool> {
     let root = util::workspace_root();
+    eprintln!("$ cargo build --release --target wasm32-unknown-unknown -p retex-lsp-wasm");
+    let ok = Command::new("cargo")
+        .args(["build", "--release", "--target", "wasm32-unknown-unknown"])
+        .args(["-p", "retex-lsp-wasm"])
+        .current_dir(&root)
+        .status()
+        .map_err(|e| format!("cannot run cargo: {e}"))?
+        .success();
+    if !ok {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let lsp = dir.join("lsp.wasm");
+    strip(
+        sdk,
+        &target_dir.join("wasm32-unknown-unknown/release/retex_lsp_wasm.wasm"),
+        &lsp,
+    )?;
     eprintln!("$ cargo build --release -p retex");
     let ok = Command::new("cargo")
         .args(["build", "--release", "-p", "retex"])
@@ -131,6 +151,7 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path) -> Result<bool> {
     // The site's build: what the module and the tree are.
     let mut key = std::fs::read(dir.join("tree/index.txt")).map_err(|e| e.to_string())?;
     key.extend(std::fs::read(module).map_err(|e| e.to_string())?);
+    key.extend(std::fs::read(&lsp).map_err(|e| e.to_string())?);
     let build = format!("{:016x}", fnv(&key));
     let (shown, commit) = version(&retex, &root);
     let web = root.join("web");

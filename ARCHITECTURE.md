@@ -16,6 +16,7 @@
 | `retex-svg` | SVG output (`--output-format=svg`): the pages of the PDF file as one Inkscape-style multi-page SVG document |
 | `retex-diag` | Diagnostics: errors, warnings, notes and hints with their place, help and fixes (the engine re-exports it as `retex_engine::diag`) |
 | `retex-lsp` | The language server, without I/O (`docs/design/lsp.md`), and the hints about the source (the lint) |
+| `retex-lsp-wasm` | retex-lsp as a WebAssembly module, for the browser editor's LSP worker (not published) |
 | `retex-cli` | The `retex` binary (package `retex`), with a luatex-compatible command line |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 
@@ -172,5 +173,11 @@ mechanism.
 
 * `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
   C functions (`libmimalloc-sys`).
+
+* `retex-lsp-wasm`, module `exports`: `no_mangle` on the three functions
+  the browser's LSP worker calls. They take and return integers only:
+  the input and output buffers are `Vec`s the module owns, whose
+  addresses it gives the worker to write into and read from, so Rust
+  dereferences no pointer from outside.
 
 All other crates use `#![forbid(unsafe_code)]`.
