@@ -23,7 +23,6 @@ use crate::hash::{CsId, CsKind};
 use crate::input::{Level, LineSource};
 use crate::maincontrol::Mode;
 use crate::nodes::NodeRef;
-use crate::token::Token;
 
 /// What the cache does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -96,15 +95,6 @@ struct Recording {
     /// The fonts' identifiers when it began.
     id_cs: Vec<CsId>,
     diagnostics_len: usize,
-    /// What a paragraph started now would depend on: `\parindent`,
-    /// `\parskip`, `\everypar` and the language (compared when the
-    /// picture starts one, at its end: the replay starts it first).
-    paragraph: u64,
-    /// The paragraph it started: the depth of its `\everypar` level while
-    /// that runs, and its list's tail once it has run (the picture's nodes
-    /// follow).
-    everypar_depth: Option<usize>,
-    par_tail: Option<NodeRef>,
 }
 
 /// A picture recorded, for the statistics.
@@ -474,52 +464,15 @@ impl Engine {
             fonts_len: self.fonts.fonts.len(),
             id_cs: self.fonts.id_cs.clone(),
             diagnostics_len: self.diagnostics.as_ref().map_or(0, Vec::len),
-            paragraph: self.paragraph_state(),
-            everypar_depth: None,
-            par_tail: None,
         });
         false
     }
 
-    /// The hash of what starting a paragraph depends on.
-    fn paragraph_state(&self) -> u64 {
-        use crate::primitives_gen::{assign_dimen as dp, assign_toks};
-        let mut fp = Fp::default();
-        fp.i(self.eqtb.dimen(dp::PARINDENT).into());
-        fp.glue(&self.eqtb.glue(crate::primitives_gen::assign_glue::PARSKIP));
-        fp.tokens(self.eqtb.toks_param(assign_toks::EVERYPAR));
-        fp.u(self.cur_lang().into());
-        fp.get()
-    }
-
-    /// While recording, a paragraph was started (`everypar`: its
-    /// `\everypar` was inserted): if it is the picture's, notes where the
-    /// picture's nodes will follow.
-    pub(crate) fn figure_paragraph(&mut self, everypar: bool) {
-        let state = self.paragraph_state();
-        let depth = self.input.stack.len();
-        let tail = self.cur_list().tail;
-        let nest = self.nest.len();
-        let Some(r) = &mut self.figures.active else {
-            return;
-        };
-        if !r.vertical || nest != r.nest + 1 || r.par_tail.is_some() || r.everypar_depth.is_some() {
-            return;
-        }
-        if state != r.paragraph && !r.reasons.contains(&"starts a paragraph in another state") {
-            r.reasons.push("starts a paragraph in another state");
-        }
-        if everypar {
-            r.everypar_depth = Some(depth);
-        } else {
-            r.par_tail = Some(tail);
-        }
-    }
-
     /// While recording, a paragraph with something in it ends: if it is the
     /// one the picture is in, or one it started, its lines go to the list
-    /// around it, which a record does not hold (an empty one, which
-    /// LaTeX's `\everypar` ends at the start of a list, adds nothing).
+    /// around it, which a record does not hold (an empty one adds nothing:
+    /// LaTeX's paragraph hooks end the paragraph just started and start it
+    /// again).
     pub(crate) fn figure_paragraph_end(&mut self) {
         let nest = self.nest.len();
         // `\par` elsewhere than in a paragraph ends nothing.
@@ -533,37 +486,18 @@ impl Engine {
         }
     }
 
-    /// While recording, an `\everypar` level ends: if it is the one of the
-    /// picture's paragraph, the picture's nodes follow the list's tail.
-    pub(crate) fn figure_everypar_done(&mut self) {
-        let depth = self.input.stack.len();
-        let tail = self.cur_list().tail;
-        if let Some(r) = &mut self.figures.active
-            && r.everypar_depth == Some(depth)
-            && r.par_tail.is_none()
-        {
-            r.par_tail = Some(tail);
-            r.everypar_depth = None;
-        }
-    }
-
     /// Starts replaying the picture with key `key`: its control sequences
-    /// and fonts are made, its source is skipped up to its
-    /// `\end{tikzpicture}`, and a paragraph is started if it started one.
-    /// Returns `false` (and changes nothing that matters) if it cannot be.
+    /// and fonts are made and its source is skipped up to its
+    /// `\end{tikzpicture}`. Returns `false` (and changes nothing that
+    /// matters) if it cannot be.
     fn replay_figure(&mut self, key: u64) -> bool {
         let Some(level_index) = self.file_level() else {
             return false;
         };
-        let leavevmode = self.hash.lookup(b"leavevmode");
         let entry = &self.figures.cache[&key];
-        if entry.leave_vmode && leavevmode.is_none() {
-            return false;
-        }
         let names = entry.names.clone();
         let fonts = entry.fonts.clone();
         let font_ids = entry.font_ids.clone();
-        let leave_vmode = entry.leave_vmode;
         // The fonts first: they must get the ids they had.
         let first = self.fonts.fonts.len();
         for (k, (name, size)) in fonts.iter().enumerate() {
@@ -644,9 +578,6 @@ impl Engine {
             if let Some(slot) = self.fonts.id_cs.get_mut(f) {
                 *slot = cs;
             }
-        }
-        if leave_vmode && let Some(cs) = leavevmode {
-            self.back_list(Rc::from(vec![Token::cs(cs)]));
         }
         self.figures.replaying = Some((self.save.cur_level, key));
         true
@@ -731,8 +662,13 @@ impl Engine {
         if self.list_hash(old.nodes) != self.list_hash(new.nodes) {
             diff.push("nodes");
         }
-        if old.leave_vmode != new.leave_vmode {
-            diff.push("paragraph");
+        match (&old.paragraph, &new.paragraph) {
+            (None, None) => {}
+            (Some(a), Some(b))
+                if self.list_hash(a.outer) == self.list_hash(b.outer)
+                    && a.prev_graf == b.prev_graf
+                    && a.clang == b.clang => {}
+            _ => diff.push("paragraph"),
         }
         let same_names = old.names.len() == new.names.len()
             && old.names.iter().zip(&new.names).all(|(a, b)| {
@@ -790,7 +726,7 @@ impl Engine {
             return Err("gives messages");
         }
         let cl = self.cur_list().clone();
-        let (nodes, leave_vmode) = if self.nest.len() == r.nest && cl.head == r.head {
+        let (nodes, paragraph) = if self.nest.len() == r.nest && cl.head == r.head {
             // The nodes after the list's tail when it began, which must
             // still be in the list.
             let mut p = cl.head;
@@ -800,25 +736,35 @@ impl Engine {
             if p.is_null() {
                 return Err("changes the list before it");
             }
-            (self.nodes.next(r.tail), false)
-        } else if r.vertical && self.nest.len() == r.nest + 1 && cl.mode == Mode::Horizontal {
-            // It started a paragraph: its nodes follow what the paragraph's
-            // start and `\everypar` put there.
-            let Some(start) = r.par_tail else {
-                return Err("starts a paragraph it does not finish");
-            };
-            let mut p = cl.head;
-            while p != start && !p.is_null() {
+            (self.nodes.copy_list(self.nodes.next(r.tail)), None)
+        } else if r.vertical
+            && self.nest.len() == r.nest + 1
+            && cl.mode == Mode::Horizontal
+            && self.nest[r.nest - 1].head == r.head
+        {
+            // It started a paragraph: what the start added to the vertical
+            // list around it (after that list's tail when the picture
+            // began, which must still be there), and the whole paragraph.
+            let outer = self.nest[r.nest - 1].clone();
+            let mut p = outer.head;
+            while p != r.tail && !p.is_null() {
                 p = self.nodes.next(p);
             }
             if p.is_null() {
                 return Err("changes the list before it");
             }
-            (self.nodes.next(start), true)
+            let paragraph = crate::figfile::Paragraph {
+                outer: self.nodes.copy_list(self.nodes.next(r.tail)),
+                prev_graf: cl.prev_graf,
+                clang: cl.clang,
+            };
+            (
+                self.nodes.copy_list(self.nodes.next(cl.head)),
+                Some(paragraph),
+            )
         } else {
             return Err("changes the semantic nest");
         };
-        let nodes = self.nodes.copy_list(nodes);
         let mut names = Vec::new();
         for i in r.hash_len..self.hash.len() {
             let cs = CsId(i as u32);
@@ -860,7 +806,7 @@ impl Engine {
         }
         Ok(Record {
             line: r.line,
-            leave_vmode,
+            paragraph,
             names,
             fonts,
             font_ids,
@@ -871,8 +817,20 @@ impl Engine {
         })
     }
 
+    /// Appends a copy of the list `p` to the current list.
+    fn append_copy(&mut self, p: NodeRef) {
+        let mut p = self.nodes.copy_list(p);
+        while !p.is_null() {
+            let next = self.nodes.next(p);
+            self.nodes.set_next(p, NodeRef::NULL);
+            self.tail_append(p);
+            p = next;
+        }
+    }
+
     /// Ends the replay of the picture with key `key`, at the end of its
-    /// group: its nodes and global assignments.
+    /// group: its nodes (with the paragraph it started, as it left it:
+    /// LaTeX's paragraph hooks do not run again) and global assignments.
     fn finish_replay(&mut self, key: u64) {
         let Some(entry) = self.figures.cache.get(&key) else {
             return;
@@ -883,12 +841,24 @@ impl Engine {
             entry.space_factor,
             entry.us,
         );
-        let mut p = self.nodes.copy_list(nodes);
-        while !p.is_null() {
-            let next = self.nodes.next(p);
-            self.nodes.set_next(p, NodeRef::NULL);
-            self.tail_append(p);
-            p = next;
+        let paragraph = entry
+            .paragraph
+            .as_ref()
+            .map(|p| (p.outer, p.prev_graf, p.clang));
+        match paragraph {
+            Some((outer, prev_graf, clang)) => {
+                self.append_copy(outer);
+                self.push_nest(Mode::Horizontal);
+                let cl = self.cur_list_mut();
+                cl.prev_graf = prev_graf;
+                cl.clang = clang;
+                self.append_copy(nodes);
+                // As when a paragraph starts in the outer vertical mode.
+                if self.nest.len() == 2 {
+                    self.build_page_from("new_graf");
+                }
+            }
+            None => self.append_copy(nodes),
         }
         for (l, v) in globals {
             let v = match v {

@@ -16,15 +16,16 @@ use crate::nodes::{
 use crate::token::{Macro, Token, TokenList};
 
 /// The first bytes of a figure file, with the version of the layout.
-const MAGIC: &[u8] = b"retex figure 1\n";
+const MAGIC: &[u8] = b"retex figure 2\n";
 
 /// A recorded picture, as the cache keeps it.
 pub struct Record {
     /// The line of its `\begin{tikzpicture}` (SyncTeX lines are moved by
     /// the difference with the line it is replayed at).
     pub line: i32,
-    /// Whether a paragraph must be started first.
-    pub leave_vmode: bool,
+    /// The paragraph it started, if it began in vertical mode: its nodes are
+    /// then the paragraph's.
+    pub paragraph: Option<Paragraph>,
     /// The control sequences it made, in order, with the meanings of the
     /// frozen ones.
     pub names: Vec<(Vec<u8>, CsKind, Option<Meaning>)>,
@@ -40,6 +41,18 @@ pub struct Record {
     pub us: u64,
     /// The nodes it appended.
     pub nodes: NodeRef,
+}
+
+/// A paragraph a picture started (pgfpicture's `\leavevmode`, LaTeX's
+/// paragraph hooks): replayed as it was left, not started again.
+pub struct Paragraph {
+    /// What the start added to the vertical list around it
+    /// (`\parskip` glue).
+    pub outer: NodeRef,
+    /// The paragraph's `\prevgraf`.
+    pub prev_graf: i32,
+    /// Its language (`clang`).
+    pub clang: i32,
 }
 
 fn corrupt(what: &'static str) -> FormatError {
@@ -200,7 +213,15 @@ impl Engine {
         w.bytes(env!("CARGO_PKG_VERSION").as_bytes());
         w.u(key);
         w.i(rec.line.into());
-        w.u(rec.leave_vmode.into());
+        match &rec.paragraph {
+            Some(p) => {
+                w.u(1);
+                self.write_list(&mut w, p.outer)?;
+                w.i(p.prev_graf.into());
+                w.i(p.clang.into());
+            }
+            None => w.u(0),
+        }
         w.u(rec.names.len() as u64);
         for (name, kind, m) in &rec.names {
             w.bytes(name);
@@ -399,6 +420,24 @@ impl Engine {
                 w.i((*width).into());
                 self.write_list(w, *glyph)?;
             }
+            NodeData::LocalPar {
+                pen_inter,
+                pen_broken,
+                dir,
+                box_left,
+                box_left_width,
+                box_right,
+                box_right_width,
+            } => {
+                w.u(21);
+                w.i((*pen_inter).into());
+                w.i((*pen_broken).into());
+                w.i((*dir).into());
+                self.write_list(w, *box_left)?;
+                w.i((*box_left_width).into());
+                self.write_list(w, *box_right)?;
+                w.i((*box_right_width).into());
+            }
             // Math lists: a picture in a formula.
             NodeData::Noad(d) => {
                 w.u(13);
@@ -567,7 +606,15 @@ impl Engine {
             return Err(FormatError::BadHeader);
         }
         let recorded_line = r.i32()?;
-        let leave_vmode = r.u()? != 0;
+        let delta = line - recorded_line;
+        let paragraph = match r.u()? {
+            0 => None,
+            _ => Some(Paragraph {
+                outer: self.read_list(&mut r, tag, delta)?,
+                prev_graf: r.i32()?,
+                clang: r.i32()?,
+            }),
+        };
         let n = r.u()? as usize;
         let mut names = Vec::with_capacity(n.min(1 << 16));
         for _ in 0..n {
@@ -589,7 +636,6 @@ impl Engine {
         for _ in 0..n {
             font_ids.push((r.u()? as usize, CsId(r.u32()?)));
         }
-        let delta = line - recorded_line;
         let n = r.u()? as usize;
         let mut globals = Vec::with_capacity(n.min(1 << 16));
         for _ in 0..n {
@@ -619,7 +665,7 @@ impl Engine {
         let nodes = self.read_list(&mut r, tag, delta)?;
         Ok(Record {
             line,
-            leave_vmode,
+            paragraph,
             names,
             fonts,
             font_ids,
@@ -839,6 +885,23 @@ impl Engine {
                 large_fam: r.u32()?,
                 large_char: r.u32()?,
             },
+            21 => {
+                let pen_inter = r.i32()?;
+                let pen_broken = r.i32()?;
+                let dir = r.i32()? as i8;
+                let box_left = self.read_list(r, tag, delta)?;
+                let box_left_width = r.i32()?;
+                let box_right = self.read_list(r, tag, delta)?;
+                NodeData::LocalPar {
+                    pen_inter,
+                    pen_broken,
+                    dir,
+                    box_left,
+                    box_left_width,
+                    box_right,
+                    box_right_width: r.i32()?,
+                }
+            }
             _ => return Err(corrupt("node")),
         };
         let p = self.nodes.alloc(id, subtype, data);

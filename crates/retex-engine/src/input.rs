@@ -491,11 +491,6 @@ impl Engine {
 
     /// Pops the current token-list level (`end_token_list`).
     pub fn end_token_list(&mut self) {
-        if self.figures.recording()
-            && matches!(self.input.stack.last(), Some(Level::Tokens(t)) if t.kind == TokKind::EveryParText)
-        {
-            self.figure_everypar_done();
-        }
         if let Some(Level::Tokens(t)) = self.input.stack.pop() {
             if matches!(t.kind, TokKind::BackedUp | TokKind::Inserted)
                 && t.list.len() == 1

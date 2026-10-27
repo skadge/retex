@@ -1055,12 +1055,8 @@ impl Engine {
             .eqtb
             .toks_param(crate::primitives_gen::assign_toks::EVERYPAR)
             .clone();
-        let everypar = !t.is_empty();
-        if everypar {
+        if !t.is_empty() {
             self.begin_token_list(t, TokKind::EveryParText);
-        }
-        if self.figures.recording() {
-            self.figure_paragraph(everypar);
         }
         if self.nest.len() == 2 {
             self.build_page_from("new_graf");
