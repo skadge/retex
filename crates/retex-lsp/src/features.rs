@@ -537,6 +537,7 @@ mod tests {
         s.handle(Input::Started {
             id,
             main: MAIN.into(),
+            dir: None,
         });
         s.handle(Input::Records(id, vec![json!({
             "type": "symbols",

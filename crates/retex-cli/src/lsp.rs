@@ -182,7 +182,11 @@ pub fn run() -> ExitCode {
                             },
                         };
                         let main_uri = uri::from_path(&main.to_string_lossy());
-                        queue.extend(server.handle(Input::Started { id, main: main_uri }));
+                        queue.extend(server.handle(Input::Started {
+                            id,
+                            main: main_uri,
+                            dir: None,
+                        }));
                         match start_build(id, &main, &tx) {
                             Some(c) => {
                                 builds.insert(id, c);

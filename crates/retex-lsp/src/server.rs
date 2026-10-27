@@ -18,12 +18,16 @@ pub enum Input {
     Message(Value),
     /// A build the server asked for has started, for main file `main`
     /// (a URI: the host chose it if the request left it open). Paths in
-    /// its records are relative to that file's directory.
+    /// its records are relative to `dir`, by default that file's
+    /// directory.
     Started {
         /// The build.
         id: BuildId,
         /// Its main file.
         main: String,
+        /// The directory of the build, a URI ending with `/`, if not the
+        /// main file's.
+        dir: Option<String>,
     },
     /// Records of a build (`--message-format=json`), one JSON object
     /// each.
@@ -71,6 +75,24 @@ struct Diag {
     /// (start, end, replacement), character offsets in `source`.
     fixes: Vec<(usize, usize, String)>,
     hint: bool,
+    /// Whether the build gave its line (else it is the file's first).
+    placed: bool,
+}
+
+/// An edit of a document's lines: lines `first` to `last` replaced by
+/// `delta` lines more (fewer when negative).
+type Move = (u32, u32, i64);
+
+/// Line `line` after move `m`: the lines after those replaced shift,
+/// the lines replaced go to the first.
+fn moved(line: u32, (first, last, delta): Move) -> u32 {
+    if line > last {
+        (i64::from(line) + delta).max(0) as u32
+    } else if line > first {
+        first
+    } else {
+        line
+    }
 }
 
 const ERROR: u8 = 1;
@@ -92,10 +114,12 @@ impl Diag {
                 })
                 .unwrap_or_default()
         };
-        let severity = match s("severity")?.as_str() {
-            "error" => ERROR,
-            "warning" => WARNING,
-            "hint" => HINT,
+        let (severity, hint) = match s("severity")?.as_str() {
+            "error" => (ERROR, false),
+            "warning" => (WARNING, false),
+            "hint" => (INFORMATION, true),
+            // What the document wrote (`\typeout`, `\show`).
+            "note" => (HINT, false),
             _ => return None,
         };
         let span = match (n("column"), n("end_column")) {
@@ -128,7 +152,8 @@ impl Diag {
             help: list("help"),
             notes: list("notes"),
             fixes,
-            hint: severity == HINT,
+            hint,
+            placed: n("line").is_some(),
         };
         Some((s("file"), d))
     }
@@ -136,7 +161,7 @@ impl Diag {
     fn from_hint(h: &crate::lint::Hint) -> Diag {
         let span = h.span.unwrap_or((h.column.saturating_sub(1), h.column));
         Diag {
-            severity: HINT,
+            severity: INFORMATION,
             message: h.message.clone(),
             origin: None,
             line: h.line.saturating_sub(1),
@@ -150,6 +175,17 @@ impl Diag {
                 .map(|f| (f.start, f.end, f.replacement.clone()))
                 .collect(),
             hint: true,
+            placed: true,
+        }
+    }
+
+    /// What it is: `error`, `warning`, `hint` (from the lint) or `note`.
+    fn kind(&self) -> &'static str {
+        match (self.hint, self.severity) {
+            (true, _) => "hint",
+            (_, ERROR) => "error",
+            (_, WARNING) => "warning",
+            _ => "note",
         }
     }
 }
@@ -162,6 +198,20 @@ pub(crate) struct Build {
     pub(crate) index: Option<crate::index::Index>,
 }
 
+/// A build running.
+#[derive(Debug, Default)]
+struct Running {
+    /// Its main file, once it has started (or if the request knew it).
+    main: Option<String>,
+    /// The directory its records' paths are relative to.
+    dir: String,
+    /// What it said so far.
+    build: Build,
+    /// The edits of each document since it started, which move the
+    /// lines of its records (the build reads the files as they were).
+    moves: HashMap<String, Vec<Move>>,
+}
+
 /// The language server.
 #[derive(Debug, Default)]
 pub struct Server {
@@ -171,8 +221,8 @@ pub struct Server {
     pub(crate) docs: HashMap<String, Document>,
     /// The last build of each main file.
     pub(crate) builds: HashMap<String, Build>,
-    /// Builds running: their main file, if known, and records so far.
-    running: BTreeMap<BuildId, (Option<String>, Build)>,
+    /// Builds running.
+    running: BTreeMap<BuildId, Running>,
     next_build: BuildId,
     /// The main file of each file, as builds found it.
     mains: HashMap<String, String>,
@@ -228,34 +278,47 @@ impl Server {
     pub fn handle(&mut self, input: Input) -> Vec<Output> {
         match input {
             Input::Message(m) => self.message(m),
-            Input::Started { id, main } => {
+            Input::Started { id, main, dir } => {
                 if let Some(r) = self.running.get_mut(&id) {
-                    r.0 = Some(uri::canonical(&main));
+                    let main = uri::canonical(&main);
+                    r.dir = dir.map_or_else(|| uri::dir(&main), |d| uri::canonical(&d));
+                    r.main = Some(main);
+                    r.moves.clear();
                 }
                 Vec::new()
             }
             Input::Records(id, records) => {
-                let Some((Some(main), build)) = self.running.get_mut(&id) else {
+                let Some(r) = self.running.get_mut(&id) else {
                     return Vec::new();
                 };
-                let dir = uri::dir(main);
-                for r in records {
-                    if r.get("type").and_then(Value::as_str) == Some("symbols") {
-                        build.index = Some(crate::index::Index::from_record(&r, &dir));
+                let Some(main) = &r.main else {
+                    return Vec::new();
+                };
+                for record in records {
+                    if record.get("type").and_then(Value::as_str) == Some("symbols") {
+                        r.build.index = Some(crate::index::Index::from_record(&record, &r.dir));
                         continue;
                     }
-                    if r.get("type").and_then(Value::as_str) != Some("diagnostic") {
+                    if record.get("type").and_then(Value::as_str) != Some("diagnostic") {
                         continue;
                     }
-                    if let Some((file, d)) = Diag::from_record(&r) {
-                        let file = file.map_or_else(|| main.clone(), |f| uri::resolve(&dir, &f));
-                        build.diags.entry(file).or_default().push(d);
+                    if let Some((file, mut d)) = Diag::from_record(&record) {
+                        let file = file.map_or_else(|| main.clone(), |f| uri::resolve(&r.dir, &f));
+                        for m in r.moves.get(&file).into_iter().flatten() {
+                            d.line = moved(d.line, *m);
+                        }
+                        r.build.diags.entry(file).or_default().push(d);
                     }
                 }
                 Vec::new()
             }
             Input::Finished(id) => {
-                let Some((Some(main), mut build)) = self.running.remove(&id) else {
+                let Some(Running {
+                    main: Some(main),
+                    mut build,
+                    ..
+                }) = self.running.remove(&id)
+                else {
                     return Vec::new();
                 };
                 // A build that stopped before its end keeps the last index.
@@ -432,7 +495,7 @@ impl Server {
         let stale: Vec<BuildId> = self
             .running
             .iter()
-            .filter(|(_, (m, _))| m.is_none() || *m == main)
+            .filter(|(_, r)| r.main.is_none() || r.main == main)
             .map(|(id, _)| *id)
             .collect();
         for id in stale {
@@ -441,7 +504,13 @@ impl Server {
         }
         self.next_build += 1;
         let id = self.next_build;
-        self.running.insert(id, (main.clone(), Build::default()));
+        self.running.insert(
+            id,
+            Running {
+                main: main.clone(),
+                ..Running::default()
+            },
+        );
         out.push(Output::Build {
             id,
             file: uri.to_owned(),
@@ -479,15 +548,17 @@ impl Server {
             };
             match (pos("/range/start"), pos("/range/end")) {
                 (Some(a), Some(b)) => {
-                    let (first, last, delta) = doc.edit(a, b, text, enc);
+                    let m = doc.edit(a, b, text, enc);
+                    let running = self.running.values_mut().filter(|r| r.main.is_some());
+                    for r in running {
+                        r.moves.entry(uri.to_owned()).or_default().push(m);
+                        for d in r.build.diags.get_mut(uri).into_iter().flatten() {
+                            d.line = moved(d.line, m);
+                        }
+                    }
                     for build in self.builds.values_mut() {
                         for d in build.diags.get_mut(uri).into_iter().flatten() {
-                            if d.line > last {
-                                d.line = (i64::from(d.line) + delta).max(0) as u32;
-                            } else if d.line > first {
-                                // In the lines replaced.
-                                d.line = first;
-                            }
+                            d.line = moved(d.line, m);
                         }
                     }
                 }
@@ -550,11 +621,24 @@ impl Server {
             message.push_str("\nhelp: ");
             message.push_str(h);
         }
+        let fixes: Vec<Value> = self.edits(uri, d).into_iter().map(|(e, _)| e).collect();
         let mut v = json!({
             "range": self.lsp_range(uri, d),
-            "severity": if d.hint { INFORMATION } else { d.severity },
+            "severity": d.severity,
             "source": "retex",
             "message": message,
+            // The parts, for clients that show them apart (the browser
+            // editor): the fixes are those of the quick fixes.
+            "data": {
+                "kind": d.kind(),
+                "message": d.message,
+                "help": d.help,
+                "notes": d.notes,
+                "fixes": fixes,
+                "placed": d.placed,
+                // Whether the range is the text it is about, not its line.
+                "spanned": d.span.is_some(),
+            },
         });
         if d.hint {
             v["code"] = json!("hint");
@@ -739,6 +823,7 @@ mod tests {
         s.handle(Input::Started {
             id,
             main: MAIN.into(),
+            dir: None,
         });
         s.handle(Input::Records(id, records));
         let out = s.handle(Input::Finished(id));
@@ -816,6 +901,39 @@ mod tests {
                                          "text": "y" }] }),
         ));
         assert_eq!(action(&mut s, 4), 0);
+    }
+
+    #[test]
+    fn edits_during_a_build() {
+        let mut s = Server::new();
+        s.handle(msg(Some(1), "initialize", json!({ "capabilities": {} })));
+        let out = s.handle(msg(
+            None,
+            "textDocument/didOpen",
+            json!({ "textDocument": { "uri": MAIN, "version": 1, "text": TEXT } }),
+        ));
+        let Some(Output::Build { id, .. }) = out.last().cloned() else {
+            panic!("no build: {out:?}");
+        };
+        s.handle(Input::Started {
+            id,
+            main: MAIN.into(),
+            dir: None,
+        });
+        // Two lines inserted while the build runs, from the text it read.
+        s.handle(msg(
+            None,
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": MAIN, "version": 2 },
+                    "contentChanges": [{ "range": { "start": { "line": 1, "character": 0 },
+                                                   "end": { "line": 1, "character": 0 } },
+                                         "text": "a\nb\n" }] }),
+        ));
+        s.handle(Input::Records(id, vec![undefined()]));
+        let out = s.handle(Input::Finished(id));
+        let d = published(&out, MAIN).unwrap();
+        assert_eq!(d[0]["range"]["start"]["line"], 4);
+        assert_eq!(d[0]["data"]["fixes"][0]["range"]["start"]["line"], 4);
     }
 
     #[test]

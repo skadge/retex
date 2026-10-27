@@ -85,7 +85,8 @@ pub fn resolve(dir: &str, path: &str) -> String {
         return from_path(path);
     }
     let mut parts: Vec<String> = dir
-        .trim_end_matches('/')
+        .strip_suffix('/')
+        .unwrap_or(dir)
         .split('/')
         .map(str::to_owned)
         .collect();
@@ -129,6 +130,8 @@ mod tests {
             "file:///p/ch/one.tex"
         );
         assert_eq!(resolve("file:///p/", "../x y.tex"), "file:///x%20y.tex");
+        assert_eq!(resolve("file:///", "sub/a.tex"), "file:///sub/a.tex");
+        assert_eq!(resolve("file:///", "../a.tex"), "file:///a.tex");
         assert_eq!(
             resolve("file:///p/", "/usr/share/a.sty"),
             "file:///usr/share/a.sty"

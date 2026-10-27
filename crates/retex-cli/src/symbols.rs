@@ -73,7 +73,9 @@ fn own_files(engine: &Engine) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for r in &engine.files.read_log {
         let p = &r.path;
-        let inside = p.is_relative() || p.starts_with(&cwd);
+        // Under the build's directory, unless that is `/` (in the
+        // browser, which has the TeX tree there too).
+        let inside = p.is_relative() || (cwd.parent().is_some() && p.starts_with(&cwd));
         let tex = p
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("tex") || e.eq_ignore_ascii_case("ltx"));
