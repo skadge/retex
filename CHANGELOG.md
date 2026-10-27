@@ -19,10 +19,12 @@
   preamble's files are unchanged, every pass of the rebuild (the article
   example's rebuild after an edit: 1.3 s instead of 3.9 s; the beamer
   example's 2.2 s instead of 5.5 s).
-* The figure cache (`RETEX_FIGURES=on`, experimental): a TikZ picture
+* The figure cache: a TikZ picture
   that has not changed, in the same state, is replayed from the cache
-  instead of typeset (`docs/design/figure-cache.md`); on TikZ-heavy
-  papers, rebuilds 22–35% faster, with the same PDF byte for byte.
+  instead of typeset (`docs/design/figure-cache.md`), for now the
+  pictures in a paragraph or a formula; on TikZ-heavy papers, rebuilds
+  22–35% faster, with the same PDF byte for byte. On by default
+  (`RETEX_FIGURES=off` turns it off), not in the compatibility mode.
   `RETEX_FIGURES=stats` shows what could be cached, `verify` checks.
 * Messages that packages write from `\end{document}`'s hooks (tagpdf's,
   luamml's) are no longer shown as notes.

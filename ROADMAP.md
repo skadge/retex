@@ -170,11 +170,12 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
   `fork` for the browser (`docs/design/incremental-rebuilds.md`).
 - **P5 — Automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.
-  Done: on by default, `tikzpicture` environments read from files
-  (`docs/design/figure-cache.md`); the corpus's 134 documents with TikZ
-  give the same PDFs with it. Next: pictures in macros and `\tikz`
-  commands, other environments (`tikzcd`, `forest`), pictures with PDF
-  objects.
+  Done: on by default, `tikzpicture` environments read from files, in a
+  paragraph or a formula (`docs/design/figure-cache.md`); the corpus's
+  134 documents with TikZ give the same PDFs with it. Next: pictures
+  that start their paragraph (alone in a figure: LaTeX's paragraph hooks
+  restart it), pictures in macros and `\tikz` commands, other
+  environments (`tikzcd`, `forest`), pictures with PDF objects.
 - **P6 — Syntax highlighting without shell escape**: minted highlighted
   natively, without Python or Pygments.
 - **P7 — A language server driven by the engine**: diagnostics, go to

@@ -83,8 +83,10 @@ Other options:
   most 128 MB): a picture whose source and starting state are unchanged
   is replayed instead of typeset, with the same output, so rebuilds of
   documents with many pictures are faster (a quarter to a third on
-  TikZ-heavy papers). Pictures that run Lua code, make PDF objects
-  (shadings, patterns) or give messages are typeset every time.
+  TikZ-heavy papers). For now these are the pictures in a paragraph or
+  a formula; a picture that starts its own paragraph (alone in a
+  `figure`, say), runs Lua code, makes PDF objects (shadings, patterns)
+  or gives messages is typeset every time.
   `RETEX_FIGURES=off` turns the cache off, `stats` shows what it does at
   the end of each pass, and `verify` typesets every picture and compares
   it with its record. The compatibility mode does not use it.
