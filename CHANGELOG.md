@@ -11,6 +11,14 @@
   keys, the outline of sections and links to inputs. `--symbols` writes
   the index it uses, and the JSON records' schema is now version 2,
   stable.
+* **The browser editor uses the language server**, compiled to
+  WebAssembly and run in a worker of its own, so that it answers while a
+  build runs: hover a command, a label or a citation for what it is;
+  completion of commands (with their arguments), environments, labels
+  and citation keys as you type; F12 or Ctrl-click for a definition,
+  in the project or read only in the TeX tree; the hints update as you
+  type. The problems and their fixes come from it too, and keep their
+  place when you type during a build.
 
 * **More image formats**: `\includegraphics` reads JBIG2 and JPEG 2000
   files, LuaTeX's two other formats (graphicx's driver leaves out

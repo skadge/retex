@@ -188,8 +188,9 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).
   `retex lsp` gives diagnostics and fixes from builds on save, the hints
   as one types, hover, definitions, references, completion and the
-  outline, from the `--symbols` index; next: the browser, then unsaved
-  buffers and incremental builds natively.
+  outline, from the `--symbols` index; so does the browser editor, with
+  the server in a worker. Next: unsaved buffers and incremental builds
+  natively, a VS Code extension.
 - **P8 — Profiling and explaining documents**: `retex profile` (which
   packages and macros take the time) and `retex explain '\macro'` (what
   a command is and where it was defined, down to `latex.ltx` lines) are

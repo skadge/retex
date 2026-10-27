@@ -2,7 +2,8 @@
 // one in CodeMirror, and the PDF that retex (worker.js) builds from them,
 // drawn by pdf.js, rebuilt as the source changes; or, instead of the
 // PDF, the document as HTML or as Markdown (shown as markdown-it makes
-// it HTML).
+// it HTML). The problems, hover, completion and definitions come from
+// the language server (lsp.js), which the builds' output is passed to.
 
 import { EXAMPLES } from './examples.js';
 import {
@@ -13,6 +14,7 @@ import {
 import { merge3 } from './merge.js';
 import { projectsPage } from './projects.js';
 import { commitDialog } from './commit.js';
+import { LanguageServer, pathOf } from './lsp.js';
 
 // Wait for the service worker (index.html); the page loads again first
 // when it was not installed yet.
@@ -235,6 +237,8 @@ const editor = CodeMirror($('editor'), {
     'Cmd-S': () => build(),
     'Ctrl-.': () => quickFix(),
     'Cmd-.': () => quickFix(),
+    'Ctrl-Space': () => showCompletion(),
+    F12: () => goToDefinition(editor.getCursor()),
   },
 });
 const docs = new Map();
@@ -242,8 +246,13 @@ const docs = new Map();
 function docFor(path) {
   if (!docs.has(path)) {
     const doc = CodeMirror.Doc(project.files[path], 'stex');
-    doc.on('change', () => {
+    doc.on('change', (_, c) => {
       project.files[path] = doc.getValue();
+      // The edit, for the language server: its range in the text before.
+      lsp.change(path, project.files[path], [{
+        range: { start: { line: c.from.line, character: c.from.ch }, end: { line: c.to.line, character: c.to.ch } },
+        text: c.text.join('\n'),
+      }]);
       store.save();
       scheduleBuild();
     });
@@ -255,7 +264,10 @@ function docFor(path) {
 function openFile(path) {
   project.open = path;
   store.save();
+  syncDocuments();
+  editor.setOption('readOnly', false);
   $('current-file').textContent = path;
+  $('current-file').title = '';
   const binary = !isText(path);
   $('binary-note').hidden = !binary;
   $('editor').hidden = binary;
@@ -580,13 +592,16 @@ async function build() {
   const format = preview;
   const key = project.key;
   const doc = format !== 'pdf';
+  syncDocuments();
+  const id = await lsp.started(project.main);
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main, example: project.example,
-    args: ['--message-format=json', ...(doc ? [`--output-format=${format}`] : ['-synctex=-1'])],
+    args: ['--message-format=json', '--symbols', ...(doc ? [`--output-format=${format}`] : ['-synctex=-1'])],
     output: doc ? format : undefined,
   });
   result.format = format;
   result.key = key;
+  await lsp.finished(id, result.output ?? '');
   building = false;
   firstBuild = false;
   showResult(result);
@@ -606,26 +621,21 @@ function projectFiles() {
   return files;
 }
 
+/// What a build did (its problems came from the language server, which
+/// was given its output first).
 function showResult(result) {
   if (result.error) {
     setStatus('errors', 'The engine stopped unexpectedly');
     showProblems([], result.error);
     return;
   }
-  problems = [];
   let finished = null;
   const other = [];
   for (const line of result.output.split('\n')) {
     if (!line.trim()) continue;
-    let msg = null;
-    if (line.startsWith('{')) {
-      try { msg = JSON.parse(line); } catch { msg = null; }
-    }
-    if (msg?.type === 'diagnostic') {
-      problems.push({ ...msg, file: msg.file ? cleanPath(msg.file) : null });
-    } else if (msg?.type === 'finished') {
-      finished = msg;
-    } else if (!msg) {
+    if (line.startsWith('{"type":"finished"')) {
+      try { finished = JSON.parse(line); } catch { /* not the record */ }
+    } else if (!line.startsWith('{"type":')) {
       other.push(line);
     }
   }
@@ -664,9 +674,65 @@ function showResult(result) {
   // Without a result or an error to say why (the command line refused,
   // say), what the engine printed.
   const silent = !errors && !built;
-  markProblems();
   showProblems(problems, crashed || silent ? other.join('\n') : null);
+  if (errors && !$('problems').open) $('problems').open = true;
   renderFiles();
+}
+
+// ---------------------------------------------------------------------
+// The language server (lsp.js): it has the project's text files, and
+// publishes the problems of each, from the last build and, for hints,
+// from the text as it is typed.
+
+const lsp = new LanguageServer('lsp-worker.js', showDiagnostics);
+
+/// The project's text files, as the language server has them: opened,
+/// changed (other than in the editor: taken in from GitLab) or closed.
+function syncDocuments() {
+  for (const path of lsp.paths()) {
+    if (typeof project.files[path] !== 'string') lsp.close(path);
+  }
+  for (const [path, content] of Object.entries(project.files)) {
+    if (typeof content !== 'string' || !isText(path)) continue;
+    if (!lsp.has(path)) lsp.open(path, content);
+    else if (!lsp.current(path, content)) lsp.change(path, content);
+  }
+}
+
+/// The problems of each file, as the language server published them.
+const published = new Map();
+let listTimer = null;
+
+/// A problem as the editor shows it, from an LSP diagnostic of `path`
+/// (retex's server gives its parts in `data`).
+function problemOf(path, d) {
+  const data = d.data ?? {};
+  return {
+    severity: data.kind ?? ['', 'error', 'warning', 'note', 'note'][d.severity],
+    message: data.message ?? d.message,
+    help: data.help ?? [],
+    notes: data.notes ?? [],
+    file: path,
+    line: data.placed === false ? null : d.range.start.line + 1,
+    range: data.spanned === false ? null : d.range,
+    fixes: data.fixes ?? [],
+  };
+}
+
+function showDiagnostics({ uri, version, diagnostics }) {
+  const path = pathOf(uri);
+  // For an older text than the editor's: the newer one's come next.
+  if (version !== undefined && version !== lsp.version(path)) return;
+  if (diagnostics.length) published.set(path, diagnostics.map((d) => problemOf(path, d)));
+  else published.delete(path);
+  problems = [...published.values()].flat();
+  markFile(path);
+  // Listed once the publishing pauses (a build's, a burst of typing).
+  clearTimeout(listTimer);
+  listTimer = setTimeout(() => {
+    if (!printed) showProblems(problems, null);
+    renderFiles();
+  }, 150);
 }
 
 // The kinds of problems, in the order they are listed. "Other warnings"
@@ -679,7 +745,12 @@ const OTHER_WARNINGS = [/^font shape `.*` is not available/];
 const isOther = (p) => p.severity === 'warning' && OTHER_WARNINGS.some((re) => re.test(p.message));
 const kindOf = (p) => (isOther(p) ? 'other' : SEVERITIES.includes(p.severity) ? p.severity : 'note');
 
+/// Whether the list shows what the engine printed (it stopped), not
+/// problems: kept until the next build.
+let printed = false;
+
 function showProblems(list, raw) {
+  printed = !!raw;
   const groups = Object.fromEntries(SEVERITIES.map((k) => [k, []]));
   for (const p of list) groups[kindOf(p)].push(p);
   const summary = $('problems-count');
@@ -822,57 +893,36 @@ function goTo(p) {
 // ellipsis for three periods, the command meant for a misspelled one),
 // applied from the problem's popover or the problem list.
 //
-// A problem's place is tracked as the text changes: its underline is a
-// CodeMirror mark, its fix two bookmarks around the text it replaces,
-// which is applied only while that text is unchanged.
+// The language server publishes them for the text it has; the editor's
+// text may be ahead, so a problem's place is tracked as the text changes
+// until the next: its underline is a CodeMirror mark, its fix two
+// bookmarks around the text it replaces, which is applied only while that
+// text is unchanged.
 
 const MARKED = new Set(['error', 'warning', 'hint']);
 const RANK = { error: 0, warning: 1, hint: 2 };
 const LABELS = { error: 'Error', warning: 'Warning', hint: 'Hint', note: 'Note', other: 'Warning' };
 const marks = new Map();
 
-/// The UTF-16 offset in `text` of the character at `index` (retex counts
-/// characters, CodeMirror UTF-16 units).
-function unitOffset(text, index) {
-  let units = 0;
-  for (const c of text) {
-    if (index-- <= 0) break;
-    units += c.length;
-  }
-  return units;
-}
-
-/// The line of `doc` that `p` is about: its number, or, when the source
-/// changed during the build, the nearest line with the text retex saw.
-function findLine(doc, p) {
-  const want = p.line - 1;
-  if (p.source == null) return want < doc.lineCount() ? want : -1;
-  const same = (l) => l >= 0 && l < doc.lineCount() && doc.getLine(l).trimEnd() === p.source;
-  for (let d = 0; d <= 30; d++) {
-    if (same(want - d)) return want - d;
-    if (same(want + d)) return want + d;
-  }
-  return -1;
-}
+/// A position of the protocol in CodeMirror's terms (both count UTF-16).
+const cmPos = (p) => ({ line: p.line, ch: p.character });
 
 class Mark {
-  constructor(p, doc, line) {
+  constructor(p, doc) {
     this.p = p;
     this.doc = doc;
     this.kind = kindOf(p);
+    const line = p.line - 1;
     this.handle = doc.getLineHandle(line);
-    const text = doc.getLine(line);
-    if (p.column && p.end_column > p.column) {
-      const from = { line, ch: unitOffset(text, p.column - 1) };
-      const to = { line, ch: unitOffset(text, p.end_column - 1) };
-      this.underline = doc.markText(from, to, { className: `squiggle squiggle-${this.kind}` });
+    if (p.range) {
+      this.underline = doc.markText(cmPos(p.range.start), cmPos(p.range.end), { className: `squiggle squiggle-${this.kind}` });
     }
     if (this.kind === 'error') doc.addLineClass(this.handle, 'background', 'line-error');
-    this.fixes = (p.fixes ?? []).map((f) => {
-      const from = { line, ch: unitOffset(text, f.column - 1) };
-      const to = { line, ch: unitOffset(text, f.end_column - 1) };
+    this.fixes = p.fixes.map((f) => {
+      const from = cmPos(f.range.start);
+      const to = cmPos(f.range.end);
       return {
-        replacement: f.replacement,
+        replacement: f.newText,
         original: doc.getRange(from, to),
         // Text typed at either end stays outside.
         start: doc.setBookmark(from, { insertLeft: true }),
@@ -918,17 +968,29 @@ class Mark {
   }
 }
 
-/// Marks the problems of the last build in their files.
-function markProblems() {
-  for (const m of marks.values()) m.clear();
-  marks.clear();
-  for (const p of problems) {
-    if (!MARKED.has(kindOf(p)) || !p.line || !isText(p.file ?? '') || !(p.file in project.files)) continue;
-    const doc = docFor(p.file);
-    const line = findLine(doc, p);
-    if (line >= 0) marks.set(p, new Mark(p, doc, line));
+/// Marks the problems of `path` in its text, as last published.
+function markFile(path) {
+  for (const [p, m] of marks) {
+    if (p.file !== path) continue;
+    m.clear();
+    marks.delete(p);
+  }
+  if (isText(path) && typeof project.files[path] === 'string') {
+    for (const p of published.get(path) ?? []) {
+      if (!MARKED.has(kindOf(p)) || !p.line) continue;
+      const doc = docFor(path);
+      if (p.line <= doc.lineCount()) marks.set(p, new Mark(p, doc));
+    }
   }
   renderGutter();
+}
+
+/// No problems marked (another project).
+function clearMarks() {
+  for (const m of marks.values()) m.clear();
+  marks.clear();
+  published.clear();
+  problems = [];
 }
 
 /// The open file's gutter: an icon on each line with problems, for the
@@ -1042,6 +1104,20 @@ function showPopover(list, at, focus) {
     if (help.childNodes.length > 1 || help.textContent) item.append(help);
     popover.append(item);
   }
+  hovered = null;
+  popover.setAttribute('aria-label', 'Problems');
+  placePopover(at);
+  if (focus) (popover.querySelector('button.fix') ?? popover).focus?.();
+}
+
+function hidePopover() {
+  clearTimeout(popoverTimer);
+  popover.hidden = true;
+  hovered = null;
+}
+
+/// Places the popover under (or over) the rectangle `at`.
+function placePopover(at) {
   popover.hidden = false;
   const width = Math.min(380, innerWidth - 32);
   popover.style.width = `${width}px`;
@@ -1050,32 +1126,35 @@ function showPopover(list, at, focus) {
   const below = at.bottom + 6;
   const height = popover.offsetHeight;
   popover.style.top = `${below + height < innerHeight - 8 ? below : Math.max(8, at.top - height - 6)}px`;
-  if (focus) (popover.querySelector('button.fix') ?? popover).focus?.();
 }
 
-function hidePopover() {
-  clearTimeout(popoverTimer);
-  popover.hidden = true;
-}
-
-// Hovering underlined text shows its problems; the popover stays while
-// the pointer moves onto it.
+// Hovering underlined text shows its problems; hovering other text, what
+// the language server says of it (a command, a label, a citation), after
+// a pause. The popover stays while the pointer moves onto it.
 const wrapper = editor.getWrapperElement();
+let hoverTimer = null;
+/// The word whose description the popover shows.
+let hovered = null;
 wrapper.addEventListener('mousemove', (event) => {
   const span = event.target.closest?.('.squiggle');
   clearTimeout(popoverTimer);
+  clearTimeout(hoverTimer);
+  const at = () => editor.coordsChar({ left: event.clientX, top: event.clientY }, 'window');
   if (!span) {
+    const pos = at();
+    if (hovered && !popover.hidden && CodeMirror.cmpPos(hovered.from, pos) <= 0 && CodeMirror.cmpPos(pos, hovered.to) <= 0) return;
     if (!popover.hidden) popoverTimer = setTimeout(hidePopover, 300);
+    if (event.target.closest?.('.CodeMirror-line')) hoverTimer = setTimeout(() => showHover(pos), 500);
     return;
   }
   popoverTimer = setTimeout(() => {
-    const pos = editor.coordsChar({ left: event.clientX, top: event.clientY }, 'window');
-    const list = marksAt(pos, false);
+    const list = marksAt(at(), false);
     if (list.length) showPopover(list, span.getBoundingClientRect(), false);
   }, popover.hidden ? 350 : 0);
 });
 wrapper.addEventListener('mouseleave', () => {
   clearTimeout(popoverTimer);
+  clearTimeout(hoverTimer);
   if (!popover.hidden) popoverTimer = setTimeout(hidePopover, 300);
 });
 popover.addEventListener('mouseenter', () => clearTimeout(popoverTimer));
@@ -1113,6 +1192,212 @@ function fixAllHints() {
   }
   if (n) fixed();
 }
+
+// ---------------------------------------------------------------------
+// What the language server knows of the document, from the last build:
+// hover, completion, definitions.
+
+/// The open file, if the language server has it (not a file of the TeX
+/// tree shown read-only).
+const serverFile = () => (!editor.getOption('readOnly') && lsp.has(project.open) ? project.open : null);
+
+/// Markdown as the server writes it (paragraphs, code blocks, `code`,
+/// *emphasis*), as elements.
+function markdown(text) {
+  const out = [];
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const fence = lines[i].match(/^(```|~~~)/)?.[1];
+    if (fence) {
+      const code = [];
+      while (++i < lines.length && !lines[i].startsWith(fence)) code.push(lines[i]);
+      const pre = document.createElement('pre');
+      pre.textContent = code.join('\n');
+      out.push(pre);
+      continue;
+    }
+    if (!lines[i].trim()) continue;
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^(```|~~~)/.test(lines[i])) para.push(lines[i++]);
+    i--;
+    const p = document.createElement('p');
+    for (const part of para.join(' ').split(/(`[^`]+`|\*[^*]+\*)/)) {
+      if (/^`.+`$/.test(part)) p.append(Object.assign(document.createElement('code'), { textContent: part.slice(1, -1) }));
+      else if (/^\*.+\*$/.test(part)) p.append(Object.assign(document.createElement('em'), { textContent: part.slice(1, -1) }));
+      else p.append(part);
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+let hoverSeq = 0;
+
+/// The description of what is at `pos`, in the popover under it.
+async function showHover(pos) {
+  const path = serverFile();
+  if (!path) return;
+  const seq = ++hoverSeq;
+  const doc = editor.getDoc();
+  const r = await lsp.at('textDocument/hover', path, pos);
+  const text = r?.contents?.value;
+  if (!text || seq !== hoverSeq || editor.getDoc() !== doc || !popover.hidden) return;
+  const word = editor.findWordAt(pos);
+  popover.replaceChildren();
+  const item = document.createElement('div');
+  item.className = 'pop-item describe';
+  item.append(...markdown(text));
+  popover.append(item);
+  popover.setAttribute('aria-label', 'Description');
+  const from = editor.charCoords(word.anchor, 'window');
+  const to = editor.charCoords(word.head, 'window');
+  placePopover({ left: from.left, top: from.top, bottom: Math.max(from.bottom, to.bottom) });
+  hovered = { from: word.anchor, to: word.head };
+}
+
+/// The completions at the cursor, for CodeMirror's show-hint (which
+/// asks again as the user types).
+async function completions(cm) {
+  const path = serverFile();
+  if (!path) return null;
+  const r = await lsp.at('textDocument/completion', path, cm.getCursor());
+  const items = Array.isArray(r) ? r : r?.items ?? [];
+  if (!items.length || !lsp.has(path) || project.open !== path) return null;
+  const start = items[0].textEdit?.range.start;
+  return {
+    from: start ? cmPos(start) : cm.getCursor(),
+    to: cm.getCursor(),
+    list: items.map((it) => ({
+      text: it.textEdit?.newText ?? it.label,
+      displayText: it.label,
+      snippet: it.insertTextFormat === 2,
+      detail: it.detail,
+      hint: complete,
+      render: (el, _, c) => {
+        el.append(c.displayText);
+        if (c.detail && c.detail !== c.displayText) {
+          el.append(Object.assign(document.createElement('span'), { className: 'hint-detail', textContent: c.detail }));
+        }
+      },
+    })),
+  };
+}
+
+/// Inserts completion `c`; a snippet's placeholders (`$1`, `${1:text}`)
+/// become their text, the first selected.
+function complete(cm, data, c) {
+  if (!c.snippet) {
+    cm.replaceRange(c.text, data.from, data.to, 'complete');
+    return;
+  }
+  let text = '';
+  const stops = {};
+  let last = 0;
+  for (const m of c.text.matchAll(/\$\{(\d+)(?::([^}]*))?\}|\$(\d+)/g)) {
+    text += c.text.slice(last, m.index);
+    const n = m[1] ?? m[3];
+    stops[n] ??= [text.length, text.length + (m[2] ?? '').length];
+    text += m[2] ?? '';
+    last = m.index + m[0].length;
+  }
+  text += c.text.slice(last);
+  const start = cm.indexFromPos(data.from);
+  cm.replaceRange(text, data.from, data.to, 'complete');
+  const [a, b] = stops[1] ?? stops[0] ?? [text.length, text.length];
+  cm.setSelection(cm.posFromIndex(start + a), cm.posFromIndex(start + b));
+}
+
+function showCompletion() {
+  // Labels have colons (`fig:plot`): only spaces, brackets and commas
+  // close the list.
+  if (serverFile()) editor.showHint({ hint: completions, completeSingle: false, closeCharacters: /[\s()[\]{},;]/ });
+}
+
+// Completion opens as a command, a label or a key is typed.
+editor.on('inputRead', (cm, change) => {
+  if (cm.state.completionActive || change.origin !== '+input') return;
+  if (/^[\\{,A-Za-z]$/.test(change.text.join(''))) setTimeout(showCompletion, 0);
+});
+
+/// The TeX tree's files, as `tree/index.txt` lists them (see tree.js):
+/// by path, the URL of their bytes and where they are in it.
+let treeIndex = null;
+
+/// The text of file `path` of the TeX tree (`/texlive/…`), fetched as the
+/// build worker fetches it, without waiting for its build.
+async function readTree(path) {
+  treeIndex ??= fetch('tree/index.txt').then((r) => r.text()).then((text) => {
+    const files = new Map();
+    for (const line of text.split('\n')) {
+      const [size, p, n, offset] = line.split(' ');
+      if (!p) continue;
+      files.set(p, n === undefined
+        ? { url: `tree${p}`, start: 0, size: Number(size) }
+        : { url: `tree/packs/${n}`, start: Number(offset), size: Number(size) });
+    }
+    return files;
+  });
+  const f = (await treeIndex).get(path);
+  if (!f) return null;
+  const r = await fetch(f.url);
+  if (!r.ok) return null;
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  return new TextDecoder().decode(bytes.subarray(f.start, f.start + f.size));
+}
+
+/// A file of the TeX tree, read-only in the editor (a definition).
+const treeDocs = new Map();
+async function openTreeFile(path, at) {
+  if (!treeDocs.has(path)) {
+    const text = await readTree(`/${path}`).catch(() => null);
+    if (text === null) return;
+    treeDocs.set(path, CodeMirror.Doc(text, 'stex'));
+  }
+  hidePopover();
+  $('binary-note').hidden = true;
+  $('image-preview').hidden = true;
+  $('editor').hidden = false;
+  $('current-file').textContent = `${path.split('/').pop()} (read only, from the TeX tree)`;
+  $('current-file').title = path;
+  editor.swapDoc(treeDocs.get(path));
+  editor.setOption('readOnly', true);
+  renderGutter();
+  editor.refresh();
+  editor.focus();
+  editor.setSelection(at, { line: at.line, ch: editor.getLine(at.line)?.length ?? 0 });
+  editor.scrollIntoView(at, 80);
+  if (narrow.matches) showView('source');
+}
+
+/// Goes to the definition of what is at `pos`: a command's (in the
+/// project, or in the TeX tree), a label's, a key's in the bibliography.
+async function goToDefinition(pos) {
+  const path = serverFile();
+  if (!path) return;
+  const r = await lsp.at('textDocument/definition', path, pos);
+  const loc = Array.isArray(r) ? r[0] : r;
+  if (!loc) return;
+  const target = pathOf(loc.uri);
+  const from = cmPos(loc.range.start);
+  if (target in project.files) {
+    if (!isText(target)) return;
+    if (project.open !== target) openFile(target);
+    editor.focus();
+    editor.setSelection(from, cmPos(loc.range.end));
+    editor.scrollIntoView(from, 80);
+  } else {
+    await openTreeFile(target, from);
+  }
+}
+
+// Ctrl-click (Cmd-click): the definition, instead of another cursor.
+wrapper.addEventListener('mousedown', (event) => {
+  if (event.button !== 0 || !(event.ctrlKey || event.metaKey) || !serverFile()) return;
+  if (!event.target.closest?.('.CodeMirror-line')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  goToDefinition(editor.coordsChar({ left: event.clientX, top: event.clientY }, 'window'));
+}, true);
 
 // ---------------------------------------------------------------------
 // The PDF, drawn by pdf.js: a new rendering replaces the old one when it
@@ -1802,11 +2087,14 @@ async function exportAs(fmt) {
   setStatus('busy', `Exporting ${name}…`);
   // The accessible PDF is a PDF built with LaTeX's tagging (`--accessible`).
   const accessible = fmt === 'pdfua';
+  syncDocuments();
+  const id = await lsp.started(project.main);
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main, example: project.example,
     args: ['--message-format=json', accessible ? '--accessible' : `--output-format=${fmt}`],
     output: accessible ? 'pdf' : fmt,
   });
+  await lsp.finished(id, result.output ?? '');
   exporting = false;
   result.format = fmt;
   if (result.file && result.code !== 134) {
@@ -1909,7 +2197,8 @@ function loadProject(p, key) {
   changed = { list: [], ids: {} };
   behind = null;
   docs.clear();
-  problems = [];
+  clearMarks();
+  lsp.reset();
   try { localStorage.setItem('retex-project', key); } catch { /* not kept */ }
   store.save();
   openFile(project.open);

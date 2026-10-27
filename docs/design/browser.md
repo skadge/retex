@@ -146,7 +146,9 @@ embeds), now fixed.
    back, and the links in the preview.
    Also done since: the problems marked in the source with their fixes
    (beta.3), what a build is doing shown as it runs and the version in
-   the page (beta.6).
+   the page (beta.6), and the language server in a worker of its own,
+   for the problems, hover, completion and definitions
+   (`docs/design/lsp.md`).
 5. Speed: the preamble snapshot as a memory image is done
    (2026-10-27, `crates/retex-cli/src/snapshot_wasm.rs`). The first pass
    of a build stops at the top of its main loop once `\begin{document}`

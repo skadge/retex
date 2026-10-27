@@ -1,6 +1,6 @@
 # A language server driven by the engine (P7)
 
-Status (2026-10-27): steps 1 to 4 are done: `retex-diag`, `retex-lsp`
+Status (2026-10-27): steps 1 to 5 are done: `retex-diag`, `retex-lsp`
 (the server, `crates/retex-lsp/src/server.rs` and `features.rs`, the
 index, the scanner and the lint), `retex lsp` (`crates/retex-cli/src/lsp.rs`)
 with diagnostics and fixes from builds on save, the hints as one types,
@@ -8,7 +8,11 @@ and hover, definitions, references, completion, the outline and links
 from the `symbols` record (`--symbols`, `crates/retex-cli/src/symbols.rs`).
 Tested with unit tests, a scripted client
 (`crates/retex-cli/tests/lsp.rs`) and Neovim 0.11 (hover in 0.2 ms,
-completion of commands in 1.5 ms). Next: step 5, the browser.
+completion of commands in 1.5 ms). In the browser editor, the server
+runs in a worker (`web/lsp-worker.js`, `web/lsp.js`, the module from
+`crates/retex-lsp-wasm`: 505 KB, 164 KB compressed) and gives the
+editor its problems, hover, completion and definitions; checked in
+headless Chrome. Next: step 6.
 
 The goal: diagnostics, quick fixes, hover, go to definition, completion
 and an outline for LaTeX documents, from what retex knows after typesetting
@@ -164,18 +168,38 @@ The page and the LSP worker exchange LSP messages. Its `Build` requests
 go to the build worker, as the editor's builds do today, and the records
 come back.
 
-- Builds cannot be cancelled mid-run, so the latest request wins and the
-  others are dropped from the queue.
-- The editor becomes a small LSP client:
+- Builds cannot be cancelled mid-run. The editor keeps deciding when to
+  build (when the typing pauses, never two at once, other output formats
+  too), and asks the server for each build's number first
+  (`didSave`), so no build is ever cancelled. The server's own requests
+  (on `didOpen`) are left to the next `didSave`, which replaces them.
+- The build worker runs retex from `/`, where the project's files are,
+  so `Started` names the build's directory (`file:///`) beside the main
+  file. Edits made while a build runs move the lines of its records,
+  as edits after it move those of the last build: the build read the
+  files as they were when it started.
+- The module's interface (`crates/retex-lsp/src/host.rs`): an input as
+  JSON (`message`, `started`, `output`: a build's output, its records
+  among its lines, and `finished`) written into a buffer the module
+  owns, the outputs as JSON read from another. Rust takes no pointer
+  from the page: the only `unsafe` is the exports' `no_mangle`
+  (ARCHITECTURE.md).
+- The editor is a small LSP client (`web/lsp.js`):
   - publishDiagnostics feeds its existing problem marks, gutter and
-    popover.
-  - codeAction feeds the "Apply hint/fix" buttons.
-  - Hover is shown in the popover.
+    popover. Each diagnostic carries its parts in `data` (kind, message,
+    help, notes, fixes as the quick fixes' edits, whether the build gave
+    its line and its columns), so the popover and the "Apply hint/fix"
+    buttons need no request. A publish for an older text than the
+    editor's is skipped: the next one follows.
+  - Hover is shown in the popover, after a pause on a word.
   - Completion uses CodeMirror 5's show-hint addon (cdnjs, like the
-    rest).
+    rest), snippets with their first placeholder selected.
+  - Definitions: F12 or Ctrl-click (Cmd-click); a file of the TeX tree
+    opens read only, fetched as the build worker fetches it.
 
-  The editor's current parsing of the records moves into the server: one
-  path, used by both.
+  The editor's parsing of the records moved into the server: one path,
+  used by both. It still reads the `finished` record for its status
+  line.
 
 Rejected:
 

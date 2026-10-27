@@ -373,6 +373,25 @@ button.fix:hover, button.fix-all:hover { border-color: var(--accent); background
 button.fix:focus-visible, button.fix-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.fix code { font: 12px var(--mono); }
 
+/* What the language server says of a command, a label or a citation. */
+.pop-item.describe p { margin: 0 0 6px; }
+.pop-item.describe p:last-child { margin-bottom: 0; }
+.pop-item.describe pre {
+  margin: 0 0 6px; padding: 6px 8px; border-radius: 4px; overflow-x: auto;
+  background: var(--panel); font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.pop-item.describe code { font: 12.5px var(--mono); }
+
+/* Completion (CodeMirror's show-hint), in the page's colours. */
+.CodeMirror-hints {
+  z-index: 60; max-height: 18em; padding: 3px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--paper); box-shadow: 0 6px 24px rgba(20, 30, 45, 0.18);
+  font: 13px/1.5 var(--mono); color: var(--ink);
+}
+li.CodeMirror-hint { display: flex; gap: 16px; padding: 1px 8px; border-radius: 4px; color: var(--ink); white-space: pre; }
+li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent-ink); }
+.hint-detail { margin-left: auto; color: var(--faint); font-family: var(--ui); font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 28em; }
+
 .problems { position: relative; flex: none; max-height: 38%; overflow: auto; background: var(--bar); border-top: 1px solid var(--line); }
 .problems summary { padding: 10px 16px; cursor: pointer; font-weight: 500; position: sticky; top: 0; background: var(--bar); }
 #problems-count { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; vertical-align: middle; }
