@@ -11,7 +11,7 @@
 //! written ([`output`]).
 
 mod bcf;
-mod bib;
+pub(crate) mod bib;
 mod dates;
 mod labels;
 mod latex;

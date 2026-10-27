@@ -23,6 +23,8 @@
 //!   `output` (the file written, or `null`), `pages`, `bytes`, `seconds`,
 //!   `passes`, `errors`, `warnings`, `log`, and `version`, the version of
 //!   this schema (1; unstable until the language server uses it);
+//! * `symbols` (`--symbols`), before `finished`: the document's index
+//!   for the language server, from the last pass (see `symbols.rs`);
 //! * `profile` (`retex profile`): `total_us`, and lists of objects with
 //!   microseconds (`us`): `phases` (`name`), `slow_pages` (`page`),
 //!   `loading` and `packages` (`package`), `work` (`work`), `macros`
@@ -40,6 +42,26 @@ use retex_engine::diag::{Diagnostic, Severity};
 
 /// The version of the records' schema.
 pub const VERSION: u32 = 1;
+
+/// The last pass's `symbols` record, until the end of the build.
+static SYMBOLS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Keeps the `symbols` record of a pass (the last one's is written).
+pub fn set_symbols(record: String) {
+    if let Ok(mut s) = SYMBOLS.lock() {
+        *s = Some(record);
+    }
+}
+
+/// Writes the `symbols` record kept, if any, on stdout.
+pub fn emit_symbols() {
+    let Some(record) = SYMBOLS.lock().ok().and_then(|mut s| s.take()) else {
+        return;
+    };
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{record}");
+    let _ = out.flush();
+}
 
 /// `s` as a JSON string.
 fn string(s: &str) -> String {

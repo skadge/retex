@@ -490,6 +490,7 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.path(p);
     }
     e.opt(&r.format, |e, p| e.path(p));
+    e.opt(&r.symbols, |e, s| e.str(s));
     e.0
 }
 
@@ -530,6 +531,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let log = d.str()?;
     let watched = d.vec(Dec::path)?;
     let format = d.opt(Dec::path)?;
+    let symbols = d.opt(Dec::str)?;
     Some(PassResult {
         format,
         watched,
@@ -546,6 +548,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         // Profiles are of passes that are not resumed.
         profile: None,
         tools: Vec::new(),
+        symbols,
     })
 }
 
@@ -575,6 +578,7 @@ mod tests {
             format: Some("/x/lualatex.fmt".into()),
             profile: None,
             tools: Vec::new(),
+            symbols: Some("{}".into()),
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

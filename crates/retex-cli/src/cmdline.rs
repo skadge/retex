@@ -146,6 +146,9 @@ pub struct Args {
     /// `--accessible`: a tagged PDF (PDF/UA-2) for a document that does not
     /// ask for one, and the accessibility checks.
     pub accessible: bool,
+    /// `--symbols`: with `--message-format=json`, a `symbols` record (the
+    /// document's index, for the language server) after the last pass.
+    pub symbols: bool,
     /// `--interactive`: stop at errors and ask, as TeX does on a terminal
     /// (`-interaction=errorstopmode`, except with `--watch`).
     pub interactive: bool,
@@ -233,6 +236,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("notify", Arg::No),
     ("open", Arg::No),
     ("accessible", Arg::No),
+    ("symbols", Arg::No),
     ("color", Arg::Required),
     ("hyperlinks", Arg::Required),
     ("hyperlink-format", Arg::Required),
@@ -364,6 +368,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "notify" => a.notify = true,
         "open" => a.open = true,
         "accessible" => a.accessible = true,
+        "symbols" => a.symbols = true,
         "quiet" => a.quiet = true,
         "message-format" => {
             use crate::report::Format;

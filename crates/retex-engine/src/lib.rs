@@ -24,6 +24,7 @@ mod cmd_gen;
 pub mod codes;
 pub mod cond;
 pub mod describe;
+pub mod symbols;
 pub use retex_diag as diag;
 pub mod dirs;
 pub mod display;

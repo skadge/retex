@@ -890,6 +890,7 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         (Some(_), 0) => "ok",
         _ => "errors",
     };
+    crate::json::emit_symbols();
     crate::json::Object::new("finished")
         .str("status", status)
         .opt_str("output", end.output.map(|o| o.0.as_str()))

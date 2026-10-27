@@ -37,6 +37,7 @@ mod snapshot;
 #[cfg(target_os = "wasi")]
 #[path = "snapshot_wasm.rs"]
 mod snapshot;
+mod symbols;
 mod watch;
 
 use cmdline::{Args, Mode, parse_args};
@@ -496,6 +497,8 @@ Messages:
   --message-format=FMT   human (default); short: one line per message,
                          file:line:col: error: ... (also -file-line-error);
                          json: JSON Lines on stdout, for tools
+  --symbols              with json: the document's commands, labels,
+                         citations and sections, for editors
   --color=WHEN           auto (default: on a terminal), always, never
   --hyperlinks=WHEN      clickable locations and files: auto (on terminals
                          known to support them), always, never
@@ -623,6 +626,8 @@ struct PassResult {
     /// The errors and warnings of the tools run after the pass (BibTeX,
     /// makeindex).
     tools: Vec<retex_engine::diag::Diagnostic>,
+    /// The `symbols` record (`--symbols`).
+    symbols: Option<String>,
 }
 
 /// The engine's progress hook (default output mode): the pages shipped,
@@ -736,7 +741,7 @@ fn prepare_pass(
         engine.start_profile();
     }
     // Origins are recorded before the format loads, to load its own.
-    if args.mode == Mode::Explain {
+    if args.mode == Mode::Explain || args.symbols {
         engine.record_origins();
     }
     let mut format_path = None;
@@ -910,6 +915,7 @@ fn finish_pass(
         print_descriptions(&mut engine, args);
     }
     let profile = engine.finish_profile();
+    let symbols = args.symbols.then(|| symbols::record(&mut engine));
     retex_engine::timing::mark("pass: run finished");
     if let Some((file, line)) = engine.edit_request.take() {
         let editor = engine
@@ -987,6 +993,7 @@ fn finish_pass(
         log,
         profile,
         tools: Vec::new(),
+        symbols,
     })
 }
 
@@ -1124,6 +1131,9 @@ impl Driver {
         report::add_shown(&result.shown_errors);
         if result.profile.is_some() {
             self.profile = result.profile.take();
+        }
+        if let Some(s) = result.symbols.take() {
+            json::set_symbols(s);
         }
         // Bibliography: run BibTeX when its inputs changed; a new .bbl
         // that differs from what the pass read calls for another pass.

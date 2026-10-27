@@ -120,10 +120,17 @@ impl Engine {
 
     /// Describes control sequence `name` (without the escape character).
     pub fn describe(&mut self, name: &[u8]) -> Description {
-        self.describe_at(name, 0)
+        self.describe_at(name, 0, false)
     }
 
-    fn describe_at(&mut self, name: &[u8], depth: u32) -> Description {
+    /// Like [`describe`](Self::describe), without the other names with
+    /// the same meaning (a search of all names) or the defined names
+    /// close to an undefined one.
+    pub fn describe_brief(&mut self, name: &[u8]) -> Description {
+        self.describe_at(name, 0, true)
+    }
+
+    fn describe_at(&mut self, name: &[u8], depth: u32, brief: bool) -> Description {
         let shown = String::from_utf8_lossy(name).into_owned();
         let cs = self.hash.lookup(name);
         let meaning = cs.map_or(crate::eqtb::Meaning::UNDEFINED, |cs| {
@@ -146,7 +153,9 @@ impl Engine {
         };
         let Some(cs) = cs.filter(|_| meaning.cmd != Cmd::UndefinedCs) else {
             d.kind = Kind::Undefined;
-            d.similar = self.similar_defined_names(name);
+            if !brief {
+                d.similar = self.similar_defined_names(name);
+            }
             return d;
         };
         // The meaning, as `\meaning` gives it.
@@ -201,7 +210,7 @@ impl Engine {
                 .native_of(mac, cs)
                 .map(|i| crate::native::NATIVES[i].name);
             if depth == 0 {
-                d.inner = self.inner_command(name, mac);
+                d.inner = self.inner_command(name, mac, brief);
             }
         } else {
             d.primitive = crate::primitives_gen::PRIMITIVES
@@ -213,7 +222,9 @@ impl Engine {
             }
             d.meaning = text;
         }
-        d.aliases = self.aliases(cs, &meaning);
+        if !brief {
+            d.aliases = self.aliases(cs, &meaning);
+        }
         d
     }
 
@@ -221,7 +232,12 @@ impl Engine {
     /// `\protect\name␣`; a command with an optional argument is
     /// `\@protected@testopt\name\\name{default}`; a document command's
     /// code is `\name code`.
-    fn inner_command(&mut self, name: &[u8], mac: &crate::token::Macro) -> Option<Inner> {
+    fn inner_command(
+        &mut self,
+        name: &[u8],
+        mac: &crate::token::Macro,
+        brief: bool,
+    ) -> Option<Inner> {
         if mac.tokens.first() != Some(&Token::END_MATCH) {
             return None;
         }
@@ -257,11 +273,23 @@ impl Engine {
             .is_some_and(|t| t.is_cs() && self.hash.name(t.cs_id()).starts_with(b"__cmd_start"))
             && self.hash.lookup(&with(b"", b" code")).is_some()
         {
-            // `\__cmd_start:nNNnnn {som}…`: the argument specification.
+            // `\__cmd_start:nNNnnn {som}…`: the argument specification,
+            // with its own braces (`O{default}`).
+            let mut depth = 0;
             let spec: Vec<u8> = body
                 .iter()
                 .skip(2)
-                .take_while(|t| t.is_cs() || t.cmd() != Cmd::RightBrace)
+                .take_while(|t| {
+                    if !t.is_cs() && t.cmd() == Cmd::LeftBrace {
+                        depth += 1;
+                    } else if !t.is_cs() && t.cmd() == Cmd::RightBrace {
+                        if depth == 0 {
+                            return false;
+                        }
+                        depth -= 1;
+                    }
+                    true
+                })
                 .filter(|t| !t.is_cs())
                 .filter_map(|t| u8::try_from(t.chr()).ok())
                 .collect();
@@ -279,7 +307,7 @@ impl Engine {
         self.eqtb.meaning(cs).mac.as_ref()?;
         Some(Inner {
             how,
-            description: Box::new(self.describe_at(&inner, 1)),
+            description: Box::new(self.describe_at(&inner, 1, brief)),
         })
     }
 

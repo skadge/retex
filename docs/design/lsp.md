@@ -1,11 +1,12 @@
 # A language server driven by the engine (P7)
 
-Status (2026-10-27): steps 1 and 2 are done: `retex-diag`, `retex-lsp`
-(the server, `crates/retex-lsp/src/server.rs`, and the lint), and
-`retex lsp` (`crates/retex-cli/src/lsp.rs`) with diagnostics and fixes
-from builds on save and the hints as one types, tested with a scripted
-client (`crates/retex-cli/tests/lsp.rs`). Next: step 3, the `symbols`
-record.
+Status (2026-10-27): steps 1 to 3 are done: `retex-diag`, `retex-lsp`
+(the server, `crates/retex-lsp/src/server.rs`, and the lint), `retex
+lsp` (`crates/retex-cli/src/lsp.rs`) with diagnostics and fixes from
+builds on save and the hints as one types, tested with a scripted
+client (`crates/retex-cli/tests/lsp.rs`), and the `symbols` record
+(`--symbols`, `crates/retex-cli/src/symbols.rs`). Next: step 4, hover,
+definitions and completion from it.
 
 The goal: diagnostics, quick fixes, hover, go to definition, completion
 and an outline for LaTeX documents, from what retex knows after typesetting
@@ -66,9 +67,32 @@ It holds the document's index:
   in the `.bib` file, from retex-bib, which already parses them.
 
 It is data, the same natively and in the browser. A server that reads the
-records needs no engine. Still to measure: the cost of origins on an
-ordinary build (they are off unless profiling), and the record's size
-(target: under 1 MB for an acmart paper, before the user-level filter).
+records needs no engine.
+
+As built (step 3), the record comes from three sources:
+
+- **The engine at the end of the last pass** (`Engine::symbols`): the
+  commands with names of letters only, their kind, their arguments
+  (from the parameter text, LaTeX's optional-argument and robust
+  wrappers, a `\NewDocumentCommand` specification, `\@startsection`,
+  and a table for the common commands that read their own arguments),
+  their shortened meaning and place; the environments (`\X` with
+  `\endX`); the labels (`\r@key`: number, page, title) and the
+  citations (`\b@key`), which LaTeX read from the `.aux` file. Each
+  file of a definition is listed once (`files`), with its package.
+- **The document's own `.tex` files the run read**, scanned as text
+  (`retex_lsp::scan`): the places of `\label`, references, citations,
+  sectioning commands, inputs and bibliographies. Recording call sites
+  during expansion was the plan, but arguments are read by different
+  macros in different ways (`\cite`'s optional arguments, `\label` in a
+  `\caption` spread over lines), and the text gives the exact columns.
+  The server scans open documents the same way, live.
+- **The `.bib` files** the document names (`retex_bib::entries`).
+
+Measured on an acmart paper (arXiv 2005.14256, 7 pages): the build
+takes 1.04–1.08 s with `--symbols` against 1.01 s without (origins
+recorded); the record is 775 KB (5725 commands, 73 environments, 33
+labels, 41 entries, 103 places).
 
 The records' schema goes to version 2 and is declared stable: the
 language server is what it was waiting for (`json.rs`).

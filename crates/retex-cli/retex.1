@@ -116,7 +116,8 @@ as one SVG file.
 When
 .B retex
 runs under its own name and the first argument is one of these words,
-followed by more arguments, it is a command; otherwise it names the
+followed by more arguments (for \fBlsp\fR, by options only), it is a
+command; otherwise it names the
 document, as with
 .BR luatex (1).
 .TP
@@ -149,6 +150,14 @@ document.
 The last argument is the document if it names a file; names may be
 given without the backslash.
 The exit status is 1 if a name is undefined.
+.TP
+.B lsp
+Run as a language server (LSP, JSON-RPC on the standard input and
+output), for editors: builds the document when a file is opened or
+saved and shows its errors and warnings with their fixes, and the
+hints about the source as it is edited.
+Options after it are ignored
+.RB ( \-\-stdio ).
 .\"=====================================================================
 .SH OPTIONS
 Options may start with one dash or two, may be abbreviated to a unique
@@ -268,6 +277,16 @@ before the first page, the step between passes),
 warnings, log, and the version of the schema, 1, unstable for now), and
 for the commands \fBprofile\fR and \fBexplain\fR.
 The human messages are not written.
+.TP
+.B \-\-symbols
+With
+.BR \-\-message\-format=json ,
+write a \fBsymbols\fR record before \fBfinished\fR: the document's
+index for editors, from the last pass: the commands defined (with their
+arguments, meaning and place), the environments, the labels and
+citations, the entries of the bibliography files, and the places of
+labels, references, citations, sections and inputs in the document's
+files.
 .TP
 .BR \-\-hyperlinks= { auto , always , never }
 Make the locations of the messages, the PDF and the log clickable

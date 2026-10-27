@@ -8,6 +8,7 @@
 //! (`retex lsp`, over stdio) and in the browser editor (in a worker).
 
 pub mod lint;
+pub mod scan;
 pub mod server;
 pub mod text;
 pub mod uri;

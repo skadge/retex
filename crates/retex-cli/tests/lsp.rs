@@ -166,3 +166,101 @@ fn a_client_gets_diagnostics_and_fixes() {
     assert!(status.success());
     let _ = std::fs::remove_dir_all(&work);
 }
+
+#[test]
+fn the_symbols_record() {
+    let work = std::env::temp_dir().join(format!("retex-symbols-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("main.tex"),
+        "\\documentclass{article}\n\\newcommand\\mycmd[2][x]{#1#2}\n\\begin{document}\n\
+         \\section{Intro}\\label{sec:intro}\nSee~\\ref{sec:intro} and \\cite{knuth84}.\n\
+         \\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("refs.bib"),
+        "@book{knuth84,\n  author = {Knuth, Donald},\n  title = {The \\TeX book},\n  publisher = {AW},\n  year = 1984,\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--message-format=json", "--symbols", "main.tex"])
+        .env("RETEX_NO_SNAPSHOT", "1")
+        .current_dir(&work)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let records: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let s = records
+        .iter()
+        .find(|r| r["type"] == "symbols")
+        .expect("a symbols record");
+    let command = |name: &str| {
+        s["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap_or_else(|| panic!("no \\{name}"))
+            .clone()
+    };
+    let mycmd = command("mycmd");
+    assert_eq!(
+        (mycmd["arguments"].as_str(), mycmd["line"].as_u64()),
+        (Some("om"), Some(2))
+    );
+    assert_eq!(
+        s["files"][mycmd["file"].as_u64().unwrap() as usize]["name"],
+        "main.tex"
+    );
+    assert_eq!(command("section")["arguments"], "som");
+    let textbf = command("textbf");
+    assert_eq!(
+        s["files"][textbf["file"].as_u64().unwrap() as usize]["package"],
+        "LaTeX kernel"
+    );
+    assert!(
+        s["environments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["name"] == "itemize")
+    );
+    assert_eq!(
+        s["labels"][0],
+        json!({ "name": "sec:intro", "number": "1", "page": "1", "title": "" })
+    );
+    assert_eq!(s["citations"][0]["key"], "knuth84");
+    assert_eq!(s["bibliography"][0]["line"], 1);
+    let places: Vec<(String, String, u64, u64)> = s["places"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["kind"].as_str().unwrap().to_owned(),
+                p["name"].as_str().unwrap().to_owned(),
+                p["line"].as_u64().unwrap(),
+                p["column"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        places,
+        [
+            ("section".into(), "Intro".into(), 4, 10),
+            ("label".into(), "sec:intro".into(), 4, 23),
+            ("ref".into(), "sec:intro".into(), 5, 10),
+            ("cite".into(), "knuth84".into(), 5, 31),
+            ("bibliography".into(), "refs".into(), 7, 15),
+        ]
+    );
+    // Before the end of the build.
+    let at = |t: &str| records.iter().position(|r| r["type"] == t).unwrap();
+    assert!(at("symbols") < at("finished"));
+    let _ = std::fs::remove_dir_all(&work);
+}

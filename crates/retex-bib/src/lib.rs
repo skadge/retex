@@ -13,10 +13,10 @@
 //! browser, WASI). Outputs are returned in an [`Output`]; the caller
 //! writes them.
 //!
-//! The processors are not implemented yet: both return
-//! [`Error::Unsupported`]. The differential test harness (`cargo xtask
-//! bib`, see `docs/bib.md`) compares them with the installed `bibtex` and
-//! `biber` programs through the `bibtool` example.
+//! The differential test harness (`cargo xtask bib`, see `docs/bib.md`)
+//! compares them with the installed `bibtex` and `biber` programs through
+//! the `bibtool` example. [`entries`] lists a `.bib` file's entries for
+//! editors.
 
 pub mod biber;
 pub mod bibtex;
@@ -25,6 +25,52 @@ mod files;
 mod md5;
 
 pub use files::{DirFiles, FileAccess, FileKind, MemFiles};
+
+/// An entry of a `.bib` file, as editors show it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// The entry type, in lower case (`article`).
+    pub kind: String,
+    /// The citation key.
+    pub key: String,
+    /// The line of the key (1-based).
+    pub line: u32,
+    /// The title, author (or editor) and year fields, as written (white
+    /// space collapsed, `@string` macros expanded).
+    pub title: Option<String>,
+    /// See `title`.
+    pub author: Option<String>,
+    /// See `title` (or the year of `date`).
+    pub year: Option<String>,
+}
+
+/// The entries of a `.bib` file, read as biber reads them.
+pub fn entries(text: &str) -> Vec<Entry> {
+    let mut macros = biber::bib::month_macros();
+    biber::bib::parse(text, &mut macros)
+        .entries
+        .into_iter()
+        .map(|e| {
+            let field = |names: &[&str]| {
+                names.iter().find_map(|n| {
+                    e.fields
+                        .iter()
+                        .find(|(k, _)| k == n)
+                        .map(|(_, v)| v.clone())
+                })
+            };
+            Entry {
+                title: field(&["title"]),
+                author: field(&["author", "editor"]),
+                year: field(&["year"])
+                    .or_else(|| field(&["date"]).map(|d| d.chars().take(4).collect())),
+                kind: e.ty,
+                key: e.key,
+                line: e.line,
+            }
+        })
+        .collect()
+}
 
 /// What a run produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -126,5 +172,26 @@ mod tests {
         assert_eq!(Status::Warnings.code(), 0);
         assert_eq!(Status::Fatal.code(), 3);
         assert!(Status::Warnings < Status::Errors);
+    }
+}
+
+#[cfg(test)]
+mod entry_tests {
+    #[test]
+    fn entries_with_lines() {
+        let text = "@string{k = \"Knuth\"}\n\n@Book{knuth84,\n  author = k # {, Donald},\n  title = {The {\\TeX}book},\n  date = {1984-01},\n}\n@misc{x, title={X}}\n";
+        let e = super::entries(text);
+        assert_eq!(e.len(), 2);
+        assert_eq!(
+            (e[0].kind.as_str(), e[0].key.as_str(), e[0].line),
+            ("book", "knuth84", 3)
+        );
+        assert_eq!(e[0].author.as_deref(), Some("Knuth, Donald"));
+        assert_eq!(e[0].title.as_deref(), Some("The {\\TeX}book"));
+        assert_eq!(e[0].year.as_deref(), Some("1984"));
+        assert_eq!(
+            (e[1].key.as_str(), e[1].line, e[1].author.as_deref()),
+            ("x", 8, None)
+        );
     }
 }

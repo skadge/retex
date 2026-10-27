@@ -12,6 +12,7 @@ pub(crate) struct RawEntry {
     pub ty: String,
     pub key: String,
     pub fields: Vec<(String, String)>,
+    pub line: u32,
 }
 
 /// A message of the reader: warning (false) or error (true), and text
@@ -311,6 +312,7 @@ impl Parser<'_> {
             self.bump();
         }
         let key: String = self.s[start..self.pos].iter().collect();
+        let line = self.line;
         if self.peek() == Some('(') {
             let f = self.found();
             let e = self.error(
@@ -326,6 +328,7 @@ impl Parser<'_> {
             ty,
             key,
             fields: Vec::new(),
+            line,
         };
         self.skip_white();
         loop {
