@@ -1,8 +1,9 @@
-// The Projects page: the projects kept in this browser, and new ones,
-// blank or from the examples. The editor (editor.js) owns the projects;
-// it hands this page what it needs (`ctx`).
+// The Projects page: the projects kept in this browser, new ones from the
+// examples, and projects imported from GitLab. The editor (editor.js)
+// owns the projects; it hands this page what it needs (`ctx`).
 
 import { EXAMPLES } from './examples.js';
+import { Api, GITLAB, APPLICATIONS, parseLink, projectKey, GitLabError } from './gitlab.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,6 +31,14 @@ const el = (tag, props = {}, ...children) => {
   return e;
 };
 
+/// Where a project comes from, in words.
+function originText(meta) {
+  if (!meta.origin) return 'In this browser';
+  const { instance, path, ref } = meta.origin;
+  const where = instance === GITLAB ? path : `${new URL(instance).host}/${path}`;
+  return `GitLab · ${where} · ${ref}`;
+}
+
 /// A sheet of paper: the project's first page, or its name set as a title.
 function sheet(name, thumb) {
   if (thumb) return el('span', { class: 'sheet-face page' }, el('img', { src: thumb, alt: '' }));
@@ -37,14 +46,18 @@ function sheet(name, thumb) {
 }
 
 /// The page, wired to the editor through `ctx`:
-/// - `list()`: the projects, `[{ key, name, opened, files, size, thumb }]`;
+/// - `list()`: the projects, `[{ key, name, origin, opened, files, size, thumb }]`;
 /// - `current()`: the open project's key;
 /// - `open(key)`, `rename(key, name)`, `remove(key)`;
 /// - `fromExample(name)`, `blank()`: new local projects, opened;
+/// - `openGitLab(link)`: whether the project opened;
+/// - `tokenFor(instance)`, `signIn(instance)`, `signOut(instance)`;
 /// - `menu(anchor, fill)`: the editor's menus;
 /// - `closed()`: called when the page gives way to the editor.
 export function projectsPage(ctx) {
   const page = $('projects-page');
+  let searchTimer = null;
+  let searchToken = 0;
 
   async function renderShelf() {
     const list = (await ctx.list()).sort((a, b) => b.opened - a.opened);
@@ -64,10 +77,15 @@ export function projectsPage(ctx) {
                 renderShelf();
               }
             });
+            if (p.origin) {
+              item('Open on GitLab', () => window.open(`${p.origin.webUrl}/-/tree/${encodeURIComponent(p.origin.ref)}`, '_blank', 'noopener'));
+            }
             item('Remove from this browser', async () => {
-              if (!confirm(`Remove ${p.name}? Its files are deleted.`)) return;
+              const lost = p.origin ? 'Edits not committed are lost.' : 'Its files are deleted.';
+              if (!confirm(`Remove ${p.name}? ${lost}`)) return;
               await ctx.remove(p.key);
               renderShelf();
+              renderGitLab();
             }, { danger: true });
           });
         },
@@ -77,6 +95,7 @@ export function projectsPage(ctx) {
         el('button', { class: 'open', type: 'button', onclick: () => ctx.open(p.key) },
           sheet(p.name, p.thumb),
           el('span', { class: 'project-name' }, p.name),
+          el('span', { class: 'project-origin' }, originText(p)),
           el('span', { class: 'project-facts' }, p.key === current ? `Open now, ${facts}` : facts)),
         more));
     }
@@ -89,6 +108,110 @@ export function projectsPage(ctx) {
         el('span', { class: 'example-facts' }, files(Object.keys(example.files).length))))));
   }
 
+  /// The GitLab part: signing in, the user's projects, opening by address.
+  async function renderGitLab() {
+    const box = $('gitlab-import');
+    const token = await ctx.tokenFor(GITLAB);
+    const known = new Set((await ctx.list()).map((p) => p.key));
+    const address = el('form', {
+      class: 'address',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const text = e.target.elements.address.value;
+        const link = parseLink(text);
+        const note = e.target.querySelector('.form-note');
+        if (!link) {
+          note.textContent = 'Give a project’s address, or group/project for gitlab.com.';
+          return;
+        }
+        note.textContent = '';
+        await ctx.openGitLab(link);
+      },
+    },
+    el('label', { for: 'gitlab-address' }, 'Open a project by its address'),
+    el('span', { class: 'address-row' },
+      el('input', {
+        id: 'gitlab-address', name: 'address', type: 'text', autocomplete: 'off', spellcheck: 'false',
+        placeholder: 'https://gitlab.com/group/project, or group/project',
+      }),
+      el('button', { type: 'submit' }, 'Open')),
+    el('span', { class: 'form-note', 'aria-live': 'polite' }));
+
+    if (!token) {
+      box.replaceChildren(
+        el('p', {}, 'Sign in to list your projects on gitlab.com and open them here. The editor reads them; it commits nothing yet.'),
+        el('p', {}, el('button', { class: 'primary', type: 'button', onclick: () => ctx.signIn(GITLAB) }, 'Sign in with GitLab')),
+        address);
+      return;
+    }
+    const api = new Api(GITLAB, token);
+    const who = el('span', {}, 'Signed in to gitlab.com');
+    const results = el('ul', { class: 'remote-list', 'aria-live': 'polite' });
+    const search = el('input', {
+      type: 'search', placeholder: 'Search your projects', 'aria-label': 'Search your GitLab projects',
+      oninput: () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => list(search.value.trim()), 350);
+      },
+    });
+    box.replaceChildren(
+      el('p', { class: 'account' }, who, ' ',
+        el('button', {
+          class: 'link', type: 'button',
+          onclick: async () => {
+            await ctx.signOut(GITLAB);
+            renderGitLab();
+          },
+        }, 'Sign out')),
+      search, results, address);
+    const user = api.json('user').then((u) => {
+      who.textContent = `Signed in to gitlab.com as ${u.name} (@${u.username})`;
+      return u;
+    }, () => null);
+
+    async function list(query) {
+      const mine = ++searchToken;
+      results.replaceChildren(el('li', { class: 'remote-note' }, 'Loading your projects…'));
+      let projects;
+      try {
+        const q = new URLSearchParams({ membership: 'true', simple: 'true', order_by: 'last_activity_at', per_page: '20' });
+        if (query) q.set('search', query);
+        projects = await api.json(`projects?${q}`);
+      } catch (e) {
+        if (mine === searchToken) results.replaceChildren(el('li', { class: 'remote-note' }, e instanceof GitLabError ? e.message : String(e)));
+        return;
+      }
+      // The user's own projects without their namespace.
+      const own = `${(await user)?.username ?? ''}/`;
+      if (mine !== searchToken) return;
+      if (!projects.length) {
+        results.replaceChildren(el('li', { class: 'remote-note' }, query ? `No project of yours matches “${query}”.` : 'You have no projects on gitlab.com yet.'));
+        return;
+      }
+      results.replaceChildren(...projects.map((p) => {
+        const link = { instance: GITLAB, path: p.path_with_namespace, ref: '' };
+        const here = known.has(projectKey(link));
+        const where = p.path_with_namespace.startsWith(own) ? [] : [p.path_with_namespace.split('/').slice(0, -1).join('/')];
+        const active = p.last_activity_at ? [`active ${ago(Date.parse(p.last_activity_at))}`] : [];
+        return el('li', {},
+          el('span', { class: 'remote-name', title: p.path_with_namespace }, p.name),
+          el('span', { class: 'remote-path' }, [...where, ...active].join(', ')),
+          el('button', {
+            type: 'button',
+            onclick: async (e) => {
+              e.target.disabled = true;
+              e.target.textContent = 'Opening…';
+              if (!await ctx.openGitLab(link)) {
+                e.target.disabled = false;
+                e.target.textContent = here ? 'Open' : 'Import';
+              }
+            },
+          }, here ? 'Open' : 'Import'));
+      }));
+    }
+    list('');
+  }
+
   function show(visible) {
     const was = !page.hidden;
     page.hidden = !visible;
@@ -97,6 +220,7 @@ export function projectsPage(ctx) {
     if (visible) {
       renderShelf();
       renderNew();
+      renderGitLab();
       $('projects-title').focus();
     } else if (was) {
       ctx.closed?.();

@@ -5,6 +5,10 @@
 // it HTML).
 
 import { EXAMPLES } from './examples.js';
+import {
+  parseLink, projectKey, loadProject as fetchProject, guessMain, GitLabError,
+  APPLICATIONS, pkce, randomState, authorizeUrl, exchangeCode, refreshToken, expired, revokeToken,
+} from './gitlab.js';
 import { projectsPage } from './projects.js';
 
 // Wait for the service worker (index.html); the page loads again first
@@ -35,8 +39,9 @@ const BLANK = '\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n'
 
 /// The project; `example`: the example it was made from, if it was (its
 /// first build fetches what the example reads, all at once); `key`: where
-/// it is stored; `opened`: when it was last opened.
-const project = { files: {}, main: '', open: '', example: '', key: LOCAL, name: '', opened: 0 };
+/// it is stored; `source`: for a project from GitLab, where it comes from
+/// (`openGitLab`), else null; `opened`: when it was last opened.
+const project = { files: {}, main: '', open: '', example: '', key: LOCAL, source: null, name: '', opened: 0 };
 
 /// The title of a LaTeX source (`\\title{…}` without its commands), or ''.
 function titleOf(text) {
@@ -48,6 +53,7 @@ function titleOf(text) {
 
 /// The name a project gets until it is renamed.
 function defaultName(p, key) {
+  if (p.source) return p.source.path.split('/').pop();
   if (p.example && EXAMPLES[p.example] && key !== LOCAL) return EXAMPLES[p.example].label;
   return titleOf(p.files?.[p.main]) || 'Untitled project';
 }
@@ -55,8 +61,10 @@ function defaultName(p, key) {
 /// What the Projects page shows of a project.
 function describe(p, key) {
   const files = Object.values(p.files ?? {});
+  const { instance, path, ref, webUrl } = p.source ?? {};
   return {
     name: p.name || defaultName(p, key),
+    origin: p.source ? { instance, path, ref, webUrl } : null,
     opened: p.opened ?? 0,
     files: files.length,
     size: files.reduce((n, f) => n + f.length, 0),
@@ -68,10 +76,12 @@ const store = {
   async open() {
     try {
       this.db = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('retex-editor', 2);
+        const req = indexedDB.open('retex-editor', 3);
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects');
+          // GitLab tokens, by instance.
+          if (!db.objectStoreNames.contains('tokens')) db.createObjectStore('tokens');
           // What the Projects page shows of each project (`describe`, and
           // the first page as a small image), so that it loads no files.
           if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
@@ -122,9 +132,12 @@ const store = {
     this.timer = undefined;
     this.put('projects', project.key, {
       files: project.files, main: project.main, open: project.open, example: project.example,
-      name: project.name, opened: project.opened,
+      source: project.source, name: project.name, opened: project.opened,
     });
     this.putMeta(project.key, { ...describe(project, project.key), thumb: this.metas.get(project.key)?.thumb });
+  },
+  token(instance) {
+    return this.request('tokens', (s) => s.get(instance));
   },
   /// The projects' descriptions, by key (loaded by `loadMetas`).
   metas: new Map(),
@@ -1872,11 +1885,13 @@ function loadProject(p, key) {
   project.main = p.main;
   project.open = p.open in p.files ? p.open : p.main;
   project.example = p.example ?? '';
+  project.source = p.source ?? null;
   docs.clear();
   problems = [];
   try { localStorage.setItem('retex-project', key); } catch { /* not kept */ }
   store.save();
   openFile(project.open);
+  renderSource();
   $('project-name').textContent = project.name;
   document.title = `${project.name} · retex editor`;
   projects?.refresh();
@@ -1927,7 +1942,248 @@ async function renameProject(key, name) {
 }
 
 // ---------------------------------------------------------------------
-// The Projects page
+// Projects from GitLab (docs/design/gitlab.md)
+
+/// Tokens by instance (`{ access, refresh, expires, scope, verifier }`, or
+/// `{ access }` for a personal access token), also when the browser keeps
+/// nothing.
+const tokens = new Map();
+async function keptToken(instance) {
+  if (!tokens.has(instance)) {
+    const t = await store.token(instance);
+    // A string: a personal access token, as kept before signing in.
+    tokens.set(instance, typeof t === 'string' ? { access: t } : t);
+  }
+  return tokens.get(instance);
+}
+function keepToken(instance, token) {
+  tokens.set(instance, token);
+  store.put('tokens', instance, token ?? undefined);
+}
+
+/// The page's address, where GitLab sends the user back after signing in
+/// (registered with the application).
+const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
+
+/// The access token for `instance`, renewed if it has expired; '' when
+/// not signed in.
+async function tokenFor(instance) {
+  const token = await keptToken(instance);
+  if (!token) return '';
+  if (!expired(token)) return token.access;
+  try {
+    const renewed = await refreshToken({ instance, clientId: APPLICATIONS[instance], redirectUri: redirectUri(), token });
+    keepToken(instance, renewed);
+    return renewed.access;
+  } catch {
+    keepToken(instance, null);
+    return '';
+  }
+}
+
+/// Signs in to `instance` with its OAuth application: the page goes to
+/// GitLab and comes back (`finishSignIn`), then opens `resume` (a link
+/// and a main file). Never returns.
+async function signIn(instance, resume, scope = 'read_api') {
+  const { verifier, challenge } = await pkce();
+  const state = randomState();
+  sessionStorage.setItem('retex-sign-in', JSON.stringify({ state, verifier, instance, scope, resume }));
+  store.flush();
+  setStatus('busy', 'Signing in with GitLab…');
+  location.assign(authorizeUrl({
+    instance, clientId: APPLICATIONS[instance], redirectUri: redirectUri(), scope, state, challenge,
+  }));
+  return new Promise(() => {});
+}
+
+/// Back from GitLab after signing in: the token kept, the address cleaned;
+/// returns what to open then (`signIn`'s `resume`), null if the page was
+/// not signing in, false if signing in failed (its message shown).
+async function finishSignIn() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('state') || !(params.has('code') || params.has('error'))) return null;
+  let pending = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem('retex-sign-in'));
+    sessionStorage.removeItem('retex-sign-in');
+  } catch { /* none */ }
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!pending || pending.state !== params.get('state')) return null;
+  if (params.has('error')) {
+    setStatus('errors', params.get('error') === 'access_denied'
+      ? 'Signing in was cancelled' : `Signing in failed: ${params.get('error_description') ?? params.get('error')}`);
+    return false;
+  }
+  try {
+    setStatus('busy', 'Signing in with GitLab…');
+    const token = await exchangeCode({
+      instance: pending.instance, clientId: APPLICATIONS[pending.instance], redirectUri: redirectUri(),
+      code: params.get('code'), verifier: pending.verifier,
+    });
+    keepToken(pending.instance, token);
+  } catch (e) {
+    setStatus('errors', e.message);
+    return false;
+  }
+  return pending.resume;
+}
+
+/// After `why` (a project needs an account): signs in with GitLab where
+/// the editor has an application, else asks for a personal access token;
+/// whether there is a token to try (signing in leaves the page).
+async function askSignIn(instance, why, resume) {
+  const host = new URL(instance).host;
+  if (APPLICATIONS[instance]) {
+    if (!confirm(`${why}.\n\nSign in with ${host}?`)) return false;
+    return signIn(instance, resume);
+  }
+  const token = prompt(`${why}.\n\nTo sign in, paste a personal access token for ${host} `
+    + `with the read_api scope (made at ${instance}/-/user_settings/personal_access_tokens). `
+    + 'It is kept in this browser.')?.trim();
+  if (!token) return false;
+  keepToken(instance, { access: token });
+  return true;
+}
+
+/// Signs out of `instance`: the token revoked (if from signing in) and
+/// forgotten.
+async function signOut(instance) {
+  const token = await keptToken(instance);
+  keepToken(instance, null);
+  if (token?.refresh !== undefined && APPLICATIONS[instance]) {
+    await revokeToken({ instance, clientId: APPLICATIONS[instance], token });
+  }
+}
+
+/// A project loaded from GitLab as the editor keeps it: text files as text
+/// with `\n` line endings (`source.eol` has those that had `\r\n`), the
+/// others as bytes.
+function fromGitLab(loaded, main) {
+  const files = {};
+  const texts = {};
+  const eol = {};
+  for (const [path, bytes] of Object.entries(loaded.files)) {
+    if (!isText(path)) {
+      files[path] = bytes;
+      continue;
+    }
+    let text = new TextDecoder().decode(bytes);
+    if (text.includes('\r\n')) {
+      eol[path] = '\r\n';
+      text = text.replace(/\r\n/g, '\n');
+    }
+    files[path] = texts[path] = text;
+  }
+  const first = main in files ? main : guessMain(texts);
+  const { instance, path, ref, commit, webUrl, access, blobs, skipped } = loaded;
+  return {
+    files, main: first, open: first, example: '',
+    source: { kind: 'gitlab', instance, path, ref, commit, webUrl, access, blobs, eol, skipped },
+  };
+}
+
+/// Opens a project from GitLab (`parseLink`): the copy kept in this
+/// browser if there is one for the branch asked, else from GitLab, asking
+/// for a token when needed. Whether it opened.
+async function openGitLab(link, main = '') {
+  const key = projectKey(link);
+  const saved = await store.load(key);
+  if (saved && (!link.ref || saved.source?.ref === link.ref)) {
+    loadProject(saved, key);
+    return true;
+  }
+  for (;;) {
+    setStatus('busy', `Opening ${link.path} from GitLab…`);
+    try {
+      const loaded = await fetchProject(link, { token: await tokenFor(link.instance), progress: showProgress });
+      loadProject(fromGitLab(loaded, main), key);
+      return true;
+    } catch (e) {
+      const known = e instanceof GitLabError;
+      const message = known ? e.message : `The project could not be opened (${e.message})`;
+      setStatus('errors', message);
+      if (!known || !/private|sign in|not visible/.test(message)
+        || !await askSignIn(link.instance, message, { link, main })) return false;
+    }
+  }
+}
+
+/// The name of a stored project from GitLab, from its key.
+function projectName(key) {
+  const rest = key.slice('gitlab:'.length);
+  return rest.startsWith('https://gitlab.com/') ? rest.slice('https://gitlab.com/'.length) : rest.replace(/^https?:\/\//, '');
+}
+
+/// Where the project comes from, under the file list.
+function renderSource() {
+  const note = $('local-note');
+  const source = project.source;
+  if (!source) {
+    note.textContent = 'Kept in this browser. Nothing is uploaded.';
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = `${source.webUrl}/-/tree/${encodeURIComponent(source.ref)}`;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = projectName(project.key);
+  const commit = document.createElement('code');
+  commit.textContent = source.commit.slice(0, 8);
+  note.replaceChildren('From ', link, `, branch ${source.ref} at `, commit,
+    '. Edits stay in this browser.');
+  if (source.skipped.length) {
+    note.append(` Not loaded (over 10 MB): ${source.skipped.join(', ')}.`);
+  }
+  const forget = document.createElement('button');
+  forget.type = 'button';
+  forget.className = 'link';
+  forget.textContent = 'Remove from this browser';
+  forget.addEventListener('click', async () => {
+    if (!confirm(`Remove ${projectName(project.key)} from this browser? Edits not committed are lost.`)) return;
+    await removeProject(project.key);
+  });
+  note.append(' ', forget);
+  const key = project.key;
+  keptToken(source.instance).then((token) => {
+    if (project.key !== key) return;
+    const account = document.createElement('button');
+    account.type = 'button';
+    account.className = 'link';
+    if (token) {
+      account.textContent = 'Sign out of GitLab';
+      account.addEventListener('click', async () => {
+        await signOut(source.instance);
+        renderSource();
+      });
+    } else {
+      account.textContent = 'Sign in to GitLab';
+      account.addEventListener('click', async () => {
+        const link = { instance: source.instance, path: source.path, ref: source.ref };
+        if (APPLICATIONS[source.instance]) signIn(source.instance, { link, main: project.main });
+        else if (await askSignIn(source.instance, 'Signing in', { link })) renderSource();
+      });
+    }
+    note.append(' ', account);
+  });
+}
+
+/// Opens the project of a `?gitlab=` link (then removed from the address,
+/// so that a reload opens the last project); whether there was none or it
+/// opened.
+async function openFromAddress() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('gitlab')) return true;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const link = parseLink(params.get('gitlab'), params.get('ref') ?? '');
+  if (!link) {
+    setStatus('errors', `Not a GitLab project: ${params.get('gitlab')}`);
+    return false;
+  }
+  return openGitLab(link, params.get('main') ?? '');
+}
+
+// ---------------------------------------------------------------------
+// Start
 
 /// The Projects page (projects.js).
 const projects = projectsPage({
@@ -1951,6 +2207,17 @@ const projects = projectsPage({
     build();
     projects.close();
   },
+  openGitLab: async (link) => {
+    const ok = await openGitLab(link);
+    if (ok) {
+      projects.close();
+      build();
+    }
+    return ok;
+  },
+  tokenFor,
+  signIn: (instance) => signIn(instance, { page: true }),
+  signOut,
   menu: openMenu,
   // The project of a visit that landed on this page is built when the
   // editor is shown.
@@ -1976,12 +2243,19 @@ const projects = projectsPage({
   const saved = await store.load(key);
   if (saved && Object.keys(saved.files).length) loadProject(saved, key);
   else newFromExample('article');
-  // The editor lands on the Projects page.
-  if (location.hash !== '#projects') {
+  // A project that failed to open leaves its message, not a build.
+  const resume = await finishSignIn();
+  const linked = resume?.link || new URLSearchParams(location.search).has('gitlab');
+  const opened = resume === false ? false
+    : resume?.link ? await openGitLab(resume.link, resume.main) : await openFromAddress();
+  // The editor lands on the Projects page, unless the address opened a
+  // project.
+  const landing = !linked && resume !== false;
+  if (landing && location.hash !== '#projects') {
     history.replaceState(null, '', `${location.pathname}${location.search}#projects`);
     dispatchEvent(new HashChangeEvent('hashchange'));
   }
-  setStatus('busy', 'Loading the engine…');
+  if (opened) setStatus('busy', 'Loading the engine…');
   const init = await engine;
   if (init.error) {
     setStatus('errors', 'The engine could not be loaded');
@@ -1990,5 +2264,5 @@ const projects = projectsPage({
   }
   seeded = init.seeded;
   ready = true;
-  if (location.hash !== '#projects') build();
+  if (opened && location.hash !== '#projects') build();
 })();
