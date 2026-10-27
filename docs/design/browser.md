@@ -147,7 +147,19 @@ embeds), now fixed.
    Also done since: the problems marked in the source with their fixes
    (beta.3), what a build is doing shown as it runs and the version in
    the page (beta.6).
-5. Speed: snapshots without `fork` (the preamble snapshot and page
-   checkpoints as memory images), size (`opt-level = "z"`, `wasm-opt`).
+5. Speed: the preamble snapshot as a memory image is done
+   (2026-10-27, `crates/retex-cli/src/snapshot_wasm.rs`). The first pass
+   of a build stops at the top of its main loop once `\begin{document}`
+   has begun, and calls the page's `retex.snapshot` import, which copies
+   the module's memory; the next build with the same main file and
+   arguments starts a new instance with that memory and calls
+   `retex_resume` instead of `_start`, which checks the preamble's files
+   (else it exits with 75 and the page builds from the start), reloads
+   the main file and continues. In Chrome, the article example's rebuild
+   after an edit in its body: 1.3 s instead of 3.9 s; the report's 0.5 s
+   instead of 1.4 s. Open: a second pass (new cross-references, more
+   pages) still runs from the start (the driver's state would go through
+   a file so that each pass resumes); page checkpoints as memory images;
+   the module's size (`opt-level = "z"`, `wasm-opt`).
 6. Editing together from a shared link, without a server of ours:
    `docs/design/collaboration.md`.

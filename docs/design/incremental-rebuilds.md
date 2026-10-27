@@ -129,6 +129,11 @@ the first comparison may be pages after the edit.
 
 ## Later
 
+In the browser, where there is no `fork`, the preamble snapshot is a
+memory image of the WebAssembly module (`docs/design/browser.md`, step
+5); page checkpoints could be too, at the top of the main loop after
+each shipout.
+
 A preview server for `--watch`, pushing changed pages to a browser (the
 SVG output can draw them). Edits that change the `.aux` file: the next
 pass starts from the preamble snapshot and could converge with the pass

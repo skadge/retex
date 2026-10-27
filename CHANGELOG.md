@@ -11,6 +11,16 @@
   structure as lualatex's and pass veraPDF's PDF/UA-2 profile; LaTeX's
   tagging messages are explained (missing alternative text, formulas
   without MathML, the language taken by default, beamer).
+* The browser editor's rebuilds resume from `\begin{document}`: the
+  first build of a project takes a memory image of the engine once the
+  preamble is done, and the next builds start from it while the
+  preamble's files are unchanged (the article example's rebuild after an
+  edit: 1.3 s instead of 3.9 s).
+* The figure cache (`RETEX_FIGURES=on`, experimental): a TikZ picture
+  that has not changed, in the same state, is replayed from the cache
+  instead of typeset (`docs/design/figure-cache.md`); on TikZ-heavy
+  papers, rebuilds 22–35% faster, with the same PDF byte for byte.
+  `RETEX_FIGURES=stats` shows what could be cached, `verify` checks.
 * Messages that packages write from `\end{document}`'s hooks (tagpdf's,
   luamml's) are no longer shown as notes.
 * `cargo xtask corpus run --prelude TEX`: TeX code both engines run
