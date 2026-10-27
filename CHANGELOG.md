@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 1.5.0 (2026-10-27)
+
+Accessible PDFs, rebuilds that skip what has not changed, and a faster
+browser editor.
+
+Highlights since 1.4.0:
+
+* **Accessible PDFs**: `retex --accessible` makes a tagged PDF/UA-2
+  with LaTeX's own tagging and says what screen readers would miss;
+  the PDFs pass veraPDF's PDF/UA-2 profile. The browser editor exports
+  them too.
+* **The figure cache**: unchanged TikZ pictures are replayed instead of
+  typeset, rebuilds of TikZ-heavy papers 22–35% faster, with the same
+  PDF byte for byte.
+* **Faster rebuilds in the browser editor**: they resume from
+  `\begin{document}` from a memory image of the engine, about three
+  times faster.
+
+The details:
+
 * `--accessible`: a tagged, accessible PDF (PDF/UA-2) with LaTeX's own
   tagging, for a document that does not ask for it, and checks of what
   screen readers need: a title, a language, alternative text for images
