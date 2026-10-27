@@ -439,11 +439,11 @@ button.fix code { font: 12px var(--mono); }
   border: 1px solid var(--line); border-radius: 5px; background: var(--paper); cursor: pointer;
 }
 .pages { flex: 1; min-height: 0; overflow: auto; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-.pages canvas {
-  display: block;
+.pages .sheet {
   background: #FFFFFF;
   box-shadow: 0 1px 2px rgba(20, 30, 45, 0.18), 0 6px 18px rgba(20, 30, 45, 0.12);
 }
+.pages canvas { display: block; }
 /* A page and its links, over the drawing (internal ones scroll the
    preview, web ones open a tab). */
 .pages .sheet { position: relative; flex: none; }

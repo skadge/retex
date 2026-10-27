@@ -1104,21 +1104,35 @@ let rendering = null;
 let pdfKey = '';
 
 /// Keeps a small image of the first page for the Projects page.
-function thumbnail(canvas) {
-  const key = pdfKey;
+async function thumbnail(page, key) {
   const meta = store.metas.get(key);
   if (!meta) return;
+  const base = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: 240 / base.width });
   const small = document.createElement('canvas');
-  small.width = 240;
-  small.height = Math.round(240 * canvas.height / canvas.width);
+  small.width = Math.round(viewport.width);
+  small.height = Math.round(viewport.height);
   const g = small.getContext('2d');
   g.fillStyle = '#FFFFFF';
   g.fillRect(0, 0, small.width, small.height);
-  g.drawImage(canvas, 0, 0, small.width, small.height);
+  try {
+    await page.render({ canvasContext: g, viewport }).promise;
+  } catch {
+    return;
+  }
   const thumb = small.toDataURL('image/webp', 0.8);
   if (thumb !== meta.thumb) store.putMeta(key, { ...meta, thumb });
 }
 
+/// The PDF shown: its document, kept open while shown so that pages are
+/// drawn as they come into view, and the observers that draw and release
+/// them.
+let shown = null;
+
+/// Shows a PDF: every page as a sheet of its size, drawn only near the
+/// part of the preview in view (drawing all the pages of a long document
+/// first took a minute for 219 pages). The pages in view are drawn before
+/// the new PDF replaces the old one, at the same scroll position.
 async function renderPdf(bytes) {
   const pagesBox = $('pages');
   // Not while hidden (the PDF view on a phone): drawn when shown.
@@ -1131,33 +1145,57 @@ async function renderPdf(bytes) {
   } catch (e) {
     return;
   }
+  const stale = () => {
+    if (rendering === token) return false;
+    pdf.destroy();
+    return true;
+  };
   const width = pagesBox.clientWidth - 48;
   const ratio = devicePixelRatio || 1;
-  const sheets = [];
-  const views = [];
-  const internal = [];
+  const pages = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
-    if (rendering !== token) return;
+    if (stale()) return;
     const base = page.getViewport({ scale: 1 });
     const scale = zoom || Math.max(0.3, Math.min(3, width / base.width));
     const view = page.getViewport({ scale });
-    const viewport = page.getViewport({ scale: scale * ratio });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    canvas.style.width = `${Math.floor(viewport.width / ratio)}px`;
-    canvas.style.height = `${Math.floor(viewport.height / ratio)}px`;
-    canvas.setAttribute('aria-label', `Page ${n}`);
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-    if (rendering !== token) return;
-    if (n === 1) thumbnail(canvas);
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.dataset.scale = String(scale);
-    sheet.append(canvas);
-    for (const link of await linkAnnotations(page)) {
-      const [x1, y1, x2, y2] = view.convertToViewportRectangle(link.rect);
+    sheet.style.width = `${Math.floor(view.width)}px`;
+    sheet.style.height = `${Math.floor(view.height)}px`;
+    sheet.setAttribute('role', 'img');
+    sheet.setAttribute('aria-label', `Page ${n}`);
+    pages.push({ page, view, sheet, drawn: false, task: null, linked: false });
+  }
+  const sheets = pages.map((p) => p.sheet);
+  const views = pages.map((p) => p.view);
+  if (pages.length) thumbnail(pages[0].page, pdfKey);
+
+  /// Draws page `i`: its canvas, and its links the first time.
+  const draw = async (i) => {
+    const p = pages[i];
+    if (p.drawn) return;
+    p.drawn = true;
+    const viewport = p.page.getViewport({ scale: p.view.scale * ratio });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = p.sheet.style.width;
+    canvas.style.height = p.sheet.style.height;
+    p.task = p.page.render({ canvasContext: canvas.getContext('2d'), viewport });
+    try {
+      await p.task.promise;
+    } catch {
+      // Cancelled: released before it was drawn.
+      return;
+    }
+    if (!p.drawn) return;
+    p.sheet.prepend(canvas);
+    if (p.linked) return;
+    p.linked = true;
+    for (const link of await linkAnnotations(p.page)) {
+      const [x1, y1, x2, y2] = p.view.convertToViewportRectangle(link.rect);
       const a = document.createElement('a');
       a.className = 'pdf-link';
       a.style.left = `${Math.min(x1, x2)}px`;
@@ -1170,40 +1208,70 @@ async function renderPdf(bytes) {
         a.rel = 'noopener noreferrer';
         a.title = link.url;
       } else {
+        // Internal links: their target page and point, found while the
+        // document is open; a click scrolls the preview there.
         a.href = '#';
-        internal.push({ a, dest: link.dest });
+        resolveDest(pdf, link.dest, views).then((target) => {
+          if (!target) {
+            a.remove();
+            return;
+          }
+          a.title = `Page ${target.page + 1}`;
+          a.addEventListener('click', (e) => {
+            e.preventDefault();
+            scrollToTarget(target);
+          });
+        }, () => a.remove());
       }
-      sheet.append(a);
+      p.sheet.append(a);
     }
-    sheets.push(sheet);
-    views.push(view);
-  }
-  // Internal links: their target page and point, found while the
-  // document is open; a click scrolls the preview there.
-  for (const { a, dest } of internal) {
-    const target = await resolveDest(pdf, dest, views);
-    if (rendering !== token) return;
-    if (!target) {
-      a.remove();
-      continue;
-    }
-    a.title = `Page ${target.page + 1}`;
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      scrollToTarget(target);
-    });
-  }
-  if (preview !== 'pdf') return;
+  };
+  /// Releases page `i`'s canvas, far from view.
+  const release = (i) => {
+    const p = pages[i];
+    if (!p.drawn) return;
+    p.drawn = false;
+    p.task?.cancel();
+    p.sheet.querySelector('canvas')?.remove();
+  };
+
+  // The pages in view at the current scroll position, drawn first.
+  const style = getComputedStyle(pagesBox);
+  const gap = parseFloat(style.rowGap) || 0;
   const top = pagesBox.scrollTop;
+  const bottom = top + pagesBox.clientHeight;
+  let y = parseFloat(style.paddingTop) || 0;
+  const first = [];
+  for (const [i, p] of pages.entries()) {
+    if (y > bottom) break;
+    const h = Math.floor(p.view.height);
+    if (y + h > top) first.push(i);
+    y += h + gap;
+  }
+  await Promise.all(first.map(draw));
+  if (stale() || preview !== 'pdf') return;
+
+  shown?.near.disconnect();
+  shown?.far.disconnect();
+  shown?.pdf.destroy();
+  const index = new Map(sheets.map((sheet, i) => [sheet, i]));
+  const near = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) draw(index.get(e.target));
+  }, { root: pagesBox, rootMargin: '100% 0px' });
+  const far = new IntersectionObserver((entries) => {
+    for (const e of entries) if (!e.isIntersecting) release(index.get(e.target));
+  }, { root: pagesBox, rootMargin: '400% 0px' });
+  shown = { pdf, near, far };
   pagesBox.classList.remove('document');
   pagesBox.replaceChildren(...sheets);
   pagesBox.scrollTop = top;
+  for (const sheet of sheets) {
+    near.observe(sheet);
+    far.observe(sheet);
+  }
   updatePageNumber();
-  pdf.destroy();
 }
 
-// The link annotations of a page: web links (`url`) and links within the
-// document (`dest`, a name or an explicit destination).
 async function linkAnnotations(page) {
   try {
     const annotations = await page.getAnnotations({ intent: 'display' });
@@ -1429,8 +1497,8 @@ $('zoom-in').addEventListener('click', () => setZoom(Math.min(4, currentScale() 
 $('zoom-out').addEventListener('click', () => setZoom(Math.max(0.3, currentScale() / 1.2)));
 function currentScale() {
   if (zoom) return zoom;
-  const c = $('pages').querySelector('canvas');
-  return c ? parseFloat(c.style.width) / 595 : 1;
+  const sheet = $('pages').querySelector('.sheet');
+  return sheet ? parseFloat(sheet.dataset.scale) || 1 : 1;
 }
 let resizeTimer = null;
 new ResizeObserver(() => {
