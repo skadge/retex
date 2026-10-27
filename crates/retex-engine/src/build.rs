@@ -1055,8 +1055,12 @@ impl Engine {
             .eqtb
             .toks_param(crate::primitives_gen::assign_toks::EVERYPAR)
             .clone();
-        if !t.is_empty() {
+        let everypar = !t.is_empty();
+        if everypar {
             self.begin_token_list(t, TokKind::EveryParText);
+        }
+        if self.figures.recording() {
+            self.figure_paragraph(everypar);
         }
         if self.nest.len() == 2 {
             self.build_page_from("new_graf");
@@ -1108,6 +1112,9 @@ impl Engine {
 
     /// Ends a paragraph (`end_graf`).
     pub fn end_graf(&mut self) {
+        if self.figures.recording() {
+            self.figure_paragraph_end();
+        }
         if self.mode == Mode::Horizontal {
             let (head, tail) = (self.cur_list().head, self.cur_list().tail);
             // A paragraph holding nothing but \localpar and direction

@@ -22,7 +22,7 @@ use crate::fingerprint::Fp;
 use crate::hash::{CsId, CsKind};
 use crate::input::{Level, LineSource};
 use crate::maincontrol::Mode;
-use crate::nodes::{NodeRef, id};
+use crate::nodes::NodeRef;
 use crate::token::Token;
 
 /// What the cache does.
@@ -93,6 +93,15 @@ struct Recording {
     /// The fonts' identifiers when it began.
     id_cs: Vec<CsId>,
     diagnostics_len: usize,
+    /// What a paragraph started now would depend on: `\parindent`,
+    /// `\parskip`, `\everypar` and the language (compared when the
+    /// picture starts one, at its end: the replay starts it first).
+    paragraph: u64,
+    /// The paragraph it started: the depth of its `\everypar` level while
+    /// that runs, and its list's tail once it has run (the picture's nodes
+    /// follow).
+    everypar_depth: Option<usize>,
+    par_tail: Option<NodeRef>,
 }
 
 /// A picture recorded, for the statistics.
@@ -431,6 +440,9 @@ impl Engine {
             && self.figures.cache.contains_key(&k)
             && self.replay_figure(k)
         {
+            if std::env::var_os("RETEX_FIGURES_DEBUG").is_some() {
+                eprintln!("[figures] replayed {file}:{line} ({k:016x})");
+            }
             return true;
         }
         let mut reasons = Vec::new();
@@ -455,8 +467,72 @@ impl Engine {
             fonts_len: self.fonts.fonts.len(),
             id_cs: self.fonts.id_cs.clone(),
             diagnostics_len: self.diagnostics.as_ref().map_or(0, Vec::len),
+            paragraph: self.paragraph_state(),
+            everypar_depth: None,
+            par_tail: None,
         });
         false
+    }
+
+    /// The hash of what starting a paragraph depends on.
+    fn paragraph_state(&self) -> u64 {
+        use crate::primitives_gen::{assign_dimen as dp, assign_toks};
+        let mut fp = Fp::default();
+        fp.i(self.eqtb.dimen(dp::PARINDENT).into());
+        fp.glue(&self.eqtb.glue(crate::primitives_gen::assign_glue::PARSKIP));
+        fp.tokens(self.eqtb.toks_param(assign_toks::EVERYPAR));
+        fp.u(self.cur_lang().into());
+        fp.get()
+    }
+
+    /// While recording, a paragraph was started (`everypar`: its
+    /// `\everypar` was inserted): if it is the picture's, notes where the
+    /// picture's nodes will follow.
+    pub(crate) fn figure_paragraph(&mut self, everypar: bool) {
+        let state = self.paragraph_state();
+        let depth = self.input.stack.len();
+        let tail = self.cur_list().tail;
+        let nest = self.nest.len();
+        let Some(r) = &mut self.figures.active else {
+            return;
+        };
+        if !r.vertical || nest != r.nest + 1 || r.par_tail.is_some() || r.everypar_depth.is_some() {
+            return;
+        }
+        if state != r.paragraph && !r.reasons.contains(&"starts a paragraph in another state") {
+            r.reasons.push("starts a paragraph in another state");
+        }
+        if everypar {
+            r.everypar_depth = Some(depth);
+        } else {
+            r.par_tail = Some(tail);
+        }
+    }
+
+    /// While recording, a paragraph ends: if it is the one the picture is
+    /// in, or one it started, its lines go to the list around it, which a
+    /// record does not hold.
+    pub(crate) fn figure_paragraph_end(&mut self) {
+        let nest = self.nest.len();
+        if let Some(r) = &self.figures.active
+            && (nest == r.nest || (r.vertical && nest == r.nest + 1))
+        {
+            self.figures.taint("ends a paragraph");
+        }
+    }
+
+    /// While recording, an `\everypar` level ends: if it is the one of the
+    /// picture's paragraph, the picture's nodes follow the list's tail.
+    pub(crate) fn figure_everypar_done(&mut self) {
+        let depth = self.input.stack.len();
+        let tail = self.cur_list().tail;
+        if let Some(r) = &mut self.figures.active
+            && r.everypar_depth == Some(depth)
+            && r.par_tail.is_none()
+        {
+            r.par_tail = Some(tail);
+            r.everypar_depth = None;
+        }
     }
 
     /// Starts replaying the picture with key `key`: its control sequences
@@ -479,7 +555,15 @@ impl Engine {
         // The fonts first: they must get the ids they had.
         let first = self.fonts.fonts.len();
         for (k, (name, size)) in fonts.iter().enumerate() {
-            if self.load_font(name, *size) != Some((first + k) as u32) {
+            let got = self.load_font(name, *size);
+            if got != Some((first + k) as u32) {
+                if std::env::var_os("RETEX_FIGURES_DEBUG").is_some() {
+                    eprintln!(
+                        "[figures] replay refused: font {} at {size} got {got:?}, not {}",
+                        String::from_utf8_lossy(name),
+                        first + k
+                    );
+                }
                 return false;
             }
         }
@@ -603,6 +687,9 @@ impl Engine {
                     ));
                 }
             } else {
+                if std::env::var_os("RETEX_FIGURES_DEBUG").is_some() {
+                    eprintln!("[figures] recorded {}:{} ({k:016x})", r.file, r.line);
+                }
                 if let Err(why) = self.save_figure(k, &e) {
                     reasons.push(why);
                 }
@@ -703,11 +790,19 @@ impl Engine {
             }
             (self.nodes.next(r.tail), false)
         } else if r.vertical && self.nest.len() == r.nest + 1 && cl.mode == Mode::Horizontal {
-            // It started a paragraph: its box is the paragraph's last node.
-            if cl.tail == cl.head || self.nodes.get(cl.tail).id != id::HLIST {
-                return Err("leaves no box");
+            // It started a paragraph: its nodes follow what the paragraph's
+            // start and `\everypar` put there.
+            let Some(start) = r.par_tail else {
+                return Err("starts a paragraph it does not finish");
+            };
+            let mut p = cl.head;
+            while p != start && !p.is_null() {
+                p = self.nodes.next(p);
             }
-            (cl.tail, true)
+            if p.is_null() {
+                return Err("changes the list before it");
+            }
+            (self.nodes.next(start), true)
         } else {
             return Err("changes the semantic nest");
         };

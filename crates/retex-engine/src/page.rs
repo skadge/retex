@@ -719,6 +719,7 @@ impl Engine {
 
     /// Outputs the current page at the best place (`fire_up`).
     fn fire_up(&mut self, c: NodeRef) {
+        self.figures.taint("runs the output routine");
         let bpb = self.page.best_break;
         if self.diagnostics.is_some() {
             let s = self.page.best_so_far;
