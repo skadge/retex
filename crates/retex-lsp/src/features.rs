@@ -202,6 +202,12 @@ impl Server {
         match (&c.defined, &c.package) {
             (Some((f, l)), Some(p)) => s.push_str(&format!("\n\n{p}, `{}:{l}`", file(f))),
             (Some((f, l)), None) => s.push_str(&format!("\n\nDefined in `{}:{l}`", file(f))),
+            _ if c.kind == "primitive" && !c.meaning.is_empty() => {
+                // Made equal to a primitive (`\let`), by the end of the
+                // document at least.
+                s.push_str(&format!("\n\nAt the end of the document: `{}`", c.meaning));
+                return s;
+            }
             _ if c.kind == "primitive" => s.push_str("\n\nA TeX primitive"),
             _ => {}
         }
@@ -587,6 +593,18 @@ mod tests {
         let mut p = at(2, 24);
         p["context"] = json!({ "includeDeclaration": true });
         assert_eq!(s.references(&p).as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn commands_made_primitives() {
+        let c = Command {
+            name: "maketitle".into(),
+            kind: "primitive".into(),
+            meaning: "\\relax".into(),
+            ..Command::default()
+        };
+        let s = Server::new().describe(&c);
+        assert!(s.ends_with("At the end of the document: `\\relax`"), "{s}");
     }
 
     #[test]

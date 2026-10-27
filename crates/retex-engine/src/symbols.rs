@@ -264,8 +264,11 @@ impl Engine {
             };
             let meaning = match &d.inner {
                 Some(i) => i.description.meaning.clone(),
-                // A primitive's meaning is its name.
-                None if kind == "primitive" => String::new(),
+                // A primitive's meaning is its name; another name for it
+                // (`\maketitle`, made `\relax` once used) keeps it.
+                None if kind == "primitive" && d.meaning == format!("\\{}", d.name) => {
+                    String::new()
+                }
                 None => d.meaning.clone(),
             };
             s.commands.push(Command {
