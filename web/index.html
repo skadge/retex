@@ -37,19 +37,18 @@
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h5l2 2h7v10H3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
     <span class="sr">Files</span>
   </button>
+  <button class="icon projects-button" id="projects-button" aria-expanded="false" aria-controls="projects-page" title="Your projects">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5h8.5v11M4 6h8.5v10.5H4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    <span class="sr">Projects</span>
+  </button>
   <h1 class="wordmark" aria-label="retex">re<span class="tex">T<span class="e">e</span>X</span></h1>
   <a class="version" href="https://gitlab.com/severin-lemaignan/retex/-/tree/@COMMIT@" target="_blank" rel="noopener" title="The version of retex in this page, and its commit">@VERSION@</a>
-  <nav class="links" aria-label="Project">
-    <a href="https://gitlab.com/severin-lemaignan/retex" target="_blank" rel="noopener">GitLab</a>
-    <a href="https://crates.io/crates/retex" target="_blank" rel="noopener">crates.io</a>
+  <nav class="links" aria-label="retex">
+    <a href="https://gitlab.com/severin-lemaignan/retex" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.6 1.4 9.8l1.1-3.5L4.1 1.5l1.5 4.8h4.8l1.5-4.8 1.6 4.8 1.1 3.5z" fill="currentColor"/></svg>GitLab</a>
+    <a href="https://crates.io/crates/retex" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.8 3.2v6.6L8 14.5l-5.8-3.2V4.7zM2.2 4.7 8 7.9l5.8-3.2M8 7.9v6.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>crates.io</a>
   </nav>
+  <span class="project-name" id="project-name"></span>
   <div class="actions">
-    <label class="select">
-      <span class="sr">New project from an example</span>
-      <select id="example">
-        <option value="">New project…</option>
-      </select>
-    </label>
     <button id="build" title="Build now (Ctrl+S)">Build</button>
     <div class="split">
       <button id="download" disabled>Download PDF</button>
@@ -124,6 +123,31 @@
     </div>
   </section>
 </main>
+
+<section class="projects-page" id="projects-page" aria-labelledby="projects-title" hidden>
+  <div class="projects-inner">
+    <div class="projects-head">
+      <h2 id="projects-title" tabindex="-1">Projects</h2>
+      <button type="button" id="projects-close">Back to the editor</button>
+    </div>
+    <div class="projects-layout">
+      <div class="projects-main">
+        <h3>Your projects</h3>
+        <p class="projects-intro">Kept in this browser: nothing is uploaded.</p>
+        <ul class="shelf" id="shelf"></ul>
+      </div>
+      <aside class="projects-start" aria-labelledby="start-title">
+        <h3 id="start-title">Start a project</h3>
+        <button type="button" class="blank-project" id="blank-project">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          Blank project
+        </button>
+        <h4>From an example</h4>
+        <ul class="example-list" id="new-projects"></ul>
+      </aside>
+    </div>
+  </div>
+</section>
 
 <div class="drop-overlay" id="drop-overlay" hidden><p>Drop to add to the project</p></div>
 

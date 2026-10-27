@@ -5,6 +5,7 @@
 // it HTML).
 
 import { EXAMPLES } from './examples.js';
+import { projectsPage } from './projects.js';
 
 // Wait for the service worker (index.html); the page loads again first
 // when it was not installed yet.
@@ -22,21 +23,59 @@ const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: '
 const extension = (path) => path.split('.').pop().toLowerCase();
 const isText = (path) => TEXT.has(extension(path));
 const BUILD_DELAY = 700;
+/// The key of the local project of the editor's first versions, which had
+/// only one; new local projects get their own (`newKey`).
+const LOCAL = 'current';
+const newKey = () => `local:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/// The source of a blank project.
+const BLANK = '\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n';
 
 // ---------------------------------------------------------------------
 // The project, kept in IndexedDB (when the browser allows it)
 
 /// The project; `example`: the example it was made from, if it was (its
-/// first build fetches what the example reads, all at once).
-const project = { files: {}, main: '', open: '', example: '' };
+/// first build fetches what the example reads, all at once); `key`: where
+/// it is stored; `opened`: when it was last opened.
+const project = { files: {}, main: '', open: '', example: '', key: LOCAL, name: '', opened: 0 };
+
+/// The title of a LaTeX source (`\\title{…}` without its commands), or ''.
+function titleOf(text) {
+  const m = /\\title\s*(?:\[[^\]]*\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(text ?? '');
+  if (!m) return '';
+  return m[1].replace(/\\\\|~/g, ' ').replace(/\\[a-zA-Z]+\*?/g, '').replace(/[{}$]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+/// The name a project gets until it is renamed.
+function defaultName(p, key) {
+  if (p.example && EXAMPLES[p.example] && key !== LOCAL) return EXAMPLES[p.example].label;
+  return titleOf(p.files?.[p.main]) || 'Untitled project';
+}
+
+/// What the Projects page shows of a project.
+function describe(p, key) {
+  const files = Object.values(p.files ?? {});
+  return {
+    name: p.name || defaultName(p, key),
+    opened: p.opened ?? 0,
+    files: files.length,
+    size: files.reduce((n, f) => n + f.length, 0),
+  };
+}
 
 const store = {
   db: null,
   async open() {
     try {
       this.db = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('retex-editor', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('projects');
+        const req = indexedDB.open('retex-editor', 2);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects');
+          // What the Projects page shows of each project (`describe`, and
+          // the first page as a small image), so that it loads no files.
+          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+        };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
@@ -44,11 +83,11 @@ const store = {
       this.db = null;
     }
   },
-  async load() {
+  async request(name, f) {
     if (!this.db) return null;
     try {
       return await new Promise((resolve, reject) => {
-        const req = this.db.transaction('projects').objectStore('projects').get('current');
+        const req = f(this.db.transaction(name).objectStore(name));
         req.onsuccess = () => resolve(req.result ?? null);
         req.onerror = () => reject(req.error);
       });
@@ -56,17 +95,62 @@ const store = {
       return null;
     }
   },
+  load(key) {
+    return this.request('projects', (s) => s.get(key));
+  },
+  async keys() {
+    return (await this.request('projects', (s) => s.getAllKeys())) ?? [];
+  },
+  put(name, key, value) {
+    try {
+      const s = this.db?.transaction(name, 'readwrite').objectStore(name);
+      if (value === undefined) s?.delete(key); else s?.put(value, key);
+    } catch {
+      // Not kept: the page still works.
+    }
+  },
+  /// Saves the project a little later (edits come in bursts); `flush`
+  /// before the project is replaced.
   save() {
     if (!this.db) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      try {
-        this.db.transaction('projects', 'readwrite').objectStore('projects')
-          .put({ files: project.files, main: project.main, open: project.open, example: project.example }, 'current');
-      } catch {
-        // Not kept: the page still works.
-      }
-    }, 400);
+    this.timer = setTimeout(() => this.flush(), 400);
+  },
+  flush() {
+    if (this.timer === undefined) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.put('projects', project.key, {
+      files: project.files, main: project.main, open: project.open, example: project.example,
+      name: project.name, opened: project.opened,
+    });
+    this.putMeta(project.key, { ...describe(project, project.key), thumb: this.metas.get(project.key)?.thumb });
+  },
+  /// The projects' descriptions, by key (loaded by `loadMetas`).
+  metas: new Map(),
+  async loadMetas() {
+    const keys = (await this.request('meta', (s) => s.getAllKeys())) ?? [];
+    const values = (await this.request('meta', (s) => s.getAll())) ?? [];
+    this.metas = new Map(keys.map((k, i) => [k, values[i]]));
+    // Projects stored before there were descriptions: described once.
+    for (const key of await this.keys()) {
+      if (this.metas.has(key)) continue;
+      const p = await this.load(key);
+      if (p) this.putMeta(key, describe(p, key));
+    }
+  },
+  putMeta(key, meta) {
+    if (meta) this.metas.set(key, meta); else this.metas.delete(key);
+    this.put('meta', key, meta ?? undefined);
+  },
+  /// Forgets a project (the open one's pending save too).
+  remove(key) {
+    if (key === project.key) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+    this.put('projects', key, undefined);
+    this.putMeta(key, null);
   },
 };
 
@@ -469,6 +553,7 @@ async function build() {
   again = false;
   setStatus('busy', firstBuild && !seeded ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
   const format = preview;
+  const key = project.key;
   const doc = format !== 'pdf';
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main, example: project.example,
@@ -476,6 +561,7 @@ async function build() {
     output: doc ? format : undefined,
   });
   result.format = format;
+  result.key = key;
   building = false;
   firstBuild = false;
   showResult(result);
@@ -523,6 +609,7 @@ function showResult(result) {
   const label = (PREVIEWS[result.format] ?? FORMATS[result.format])?.name ?? 'PDF';
   if (result.pdf) {
     pdfBytes = result.pdf;
+    pdfKey = result.key;
     synctex = result.synctex ? parseSyncTeX(result.synctex) : null;
     if (preview === 'pdf') {
       $('download').disabled = false;
@@ -1013,6 +1100,25 @@ pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blo
 let zoom = 0; // 0: fit the width
 let rendering = null;
 
+/// The project the PDF shown was built from.
+let pdfKey = '';
+
+/// Keeps a small image of the first page for the Projects page.
+function thumbnail(canvas) {
+  const key = pdfKey;
+  const meta = store.metas.get(key);
+  if (!meta) return;
+  const small = document.createElement('canvas');
+  small.width = 240;
+  small.height = Math.round(240 * canvas.height / canvas.width);
+  const g = small.getContext('2d');
+  g.fillStyle = '#FFFFFF';
+  g.fillRect(0, 0, small.width, small.height);
+  g.drawImage(canvas, 0, 0, small.width, small.height);
+  const thumb = small.toDataURL('image/webp', 0.8);
+  if (thumb !== meta.thumb) store.putMeta(key, { ...meta, thumb });
+}
+
 async function renderPdf(bytes) {
   const pagesBox = $('pages');
   // Not while hidden (the PDF view on a phone): drawn when shown.
@@ -1045,6 +1151,7 @@ async function renderPdf(bytes) {
     canvas.setAttribute('aria-label', `Page ${n}`);
     await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
     if (rendering !== token) return;
+    if (n === 1) thumbnail(canvas);
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.dataset.scale = String(scale);
@@ -1651,22 +1758,6 @@ function showView(view) {
 $('view-source').addEventListener('click', () => showView('source'));
 $('view-pdf').addEventListener('click', () => showView('pdf'));
 
-for (const [key, example] of Object.entries(EXAMPLES)) {
-  const option = document.createElement('option');
-  option.value = key;
-  option.textContent = example.label;
-  $('example').append(option);
-}
-$('example').addEventListener('change', (e) => {
-  const name = e.target.value;
-  const example = EXAMPLES[name];
-  e.target.value = '';
-  if (!example) return;
-  if (Object.keys(project.files).length && !confirm('Replace the current project with this example? Its files are deleted.')) return;
-  loadProject({ files: { ...example.files }, main: example.main, open: example.main, example: name });
-  build();
-});
-
 // The splitter between the source and the PDF.
 {
   const splitter = $('splitter');
@@ -1703,32 +1794,127 @@ $('example').addEventListener('change', (e) => {
   } catch { /* defaults */ }
 }
 
-function loadProject(p) {
+/// Makes `p` the project, stored under `key`.
+function loadProject(p, key) {
+  store.flush();
+  project.key = key;
+  project.name = p.name || defaultName(p, key);
+  project.opened = Date.now();
   project.files = p.files;
   project.main = p.main;
   project.open = p.open in p.files ? p.open : p.main;
   project.example = p.example ?? '';
   docs.clear();
   problems = [];
+  try { localStorage.setItem('retex-project', key); } catch { /* not kept */ }
   store.save();
   openFile(project.open);
+  $('project-name').textContent = project.name;
+  document.title = `${project.name} · retex editor`;
+  projects?.refresh();
 }
+
+/// Opens the stored project `key`.
+async function openStored(key) {
+  if (key === project.key) return true;
+  store.flush();
+  const saved = await store.load(key);
+  if (!saved) return false;
+  loadProject(saved, key);
+  build();
+  return true;
+}
+
+/// A new local project from an example, opened.
+function newFromExample(name) {
+  const example = EXAMPLES[name];
+  loadProject({ files: { ...example.files }, main: example.main, open: example.main, example: name, name: example.label }, newKey());
+  build();
+}
+
+/// Removes a project from this browser; the open one is replaced by the
+/// one opened before it, or a new article.
+async function removeProject(key) {
+  store.remove(key);
+  if (key !== project.key) return;
+  const last = [...store.metas].filter(([k]) => k !== key).sort((a, b) => b[1].opened - a[1].opened)[0];
+  if (!last || !await openStored(last[0])) newFromExample('article');
+}
+
+/// Renames a project.
+async function renameProject(key, name) {
+  if (key === project.key) {
+    project.name = name;
+    $('project-name').textContent = name;
+    document.title = `${name} · retex editor`;
+    store.save();
+    store.flush();
+    return;
+  }
+  const saved = await store.load(key);
+  if (!saved) return;
+  saved.name = name;
+  store.put('projects', key, saved);
+  store.putMeta(key, { ...store.metas.get(key), name });
+}
+
+// ---------------------------------------------------------------------
+// The Projects page
+
+/// The Projects page (projects.js).
+const projects = projectsPage({
+  list: async () => {
+    store.flush();
+    if (!store.metas.has(project.key)) store.metas.set(project.key, describe(project, project.key));
+    return [...store.metas].map(([key, meta]) => ({ key, ...meta }));
+  },
+  current: () => project.key,
+  open: async (key) => {
+    if (await openStored(key)) projects.close();
+  },
+  rename: renameProject,
+  remove: removeProject,
+  fromExample: (name) => {
+    newFromExample(name);
+    projects.close();
+  },
+  blank: () => {
+    loadProject({ files: { 'main.tex': BLANK }, main: 'main.tex', open: 'main.tex', name: 'Untitled project' }, newKey());
+    build();
+    projects.close();
+  },
+  menu: openMenu,
+  // The project of a visit that landed on this page is built when the
+  // editor is shown.
+  closed: () => {
+    if (ready && !pdfBytes && !building) build();
+  },
+});
 
 // ---------------------------------------------------------------------
 // Start
 
 (async () => {
   await store.open();
-  const saved = await store.load();
-  if (saved && Object.keys(saved.files).length) {
-    loadProject(saved);
-  } else {
-    const example = EXAMPLES.article;
-    loadProject({ files: { ...example.files }, main: example.main, open: example.main, example: 'article' });
-  }
+  await store.loadMetas();
   showPreviewFormat();
+  const engine = call({ type: 'init' });
+  let key = LOCAL;
+  try { key = localStorage.getItem('retex-project') || LOCAL; } catch { /* the local one */ }
+  if (!store.metas.has(key)) {
+    // The project opened last.
+    key = [...store.metas].sort((a, b) => b[1].opened - a[1].opened)[0]?.[0] ?? key;
+  }
+  const saved = await store.load(key);
+  if (saved && Object.keys(saved.files).length) loadProject(saved, key);
+  else newFromExample('article');
+  // The editor lands on the Projects page.
+  if (location.hash !== '#projects') {
+    history.replaceState(null, '', `${location.pathname}${location.search}#projects`);
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  }
   setStatus('busy', 'Loading the engine…');
-  const init = await call({ type: 'init' });
+  const init = await engine;
   if (init.error) {
     setStatus('errors', 'The engine could not be loaded');
     showProblems([], init.error);
@@ -1736,5 +1922,5 @@ function loadProject(p) {
   }
   seeded = init.seeded;
   ready = true;
-  build();
+  if (location.hash !== '#projects') build();
 })();
