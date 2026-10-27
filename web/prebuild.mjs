@@ -48,7 +48,9 @@ async function build(name, example) {
     stdout: (b) => out.push(decoder.decode(b, { stream: true })),
     stderr: (b) => out.push(decoder.decode(b, { stream: true })),
   });
-  const instance = await WebAssembly.instantiate(module, wasi.imports());
+  // No snapshots here (the page takes them, see worker.js).
+  const imports = { ...wasi.imports(), retex: { snapshot() {} } };
+  const instance = await WebAssembly.instantiate(module, imports);
   const started = performance.now();
   try {
     wasi.start(instance);

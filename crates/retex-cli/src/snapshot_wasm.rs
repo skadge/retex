@@ -1,0 +1,151 @@
+//! Preamble snapshots in the browser, where there is no `fork` (see
+//! `snapshot.rs` for the native ones): memory images.
+//!
+//! The first pass of a build that may need more stops at the top of its
+//! main loop once `\begin{document}` has begun (nothing of the engine's
+//! own is then on the call stack), records what it read and wrote so far,
+//! and calls the page's `retex.snapshot` import, which copies the module's
+//! memory: the engine, its Lua, this module's state. The pass goes on.
+//!
+//! A later build (an edit in the editor) starts a new instance of the
+//! module with that memory and calls [`retex_resume`] instead of `_start`.
+//! If what was read before the snapshot is unchanged, the pass continues
+//! from `\begin{document}` with the main file's new text (and the new
+//! auxiliary files, which `\begin{document}` reads next), then the driver
+//! goes on as after a first pass. Otherwise the module exits with
+//! [`STALE`] and the page runs the build from the start, which takes a new
+//! snapshot.
+
+#![allow(unsafe_code)] // audited: see ARCHITECTURE.md
+
+use std::cell::RefCell;
+use std::io::Write;
+use std::path::PathBuf;
+
+use retex_engine::Engine;
+use retex_engine::snapshot::OpenOutput;
+
+use crate::snapinputs::Inputs;
+use crate::{Driver, PassResult};
+
+/// The exit code of [`retex_resume`] when the snapshot no longer fits the
+/// files: the page then runs the build from the start.
+pub const STALE: i32 = 75;
+
+/// What a resumed pass continues with.
+struct Taken {
+    driver: Driver,
+    engine: *mut Engine,
+    format: Option<PathBuf>,
+    inputs: Inputs,
+    outputs: Vec<OpenOutput>,
+}
+
+thread_local! {
+    /// The driver of the first pass, once `\begin{document}` has begun.
+    static DRIVER: RefCell<Option<Driver>> = const { RefCell::new(None) };
+    /// The engine of the pass running and its format's path.
+    static PASS: RefCell<Option<(*mut Engine, Option<PathBuf>)>> = const { RefCell::new(None) };
+    /// The snapshot's state, set while the page copies the memory.
+    static TAKEN: RefCell<Option<Taken>> = const { RefCell::new(None) };
+}
+
+#[link(wasm_import_module = "retex")]
+unsafe extern "C" {
+    /// The page copies the module's memory.
+    fn snapshot();
+}
+
+/// The snapshot hook for the first pass: at `\begin{document}`, asks for
+/// the snapshot at the top of the main loop.
+pub fn hook(driver: Driver) -> retex_engine::snapshot::Hook {
+    Box::new(move |engine| {
+        DRIVER.with(|d| *d.borrow_mut() = Some(driver));
+        engine.loop_hook = Some(at_loop_top);
+    })
+}
+
+/// A pass begins with `engine` (kept until it ends) and the format at
+/// `format`.
+pub fn pass_started(engine: &mut Engine, format: &Option<PathBuf>) {
+    PASS.with(|p| *p.borrow_mut() = Some((engine as *mut Engine, format.clone())));
+}
+
+/// At the top of the main loop after `\begin{document}`: the snapshot.
+fn at_loop_top(engine: &mut Engine) {
+    if engine.total_pages > 0 {
+        return;
+    }
+    let Some(driver) = DRIVER.with(|d| d.borrow_mut().take()) else {
+        return;
+    };
+    let Some((ptr, format)) = PASS.with(|p| p.borrow_mut().take()) else {
+        return;
+    };
+    let outputs = engine.snapshot_outputs();
+    let inputs = Inputs::of(engine);
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    TAKEN.with(|t| {
+        *t.borrow_mut() = Some(Taken {
+            driver,
+            engine: ptr,
+            format,
+            inputs,
+            outputs,
+        });
+    });
+    // SAFETY: an import of the page, without arguments.
+    unsafe { snapshot() };
+    // In this instance the pass goes on as usual.
+    TAKEN.with(|t| t.borrow_mut().take());
+}
+
+/// No pass is resumed from a native snapshot.
+pub fn is_resumed() -> bool {
+    false
+}
+
+/// Never called: no pass is resumed from a native snapshot.
+pub fn send_result(_result: &PassResult) -> ! {
+    unreachable!("no native snapshots in the browser")
+}
+
+/// See `snapshot.rs`; unused here.
+pub static ENGINE_THREAD_PROCESS: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
+
+/// Called by the page, in a new instance whose memory is a snapshot's,
+/// instead of `_start`: continues the snapshot's pass and the build.
+/// Exits with [`STALE`] if the snapshot no longer fits the files. The
+/// exit is the page's exception through this function (as through
+/// `_start`), hence `C-unwind`.
+#[unsafe(no_mangle)]
+pub extern "C-unwind" fn retex_resume() {
+    let Some(t) = TAKEN.with(|t| t.borrow_mut().take()) else {
+        std::process::exit(STALE);
+    };
+    // SAFETY: the engine of the snapshot's pass, boxed and alive when the
+    // memory was copied; no other owner runs in this instance.
+    let mut engine = unsafe { Box::from_raw(t.engine) };
+    if t.inputs.changed().is_some() {
+        std::process::exit(STALE);
+    }
+    let Ok(reload) = engine.reloaded_inputs() else {
+        std::process::exit(STALE);
+    };
+    if engine.resume_outputs(&t.outputs).is_err() {
+        std::process::exit(STALE);
+    }
+    engine.reload_inputs(reload);
+    let mut driver = t.driver;
+    driver.started = std::time::Instant::now();
+    let args = driver.args.clone();
+    let run = engine.resume_run();
+    let code = match crate::finish_pass(&args, engine, t.format, run) {
+        Ok(result) => driver.run_from(false, Some(result)),
+        Err(code) => code,
+    };
+    let _ = std::io::stdout().flush();
+    std::process::exit(i32::from(code));
+}

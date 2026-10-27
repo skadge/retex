@@ -231,6 +231,7 @@ impl Engine {
             snapshot_cs: None,
             snapshot_hook: None,
             page_hook: None,
+            loop_hook: None,
             final_hook: None,
             begun_level: None,
             fp_cache: None,
@@ -406,6 +407,36 @@ impl Engine {
     pub fn run(&mut self) -> Outcome {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_inner();
+        }));
+        match result {
+            Ok(()) => {
+                if self.dump_requested {
+                    Outcome::Dumped
+                } else {
+                    Outcome::Ended
+                }
+            }
+            Err(payload) => {
+                if payload.downcast_ref::<JumpOut>().is_some() {
+                    Outcome::Aborted
+                } else {
+                    std::panic::resume_unwind(payload);
+                }
+            }
+        }
+    }
+
+    /// Continues a job stopped at the top of its main loop (a memory image
+    /// taken by the [`loop_hook`](Engine::loop_hook)) to its end, as
+    /// [`run`](Engine::run) does.
+    pub fn resume_run(&mut self) -> Outcome {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.resume_main_loop();
+            self.final_cleanup();
+            if self.dump_requested {
+                self.store_fmt_file();
+            }
+            self.close_files_and_terminate();
         }));
         match result {
             Ok(()) => {

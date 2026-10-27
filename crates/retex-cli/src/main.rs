@@ -27,10 +27,15 @@ mod pdfout;
 mod profile;
 mod progress;
 mod report;
+#[cfg(any(unix, target_os = "wasi"))]
+mod snapinputs;
 #[cfg(unix)]
 mod snapshot;
-#[cfg(not(unix))]
+#[cfg(not(any(unix, target_os = "wasi")))]
 #[path = "snapshot_none.rs"]
+mod snapshot;
+#[cfg(target_os = "wasi")]
+#[path = "snapshot_wasm.rs"]
 mod snapshot;
 mod watch;
 
@@ -661,6 +666,24 @@ fn run_pass(
     friendly: bool,
     hook: Option<retex_engine::snapshot::Hook>,
 ) -> Result<PassResult, u8> {
+    let (mut engine, format_path) = prepare_pass(args, opts, term, friendly, hook)?;
+    // The browser's snapshot continues from here (`snapshot_wasm.rs`).
+    #[cfg(target_os = "wasi")]
+    snapshot::pass_started(&mut engine, &format_path);
+    let run = engine.run();
+    finish_pass(args, engine, format_path, run)
+}
+
+/// Makes the engine of a pass, with its format and hooks; returns it and
+/// the format's path.
+#[allow(clippy::type_complexity)]
+fn prepare_pass(
+    args: &Args,
+    opts: &Options,
+    term: Box<dyn std::io::Write>,
+    friendly: bool,
+    hook: Option<retex_engine::snapshot::Hook>,
+) -> Result<(Box<Engine>, Option<std::path::PathBuf>), u8> {
     retex_engine::timing::mark("pass: start");
     // In the default mode nothing goes to the terminal, not even the
     // banner, except TeX's error dialog when it is interactive.
@@ -672,7 +695,7 @@ fn run_pass(
     } else {
         term
     };
-    let mut engine = make_engine(opts, term, false);
+    let mut engine = Box::new(make_engine(opts, term, false));
     if args.mode == Mode::Profile {
         engine.start_profile();
     }
@@ -829,7 +852,16 @@ fn run_pass(
         engine.snapshot_hook = Some(Box::new(move |e| print_descriptions(e, &args)));
     }
     retex_engine::timing::mark("pass: format loaded");
-    let run = engine.run();
+    Ok((engine, format_path))
+}
+
+/// What a pass leaves once its engine has run (`run`).
+fn finish_pass(
+    args: &Args,
+    mut engine: Box<Engine>,
+    format_path: Option<std::path::PathBuf>,
+    run: Outcome,
+) -> Result<PassResult, u8> {
     // `retex explain` on a document without `\begin{document}`.
     if args.mode == Mode::Explain {
         print_descriptions(&mut engine, args);
@@ -960,25 +992,36 @@ impl Driver {
     /// passes resume from a snapshot taken at `\begin{document}` (see
     /// [`snapshot`]).
     fn run(&mut self, snapshots: bool) -> u8 {
+        self.run_from(snapshots, None)
+    }
+
+    /// Runs the passes, the first already run if `first` is its result (a
+    /// pass resumed from the browser's snapshot); returns the exit code.
+    fn run_from(&mut self, snapshots: bool, mut first: Option<PassResult>) -> u8 {
         loop {
             let last_allowed = self.pass == self.max_passes;
             let buffer = Buffer::default();
-            let term: Box<dyn std::io::Write> = if last_allowed {
-                Box::new(std::io::BufWriter::new(std::io::stdout()))
+            let result = if let Some(r) = first.take() {
+                r
             } else {
-                Box::new(buffer.clone())
+                let term: Box<dyn std::io::Write> = if last_allowed {
+                    Box::new(std::io::BufWriter::new(std::io::stdout()))
+                } else {
+                    Box::new(buffer.clone())
+                };
+                let hook = (snapshots && self.pass == 1 && !last_allowed)
+                    .then(|| snapshot::hook(self.clone()));
+                let result = match run_pass(&self.args, &self.opts, term, self.friendly, hook) {
+                    Ok(r) => r,
+                    Err(code) => return code,
+                };
+                if snapshot::is_resumed() {
+                    // A pass resumed from a snapshot: the process holding
+                    // the snapshot decides what comes next.
+                    snapshot::send_result(&result);
+                }
+                result
             };
-            let hook = (snapshots && self.pass == 1 && !last_allowed)
-                .then(|| snapshot::hook(self.clone()));
-            let result = match run_pass(&self.args, &self.opts, term, self.friendly, hook) {
-                Ok(r) => r,
-                Err(code) => return code,
-            };
-            if snapshot::is_resumed() {
-                // A pass resumed from a snapshot: the process holding the
-                // snapshot decides what comes next.
-                snapshot::send_result(&result);
-            }
             match self.after_pass(result, &buffer.0.borrow()) {
                 Next::Done(code) => return code,
                 Next::Rerun => {}

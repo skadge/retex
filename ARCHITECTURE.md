@@ -138,6 +138,14 @@ mechanism.
   owned by exactly one `File` or closed explicitly, and the child
   continues with its own copy of the engine.
 
+* `retex-cli`, module `snapshot` in the browser (`snapshot_wasm.rs`):
+  the page's `retex.snapshot` import (no arguments), which copies the
+  module's memory at the top of the main loop, and in `retex_resume`,
+  called instead of `_start` in a new instance with that memory,
+  `Box::from_raw` on the pointer to the pass's boxed engine recorded
+  when the copy was made: the engine was alive then, and the frame that
+  owned it does not exist in the new instance, so the box has one owner.
+
 * `retex-cli`, module `pages`: `fork` and `waitpid` for page checkpoints,
   under the same conditions (the PDF's compression threads are waited
   for first). A checkpoint closes its copy of the pass's result pipe;

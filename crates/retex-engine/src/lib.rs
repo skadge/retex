@@ -628,6 +628,11 @@ pub struct Engine {
     pub snapshot_cs: Option<CsId>,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
+    /// Called once, at the top of the outermost main loop (between two
+    /// commands, nothing of the engine's own on the call stack): where the
+    /// browser takes its preamble snapshot, a memory image that
+    /// [`Engine::resume_run`] continues from.
+    pub loop_hook: Option<fn(&mut Engine)>,
     /// Called after each page is shipped out, to take a page checkpoint,
     /// and once when the document has begun (see [`snapshot`]).
     pub page_hook: Option<fn(&mut Engine)>,

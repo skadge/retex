@@ -194,6 +194,12 @@ impl Engine {
         self.main_loop();
     }
 
+    /// Goes on with the outermost main loop where it stopped (see
+    /// [`Engine::resume_run`]).
+    pub(crate) fn resume_main_loop(&mut self) {
+        self.main_loop();
+    }
+
     /// Executes `list` in a nested main loop until it is used up (LuaTeX's
     /// local control, used by `tex.runtoks`). Lua output pushed before the
     /// call is read first.
@@ -257,6 +263,12 @@ impl Engine {
     fn main_loop(&mut self) {
         loop {
             // big_switch:
+            if self.loop_hook.is_some()
+                && self.local_level == 0
+                && let Some(h) = self.loop_hook.take()
+            {
+                h(self);
+            }
             self.profile_tick();
             self.exec_context = true;
             self.get_x_token();

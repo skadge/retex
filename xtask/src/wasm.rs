@@ -59,7 +59,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("target"));
     let rustflags = format!(
-        "-L {} -C link-arg=-zstack-size={STACK} -C panic=unwind \
+        "-L {} -C link-arg=-zstack-size={STACK} -C link-arg=--export=retex_resume -C panic=unwind \
          -C target-feature=+exception-handling -C llvm-args=-wasm-use-legacy-eh=true",
         sysroot.join("lib/wasm32-wasip1").display()
     );

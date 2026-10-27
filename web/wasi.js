@@ -169,6 +169,25 @@ export class Wasi {
     }
   }
 
+  /// Runs the module's `retex_resume` in a new instance whose memory
+  /// becomes `image`, a snapshot taken when the instance that took it had
+  /// handed out descriptors up to `nextFd` (not given again: the files it
+  /// had open are closed by number); returns the exit status.
+  resume(instance, image, nextFd) {
+    this.memory = instance.exports.memory;
+    const pages = Math.ceil((image.byteLength - this.memory.buffer.byteLength) / 65536);
+    if (pages > 0) this.memory.grow(pages);
+    this.bytes.set(image);
+    this.nextFd = Math.max(this.nextFd, nextFd);
+    try {
+      instance.exports.retex_resume();
+      return 0;
+    } catch (e) {
+      if (e instanceof Exit) return e.code;
+      throw e;
+    }
+  }
+
   get view() { return new DataView(this.memory.buffer); }
   get bytes() { return new Uint8Array(this.memory.buffer); }
 
