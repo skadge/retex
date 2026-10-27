@@ -1118,10 +1118,14 @@ function fixAllHints() {
 // The PDF, drawn by pdf.js: a new rendering replaces the old one when it
 // is complete, at the same scroll position.
 
-// pdf.js's worker, from the CDN through a worker of this origin.
-pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blob(
-  ["importScripts('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');"],
-  { type: 'text/javascript' })));
+// pdf.js's worker, from the CDN, checked against its hash (the page may
+// keep a GitLab token: it runs only the scripts it expects), then started
+// from that copy; the PDFs wait for it.
+const pdfWorker = fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', {
+  integrity: 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2',
+}).then((r) => r.blob()).then((script) => {
+  pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blob([script], { type: 'text/javascript' })));
+});
 let zoom = 0; // 0: fit the width
 let rendering = null;
 
@@ -1166,6 +1170,7 @@ async function renderPdf(bytes) {
   rendering = token;
   let pdf;
   try {
+    await pdfWorker;
     pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
   } catch (e) {
     return;
@@ -1617,13 +1622,14 @@ async function renderDoc(result) {
   frame.srcdoc = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener" href="$1');
 }
 
-/// A script from the CDN, once.
+/// A script from the CDN, once, checked against its hash.
 const scripts = new Map();
-function loadScript(src) {
+function loadScript(src, integrity) {
   if (!scripts.has(src)) {
     scripts.set(src, new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = src;
+      s.integrity = integrity;
       s.crossOrigin = 'anonymous';
       s.onload = resolve;
       s.onerror = () => reject(new Error(`${src} did not load`));
@@ -1641,8 +1647,10 @@ async function markdownPage(result) {
   let text = new TextDecoder().decode(result.file);
   if (!markdownIt) {
     try {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/markdown-it/13.0.2/markdown-it.min.js');
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/markdown-it-footnote/4.0.0/markdown-it-footnote.min.js');
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/markdown-it/13.0.2/markdown-it.min.js',
+        'sha384-iS/Lm1p6UwCovMGM5zjm6KQXwxbiNjuElmSYQGYKNpbQAFbwI75j/ebYEuxDVbRU');
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/markdown-it-footnote/4.0.0/markdown-it-footnote.min.js',
+        'sha384-7mE/Iobn0ulfWG/11wQHPJLIV11r3mVxTdSnuNIL71f/DM1wFjtMREh+nxliUVdY');
       markdownIt = window.markdownit({ html: true }).use(window.markdownitFootnote);
     } catch {
       return `<!DOCTYPE html><meta charset="utf-8"><pre style="white-space:pre-wrap;font:13px/1.5 monospace;padding:16px">${text.replace(/[&<]/g, (c) => (c === '&' ? '&amp;' : '&lt;'))}</pre>`;
