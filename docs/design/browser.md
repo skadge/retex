@@ -157,9 +157,11 @@ embeds), now fixed.
    (else it exits with 75 and the page builds from the start), reloads
    the main file and continues. In Chrome, the article example's rebuild
    after an edit in its body: 1.3 s instead of 3.9 s; the report's 0.5 s
-   instead of 1.4 s. Open: a second pass (new cross-references, more
-   pages) still runs from the start (the driver's state would go through
-   a file so that each pass resumes); page checkpoints as memory images;
-   the module's size (`opt-level = "z"`, `wasm-opt`).
+   instead of 1.4 s. A second pass (new cross-references, more pages)
+   resumes from the snapshot as well: the pass writes the driver's state
+   to `/.retex-resume` and exits with 76, and the page resumes again (the
+   beamer example's rebuild: 2.2 s instead of 5.5 s). Open: page
+   checkpoints as memory images; the module's size (`opt-level = "z"`,
+   `wasm-opt`).
 6. Editing together from a shared link, without a server of ours:
    `docs/design/collaboration.md`.

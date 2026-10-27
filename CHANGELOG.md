@@ -14,8 +14,9 @@
 * The browser editor's rebuilds resume from `\begin{document}`: the
   first build of a project takes a memory image of the engine once the
   preamble is done, and the next builds start from it while the
-  preamble's files are unchanged (the article example's rebuild after an
-  edit: 1.3 s instead of 3.9 s).
+  preamble's files are unchanged, every pass of the rebuild (the article
+  example's rebuild after an edit: 1.3 s instead of 3.9 s; the beamer
+  example's 2.2 s instead of 5.5 s).
 * The figure cache (`RETEX_FIGURES=on`, experimental): a TikZ picture
   that has not changed, in the same state, is replayed from the cache
   instead of typeset (`docs/design/figure-cache.md`); on TikZ-heavy
