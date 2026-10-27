@@ -36,6 +36,7 @@ mod svg;
 mod util;
 mod wasm;
 
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage: cargo xtask <command> [options]
@@ -116,6 +117,39 @@ fn cargo(args: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
+/// The browser editor's tests (`web/test/`), in Node (`NODE`, or `node`)
+/// 20 or later; skipped, with a note, without it.
+fn web_tests() -> bool {
+    let node = std::env::var("NODE").unwrap_or_else(|_| "node".to_owned());
+    let major = Command::new(&node)
+        .arg("--version")
+        .output()
+        .ok()
+        .and_then(|o| {
+            let v = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+            v.strip_prefix('v')?.split('.').next()?.parse::<u32>().ok()
+        });
+    if major.is_none_or(|m| m < 20) {
+        eprintln!("xtask ci: the browser editor's tests need Node 20 or later (NODE): skipped");
+        return true;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut tests: Vec<_> = std::fs::read_dir(root.join("web/test"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with(".test.mjs"))
+        .collect();
+    tests.sort();
+    eprintln!("$ {node} --test web/test/*.test.mjs");
+    Command::new(&node)
+        .args(["--test", "--test-reporter=dot"])
+        .args(&tests)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// The gate of every commit; with `full`, of a release: the slow tests
 /// too (`#[ignore = "slow: ..."]`) and a check with the minimum Rust
 /// version.
@@ -141,6 +175,10 @@ fn ci(full: bool) -> bool {
             eprintln!("xtask ci: step failed");
             return false;
         }
+    }
+    if !web_tests() {
+        eprintln!("xtask ci: the browser editor's tests fail");
+        return false;
     }
     if full {
         // Through rustup's `cargo`, which selects the toolchain.
