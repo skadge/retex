@@ -11,6 +11,8 @@
   structure as lualatex's and pass veraPDF's PDF/UA-2 profile; LaTeX's
   tagging messages are explained (missing alternative text, formulas
   without MathML, the language taken by default, beamer).
+* The browser editor exports an accessible PDF (the export menu's first
+  item) and lists what screen readers would miss among the problems.
 * The browser editor's rebuilds resume from `\begin{document}`: the
   first build of a project takes a memory image of the engine once the
   preamble is done, and the next builds start from it while the
