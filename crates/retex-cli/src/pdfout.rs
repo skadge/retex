@@ -59,6 +59,9 @@ pub struct PdfBackend {
     pending_images: Vec<Vec<u32>>,
     /// Images written that way since the engine last asked.
     written_images: Vec<u32>,
+    /// Images that could not be written (a file damaged past its header,
+    /// say), reported when the PDF is finished.
+    image_errors: Vec<String>,
     error: Option<String>,
 }
 
@@ -83,6 +86,7 @@ impl PdfBackend {
             pdf_files: HashMap::new(),
             pending_images: Vec::new(),
             written_images: Vec::new(),
+            image_errors: Vec::new(),
             error: None,
         }
     }
@@ -587,7 +591,21 @@ impl PdfBackend {
             retex_image::Kind::Pdf => unreachable!("PDF pages are handled above"),
         };
         if let Err(e) = result {
-            self.error = Some(format!("{}: {e}", img.path.display()));
+            self.image_errors.push(format!(
+                "Image file `{}' could not be written: {e}",
+                img.name
+            ));
+            // An image mask that paints nothing in its place, so that the
+            // pages using it stay valid.
+            let r = ObjRef(n);
+            if !doc.is_written(r) {
+                let blank = b"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true \
+                              /BitsPerComponent 1";
+                if let Err(e) = doc.writer().write_stream(r, blank, &[0xff], false) {
+                    self.error = Some(e.to_string());
+                }
+                doc.set_image(n, r);
+            }
         }
     }
 }
@@ -748,8 +766,12 @@ impl Backend for PdfBackend {
         let mut files: Vec<_> = self.pdf_files.iter().collect();
         files.sort_by(|a, b| a.0.cmp(b.0));
         let text = format!(
-            "{fonts:?}{t1:?}{:?}{:?}{:?}{:?}",
-            self.type1_encs, self.pending_images, self.written_images, self.error
+            "{fonts:?}{t1:?}{:?}{:?}{:?}{:?}{:?}",
+            self.type1_encs,
+            self.pending_images,
+            self.written_images,
+            self.error,
+            self.image_errors
         );
         h.write(text.as_bytes());
         for (path, (_, import)) in files {
@@ -1017,6 +1039,13 @@ impl Backend for PdfBackend {
 
     fn finish(&mut self, engine: &mut Engine) -> Option<Finished> {
         let mut doc = self.doc.take()?;
+        for e in std::mem::take(&mut self.image_errors) {
+            engine.luatex_warning("pdf backend", &e);
+            if let Some(list) = engine.diagnostics.as_mut() {
+                let severity = retex_engine::diag::Severity::Error;
+                list.push(retex_engine::diag::Diagnostic::new(severity, e));
+            }
+        }
         // The font map and the font files the PDF embeds are files the job
         // depends on, as luatex's -recorder lists them (observed).
         let used = self.font_map_file.iter().cloned().chain(

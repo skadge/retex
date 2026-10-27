@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* An image that cannot be decoded when the PDF is written is reported as
+  an error and leaves an empty space; the PDF used to refer to an image
+  it did not contain, silently.
+
 ## 1.5.0 (2026-10-27)
 
 Accessible PDFs, rebuilds that skip what has not changed, and a faster
