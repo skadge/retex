@@ -165,3 +165,5 @@ embeds), now fixed.
    `wasm-opt`).
 6. Editing together from a shared link, without a server of ours:
    `docs/design/collaboration.md`.
+7. Projects from GitLab: opened from a link, committed back through
+   GitLab's API (`docs/design/gitlab.md`).

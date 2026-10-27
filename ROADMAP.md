@@ -17,7 +17,8 @@ gates as defined), `docs/design/performance.md` (P3),
 `docs/design/incremental-rebuilds.md` (P4), `docs/design/figure-cache.md`
 (P5), `docs/design/lsp.md` (P7),
 `docs/design/collaboration.md`
-(editing together in the browser) and `docs/tl2026.md` (P14).
+(editing together in the browser), `docs/design/gitlab.md` (GitLab
+projects in the browser editor) and `docs/tl2026.md` (P14).
 
 ## Principles
 
