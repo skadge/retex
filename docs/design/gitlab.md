@@ -1,7 +1,9 @@
 # Projects from GitLab in the browser editor
 
-Status: design (2026-10-27), on the `gitlab-storage` branch. Nothing
-implemented yet.
+Status: in progress (2026-10-27), on the `gitlab-storage` branch.
+Done: loading projects (step 1), signing in with OAuth (the editor's
+application on gitlab.com, PKCE), and a Projects page. Next: commits
+(step 2).
 
 The goal: open a GitLab repository in the browser editor
 (`docs/design/browser.md`), edit and build it there, and commit the
@@ -71,9 +73,11 @@ application (below).
   instead.
 - The edits not committed are kept in the browser (IndexedDB) and survive
   a reload or a closed tab, as now.
-- The editor keeps several projects: the local one (today's) and those
-  opened from GitLab, chosen in a list in the header. The example
-  projects stay as they are.
+- The editor keeps several projects, local ones and those opened from
+  GitLab, on a Projects page (`web/projects.js`, at `#projects`): each
+  shown as its first page (a small image kept after each build), with
+  new projects (blank or from an example) and, signed in to gitlab.com,
+  the user's GitLab projects to import, or any project by its address.
 
 ## Loading a project
 
