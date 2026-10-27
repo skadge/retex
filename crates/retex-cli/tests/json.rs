@@ -64,7 +64,7 @@ fn diagnostics_and_the_end_of_the_build_as_json_lines() {
         "{stdout}"
     );
     assert!(
-        last.contains("\"errors\":1,") && last.ends_with("\"version\":1}"),
+        last.contains("\"errors\":1,") && last.ends_with("\"version\":2}"),
         "{last}"
     );
     assert_eq!(out.status.code(), Some(1));

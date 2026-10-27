@@ -101,6 +101,7 @@ fn start_build(id: BuildId, main: &Path, events: &mpsc::Sender<Event>) -> Option
     let dir = main.parent().filter(|d| !d.as_os_str().is_empty())?;
     let mut child = Command::new(exe)
         .arg("--message-format=json")
+        .arg("--symbols")
         .arg("--interaction=nonstopmode")
         .arg(main.file_name()?)
         .current_dir(dir)

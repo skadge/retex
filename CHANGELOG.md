@@ -5,8 +5,12 @@
 * **`retex lsp`**, a language server for editors (Neovim, Helix, Emacs…):
   the build's errors and warnings where they are, with retex's
   explanations and fixes as quick fixes, rebuilt on save; the hints
-  about the source as you type, with "Fix all hints". Hover, definitions
-  and completion are next.
+  about the source as you type, with "Fix all hints"; hover, go to
+  definition (into the TeX tree too), references, completion of
+  commands with their arguments, environments, labels and citation
+  keys, the outline of sections and links to inputs. `--symbols` writes
+  the index it uses, and the JSON records' schema is now version 2,
+  stable.
 
 * **More image formats**: `\includegraphics` reads JBIG2 and JPEG 2000
   files, LuaTeX's two other formats (graphicx's driver leaves out

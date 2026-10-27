@@ -7,6 +7,8 @@
 //! build requests come out, so that the same code runs natively
 //! (`retex lsp`, over stdio) and in the browser editor (in a worker).
 
+mod features;
+pub mod index;
 pub mod lint;
 pub mod scan;
 pub mod server;

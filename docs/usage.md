@@ -114,7 +114,13 @@ follow the text as you type, with "Fix all hints" as a source action.
 The main file is the one a `%!TEX root = main.tex` comment names, the
 file itself if it has a `\documentclass`, or else a `.tex` file with a
 `\documentclass` in its directory or above. Builds read the saved files
-and write the PDF as `retex main.tex` would.
+and write the PDF as `retex main.tex` would. From the last build it
+also answers hovers (a command's arguments, package and definition; a
+label's number, page and title; a citation's entry), goes to
+definitions (a command's, even in the TeX tree; a label; a `.bib`
+entry; an input file), finds a label's or a key's references,
+completes commands (with their arguments), environments, labels and
+citation keys, and gives the outline of sections and links to inputs.
 
 * Neovim (0.11):
   `vim.lsp.config('retex', { cmd = { 'retex', 'lsp' }, filetypes = { 'tex' } })`
@@ -124,8 +130,6 @@ and write the PDF as `retex main.tex` would.
 * Emacs (eglot):
   `(add-to-list 'eglot-server-programs '((latex-mode LaTeX-mode) "retex" "lsp"))`.
 * VS Code needs an extension that starts it (not written yet).
-
-Hover, definitions and completion come next (`docs/design/lsp.md`).
 
 ## As LuaTeX
 

@@ -1,12 +1,14 @@
 # A language server driven by the engine (P7)
 
-Status (2026-10-27): steps 1 to 3 are done: `retex-diag`, `retex-lsp`
-(the server, `crates/retex-lsp/src/server.rs`, and the lint), `retex
-lsp` (`crates/retex-cli/src/lsp.rs`) with diagnostics and fixes from
-builds on save and the hints as one types, tested with a scripted
-client (`crates/retex-cli/tests/lsp.rs`), and the `symbols` record
-(`--symbols`, `crates/retex-cli/src/symbols.rs`). Next: step 4, hover,
-definitions and completion from it.
+Status (2026-10-27): steps 1 to 4 are done: `retex-diag`, `retex-lsp`
+(the server, `crates/retex-lsp/src/server.rs` and `features.rs`, the
+index, the scanner and the lint), `retex lsp` (`crates/retex-cli/src/lsp.rs`)
+with diagnostics and fixes from builds on save, the hints as one types,
+and hover, definitions, references, completion, the outline and links
+from the `symbols` record (`--symbols`, `crates/retex-cli/src/symbols.rs`).
+Tested with unit tests, a scripted client
+(`crates/retex-cli/tests/lsp.rs`) and Neovim 0.11 (hover in 0.2 ms,
+completion of commands in 1.5 ms). Next: step 5, the browser.
 
 The goal: diagnostics, quick fixes, hover, go to definition, completion
 and an outline for LaTeX documents, from what retex knows after typesetting

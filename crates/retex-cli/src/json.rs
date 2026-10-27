@@ -22,7 +22,8 @@
 //! * `finished`: the end of a build: `status` (`ok`, `errors`, `failed`),
 //!   `output` (the file written, or `null`), `pages`, `bytes`, `seconds`,
 //!   `passes`, `errors`, `warnings`, `log`, and `version`, the version of
-//!   this schema (1; unstable until the language server uses it);
+//!   this schema (2, stable: fields are only added; the language server
+//!   reads it);
 //! * `symbols` (`--symbols`), before `finished`: the document's index
 //!   for the language server, from the last pass (see `symbols.rs`);
 //! * `profile` (`retex profile`): `total_us`, and lists of objects with
@@ -41,7 +42,7 @@ use retex_engine::describe::{Description, Kind, Place};
 use retex_engine::diag::{Diagnostic, Severity};
 
 /// The version of the records' schema.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The last pass's `symbols` record, until the end of the build.
 static SYMBOLS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);

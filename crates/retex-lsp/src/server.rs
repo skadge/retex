@@ -156,19 +156,21 @@ impl Diag {
 
 /// What a finished build said, by file URI.
 #[derive(Clone, Debug, Default)]
-struct Build {
+pub(crate) struct Build {
     diags: BTreeMap<String, Vec<Diag>>,
+    /// The `symbols` record (`--symbols`).
+    pub(crate) index: Option<crate::index::Index>,
 }
 
 /// The language server.
 #[derive(Debug, Default)]
 pub struct Server {
-    encoding: Encoding,
+    pub(crate) encoding: Encoding,
     initialized: bool,
     shut_down: bool,
-    docs: HashMap<String, Document>,
+    pub(crate) docs: HashMap<String, Document>,
     /// The last build of each main file.
-    builds: HashMap<String, Build>,
+    pub(crate) builds: HashMap<String, Build>,
     /// Builds running: their main file, if known, and records so far.
     running: BTreeMap<BuildId, (Option<String>, Build)>,
     next_build: BuildId,
@@ -179,6 +181,8 @@ pub struct Server {
     /// The client's spelling of URIs, by their canonical form (the keys
     /// of the maps above).
     spelling: HashMap<String, String>,
+    /// Whether the client takes snippets in completions.
+    pub(crate) snippets: bool,
 }
 
 fn response(id: &Value, result: Value) -> Output {
@@ -236,6 +240,10 @@ impl Server {
                 };
                 let dir = uri::dir(main);
                 for r in records {
+                    if r.get("type").and_then(Value::as_str) == Some("symbols") {
+                        build.index = Some(crate::index::Index::from_record(&r, &dir));
+                        continue;
+                    }
                     if r.get("type").and_then(Value::as_str) != Some("diagnostic") {
                         continue;
                     }
@@ -247,9 +255,13 @@ impl Server {
                 Vec::new()
             }
             Input::Finished(id) => {
-                let Some((Some(main), build)) = self.running.remove(&id) else {
+                let Some((Some(main), mut build)) = self.running.remove(&id) else {
                     return Vec::new();
                 };
+                // A build that stopped before its end keeps the last index.
+                if build.index.is_none() {
+                    build.index = self.builds.get_mut(&main).and_then(|b| b.index.take());
+                }
                 for f in build.diags.keys() {
                     self.mains.insert(f.clone(), main.clone());
                 }
@@ -287,6 +299,12 @@ impl Server {
                 vec![response(&id, Value::Null)]
             }
             "textDocument/codeAction" => vec![response(&id, self.code_actions(&params))],
+            "textDocument/hover" => vec![response(&id, self.hover(&params))],
+            "textDocument/definition" => vec![response(&id, self.definition(&params))],
+            "textDocument/references" => vec![response(&id, self.references(&params))],
+            "textDocument/completion" => vec![response(&id, self.completion(&params))],
+            "textDocument/documentSymbol" => vec![response(&id, self.document_symbols(&params))],
+            "textDocument/documentLink" => vec![response(&id, self.document_links(&params))],
             _ => vec![error(&id, -32601, &format!("unknown method {method}"))],
         }
     }
@@ -308,6 +326,10 @@ impl Server {
                 _ => None,
             })
             .unwrap_or_default();
+        self.snippets = params
+            .pointer("/capabilities/textDocument/completion/completionItem/snippetSupport")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         json!({
             "capabilities": {
                 "positionEncoding": self.encoding.name(),
@@ -319,6 +341,12 @@ impl Server {
                 "codeActionProvider": {
                     "codeActionKinds": ["quickfix", "source.fixAll"],
                 },
+                "hoverProvider": true,
+                "definitionProvider": true,
+                "referencesProvider": true,
+                "documentSymbolProvider": true,
+                "documentLinkProvider": { "resolveProvider": false },
+                "completionProvider": { "triggerCharacters": ["\\", "{", ","] },
             },
             "serverInfo": { "name": "retex", "version": env!("CARGO_PKG_VERSION") },
         })
@@ -371,7 +399,7 @@ impl Server {
     }
 
     /// The client's spelling of a canonical URI.
-    fn client(&self, u: &str) -> String {
+    pub(crate) fn client(&self, u: &str) -> String {
         self.spelling
             .get(u)
             .cloned()
@@ -385,7 +413,7 @@ impl Server {
 
     /// The main file of `uri`, if known: `%!TEX root`, a document class
     /// in the file, or what an earlier build found.
-    fn main_of(&self, uri: &str) -> Option<String> {
+    pub(crate) fn main_of(&self, uri: &str) -> Option<String> {
         if let Some(doc) = self.docs.get(uri) {
             if let Some(root) = magic_root(uri, &doc.text) {
                 return Some(root);
