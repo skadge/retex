@@ -49,6 +49,7 @@
   </nav>
   <span class="project-name" id="project-name"></span>
   <div class="actions">
+    <button id="commit" hidden disabled>Commit<span class="count" id="commit-count"></span></button>
     <button id="build" title="Build now (Ctrl+S)">Build</button>
     <div class="split">
       <button id="download" disabled>Download PDF</button>
@@ -123,6 +124,10 @@
     </div>
   </section>
 </main>
+
+<dialog class="commit-dialog" id="commit-dialog" aria-labelledby="commit-title">
+  <div id="commit-body"></div>
+</dialog>
 
 <section class="projects-page" id="projects-page" aria-labelledby="projects-title" hidden>
   <div class="projects-inner">

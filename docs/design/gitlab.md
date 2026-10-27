@@ -2,8 +2,10 @@
 
 Status: in progress (2026-10-27), on the `gitlab-storage` branch.
 Done: loading projects (step 1), signing in with OAuth (the editor's
-application on gitlab.com, PKCE), and a Projects page. Next: commits
-(step 2).
+application on gitlab.com, PKCE), the Projects page (on main), commits
+to the branch or to a new branch with a merge request (step 2), and
+keeping up with the branch, merges and conflicts included (step 3).
+Next: step 4, then editing together (`collaboration.md`).
 
 The goal: open a GitLab repository in the browser editor
 (`docs/design/browser.md`), edit and build it there, and commit the
@@ -134,34 +136,45 @@ unchanged file then keeps its blob id.
 ## Committing
 
 `POST /projects/:id/repository/commits` makes one commit from a list of
-actions (`create`, `update`, `delete`, `move`, binary files in base64),
-on `branch`; with `start_branch`, on a new branch from another. Before
-it:
+actions (`create`, `update`, `delete`, `move`, contents in base64), on
+`branch`; with `start_sha`, on a new branch from that commit. Before it
+(`catchUp` in `web/gitlab.js`):
 
-1. `GET …/branches/:ref`: if the branch is still at the base, commit.
-   Each `update`, `delete` and `move` action carries `last_commit_id`
-   (the base; whether GitLab wants the file's own last commit instead,
-   to check), and GitLab refuses the commit if the file changed since:
-   a commit pushed between the check and the commit cannot be
-   overwritten; the editor then goes to 2.
-2. Otherwise `GET …/repository/compare?from=BASE&to=HEAD`: the files the
-   branch changed since the base.
-   - None of them changed here: the new commits are taken in (their
-     files loaded, the base moved to the head), then the commit.
-   - Some changed on both sides: a three-way merge of each such text
-     file (base, theirs, ours), line by line. Without overlapping
-     changes it merges silently; with overlaps, the dialog shows the
-     files in conflict and offers: keep mine, take theirs, or commit to a
-     new branch and open a merge request (`POST …/merge_requests`), where
-     GitLab shows the conflict. No conflict markers in the editor in the
-     first version.
+1. `GET …/branches/:ref`: the head, and `can_push` (false for a
+   protected branch or a role that cannot push). If the head is the
+   base, commit.
+2. Otherwise the tree at the head (`GET …/tree?ref=HEAD`, as when
+   loading) against the base's blob ids: the files the branch changed
+   since the base, without the compare API (whose diffs can be cut
+   short).
+   - Changed there only: taken in (loaded, by blob).
+   - Changed on both sides: the same now, or a three-way merge of the
+     text file (base, theirs, ours; `web/merge.js`), line by line.
+     Without overlapping changes it merges silently; with overlaps, or a
+     file deleted on one side, or a binary file, it is in conflict.
+   - Without conflicts, all of it is taken in and the base moves to the
+     head before the dialog opens. With conflicts nothing is taken in
+     yet: the dialog lists the files and offers, for each, keep mine or
+     take theirs (then everything is taken in and the commit goes to the
+     branch), or a commit to a new branch from the old base with a merge
+     request (`POST …/merge_requests`), where GitLab shows the conflict.
+     No conflict markers in the editor in the first version.
 3. After the commit, its id becomes the base, and every committed file's
-   blob id its base.
+   blob id its base. A commit to a new branch moves the project to that
+   branch.
+
+`last_commit_id` (on `update`, `delete` and `move`) is not sent: what
+GitLab compares it with (the base, or each file's last commit) was not
+checked against gitlab.com. Instead the commit's parent tells whether
+someone committed between the check and the commit; the dialog then
+says to check the commit on GitLab, and the next check takes in what is
+missing (the tree is compared again).
 
 The same check runs when a stored project is opened again and, while it
-is open, every two minutes and when the tab becomes visible: new commits
-on the branch are taken in at once when nothing changed here, otherwise
-the header says so and the next commit merges.
+is open, every two minutes and when the tab becomes visible (signed in
+only, given gitlab.com's limits without an account): new commits on the
+branch are taken in at once when they touch no file changed here,
+otherwise the note under the files says so and the next commit merges.
 
 When the user cannot push to the branch (`project_access` below
 Developer, or a protected branch, which the commit's `403` tells), the
@@ -193,10 +206,11 @@ OAuth 2 with PKCE, as a non-confidential application:
   and nothing more if the user is still signed in to GitLab.
 - **Where the token is kept.** In IndexedDB, per instance, so that a
   reload does not sign out. Any script of the page can read it, so the
-  page must load only scripts it trusts: CodeMirror and pdf.js come from
-  cdnjs today, without integrity hashes; they get `integrity` attributes
-  (or are served by the site) before tokens are kept. A Sign out item
-  revokes the token (`/oauth/revoke`) and removes it.
+  page loads only scripts it trusts: CodeMirror, pdf.js and markdown-it
+  come from cdnjs with `integrity` hashes (pdf.js's worker is fetched
+  with its hash and started from that copy, as `importScripts` checks
+  none). A Sign out item revokes the token (`/oauth/revoke`) and removes
+  it.
 - **Other instances.** A self-managed instance needs its own application.
   The editor asks for the instance's URL and a client id (its admin, or
   the user, registers an application with the site's redirect URI), and
@@ -210,10 +224,15 @@ OAuth 2 with PKCE, as a non-confidential application:
   comparison and the commit. As little DOM as possible, so that its parts
   are tested with Node (`node --test`, with `fetch` replaced) without a
   browser.
-- `web/merge.js`: the line diff and the three-way merge.
-- `web/editor.js`: several stored projects (the store keyed by project,
-  the current one remembered), the header's project list and state, the
-  commit dialog, the `?gitlab=` link.
+- `web/merge.js`: the line diff (Myers) and the three-way merge.
+- `web/commit.js`: the commit dialog.
+- `web/editor.js`: the changes tracked as files change (the Commit
+  button counts them, the file list marks them), the branch checked,
+  the commit flow, the `?gitlab=` link.
+- `web/test/`: Node tests (`xtask ci` runs them), against
+  `fake-gitlab.mjs`, a fake of the API over a real git repository (its
+  commits are written with git's plumbing), which also runs as a server
+  for trying the editor without gitlab.com.
 - `web/worker.js`: unchanged; it gets the project's files as now.
 
 ## Steps

@@ -8,8 +8,11 @@ import { EXAMPLES } from './examples.js';
 import {
   parseLink, projectKey, loadProject as fetchProject, guessMain, GitLabError,
   APPLICATIONS, pkce, randomState, authorizeUrl, exchangeCode, refreshToken, expired, revokeToken,
+  Api, changes, catchUp, commit as commitTo, commitActions, committedBlobs,
 } from './gitlab.js';
+import { merge3 } from './merge.js';
 import { projectsPage } from './projects.js';
+import { commitDialog } from './commit.js';
 
 // Wait for the service worker (index.html); the page loads again first
 // when it was not installed yet.
@@ -122,6 +125,7 @@ const store = {
   /// Saves the project a little later (edits come in bursts); `flush`
   /// before the project is replaced.
   save() {
+    trackChanges();
     if (!this.db) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), 400);
@@ -297,6 +301,7 @@ function renderFiles() {
     return da === db ? a.localeCompare(b) : da ? 1 : -1;
   });
   const bad = new Set(problems.filter((p) => p.severity === 'error').map((p) => p.file));
+  const edited = new Map(changed.list.filter((c) => c.kind !== 'deleted').map((c) => [c.path, c.kind]));
   let folder = '';
   for (const path of paths) {
     const slash = path.lastIndexOf('/');
@@ -329,6 +334,13 @@ function renderFiles() {
       size.className = 'size';
       size.textContent = formatSize(project.files[path].length);
       button.append(size);
+    }
+    if (edited.has(path)) {
+      const mark = document.createElement('span');
+      mark.className = 'edited';
+      mark.textContent = edited.get(path) === 'modified' ? 'M' : 'A';
+      mark.title = edited.get(path) === 'modified' ? 'Changed since the last commit' : 'New since the last commit';
+      button.append(mark);
     }
     if (bad.has(path)) {
       const dot = document.createElement('span');
@@ -1886,6 +1898,8 @@ function loadProject(p, key) {
   project.open = p.open in p.files ? p.open : p.main;
   project.example = p.example ?? '';
   project.source = p.source ?? null;
+  changed = { list: [], ids: {} };
+  behind = null;
   docs.clear();
   problems = [];
   try { localStorage.setItem('retex-project', key); } catch { /* not kept */ }
@@ -1895,6 +1909,8 @@ function loadProject(p, key) {
   $('project-name').textContent = project.name;
   document.title = `${project.name} · retex editor`;
   projects?.refresh();
+  // A project from GitLab: whether its branch moved since.
+  if (project.source) setTimeout(checkBranch, 1000);
 }
 
 /// Opens the stored project `key`.
@@ -2031,14 +2047,14 @@ async function finishSignIn() {
 /// After `why` (a project needs an account): signs in with GitLab where
 /// the editor has an application, else asks for a personal access token;
 /// whether there is a token to try (signing in leaves the page).
-async function askSignIn(instance, why, resume) {
+async function askSignIn(instance, why, resume, scope = 'read_api') {
   const host = new URL(instance).host;
   if (APPLICATIONS[instance]) {
     if (!confirm(`${why}.\n\nSign in with ${host}?`)) return false;
-    return signIn(instance, resume);
+    return signIn(instance, resume, scope);
   }
   const token = prompt(`${why}.\n\nTo sign in, paste a personal access token for ${host} `
-    + `with the read_api scope (made at ${instance}/-/user_settings/personal_access_tokens). `
+    + `with the ${scope} scope (made at ${instance}/-/user_settings/personal_access_tokens). `
     + 'It is kept in this browser.')?.trim();
   if (!token) return false;
   keepToken(instance, { access: token });
@@ -2120,6 +2136,7 @@ function renderSource() {
   const source = project.source;
   if (!source) {
     note.textContent = 'Kept in this browser. Nothing is uploaded.';
+    showChanges();
     return;
   }
   const link = document.createElement('a');
@@ -2129,8 +2146,11 @@ function renderSource() {
   link.textContent = projectName(project.key);
   const commit = document.createElement('code');
   commit.textContent = source.commit.slice(0, 8);
+  const state = document.createElement('span');
+  state.id = 'source-state';
   note.replaceChildren('From ', link, `, branch ${source.ref} at `, commit,
-    '. Edits stay in this browser.');
+    '. Edits stay in this browser until committed. ', state);
+  showChanges();
   if (source.skipped.length) {
     note.append(` Not loaded (over 10 MB): ${source.skipped.join(', ')}.`);
   }
@@ -2183,7 +2203,225 @@ async function openFromAddress() {
 }
 
 // ---------------------------------------------------------------------
-// Start
+// Changes and commits (docs/design/gitlab.md)
+
+/// The open project's changes since its base (`changes`: `{ list, ids }`),
+/// and the branch's new commits when they could not be taken in at once
+/// (`catchUp`'s answer: they change files changed here too).
+let changed = { list: [], ids: {} };
+let behind = null;
+let changesTimer = null;
+
+/// The changes computed again, a little after edits.
+function trackChanges() {
+  clearTimeout(changesTimer);
+  changesTimer = setTimeout(updateChanges, 500);
+}
+
+async function updateChanges() {
+  clearTimeout(changesTimer);
+  const { key, source } = project;
+  const c = source ? await changes(project.files, source) : { list: [], ids: {} };
+  if (project.key !== key || project.source !== source) return;
+  const before = changed.list.map((x) => `${x.kind} ${x.path}`).join('\n');
+  changed = c;
+  showChanges();
+  if (c.list.map((x) => `${x.kind} ${x.path}`).join('\n') !== before) renderFiles();
+}
+
+/// The Commit button, and the state under the files.
+function showChanges() {
+  const button = $('commit');
+  const n = changed.list.length;
+  button.hidden = !project.source;
+  button.disabled = !n && !behind;
+  $('commit-count').textContent = n ? String(n) : '';
+  button.title = n ? `Commit ${plural(n, 'changed file')} to GitLab` : 'Nothing to commit';
+  const state = $('source-state');
+  if (!state) return;
+  const parts = [];
+  if (n) parts.push(`${plural(n, 'file')} changed.`);
+  if (behind) parts.push('The branch has new commits that change files changed here: they are merged when you commit.');
+  state.textContent = parts.join(' ');
+}
+
+/// Takes in the branch's commits (`catchUp`'s answer `r`): its files, the
+/// merged ones, and of the files in conflict, those in `theirs`; the base
+/// moves to the branch's head.
+function takeIn(r, theirs = []) {
+  const source = project.source;
+  const eol = { ...source.eol };
+  const set = (path, file) => {
+    if (file === null) {
+      delete project.files[path];
+      delete eol[path];
+    } else {
+      project.files[path] = file.content;
+      if (file.eol === '\r\n') eol[path] = '\r\n'; else delete eol[path];
+    }
+    docs.delete(path);
+  };
+  for (const [path, file] of Object.entries(r.taken)) set(path, file);
+  for (const [path, text] of Object.entries(r.merged)) {
+    project.files[path] = text;
+    docs.delete(path);
+  }
+  for (const c of r.conflicts) if (theirs.includes(c.path)) set(c.path, c.theirs);
+  project.source = { ...source, commit: r.head, blobs: r.blobs, eol };
+  behind = null;
+  if (!(project.main in project.files)) project.main = Object.keys(project.files).find((p) => extension(p) === 'tex') ?? '';
+  if (!(project.open in project.files)) project.open = project.main || Object.keys(project.files)[0] || '';
+  store.save();
+  if (project.open) openFile(project.open); else renderFiles();
+  renderSource();
+  scheduleBuild();
+}
+
+/// Whether the branch moved: its new commits taken in when they touch no
+/// file changed here (and nothing changed while GitLab answered), else
+/// kept for the next commit. Signed in only: without an account,
+/// gitlab.com allows too few requests.
+let checking = false;
+async function checkBranch() {
+  const source = project.source;
+  if (!source || checking || dialog.open || document.hidden) return;
+  checking = true;
+  const key = project.key;
+  try {
+    const token = await tokenFor(source.instance);
+    if (!token) return;
+    await updateChanges();
+    const api = new Api(source.instance, token);
+    const r = await catchUp({ api, source, files: project.files, list: changed.list, isText, merge: merge3 });
+    if (project.key !== key || project.source !== source || r.upToDate) return;
+    const now = await changes(project.files, source);
+    const mine = new Set(now.list.flatMap((c) => (c.from ? [c.path, c.from] : [c.path])));
+    const clash = Object.keys(r.taken).some((p) => mine.has(p));
+    if (!r.conflicts.length && !Object.keys(r.merged).length && !clash) takeIn(r);
+    else {
+      behind = r;
+      showChanges();
+    }
+  } catch {
+    // Checked again later.
+  } finally {
+    checking = false;
+  }
+}
+setInterval(checkBranch, 2 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBranch(); });
+
+const dialog = commitDialog();
+const link = (href, text) => {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = text;
+  return a;
+};
+
+/// Commits the changes: signed in with the `api` scope, the branch's new
+/// commits taken in (or merged, or the conflicts settled), then to the
+/// branch, or to a new branch with a merge request.
+async function openCommit() {
+  const source = project.source;
+  if (!source || dialog.open) return;
+  const resume = { link: { instance: source.instance, path: source.path, ref: source.ref }, main: project.main, commit: true };
+  store.flush();
+  let token = await tokenFor(source.instance);
+  const kept = await keptToken(source.instance);
+  if (!token) {
+    if (!await askSignIn(source.instance, 'Committing needs you to sign in to GitLab', resume, 'api')) return;
+    token = await tokenFor(source.instance);
+  } else if (kept?.refresh !== undefined && !kept.scope.split(/\s+/).includes('api')) {
+    // Signed in for reading only (`read_api`).
+    if (!confirm('Committing needs GitLab’s permission to change your projects (the “api” scope): '
+      + 'you signed in for reading only.\n\nSign in with GitLab again to give it?')) return;
+    signIn(source.instance, resume, 'api');
+    return;
+  }
+  if ((source.access ?? 0) < 30) {
+    dialog.done('You cannot commit to this project',
+      'Your role in it on GitLab does not allow commits: a maintainer can make you a Developer. Your edits stay in this browser.');
+    return;
+  }
+  const name = projectName(project.key);
+  dialog.checking(name, source.ref);
+  const api = new Api(source.instance, token);
+  let r;
+  try {
+    await updateChanges();
+    r = await catchUp({ api, source, files: project.files, list: changed.list, isText, merge: merge3 });
+  } catch (e) {
+    dialog.done('The branch could not be checked', e.message);
+    return;
+  }
+  if (!dialog.open || project.source !== source) return;
+  const took = Object.keys(r.taken);
+  const merged = Object.keys(r.merged);
+  if (!r.upToDate && !r.conflicts.length) {
+    takeIn(r);
+    await updateChanges();
+  }
+  if (!changed.list.length && !r.conflicts.length) {
+    dialog.done('Nothing to commit', took.length || merged.length
+      ? 'The branch had new commits: the project now has their changes, and nothing of its own to commit.'
+      : `The project is as on GitLab, where ${source.ref} is at ${project.source.commit.slice(0, 8)}.`);
+    return;
+  }
+  let answer = await dialog.ask({
+    project: name, branch: source.ref, list: changed.list, took, merged,
+    conflicts: r.conflicts.map((c) => c.path), canPush: r.canPush, why: 'it is protected',
+  });
+  while (answer) {
+    const { message, newBranch, theirs } = answer;
+    // To the branch: its new commits first, with the conflicts settled.
+    if (!newBranch && r.conflicts.length) {
+      takeIn(r, theirs);
+      r = { ...r, conflicts: [] };
+      await updateChanges();
+    }
+    const current = project.source;
+    const { list, ids } = changed;
+    if (!list.length) {
+      dialog.done('Nothing to commit', 'With the versions taken from the branch, nothing differs from it.');
+      return;
+    }
+    dialog.busy(`Committing to ${newBranch || current.ref}…`);
+    try {
+      const made = await commitTo({
+        api, path: current.path, branch: current.ref, message,
+        actions: commitActions(list, project.files, current.eol), newBranch, from: current.commit,
+      });
+      project.source = { ...current, ref: newBranch || current.ref, commit: made.commit, blobs: committedBlobs(current.blobs, list, ids) };
+      behind = null;
+      store.save();
+      renderSource();
+      await updateChanges();
+      const commitLink = link(made.webUrl || `${current.webUrl}/-/commit/${made.commit}`, made.commit.slice(0, 8));
+      if (made.mergeRequest) {
+        dialog.done('Merge request opened', `Committed ${plural(list.length, 'file')} to the new branch ${newBranch} (`, commitLink,
+          '), with ', link(made.mergeRequest.webUrl, `merge request !${made.mergeRequest.iid}`),
+          ` into ${current.ref}. The editor now follows ${newBranch}.`);
+      } else {
+        // Someone committed between the check and the commit: their
+        // changes to these files are under it.
+        const raced = made.parent && made.parent !== current.commit;
+        dialog.done('Committed', `Committed ${plural(list.length, 'file')} to ${current.ref}: `, commitLink, '.',
+          raced ? ' Someone else committed to the branch at the same moment: check on GitLab that the commit keeps their changes.' : '');
+      }
+      return;
+    } catch (e) {
+      const refused = !newBranch && (e.status === 403 || /not allowed|protected/i.test(e.message));
+      answer = await dialog.retry(refused ? `${e.message}. Commit to a new branch instead.` : e.message, { newBranch: refused });
+    }
+  }
+}
+$('commit').addEventListener('click', openCommit);
+
+// ---------------------------------------------------------------------
+// The Projects page
 
 /// The Projects page (projects.js).
 const projects = projectsPage({
@@ -2256,6 +2494,7 @@ const projects = projectsPage({
     dispatchEvent(new HashChangeEvent('hashchange'));
   }
   if (opened) setStatus('busy', 'Loading the engine…');
+  if (opened && resume?.commit) openCommit();
   const init = await engine;
   if (init.error) {
     setStatus('errors', 'The engine could not be loaded');
