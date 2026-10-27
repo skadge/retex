@@ -35,6 +35,18 @@ origin:
   from its opener, so signing in is a redirect of the whole page, not a
   popup.
 
+- **Rate limits.** Requests without a token count against
+  gitlab.com's limit for unauthenticated traffic by IP address
+  (`RateLimit-Name: unauthenticated_traffic_per_ip`), and it is low: from
+  one address, after about a dozen API requests in an hour (the checks
+  above and one project loaded), every request was refused for the rest
+  of the hour (`429`, `Retry-After` until the full hour). Behind a shared
+  address (a university, a company) it would be gone before anyone
+  starts. So opening a public project without signing in is a
+  convenience that may fail, not the normal way: the editor says when to
+  try again and offers to sign in. Requests with a token count against
+  the user's own, much higher, limits.
+
 Self-managed GitLab instances answer the API's CORS requests the same
 way by default (to check on one), but each needs its own OAuth
 application (below).
@@ -46,9 +58,10 @@ application (below).
   `?gitlab=https://gitlab.example.org/group/project` for another
   instance. A badge for the README makes the link (the editor shows the
   Markdown for it); a bookmarklet opens the GitLab page one is on.
-- A public project opens without signing in, read-only: it builds, and
-  the edits stay in the browser. A private one, or a commit, asks to sign
-  in with GitLab.
+- A public project can open without signing in, read-only (it builds,
+  and the edits stay in the browser), within gitlab.com's limits for
+  requests without an account (above). A private one, or a commit, asks
+  to sign in with GitLab.
 - The header shows the project, the branch and the state: up to date,
   `3 changed files`, or `the branch has new commits`.
 - **Commit** lists the changed files (added, modified, deleted, renamed),
@@ -201,9 +214,11 @@ OAuth 2 with PKCE, as a non-confidential application:
 
 ## Steps
 
-1. **Read-only**: open a public project from a link, build it, keep it;
-   the store with several projects and the list in the header. The tar
-   reader, the blob ids, tests.
+1. **Read-only**: open a project from a link, build it, keep it; the
+   store with several projects and the list in the header; a personal
+   access token pasted into the editor (no OAuth application needed, so
+   this works from the start and on any instance). The tar reader,
+   tests.
 2. **Sign-in and commits**: the OAuth application, PKCE, the token kept
    and renewed; changed files, the commit dialog, commits to the branch,
    new branch and merge request; integrity hashes for the CDN scripts.
@@ -213,7 +228,7 @@ OAuth 2 with PKCE, as a non-confidential application:
    badge and the bookmarklet, files over the limits fetched when read,
    a diff view of the changes before committing.
 
-Each step is usable alone; step 1 needs no account or application.
+Each step is usable alone; step 1 needs no OAuth application.
 
 ## Risks and open questions
 
@@ -225,8 +240,10 @@ Each step is usable alone; step 1 needs no account or application.
   XSS in what the editor renders) could use it. Integrity hashes limit
   the first; the HTML and Markdown previews are already drawn in a frame
   sandboxed without scripts.
-- gitlab.com's rate limits (per user and per IP, lower for archives):
-  loading by blob is the fallback; a project is loaded once, then kept.
+- gitlab.com's rate limits: very low without an account (above), so
+  signing in is the normal way; with a token, loading by blob is the
+  fallback when archives are refused, and a project is loaded once, then
+  kept.
 - Large repositories (theses with many figures): the limits above, then
   files fetched when read.
 - Merges are by line, on the page; anything beyond that goes to a merge
