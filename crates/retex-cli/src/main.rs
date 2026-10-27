@@ -19,7 +19,6 @@ mod describe;
 mod explain;
 mod index;
 mod json;
-mod lint;
 mod mainfile;
 #[cfg(unix)]
 mod pages;

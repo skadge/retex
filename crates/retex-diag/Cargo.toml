@@ -1,0 +1,16 @@
+[package]
+name = "retex-diag"
+description = "Diagnostics for retex: errors, warnings and hints with their place, help and fixes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+

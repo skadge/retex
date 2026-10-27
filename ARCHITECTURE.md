@@ -12,12 +12,15 @@
 | `retex-lpeg` | LPeg 1.0.1 (the `lpeg` library LuaTeX bundles) and an optional `re` module |
 | `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
 | `retex-pdf` | PDF backend |
-| `retex-image` | Image inclusion: PNG/JPEG headers and resolutions, PDF page boxes, data for embedding (JPEG and most PNGs are copied, not decoded); SVG images converted into one-page PDF files |
+| `retex-image` | Image inclusion: PNG/JPEG/JPEG 2000/JBIG2 headers and resolutions, PDF page boxes, data for embedding (JPEG, JPEG 2000, JBIG2 and most PNGs are copied, not decoded); SVG images converted into one-page PDF files; GIF, WebP and TIFF decoded |
 | `retex-svg` | SVG output (`--output-format=svg`): the pages of the PDF file as one Inkscape-style multi-page SVG document |
+| `retex-diag` | Diagnostics: errors, warnings, notes and hints with their place, help and fixes (the engine re-exports it as `retex_engine::diag`) |
+| `retex-lsp` | The language server, without I/O (`docs/design/lsp.md`), and the hints about the source (the lint) |
 | `retex-cli` | The `retex` binary (package `retex`), with a luatex-compatible command line |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 
-Dependency direction: `cli → {lua, pdf} → engine → {font, hyph, kpath, arith}`;
+Dependency direction: `cli → {lua, pdf, lsp} → engine → {font, hyph, kpath, arith, diag}`;
+`lsp → diag` (the language server does not depend on the engine);
 `lua → lpeg` (which depends only on `mlua`).
 The engine does not depend on Lua. It calls Lua through the `LuaHost` trait.
 `retex-lua` implements that trait, and the CLI wires the two together.

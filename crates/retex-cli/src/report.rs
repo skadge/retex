@@ -70,7 +70,7 @@ fn head(s: &Style, severity: Severity) -> String {
 const MAX_HINTS: usize = 5;
 
 /// Writes the hints about the document's source.
-fn write_hints(out: &mut impl Write, s: &Style, hints: &[crate::lint::Hint], all: bool) {
+fn write_hints(out: &mut impl Write, s: &Style, hints: &[retex_lsp::lint::Hint], all: bool) {
     // The same hint again: its places are listed with the first.
     let mut groups: Vec<(Diagnostic, Vec<String>)> = Vec::new();
     for h in hints {
@@ -117,7 +117,7 @@ fn write_hints(out: &mut impl Write, s: &Style, hints: &[crate::lint::Hint], all
 }
 
 /// The hints to show for the document named on the command line.
-fn document_hints() -> Vec<crate::lint::Hint> {
+fn document_hints() -> Vec<retex_lsp::lint::Hint> {
     let setting = std::env::var("RETEX_HINTS").unwrap_or_default();
     if setting == "0" {
         return Vec::new();
@@ -126,7 +126,7 @@ fn document_hints() -> Vec<crate::lint::Hint> {
         return Vec::new();
     };
     let root = std::env::current_dir().unwrap_or_default();
-    crate::lint::hints(&root, &main)
+    retex_lsp::lint::hints(&root, &main)
 }
 
 /// Writes `d` on one line, as GNU programs and compilers write messages,

@@ -28,6 +28,8 @@ retex-image = { path = "crates/retex-image", version = "1.5.0" }
 retex-svg = { path = "crates/retex-svg", version = "1.5.0" }
 retex-odf = { path = "crates/retex-odf", version = "1.5.0" }
 retex-bib = { path = "crates/retex-bib", version = "1.5.0" }
+retex-diag = { path = "crates/retex-diag", version = "1.5.0" }
+retex-lsp = { path = "crates/retex-lsp", version = "1.5.0" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"

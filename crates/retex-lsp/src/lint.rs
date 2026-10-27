@@ -11,10 +11,11 @@
 
 use std::path::Path;
 
-use retex_engine::diag::{Diagnostic, Fix, Severity};
+use retex_diag::{Diagnostic, Fix, Severity};
 
 /// A hint: where, what, how to fix it.
 pub struct Hint {
+    /// The file, as shown (`./chapter.tex`).
     pub file: String,
     /// 1-based.
     pub line: u32,
@@ -22,7 +23,9 @@ pub struct Hint {
     pub source: String,
     /// The 0-based character offset just after the marked text.
     pub column: usize,
+    /// What is wrong.
     pub message: String,
+    /// What to do instead.
     pub help: String,
     /// The marked text, from and to 0-based character offsets, when it
     /// is known exactly (for editors; the terminal output guesses it from
@@ -249,7 +252,7 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
 }
 
 /// The files `\input{…}` and `\include{…}` name.
-pub(crate) fn included_files(text: &str) -> Vec<String> {
+pub fn included_files(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for l in text.lines() {
         let code = l.split('%').next().unwrap_or("");

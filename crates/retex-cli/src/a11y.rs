@@ -169,7 +169,7 @@ fn pictures(root: &Path, main: &str) -> Vec<Diagnostic> {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        files.extend(crate::lint::included_files(&text));
+        files.extend(retex_lsp::lint::included_files(&text));
         out.extend(pictures_in(&f, &text));
     }
     out
