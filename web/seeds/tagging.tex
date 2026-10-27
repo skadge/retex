@@ -1,0 +1,47 @@
+% A tagged document (LaTeX's tagging, PDF/UA-2): its packages go in the
+% site's tree, for the editor's accessible PDF (`--accessible`).
+\DocumentMetadata{lang=en, pdfstandard=ua-2, pdfversion=2.0, tagging=on}
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{hyperref}
+\title{A tagged document}
+\author{The retex authors}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Text}\label{s:text}
+A paragraph with a footnote\footnote{The note.} and a list:
+\begin{itemize}
+\item one
+\item two
+\end{itemize}
+\begin{enumerate}
+\item first
+\end{enumerate}
+\begin{description}
+\item[term] description
+\end{description}
+\section{Math}
+Inline $\alpha^2$ and a display:
+\begin{equation}
+E = mc^2
+\end{equation}
+\section{Floats}
+\begin{table}[htbp]
+\centering
+\begin{tabular}{ll}
+a & b\\
+c & d
+\end{tabular}
+\caption{A table}
+\end{table}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[alt={A circle}]
+\draw (0,0) circle (1);
+\end{tikzpicture}
+\caption{A picture}
+\end{figure}
+See Section~\ref{s:text} and \url{https://example.org}.
+\end{document}

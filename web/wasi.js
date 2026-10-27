@@ -309,6 +309,14 @@ export class Wasi {
         }
         this.writeFilestat(ptr, f.node);
       },
+      // The modification time (the figure cache trims by age); the access
+      // time is not kept.
+      fd_filestat_set_times: (fd, _atim, mtim, flags) => {
+        const f = file(fd);
+        if (f.stream) return;
+        if (flags & 8) f.node.mtime = BigInt(Date.now()) * 1000000n;
+        else if (flags & 4) f.node.mtime = BigInt(mtim);
+      },
       fd_filestat_set_size: (fd, size) => {
         const f = file(fd);
         if (!(f.node instanceof File)) return ERRNO.BADF;

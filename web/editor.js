@@ -1562,6 +1562,7 @@ $('download').addEventListener('click', () => {
 // Other formats: a build of their own, after the current one; the
 // preview and the problems stay those of the PDF unless the export fails.
 const FORMATS = {
+  pdfua: { name: 'accessible PDF', label: 'Accessible PDF', detail: 'Tagged (PDF/UA-2) for screen readers, and what they would miss', type: 'application/pdf' },
   svg: { name: 'SVG', label: 'SVG', detail: 'For Inkscape: all the pages, the text editable', type: 'image/svg+xml' },
   odt: { name: 'ODT', label: 'OpenDocument text', detail: 'For LibreOffice Writer or Word', type: 'application/vnd.oasis.opendocument.text' },
   odp: { name: 'ODP', label: 'OpenDocument presentation', detail: 'For LibreOffice Impress or PowerPoint', type: 'application/vnd.oasis.opendocument.presentation' },
@@ -1574,7 +1575,8 @@ let exportNext = null;
 $('export').addEventListener('click', (e) => {
   e.stopPropagation();
   const slides = /\\documentclass\s*(\[[^\]]*\])?\s*\{beamer\}/.test(project.files[project.main] ?? '');
-  const order = slides ? ['odp', 'odt', 'html', 'md', 'svg'] : ['odt', 'html', 'md', 'odp', 'svg'];
+  // Beamer does not support LaTeX's tagging yet.
+  const order = slides ? ['odp', 'odt', 'html', 'md', 'svg'] : ['pdfua', 'odt', 'html', 'md', 'odp', 'svg'];
   openMenu(e.currentTarget, (item) => {
     for (const fmt of order) item(FORMATS[fmt].label, () => exportAs(fmt), { detail: FORMATS[fmt].detail });
   });
@@ -1590,20 +1592,31 @@ async function exportAs(fmt) {
   const before = [$('status').dataset.state, $('status-text').textContent];
   exporting = true;
   setStatus('busy', `Exporting ${name}…`);
+  // The accessible PDF is a PDF built with LaTeX's tagging (`--accessible`).
+  const accessible = fmt === 'pdfua';
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main, example: project.example,
-    args: ['--message-format=json', `--output-format=${fmt}`], output: fmt,
+    args: ['--message-format=json', accessible ? '--accessible' : `--output-format=${fmt}`],
+    output: accessible ? 'pdf' : fmt,
   });
   exporting = false;
   result.format = fmt;
   if (result.file && result.code !== 134) {
     const base = project.main.replace(/\.tex$/, '');
-    if (fmt === 'md') {
+    if (accessible) {
+      download(`${base}-accessible.pdf`, result.file, type);
+      // What screen readers would miss (alternative text, a title): the
+      // problems of this build, until the next one.
+      showResult(result);
+      const n = problems.filter((p) => p.severity === 'error' || kindOf(p) === 'warning').length;
+      setStatus(n ? 'warnings' : 'ok', n ? `Accessible PDF downloaded; ${plural(n, 'problem')} for screen readers: see the list` : 'Accessible PDF downloaded');
+    } else if (fmt === 'md') {
       download(`${base}-markdown.zip`, zip({ [`${base.split('/').pop()}.md`]: result.file, ...result.media }));
+      setStatus(...before);
     } else {
       download(`${base}.${fmt}`, result.file, type);
+      setStatus(...before);
     }
-    setStatus(...before);
   } else {
     showResult(result);
     setStatus('errors', `No ${name}: see the problems`);
