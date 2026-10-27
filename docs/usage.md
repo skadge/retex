@@ -104,6 +104,29 @@ Other options:
   defined.
 * `retex --help` lists the options; every option of `luatex` is accepted.
 
+## In editors: `retex lsp`
+
+`retex lsp` is a language server (LSP, over stdio). When a `.tex` file
+is opened or saved it builds the document and shows its errors and
+warnings where they are, with retex's explanations, and its fixes as
+quick fixes; the hints about the source (`$$`, `\bf`, a missing tie…)
+follow the text as you type, with "Fix all hints" as a source action.
+The main file is the one a `%!TEX root = main.tex` comment names, the
+file itself if it has a `\documentclass`, or else a `.tex` file with a
+`\documentclass` in its directory or above. Builds read the saved files
+and write the PDF as `retex main.tex` would.
+
+* Neovim (0.11):
+  `vim.lsp.config('retex', { cmd = { 'retex', 'lsp' }, filetypes = { 'tex' } })`
+  then `vim.lsp.enable('retex')`.
+* Helix, in `languages.toml`: `[language-server.retex] command = "retex"`,
+  `args = ["lsp"]`, and `language-servers = ["retex"]` for `latex`.
+* Emacs (eglot):
+  `(add-to-list 'eglot-server-programs '((latex-mode LaTeX-mode) "retex" "lsp"))`.
+* VS Code needs an extension that starts it (not written yet).
+
+Hover, definitions and completion come next (`docs/design/lsp.md`).
+
 ## As LuaTeX
 
 retex can also run under the name `luatex` or `lualatex`, or with

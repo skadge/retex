@@ -246,7 +246,7 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
         for inc in included_files(&text) {
             files.push(inc);
         }
-        file_hints(&shown, &text, f == main, &mut out);
+        file_hints_into(&shown, &text, f == main, &mut out);
     }
     out
 }
@@ -269,8 +269,15 @@ pub fn included_files(text: &str) -> Vec<String> {
     out
 }
 
-/// The hints of one file.
-fn file_hints(file: &str, text: &str, is_main: bool, out: &mut Vec<Hint>) {
+/// The hints of one file, shown as `file`; `is_main`: the document's main
+/// file (hints about the preamble).
+pub fn file_hints(file: &str, text: &str, is_main: bool) -> Vec<Hint> {
+    let mut out = Vec::new();
+    file_hints_into(file, text, is_main, &mut out);
+    out
+}
+
+fn file_hints_into(file: &str, text: &str, is_main: bool, out: &mut Vec<Hint>) {
     let german = text.contains("ngerman") || text.contains("{german}");
     let mut in_math_env = 0usize;
     let mut verbatim: Option<String> = None;
@@ -950,7 +957,7 @@ mod tests {
 
     fn messages(text: &str) -> Vec<String> {
         let mut out = Vec::new();
-        file_hints("./t.tex", text, false, &mut out);
+        file_hints_into("./t.tex", text, false, &mut out);
         out.into_iter().map(|h| h.message).collect()
     }
 
@@ -986,7 +993,7 @@ mod tests {
     /// The line `text` with the fix of its only hint applied.
     fn fixed(text: &str) -> String {
         let mut out = Vec::new();
-        file_hints("./t.tex", text, false, &mut out);
+        file_hints_into("./t.tex", text, false, &mut out);
         assert_eq!(out.len(), 1, "{text}");
         let fix = out[0].fix.as_ref().expect("a fix");
         let chars: Vec<char> = text.chars().collect();
@@ -1011,7 +1018,7 @@ mod tests {
         assert_eq!(fixed("\\begin{figure}[h]"), "\\begin{figure}[htbp]");
         // No fix where it would change the meaning.
         let mut out = Vec::new();
-        file_hints("./t.tex", "{\\bf x \\it y}\n\\bf z\n", false, &mut out);
+        file_hints_into("./t.tex", "{\\bf x \\it y}\n\\bf z\n", false, &mut out);
         assert!(out.iter().all(|h| h.fix.is_none()));
     }
 

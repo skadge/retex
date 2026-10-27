@@ -8,3 +8,8 @@
 //! (`retex lsp`, over stdio) and in the browser editor (in a worker).
 
 pub mod lint;
+pub mod server;
+pub mod text;
+pub mod uri;
+
+pub use server::{BuildId, Input, Output, Server};

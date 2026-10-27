@@ -19,6 +19,7 @@ mod describe;
 mod explain;
 mod index;
 mod json;
+mod lsp;
 mod mainfile;
 #[cfg(unix)]
 mod pages;
@@ -1678,6 +1679,10 @@ fn run_main() -> ExitCode {
         })
         .unwrap_or_default();
     let mut raw: Vec<String> = std::env::args().skip(1).collect();
+    // `retex lsp`, with the options clients add (`--stdio`).
+    if raw.first().is_some_and(|a| a == "lsp") && raw[1..].iter().all(|a| a.starts_with("--")) {
+        return lsp::run();
+    }
     let command = cmdline::subcommand(&mut raw, &invoked_as);
     let mut args = match parse_args(raw.into_iter()) {
         Ok(a) => a,

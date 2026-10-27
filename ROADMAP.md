@@ -154,8 +154,8 @@ Firefox, Chrome and Safari.
 Larger features first (P2, P3), then features beyond what lualatex offers
 (P4–P13), using what only an engine that knows its own state, can snapshot
 it and is fast enough to rerun constantly can do. The browser target
-above is in place (P10, P2's half for the browser); next P7 (designed,
-`docs/design/lsp.md`), then P5, P6 and P9.
+above is in place (P10, P2's half for the browser), and so is P5; P7
+is under way (`docs/design/lsp.md`), then P6 and P9.
 
 - **P2 — Packages on demand**: fetch a missing TeX Live package, cache it
   and go on, so `cargo install retex` is enough for most documents
@@ -182,8 +182,10 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
   natively, without Python or Pygments.
 - **P7 — A language server driven by the engine**: diagnostics, go to
   definition, completion and hover from the engine's own state, natively
-  (`retex lsp`) and in the browser editor. Designed
-  (`docs/design/lsp.md`); next.
+  (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).
+  `retex lsp` gives diagnostics and fixes from builds on save and the
+  hints as one types; next: the `symbols` record, then hover,
+  definitions and completion, then the browser.
 - **P8 — Profiling and explaining documents**: `retex profile` (which
   packages and macros take the time) and `retex explain '\macro'` (what
   a command is and where it was defined, down to `latex.ltx` lines) are

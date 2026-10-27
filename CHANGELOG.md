@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* **`retex lsp`**, a language server for editors (Neovim, Helix, Emacs…):
+  the build's errors and warnings where they are, with retex's
+  explanations and fixes as quick fixes, rebuilt on save; the hints
+  about the source as you type, with "Fix all hints". Hover, definitions
+  and completion are next.
+
 * **More image formats**: `\includegraphics` reads JBIG2 and JPEG 2000
   files, LuaTeX's two other formats (graphicx's driver leaves out
   `.jp2` and `.jpx`; retex declares them), and GIF (the first frame),

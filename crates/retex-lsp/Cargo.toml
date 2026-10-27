@@ -16,3 +16,4 @@ workspace = true
 
 [dependencies]
 retex-diag.workspace = true
+serde_json.workspace = true

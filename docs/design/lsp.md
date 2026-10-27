@@ -1,6 +1,11 @@
 # A language server driven by the engine (P7)
 
-Status: design (2026-10-26). Nothing implemented yet.
+Status (2026-10-27): steps 1 and 2 are done: `retex-diag`, `retex-lsp`
+(the server, `crates/retex-lsp/src/server.rs`, and the lint), and
+`retex lsp` (`crates/retex-cli/src/lsp.rs`) with diagnostics and fixes
+from builds on save and the hints as one types, tested with a scripted
+client (`crates/retex-cli/tests/lsp.rs`). Next: step 3, the `symbols`
+record.
 
 The goal: diagnostics, quick fixes, hover, go to definition, completion
 and an outline for LaTeX documents, from what retex knows after typesetting
@@ -13,8 +18,10 @@ browser.
 
 - **A build is a fresh run.** The worker instantiates the WebAssembly
   module for each build and runs `_start` to the end (`web/worker.js`).
-  When it returns, the engine's state is gone. There is no `fork`, so
-  there are no preamble snapshots or page checkpoints.
+  When it returns, the engine's state is gone. There is no `fork`; since
+  1.5.0 the preamble snapshot is a copy of the module's memory, from
+  which the next build starts a new instance (`docs/design/browser.md`),
+  but no instance outlives its build.
 - **The build worker is busy while it builds.** WASI calls are
   synchronous. A build holds its worker for 0.5–10 s, and the worker
   answers nothing else in that time.
@@ -95,6 +102,12 @@ enum Output { Message(lsp::Message), Build(BuildRequest), Cancel(BuildId) }
   is UTF-16, and UTF-8 or UTF-32 can be negotiated
   (`positionEncoding`). The conversion is done in one place, on the open
   document's text.
+- **URIs.** Clients spell URIs their own way (VS Code writes `c%3A` for
+  a drive letter). The server compares them in one canonical form and
+  answers in the client's spelling.
+- **Fixes.** A fix is offered only while its line is the line the build
+  saw: edits move a diagnostic with its line, and a fix of a line since
+  changed is dropped.
 
 The crate builds for the host and for `wasm32-unknown-unknown`. It is
 plain Rust with no C (no Lua), so the module stays small (target: under
@@ -102,7 +115,9 @@ plain Rust with no C (no Lua), so the module stays small (target: under
 
 ### 3. Two hosts
 
-**Native: `retex lsp`.** It speaks JSON-RPC over stdio, with
+**Native: `retex lsp`.** It speaks JSON-RPC over stdio (`retex lsp`,
+with or without `--stdio`; a document called `lsp.tex` is built with
+`retex lsp.tex`), with
 `Content-Length` framing written by hand (~50 lines). It runs the server
 on the main thread. A build is a child process: the same executable,
 with `--message-format=json --symbols`, its records read from the child's
@@ -166,10 +181,13 @@ first version, and the place in the index shows where it starts.
 
 ## Dependencies
 
-`serde_json` and `lsp-types`, both long established. Not `lsp-server`: it
-uses threads and channels. Not `tower-lsp`: it brings tokio. Neither runs
-in the browser. The JSON the CLI writes stays hand-written. Only the
-server parses JSON.
+`serde_json` only: the server reads and writes the messages as
+`serde_json::Value`s, for the few fields it uses. `lsp-types` was
+planned, but it brings `serde`'s derive macros and a URI crate for
+types the server would mostly not use. Not `lsp-server`: it uses
+threads and channels. Not `tower-lsp`: it brings tokio. Neither runs in
+the browser. The JSON the CLI writes stays hand-written; the server
+and `retex lsp`'s framing parse it.
 
 ## Steps
 
