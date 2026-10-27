@@ -674,6 +674,42 @@ fn run_pass(
     finish_pass(args, engine, format_path, run)
 }
 
+/// The figure cache's records (`<cache>/figures`) are kept within this
+/// size: the ones used least recently go first.
+const FIGURE_CACHE_LIMIT: u64 = 128 << 20;
+
+/// Trims the figure cache in `dir` to [`FIGURE_CACHE_LIMIT`], once per
+/// process.
+fn trim_figure_cache(dir: &std::path::Path) {
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            Some((m.modified().ok()?, m.len(), e.path()))
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    if total <= FIGURE_CACHE_LIMIT {
+        return;
+    }
+    files.sort();
+    for (_, len, path) in files {
+        if total <= FIGURE_CACHE_LIMIT / 4 * 3 {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total -= len;
+        }
+    }
+}
+
 /// Makes the engine of a pass, with its format and hooks; returns it and
 /// the format's path.
 #[allow(clippy::type_complexity)]
@@ -842,7 +878,9 @@ fn prepare_pass(
         engine.figures.mode = figures;
         engine.figures.cs = Some(engine.hash.lookup_or_insert(b"tikzpicture"));
         engine.figures.end_cs = Some(engine.hash.lookup_or_insert(b"endtikzpicture"));
-        engine.figures.dir = Some(cache_dir().join("figures"));
+        let dir = cache_dir().join("figures");
+        trim_figure_cache(&dir);
+        engine.figures.dir = Some(dir);
     }
     if args.mode == Mode::Explain {
         let names: Vec<Vec<u8>> = args.explain.iter().map(|n| n.as_bytes().to_vec()).collect();

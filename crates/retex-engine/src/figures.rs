@@ -365,6 +365,10 @@ impl Engine {
         match self.figure_from_bytes(&data, key, tag, line) {
             Ok(rec) => {
                 self.figures.cache.insert(key, rec);
+                // Used now: the cache is trimmed by age.
+                if let Ok(f) = std::fs::File::options().write(true).open(&path) {
+                    let _ = f.set_modified(std::time::SystemTime::now());
+                }
             }
             Err(_) => {
                 let _ = std::fs::remove_file(&path);
