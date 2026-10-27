@@ -643,6 +643,20 @@ body.on-projects .workspace { display: none; }
 .gitlab-import button.link { height: auto; padding: 0; border: 0; background: none; color: var(--accent-ink); text-decoration: underline; }
 .gitlab-import input { width: 100%; padding: 0 10px; background: var(--paper); }
 .gitlab-import .account { color: var(--ink); }
+/* A project being opened: what it does, and why it failed. */
+.gitlab-import .opening {
+  display: grid; gap: 4px; margin: 0 0 14px; padding: 10px 12px; border-radius: 6px;
+  background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 3px 0 0 var(--accent);
+}
+.opening-head { display: flex; align-items: center; gap: 8px; font-weight: 600; overflow-wrap: anywhere; }
+.opening .spinner {
+  flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.9s linear infinite;
+}
+.opening-note { color: var(--muted); font-size: 12px; }
+.gitlab-import .opening.failed { background: var(--error-soft); color: var(--error); box-shadow: inset 3px 0 0 var(--error); }
+.opening.failed .spinner, .opening.failed .opening-note { display: none; }
+@media (prefers-reduced-motion: reduce) { .opening .spinner { animation: none; border-right-color: currentColor; opacity: 0.6; } }
 .remote-list { list-style: none; margin: 10px 0 24px; padding: 0; border-top: 1px solid var(--line); }
 .remote-list li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name button" "path button";

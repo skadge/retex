@@ -141,8 +141,29 @@ export class Api {
     return (await this.request(path, options)).json();
   }
 
-  async bytes(path, options) {
-    return new Uint8Array(await (await this.request(path, options)).arrayBuffer());
+  /// The bytes at `path`; `received(n)` is told how many have come so
+  /// far, as they come (GitLab makes archives as it sends them, without
+  /// saying their size).
+  async bytes(path, { received, ...options } = {}) {
+    const response = await this.request(path, options);
+    if (!received || !response.body) return new Uint8Array(await response.arrayBuffer());
+    const chunks = [];
+    let n = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      n += value.length;
+      received(n);
+    }
+    const out = new Uint8Array(n);
+    let at = 0;
+    for (const c of chunks) {
+      out.set(c, at);
+      at += c.length;
+    }
+    return out;
   }
 
   /// Every item of a paginated list.
@@ -235,8 +256,13 @@ export async function loadProject({ instance, path, ref }, { token = '', progres
     progress('downloading the files');
     try {
       // Refused: the files one by one at once, rather than wait.
-      const archive = await api.bytes(`projects/${id}/repository/archive.tar.gz?sha=${commit}`, { wait: false });
-      if (archive.length > PROJECT_LIMIT) throw new GitLabError('The project is too large for the editor');
+      const archive = await api.bytes(`projects/${id}/repository/archive.tar.gz?sha=${commit}`, {
+        wait: false,
+        received: (n) => {
+          if (n > PROJECT_LIMIT) throw new GitLabError('The project is too large for the editor');
+          progress(`downloading the files (${(n / 1e6).toFixed(1)} MB)`);
+        },
+      });
       files = untar(await gunzip(archive));
       loaded = true;
     } catch (e) {

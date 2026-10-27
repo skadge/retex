@@ -20,6 +20,14 @@
   type. The problems and their fixes come from it too, and keep their
   place when you type during a build.
 
+* **GitLab projects in the browser editor**: a Projects page (the
+  editor's landing page) with the projects kept in the browser, the
+  examples, and your gitlab.com projects once signed in with GitLab;
+  a project opens by its address too. Edits are committed back from the
+  editor, to the branch or to a new branch with a merge request, and
+  the branch's new commits are taken in, merged with the edits. Opening
+  a project shows what it is downloading, the archive's size as it
+  comes.
 * **More image formats**: `\includegraphics` reads JBIG2 and JPEG 2000
   files, LuaTeX's two other formats (graphicx's driver leaves out
   `.jp2` and `.jpx`; retex declares them), and GIF (the first frame),

@@ -2398,7 +2398,10 @@ function fromGitLab(loaded, main) {
 /// Opens a project from GitLab (`parseLink`): the copy kept in this
 /// browser if there is one for the branch asked, else from GitLab, asking
 /// for a token when needed. Whether it opened.
-async function openGitLab(link, main = '') {
+/// Opens a project of GitLab (`link`), with `main` as its main file if
+/// given; `progress(text, failed)` is told what it does, and why it
+/// failed. Whether it opened.
+async function openGitLab(link, main = '', progress = () => {}) {
   const key = projectKey(link);
   const saved = await store.load(key);
   if (saved && (!link.ref || saved.source?.ref === link.ref)) {
@@ -2408,13 +2411,18 @@ async function openGitLab(link, main = '') {
   for (;;) {
     setStatus('busy', `Opening ${link.path} from GitLab…`);
     try {
-      const loaded = await fetchProject(link, { token: await tokenFor(link.instance), progress: showProgress });
+      const told = (text) => {
+        showProgress(text);
+        progress(text);
+      };
+      const loaded = await fetchProject(link, { token: await tokenFor(link.instance), progress: told });
       loadProject(fromGitLab(loaded, main), key);
       return true;
     } catch (e) {
       const known = e instanceof GitLabError;
       const message = known ? e.message : `The project could not be opened (${e.message})`;
       setStatus('errors', message);
+      progress(message, true);
       if (!known || !/private|sign in|not visible/.test(message)
         || !await askSignIn(link.instance, message, { link, main })) return false;
     }
@@ -2742,8 +2750,8 @@ const projects = projectsPage({
     build();
     projects.close();
   },
-  openGitLab: async (link) => {
-    const ok = await openGitLab(link);
+  openGitLab: async (link, progress) => {
+    const ok = await openGitLab(link, '', progress);
     if (ok) {
       projects.close();
       build();

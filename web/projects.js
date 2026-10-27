@@ -50,7 +50,8 @@ function sheet(name, thumb) {
 /// - `current()`: the open project's key;
 /// - `open(key)`, `rename(key, name)`, `remove(key)`;
 /// - `fromExample(name)`, `blank()`: new local projects, opened;
-/// - `openGitLab(link)`: whether the project opened;
+/// - `openGitLab(link, progress)`: whether the project opened
+///   (`progress(text, failed)`: what it does, why it failed);
 /// - `tokenFor(instance)`, `signIn(instance)`, `signOut(instance)`;
 /// - `menu(anchor, fill)`: the editor's menus;
 /// - `closed()`: called when the page gives way to the editor.
@@ -108,6 +109,27 @@ export function projectsPage(ctx) {
         el('span', { class: 'example-facts' }, files(Object.keys(example.files).length))))));
   }
 
+  /// Opens a project of GitLab, what it does shown at the top of the
+  /// GitLab part meanwhile (downloading a large repository takes a while),
+  /// and why it failed, if it did.
+  async function openFromGitLab(link) {
+    const box = $('gitlab-import');
+    box.querySelector('.opening')?.remove();
+    const step = el('span', { class: 'opening-step' }, 'Looking up the project');
+    const shown = el('div', { class: 'opening', role: 'status' },
+      el('span', { class: 'opening-head' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), `Opening ${link.path}`),
+      step,
+      el('span', { class: 'opening-note' },
+        'Every file of the project is downloaded once, then kept in this browser: a large repository can take a minute or two.'));
+    box.prepend(shown);
+    const ok = await ctx.openGitLab(link, (text, failed) => {
+      step.textContent = text.charAt(0).toUpperCase() + text.slice(1);
+      shown.classList.toggle('failed', !!failed);
+    });
+    if (ok) shown.remove();
+    return ok;
+  }
+
   /// The GitLab part: signing in, the user's projects, opening by address.
   async function renderGitLab() {
     const box = $('gitlab-import');
@@ -125,7 +147,7 @@ export function projectsPage(ctx) {
           return;
         }
         note.textContent = '';
-        await ctx.openGitLab(link);
+        await openFromGitLab(link);
       },
     },
     el('label', { for: 'gitlab-address' }, 'Open a project by its address'),
@@ -201,7 +223,7 @@ export function projectsPage(ctx) {
             onclick: async (e) => {
               e.target.disabled = true;
               e.target.textContent = 'Opening…';
-              if (!await ctx.openGitLab(link)) {
+              if (!await openFromGitLab(link)) {
                 e.target.disabled = false;
                 e.target.textContent = here ? 'Open' : 'Import';
               }
