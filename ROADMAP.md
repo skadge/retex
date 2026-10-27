@@ -48,7 +48,7 @@ projects in the browser editor) and `docs/tl2026.md` (P14).
 | 1.3 | 1.3.0-alpha.1, alpha.2 and rc.1 on 2026-10-23, rc.2, rc.3 and 1.3.0 on 2026-10-24: the reworked command line, native l3regex, intarrays and pgfkeys, `retex profile` and `retex explain` (P8), experimental ODP and ODT output |
 | 1.4 | released 2026-10-26 (beta.1 and beta.2 on 2026-10-25, beta.3 to beta.6 on 2026-10-26): BibTeX, biber and makeindex in process (no external programs, bibliographies and indexes in the browser), HTML and Markdown output, a corpus of 614 documents (the beamer user guide included), `progress` records in the JSON output |
 | 1.5 | released 2026-10-27: `--accessible` (tagged PDF/UA-2 output and accessibility checks, in the browser too), the figure cache (P5), rebuilds in the browser resume from `\begin{document}` (memory snapshots) |
-| browser | experimental, since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; several projects kept in the browser, on a Projects page; long documents' pages drawn as they come into view; next: see `docs/design/browser.md` |
+| browser | experimental, since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; several projects kept in the browser, on a Projects page; long documents' pages drawn as they come into view; GitLab projects opened from a link and edits committed back, to their branch or to a new branch with a merge request, new commits on GitLab merged in (`docs/design/gitlab.md`); next: see `docs/design/browser.md` |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/benchmarks.md); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 
@@ -139,7 +139,9 @@ Status (2026-10-27): items 1, 3, 5 and 6 are in place. Item 2 serves
 the packages from the site itself (CTAN mirrors send no CORS headers),
 the format and the files the examples read made with it. Item 4 is
 half done: rebuilds resume from `\begin{document}` (the preamble
-snapshot as a memory image, 1.5.0), page checkpoints not yet. Open against the
+snapshot as a memory image, 1.5.0), page checkpoints not yet. Beyond item 5,
+projects come from GitLab and go back to it as commits
+(`docs/design/gitlab.md`; GitHub later). Open against the
 goal below: Safari, the cold-cache time (18 s for the article on the live
 site), the samples checked in the page, edits under a second in large
 documents.
