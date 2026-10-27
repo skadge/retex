@@ -1112,9 +1112,6 @@ impl Engine {
 
     /// Ends a paragraph (`end_graf`).
     pub fn end_graf(&mut self) {
-        if self.figures.recording() {
-            self.figure_paragraph_end();
-        }
         if self.mode == Mode::Horizontal {
             let (head, tail) = (self.cur_list().head, self.cur_list().tail);
             // A paragraph holding nothing but \localpar and direction
@@ -1132,6 +1129,11 @@ impl Engine {
                 self.nodes.flush_list(tail);
                 self.pop_nest();
             } else {
+                // Lines that a picture being recorded would add to the
+                // list around it.
+                if self.figures.recording() {
+                    self.figure_paragraph_end();
+                }
                 let wp = self.eqtb.int(ip::WIDOWPENALTY);
                 self.line_break(wp);
             }

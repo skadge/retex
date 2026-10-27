@@ -50,6 +50,9 @@ pub struct Figures {
     pub end_cs: Option<CsId>,
     /// Where the records are kept between builds.
     pub dir: Option<std::path::PathBuf>,
+    /// Whether the statistics are printed at the end of the run
+    /// (`RETEX_FIGURES` given).
+    pub report: bool,
     /// The picture being recorded.
     active: Option<Recording>,
     /// The picture being replayed: its group level and key.
@@ -513,11 +516,16 @@ impl Engine {
         }
     }
 
-    /// While recording, a paragraph ends: if it is the one the picture is
-    /// in, or one it started, its lines go to the list around it, which a
-    /// record does not hold.
+    /// While recording, a paragraph with something in it ends: if it is the
+    /// one the picture is in, or one it started, its lines go to the list
+    /// around it, which a record does not hold (an empty one, which
+    /// LaTeX's `\everypar` ends at the start of a list, adds nothing).
     pub(crate) fn figure_paragraph_end(&mut self) {
         let nest = self.nest.len();
+        // `\par` elsewhere than in a paragraph ends nothing.
+        if self.mode != Mode::Horizontal {
+            return;
+        }
         if let Some(r) = &self.figures.active
             && (nest == r.nest || (r.vertical && nest == r.nest + 1))
         {

@@ -683,7 +683,7 @@ impl Engine {
 
     /// Cleans up after `main_control` ends (`final_cleanup`).
     pub fn final_cleanup(&mut self) {
-        if self.figures.cs.is_some() {
+        if self.figures.report {
             eprint!("{}", self.figures.summary());
         }
         let c = self.cur_chr;

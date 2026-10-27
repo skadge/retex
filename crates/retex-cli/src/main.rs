@@ -867,15 +867,20 @@ fn prepare_pass(
         engine.snapshot_cs = engine.hash.lookup(b"document");
         engine.snapshot_hook = Some(hook);
     }
-    // The figure cache (`docs/design/figure-cache.md`).
+    // The figure cache (`docs/design/figure-cache.md`): on in the default
+    // mode (a replayed picture writes nothing to the log, which the
+    // compatibility mode keeps as LuaTeX's).
     let figures = match std::env::var("RETEX_FIGURES").as_deref() {
+        Ok("off") => retex_engine::figures::FigureMode::Off,
         Ok("stats") => retex_engine::figures::FigureMode::Stats,
-        Ok("on") => retex_engine::figures::FigureMode::On,
         Ok("verify") => retex_engine::figures::FigureMode::Verify,
+        Ok("on") => retex_engine::figures::FigureMode::On,
+        _ if friendly && !args.ini => retex_engine::figures::FigureMode::On,
         _ => retex_engine::figures::FigureMode::Off,
     };
     if figures != retex_engine::figures::FigureMode::Off {
         engine.figures.mode = figures;
+        engine.figures.report = std::env::var_os("RETEX_FIGURES").is_some();
         engine.figures.cs = Some(engine.hash.lookup_or_insert(b"tikzpicture"));
         engine.figures.end_cs = Some(engine.hash.lookup_or_insert(b"endtikzpicture"));
         let dir = cache_dir().join("figures");
