@@ -79,6 +79,15 @@ Other options:
   presentation, an OpenDocument text document, an HTML file or a Markdown
   file (its pictures in `<job>_files/`) instead of the PDF (see
   [lualatex.md](lualatex.md) and [design/odf.md](design/odf.md)).
+* TikZ pictures are cached from build to build (`<cache>/figures`, at
+  most 128 MB): a picture whose source and starting state are unchanged
+  is replayed instead of typeset, with the same output, so rebuilds of
+  documents with many pictures are faster (a quarter to a third on
+  TikZ-heavy papers). Pictures that run Lua code, make PDF objects
+  (shadings, patterns) or give messages are typeset every time.
+  `RETEX_FIGURES=off` turns the cache off, `stats` shows what it does at
+  the end of each pass, and `verify` typesets every picture and compares
+  it with its record. The compatibility mode does not use it.
 * `retex --accessible paper.tex` makes a tagged, accessible PDF
   (PDF/UA-2) with LaTeX's own tagging, for a document that does not ask
   for it, and reports what screen readers would miss: no title or
