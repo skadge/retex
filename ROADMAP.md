@@ -134,10 +134,11 @@ compressed is the expectation, to measure first. Later documents fetch
 only their own packages and fonts (pgf is 1–2 MB uncompressed, an
 OpenType font 0.1–1 MB).
 
-Status (2026-10-26): items 1, 3, 5 and 6 are in place. Item 2 serves
+Status (2026-10-27): items 1, 3, 5 and 6 are in place. Item 2 serves
 the packages from the site itself (CTAN mirrors send no CORS headers),
-the format and the files the examples read made with it. Item 4 runs
-every build whole: no checkpoints without `fork` yet. Open against the
+the format and the files the examples read made with it. Item 4 is
+half done: rebuilds resume from `\begin{document}` (the preamble
+snapshot as a memory image, 1.5.0), page checkpoints not yet. Open against the
 goal below: Safari, the cold-cache time (18 s for the article on the live
 site), the samples checked in the page, edits under a second in large
 documents.
@@ -167,8 +168,8 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
 - **P4 — Sub-second rebuilds and live preview**: `--watch` resumes from
   the last page checkpoint before an edit and, once the state is the
   previous build's again, writes the PDF from both builds at once, then
-  checks it (done). Next: a preview server, and checkpoints without
-  `fork` for the browser (`docs/design/incremental-rebuilds.md`).
+  checks it (done). Next: a preview server, and page checkpoints in
+  the browser (its preamble snapshot is done) (`docs/design/incremental-rebuilds.md`).
 - **P5 — Automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.
   Done: on by default, `tikzpicture` environments read from files, in a
@@ -191,8 +192,9 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
 - **P9 — retex as a library and a math renderer**: a Rust API with Python
   bindings; formulas to SVG at millisecond latency.
 - **P10 — WebAssembly build**: done, the browser target above (WASI,
-  an in-memory file system, files fetched from the site). Open: a
-  replacement for `fork` (snapshots as memory images), the module's size.
+  an in-memory file system, files fetched from the site). Done too:
+  preamble snapshots as memory images, in place of `fork`. Open: page
+  checkpoints the same way, the module's size.
 - **P11 — Reproducible builds**: `retex.lock` and byte-identical PDFs
   anywhere.
 - **P12 — Accessibility checks**: `--accessible` (done): LaTeX's tagging

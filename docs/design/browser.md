@@ -55,9 +55,9 @@ the site.
 - **What WASI lacks**, handled in the code: process ids
   (`retex_kpath::process_id`, 0), threads (PDF streams compressed in
   place; the progress line and `--watch` do not apply), processor time
-  (`os.clock` from the time since the start), `fork` (no preamble
-  snapshots or page checkpoints yet: every pass runs from the start, as
-  on Windows), external programs (no shell escape, BibTeX or biber;
+  (`os.clock` from the time since the start), `fork` (the preamble
+  snapshot is a copy of the module's memory instead, see item 5 below;
+  no page checkpoints yet), external programs (no shell escape, BibTeX or biber;
   makeindex runs in process, retex-index, also for the makeindex
   commands of the shell escape: an imakeidx document with two indexes
   builds in Chrome in two passes).
