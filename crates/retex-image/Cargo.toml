@@ -1,6 +1,6 @@
 [package]
 name = "retex-image"
-description = "Image inclusion for retex: PNG, JPEG, PDF and SVG files, decoding for embedding"
+description = "Image inclusion for retex: PNG, JPEG, JPEG 2000, JBIG2, PDF, SVG, GIF, WebP and TIFF files, decoding for embedding"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,9 @@ workspace = true
 
 [dependencies]
 png.workspace = true
+gif.workspace = true
+image-webp.workspace = true
+tiff.workspace = true
 thiserror.workspace = true
 flate2.workspace = true
 usvg.workspace = true

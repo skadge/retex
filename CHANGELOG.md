@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* **More image formats**: `\includegraphics` reads JBIG2 and JPEG 2000
+  files, LuaTeX's two other formats (graphicx's driver leaves out
+  `.jp2` and `.jpx`; retex declares them), and GIF (the first frame),
+  WebP and TIFF files, which lualatex refuses. JBIG2 and JPEG 2000
+  images are embedded as LuaTeX embeds them, with the same sizes and
+  the same pages (checked against LuaTeX 1.22); the others are decoded
+  once and kept in the image cache, transparency included.
 * An image that cannot be decoded when the PDF is written is reported as
   an error and leaves an empty space; the PDF used to refer to an image
   it did not contain, silently.

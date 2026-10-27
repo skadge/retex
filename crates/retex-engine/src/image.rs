@@ -490,8 +490,10 @@ impl Engine {
 /// addition. `--compat=lualatex` reads the files as they are.
 ///
 /// * graphicx's driver `luatex.def`: `.svg` files are included as PDF
-///   pages (`retex-image` converts them), and found after the other
-///   extensions.
+///   pages (`retex-image` converts them); JPEG 2000 (`.jp2`, `.jpx`),
+///   GIF, WebP and TIFF files as images (LuaTeX reads JPEG 2000 files but
+///   the driver leaves the extensions out). All are found after the
+///   driver's own extensions.
 /// * The `svg` package: `\includesvg` includes the SVG file itself with
 ///   `\includegraphics` and the package's size and angle options, without
 ///   Inkscape; `inkscapelatex` is ignored (the SVG file's own text is
@@ -502,7 +504,20 @@ const PACKAGE_ADDITIONS: &[(&str, &[u8], &[u8])] = &[
         b"\\def\\Gin@extensions",
         b"\\@namedef{Gin@rule@.svg}#1{{pdf}{.svg}{#1}}%
 \\@namedef{Gin@rule@.SVG}#1{{pdf}{.SVG}{#1}}%
-\\edef\\Gin@extensions{\\Gin@extensions,.svg,.SVG}%
+\\@namedef{Gin@rule@.jp2}#1{{png}{.jp2}{#1}}%
+\\@namedef{Gin@rule@.JP2}#1{{png}{.JP2}{#1}}%
+\\@namedef{Gin@rule@.jpx}#1{{png}{.jpx}{#1}}%
+\\@namedef{Gin@rule@.JPX}#1{{png}{.JPX}{#1}}%
+\\@namedef{Gin@rule@.gif}#1{{png}{.gif}{#1}}%
+\\@namedef{Gin@rule@.GIF}#1{{png}{.GIF}{#1}}%
+\\@namedef{Gin@rule@.webp}#1{{png}{.webp}{#1}}%
+\\@namedef{Gin@rule@.WEBP}#1{{png}{.WEBP}{#1}}%
+\\@namedef{Gin@rule@.tif}#1{{png}{.tif}{#1}}%
+\\@namedef{Gin@rule@.TIF}#1{{png}{.TIF}{#1}}%
+\\@namedef{Gin@rule@.tiff}#1{{png}{.tiff}{#1}}%
+\\@namedef{Gin@rule@.TIFF}#1{{png}{.TIFF}{#1}}%
+\\edef\\Gin@extensions{\\Gin@extensions,.svg,.SVG,%
+  .jp2,.jpx,.gif,.webp,.tif,.tiff,.JP2,.JPX,.GIF,.WEBP,.TIF,.TIFF}%
 ",
     ),
     (

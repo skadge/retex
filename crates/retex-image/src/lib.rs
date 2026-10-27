@@ -1,7 +1,8 @@
 //! Image inclusion: what `\saveimageresource` needs to know about PNG,
-//! JPEG, PDF and SVG files, and the data the PDF backend embeds. An SVG
-//! file is converted into a one-page PDF file ([`svg`]) and from then on
-//! is a PDF page.
+//! JPEG, JPEG 2000, JBIG2, PDF and SVG files (LuaTeX's formats) and GIF,
+//! WebP and TIFF files, and the data the PDF backend embeds. An SVG file
+//! is converted into a one-page PDF file ([`svg`]) and from then on is a
+//! PDF page; GIF, WebP and TIFF files are decoded ([`raster`]).
 //!
 //! [`probe`] reads an image's size and resolution (or a PDF page's box);
 //! [`natural_size`] turns them into TeX dimensions the way LuaTeX does.
@@ -10,9 +11,12 @@
 //! rounded to whole dpi; JPEG JFIF densities in dots per centimetre are
 //! truncated to whole dpi; an Exif resolution takes precedence over JFIF.
 
+pub mod jbig2;
 pub mod jpeg;
+pub mod jpx;
 pub mod pdf;
 pub mod png;
+pub mod raster;
 pub mod svg;
 
 /// Errors while reading an image.
@@ -33,8 +37,18 @@ pub enum Kind {
     Png,
     /// JPEG.
     Jpeg,
+    /// JPEG 2000 (JP2 or JPX).
+    Jpx,
+    /// A page of a JBIG2 file.
+    Jbig2,
     /// A page of a PDF file.
     Pdf,
+    /// GIF (its first frame).
+    Gif,
+    /// WebP.
+    Webp,
+    /// TIFF (its first image).
+    Tiff,
 }
 
 /// Which box of a PDF page to use (`\saveimageresource mediabox …`).
@@ -113,6 +127,16 @@ pub fn kind_of(data: &[u8]) -> Option<Kind> {
         Some(Kind::Png)
     } else if data.starts_with(&[0xFF, 0xD8]) {
         Some(Kind::Jpeg)
+    } else if data.starts_with(jpx::SIGNATURE) {
+        Some(Kind::Jpx)
+    } else if data.starts_with(jbig2::SIGNATURE) {
+        Some(Kind::Jbig2)
+    } else if raster::is_gif(data) {
+        Some(Kind::Gif)
+    } else if raster::is_webp(data) {
+        Some(Kind::Webp)
+    } else if raster::is_tiff(data) {
+        Some(Kind::Tiff)
     } else if data.windows(5).take(1024).any(|w| w == b"%PDF-") {
         Some(Kind::Pdf)
     } else {
@@ -132,7 +156,10 @@ pub fn probe(data: &[u8], page: u32, page_box: PageBox) -> Result<Info, Error> {
     match kind_of(data).ok_or(Error::UnknownFormat)? {
         Kind::Png => png::probe(data),
         Kind::Jpeg => jpeg::probe(data),
+        Kind::Jpx => jpx::probe(data),
+        Kind::Jbig2 => jbig2::probe(data, page),
         Kind::Pdf => pdf_info(&pdf::PdfFile::parse(data)?, page, page_box),
+        k @ (Kind::Gif | Kind::Webp | Kind::Tiff) => raster::probe(k, data),
     }
 }
 

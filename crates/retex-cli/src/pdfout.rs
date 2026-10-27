@@ -53,6 +53,9 @@ pub struct PdfBackend {
             retex_pdf::import::PdfImport,
         ),
     >,
+    /// The `/JBIG2Globals` stream of each JBIG2 file that needs one,
+    /// written with the file's first page.
+    jbig2_globals: HashMap<PathBuf, ObjRef>,
     /// Images drawn but not written yet, by open page or form (innermost
     /// last): observed, LuaTeX writes them when the first page or form
     /// using them is closed, before its resources.
@@ -84,6 +87,7 @@ impl PdfBackend {
             type1_encs: Vec::new(),
             pk_files: Vec::new(),
             pdf_files: HashMap::new(),
+            jbig2_globals: HashMap::new(),
             pending_images: Vec::new(),
             written_images: Vec::new(),
             image_errors: Vec::new(),
@@ -570,11 +574,63 @@ impl PdfBackend {
                     )
                     .map_err(|e| e.to_string())
                 }),
+            retex_image::Kind::Jpx => doc
+                .write_image(
+                    n,
+                    ImageData::Jpx {
+                        data: &data,
+                        width: img.info.width_px,
+                        height: img.info.height_px,
+                    },
+                    &img.attr,
+                )
+                .map_err(|e| e.to_string()),
+            retex_image::Kind::Jbig2 => retex_image::jbig2::embed(&data, img.page)
+                .map_err(|e| e.to_string())
+                .and_then(|page| {
+                    let globals = match &page.globals {
+                        Some(g) => Some(match self.jbig2_globals.get(&img.path) {
+                            Some(&r) => r,
+                            None => {
+                                let r = doc.alloc();
+                                doc.writer()
+                                    .write_stream(r, b"", g, false)
+                                    .map_err(|e| e.to_string())?;
+                                self.jbig2_globals.insert(img.path.clone(), r);
+                                r
+                            }
+                        }),
+                        None => None,
+                    };
+                    doc.write_image(
+                        n,
+                        ImageData::Jbig2 {
+                            page: &page,
+                            globals,
+                        },
+                        &img.attr,
+                    )
+                    .map_err(|e| e.to_string())
+                }),
+            k @ (retex_image::Kind::Gif | retex_image::Kind::Webp | retex_image::Kind::Tiff) => {
+                let decode = |d: &[u8]| retex_image::raster::decode(k, d);
+                if doc.writer().compress_level() > 0 {
+                    compressed_raster(doc.writer(), &data, decode).and_then(|c| {
+                        doc.write_image(n, ImageData::CompressedRaster(&c), &img.attr)
+                            .map_err(|e| e.to_string())
+                    })
+                } else {
+                    decode(&data).map_err(|e| e.to_string()).and_then(|r| {
+                        doc.write_image(n, ImageData::Raster(&r), &img.attr)
+                            .map_err(|e| e.to_string())
+                    })
+                }
+            }
             retex_image::Kind::Png
                 if doc.writer().compress_level() > 0
                     && retex_image::png::needs_decoding(&data).unwrap_or(false) =>
             {
-                compressed_png(doc.writer(), &data).and_then(|c| {
+                compressed_raster(doc.writer(), &data, retex_image::png::decode).and_then(|c| {
                     doc.write_image(n, ImageData::CompressedRaster(&c), &img.attr)
                         .map_err(|e| e.to_string())
                 })
@@ -765,8 +821,10 @@ impl Backend for PdfBackend {
         t1.sort();
         let mut files: Vec<_> = self.pdf_files.iter().collect();
         files.sort_by(|a, b| a.0.cmp(b.0));
+        let mut globals: Vec<_> = self.jbig2_globals.iter().collect();
+        globals.sort();
         let text = format!(
-            "{fonts:?}{t1:?}{:?}{:?}{:?}{:?}{:?}",
+            "{fonts:?}{t1:?}{:?}{:?}{:?}{:?}{globals:?}{:?}",
             self.type1_encs,
             self.pending_images,
             self.written_images,
@@ -1238,13 +1296,15 @@ fn harfbuzz_banner(engine: &Engine) -> bool {
     !engine.ini_version && !prog.starts_with("luatex")
 }
 
-/// A PNG that has to be decoded (transparency, interlacing), decoded and
-/// compressed for `w`: from the image cache (`<cache>/images`, keyed by
-/// the file content and the compression level), or made and stored
-/// there. Decoding and compressing are the costly part of embedding.
-fn compressed_png<W: std::io::Write>(
+/// An image that has to be decoded (a PNG with transparency or
+/// interlacing, GIF, WebP, TIFF), decoded by `decode` and compressed for
+/// `w`: from the image cache (`<cache>/images`, keyed by the file content
+/// and the compression level), or made and stored there. Decoding and
+/// compressing are the costly part of embedding.
+fn compressed_raster<W: std::io::Write>(
     w: &retex_pdf::writer::PdfWriter<W>,
     data: &[u8],
+    decode: impl FnOnce(&[u8]) -> Result<retex_image::png::Raster, retex_image::Error>,
 ) -> Result<retex_pdf::image::CompressedRaster, String> {
     use retex_pdf::image::CompressedRaster;
     let dir = crate::cache_dir().join("images");
@@ -1260,7 +1320,7 @@ fn compressed_png<W: std::io::Write>(
     {
         return Ok(c);
     }
-    let raster = retex_image::png::decode(data).map_err(|e| e.to_string())?;
+    let raster = decode(data).map_err(|e| e.to_string())?;
     let c = CompressedRaster::new(&raster, w)
         .map_err(|e| e.to_string())?
         .ok_or("streams are not compressed")?;

@@ -212,11 +212,9 @@ above is in place (P10, P2's half for the browser); next P7 (designed,
 - **P14 — Other TeX Live versions**: TeX Live 2026 is done; later years
   the same way (observe the new luatex, choose its behaviour from the
   format, keep older years unchanged).
-- **P15 — More image formats**: `\includegraphics` reads PNG, JPEG, PDF
-  and SVG. First LuaTeX's other two, JPEG 2000 and JBIG2, then formats
-  lualatex refuses: WebP (common on the web and in screenshots), AVIF,
-  GIF (first frame), TIFF, and EPS without Ghostscript. Each is
-  converted at load time and kept in the image cache. Lossless images
-  become Flate streams, with alpha as a soft mask; lossy ones are
-  decoded once. retex declares the extensions to graphicx, so that
-  `figure.webp` works without a `\DeclareGraphicsRule`.
+- **P15 — More image formats**: done for JPEG 2000 and JBIG2 (embedded
+  as LuaTeX embeds them, `.jp2` and `.jpx` declared to graphicx) and
+  for GIF (first frame), WebP and TIFF, which lualatex refuses: decoded
+  once and kept in the image cache, alpha as a soft mask, the extensions
+  declared to graphicx. Open: AVIF (no established pure-Rust decoder of
+  AV1 yet) and EPS without Ghostscript (a PostScript interpreter).

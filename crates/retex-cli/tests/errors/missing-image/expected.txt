@@ -3,8 +3,9 @@ error: image `figure1` not found
   |
 4 | \includegraphics{figure1}
   |                         ^
-  │ retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg and .svg, next to the
-  │ document and in the \graphicspath directories
+  │ retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg, .jbig2, .jb2, .svg,
+  │ .jp2, .jpx, .gif, .webp, .tif and .tiff, next to the document and in the \graphicspath
+  │ directories
   │ help: check the file name and its directory (relative to the document)
 
 retex: wrote main.pdf with 1 error (1 page, 3 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

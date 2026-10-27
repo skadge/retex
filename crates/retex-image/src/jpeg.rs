@@ -32,7 +32,7 @@ fn be16(d: &[u8], i: usize) -> Option<u16> {
 
 /// The resolution in an Exif (TIFF) block: XResolution, YResolution and
 /// ResolutionUnit of the first IFD, in dpi.
-fn exif_resolution(tiff: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn exif_resolution(tiff: &[u8]) -> Option<(u32, u32)> {
     let le = match tiff.get(0..2)? {
         b"II" => true,
         b"MM" => false,

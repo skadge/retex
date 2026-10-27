@@ -19,7 +19,7 @@ const TEXT = new Set([
   'tex', 'ltx', 'sty', 'cls', 'clo', 'def', 'cfg', 'fd', 'bib', 'bst', 'bbx', 'cbx',
   'lbx', 'dtx', 'ins', 'ist', 'lua', 'txt', 'md', 'csv', 'dat', 'tikz', 'pgf', 'svg',
 ]);
-const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml' };
+const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', gif: 'image/gif', webp: 'image/webp' };
 const extension = (path) => path.split('.').pop().toLowerCase();
 const isText = (path) => TEXT.has(extension(path));
 const BUILD_DELAY = 700;

@@ -947,7 +947,9 @@ fn describe_file(name: &str) -> (String, Option<String>, Option<String>) {
 }
 
 /// The image formats retex includes.
-const IMAGE_EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "jbig2", "jb2", "svg"];
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "pdf", "png", "jpg", "jpeg", "jbig2", "jb2", "svg", "jp2", "jpx", "gif", "webp", "tif", "tiff",
+];
 
 /// Rewrites LaTeX's "File `x' not found" error.
 fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
@@ -1096,15 +1098,17 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
     if let Some(p) = other.first() {
         let rel = p.strip_prefix(&ctx.root).unwrap_or(p);
         d.notes.push(format!(
-            "there is {}, but retex includes only PDF, PNG, JPEG and SVG images",
+            "there is {}, but retex includes only PDF, PNG, JPEG, SVG, GIF, WebP, TIFF, JPEG 2000 \
+             and JBIG2 images",
             rel.display()
         ));
         d.help.push("convert it to PDF, PNG or JPEG".to_owned());
         return;
     }
     d.notes.push(
-        "retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg and .svg, next to \
-         the document and in the \\graphicspath directories"
+        "retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg, .jbig2, .jb2, .svg, \
+         .jp2, .jpx, .gif, .webp, .tif and .tiff, next to the document and in the \\graphicspath \
+         directories"
             .to_owned(),
     );
     let similar: Vec<String> = {

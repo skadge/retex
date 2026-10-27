@@ -10,6 +10,7 @@
 | auxiliary files | next to the document | in `.retex/<job>-<hash>/`; only the PDF is written next to the document |
 | rebuild on change | external tools | `--watch` |
 | SVG images | converted with Inkscape and `-shell-escape` (`svg` package) | `\includegraphics{figure.svg}` directly, text searchable |
+| other images | PNG, JPEG, JBIG2, PDF; JPEG 2000 with `\saveimageresource` only | the same, and `\includegraphics` of JPEG 2000, GIF (first frame), WebP and TIFF files |
 | SVG output | none (dvisvgm, from DVI) | `--output-format=svg`: one multi-page SVG file |
 | Presentations | none | `--output-format=odp` (experimental): a beamer deck as an OpenDocument presentation, with editable text, lists, tables, overlays as animations, notes, links and videos |
 | Word processor documents | none | `--output-format=odt` (experimental): a document as OpenDocument text that LibreOffice Writer can edit: flowing text, headings, lists, footnotes, tables, figures with numbered captions, formulas as pictures |

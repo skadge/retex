@@ -1,6 +1,6 @@
-//! Image XObjects: JPEG data copied as is, PNG data copied with PNG
-//! predictors when possible, decoded rasters (with an alpha mask)
-//! otherwise.
+//! Image XObjects: JPEG, JPEG 2000 and JBIG2 data copied as is, PNG
+//! data copied with PNG predictors when possible, decoded rasters (with
+//! an alpha mask) otherwise.
 
 use std::io::Write;
 
@@ -20,6 +20,24 @@ pub enum ImageData<'a> {
         data: &'a [u8],
         /// Its parsed header.
         header: Header,
+    },
+    /// A JPEG 2000 file, embedded unchanged (`/JPXDecode`: the file gives
+    /// the colour space and the depth).
+    Jpx {
+        /// The file.
+        data: &'a [u8],
+        /// Width in pixels.
+        width: u32,
+        /// Height in pixels.
+        height: u32,
+    },
+    /// A page of a JBIG2 file (`/JBIG2Decode`), with the file's globals
+    /// stream if it needs one.
+    Jbig2 {
+        /// The page.
+        page: &'a retex_image::jbig2::Page,
+        /// The `/JBIG2Globals` stream, written already.
+        globals: Option<ObjRef>,
     },
     /// A PNG whose compressed data is copied.
     PngCopy(&'a Copy),
@@ -144,6 +162,8 @@ pub fn procset(img: &ImageData<'_>) -> u8 {
     };
     match img {
         ImageData::Jpeg { header, .. } => grey_or_colour(header.components),
+        // Observed: none.
+        ImageData::Jpx { .. } | ImageData::Jbig2 { .. } => 0,
         ImageData::PngCopy(c) if c.palette.is_some() => PROCSET_C | PROCSET_I,
         ImageData::PngCopy(c) => grey_or_colour(c.colors),
         ImageData::Raster(r) => grey_or_colour(r.components),
@@ -181,6 +201,29 @@ pub fn write_image<W: Write>(
                 color_space(header.components)
             );
             w.write_stream(r, entries.as_bytes(), data, false)
+        }
+        ImageData::Jpx {
+            data,
+            width,
+            height,
+        } => {
+            let entries = format!(
+                "/Type /XObject /Subtype /Image /Width {width} /Height {height}{attr} \
+                 /Filter /JPXDecode"
+            );
+            w.write_stream(r, entries.as_bytes(), data, false)
+        }
+        ImageData::Jbig2 { page, globals } => {
+            let parms = match globals {
+                Some(g) => format!(" /DecodeParms [ << /JBIG2Globals {g} >> ]"),
+                None => String::new(),
+            };
+            let entries = format!(
+                "/Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray \
+                 /BitsPerComponent 1{attr} /Filter [ /JBIG2Decode ]{parms}",
+                page.width, page.height
+            );
+            w.write_stream(r, entries.as_bytes(), &page.stream, false)
         }
         ImageData::PngCopy(c) => {
             let cs = match &c.palette {

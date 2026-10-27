@@ -9,7 +9,7 @@ pub struct Raster {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// Colour components per pixel: 1 (gray) or 3 (RGB).
+    /// Colour components per pixel: 1 (gray), 3 (RGB) or 4 (CMYK).
     pub components: u8,
     /// Bits per component: 8 or 16.
     pub bits: u8,
