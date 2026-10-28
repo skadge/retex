@@ -90,6 +90,43 @@ fn cache_formats_come_from_the_installed_tree() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A format of retex's cache is built again when the TeX installation it
+/// was made from changes (another TeX Live, an update of the LaTeX
+/// kernel): its key, beside it, names the installation's files.
+#[test]
+#[ignore = "slow: builds the LaTeX format twice"]
+fn cache_formats_follow_the_installation() {
+    let dir = std::env::temp_dir().join(format!("retex-fmtkey-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("a.tex"),
+        "\\documentclass{article}\\begin{document}x\\end{document}\n",
+    )
+    .unwrap();
+    let cache = dir.join("cache");
+    let built = |texinputs: Option<&str>| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+        cmd.arg("a.tex")
+            .env("RETEX_CACHE", &cache)
+            .current_dir(&dir);
+        if let Some(t) = texinputs {
+            cmd.env("TEXINPUTS", t);
+        }
+        let out = cmd.output().unwrap();
+        String::from_utf8_lossy(&out.stderr).contains("building the lualatex format")
+    };
+    assert!(built(None), "a first run builds the format");
+    assert!(!built(None), "the next ones use it");
+    // The job's search paths do not change what the format is made of.
+    assert!(!built(Some(".:")), "nor do the job's search paths");
+    let key = cache.join("lualatex.fmt.key");
+    assert!(std::fs::read_to_string(&key).unwrap().contains("latex.ltx"));
+    std::fs::write(&key, "/another/texlive/latex.ltx 1 1\n").unwrap();
+    assert!(built(None), "another installation builds it again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A format of retex's own on the format search path (the current
 /// directory first) wins over the format cache: l3build suites build their
 /// formats with `luatex -ini` in the test directory. Another engine's

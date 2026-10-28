@@ -362,6 +362,42 @@ de Figueiredo.
 
 /// Builds format `name` from `name.ini` into the cache directory.
 /// `base` supplies the job's date.
+/// What a format of retex's cache is made from: the path, size and time
+/// of the TeX installation's files that go into it. Another TeX Live, or
+/// an update of the LaTeX kernel, makes the format again.
+fn format_key(name: &str) -> String {
+    // As the format is built: in the installed tree, whatever the job's
+    // search paths.
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    let Ok(mut kpse) = retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv)) else {
+        return String::new();
+    };
+    let mut key = String::new();
+    for file in [
+        "latex.ltx".to_owned(),
+        "expl3.ltx".to_owned(),
+        "language.dat".to_owned(),
+        format!("{name}.ini"),
+    ] {
+        let Some(path) = kpse.find_file(&file, retex_kpath::FileFormat::Tex) else {
+            continue;
+        };
+        let (size, time) = std::fs::metadata(&path)
+            .map(|m| {
+                let time = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs());
+                (m.len(), time)
+            })
+            .unwrap_or_default();
+        key.push_str(&format!("{} {size} {time}\n", path.display()));
+    }
+    key
+}
+
 fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
     let dir = &std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     // Built in a directory of its own, then moved into place: another
@@ -765,12 +801,19 @@ fn prepare_pass(
             .kpse
             .as_ref()
             .and_then(|k| find_own_format(&mut k.borrow_mut(), &name));
+        // retex's own format, in its cache, made from the files of the
+        // TeX installation that `key` names.
+        let key_path = dir.join(format!("{name}.fmt.key"));
+        let key = format_key(&name);
         let cached = match found {
             Some((p, d)) => {
                 path = p;
                 Ok(d)
             }
-            None => std::fs::read(&path),
+            None if std::fs::read_to_string(&key_path).is_ok_and(|k| k == key) => {
+                std::fs::read(&path)
+            }
+            None => Err(std::io::ErrorKind::NotFound.into()),
         };
         let data = match cached {
             Ok(d) if retex_engine::format::disassemble(&d).is_ok() => d,
@@ -782,7 +825,7 @@ fn prepare_pass(
                     {
                         let _hold = progress::hold(false);
                         eprintln!(
-                            "retex: building the {name} format for retex {} (once per version, a few seconds)",
+                            "retex: building the {name} format for retex {} (once per version of retex and of TeX Live, a few seconds)",
                             env!("CARGO_PKG_VERSION")
                         );
                     }
@@ -794,6 +837,7 @@ fn prepare_pass(
                 }
                 match built {
                     Ok(d) => {
+                        let _ = std::fs::write(&key_path, &key);
                         if friendly {
                             let _hold = progress::hold(false);
                             eprintln!(
