@@ -1,0 +1,242 @@
+% hero.tex: the front page of the manual, the page of samples/hero/hero.tex
+% (keep the two alike): an article, a pgfplots surface, transformed
+% images, mathematics, and Arabic and Hindi text (babel, HarfBuzz; fonts
+% Noto Naskh Arabic and Noto Serif Devanagari). The two raster images are
+% public-domain (CC0) scans of 19th-century lithographs: cc0-litho1.jpg
+% (Haeckel, Kunstformen der Natur, Hydromedusen) and cc0-litho2.jpg (a
+% plate of European butterflies).
+%
+% Input on the title page, it sets the page, 306 mm by 186 mm (the
+% hero's text block), in the box \herobox; the manual scales it to its
+% page.
+
+\newcommand\panelwidth{150.5mm}
+\newcommand\panelheight{90.5mm}
+\newtcolorbox{panel}[1][]{enhanced, width=\panelwidth, height=\panelheight,
+  colback=#1, colframe=ink!25, boxrule=0.4pt, arc=2mm,
+  left=3mm, right=3mm, top=2.5mm, bottom=2mm, valign=center, nobeforeafter}
+
+% a rotated photo print with a white border, shadow and caption
+\newcommand\polaroid[4]{%
+  \node[rotate=#1, fill=white, inner sep=1mm,
+        drop shadow={opacity=0.5, shadow xshift=0.8mm, shadow yshift=-0.8mm}]
+    at (#2, #3)
+    {\includegraphics[width=22mm, height=16.5mm, viewport=#4, clip]{cc0-litho2.jpg}};}
+\tikzfading[name=fade right, left color=transparent!0, right color=transparent!100]
+\tikzfading[name=fade down, top color=transparent!45, bottom color=transparent!100]
+\tikzfading[name=soft disc, inner color=transparent!0, outer color=transparent!100]
+
+\newsavebox\herobox
+\begin{lrbox}{\herobox}%
+  \begin{minipage}[c][186mm][t]{306mm}%
+  \fontsize{10pt}{12pt}\selectfont
+  \setlength{\parindent}{0pt}\setlength{\parskip}{0pt}%
+  \noindent
+%% ---------------------------------------------------------------- 1
+\begin{panel}[white]
+\fontsize{7.3pt}{8.7pt}\selectfont
+\renewcommand\footnotesize{\fontsize{6pt}{7pt}\selectfont}%
+\setlength{\multicolsep}{1.5mm}%
+\setlength{\columnsep}{5mm}%
+{\sffamily\fontsize{5.5pt}{6pt}\selectfont\color{ink!70}
+ JOURNAL OF DIGITAL TYPOGRAPHY\hfill VOL.\,12, NO.\,3 \enspace·\enspace PP.\,141--158\par}
+\vspace{-0.8mm}{\color{ink!40}\rule{\linewidth}{0.4pt}}
+\begin{center}
+  {\fontsize{11.5pt}{13pt}\selectfont\bfseries\color{ink}
+   Line Breaking as Shortest Paths: Revisiting Optimal Paragraph Layout}\\[1.2mm]
+  {\fontsize{7.6pt}{9pt}\selectfont Ada Moreau\textsuperscript{1} \quad
+   Tomás Lindqvist\textsuperscript{2} \quad Priya Raman\textsuperscript{1}}\\[0.4mm]
+  {\itshape \textsuperscript{1}Institute of Typography, Lyon \quad
+   \textsuperscript{2}Department of Computer Science, Uppsala}
+\end{center}
+\vspace{-0.6mm}
+{\leftskip=8mm \rightskip=8mm
+\textbf{Abstract.} We revisit the total-fit paragraph builder and cast it as
+a shortest-path problem on a graph of feasible breakpoints. Each line
+contributes a demerit that grows with the cube of its stretch, so the
+optimiser prefers many slightly loose lines to one very loose line. We
+show that hyphenation penalties, widow control and the fitness classes of
+adjacent lines fit the same framework, and report measurements on
+twelve thousand paragraphs.\par}
+\begin{multicols}{2}
+{\color{ink}\bfseries 1\enspace Introduction}\par
+A paragraph is a sequence of boxes, glue and penalties. Breaking it into
+lines means choosing a subset of the legal breakpoints so that every line
+has a width close to the measure. Greedy methods fill each line in turn
+and never look back; the total-fit method considers the paragraph as a
+whole and was the first to make this practical.\footnote{Its running time
+is linear in the number of active breakpoints, which stays small in practice.}
+
+\smallskip
+{\color{ink}\bfseries 2\enspace Demerits}\par
+Let $r_j$ be the adjustment ratio of line $j$, $p_j$ the penalty at its
+break and $\ell$ the line penalty. The badness is
+$\beta_j = 100\,\lvert r_j\rvert^3$ and the cost of a set of breaks $B$ is
+\begin{equation}
+  D(B) = \sum_{j\in B} \bigl(\ell + \beta_j\bigr)^2
+       + \operatorname{sgn}(p_j)\,p_j^2 + \alpha_j ,
+\end{equation}
+where $\alpha_j$ adds a fixed cost when two adjacent lines differ by more
+than one fitness class. Minimising $D$ over all paths from the first to
+the last breakpoint gives the optimal paragraph.
+
+\smallskip
+{\color{ink}\bfseries 3\enspace Results}\par
+\par\vspace{1mm}{\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+method      & lines & loose & hyphens\\
+\midrule
+greedy      & 11\,904 & 7.1\,\% & 3.2\,\%\\
+total-fit   & 11\,862 & 1.4\,\% & 2.6\,\%\\
+\textbf{ours} & \textbf{11\,858} & \textbf{0.9\,\%} & \textbf{2.4\,\%}\\
+\bottomrule
+\end{tabular}\par}\vspace{1mm}
+Total fit removes four out of five loose lines and needs slightly fewer
+lines overall, at a cost of under a millisecond per paragraph.
+\end{multicols}
+\end{panel}\hfill
+%% ---------------------------------------------------------------- 2
+\begin{panel}[paper]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=128mm, height=86mm,
+    view={-35}{38},
+    colormap/viridis,
+    xlabel={$x$}, ylabel={$y$}, zlabel={$f(x,y)$},
+    tick label style={font=\scriptsize}, label style={font=\small},
+    grid=major, grid style={ink!12},
+    axis line style={ink!60},
+    domain=-2.5:2.5, y domain=-2.5:2.5,
+    zmin=-1.15, zmax=1.1,
+    point meta min=-1, point meta max=1,
+    colorbar, colorbar style={width=2.5mm, ytick={-1,0,1},
+      yticklabel style={font=\scriptsize}},
+    title={\small\color{ink}$f(x,y)=\cos\bigl(\tfrac{3}{2}\sqrt{x^2+y^2}\bigr)\,
+           e^{-(x^2+y^2)/6}\;+\;\tfrac{1}{4}\,x\,y\,e^{-(x^2+y^2)/2}$},
+  ]
+  \addplot3[surf, shader=interp, samples=41, samples y=41, opacity=0.95]
+    {cos(deg(1.5*sqrt(x^2+y^2)))*exp(-(x^2+y^2)/6) + 0.25*x*y*exp(-(x^2+y^2)/2)};
+  \addplot3[mesh, samples=17, samples y=17, draw=white, opacity=0.35, line width=0.2pt]
+    {cos(deg(1.5*sqrt(x^2+y^2)))*exp(-(x^2+y^2)/6) + 0.25*x*y*exp(-(x^2+y^2)/2)};
+  \addplot3[surf, shader=interp, samples=31, samples y=31, opacity=0.55,
+            point meta={cos(deg(1.5*sqrt(x^2+y^2)))*exp(-(x^2+y^2)/6) + 0.25*x*y*exp(-(x^2+y^2)/2)}]
+    {-1.15};
+  \node[circle, fill=coral, inner sep=1.3pt, draw=white] (peak) at (axis cs:0,0,1) {};
+\end{axis}
+\node[fill=white, draw=coral, rounded corners=1mm, drop shadow={opacity=0.25},
+      font=\scriptsize, align=left, inner sep=1.5mm] (lab) at (10mm,60mm)
+      {global maximum\\$f(0,0)=1$};
+\draw[-latex, coral, thick] (lab.east) to[out=0, in=135] (peak);
+\end{tikzpicture}
+\end{panel}
+
+\vfill
+\noindent
+%% ---------------------------------------------------------------- 3
+\begin{panel}[ink!92!black]
+\centering
+\begin{tikzpicture}[x=1mm, y=1mm]
+  \useasboundingbox (0,0) rectangle (142,84);
+  % title strip: an image fading out to the right
+  \node[anchor=south west, inner sep=0, path fading=fade right] at (4,76)
+    {\includegraphics[width=44mm, height=6mm, viewport=0 128 240 160, clip]{cc0-litho2.jpg}};
+  \node[anchor=west, font=\footnotesize\sffamily\bfseries, text=white] at (50,79)
+    {rotated, mirrored, clipped, faded, blended, slanted};
+  % kaleidoscope: a quarter of one medusa, reflected four ways
+  \begin{scope}[shift={(21,55)}]
+    \foreach \sx/\sy in {1/1, -1/1, 1/-1, -1/-1}
+      \node[anchor=south west, inner sep=0, xscale=\sx, yscale=\sy] at (0,0)
+        {\includegraphics[width=16mm, height=16mm, viewport=92 119 144 171, clip]{cc0-litho1.jpg}};
+    \draw[white, line width=0.6pt] (-16,-16) rectangle (16,16);
+  \end{scope}
+  % fan of photo prints with shadows
+  \polaroid{-13}{51}{58}{78 178 138 223}
+  \polaroid{-1}{63}{56}{168 208 228 253}
+  \polaroid{12}{75}{57}{150 34 210 79}
+  % circle clip on a soft glow
+  \begin{scope}[shift={(122,58)}]
+    \fill[sand, path fading=soft disc, opacity=0.7] (0,0) circle (19);
+    \begin{scope}
+      \clip (0,0) circle (14.5);
+      \node[inner sep=0, rotate=25] at (0,0)
+        {\includegraphics[width=31mm, viewport=104 12 170 78, clip]{cc0-litho1.jpg}};
+    \end{scope}
+    \draw[white, line width=0.8pt] (0,0) circle (14.5);
+  \end{scope}
+  % star clip
+  \node[star, star points=7, star point ratio=1.9, minimum size=30mm,
+        inner sep=0, draw=sand, line width=0.8pt,
+        path picture={\node[rotate=-20] at (path picture bounding box.center)
+          {\includegraphics[width=32mm, viewport=61 89 125 153, clip]{cc0-litho1.jpg}};}]
+    at (19,20) {};
+  % colour changes by blending a filled rectangle over each strip
+  \begin{scope}[shift={(40,9)}]
+    \foreach \c/\m [count=\i from 0] in {white/original, teal/multiply, coral/color, white/difference} {
+      \begin{scope}[shift={(\i*10.5,0)}]
+        \clip[rounded corners=1mm] (0,0) rectangle (9.5,26);
+        \node[anchor=south west, inner sep=0] at (-\i*10.5,0)
+          {\includegraphics[width=42mm, height=26mm, viewport=0 60 240 210, clip]{cc0-litho2.jpg}};
+        \ifnum\i>0 \fill[\c, blend mode=\m] (0,0) rectangle (9.5,26);\fi
+      \end{scope}
+      \node[font=\tiny\sffamily, text=white!80!ink, anchor=north] at (\i*10.5+4.75,-0.5) {\m};
+    }
+  \end{scope}
+  % slanted plates with mirrored reflections
+  \foreach \img/\w/\x/\y/\s in {cc0-litho1.jpg/18/88/8/0.22, cc0-litho2.jpg/19/114/13/-0.22} {
+    \begin{scope}[shift={(\x,\y)}, cm={1,\s,0,1,(0,0)}]
+      \node[anchor=south west, inner sep=0] at (0,0) {\includegraphics[width=\w mm]{\img}};
+      \begin{scope}
+        \clip (0,0) rectangle (\w,-9);
+        \node[anchor=south west, inner sep=0, yscale=-1] at (0,0)
+          {\includegraphics[width=\w mm]{\img}};
+      \end{scope}
+      \fill[ink!92!black, path fading=fade down] (0,0.02) rectangle (\w,-9.2);
+    \end{scope}
+  }
+\end{tikzpicture}
+\end{panel}\hfill
+%% ---------------------------------------------------------------- 4
+\begin{panel}[paper]
+\centering
+\begin{tikzpicture}[x=1mm, y=1mm,
+    card/.style={fill=white, draw=#1, line width=0.6pt, rounded corners=1.5mm,
+                 inner sep=1.8mm, font=\small,
+                 drop shadow={opacity=0.22, shadow xshift=0.7mm, shadow yshift=-0.7mm}}]
+  \useasboundingbox (0,0) rectangle (142,84);
+  \node[text=ink!7, font=\fontsize{150pt}{150pt}\selectfont] at (71,40) {$\displaystyle\int$};
+  % Gaussian integral
+  \node[card=ink, rotate=-5] at (34,62) {$\displaystyle
+    \begin{aligned}
+      I^2 &= \int_{-\infty}^{\infty}\!\!\int_{-\infty}^{\infty} e^{-(x^2+y^2)}\,dx\,dy
+           = \int_{0}^{2\pi}\!\!\int_{0}^{\infty} e^{-r^2}\,r\,dr\,d\theta\\
+          &= 2\pi\Bigl[-\tfrac12 e^{-r^2}\Bigr]_0^\infty = \pi
+      \quad\Longrightarrow\quad \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}
+    \end{aligned}$};
+  % Arabic: the first sentence of the Universal Declaration of Human Rights
+  \node[card=teal, rotate=7, text width=52mm, align=center] at (112,58)
+    {\begin{otherlanguage}{arabic}\large
+     يولد جميع الناس أحرارًا متساوين في الكرامة والحقوق.
+     \end{otherlanguage}};
+  % the same sentence in Hindi
+  \node[card=coral, rotate=4, text width=56mm, align=center] at (34,20)
+    {\foreignlanguage{hindi}{\large सभी मनुष्य जन्म से स्वतन्त्र तथा मर्यादा
+     और अधिकारों में समान होते हैं।}};
+  % piecewise function and its Fourier series
+  \node[card=sand!75!black, rotate=-4] at (103,18) {$\displaystyle
+    \begin{gathered}
+    \operatorname{sq}(x)=\begin{cases}
+      \phantom{-}1, & 0<x<\pi,\\
+      \phantom{-}0, & x\in\{0,\pi\},\\
+      -1, & -\pi<x<0,
+    \end{cases}\\[1mm]
+    \operatorname{sq}(x)=\frac{4}{\pi}\sum_{k=0}^{\infty}\frac{\sin\bigl((2k+1)x\bigr)}{2k+1}
+    \end{gathered}$};
+  % residue theorem, turned with \rotatebox
+  \node at (64,40) {\rotatebox{14}{\setlength{\fboxsep}{1.6mm}\fcolorbox{ink!50}{white}{\small
+    $\displaystyle\oint_{\gamma} f(z)\,dz = 2\pi i\sum_{k}\operatorname{Res}_{z=a_k} f$}}};
+\end{tikzpicture}
+\end{panel}
+  \end{minipage}%
+\end{lrbox}%

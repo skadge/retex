@@ -10,3 +10,7 @@
 /samples/beamer-presentation/
 /samples/private/
 /bench/*-results.json
+
+# The manual's PDF and auxiliary files, when built in place
+/docs/manual/retex-manual.pdf
+/docs/manual/.retex/

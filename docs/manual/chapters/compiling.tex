@@ -1,0 +1,122 @@
+\section{Compiling documents}
+\label{sec:compiling}
+
+To compile a document, name its main file:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · 1.9 s (3 passes)
+\end{shell}
+That is all: there is no second run to make, no \prog{bibtex} to call,
+no \prog{latexmk}. The rest of this section says what happens behind
+that line.
+
+\subsection{Passes}
+\label{sec:passes}
+\index{passes}
+
+\LaTeX{} learns where things are as it typesets: the number of a section
+is known when the section is typeset, its page when the page is shipped
+out. References to things not typeset yet (a forward \cs{ref}, a table
+of contents, a citation) are written to the auxiliary files and read by
+the next run. With lualatex, that is why one compiles twice, or three
+times, or runs latexmk.
+
+retex runs the passes itself. After each pass it compares the auxiliary
+files with those the pass read; while they change, it runs another
+pass, at most five. Between passes it runs the tools a document needs
+(\cref{sec:bibliographies}): BibTeX when the citations of the
+\file{.aux} file changed, biber when biblatex's control file
+(\file{.bcf}) changed, makeindex when the index entries changed. The
+summary line counts the passes, and \opt{--verbose} says why each one
+ran:
+\begin{shell}
+$ retex --verbose paper.tex
+retex: running biber paper
+retex: pass 2: paper.aux, paper.toc, paper.bbl changed (cross-references,
+  table of contents, bibliography)
+retex: pass 3: paper.aux changed (cross-references)
+retex: wrote paper.pdf (12 pages, 284 KB) in 1.9 s, 3 passes; log in
+  .retex/paper-c14cb8c2/paper.log
+\end{shell}
+The passes after the first do not start from scratch: retex takes a
+snapshot of itself at \verb|\begin{document}|, where the preamble ends,
+and resumes from it while the files the preamble read are unchanged. A
+preamble that loads many packages is read once per build, not once per
+pass.
+
+\opt{--passes=1} gives the classic single run of lualatex, and
+\opt{--compat=lualatex} goes further, for the tools that drive the
+passes themselves (\cref{sec:compat}).
+
+\subsection{Where the files go}
+\label{sec:aux-dir}
+\index{auxiliary files}
+
+The PDF is written to the current directory, as lualatex writes it. The
+other files a \LaTeX{} run makes (the log, \file{.aux}, \file{.toc},
+\file{.bbl}, \file{.idx}, \file{.out}\dots) go to a hidden directory
+next to the document, \file{.retex/<job>-<hash>/}, where \meta{job} is the
+job's name and \meta{hash} tells apart documents of the same name in
+different directories. A directory of sources stays clean, and the
+summary line says where the log is:
+\begin{shell}
+✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error ·
+  log .retex/paper-1a2b3c4d/paper.log
+\end{shell}
+\opt{--no-aux-dir} keeps the auxiliary files next to the document, as
+lualatex does; so do \opt{-output-directory} (everything goes to that
+directory), \opt{-shell-escape} (programs the document runs expect to
+find them there) and the compatibility mode.
+
+\subsection{Errors do not stop the build}
+
+lualatex stops at an error and asks what to do, or, in
+\texttt{nonstopmode}, goes on and leaves the user with a log to read.
+retex reports every error and goes on to the end: the passes that
+settle the references run too, so the PDF is as complete as it can be,
+and the next build may well show that the error was the only problem.
+\opt{--interactive} brings back \TeX's dialog at each error, and
+\opt{-halt-on-error} stops at the first one. The exit status says
+whether there were errors (\cref{sec:exit-status}).
+
+\subsection{Shell escape and the security of documents}
+
+As with lualatex, a document may run only the programs that
+\file{texmf.cnf} allows (\var{shell_escape_commands}: \prog{bibtex},
+\prog{makeindex}, \prog{kpsewhich}, and a few others), and only through
+\cs{write18}, Lua's \texttt{os.execute} and \texttt{io.popen}.
+\opt{-shell-escape} allows every program, \opt{-no-shell-escape} none.
+A document that runs \prog{makeindex} itself, as \pkg{imakeidx} does,
+gets retex's own makeindex (\cref{sec:makeindex}).
+
+\subsection{Images}
+\label{sec:images}
+\index{images}
+
+retex includes the images that lualatex includes (PNG, JPEG, PDF, JBIG2
+and JPEG~2000), with the same sizes and the same pages, and more:
+\begin{itemize}
+  \item \textbf{SVG}, without Inkscape and without \opt{-shell-escape}:
+    a file \file{figure.svg} is included as other images are, by
+    \cs{includegraphics} (also without its extension), or by the
+    \pkg{svg} package's \cs{includesvg}. The text of the drawing stays text in the PDF,
+    searchable and selectable.
+  \item \textbf{GIF} (the first frame), \textbf{WebP} and \textbf{TIFF},
+    which lualatex refuses. They are decoded once and kept in retex's
+    image cache, transparency included.
+\end{itemize}
+Images are often what makes a \TeX{} run slow, and retex takes care of
+them: it reads only their headers to know their size, copies JPEG data
+and most PNG data into the PDF without decoding them, and keeps what it
+had to convert (a PDF figure whose page is many streams, as plotting
+programs write them) in its cache for the next passes and builds. An
+image that cannot be decoded when the PDF is written is an error, and
+leaves an empty space.
+
+\begin{tryit}
+  The front page includes two JPEG images, \file{images/cc0-litho1.jpg}
+  and \file{images/cc0-litho2.jpg}, cut, rotated, clipped and blended by
+  TikZ in \file{hero.tex}; its logo is an SVG file,
+  \file{images/retex-logo.svg}. Drop an image of your own on the file
+  list and include it in \cref{sec:sandbox}.
+\end{tryit}

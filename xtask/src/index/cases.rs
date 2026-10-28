@@ -170,7 +170,7 @@ impl Rng {
 /// (in half of the cases) malformed entries. Keys whose numbers collide
 /// (`1` and `01`) and arabic page numbers that collide with letters on
 /// makeindex's scale are left out: makeindex's handling of them is not
-/// reproduced (see docs/makeindex.md).
+/// reproduced (see docs/manual/chapters/testing.tex).
 fn fuzz(n: usize) -> Vec<Case> {
     const WORDS: &[&str] = &[
         "a", "b", "A", "B", "ab", "Ab", "alpha", "Alpha", "beta", "b a", "a b", "1", "2", "10",

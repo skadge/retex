@@ -1,0 +1,87 @@
+\section{Clean-room provenance}
+\label{sec:provenance}
+\index{clean room}
+
+retex is written from scratch and released under CC0. No code of another
+\TeX{} implementation (Lua\TeX, pdf\TeX, Xe\TeX, luaotfload, HarfBuzz\dots)
+has been read, whatever its license. Its behaviour is established from
+the output of lualatex on test documents of our own, from the values
+that Lua\TeX's documented Lua interface returns, and from published
+documentation and specifications. The complete policy is in
+\file{CONTRIBUTING.md}, in the repository.
+
+\subsection{Knuth's programs}
+
+Three of Knuth's published programs, one with a change file, are used as
+references for the algorithms retex shares with them:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lLL@{}}
+\toprule
+file & what it is & used for\\
+\midrule
+\file{tex.web} & \emph{\TeX: The Program}~\cite{texprogram} & \TeX82's
+  semantics\\
+\file{etex.ch} & the e-\TeX{} change file to \file{tex.web}, by
+  P.~Breitenlohner and the NTS team & the e-\TeX{} extensions\\
+\file{mf.web} & \emph{METAFONT: The Program}~\cite{mfprogram} & the
+  random number generator Lua\TeX{} shares with METAFONT\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Why they are permissible:
+\begin{itemize}
+  \item \textbf{They are published works whose terms allow unrestricted
+    copying.} \file{tex.web} and \file{mf.web} begin with:
+    \enquote{Unlimited copying and redistribution of this file are
+    permitted as long as this file is not modified. Modifications are
+    permitted, but only if the resulting file is not named tex.web}
+    (resp.\ \file{mf.web}). \file{etex.ch} allows copying as long as the
+    copy is not changed. The two programs are also printed as volumes B
+    and D of \emph{Computers \& Typesetting}. They are not under the GPL,
+    MIT or Apache licenses: their terms govern copies of the files
+    themselves.
+  \item \textbf{retex neither copies nor modifies them.} They are read as
+    documentation, as a textbook is; retex's code is an independent
+    implementation in Rust, and none of the files is part of the
+    repository.
+  \item \textbf{They describe the reference behaviour.} For \TeX82,
+    e-\TeX{} and METAFONT's random number generator, these programs
+    \emph{are} the specification: Lua\TeX{} documents its behaviour as
+    that of \TeX{} and e-\TeX, and its random numbers follow METAFONT's
+    generator.
+\end{itemize}
+The files, with the license at the top of each, are on CTAN:
+\begin{itemize}
+  \item \url{https://ctan.org/tex-archive/systems/knuth/dist/tex/tex.web}
+  \item \url{https://ctan.org/tex-archive/systems/knuth/dist/mf/mf.web}
+\end{itemize}
+and \file{etex.ch} is in \TeX{} Live's source tree, as
+\file{texk/web2c/etexdir/etex.ch}.
+
+\subsection{Bibliographies and indexes}
+
+For BibTeX, biber and makeindex the same rule holds:
+\begin{itemize}
+  \item \textbf{Not read}: the source code of BibTeX (\file{bibtex.web}
+    and its change files), bibtex8 and bibtexu, biber (its Perl modules,
+    its table of \LaTeX{} to Unicode: retex's is built from the Unicode
+    data and the \LaTeX{} documentation), makeindex (any copy), xindy,
+    mendex, upmendex, and any other implementation (citeproc, hayagriva,
+    pybtex, tectonic's port of BibTeX\dots).
+  \item \textbf{Allowed}: their documentation (\emph{BibTeXing}
+    \cite{btxdoc}, \emph{Designing BibTeX Styles}~\cite{btxhak}, the
+    biblatex~\cite{biblatex} and biber~\cite{biber} manuals, makeindex's
+    manual page and papers~\cite{makeindex,chenharrison}), biber's
+    \file{bcf.rng} schema of the control file (part of its
+    specification), the \file{.bst}, \file{.ist} and biblatex files (they
+    are inputs, as packages are for the engine), the Unicode
+    specifications and data (UCA, DUCET, CLDR), and running the
+    installed programs on test inputs to compare their outputs.
+\end{itemize}
+Much of what these programs do is not in their documentation and was
+found by running them; such rules are marked \enquote{Observed} in the
+code. makeindex's sort algorithm, for one, was identified by matching
+the numbers of comparisons it reports against candidate quicksorts (a
+median of three from six entries, partitions under four left to an
+insertion sort): a textbook design, written from that description.

@@ -1,6 +1,6 @@
 # The latex3/latex3 revision tested by `cargo xtask l3 --tl 2026`: release
 # tag 2026-09-09, the expl3 release of TeX Live 2026. Run with TeX Live
-# 2026's luahbtex and luatex first on PATH (see docs/tl2026.md); update
+# 2026's luahbtex and luatex first on PATH (see docs/manual/chapters/testing.tex); update
 # `commit` and `release` together, then rerun
 # `cargo xtask l3 --tl 2026 --baseline`.
 repository = https://github.com/latex3/latex3

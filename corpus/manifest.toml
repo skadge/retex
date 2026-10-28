@@ -1,4 +1,4 @@
-# Real-world documents for `cargo xtask corpus` (see docs/corpus.md).
+# Real-world documents for `cargo xtask corpus` (see docs/manual/chapters/testing.tex).
 #
 # Each [[entry]] names an archive and a main file in it:
 #

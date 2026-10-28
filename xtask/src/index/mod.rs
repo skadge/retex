@@ -10,7 +10,7 @@
 //! compared. Results go to `target/index/results.json`; the gate is that
 //! no case passing in `bench/index-baseline.json` fails.
 //!
-//! See `docs/makeindex.md`.
+//! See `docs/manual/chapters/testing.tex`.
 
 mod cases;
 

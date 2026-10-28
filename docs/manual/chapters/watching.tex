@@ -1,0 +1,63 @@
+\section{Rebuilding as you write}
+\label{sec:watching}
+
+\subsection{\texorpdfstring{\opt{--watch}}{--watch}}
+\index{watch mode}
+
+\begin{shell}
+$ retex --watch --open paper.tex
+\end{shell}
+keeps retex running: it rebuilds the document whenever a file the
+document uses changes (the main file, the files it inputs, its images,
+its bibliography), and \opt{--open} opens the PDF in your viewer once
+the first build is done. Viewers that reload a changed file (most do)
+follow.
+
+A rebuild does not start from the beginning. retex keeps checkpoints of
+the build at the pages it shipped out; after an edit, the rebuild starts
+from the last page before the edit. Once the rebuild reaches the same
+state as the previous build had at the same page, retex writes the PDF
+at once, with the previous build's pages after that point, and checks
+them with the rest of the rebuild. On a long document, an edit on page
+30 is in the PDF in the time it takes to typeset a page or two. An edit
+of the preamble restarts from the beginning.
+
+On a terminal, each rebuild replaces the previous one's messages (the
+scrollback keeps them, and \opt{--no-clear} keeps everything on the
+screen), and ends with a status line: when it ran, what changed, where
+the rebuild resumed, and whether the errors are fixed. The window's
+title shows whether the document is fine (\texttt{✓} or \texttt{✗}). \opt{--notify}
+notifies you when errors appear or are fixed (a desktop notification in
+iTerm2, WezTerm, Ghostty, kitty and foot, the bell elsewhere). Errors
+never stop the watching. \key{Enter} forces a full rebuild, \key{Ctrl}\,+\,\key{C}
+ends it.
+
+\subsection{The figure cache}
+\label{sec:figure-cache}
+\index{figure cache}
+
+TikZ pictures are among the slowest things \TeX{} typesets, and most of
+them do not change from one build to the next. retex keeps the pictures
+it typesets in a cache (\file{figures} in its cache directory, at most
+128\,MB): a picture whose source and starting state are unchanged is
+replayed from the cache instead of typeset, with the same output, byte
+for byte. Rebuilds of documents with many pictures are a quarter to a
+third faster. For now these are the pictures in a paragraph or a
+formula; a picture that starts a paragraph of its own (alone in a
+\env{figure}, say), runs Lua code, makes PDF objects (shadings,
+patterns) or writes messages is typeset every time. The compatibility
+mode does not use the cache.
+
+\begin{variable}{RETEX_FIGURES}[on]
+  \texttt{off} turns the figure cache off; \texttt{stats} shows at the end
+  of each pass what it did; \texttt{verify} typesets every picture and
+  compares it with its record.
+\end{variable}
+
+\subsection{What else is kept}
+
+Besides the format and the figures, retex's cache directory holds the
+index of the fonts' names (the slowest part of a first \cs{setmainfont}),
+the lists of the \TeX{} tree's files, and the images it decoded or
+compressed for the PDF. It is shared by every document, and kept per
+version of retex: a new version starts with an empty one.

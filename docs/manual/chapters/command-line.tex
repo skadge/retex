@@ -1,0 +1,201 @@
+\section{The command line}
+\label{sec:command-line}
+
+\begin{shell}
+retex [options] file[.tex] [commands]
+retex [options] \first-line
+retex [options] &format [args]
+retex profile [options] file[.tex]
+retex explain [options] \name... [file[.tex]]
+retex lsp
+retex --luaonly file [args]
+\end{shell}
+retex typesets the \LaTeX{} (or plain \TeX) document \meta{file} into
+\file{file.pdf}. If the first argument begins with a backslash, all the
+arguments are a line of input; if it begins with \texttt{\&}, the next
+word names the format to use, as with \prog{luatex}. When retex runs
+under its own name and the first argument is \texttt{profile},
+\texttt{explain} or \texttt{lsp}, it is a command
+(\cref{sec:looking-inside,sec:lsp}).
+
+Options may start with one dash or two, may be abbreviated to a unique
+prefix, and take their value after \texttt{=} or as the next argument.
+Every option of \prog{luatex} is accepted; those with no meaning for
+retex (\opt{-kpathsea-debug}, \opt{-mktex}, \opt{-socket}\dots) are
+ignored, and unknown options are reported and skipped.
+
+\subsection{Building}
+
+\begin{option}{--watch}
+  Stay running and rebuild whenever a file the document uses changes,
+  from the last page before the edit (\cref{sec:watching}). An edit of
+  the preamble restarts the build. \key{Enter} starts a full rebuild.
+\end{option}
+\begin{option}{--no-clear}
+  With \opt{--watch}, do not clear the screen for a rebuild.
+\end{option}
+\begin{option}{--notify}
+  With \opt{--watch}, notify when errors appear or are fixed (a desktop
+  notification in iTerm2, WezTerm, Ghostty, kitty and foot; the bell
+  elsewhere).
+\end{option}
+\begin{option}{--open}
+  Open the PDF in the system's viewer after the first build without
+  errors.
+\end{option}
+\begin{option}{--accessible}
+  Make a tagged, accessible PDF (PDF/UA-2, PDF~2.0) with \LaTeX's own
+  tagging, and check what screen readers need (\cref{sec:accessible}).
+\end{option}
+\begin{option}{--passes=N}[5]
+  Run at most \meta{N} passes; \opt{--passes=1} gives the classic single
+  run.
+\end{option}
+\begin{option}{--interactive}
+  Stop at each error and ask what to do, as \TeX{} does on a terminal
+  (\opt{-interaction=errorstopmode}). By default retex reports every
+  error and goes on.
+\end{option}
+\begin{option}{-halt-on-error}
+  Stop at the first error.
+\end{option}
+\begin{option}{-shell-escape}
+  Allow \cs{write18} and the Lua functions that run programs.
+  \opt{-no-shell-escape} disallows them. By default only the programs
+  listed by \var{shell_escape_commands} in \file{texmf.cnf} may run.
+\end{option}
+\begin{option}{-synctex=N}
+  Write \file{<job>.synctex.gz} for forward and inverse search
+  (\cref{sec:synctex}); $-1$ writes it uncompressed.
+\end{option}
+\begin{option}{-output-format=FORMAT}[pdf]
+  \texttt{pdf}, \texttt{dvi}, \texttt{svg} (one SVG file holding all the
+  pages), \texttt{odp} (an OpenDocument presentation, from beamer),
+  \texttt{odt} (an OpenDocument text document), \texttt{html} (one HTML
+  file) or \texttt{md} (Markdown and a directory of pictures). The last
+  four are experimental (\cref{sec:outputs}).
+\end{option}
+\begin{option}{-draftmode}
+  Typeset without writing the PDF.
+\end{option}
+
+\subsection{Files}
+
+\begin{option}{-output-directory=DIR}
+  Write all output files to \meta{DIR}, the auxiliary files too.
+\end{option}
+\begin{option}{-jobname=NAME}
+  Name the output files \meta{NAME} instead of after the input file.
+\end{option}
+\begin{option}{--no-aux-dir}
+  Write the auxiliary files next to the document instead of under
+  \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir}).
+\end{option}
+\begin{option}{-recorder}
+  List the files read and written in \file{<job>.fls}.
+\end{option}
+
+\subsection{Messages}
+
+\begin{option}{-q, --quiet}
+  Show only the errors, and the summary line only when the build failed;
+  no progress line.
+\end{option}
+\begin{option}{--verbose}
+  Show every warning in full (by default, more than three layout warnings
+  are shown on one line each, and long lists are cut short), the passes
+  run and why, and the tools run.
+\end{option}
+\begin{option}{--message-format=FORMAT}[human]
+  \texttt{human}: each message with the source line, a marker under the
+  problem, notes and help. \texttt{short}: one line per message,
+  \texttt{FILE:LINE:COLUMN: error: MESSAGE (HELP)}; \opt{-file-line-error}
+  selects it too. \texttt{json}: JSON Lines on the standard output, one
+  record per event (\cref{sec:messages}); the human messages are not
+  written.
+\end{option}
+\begin{option}{--symbols}
+  With \opt{--message-format=json}, write a \texttt{symbols} record before
+  \texttt{finished}: the document's index for editors, from the last
+  pass. It has the commands defined (with their arguments, meaning and
+  place), the environments, the labels and citations, the entries of the
+  bibliography files, and the places of labels, references, citations,
+  sections and inputs in the document's files.
+\end{option}
+\begin{option}{--color=WHEN}[auto]
+  Colour the messages: \texttt{auto} when they go to a terminal (see
+  \var{NO_COLOR} and \var{CLICOLOR_FORCE}), \texttt{always}, even into a
+  pipe or a file (\verb+retex --color=always doc.tex 2>&1 | less -R+), or
+  \texttt{never}.
+\end{option}
+\begin{option}{--hyperlinks=WHEN}[auto]
+  Make the places in the messages, the PDF and the log clickable (OSC~8
+  hyperlinks; the text does not change): \texttt{auto} on terminals known
+  to support them (iTerm2, WezTerm, kitty, foot, Ghostty, Alacritty,
+  Konsole, VTE terminals such as GNOME Terminal, Windows Terminal, VS
+  Code), not inside \prog{screen} or \prog{tmux}; \texttt{always};
+  \texttt{never}.
+\end{option}
+\begin{option}{--hyperlink-format=FORMAT}[file]
+  Where a place opens: \texttt{file} (the file, with the system's
+  handler), \texttt{vscode}, \texttt{vscodium}, \texttt{cursor},
+  \texttt{textmate}, \texttt{macvim} (the editor, at the line),
+  \texttt{kitty} (kitty's open actions, at the line), or a template with
+  \texttt{\{path\}}, \texttt{\{line\}}, \texttt{\{column\}} and
+  \texttt{\{host\}}. Also \var{RETEX_HYPERLINK_FORMAT}.
+\end{option}
+\begin{option}{--stacks=FILE}
+  With \texttt{retex profile}: also write the samples to \meta{FILE} as
+  collapsed stacks, for flame graph tools.
+\end{option}
+
+\subsection{Compatibility with Lua\TeX}
+
+\begin{option}{--compat=lualatex}
+  Behave as lualatex: Lua\TeX's exact terminal output, one pass, the
+  auxiliary files next to the document (\cref{sec:compat}). Also when
+  retex runs under the name \prog{lualatex} or \prog{luatex}.
+\end{option}
+\begin{option}{-interaction=MODE}[nonstopmode]
+  \texttt{batchmode}, \texttt{nonstopmode}, \texttt{scrollmode} or
+  \texttt{errorstopmode} (the default with \opt{--interactive} or in the
+  compatibility mode).
+\end{option}
+\begin{option}{-ini, -fmt=NAME}
+  Build a format (Ini\TeX), or use the format \meta{NAME} instead of
+  lualatex's.
+\end{option}
+\begin{option}{-lua=FILE}
+  Run the Lua initialization script \meta{FILE} before the job.
+\end{option}
+\begin{option}{-safer}
+  Disable the Lua functions that run programs or open files.
+\end{option}
+\begin{option}{--luaonly FILE ARGS}
+  Run the Lua script \meta{FILE} and exit, as \prog{texlua} does.
+\end{option}
+\begin{option}{-v, --version}
+  Print the version, with the \TeX{} Live release and the \LaTeX{}
+  version retex finds, and exit.
+\end{option}
+\begin{option}{-h, --help}
+  Print a summary of the options and exit.
+\end{option}
+
+\subsection{Exit status}
+\label{sec:exit-status}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+0 & the document was typeset without errors\\
+1 & there were errors, those of BibTeX, biber and makeindex included\\
+2 & the command line was wrong\\
+101 & an internal error: a bug in retex, reported as such\\
+130 & interrupted by \key{Ctrl}\,+\,\key{C} (which also ends \opt{--watch});
+      the terminal is left clean\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Warnings and \cs{show} never change the exit status, in the default mode.

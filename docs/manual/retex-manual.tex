@@ -1,0 +1,66 @@
+% The retex manual.
+%
+% Build it with retex itself:   retex retex-manual.tex
+% (it runs biber and makeindex between its passes, in process).
+%
+% In the browser editor (https://severin-lemaignan.gitlab.io/retex) this
+% manual is the project a first visit opens: read it, change it, break
+% it, and watch the PDF follow. The layout and the markup are in
+% retex-manual.sty, the front page in hero.tex, each part of the manual
+% in a file of chapters/.
+\documentclass[11pt, twoside]{article}
+\usepackage{retex-manual}
+\addbibresource{retex-manual.bib}
+\graphicspath{{images/}}
+\makeindex
+
+% While you experiment, build only the parts you change: uncomment the
+% next line, and retex typesets the sandbox alone (the other parts keep
+% their numbers and references, from the last full build).
+% \includeonly{chapters/sandbox}
+
+\hypersetup{
+  pdftitle={The retex manual},
+  pdfsubject={retex, a LuaLaTeX-compatible TeX engine},
+  pdfkeywords={TeX, LaTeX, LuaTeX, retex},
+}
+
+\title{The retex manual}
+
+\begin{document}
+
+\include{chapters/front}
+
+\include{chapters/introduction}
+
+\part{Using retex}
+\include{chapters/installing}
+\include{chapters/compiling}
+\include{chapters/messages}
+\include{chapters/bibliographies}
+\include{chapters/watching}
+\include{chapters/outputs}
+\include{chapters/editors}
+\include{chapters/browser}
+\include{chapters/looking-inside}
+
+\part{Reference}
+\include{chapters/command-line}
+\include{chapters/environment}
+\include{chapters/lualatex}
+
+\part{Inside retex}
+\include{chapters/performance}
+\include{chapters/provenance}
+\include{chapters/testing}
+
+\appendix
+\include{chapters/sandbox}
+\include{chapters/history}
+
+\printbibliography[heading=bibintoc]
+\clearpage\phantomsection
+\addcontentsline{toc}{section}{Index}
+\printindex
+
+\end{document}

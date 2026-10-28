@@ -1,0 +1,79 @@
+\section{Installing retex}
+\label{sec:installing}
+
+retex is one program, \prog{retex}. It needs an installed \TeX{} Live
+2025 or 2026: it reads the \LaTeX{} macro files and the fonts from it,
+and honours the environment variables and \file{texmf.cnf} settings that
+kpathsea and Lua\TeX{} use (\var{TEXINPUTS}, \var{TEXFONTS},
+\var{openout_any}, \var{shell_escape}, and so on). It does not need
+\prog{lualatex} itself, nor \prog{bibtex}, \prog{biber} or
+\prog{makeindex}.
+
+\subsection{Release programs}
+
+Each release on GitLab comes with programs for Linux (x86\_64, glibc
+2.28 or later), Windows (x86\_64) and macOS (Apple silicon and Intel).
+The latest ones are always at these addresses:
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Linux x86\_64 & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-linux.tar.gz}{\file{retex-x86_64-linux.tar.gz}}\\
+Windows x86\_64 & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-windows.zip}{\file{retex-x86_64-windows.zip}}\\
+macOS Apple silicon & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz}{\file{retex-aarch64-macos.tar.gz}}\\
+macOS Intel & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz}{\file{retex-x86_64-macos.tar.gz}}\\
+\bottomrule
+\end{tabular}
+\end{center}
+Unpack the archive and put \file{retex} somewhere on your \var{PATH}. The
+macOS programs are not notarized: macOS refuses to start a downloaded
+one until its quarantine flag is removed:
+\begin{shell}
+$ xattr -d com.apple.quarantine retex
+\end{shell}
+
+\subsection{From crates.io or from the sources}
+
+With a Rust toolchain (Rust 1.88 or later), retex installs from
+\href{https://crates.io/crates/retex}{crates.io}:
+\begin{shell}
+$ cargo install retex
+\end{shell}
+or builds from a clone of the repository, as \file{target/release/retex}:
+\begin{shell}
+$ git clone https://gitlab.com/severin-lemaignan/retex.git
+$ cd retex
+$ cargo build --release
+\end{shell}
+The repository also has a manual page, \file{crates/retex-cli/retex.1}.
+
+\subsection{The first run}
+
+The first time it compiles a \LaTeX{} document, retex builds its \LaTeX{}
+format from your \TeX{} Live (a few seconds) and keeps it in its cache
+directory, with the index of the fonts' names (\var{RETEX_CACHE},
+\cref{sec:environment}). To check what retex found:
+\begin{shell}
+$ retex --version
+retex 1.5.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)
+\end{shell}
+retex follows the \TeX{} Live it finds: with \TeX{} Live 2026's \LaTeX{}
+it typesets as \TeX{} Live 2026's lualatex (Lua\TeX{} 1.24) does
+(\cref{sec:tl2026}).
+
+\subsection{Platforms}
+
+retex is developed and tested on Linux. \textbf{Windows and macOS
+support is experimental}: the programs are built and checked from Linux
+only. Both compile, pass the linter and link; the Windows program passes
+the test suite and typesets the samples identically under Wine (except
+two that need makeindex, a Linux program there). Neither has been run on
+a real Windows or macOS machine yet: reports of what works and what
+does not are welcome. On Windows every pass runs from the start, as the
+preamble snapshot and the page checkpoints of \opt{--watch} need the
+\texttt{fork} system call.
+
+\begin{remark}
+No installation at all is needed to try retex: the browser editor
+(\cref{sec:browser}) runs it in a web page, with a \TeX{} tree of its own.
+\end{remark}

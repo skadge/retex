@@ -1,0 +1,118 @@
+\section{Other outputs}
+\label{sec:outputs}
+
+\subsection{Accessible PDF}
+\label{sec:accessible}
+\index{accessible PDF}\index{tagging}
+
+A tagged PDF carries, besides the page, the structure of the document:
+headings, paragraphs, lists, tables, figures with their alternative text,
+the reading order and the language. Screen readers need it, and the
+PDF/UA standard~\cite{pdfua2} describes it. \LaTeX{} can tag documents
+itself, with \verb|\DocumentMetadata{tagging=on}|.
+\begin{shell}
+$ retex --accessible paper.tex
+\end{shell}
+makes a tagged, accessible PDF (PDF/UA-2, PDF~2.0) with \LaTeX's own
+tagging, for a document that does not ask for it, as if it began with
+\begin{source}
+\DocumentMetadata{tagging=on, pdfstandard=ua-2, pdfversion=2.0}
+\end{source}
+A
+document with its own \cs{DocumentMetadata} keeps it, and the
+\pkg{beamer} class is left untagged, as \LaTeX{} does not support it yet.
+Then retex reports what screen readers would miss:
+\begin{itemize}
+  \item a document without a title or a language;
+  \item images without alternative text, given as
+    \verb|\includegraphics[alt={…}]{plot}|;
+  \item TikZ pictures without alternative text, whose drawings \LaTeX{}
+    otherwise hides from screen readers without a word:
+    \verb|\begin{tikzpicture}[alt={…}]|;
+  \item formulas without MathML, and other messages of \LaTeX's tagging,
+    in words.
+\end{itemize}
+The checks also run for documents that turn tagging on themselves. In
+our tests retex's tagged PDFs have the same structure as lualatex's and
+pass veraPDF's PDF/UA-2 profile. Tagging changes the layout a little
+and takes longer, as with lualatex, which is why it is not the default.
+
+\subsection{SyncTeX}
+\label{sec:synctex}
+\index{SyncTeX}
+
+\begin{shell}
+$ retex -synctex=1 paper.tex
+\end{shell}
+writes \file{paper.synctex.gz} next to the PDF, for forward search (from
+a line of the source to its place in the PDF) and inverse search (from
+the PDF to the source) in editors and viewers~\cite{synctex}. The file
+has the same records as lualatex's: searches give the same results, and
+on simple documents the files are identical. \opt{-synctex=-1} writes it
+uncompressed.
+
+\subsection{SVG}
+\index{SVG}
+
+\opt{--output-format=svg} writes the whole document as one SVG file, its
+pages side by side as Inkscape lays out a multi-page document. The text
+stays text, in the families of the document's fonts, so that it can be
+edited in Inkscape and searched in a browser; mathematics and scripts
+that need shaping stay outlines.
+
+\subsection{OpenDocument presentations and text documents}
+\index{OpenDocument}
+
+These two outputs are experimental. Rather than pictures of the pages,
+they make documents that office programs edit as their own~\cite{odf}.
+
+\opt{--output-format=odp} writes a \pkg{beamer} presentation as an
+OpenDocument presentation for LibreOffice Impress (and, through it,
+PowerPoint): editable text in the document's fonts, at \TeX's positions
+with its line breaks; the frame titles and the title page as title
+placeholders; \env{itemize}, \env{enumerate} and \env{description} as
+lists; tables as tables; TikZ pictures and the formulas that cannot be
+text as pictures; overlays as animations, paragraph by paragraph;
+\cs{note} in the notes view; links; slide transitions; and movies, sounds
+and launched media files, embedded and played in place.
+
+\opt{--output-format=odt} writes an article, a report or a book as an
+OpenDocument text document that LibreOffice Writer (or Word) treats as
+its own: the paragraphs flow in reading order (a column after the other,
+the hyphens of \TeX's hyphenation dropped) with their alignment, indents
+and spacing, in the document's fonts, embedded; headings are headings,
+with outline levels; the title, authors and date have paragraph styles
+of their own; lists are lists, footnotes notes, tabulars tables; formulas
+and TikZ pictures are pictures in the lines, displayed ones paragraphs
+of their own; floats keep their pictures and captions together, the
+captions numbered by Writer; labels are bookmarks and references links;
+two-column text is two columns; the page is the PDF's, its margins
+\LaTeX's text block, the page number a field.
+
+\subsection{HTML and Markdown}
+\index{HTML}\index{Markdown}
+
+Also experimental, and from the same analysis of the document as the
+text document. \opt{--output-format=html} writes one HTML file: headings,
+the title page as the header, lists, tables, floats as figures with their
+captions, footnotes at the end linked both ways, references linked to
+their labels; the text in the document's fonts (embedded) and sizes, with
+\TeX's alignment, indents and spaces; two-column text in two columns
+(one on narrow screens); formulas, TikZ pictures and PDF figures as SVG
+in the page, images as data. \opt{--output-format=md} writes Markdown
+(CommonMark with GitHub's tables and footnotes): emphasis, strong
+emphasis and code from the fonts, links, footnotes, pipe tables, and the
+pictures as PNG files in \file{<job>_files/}.
+
+\subsection{DVI}
+
+\opt{-output-format=dvi} writes a DVI file, as Lua\TeX{} does.
+
+\begin{tryit}
+  In the browser editor, the preview shows this manual as a PDF, as
+  HTML or as Markdown (the buttons above the preview), and the arrow
+  next to \emph{Download PDF} exports it as an accessible PDF, an
+  OpenDocument text document, HTML, Markdown or SVG. The accessible PDF
+  comes with the list of what screen readers would miss: the front
+  page's TikZ pictures have no alternative text.
+\end{tryit}

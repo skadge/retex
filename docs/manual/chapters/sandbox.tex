@@ -1,0 +1,92 @@
+% The sandbox: a page to change, in the browser editor or anywhere else.
+% Everything here is meant to be edited, broken and fixed.
+\section{The sandbox}
+\label{sec:sandbox}
+\index{sandbox}
+
+This page is here to be changed. Its source is
+\file{chapters/sandbox.tex}; in the browser editor, open it from the
+file list, and the PDF follows as you type.
+
+\begin{tryit}
+  The whole manual takes a few seconds to typeset, in a browser more.
+  To try things quickly, build the sandbox alone: remove the
+  \texttt{\%} before \verb|\includeonly{chapters/sandbox}| in the main
+  file, \file{retex-manual.tex}. The references to other
+  sections still work, from the last full build. Put the \texttt{\%}
+  back to see the whole manual again.
+\end{tryit}
+
+\subsection{Text}
+
+\TeX{} breaks paragraphs into lines all at once, choosing the breaks
+that make the whole paragraph look best~\cite{knuthplass}, and this
+paragraph is no exception: make it longer, and watch the breaks move.
+Change \cs{emph}\{\emph{a word}\} into \cs{textbf}\{\textbf{a word}\},
+add a footnote,\footnote{Like this one.} or a reference to the
+introduction, \cref{sec:introduction}.
+
+\subsection{Mathematics}
+
+The Gaussian integral of the front page, once more:
+\begin{equation}
+  \label{eq:gauss}
+  \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi},
+  \qquad
+  \sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6}.
+\end{equation}
+\Cref{eq:gauss} is set in TeX Gyre Pagella Math, an OpenType math font.
+
+\subsection{A picture}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+  \draw[ink!30] (-0.2,0) -- (6.4,0) (0,-1.2) -- (0,1.2);
+  \draw[very thick, coral, domain=0:6.28, samples=80, smooth]
+    plot (\x, {sin(\x r)});
+  \draw[very thick, teal, domain=0:6.28, samples=80, smooth]
+    plot (\x, {cos(\x r)});
+  \node[coral, right] at (6.3,0.1) {$\sin x$};
+  \node[teal, right] at (6.3,1) {$\cos x$};
+\end{tikzpicture}
+\end{center}
+
+\subsection{A table}
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+document & lualatex & retex\\
+\midrule
+one-page article & 0.58\,s & 0.077\,s\\
+the pgf/TikZ manual & 268\,s & 122\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Mistakes to fix}
+
+The paragraph below, between the comments, is written with common
+mistakes; \TeX{} accepts them, and the PDF shows them. retex's hints mark
+each one in the source: fix them one by one, or all at once with
+\emph{Fix all hints}.
+
+% Mistakes on purpose (retex's hints point at them).
+% (Uncomment the next lines.)
+% He said "hello" and left... See Figure \ref{fig:none} for pages 10-20,
+% and {\bf this} is $$x^10$$ in bold.
+
+\begin{tryit}
+  Remove the \texttt{\%} at the start of the two lines above, in
+  \file{chapters/sandbox.tex}: the hints appear in the source as you
+  type, and the build reports the reference to a figure that does not
+  exist, with what it could have meant.
+\end{tryit}
+
+\subsection{Other scripts}
+
+The front page has Arabic and Hindi, shaped by HarfBuzz:
+\foreignlanguage{arabic}{مرحبا بالعالم} is \enquote{hello, world} in
+Arabic, written from right to left, and
+\foreignlanguage{hindi}{नमस्ते दुनिया} the same in Hindi. The languages are
+set up in \file{retex-manual.sty}, with babel.

@@ -218,7 +218,7 @@ cargo xtask pgf --filter 'regression/gh-14' -j 4
   `target/SUITE-tlYEAR`, with results in `bench/SUITE-tlYEAR-*.json`. The
   reference is then that year's luahbtex put first on `PATH`, and the
   candidate a wrapper that gives retex that year's tree and format;
-  `tools/tl-wrappers.sh` writes both (see `docs/tl2026.md`).
+  `tools/tl-wrappers.sh` writes both (see `docs/manual/chapters/testing.tex`).
 
 ### LaTeX team suites (latex2e, expl3)
 
@@ -310,7 +310,7 @@ Real-world documents pinned in `corpus/manifest.toml` (downloaded into
 and the candidate; exit status, log, pages and rasters are compared, with
 times and speedups. `run` also needs `curl`, `tar`, `gzip`, `unzip`,
 `sha256sum`, and `biber`, `bibtex` and `makeindex` for the reference. See
-`docs/corpus.md`.
+`docs/manual/chapters/testing.tex`.
 
 ### Bibliographies (BibTeX, biber)
 
@@ -324,8 +324,9 @@ retex-bib's `bibtool` example against the installed `bibtex` and `biber`
 (cached references) on targeted cases, every installed `.bst` file,
 corpus databases, biblatex's examples and an option sweep; `.bbl` files,
 exit statuses and normalized warnings are compared. Also needs
-`lualatex` and `gzip`. See `docs/bib.md`, which also states the
-clean-room rules of the area.
+`lualatex` and `gzip`. See `docs/manual/chapters/testing.tex`, and
+`docs/manual/chapters/provenance.tex` for the clean-room rules of the
+area.
 
 ### Windows and macOS
 

@@ -1,0 +1,125 @@
+\section{The browser editor}
+\label{sec:browser}
+\index{browser editor}
+
+retex also runs in a web browser. The editor at
+\begin{center}
+  \url{https://severin-lemaignan.gitlab.io/retex}
+\end{center}
+is a \LaTeX{} editor with a live preview, in the manner of Overleaf, but
+without a server: the engine, compiled to WebAssembly, typesets the
+document in the page, from a \TeX{} tree it fetches once and keeps in
+the browser. Your files stay on your computer. It works in current
+versions of Chrome, Firefox and Safari, on a phone too.
+
+On a first visit the editor opens this manual, which is a project like
+any other: you can read it, change it, and break it.
+
+\subsection{Writing}
+
+The source is on the left, the PDF on the right. The document is built
+0.7\,s after you stop typing, or at once with \key{Ctrl}\,+\,\key{S}
+(\key{Cmd}\,+\,\key{S} on a Mac) or the \emph{Build} button. The first
+build of a project takes a few seconds, while the files it needs arrive;
+the next ones resume from \verb|\begin{document}| and take about a
+second for a short document.
+
+The problems of the build are marked in the source: an icon in the
+margin, a wavy underline under the problem, and its explanation in a
+popover when you hover it. The panel under the source lists them all,
+with the fixes retex knows: \emph{Apply fix} on one, \key{Ctrl}\,+\,\key{.}
+in the source for the one at the cursor, or \emph{Fix all hints}. The
+hints about the source (\cref{sec:hints}) follow as you type. The panel
+opens by itself on the first build of a project and on the builds you ask
+for, not as you type.
+
+The language server (\cref{sec:lsp}) runs in the page too:
+\begin{itemize}
+  \item hover over a command for its arguments, package and definition,
+    over a label in \cs{ref} or \cs{cref} for the number, page and title
+    it refers to, over a citation key for its entry;
+  \item completion opens as you type a command after \verb|\|, an
+    environment after \verb|\begin{|, a label after \verb|\ref{| or
+    \verb|\cref{|, a key after \verb|\cite{|; \key{Ctrl}\,+\,\key{Space}
+    opens it anywhere; a command comes with its arguments, the cursor in
+    the first;
+  \item \key{F12}, or \key{Ctrl}-click (\key{Cmd}-click), goes to a
+    definition: a label, a bibliography entry, or the file of the \TeX{}
+    tree where a command is defined, shown read-only at the line.
+\end{itemize}
+Between the source and the PDF: \key{Ctrl}-click on a line where there is
+no definition shows its place in the PDF, and a double click in the PDF
+goes to the source line (SyncTeX, \cref{sec:synctex}). The PDF's own
+links work too.
+
+\subsection{Files and projects}
+
+The file list on the left has the project's files. Drop files or folders
+on it (sources, styles, bibliographies, figures) or use its buttons;
+each file's menu renames, downloads or deletes it, or makes a
+\file{.tex} file the one to build. Everything is kept in the browser
+(IndexedDB): a reload, a closed tab or a restarted computer find the
+project as it was.
+
+The \emph{Projects} page (the button at the top left) lists the projects
+kept in this browser, each with its first page, and starts new ones:
+blank, or from an example (this manual, an article, beamer slides, a
+report with an index, an ACM paper, an IEEE paper).
+
+\subsection{Projects on GitLab}
+\index{GitLab}
+
+Sign in with GitLab on the Projects page to list your gitlab.com projects
+and open them in the editor, or open a project by its address:
+\begin{shell}
+https://severin-lemaignan.gitlab.io/retex/?gitlab=group/project
+\end{shell}
+with \texttt{\&ref=}\meta{branch} and \texttt{\&main=}\meta{file.tex}
+if needed. For another GitLab instance, give the project's whole address:
+\begin{shell}
+https://severin-lemaignan.gitlab.io/retex/?gitlab=
+    https://gitlab.example.org/group/project
+\end{shell}
+The project's files are downloaded once
+(a large repository can take a minute or two), then kept in the browser.
+The header shows the branch and its state: up to date, how many files you
+changed, or that the branch has new commits.
+
+\emph{Commit} lists your changes (files added, modified, deleted,
+renamed) and commits them to the branch, in one commit, with your
+message. When the branch cannot take it (protected, no permission, or
+changed in a way that conflicts), it offers a new branch and a merge
+request instead. When the branch has new commits, the editor takes them
+in and merges them with your edits; a conflict shows both versions, for
+you to choose. Public projects open without signing in, within
+gitlab.com's limits for requests without an account (they are low:
+signing in is the normal way).
+
+The editor talks to GitLab directly from the page, with your
+permission (OAuth); the projects never pass through another server.
+
+\subsection{Other formats}
+
+The buttons above the preview show the document as a PDF, as HTML or as
+Markdown. \emph{Download PDF} saves the PDF, and the arrow next to it
+exports an accessible PDF (with what screen readers would miss among
+the problems), an OpenDocument text document, HTML, Markdown (with its
+pictures, in a ZIP file), an OpenDocument presentation or SVG
+(\cref{sec:outputs}).
+
+\subsection{What it cannot do}
+
+A web page cannot start programs: the shell escape does nothing, and
+the installed \prog{bibtex}, \prog{biber} and \prog{makeindex} are not
+there (retex's own are, which is what documents need). The page's \TeX{}
+tree has the classes and packages that papers, theses and slides use
+most, a few hundred of them, and their fonts, with Noto Naskh Arabic and
+Noto Serif Devanagari for the front page of this manual; a package that
+is not in it can be dropped on the file list like any file.
+
+\begin{tryit}
+  Make this manual yours: change the title on the front page
+  (\file{retex-manual.tex}), or the colours of the whole manual (the
+  first lines of \file{retex-manual.sty} define \texttt{ink},
+  \texttt{teal}, \texttt{sand} and \texttt{coral}). Every page follows.
+\end{tryit}

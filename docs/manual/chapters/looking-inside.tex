@@ -1,0 +1,75 @@
+\section{Looking inside a document}
+\label{sec:looking-inside}
+
+Two commands answer the questions a log does not: where the time of a
+build goes, and what a command is.
+
+\subsection{Where the time goes}
+
+\begin{command}{retex profile}{[\meta{options}] \meta{file.tex}}
+  Typeset one pass of the document, with the auxiliary files of the last
+  build, and show where the time went.
+\end{command}
+The report goes to the standard output, after the usual messages; the
+time is sampled every millisecond. Here, the front page of this manual,
+alone (\file{samples/hero/hero.tex} in the repository):
+\begin{shell}
+$ retex profile hero.tex
+profile of hero.tex: one pass in 2.38 s (sampled every 1 ms)
+
+Phases
+    14.9 ms   1%  start (format, Lua)
+     1.19 s  50%  preamble
+     1.17 s  49%  document (1 page)
+     8.5 ms   0%  end (finishing the PDF)
+
+Reading package files (with the packages they load)
+     0.14 s   6%  fontspec
+     0.13 s   6%  tcolorbox
+     0.11 s   5%  pgfplots
+...
+Time by package (where the running code was defined)
+     0.66 s  28%  expl3
+     0.47 s  20%  tikz
+     0.43 s  18%  pgfplots
+     0.28 s  12%  LaTeX kernel
+     0.21 s   9%  your document
+...
+Engine work
+     1.74 s  73%  TeX (macros and typesetting)
+     0.41 s  17%  Lua
+     0.22 s   9%  font loading
+...
+Macros (own time, with the macros they call, calls)
+        own      with     calls
+     0.14 s    0.14 s         3  \pgfplots@addplotimpl@expression@@
+     0.12 s    0.12 s       106  \extract@font
+...
+\end{shell}
+The sections are: the phases of the pass (and the slowest pages), the
+time reading each package's files, the time in each package's macros
+(the package that defined the macro running: the document, a package,
+the class, the \LaTeX{} kernel), the engine's work by kind, and the
+macros with the most time of their own. \opt{--stacks=}\meta{file} also
+writes the samples as collapsed stacks, for flame graph tools.
+
+\subsection{What a command is}
+
+\begin{command}{retex explain}{\meta{\textbackslash name}\dots{} [\meta{file.tex}]}
+  Run the preamble of the document and, at \verb|\begin{document}|, say
+  what each command is. Nothing is typeset.
+\end{command}
+For each name, retex says whether it is a macro (with its parameters and
+what it expands to), a primitive, or something else; where it was
+defined, file and line, and where earlier definitions were made; the
+other names with the same meaning; the command behind a robust command,
+a command with an optional argument or a document command
+(\cs{NewDocumentCommand}, with its argument specification); whether
+retex runs it natively; and, for an undefined name, the defined names
+that look like it.
+\begin{shell}
+$ retex explain '\section' paper.tex
+\end{shell}
+Without a document, the names are explained in a minimal article.
+Names may be given without their backslash. The exit status is~1 if a
+name is undefined.

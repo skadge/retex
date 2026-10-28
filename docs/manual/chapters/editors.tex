@@ -1,0 +1,88 @@
+\section{retex in editors}
+\label{sec:editors}
+
+\subsection{The language server}
+\label{sec:lsp}
+\index{language server}
+
+\begin{command}{retex lsp}{}
+  Run as a language server: LSP~\cite{lsp}, JSON-RPC on the standard
+  input and output.
+\end{command}
+Editors that speak the Language Server Protocol (Neovim, Helix, Emacs,
+Kate, Zed\dots) start it for \TeX{} files. It gives them:
+\begin{itemize}
+  \item \textbf{the build's problems where they are}: when a \file{.tex}
+    file is opened or saved, retex builds the document, as
+    \verb|retex main.tex| would (the PDF is written), and the editor marks
+    its errors and warnings in the source, with retex's explanations,
+    and its fixes as quick fixes;
+  \item \textbf{the hints about the source as you type}
+    (\cref{sec:hints}), with \enquote{Fix all hints} as a source action;
+  \item \textbf{hover}: a command's arguments, package and definition; a
+    label's number, page and title; a citation's entry;
+  \item \textbf{go to definition}: a command's, also in the \TeX{}
+    tree; a label's; a \file{.bib} entry's; an input file;
+  \item \textbf{references}: where a label is referred to, where a key
+    is cited;
+  \item \textbf{completion} of commands (with their arguments, as
+    snippets), environments, labels (with their titles) and citation
+    keys;
+  \item \textbf{the outline} of the sections, and links to the input
+    files.
+\end{itemize}
+Builds read the files as saved. What the server knows of the document
+(its commands, labels, citations) comes from the last build:
+\opt{--message-format=json --symbols} writes that index, for other tools.
+
+The main file is the one a \verb|%!TEX root = main.tex| comment names in
+the first lines of the file; otherwise the file itself if it has a
+\cs{documentclass}; otherwise a \file{.tex} file with a
+\cs{documentclass} in its directory, or in a directory above.
+
+\subsection{Setting up an editor}
+
+\begin{description}[font=\sffamily\bfseries\color{ink}, style=nextline]
+  \item[Neovim (0.11 and later)] in \file{init.lua}:
+\begin{shell}
+vim.lsp.config('retex', { cmd = { 'retex', 'lsp' }, filetypes = { 'tex' } })
+vim.lsp.enable('retex')
+\end{shell}
+  \item[Helix] in \file{languages.toml}:
+\begin{shell}
+[language-server.retex]
+command = "retex"
+args = ["lsp"]
+
+[[language]]
+name = "latex"
+language-servers = ["retex"]
+\end{shell}
+  \item[Emacs (eglot)] in the init file:
+\begin{shell}
+(add-to-list 'eglot-server-programs
+             '((latex-mode LaTeX-mode) "retex" "lsp"))
+\end{shell}
+  \item[VS Code] needs an extension that starts the server; none is
+    written yet.
+\end{description}
+
+\subsection{Without the language server}
+
+retex fits the editors' usual ways of running \TeX{} as well:
+\begin{itemize}
+  \item With \opt{--message-format=short} or \opt{-file-line-error},
+    each message is one line, \texttt{file:line:column: error: message},
+    which Vim's \texttt{:make}, Emacs's compilation mode and the problem
+    matchers of other editors read.
+  \item \opt{-synctex=1} gives forward and inverse search
+    (\cref{sec:synctex}).
+  \item In a terminal, \opt{--hyperlink-format} makes the places in the
+    messages open your editor at the line: \texttt{vscode},
+    \texttt{vscodium}, \texttt{cursor}, \texttt{textmate},
+    \texttt{macvim}, \texttt{kitty}, or a template of your own.
+  \item Tools that run the passes themselves (latexmk, arara, the build
+    systems of editors) get Lua\TeX's behaviour from
+    \opt{--compat=lualatex} (\cref{sec:compat}); most work with retex's
+    default mode too, which finishes in one run.
+\end{itemize}

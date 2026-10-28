@@ -7,7 +7,7 @@
 # comma-separated list of keys in citation order, `*` citing every entry
 # (it may be combined with keys); options are passed to bibtex
 # (-min-crossrefs=N). The .aux files under aux/ are run as they are.
-# See docs/bib.md.
+# See docs/manual/chapters/testing.tex.
 
 # Names: format.name$ and num.names$, then the standard styles.
 names-probe           probe-names     names              *

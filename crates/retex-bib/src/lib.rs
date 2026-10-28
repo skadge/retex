@@ -13,7 +13,7 @@
 //! browser, WASI). Outputs are returned in an [`Output`]; the caller
 //! writes them.
 //!
-//! The differential test harness (`cargo xtask bib`, see `docs/bib.md`)
+//! The differential test harness (`cargo xtask bib`, see `docs/manual/chapters/testing.tex`)
 //! compares them with the installed `bibtex` and `biber` programs through
 //! the `bibtool` example. [`entries`] lists a `.bib` file's entries for
 //! editors.

@@ -30,7 +30,7 @@ retex is a clean-room implementation: no code of another TeX
 implementation has been read, whatever its license; its behaviour comes
 from lualatex's output, LuaTeX's documented Lua API, published
 specifications, and Knuth's published programs (`tex.web`), read as
-documentation. See [docs/provenance.md](docs/provenance.md).
+documentation. See the manual's chapter on provenance.
 
 ## Highlights
 
@@ -40,7 +40,7 @@ documentation. See [docs/provenance.md](docs/provenance.md).
 * **Faster.** One pass takes a third to a half of lualatex's time on most
   documents, and full builds are three to seven times faster: later passes
   resume after the preamble. A few numbers (more in
-  [docs/benchmarks.md](docs/benchmarks.md)):
+  [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)):
 
   | document | lualatex | retex |
   |---|---|---|
@@ -69,7 +69,7 @@ documentation. See [docs/provenance.md](docs/provenance.md).
   `lualatex` or with `--compat=lualatex` for latexmk and l3build.
 
 The full comparison with lualatex, and the test suites retex passes, are
-in [docs/lualatex.md](docs/lualatex.md).
+in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf).
 
 ## Test corpus
 
@@ -88,15 +88,15 @@ lualatex and with retex, and their pages are compared as images.
   and none crashes or times out.
 * A full build is a median 2.9× faster than lualatex's.
 
-`cargo xtask corpus run` runs it ([docs/corpus.md](docs/corpus.md)); the
+`cargo xtask corpus run` runs it (see the manual, "How retex is tested"); the
 results of each document are in `bench/corpus-baseline.json`, and
 `bench/corpus-figure.py` draws the figure.
 
 ## Getting started
 
-Install retex from a [release](docs/install.md#release-programs) or with
+Install retex from a [release](https://gitlab.com/severin-lemaignan/retex/-/releases) or with
 `cargo install retex`, next to an installed TeX Live 2025 or 2026
-(details in [docs/install.md](docs/install.md)). Then:
+(details in the manual). Then:
 
 ```sh
 retex paper.tex
@@ -123,7 +123,7 @@ warning: undefined reference `sec:result`
 ✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error, 1 warning · log .retex/paper-1a2b3c4d/paper.log
 ```
 
-More in [docs/usage.md](docs/usage.md).
+More in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf).
 
 ## Status
 
@@ -132,19 +132,19 @@ correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
 right-to-left text and complex scripts (through HarfBuzz), indexes.
-retex is tested on Linux; **Windows and macOS support is experimental** (see [docs/install.md](docs/install.md#platforms)).
+retex is tested on Linux; **Windows and macOS support is experimental** (see the manual, "Installing retex").
 
 
 ## Documentation
 
-* [docs/install.md](docs/install.md), [docs/usage.md](docs/usage.md):
-  installing and using retex
-* [docs/lualatex.md](docs/lualatex.md): retex compared with lualatex,
-  conformance; [docs/benchmarks.md](docs/benchmarks.md): timings
+* **[The retex manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)**
+  (PDF, typeset by retex): installing and using retex, every option, the
+  comparison with lualatex, timings, provenance, and how retex is tested.
+  Its source is in [docs/manual/](docs/manual/), and it is the project
+  the [browser editor](https://severin-lemaignan.gitlab.io/retex) opens on
+  a first visit: read it there, and change it.
 * [ROADMAP.md](ROADMAP.md): status and plans; design notes in
-  [docs/design/](docs/design/), the milestones in
-  [docs/milestones.md](docs/milestones.md), TeX Live 2026 in
-  [docs/tl2026.md](docs/tl2026.md)
+  [docs/design/](docs/design/)
 * [ARCHITECTURE.md](ARCHITECTURE.md): crate layout and design
 * [CONTRIBUTING.md](CONTRIBUTING.md): engineering rules, provenance, testing
 * [DEPENDENCIES.md](DEPENDENCIES.md): why each external crate is used

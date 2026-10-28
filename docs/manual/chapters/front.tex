@@ -1,0 +1,44 @@
+% The front page: what retex typesets (hero.tex), then what it is; the
+% note for readers in the browser editor, and the contents.
+\begin{titlepage}
+\newgeometry{top=8mm, bottom=16mm, left=7mm, right=7mm}
+\input{hero}
+\noindent\resizebox{\textwidth}{!}{\usebox\herobox}
+
+\vspace{14mm}
+\begin{center}
+  \includegraphics[width=22mm]{retex-logo.svg}\par
+  \vspace{6mm}
+  {\sffamily\fontsize{40pt}{44pt}\selectfont\bfseries\color{ink}retex}\par
+  \vspace{3mm}
+  {\Large\itshape A Lua\LaTeX-compatible \TeX{} engine\\
+   that runs the passes, and explains the errors}\par
+  \vspace{10mm}
+  {\sffamily\large\color{ink!80}The manual, for version \retexversion{} and after}\par
+  \vspace{2mm}
+  {\sffamily\color{ink!60}\url{https://gitlab.com/severin-lemaignan/retex}}\par
+\end{center}
+\vfill
+\begin{center}
+\begin{minipage}{150mm}\small\color{ink!80}
+The page above was typeset by retex, as part of this manual, from
+\file{hero.tex}: an article in two columns, a pgfplots surface, raster
+images clipped, faded, blended and slanted with TikZ, mathematics in
+OpenType, and Arabic and Hindi text shaped by HarfBuzz. lualatex makes
+the same page, pixel for pixel.
+\end{minipage}
+\end{center}
+\restoregeometry
+\end{titlepage}
+
+\begin{remark}
+\textbf{Reading this in the browser editor?} Then this manual is also your
+sandbox: every page you see was typeset in this browser tab, from the
+files listed on the left, and it is typeset again as you edit them.
+Nothing leaves your computer. Change a sentence and watch the PDF follow;
+misspell a command and see what retex says. The boxes marked \emph{Try
+it} suggest things to do. The projects page (top left) has a fresh copy
+of the manual, other examples, and your projects.
+\end{remark}
+
+\tableofcontents

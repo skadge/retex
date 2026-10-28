@@ -1,0 +1,78 @@
+\section{Environment variables and files}
+\label{sec:environment}
+
+\subsection{Variables}
+
+retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
+\var{TEXMFCNF}, \var{TEXFONTS}\dots) as Lua\TeX{} does, and these:
+
+\begin{variable}{RETEX_CACHE}
+  The directory of retex's formats and caches: the font names, the lists
+  of the tree's files, the images and figure pages compressed for the
+  PDF, the figure cache. Default: \texttt{\$XDG\_CACHE\_HOME/\allowbreak retex/\allowbreak<version>},
+  or \file{~/.cache/retex/<version>}; on macOS
+  \file{~/Library/Caches/retex/<version>}, on Windows
+  \texttt{\%LOCALAPPDATA\%\textbackslash retex\textbackslash <version>}.
+\end{variable}
+\begin{variable}{RETEX_BIB}
+  \texttt{external} runs the installed \prog{bibtex} and \prog{biber}
+  instead of retex's own (\cref{sec:bib}).
+\end{variable}
+\begin{variable}{RETEX_MAKEINDEX}
+  \texttt{external} runs the installed \prog{makeindex} instead of
+  retex's own (\cref{sec:makeindex}).
+\end{variable}
+\begin{variable}{RETEX_HINTS}
+  \texttt{all} shows every kind of hint about the source, \texttt{0} none
+  (\cref{sec:hints}).
+\end{variable}
+\begin{variable}{RETEX_FIGURES}[on]
+  \texttt{off}, \texttt{stats} or \texttt{verify}: the figure cache
+  (\cref{sec:figure-cache}).
+\end{variable}
+\begin{variable}{RETEX_HYPERLINK_FORMAT}
+  The default of \opt{--hyperlink-format}.
+\end{variable}
+\begin{variable}{SOURCE_DATE_EPOCH}
+  The date of the document and of the PDF file, for reproducible output.
+\end{variable}
+\begin{variable}{NO_COLOR}
+  No colours in the messages (if not empty). Colours are also left out
+  when the messages do not go to a terminal, or when \var{TERM} is
+  \texttt{dumb}, which also turns off the progress line.
+\end{variable}
+\begin{variable}{CLICOLOR_FORCE}
+  Colours even when the messages do not go to a terminal (if set to
+  anything but \texttt{0} or nothing).
+\end{variable}
+\begin{variable}{LC_ALL, LC_CTYPE, LANG}
+  Unless the locale's character set is UTF-8, the messages use ASCII for
+  their symbols (\texttt{|} for \texttt{│}, \texttt{.{}.{}.} for
+  \texttt{…}).
+\end{variable}
+\begin{variable}{TEXEDIT}
+  The editor to run when \texttt{E} is answered at an error prompt
+  (\opt{--interactive}).
+\end{variable}
+
+For debugging retex itself: \var{RETEX_DEBUG_PASSES} reports what the
+pass driver does, \var{RETEX_TIMING} reports timings,
+\var{RETEX_NO_SNAPSHOT} turns off the preamble snapshot, and
+\var{RETEX_CHECKPOINT_MS} sets the least time, in milliseconds, between
+the page checkpoints of \opt{--watch} (150 by default).
+
+\subsection{Files}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\file{<job>.pdf} & the output, in the current directory or the output
+  directory\\
+\file{.retex/<job>-<hash>/} & the log file and the auxiliary files of the
+  document, by default (\cref{sec:aux-dir})\\
+\file{<cache>/lualatex.fmt} & the \LaTeX{} format, built at the first
+  run\\
+\file{<cache>/figures/} & the figure cache (\cref{sec:figure-cache})\\
+\bottomrule
+\end{tabularx}
+\end{center}

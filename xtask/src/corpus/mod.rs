@@ -8,7 +8,7 @@
 //! cache (see [`fetch::cache_dir`]), outside the checkout so that worktrees
 //! and `cargo clean` do not download them again.
 //!
-//! See `docs/corpus.md` for the commands and the manifest format.
+//! See `docs/manual/chapters/testing.tex` for the commands and the manifest format.
 
 mod add;
 mod detect;

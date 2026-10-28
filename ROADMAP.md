@@ -9,8 +9,8 @@ retex is a TeX engine written in Rust that aims to be a drop-in replacement for
   only in compatibility mode.
 * **Fast** — at least 10× faster wall-clock than `lualatex` on the same input.
 
-Details live in design notes: `docs/milestones.md` (M0–M7 and the 1.0
-gates as defined), `docs/design/performance.md` (P3),
+Details live in the manual (`docs/manual`: its history of M0–M7 and the
+1.0 gates, `chapters/history.tex`) and in design notes: `docs/design/performance.md` (P3),
 `docs/design/svg.md` (P1 and SVG output),
 `docs/design/profiling.md` (P8),
 `docs/design/packages-on-demand.md` (P2),
@@ -18,7 +18,8 @@ gates as defined), `docs/design/performance.md` (P3),
 (P5), `docs/design/lsp.md` (P7),
 `docs/design/collaboration.md`
 (editing together in the browser), `docs/design/gitlab.md` (GitLab
-projects in the browser editor) and `docs/tl2026.md` (P14).
+projects in the browser editor); TeX Live 2026 (P14) is in the manual's
+`chapters/testing.tex`.
 
 ## Principles
 
@@ -40,8 +41,8 @@ projects in the browser editor) and `docs/tl2026.md` (P14).
 
 | item | status |
 |---|---|
-| M0–M6 | done: text, Lua API, math, graphics and PDF, pgf/TikZ, fonts and languages; every sample raster-identical (`docs/milestones.md`) |
-| M7 | partly done: fuzzing, preamble snapshots, CTAN/arXiv corpus runner (`cargo xtask corpus`, `docs/corpus.md`). Open: running the corpus nightly |
+| M0–M6 | done: text, Lua API, math, graphics and PDF, pgf/TikZ, fonts and languages; every sample raster-identical (`docs/manual/chapters/history.tex`) |
+| M7 | partly done: fuzzing, preamble snapshots, CTAN/arXiv corpus runner (`cargo xtask corpus`, `docs/manual/chapters/testing.tex`). Open: running the corpus nightly |
 | 1.0 | released 2026-10-20: conformance, command line and SyncTeX gates met, five suite tests accepted as exceptions (four latex2e `tlb-utf8-*-cp1252`, pgf `pgfmanual-en-base-images`) |
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
 | 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
@@ -49,7 +50,7 @@ projects in the browser editor) and `docs/tl2026.md` (P14).
 | 1.4 | released 2026-10-26 (beta.1 and beta.2 on 2026-10-25, beta.3 to beta.6 on 2026-10-26): BibTeX, biber and makeindex in process (no external programs, bibliographies and indexes in the browser), HTML and Markdown output, a corpus of 614 documents (the beamer user guide included), `progress` records in the JSON output |
 | 1.5 | released 2026-10-27: `--accessible` (tagged PDF/UA-2 output and accessibility checks, in the browser too), the figure cache (P5), rebuilds in the browser resume from `\begin{document}` (memory snapshots) |
 | browser | experimental, since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; several projects kept in the browser, on a Projects page; long documents' pages drawn as they come into view; GitLab projects opened from a link and edits committed back, to their branch or to a new branch with a merge request, new commits on GitLab merged in (`docs/design/gitlab.md`); next: see `docs/design/browser.md` |
-| speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/benchmarks.md); P3 is the plan |
+| speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/manual/chapters/performance.tex); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 
 ## 1.1
@@ -64,7 +65,7 @@ projects in the browser editor) and `docs/tl2026.md` (P14).
 3. **TeX Live 2026** (P14): with a 2026 format, output as TeX Live 2026's
    lualatex (LuaTeX 1.24's math italic corrections); TeX Live 2025
    unchanged. The samples, the real-world documents and the four suites
-   (`--tl 2026`) pass as with TeX Live 2025. See `docs/tl2026.md`.
+   (`--tl 2026`) pass as with TeX Live 2025. See `docs/manual/chapters/testing.tex`.
 
 ## 1.2
 

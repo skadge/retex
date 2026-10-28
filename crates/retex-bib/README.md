@@ -5,9 +5,9 @@ Bibliography processing for retex (in development): BibTeX, which runs a
 and biber, which reads biblatex's `.bcf` control file and writes its
 `.bbl` file. Both run in process, reading their inputs through a file
 access trait, so that they also work in the browser where no external
-program can be started. See `docs/bib.md` in the retex repository for
-the plan, the differential test harness (`cargo xtask bib`) and the test
-corpus.
+program can be started. See the retex manual (`docs/manual` in the
+retex repository, "How retex is tested") for the differential test
+harness (`cargo xtask bib`) and the test corpus.
 
 This crate is a component of [retex](https://gitlab.com/severin-lemaignan/retex),
 a TeX engine written in Rust that replaces `lualatex`. See the retex README for

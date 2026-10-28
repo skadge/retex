@@ -16,7 +16,7 @@
 //! commands documents run through the shell escape).
 //!
 //! The differential test harness (`cargo xtask index`, see
-//! `docs/makeindex.md`) compares it with the installed `makeindex` through
+//! `docs/manual/chapters/testing.tex`) compares it with the installed `makeindex` through
 //! the `makeindex` example.
 
 mod cli;

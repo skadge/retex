@@ -1,6 +1,6 @@
 # Cases of `cargo xtask index`, set index-unit: one per line, a name and
 # the makeindex command line (the files it names are taken from this
-# directory, else from the TeX installation). See docs/makeindex.md.
+# directory, else from the TeX installation). See docs/manual/chapters/testing.tex.
 
 # Reading entries
 input            input.idx

@@ -1,0 +1,52 @@
+\section{History: the road to 1.0}
+\label{sec:history}
+
+retex was built in milestones, each with its samples (\file{samples/m}\meta{N}\file{/})
+and a gate: \verb|cargo xtask ci| green, and every sample's pages
+identical to lualatex's. Version 1.0.0 was released on 2026-10-20. Later
+changes are in \file{CHANGELOG.md}, and the plans in \file{ROADMAP.md}.
+
+\begin{description}[font=\sffamily\bfseries\color{ink}, style=nextline]
+  \item[M0: Hello World] An article of one line, raster-identical to
+    lualatex's: the workspace and its tools; \TeX's scaled arithmetic;
+    file lookup matching \prog{kpsewhich}; enough of \TeX82, e-\TeX{} and
+    Lua\TeX{} to run \file{lualatex.ini} and build the format, with
+    \cs{directlua} through an embedded Lua~5.3; hyphenation patterns;
+    format dump and load; OpenType fonts and a native replacement for
+    luaotfload; paragraphs, the page builder, the output routine; and a
+    PDF writer compatible with Lua\TeX's.
+  \item[M1: text documents] Sectioning, lists, footnotes, tables of
+    contents, font switching, inserts and marks, floats, two columns,
+    OpenType text fonts through \pkg{fontspec}, math in traditional
+    fonts. The automatic passes, with BibTeX and biber run between them;
+    the readable messages; \TeX's box displays and errors identical to
+    Lua\TeX's; the \LaTeX{} kernel's own test suite.
+  \item[M2: the Lua\TeX{} Lua interface] \texttt{node}, \texttt{token},
+    \texttt{tex}, \texttt{callback}, \texttt{font}, \texttt{lang},
+    \texttt{pdf}, \texttt{lfs}, \texttt{kpse}, \texttt{status},
+    \cs{latelua}: real Lua packages work (luacode, lua-ul, luacolor,
+    pgf's luamath).
+  \item[M3: mathematics] OpenType MATH tables, the \cs{Umath} primitives,
+    Lua\TeX's conversion of math lists, \pkg{amsmath}, \pkg{amssymb},
+    \pkg{unicode-math}.
+  \item[M4: graphics and the PDF back end] \pkg{graphicx} with fast
+    images, \pkg{xcolor}, \pkg{hyperref}, PDF objects and resources,
+    shadings, patterns, transparency, \cs{write18}, \pkg{geometry}, Type~1
+    and virtual fonts.
+  \item[M5: pgf and TikZ] The pgf test suite, every example of the
+    manual (graph drawing through real Lua included), the PDF tests.
+  \item[M6: fonts and languages] \pkg{fontspec}, a database of the
+    system's font names, TrueType outlines, the OpenType features,
+    \pkg{babel} and \pkg{polyglossia}, right-to-left text, complex scripts
+    and HarfBuzz shaping (HarfRust, the HarfBuzz project's Rust port),
+    makeindex between passes, babel's test suite.
+  \item[M7: conformance at scale and performance] The corpus, fuzzing,
+    profiling, parallel font and PDF work, and passes resumed from a
+    snapshot of the engine.
+\end{description}
+
+The 1.0 gates were: every test that Lua\TeX{} passes in the latex2e, l3
+and pgf suites passes with retex (five exceptions were accepted); every
+\prog{luatex} option is accepted and has its effect; and SyncTeX files
+with which forward and inverse search give the same results as
+lualatex's on every sample, byte-identical on simple documents.

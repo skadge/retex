@@ -1,0 +1,165 @@
+\section{Reading the messages}
+\label{sec:messages}
+\index{diagnostics}
+
+A \TeX{} log is written for the program's authors: the error is
+somewhere in four thousand lines, its line number is that of the file
+\TeX{} happened to be reading, and the help speaks to someone at a
+terminal in 1982. retex keeps that log, byte for byte as Lua\TeX{} writes
+it, and tells you on the terminal what went wrong, where, and what to do
+about it. Here is a document with two mistakes:
+\begin{source}
+\documentclass{article}
+\begin{document}
+\section{Results}\label{sec:results}
+Some \textbff{bold} text.
+See Section~\ref{sec:result}.
+\typeout{Hello from the document}
+\end{document}
+\end{source}
+and what retex says about it:
+\begin{shell}
+error: undefined command \textbff
+  --> paper.tex:4:6
+  |
+4 | Some \textbff{bold} text.
+  |      ^^^^^^^^
+  │ help: did you mean \textbf or \textbar or \textsf?
+
+note: Hello from the document  paper.tex:6
+warning: undefined reference `sec:result`
+  --> paper.tex:5:27
+  |
+5 | See Section~\ref{sec:result}.
+  |                           ^
+  │ help: did you mean `sec:results`? (\label{sec:results} in ./paper.tex, line 3)
+
+✗ paper.pdf · 1 page · 8 KB · 0.20 s (2 passes) · 1 error, 1 warning ·
+  log .retex/paper-9988aa08/paper.log
+\end{shell}
+
+\subsection{Errors, warnings, notes and hints}
+
+Each message has a kind, its place in your files (the file, the line,
+the column, and the source line with the problem marked), an explanation
+and help. The kinds are:
+\begin{description}[font=\sffamily\bfseries\color{ink}]
+  \item[error] something \TeX{} or a package reports as an error: an
+    undefined command, a missing brace, a math command outside math,
+    a file not found, an error in the bibliography's database. The
+    document is probably not what you meant. Errors are listed first.
+  \item[warning] something \LaTeX{} or a package warns about: an
+    undefined reference or citation, a line too wide, a font substituted,
+    a label defined twice. Many layout warnings (lines too wide, spacing
+    stretched) are shown one line each; \opt{--verbose} shows them all in
+    full.
+  \item[note] what the document itself writes to the terminal
+    (\cs{typeout}, \cs{message}) or shows (\cs{show}, \cs{showthe},
+    \cs{showbox}), with the line that did it. The messages of packages go
+    to the log only.
+  \item[hint] something about the source that is legal but probably not
+    what you want (\cref{sec:hints}). Hints come after the build.
+\end{description}
+retex places each message on the line of \emph{your} file that caused
+it, also when \TeX{} found the problem deep inside a package's macro;
+where \LaTeX{} gives a message without a place (an undefined reference
+at the end of the run), retex finds the place in the source. A long list
+is cut short; the log has everything.
+
+When it knows how, retex says what fixes the problem: a misspelled
+command or label gets the names it was probably meant to be, a math
+command in text the formula it belongs to, a missing brace where it is
+missing. Editors apply these as quick fixes (\cref{sec:editors}).
+
+\subsection{The summary line}
+
+The last line says what came out. On a terminal:
+\begin{shell}
+✓ paper.pdf · 12 pages · 284 KB · 1.9 s (3 passes)
+✗ paper.pdf · 1 page · 8 KB · 0.20 s (2 passes) · 1 error, 1 warning ·
+  log .retex/…/paper.log
+\end{shell}
+Through a pipe or into a file, a sentence:
+\begin{shell}
+retex: wrote paper.pdf with 1 error and 1 warning (1 page, 8 KB) in 0.20 s,
+  2 passes; log in .retex/paper-9988aa08/paper.log
+\end{shell}
+While it runs, a terminal shows the pass and the pages done so far. On
+terminals that support them, the file names and places are links
+(\opt{--hyperlinks}): a click opens the file, or your editor at the line
+(\opt{--hyperlink-format}).
+
+\subsection{Hints about the source}
+\label{sec:hints}
+\index{hints}
+
+After a build retex reads the document's source for common mistakes,
+which \TeX{} accepts without a word and which show in the output:
+\begin{itemize}
+  \item display math as \verb|$$ … $$|, which is plain \TeX{} and gives
+    \LaTeX{} the wrong spacing; \env{eqnarray}, which puts too much space
+    around the relations;
+  \item obsolete font commands (\verb|{\bf …}|, \cs{it}, \cs{rm},
+    \cs{tt}\dots);
+  \item a space swallowed after a command (\verb|\LaTeX is|);
+  \item a line break allowed between a word and its reference
+    (\verb|Figure \ref{…}|) where a tie belongs (\verb|Figure~\ref{…}|);
+  \item a hard-coded number where a reference belongs (\verb|Section 2|);
+  \item a \cs{label} before its \cs{caption}, which refers to the section
+    instead of the figure;
+  \item straight double quotes in text, three periods instead of an
+    ellipsis, a hyphen in a range of numbers (\verb|10-20|), a sentence
+    space after \enquote{e.g.} or \enquote{i.e.};
+  \item \verb|x^10|, which sets only the 1 as the exponent; a function
+    name in italic letters (\verb|sin x| for \verb|\sin x|);
+  \item \pkg{hyperref} loaded before packages that should come before
+    it, \pkg{cleveref} before \pkg{hyperref}.
+\end{itemize}
+Most of them come with their fix. Five kinds are shown at most; the
+environment variable \var{RETEX_HINTS} shows all of them (\texttt{all})
+or none (\texttt{0}).
+
+\begin{tryit}
+  The appendix \cref{sec:sandbox} has a paragraph with a few of these
+  mistakes, on purpose. Open \file{chapters/sandbox.tex}: the hints are
+  marked in the source as you type, and \key{Ctrl}\,+\,\key{.} on one
+  shows its fix.
+\end{tryit}
+
+\subsection{Quieter, louder, and for programs}
+
+\begin{itemize}
+  \item \opt{-q} shows only the errors, and the summary line only when
+    the build failed.
+  \item \opt{--verbose} shows every warning in full, the passes run and
+    why, and the tools run.
+  \item \opt{--message-format=short} writes one line per message, in the
+    form compilers use, which editors and terminals recognize:
+\begin{shell}
+paper.tex:4:6: error: undefined command \textbff (did you mean \textbf or
+  \textbar or \textsf?)
+paper.tex:6: note: Hello from the document
+\end{shell}
+  \opt{-file-line-error} selects this form too.
+  \item \opt{--message-format=json} writes JSON Lines on the standard
+    output, one record per event, for editors and other tools:
+\begin{shell}
+{"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
+ "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
+ "source":"Some \\textbff{bold} text.","notes":[],
+ "help":["did you mean \\textbf or \\textbar or \\textsf?"],
+ "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
+\end{shell}
+    Besides \texttt{diagnostic}, the records are \texttt{pass},
+    \texttt{progress}, \texttt{build-started} (with \opt{--watch}),
+    \texttt{finished}, and those of \texttt{profile} and \texttt{explain};
+    \opt{--symbols} adds the document's index for editors. Their schema
+    is version~2, and stable: fields are only added.
+\end{itemize}
+
+\subsection{TeX's own dialog}
+
+\opt{--interactive} stops at each error and asks what to do, as \TeX{}
+does on a terminal; the log and the messages are those of the default
+mode otherwise. The compatibility mode (\cref{sec:compat}) gives
+Lua\TeX's terminal output, unchanged, for programs that read it.

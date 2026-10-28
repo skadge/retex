@@ -1,0 +1,106 @@
+\section{retex and lualatex}
+\label{sec:lualatex}
+
+\subsection{Point by point}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{29mm}LL@{}}
+\toprule
+ & lualatex & retex\\
+\midrule
+PDF output & the reference & pixel-identical pages; font subsets get
+  other tags\\
+\file{.log} file & Lua\TeX's & the same\\
+reruns for references, contents, bibliographies, indexes & by hand, or
+  with latexmk & automatic, with BibTeX, biber or makeindex when
+  needed, in process\\
+later passes & run the whole document again & resume after the
+  preamble\\
+terminal output & \TeX's messages & errors and warnings with the source
+  line, the cause and a fix; hints about common mistakes\\
+auxiliary files & next to the document & in \file{.retex/<job>-<hash>/};
+  only the PDF next to the document\\
+rebuild on change & external tools & \opt{--watch}, from the page
+  edited\\
+SVG images & converted by Inkscape, with \opt{-shell-escape} (\pkg{svg}
+  package) & \cs{includegraphics} directly, the text
+  searchable\\
+other images & PNG, JPEG, JBIG2, PDF; JPEG~2000 through
+  \cs{saveimageresource} only & the same, and \cs{includegraphics} of
+  JPEG~2000, GIF (first frame), WebP and TIFF\\
+SVG output & none (dvisvgm, from DVI) & one multi-page SVG file\\
+presentations & none & OpenDocument, from beamer (experimental)\\
+word processor documents & none & OpenDocument text, HTML, Markdown
+  (experimental)\\
+accessible PDF & \cs{DocumentMetadata} & the same, or
+  \opt{--accessible}, with checks of what screen readers miss\\
+SyncTeX & \opt{-synctex=1} & the same, with the same records\\
+command-line options & luatex's & the same set, and retex's own\\
+editors & external language servers & \texttt{retex lsp}\\
+in a browser & no & yes\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{The compatibility mode}
+\label{sec:compat}
+\index{compatibility mode}
+
+Some tools drive \TeX{} themselves: they run the passes (latexmk,
+arara), or read the terminal output and the log (l3build, the test
+suites of packages). For them, retex behaves as lualatex when it runs
+under the name \prog{lualatex} or \prog{luatex} (through a link), or
+with \opt{--compat=lualatex}: one pass, the auxiliary files next to the
+document, \TeX's dialog at errors, and Lua\TeX's exact terminal output.
+The installed BibTeX, biber and makeindex run when the document runs
+them, as with lualatex.
+\begin{shell}
+$ ln -s "$(command -v retex)" ~/bin/lualatex
+$ latexmk -lualatex paper.tex
+\end{shell}
+
+\subsection{Conformance}
+\label{sec:conformance}
+
+The \LaTeX{} kernel, expl3, pgf and babel come with test suites, run by
+l3build, that compare a run's log with the expected one. retex passes
+nearly every test that Lua\TeX{} itself passes (\TeX{} Live 2025,
+Lua\TeX{} 1.22):
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+suite & passes with retex & passes with Lua\TeX\\
+\midrule
+\LaTeX{} kernel (latex2e) & 1105 of 1114 & 1108\\
+expl3 (latex3) & 255 of 257 & 255\\
+pgf/TikZ & 110 of 122 & 111\\
+babel & 16 of 147 & 16\\
+\bottomrule
+\end{tabular}
+\end{center}
+The \LaTeX{} kernel tests left differ in one character of the error
+context Lua\TeX{} prints for invalid UTF-8 input. Most babel tests were
+written for pdf\TeX, so Lua\TeX{} itself passes few of them.
+
+Beyond the test suites, retex is compared with lualatex on a corpus of
+real documents (\cref{sec:corpus}): 524 arXiv papers and 89 CTAN package
+manuals. On 571 of the 613 that both compile, every page is identical to
+lualatex's at 150\,dpi; the others differ on a few pages, mostly by a
+fraction of a point (one pixel of antialiasing, a glyph shifted in a
+figure). retex writes a PDF for every one of them, with the same number
+of pages.
+
+\subsection{\TeX{} Live 2026}
+\label{sec:tl2026}
+
+With \TeX{} Live 2026's trees and formats, retex typesets as \TeX{} Live
+2026's lualatex (Lua\-HB\TeX{} 1.24): the public samples are as close to
+it as they are to \TeX{} Live 2025's, real documents are pixel-identical
+to fresh \TeX{} Live 2026 builds, and the four test suites pass every
+test that Lua\-HB\TeX{} 1.24 passes but three accepted for version~1.0
+(two latex2e tests of a Windows code page, one pgf test of the manual's
+images). retex chooses Lua\TeX{} 1.24's behaviour (the italic correction
+of characters in math, mostly) only for formats of \LaTeX{} 2026-06-01
+or later, so \TeX{} Live 2025 behaves exactly as before.
+\Cref{sec:tl2026-testing} has the details.

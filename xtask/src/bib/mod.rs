@@ -8,7 +8,7 @@
 //! logs are compared ([`run`]). Results go to `target/bib/results.json`;
 //! the gate is that no case passing in `bench/bib-baseline.json` fails.
 //!
-//! See `docs/bib.md`.
+//! See `docs/manual/chapters/testing.tex`.
 
 mod cases;
 mod collation;

@@ -1,7 +1,7 @@
 # The latex3/babel revision tested by `cargo xtask babel --tl 2026`:
 # "Bump to 26.14." of 2026-10-15, the babel release of TeX Live 2026
 # (babel.sty `2026/10/15 v26.14`). Run with TeX Live 2026's luahbtex and
-# luatex first on PATH (see docs/tl2026.md); update `commit` and `release`
+# luatex first on PATH (see docs/manual/chapters/testing.tex); update `commit` and `release`
 # together, then rerun `cargo xtask babel --tl 2026 --baseline`.
 repository = https://github.com/latex3/babel
 commit = be8073d458d0020a982d387516dae5931157c8bf

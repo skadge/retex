@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes the engine wrappers for comparing retex with another TeX Live's
-# LuaHBTeX (see docs/tl2026.md):
+# LuaHBTeX (see docs/manual/chapters/testing.tex):
 #
 #   tools/tl-wrappers.sh OUT LUAHBTEX TREE LUATEX_FMTS RETEX_FMTS [RETEX]
 #

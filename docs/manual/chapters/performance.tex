@@ -1,0 +1,84 @@
+\section{Performance}
+\label{sec:performance}
+
+\subsection{Papers and proposals}
+
+Measured on one machine (8 cores, \TeX{} Live 2025, warm font caches).
+One pass: the median of five runs, with the auxiliary files present.
+Full build: from a clean directory, lualatex with BibTeX or biber and two
+more lualatex runs, against a single \verb|retex doc.tex|.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Lrr@{}}
+\toprule
+document & lualatex & retex\\
+\midrule
+one-page article (\enquote{Hello world}), one pass & 0.58\,s & 0.077\,s\\
+3-page ACM article (acmart, BibTeX), one pass & 5.6\,s & 1.8\,s\\
+\quad the same, full build & 17.0\,s & 2.5\,s\\
+9-page ACM article (acmart, biblatex), one pass & 7.7\,s & 4.3\,s\\
+\quad the same, full build & 26.9\,s & 7.3\,s\\
+30-page project proposal (biblatex, TikZ, many packages), one pass &
+  7.6\,s & 4.2\,s\\
+\quad the same, full build & 23.8\,s & 7.5\,s\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The full builds were measured on 2026-10-25 (retex 1.4.0-beta.1, the
+median of three runs), once retex ran BibTeX and biber in process: the
+biblatex documents gained most, as biber took 1.7 to 3.9\,s of each
+build. The bibliographies and the pages are identical to lualatex's.
+
+\subsection{Large manuals and presentations}
+
+Package manuals and presentations from CTAN, on the same machine, one
+document at a time. One pass: lualatex's third run against a second
+\verb|retex --compat=lualatex| run, both with the auxiliary files of a
+finished build. Full build: three lualatex runs against a single
+\verb|retex doc.tex| from a clean directory, which reruns until the
+auxiliary files settle. All of them give pages pixel-identical to
+lualatex's.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{one pass} & \multicolumn{2}{c@{}}{full build}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+document & pages & lualatex & retex & lualatex ×3 & retex\\
+\midrule
+pgf/TikZ manual & 1323 & 268\,s & 122\,s & 800\,s & 505\,s\\
+chemfig manual & 93 & 73\,s & 57\,s & 220\,s & 173\,s\\
+tabularray manual & 222 & 76\,s & 21\,s & 228\,s & 64\,s\\
+forest (\file{forest.dtx}) & 170 & 5.5\,s & 2.3\,s & 16.5\,s & 7.1\,s\\
+tikz-cd manual & 18 & 4.5\,s & 2.6\,s & 13.4\,s & 7.0\,s\\
+metropolis beamer demo & 33 & 3.5\,s & 3.8\,s & 10.8\,s & 3.9\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+(Measured on 2026-10-23 with retex 1.2.0 and the native pgfkeys code;
+the tikz-cd full build includes building retex's format cache.)
+
+On the corpus of \cref{sec:corpus}, a full build is a median 2.9 times
+faster than lualatex's.
+
+\subsection{Where the speed comes from}
+
+\begin{itemize}
+  \item \textbf{Later passes resume after the preamble}, from a snapshot
+    of the engine taken at \verb|\begin{document}|, and \opt{--watch}
+    from a checkpoint at the last page before the edit.
+  \item \textbf{Hot macros run natively.} Some of the macros where
+    documents spend their time (parts of expl3, among them its regular
+    expressions and integer arrays; pgfkeys and pgfmath) have
+    implementations in Rust that retex uses when they are defined as the
+    packages define them, and checks against the macros' own results.
+  \item \textbf{The tools run in process}: no BibTeX, biber or makeindex
+    to start, and biber's Perl start-up in particular.
+  \item \textbf{Images and figures are cached}: header-only probing,
+    image data copied without decoding, figure pages compressed once,
+    TikZ pictures replayed (\cref{sec:figure-cache}).
+  \item \textbf{Fonts load once}: their names are indexed in the cache,
+    and the PDF's fonts and streams are compressed on other threads.
+\end{itemize}
+\texttt{retex profile} (\cref{sec:looking-inside}) shows where a
+document spends its own time.

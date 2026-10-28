@@ -222,7 +222,7 @@ TeX. The differential tests run against another year with
 retex built from it, see `crates/retex-cli/tests/common`), and
 `RETEX_NATIVE_DEBUG=2` prints each dependency's fingerprint to compare
 versions. With TeX Live 2026 (LaTeX 2026-06, expl3 2026-09, pgf 3.1.12)
-the natives bind too, and their differential tests pass (see `docs/tl2026.md`).
+the natives bind too, and their differential tests pass (see `docs/manual/chapters/testing.tex`).
 
 Two costs that look large in the profiles are not native targets: graphicx's
 `\Gscale@box@dd` and biblatex's `\blx@cite@footcite` show high inclusive
