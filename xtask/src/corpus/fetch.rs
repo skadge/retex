@@ -315,6 +315,76 @@ pub fn ensure(
     Ok((dir, digest))
 }
 
+/// The tree of an entry with `also`: its archive, with the files of the
+/// others next to its main file (their directories dropped), keyed by
+/// `name`, if present and made from archives with these hashes.
+pub fn cached_merged(cache: &Path, name: &str, parts: &[(Source, String)]) -> Option<PathBuf> {
+    let dir = cache.join("src").join(format!("merged-{name}"));
+    let stamp = cache.join("src").join(format!("merged-{name}.sha256"));
+    let hashes: Vec<&str> = parts.iter().map(|(_, h)| h.as_str()).collect();
+    (dir.is_dir() && fs::read_to_string(stamp).is_ok_and(|s| s.trim() == hashes.join(" ")))
+        .then_some(dir)
+}
+
+/// Downloads and unpacks the archives `parts` (each with its SHA-256) and
+/// merges them: the first's tree, with the files of the others in its
+/// directory `next_to` (TeX Live's `.doc` and `.source` archives keep a
+/// package's manual and its `.dtx` in different directories).
+pub fn ensure_merged(
+    cache: &Path,
+    name: &str,
+    parts: &[(Source, String)],
+    next_to: &Path,
+    max_size: u64,
+) -> Result<PathBuf> {
+    if let Some(dir) = cached_merged(cache, name, parts) {
+        return Ok(dir);
+    }
+    let src = cache.join("src");
+    let dir = src.join(format!("merged-{name}"));
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for (i, (source, sha256)) in parts.iter().enumerate() {
+        let (tree, _) = ensure(cache, source, Some(sha256), max_size)?;
+        if i == 0 {
+            copy_tree(&tree, &dir, false)?;
+        } else {
+            let to = dir.join(next_to);
+            fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            copy_tree(&tree, &to, true)?;
+        }
+    }
+    let hashes: Vec<&str> = parts.iter().map(|(_, h)| h.as_str()).collect();
+    fs::write(
+        src.join(format!("merged-{name}.sha256")),
+        format!("{}\n", hashes.join(" ")),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Copies the files of `from` into `to`, replacing those there; `flat`:
+/// all of them into `to` itself.
+fn copy_tree(from: &Path, to: &Path, flat: bool) -> Result<()> {
+    for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let dest = to.join(entry.file_name());
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            if flat {
+                copy_tree(&entry.path(), to, true)?;
+                continue;
+            }
+            fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+            copy_tree(&entry.path(), &dest, false)?;
+        } else {
+            fs::copy(entry.path(), &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Removes the unpacked tree of a source.
 pub fn remove(cache: &Path, source: &Source) {
     let src = cache.join("src");

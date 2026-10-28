@@ -264,14 +264,13 @@ pub fn fetch_entries(entries: &[Entry], max_size: u64) -> Result<Vec<String>> {
     let mut failed = Vec::new();
     let (mut fetched, mut cached) = (0, 0);
     for e in entries {
-        let source = e.source()?;
-        if fetch::cached(&cache, &source, &e.sha256).is_some() {
+        if entry_dir(e).is_some() {
             cached += 1;
             continue;
         }
         println!("{}:", e.name);
-        match fetch::ensure(&cache, &source, Some(&e.sha256), max_size) {
-            Ok((dir, _)) if dir.join(&e.main).is_file() => fetched += 1,
+        match ensure_entry(e, max_size) {
+            Ok(dir) if dir.join(&e.main).is_file() => fetched += 1,
             Ok(_) => {
                 println!("  main file {} missing from the archive", e.main);
                 failed.push(e.name.clone());
@@ -295,7 +294,31 @@ pub fn fetch_entries(entries: &[Entry], max_size: u64) -> Result<Vec<String>> {
     Ok(failed)
 }
 
+/// The archives of an entry: its source, then those of `also`.
+fn entry_parts(e: &Entry) -> Result<Vec<(manifest::Source, String)>> {
+    let mut parts = vec![(e.source()?, e.sha256.clone())];
+    parts.extend(e.also_sources()?);
+    Ok(parts)
+}
+
 /// The unpacked tree of an entry, if it is cached.
 pub fn entry_dir(e: &Entry) -> Option<PathBuf> {
-    fetch::cached(&fetch::cache_dir(), &e.source().ok()?, &e.sha256)
+    let cache = fetch::cache_dir();
+    if e.also.is_empty() {
+        return fetch::cached(&cache, &e.source().ok()?, &e.sha256);
+    }
+    fetch::cached_merged(&cache, &e.name, &entry_parts(e).ok()?)
+}
+
+/// Downloads and unpacks an entry's archives unless they are cached;
+/// returns its tree.
+pub fn ensure_entry(e: &Entry, max_size: u64) -> Result<PathBuf> {
+    let cache = fetch::cache_dir();
+    if e.also.is_empty() {
+        return fetch::ensure(&cache, &e.source()?, Some(&e.sha256), max_size).map(|(d, _)| d);
+    }
+    let next_to = std::path::Path::new(&e.main)
+        .parent()
+        .unwrap_or(std::path::Path::new(""));
+    fetch::ensure_merged(&cache, &e.name, &entry_parts(e)?, next_to, max_size)
 }

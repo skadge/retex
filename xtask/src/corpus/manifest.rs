@@ -36,6 +36,10 @@ pub struct Entry {
     /// TeX code run before the document by both engines (`corpus run
     /// --prelude`), not in the manifest.
     pub prelude: Option<String>,
+    /// More archives, `SOURCE@SHA256`, whose files are put next to the main
+    /// file (a package manual that reads its `.dtx`, which is in the
+    /// `.source` archive while the manual is in the `.doc` one).
+    pub also: Vec<String>,
 }
 
 /// Where an archive is downloaded from.
@@ -124,6 +128,19 @@ impl Entry {
         Source::parse(&self.source)
     }
 
+    /// The archives of `also`, with their SHA-256.
+    pub fn also_sources(&self) -> Result<Vec<(Source, String)>> {
+        self.also
+            .iter()
+            .map(|a| {
+                let (source, sha256) = a
+                    .rsplit_once('@')
+                    .ok_or_else(|| format!("also `{a}`: expected SOURCE@SHA256"))?;
+                Ok((Source::parse(source)?, sha256.to_string()))
+            })
+            .collect()
+    }
+
     /// Whether the entry has every tag of `tags` (each a wildcard pattern).
     pub fn has_tags(&self, tags: &[String]) -> bool {
         tags.iter()
@@ -146,6 +163,10 @@ impl Entry {
         }
         if let Some(t) = self.timeout {
             s.push_str(&format!("timeout = {t}\n"));
+        }
+        if !self.also.is_empty() {
+            let also: Vec<String> = self.also.iter().map(|a| quote(a)).collect();
+            s.push_str(&format!("also = [{}]\n", also.join(", ")));
         }
         let tags: Vec<String> = self.tags.iter().map(|t| quote(t)).collect();
         s.push_str(&format!("tags = [{}]\n", tags.join(", ")));
@@ -271,6 +292,7 @@ fn parse_unvalidated(text: &str) -> Result<Vec<Entry>> {
             ("timeout", Value::Int(t)) => entry.timeout = Some(t),
             ("tags", Value::List(l)) => entry.tags = l,
             ("prepare", Value::List(l)) => entry.prepare = l,
+            ("also", Value::List(l)) => entry.also = l,
             (k, _) => return Err(err(&format!("unknown key or wrong type: `{k}`"))),
         }
     }
@@ -304,6 +326,11 @@ fn validate(entries: &[Entry]) -> Result<()> {
             ));
         }
         e.source()?;
+        for (_, sha256) in e.also_sources()? {
+            if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(format!("{what}: also: sha256 must be 64 hexadecimal digits"));
+            }
+        }
         if let Some(other) = hashes.insert(e.source.as_str(), e.sha256.as_str())
             && other != e.sha256
         {

@@ -114,9 +114,8 @@ pub fn recheck(entries: &[Entry], max_size: u64, jobs: usize, timeout: Duration)
             ready.push((e.clone(), PathBuf::new()));
             continue;
         }
-        let source = e.source()?;
-        match fetch::ensure(&cache, &source, Some(&e.sha256), max_size) {
-            Ok((dir, _)) => ready.push((e.clone(), dir)),
+        match super::ensure_entry(e, max_size) {
+            Ok(dir) => ready.push((e.clone(), dir)),
             Err(err) => println!("{}: {err}", e.name),
         }
     }
@@ -315,6 +314,7 @@ pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
                 timeout: None,
                 prepare: Vec::new(),
                 prelude: None,
+                also: Vec::new(),
             },
             dir,
         ));
