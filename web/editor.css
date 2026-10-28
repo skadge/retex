@@ -148,10 +148,16 @@ button, select, input { font: inherit; color: inherit; }
 .status[data-state="ok"] { box-shadow: inset 4px 0 0 var(--ok); }
 .status[data-state="warnings"] { background: var(--warning-soft); color: var(--warning); box-shadow: inset 4px 0 0 var(--warning); }
 .status[data-state="errors"] { background: var(--error-soft); color: var(--error); box-shadow: inset 4px 0 0 var(--error); }
+/* A rebuild: what the last build said stays, with a faint running line. */
+.status[data-updating]:not([data-state="busy"])::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%;
+  background: currentColor; opacity: 0.3; animation: run 1.6s ease-in-out infinite;
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @media (prefers-reduced-motion: reduce) {
-  .status[data-state="busy"] .status-icon, .status[data-state="busy"]::after { animation: none; }
+  .status[data-state="busy"] .status-icon, .status[data-state="busy"]::after, .status[data-updating]::after { animation: none; }
+  .status[data-updating]:not([data-state="busy"])::after { width: 100%; opacity: 0.15; }
   .status[data-state="busy"]::after { width: 100%; opacity: 0.5; }
 }
 #status-text, #status-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

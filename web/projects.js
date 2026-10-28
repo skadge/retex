@@ -161,7 +161,7 @@ export function projectsPage(ctx) {
 
     if (!token) {
       box.replaceChildren(
-        el('p', {}, 'Sign in to list your projects on gitlab.com and open them here. The editor reads them; it commits nothing yet.'),
+        el('p', {}, 'Sign in to list your projects on gitlab.com and open them here, then commit your edits back from the editor.'),
         el('p', {}, el('button', { class: 'primary', type: 'button', onclick: () => ctx.signIn(GITLAB) }, 'Sign in with GitLab')),
         address);
       return;

@@ -233,8 +233,8 @@ const editor = CodeMirror($('editor'), {
   indentUnit: 2,
   tabSize: 2,
   extraKeys: {
-    'Ctrl-S': () => build(),
-    'Cmd-S': () => build(),
+    'Ctrl-S': () => build(true),
+    'Cmd-S': () => build(true),
     'Ctrl-.': () => quickFix(),
     'Cmd-.': () => quickFix(),
     'Ctrl-Space': () => showCompletion(),
@@ -579,18 +579,27 @@ function scheduleBuild() {
   timer = setTimeout(build, BUILD_DELAY);
 }
 
-async function build() {
+/// Builds the project. `requested`: the user asked for it (Build,
+/// Ctrl+S), rather than typing.
+async function build(requested = false) {
   clearTimeout(timer);
   if (!ready || !project.main) return;
   if (building || exporting) {
     again = true;
+    againRequested ||= requested;
     return;
   }
   building = true;
   again = false;
-  setStatus('busy', firstBuild && !seeded ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
+  againRequested = false;
   const format = preview;
   const key = project.key;
+  // Until the project shows something, the build is what the page waits
+  // for, and says so; a rebuild keeps what the last one said, with a
+  // quiet running line.
+  const rebuild = shownKey === key && !(firstBuild && !seeded);
+  if (rebuild) $('status').toggleAttribute('data-updating', true);
+  else setStatus('busy', firstBuild && !seeded ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
   const doc = format !== 'pdf';
   syncDocuments();
   const id = await lsp.started(project.main);
@@ -601,14 +610,19 @@ async function build() {
   });
   result.format = format;
   result.key = key;
+  // The problems panel opens by itself for these only, not as one types.
+  result.loud = requested || !rebuild;
   await lsp.finished(id, result.output ?? '');
   building = false;
   firstBuild = false;
   showResult(result);
-  if (again) build();
+  if (again) build(againRequested);
   else exportNext?.();
 }
 let firstBuild = true;
+let againRequested = false;
+/// The project whose PDF (or document) the preview shows.
+let shownKey = null;
 /// Whether the site has the format, made with it (worker.js).
 let seeded = false;
 
@@ -624,6 +638,7 @@ function projectFiles() {
 /// What a build did (its problems came from the language server, which
 /// was given its output first).
 function showResult(result) {
+  $('status').toggleAttribute('data-updating', false);
   if (result.error) {
     setStatus('errors', 'The engine stopped unexpectedly');
     showProblems([], result.error);
@@ -643,6 +658,7 @@ function showResult(result) {
   const built = result.pdf ?? result.file;
   const label = (PREVIEWS[result.format] ?? FORMATS[result.format])?.name ?? 'PDF';
   if (result.pdf) {
+    shownKey = result.key;
     pdfBytes = result.pdf;
     pdfKey = result.key;
     synctex = result.synctex ? parseSyncTeX(result.synctex) : null;
@@ -651,6 +667,7 @@ function showResult(result) {
       renderPdf(result.pdf);
     }
   } else if (result.file && result.format in PREVIEWS) {
+    shownKey = result.key;
     documents[result.format] = result;
     if (preview === result.format) {
       $('download').disabled = false;
@@ -675,7 +692,7 @@ function showResult(result) {
   // say), what the engine printed.
   const silent = !errors && !built;
   showProblems(problems, crashed || silent ? other.join('\n') : null);
-  if (errors && !$('problems').open) $('problems').open = true;
+  if (errors && result.loud && !$('problems').open) $('problems').open = true;
   renderFiles();
 }
 
@@ -821,7 +838,6 @@ function showProblems(list, raw) {
     });
     summary.append(all);
   }
-  if (groups.error.length && !$('problems').open) $('problems').open = true;
 }
 
 function problemItem(p, kind) {
@@ -1371,12 +1387,13 @@ async function openTreeFile(path, at) {
 
 /// Goes to the definition of what is at `pos`: a command's (in the
 /// project, or in the TeX tree), a label's, a key's in the bibliography.
+/// Whether there was one.
 async function goToDefinition(pos) {
   const path = serverFile();
-  if (!path) return;
+  if (!path) return false;
   const r = await lsp.at('textDocument/definition', path, pos);
   const loc = Array.isArray(r) ? r[0] : r;
-  if (!loc) return;
+  if (!loc) return false;
   const target = pathOf(loc.uri);
   const from = cmPos(loc.range.start);
   if (target in project.files) {
@@ -1388,15 +1405,19 @@ async function goToDefinition(pos) {
   } else {
     await openTreeFile(target, from);
   }
+  return true;
 }
 
-// Ctrl-click (Cmd-click): the definition, instead of another cursor.
-wrapper.addEventListener('mousedown', (event) => {
-  if (event.button !== 0 || !(event.ctrlKey || event.metaKey) || !serverFile()) return;
+// Ctrl-click (Cmd-click): the definition, instead of another cursor;
+// where there is none, the line in the PDF.
+wrapper.addEventListener('mousedown', async (event) => {
+  if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return;
   if (!event.target.closest?.('.CodeMirror-line')) return;
   event.preventDefault();
   event.stopPropagation();
-  goToDefinition(editor.coordsChar({ left: event.clientX, top: event.clientY }, 'window'));
+  const pos = editor.coordsChar({ left: event.clientX, top: event.clientY }, 'window');
+  if (serverFile() && await goToDefinition(pos)) return;
+  showInPdf(pos.line + 1);
 }, true);
 
 // ---------------------------------------------------------------------
@@ -1755,13 +1776,12 @@ $('pages').addEventListener('dblclick', (e) => {
   setTimeout(() => editor.removeLineClass(l, 'background', 'sync-line'), 1500);
 });
 
-// Ctrl- or Cmd-click in the source: that line in the preview.
-editor.on('mousedown', async (cm, e) => {
-  if (!(e.ctrlKey || e.metaKey) || preview !== 'pdf') return;
-  const pos = cm.coordsChar({ left: e.clientX, top: e.clientY }, 'window');
-  const target = syncToPdf(project.open, pos.line + 1);
+/// Line `line` of the open file in the preview (Ctrl-click, without a
+/// definition there).
+async function showInPdf(line) {
+  if (preview !== 'pdf') return;
+  const target = syncToPdf(project.open, line);
   if (!target) return;
-  e.preventDefault();
   // On a phone the preview is a view of its own, drawn when shown.
   if (narrowLayout() && $('workspace').dataset.view !== 'pdf') await showView('pdf');
   const sheet = $('pages').querySelectorAll('.sheet')[target.page];
@@ -1776,7 +1796,7 @@ editor.on('mousedown', async (cm, e) => {
   mark.style.height = `${(target.y2 - target.y1) * scale + 4}px`;
   sheet.append(mark);
   setTimeout(() => mark.remove(), 1800);
-});
+}
 
 function narrowLayout() {
   return matchMedia('(max-width: 820px)').matches;
@@ -2097,6 +2117,7 @@ async function exportAs(fmt) {
   await lsp.finished(id, result.output ?? '');
   exporting = false;
   result.format = fmt;
+  result.loud = true;
   if (result.file && result.code !== 134) {
     const base = project.main.replace(/\.tex$/, '');
     if (accessible) {
@@ -2119,7 +2140,7 @@ async function exportAs(fmt) {
   }
   if (again) build();
 }
-$('build').addEventListener('click', () => build());
+$('build').addEventListener('click', () => build(true));
 $('new-file').addEventListener('click', newFile);
 $('upload').addEventListener('change', async (e) => {
   await addFiles([...e.target.files].map((file) => ({ path: file.name, file })));
