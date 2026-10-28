@@ -105,7 +105,12 @@ fn update_file(dir: &Path, job: &str, kind: Kind, style: Option<&str>) -> Outcom
             out.diagnostics = diagnostics(&String::from_utf8_lossy(&t), &entries, &ilg);
         }
     };
-    let key = format!("{:016x}{}", hash(&entries), style.unwrap_or_default());
+    let key = format!(
+        "{:016x}{} {}",
+        hash(&entries),
+        style.unwrap_or_default(),
+        env!("CARGO_PKG_VERSION")
+    );
     let state = dir.join(format!("{job}.{e_state}"));
     if ind.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
         let mut out = Outcome::default();

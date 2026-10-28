@@ -153,8 +153,9 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
     out
 }
 
-/// Runs `tool` on `job` unless the hash of `contents` matches the one
-/// recorded at its last run (which may have failed).
+/// Runs `tool` on `job` unless the hash of `contents` (and retex's
+/// version) matches the one recorded at its last run (which may have
+/// failed).
 fn run_if_changed(
     dir: &Path,
     job: &str,
@@ -162,7 +163,10 @@ fn run_if_changed(
     tool: &str,
     kpse: &mut Kpathsea,
 ) -> Outcome {
-    let parts: Vec<&[u8]> = contents.iter().map(Vec::as_slice).collect();
+    // With retex's version: a new retex makes the file again, as what it
+    // writes may have changed.
+    let mut parts: Vec<&[u8]> = vec![env!("CARGO_PKG_VERSION").as_bytes()];
+    parts.extend(contents.iter().map(Vec::as_slice));
     let key = format!("{:016x}", hash(&parts));
     let bbl = dir.join(format!("{job}.bbl"));
     let state = dir.join(format!("{job}.retex-bib"));
