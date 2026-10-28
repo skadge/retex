@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.6.0-beta.2 (2026-10-28)
+
+Fixes.
+
+* TeX Live 2026: babel's right-to-left support (`bidi=basic`) no longer
+  stops with a Lua error: retex has lualibs' `table.swapped`, which
+  babel 26 calls. The site's manual builds again.
+* A main file that TeX cannot find (as with `TEXINPUTS=../../`, whose
+  missing final `:` drops the current directory and the TeX
+  installation from the search path) is reported as "file not found",
+  with the variable to use, instead of "Emergency stop".
+* After an upgrade, retex runs biber, BibTeX and makeindex again rather
+  than keep the files an older retex wrote in `.retex/`.
+* Browser editor: on the first load after the site changed, an older
+  service worker no longer serves its own retex with the new site's
+  format ("building the lualatex format failed" until the next reload);
+  the format is downloaded whole before a build, again when the network
+  fails.
+
 ## 1.6.0-beta.1 (2026-10-28)
 
 A language server, for editors and in the browser editor, and the
