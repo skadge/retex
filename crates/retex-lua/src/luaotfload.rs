@@ -137,6 +137,16 @@ luaotfload.main = function()
     end
     table.copy = copy
   end
+  -- lualibs' `table.swapped(t, s)`: the values of `t` as keys and its
+  -- keys as values, over a copy of `s` (babel 25.x's bidi code).
+  if not table.swapped then
+    table.swapped = function(t, s)
+      local n = {}
+      if s then for k, v in next, s do n[k] = v end end
+      for k, v in next, t do n[v] = k end
+      return n
+    end
+  end
   -- The fontloader's definer, which luapstricks loads its fonts with: a
   -- font defined here is registered already, so `read` gives its id.
   fonts.definers = fonts.definers or {}

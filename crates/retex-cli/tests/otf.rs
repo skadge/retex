@@ -260,6 +260,36 @@ fn ligatures_shown_as_their_components() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// lualibs' `table.swapped`, which TeX Live 2026's babel calls in its
+/// bidi code (`table.swapped(node.subtypes("hlist")).line`).
+#[test]
+fn lualibs_table_swapped() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-swapped", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("s.tex"),
+        r"\documentclass{article}
+\begin{document}
+\directlua{
+  local s = table.swapped({'a', 'b'}, {c = 3})
+  texio.write_nl('log', 'swapped: ' .. s.a .. s.b .. s.c
+    .. ' line ' .. table.swapped(node.subtypes('hlist')).line)
+}
+\end{document}
+",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "s.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("s.log")).unwrap_or_default();
+    assert!(log.contains("swapped: 123 line 1"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn names_cache_in_texmfcache() {
     // Observed with lualatex: luaotfload's cache is in the first writable
