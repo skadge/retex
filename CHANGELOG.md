@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0-beta.3 (2026-10-28)
+
+* Lua: `tex.dimen`, `tex.count` and `tex.skip` (and `tex.getdimen`,
+  `tex.setcount`…) take the names of TeX's parameters as LuaTeX does:
+  `tex.dimen.hoffset` is `\hoffset`. The marginalia package, which
+  reads them so, works (issue #2); its manual is in the corpus,
+  identical to lualatex's.
+* Corpus: an entry can take files from more archives (`also`), next to
+  its main file.
+
 ## 1.6.0-beta.2 (2026-10-28)
 
 Fixes.
