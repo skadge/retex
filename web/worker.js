@@ -169,7 +169,12 @@ const RERUN = 76;
 /// its output and the PDF, or the file of another output format
 /// (`output`: its extension, with `--output-format` in `args`) and, for
 /// Markdown, its pictures.
-async function build({ files, main, args, output, example }) {
+///
+/// `early`: when a pass ends and another follows, the PDF of that pass is
+/// sent to the page (`draft`), to be shown while the next ones run: the
+/// first build of a project, which shows nothing until its last pass
+/// otherwise, shows its pages after the first.
+async function build({ files, main, args, output, example, early }) {
   await prefetch(example);
   // The project is at the root: wasi-libc resolves relative paths from
   // its current directory, `/` when a program starts.
@@ -188,16 +193,25 @@ async function build({ files, main, args, output, example }) {
   const decoder = new TextDecoder();
   const key = JSON.stringify([main, args ?? []]);
   let out = [];
-  // retex's `progress` records, sent to the page as they are written.
+  // retex's `progress` records, sent to the page as they are written;
+  // with `early`, the PDF of each pass but the last, when the `pass`
+  // record says that another pass follows (the PDF is complete then).
   let partial = '';
+  let drafts = 0;
   const stdout = (b) => {
     const text = decoder.decode(b, { stream: true });
     out.push(text);
     const lines = (partial + text).split('\n');
     partial = lines.pop();
     for (const line of lines) {
-      if (!line.startsWith('{"type":"progress"')) continue;
-      try { self.postMessage(JSON.parse(line)); } catch { /* not a record */ }
+      if (line.startsWith('{"type":"progress"')) {
+        try { self.postMessage(JSON.parse(line)); } catch { /* not a record */ }
+      } else if (early && !output && line.startsWith('{"type":"pass"')) {
+        const pdf = fs.read(`/${job}.pdf`)?.slice();
+        if (!pdf?.length) continue;
+        const sync = fs.read(`/${job}.synctex`);
+        self.postMessage({ type: 'draft', pdf, synctex: sync ? decoder.decode(sync) : null, draft: ++drafts }, [pdf.buffer]);
+      }
     }
   };
   const run = async (image) => {

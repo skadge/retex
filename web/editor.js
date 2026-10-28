@@ -189,6 +189,10 @@ worker.onmessage = ({ data }) => {
     showProgress(progressText(data));
     return;
   }
+  if (data.type === 'draft') {
+    showDraft(data);
+    return;
+  }
   pending.get(data.id)?.(data);
   pending.delete(data.id);
 };
@@ -603,11 +607,15 @@ async function build(requested = false) {
   const doc = format !== 'pdf';
   syncDocuments();
   const id = await lsp.started(project.main);
+  drafting = rebuild ? null : key;
   const result = await call({
     type: 'build', files: projectFiles(), main: project.main, example: project.example,
     args: ['--message-format=json', '--symbols', ...(doc ? [`--output-format=${format}`] : ['-synctex=-1'])],
     output: doc ? format : undefined,
+    // The first build shows the PDF of each pass as it ends.
+    early: !rebuild && !doc,
   });
+  drafting = null;
   result.format = format;
   result.key = key;
   // The problems panel opens by itself for these only, not as one types.
@@ -621,6 +629,20 @@ async function build(requested = false) {
 }
 let firstBuild = true;
 let againRequested = false;
+/// The project whose first build is running: its passes' PDFs are shown
+/// as they come (`showDraft`).
+let drafting = null;
+
+/// The PDF of a pass of a first build, another pass to follow: shown at
+/// once, the status saying that the pages may still change.
+function showDraft({ pdf, synctex: sync }) {
+  if (drafting !== project.key || preview !== 'pdf') return;
+  pdfBytes = pdf;
+  pdfKey = project.key;
+  synctex = sync ? parseSyncTeX(sync) : null;
+  renderPdf(pdf);
+  $('status-text').textContent = 'Building… (a first version: numbers and references may still change)';
+}
 /// The project whose PDF (or document) the preview shows.
 let shownKey = null;
 /// Whether the site has the format, made with it (worker.js).
