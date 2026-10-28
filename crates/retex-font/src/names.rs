@@ -158,13 +158,15 @@ impl NameEntry {
     }
 }
 
-/// The font files of `dirs`, in their order of precedence: a font found
-/// in several (the TeX tree and the system fonts) is the first one's, as
-/// with luaotfload (observed: DejaVu Sans from texmf-dist, not
-/// /usr/share/fonts). Files are sorted within each directory.
+/// The font files of `dirs`, in their order of precedence (files are
+/// sorted within each directory). A file found through several
+/// directories keeps the place of the first and the path of the last: in
+/// Debian's TeX Live, whose fonts are links to the system's, luaotfload
+/// gives the TeX tree's path (`…/texmf-dist/…/DejaVuSans.ttf`, observed).
 fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
-    let mut files = Vec::new();
+    let mut files: Vec<PathBuf> = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut place: std::collections::HashMap<PathBuf, usize> = std::collections::HashMap::new();
     for d in dirs {
         if d.as_os_str().is_empty() || d == Path::new(".") {
             continue;
@@ -172,7 +174,19 @@ fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
         let mut found = Vec::new();
         walk(d, &mut found, 0);
         found.sort();
-        files.extend(found.into_iter().filter(|p| seen.insert(p.clone())));
+        for p in found {
+            if !seen.insert(p.clone()) {
+                continue;
+            }
+            let real = std::fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+            match place.get(&real) {
+                Some(&i) => files[i] = p,
+                None => {
+                    place.insert(real, files.len());
+                    files.push(p);
+                }
+            }
+        }
     }
     files
 }
@@ -516,6 +530,29 @@ impl NameDatabase {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Files in their directories' order; a file linked from a later
+    /// directory keeps its first place and takes the later path (Debian's
+    /// TeX tree links to the system's fonts).
+    #[cfg(unix)]
+    #[test]
+    fn font_files_order_and_links() {
+        let root = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (sys, tex) = (root.join("sys"), root.join("tex"));
+        std::fs::create_dir_all(&sys).unwrap();
+        std::fs::create_dir_all(&tex).unwrap();
+        std::fs::write(sys.join("a.otf"), "a").unwrap();
+        std::fs::write(sys.join("b.otf"), "b").unwrap();
+        std::fs::write(tex.join("b.otf"), "other b").unwrap();
+        std::os::unix::fs::symlink(sys.join("a.otf"), tex.join("a.otf")).unwrap();
+        let files = font_files(&[sys.clone(), tex.clone()]);
+        assert_eq!(
+            files,
+            [tex.join("a.otf"), sys.join("b.otf"), tex.join("b.otf")]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn entry(path: &str, family: &str, style: Option<Style>, size: Option<[u16; 3]>) -> NameEntry {
         NameEntry {

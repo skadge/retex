@@ -101,14 +101,33 @@ impl FontLoader {
         match &request.source {
             // A file not found through kpathsea may be one of the system
             // fonts that luaotfload indexes (observed for ~/.fonts).
-            FontSource::File(n) => match self.find_file(n) {
+            // A file name without a directory is first one of the indexed
+            // font files, in their order of precedence (observed: the
+            // system's `FontAwesome.otf` before the TeX tree's), then a file
+            // kpathsea finds (in the document's directory, say).
+            // `kpse:` and `path:` requests are kpathsea's and the file
+            // system's alone (observed: `kpse:FontAwesome.otf` is the TeX
+            // tree's).
+            FontSource::File(n)
+                if ["kpse:", "path:"]
+                    .iter()
+                    .any(|p| request.raw.trim_start().starts_with(p)) =>
+            {
+                self.find_file(n).ok_or_else(not_found)
+            }
+            FontSource::File(n) => match self.find_bare_indexed_file(n) {
                 Some(p) => Ok(p),
-                None => self.find_indexed_file(n).ok_or_else(not_found),
+                None => match self.find_file(n) {
+                    Some(p) => Ok(p),
+                    None => self.find_indexed_file(n).ok_or_else(not_found),
+                },
             },
-            FontSource::Any(n) => match self.find_file(n) {
-                Some(p) => Ok(p),
-                None => self.find_name(n, request, size).ok_or_else(not_found),
-            },
+            FontSource::Any(n) => {
+                match self.find_bare_indexed_file(n).or_else(|| self.find_file(n)) {
+                    Some(p) => Ok(p),
+                    None => self.find_name(n, request, size).ok_or_else(not_found),
+                }
+            }
             FontSource::Name(n) => self.find_name(n, request, size).ok_or_else(not_found),
         }
     }
@@ -117,6 +136,22 @@ impl FontLoader {
         self.names()
             .lookup(name, request.style, size)
             .map(Path::to_path_buf)
+    }
+
+    /// The indexed font file named `name`, with or without its extension,
+    /// when `name` has no directory.
+    fn find_bare_indexed_file(&mut self, name: &str) -> Option<PathBuf> {
+        if name.contains('/') || name.contains('\\') {
+            return None;
+        }
+        self.names()
+            .entries
+            .iter()
+            .find(|e| {
+                e.path.file_name().is_some_and(|f| f == name)
+                    || e.path.file_stem().is_some_and(|f| f == name)
+            })
+            .map(|e| e.path.clone())
     }
 
     /// The indexed font file named `name` (with its extension).
@@ -179,12 +214,14 @@ impl FontLoader {
     }
 }
 
-/// The directories the font name database indexes: the OpenType and
-/// TrueType search paths, then the system font directories luaotfload
-/// also indexes, unless the search paths cover them already (directories
-/// are scanned recursively). A user's own font directories come first:
-/// luaotfload takes `EB Garamond` from `~/.fonts` rather than from the TeX
-/// tree (observed).
+/// The directories the font name database indexes, in luaotfload's
+/// default order of precedence (`location-precedence`, "system,texmf"):
+/// the system font directories luaotfload indexes, then the OpenType and
+/// TrueType search paths (the TeX trees). A user's own font directories
+/// come first: luaotfload takes `EB Garamond` from `~/.fonts` rather than
+/// from the TeX tree (observed). Observed with TeX Live 2026: `FontAwesome`
+/// (any request but `kpse:`), `DejaVu Sans` and `Noto Serif` are the
+/// system's when the TeX tree has other files of the same names.
 pub fn name_dirs(k: &mut retex_kpath::Kpathsea) -> Vec<PathBuf> {
     let mut elts = k.search_path(FileFormat::OpenType).to_vec();
     elts.extend_from_slice(k.search_path(FileFormat::TrueType));
@@ -195,19 +232,18 @@ pub fn name_dirs(k: &mut retex_kpath::Kpathsea) -> Vec<PathBuf> {
     let home =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     let mut user = Vec::new();
+    let mut system = Vec::new();
     for d in crate::fontconfig::font_dirs() {
-        let covered = dirs
-            .iter()
-            .any(|e| !e.as_os_str().is_empty() && e != Path::new(".") && d.starts_with(e));
-        if covered {
-            continue;
-        }
         if home.as_ref().is_some_and(|h| d.starts_with(h)) {
             user.push(d);
         } else {
-            dirs.push(d);
+            system.push(d);
         }
     }
+    // A search path element in a system font directory (`$OSFONTDIR//`)
+    // is one of them.
+    dirs.retain(|e| !system.iter().chain(&user).any(|d| e.starts_with(d)));
+    user.append(&mut system);
     user.append(&mut dirs);
     user
 }
