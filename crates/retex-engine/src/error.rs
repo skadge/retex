@@ -204,7 +204,7 @@ impl Engine {
     }
 
     /// Records the error being reported (default output mode).
-    fn record_error(&mut self) {
+    pub(crate) fn record_error(&mut self) {
         let Some(text) = self.printer.capture.take() else {
             return;
         };

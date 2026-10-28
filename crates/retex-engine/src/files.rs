@@ -361,6 +361,12 @@ impl Engine {
         }
         self.printer.print_bytes(name);
         self.printer.print_str("'.");
+        if self.diagnostics.is_some() {
+            // The fatal error that follows is not the one to report.
+            self.err.help.clear();
+            self.err.help_owned.clear();
+            self.record_error();
+        }
         if e == ".tex" {
             self.show_context();
         }

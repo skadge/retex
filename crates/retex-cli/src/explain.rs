@@ -457,6 +457,14 @@ fn follows_on(d: &Diagnostic, st: &mut State) -> bool {
         return true;
     }
     if d.message == "Emergency stop" {
+        // After TeX's "I can't find file", in a non-interactive mode.
+        if st.asked_file
+            && d.help
+                .iter()
+                .all(|h| h.contains("file error in nonstop mode"))
+        {
+            return true;
+        }
         if (st.asked_file || st.errors > 0)
             && d.help
                 .iter()
@@ -898,6 +906,10 @@ fn command_before(lines: &[Vec<char>], n: usize, i: usize) -> Option<String> {
 
 /// The file name of LaTeX's "File `x' not found." message.
 fn file_not_found(message: &str) -> Option<&str> {
+    // TeX's own, for a file \input or the main file.
+    if let Some(rest) = message.strip_prefix("I can't find file `") {
+        return rest.strip_suffix("'.").or(rest.strip_suffix('\''));
+    }
     let rest = message.strip_prefix("File `")?;
     let (name, tail) = rest.split_once('\'')?;
     tail.trim_start().starts_with("not found").then_some(name)
@@ -998,6 +1010,25 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
         {
             locate(d, ctx, &file, line, end);
         }
+    }
+    // A search path without an empty entry replaces the default one: the
+    // document's directory and the TeX installation are not searched.
+    if let Some(path) = std::env::var_os("TEXINPUTS")
+        .map(|v| v.to_string_lossy().into_owned())
+        .filter(|v| {
+            !v.split(if cfg!(windows) { ';' } else { ':' })
+                .any(str::is_empty)
+        })
+    {
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        d.notes.push(format!(
+            "TEXINPUTS={path} replaces the search path: without an empty entry, neither the \
+             current directory nor the TeX installation is searched"
+        ));
+        d.help.push(format!(
+            "end it with `{sep}` to search them as well: TEXINPUTS={path}{sep} retex …"
+        ));
+        return true;
     }
     let found = find_in_project(&ctx.root, &name);
     if let Some(path) = found.first() {
@@ -3594,6 +3625,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    #[test]
+    fn main_file_not_found_by_tex() {
+        // TeX's own message (the main file, not on TEXINPUTS), then the
+        // fatal error that ends a non-interactive run.
+        let root = scratch("main");
+        let diags = [
+            error(None, "I can't find file `standalone.tex'.", &[]),
+            error(
+                None,
+                "Emergency stop",
+                &["*** (job aborted, file error in nonstop mode)"],
+            ),
+        ];
+        let out = explain(&diags, &Context::new(root.clone(), None));
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0].message, "file `standalone.tex` not found");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
