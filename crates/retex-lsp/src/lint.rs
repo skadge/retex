@@ -218,11 +218,14 @@ impl Line<'_> {
 }
 
 /// The hints for the document, starting at its main file and following
-/// `\input` and `\include` of files in the project.
+/// `\input` and `\include` of files in the project. The verbatim
+/// environments the project defines, in those files or in its own
+/// packages, are left alone too.
 pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
-    let mut out = Vec::new();
     let mut files = vec![main.to_owned()];
     let mut seen = Vec::new();
+    let mut sources = Vec::new();
+    let mut verbatim = Vec::new();
     while let Some(f) = files.pop() {
         if seen.contains(&f) || seen.len() > 50 {
             continue;
@@ -238,6 +241,12 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes).into_owned();
+        verbatim.extend(verbatim_environments(&text));
+        for package in local_packages(&text) {
+            if let Ok(bytes) = std::fs::read(root.join(format!("{package}.sty"))) {
+                verbatim.extend(verbatim_environments(&String::from_utf8_lossy(&bytes)));
+            }
+        }
         let shown = if f.starts_with("./") || f.starts_with('/') {
             f.clone()
         } else {
@@ -246,7 +255,93 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
         for inc in included_files(&text) {
             files.push(inc);
         }
-        file_hints_into(&shown, &text, f == main, &mut out);
+        sources.push((shown, text, f == main));
+    }
+    let mut out = Vec::new();
+    for (shown, text, is_main) in &sources {
+        file_hints_into(shown, text, *is_main, &verbatim, &mut out);
+    }
+    out
+}
+
+/// The packages `\usepackage` loads (`a`, `b` of `\usepackage[x]{a,b}`):
+/// those of the project are read for its verbatim environments.
+pub fn local_packages(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let code = l.split('%').next().unwrap_or("");
+        for cmd in ["\\usepackage", "\\RequirePackage"] {
+            let mut rest = code;
+            while let Some(i) = rest.find(cmd) {
+                rest = &rest[i + cmd.len()..];
+                let r = rest.trim_start();
+                let r = if r.starts_with('[') {
+                    r.split_once(']').map_or("", |(_, x)| x)
+                } else {
+                    r
+                };
+                if let Some(names) = r
+                    .trim_start()
+                    .strip_prefix('{')
+                    .and_then(|r| r.split_once('}'))
+                {
+                    out.extend(
+                        names
+                            .0
+                            .split(',')
+                            .map(|n| n.trim().to_owned())
+                            .filter(|n| !n.is_empty()),
+                    );
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The environments `text` defines whose content is verbatim: with
+/// fancyvrb's `\DefineVerbatimEnvironment`, tcolorbox's `\newtcblisting`
+/// (and its variants), listings' `\lstnewenvironment`, or a
+/// `\newenvironment` (`\NewDocumentEnvironment`...) that begins with
+/// `\VerbatimEnvironment`, as fancyvrb asks of environments that wrap
+/// its own.
+pub fn verbatim_environments(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let name_after = |rest: &str| -> Option<String> {
+        let r = rest.trim_start();
+        let r = r
+            .strip_prefix('[')
+            .map_or(r, |r| r.split_once(']').map_or("", |(_, x)| x));
+        let (name, _) = r.trim_start().strip_prefix('{')?.split_once('}')?;
+        let name = name.trim().trim_start_matches('\\');
+        (!name.is_empty()).then(|| name.to_owned())
+    };
+    for cmd in [
+        "\\DefineVerbatimEnvironment",
+        "\\newtcblisting",
+        "\\renewtcblisting",
+        "\\NewTCBListing",
+        "\\DeclareTCBListing",
+        "\\lstnewenvironment",
+    ] {
+        for (i, _) in text.match_indices(cmd) {
+            out.extend(name_after(&text[i + cmd.len()..]));
+        }
+    }
+    for cmd in [
+        "\\newenvironment",
+        "\\renewenvironment",
+        "\\NewDocumentEnvironment",
+        "\\RenewDocumentEnvironment",
+    ] {
+        for (i, _) in text.match_indices(cmd) {
+            let rest = &text[i + cmd.len()..];
+            // The start of the definition: its first lines.
+            let head: String = rest.lines().take(4).collect::<Vec<_>>().join("\n");
+            if head.contains("\\VerbatimEnvironment") {
+                out.extend(name_after(rest.strip_prefix('*').unwrap_or(rest)));
+            }
+        }
     }
     out
 }
@@ -271,13 +366,15 @@ pub fn included_files(text: &str) -> Vec<String> {
 
 /// The hints of one file, shown as `file`; `is_main`: the document's main
 /// file (hints about the preamble).
-pub fn file_hints(file: &str, text: &str, is_main: bool) -> Vec<Hint> {
+/// `verbatim`: the verbatim environments the project defines (see
+/// [`verbatim_environments`]).
+pub fn file_hints(file: &str, text: &str, is_main: bool, verbatim: &[String]) -> Vec<Hint> {
     let mut out = Vec::new();
-    file_hints_into(file, text, is_main, &mut out);
+    file_hints_into(file, text, is_main, verbatim, &mut out);
     out
 }
 
-fn file_hints_into(file: &str, text: &str, is_main: bool, out: &mut Vec<Hint>) {
+fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], out: &mut Vec<Hint>) {
     let german = text.contains("ngerman") || text.contains("{german}");
     let mut in_math_env = 0usize;
     let mut verbatim: Option<String> = None;
@@ -309,7 +406,9 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, out: &mut Vec<Hint>) {
                 let begin = starts("\\begin{");
                 let skip = if begin { 7 } else { 5 };
                 let name: String = rest[skip..].iter().take_while(|&&c| c != '}').collect();
-                if begin && VERBATIM_ENVIRONMENTS.contains(&name.as_str()) {
+                if begin
+                    && (VERBATIM_ENVIRONMENTS.contains(&name.as_str()) || defined.contains(&name))
+                {
                     verbatim = Some(format!("\\end{{{name}}}"));
                     break;
                 }
@@ -957,8 +1056,35 @@ mod tests {
 
     fn messages(text: &str) -> Vec<String> {
         let mut out = Vec::new();
-        file_hints_into("./t.tex", text, false, &mut out);
+        file_hints_into("./t.tex", text, false, &[], &mut out);
         out.into_iter().map(|h| h.message).collect()
+    }
+
+    #[test]
+    fn verbatim_environments_of_the_project() {
+        let sty = "\\DefineVerbatimEnvironment{terminal}{Verbatim}{}\n\
+                   \\newenvironment{shell}\n  {\\VerbatimEnvironment\\begin{terminal}}\n  {\\end{terminal}}\n\
+                   \\newtcblisting{code}{}\n\\lstnewenvironment{py}{}{}\n\
+                   \\newenvironment{box}{\\begin{center}}{\\end{center}}\n";
+        assert_eq!(
+            verbatim_environments(sty),
+            ["terminal", "code", "py", "shell"]
+        );
+        let text = "\\begin{shell}\n$ ln -s \"a\" b...\n\\end{shell}\nWait...\n";
+        let mut out = Vec::new();
+        file_hints_into(
+            "./t.tex",
+            text,
+            false,
+            &verbatim_environments(sty),
+            &mut out,
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].line, 4);
+        assert_eq!(
+            local_packages("\\usepackage[x]{a, b}\\RequirePackage{c}% \\usepackage{d}\n"),
+            ["a", "b", "c"]
+        );
     }
 
     #[test]
@@ -993,7 +1119,7 @@ mod tests {
     /// The line `text` with the fix of its only hint applied.
     fn fixed(text: &str) -> String {
         let mut out = Vec::new();
-        file_hints_into("./t.tex", text, false, &mut out);
+        file_hints_into("./t.tex", text, false, &[], &mut out);
         assert_eq!(out.len(), 1, "{text}");
         let fix = out[0].fix.as_ref().expect("a fix");
         let chars: Vec<char> = text.chars().collect();
@@ -1018,7 +1144,7 @@ mod tests {
         assert_eq!(fixed("\\begin{figure}[h]"), "\\begin{figure}[htbp]");
         // No fix where it would change the meaning.
         let mut out = Vec::new();
-        file_hints_into("./t.tex", "{\\bf x \\it y}\n\\bf z\n", false, &mut out);
+        file_hints_into("./t.tex", "{\\bf x \\it y}\n\\bf z\n", false, &[], &mut out);
         assert!(out.iter().all(|h| h.fix.is_none()));
     }
 

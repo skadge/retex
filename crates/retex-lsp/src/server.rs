@@ -581,7 +581,18 @@ impl Server {
         if let Some(doc) = open {
             let is_main = self.main_of(uri).is_none_or(|m| m == uri);
             let name = uri.rsplit('/').next().unwrap_or(uri);
-            for h in crate::lint::file_hints(name, &doc.text, is_main) {
+            // The verbatim environments the project's open files define.
+            let verbatim: Vec<String> = self
+                .docs
+                .values()
+                .filter(|d| {
+                    d.text.contains("Verbatim")
+                        || d.text.contains("listing")
+                        || d.text.contains("lstnewenvironment")
+                })
+                .flat_map(|d| crate::lint::verbatim_environments(&d.text))
+                .collect();
+            for h in crate::lint::file_hints(name, &doc.text, is_main, &verbatim) {
                 out.push(Diag::from_hint(&h));
             }
         }
