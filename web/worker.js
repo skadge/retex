@@ -15,6 +15,13 @@ let module = null;
 /// The browser's cache of retex's caches (`/cache`): what a build wrote
 /// there, by path, with the time it was saved at.
 const STATE = 'retex-@BUILD@-state';
+
+/// The site's files are asked for with its build in their address: the
+/// service worker of an earlier site, still in charge on the first load
+/// after the site changed, would otherwise answer from its own cache (its
+/// retex with the new site's format, which that retex then builds again
+/// and fails: observed in Firefox, until the next reload).
+const ofSite = (url) => `${url}${url.includes('?') ? '&' : '?'}build=@BUILD@`;
 const saved = new Map();
 const stateUrl = (path) => new URL(`state${path}`, self.location).href;
 
@@ -58,13 +65,13 @@ function fetchSync(url, size, path = url) {
   if (self.crossOriginIsolated) {
     const control = new Int32Array(new SharedArrayBuffer(8));
     const data = new SharedArrayBuffer(Math.max(size, 1));
-    self.postMessage({ type: 'fetch', url, size, control, data, name: path.slice(path.lastIndexOf('/') + 1) });
+    self.postMessage({ type: 'fetch', url: ofSite(url), size, control, data, name: path.slice(path.lastIndexOf('/') + 1) });
     Atomics.wait(control, 0, 0);
     if (control[0] !== 1) throw new Error(`${url}: ${control[1] ? `HTTP ${control[1]}` : 'not fetched'}`);
     return new Uint8Array(data).slice(0, size);
   }
   const req = new XMLHttpRequest();
-  req.open('GET', url, false);
+  req.open('GET', ofSite(url), false);
   req.responseType = 'arraybuffer';
   req.send();
   if (req.status !== 200) throw new Error(`${url}: HTTP ${req.status}`);
@@ -77,7 +84,7 @@ function fetchSync(url, size, path = url) {
 async function fetchAgain(url) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetch(url);
+      return await fetch(ofSite(url));
     } catch (e) {
       if (attempt >= 5) throw e;
       await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));

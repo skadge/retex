@@ -172,9 +172,13 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
                     .replace("@COMMIT@", &commit)
                     .into_bytes();
             }
-            if path.ends_with("sw.js") || path.ends_with("worker.js") {
+            if path.ends_with("sw.js")
+                || path.ends_with("worker.js")
+                || path.ends_with("lsp-worker.js")
+            {
                 // The caches of the service worker and the build worker
-                // are the site's.
+                // are the site's, and so are the addresses the workers
+                // fetch the engines from.
                 text = String::from_utf8_lossy(&text)
                     .replace("@BUILD@", &build)
                     .into_bytes();

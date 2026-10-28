@@ -7,7 +7,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const server = WebAssembly.instantiateStreaming(fetch('lsp.wasm'), {})
+const server = WebAssembly.instantiateStreaming(fetch('lsp.wasm?build=@BUILD@'), {})
   .then(({ instance }) => instance.exports);
 
 /// The outputs of input `text`: written into the module's input buffer,
