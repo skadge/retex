@@ -211,6 +211,17 @@ impl Engine {
         let mut path = std::path::PathBuf::from(&s);
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
+            // In retex's own directory for auxiliary files, the
+            // subdirectories of the document's (`\include{chapters/one}`
+            // writes `chapters/one.aux`) are made as needed: without it,
+            // the file would be written next to the document, where they
+            // exist.
+            if self.files.private_output_dir
+                && let Some(parent) = path.parent()
+                && parent.starts_with(dir)
+            {
+                let _ = std::fs::create_dir_all(parent);
+            }
         }
         match std::fs::File::create(&path) {
             Ok(f) => {

@@ -297,6 +297,46 @@ fn index_tools_run_in_the_hidden_directory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A file written in a subdirectory (`\include{chapters/one}` writes
+/// `chapters/one.aux`) goes to the same subdirectory of the hidden
+/// directory, made as needed, and is read back from there.
+#[test]
+fn files_of_subdirectories_in_the_hidden_directory() {
+    let dir = std::env::temp_dir().join(format!("retex-subdir-{}", std::process::id()));
+    setup(&dir);
+    std::fs::create_dir_all(dir.join("chapters")).unwrap();
+    std::fs::write(
+        dir.join("sub.tex"),
+        "\\immediate\\openin1=chapters/one.aux\n\
+         \\ifeof1 \\message{[absent]}\\else \\read1 to \\x \\message{[read \\x]}\\closein1 \\fi\n\
+         \\immediate\\openout2=chapters/one.aux \\immediate\\write2{seen}\\immediate\\closeout2\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-fmt=mini", "sub.tex"])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "stdout:\n{term}\nstderr:\n{err}");
+    assert!(!dir.join("chapters/one.aux").exists());
+    let aux: Vec<_> = std::fs::read_dir(dir.join(".retex"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    let written = std::fs::read_to_string(aux[0].join("chapters/one.aux")).unwrap_or_default();
+    assert_eq!(written.trim(), "seen");
+    // The second pass read what the first wrote.
+    let log = std::fs::read_to_string(aux[0].join("sub.log")).unwrap_or_default();
+    assert!(log.contains("[read seen"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// doc's change history (`.glo`) is made into `.gls` with `gglo.ist`,
 /// in process.
 #[test]
