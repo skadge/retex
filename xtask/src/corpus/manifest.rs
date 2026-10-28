@@ -436,6 +436,7 @@ mod tests {
             timeout: Some(1200),
             prepare: vec!["a=\\def\\x{y}\\input{b}".into()],
             prelude: None,
+            also: vec![format!("texlive:a.source@{HASH}")],
         };
         let text = format!("# comment\n\n{}", e.to_toml());
         assert_eq!(parse(&text).unwrap(), vec![e]);
