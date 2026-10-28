@@ -200,6 +200,16 @@ fn fnv(data: &[u8]) -> u64 {
     h
 }
 
+/// Whether the job loaded the doc package, by its log. The log's lines
+/// are cut at 79 characters, which may split the file's path (TeX Live
+/// installed in a long directory: `…/base/` then `doc.sty`).
+fn loaded_doc(work: &Path, job: &str) -> bool {
+    fs::read(work.join(format!("{job}.log"))).is_ok_and(|log| {
+        let joined: Vec<u8> = log.into_iter().filter(|&b| b != b'\n').collect();
+        joined.windows(8).any(|w| w == b"/doc.sty")
+    })
+}
+
 /// The tools run between two reference passes: biber, BibTeX, makeindex.
 /// With `shipped_bbl`, the bibliography tools only run when every database
 /// is present (otherwise they would destroy the shipped `.bbl`).
@@ -231,8 +241,7 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
             matches!((modified(&idx), modified(&ind)), (Some(i), Some(o)) if o > i);
         // Documentation made with the doc package: doc's index style, as
         // retex chooses it.
-        let doc = fs::read(work.join(format!("{job}.log")))
-            .is_ok_and(|log| log.windows(8).any(|w| w == b"/doc.sty"));
+        let doc = loaded_doc(work, job);
         let args: &[&str] = if doc { &["-s", "gind.ist"] } else { &[] };
         if !made_by_document {
             run_if_changed(work, job, "makeindex", args, &entries);
@@ -241,8 +250,7 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
     // doc's change history (`\RecordChanges`), as retex makes it and
     // l3build does for a package's documentation.
     let glo = work.join(format!("{job}.glo"));
-    let doc = fs::read(work.join(format!("{job}.log")))
-        .is_ok_and(|log| log.windows(8).any(|w| w == b"/doc.sty"));
+    let doc = loaded_doc(work, job);
     if doc && let Ok(entries) = fs::read(&glo) {
         let state = work.join(".xtask-makeindex-glo-state");
         let key = format!("{:016x}", fnv(&entries));
