@@ -58,7 +58,7 @@ function fetchSync(url, size, path = url) {
   if (self.crossOriginIsolated) {
     const control = new Int32Array(new SharedArrayBuffer(8));
     const data = new SharedArrayBuffer(Math.max(size, 1));
-    self.postMessage({ type: 'fetch', url, control, data, name: path.slice(path.lastIndexOf('/') + 1) });
+    self.postMessage({ type: 'fetch', url, size, control, data, name: path.slice(path.lastIndexOf('/') + 1) });
     Atomics.wait(control, 0, 0);
     if (control[0] !== 1) throw new Error(`${url}: ${control[1] ? `HTTP ${control[1]}` : 'not fetched'}`);
     return new Uint8Array(data).slice(0, size);
@@ -131,6 +131,36 @@ async function again(task) {
   }
 }
 
+/// The caches the site comes with (the format, the indexes of the tree),
+/// which every build reads.
+const seeds = [];
+
+/// Downloads the caches of the site not read yet, whole, before a build:
+/// again when the network fails, as retex's reads cannot wait. A format
+/// that retex cannot read, it builds again, which fails in the browser
+/// ("building the lualatex format failed").
+async function loadSeeds() {
+  for (const path of seeds) {
+    const file = fs.lookup(path);
+    if (!file?.fetch) continue;
+    const url = `seed${path}`;
+    let data = prefetched.get(url);
+    prefetched.delete(url);
+    if (data?.length !== file.size) {
+      data = await again(async () => {
+        const response = await fetchAgain(url);
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length !== file.size) throw new Error(`${url}: ${bytes.length} bytes of ${file.size}`);
+        return bytes;
+      });
+    }
+    fetched.add(url);
+    file.data = data;
+    file.fetch = null;
+  }
+}
+
 async function init() {
   const [wasm, index, seed] = await Promise.all([
     again(() => WebAssembly.compileStreaming(fetchAgain('retex.wasm'))),
@@ -147,7 +177,10 @@ async function init() {
   await restoreState();
   // Not copied to the browser's cache unless a build changes them: the
   // site has them.
-  for (const path of addSeed(fs, seed, fetchSync)) saved.set(path, 0n);
+  for (const path of addSeed(fs, seed, fetchSync)) {
+    saved.set(path, 0n);
+    seeds.push(path);
+  }
   return { files, seeded: fs.lookup('/cache/lualatex.fmt') !== undefined };
 }
 
@@ -176,6 +209,7 @@ const RERUN = 76;
 /// otherwise, shows its pages after the first.
 async function build({ files, main, args, output, example, early }) {
   await prefetch(example);
+  await loadSeeds();
   // The project is at the root: wasi-libc resolves relative paths from
   // its current directory, `/` when a program starts.
   const encoder = new TextEncoder();

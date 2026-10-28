@@ -200,7 +200,7 @@ worker.onmessage = ({ data }) => {
 /// Fetches a file of the TeX tree into the shared memory the build worker
 /// waits on (see worker.js); again, a few times, when the network fails
 /// (Chrome cancels requests when the machine's network changes).
-async function fetchFor({ url, control, data }) {
+async function fetchFor({ url, size, control, data }) {
   // The worker waits while `control[0]` is 0: it is set once, at the end.
   let done = 2;
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -209,6 +209,8 @@ async function fetchFor({ url, control, data }) {
       const response = await fetch(url);
       if (response.ok) {
         const bytes = new Uint8Array(await response.arrayBuffer());
+        // A download cut short: again.
+        if (bytes.length < size) continue;
         new Uint8Array(data).set(bytes.subarray(0, data.byteLength));
         done = 1;
         break;
