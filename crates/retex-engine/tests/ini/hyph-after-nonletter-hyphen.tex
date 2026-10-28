@@ -1,0 +1,24 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% An explicit hyphen after something other than a letter (a period, a
+% digit, a parenthesis, nothing): no word starts after it until the next
+% glue, whether it became a discretionary or stayed glyphs (--). Words
+% before it are hyphenated; after a letter, later words are (J.-V.Poncelet).
+\showboxdepth=10 \showboxbreadth=1000 \tracingonline=1
+\lccode`a=`a \lccode`b=`b \lccode`c=`c
+\savinghyphcodes=1 \patterns{a1b b1c} \lefthyphenmin=1 \righthyphenmin=1
+\defaulthyphenchar=`- \exhyphenchar=`- \font\f=cmr10 \f
+\hbadness=10000 \hsize=200pt \parindent=0pt \parfillskip=0pt plus 1fil
+\def\t#1{\setbox0\vbox{\noindent #1\par}\showbox0 }
+\t{a.-b.abcabc}
+\t{abc-b.abcabc}
+\t{1-abc.abcabc}
+\t{(-abc.abcabc}
+\t{-abc.abcabc}
+\t{a.--b.abcabc}
+\t{a.-abc abcabc}
+\t{a.-abc\kern1pt abcabc}
+\t{a.-abc\hbox{}abcabc}
+\t{abcabc.-abc}
+\t{abcabc.--abc}
+\end

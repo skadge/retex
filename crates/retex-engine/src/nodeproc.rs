@@ -282,7 +282,10 @@ impl Engine {
     /// discretionaries (from explicit hyphens) count as letting words
     /// start and end. Otherwise the automatic discretionary of a single
     /// explicit hyphen lets words start again, but not the word attached
-    /// to it (`ab-online/on-line`); after `--` none does.
+    /// to it (`ab-online/on-line`); after `--` none does. Nor does an
+    /// explicit hyphen after something other than a letter, as a
+    /// discretionary or as glyphs (`J.-V.Poncelet`, `1--b.Poncelet`, with
+    /// LuaTeX 1.22 and 1.24): no word starts until the next glue.
     fn pattern_hyphenate(&mut self, head: NodeRef) {
         let hpen = self.eqtb.int(ip::HYPHENPENALTY);
         let auto_ok = self.eqtb.int(ip::AUTOMATICHYPHENMODE) != 0;
@@ -318,8 +321,25 @@ impl Engine {
                         _ => true,
                     };
                 let kill = *unit_kill.get_or_insert_with(|| self.unit_ends_badly(q));
+                // Hyphens left as glyphs: no word starts after them.
+                let ex = self.eqtb.int(ip::EXHYPHENCHAR);
+                let cut = (ex > 0)
+                    .then(|| {
+                        run.iter()
+                            .position(|&g| self.nodes.glyph(g).is_some_and(|g| g.chr == ex as u32))
+                    })
+                    .flatten();
+                // The word attached to the hyphen is not hyphenated.
+                let (words, end_ok) = match cut {
+                    Some(i) => (&run[..i], false),
+                    None => (&run[..], end_ok),
+                };
                 let bounds = (can_start && !kill, end_ok, skip_first);
-                self.hyphenate_run(&run, hpen, bounds, &mut word, &mut codes, &mut pos);
+                let words = words.to_vec();
+                self.hyphenate_run(&words, hpen, bounds, &mut word, &mut codes, &mut pos);
+                if cut.is_some() {
+                    can_start = false;
+                }
                 seen_glyph = true;
                 skip_first = false;
                 p = q;
@@ -348,6 +368,7 @@ impl Engine {
                     can_start = true;
                     skip_first = true;
                 }
+                id::DISC if self.nodes.subtype(p) == 2 => can_start = false,
                 id::DISC => can_start &= !seen_glyph,
                 _ => {}
             }
@@ -356,7 +377,8 @@ impl Engine {
     }
 
     /// Whether automatic discretionary `d` comes from a single explicit
-    /// hyphen: after a glyph other than the hyphen character.
+    /// hyphen after a letter (a glyph with a hyphenation code, not the
+    /// hyphen character).
     fn single_hyphen_disc(&self, d: NodeRef) -> bool {
         let ex = self.eqtb.int(ip::EXHYPHENCHAR);
         let prev = self.nodes.prev(d);
@@ -365,6 +387,7 @@ impl Engine {
                 .nodes
                 .glyph(prev)
                 .is_some_and(|g| ex <= 0 || g.chr != ex as u32)
+            && self.has_hj_code(prev)
     }
 
     /// Whether the unit of glyph runs and automatic discretionaries that
