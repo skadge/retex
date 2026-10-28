@@ -328,7 +328,9 @@ fn validate(entries: &[Entry]) -> Result<()> {
         e.source()?;
         for (_, sha256) in e.also_sources()? {
             if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(format!("{what}: also: sha256 must be 64 hexadecimal digits"));
+                return Err(format!(
+                    "{what}: also: sha256 must be 64 hexadecimal digits"
+                ));
             }
         }
         if let Some(other) = hashes.insert(e.source.as_str(), e.sha256.as_str())
