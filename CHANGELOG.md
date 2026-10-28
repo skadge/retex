@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.6.0-beta.1 (2026-10-28)
+
+A language server, for editors and in the browser editor, and the
+retex manual.
 
 * **The retex manual** (`docs/manual`, typeset by retex, in the manner
   of LaTeX package manuals): installing and using retex, the messages,
@@ -14,6 +17,9 @@
 * The browser editor opens the manual on a first visit, in the editor
   rather than on the Projects page: it is a project like the others, and
   its last part is a sandbox to change.
+* The browser editor's first build of a project shows its pages after
+  its first pass (the manual's after about 12 s, instead of 50), and
+  the next passes replace them.
 * The browser editor's rebuilds are quiet: the status keeps what the
   last build said, with a faint running line, and the problems panel
   opens by itself only for the first build of a project and the builds
