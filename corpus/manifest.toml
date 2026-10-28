@@ -12,6 +12,8 @@
 #   main     main file, relative to the archive's root
 #   exclude  why the entry is left out of runs (e.g. lualatex fails on it)
 #   timeout  limit of each engine run in seconds (default 600)
+#   also     more archives, SOURCE@SHA256, whose files go next to the main
+#            file (a manual in a .doc archive that reads its .dtx)
 #   tags     source (arxiv, ctan), arXiv field, document class, notable
 #            packages, tikz-heavy, expl3, figures, bbl (shipped .bbl),
 #            dtx, large (50 pages or more)
@@ -8049,3 +8051,12 @@ source = "texlive:soul.source"
 sha256 = "1b7b515ca9ca6c1c93dc4d52de4a500686ee6a48fb25b2b869104aea5736b9f8"
 main = "source/generic/soul/soul.dtx"
 tags = ["ctan", "ltxdoc", "hyperref", "dtx"]
+
+[[entry]]
+name = "marginalia"
+source = "texlive:marginalia.doc"
+sha256 = "5ee7df95c1f9936604b759c10b857510f805d5b9bb2bbcc8d4a68d8f846eb482"
+main = "doc/lualatex/marginalia/marginalia-doc.tex"
+also = ["texlive:marginalia.source@6b0682f455adbd18f0060813939b94223f5890f2eb0072594161704511ca9644"]
+tags = ["ctan", "l3doc", "tikz", "siunitx", "listings", "xcolor", "mathtools", "expl3", "dtx", "large"]
+prepare = ["marginalia-doc-example-getting-started=\\input{marginalia-doc-example-getting-started}", "marginalia-doc-example-mark=\\input{marginalia-doc-example-mark}", "marginalia-doc-example-valign=\\input{marginalia-doc-example-valign}"]
