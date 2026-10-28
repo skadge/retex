@@ -5,7 +5,7 @@
 // it HTML). The problems, hover, completion and definitions come from
 // the language server (lsp.js), which the builds' output is passed to.
 
-import { EXAMPLES } from './examples.js';
+import { EXAMPLES, siteFiles } from './examples.js';
 import {
   parseLink, projectKey, loadProject as fetchProject, guessMain, GitLabError,
   APPLICATIONS, pkce, randomState, authorizeUrl, exchangeCode, refreshToken, expired, revokeToken,
@@ -2242,20 +2242,43 @@ async function openStored(key) {
   return true;
 }
 
-/// A new local project from an example, opened.
-function newFromExample(name) {
+/// A new local project from an example, opened; false if its files could
+/// not be fetched.
+async function newFromExample(name) {
   const example = EXAMPLES[name];
-  loadProject({ files: { ...example.files }, main: example.main, open: example.main, example: name, name: example.label }, newKey());
+  let files = { ...example.files };
+  if (example.site) {
+    try {
+      const bytes = await siteFiles(example, async (path) => {
+        const r = await fetch(path);
+        if (!r.ok) throw new Error(`${path}: ${r.status}`);
+        return new Uint8Array(await r.arrayBuffer());
+      });
+      const text = new TextDecoder();
+      files = Object.fromEntries(Object.entries(bytes).map(([p, b]) => [p, isText(p) ? text.decode(b) : b]));
+    } catch (e) {
+      console.error(`the example ${name}: ${e}`);
+      return false;
+    }
+  }
+  loadProject({ files, main: example.main, open: example.main, example: name, name: example.label }, newKey());
   build();
+  return true;
+}
+
+/// The project of a browser that has none: the manual, or the article if
+/// the manual cannot be fetched.
+async function firstProject() {
+  if (!await newFromExample('manual')) await newFromExample('article');
 }
 
 /// Removes a project from this browser; the open one is replaced by the
-/// one opened before it, or a new article.
+/// one opened before it, or the manual.
 async function removeProject(key) {
   store.remove(key);
   if (key !== project.key) return;
   const last = [...store.metas].filter(([k]) => k !== key).sort((a, b) => b[1].opened - a[1].opened)[0];
-  if (!last || !await openStored(last[0])) newFromExample('article');
+  if (!last || !await openStored(last[0])) await firstProject();
 }
 
 /// Renames a project.
@@ -2762,9 +2785,8 @@ const projects = projectsPage({
   },
   rename: renameProject,
   remove: removeProject,
-  fromExample: (name) => {
-    newFromExample(name);
-    projects.close();
+  fromExample: async (name) => {
+    if (await newFromExample(name)) projects.close();
   },
   blank: () => {
     loadProject({ files: { 'main.tex': BLANK }, main: 'main.tex', open: 'main.tex', name: 'Untitled project' }, newKey());
@@ -2804,9 +2826,11 @@ const projects = projectsPage({
     // The project opened last.
     key = [...store.metas].sort((a, b) => b[1].opened - a[1].opened)[0]?.[0] ?? key;
   }
+  // A first visit opens the manual, in the editor.
+  const firstVisit = !store.metas.size;
   const saved = await store.load(key);
   if (saved && Object.keys(saved.files).length) loadProject(saved, key);
-  else newFromExample('article');
+  else await firstProject();
   // A project that failed to open leaves its message, not a build.
   const resume = await finishSignIn();
   const linked = resume?.link || new URLSearchParams(location.search).has('gitlab');
@@ -2814,12 +2838,12 @@ const projects = projectsPage({
     : resume?.link ? await openGitLab(resume.link, resume.main) : await openFromAddress();
   // The editor lands on the Projects page, unless the address opened a
   // project.
-  const landing = !linked && resume !== false;
+  const landing = !linked && resume !== false && !firstVisit;
   if (landing && location.hash !== '#projects') {
     history.replaceState(null, '', `${location.pathname}${location.search}#projects`);
     dispatchEvent(new HashChangeEvent('hashchange'));
   }
-  if (opened) setStatus('busy', 'Loading the engine…');
+  if (opened || firstVisit) setStatus('busy', 'Loading the engine…');
   if (opened && resume?.commit) openCommit();
   const init = await engine;
   if (init.error) {
@@ -2829,5 +2853,5 @@ const projects = projectsPage({
   }
   seeded = init.seeded;
   ready = true;
-  if (opened && location.hash !== '#projects') build();
+  if ((opened || firstVisit) && location.hash !== '#projects') build();
 })();

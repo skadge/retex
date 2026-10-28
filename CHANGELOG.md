@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+* **The retex manual** (`docs/manual`, typeset by retex, in the manner
+  of LaTeX package manuals): installing and using retex, the messages,
+  bibliographies and indexes, `--watch`, the other outputs, editors and
+  the browser editor, every option and environment variable, the
+  comparison with lualatex, timings, provenance, and how retex is
+  tested. It replaces the Markdown pages of `docs/`, and the site
+  publishes it as `retex-manual.pdf`. Its front page is the hero page,
+  Arabic and Hindi included: the browser's TeX tree now has the Noto
+  fonts it needs.
+* The browser editor opens the manual on a first visit, in the editor
+  rather than on the Projects page: it is a project like the others, and
+  its last part is a sandbox to change.
+* The browser editor's rebuilds are quiet: the status keeps what the
+  last build said, with a faint running line, and the problems panel
+  opens by itself only for the first build of a project and the builds
+  asked for (Build, Ctrl+S), not as one types. Ctrl-click where there
+  is no definition shows the line in the PDF again.
+* Files that a document writes in a subdirectory (`\include{chapters/one}`
+  writes `chapters/one.aux`) no longer stop the build in retex's own
+  directory for auxiliary files: the subdirectory is made there.
+* The hints about the source skip the verbatim environments a document
+  defines (fancyvrb's `\DefineVerbatimEnvironment`, `\newtcblisting`,
+  `\lstnewenvironment`, or an environment that uses
+  `\VerbatimEnvironment`), in its files or its own packages.
 * **`retex lsp`**, a language server for editors (Neovim, Helix, Emacs…):
   the build's errors and warnings where they are, with retex's
   explanations and fixes as quick fixes, rebuilt on save; the hints

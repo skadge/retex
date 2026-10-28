@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Exit, FileSystem, Wasi } from './wasi.js';
 import { ENV, addSeed, addTree } from './tree.js';
-import { EXAMPLES } from './examples.js';
+import { EXAMPLES, siteFiles } from './examples.js';
 
 const site = process.argv[2];
 if (!site) {
@@ -36,7 +36,8 @@ const module = await WebAssembly.compile(readFileSync(join(site, 'retex.wasm')))
 /// Builds `example` as the editor does; returns whether a PDF came out.
 async function build(name, example) {
   const encoder = new TextEncoder();
-  for (const [path, content] of Object.entries(example.files)) {
+  const files = example.files ?? await siteFiles(example, async (path) => read(path));
+  for (const [path, content] of Object.entries(files)) {
     fs.add(`/${path}`, typeof content === 'string' ? encoder.encode(content) : content);
   }
   const out = [];

@@ -148,6 +148,7 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
         written.files - written.packed,
         written.bytes as f64 / 1e6
     );
+    manual(dir, &root, &retex)?;
     // The site's build: what the module and the tree are.
     let mut key = std::fs::read(dir.join("tree/index.txt")).map_err(|e| e.to_string())?;
     key.extend(std::fs::read(module).map_err(|e| e.to_string())?);
@@ -185,6 +186,62 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
     prebuild(dir, &root)?;
     eprintln!("{}: the site", dir.display());
     Ok(true)
+}
+
+/// The manual (`docs/manual`, the files git has) in `dir/manual/`, for
+/// the editor, which opens it on a first visit (`web/examples.js`), with
+/// the list of its files, `files.txt`; and as a PDF, typeset by `retex`,
+/// `dir/retex-manual.pdf`.
+fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
+    let out = Command::new("git")
+        .args(["ls-files", "-z", "docs/manual"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if !out.status.success() {
+        return Err("git ls-files docs/manual failed".into());
+    }
+    let to = dir.join("manual");
+    if to.exists() {
+        std::fs::remove_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    let mut list = String::new();
+    for path in String::from_utf8_lossy(&out.stdout)
+        .split('\0')
+        .filter(|p| !p.is_empty())
+    {
+        let rel = path
+            .strip_prefix("docs/manual/")
+            .ok_or("a file of docs/manual")?;
+        let dest = to.join(rel);
+        std::fs::create_dir_all(dest.parent().expect("a file in a directory"))
+            .map_err(|e| e.to_string())?;
+        std::fs::copy(root.join(path), &dest).map_err(|e| format!("{path}: {e}"))?;
+        list += rel;
+        list += "\n";
+    }
+    if list.is_empty() {
+        return Err("docs/manual has no files (in git)".into());
+    }
+    std::fs::write(to.join("files.txt"), &list).map_err(|e| e.to_string())?;
+    eprintln!("$ retex retex-manual.tex (the manual)");
+    let tmp = util::TempDir::new("manual", false)?;
+    util::copy_tree(&to, tmp.path())?;
+    let ok = Command::new(retex)
+        .args(["-q", "retex-manual.tex"])
+        .current_dir(tmp.path())
+        .status()
+        .map_err(|e| format!("cannot run {}: {e}", retex.display()))?
+        .success();
+    if !ok {
+        return Err("the manual has errors".into());
+    }
+    std::fs::copy(
+        tmp.path().join("retex-manual.pdf"),
+        dir.join("retex-manual.pdf"),
+    )
+    .map_err(|e| format!("retex-manual.pdf: {e}"))?;
+    Ok(())
 }
 
 /// Makes the format and the indexes of the tree with the site

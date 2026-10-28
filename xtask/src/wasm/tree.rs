@@ -186,6 +186,14 @@ fn examples(file: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
         let end = starts
             .get(k + 1)
             .map_or(text.len(), |n| n.get(0).expect("a match").start());
+        // An example whose files are on the site (`site: 'DIR/'`): the
+        // manual, a `doc` of the tree.
+        if text[start..end]
+            .trim_start_matches(|c: char| c == ',' || c.is_whitespace())
+            .starts_with("site:")
+        {
+            continue;
+        }
         let example = dir.join(format!("example-{k}"));
         fs::create_dir_all(&example).map_err(|e| e.to_string())?;
         for f in source.captures_iter(&text[start..end]) {
@@ -219,6 +227,9 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
     let generated = util::TempDir::new("tree-docs", false)?;
     let mut packages = BTreeSet::new();
     let mut docs = Vec::new();
+    // Font files from outside the TeX trees: (their path in the tree,
+    // where they are).
+    let mut fonts = Vec::new();
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -233,6 +244,24 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
                     return Err(format!("{}: no document matches {pattern}", spec.display()));
                 }
                 docs.extend(found);
+            }
+            Some(("font", pattern)) => {
+                let found = util::glob(pattern.trim());
+                if found.is_empty() {
+                    return Err(format!(
+                        "{}: no font matches {pattern} (a package of the system's fonts \
+                         may be missing)",
+                        spec.display()
+                    ));
+                }
+                for f in found {
+                    let kind = match f.extension().and_then(|e| e.to_str()) {
+                        Some("otf") => "opentype",
+                        _ => "truetype",
+                    };
+                    let name = f.file_name().ok_or("a font has a name")?.to_string_lossy();
+                    fonts.push((format!("fonts/{kind}/system/{name}"), f));
+                }
             }
             Some(("examples", file)) => {
                 let file = root.join(file.trim());
@@ -286,6 +315,7 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
                 }
                 // The format retex loads is the browser's own.
                 None if file.extension().is_some_and(|e| e == "fmt") => {}
+                None if fonts.iter().any(|(_, f)| *f == file) => {}
                 None => {
                     outside.insert(file);
                 }
@@ -313,6 +343,7 @@ pub fn select(spec: &Path, retex: &Path) -> Result<Tree> {
             }
         }
     }
+    files.extend(fonts);
     // Generated here.
     files.remove("ls-R");
     files.remove("web2c/texmf.cnf");

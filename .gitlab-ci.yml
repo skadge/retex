@@ -170,7 +170,9 @@ pages:
     - |
       set -eu
       apt-get update -qq
-      apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev xz-utils nodejs
+      # fonts-noto-core: the Arabic and Devanagari fonts of the manual's
+      # front page (web/tree.txt), which TeX Live does not have.
+      apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev xz-utils nodejs fonts-noto-core
       node --version
       curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
         sh -s -- -y --profile minimal --default-toolchain stable

@@ -30,8 +30,11 @@ the site.
 - The project's files (text or bytes) are kept in IndexedDB. A file
   panel, which can be hidden, lists them: files and folders dropped on
   the page or chosen are added; a file can be renamed, deleted,
-  downloaded, or made the file to build. Example projects: an article,
-  beamer slides, an ACM and an IEEE paper.
+  downloaded, or made the file to build. Example projects: the manual
+  (`docs/manual`, which a first visit opens in the editor; its files are
+  copied to the site's `manual/` with their list, `files.txt`, and
+  fetched when a project is made from it), an article, beamer slides, a
+  report with an index, an ACM and an IEEE paper.
 - On a phone the source and the PDF are tabs, the file panel over them.
 
 ## The module

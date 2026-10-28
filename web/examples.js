@@ -1,6 +1,15 @@
 // The documents a new project can start from.
 
 export const EXAMPLES = {
+  // The manual (docs/manual), which a first visit opens. Its files are on
+  // the site, in `manual/` with their list, `files.txt` (`cargo xtask
+  // wasm --site` copies them there): see `siteFiles`.
+  manual: {
+    label: 'The retex manual',
+    main: 'retex-manual.tex',
+    site: 'manual/',
+    facts: 'and a sandbox',
+  },
   article: {
     label: 'Article',
     main: 'main.tex',
@@ -756,3 +765,13 @@ references from \texttt{refs.bib}).
     },
   },
 };
+
+/// The files of an example on the site (`site`), as bytes: `read(path)`
+/// resolves to the bytes of a file of the site.
+export async function siteFiles(example, read) {
+  const list = new TextDecoder().decode(await read(`${example.site}files.txt`));
+  const paths = list.split('\n').filter(Boolean);
+  const files = {};
+  await Promise.all(paths.map(async (path) => { files[path] = await read(example.site + path); }));
+  return files;
+}

@@ -106,7 +106,7 @@ export function projectsPage(ctx) {
     $('new-projects').replaceChildren(...Object.entries(EXAMPLES).map(([name, example]) => el('li', {},
       el('button', { type: 'button', onclick: () => ctx.fromExample(name) },
         el('span', { class: 'example-name' }, example.label),
-        el('span', { class: 'example-facts' }, files(Object.keys(example.files).length))))));
+        el('span', { class: 'example-facts' }, example.facts ?? files(Object.keys(example.files).length))))));
   }
 
   /// Opens a project of GitLab, what it does shown at the top of the
