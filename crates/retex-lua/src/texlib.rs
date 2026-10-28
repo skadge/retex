@@ -701,8 +701,18 @@ fn reg_index(lua: &Lua, kind: Reg, k: &Value, set: bool) -> mlua::Result<u32> {
                     m.chr.checked_sub(REG_OFFSET)?
                 })
             })?;
+            // Observed: LuaTeX's message names the kind, not the key.
             r.ok_or_else(|| {
-                mlua::Error::runtime(format!("incorrect register name '{}'", s.to_string_lossy()))
+                let what = match kind {
+                    Reg::Count => "count",
+                    Reg::Dimen => "dimen",
+                    Reg::Skip => "skip",
+                    Reg::MuSkip => "muskip",
+                    Reg::Toks => "toks",
+                    Reg::Attr => "attribute",
+                    Reg::Box => "box",
+                };
+                mlua::Error::runtime(format!("incorrect {what} name"))
             })
         }
         _ => Err(mlua::Error::runtime("register index expected")),
@@ -735,9 +745,45 @@ fn reg_loc(kind: Reg, n: u32) -> Loc {
     }
 }
 
+/// The parameter a register key names, if it names one of the table's
+/// kind: LuaTeX's `tex.dimen.hoffset` or `tex.count.tolerance` are
+/// `\hoffset` and `\tolerance` (observed; marginalia reads
+/// `tex.dimen['hoffset']`), by the name's meaning.
+fn param_loc(lua: &Lua, kind: Reg, k: &Value) -> mlua::Result<Option<Loc>> {
+    let Value::String(s) = k else {
+        return Ok(None);
+    };
+    let name = s.as_bytes().to_vec();
+    with_engine(lua, |e| {
+        let cs = e.hash.lookup(&name)?;
+        let m = e.eqtb.meaning(cs);
+        if m.mac.is_some() || m.chr >= REG_OFFSET {
+            return None;
+        }
+        match (kind, m.cmd) {
+            (Reg::Count, Cmd::AssignInt) => Some(Loc::IntPar(m.chr)),
+            (Reg::Dimen, Cmd::AssignDimen) => Some(Loc::DimenPar(m.chr)),
+            (Reg::Skip, Cmd::AssignGlue) => Some(Loc::GluePar(m.chr)),
+            (Reg::MuSkip, Cmd::AssignMuGlue) => Some(Loc::GluePar(m.chr + MU_GLUE_OFFSET)),
+            _ => None,
+        }
+    })
+}
+
+/// Assigns the parameter at `loc`.
+fn store_param(e: &mut Engine, global: bool, loc: Loc, val: Val) {
+    e.define(global, loc, val);
+    if let Loc::IntPar(i) = loc {
+        e.int_param_changed(i);
+    }
+}
+
 fn get_register(lua: &Lua, kind: Reg, k: Value) -> mlua::Result<Value> {
-    let n = reg_index(lua, kind, &k, false)?;
-    let v = with_engine(lua, |e| e.eqtb.get(reg_loc(kind, n)))?;
+    let loc = match param_loc(lua, kind, &k)? {
+        Some(loc) => loc,
+        None => reg_loc(kind, reg_index(lua, kind, &k, false)?),
+    };
+    let v = with_engine(lua, |e| e.eqtb.get(loc))?;
     val_to_lua(lua, v)
 }
 
@@ -888,8 +934,11 @@ fn set_register(lua: &Lua, kind: Reg, args: MultiValue) -> mlua::Result<()> {
     if v.len() < 2 {
         return Err(mlua::Error::runtime("register and value expected"));
     }
-    let n = reg_index(lua, kind, &v[0], true)?;
     let val = lua_to_val(lua, kind, &v[1])?;
+    if let Some(loc) = param_loc(lua, kind, &v[0])? {
+        return with_engine(lua, |e| store_param(e, global, loc, val));
+    }
+    let n = reg_index(lua, kind, &v[0], true)?;
     with_engine(lua, |e| store_register(e, global, kind, n, val))
 }
 
@@ -912,8 +961,11 @@ fn register_table(lua: &Lua, kind: Reg) -> mlua::Result<Table> {
     mt.set(
         "__newindex",
         lua.create_function(move |lua, (_t, k, v): (Table, Value, Value)| {
-            let n = reg_index(lua, kind, &k, true)?;
             let val = lua_to_val(lua, kind, &v)?;
+            if let Some(loc) = param_loc(lua, kind, &k)? {
+                return with_engine(lua, |e| store_param(e, false, loc, val));
+            }
+            let n = reg_index(lua, kind, &k, true)?;
             with_engine(lua, |e| store_register(e, false, kind, n, val))
         })?,
     )?;
