@@ -46,8 +46,10 @@ fn run_file(name: &str) -> String {
         host: Box::new(TestHost),
         ..Options::default()
     });
-    // mpost's `half_error_line` (texmf.cnf), mplib's is 44.
+    // mpost's `half_error_line` and `max_print_line` (texmf.cnf); mplib's
+    // are 44 and 100.
     mp.half_error_line = 50;
+    mp.max_print_line = 79;
     let r = mp.execute(format!("input {name}").as_bytes());
     String::from_utf8_lossy(&r.log).into_owned()
 }
@@ -70,4 +72,12 @@ fn check_file(name: &str) {
 #[test]
 fn arithmetic() {
     check_file("decimal_arith");
+}
+
+/// Sines and cosines (mpmathdecimal.w's Taylor series), angles, and the
+/// path, transform and equation machinery on decimal numbers, at 34 and
+/// 12 digits.
+#[test]
+fn geometry() {
+    check_file("decimal_geom");
 }

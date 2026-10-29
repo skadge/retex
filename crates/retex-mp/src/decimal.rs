@@ -11,8 +11,8 @@
 //!   with the exponent rules of the specification (ideal exponents,
 //!   subnormal numbers, `Clamped` zeros, overflow to infinity);
 //! - square roots, `exp` and `ln` are correctly rounded with round-half-even
-//!   whatever the context's rounding, integer powers are correctly rounded
-//!   with the context's rounding;
+//!   whatever the context's rounding; integer powers use binary
+//!   exponentiation with a few more digits, as decNumber does;
 //! - the status flags accumulate in the context, as decNumber's do, since
 //!   MetaPost inspects them after some operations (`decNumber_check`).
 //!
@@ -1541,7 +1541,13 @@ pub fn ln(a: Dec, ctx: &mut Context) -> Dec {
 }
 
 /// `decNumberPower` for an integral exponent `n >= 0` (the only powers
-/// MetaPost computes), correctly rounded with the context's rounding.
+/// MetaPost computes): the specification's algorithm for integer powers
+/// (in its appendix on ANSI X3.274), left-to-right binary exponentiation
+/// with each product rounded with the context's rounding, then the result
+/// rounded to the precision; but with `precision + elength + 2` digits
+/// (where `elength` is the number of digits of `n`) instead of `+ 1`, which
+/// is what reproduces decNumber's results (the series of `sind` and `cosd`
+/// computed with mpost; they are not always correctly rounded).
 pub fn power_int(a: Dec, n: u32, ctx: &mut Context) -> Dec {
     if a.is_nan() {
         return a;
@@ -1560,55 +1566,41 @@ pub fn power_int(a: Dec, n: u32, ctx: &mut Context) -> Dec {
         return Dec::finite(neg, 0, 0);
     }
     let round = ctx.round;
-    let p = ctx.digits as i64;
-    let c = a.big();
-    let t = c.trailing_zeros();
-    let core = c.split10(t).0;
-    let n64 = n as i64;
-    let lead = core.split10((core.digits() - 15).max(0) as u64).0.to_u128() as f64;
-    let log10 = lead.log10() + (core.digits() - 15).max(0) as f64;
-    if log10 * n as f64 <= 300.0 {
-        // Exact (as by repeated multiplication), then rounded.
-        let mut r = Big::from_u128(1);
-        for _ in 0..n {
-            r = r.mul(&core);
+    let w = ctx.digits as i64 + digits_u32(n) + 2;
+    let x = a.big();
+    let xe = a.exp as i64;
+    let (mut c, mut e) = (Big::from_u128(1), 0i64);
+    let mut inexact = false;
+    let mut mul_w = |c: &Big, e: i64, y: &Big, ye: i64| -> (Big, i64) {
+        let r = c.mul(y);
+        let len = r.digits();
+        if len > w {
+            let (mut q, lost) = round_off(&r, (len - w) as u64, false, false, round);
+            let mut e2 = e + ye + len - w;
+            if q.digits() > w {
+                q = q.split10(1).0;
+                e2 += 1;
+            }
+            inexact |= lost;
+            (q, e2)
+        } else {
+            (r, e + ye)
         }
-        let zeros = (t as i64 * n64).min(p + 1);
-        let e = a.exp as i64 * n64 + t as i64 * n64 - zeros;
-        return finish(neg, r.shl10(zeros as u64), e, false, ctx, round);
+    };
+    let top = 31 - n.leading_zeros();
+    for bit in (0..=top).rev() {
+        if (n >> bit) & 1 == 1 {
+            (c, e) = mul_w(&c, e, &x, xe);
+        }
+        if bit > 0 {
+            let c2 = c.clone();
+            (c, e) = mul_w(&c, e, &c2, e);
+        }
     }
-    // The exact power has more than p+1 digits and no trailing zeros: it
-    // is never a tie.
-    let e0 = a.exp as i64 + t as i64;
-    let mut w = p + 8;
-    loop {
-        let trunc = |m: Big, e: i64| -> (Big, i64) {
-            let d = m.digits() - w;
-            if d > 0 {
-                (m.split10(d as u64).0, e + d)
-            } else {
-                (m, e)
-            }
-        };
-        let (mut rm, mut re) = (Big::from_u128(1), 0i64);
-        let (mut bm, mut be) = (core.clone(), 0i64);
-        let mut k = n;
-        loop {
-            if k & 1 == 1 {
-                (rm, re) = trunc(rm.mul(&bm), re + be);
-            }
-            k >>= 1;
-            if k == 0 {
-                break;
-            }
-            (bm, be) = trunc(bm.mul(&bm), 2 * be);
-        }
-        let err = 40 * n + 40;
-        if let Some(r) = ziv(neg, &rm, re + e0 * n64, err, ctx, round) {
-            return r;
-        }
-        w += 20;
+    if inexact {
+        ctx.status |= INEXACT | ROUNDED;
     }
+    finish(neg, c, e, false, ctx, round)
 }
 
 #[cfg(test)]
