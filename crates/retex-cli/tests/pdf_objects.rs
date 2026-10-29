@@ -23,6 +23,14 @@ fn data(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Writes a regenerated expected file whole (a rename): the test that
+/// compares with it may be reading it at the same time.
+fn write_expected(name: &str, contents: impl AsRef<[u8]>) {
+    let tmp = data(&format!("{name}.{}", std::process::id()));
+    std::fs::write(&tmp, contents).unwrap();
+    std::fs::rename(&tmp, data(name)).unwrap();
+}
+
 fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     hay.get(from..)?
         .windows(needle.len())
@@ -231,7 +239,7 @@ fn pdf_objects_as_luatex() {
 fn regenerate_expected_pdf_objects() {
     for (name, _) in FIXTURES {
         let pdf = run("luatex", name);
-        std::fs::write(data(&format!("{name}.pdf.expected")), objects(&pdf)).unwrap();
+        write_expected(&format!("{name}.pdf.expected"), objects(&pdf));
     }
 }
 

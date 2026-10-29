@@ -15,6 +15,14 @@ fn data(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Writes a regenerated expected file whole (a rename): the test that
+/// compares with it may be reading it at the same time.
+fn write_expected(name: &str, contents: impl AsRef<[u8]>) {
+    let tmp = data(&format!("{name}.{}", std::process::id()));
+    std::fs::write(&tmp, contents).unwrap();
+    std::fs::rename(&tmp, data(name)).unwrap();
+}
+
 /// The page content streams of an uncompressed PDF file, without the
 /// lines with `TJ`; one stream after the other, separated by `--`.
 fn content_streams(pdf: &[u8]) -> String {
@@ -82,7 +90,7 @@ fn regenerate_expected_content() {
         .output()
         .unwrap();
     let pdf = std::fs::read(dir.join("litmodes.pdf")).unwrap();
-    std::fs::write(data("litmodes.content.expected"), content_streams(&pdf)).unwrap();
+    write_expected("litmodes.content.expected", content_streams(&pdf));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -178,6 +186,6 @@ fn observed_as_luatex() {
 fn regenerate_expected_observed() {
     for (name, _, args) in OBSERVED {
         let s = observed("luatex", args, name);
-        std::fs::write(data(&format!("{name}.expected")), s).unwrap();
+        write_expected(&format!("{name}.expected"), s);
     }
 }
