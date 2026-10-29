@@ -1296,13 +1296,13 @@ impl Mp {
     // Placeholders for the fonts part of `mp.w` (not ported yet).
 
     /// `mp_find_font`: the number of font `f`, loading it if needed.
-    fn find_font(&mut self, f: &[u8]) -> i32 {
+    pub(crate) fn find_font(&mut self, f: &[u8]) -> i32 {
         let _ = f;
         todo!("find_font")
     }
 
     /// `font_name[f]`.
-    fn font_name(&self, f: i32) -> Vec<u8> {
+    pub(crate) fn font_name(&self, f: i32) -> Vec<u8> {
         let _ = f;
         todo!("font_name")
     }

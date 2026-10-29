@@ -1228,7 +1228,7 @@ impl Mp {
     }
 
     /// `mp_pair_to_knot`: the current pair as a one-point path.
-    fn pair_to_knot(&mut self) -> KnotId {
+    pub(crate) fn pair_to_knot(&mut self) -> KnotId {
         let q = self.new_knot();
         {
             let k = self.km(q);

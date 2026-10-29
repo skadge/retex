@@ -3,7 +3,6 @@
 
 use crate::Mp;
 use crate::node::NodeId;
-use crate::number::Number;
 use crate::sym::SymId;
 
 impl Mp {
@@ -33,29 +32,5 @@ impl Mp {
     /// `mp_do_statement`.
     pub fn do_statement(&mut self) {
         todo!("do_statement")
-    }
-
-    /// `mp_do_nullary`.
-    pub fn do_nullary(&mut self, c: u16) {
-        let _ = c;
-        todo!("do_nullary")
-    }
-
-    /// `mp_do_unary`.
-    pub fn do_unary(&mut self, c: u16) {
-        let _ = c;
-        todo!("do_unary")
-    }
-
-    /// `mp_do_binary`.
-    pub fn do_binary(&mut self, p: NodeId, c: u16) {
-        let _ = (p, c);
-        todo!("do_binary")
-    }
-
-    /// `mp_frac_mult`.
-    pub fn frac_mult(&mut self, n: Number, d: Number) {
-        let _ = (n, d);
-        todo!("frac_mult")
     }
 }
