@@ -1229,8 +1229,13 @@ impl Math {
 
     /// `square_rt`.
     pub fn sqrt(&mut self, x: Number) -> Result<Number, (Number, MathError)> {
-        if x.nonpositive() {
-            if x.negative() {
+        // The decimal system tests the sign, so -0 is negative there.
+        let (nonpositive, negative) = match x {
+            Number::Dec(v) => (!dpositive(v), v.is_negative()),
+            _ => (x.nonpositive(), x.negative()),
+        };
+        if nonpositive {
+            if negative {
                 let msg = format!("Square root of {} has been replaced by 0", x.to_string_mp());
                 return Err((
                     self.zero(),

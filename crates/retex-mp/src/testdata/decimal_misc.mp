@@ -13,9 +13,10 @@ show 2.5*2.5*2.5*2.5*2.5*2.5*2.5*2.5*2.5*2.5;
 show 1/7+1/7+1/7+1/7+1/7+1/7+1/7;
 show 0.1*3 = 0.3, 1/3*3 = 1, 2/3 > 0.6666666666666666666666666666666666;
 show xpart (1/3, 2/3), (1/3,2/3)*3;
+a:=-1; show sqrt(a*0), mlog(a*0), a*0++0, 0+-+(a*0), angle(a*0,1), sind(a*0), mexp(a*0);
 show charcode, char 65.0, char 65, substring (1, 2.5) of "abcdef";
 tracingequations:=0;
 numberprecision:=6;
 show 1/3, 1e5/3, sqrt 3, 3++4, mexp 512, mlog 10, sind 30, cosd 30, angle(1,2);
-numeric a; a = 1/3; numberprecision:=34; show a, a*3, a+0, 1/3;
+numeric a; a := 1/3; numberprecision:=34; show a, a*3, a+0, 1/3;
 end

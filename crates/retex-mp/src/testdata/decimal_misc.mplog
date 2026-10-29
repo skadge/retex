@@ -1,4 +1,4 @@
-This is MetaPost, version 2.11 (TeX Live 2025/Debian) (kpathsea version 6.4.1)  29 OCT 2026 21:26
+This is MetaPost, version 2.11 (TeX Live 2025/Debian) (kpathsea version 6.4.1)  29 OCT 2026 21:30
 **decimal_misc.mp
 (./decimal_misc.mp
 >> 0.3333333333333333333333333333333333
@@ -38,6 +38,26 @@ This is MetaPost, version 2.11 (TeX Live 2025/Debian) (kpathsea version 6.4.1)  
 >> true
 >> 0.3333333333333333333333333333333333
 >> (0.9999999999999999999999999999999999,2)
+## a=-1
+! Square root of -0 has been replaced by 0.
+l.16 a:=-1; show sqrt(a*0),
+                            mlog(a*0), a*0++0, 0+-+(a*0), angle(a*0,1), sind...
+Since I don't take square roots of negative numbers,
+I'm zeroing this one. Proceed, with fingers crossed.
+
+>> 0
+! Logarithm of -0 has been replaced by 0.
+l.16 a:=-1; show sqrt(a*0), mlog(a*0),
+                                       a*0++0, 0+-+(a*0), angle(a*0,1), sind...
+Since I don't take logs of non-positive numbers,
+I'm zeroing this one. Proceed, with fingers crossed.
+
+>> 0
+>> 0
+>> 0
+>> 90
+>> 0
+>> 1
 >> 0
 >> "A"
 >> "A"
