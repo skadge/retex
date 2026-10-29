@@ -46,6 +46,11 @@ pub const FATAL_ERROR_STOP: i32 = 3;
 /// `history`: the run stopped on a disaster.
 pub const SYSTEM_ERROR_STOP: i32 = 4;
 
+/// Index of x in [`Mp::bbmin`] and [`Mp::bbmax`] (`mp_x_code`).
+pub const X_CODE: usize = 0;
+/// Index of y (`mp_y_code`).
+pub const Y_CODE: usize = 1;
+
 /// The panic payload with which a fatal error leaves the interpreter
 /// (`mp_jump_out`'s `longjmp`); the library's entry points catch it.
 #[derive(Debug)]
@@ -159,6 +164,17 @@ pub struct Mp {
     /// `spec_head`.
     pub spec_head: NodeId,
 
+    /// `bbmin`: the lower bounds (`mp_minx`, `mp_miny`) computed by
+    /// `path_bbox` and `pen_bbox`, indexed by [`X_CODE`] and [`Y_CODE`].
+    pub bbmin: [Number; 2],
+    /// `bbmax`: the upper bounds (`mp_maxx`, `mp_maxy`).
+    pub bbmax: [Number; 2],
+
+    /// `cur_x`: the offset found by `find_offset`, and other results.
+    pub cur_x: Number,
+    /// `cur_y`.
+    pub cur_y: Number,
+
     /// The globals of "Choosing control points".
     pub choices: crate::choices::State,
     /// The globals of "Measuring paths".
@@ -167,12 +183,17 @@ pub struct Mp {
     pub pens: crate::pens::State,
     /// The globals of "Direction and intersection times".
     pub isect: crate::intersect::State,
+    /// The globals of "Edge structures" (pictures).
+    pub edges: crate::edges::State,
+    /// The globals of the linear equations.
+    pub deps: crate::deps::State,
 }
 
 impl Mp {
     /// An instance with the given number system, before initialization.
     pub fn new(mode: Mode) -> Mp {
         let math = Math::new(mode);
+        let z0 = math.zero();
         let error_line = 79;
         let mut mp = Mp {
             math,
@@ -219,10 +240,16 @@ impl Mp {
             temp_head: NodeId::NULL,
             hold_head: NodeId::NULL,
             spec_head: NodeId::NULL,
+            bbmin: [z0; 2],
+            bbmax: [z0; 2],
+            cur_x: z0,
+            cur_y: z0,
             choices: Default::default(),
             arc: Default::default(),
             pens: Default::default(),
             isect: Default::default(),
+            edges: Default::default(),
+            deps: Default::default(),
         };
         mp.init_internals();
         mp
@@ -704,4 +731,22 @@ impl Mp {
 
     /// `mp_get_x_next`: the next token, expanded.
     pub fn get_x_next(&mut self) {}
+
+    /// `mp_print_variable_name`.
+    pub fn print_variable_name(&mut self, p: NodeId) {
+        let _ = p;
+        todo!("print_variable_name")
+    }
+
+    /// `mp_interesting`: whether a capsule or variable should be shown.
+    pub fn interesting(&mut self, p: NodeId) -> bool {
+        let _ = p;
+        todo!("interesting")
+    }
+
+    /// `mp_set_text_box`: the box of a text node, from its font.
+    pub fn set_text_box(&mut self, p: NodeId) {
+        let _ = p;
+        todo!("set_text_box")
+    }
 }

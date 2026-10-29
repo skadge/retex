@@ -523,6 +523,11 @@ impl Mp {
         )
     }
 
+    /// `mp_get_token_node`.
+    pub fn get_token_node(&mut self) -> NodeId {
+        self.new_node(TOKEN_NODE_TYPE, 0, Ext::None)
+    }
+
     /// `mp_free_node` (any node).
     pub fn free_node(&mut self, p: NodeId) {
         self.nodes.release(p);
