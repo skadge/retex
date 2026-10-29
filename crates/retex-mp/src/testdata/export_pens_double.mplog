@@ -1,0 +1,1010 @@
+status 0
+fig 1 bbox={-2000,-2000,2000,2000} charcode=0 width=0 height=0 depth=0 italcorr=0 filename=fig.0
+ obj 1 outline
+  path:
+    left_x=2.666666666666667 left_y=2 right_x=1 right_y=2 x_coord=1 y_coord=2
+    left_x=3 left_y=-1 right_x=3.067553211398903 right_y=-1 x_coord=3 y_coord=-1
+    left_x=3.135106422797806 left_y=-1 right_x=4.801773089464473 right_y=-0.99999999999999989 x_coord=3.2026596341967091 y_coord=-1
+    left_x=6.4008865447322361 left_y=-1 right_x=8 right_y=-1 x_coord=8 y_coord=-1
+    left_x=6 left_y=2 right_x=4.333333333333333 right_y=2 x_coord=6 y_coord=2
+  pen:
+    left_x=-0.33333333333333337 left_y=0 right_x=0.33333333333333326 right_y=-0.99999999999999989 x_coord=-1 y_coord=-1
+    left_x=1.6666666666666667 left_y=-1 right_x=2.3333333333333335 right_y=0 x_coord=3 y_coord=-1
+    left_x=1.6666666666666665 left_y=1 right_x=0.33333333333333337 right_y=1 x_coord=1 y_coord=2
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1.4907119849998596 sx=0.44721359549995798 rx=0.67082039324993703 ry=0.89442719099991597 sy=0.0001 tx=-1 ty=-1
+ obj 2 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=5 right_y=0 x_coord=5 y_coord=0
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 3 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=3.333333333333333 right_type=endpoint right_x=0 right_y=5 x_coord=0 y_coord=5
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 4 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=3.333333333333333 right_type=endpoint right_x=5 right_y=5 x_coord=5 y_coord=5
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 5 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=3.333333333333333 right_type=endpoint right_x=5 right_y=5 x_coord=5 y_coord=5
+  pen: type=elliptical
+    left_x=5 left_y=4 right_x=3 right_y=9 x_coord=3 y_coord=4
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=3 ty=4
+ obj 6 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=3.333333333333333 right_type=endpoint right_x=5 right_y=5 x_coord=5 y_coord=5
+  pen: type=elliptical
+    left_x=4.9696155060244163 left_y=4.3472963553338611 right_x=2.1317591116653483 right_y=8.9240387650610398 x_coord=3 y_coord=4
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=4.9362711147436009 sx=0.39900877813246322 rx=0.070356013124271088 ry=-0.17589003281067753 sy=0.99752194533115779 tx=3 ty=4
+ obj 7 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=3.333333333333333 right_type=endpoint right_x=5 right_y=5 x_coord=5 y_coord=5
+  pen: type=elliptical
+    left_x=0 left_y=0 right_x=0 right_y=0 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0 sx=1 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 8 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=5 right_y=0 x_coord=5 y_coord=0
+  pen: type=elliptical
+    left_x=5 left_y=0 right_x=0 right_y=0.0001 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 9 outline
+  path:
+    left_x=1.5419013146087528 left_y=6.8474173647137376e-17 right_x=0 right_y=0 x_coord=0 y_coord=0
+    left_x=1 left_y=0 right_x=1.067553211398903 right_y=2.9999652272973087e-18 x_coord=1 y_coord=0
+    left_x=1.135106422797806 left_y=5.6351473412544656e-18 right_x=1.25987177485572 right_y=9.8830065708507561e-18 x_coord=1.2026596341967091 y_coord=7.9351170667957306e-18
+    left_x=1.3170839155147309 left_y=1.1590457327679303e-17 right_x=2.9161973707824949 right_y=5.3096405759609699e-17 x_coord=1.3742960561737416 y_coord=1.3075432738304955e-17
+    left_x=4.4580986853912474 left_y=-6.8474173647137376e-17 right_x=6 right_y=0 x_coord=6 y_coord=0
+    left_x=5 left_y=0 right_x=4.932446788601097 right_y=-2.9999652272973087e-18 x_coord=5 y_coord=0
+    left_x=4.864893577202194 left_y=-5.6351473412544656e-18 right_x=4.7401282251442804 right_y=-9.8830065708507561e-18 x_coord=4.7973403658032909 y_coord=-7.9351170667957306e-18
+    left_x=4.68291608448527 left_y=-1.1590457327679303e-17 right_x=3.0838026292175051 right_y=-5.3096405759609699e-17 x_coord=4.6257039438262595 y_coord=-1.3075432738304955e-17
+  pen:
+    left_x=0.33333333333333343 left_y=-7.4014868308343765e-17 right_x=0.33333333333333343 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=-7.4014868308343765e-17 right_x=0.66666666666666652 right_y=7.4014868308343765e-17 x_coord=1 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.47140452079103184 sx=0.70710678118654746 rx=-1.5700924586837744e-16 ry=0.70710678118654746 sy=0.0001 tx=0 ty=0
+ obj 10 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=5 right_y=0 x_coord=5 y_coord=0
+  pen: type=elliptical
+    left_x=2 left_y=3 right_x=2 right_y=3 x_coord=2 y_coord=3
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0 sx=1 rx=0 ry=0 sy=1 tx=2 ty=3
+ obj 11 fill
+  path:
+    left_x=-7.4014868308343765e-17 left_y=1.6666666666666667 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_x=3.333333333333333 right_y=1.6666666666666667 x_coord=5 y_coord=0
+    left_x=1.6666666666666667 left_y=3.333333333333333 right_x=7.4014868308343765e-17 right_y=3.333333333333333 x_coord=0 y_coord=5
+  htap = nil
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 12 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=5 right_y=0 x_coord=5 y_coord=0
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 13 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=3.333333333333333 right_type=endpoint right_x=0 right_y=5 x_coord=0 y_coord=5
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 14 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=3.333333333333333 right_type=endpoint right_x=5 right_y=5 x_coord=5 y_coord=5
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 15 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=1.6666666666666667 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=3.333333333333333 right_type=endpoint right_x=1 right_y=5 x_coord=1 y_coord=5
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 16 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1.6666666666666667 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=0.66666666666666652 right_type=endpoint right_x=5 right_y=1 x_coord=5 y_coord=1
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 17 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 18 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.63333333333333341 right_y=0.63333333333333341 x_coord=0 y_coord=0
+    left_x=1.2666666666666666 left_y=1.2666666666666666 right_type=endpoint right_x=1.8999999999999999 right_y=1.8999999999999999 x_coord=1.8999999999999999 y_coord=1.8999999999999999
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 19 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.70000000000000018 right_y=0.70000000000000018 x_coord=0 y_coord=0
+    left_x=1.3999999999999999 left_y=1.3999999999999999 right_type=endpoint right_x=2.1000000000000001 right_y=2.1000000000000001 x_coord=2.1000000000000001 y_coord=2.1000000000000001
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 20 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.70000000000000018 right_y=1.7 x_coord=0 y_coord=0
+    left_x=1.3999999999999999 left_y=3.3999999999999995 right_type=endpoint right_x=2.1000000000000001 right_y=5.0999999999999996 x_coord=2.1000000000000001 y_coord=5.0999999999999996
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 21 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=66.666666666666657 right_type=endpoint right_x=100 right_y=100 x_coord=100 y_coord=100
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 22 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=66.666666666666671 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=133.33333333333331 right_type=endpoint right_x=100 right_y=200 x_coord=100 y_coord=200
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 23 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.63333333333333341 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=1.2666666666666666 left_y=66.666666666666657 right_type=endpoint right_x=1.8999999999999999 right_y=100 x_coord=1.8999999999999999 y_coord=100
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 24 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.70000000000000018 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=1.3999999999999999 left_y=66.666666666666657 right_type=endpoint right_x=2.1000000000000001 right_y=100 x_coord=2.1000000000000001 y_coord=100
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 25 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=1.6333333333333335 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=3.2666666666666666 right_type=endpoint right_x=100 right_y=4.9000000000000004 x_coord=100 y_coord=4.9000000000000004
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 26 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=1.7 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=3.3999999999999995 right_type=endpoint right_x=100 right_y=5.0999999999999996 x_coord=100 y_coord=5.0999999999999996
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 27 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=10 right_y=1.7 x_coord=0 y_coord=0
+    left_x=20 left_y=3.3999999999999995 right_type=endpoint right_x=30 right_y=5.0999999999999996 x_coord=30 y_coord=5.0999999999999996
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.40000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 28 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=10 right_y=1.7 x_coord=0 y_coord=0
+    left_x=20 left_y=3.3999999999999995 right_type=endpoint right_x=30 right_y=5.0999999999999996 x_coord=30 y_coord=5.0999999999999996
+  pen: type=elliptical
+    left_x=5 left_y=0 right_x=0 right_y=2 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=1 rx=0 ry=0 sy=0.40000000000000002 tx=0 ty=0
+ obj 29 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=66.666666666666657 right_type=endpoint right_x=100 right_y=100 x_coord=100 y_coord=100
+  pen: type=elliptical
+    left_x=5 left_y=0 right_x=0 right_y=2 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=1 rx=0 ry=0 sy=0.40000000000000002 tx=0 ty=0
+ obj 30 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=66.666666666666657 right_type=endpoint right_x=100 right_y=100 x_coord=100 y_coord=100
+  pen: type=elliptical
+    left_x=5 left_y=0 right_x=0 right_y=0.40000000000000002 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=1 rx=0 ry=0 sy=0.080000000000000002 tx=0 ty=0
+ obj 31 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=66.666666666666657 right_type=endpoint right_x=100 right_y=100 x_coord=100 y_coord=100
+  pen: type=elliptical
+    left_x=5 left_y=0 right_x=0 right_y=0.59999999999999998 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=1 rx=0 ry=0 sy=0.12 tx=0 ty=0
+ obj 32 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=66.666666666666657 right_type=endpoint right_x=100 right_y=100 x_coord=100 y_coord=100
+  pen: type=elliptical
+    left_x=0.40000000000000002 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.080000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 33 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=33.333333333333336 right_y=33.333333333333336 x_coord=0 y_coord=0
+    left_x=66.666666666666657 left_y=66.666666666666657 right_type=endpoint right_x=100 right_y=100 x_coord=100 y_coord=100
+  pen: type=elliptical
+    left_x=0.59999999999999998 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=5 sx=0.12 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 34 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=25 left_y=0 right_x=0 right_y=2 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=12.5 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 35 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=15 left_y=0 right_x=0 right_y=2 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=7.5 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 36 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=16.666666666666668 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=33.333333333333329 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=50 right_y=0 x_coord=50 y_coord=0
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=15 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=7.5 tx=0 ty=0
+ obj 37 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=16.666666666666668 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=33.333333333333329 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=50 right_y=0 x_coord=50 y_coord=0
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=25 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=12.5 tx=0 ty=0
+ obj 38 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=25 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=25 sx=0.080000000000000002 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 39 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=25 left_y=0 right_x=0 right_y=2 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=25 sx=1 rx=0 ry=0 sy=0.080000000000000002 tx=0 ty=0
+ obj 40 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=24.90486745229364 left_y=2.1788935686914543 right_x=-0.17431148549531633 right_y=1.9923893961834911 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=2.9524892361716408 sx=8.4352102446905626 rx=0.73798527086815968 ry=-0.059038821669452769 sy=0.67481681957524497 tx=0 ty=0
+ obj 41 fill
+  path:
+    left_x=-7.4014868308343765e-17 left_y=1.6666666666666667 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_x=3.333333333333333 right_y=1.6666666666666667 x_coord=5 y_coord=0
+    left_x=1.6666666666666667 left_y=3.333333333333333 right_x=7.4014868308343765e-17 right_y=3.333333333333333 x_coord=0 y_coord=5
+  htap = nil
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5 tx=0 ty=0
+ obj 42 fill
+  path:
+    left_x=-7.4014868308343765e-17 left_y=1.6666666666666667 right_x=1.6666666666666667 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=3.333333333333333 left_y=-7.4014868308343765e-17 right_x=3.333333333333333 right_y=1.6666666666666667 x_coord=5 y_coord=0
+    left_x=1.6666666666666667 left_y=3.333333333333333 right_x=7.4014868308343765e-17 right_y=3.333333333333333 x_coord=0 y_coord=5
+  htap = nil
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5.0999999999999996 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=2.5499999999999998 tx=0 ty=0
+ obj 43 fill
+  path:
+    left_x=-1.4527937301631921 left_y=1.4527937301631921 right_x=1.4527937301631921 right_y=-1.4527937301631928 x_coord=0 y_coord=0
+    left_x=3.7929174583704341 left_y=-1.5386438006333789 right_x=7.598194647558266 right_y=3.3118663798313657 x_coord=5 y_coord=0
+    left_x=3.3118663798313657 left_y=7.598194647558266 right_x=-1.5386438006333789 right_y=3.7929174583704341 x_coord=0 y_coord=5
+  htap = nil
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=5.0999999999999996 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+  pen_info: width=5.0999999999999996 sx=0.39215686274509809 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 44 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.5 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.5 sx=2000 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 45 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=4000 left_y=0 right_x=0 right_y=0.01 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=4000 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 46 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=16.666666666666668 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=33.333333333333329 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=50 right_y=0 x_coord=50 y_coord=0
+  pen: type=elliptical
+    left_x=0.01 left_y=0 right_x=0 right_y=4000 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=4000 sx=0.0001 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 47 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=4000 left_y=0 right_x=0 right_y=0 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=4000 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 48 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=16.666666666666668 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=33.333333333333329 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=50 right_y=0 x_coord=50 y_coord=0
+  pen: type=elliptical
+    left_x=0 left_y=0 right_x=0 right_y=4000 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=4000 sx=0.0001 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 49 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=3 left_y=0 right_x=0 right_y=3 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=3 sx=1 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 50 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=0.66666666666666652 right_type=endpoint right_x=0 right_y=1 x_coord=0 y_coord=1
+  pen: type=elliptical
+    left_x=3 left_y=0 right_x=0 right_y=3 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=3 sx=1 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 51 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=0.66666666666666652 right_type=endpoint right_x=0 right_y=1 x_coord=0 y_coord=1
+  pen: type=elliptical
+    left_x=-3 left_y=0 right_x=0 right_y=3 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=3 sx=-1 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 52 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=0.66666666666666652 right_type=endpoint right_x=0 right_y=1 x_coord=0 y_coord=1
+  pen: type=elliptical
+    left_x=-3 left_y=0 right_x=0 right_y=-2 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=3 sx=-1 rx=0 ry=0 sy=-0.66666666666666663 tx=0 ty=0
+ obj 53 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=0.66666666666666652 right_type=endpoint right_x=0 right_y=1 x_coord=0 y_coord=1
+  pen: type=elliptical
+    left_x=0.70710678118654757 left_y=0.70710678118654746 right_x=-0.70710678118654746 right_y=0.70710678118654757 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1 sx=0.70710678118654757 rx=0.70710678118654746 ry=-0.70710678118654746 sy=0.70710678118654757 tx=0 ty=0
+ obj 54 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.15384615384615385 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.15384615384615385 sx=6500 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 55 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.15151515151515152 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.00015151515151515152 tx=0 ty=0
+ obj 56 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.15260186174271326 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.15260186174271326 sx=6553 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 57 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=7.4014868308343765e-17 right_y=16.666666666666668 x_coord=0 y_coord=0
+    left_x=-7.4014868308343765e-17 left_y=33.333333333333329 right_type=endpoint right_x=0 right_y=50 x_coord=0 y_coord=50
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.15257857796765334 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.00015257857796765334 tx=0 ty=0
+ obj 58 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=16.666666666666668 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=33.333333333333329 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=50 right_y=0 x_coord=50 y_coord=0
+  pen: type=elliptical
+    left_x=0.15384615384615385 left_y=0 right_x=0 right_y=1000 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.15384615384615385 sx=1 rx=0 ry=0 sy=6500 tx=0 ty=0
+ obj 59 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=16.666666666666668 right_y=7.4014868308343765e-17 x_coord=0 y_coord=0
+    left_x=33.333333333333329 left_y=-7.4014868308343765e-17 right_type=endpoint right_x=50 right_y=0 x_coord=50 y_coord=0
+  pen: type=elliptical
+    left_x=0.15151515151515152 left_y=0 right_x=0 right_y=1000 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=0.00015151515151515152 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 60 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=-0.01 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 61 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.20000000000000001 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.20000000000000001 sx=5000 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 62 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.050000000000000003 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 63 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.10000000000000001 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 64 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.080000000000000002 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.0001 tx=0 ty=0
+ obj 65 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1000 left_y=0 right_x=0 right_y=0.12 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1000 sx=1 rx=0 ry=0 sy=0.00011999999999999999 tx=0 ty=0
+ obj 66 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.33333333333333343 right_y=0.33333333333333343 x_coord=0 y_coord=0
+    left_x=0.66666666666666652 left_y=0.66666666666666652 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=999.99998476912913 left_y=0.17453292431333681 right_x=-3.4906584862667365e-06 right_y=0.019999999695382582 x_coord=0 y_coord=0
+  color = {0,0,0}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 0
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.17567510255349292 sx=5692.3261761844142 rx=0.99349834880666532 ry=-1.9869966976133309e-05 sy=0.11384652352368828 tx=0 ty=0
+--term--
+This is MetaPost, Version 2.11
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0]
