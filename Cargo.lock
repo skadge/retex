@@ -908,6 +908,7 @@ dependencies = [
  "retex-hyph",
  "retex-kpath",
  "retex-lpeg",
+ "retex-mp",
  "retex-pdf",
 ]
 

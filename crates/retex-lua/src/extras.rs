@@ -1,6 +1,5 @@
 //! LuaTeX's extensions to the standard Lua libraries (LuaTeX manual §4.2):
-//! `md5`, extra `string` and `os` functions, and `unicode.utf8`; and an
-//! `mplib` without MetaPost.
+//! `md5`, extra `string` and `os` functions, and `unicode.utf8`.
 
 use mlua::{Lua, MultiValue, Table, Value, Variadic};
 
@@ -27,22 +26,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     lua.globals().set("md5", md5)?;
-
-    // mplib: retex has no MetaPost. The library is there so that
-    // packages loading luamplib (ProfCollege) work while they draw
-    // nothing; drawing a figure stops with a clear error.
-    let mplib = lua.create_table()?;
-    mplib.set("version", lua.create_function(|_, ()| Ok("2.11"))?)?;
-    mplib.set(
-        "new",
-        lua.create_function(|_, _: MultiValue| -> mlua::Result<()> {
-            Err(mlua::Error::runtime(
-                "retex has no MetaPost (mplib) yet: MetaPost figures \
-                 (luamplib, mplibcode) cannot be drawn",
-            ))
-        })?,
-    )?;
-    lua.globals().set("mplib", mplib)?;
 
     // string extras
     let string: Table = lua.globals().get("string")?;

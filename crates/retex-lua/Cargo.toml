@@ -27,4 +27,5 @@ retex-pdf.workspace = true
 retex-font.workspace = true
 retex-hyph.workspace = true
 retex-lpeg.workspace = true
+retex-mp.workspace = true
 mlua.workspace = true

@@ -1,6 +1,6 @@
-//! retex has no MetaPost, but has `mplib`: luamplib loads (ProfCollege
-//! does at every document, issue #4) and a document that draws no figure
-//! compiles; drawing one stops with an error that says why.
+//! MetaPost through luamplib: `mplib` is retex-mp in process. luamplib
+//! loads (ProfCollege does at every document, issue #4), and figures are
+//! drawn, `btex` labels included.
 
 use std::process::Command;
 
@@ -31,10 +31,37 @@ fn luamplib_loads_without_figures() {
 }
 
 #[test]
-fn figures_stop_with_a_clear_error() {
+fn figures_are_drawn() {
     let log = run(
         "draw",
-        "\\begin{mplibcode}\nbeginfig(1); draw origin--(10,10); endfig;\n\\end{mplibcode}",
+        "\\begin{mplibcode}\nbeginfig(1); draw fullcircle scaled 2cm withcolor red;\n\
+         fill unitsquare scaled 1cm withcolor (0,.5,1); label(btex $x^2$ etex, origin);\n\
+         endfig;\n\\end{mplibcode}",
     );
-    assert!(log.contains("retex has no MetaPost (mplib) yet"), "{log}");
+    assert!(!log.contains("\n! "), "{log}");
+    assert!(!log.contains("Error"), "{log}");
+    assert!(log.contains("Output written"), "{log}");
+}
+
+/// The figures' objects as Lua sees them, against what LuaTeX's mplib
+/// gives for the same code (retex-mp's test data, written by
+/// `export_dump.lua` under `luatex --luaonly`). The double-precision pens
+/// are left out: Debian's LuaTeX computes their pen_info with fused
+/// multiply-adds, which retex does not by default.
+#[test]
+fn lua_objects_match_luatex() {
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-mp/src/testdata");
+    for (src, mode, log) in [
+        ("export_figs.mp", "scaled", "export_figs.mplog"),
+        ("export_figs.mp", "double", "export_figs_double.mplog"),
+        ("export_pens.mp", "scaled", "export_pens.mplog"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--luaonly", "export_dump.lua", src, mode])
+            .current_dir(&data)
+            .output()
+            .unwrap();
+        let want = std::fs::read_to_string(data.join(log)).unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{src} {mode}");
+    }
 }

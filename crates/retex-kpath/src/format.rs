@@ -33,6 +33,8 @@ pub enum FileFormat {
     Pict,
     /// PostScript headers (`.pro`), which luapstricks reads.
     PsHeader,
+    /// MetaPost input files (`.mp`), which mplib reads.
+    Mp,
     /// Files opened with `kpse.find_file(name, "other text files")`.
     Text,
 }
@@ -90,6 +92,7 @@ impl FileFormat {
             FileFormat::Ist => (&["TEXINDEXSTYLE", "INDEXSTYLE"], &[".ist"]),
             FileFormat::Pict => (&["TEXPICTS", "TEXINPUTS"], &[]),
             FileFormat::PsHeader => (&["TEXPSHEADERS", "PSHEADERS"], &[".pro"]),
+            FileFormat::Mp => (&["MPINPUTS"], &[".mp"]),
             // See [`FileFormat::variables`].
             FileFormat::Text => (&[], &[]),
         };

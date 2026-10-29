@@ -25,6 +25,7 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
         "ist" => FileFormat::Ist,
         "graphic/figure" => FileFormat::Pict,
         "PostScript header" => FileFormat::PsHeader,
+        "mp" => FileFormat::Mp,
         _ => return None,
     })
 }
@@ -107,6 +108,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
         })?,
     )?;
+    // The recorder (LuaTeX manual §10.7.2): a file a callback read is a
+    // dependency of the job, for `--watch` and `-recorder`.
+    t.set(
+        "record_input_file",
+        lua.create_function(|lua, name: String| {
+            with_engine(lua, |e| {
+                let p = std::path::PathBuf::from(name);
+                if !e.files.watched.contains(&p) {
+                    e.files.watched.push(p);
+                }
+            })
+        })?,
+    )?;
+    t.set(
+        "record_output_file",
+        lua.create_function(|_, _name: String| Ok(()))?,
+    )?;
     t.set(
         "var_value",
         lua.create_function(|lua, name: String| {
@@ -170,11 +188,26 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "version",
         lua.create_function(|_, ()| Ok("kpathsea version 6.4.1"))?,
     )?;
-    t.set(
-        "new",
-        lua.create_function(|lua, _a: MultiValue| lua.globals().get::<Table>("kpse"))?,
-    )?;
     lua.globals().set("kpse", t)?;
+    // `kpse.new(prog, progname)`: an instance whose methods are the
+    // library's functions (luamplib finds MetaPost files through one).
+    // The program name does not change the search here.
+    lua.load(
+        r#"
+        local kpse = kpse
+        function kpse.new()
+          local o = {}
+          for k, f in pairs(kpse) do
+            if type(f) == "function" and k ~= "new" then
+              o[k] = function(_, ...) return f(...) end
+            end
+          end
+          return o
+        end
+        "#,
+    )
+    .set_name("=[kpse.new]")
+    .exec()?;
 
     // A searcher for `require` that uses kpathsea (inserted after the
     // preload searcher, as LuaTeX does).

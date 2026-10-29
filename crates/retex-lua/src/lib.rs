@@ -29,6 +29,7 @@ mod langlib;
 mod lfslib;
 mod lualib;
 pub mod luaotfload;
+mod mplib;
 mod nestlib;
 pub mod nodelib;
 mod otfaux;
@@ -301,6 +302,7 @@ impl LuaTexHost {
         nodelib::install(&lua)?;
         tokenlib::install(&lua)?;
         extras::install(&lua)?;
+        mplib::install(&lua)?;
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
         fontlib::install(&lua)?;
