@@ -1124,9 +1124,11 @@ impl Mp {
                             None => {
                                 self.wr_fname.push(None);
                                 self.wr_file.push(Vec::new());
+                                self.wr_path.push(None);
                                 self.wr_fname.len() - 1
                             }
                         };
+                        self.open_write_file(&name, n);
                         self.wr_fname[n] = Some(name);
                         self.wr_file[n].clear();
                         n
@@ -1146,12 +1148,54 @@ impl Mp {
         self.flush_cur_exp(v);
     }
 
+    /// `mp_open_write_file`: asks the host where `write` file `n` goes (in
+    /// the library, a file that cannot be written is a fatal error).
+    fn open_write_file(&mut self, s: &str, n: usize) {
+        self.str_scan_file(s.as_bytes());
+        let (nm, a, e) = (
+            self.cur_name.clone(),
+            self.cur_area.clone(),
+            self.cur_ext.clone(),
+        );
+        self.pack_file_name(&nm, &a, &e);
+        let name = self.name_of_file.clone();
+        let path = self
+            .host
+            .find_file(&name, "w", crate::files::FILETYPE_TEXT + n as i32);
+        if path.is_none() {
+            self.prompt_file_name("file name for write output", "");
+        }
+        self.wr_path[n] = path;
+    }
+
     /// Ends a `write` file: its contents go to the host.
     pub fn close_write_file(&mut self, n: usize) {
         if let Some(name) = self.wr_fname[n].take() {
             let data = std::mem::take(&mut self.wr_file[n]);
+            if let Some(path) = self.wr_path[n].take() {
+                self.host.write_file(&path, &data);
+            }
             self.written_files.push((name, data));
         }
+    }
+
+    /// Hands the `write` files still open to the host as they stand, as
+    /// a file on disk would be at the end of a chunk.
+    pub fn sync_write_files(&mut self) {
+        for n in 0..self.wr_fname.len() {
+            if let Some(path) = &self.wr_path[n] {
+                self.host.write_file(path, &self.wr_file[n]);
+            }
+        }
+    }
+
+    /// Keeps a file the job wrote in [`Mp::written_files`], and hands it
+    /// to the host where its `find_file` (mode `w`) puts it.
+    pub fn store_written_file(&mut self, name: String, data: Vec<u8>, ftype: i32) {
+        if let Some(path) = self.host.find_file(&name, "w", ftype) {
+            self.host.write_file(&path, &data);
+        }
+        self.written_files.push((name, data));
     }
 
     /// `mp_do_special`.

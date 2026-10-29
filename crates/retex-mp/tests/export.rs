@@ -173,10 +173,6 @@ fn check(name: &str, mode: Mode, expected: &str) {
         );
     }
     assert_eq!(got.len(), want.len(), "{name} {mode:?}: {got:#?}");
-    // (The banner is not part of the terminal output here.)
-    let term = term
-        .strip_prefix("This is MetaPost, Version 2.11\n")
-        .unwrap();
     assert_eq!(
         String::from_utf8_lossy(&r.term),
         term,

@@ -71,4 +71,11 @@ impl Mp {
             None
         }
     }
+
+    /// mplib's statistics: memory, hash, parameter and file nesting use.
+    /// They are informational: retex-mp tracks the hash only, and the
+    /// current file nesting.
+    pub fn statistics(&self) -> (i64, i64, i64, i64) {
+        (0, self.syms.st_count as i64, 0, self.in_open as i64)
+    }
 }

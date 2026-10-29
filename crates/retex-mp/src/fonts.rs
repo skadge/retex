@@ -1191,7 +1191,7 @@ impl Mp {
         self.print_nl("Font metrics written on ");
         self.print(&metric_file_name);
         self.print_char(b'.');
-        self.written_files.push((metric_file_name, out.0));
+        self.store_written_file(metric_file_name, out.0, crate::files::FILETYPE_METRICS);
     }
 
     /// `@<Compute the ligature/kern program offset and implant the left

@@ -44,6 +44,10 @@ pub struct Options {
     /// `extensions`: 1 enables `runscript`, `maketext` and the scripts of
     /// `btex`.
     pub extensions: i32,
+    /// `print_found_names`: whether input files are shown by the name
+    /// [`Host::find_file`] gave (LuaTeX's mplib) rather than the name
+    /// asked for.
+    pub print_found_names: bool,
 }
 
 impl Default for Options {
@@ -60,6 +64,7 @@ impl Default for Options {
             half_error_line: 50,
             max_print_line: 100,
             extensions: 0,
+            print_found_names: true,
         }
     }
 }
@@ -114,6 +119,7 @@ impl Mp {
         mp.job_name = opts.job_name;
         mp.random_seed = opts.random_seed;
         mp.extensions = opts.extensions;
+        mp.print_found_names = opts.print_found_names;
         // `set_lower_limited_value`.
         mp.error_line = opts.error_line.max(79);
         mp.half_error_line = opts.half_error_line.max(50).min(mp.error_line - 15);
@@ -685,6 +691,10 @@ impl Mp {
         self.tally = 0;
         self.term_offset = 0;
         self.file_offset = 0;
+        // The very first thing printed: the banner.
+        let banner = self.banner.clone();
+        self.term_out.extend_from_slice(banner.as_bytes());
+        self.print_ln();
         self.input_stack.clear();
         self.in_open = FILE_BOTTOM as usize;
         self.open_parens = 0;
@@ -734,6 +744,7 @@ impl Mp {
     }
 
     fn take_result(&mut self) -> RunResult {
+        self.sync_write_files();
         RunResult {
             status: self.history,
             log: std::mem::take(&mut self.log_out),

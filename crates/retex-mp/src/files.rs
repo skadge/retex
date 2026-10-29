@@ -25,6 +25,13 @@ pub trait Host {
         std::fs::read(path).ok()
     }
 
+    /// Writes a file the job wrote (with `write` or the TFM commands)
+    /// where [`Host::find_file`] put it; by default nothing is written,
+    /// and the file is only in [`Mp::written_files`].
+    fn write_file(&mut self, path: &str, data: &[u8]) {
+        let _ = (path, data);
+    }
+
     /// The result of `runscript`, read as MetaPost input. The script may
     /// read the instance's variables through `mp` ([`Mp::get_numeric_value`]
     /// and the others).
@@ -260,6 +267,9 @@ impl Mp {
         let Some(data) = self.host.read_file(&path) else {
             return false;
         };
+        if self.print_found_names {
+            self.name_of_file = path;
+        }
         let i = self.cur_input.index as usize;
         self.input_file[i] = Some(InFile { data, pos: 0 });
         true

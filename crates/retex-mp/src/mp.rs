@@ -278,6 +278,8 @@ pub struct Mp {
     pub job_name: Option<String>,
     /// `extensions`: `runscript` and the scripts of `btex`.
     pub extensions: i32,
+    /// `print_found_names`.
+    pub print_found_names: bool,
     /// The host's callbacks.
     pub host: Box<dyn crate::files::Host>,
     /// The terminal input: the chunk being executed.
@@ -338,6 +340,9 @@ pub struct Mp {
     pub long_help_seen: bool,
     /// `wr_fname`: the names of the `write` files.
     pub wr_fname: Vec<Option<String>>,
+    /// Where the host puts each `write` file ([`crate::files::Host::find_file`]
+    /// with mode `w`).
+    pub wr_path: Vec<Option<String>>,
     /// The `write` files closed so far, and the TFM file of `fontmaking`:
     /// name and contents.
     pub written_files: Vec<(String, Vec<u8>)>,
@@ -472,6 +477,7 @@ impl Mp {
             eg_loc: SymId::NULL,
             job_name: None,
             extensions: 1,
+            print_found_names: false,
             host: Box::new(crate::files::LocalHost),
             term_in: Default::default(),
             reading_preload: false,
@@ -508,6 +514,7 @@ impl Mp {
             last_pending: NodeId::NULL,
             long_help_seen: false,
             wr_fname: Vec::new(),
+            wr_path: Vec::new(),
             written_files: Vec::new(),
             choices: Default::default(),
             arc: Default::default(),
