@@ -74,6 +74,44 @@ fn reruns_until_aux_files_converge() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A scratch file written and read back within the pass (the ProfCollege
+/// manual's `.listing`, written for every code example) is the pass's own
+/// output: its contents changing during the pass is no reason to rerun.
+#[test]
+fn files_written_then_read_in_a_pass_are_not_dependencies() {
+    let dir = std::env::temp_dir().join(format!("retex-passes-scratch-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("scratch.tex"),
+        "\\immediate\\openout2=scratch.tmp \\immediate\\write2{\\message{[A]}}\\immediate\\closeout2\n\
+         \\input scratch.tmp\n\
+         \\immediate\\openout2=scratch.tmp \\immediate\\write2{\\message{[B]}}\\immediate\\closeout2\n\
+         \\input scratch.tmp\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "scratch.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        term.contains("[A]") && term.contains("[B]"),
+        "terminal:\n{term}"
+    );
+    assert!(!err.contains("rerunning"), "stderr:\n{err}");
+    assert!(!err.contains("do not converge"), "stderr:\n{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn runs_bibtex_when_citations_change() {
     if Command::new("bibtex").arg("--version").output().is_err() {

@@ -112,6 +112,19 @@ impl FileState {
     }
 }
 
+/// `path` made absolute against the current directory, without `.`
+/// components, to compare the names a file is opened and read under.
+fn lexical(path: &Path) -> PathBuf {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(path)
+    };
+    abs.components()
+        .filter(|c| !matches!(c, std::path::Component::CurDir))
+        .collect()
+}
+
 /// FNV-1a hash used to detect content changes between passes.
 pub fn content_hash(data: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -123,10 +136,19 @@ pub fn content_hash(data: &[u8]) -> u64 {
 }
 
 impl Engine {
+    /// Whether this pass has opened `path` for writing. What it then reads
+    /// back is its own output, not a dependency on the previous pass (a
+    /// scratch file written and read for every code example, say), so it
+    /// is not recorded for the pass driver.
+    fn written_this_pass(&self, path: &Path) -> bool {
+        let key = lexical(path);
+        self.written_sink.borrow().keys().any(|w| lexical(w) == key)
+    }
+
     /// Reads a whole file, recording it for the pass driver.
     pub fn read_file_recorded(&mut self, path: &Path) -> Option<Vec<u8>> {
         let data = std::fs::read(path).ok();
-        if !self.files.read_log.iter().any(|r| r.path == path) {
+        if !self.files.read_log.iter().any(|r| r.path == path) && !self.written_this_pass(path) {
             self.files.read_log.push(FileRecord {
                 path: path.to_path_buf(),
                 hash: data.as_deref().map(content_hash),
@@ -147,7 +169,7 @@ impl Engine {
             }
             None => return,
         };
-        if self.files.read_log.iter().any(|r| r.path == path) {
+        if self.files.read_log.iter().any(|r| r.path == path) || self.written_this_pass(&path) {
             return;
         }
         let hash = found
