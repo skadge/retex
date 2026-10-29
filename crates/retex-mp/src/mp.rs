@@ -320,6 +320,26 @@ pub struct Mp {
     pub name_of_file: String,
     /// The banner.
     pub banner: String,
+    /// The random seed (`random_seed`; 0 until the first execution).
+    pub random_seed: i32,
+    /// `run_state`: whether the first chunk has been executed.
+    pub run_state: i32,
+    /// `finished`.
+    pub finished: bool,
+    /// The figures shipped out since the last result.
+    pub shipped: Vec<crate::export::Figure>,
+    /// `start_sym`: the `everyjob` symbol.
+    pub start_sym: SymId,
+    /// `last_add_type`.
+    pub last_add_type: i32,
+    /// `last_pending`: the last pending special.
+    pub last_pending: NodeId,
+    /// `long_help_seen`.
+    pub long_help_seen: bool,
+    /// `wr_fname`: the names of the `write` files.
+    pub wr_fname: Vec<Option<String>>,
+    /// The `write` files closed so far: name and contents.
+    pub written_files: Vec<(String, Vec<u8>)>,
 
     /// The globals of "Choosing control points".
     pub choices: crate::choices::State,
@@ -469,6 +489,16 @@ impl Mp {
             quoted_filename: false,
             name_of_file: String::new(),
             banner: "This is MetaPost, Version 2.11".into(),
+            random_seed: 0,
+            run_state: 0,
+            finished: false,
+            shipped: Vec::new(),
+            start_sym: SymId::NULL,
+            last_add_type: 0,
+            last_pending: NodeId::NULL,
+            long_help_seen: false,
+            wr_fname: Vec::new(),
+            written_files: Vec::new(),
             choices: Default::default(),
             arc: Default::default(),
             pens: Default::default(),
@@ -939,7 +969,4 @@ impl Mp {
         self.print_nl("! ");
         self.print(msg);
     }
-
-    /// `mp_close_files_and_terminate`.
-    pub fn close_files_and_terminate(&mut self) {}
 }

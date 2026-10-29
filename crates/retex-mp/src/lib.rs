@@ -4,12 +4,15 @@
 
 pub mod arc;
 pub mod choices;
+pub mod cmds;
 pub mod codes;
 pub mod deps;
 pub mod edges;
 mod envelope;
 pub mod expand;
+pub mod export;
 pub mod files;
+mod init;
 pub mod input;
 pub mod intersect;
 pub mod knot;
@@ -20,8 +23,10 @@ pub mod parse;
 mod pending;
 pub mod pens;
 pub mod scaled;
+pub mod stmt;
 pub mod sym;
 pub mod values;
 pub mod vars;
 
+pub use init::{Options, RunResult};
 pub use mp::*;
