@@ -1345,3 +1345,675 @@ pub fn is_start_or_stop(ty: u16) -> bool {
 pub fn is_stop(ty: u16) -> bool {
     ty >= STOP_CLIP_NODE_TYPE
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mp::LOG_ONLY;
+    use crate::number::Mode;
+
+    fn new_mp(mode: Mode) -> Mp {
+        let mut mp = Mp::new(mode);
+        mp.null_dash = mp.get_dash_node();
+        mp.log_opened = true;
+        mp.selector = LOG_ONLY;
+        mp
+    }
+
+    /// A number given as MetaPost prints it.
+    fn num(mp: &Mp, x: f64) -> Number {
+        match mp.math.mode {
+            Mode::Scaled => mp.math.from_scaled((x * 65536.0).round() as i32),
+            Mode::Double => mp.math.from_double(x),
+        }
+    }
+
+    /// An explicit path: each knot is `[x, y, left_x, left_y, right_x,
+    /// right_y]`.
+    fn path(mp: &mut Mp, cyclic: bool, ks: &[[f64; 6]]) -> KnotId {
+        let ids: Vec<KnotId> = ks.iter().map(|_| mp.new_knot()).collect();
+        for (i, k) in ks.iter().enumerate() {
+            let v: Vec<Number> = k.iter().map(|&x| num(mp, x)).collect();
+            let next = ids[(i + 1) % ids.len()];
+            let kn = mp.km(ids[i]);
+            kn.x_coord = v[0];
+            kn.y_coord = v[1];
+            kn.left_x = v[2];
+            kn.left_y = v[3];
+            kn.right_x = v[4];
+            kn.right_y = v[5];
+            kn.left_type = EXPLICIT;
+            kn.right_type = EXPLICIT;
+            kn.next = next;
+        }
+        if !cyclic {
+            mp.km(ids[0]).left_type = ENDPOINT;
+            mp.km(ids[ids.len() - 1]).right_type = ENDPOINT;
+        }
+        ids[0]
+    }
+
+    /// A polygonal path through `pts`, with straight segments.
+    fn poly(mp: &mut Mp, cyclic: bool, pts: &[(f64, f64)]) -> KnotId {
+        let n = pts.len();
+        let ks: Vec<[f64; 6]> = (0..n)
+            .map(|i| {
+                let (x, y) = pts[i];
+                let (px, py) = pts[(i + n - 1) % n];
+                let (nx, ny) = pts[(i + 1) % n];
+                [
+                    x,
+                    y,
+                    x + (px - x) / 3.0,
+                    y + (py - y) / 3.0,
+                    x + (nx - x) / 3.0,
+                    y + (ny - y) / 3.0,
+                ]
+            })
+            .collect();
+        path(mp, cyclic, &ks)
+    }
+
+    /// `pencircle scaled d`.
+    fn pencircle(mp: &mut Mp, d: f64) -> KnotId {
+        let h = mp.new_knot();
+        let d = num(mp, d);
+        let k = mp.km(h);
+        k.left_x = d;
+        k.right_y = d;
+        k.next = h;
+        k.prev = h;
+        h
+    }
+
+    fn new_pic(mp: &mut Mp) -> NodeId {
+        let h = mp.get_edge_header_node();
+        mp.init_edges(h);
+        h
+    }
+
+    fn append(mp: &mut Mp, h: NodeId, p: NodeId) {
+        let t = mp.obj_tail(h);
+        mp.set_link(t, p);
+        mp.ehm(h).obj_tail = p;
+    }
+
+    fn stroke(mp: &mut Mp, h: NodeId, k: KnotId, pen: KnotId) -> NodeId {
+        let p = mp.new_stroked_node(k);
+        mp.grm(p).pen_p = pen;
+        append(mp, h, p);
+        p
+    }
+
+    fn corners(mp: &mut Mp, h: NodeId) -> String {
+        mp.set_bbox(h, true);
+        let e = mp.eh(h);
+        format!(
+            "({},{}) ({},{})",
+            e.minx.to_string_mp(),
+            e.miny.to_string_mp(),
+            e.maxx.to_string_mp(),
+            e.maxy.to_string_mp()
+        )
+    }
+
+    /// What `print_edges` printed, without the diagnostic's first line.
+    fn shown(mp: &mut Mp, h: NodeId) -> String {
+        mp.log_out.clear();
+        mp.print_edges(h, "", false);
+        let s = String::from_utf8(mp.log_out.clone()).unwrap();
+        s.split_once('\n').unwrap().1.to_string()
+    }
+
+    /// The dash list of `h` as `[start,stop]` pairs.
+    fn dashes(mp: &Mp, h: NodeId) -> Vec<(String, String)> {
+        let mut v = Vec::new();
+        let mut d = mp.dash_list(h);
+        while d != mp.null_dash {
+            v.push((mp.start_x(d).to_string_mp(), mp.stop_x(d).to_string_mp()));
+            d = mp.link(d);
+        }
+        v
+    }
+
+    fn text_node(mp: &mut Mp, wd: f64, ht: f64, dp: f64, t: [f64; 6]) -> NodeId {
+        let mut g = mp.new_gr_obj();
+        g.text_p = Some(Str::from(&b"Ag"[..]));
+        g.width = num(mp, wd);
+        g.height = num(mp, ht);
+        g.depth = num(mp, dp);
+        g.tx = num(mp, t[0]);
+        g.ty = num(mp, t[1]);
+        g.txx = num(mp, t[2]);
+        g.txy = num(mp, t[3]);
+        g.tyx = num(mp, t[4]);
+        g.tyy = num(mp, t[5]);
+        mp.new_node(TEXT_NODE_TYPE, 0, Ext::Gr(Box::new(g)))
+    }
+
+    #[test]
+    fn text_bbox() {
+        // `"Ag" infont "cmr10"`, transformed; observed with mpost 2.11.
+        let mut mp = new_mp(Mode::Scaled);
+        let (wd, ht, dp) = (12.45334, 6.8078, 1.93718);
+        for (t, want) in [
+            (
+                [0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+                "(0,-1.93718) (12.45334,6.8078)",
+            ),
+            (
+                [5.0, -3.0, 1.73206, -1.0, 1.0, 1.73206],
+                "(-1.8078,-6.3553) (28.50705,21.24483)",
+            ),
+            (
+                [0.0, 0.0, -1.0, 0.5, 0.0, 1.0],
+                "(-13.42194,-1.93718) (3.4039,6.8078)",
+            ),
+        ] {
+            let h = new_pic(&mut mp);
+            let p = text_node(&mut mp, wd, ht, dp, t);
+            append(&mut mp, h, p);
+            assert_eq!(corners(&mut mp, h), want);
+            assert_eq!(mp.bblast(h), p);
+        }
+    }
+
+    /// `dashpattern(on 3 off 2 on 1 off 4)`.
+    fn pattern_d(mp: &mut Mp) -> NodeId {
+        let h = new_pic(mp);
+        let pen = pencircle(mp, 0.0);
+        let k = path(
+            mp,
+            false,
+            &[
+                [0.0, 10.0, 0.0, 10.0, 1.0, 10.0],
+                [3.0, 10.0, 2.0, 10.0, 3.0, 10.0],
+            ],
+        );
+        stroke(mp, h, k, pen);
+        let pen = pencircle(mp, 0.0);
+        let k = path(
+            mp,
+            false,
+            &[
+                [5.0, 10.0, 5.0, 10.0, 5.33333, 10.0],
+                [6.0, 10.0, 5.66667, 10.0, 6.0, 10.0],
+            ],
+        );
+        stroke(mp, h, k, pen);
+        h
+    }
+
+    #[test]
+    fn simple_dashes() {
+        // Observed with mpost 2.11: `addto P doublepath (0,0)--(100,0)
+        // dashed dashpattern(on 3 off 2 on 1 off 4) withpen pencircle
+        // scaled 2` shows `dashed (on 3 off 2 on 1 off 4) shifted 0`.
+        let mut mp = new_mp(Mode::Scaled);
+        let d = pattern_d(&mut mp);
+        assert_eq!(mp.make_dashes(d), d);
+        let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(dashes(&mp, d), vec![s("0", "3"), s("5", "6")]);
+        assert_eq!(mp.dash_y(d).to_string_mp(), "10");
+        let off = mp.dash_offset(d);
+        assert!(off.is_zero());
+
+        let pic = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 2.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (100.0, 0.0)]);
+        let q = stroke(&mut mp, pic, k, pen);
+        mp.grm(q).dash_p = d;
+        mp.log_out.clear();
+        mp.print_dash_pattern(q);
+        assert_eq!(
+            String::from_utf8(mp.log_out.clone()).unwrap(),
+            "on 3 off 2 on 1 off 4) shifted 0"
+        );
+        let w = mp.get_pen_scale(pen);
+        assert_eq!(w.to_string_mp(), "2");
+        let e = mp.export_dashes(q, w).unwrap();
+        assert_eq!(e.dashes, vec![3.0, 2.0, 1.0, 4.0]);
+        assert_eq!(e.offset, 0.0);
+    }
+
+    fn nested_dashes(mode: Mode) {
+        // `E = dashpattern(on 6 off 4); F = image(draw (0,0)--(20,0)
+        // dashed E scaled 0.5);` then `dashed F` with `pencircle`:
+        // observed with mpost 2.11 (both number systems), `dashed (on 3
+        // off 2 on 3 off 2 on 3 off 2 on 3 off 2) shifted -15`.
+        let mut mp = new_mp(mode);
+        let e = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 0.0);
+        let k = path(
+            &mut mp,
+            false,
+            &[
+                [0.0, 10.0, 0.0, 10.0, 2.0, 10.0],
+                [6.0, 10.0, 4.0, 10.0, 6.0, 10.0],
+            ],
+        );
+        stroke(&mut mp, e, k, pen);
+        assert_eq!(mp.make_dashes(e), e);
+        let f = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 0.5);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (20.0, 0.0)]);
+        let s = stroke(&mut mp, f, k, pen);
+        mp.grm(s).dash_p = e;
+        mp.grm(s).dash_scale = num(&mp, 0.5);
+        mp.add_edge_ref(e);
+        assert_eq!(mp.make_dashes(f), f);
+        let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            dashes(&mp, f),
+            vec![s("5", "8"), s("10", "13"), s("15", "18"), s("20", "23")]
+        );
+        assert_eq!(mp.dash_y(f).to_string_mp(), "20");
+
+        let pic = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 1.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (100.0, 0.0)]);
+        let q = stroke(&mut mp, pic, k, pen);
+        mp.grm(q).dash_p = f;
+        mp.log_out.clear();
+        mp.print_dash_pattern(q);
+        assert_eq!(
+            String::from_utf8(mp.log_out.clone()).unwrap(),
+            "on 3 off 2 on 3 off 2 on 3 off 2 on 3 off 2) shifted -15"
+        );
+        let w = mp.get_pen_scale(pen);
+        let x = mp.export_dashes(q, w).unwrap();
+        assert_eq!(x.dashes, vec![3.0, 2.0, 3.0, 2.0, 3.0, 2.0, 3.0, 2.0]);
+        assert_eq!(x.offset, 15.0);
+        // Tossing the picture dereferences `F` once.
+        mp.add_edge_ref(f);
+        mp.toss_edges(pic);
+        assert_eq!(mp.edge_ref_count(f), 0);
+    }
+
+    #[test]
+    fn nested_dashes_scaled() {
+        nested_dashes(Mode::Scaled);
+    }
+
+    #[test]
+    fn nested_dashes_double() {
+        nested_dashes(Mode::Double);
+    }
+
+    #[test]
+    fn bad_dash_patterns() {
+        let mut mp = new_mp(Mode::Scaled);
+        // Not monotone in x.
+        let h = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 0.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (10.0, 0.0), (5.0, 0.0)]);
+        stroke(&mut mp, h, k, pen);
+        assert!(mp.make_dashes(h).is_null());
+        let log = String::from_utf8(mp.log_out.clone()).unwrap();
+        assert!(log.contains("! Picture is too complicated to use as a dash pattern."));
+        assert!(log.contains("in x and there must be no overlapping.  This failed"));
+        // Overlapping dashes.
+        mp.log_out.clear();
+        let h = new_pic(&mut mp);
+        for (a, b) in [(0.0, 4.0), (3.0, 6.0)] {
+            let pen = pencircle(&mut mp, 0.0);
+            let k = poly(&mut mp, false, &[(a, 0.0), (b, 0.0)]);
+            stroke(&mut mp, h, k, pen);
+        }
+        assert!(mp.make_dashes(h).is_null());
+        let log = String::from_utf8(mp.log_out.clone()).unwrap();
+        assert!(log.contains("in x and there must be no overlapping.  This failed"));
+        // A filled region.
+        mp.log_out.clear();
+        let h = new_pic(&mut mp);
+        let k = poly(&mut mp, true, &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+        let p = mp.new_fill_node(k);
+        append(&mut mp, h, p);
+        assert!(mp.make_dashes(h).is_null());
+        let log = String::from_utf8(mp.log_out.clone()).unwrap();
+        assert!(log.contains("text, filled regions, or clipping paths.  This time it did"));
+        // Two colors.
+        mp.log_out.clear();
+        let h = new_pic(&mut mp);
+        for (a, b) in [(0.0, 1.0), (3.0, 6.0)] {
+            let pen = pencircle(&mut mp, 0.0);
+            let k = poly(&mut mp, false, &[(a, 0.0), (b, 0.0)]);
+            stroke(&mut mp, h, k, pen);
+        }
+        let last = mp.obj_tail(h);
+        mp.grm(last).red = mp.math.c.unity_t;
+        assert!(mp.make_dashes(h).is_null());
+        let log = String::from_utf8(mp.log_out.clone()).unwrap();
+        assert!(log.contains("be the same color.  I can't handle your color changes"));
+        // An empty picture: no error.
+        mp.log_out.clear();
+        let h = new_pic(&mut mp);
+        assert!(mp.make_dashes(h).is_null());
+        assert!(mp.log_out.is_empty());
+    }
+
+    /// The contour of `addto F contour (0,0)..(10,5)..(3,8)..cycle`, as
+    /// mpost 2.11 shows it.
+    fn contour(mp: &mut Mp) -> KnotId {
+        path(
+            mp,
+            true,
+            &[
+                [0.0, 0.0, -1.9823, 2.8085, 3.71507, -5.26347],
+                [10.0, 5.0, 11.95618, -1.17958, 9.10947, 7.81323],
+                [3.0, 8.0, 5.87007, 9.06372, -0.416, 6.73395],
+            ],
+        )
+    }
+
+    const CONTOUR: &str = "\
+(0,0)..controls (3.71507,-5.26347) and (11.95618,-1.17958)
+ ..(10,5)..controls (9.10947,7.81323) and (5.87007,9.06372)
+ ..(3,8)..controls (-0.416,6.73395) and (-1.9823,2.8085)
+ ..cycle
+";
+
+    const TRIANGLE: &str = "\
+(0,0)..controls (0.33333,0) and (0.66667,0)
+ ..(1,0)..controls (0.66667,0.33333) and (0.33333,0.66667)
+ ..(0,1)..controls (0,0.66667) and (0,0.33333)
+ ..cycle
+";
+
+    #[test]
+    fn print_colored_fills() {
+        // Observed with mpost 2.11 (`show K` of five filled triangles).
+        let mut mp = new_mp(Mode::Scaled);
+        let h = new_pic(&mut mp);
+        let colors: [(i32, [f64; 4]); 5] = [
+            (RGB_MODEL, [0.2, 0.3, 0.4, 0.0]),
+            (GREY_MODEL, [0.5, 0.0, 0.0, 0.0]),
+            (CMYK_MODEL, [0.1, 0.0, 0.0, 0.9]),
+            (RGB_MODEL, [0.0; 4]),
+            (UNINITIALIZED_MODEL, [0.0; 4]),
+        ];
+        for (model, c) in colors {
+            let k = poly(&mut mp, true, &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+            let p = mp.new_fill_node(k);
+            let c: Vec<Number> = c.iter().map(|&x| num(&mp, x)).collect();
+            let g = mp.grm(p);
+            g.color_model = model;
+            g.red = c[0];
+            g.green = c[1];
+            g.blue = c[2];
+            g.black = c[3];
+            append(&mut mp, h, p);
+        }
+        let want = format!(
+            "Filled contour colored (0.2,0.3,0.4):\n{TRIANGLE}\n\
+             Filled contour greyed (0.5):\n{TRIANGLE}\n\
+             Filled contour processcolored (0.1,0,0,0.9):\n{TRIANGLE}\n\
+             Filled contour :\n{TRIANGLE}\n\
+             Filled contour :\n{TRIANGLE}End edges\n\n"
+        );
+        assert_eq!(shown(&mut mp, h), want);
+    }
+
+    /// `C=F; clip C to (5,-5)--(15,-5)--(15,30)--cycle; addto C also F`.
+    fn clipped(mp: &mut Mp) -> NodeId {
+        let h = new_pic(mp);
+        let k = path(
+            mp,
+            true,
+            &[
+                [5.0, -5.0, 8.33333, 6.66667, 8.33333, -5.0],
+                [15.0, -5.0, 11.66667, -5.0, 15.0, 6.66667],
+                [15.0, 30.0, 15.0, 18.33333, 11.66667, 18.33333],
+            ],
+        );
+        let p = mp.new_bounds_node(k, START_CLIP_NODE_TYPE);
+        append(mp, h, p);
+        let k = contour(mp);
+        let p = mp.new_fill_node(k);
+        append(mp, h, p);
+        let p = mp.new_bounds_node(KnotId::NULL, STOP_CLIP_NODE_TYPE);
+        append(mp, h, p);
+        let k = contour(mp);
+        let p = mp.new_fill_node(k);
+        append(mp, h, p);
+        h
+    }
+
+    fn clipped_shown() -> String {
+        format!(
+            "clipping path:
+(5,-5)..controls (8.33333,-5) and (11.66667,-5)
+ ..(15,-5)..controls (15,6.66667) and (15,18.33333)
+ ..(15,30)..controls (11.66667,18.33333) and (8.33333,6.66667)
+ ..cycle
+Filled contour :
+{CONTOUR}
+stop clipping
+Filled contour :
+{CONTOUR}End edges\n\n"
+        )
+    }
+
+    #[test]
+    fn print_clipped_picture() {
+        // Observed with mpost 2.11.
+        let mut mp = new_mp(Mode::Scaled);
+        let h = clipped(&mut mp);
+        assert_eq!(shown(&mut mp, h), clipped_shown());
+    }
+
+    #[test]
+    fn copies() {
+        let mut mp = new_mp(Mode::Scaled);
+        let h = clipped(&mut mp);
+        let first = mp.link(mp.edge_list(h));
+        let third = mp.link(mp.link(first));
+        // One component: the clipping, through its stop node.
+        assert_eq!(mp.skip_1component(first), mp.link(third));
+        assert_eq!(mp.skip_1component(mp.link(first)), third);
+        // A private copy, made when `h` is shared.
+        mp.ehm(h).bblast = mp.link(first);
+        assert_eq!(mp.private_edges(h), h);
+        mp.add_edge_ref(h);
+        let hh = mp.private_edges(h);
+        assert_ne!(hh, h);
+        assert_eq!(mp.edge_ref_count(h), 0);
+        assert_eq!(mp.edge_ref_count(hh), 0);
+        assert_eq!(shown(&mut mp, hh), clipped_shown());
+        let f = mp.link(mp.edge_list(hh));
+        assert_ne!(f, first);
+        assert_ne!(mp.path_p(f), mp.path_p(first));
+        assert_eq!(mp.bblast(hh), mp.link(f));
+        assert_eq!(mp.dash_list(hh), mp.null_dash);
+        // A partial copy: the clipping only.
+        let c = mp.copy_objects(first, mp.link(third));
+        mp.init_bbox(c);
+        let mut n = 0;
+        let mut p = mp.link(mp.edge_list(c));
+        while !p.is_null() {
+            n += 1;
+            p = mp.link(p);
+        }
+        assert_eq!(n, 3);
+        assert_eq!(mp.ty(mp.obj_tail(c)), STOP_CLIP_NODE_TYPE);
+        // A dash list is copied too.
+        let d = pattern_d(&mut mp);
+        mp.make_dashes(d);
+        mp.add_edge_ref(d);
+        let dd = mp.private_edges(d);
+        assert_eq!(dashes(&mp, dd), dashes(&mp, d));
+        assert_eq!(mp.dash_y(dd).to_string_mp(), "10");
+        mp.toss_edges(dd);
+        mp.toss_edges(c);
+        mp.toss_edges(hh);
+        mp.toss_edges(h);
+    }
+
+    #[test]
+    fn new_objects() {
+        let mut mp = new_mp(Mode::Scaled);
+        let unity = mp.math.c.unity_t;
+        mp.set_internal(LINEJOIN, unity.double());
+        mp.set_internal(LINECAP, unity);
+        mp.set_internal(MITERLIMIT, unity.multiply_int(10));
+        let p = mp.new_stroked_node(KnotId::NULL);
+        let g = mp.gr(p);
+        assert_eq!((g.ljoin, g.lcap), (2, 1));
+        assert_eq!(g.miterlim.to_string_mp(), "10");
+        assert_eq!(g.dash_scale, unity);
+        assert_eq!(g.color_model, UNINITIALIZED_MODEL);
+        mp.set_internal(MITERLIMIT, unity.half());
+        let p = mp.new_fill_node(KnotId::NULL);
+        assert_eq!(mp.gr(p).miterlim, unity);
+        assert!(has_color(TEXT_NODE_TYPE) && !has_color(START_CLIP_NODE_TYPE));
+        assert!(has_pen(STROKED_NODE_TYPE) && !has_pen(TEXT_NODE_TYPE));
+        assert!(is_stop(STOP_BOUNDS_NODE_TYPE) && !is_stop(START_BOUNDS_NODE_TYPE));
+    }
+
+    #[test]
+    fn pen_scale() {
+        let mut mp = new_mp(Mode::Scaled);
+        for (d, want) in [(1.0, "1"), (2.0, "2"), (0.5, "0.5"), (0.0, "0")] {
+            let pen = pencircle(&mut mp, d);
+            assert_eq!(mp.get_pen_scale(pen).to_string_mp(), want);
+        }
+        assert!(mp.get_pen_scale(KnotId::NULL).is_zero());
+        let mut mp = new_mp(Mode::Double);
+        let pen = pencircle(&mut mp, 3.0);
+        assert_eq!(mp.get_pen_scale(pen).to_string_mp(), "3");
+    }
+
+    // The bounding boxes below are those observed with mpost 2.11 for
+    // `llcorner` and `urcorner`.
+
+    #[test]
+    #[ignore = "needs arc.rs (path_bbox) and pens.rs (pen_bbox)"]
+    fn stroke_and_fill_bboxes() {
+        let mut mp = new_mp(Mode::Scaled);
+        // `doublepath (0,0)..(20,10) withpen pencircle scaled 2`.
+        let h = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 2.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (20.0, 10.0)]);
+        stroke(&mut mp, h, k, pen);
+        assert_eq!(corners(&mut mp, h), "(-1,-1) (21,11)");
+        // `contour (0,0)..(10,5)..(3,8)..cycle`.
+        let h = new_pic(&mut mp);
+        let k = contour(&mut mp);
+        let p = mp.new_fill_node(k);
+        append(&mut mp, h, p);
+        assert_eq!(corners(&mut mp, h), "(-0.87183,-2.4191) (10.296,8.37639)");
+        // `contour (0,0)--(10,0)--(10,10)--cycle withpen pensquare scaled
+        // 2`.
+        let h = new_pic(&mut mp);
+        let k = poly(&mut mp, true, &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]);
+        let p = mp.new_fill_node(k);
+        let sq = poly(
+            &mut mp,
+            true,
+            &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)],
+        );
+        let mut q = sq;
+        loop {
+            let n = mp.next_knot(q);
+            mp.km(n).prev = q;
+            q = n;
+            if q == sq {
+                break;
+            }
+        }
+        mp.grm(p).pen_p = sq;
+        append(&mut mp, h, p);
+        assert_eq!(corners(&mut mp, h), "(-1,-1) (11,11)");
+        // A round and a squared stroke with `pencircle scaled 4`.
+        let h = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 4.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (10.0, 5.0)]);
+        stroke(&mut mp, h, k, pen);
+        let pen = pencircle(&mut mp, 4.0);
+        let k = poly(&mut mp, false, &[(20.0, 0.0), (30.0, 0.0)]);
+        let s = stroke(&mut mp, h, k, pen);
+        mp.grm(s).lcap = 2;
+        assert_eq!(corners(&mut mp, h), "(-2,-2) (32,7)");
+    }
+
+    #[test]
+    #[ignore = "needs arc.rs (path_bbox) and pens.rs (pen_bbox)"]
+    fn clip_and_bounds_bboxes() {
+        let mut mp = new_mp(Mode::Scaled);
+        let h = clipped(&mut mp);
+        assert_eq!(corners(&mut mp, h), "(-0.87183,-2.4191) (10.296,8.37639)");
+        // `C=P; addto C also F; clip C to (5,-5)--(15,-5)--(15,30)--
+        // (5,30)--cycle`.
+        let h = new_pic(&mut mp);
+        let k = poly(
+            &mut mp,
+            true,
+            &[(5.0, -5.0), (15.0, -5.0), (15.0, 30.0), (5.0, 30.0)],
+        );
+        let p = mp.new_bounds_node(k, START_CLIP_NODE_TYPE);
+        append(&mut mp, h, p);
+        let pen = pencircle(&mut mp, 2.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (20.0, 10.0)]);
+        stroke(&mut mp, h, k, pen);
+        let k = contour(&mut mp);
+        let p = mp.new_fill_node(k);
+        append(&mut mp, h, p);
+        let p = mp.new_bounds_node(KnotId::NULL, STOP_CLIP_NODE_TYPE);
+        append(&mut mp, h, p);
+        assert_eq!(corners(&mut mp, h), "(5,-2.4191) (15,11)");
+        // `B=P; setbounds B to (1,1)--(2,1)--(2,2)--cycle; addto B also
+        // F`, with `truecorners` 0 and 1.
+        let h = new_pic(&mut mp);
+        let k = poly(&mut mp, true, &[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0)]);
+        let p = mp.new_bounds_node(k, START_BOUNDS_NODE_TYPE);
+        append(&mut mp, h, p);
+        let pen = pencircle(&mut mp, 2.0);
+        let k = poly(&mut mp, false, &[(0.0, 0.0), (20.0, 10.0)]);
+        stroke(&mut mp, h, k, pen);
+        let p = mp.new_bounds_node(KnotId::NULL, STOP_BOUNDS_NODE_TYPE);
+        append(&mut mp, h, p);
+        let k = contour(&mut mp);
+        let p = mp.new_fill_node(k);
+        append(&mut mp, h, p);
+        assert_eq!(corners(&mut mp, h), "(-0.87183,-2.4191) (10.296,8.37639)");
+        assert_eq!(mp.eh(h).bbtype, BOUNDS_SET);
+        let unity = mp.math.c.unity_t;
+        mp.set_internal(TRUE_CORNERS, unity);
+        assert_eq!(corners(&mut mp, h), "(-1,-2.4191) (21,11)");
+        assert_eq!(mp.eh(h).bbtype, BOUNDS_UNSET);
+    }
+
+    #[test]
+    #[ignore = "needs pens.rs (pr_pen)"]
+    fn print_dashed_stroke() {
+        // Observed with mpost 2.11.
+        let mut mp = new_mp(Mode::Scaled);
+        let unity = mp.math.c.unity_t;
+        mp.set_internal(LINEJOIN, unity);
+        mp.set_internal(LINECAP, unity);
+        let d = pattern_d(&mut mp);
+        mp.make_dashes(d);
+        let h = new_pic(&mut mp);
+        let pen = pencircle(&mut mp, 2.0);
+        let k = path(
+            &mut mp,
+            false,
+            &[
+                [0.0, 0.0, 0.0, 0.0, 33.33333, 0.0],
+                [100.0, 0.0, 66.66667, 0.0, 100.0, 0.0],
+            ],
+        );
+        let q = stroke(&mut mp, h, k, pen);
+        mp.grm(q).dash_p = d;
+        assert_eq!(
+            shown(&mut mp, h),
+            "Filled pen stroke :
+(0,0)..controls (33.33333,0) and (66.66667,0)
+ ..(100,0)
+dashed (on 3 off 2 on 1 off 4) shifted 0
+round ends, round joins with pen
+pencircle transformed (0,0,2,0,0,2)
+End edges\n\n"
+        );
+    }
+}
