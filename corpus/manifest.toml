@@ -8076,5 +8076,4 @@ name = "gregoriotex-example"
 source = "texlive:gregoriotex.doc"
 sha256 = "4ee42adcf36c86d531502f2158b8f741f13d50e695c13f6a6da0aa5a239f8d63"
 main = "texmf-dist/doc/luatex/gregoriotex/examples/main-lualatex.tex"
-exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'latin'. (babel)                Suggested actions:"
 tags = ["ctan", "scrartcl", "fontspec", "babel", "listings", "minted", "hyperref", "xcolor", "makeidx"]
