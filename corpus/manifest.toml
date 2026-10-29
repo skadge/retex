@@ -8060,3 +8060,13 @@ main = "doc/lualatex/marginalia/marginalia-doc.tex"
 also = ["texlive:marginalia.source@6b0682f455adbd18f0060813939b94223f5890f2eb0072594161704511ca9644"]
 tags = ["ctan", "l3doc", "tikz", "siunitx", "listings", "xcolor", "mathtools", "expl3", "dtx", "large"]
 prepare = ["marginalia-doc-example-getting-started=\\input{marginalia-doc-example-getting-started}", "marginalia-doc-example-mark=\\input{marginalia-doc-example-mark}", "marginalia-doc-example-valign=\\input{marginalia-doc-example-valign}"]
+
+[[entry]]
+name = "profcollege"
+source = "texlive:profcollege.doc"
+sha256 = "523524b23263487ae1dfcea34878ac54b1105f383dc284fb34e154702747d55a"
+main = "doc/latex/profcollege/Docctan/ProfCollege-doc.tex"
+timeout = 1800
+args = ["-shell-escape"]
+tags = ["ctan", "article", "metapost", "luamplib", "tikz", "pstricks", "unicode-math", "babel", "siunitx", "listings", "hyperref", "xcolor", "mathtools", "imakeidx", "tikz-heavy", "figures", "large"]
+prepare = ["ProfCollegeT=\\immediate\\openout1=ProfCollegeT.sty \\immediate\\write1{\\detokenize{\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{ProfCollege}}\\ProcessOptions\\relax\\RequirePackage{ProfCollege}}}\\immediate\\closeout1 \\csname @@end\\endcsname"]

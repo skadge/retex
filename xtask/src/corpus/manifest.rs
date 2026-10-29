@@ -40,6 +40,9 @@ pub struct Entry {
     /// file (a package manual that reads its `.dtx`, which is in the
     /// `.source` archive while the manual is in the `.doc` one).
     pub also: Vec<String>,
+    /// Options both engines get before the document (`-shell-escape` for
+    /// a trusted document that lists a directory through the shell).
+    pub args: Vec<String>,
 }
 
 /// Where an archive is downloaded from.
@@ -168,6 +171,10 @@ impl Entry {
             let also: Vec<String> = self.also.iter().map(|a| quote(a)).collect();
             s.push_str(&format!("also = [{}]\n", also.join(", ")));
         }
+        if !self.args.is_empty() {
+            let args: Vec<String> = self.args.iter().map(|a| quote(a)).collect();
+            s.push_str(&format!("args = [{}]\n", args.join(", ")));
+        }
         let tags: Vec<String> = self.tags.iter().map(|t| quote(t)).collect();
         s.push_str(&format!("tags = [{}]\n", tags.join(", ")));
         if !self.prepare.is_empty() {
@@ -293,6 +300,7 @@ fn parse_unvalidated(text: &str) -> Result<Vec<Entry>> {
             ("tags", Value::List(l)) => entry.tags = l,
             ("prepare", Value::List(l)) => entry.prepare = l,
             ("also", Value::List(l)) => entry.also = l,
+            ("args", Value::List(l)) => entry.args = l,
             (k, _) => return Err(err(&format!("unknown key or wrong type: `{k}`"))),
         }
     }
@@ -437,6 +445,7 @@ mod tests {
             prepare: vec!["a=\\def\\x{y}\\input{b}".into()],
             prelude: None,
             also: vec![format!("texlive:a.source@{HASH}")],
+            args: vec!["-shell-escape".into()],
         };
         let text = format!("# comment\n\n{}", e.to_toml());
         assert_eq!(parse(&text).unwrap(), vec![e]);

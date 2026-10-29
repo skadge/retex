@@ -69,8 +69,10 @@ tags = ["arxiv", "cs", "article", "natbib", "microtype", "hyperref", "xcolor"]
     or \texttt{.source}, an archive of the frozen \TeX{} Live 2025
     repository (\texttt{tlnet-final} on the \TeX{} Live historic archive;
     \var{RETEX_CORPUS_TLNET} selects another mirror), which pins the
-    version of CTAN documentation, as CTAN keeps only the current one;
-    or \texttt{url:}\meta{url}. Entries may share a source.
+    version of CTAN documentation, as CTAN keeps only the current one
+    (a zip file in its documentation, as ProfCollege ships the sources
+    of its manual, is unpacked where it is); or \texttt{url:}\meta{url}.
+    Entries may share a source.
   \item[sha256] of the downloaded archive: \texttt{fetch} refuses an
     archive whose hash differs.
   \item[main] the main file, relative to the archive's root. The engines
@@ -92,6 +94,9 @@ tags = ["arxiv", "cs", "article", "natbib", "microtype", "hyperref", "xcolor"]
     are put next to the main file: the marginalia manual, in the
     \file{.doc} archive, reads its \file{.dtx}, which is in the
     \file{.source} one.
+  \item[args] options both engines get: \opt{-shell-escape} for the
+    ProfCollege manual, which lists directories through the shell. Only
+    for documents from \TeX{} Live's archive, which are trusted.
 \end{description}
 The documents are not in the repository: their licenses vary.
 

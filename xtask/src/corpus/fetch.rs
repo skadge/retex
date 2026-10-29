@@ -228,6 +228,34 @@ pub fn unpack(archive: &Path, dir: &Path) -> Result<()> {
     sanitize_tree(dir)
 }
 
+/// Unpacks the zip files of a TeX Live documentation tree where they are:
+/// some packages ship their manual's sources as a zip (profcollege).
+fn unpack_inner_zips(dir: &Path) -> Result<()> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.is_dir() {
+            unpack_inner_zips(&path)?;
+        } else if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+        {
+            run_tool(
+                Command::new("unzip")
+                    .args(["-q", "-n"])
+                    .arg(&path)
+                    .arg("-d")
+                    .arg(dir),
+                "unzip",
+            )?;
+            sanitize_tree(dir)?;
+        }
+    }
+    Ok(())
+}
+
 /// Removes symbolic links and makes everything readable and writable by
 /// the owner (some archives hold read-only files and directories).
 fn sanitize_tree(dir: &Path) -> Result<()> {
@@ -303,7 +331,10 @@ pub fn ensure(
         }
     }
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let result = unpack(&archive, &tmp);
+    let mut result = unpack(&archive, &tmp);
+    if result.is_ok() && matches!(source, Source::TexLive(_)) {
+        result = unpack_inner_zips(&tmp.join("doc"));
+    }
     let _ = fs::remove_file(&archive);
     if let Err(e) = result {
         let _ = fs::remove_dir_all(&tmp);

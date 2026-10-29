@@ -315,6 +315,7 @@ pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
                 prepare: Vec::new(),
                 prelude: None,
                 also: Vec::new(),
+                args: Vec::new(),
             },
             dir,
         ));

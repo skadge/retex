@@ -303,8 +303,17 @@ pub fn lualatex_version() -> String {
 
 fn reference_key(entry: &Entry, version: &str) -> String {
     format!(
-        "{} {} {} {DRIVER_VERSION} {:?} {:?}",
-        entry.sha256, entry.main, version, entry.prepare, entry.prelude
+        "{} {} {} {DRIVER_VERSION} {:?} {:?}{}",
+        entry.sha256,
+        entry.main,
+        version,
+        entry.prepare,
+        entry.prelude,
+        if entry.args.is_empty() {
+            String::new()
+        } else {
+            format!(" {:?}", entry.args)
+        }
     )
 }
 
@@ -369,7 +378,7 @@ pub fn reference(
         timeout,
         keep: false,
         copy_all: true,
-        extra_args: &[],
+        extra_args: &entry.args,
         between_passes: Some(&tools),
         prepare: &entry.prepare,
         prelude: entry.prelude.as_deref(),
@@ -546,6 +555,7 @@ fn run_entry(
     };
     let shipped = ships_bbl(src, &entry.main);
     let tools = move |work: &Path, job: &str| drive_tools(work, job, shipped);
+    let extra_args: Vec<String> = opts.extra_args.iter().chain(&entry.args).cloned().collect();
     let side = oracle::compile(&Compile {
         engine: &opts.engine,
         src,
@@ -555,7 +565,7 @@ fn run_entry(
         timeout,
         keep: opts.keep,
         copy_all: true,
-        extra_args: &opts.extra_args,
+        extra_args: &extra_args,
         between_passes: if opts.candidate_fixpoint {
             Some(&tools)
         } else {
