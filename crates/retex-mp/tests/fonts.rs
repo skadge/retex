@@ -157,3 +157,20 @@ fn characters_double() {
         "fonts_chars_double.tfm",
     );
 }
+
+/// An illegal design size and dimensions too large for the TFM format
+/// (`fonts_big.mp`; the double system writes the same file).
+#[test]
+fn writing_out_of_range() {
+    for mode in [Mode::Scaled, Mode::Double] {
+        let (mp, log) = run_file(mode, "fonts_big");
+        let want = read("fonts_big.mplog");
+        let want = want.split_once("fonts_big.mp )").unwrap().1;
+        assert!(log.ends_with(want), "{log}");
+        let (_, data) = mp.written_files.last().cloned().unwrap();
+        assert_eq!(
+            data,
+            std::fs::read(testdata().join("fonts_big.tfm")).unwrap()
+        );
+    }
+}
