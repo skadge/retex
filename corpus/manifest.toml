@@ -8070,3 +8070,11 @@ timeout = 1800
 args = ["-shell-escape"]
 tags = ["ctan", "article", "metapost", "luamplib", "tikz", "pstricks", "unicode-math", "babel", "siunitx", "listings", "hyperref", "xcolor", "mathtools", "imakeidx", "tikz-heavy", "figures", "large"]
 prepare = ["ProfCollegeT=\\immediate\\openout1=ProfCollegeT.sty \\immediate\\write1{\\detokenize{\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{ProfCollege}}\\ProcessOptions\\relax\\setrandomseed 1\\relax\\directlua{math.initialseed=1 local seed=math.randomseed seed(1) math.randomseed=function() seed(1) end}\\RequirePackage{ProfCollege}\\RenewDocumentCommand\\CourseNombre{o m}{}\\def\\MPCalculatrice{\\@gobblethree}}}\\immediate\\closeout1 \\csname @@end\\endcsname", "Doc-Dobble-Jeu=\\input{Doc-Dobble-Jeu}"]
+
+[[entry]]
+name = "gregoriotex-example"
+source = "texlive:gregoriotex.doc"
+sha256 = "4ee42adcf36c86d531502f2158b8f741f13d50e695c13f6a6da0aa5a239f8d63"
+main = "texmf-dist/doc/luatex/gregoriotex/examples/main-lualatex.tex"
+exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'latin'. (babel)                Suggested actions:"
+tags = ["ctan", "scrartcl", "fontspec", "babel", "listings", "minted", "hyperref", "xcolor", "makeidx"]
