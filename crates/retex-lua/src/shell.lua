@@ -166,6 +166,37 @@ function os.execute(cmd)
   return wait_status(execute(with_output_directory(cmd)))
 end
 
+-- os.spawn(cmd): runs a program without a shell, from a table of
+-- arguments or a command line split into words (quotes honoured, no
+-- quoting error), and returns its exit code, or nil and a message
+-- (observed with lualatex; gregoriotex runs gregorio so). In restricted
+-- mode the program must be one of shell_escape_commands.
+function os.spawn(cmd)
+  local m = mode()
+  if m == 0 then return nil, "All command execution disabled." end
+  local argv = {}
+  if type(cmd) == "table" then
+    for i, a in ipairs(cmd) do argv[i] = tostring(a) end
+  else
+    argv = words(tostring(cmd))
+  end
+  if #argv == 0 then return nil, "Empty command" end
+  if m == 2 and not allowed(argv[1]) then
+    return nil, "Command execution disabled via shell_escape='p'"
+  end
+  local line = {}
+  for i, a in ipairs(argv) do line[i] = quote(a) end
+  local status, out = in_process(table.concat(argv, " "))
+  if status then
+    os.retex_tool_output(out)
+    return status
+  end
+  local ok, how, code = execute(with_output_directory(table.concat(line, " ")))
+  if how == "exit" then return code end
+  if how == "signal" then return nil, "signal " .. tostring(code) end
+  return ok and 0 or 1
+end
+
 -- `merge_stderr`: also read what the command writes to its standard
 -- error (retex's default mode keeps both out of the terminal).
 local function do_popen(cmd, how, merge_stderr)

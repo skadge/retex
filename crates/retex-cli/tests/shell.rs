@@ -231,3 +231,61 @@ texio.write_nl("log", "SH double " .. tostring(f ~= nil))
         ]
     );
 }
+
+/// `os.spawn` runs a program without a shell (gregoriotex runs gregorio
+/// so): its exit code, the restricted list in the default mode, and no
+/// command injection. Observed with `luatex -ini` on the same input.
+#[test]
+#[cfg(unix)] // ls
+fn spawn_runs_programs_without_a_shell() {
+    let dir = std::env::temp_dir().join(format!("retex-shell-{}-spawn", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r#"\catcode`\{=1 \catcode`\}=2
+\directlua{
+local function show(l, ...) local t = table.pack(...) local s = {}
+  for i = 1, t.n do s[i] = tostring(t[i]) end
+  texio.write_nl("log", "SH " .. l .. " " .. t.n .. ":" .. table.concat(s, ","))
+end
+show("spawn table", os.spawn({"kpsewhich", "no-such-file-xyz.tex"}))
+show("spawn string", os.spawn("kpsewhich 'no-such-file-xyz.tex'"))
+show("spawn found", os.spawn({"kpsewhich", "plain.tex"}))
+show("spawn ls", os.spawn({"ls"}))
+show("spawn injected", os.spawn("kpsewhich x.tex; true"))
+show("end")
+}
+\end
+"#,
+    )
+    .unwrap();
+    let report = |opt: Option<&str>| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+        cmd.arg("-ini");
+        if let Some(o) = opt {
+            cmd.arg(o);
+        }
+        cmd.args(["-interaction=nonstopmode", "t.tex"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let log = std::fs::read_to_string(dir.join("t.log")).unwrap_or_default();
+        log.lines()
+            .filter_map(|l| l.strip_prefix("SH "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let mut want = vec![
+        "spawn table 1:1",
+        "spawn string 1:1",
+        "spawn found 1:0",
+        "spawn ls 2:nil,Command execution disabled via shell_escape='p'",
+        "spawn injected 1:2",
+        "end 0:)",
+    ];
+    assert_eq!(report(None), want);
+    want[3] = "spawn ls 1:0";
+    assert_eq!(report(Some("-shell-escape")), want);
+    let _ = std::fs::remove_dir_all(&dir);
+}
