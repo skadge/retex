@@ -1,0 +1,28 @@
+This is MetaPost, version 2.11 (TeX Live 2025/Debian) (kpathsea version 6.4.1)  29 OCT 2026 21:25
+**decimal_pfc.mp
+(./decimal_pfc.mp (/usr/share/texlive/texmf-dist/metapost/base/plain.mp
+Preloading the plain mem file, version 1.005)
+(/usr/share/texlive/texmf-dist/metapost/profcollege/PfCCalculatrice.mp)
+>> "1.66666666667"
+>> "1.73205080757"
+>> "0.577350269188"
+>> "29.9999999996"
+>> "78.4630409688"
+>> "44.999999999"
+>> 1023.99999999
+>> 1.41421356237
+>> 0.001
+>> 2.25
+>> -8
+>> (-0.25,-137.73004)
+>> (170.3284,10.17124)
+>> 1641
+! A group begun on line 11 never ended.
+<to be read again> 
+                   end
+l.22 end
+        
+I saw a `begingroup' back there that hasn't been matched
+by `endgroup'. So I've inserted `endgroup' now.
+
+ )

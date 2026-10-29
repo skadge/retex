@@ -1,0 +1,21 @@
+tracingonline:=1; delimiters ();
+show scantokens "1/3", scantokens decimal(2/3), length decimal(1/3);
+string s; s := decimal (1/7); show s, scantokens s * 7;
+show decimal 1e20, decimal 123.4500, decimal -0.000000123, decimal (1e5+0.5);
+numeric x,y,w; x+2y=1/3; show x; show y;
+tracingequations:=1; 3x=y+1; show x, y;
+w = 0.1x + 1e-10; show w;
+numeric u[]; u1=1/3u2; u2 = 3u3 + 1/7; show u1;
+show numbersystem, numberprecision;
+show 1e30*1e30, 1e-30*1e-30, (1e30)/(1e-30);
+show floor 2.5, floor -2.5, floor(1e40+0.5), floor 123456789012345678901234567890.5;
+show 2.5*2.5*2.5*2.5*2.5*2.5*2.5*2.5*2.5*2.5;
+show 1/7+1/7+1/7+1/7+1/7+1/7+1/7;
+show 0.1*3 = 0.3, 1/3*3 = 1, 2/3 > 0.6666666666666666666666666666666666;
+show xpart (1/3, 2/3), (1/3,2/3)*3;
+show charcode, char 65.0, char 65, substring (1, 2.5) of "abcdef";
+tracingequations:=0;
+numberprecision:=6;
+show 1/3, 1e5/3, sqrt 3, 3++4, mexp 512, mlog 10, sind 30, cosd 30, angle(1,2);
+numeric a; a = 1/3; numberprecision:=34; show a, a*3, a+0, 1/3;
+end
