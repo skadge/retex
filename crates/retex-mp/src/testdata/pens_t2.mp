@@ -1,0 +1,22 @@
+tracingonline:=1; tracingspecs:=1;
+pen sq; sq = makepen((-1,-1)--(1,-1)--(1,1)--(-1,1)--cycle);
+pen tri; tri = makepen((0,0)--(3,1)--(1,4)--cycle);
+pen oct; oct = makepen((2,0)--(1.4,1.4)--(0,2)--(-1.4,1.4)--(-2,0)--(-1.4,-1.4)--(0,-2)--(1.4,-1.4)--cycle);
+path a; a = (0,0)..controls (5,10) and (15,10)..(20,10)..controls (25,10) and (35,5)..(40,0);
+path b; b = (0,0)..controls (3.3,0) and (6.7,0)..(10,0)..controls (10,3.3) and (10,6.7)..(10,10)..controls (6.7,10) and (3.3,10)..(0,10)..controls (0,6.7) and (0,3.3)..cycle;
+path c; c = (0,0)..controls (3.3,0) and (6.7,0)..(10,0)..controls (8.4,0.3) and (6.6,0.7)..(5,1);
+path d; d = (0,0)..controls (10,10) and (0,10)..(10,0);
+path e; e = (0,0)..controls (30,-7) and (-10,17)..(20,3.5)..controls (21,2) and (25,-1)..(27,8.25);
+show envelope sq of a;
+linejoin:=0; linecap:=0; show envelope tri of c;
+linejoin:=2; linecap:=2; show envelope tri of c;
+linejoin:=0; linecap:=2; miterlimit:=1.2; show envelope tri of c;
+linejoin:=0; miterlimit:=10; show envelope sq of b;
+linejoin:=1; linecap:=1; show envelope tri of b;
+show envelope tri of ((3,3)..controls (3,3) and (3,3)..(3,3));
+show envelope sq of d;
+linejoin:=0; show envelope oct of e;
+linecap:=2; show envelope oct of e;
+show envelope oct of reverse e;
+linejoin:=0; linecap:=0; miterlimit:=1; show envelope tri of e;
+end
