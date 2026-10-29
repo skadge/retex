@@ -26,7 +26,9 @@
 //! decNumber's `ln` is not always correctly rounded: when the exact
 //! logarithm lies within about 0.07 ulp below a rounding boundary,
 //! decNumber may round up (about 1 result in 600 at 34 digits, 1 in 130
-//! at 12 digits). retex rounds correctly, so such last digits differ.
+//! at 12 digits). Its `exp` misses only results within a few ten
+//! thousandths of an ulp of a boundary (2 in 6000). retex rounds both
+//! correctly, so such last digits differ from mpost's.
 
 use std::cell::Cell;
 use std::cmp::Ordering;
