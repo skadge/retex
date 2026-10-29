@@ -35,6 +35,12 @@ for _, name in ipairs{'lib', 'lm', 'mth', 'cm'} do
   out:write('slot_of_name f_i -> ') p(A.slot_of_name(id, 'f_i'))
   out:write('slot_of_name fi -> ') p(A.slot_of_name(id, 'fi'))
   out:write('gid_of_name A -> ') p(A.gid_of_name(id, 'A'))
+  -- The fontloader's metadata (gregoriotex checks its fonts' versions).
+  local sh = font.getfont(id).shared
+  local md = sh and sh.rawdata and sh.rawdata.metadata
+  for _, k in ipairs{'version', 'fontname', 'fullname', 'familyname'} do
+    out:write('metadata ', k, ' -> ') p(md and md[k])
+  end
 end
 out:write('bad id script -> ') p(A.provides_script(9999, 'latn'))
 out:write('bad id feat -> ') p(A.provides_feature(9999, 'latn', 'dflt', 'liga'))

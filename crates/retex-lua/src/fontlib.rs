@@ -103,6 +103,10 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
                     Some(r) => r,
                     None => return Ok(Value::Nil),
                 },
+                b"shared" => match shared_table(lua, f)? {
+                    Some(r) => r,
+                    None => return Ok(Value::Nil),
+                },
                 _ => return Ok(Value::Nil),
             };
             t.raw_set(k, built.clone())?;
@@ -129,6 +133,41 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         t.set("format", "opentype")?;
     }
     Ok(Some(t))
+}
+
+/// The fontloader's `shared.rawdata.metadata` of OpenType font `f`: its
+/// name-table strings `version`, `fontname`, `fullname` and `familyname`
+/// (gregoriotex checks its fonts' versions there).
+fn shared_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
+    let names = with_engine(lua, |e| {
+        let lf = crate::luaotfload::loaded_font(e, f)?;
+        let name = |id: u16| lf.file.name(id).map(str::to_owned);
+        Some([
+            ("version", name(5)),
+            (
+                "fontname",
+                name(6).or_else(|| Some(lf.file.postscript_name())),
+            ),
+            ("fullname", name(4)),
+            // The typographic family when there is one (observed:
+            // Latin Modern Roman, not LM Roman 10).
+            ("familyname", name(16).or_else(|| name(1))),
+        ])
+    })?;
+    let Some(names) = names else {
+        return Ok(None);
+    };
+    let metadata = lua.create_table()?;
+    for (k, v) in names {
+        if let Some(v) = v {
+            metadata.set(k, v)?;
+        }
+    }
+    let rawdata = lua.create_table()?;
+    rawdata.set("metadata", metadata)?;
+    let shared = lua.create_table()?;
+    shared.set("rawdata", rawdata)?;
+    Ok(Some(shared))
 }
 
 /// The fontloader's `resources` of OpenType font `f`: only `unicodes`, the

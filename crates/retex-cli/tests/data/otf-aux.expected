@@ -101,6 +101,10 @@ has_glyph 0x2603 -> 1: false
 slot_of_name f_i -> 1: 64257
 slot_of_name fi -> 1: false
 gid_of_name A -> 1: 34
+metadata version -> 1: Version 5.3.0
+metadata fontname -> 1: LinLibertineO
+metadata fullname -> 1: Linux Libertine O
+metadata familyname -> 1: Linux Libertine O
 == lm
 script latn -> 1: true
 script LATN -> 1: true
@@ -204,6 +208,10 @@ has_glyph 0x2603 -> 1: false
 slot_of_name f_i -> 1: 64257
 slot_of_name fi -> 1: false
 gid_of_name A -> 1: 27
+metadata version -> 1: Version 2.004;PS 2.004;hotconv 1.0.49;makeotf.lib2.0.14853
+metadata fontname -> 1: LMRoman10-Regular
+metadata fullname -> 1: LMRoman10-Regular
+metadata familyname -> 1: Latin Modern Roman
 == mth
 script latn -> 1: true
 script LATN -> 1: true
@@ -307,6 +315,10 @@ has_glyph 0x2603 -> 1: false
 slot_of_name f_i -> 1: 983045
 slot_of_name fi -> 1: false
 gid_of_name A -> 1: 34
+metadata version -> 1: Version 7.051;RELEASE
+metadata fontname -> 1: LibertinusMath-Regular
+metadata fullname -> 1: Libertinus Math Regular
+metadata familyname -> 1: Libertinus Math
 == cm
 script latn -> 1: false
 script LATN -> 1: false
@@ -410,6 +422,10 @@ has_glyph 0x2603 -> 1: false
 slot_of_name f_i -> 1: false
 slot_of_name fi -> 1: false
 gid_of_name A -> 0: 
+metadata version -> 1: nil
+metadata fontname -> 1: nil
+metadata fullname -> 1: nil
+metadata familyname -> 1: nil
 bad id script -> 1: false
 bad id feat -> 1: false
 letterspace true false false version 3.29
