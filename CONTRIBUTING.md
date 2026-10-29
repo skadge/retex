@@ -58,9 +58,15 @@ Allowed sources:
 4. ***TeX: The Program*** (`tex.web`, D. E. Knuth) and the e-TeX change file
    (`etex.ch`). Both are permissively licensed published programs and may be
    used as references for TeX82 and e-TeX semantics.
-   ***METAFONT: The Program*** (`mf.web`, D. E. Knuth) may be used the same
-   way, for the algorithms LuaTeX shares with it (the random number
-   generator behind `math.random` and `tex.uniform_rand`).
+   ***METAFONT: The Program*** (`mf.web`, D. E. Knuth), under the same
+   terms as `tex.web`, may be used the same way: for the algorithms LuaTeX
+   shares with it (the random number generator behind `math.random` and
+   `tex.uniform_rand`) and for MetaPost, which is built on METAFONT.
+   **MetaPost's source** (`mp.w` and the other CWEB files of `mplibdir`,
+   by John Hobby and Taco Hoekwater; in the public domain) may be used as
+   a reference for MetaPost and its `mplib` library. The libraries
+   MetaPost links (MPFR, GMP, decNumber) and LuaTeX's Lua binding of
+   mplib (`lmplib.c`) are not public domain and must not be read.
 5. **TeX macro files and data files** (`latex.ltx`, packages, pattern files,
    fonts). These are inputs that retex reads at run time. They are never
    vendored into the repository.
