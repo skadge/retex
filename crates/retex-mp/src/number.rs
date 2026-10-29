@@ -678,7 +678,8 @@ pub struct Math {
     pub arith_error: bool,
     /// Whether the double system's `pyth_add` and `pyth_sub` compute
     /// `a*a+b*b` with a fused multiply-add, as MetaPost binaries built for
-    /// x86-64-v3 do (Ubuntu's); TeX Live's own binaries do not.
+    /// x86-64-v3 do (Ubuntu's); TeX Live's own binaries do not, and neither
+    /// does retex by default.
     pub fused: bool,
     randoms: [Number; 55],
     j_random: usize,
