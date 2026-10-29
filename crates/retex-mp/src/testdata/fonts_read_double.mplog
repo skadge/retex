@@ -1,0 +1,76 @@
+This is MetaPost, version 2.11 (TeX Live 2025/Debian) (kpathsea version 6.4.1)  29 OCT 2026 20:29
+**fonts_read.mp
+(./fonts_read.mp
+>> (0,-1.9371795654296875)
+>> (12.453338623046875,6.80780029296875)
+>> (0,0)
+>> (17.711441040039062,6.9185028076171875)
+>> (0,0)
+>> (0,0)
+>> (0,0)
+>> (6.129791259765625,6.80780029296875)
+>> (0,0.3611602783203125)
+>> (2.7674102783203125,4.620147705078125)
+>> 9.962646484375
+>> 9.962646484375
+>> 4.9813232421875
+>> "cmr10"
+>> "Ag"
+>> false
+>> false
+>> (0,0)
+>> (4.9813385009765625,4.2894744873046875)
+Missing character: There is no 200 in font cmr10!
+Missing character: There is no 128 in font cmr10!
+>> (0,0)
+>> (4.9813385009765625,4.2894744873046875)
+! Font nosuchfont not usable: TFM file not found.
+l.15 p := "abc" infont "nosuchfont";
+                                     show llcorner p, urcorner p;
+I wasn't able to read the size data for this font so this
+`infont' operation won't produce anything. If the font name
+is right, you might ask an expert to make a TFM file
+
+Missing character: There is no 97 in font nullfont!
+Missing character: There is no 98 in font nullfont!
+Missing character: There is no 99 in font nullfont!
+>> (0,0)
+>> (0,0)
+! Font nosuchfont not usable: TFM file not found.
+l.16 show fontsize "nosuchfont";
+                                
+I wasn't able to read the size data for this font so this
+`infont' operation won't produce anything. If the font name
+is right, you might ask an expert to make a TFM file
+
+>> 0
+! Font nosuchfont not usable: TFM file not found.
+l.17 p := "abc" infont "nosuchfont";
+                                     show fontpart p;
+I wasn't able to read the size data for this font so this
+`infont' operation won't produce anything. If the font name
+is right, you might ask an expert to make a TFM file
+
+Missing character: There is no 97 in font nullfont!
+Missing character: There is no 98 in font nullfont!
+Missing character: There is no 99 in font nullfont!
+>> "nullfont"
+! Font otherfont not usable: TFM file not found.
+l.18 show fontsize "otherfont";
+                               
+I wasn't able to read the size data for this font so this
+`infont' operation won't produce anything. If the font name
+is right, you might ask an expert to make a TFM file
+
+>> 0
+>> Edge structure at line 19:
+"x" infont "cmr10"
+transformed (0,0,1,0,0,1)
+End edges
+
+>> 9.962646484375
+>> "cmr10.tfm"
+>> (-4.2894744873046866,0)
+>> (9.1072741086332663,12.687674907985304)
+>> (0,0)
+>> (2.7674102783203125,1.051605224609375) )

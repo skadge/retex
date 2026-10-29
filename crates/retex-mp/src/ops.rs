@@ -3336,21 +3336,8 @@ impl Mp {
     }
 
     // ------------------------------------------------------------------
-    // To be provided by the lead: the font tables ("Reading font metric
-    // data", "Shipping pictures out") and the PostScript fonts of `glyph`
+    // To be provided by the lead: the PostScript fonts of `glyph`
     // (psout.w and `mp_gr_import`).
-
-    /// `mp->char_exists[c]`: whether character `c` has been shipped out.
-    fn char_exists(&self, c: i32) -> bool {
-        let _ = c;
-        todo!("char_exists")
-    }
-
-    /// `mp->font_dsize[f]`: the design size of font `f`, scaled by 16.
-    fn font_dsize(&self, f: i32) -> i32 {
-        let _ = f;
-        todo!("font_dsize")
-    }
 
     /// `mp_ps_font_parse`.
     fn ps_font_parse(&mut self, f: i32) -> Option<PsFont> {

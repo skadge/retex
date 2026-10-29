@@ -1,0 +1,112 @@
+This is MetaPost, version 2.11 (TeX Live 2025/Debian) (kpathsea version 6.4.1)  29 OCT 2026 20:29
+**fonts_tfm.mp
+(./fonts_tfm.mp
+! Missing , has been inserted.
+<to be read again> 
+                   "m"
+l.9 extensible "e": "t" "m"
+                           , "b", "r";
+I'm processing `extensible c: t,m,b,r'.
+
+! Character c is already in a charlist.
+<to be read again> 
+                   ;
+l.14 charlist "c": "d";
+                       
+It's not legal to label a character more than once.
+So I'll not change anything just now.
+
+>> 0
+! Improper location.
+<to be read again> 
+                   :
+l.15 fontdimen 0:
+                  1;
+I was looking for a known, positive number.
+For safety's sake I'll ignore the present command.
+
+! Extra tokens will be flushed.
+<to be read again> 
+                   :
+l.15 fontdimen 0:
+                  1;
+I've just read as much of that statement as I could fathom,
+so a semicolon should have been next. It's very puzzling...
+but I'll try to get myself back together, by ignoring
+everything up to the next `;'. Please insert a semicolon
+now in front of anything that you don't want me to delete.
+(See Chapter 27 of The METAFONTbook for an example.)
+
+>> 3
+>> "x"
+! Not implemented: (known numeric)*(string).
+<to be read again> 
+                   ;
+l.16 headerbyte 3 "x";
+                      
+I'm afraid I don't know how to apply that operation to that
+combination of types. Continue, and I'll return the second
+argument (see above) as the result of the operation.
+
+>> "x"
+! Improper location.
+<to be read again> 
+                   ;
+l.16 headerbyte 3 "x";
+                      
+I was looking for a known, positive number.
+For safety's sake I'll ignore the present command.
+
+! A primary expression can't begin with `;'.
+<inserted text> 
+                0
+<to be read again> 
+                   ;
+l.17 ligtable "g": "x" kern unknown;
+                                    
+I'm afraid I need some sort of value in order to continue,
+so I've tentatively inserted `0'. You may want to
+delete this zero and insert something else;
+see Chapter 27 of The METAFONTbook for an example.
+
+>> false
+! Improper kern.
+<to be read again> 
+                   ;
+l.17 ligtable "g": "x" kern unknown;
+                                    
+The amount of kern should be a known numeric value.
+I'm zeroing this one. Proceed, with fingers crossed.
+
+! Illegal ligtable step.
+<to be read again> 
+                   foo
+l.18 ligtable "h": "x" foo
+                           3;
+I was looking for `=:' or `kern' here.
+
+! Extra tokens will be flushed.
+<to be read again> 
+                   foo
+<to be read again> 
+                   foo
+l.18 ligtable "h": "x" foo
+                           3;
+I've just read as much of that statement as I could fathom,
+so a semicolon should have been next. It's very puzzling...
+but I'll try to get myself back together, by ignoring
+everything up to the next `;'. Please insert a semicolon
+now in front of anything that you don't want me to delete.
+(See Chapter 27 of The METAFONTbook for an example.)
+
+ )
+ 
+Here is how much of MetaPost's memory you used:
+ 27 strings using 63 characters
+ 1664 bytes of node memory
+ 302 symbolic tokens
+ 6i,49n,0p,103b,1f stack positions out of 16i,98n,4p,200b,4f
+(local label 2:: was missing)
+ 
+(You used 1w,1h,1d,1i,13l,5k,2e,10p metric file positions)
+Font metrics written on fonts_tfm.tfm.

@@ -338,7 +338,8 @@ pub struct Mp {
     pub long_help_seen: bool,
     /// `wr_fname`: the names of the `write` files.
     pub wr_fname: Vec<Option<String>>,
-    /// The `write` files closed so far: name and contents.
+    /// The `write` files closed so far, and the TFM file of `fontmaking`:
+    /// name and contents.
     pub written_files: Vec<(String, Vec<u8>)>,
 
     /// The globals of "Choosing control points".
@@ -355,6 +356,9 @@ pub struct Mp {
     pub deps: crate::deps::State,
     /// The globals of "Doing the operations".
     pub ops: crate::ops::State,
+    /// The globals of "Writing font metric data" and "Reading font
+    /// metric data".
+    pub tfm: crate::fonts::State,
 }
 
 impl Mp {
@@ -364,6 +368,7 @@ impl Mp {
         let z0 = math.zero();
         let isect = crate::intersect::State::new(&math);
         let ops = crate::ops::State::new(&math);
+        let tfm = crate::fonts::State::new(&math);
         let error_line = 79;
         let mut mp = Mp {
             math,
@@ -509,6 +514,7 @@ impl Mp {
             edges: Default::default(),
             deps: Default::default(),
             ops,
+            tfm,
         };
         mp.init_internals();
         // `@<Initialize the input routines@>`, as far as it needs no input.

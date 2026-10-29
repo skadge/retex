@@ -1011,6 +1011,11 @@ impl Mp {
             self.get_x_next();
             self.flush_cur_exp(v);
         } else {
+            let mut c = self.internal_value(CHAR_CODE).round_unscaled() % 256;
+            if c < 0 {
+                c += 256;
+            }
+            self.store_width_info(c);
             let n = self.cur_exp_node();
             self.ship_out(n);
             self.flush_cur_exp(v);
