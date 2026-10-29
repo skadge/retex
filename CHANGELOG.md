@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0-beta.4 (2026-10-29)
+
+TeX Live 2026: the whole corpus checked with it, and with TeX Live 2025.
+
+* The cached LaTeX format is built again when TeX Live changes, not only
+  when retex does.
+* Fonts found in luaotfload's order: the system's before TeX Live's,
+  unless a package (libertine, newtx, newpx, cochineal, XCharter) asks
+  for TeX Live's first with `fonts.names.set_location_precedence`;
+  fontconfig directories inside a TeX tree are not the system's.
+* Hyphenation: no word starts after a hyphen that follows a non-letter,
+  as in LuaTeX.
+* Corpus: the doc package's index style is found in logs whose lines are
+  cut.
+
 ## 1.6.0-beta.3 (2026-10-28)
 
 * Lua: `tex.dimen`, `tex.count` and `tex.skip` (and `tex.getdimen`,

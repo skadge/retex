@@ -127,7 +127,7 @@ More in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)
 
 ## Status
 
-**Status:** 1.6.0-beta.3. Large documents compile
+**Status:** 1.6.0-beta.4. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
