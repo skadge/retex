@@ -1767,7 +1767,7 @@ fn dec_atan(x_orig: Dec, c: &mut dm::Context) -> Dec {
     let mut g = one;
     let mut result = x;
     let mx2 = dm::mul(x, x, c);
-    let mx2 = dm::sub(Dec::ZERO, mx2, c); // decNumberMinus
+    let mx2 = dm::minus(mx2, c);
     for _ in 0..2 * c.digits {
         f = dm::mul(f, mx2, c);
         g = dm::add(g, dint(2), c);
@@ -1808,7 +1808,7 @@ fn dec_atan2(y: Dec, x: Dec, pi: Dec, c: &mut dm::Context) -> Dec {
         Dec::ZERO
     };
     if y.is_negative() {
-        result = dm::sub(Dec::ZERO, result, c); // decNumberMinus
+        result = dm::minus(result, c);
     }
     result
 }

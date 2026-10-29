@@ -1234,6 +1234,14 @@ pub fn plus(a: Dec, ctx: &mut Context) -> Dec {
     finish(neg, a.big(), a.exp as i64, false, ctx, round)
 }
 
+/// `decNumberMinus`: `0 - a`, the zero with the exponent of `a`.
+pub fn minus(a: Dec, ctx: &mut Context) -> Dec {
+    if a.kind != Kind::Finite {
+        return sub(Dec::ZERO, a, ctx);
+    }
+    sub(Dec::finite(false, 0, a.exp as i64), a, ctx)
+}
+
 /// `decNumberReduce`: plus, then without trailing zeros (a zero gets
 /// exponent 0).
 pub fn reduce(a: Dec, ctx: &mut Context) -> Dec {
@@ -1925,6 +1933,7 @@ mod tests {
             "divide",
             "exp",
             "ln",
+            "minus",
             "multiply",
             "plus",
             "power",
@@ -2070,6 +2079,7 @@ mod tests {
                     "squareroot" => sqrt(ops[0], &mut c),
                     "abs" => abs(ops[0], &mut c),
                     "plus" => plus(ops[0], &mut c),
+                    "minus" => minus(ops[0], &mut c),
                     "reduce" => reduce(ops[0], &mut c),
                     "trim" => ops[0].trim(),
                     "tointegral" => to_integral_value(ops[0], c.round),
