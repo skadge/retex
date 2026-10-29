@@ -12,8 +12,10 @@ pub mod knot;
 mod mp;
 pub mod node;
 pub mod number;
+mod pending;
 pub mod pens;
 pub mod scaled;
 pub mod sym;
+pub mod vars;
 
 pub use mp::*;

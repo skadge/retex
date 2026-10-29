@@ -9,7 +9,7 @@ use crate::codes::*;
 use crate::knot::{KnotId, Knots};
 use crate::node::{NodeId, Nodes, Str};
 use crate::number::{Math, MathError, Mode, Number};
-use crate::sym::Symbols;
+use crate::sym::{SymId, Symbols};
 
 /// `selector`: printing goes to a string.
 pub const NEW_STRING: u32 = 0;
@@ -175,6 +175,43 @@ pub struct Mp {
     /// `cur_y`.
     pub cur_y: Number,
 
+    /// `char_class`: the class of each character.
+    pub char_class: [u8; 256],
+    /// The save stack (`save_ptr`), most recent last.
+    pub save_stack: Vec<crate::vars::SaveItem>,
+    /// `frozen_bad_vardef` and the other frozen symbols.
+    pub frozen_bad_vardef: SymId,
+    /// `frozen_colon`.
+    pub frozen_colon: SymId,
+    /// `frozen_end_def`.
+    pub frozen_end_def: SymId,
+    /// `frozen_end_for`.
+    pub frozen_end_for: SymId,
+    /// `frozen_end_group`.
+    pub frozen_end_group: SymId,
+    /// `frozen_etex`.
+    pub frozen_etex: SymId,
+    /// `frozen_fi`.
+    pub frozen_fi: SymId,
+    /// `frozen_inaccessible`.
+    pub frozen_inaccessible: SymId,
+    /// `frozen_left_bracket`.
+    pub frozen_left_bracket: SymId,
+    /// `frozen_mpx_break`.
+    pub frozen_mpx_break: SymId,
+    /// `frozen_repeat_loop`.
+    pub frozen_repeat_loop: SymId,
+    /// `frozen_right_delimiter`.
+    pub frozen_right_delimiter: SymId,
+    /// `frozen_semicolon`.
+    pub frozen_semicolon: SymId,
+    /// `frozen_slash`.
+    pub frozen_slash: SymId,
+    /// `frozen_undefined`.
+    pub frozen_undefined: SymId,
+    /// `frozen_dump`.
+    pub frozen_dump: SymId,
+
     /// The globals of "Choosing control points".
     pub choices: crate::choices::State,
     /// The globals of "Measuring paths".
@@ -244,6 +281,24 @@ impl Mp {
             bbmax: [z0; 2],
             cur_x: z0,
             cur_y: z0,
+            char_class: [0; 256],
+            save_stack: Vec::new(),
+            frozen_bad_vardef: SymId::NULL,
+            frozen_colon: SymId::NULL,
+            frozen_end_def: SymId::NULL,
+            frozen_end_for: SymId::NULL,
+            frozen_end_group: SymId::NULL,
+            frozen_etex: SymId::NULL,
+            frozen_fi: SymId::NULL,
+            frozen_inaccessible: SymId::NULL,
+            frozen_left_bracket: SymId::NULL,
+            frozen_mpx_break: SymId::NULL,
+            frozen_repeat_loop: SymId::NULL,
+            frozen_right_delimiter: SymId::NULL,
+            frozen_semicolon: SymId::NULL,
+            frozen_slash: SymId::NULL,
+            frozen_undefined: SymId::NULL,
+            frozen_dump: SymId::NULL,
             choices: Default::default(),
             arc: Default::default(),
             pens: Default::default(),
@@ -731,18 +786,6 @@ impl Mp {
 
     /// `mp_get_x_next`: the next token, expanded.
     pub fn get_x_next(&mut self) {}
-
-    /// `mp_print_variable_name`.
-    pub fn print_variable_name(&mut self, p: NodeId) {
-        let _ = p;
-        todo!("print_variable_name")
-    }
-
-    /// `mp_interesting`: whether a capsule or variable should be shown.
-    pub fn interesting(&mut self, p: NodeId) -> bool {
-        let _ = p;
-        todo!("interesting")
-    }
 
     /// `mp_set_text_box`: the box of a text node, from its font.
     pub fn set_text_box(&mut self, p: NodeId) {
