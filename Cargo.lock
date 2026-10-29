@@ -912,6 +912,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "retex-mp"
+version = "1.6.0-beta.5"
+
+[[package]]
 name = "retex-odf"
 version = "1.6.0-beta.5"
 dependencies = [

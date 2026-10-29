@@ -1,0 +1,707 @@
+//! The MetaPost instance (`MP_instance`): its global state, printing,
+//! error reporting and diagnostics (`mp.w`, "On-line and off-line
+//! printing", "Reporting errors").
+//!
+//! The other modules add methods to [`Mp`]; each keeps the globals that
+//! only it uses in a `State` of its own, a field of [`Mp`].
+
+use crate::codes::*;
+use crate::knot::{KnotId, Knots};
+use crate::node::{NodeId, Nodes, Str};
+use crate::number::{Math, MathError, Mode, Number};
+use crate::sym::Symbols;
+
+/// `selector`: printing goes to a string.
+pub const NEW_STRING: u32 = 0;
+/// `selector`: printing for `show_context`.
+pub const PSEUDO: u32 = 2;
+/// `selector`: printing goes nowhere.
+pub const NO_PRINT: u32 = 3;
+/// `selector`: the terminal only.
+pub const TERM_ONLY: u32 = 4;
+/// `selector`: the transcript only.
+pub const LOG_ONLY: u32 = 5;
+/// `selector`: the terminal and the transcript.
+pub const TERM_AND_LOG: u32 = 6;
+/// `selector`: the first write file.
+pub const WRITE_FILE: u32 = 7;
+
+/// `interaction`: omits all stops and terminal output.
+pub const BATCH_MODE: i32 = 1;
+/// `interaction`: omits all stops.
+pub const NONSTOP_MODE: i32 = 2;
+/// `interaction`: omits error stops.
+pub const SCROLL_MODE: i32 = 3;
+/// `interaction`: stops at every opportunity.
+pub const ERROR_STOP_MODE: i32 = 4;
+
+/// `history`: nothing amiss yet.
+pub const SPOTLESS: i32 = 0;
+/// `history`: a diagnostic was begun.
+pub const WARNING_ISSUED: i32 = 1;
+/// `history`: an error was reported.
+pub const ERROR_MESSAGE_ISSUED: i32 = 2;
+/// `history`: the run stopped early.
+pub const FATAL_ERROR_STOP: i32 = 3;
+/// `history`: the run stopped on a disaster.
+pub const SYSTEM_ERROR_STOP: i32 = 4;
+
+/// The panic payload with which a fatal error leaves the interpreter
+/// (`mp_jump_out`'s `longjmp`); the library's entry points catch it.
+#[derive(Debug)]
+pub struct JumpOut;
+
+/// An internal quantity (`mp_internal`).
+#[derive(Clone, Debug, Default)]
+pub struct Internal {
+    /// `v.type`: [`KNOWN`] or [`STRING_TYPE`].
+    pub ty: u16,
+    /// Its numeric value.
+    pub n: Number,
+    /// Its string value.
+    pub s: Option<Str>,
+    /// Its name (`intname`).
+    pub name: Vec<u8>,
+}
+
+/// A MetaPost instance.
+pub struct Mp {
+    /// The arithmetic.
+    pub math: Math,
+    /// The knot arena.
+    pub knots: Knots,
+    /// The node arena.
+    pub nodes: Nodes,
+    /// The symbol tables.
+    pub syms: Symbols,
+    /// The internal quantities, by number (0 unused).
+    pub internal: Vec<Internal>,
+    /// `int_ptr`: the largest internal defined so far.
+    pub int_ptr: usize,
+
+    /// Where printing goes.
+    pub selector: u32,
+    /// `old_setting`.
+    pub old_setting: u32,
+    /// Characters printed recently.
+    pub tally: i32,
+    /// Characters on the current terminal line.
+    pub term_offset: u32,
+    /// Characters on the current transcript line.
+    pub file_offset: u32,
+    /// The circular buffer of pseudoprinting.
+    pub trick_buf: Vec<u8>,
+    /// `trick_count`.
+    pub trick_count: i32,
+    /// `first_count`.
+    pub first_count: i32,
+    /// `max_print_line`.
+    pub max_print_line: u32,
+    /// `error_line`.
+    pub error_line: i32,
+    /// `half_error_line`.
+    pub half_error_line: i32,
+    /// Whether characters above 127 are printed as they are.
+    pub utf8_mode: bool,
+    /// What went to the terminal (mplib's `term` stream).
+    pub term_out: Vec<u8>,
+    /// What went to the transcript (`log`).
+    pub log_out: Vec<u8>,
+    /// What went to the error stream (`error`).
+    pub err_out: Vec<u8>,
+    /// The string being built (`cur_string`, for [`NEW_STRING`]).
+    pub cur_string: Vec<u8>,
+    /// Whether the transcript is open.
+    pub log_opened: bool,
+    /// The write files' contents, by selector offset.
+    pub wr_file: Vec<Vec<u8>>,
+
+    /// `interaction`.
+    pub interaction: i32,
+    /// `noninteractive`: always, in the library.
+    pub noninteractive: bool,
+    /// `halt_on_error`.
+    pub halt_on_error: bool,
+    /// `file_line_error_style`.
+    pub file_line_error_style: bool,
+    /// `history`.
+    pub history: i32,
+    /// Errors since the last statement ended.
+    pub error_count: i32,
+    /// Whether to show `err_help`.
+    pub use_err_help: bool,
+    /// The help set by `errhelp`.
+    pub err_help: Option<Str>,
+    /// `OK_to_interrupt`.
+    pub ok_to_interrupt: bool,
+
+    /// `path_tail`: set by [`Mp::htap_ypoc`].
+    pub path_tail: KnotId,
+    /// `null_dash`, `dep_head` and the other static nodes of
+    /// "Memory layout".
+    pub null_dash: NodeId,
+    /// `dep_head`.
+    pub dep_head: NodeId,
+    /// `inf_val`.
+    pub inf_val: NodeId,
+    /// `zero_val`.
+    pub zero_val: NodeId,
+    /// `temp_val`.
+    pub temp_val: NodeId,
+    /// `end_attr`.
+    pub end_attr: NodeId,
+    /// `bad_vardef`.
+    pub bad_vardef: NodeId,
+    /// `temp_head`.
+    pub temp_head: NodeId,
+    /// `hold_head`.
+    pub hold_head: NodeId,
+    /// `spec_head`.
+    pub spec_head: NodeId,
+
+    /// The globals of "Choosing control points".
+    pub choices: crate::choices::State,
+    /// The globals of "Measuring paths".
+    pub arc: crate::arc::State,
+    /// The globals of pens and envelopes.
+    pub pens: crate::pens::State,
+    /// The globals of "Direction and intersection times".
+    pub isect: crate::intersect::State,
+}
+
+impl Mp {
+    /// An instance with the given number system, before initialization.
+    pub fn new(mode: Mode) -> Mp {
+        let math = Math::new(mode);
+        let error_line = 79;
+        let mut mp = Mp {
+            math,
+            knots: Knots::new(),
+            nodes: Nodes::new(),
+            syms: Symbols::new(),
+            internal: Vec::new(),
+            int_ptr: 0,
+            selector: TERM_ONLY,
+            old_setting: 0,
+            tally: 0,
+            term_offset: 0,
+            file_offset: 0,
+            trick_buf: vec![0; error_line as usize + 1],
+            trick_count: 0,
+            first_count: 0,
+            max_print_line: 100,
+            error_line,
+            half_error_line: error_line / 2 + 5,
+            utf8_mode: false,
+            term_out: Vec::new(),
+            log_out: Vec::new(),
+            err_out: Vec::new(),
+            cur_string: Vec::new(),
+            log_opened: false,
+            wr_file: Vec::new(),
+            interaction: ERROR_STOP_MODE,
+            noninteractive: true,
+            halt_on_error: false,
+            file_line_error_style: false,
+            history: FATAL_ERROR_STOP,
+            error_count: 0,
+            use_err_help: false,
+            err_help: None,
+            ok_to_interrupt: true,
+            path_tail: KnotId::NULL,
+            null_dash: NodeId::NULL,
+            dep_head: NodeId::NULL,
+            inf_val: NodeId::NULL,
+            zero_val: NodeId::NULL,
+            temp_val: NodeId::NULL,
+            end_attr: NodeId::NULL,
+            bad_vardef: NodeId::NULL,
+            temp_head: NodeId::NULL,
+            hold_head: NodeId::NULL,
+            spec_head: NodeId::NULL,
+            choices: Default::default(),
+            arc: Default::default(),
+            pens: Default::default(),
+            isect: Default::default(),
+        };
+        mp.init_internals();
+        mp
+    }
+
+    fn init_internals(&mut self) {
+        let max = 2 * GTROFFMODE as usize;
+        let z = self.math.zero();
+        self.internal = vec![
+            Internal {
+                ty: 0,
+                n: z,
+                s: None,
+                name: Vec::new()
+            };
+            max + 1
+        ];
+        for i in 1..=GTROFFMODE as usize {
+            self.internal[i].ty = KNOWN;
+        }
+        for i in [
+            OUTPUT_FORMAT,
+            OUTPUT_FILENAME,
+            OUTPUT_FORMAT_OPTIONS,
+            OUTPUT_TEMPLATE,
+            NUMBER_SYSTEM,
+            JOB_NAME,
+        ] {
+            self.internal[i as usize].ty = STRING_TYPE;
+        }
+        self.int_ptr = GTROFFMODE as usize;
+    }
+
+    /// `internal_value`.
+    pub fn internal_value(&self, i: u16) -> Number {
+        self.internal[i as usize].n
+    }
+
+    /// `set_internal_from_number`.
+    pub fn set_internal(&mut self, i: u16, v: Number) {
+        self.internal[i as usize].n = v;
+    }
+
+    // ------------------------------------------------------------------
+    // Printing.
+
+    fn wterm(&mut self, s: &[u8]) {
+        self.term_out.extend_from_slice(s);
+    }
+
+    fn wlog(&mut self, s: &[u8]) {
+        self.log_out.extend_from_slice(s);
+    }
+
+    /// `mp_print_ln`.
+    pub fn print_ln(&mut self) {
+        match self.selector {
+            TERM_AND_LOG => {
+                self.wterm(b"\n");
+                self.wlog(b"\n");
+                self.term_offset = 0;
+                self.file_offset = 0;
+            }
+            LOG_ONLY => {
+                self.wlog(b"\n");
+                self.file_offset = 0;
+            }
+            TERM_ONLY => {
+                self.wterm(b"\n");
+                self.term_offset = 0;
+            }
+            NO_PRINT | PSEUDO | NEW_STRING => {}
+            s => {
+                let i = (s - WRITE_FILE) as usize;
+                self.wr_file[i].push(b'\n');
+            }
+        }
+    }
+
+    /// `mp_print_visible_char`.
+    fn print_visible_char(&mut self, s: u8) {
+        match self.selector {
+            TERM_AND_LOG => {
+                self.wterm(&[s]);
+                self.wlog(&[s]);
+                self.term_offset += 1;
+                self.file_offset += 1;
+                if self.term_offset == self.max_print_line {
+                    self.wterm(b"\n");
+                    self.term_offset = 0;
+                }
+                if self.file_offset == self.max_print_line {
+                    self.wlog(b"\n");
+                    self.file_offset = 0;
+                }
+            }
+            LOG_ONLY => {
+                self.wlog(&[s]);
+                self.file_offset += 1;
+                if self.file_offset == self.max_print_line {
+                    self.print_ln();
+                }
+            }
+            TERM_ONLY => {
+                self.wterm(&[s]);
+                self.term_offset += 1;
+                if self.term_offset == self.max_print_line {
+                    self.print_ln();
+                }
+            }
+            NO_PRINT => {}
+            PSEUDO => {
+                if self.tally < self.trick_count {
+                    let i = (self.tally % self.error_line) as usize;
+                    self.trick_buf[i] = s;
+                }
+            }
+            NEW_STRING => self.cur_string.push(s),
+            sel => {
+                let i = (sel - WRITE_FILE) as usize;
+                self.wr_file[i].push(s);
+            }
+        }
+        self.tally += 1;
+    }
+
+    /// `mp_print_char`.
+    pub fn print_char(&mut self, k: u8) {
+        if self.utf8_mode || self.selector < PSEUDO || self.selector >= WRITE_FILE {
+            self.print_visible_char(k);
+        } else if k < b' ' || k == 127 {
+            self.print("^^");
+            if k < 0o100 {
+                self.print_visible_char(k + 0o100);
+            } else if k < 0o200 {
+                self.print_visible_char(k - 0o100);
+            } else {
+                let hex = |l: u8| if l < 10 { b'0' + l } else { b'a' + l - 10 };
+                self.print_visible_char(hex(k / 16));
+                self.print_visible_char(hex(k % 16));
+            }
+        } else {
+            self.print_visible_char(k);
+        }
+    }
+
+    /// `mp_do_print`.
+    pub fn print_bytes(&mut self, s: &[u8]) {
+        if self.selector == NEW_STRING {
+            self.cur_string.extend_from_slice(s);
+        } else {
+            for &c in s {
+                self.print_char(c);
+            }
+        }
+    }
+
+    /// `mp_print`.
+    pub fn print(&mut self, s: &str) {
+        self.print_bytes(s.as_bytes());
+    }
+
+    /// `mp_print_str`.
+    pub fn print_str(&mut self, s: &[u8]) {
+        self.print_bytes(s);
+    }
+
+    /// `mp_print_nl`.
+    pub fn print_nl(&mut self, s: &str) {
+        match self.selector {
+            TERM_AND_LOG => {
+                if self.term_offset > 0 || self.file_offset > 0 {
+                    self.print_ln();
+                }
+            }
+            LOG_ONLY => {
+                if self.file_offset > 0 {
+                    self.print_ln();
+                }
+            }
+            TERM_ONLY => {
+                if self.term_offset > 0 {
+                    self.print_ln();
+                }
+            }
+            _ => {}
+        }
+        self.print(s);
+    }
+
+    /// `mp_print_int`.
+    pub fn print_int(&mut self, n: i64) {
+        self.print(&n.to_string());
+    }
+
+    /// `mp_print_dd`: two digits.
+    pub fn print_dd(&mut self, n: i32) {
+        let n = n.abs() % 100;
+        self.print_char(b'0' + (n / 10) as u8);
+        self.print_char(b'0' + (n % 10) as u8);
+    }
+
+    /// `print_number`.
+    pub fn print_number(&mut self, n: Number) {
+        let s = n.to_string_mp();
+        self.print(&s);
+    }
+
+    /// `mp_print_two`: `(x,y)`.
+    pub fn print_two(&mut self, x: Number, y: Number) {
+        self.print_char(b'(');
+        self.print_number(x);
+        self.print_char(b',');
+        self.print_number(y);
+        self.print_char(b')');
+    }
+
+    // ------------------------------------------------------------------
+    // Diagnostics.
+
+    /// `mp_begin_diagnostic`.
+    pub fn begin_diagnostic(&mut self) {
+        self.old_setting = self.selector;
+        if self.internal_value(TRACING_ONLINE).nonpositive() && self.selector == TERM_AND_LOG {
+            self.selector -= 1;
+            if self.history == SPOTLESS {
+                self.history = WARNING_ISSUED;
+            }
+        }
+    }
+
+    /// `mp_end_diagnostic`.
+    pub fn end_diagnostic(&mut self, blank_line: bool) {
+        self.print_nl("");
+        if blank_line {
+            self.print_ln();
+        }
+        self.selector = self.old_setting;
+    }
+
+    /// `mp_print_diagnostic`.
+    pub fn print_diagnostic(&mut self, s: &str, t: &str, nuline: bool) {
+        self.begin_diagnostic();
+        if nuline {
+            self.print_nl(s);
+        } else {
+            self.print(s);
+        }
+        self.print(" at line ");
+        let l = self.true_line();
+        self.print_int(l as i64);
+        self.print(t);
+        self.print_char(b':');
+    }
+
+    // ------------------------------------------------------------------
+    // Errors.
+
+    /// `mp_jump_out`: leaves the interpreter.
+    pub fn jump_out(&mut self) -> ! {
+        if self.history < SYSTEM_ERROR_STOP {
+            self.close_files_and_terminate();
+        }
+        std::panic::resume_unwind(Box::new(JumpOut))
+    }
+
+    /// `mp_warn`.
+    pub fn warn(&mut self, msg: &str) {
+        let saved = self.selector;
+        self.normalize_selector();
+        self.print_nl("Warning: ");
+        self.print(msg);
+        self.print_ln();
+        self.selector = saved;
+    }
+
+    /// `mp_error`: reports an error, with its help lines.
+    pub fn error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
+        let _ = deletions_allowed;
+        self.print_err(msg);
+        if self.history < ERROR_MESSAGE_ISSUED {
+            self.history = ERROR_MESSAGE_ISSUED;
+        }
+        self.print_char(b'.');
+        self.show_context();
+        if self.halt_on_error {
+            self.history = FATAL_ERROR_STOP;
+            self.jump_out();
+        }
+        self.error_count += 1;
+        if self.error_count == 100 {
+            self.print_nl("(That makes 100 errors; please try again.)");
+            self.history = FATAL_ERROR_STOP;
+            self.jump_out();
+        }
+        // Put the help message on the transcript file.
+        if !self.noninteractive && self.interaction > BATCH_MODE {
+            self.selector -= 1;
+        }
+        if self.use_err_help {
+            self.print_nl("");
+            self.print_err_help();
+        } else {
+            for h in help {
+                self.print_nl(h);
+            }
+            self.print_ln();
+            if !self.noninteractive && self.interaction > BATCH_MODE {
+                self.selector += 1;
+            }
+            self.print_ln();
+        }
+    }
+
+    /// Reports a [`MathError`] (`mp_error` with deletions allowed).
+    pub fn math_error(&mut self, e: MathError) {
+        self.error(&e.msg, e.help, true);
+    }
+
+    /// The result of a math routine that can fail: the value, after
+    /// reporting the error if there is one.
+    pub fn checked(&mut self, r: Result<Number, (Number, MathError)>) -> Number {
+        match r {
+            Ok(v) => v,
+            Err((v, e)) => {
+                self.math_error(e);
+                v
+            }
+        }
+    }
+
+    /// Prints `err_help`, possibly on several lines.
+    fn print_err_help(&mut self) {
+        let Some(h) = self.err_help.clone() else {
+            return;
+        };
+        let mut j = 0;
+        while j < h.len() {
+            if h[j] != b'%' {
+                self.print_bytes(&h[j..j + 1]);
+            } else if j + 1 == h.len() {
+                self.print_ln();
+            } else {
+                j += 1;
+                self.print_char(b'%');
+            }
+            j += 1;
+        }
+    }
+
+    /// `mp_normalize_selector`.
+    pub fn normalize_selector(&mut self) {
+        self.selector = if self.log_opened {
+            TERM_AND_LOG
+        } else {
+            TERM_ONLY
+        };
+        if !self.log_opened {
+            self.open_log_file();
+        }
+        if self.interaction == BATCH_MODE {
+            self.selector -= 1;
+        }
+    }
+
+    /// `mp_fatal_error`.
+    pub fn fatal_error(&mut self, s: &str) -> ! {
+        self.normalize_selector();
+        if self.interaction == ERROR_STOP_MODE {
+            self.interaction = SCROLL_MODE;
+        }
+        if self.log_opened {
+            self.error("Emergency stop", &[s], true);
+        }
+        self.history = FATAL_ERROR_STOP;
+        self.jump_out()
+    }
+
+    /// `mp_overflow`.
+    pub fn overflow(&mut self, s: &str, n: i64) -> ! {
+        self.normalize_selector();
+        let msg = format!("MetaPost capacity exceeded, sorry [{s}={n}]");
+        if self.interaction == ERROR_STOP_MODE {
+            self.interaction = SCROLL_MODE;
+        }
+        if self.log_opened {
+            self.error(
+                &msg,
+                &[
+                    "If you really absolutely need more capacity,",
+                    "you can ask a wizard to enlarge me.",
+                ],
+                true,
+            );
+        }
+        self.history = FATAL_ERROR_STOP;
+        self.jump_out()
+    }
+
+    /// `mp_confusion`: a consistency check failed.
+    pub fn confusion(&mut self, s: &str) -> ! {
+        self.normalize_selector();
+        let (msg, help): (String, &[&str]) = if self.history < ERROR_MESSAGE_ISSUED {
+            (
+                format!("This can't happen ({s})"),
+                &["I'm broken. Please show this to someone who can fix can fix"],
+            )
+        } else {
+            (
+                "I can't go on meeting you like this".into(),
+                &[
+                    "One of your faux pas seems to have wounded me deeply...",
+                    "in fact, I'm barely conscious. Please fix it and try again.",
+                ],
+            )
+        };
+        if self.interaction == ERROR_STOP_MODE {
+            self.interaction = SCROLL_MODE;
+        }
+        if self.log_opened {
+            self.error(&msg, help, true);
+        }
+        self.history = FATAL_ERROR_STOP;
+        self.jump_out()
+    }
+
+    /// `check_arith`: reports an arithmetic overflow, if one happened.
+    pub fn check_arith(&mut self) {
+        if self.math.arith_error {
+            self.clear_arith();
+        }
+    }
+
+    /// `mp_clear_arith`.
+    pub fn clear_arith(&mut self) {
+        self.error(
+            "Arithmetic overflow",
+            &[
+                "Uh, oh. A little while ago one of the quantities that I was",
+                "computing got too large, so I'm afraid your answers will be",
+                "somewhat askew. You'll probably have to adopt different",
+                "tactics next time. But I shall try to carry on anyway.",
+            ],
+            true,
+        );
+        self.math.arith_error = false;
+    }
+
+    // ------------------------------------------------------------------
+    // Provided by the input and parsing modules (ported later): these are
+    // placeholders the geometric modules may call.
+
+    /// `mp_print_err`: `! msg` (or `file:line: msg`).
+    pub fn print_err(&mut self, msg: &str) {
+        self.print_nl("! ");
+        self.print(msg);
+    }
+
+    /// `mp_show_context`.
+    pub fn show_context(&mut self) {}
+
+    /// `mp_true_line`.
+    pub fn true_line(&self) -> i32 {
+        0
+    }
+
+    /// `mp_open_log_file`.
+    pub fn open_log_file(&mut self) {
+        self.log_opened = true;
+    }
+
+    /// `mp_close_files_and_terminate`.
+    pub fn close_files_and_terminate(&mut self) {}
+
+    /// `mp_back_error`: an error after backing up the current token.
+    pub fn back_error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
+        self.error(msg, help, deletions_allowed);
+    }
+
+    /// `mp_get_x_next`: the next token, expanded.
+    pub fn get_x_next(&mut self) {}
+}
