@@ -355,6 +355,8 @@ pub struct Mp {
     pub deps: crate::deps::State,
     /// The globals of "Doing the operations".
     pub ops: crate::ops::State,
+    /// The globals of "Shipping pictures out".
+    pub export: crate::export::State,
 }
 
 impl Mp {
@@ -509,6 +511,7 @@ impl Mp {
             edges: Default::default(),
             deps: Default::default(),
             ops,
+            export: crate::export::State::default(),
         };
         mp.init_internals();
         // `@<Initialize the input routines@>`, as far as it needs no input.

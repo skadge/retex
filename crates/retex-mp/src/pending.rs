@@ -15,10 +15,4 @@ impl Mp {
     pub fn do_tfm_command(&mut self) {
         todo!("do_tfm_command")
     }
-
-    /// `mp_ship_out`.
-    pub fn ship_out(&mut self, h: NodeId) {
-        let _ = h;
-        todo!("ship_out")
-    }
 }

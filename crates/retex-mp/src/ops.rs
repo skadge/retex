@@ -6,6 +6,7 @@ use crate::Mp;
 use crate::codes::*;
 use crate::edges::{CMYK_MODEL, GREY_MODEL, NO_MODEL, RGB_MODEL, UNINITIALIZED_MODEL};
 use crate::edges::{has_color, has_pen, is_start_or_stop, is_stop};
+use crate::export::Figure;
 use crate::input::{InFile, Name};
 use crate::knot::{KnotId, METAPOST_USER, PROGRAM_CODE};
 use crate::mp::*;
@@ -1351,7 +1352,7 @@ impl Mp {
     }
 
     /// `mp_turn_cycles`: the turning number of cycle `c`.
-    fn turn_cycles(&mut self, c: KnotId) -> Number {
+    pub(crate) fn turn_cycles(&mut self, c: KnotId) -> Number {
         let unity = self.math.c.unity_t;
         let three_sixty = self.math.c.three_sixty_deg_t;
         let one_eighty = self.math.c.one_eighty_deg_t;
@@ -3338,7 +3339,7 @@ impl Mp {
     // ------------------------------------------------------------------
     // To be provided by the lead: the font tables ("Reading font metric
     // data", "Shipping pictures out") and the PostScript fonts of `glyph`
-    // (psout.w and `mp_gr_import`).
+    // (psout.w).
 
     /// `mp->char_exists[c]`: whether character `c` has been shipped out.
     fn char_exists(&self, c: i32) -> bool {
@@ -3347,7 +3348,7 @@ impl Mp {
     }
 
     /// `mp->font_dsize[f]`: the design size of font `f`, scaled by 16.
-    fn font_dsize(&self, f: i32) -> i32 {
+    pub(crate) fn font_dsize(&self, f: i32) -> i32 {
         let _ = f;
         todo!("font_dsize")
     }
@@ -3359,13 +3360,13 @@ impl Mp {
     }
 
     /// `mp_ps_font_charstring`: glyph number `c` of `f`.
-    fn ps_font_charstring(&mut self, f: &PsFont, c: i32) -> Option<EdgeObject> {
+    fn ps_font_charstring(&mut self, f: &PsFont, c: i32) -> Option<Figure> {
         let _ = (f, c);
         todo!("ps_font_charstring")
     }
 
     /// `mp_ps_do_font_charstring`: the glyph named `n` of `f`.
-    fn ps_do_font_charstring(&mut self, f: &PsFont, n: &[u8]) -> Option<EdgeObject> {
+    fn ps_do_font_charstring(&mut self, f: &PsFont, n: &[u8]) -> Option<Figure> {
         let _ = (f, n);
         todo!("ps_do_font_charstring")
     }
@@ -3375,21 +3376,11 @@ impl Mp {
         let _ = f;
         todo!("ps_font_free")
     }
-
-    /// `mp_gr_import`: an exported picture as an edge structure.
-    fn gr_import(&mut self, h: EdgeObject) -> NodeId {
-        let _ = h;
-        todo!("gr_import")
-    }
 }
 
 /// `mp_ps_font` (placeholder, to be provided by the lead).
 #[derive(Debug)]
 pub struct PsFont;
-
-/// `mp_edge_object` (placeholder, to be provided by the lead).
-#[derive(Debug)]
-pub struct EdgeObject;
 
 #[cfg(test)]
 mod tests {

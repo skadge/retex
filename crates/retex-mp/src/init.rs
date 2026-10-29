@@ -819,6 +819,7 @@ impl Mp {
         for n in 0..self.wr_fname.len() {
             self.close_write_file(n);
         }
+        self.explain_output_files();
         self.print_ln();
         self.finished = true;
     }
