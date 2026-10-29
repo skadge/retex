@@ -212,6 +212,115 @@ pub struct Mp {
     /// `frozen_dump`.
     pub frozen_dump: SymId,
 
+    /// The input buffer.
+    pub buffer: Vec<u8>,
+    /// `first`: the first unused position of the buffer.
+    pub first: usize,
+    /// `last`: the end of the line just input.
+    pub last: usize,
+    /// `max_buf_stack`.
+    pub max_buf_stack: usize,
+    /// The input stack, below `cur_input`.
+    pub input_stack: Vec<crate::input::InState>,
+    /// The current input level.
+    pub cur_input: crate::input::InState,
+    /// `in_open`: lines in the buffer, less one.
+    pub in_open: usize,
+    /// `in_open_max`.
+    pub in_open_max: usize,
+    /// `open_parens`: open text files.
+    pub open_parens: i32,
+    /// `input_file`, by `index`.
+    pub input_file: Vec<Option<crate::input::InFile>>,
+    /// `line_stack`, by `index`.
+    pub line_stack: Vec<i32>,
+    /// `mpx_name`, by `index`.
+    pub mpx_name: Vec<crate::input::MpxName>,
+    /// `param_stack`.
+    pub param_stack: Vec<NodeId>,
+    /// `scanner_status`.
+    pub scanner_status: i32,
+    /// `warning_info`.
+    pub warning_info: SymId,
+    /// `warning_line`.
+    pub warning_line: i32,
+    /// `warning_info_node`.
+    pub warning_info_node: NodeId,
+    /// `force_eof`.
+    pub force_eof: bool,
+    /// `file_ptr`.
+    pub file_ptr: usize,
+    /// `cur_cmd`.
+    pub cur_cmd: u16,
+    /// The number of `cur_mod`.
+    pub cur_mod_n: Number,
+    /// `cur_mod_str`.
+    pub cur_mod_str: Option<Str>,
+    /// `cur_mod_node`.
+    pub cur_mod_node: NodeId,
+    /// The symbol equivalent of `cur_sym` (`equiv_sym`).
+    pub cur_mod_sym: SymId,
+    /// `cur_sym`.
+    pub cur_sym: SymId,
+    /// `cur_sym_mod`.
+    pub cur_sym_mod: u16,
+    /// Set by `get_next`'s common ending when the token must be skipped.
+    pub restart_get_next: bool,
+    /// `expand_depth_count`.
+    pub expand_depth_count: i32,
+    /// `expand_depth`.
+    pub expand_depth: i32,
+    /// `bg_loc`: `begingroup`.
+    pub bg_loc: SymId,
+    /// `eg_loc`: `endgroup`.
+    pub eg_loc: SymId,
+    /// `job_name`.
+    pub job_name: Option<String>,
+    /// `extensions`: `runscript` and the scripts of `btex`.
+    pub extensions: i32,
+    /// The host's callbacks.
+    pub host: Box<dyn crate::files::Host>,
+    /// The terminal input: the chunk being executed.
+    pub term_in: crate::input::InFile,
+    /// `reading_preload`.
+    pub reading_preload: bool,
+    /// `cond_ptr`.
+    pub cond_ptr: NodeId,
+    /// `if_limit`.
+    pub if_limit: i32,
+    /// `cur_if`.
+    pub cur_if: i32,
+    /// `if_line`.
+    pub if_line: i32,
+    /// The loop stack (`loop_ptr`), innermost last.
+    pub loop_stack: Vec<crate::expand::LoopData>,
+    /// `cur_exp`.
+    pub cur_exp: crate::deps::Value,
+    /// `var_flag`.
+    pub var_flag: i32,
+    /// `max_c`.
+    pub max_c: [Number; PROTO_DEPENDENT as usize + 1],
+    /// `max_ptr`.
+    pub max_ptr: [NodeId; PROTO_DEPENDENT as usize + 1],
+    /// `max_link`.
+    pub max_link: [NodeId; PROTO_DEPENDENT as usize + 1],
+    /// `cur_name`.
+    pub cur_name: String,
+    /// `cur_area`.
+    pub cur_area: String,
+    /// `cur_ext`.
+    pub cur_ext: String,
+    /// `area_delimiter`.
+    pub area_delimiter: i32,
+    /// `ext_delimiter`.
+    pub ext_delimiter: i32,
+    /// `quoted_filename`.
+    pub quoted_filename: bool,
+    /// `name_of_file`.
+    pub name_of_file: String,
+    /// The banner.
+    pub banner: String,
+
     /// The globals of "Choosing control points".
     pub choices: crate::choices::State,
     /// The globals of "Measuring paths".
@@ -300,6 +409,60 @@ impl Mp {
             frozen_slash: SymId::NULL,
             frozen_undefined: SymId::NULL,
             frozen_dump: SymId::NULL,
+            buffer: vec![0; 202],
+            first: 0,
+            last: 0,
+            max_buf_stack: 0,
+            input_stack: Vec::new(),
+            cur_input: Default::default(),
+            in_open: 0,
+            in_open_max: 0,
+            open_parens: 0,
+            input_file: Vec::new(),
+            line_stack: Vec::new(),
+            mpx_name: Vec::new(),
+            param_stack: Vec::new(),
+            scanner_status: 0,
+            warning_info: SymId::NULL,
+            warning_line: 0,
+            warning_info_node: NodeId::NULL,
+            force_eof: false,
+            file_ptr: 0,
+            cur_cmd: 0,
+            cur_mod_n: z0,
+            cur_mod_str: None,
+            cur_mod_node: NodeId::NULL,
+            cur_mod_sym: SymId::NULL,
+            cur_sym: SymId::NULL,
+            cur_sym_mod: 0,
+            restart_get_next: false,
+            expand_depth_count: 0,
+            expand_depth: 10000,
+            bg_loc: SymId::NULL,
+            eg_loc: SymId::NULL,
+            job_name: None,
+            extensions: 1,
+            host: Box::new(crate::files::LocalHost),
+            term_in: Default::default(),
+            reading_preload: false,
+            cond_ptr: NodeId::NULL,
+            if_limit: 0,
+            cur_if: 0,
+            if_line: 0,
+            loop_stack: Vec::new(),
+            cur_exp: crate::deps::Value { ty: 0, data: crate::node::Data { n: z0, ..Default::default() } },
+            var_flag: 0,
+            max_c: [z0; PROTO_DEPENDENT as usize + 1],
+            max_ptr: [NodeId::NULL; PROTO_DEPENDENT as usize + 1],
+            max_link: [NodeId::NULL; PROTO_DEPENDENT as usize + 1],
+            cur_name: String::new(),
+            cur_area: String::new(),
+            cur_ext: String::new(),
+            area_delimiter: -1,
+            ext_delimiter: -1,
+            quoted_filename: false,
+            name_of_file: String::new(),
+            banner: "This is MetaPost, Version 2.11".into(),
             choices: Default::default(),
             arc: Default::default(),
             pens: Default::default(),
@@ -764,33 +927,10 @@ impl Mp {
         self.print(msg);
     }
 
-    /// `mp_show_context`.
-    pub fn show_context(&mut self) {}
 
-    /// `mp_true_line`.
-    pub fn true_line(&self) -> i32 {
-        0
-    }
-
-    /// `mp_open_log_file`.
-    pub fn open_log_file(&mut self) {
-        self.log_opened = true;
-    }
 
     /// `mp_close_files_and_terminate`.
     pub fn close_files_and_terminate(&mut self) {}
 
-    /// `mp_back_error`: an error after backing up the current token.
-    pub fn back_error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
-        self.error(msg, help, deletions_allowed);
-    }
 
-    /// `mp_get_x_next`: the next token, expanded.
-    pub fn get_x_next(&mut self) {}
-
-    /// `mp_set_text_box`: the box of a text node, from its font.
-    pub fn set_text_box(&mut self, p: NodeId) {
-        let _ = p;
-        todo!("set_text_box")
-    }
 }

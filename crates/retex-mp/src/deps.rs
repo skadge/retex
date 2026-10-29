@@ -899,38 +899,6 @@ impl Mp {
         self.get_x_next();
     }
 
-    // ------------------------------------------------------------------
-    // To be provided by the lead: `cur_exp` ("Expressions") and `make_pen`
-    // ("Pens"). Remove this block when they exist.
-
-    /// `cur_exp_node()`. Placeholder: there is no `cur_exp` yet, so no
-    /// node is the current expression.
-    fn cur_exp_node(&self) -> NodeId {
-        NodeId::NULL
-    }
-
-    /// `mp->cur_exp.type`.
-    fn cur_exp_type(&self) -> u16 {
-        todo!("cur_exp.type")
-    }
-
-    /// Sets `mp->cur_exp.type`.
-    fn set_cur_exp_type(&mut self, t: u16) {
-        let _ = t;
-        todo!("cur_exp.type")
-    }
-
-    /// `set_cur_exp_value_number`.
-    fn set_cur_exp_value_number(&mut self, v: Number) {
-        let _ = v;
-        todo!("set_cur_exp_value_number")
-    }
-
-    /// `mp_make_pen`.
-    fn make_pen(&mut self, h: KnotId, need_hull: bool) -> KnotId {
-        let _ = (h, need_hull);
-        todo!("make_pen")
-    }
 }
 
 #[cfg(test)]

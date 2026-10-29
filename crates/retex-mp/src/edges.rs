@@ -506,7 +506,7 @@ impl Mp {
     }
 
     /// `copy_pen`: `mp_make_pen(mp_copy_path(p), false)`.
-    fn copy_pen(&mut self, p: KnotId) -> KnotId {
+    pub(crate) fn copy_pen(&mut self, p: KnotId) -> KnotId {
         let h = self.copy_path(p);
         if h.is_null() {
             return h;
