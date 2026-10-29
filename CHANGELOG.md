@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.6.0-beta.6 (2026-10-29)
+
+MetaPost in process: luamplib figures are drawn.
+
+* MetaPost: a new crate, `retex-mp`, ported from MetaPost 2.11's
+  sources (in the public domain): the language, paths, pens, equations,
+  pictures, fonts (TFM files), and the scaled, double and decimal number
+  systems (decimal written from the General Decimal Arithmetic
+  specification, up to 38 digits). Results match mpost's.
+* Lua: the `mplib` library runs it, with LuaTeX's interface (figures and
+  their objects, `pen_info`, the `get_*` functions from scripts, the
+  file finder and the `btex` and `runscript` callbacks); a first
+  luamplib document is identical to lualatex's at 300 dpi.
+* Lua: `tex.write` passes token objects through. xint's comparisons,
+  written that way under LuaTeX, were all wrong (`\xinteval{2>1}` gave
+  `[1, 0]`), and with them listofitems lists in ProfCollege.
+* Lua: `luaotfload.aux.provides_feature` ignores a leading `+` or `-`,
+  as fontspec passes features; fontspec's feature tests were all false,
+  so realscripts faked superscripts and footnote marks.
+* Lua: `kpse.new` instances, the `mp` file format, and
+  `kpse.record_input_file` and `record_output_file`.
+* Passes: a file that a pass writes and then reads back is not a reason
+  to rerun (the ProfCollege manual's `.listing` never settled).
+* Fonts: small capitals encoded in the private use area (Erewhon's)
+  extract as their letters.
+* Corpus: the ProfCollege manual (619 pages, MetaPost throughout),
+  reproducible (fixed random seeds); entries can give engine options
+  (`args`); documentation archives that ship their sources as a zip are
+  unpacked. The gregoriotex example.
+
 ## 1.6.0-beta.5 (2026-10-29)
 
 * Lua: an `mplib` library, without MetaPost. luamplib requires it when
