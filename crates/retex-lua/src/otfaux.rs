@@ -9,8 +9,9 @@
 //!   case-insensitively; `dflt` names the `DFLT` script and the default
 //!   language system.
 //! * `provides_feature(id, script, lang, feature)` returns `true` when the
-//!   feature (case-sensitive) is enabled for the language system in
-//!   `GSUB` or `GPOS`, and *nothing* (no value) otherwise. For fonts that
+//!   feature (case-sensitive; a leading `+` or `-`, as fontspec passes
+//!   it, is ignored) is enabled for the language system in `GSUB` or
+//!   `GPOS`, and *nothing* (no value) otherwise. For fonts that
 //!   are not OpenType fonts and for unknown ids, all three return `false`.
 //! * `get_math_dimension(font, name)` takes a font id or a font identifier
 //!   name and returns the `MathConstants` entry `name` (an integer for
@@ -83,6 +84,9 @@ pub fn install(lua: &Lua, native: &Table) -> mlua::Result<()> {
         lua.create_function(|lua, args: MultiValue| {
             let a: Vec<Value> = args.into_iter().collect();
             let (script, lang, feat) = (str_arg(a.get(1)), str_arg(a.get(2)), str_arg(a.get(3)));
+            let feat = feat
+                .strip_prefix(['+', '-'])
+                .map_or(feat.clone(), str::to_owned);
             let r = with_engine(lua, |e| {
                 let f = a.first().and_then(|v| font_arg(e, v));
                 match f.and_then(|f| loaded_font(e, f)) {

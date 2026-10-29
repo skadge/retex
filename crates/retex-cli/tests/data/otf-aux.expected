@@ -66,6 +66,22 @@ feat latn/dflt case -> 1: true
 feat DFLT/dflt case -> 1: true
 feat latn/DEU case -> 1: true
 feat math/dflt case -> 0: 
+feat latn/dflt +liga -> 1: true
+feat DFLT/dflt +liga -> 1: true
+feat latn/DEU +liga -> 1: true
+feat math/dflt +liga -> 0: 
+feat latn/dflt -smcp -> 1: true
+feat DFLT/dflt -smcp -> 1: true
+feat latn/DEU -smcp -> 1: true
+feat math/dflt -smcp -> 0: 
+feat latn/dflt +-liga -> 0: 
+feat DFLT/dflt +-liga -> 0: 
+feat latn/DEU +-liga -> 0: 
+feat math/dflt +-liga -> 0: 
+feat latn/dflt +xxxx -> 0: 
+feat DFLT/dflt +xxxx -> 0: 
+feat latn/DEU +xxxx -> 0: 
+feat math/dflt +xxxx -> 0: 
 mathdim AxisHeight -> 1: 0
 mathdim by name AxisHeight -> 1: 0
 mathdim axisheight -> 1: 0
@@ -153,6 +169,22 @@ feat latn/dflt case -> 0:
 feat DFLT/dflt case -> 0: 
 feat latn/DEU case -> 0: 
 feat math/dflt case -> 0: 
+feat latn/dflt +liga -> 1: true
+feat DFLT/dflt +liga -> 1: true
+feat latn/DEU +liga -> 0: 
+feat math/dflt +liga -> 0: 
+feat latn/dflt -smcp -> 0: 
+feat DFLT/dflt -smcp -> 0: 
+feat latn/DEU -smcp -> 0: 
+feat math/dflt -smcp -> 0: 
+feat latn/dflt +-liga -> 0: 
+feat DFLT/dflt +-liga -> 0: 
+feat latn/DEU +-liga -> 0: 
+feat math/dflt +-liga -> 0: 
+feat latn/dflt +xxxx -> 0: 
+feat DFLT/dflt +xxxx -> 0: 
+feat latn/DEU +xxxx -> 0: 
+feat math/dflt +xxxx -> 0: 
 mathdim AxisHeight -> 1: 0
 mathdim by name AxisHeight -> 1: 0
 mathdim axisheight -> 1: 0
@@ -240,6 +272,22 @@ feat latn/dflt case -> 0:
 feat DFLT/dflt case -> 0: 
 feat latn/DEU case -> 0: 
 feat math/dflt case -> 0: 
+feat latn/dflt +liga -> 1: true
+feat DFLT/dflt +liga -> 1: true
+feat latn/DEU +liga -> 0: 
+feat math/dflt +liga -> 1: true
+feat latn/dflt -smcp -> 0: 
+feat DFLT/dflt -smcp -> 0: 
+feat latn/DEU -smcp -> 0: 
+feat math/dflt -smcp -> 0: 
+feat latn/dflt +-liga -> 0: 
+feat DFLT/dflt +-liga -> 0: 
+feat latn/DEU +-liga -> 0: 
+feat math/dflt +-liga -> 0: 
+feat latn/dflt +xxxx -> 0: 
+feat DFLT/dflt +xxxx -> 0: 
+feat latn/DEU +xxxx -> 0: 
+feat math/dflt +xxxx -> 0: 
 mathdim AxisHeight -> 1: 170393.6
 mathdim by name AxisHeight -> 1: 170393.6
 mathdim axisheight -> 1: 0
@@ -327,6 +375,22 @@ feat latn/dflt case -> 1: false
 feat DFLT/dflt case -> 1: false
 feat latn/DEU case -> 1: false
 feat math/dflt case -> 1: false
+feat latn/dflt +liga -> 1: false
+feat DFLT/dflt +liga -> 1: false
+feat latn/DEU +liga -> 1: false
+feat math/dflt +liga -> 1: false
+feat latn/dflt -smcp -> 1: false
+feat DFLT/dflt -smcp -> 1: false
+feat latn/DEU -smcp -> 1: false
+feat math/dflt -smcp -> 1: false
+feat latn/dflt +-liga -> 1: false
+feat DFLT/dflt +-liga -> 1: false
+feat latn/DEU +-liga -> 1: false
+feat math/dflt +-liga -> 1: false
+feat latn/dflt +xxxx -> 1: false
+feat DFLT/dflt +xxxx -> 1: false
+feat latn/DEU +xxxx -> 1: false
+feat math/dflt +xxxx -> 1: false
 mathdim AxisHeight -> 1: 0
 mathdim by name AxisHeight -> 1: 0
 mathdim axisheight -> 1: 0

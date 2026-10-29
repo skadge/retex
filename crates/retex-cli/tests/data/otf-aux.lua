@@ -20,7 +20,7 @@ for _, name in ipairs{'lib', 'lm', 'mth', 'cm'} do
     out:write('lang ', sl[1], '/', sl[2], ' -> ') p(A.provides_language(id, sl[1], sl[2]))
   end
   for _, f in ipairs{'liga', 'LIGA', 'kern', 'smcp', 'onum', 'lnum', 'ss01', 'ssty', 'tlig',
-      'mark', 'locl', 'case'} do
+      'mark', 'locl', 'case', '+liga', '-smcp', '+-liga', '+xxxx'} do
     for _, sl in ipairs{{'latn', 'dflt'}, {'DFLT', 'dflt'}, {'latn', 'DEU'}, {'math', 'dflt'}} do
       out:write('feat ', sl[1], '/', sl[2], ' ', f, ' -> ') p(A.provides_feature(id, sl[1], sl[2], f))
     end
