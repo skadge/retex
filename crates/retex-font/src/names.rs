@@ -574,7 +574,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn font_files_order_and_links() {
-        let root = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("retex-names-order-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (sys, tex) = (root.join("sys"), root.join("tex"));
         std::fs::create_dir_all(&sys).unwrap();
