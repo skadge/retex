@@ -1924,7 +1924,10 @@ mod tests {
     #[test]
     #[ignore = "needs the dectest files in DECTEST_DIR"]
     fn dectest() {
-        let dir = std::env::var("DECTEST_DIR").expect("DECTEST_DIR");
+        let Ok(dir) = std::env::var("DECTEST_DIR") else {
+            eprintln!("DECTEST_DIR is not set: skipped");
+            return;
+        };
         let files = [
             "abs",
             "add",
