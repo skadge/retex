@@ -8069,4 +8069,4 @@ main = "doc/latex/profcollege/Docctan/ProfCollege-doc.tex"
 timeout = 1800
 args = ["-shell-escape"]
 tags = ["ctan", "article", "metapost", "luamplib", "tikz", "pstricks", "unicode-math", "babel", "siunitx", "listings", "hyperref", "xcolor", "mathtools", "imakeidx", "tikz-heavy", "figures", "large"]
-prepare = ["ProfCollegeT=\\immediate\\openout1=ProfCollegeT.sty \\immediate\\write1{\\detokenize{\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{ProfCollege}}\\ProcessOptions\\relax\\RequirePackage{ProfCollege}}}\\immediate\\closeout1 \\csname @@end\\endcsname"]
+prepare = ["ProfCollegeT=\\immediate\\openout1=ProfCollegeT.sty \\immediate\\write1{\\detokenize{\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{ProfCollege}}\\ProcessOptions\\relax\\RequirePackage{ProfCollege}\\RenewDocumentCommand\\CourseNombre{o m}{}\\def\\MPCalculatrice{\\@gobblethree}}}\\immediate\\closeout1 \\csname @@end\\endcsname"]

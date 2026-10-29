@@ -89,7 +89,10 @@ tags = ["arxiv", "cs", "article", "natbib", "microtype", "hyperref", "xcolor"]
   \item[prepare] jobs each engine runs before the document, each
     \texttt{JOB=CODE}: the beamer user guide's pictures of the themes,
     for example. They are not timed, and only the document's PDF is
-    compared.
+    compared. The ProfCollege manual's job writes \file{ProfCollegeT.sty},
+    the name its author's copy of the package has, and leaves out the
+    random exercises of \cs{CourseNombre} and the calculator screens,
+    which crash \TeX{} Live 2025's lualatex.
   \item[also] more archives, each \texttt{SOURCE@SHA256}, whose files
     are put next to the main file: the marginalia manual, in the
     \file{.doc} archive, reads its \file{.dtx}, which is in the
