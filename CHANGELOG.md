@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0-beta.5 (2026-10-29)
+
+* Lua: an `mplib` library, without MetaPost. luamplib requires it when
+  it loads, and ProfCollege loads luamplib, so every document using
+  ProfCollege stopped with "module 'mplib' not found" (issue #4); now a
+  document that draws no MetaPost figure compiles, and drawing one stops
+  with an error saying that retex has no MetaPost yet.
+* The manual's history lists the releases, with their dates and what
+  each added.
+
 ## 1.6.0-beta.4 (2026-10-29)
 
 TeX Live 2026: the whole corpus checked with it, and with TeX Live 2025.
