@@ -1083,7 +1083,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs the fused double pyth_add in number.rs"]
     fn double_fused_pyth_add() {
         check(Mode::Double, FMA_CASE.0, FMA_CASE.2);
     }

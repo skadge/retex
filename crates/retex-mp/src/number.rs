@@ -922,7 +922,9 @@ impl Math {
                 Number::S(sc::pyth_add(a.s32(), b.s32(), &mut self.arith_error) as i64)
             }
             (Number::D(a), Number::D(b)) => {
-                let r = (a.abs() * a.abs() + b.abs() * b.abs()).sqrt();
+                // MetaPost's binaries compute a*a+b*b with a fused
+                // multiply-add (observed: 3000 random pairs).
+                let r = a.abs().mul_add(a.abs(), b.abs() * b.abs()).sqrt();
                 if r.is_infinite() {
                     self.arith_error = true;
                     Number::D(D_EL_GORDO)
@@ -964,7 +966,7 @@ impl Math {
             (Number::S(a), Number::S(b)) => {
                 Number::S(sc::pyth_sub(a as i32, b as i32, &mut self.arith_error) as i64)
             }
-            (Number::D(a), Number::D(b)) => Number::D((a * a - b * b).sqrt()),
+            (Number::D(a), Number::D(b)) => Number::D(a.mul_add(a, -(b * b)).sqrt()),
             _ => panic!("numbers of two systems"),
         })
     }

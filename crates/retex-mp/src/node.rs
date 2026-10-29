@@ -306,9 +306,13 @@ impl Mp {
         self.nodes[p].data.n
     }
 
-    /// `set_value_number` (also `set_dep_value`).
+    /// `set_value_number`: also clears the node, string and knot.
     pub fn set_value_number(&mut self, p: NodeId, v: Number) {
-        self.nodes[p].data.n = v;
+        let d = &mut self.nodes[p].data;
+        d.p = KnotId::NULL;
+        d.str = None;
+        d.node = NodeId::NULL;
+        d.n = v;
     }
 
     /// `value_node`.
@@ -316,9 +320,15 @@ impl Mp {
         self.nodes[p].data.node
     }
 
-    /// `set_value_node`.
+    /// `set_value_node`: also clears the knot and string, and zeroes the
+    /// number.
     pub fn set_value_node(&mut self, p: NodeId, v: NodeId) {
-        self.nodes[p].data.node = v;
+        let z = self.math.zero();
+        let d = &mut self.nodes[p].data;
+        d.p = KnotId::NULL;
+        d.str = None;
+        d.node = v;
+        d.n = z;
     }
 
     /// `value_str`.
@@ -326,9 +336,15 @@ impl Mp {
         self.nodes[p].data.str.clone()
     }
 
-    /// `set_value_str`.
+    /// `set_value_str`: also clears the knot and node, and zeroes the
+    /// number.
     pub fn set_value_str(&mut self, p: NodeId, v: Option<Str>) {
-        self.nodes[p].data.str = v;
+        let z = self.math.zero();
+        let d = &mut self.nodes[p].data;
+        d.p = KnotId::NULL;
+        d.str = v;
+        d.node = NodeId::NULL;
+        d.n = z;
     }
 
     /// `value_knot`.
@@ -336,9 +352,15 @@ impl Mp {
         self.nodes[p].data.p
     }
 
-    /// `set_value_knot`.
+    /// `set_value_knot`: also clears the string and node, and zeroes the
+    /// number.
     pub fn set_value_knot(&mut self, p: NodeId, v: KnotId) {
-        self.nodes[p].data.p = v;
+        let z = self.math.zero();
+        let d = &mut self.nodes[p].data;
+        d.p = v;
+        d.str = None;
+        d.node = NodeId::NULL;
+        d.n = z;
     }
 
     /// `value_sym` (also `mp_sym_sym`).
