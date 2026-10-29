@@ -157,7 +157,11 @@ impl Mp {
         self.cur_name = self.job_name.clone().unwrap_or_default();
         self.cur_area.clear();
         self.cur_ext = s.to_string();
-        let (n, a, e) = (self.cur_name.clone(), self.cur_area.clone(), self.cur_ext.clone());
+        let (n, a, e) = (
+            self.cur_name.clone(),
+            self.cur_area.clone(),
+            self.cur_ext.clone(),
+        );
         self.pack_file_name(&n, &a, &e);
     }
 
@@ -179,7 +183,11 @@ impl Mp {
             let n = self.name_of_file.clone();
             self.print(&n);
         } else {
-            let (n, a, x) = (self.cur_name.clone(), self.cur_area.clone(), self.cur_ext.clone());
+            let (n, a, x) = (
+                self.cur_name.clone(),
+                self.cur_area.clone(),
+                self.cur_ext.clone(),
+            );
             self.print_file_name(&n, &a, &x);
         }
         self.print("'.");
@@ -280,7 +288,8 @@ impl Mp {
         loop {
             self.begin_file_reading();
             if self.cur_ext.is_empty() {
-                if self.try_extension(".mp") || self.try_extension("") || self.try_extension(".mf") {
+                if self.try_extension(".mp") || self.try_extension("") || self.try_extension(".mf")
+                {
                     break;
                 }
             } else {

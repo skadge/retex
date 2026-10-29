@@ -96,7 +96,10 @@ impl Mp {
                 }
                 STRING_TOKEN => {
                     self.cur_exp.ty = STRING_TYPE;
-                    let s = self.cur_mod_str.clone().unwrap_or_else(|| (&b""[..]).into());
+                    let s = self
+                        .cur_mod_str
+                        .clone()
+                        .unwrap_or_else(|| (&b""[..]).into());
                     self.set_cur_exp_str(s);
                     done = false;
                 }
@@ -126,8 +129,15 @@ impl Mp {
                         self.print_cmd_mod(PRIMARY_BINARY as i32, c as i32);
                         self.selector = old;
                         let s = self.make_string();
-                        let msg = format!("Missing `of' has been inserted for {}", String::from_utf8_lossy(&s));
-                        self.back_error(&msg, &["I've got the first argument; will look now for the other."], true);
+                        let msg = format!(
+                            "Missing `of' has been inserted for {}",
+                            String::from_utf8_lossy(&s)
+                        );
+                        self.back_error(
+                            &msg,
+                            &["I've got the first argument; will look now for the other."],
+                            true,
+                        );
                     }
                     let p = self.stash_cur_exp();
                     self.get_x_next();
@@ -179,7 +189,10 @@ impl Mp {
                         self.back_input();
                     }
                     if self.internal[qq].ty == STRING_TYPE {
-                        let s = self.internal[qq].s.clone().unwrap_or_else(|| (&b""[..]).into());
+                        let s = self.internal[qq]
+                            .s
+                            .clone()
+                            .unwrap_or_else(|| (&b""[..]).into());
                         self.set_cur_exp_str(s);
                     } else {
                         let n = self.internal[qq].n;
@@ -337,7 +350,11 @@ impl Mp {
             num = self.cur_exp_value_number();
             denom = self.cur_mod_n;
             if denom.is_zero() {
-                self.error("Division by zero", &["I'll pretend that you meant to divide by 1."], true);
+                self.error(
+                    "Division by zero",
+                    &["I'll pretend that you meant to divide by 1."],
+                    true,
+                );
             } else {
                 let ret = self.math.make_scaled(num, denom);
                 self.set_cur_exp_value_number(ret);
@@ -403,7 +420,10 @@ impl Mp {
         self.print_cmd_mod(c, m);
         self.selector = old;
         let cm = self.make_string();
-        let msg = format!("{s} expression can't begin with `{}'", String::from_utf8_lossy(&cm));
+        let msg = format!(
+            "{s} expression can't begin with `{}'",
+            String::from_utf8_lossy(&cm)
+        );
         self.back_input();
         self.cur_sym = SymId::NULL;
         self.cur_cmd = NUMERIC_TOKEN;
@@ -621,7 +641,10 @@ impl Mp {
         self.show_token_list(q, NodeId::NULL, 1000, 0);
         let s = self.make_string();
         self.selector = old;
-        format!("Variable {} has been obliterated", String::from_utf8_lossy(&s))
+        format!(
+            "Variable {} has been obliterated",
+            String::from_utf8_lossy(&s)
+        )
     }
 
     /// `mp_make_exp_copy`: the value of variable or capsule `p` as the
@@ -914,7 +937,9 @@ impl Mp {
                     mac_name = self.cur_sym;
                     self.add_mac_ref(cc);
                 }
-                if d < AMPERSAND || (d == AMPERSAND && (self.ty(p) == PAIR_TYPE || self.ty(p) == PATH_TYPE)) {
+                if d < AMPERSAND
+                    || (d == AMPERSAND && (self.ty(p) == PAIR_TYPE || self.ty(p) == PATH_TYPE))
+                {
                     self.unstash_cur_exp(p);
                     if !self.scan_path() {
                         self.expand_depth_count -= 1;
@@ -941,7 +966,11 @@ impl Mp {
     }
 
     fn force_valid_tension_setting(&mut self) {
-        if self.cur_exp.ty != KNOWN || self.cur_exp_value_number().less(self.math.c.three_quarter_unit_t) {
+        if self.cur_exp.ty != KNOWN
+            || self
+                .cur_exp_value_number()
+                .less(self.math.c.three_quarter_unit_t)
+        {
             let mut v = self.new_value();
             self.disp_err(NodeId::NULL);
             v.data.n = self.math.c.unity_t;
@@ -1091,7 +1120,11 @@ impl Mp {
                 }
             } else {
                 self.scan_tertiary();
-                pp = if self.cur_exp.ty != PATH_TYPE { self.pair_to_knot() } else { self.cur_exp_knot() };
+                pp = if self.cur_exp.ty != PATH_TYPE {
+                    self.pair_to_knot()
+                } else {
+                    self.cur_exp_knot()
+                };
                 qq = pp;
                 while self.next_knot(qq) != pp {
                     qq = self.next_knot(qq);
@@ -1240,7 +1273,11 @@ impl Mp {
                 self.cur_x = self.value_number(xp);
             } else {
                 self.disp_err(xp);
-                self.back_error("Undefined x coordinate has been replaced by 0", KNOWN_X_HELP, true);
+                self.back_error(
+                    "Undefined x coordinate has been replaced by 0",
+                    KNOWN_X_HELP,
+                    true,
+                );
                 self.get_x_next();
                 self.recycle_value(xp);
                 self.cur_x = self.math.zero();
@@ -1250,7 +1287,11 @@ impl Mp {
                 self.cur_y = self.value_number(yp);
             } else {
                 self.disp_err(yp);
-                self.back_error("Undefined y coordinate has been replaced by 0", KNOWN_Y_HELP, true);
+                self.back_error(
+                    "Undefined y coordinate has been replaced by 0",
+                    KNOWN_Y_HELP,
+                    true,
+                );
                 self.get_x_next();
                 self.recycle_value(yp);
                 self.cur_y = self.math.zero();
@@ -1285,7 +1326,11 @@ impl Mp {
             if self.cur_exp.ty > PAIR_TYPE {
                 if self.cur_exp.ty != KNOWN {
                     self.disp_err(NodeId::NULL);
-                    self.back_error("Undefined x coordinate has been replaced by 0", KNOWN_X_HELP, true);
+                    self.back_error(
+                        "Undefined x coordinate has been replaced by 0",
+                        KNOWN_X_HELP,
+                        true,
+                    );
                     self.get_x_next();
                     self.flush_to_zero();
                 }
@@ -1293,7 +1338,10 @@ impl Mp {
                 if self.cur_cmd != COMMA {
                     self.back_error(
                         "Missing `,' has been inserted",
-                        &["I've got the x coordinate of a path direction;", "will look for the y coordinate next."],
+                        &[
+                            "I've got the x coordinate of a path direction;",
+                            "will look for the y coordinate next.",
+                        ],
                         true,
                     );
                 }
@@ -1301,7 +1349,11 @@ impl Mp {
                 self.scan_expression();
                 if self.cur_exp.ty != KNOWN {
                     self.disp_err(NodeId::NULL);
-                    self.back_error("Undefined y coordinate has been replaced by 0", KNOWN_Y_HELP, true);
+                    self.back_error(
+                        "Undefined y coordinate has been replaced by 0",
+                        KNOWN_Y_HELP,
+                        true,
+                    );
                     self.get_x_next();
                     self.flush_to_zero();
                 }

@@ -563,6 +563,7 @@ mod tests {
     /// 12, 0.5, 200 and -7.
     fn run(mode: Mode) -> (Mp, Vec<String>, Vec<KnotId>) {
         let mut mp = Mp::new(mode);
+        mp.math.fused = true; // the oracle is Ubuntu's mpost
         let ps = paths(&mut mp);
         let mut out = Vec::new();
         for &p in &ps {

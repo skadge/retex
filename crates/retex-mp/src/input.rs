@@ -131,7 +131,10 @@ impl InFile {
             return None;
         }
         let start = self.pos;
-        while self.pos < self.data.len() && self.data[self.pos] != b'\n' && self.data[self.pos] != b'\r' {
+        while self.pos < self.data.len()
+            && self.data[self.pos] != b'\n'
+            && self.data[self.pos] != b'\r'
+        {
             self.pos += 1;
         }
         let line = self.data[start..self.pos].to_vec();
@@ -216,7 +219,8 @@ impl Mp {
         }
         let mut k = self.input_stack.len();
         while k > 0
-            && (self.input_stack[k - 1].index < FILE_BOTTOM || !self.input_stack[k - 1].name.is_file())
+            && (self.input_stack[k - 1].index < FILE_BOTTOM
+                || !self.input_stack[k - 1].name.is_file())
         {
             k -= 1;
         }
@@ -298,7 +302,11 @@ impl Mp {
             }
             self.print_char(b' ');
             l = self.begin_pseudoprint();
-            let (start, limit, loc) = (self.cur_input.start, self.cur_input.limit, self.cur_input.loc);
+            let (start, limit, loc) = (
+                self.cur_input.start,
+                self.cur_input.limit,
+                self.cur_input.loc,
+            );
             if limit > 0 {
                 for i in start..limit {
                     if i == loc {
@@ -676,24 +684,36 @@ impl Mp {
                     self.print_variable_name(w);
                     let s = self.make_string();
                     self.selector = old;
-                    msg = format!("{msg_start} the definition of {}", String::from_utf8_lossy(&s));
+                    msg = format!(
+                        "{msg_start} the definition of {}",
+                        String::from_utf8_lossy(&s)
+                    );
                     self.cur_sym = self.frozen_end_def;
                 }
                 OP_DEFINING => {
                     let s = self.text(self.warning_info);
-                    msg = format!("{msg_start} the definition of {}", String::from_utf8_lossy(&s));
+                    msg = format!(
+                        "{msg_start} the definition of {}",
+                        String::from_utf8_lossy(&s)
+                    );
                     self.cur_sym = self.frozen_end_def;
                 }
                 _ => {
                     let s = self.text(self.warning_info);
-                    msg = format!("{msg_start} the text of a {} loop", String::from_utf8_lossy(&s));
+                    msg = format!(
+                        "{msg_start} the text of a {} loop",
+                        String::from_utf8_lossy(&s)
+                    );
                     help[0] = "I suspect you have forgotten an `endfor',";
                     self.cur_sym = self.frozen_end_for;
                 }
             }
             self.ins_error(&msg, &help, true);
         } else {
-            let msg = format!("Incomplete if; all text was ignored after line {}", self.warning_line);
+            let msg = format!(
+                "Incomplete if; all text was ignored after line {}",
+                self.warning_line
+            );
             let mut help = vec![
                 "A forbidden `outer' token occurred in skipped text.",
                 "This kind of error happens when you say `if...' and forget",
@@ -731,7 +751,7 @@ impl Mp {
             self.cur_sym = SymId::NULL;
             self.cur_sym_mod = 0;
             if self.file_state() {
-                let mut k;
+                let k;
                 let mut cclass;
                 'switch: loop {
                     let c = self.buffer[self.cur_input.loc];
@@ -847,7 +867,8 @@ impl Mp {
                     self.cur_input.nloc = self.link(nloc);
                     if cur_sym_mod == EXPR_SYM {
                         self.cur_cmd = CAPSULE_TOKEN;
-                        self.cur_mod_node = self.param_stack[self.cur_input.limit + cur_info as usize];
+                        self.cur_mod_node =
+                            self.param_stack[self.cur_input.limit + cur_info as usize];
                         self.cur_sym_mod = 0;
                         self.cur_sym = SymId::NULL;
                         return;
@@ -945,7 +966,8 @@ impl Mp {
                 self.end_file_reading();
                 return 1;
             }
-            if self.job_name.is_none() && (self.selector < LOG_ONLY || self.selector >= WRITE_FILE) {
+            if self.job_name.is_none() && (self.selector < LOG_ONLY || self.selector >= WRITE_FILE)
+            {
                 self.open_log_file();
             }
             if self.interaction > NONSTOP_MODE {
@@ -1012,7 +1034,14 @@ impl Mp {
         }
         while self.cur_cmd <= MPX_BREAK {
             if self.cur_cmd == MPX_BREAK {
-                self.error("Misplaced mpxbreak", &["I'll ignore this preprocessor command because it", "doesn't belong here"], true);
+                self.error(
+                    "Misplaced mpxbreak",
+                    &[
+                        "I'll ignore this preprocessor command because it",
+                        "doesn't belong here",
+                    ],
+                    true,
+                );
             } else if self.cur_cmd == START_TEX {
                 if self.token_state() || !self.cur_input.name.is_file() {
                     self.error(
@@ -1040,7 +1069,11 @@ impl Mp {
                     self.warning_line = old_info;
                 }
             } else {
-                self.error("Extra etex will be ignored", &["There is no btex or verbatimtex for this to match"], true);
+                self.error(
+                    "Extra etex will be ignored",
+                    &["There is no btex or verbatimtex for this to match"],
+                    true,
+                );
             }
             self.get_next();
         }
@@ -1055,7 +1088,8 @@ impl Mp {
         let mode = self.internal_value(TEXSCRIPTMODE).round_unscaled();
         let verb = self.cur_mod() == VERBATIM_CODE;
         let ci = |m: &Mp, i: usize| m.char_class[m.buffer[i] as usize];
-        if self.cur_input.loc <= self.cur_input.limit && ci(self, self.cur_input.loc) == SPACE_CLASS {
+        if self.cur_input.loc <= self.cur_input.limit && ci(self, self.cur_input.loc) == SPACE_CLASS
+        {
             self.cur_input.loc += 1;
         }
         let mut first = self.cur_input.loc;
@@ -1076,7 +1110,7 @@ impl Mp {
                                 done = 2;
                             }
                             if done != 0 {
-                                if loc + 1 <= limit {
+                                if loc < limit {
                                     if ci(self, loc + 1) != LETTER_CLASS {
                                         self.cur_input.loc += 1;
                                         break;
@@ -1144,7 +1178,10 @@ impl Mp {
             return;
         }
         let msg = if slin > 0 {
-            format!("No matching 'etex' for '{}tex'.", if verb { "verbatim" } else { "b" })
+            format!(
+                "No matching 'etex' for '{}tex'.",
+                if verb { "verbatim" } else { "b" }
+            )
         } else {
             format!(
                 "No matching 'etex' for '{}tex' in line {}.",
@@ -1152,7 +1189,11 @@ impl Mp {
                 slin
             )
         };
-        self.error(&msg, &["An 'etex' is missing at this input level, nothing gets done."], false);
+        self.error(
+            &msg,
+            &["An 'etex' is missing at this input level, nothing gets done."],
+            false,
+        );
     }
 
     /// `@<Run a script@>`: reads the result of a script as a line of
@@ -1300,11 +1341,21 @@ impl Mp {
     pub fn make_op_def(&mut self) {
         let m = self.cur_mod() as u16;
         self.get_symbol();
-        let qm = SubstItem { info: self.cur_sym, info_mod: self.cur_sym_mod, value_data: 0, value_mod: EXPR_SYM };
+        let qm = SubstItem {
+            info: self.cur_sym,
+            info_mod: self.cur_sym_mod,
+            value_data: 0,
+            value_mod: EXPR_SYM,
+        };
         self.get_clear_symbol();
         self.warning_info = self.cur_sym;
         self.get_symbol();
-        let qn = SubstItem { info: self.cur_sym, info_mod: self.cur_sym_mod, value_data: 1, value_mod: EXPR_SYM };
+        let qn = SubstItem {
+            info: self.cur_sym,
+            info_mod: self.cur_sym_mod,
+            value_data: 1,
+            value_mod: EXPR_SYM,
+        };
         self.get_t_next();
         self.check_equals();
         self.scanner_status = OP_DEFINING;
@@ -1352,7 +1403,10 @@ impl Mp {
             if self.warning_info_node.is_null() {
                 self.error(
                     "This variable already starts with a macro",
-                    &["After `vardef a' you can't say `vardef a.b'.", "So I'll have to discard this definition."],
+                    &[
+                        "After `vardef a' you can't say `vardef a.b'.",
+                        "So I'll have to discard this definition.",
+                    ],
                     true,
                 );
                 self.warning_info_node = self.bad_vardef;
@@ -1397,7 +1451,12 @@ impl Mp {
                     self.get_symbol();
                     r.insert(
                         0,
-                        SubstItem { value_data: k, value_mod: sym_type, info: self.cur_sym, info_mod: self.cur_sym_mod },
+                        SubstItem {
+                            value_data: k,
+                            value_mod: sym_type,
+                            info: self.cur_sym,
+                            info_mod: self.cur_sym_mod,
+                        },
                     );
                     k += 1;
                     self.get_t_next();
@@ -1435,7 +1494,15 @@ impl Mp {
             let vd = k;
             k += 1;
             self.get_symbol();
-            r.insert(0, SubstItem { value_data: vd, value_mod, info: self.cur_sym, info_mod: self.cur_sym_mod });
+            r.insert(
+                0,
+                SubstItem {
+                    value_data: vd,
+                    value_mod,
+                    info: self.cur_sym,
+                    info_mod: self.cur_sym_mod,
+                },
+            );
             self.get_t_next();
             if c == EXPR_MACRO && self.cur_cmd == OF_TOKEN {
                 c = OF_MACRO;
@@ -1443,7 +1510,12 @@ impl Mp {
                 self.get_symbol();
                 r.insert(
                     0,
-                    SubstItem { value_data: vd, value_mod: EXPR_SYM, info: self.cur_sym, info_mod: self.cur_sym_mod },
+                    SubstItem {
+                        value_data: vd,
+                        value_mod: EXPR_SYM,
+                        info: self.cur_sym,
+                        info_mod: self.cur_sym_mod,
+                    },
                 );
                 self.get_t_next();
             }
@@ -1675,6 +1747,9 @@ impl Mp {
 /// `None` when it overflows (`ERANGE`).
 fn c_strtod(s: &str) -> Option<f64> {
     let t = s.trim_end_matches(['e', 'E', '+', '-']);
-    let v: f64 = t.parse().or_else(|_| format!("{t}0").parse()).unwrap_or(0.0);
+    let v: f64 = t
+        .parse()
+        .or_else(|_| format!("{t}0").parse())
+        .unwrap_or(0.0);
     if v.is_infinite() { None } else { Some(v) }
 }

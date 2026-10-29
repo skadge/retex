@@ -902,6 +902,7 @@ mod tests {
     /// The path of `src` after `make_choices`, as `pr_path` prints it.
     fn choose(mode: Mode, src: &str) -> String {
         let mut mp = Mp::new(mode);
+        mp.math.fused = true; // the oracle is Ubuntu's mpost
         let p = scan_path(&mut mp, src);
         mp.make_choices(p);
         mp.selector = NEW_STRING;

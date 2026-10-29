@@ -771,6 +771,7 @@ mod tests {
     /// Runs the tests of `t.mp` in `mode`; `want` is what mpost 2.11 shows.
     fn run(mode: Mode, want: &[&str]) {
         let mut mp = Mp::new(mode);
+        mp.math.fused = true; // the oracle is Ubuntu's mpost
         let ps = paths(&mut mp);
         let mut got = vec![
             isect(&mut mp, ps.a, ps.b),
@@ -1884,6 +1885,7 @@ mod tests {
     fn random() {
         for (k, mode) in [Mode::Scaled, Mode::Double].into_iter().enumerate() {
             let mut mp = Mp::new(mode);
+            mp.math.fused = true; // the oracle is Ubuntu's mpost
             for (i, &(p, pc, q, qc, (x, y), ws, wd)) in RANDOM.iter().enumerate() {
                 let want = if k == 0 { ws } else { wd };
                 let (p, q) = (path(&mut mp, p, pc), path(&mut mp, q, qc));
@@ -1917,6 +1919,7 @@ mod tests {
         ];
         for (k, mode) in [Mode::Scaled, Mode::Double].into_iter().enumerate() {
             let mut mp = Mp::new(mode);
+            mp.math.fused = true; // the oracle is Ubuntu's mpost
             let a = path(
                 &mut mp,
                 &[(0., 0.), (10., 30.), (20., 30.), (30., 0.)],

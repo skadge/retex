@@ -450,7 +450,13 @@ impl Mp {
             cur_if: 0,
             if_line: 0,
             loop_stack: Vec::new(),
-            cur_exp: crate::deps::Value { ty: 0, data: crate::node::Data { n: z0, ..Default::default() } },
+            cur_exp: crate::deps::Value {
+                ty: 0,
+                data: crate::node::Data {
+                    n: z0,
+                    ..Default::default()
+                },
+            },
             var_flag: 0,
             max_c: [z0; PROTO_DEPENDENT as usize + 1],
             max_ptr: [NodeId::NULL; PROTO_DEPENDENT as usize + 1],
@@ -471,6 +477,13 @@ impl Mp {
             deps: Default::default(),
         };
         mp.init_internals();
+        // `@<Initialize the input routines@>`, as far as it needs no input.
+        let fb = crate::input::FILE_BOTTOM as usize;
+        mp.in_open = fb;
+        mp.cur_input.index = crate::input::FILE_BOTTOM;
+        mp.line_stack = vec![0; fb + 1];
+        mp.input_file = vec![None; fb + 1];
+        mp.mpx_name = vec![crate::input::MpxName::Absent; fb + 1];
         mp
     }
 
@@ -927,10 +940,6 @@ impl Mp {
         self.print(msg);
     }
 
-
-
     /// `mp_close_files_and_terminate`.
     pub fn close_files_and_terminate(&mut self) {}
-
-
 }

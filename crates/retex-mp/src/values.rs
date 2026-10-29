@@ -12,7 +12,10 @@ use crate::number::Number;
 
 /// Whether `t` is one of the `unknown_types`.
 pub fn is_unknown_type(t: u16) -> bool {
-    matches!(t, UNKNOWN_BOOLEAN | UNKNOWN_STRING | UNKNOWN_PEN | UNKNOWN_PICTURE | UNKNOWN_PATH)
+    matches!(
+        t,
+        UNKNOWN_BOOLEAN | UNKNOWN_STRING | UNKNOWN_PEN | UNKNOWN_PICTURE | UNKNOWN_PATH
+    )
 }
 
 /// Whether a value of type `t` is kept in a capsule node of its own
@@ -21,7 +24,13 @@ fn in_capsule(t: u16) -> bool {
     is_unknown_type(t)
         || matches!(
             t,
-            TRANSFORM_TYPE | COLOR_TYPE | PAIR_TYPE | DEPENDENT | PROTO_DEPENDENT | INDEPENDENT | CMYKCOLOR_TYPE
+            TRANSFORM_TYPE
+                | COLOR_TYPE
+                | PAIR_TYPE
+                | DEPENDENT
+                | PROTO_DEPENDENT
+                | INDEPENDENT
+                | CMYKCOLOR_TYPE
         )
 }
 
@@ -81,7 +90,13 @@ pub fn type_string(t: u16) -> String {
 impl Mp {
     /// A fresh value (`memset` and `new_number`).
     pub fn new_value(&self) -> Value {
-        Value { ty: 0, data: Data { n: self.math.zero(), ..Data::default() } }
+        Value {
+            ty: 0,
+            data: Data {
+                n: self.math.zero(),
+                ..Data::default()
+            },
+        }
     }
 
     /// `mp_print_type`.
@@ -119,7 +134,11 @@ impl Mp {
 
     /// `cur_exp_str`.
     pub fn cur_exp_str(&self) -> Str {
-        self.cur_exp.data.str.clone().unwrap_or_else(|| (&b""[..]).into())
+        self.cur_exp
+            .data
+            .str
+            .clone()
+            .unwrap_or_else(|| (&b""[..]).into())
     }
 
     /// `cur_exp_knot`.
@@ -256,7 +275,11 @@ impl Mp {
     /// current one); `verbosity` 0 abbreviates dependency lists, more than
     /// 1 shows paths, pens and pictures in full.
     pub fn print_exp(&mut self, p: NodeId, verbosity: u16) {
-        let (p, restore) = if p.is_null() { (self.stash_cur_exp(), true) } else { (p, false) };
+        let (p, restore) = if p.is_null() {
+            (self.stash_cur_exp(), true)
+        } else {
+            (p, false)
+        };
         let t = self.ty(p);
         let mut v = NodeId::NULL;
         let mut vv = self.math.zero();
@@ -290,7 +313,9 @@ impl Mp {
                 if verbosity <= 1 {
                     self.print_type(t);
                 } else {
-                    if self.selector == TERM_AND_LOG && self.internal_value(TRACING_ONLINE).nonpositive() {
+                    if self.selector == TERM_AND_LOG
+                        && self.internal_value(TRACING_ONLINE).nonpositive()
+                    {
                         self.selector = TERM_ONLY;
                         self.print_type(t);
                         self.print(" (see the transcript file)");
@@ -463,7 +488,7 @@ impl Mp {
                 let d = self.dep_list(p);
                 self.flush_node_list(d);
             }
-            INDEPENDENT => self.recycle_independent(p, t),
+            INDEPENDENT => self.recycle_independent(p),
             TOKEN_LIST | STRUCTURED => self.confusion("recycle"),
             UNSUFFIXED_MACRO | SUFFIXED_MACRO => {
                 let n = self.value_node(p);
@@ -475,12 +500,9 @@ impl Mp {
     }
 
     /// `@<Recycle an independent variable@>`.
-    fn recycle_independent(&mut self, p: NodeId, mut t: u16) {
+    fn recycle_independent(&mut self, p: NodeId) {
+        let mut t: u16;
         let z = self.math.zero();
-        let mut v = z;
-        if t < DEPENDENT {
-            v = self.value_number(p);
-        }
         let (dep, proto) = (DEPENDENT as usize, PROTO_DEPENDENT as usize);
         self.max_c[dep] = z;
         self.max_c[proto] = z;
@@ -529,12 +551,20 @@ impl Mp {
         }
         if self.max_c[dep].positive() || self.max_c[proto].positive() {
             let test = self.max_c[dep].divide_int(4096);
-            t = if test.greaterequal(self.max_c[proto]) { DEPENDENT } else { PROTO_DEPENDENT };
+            t = if test.greaterequal(self.max_c[proto]) {
+                DEPENDENT
+            } else {
+                PROTO_DEPENDENT
+            };
             let ti = t as usize;
             let s = self.max_ptr[ti];
             let pp = self.dep_info(s);
-            v = self.dep_value(s);
-            let one = if t == DEPENDENT { self.math.c.fraction_one_t } else { self.math.c.unity_t };
+            let v = self.dep_value(s);
+            let one = if t == DEPENDENT {
+                self.math.c.fraction_one_t
+            } else {
+                self.math.c.unity_t
+            };
             self.set_dep_value(s, one);
             let neg = self.dep_value(s).negate();
             self.set_dep_value(s, neg);

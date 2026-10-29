@@ -505,24 +505,6 @@ impl Mp {
         })
     }
 
-    /// `copy_pen`: `mp_make_pen(mp_copy_path(p), false)`.
-    pub(crate) fn copy_pen(&mut self, p: KnotId) -> KnotId {
-        let h = self.copy_path(p);
-        if h.is_null() {
-            return h;
-        }
-        let mut q = h;
-        loop {
-            let p = q;
-            q = self.next_knot(q);
-            self.km(q).prev = p;
-            if q == h {
-                break;
-            }
-        }
-        h
-    }
-
     /// `mp_copy_objects`: a new edge structure with copies of the objects
     /// from `p` up to but not including `q` (null: to the end). It still
     /// needs `init_bbox`.
@@ -1354,6 +1336,7 @@ mod tests {
 
     fn new_mp(mode: Mode) -> Mp {
         let mut mp = Mp::new(mode);
+        mp.math.fused = true; // the oracle is Ubuntu's mpost
         mp.null_dash = mp.get_dash_node();
         mp.log_opened = true;
         mp.selector = LOG_ONLY;
@@ -1887,7 +1870,6 @@ Filled contour :
     // `llcorner` and `urcorner`.
 
     #[test]
-    #[ignore = "needs arc.rs (path_bbox) and pens.rs (pen_bbox)"]
     fn stroke_and_fill_bboxes() {
         let mut mp = new_mp(Mode::Scaled);
         // `doublepath (0,0)..(20,10) withpen pencircle scaled 2`.
@@ -1937,7 +1919,6 @@ Filled contour :
     }
 
     #[test]
-    #[ignore = "needs arc.rs (path_bbox) and pens.rs (pen_bbox)"]
     fn clip_and_bounds_bboxes() {
         let mut mp = new_mp(Mode::Scaled);
         let h = clipped(&mut mp);
@@ -1984,7 +1965,6 @@ Filled contour :
     }
 
     #[test]
-    #[ignore = "needs pens.rs (pr_pen)"]
     fn print_dashed_stroke() {
         // Observed with mpost 2.11.
         let mut mp = new_mp(Mode::Scaled);

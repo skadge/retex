@@ -7,6 +7,7 @@ pub mod choices;
 pub mod codes;
 pub mod deps;
 pub mod edges;
+mod envelope;
 pub mod expand;
 pub mod files;
 pub mod input;

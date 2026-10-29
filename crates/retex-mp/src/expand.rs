@@ -99,7 +99,9 @@ impl Mp {
     /// `mp_expand`: the exotic expansion commands.
     pub fn expand(&mut self) {
         self.check_expansion_depth();
-        if self.internal_value(TRACING_COMMANDS).greater(self.math.c.unity_t)
+        if self
+            .internal_value(TRACING_COMMANDS)
+            .greater(self.math.c.unity_t)
             && self.cur_cmd != DEFINED_MACRO
         {
             self.show_cur_cmd_mod();
@@ -118,7 +120,10 @@ impl Mp {
                 if self.cur_mod() == END_FOR {
                     self.error(
                         "Extra `endfor'",
-                        &["I'm not currently working on a for loop,", "so I had better not try to end anything."],
+                        &[
+                            "I'm not currently working on a for loop,",
+                            "so I had better not try to end anything.",
+                        ],
                         true,
                     );
                 } else {
@@ -190,7 +195,11 @@ impl Mp {
             let v = self.new_value();
             self.disp_err(NodeId::NULL);
             let h2 = format!("{what} should be followed by a known string.");
-            self.back_error("Not a string", &["I'm going to flush this expression, since", &h2], true);
+            self.back_error(
+                "Not a string",
+                &["I'm going to flush this expression, since", &h2],
+                true,
+            );
             self.get_x_next();
             self.flush_cur_exp(v);
             None
@@ -210,7 +219,10 @@ impl Mp {
             self.disp_err(NodeId::NULL);
             self.back_error(
                 "Not a string",
-                &["I'm going to flush this expression, since", "scantokens should be followed by a known string."],
+                &[
+                    "I'm going to flush this expression, since",
+                    "scantokens should be followed by a known string.",
+                ],
                 true,
             );
             self.get_x_next();
@@ -241,7 +253,10 @@ impl Mp {
     /// `@<Exit a loop if the proper time has come@>`.
     fn exit_test(&mut self) {
         self.get_boolean();
-        if self.internal_value(TRACING_COMMANDS).greater(self.math.c.unity_t) {
+        if self
+            .internal_value(TRACING_COMMANDS)
+            .greater(self.math.c.unity_t)
+        {
             let b = self.cur_exp_value_boolean();
             self.show_cmd_mod(NULLARY as i32, b);
         }
@@ -356,24 +371,29 @@ impl Mp {
         self.cur_cmd = COMMA + 1;
         let mut l_delim = SymId::NULL;
         let mut r_delim = SymId::NULL;
-        let mut append = |m: &mut Mp, arg_list: &mut NodeId, tail: &mut NodeId, n: &mut i32, r: NodeId| {
-            let p = m.get_symbolic_node();
-            let v = if m.cur_exp.ty == TOKEN_LIST { m.cur_exp.data.node } else { m.stash_cur_exp() };
-            m.set_value_node(p, v);
-            if m.internal_value(TRACING_MACROS).positive() {
-                m.begin_diagnostic();
-                let (b, bb) = (m.indep_value(r), m.name_type(r));
-                m.print_arg(v, *n, b, bb);
-                m.end_diagnostic(false);
-            }
-            if arg_list.is_null() {
-                *arg_list = p;
-            } else {
-                m.set_link(*tail, p);
-            }
-            *tail = p;
-            *n += 1;
-        };
+        let append =
+            |m: &mut Mp, arg_list: &mut NodeId, tail: &mut NodeId, n: &mut i32, r: NodeId| {
+                let p = m.get_symbolic_node();
+                let v = if m.cur_exp.ty == TOKEN_LIST {
+                    m.cur_exp.data.node
+                } else {
+                    m.stash_cur_exp()
+                };
+                m.set_value_node(p, v);
+                if m.internal_value(TRACING_MACROS).positive() {
+                    m.begin_diagnostic();
+                    let (b, bb) = (m.indep_value(r), m.name_type(r));
+                    m.print_arg(v, *n, b, bb);
+                    m.end_diagnostic(false);
+                }
+                if arg_list.is_null() {
+                    *arg_list = p;
+                } else {
+                    m.set_link(*tail, p);
+                }
+                *tail = p;
+                *n += 1;
+            };
         while matches!(self.name_type(r), EXPR_SYM | SUFFIX_SYM | TEXT_SYM) {
             'found: {
                 if self.cur_cmd != COMMA {
@@ -417,7 +437,10 @@ impl Mp {
                 if self.cur_cmd != COMMA
                     && (self.cur_cmd != RIGHT_DELIMITER || self.equiv_sym(self.cur_sym) != l_delim)
                 {
-                    if matches!(self.name_type(self.link(r)), EXPR_SYM | SUFFIX_SYM | TEXT_SYM) {
+                    if matches!(
+                        self.name_type(self.link(r)),
+                        EXPR_SYM | SUFFIX_SYM | TEXT_SYM
+                    ) {
                         self.back_error(
                             "Missing `,' has been inserted",
                             &[
@@ -430,7 +453,10 @@ impl Mp {
                         self.cur_cmd = COMMA;
                     } else {
                         let t = self.text(r_delim);
-                        let msg = format!("Missing `{}' has been inserted", String::from_utf8_lossy(&t));
+                        let msg = format!(
+                            "Missing `{}' has been inserted",
+                            String::from_utf8_lossy(&t)
+                        );
                         self.back_error(
                             &msg,
                             &[
@@ -495,7 +521,11 @@ impl Mp {
                     if self.cur_cmd != OF_TOKEN {
                         let name = self.macro_name_string(arg_list, macro_name);
                         let msg = format!("Missing `of' has been inserted for {name}");
-                        self.back_error(&msg, &["I've got the first argument; will look now for the other."], true);
+                        self.back_error(
+                            &msg,
+                            &["I've got the first argument; will look now for the other."],
+                            true,
+                        );
                     }
                     self.get_x_next();
                     self.scan_primary();
@@ -510,9 +540,14 @@ impl Mp {
                     }
                     self.scan_suffix();
                     if !l_delim.is_null() {
-                        if self.cur_cmd != RIGHT_DELIMITER || self.equiv_sym(self.cur_sym) != l_delim {
+                        if self.cur_cmd != RIGHT_DELIMITER
+                            || self.equiv_sym(self.cur_sym) != l_delim
+                        {
                             let t = self.text(r_delim);
-                            let msg = format!("Missing `{}' has been inserted", String::from_utf8_lossy(&t));
+                            let msg = format!(
+                                "Missing `{}' has been inserted",
+                                String::from_utf8_lossy(&t)
+                            );
                             self.back_error(
                                 &msg,
                                 &[
@@ -724,7 +759,10 @@ impl Mp {
         if self.cur_cmd != COLON {
             self.back_error(
                 "Missing `:' has been inserted",
-                &["There should've been a colon after the condition.", "I shall pretend that one was there."],
+                &[
+                    "There should've been a colon after the condition.",
+                    "I shall pretend that one was there.",
+                ],
                 true,
             );
         }
@@ -737,7 +775,10 @@ impl Mp {
         'reswitch: loop {
             self.get_boolean();
             let mut new_if_limit = ELSE_IF_CODE;
-            if self.internal_value(TRACING_COMMANDS).greater(self.math.c.unity_t) {
+            if self
+                .internal_value(TRACING_COMMANDS)
+                .greater(self.math.c.unity_t)
+            {
                 self.begin_diagnostic();
                 if self.cur_exp_value_boolean() == TRUE_CODE as i32 {
                     self.print("{true}");
@@ -784,7 +825,11 @@ impl Mp {
             if self.if_limit == IF_CODE {
                 self.back_input();
                 self.cur_sym = self.frozen_colon;
-                self.ins_error("Missing `:' has been inserted", &["Something was missing here"], true);
+                self.ins_error(
+                    "Missing `:' has been inserted",
+                    &["Something was missing here"],
+                    true,
+                );
             } else {
                 let help = ["I'm ignoring this; it doesn't match any if."];
                 let msg = match self.cur_mod() {
@@ -848,7 +893,12 @@ impl Mp {
             self.get_symbol();
             s.var = self.cur_sym;
             let value_mod = if m == START_FOR { EXPR_SYM } else { SUFFIX_SYM };
-            p.push(SubstItem { info: self.cur_sym, info_mod: self.cur_sym_mod, value_data: 0, value_mod });
+            p.push(SubstItem {
+                info: self.cur_sym,
+                info_mod: self.cur_sym_mod,
+                value_data: 0,
+                value_mod,
+            });
             self.get_x_next();
             if value_mod == EXPR_SYM && self.cur_cmd == WITHIN_TOKEN {
                 // Set up a picture iteration.
@@ -873,7 +923,10 @@ impl Mp {
                 s.ty = LoopType::Picture(h);
                 self.cur_exp.ty = VACUOUS;
                 let mut q = self.link(self.edge_list(h));
-                if !q.is_null() && crate::edges::is_start_or_stop(self.ty(q)) && self.skip_1component(q).is_null() {
+                if !q.is_null()
+                    && crate::edges::is_start_or_stop(self.ty(q))
+                    && self.skip_1component(q).is_null()
+                {
                     q = self.link(q);
                 }
                 s.list = q;
@@ -987,7 +1040,10 @@ impl Mp {
             LoopType::Progression => {
                 let v = self.loop_stack[lp].value;
                 self.set_cur_exp_value_number(v);
-                let (step, fin) = (self.loop_stack[lp].step_size, self.loop_stack[lp].final_value);
+                let (step, fin) = (
+                    self.loop_stack[lp].step_size,
+                    self.loop_stack[lp].final_value,
+                );
                 let cur = self.cur_exp_value_number();
                 if (step.positive() && cur.greater(fin)) || (step.negative() && cur.less(fin)) {
                     self.stop_iteration();
@@ -1064,7 +1120,10 @@ impl Mp {
         let info = self.loop_stack[lp].info;
         self.begin_token_list(info, LOOP_TEXT);
         self.stack_argument(q);
-        if self.internal_value(TRACING_COMMANDS).greater(self.math.c.unity_t) {
+        if self
+            .internal_value(TRACING_COMMANDS)
+            .greater(self.math.c.unity_t)
+        {
             self.begin_diagnostic();
             self.print_nl("{loop value=");
             if !q.is_null() && self.link(q) == NodeId::VOID {

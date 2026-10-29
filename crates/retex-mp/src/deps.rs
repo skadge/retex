@@ -4,7 +4,6 @@
 
 use crate::Mp;
 use crate::codes::*;
-use crate::knot::KnotId;
 use crate::node::{Data, NodeId};
 use crate::number::Number;
 
@@ -898,7 +897,6 @@ impl Mp {
         );
         self.get_x_next();
     }
-
 }
 
 #[cfg(test)]
@@ -908,6 +906,7 @@ mod tests {
 
     fn setup(mode: Mode) -> Mp {
         let mut mp = Mp::new(mode);
+        mp.math.fused = true; // the oracle is Ubuntu's mpost
         mp.temp_head = mp.get_symbolic_node();
         mp.init_deps();
         mp

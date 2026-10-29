@@ -2,7 +2,6 @@
 //! or written (placeholders).
 
 use crate::Mp;
-use crate::knot::KnotId;
 use crate::node::NodeId;
 use crate::number::Number;
 use crate::sym::SymId;
@@ -18,18 +17,6 @@ impl Mp {
     pub fn print_cmd_mod(&mut self, c: i32, m: i32) {
         let _ = (c, m);
         todo!("print_cmd_mod")
-    }
-
-    /// `mp_make_pen` (pens.rs).
-    pub fn make_pen(&mut self, h: KnotId, need_hull: bool) -> KnotId {
-        let _ = (h, need_hull);
-        todo!("make_pen")
-    }
-
-    /// `mp_print_pen` (pens.rs).
-    pub fn print_pen(&mut self, h: KnotId, s: &str, nuline: bool) {
-        let _ = (h, s, nuline);
-        todo!("print_pen")
     }
 
     /// `mp_scan_declared_variable`.

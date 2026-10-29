@@ -676,6 +676,10 @@ pub struct Math {
     pub c: Consts,
     /// Set when a computation overflowed (`arith_error`).
     pub arith_error: bool,
+    /// Whether the double system's `pyth_add` and `pyth_sub` compute
+    /// `a*a+b*b` with a fused multiply-add, as MetaPost binaries built for
+    /// x86-64-v3 do (Ubuntu's); TeX Live's own binaries do not.
+    pub fused: bool,
     randoms: [Number; 55],
     j_random: usize,
     knuth: KnuthRng,
@@ -691,6 +695,7 @@ impl Math {
             randoms: [c.zero_t; 55],
             c,
             arith_error: false,
+            fused: false,
             j_random: 0,
             knuth: KnuthRng::new(),
             knuth_started: false,
@@ -922,9 +927,13 @@ impl Math {
                 Number::S(sc::pyth_add(a.s32(), b.s32(), &mut self.arith_error) as i64)
             }
             (Number::D(a), Number::D(b)) => {
-                // MetaPost's binaries compute a*a+b*b with a fused
-                // multiply-add (observed: 3000 random pairs).
-                let r = a.abs().mul_add(a.abs(), b.abs() * b.abs()).sqrt();
+                let (a, b) = (a.abs(), b.abs());
+                let r = if self.fused {
+                    a.mul_add(a, b * b)
+                } else {
+                    a * a + b * b
+                }
+                .sqrt();
                 if r.is_infinite() {
                     self.arith_error = true;
                     Number::D(D_EL_GORDO)
@@ -966,7 +975,14 @@ impl Math {
             (Number::S(a), Number::S(b)) => {
                 Number::S(sc::pyth_sub(a as i32, b as i32, &mut self.arith_error) as i64)
             }
-            (Number::D(a), Number::D(b)) => Number::D(a.mul_add(a, -(b * b)).sqrt()),
+            (Number::D(a), Number::D(b)) => Number::D(
+                if self.fused {
+                    a.mul_add(a, -(b * b))
+                } else {
+                    a * a - b * b
+                }
+                .sqrt(),
+            ),
             _ => panic!("numbers of two systems"),
         })
     }
