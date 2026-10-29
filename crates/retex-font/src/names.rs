@@ -363,6 +363,14 @@ impl NameDatabase {
         db
     }
 
+    /// The database with its entries ordered by `rank` (lowest first),
+    /// keeping their order within a rank.
+    pub fn reordered(&self, rank: impl Fn(&Path) -> usize) -> NameDatabase {
+        let mut entries = self.entries.clone();
+        entries.sort_by_key(|e| rank(&e.path));
+        NameDatabase { entries }
+    }
+
     /// Scans `dirs` recursively for `.otf` and `.ttf` files.
     pub fn scan(dirs: &[PathBuf]) -> NameDatabase {
         NameDatabase::scan_cached(dirs, None)
@@ -530,6 +538,35 @@ impl NameDatabase {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `reordered` sorts by rank and keeps the order within a rank
+    /// (`fonts.names.set_location_precedence{"local", "texmf", "system"}`).
+    #[test]
+    fn reordered_keeps_order_within_a_rank() {
+        let db = NameDatabase {
+            entries: vec![
+                entry("/sys/a.otf", "A", None, None),
+                entry("/tex/a.otf", "A", None, None),
+                entry("/sys/b.otf", "B", None, None),
+                entry("/tex/b.otf", "B", None, None),
+            ],
+        };
+        let texmf_first = db.reordered(|p| usize::from(p.starts_with("/sys")));
+        let paths: Vec<&Path> = texmf_first
+            .entries
+            .iter()
+            .map(|e| e.path.as_path())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                Path::new("/tex/a.otf"),
+                Path::new("/tex/b.otf"),
+                Path::new("/sys/a.otf"),
+                Path::new("/sys/b.otf")
+            ]
+        );
+    }
 
     /// Files in their directories' order; a file linked from a later
     /// directory keeps its first place and takes the later path (Debian's

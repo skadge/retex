@@ -52,7 +52,27 @@ pub struct FontLoader {
     files: HashMap<PathBuf, Arc<OpenTypeFont>>,
     fonts: HashMap<(PathBuf, String, i32), Arc<LoadedFont>>,
     names: Option<Arc<NameDatabase>>,
+    /// luaotfload's `location-precedence`.
+    precedence: Vec<Location>,
+    /// The database in the order of a precedence other than the default.
+    ordered: Option<NameDatabase>,
 }
+
+/// Where a font file is, for luaotfload's `location-precedence`: the
+/// system's font directories (the user's included), the TeX trees, the
+/// document's directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Location {
+    /// The system's font directories (the user's included).
+    System,
+    /// The TeX trees.
+    Texmf,
+    /// The document's directory.
+    Local,
+}
+
+/// luaotfload's default `location-precedence`, "system,texmf,local".
+const DEFAULT_PRECEDENCE: [Location; 3] = [Location::System, Location::Texmf, Location::Local];
 
 impl std::fmt::Debug for FontLoader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -80,7 +100,26 @@ impl FontLoader {
             files: HashMap::new(),
             fonts: HashMap::new(),
             names: None,
+            precedence: DEFAULT_PRECEDENCE.to_vec(),
+            ordered: None,
         }
+    }
+
+    /// luaotfload's `fonts.names.set_location_precedence`: the order in
+    /// which fonts of the same name in different locations win ("system",
+    /// "texmf", "local"; others are ignored). libertine, newtx, newpx,
+    /// cochineal and XCharter put the TeX trees first.
+    pub fn set_location_precedence(&mut self, names: &[String]) {
+        self.precedence = names
+            .iter()
+            .filter_map(|n| match n.as_str() {
+                "system" => Some(Location::System),
+                "texmf" => Some(Location::Texmf),
+                "local" => Some(Location::Local),
+                _ => None,
+            })
+            .collect();
+        self.ordered = None;
     }
 
     /// Finds a font file by file name: an existing path, else a kpathsea
@@ -170,7 +209,30 @@ impl FontLoader {
             let dirs = name_dirs(&mut k);
             self.names = Some(NameDatabase::shared(dirs, k.cache_dir()));
         }
-        self.names.get_or_insert_default()
+        if self.precedence == DEFAULT_PRECEDENCE {
+            return self.names.get_or_insert_default();
+        }
+        if self.ordered.is_none() {
+            let system = crate::fontconfig::font_dirs();
+            let cwd = std::env::current_dir().ok();
+            let precedence = &self.precedence;
+            let rank = |p: &Path| {
+                let at = if system.iter().any(|d| p.starts_with(d)) {
+                    Location::System
+                } else if p.is_relative() || cwd.as_ref().is_some_and(|c| p.starts_with(c)) {
+                    Location::Local
+                } else {
+                    Location::Texmf
+                };
+                precedence
+                    .iter()
+                    .position(|&l| l == at)
+                    .unwrap_or(precedence.len())
+            };
+            let base = self.names.get_or_insert_default();
+            self.ordered = Some(base.reordered(rank));
+        }
+        self.ordered.get_or_insert_default()
     }
 
     /// Returns the parsed font file at `path`, parsing it on first use.
@@ -234,6 +296,18 @@ pub fn name_dirs(k: &mut retex_kpath::Kpathsea) -> Vec<PathBuf> {
     let mut user = Vec::new();
     let mut system = Vec::new();
     for d in crate::fontconfig::font_dirs() {
+        // Observed: luaotfload does not index fontconfig's directories in a
+        // TeX tree (Debian's `/usr/share/texmf/fonts/opentype/public/lm`),
+        // which TeX Live 2026 does not search; TeX Live 2025's Debian
+        // packages search them as part of the tree.
+        if d.components().any(|c| {
+            c.as_os_str()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .contains("texmf")
+        }) {
+            continue;
+        }
         if home.as_ref().is_some_and(|h| d.starts_with(h)) {
             user.push(d);
         } else {

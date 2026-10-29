@@ -31,6 +31,8 @@ use crate::with_engine;
 #[derive(Default)]
 pub struct FontState {
     loader: Option<retex_font::FontLoader>,
+    /// The `location-precedence` set before the loader was made.
+    precedence: Option<Vec<String>>,
     /// Engine font id of each loaded font (by `LoadedFont` identity, and
     /// whether the request was `scaled`): luaotfload returns the id of a
     /// font already loaded for an equivalent request (e.g. `Latin Modern
@@ -84,7 +86,7 @@ end
 -- The parts of the fontloader's `fonts` table that packages touch.
 fonts = fonts or {}
 fonts.names = fonts.names or {}
-fonts.names.set_location_precedence = fonts.names.set_location_precedence or function() end
+fonts.names.set_location_precedence = native.set_location_precedence
 fonts.hashes = fonts.hashes or {}
 fonts.hashes.identifiers = fonts.hashes.identifiers or setmetatable({}, {
   __index = function(_, id) if type(id) == "number" then return font.getfont(id) end end })
@@ -679,6 +681,30 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(Some(p))
         })?,
     )?;
+    // `fonts.names.set_location_precedence{"local", "texmf", "system"}`
+    // (libertine, newtx…): for the fonts loaded after it.
+    native.set(
+        "set_location_precedence",
+        lua.create_function(|lua, list: Option<mlua::Table>| {
+            let names: Vec<String> = match list {
+                Some(t) => t
+                    .sequence_values::<String>()
+                    .filter_map(Result::ok)
+                    .collect(),
+                None => return Ok(()),
+            };
+            let state = lua
+                .app_data_ref::<Rc<RefCell<FontState>>>()
+                .map(|s| s.clone())
+                .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
+            let mut st = state.borrow_mut();
+            if let Some(l) = st.loader.as_mut() {
+                l.set_location_precedence(&names);
+            }
+            st.precedence = Some(names);
+            Ok(())
+        })?,
+    )?;
     native.set(
         "cache_dir",
         lua.create_function(|lua, ()| with_engine(lua, names_cache_dir))?,
@@ -877,7 +903,11 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
                 .kpse
                 .clone()
                 .ok_or_else(|| "kpathsea unavailable".to_owned())?;
-            st.loader = Some(retex_font::FontLoader::new(k));
+            let mut l = retex_font::FontLoader::new(k);
+            if let Some(p) = &st.precedence {
+                l.set_location_precedence(p);
+            }
+            st.loader = Some(l);
         }
         st.loader
             .as_mut()
