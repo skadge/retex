@@ -1,0 +1,24 @@
+tracingonline:=1;
+picture p; string s;
+p := "Ag" infont "cmr10"; show llcorner p, urcorner p;
+p := "fi--x" infont "cmr10"; show llcorner p, urcorner p;
+p := "" infont "cmr10"; show llcorner p, urcorner p;
+p := char 0 infont "cmmi10"; show llcorner p, urcorner p;
+p := "-" infont "cmmi10"; show llcorner p, urcorner p;
+show fontsize "cmr10", fontsize "cmmi10", fontsize "cmr5";
+p := "Ag" infont "cmr10"; show fontpart p, textpart p;
+show charexists 65, charexists -191;
+s := char 200 & "a" & char 128;
+p := s infont "cmr10"; show llcorner p, urcorner p;
+tracinglostchars:=1;
+p := s infont "cmr10"; show llcorner p, urcorner p;
+p := "abc" infont "nosuchfont"; show llcorner p, urcorner p;
+show fontsize "nosuchfont";
+p := "abc" infont "nosuchfont"; show fontpart p;
+show fontsize "otherfont";
+show "x" infont "cmr10";
+show fontsize "cmr10.tfm";
+p := "x" infont "cmr10.tfm"; show fontpart p;
+p := "x" infont "cmr10"; p := p scaled 2 rotated 30; show llcorner p, urcorner p;
+p := "." infont "cmr10"; show llcorner p, urcorner p;
+end

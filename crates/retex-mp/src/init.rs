@@ -180,6 +180,7 @@ impl Mp {
         self.last_pending = self.spec_head;
         self.temp_head = self.get_symbolic_node();
         self.hold_head = self.get_symbolic_node();
+        self.init_tfm_tables();
         let u = self.math.c.unity_t;
         let s = |v: &[u8]| -> Option<crate::node::Str> { Some(v.into()) };
         self.internal[DEFAULT_COLOR_MODEL as usize].n = u.multiply_int(RGB_MODEL);
@@ -819,6 +820,7 @@ impl Mp {
         for n in 0..self.wr_fname.len() {
             self.close_write_file(n);
         }
+        self.finish_tfm_work();
         self.print_ln();
         self.finished = true;
     }

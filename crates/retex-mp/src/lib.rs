@@ -12,6 +12,7 @@ mod envelope;
 pub mod expand;
 pub mod export;
 pub mod files;
+pub mod fonts;
 mod init;
 pub mod input;
 pub mod intersect;

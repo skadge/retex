@@ -1,0 +1,20 @@
+tracingonline:=1; tracingstats:=1;
+fontmaking:=1; designsize:=10;
+charlist "a": "b": "c": 100;
+ligtable "f": "i" =: 12, "l" |=: 13, "f" =:| 11, "x" kern 0.5, "y" kern -1.25, skipto 1;
+ligtable "o": "x" kern 0.5, 1:: "v" kern 1/3, "w" kern 0.5;
+ligtable ||: "A" |=:|> 200, "V" kern 2;
+ligtable "q": "z" kern -1.25, skipto 2;
+extensible 20: 21, 22, 0, 23;
+extensible "e": "t" "m", "b", "r";
+headerbyte 9: "A", "B", 0, "C";
+headerbyte 70: 1;
+fontdimen 1: 0.25, 3.33333, 1.5, 1.11, 4.30554, 10, 1.11;
+fontdimen 10: -2;
+charlist "c": "d";
+fontdimen 0: 1;
+headerbyte 3 "x";
+ligtable "g": "x" kern unknown;
+ligtable "h": "x" foo 3;
+boundarychar := 32;
+end
