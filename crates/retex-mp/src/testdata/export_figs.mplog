@@ -1,0 +1,255 @@
+status 0
+fig 1 bbox={-25,-5,32.209060668945312,31} charcode=65 width=3.5 height=2.25 depth=-0.125 italcorr=0.0625 filename=fig.65
+ obj 1 special
+  prescript = first special
+ obj 2 special
+  prescript = second
+ obj 3 fill
+  path:
+    left_x=0 left_y=3.3333282470703125 right_x=3.3333282470703125 right_y=0 x_coord=0 y_coord=0
+    left_x=6.6666717529296875 left_y=0 right_x=10 right_y=3.3333282470703125 x_coord=10 y_coord=0
+    left_x=10 left_y=6.6666717529296875 right_x=6.6666717529296875 right_y=10 x_coord=10 y_coord=10
+    left_x=3.3333282470703125 left_y=10 right_x=0 right_y=6.6666717529296875 x_coord=0 y_coord=10
+  htap = nil
+  pen = nil
+  color = {1,0,0.5}
+  linejoin = 0
+  miterlimit = 1
+  prescript = pre2pre1
+  postscript = post
+ obj 4 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=2.360687255859375 right_y=3.1475677490234375 x_coord=0 y_coord=0
+    left_x=6.0655364990234375 left_y=5 right_x=13.934463500976562 right_y=5 x_coord=10 y_coord=5
+    left_x=17.639312744140625 left_y=3.1475677490234375 right_type=endpoint right_x=20 right_y=0 x_coord=20 y_coord=0
+  pen: type=elliptical
+    left_x=2 left_y=0 right_x=0 right_y=2 x_coord=0 y_coord=0
+  color = {}
+  linejoin = 2
+  miterlimit = 7
+  linecap = 0
+  dash: dashes={6,3} offset=3
+  prescript = nil
+  postscript = nil
+  pen_info: width=2 sx=1 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 5 outline
+  path:
+    left_x=0.6666717529296875 left_y=2.6666717529296875 right_x=-1 right_y=1 x_coord=-1 y_coord=1
+    left_x=-2 left_y=0 right_x=-2 right_y=0 x_coord=-2 y_coord=0
+    left_x=0 left_y=-2 right_x=0 right_y=-2 x_coord=0 y_coord=-2
+    left_x=1 left_y=-1 right_x=2.6666717529296875 right_y=0.6666717529296875 x_coord=1 y_coord=-1
+    left_x=4.3333282470703125 left_y=2.3333282470703125 right_x=6 right_y=4 x_coord=6 y_coord=4
+    left_x=7 left_y=5 right_x=7 right_y=5 x_coord=7 y_coord=5
+    left_x=5 left_y=7 right_x=5 right_y=7 x_coord=5 y_coord=7
+    left_x=4 left_y=6 right_x=2.3333282470703125 right_y=4.3333282470703125 x_coord=4 y_coord=6
+  pen:
+    left_x=-1 left_y=-0.3333282470703125 right_x=-0.3333282470703125 right_y=-1 x_coord=-1 y_coord=-1
+    left_x=0.3333282470703125 left_y=-1 right_x=1 right_y=-0.3333282470703125 x_coord=1 y_coord=-1
+    left_x=1 left_y=0.3333282470703125 right_x=0.3333282470703125 right_y=1 x_coord=1 y_coord=1
+    left_x=-0.3333282470703125 left_y=1 right_x=-1 right_y=0.3333282470703125 x_coord=-1 y_coord=1
+  color = {0.100006103515625,0.1999969482421875,0.3000030517578125,0.399993896484375}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 2
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.6666717529296875 sx=0.0001 rx=1 ry=1 sy=0.0001 tx=-1 ty=-1
+ obj 6 fill
+  path:
+    left_x=22.22601318359375 left_y=19.286026000976562 right_x=20.166961669921875 right_y=22.164596557617188 x_coord=21 y_coord=21
+    left_x=19.790939331054688 left_y=23.45343017578125 right_x=19.790939331054688 right_y=24.707717895507812 x_coord=19.790939331054688 y_coord=24.707717895507812
+    left_x=19.790939331054688 left_y=22.707717895507812 right_x=19.790939331054688 right_y=25.970748901367188 x_coord=19.790939331054688 y_coord=22.707717895507812
+    left_x=22.33587646484375 left_y=29 right_x=26 right_y=29 x_coord=26 y_coord=29
+    left_x=24 left_y=29 right_x=27.66412353515625 right_y=29 x_coord=24 y_coord=29
+    left_x=30.209060668945312 left_y=25.970748901367188 right_x=30.209060668945312 right_y=22.707717895507812 x_coord=30.209060668945312 y_coord=22.707717895507812
+    left_x=30.209060668945312 left_y=24.707717895507812 right_x=30.209060668945312 right_y=23.45343017578125 x_coord=30.209060668945312 y_coord=24.707717895507812
+    left_x=29.833038330078125 left_y=22.164596557617188 right_x=27.77398681640625 right_y=19.286026000976562 x_coord=29 y_coord=21
+    left_x=25.886993408203125 left_y=18.429031372070312 right_x=24 right_y=18.429046630859375 x_coord=24 y_coord=18.429046630859375
+    left_x=26 left_y=18.429046630859375 right_x=24.113006591796875 right_y=18.429046630859375 x_coord=26 y_coord=18.429046630859375
+  htap:
+    left_x=18.166961669921875 left_y=20.164596557617188 right_x=20.22601318359375 right_y=17.286026000976562 x_coord=19 y_coord=19
+    left_x=22.113006591796875 left_y=16.429031372070312 right_x=24 right_y=16.429046630859375 x_coord=24 y_coord=16.429046630859375
+    left_x=26 left_y=16.429046630859375 right_x=27.886993408203125 right_y=16.429046630859375 x_coord=26 y_coord=16.429046630859375
+    left_x=29.77398681640625 left_y=17.286026000976562 right_x=31.833038330078125 right_y=20.164596557617188 x_coord=31 y_coord=19
+    left_x=32.209060668945312 left_y=21.45343017578125 right_x=32.209060668945312 right_y=22.707717895507812 x_coord=32.209060668945312 y_coord=22.707717895507812
+    left_x=32.209060668945312 left_y=24.707717895507812 right_x=32.209060668945312 right_y=27.970748901367188 x_coord=32.209060668945312 y_coord=24.707717895507812
+    left_x=29.66412353515625 left_y=31 right_x=26 right_y=31 x_coord=26 y_coord=31
+    left_x=24 left_y=31 right_x=24 right_y=31 x_coord=24 y_coord=31
+    left_x=24 left_y=31 right_x=20.33587646484375 right_y=31 x_coord=24 y_coord=31
+    left_x=17.790939331054688 left_y=27.970748901367188 right_x=17.790939331054688 right_y=24.707717895507812 x_coord=17.790939331054688 y_coord=24.707717895507812
+    left_x=17.790939331054688 left_y=22.707717895507812 right_x=17.790939331054688 right_y=21.45343017578125 x_coord=17.790939331054688 y_coord=22.707717895507812
+  pen:
+    left_x=-1 left_y=-0.3333282470703125 right_x=-0.3333282470703125 right_y=-1 x_coord=-1 y_coord=-1
+    left_x=0.3333282470703125 left_y=-1 right_x=1 right_y=-0.3333282470703125 x_coord=1 y_coord=-1
+    left_x=1 left_y=0.3333282470703125 right_x=0.3333282470703125 right_y=1 x_coord=1 y_coord=1
+    left_x=-0.3333282470703125 left_y=1 right_x=-1 right_y=0.3333282470703125 x_coord=-1 y_coord=1
+  color = {0.5}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.6666717529296875 sx=0.0001 rx=1 ry=1 sy=0.0001 tx=-1 ty=-1
+ obj 7 outline
+  path:
+    left_type=endpoint left_x=1 left_y=1 right_x=1 right_y=1 x_coord=1 y_coord=1
+    left_x=1 left_y=1 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=1.7320556640625 left_y=1 right_x=-0.5 right_y=0.86602783203125 x_coord=0 y_coord=0
+  color = {0.3000030517578125}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 2
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1.8027803037006445 sx=0.96076913005263875 rx=0.55469876054628353 ry=-0.27734938027314177 sy=0.48038456502631938 tx=0 ty=0
+ obj 8 outline
+  path:
+    left_x=0.6071624755859375 left_y=2.5540618896484375 right_x=2.824249267578125 right_y=1.672119140625 x_coord=2 y_coord=2
+    left_x=3.747833251953125 left_y=2.141815185546875 right_x=4.3737030029296875 right_y=4.2718505859375 x_coord=4 y_coord=3
+    left_x=3.1951446533203125 left_y=5.4287261962890625 right_x=0.6296234130859375 right_y=4.5084228515625 x_coord=2 y_coord=5
+  pen: type=elliptical
+    left_x=1.7320556640625 left_y=1 right_x=-0.5 right_y=0.86602783203125 x_coord=0 y_coord=0
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 2
+  dash: dashes={3,1.5} offset=1.5
+  prescript = nil
+  postscript = nil
+  pen_info: width=1.8027803037006445 sx=0.96076913005263875 rx=0.55469876054628353 ry=-0.27734938027314177 sy=0.48038456502631938 tx=0 ty=0
+ obj 9 fill
+  path:
+    left_x=-3.6666717529296875 left_y=-3.6666717529296875 right_x=-3.6666717529296875 right_y=-5 x_coord=-5 y_coord=-5
+    left_x=-2.3333282470703125 left_y=-5 right_x=-1 right_y=-3.6666717529296875 x_coord=-1 y_coord=-5
+    left_x=-1 left_y=-2.3333282470703125 right_x=-2.3333282470703125 right_y=-2.3333282470703125 x_coord=-1 y_coord=-1
+  htap = nil
+  pen = nil
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+ obj 10 fill
+  path:
+    left_x=-13.666671752929688 left_y=-3.6666717529296875 right_x=-13.666671752929688 right_y=-5 x_coord=-15 y_coord=-5
+    left_x=-12.333328247070312 left_y=-5 right_x=-11 right_y=-3.6666717529296875 x_coord=-11 y_coord=-5
+    left_x=-11 left_y=-2.3333282470703125 right_x=-12.333328247070312 right_y=-2.3333282470703125 x_coord=-11 y_coord=-1
+  htap = nil
+  pen = nil
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+ obj 11 fill
+  path:
+    left_x=-23.666671752929688 left_y=-3.6666717529296875 right_x=-23.666671752929688 right_y=-5 x_coord=-25 y_coord=-5
+    left_x=-22.333328247070312 left_y=-5 right_x=-21 right_y=-3.6666717529296875 x_coord=-21 y_coord=-5
+    left_x=-21 left_y=-2.3333282470703125 right_x=-22.333328247070312 right_y=-2.3333282470703125 x_coord=-21 y_coord=-1
+  htap = nil
+  pen = nil
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+fig 2 bbox={-1,-1,3,3} charcode=-4 width=0 height=2.25 depth=-0.125 italcorr=0.0625 filename=fig.ps
+ obj 1 start_bounds
+  path:
+    left_x=0.3333282470703125 left_y=0.3333282470703125 right_x=0.3333282470703125 right_y=-1 x_coord=-1 y_coord=-1
+    left_x=1.6666717529296875 left_y=-1 right_x=3 right_y=0.3333282470703125 x_coord=3 y_coord=-1
+    left_x=3 left_y=1.6666717529296875 right_x=1.6666717529296875 right_y=1.6666717529296875 x_coord=3 y_coord=3
+ obj 2 start_clip
+  path:
+    left_x=0.6666717529296875 left_y=0.6666717529296875 right_x=0.6666717529296875 right_y=0 x_coord=0 y_coord=0
+    left_x=1.3333282470703125 left_y=0 right_x=2 right_y=0.6666717529296875 x_coord=2 y_coord=0
+    left_x=2 left_y=1.3333282470703125 right_x=1.3333282470703125 right_y=1.3333282470703125 x_coord=2 y_coord=2
+ obj 3 fill
+  path:
+    left_x=0 left_y=0.3333282470703125 right_x=0.3333282470703125 right_y=0 x_coord=0 y_coord=0
+    left_x=0.6666717529296875 left_y=0 right_x=0.6666717529296875 right_y=0.3333282470703125 x_coord=1 y_coord=0
+    left_x=0.3333282470703125 left_y=0.6666717529296875 right_x=0 right_y=0.6666717529296875 x_coord=0 y_coord=1
+  htap = nil
+  pen = nil
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  prescript = nil
+  postscript = nil
+ obj 4 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=1 right_y=1.3333282470703125 x_coord=0 y_coord=0
+    left_x=2 left_y=2.6666717529296875 right_type=endpoint right_x=3 right_y=4 x_coord=3 y_coord=4
+  pen: type=elliptical
+    left_x=1 left_y=0 right_x=0 right_y=1 x_coord=0 y_coord=0
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 2
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=1 sx=1 rx=0 ry=0 sy=1 tx=0 ty=0
+ obj 5 stop_clip
+ obj 6 stop_bounds
+ obj 7 outline
+  path:
+    left_type=endpoint left_x=0 left_y=0 right_x=0.3333282470703125 right_y=0.3333282470703125 x_coord=0 y_coord=0
+    left_x=0.6666717529296875 left_y=0.6666717529296875 right_type=endpoint right_x=1 right_y=1 x_coord=1 y_coord=1
+  pen: type=elliptical
+    left_x=0.5 left_y=0 right_x=0 right_y=0.5 x_coord=0 y_coord=0
+  color = {}
+  linejoin = 0
+  miterlimit = 1
+  linecap = 2
+  dash = nil
+  prescript = nil
+  postscript = nil
+  pen_info: width=0.5 sx=1 rx=0 ry=0 sy=1 tx=0 ty=0
+fig 3 bbox={32767.999984741211,32767.999984741211,-32767.999984741211,-32767.999984741211} charcode=-4 width=0 height=2.25 depth=-0.125 italcorr=0.0625 filename=fig.ps
+fig 4 bbox={32767.999984741211,32767.999984741211,-32767.999984741211,-32767.999984741211} charcode=7 width=1.5 height=2.25 depth=-0.125 italcorr=0.0625 filename=a007-1.5%fig.eps
+ obj 1 special
+  prescript = third
+fig 5 bbox={32767.999984741211,32767.999984741211,-32767.999984741211,-32767.999984741211} charcode=12345 width=1.5 height=2.25 depth=-0.125 italcorr=0.0625 filename=0x12345
+--term--
+This is MetaPost, Version 2.11
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[65]
+
+
+
+
+
+
+
+[]
+[]
+
+[7]
+[12345
+Warning: requested identifier (nope) in outputtemplate not found.
+]

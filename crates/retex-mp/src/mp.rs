@@ -359,6 +359,8 @@ pub struct Mp {
     /// The globals of "Writing font metric data" and "Reading font
     /// metric data".
     pub tfm: crate::fonts::State,
+    /// The globals of "Shipping pictures out".
+    pub export: crate::export::State,
 }
 
 impl Mp {
@@ -515,6 +517,7 @@ impl Mp {
             deps: Default::default(),
             ops,
             tfm,
+            export: crate::export::State::default(),
         };
         mp.init_internals();
         // `@<Initialize the input routines@>`, as far as it needs no input.

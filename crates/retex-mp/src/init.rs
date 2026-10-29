@@ -821,6 +821,7 @@ impl Mp {
             self.close_write_file(n);
         }
         self.finish_tfm_work();
+        self.explain_output_files();
         self.print_ln();
         self.finished = true;
     }
