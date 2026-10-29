@@ -5,12 +5,6 @@ use crate::Mp;
 use crate::node::NodeId;
 
 impl Mp {
-    /// `mp_new_indep` (deps.rs).
-    pub fn new_indep(&mut self, p: NodeId) {
-        let _ = p;
-        todo!("new_indep")
-    }
-
     /// `mp_recycle_value`.
     pub fn recycle_value(&mut self, p: NodeId) {
         let _ = p;
