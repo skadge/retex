@@ -353,6 +353,8 @@ pub struct Mp {
     pub edges: crate::edges::State,
     /// The globals of the linear equations.
     pub deps: crate::deps::State,
+    /// The globals of "Doing the operations".
+    pub ops: crate::ops::State,
 }
 
 impl Mp {
@@ -361,6 +363,7 @@ impl Mp {
         let math = Math::new(mode);
         let z0 = math.zero();
         let isect = crate::intersect::State::new(&math);
+        let ops = crate::ops::State::new(&math);
         let error_line = 79;
         let mut mp = Mp {
             math,
@@ -505,6 +508,7 @@ impl Mp {
             isect,
             edges: Default::default(),
             deps: Default::default(),
+            ops,
         };
         mp.init_internals();
         // `@<Initialize the input routines@>`, as far as it needs no input.

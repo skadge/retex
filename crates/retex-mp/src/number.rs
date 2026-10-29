@@ -1077,7 +1077,10 @@ impl Math {
 
     /// `init_randoms`.
     pub fn init_randoms(&mut self, seed: i32) {
-        let fraction_one = sc::FRACTION_ONE;
+        let fraction_one = match self.mode {
+            Mode::Scaled => sc::FRACTION_ONE,
+            Mode::Double => 4096, // `fraction_multiplier` in mpmathdouble.w
+        };
         let mut j = seed.wrapping_abs();
         while j >= fraction_one {
             j /= 2;

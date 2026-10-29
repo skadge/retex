@@ -20,3 +20,20 @@ fn strings_macros_loops() {
     eprintln!("{out}");
     assert!(out.contains("hello"), "{out}");
 }
+
+#[test]
+fn random_numbers() {
+    let code = "randomseed:=42; show normaldeviate; show uniformdeviate 10; end";
+    let run_in = |mode| {
+        let mut mp = Mp::initialize(Options {
+            mode,
+            ..Options::default()
+        });
+        String::from_utf8_lossy(&mp.execute(code.as_bytes()).log).into_owned()
+    };
+    // mpost 2.11: `normaldeviate` first, then `uniformdeviate 10`.
+    let scaled = run_in(retex_mp::number::Mode::Scaled);
+    assert!(scaled.contains(">> 0.3803"), "{scaled}");
+    let double = run_in(retex_mp::number::Mode::Double);
+    assert!(double.contains(">> 0.63591943984973054"), "{double}");
+}

@@ -19,6 +19,7 @@ pub mod knot;
 mod mp;
 pub mod node;
 pub mod number;
+pub mod ops;
 pub mod parse;
 mod pending;
 pub mod pens;
