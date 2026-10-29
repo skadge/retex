@@ -1,52 +1,57 @@
-\section{History: the road to 1.0}
+\section{History}
 \label{sec:history}
 
-retex was built in milestones, each with its samples (\file{samples/m}\meta{N}\file{/})
+Work on retex began on 2026-10-16. The first versions were built in
+milestones (M0 to M7), each with its samples (\file{samples/m}\meta{N}\file{/})
 and a gate: \verb|cargo xtask ci| green, and every sample's pages
-identical to lualatex's. Version 1.0.0 was released on 2026-10-20. Later
-changes are in \file{CHANGELOG.md}, and the plans in \file{ROADMAP.md}.
+identical to lualatex's. Below are the releases, or the milestones
+they completed, with their dates and what they added; pre-releases are
+given with their release. \file{CHANGELOG.md} has every change, and
+\file{ROADMAP.md} the plans.
 
 \begin{description}[font=\sffamily\bfseries\color{ink}, style=nextline]
-  \item[M0: Hello World] An article of one line, raster-identical to
-    lualatex's: the workspace and its tools; \TeX's scaled arithmetic;
-    file lookup matching \prog{kpsewhich}; enough of \TeX82, e-\TeX{} and
-    Lua\TeX{} to run \file{lualatex.ini} and build the format, with
-    \cs{directlua} through an embedded Lua~5.3; hyphenation patterns;
-    format dump and load; OpenType fonts and a native replacement for
-    luaotfload; paragraphs, the page builder, the output routine; and a
-    PDF writer compatible with Lua\TeX's.
-  \item[M1: text documents] Sectioning, lists, footnotes, tables of
-    contents, font switching, inserts and marks, floats, two columns,
-    OpenType text fonts through \pkg{fontspec}, math in traditional
-    fonts. The automatic passes, with BibTeX and biber run between them;
-    the readable messages; \TeX's box displays and errors identical to
-    Lua\TeX's; the \LaTeX{} kernel's own test suite.
-  \item[M2: the Lua\TeX{} Lua interface] \texttt{node}, \texttt{token},
-    \texttt{tex}, \texttt{callback}, \texttt{font}, \texttt{lang},
-    \texttt{pdf}, \texttt{lfs}, \texttt{kpse}, \texttt{status},
-    \cs{latelua}: real Lua packages work (luacode, lua-ul, luacolor,
-    pgf's luamath).
-  \item[M3: mathematics] OpenType MATH tables, the \cs{Umath} primitives,
-    Lua\TeX's conversion of math lists, \pkg{amsmath}, \pkg{amssymb},
-    \pkg{unicode-math}.
-  \item[M4: graphics and the PDF back end] \pkg{graphicx} with fast
-    images, \pkg{xcolor}, \pkg{hyperref}, PDF objects and resources,
-    shadings, patterns, transparency, \cs{write18}, \pkg{geometry}, Type~1
-    and virtual fonts.
-  \item[M5: pgf and TikZ] The pgf test suite, every example of the
-    manual (graph drawing through real Lua included), the PDF tests.
-  \item[M6: fonts and languages] \pkg{fontspec}, a database of the
-    system's font names, TrueType outlines, the OpenType features,
-    \pkg{babel} and \pkg{polyglossia}, right-to-left text, complex scripts
-    and HarfBuzz shaping (HarfRust, the HarfBuzz project's Rust port),
-    makeindex between passes, babel's test suite.
-  \item[M7: conformance at scale and performance] The corpus, fuzzing,
-    profiling, parallel font and PDF work, and passes resumed from a
-    snapshot of the engine.
+  \item[M0: Hello World (0.1.0, 2026-10-16)] An article of one line,
+    raster-identical to lualatex's: \TeX's scaled arithmetic; file
+    lookup as \prog{kpsewhich}; \TeX82, e-\TeX{} and enough Lua\TeX{} to
+    build the \LaTeX{} format, with \cs{directlua} through an embedded
+    Lua~5.3; hyphenation; OpenType fonts and a native replacement for
+    luaotfload; a PDF writer compatible with Lua\TeX's; automatic passes.
+  \item[M1 to M5 (0.9.0, 2026-10-17)] The first public release. Text
+    documents (M1), the Lua\TeX{} Lua interface (M2), mathematics with
+    OpenType MATH fonts, \pkg{amsmath} and \pkg{unicode-math} (M3),
+    graphics, \pkg{hyperref} and the PDF back end (M4), pgf and TikZ
+    (M5). BibTeX and biber run between passes; later passes resume from
+    a snapshot taken at \verb|\begin{document}|; \opt{--watch}; readable
+    errors by default, Lua\TeX's own output with
+    \opt{--compat=lualatex}.
+  \item[M6 and 1.0.0 (2026-10-20; release candidates 0.9.9 and 1.0.0-rc.2 on 2026-10-19)]
+    The first stable release. Languages and scripts (M6): \pkg{babel}
+    and \pkg{polyglossia}, right-to-left text, complex scripts shaped
+    with HarfRust. Errors and warnings that say how to fix them, and
+    hints about the source; every \prog{luatex} option; SyncTeX;
+    TrueType fonts embedded. Every test that Lua\TeX{} passes in the
+    latex2e, l3 and pgf suites passes, five exceptions aside.
+  \item[1.1.0 (2026-10-20)] Native macros (hot \LaTeX, expl3, pgfmath,
+    \pkg{xcolor} and \pkg{etoolbox} macros run as engine operations);
+    SVG images without Inkscape and SVG output; \TeX{} Live 2026.
+  \item[1.2.0 (2026-10-21)] \opt{--watch} rebuilds that resume from
+    the last page before an edit; experimental Windows and macOS
+    support, with programs for each release; a manual page.
+  \item[1.3.0 (2026-10-24; alphas and rc.1 on 2026-10-23)] retex in the
+    browser (experimental); a reworked command line, with
+    \opt{--message-format=short|json}; native expl3 regular expressions,
+    intarrays and pgfkeys; \texttt{retex profile} and \texttt{retex
+    explain}; ODP and ODT output (experimental).
+  \item[1.4.0 (2026-10-26; betas from 2026-10-25)] BibTeX, biber and
+    makeindex in process, so that no external program is needed; HTML
+    and Markdown output (experimental); the corpus of arXiv papers and
+    CTAN manuals compared with lualatex; in the browser editor, the
+    problems marked in the source with their fixes, SyncTeX and links.
+  \item[1.5.0 (2026-10-27)] \opt{--accessible}, tagged PDF/UA-2
+    output with checks of what screen readers need; the figure cache for
+    unchanged TikZ pictures; browser rebuilds that resume from
+    \verb|\begin{document}|.
+  \item[1.6 (betas from 2026-10-28)] \texttt{retex lsp}, a language
+    server, also in the browser editor; this manual; GitLab projects in
+    the browser editor; more image formats; \TeX{} Live 2026 checked.
 \end{description}
-
-The 1.0 gates were: every test that Lua\TeX{} passes in the latex2e, l3
-and pgf suites passes with retex (five exceptions were accepted); every
-\prog{luatex} option is accepted and has its effect; and SyncTeX files
-with which forward and inverse search give the same results as
-lualatex's on every sample, byte-identical on simple documents.
