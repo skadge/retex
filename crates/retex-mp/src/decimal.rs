@@ -647,10 +647,10 @@ impl Dec {
         Dec { neg: false, ..self }
     }
 
-    /// The same number with a positive sign if it is a zero (`checkZero`).
+    /// `checkZero`: a negative zero becomes `decNumberZero` (0E0).
     pub fn check_zero(self) -> Dec {
         if self.is_zero() && self.neg {
-            Dec { neg: false, ..self }
+            Dec::ZERO
         } else {
             self
         }

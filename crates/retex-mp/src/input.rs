@@ -1631,13 +1631,13 @@ impl Mp {
                 }
                 self.wrapup_numeric_token(n, f);
             }
-            crate::number::Mode::Double => {
+            crate::number::Mode::Double | crate::number::Mode::Decimal => {
                 let start = self.cur_input.loc - 1;
                 while self.is_digit_at(self.cur_input.loc) {
                     self.cur_input.loc += 1;
                 }
                 self.find_exponent();
-                self.wrapup_double_token(start);
+                self.wrapup_float_token(start);
             }
         }
     }
@@ -1662,7 +1662,7 @@ impl Mp {
                     self.scan_fractional_token(n);
                 }
             }
-            crate::number::Mode::Double => {
+            crate::number::Mode::Double | crate::number::Mode::Decimal => {
                 let start = self.cur_input.loc - 1;
                 while self.is_digit_at(self.cur_input.loc) {
                     self.cur_input.loc += 1;
@@ -1675,12 +1675,12 @@ impl Mp {
                     }
                 }
                 self.find_exponent();
-                self.wrapup_double_token(start);
+                self.wrapup_float_token(start);
             }
         }
     }
 
-    /// `find_exponent` of the double system.
+    /// `find_exponent` of the double and decimal systems.
     fn find_exponent(&mut self) {
         let c = self.buffer[self.cur_input.loc];
         if c == b'e' || c == b'E' {
@@ -1697,6 +1697,70 @@ impl Mp {
                 self.cur_input.loc += 1;
             }
         }
+    }
+
+    /// `mp_wrapup_numeric_token` of the double or decimal system.
+    fn wrapup_float_token(&mut self, start: usize) {
+        if self.math.mode == crate::number::Mode::Decimal {
+            self.wrapup_decimal_token(start);
+        } else {
+            self.wrapup_double_token(start);
+        }
+    }
+
+    /// `mp_wrapup_numeric_token` of the decimal system:
+    /// `decNumberFromString` of the characters from `start` to `loc`.
+    fn wrapup_decimal_token(&mut self, start: usize) {
+        use crate::decimal::{Ctx, Dec, status, with_ctx};
+        use crate::number::Number;
+        let text = String::from_utf8_lossy(&self.buffer[start..self.cur_input.loc]).into_owned();
+        let (result, st, digits) = with_ctx(Ctx::Set, |c| {
+            c.status = 0;
+            let r = Dec::from_str(&text, c);
+            (r, c.status, c.digits)
+        });
+        if st == 0 {
+            self.cur_mod_n = Number::Dec(result);
+        } else if self.scanner_status != TEX_FLUSHING {
+            if st & status::OVERFLOW != 0 {
+                let (r, _) = self.math.decnumber_check(result, Ctx::Set);
+                self.cur_mod_n = Number::Dec(r);
+                self.error(
+                    "Enormous number has been reduced",
+                    &[
+                        "I could not handle this number specification",
+                        "because it is out of range.",
+                    ],
+                    false,
+                );
+            } else if st == status::INEXACT | status::ROUNDED {
+                self.cur_mod_n = Number::Dec(result);
+                if self.internal_value(WARNING_CHECK).positive() {
+                    let msg = format!("Number is too precise (numberprecision = {digits})");
+                    self.error(
+                        &msg,
+                        &[
+                            "Continue and I'll round the value until it fits the current numberprecision",
+                            "(Set warningcheck:=0 to suppress this message.)",
+                        ],
+                        true,
+                    );
+                }
+            } else {
+                // This also catches underflow.
+                self.error(
+                    "Erroneous number specification changed to zero",
+                    &[
+                        "I could not handle this number specification",
+                        "Error:",
+                        status::to_string(st),
+                    ],
+                    false,
+                );
+                self.cur_mod_n = Number::Dec(Dec::ZERO);
+            }
+        }
+        self.cur_cmd = NUMERIC_TOKEN;
     }
 
     /// `mp_wrapup_numeric_token` of the double system: `strtod` of the

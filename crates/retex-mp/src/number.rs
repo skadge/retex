@@ -1,11 +1,13 @@
 //! MetaPost's numbers (`mp_number`), in the number system of the instance:
-//! `scaled` (`mpmath.w`) or `double` (`mpmathdouble.w`).
+//! `scaled` (`mpmath.w`), `double` (`mpmathdouble.w`) or `decimal`
+//! (`mpmathdecimal.w`, with the arithmetic of [`crate::decimal`]).
 //!
 //! The operations mirror the `number_*` macros of `mp.w`. Those that need
 //! the instance (they can overflow, or report an error) are methods of
 //! [`Math`]; an error comes back as a [`MathError`] for the interpreter to
 //! report, with MetaPost's message and help.
 
+use crate::decimal::{self as dm, Ctx, Dec, Rounding};
 use crate::scaled as sc;
 
 /// The number system (`numbersystem`, mplib's `math_mode`).
@@ -16,6 +18,9 @@ pub enum Mode {
     Scaled,
     /// IEEE double precision.
     Double,
+    /// Decimal floating point with `numberprecision` digits (at most 38
+    /// in retex, 1000 in MetaPost).
+    Decimal,
 }
 
 /// A number.
@@ -25,6 +30,8 @@ pub enum Number {
     S(i64),
     /// A double.
     D(f64),
+    /// A decimal number.
+    Dec(Dec),
 }
 
 impl Default for Number {
@@ -44,12 +51,29 @@ fn round(a: f64) -> f64 {
     (a + 0.5).floor()
 }
 
+/// Runs a decimal operation in mpmathdecimal.w's context `set`.
+fn dset<R>(f: impl FnOnce(&mut dm::Context) -> R) -> R {
+    dm::with_ctx(Ctx::Set, f)
+}
+
+/// `decNumberFromInt32`.
+fn dint(v: i32) -> Dec {
+    Dec::from_i32(v)
+}
+
+/// `decNumberIsPositive`: neither zero nor negative (also a NaN).
+fn dpositive(d: Dec) -> bool {
+    !(d.is_zero() || d.is_negative())
+}
+
 /// Two numbers of the same system, as a pair of raw values.
 macro_rules! both {
-    ($a:expr, $b:expr, |$x:ident, $y:ident| $s:expr, |$u:ident, $v:ident| $d:expr) => {
+    ($a:expr, $b:expr, |$x:ident, $y:ident| $s:expr, |$u:ident, $v:ident| $d:expr,
+     |$p:ident, $q:ident| $m:expr) => {
         match ($a, $b) {
             (Number::S($x), Number::S($y)) => Number::S($s),
             (Number::D($u), Number::D($v)) => Number::D($d),
+            (Number::Dec($p), Number::Dec($q)) => Number::Dec($m),
             _ => panic!("numbers of two systems"),
         }
     };
@@ -59,7 +83,9 @@ macro_rules! both {
 impl std::ops::Add for Number {
     type Output = Number;
     fn add(self, b: Number) -> Number {
-        both!(self, b, |x, y| x + y, |x, y| x + y)
+        both!(self, b, |x, y| x + y, |x, y| x + y, |x, y| dset(|c| {
+            dm::add(x, y, c)
+        }))
     }
 }
 
@@ -67,7 +93,9 @@ impl std::ops::Add for Number {
 impl std::ops::Sub for Number {
     type Output = Number;
     fn sub(self, b: Number) -> Number {
-        both!(self, b, |x, y| x - y, |x, y| x - y)
+        both!(self, b, |x, y| x - y, |x, y| x - y, |x, y| dset(|c| {
+            dm::sub(x, y, c)
+        }))
     }
 }
 
@@ -84,18 +112,35 @@ impl Number {
     fn s32(self) -> i32 {
         match self {
             Number::S(v) => v as i32,
-            Number::D(_) => panic!("double number as scaled"),
+            _ => panic!("double or decimal number as scaled"),
         }
+    }
+
+    /// The decimal value (a `decNumber` in `mpmathdecimal.w`).
+    fn dec(self) -> Dec {
+        match self {
+            Number::Dec(v) => v,
+            _ => panic!("scaled or double number as decimal"),
+        }
+    }
+
+    /// The decimal comparison of two numbers (`decNumberCompare`).
+    fn dcompare(self, b: Number) -> Dec {
+        dm::compare_dec(self.dec(), b.dec())
     }
 
     /// `set_number_from_mul` (raw product, no rescaling).
     pub fn mul_raw(self, b: Number) -> Number {
-        both!(self, b, |x, y| x * y, |x, y| x * y)
+        both!(self, b, |x, y| x * y, |x, y| x * y, |x, y| dset(|c| {
+            dm::mul(x, y, c)
+        }))
     }
 
     /// `set_number_from_div` (raw quotient, no rescaling).
     pub fn div_raw(self, b: Number) -> Number {
-        both!(self, b, |x, y| x / y, |x, y| x / y)
+        both!(self, b, |x, y| x / y, |x, y| x / y, |x, y| dset(|c| {
+            dm::div(x, y, c)
+        }))
     }
 
     /// `number_negate`.
@@ -106,6 +151,7 @@ impl Number {
                 let v = -v;
                 Number::D(if v == 0.0 { 0.0 } else { v })
             }
+            Number::Dec(v) => Number::Dec(v.copy_negate().check_zero()),
         }
     }
 
@@ -114,6 +160,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v / 2),
             Number::D(v) => Number::D(v / 2.0),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::div(v, dint(2), c))),
         }
     }
 
@@ -122,6 +169,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v >> 1),
             Number::D(v) => Number::D(v / 2.0),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::div(v, dint(2), c))),
         }
     }
 
@@ -130,6 +178,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v + v),
             Number::D(v) => Number::D(v * 2.0),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::mul(v, dint(2), c))),
         }
     }
 
@@ -138,6 +187,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S((v as i32).wrapping_abs() as i64),
             Number::D(v) => Number::D(v.abs()),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::abs(v, c))),
         }
     }
 
@@ -146,6 +196,10 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v + b as i64),
             Number::D(v) => Number::D(v + b as f64 / 65536.0),
+            Number::Dec(v) => Number::Dec(dset(|c| {
+                let b = dm::div(dint(b), dint(65536), c);
+                dm::add(v, b, c)
+            })),
         }
     }
 
@@ -154,6 +208,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(b as i64 * v),
             Number::D(v) => Number::D(v * b as f64),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::mul(v, dint(b), c))),
         }
     }
 
@@ -162,6 +217,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v / b as i64),
             Number::D(v) => Number::D(v / b as f64),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::div(v, dint(b), c))),
         }
     }
 
@@ -170,15 +226,17 @@ impl Number {
         match (self, b) {
             (Number::S(x), Number::S(y)) => Number::S(x % y),
             (Number::D(x), Number::D(y)) => Number::D((x / y).fract() * y),
+            (Number::Dec(x), Number::Dec(y)) => Number::Dec(dset(|c| dm::remainder(x, y, c))),
             _ => panic!("numbers of two systems"),
         }
     }
 
-    /// `floor_scaled`.
+    /// `floor_scaled` (decimal: `decNumberToIntegralValue`, rounding down).
     pub fn floor(self) -> Number {
         match self {
             Number::S(v) => Number::S(v & -65536),
             Number::D(v) => Number::D(v.floor()),
+            Number::Dec(v) => Number::Dec(dm::to_integral_value(v, Rounding::Floor)),
         }
     }
 
@@ -187,6 +245,7 @@ impl Number {
         match (self, b) {
             (Number::S(x), Number::S(y)) => x == y,
             (Number::D(x), Number::D(y)) => x == y,
+            (Number::Dec(_), Number::Dec(_)) => self.dcompare(b).is_zero(),
             _ => panic!("numbers of two systems"),
         }
     }
@@ -196,13 +255,17 @@ impl Number {
         match (self, b) {
             (Number::S(x), Number::S(y)) => x < y,
             (Number::D(x), Number::D(y)) => x < y,
+            (Number::Dec(_), Number::Dec(_)) => self.dcompare(b).is_negative(),
             _ => panic!("numbers of two systems"),
         }
     }
 
     /// `number_greater`.
     pub fn greater(self, b: Number) -> bool {
-        b.less(self)
+        match (self, b) {
+            (Number::Dec(_), Number::Dec(_)) => dpositive(self.dcompare(b)),
+            _ => b.less(self),
+        }
     }
 
     /// `number_lessequal`.
@@ -220,6 +283,9 @@ impl Number {
         match (self, b) {
             (Number::S(x), Number::S(y)) => (x as i32).wrapping_abs() != (y as i32).wrapping_abs(),
             (Number::D(x), Number::D(y)) => x.abs() != y.abs(),
+            (Number::Dec(x), Number::Dec(y)) => {
+                !dm::compare_dec(x.copy_abs(), y.copy_abs()).is_zero()
+            }
             _ => panic!("numbers of two systems"),
         }
     }
@@ -229,6 +295,7 @@ impl Number {
         match self {
             Number::S(v) => v == 0,
             Number::D(v) => v == 0.0,
+            Number::Dec(_) => self.equal(Number::Dec(Dec::ZERO)),
         }
     }
 
@@ -242,6 +309,7 @@ impl Number {
         match self {
             Number::S(v) => v < 0,
             Number::D(v) => v < 0.0,
+            Number::Dec(_) => self.less(Number::Dec(Dec::ZERO)),
         }
     }
 
@@ -255,6 +323,7 @@ impl Number {
         match self {
             Number::S(v) => v > 0,
             Number::D(v) => v > 0.0,
+            Number::Dec(_) => self.greater(Number::Dec(Dec::ZERO)),
         }
     }
 
@@ -268,14 +337,22 @@ impl Number {
         match self {
             Number::S(v) => sc::odd(v as i32 as i64),
             Number::D(v) => sc::odd(round(v * 65536.0) as i32 as i64),
+            Number::Dec(_) => self.to_int().wrapping_abs() % 2 == 1,
         }
     }
 
-    /// `number_to_int`.
+    /// `number_to_int` (decimal: `decNumberToInt32`, which needs an
+    /// exponent of 0, and gives 0 for anything else).
     pub fn to_int(self) -> i32 {
         match self {
             Number::S(v) => v as i32,
             Number::D(v) => v as i32,
+            Number::Dec(v) => dset(|c| {
+                c.status = 0;
+                let r = v.to_i32(c);
+                c.status = 0;
+                r
+            }),
         }
     }
 
@@ -284,12 +361,31 @@ impl Number {
         match self {
             Number::S(v) => v as i32,
             Number::D(v) => round(v * 65536.0) as i32,
+            Number::Dec(v) => {
+                let corrected = dset(|c| {
+                    let m = dm::mul(dint(65536), v, c);
+                    dm::reduce(m, c)
+                });
+                round(corrected.to_f64()) as i32
+            }
         }
     }
 
     /// `number_to_boolean`.
     pub fn to_boolean(self) -> i32 {
-        self.to_int()
+        match self {
+            Number::Dec(v) => dset(|c| {
+                c.status = 0;
+                let r = v.to_u32(c);
+                if c.status == dm::status::INVALID_OPERATION {
+                    c.status = 0;
+                    crate::codes::FALSE_CODE as i32
+                } else {
+                    r as i32
+                }
+            }),
+            _ => self.to_int(),
+        }
     }
 
     /// `number_to_double`.
@@ -297,6 +393,7 @@ impl Number {
         match self {
             Number::S(v) => v as i32 as f64 / 65536.0,
             Number::D(v) => v,
+            Number::Dec(v) => v.to_f64(),
         }
     }
 
@@ -305,6 +402,7 @@ impl Number {
         match self {
             Number::S(v) => sc::round_unscaled(v as i32),
             Number::D(v) => round(v) as i32,
+            Number::Dec(v) => round(v.to_f64()) as i32,
         }
     }
 
@@ -313,6 +411,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(sc::fraction_to_round_scaled(v as i32) as i64),
             Number::D(v) => Number::D(v / FRACTION_MULTIPLIER),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::div(v, dint(4096), c))),
         }
     }
 
@@ -321,6 +420,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v / 4096),
             Number::D(v) => Number::D(v / FRACTION_MULTIPLIER),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::div(v, dint(4096), c))),
         }
     }
 
@@ -329,6 +429,7 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v * 4096),
             Number::D(v) => Number::D(v * FRACTION_MULTIPLIER),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::mul(v, dint(4096), c))),
         }
     }
 
@@ -341,6 +442,7 @@ impl Number {
                 -((-v + 8) / 16)
             }),
             Number::D(v) => Number::D(v / ANGLE_MULTIPLIER),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::div(v, dint(16), c))),
         }
     }
 
@@ -349,14 +451,17 @@ impl Number {
         match self {
             Number::S(v) => Number::S(v * 16),
             Number::D(v) => Number::D(v * ANGLE_MULTIPLIER),
+            Number::Dec(v) => Number::Dec(dset(|c| dm::mul(v, dint(16), c))),
         }
     }
 
-    /// `number_tostring` / `print_number`.
+    /// `number_tostring` / `print_number` (decimal: the trimmed number in
+    /// scientific notation, `mp_decnumber_tostring`).
     pub fn to_string_mp(self) -> String {
         match self {
             Number::S(v) => sc::to_string(v as i32),
             Number::D(v) => format_g17(v),
+            Number::Dec(v) => v.trim().to_sci_string(),
         }
     }
 }
@@ -550,6 +655,57 @@ impl Consts {
                     tfm_warn_threshold_t: d(0.0625),
                 }
             }
+            Mode::Decimal => {
+                // mp_initialize_decimal_math, in the context `set` at 34
+                // digits.
+                let x = Number::Dec;
+                let i = |v: i32| x(dint(v));
+                let fd = |v: f64| x(dset(|c| Dec::from_f64(v, c)));
+                let el_gordo = dset(|c| Dec::from_str("1E1000000", c));
+                let fm = 4096;
+                let coef_bound = (7.0 / 3.0) * fm as f64;
+                let fraction_threshold = 0.04096;
+                let scaled_threshold = 0.000122;
+                Consts {
+                    precision_default: i(34),
+                    precision_max: i(1000),
+                    precision_min: i(2),
+                    epsilon_t: fd(2f64.powi(-173)),
+                    inf_t: x(el_gordo),
+                    warning_limit_t: x(el_gordo),
+                    one_third_inf_t: x(dset(|c| dm::div(el_gordo, dint(3), c))),
+                    unity_t: i(1),
+                    two_t: i(2),
+                    three_t: i(3),
+                    half_unit_t: x(dset(|c| Dec::from_str("0.5", c))),
+                    three_quarter_unit_t: x(dset(|c| Dec::from_str("0.75", c))),
+                    zero_t: x(Dec::ZERO),
+                    arc_tol_k: x(dset(|c| dm::div(dint(1), dint(4096), c))),
+                    fraction_one_t: i(fm),
+                    fraction_half_t: i(fm / 2),
+                    fraction_three_t: i(3 * fm),
+                    fraction_four_t: i(4 * fm),
+                    three_sixty_deg_t: i(360 * 16),
+                    one_eighty_deg_t: i(180 * 16),
+                    one_k: fd(1.0 / 64.0),
+                    sqrt_8_e_k: fd(112428.82793 / 65536.0),
+                    twelve_ln_2_k: fd(139548959.6165 / 65536.0),
+                    coef_bound_k: fd(coef_bound),
+                    coef_bound_minus_1: fd(coef_bound - 1.0 / 65536.0),
+                    twelvebits_3: fd(1365.0 / 65536.0),
+                    twentysixbits_sqrt2_t: fd(94906265.62 / 65536.0),
+                    twentyeightbits_d_t: fd(35596754.69 / 65536.0),
+                    twentysevenbits_sqrt2_d_t: fd(25170706.63 / 65536.0),
+                    fraction_threshold_t: fd(fraction_threshold),
+                    half_fraction_threshold_t: fd(fraction_threshold / 2.0),
+                    scaled_threshold_t: fd(scaled_threshold),
+                    half_scaled_threshold_t: fd(scaled_threshold / 2.0),
+                    near_zero_angle_t: fd(0.0256 * 16.0),
+                    p_over_v_threshold_t: fd(0x80000 as f64),
+                    equation_threshold_t: fd(0.001),
+                    tfm_warn_threshold_t: fd(0.0625),
+                }
+            }
         }
     }
 }
@@ -685,12 +841,31 @@ pub struct Math {
     j_random: usize,
     knuth: KnuthRng,
     knuth_started: bool,
+    /// The decimal system's `PI_decNumber`.
+    pi: Dec,
+    /// The decimal system's cache of factorials (`factorials`; static in
+    /// mpmathdecimal.w, so shared by the instances of a process there).
+    factorials: Vec<Dec>,
 }
+
+/// mpmathdecimal.w's `PI_STRING`.
+const PI_STRING: &str =
+    "3.1415926535897932384626433832795028841971693993751058209749445923078164062862";
+/// mpmathdecimal.w's `PRECALC_FACTORIALS_CACHESIZE`.
+const FACTORIALS_CACHESIZE: usize = 50;
 
 impl Math {
     /// The arithmetic of a number system.
     pub fn new(mode: Mode) -> Math {
+        if mode == Mode::Decimal {
+            dm::reset_contexts(34);
+        }
         let c = Consts::new(mode);
+        let pi = if mode == Mode::Decimal {
+            dset(|c| Dec::from_str(PI_STRING, c))
+        } else {
+            Dec::ZERO
+        };
         Math {
             mode,
             randoms: [c.zero_t; 55],
@@ -700,7 +875,79 @@ impl Math {
             j_random: 0,
             knuth: KnuthRng::new(),
             knuth_started: false,
+            pi,
+            factorials: vec![dint(1)],
         }
+    }
+
+    /// `set_precision`, after an assignment to `numberprecision` in
+    /// `[precision_min, precision_max]`: the decimal system's precision
+    /// becomes `v` digits (`mp_decimal_set_precision`). retex's decimal
+    /// numbers have at most [`dm::MAX_DIGITS`] digits: a larger `v` gives
+    /// `Err` with the precision used instead, for the interpreter to store
+    /// and report. MetaPost takes `decNumberToInt32` of `v`, which is 0 for
+    /// a value like `12.0` (and then crashes); retex rounds it.
+    pub fn set_precision(&mut self, v: Number) -> Result<(), Number> {
+        if self.mode != Mode::Decimal {
+            return Ok(());
+        }
+        let d = v.dec();
+        let mut digits = dset(|c| {
+            let saved = c.status;
+            let r = d.to_i32(c);
+            c.status = saved;
+            r
+        });
+        if digits == 0 {
+            digits = v.round_unscaled();
+        }
+        if digits > dm::MAX_DIGITS {
+            dm::set_digits(dm::MAX_DIGITS);
+            return Err(Number::Dec(dint(dm::MAX_DIGITS)));
+        }
+        dm::set_digits(digits.max(2));
+        Ok(())
+    }
+
+    /// `decNumber_check`, then `mp_check_decNumber`: a result that is not a
+    /// number becomes zero or `EL_GORDO`, a negative zero zero, and
+    /// `arith_error` tells whether the context had an error since the last
+    /// check (the context's flags are then cleared).
+    fn dcheck(&mut self, d: Dec, which: Ctx) -> Dec {
+        let (d, test) = self.decnumber_check(d, which);
+        self.arith_error = test;
+        d
+    }
+
+    /// `decNumber_check`: the number made one MetaPost likes, and whether
+    /// the context had an error (its flags are then cleared).
+    pub fn decnumber_check(&self, d: Dec, which: Ctx) -> (Dec, bool) {
+        let el_gordo = self.c.inf_t.dec();
+        dm::with_ctx(which, |c| {
+            let mut test = false;
+            let mut d = d;
+            let st = dm::status::OVERFLOW | dm::status::UNDERFLOW;
+            if c.status & st != 0 {
+                test = true;
+                c.status &= !st;
+            }
+            if c.status & dm::status::ERRORS != 0 {
+                test = true;
+                d = Dec::ZERO;
+            }
+            c.status = 0;
+            if d.is_special() {
+                test = true;
+                d = if !d.is_infinite() {
+                    Dec::ZERO
+                } else if d.is_negative() {
+                    el_gordo.copy_negate()
+                } else {
+                    el_gordo
+                };
+            }
+            (d.check_zero(), test)
+        })
     }
 
     /// `new_number`: zero.
@@ -713,6 +960,7 @@ impl Math {
         match self.mode {
             Mode::Scaled => Number::S(v as i64),
             Mode::Double => Number::D(v as f64 / 65536.0),
+            Mode::Decimal => Number::Dec(dset(|c| dm::div(dint(v), dint(65536), c))),
         }
     }
 
@@ -721,6 +969,7 @@ impl Math {
         match self.mode {
             Mode::Scaled => Number::S(v as i64),
             Mode::Double => Number::D(v as f64),
+            Mode::Decimal => Number::Dec(dint(v)),
         }
     }
 
@@ -729,6 +978,7 @@ impl Math {
         match self.mode {
             Mode::Scaled => Number::S((v * 65536.0) as i32 as i64),
             Mode::Double => Number::D(v),
+            Mode::Decimal => Number::Dec(dset(|c| Dec::from_f64(v, c))),
         }
     }
 
@@ -737,7 +987,7 @@ impl Math {
         b.multiply_int(c)
     }
 
-    /// `make_fraction`.
+    /// `make_fraction` (decimal: `mp_decimal_make_fraction`).
     pub fn make_fraction(&mut self, p: Number, q: Number) -> Number {
         match (p, q) {
             (Number::S(_), Number::S(_)) => {
@@ -748,17 +998,23 @@ impl Math {
                 Number::S(sc::make_fraction(p.s32(), q, &mut self.arith_error) as i64)
             }
             (Number::D(p), Number::D(q)) => Number::D(p / q * FRACTION_MULTIPLIER),
+            (Number::Dec(p), Number::Dec(q)) => {
+                let r = dset(|c| dm::div(p, q, c));
+                let r = self.dcheck(r, Ctx::Set);
+                Number::Dec(dset(|c| dm::mul(r, dint(4096), c)))
+            }
             _ => panic!("numbers of two systems"),
         }
     }
 
-    /// `take_fraction`.
+    /// `take_fraction` (decimal: `mp_decimal_take_fraction`).
     pub fn take_fraction(&mut self, p: Number, q: Number) -> Number {
         match (p, q) {
             (Number::S(_), Number::S(_)) => {
                 Number::S(sc::take_fraction(p.s32(), q.s32(), &mut self.arith_error) as i64)
             }
             (Number::D(p), Number::D(q)) => Number::D(p * q / FRACTION_MULTIPLIER),
+            (Number::Dec(p), Number::Dec(q)) => Number::Dec(d_take_fraction(p, q)),
             _ => panic!("numbers of two systems"),
         }
     }
@@ -774,6 +1030,10 @@ impl Math {
                 Number::S(sc::make_scaled(p.s32(), q, &mut self.arith_error) as i64)
             }
             (Number::D(p), Number::D(q)) => Number::D(p / q),
+            (Number::Dec(p), Number::Dec(q)) => {
+                let r = dset(|c| dm::div(p, q, c));
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
             _ => panic!("numbers of two systems"),
         }
     }
@@ -785,6 +1045,7 @@ impl Math {
                 Number::S(sc::take_scaled(p.s32(), q.s32(), &mut self.arith_error) as i64)
             }
             (Number::D(p), Number::D(q)) => Number::D(p * q),
+            (Number::Dec(p), Number::Dec(q)) => Number::Dec(dset(|c| dm::mul(p, q, c))),
             _ => panic!("numbers of two systems"),
         }
     }
@@ -797,6 +1058,12 @@ impl Math {
             ),
             (Number::D(t), Number::D(b), Number::D(c)) => {
                 Number::D(b - (b - c) * t / FRACTION_MULTIPLIER)
+            }
+            (Number::Dec(t), Number::Dec(b), Number::Dec(c)) => {
+                let d = dset(|ctx| dm::sub(b, c, ctx));
+                let r1 = d_take_fraction(d, t);
+                let a = dset(|ctx| dm::sub(b, r1, ctx));
+                Number::Dec(self.dcheck(a, Ctx::Set))
             }
             _ => panic!("numbers of two systems"),
         }
@@ -823,6 +1090,7 @@ impl Math {
                     Number::D(-D_EL_GORDO)
                 }
             }
+            (Number::Dec(_), Number::Dec(_)) => x + y,
             _ => panic!("numbers of two systems"),
         }
     }
@@ -865,12 +1133,62 @@ impl Math {
                     Number::D(num / denom * fm)
                 }
             }
+            (
+                Number::Dec(st),
+                Number::Dec(ct),
+                Number::Dec(sf),
+                Number::Dec(cf),
+                Number::Dec(t),
+            ) => Number::Dec(self.d_velocity(st, ct, sf, cf, t)),
             _ => panic!("numbers of two systems"),
         }
     }
 
+    /// `mp_decimal_velocity`.
+    fn d_velocity(&mut self, st: Dec, ct: Dec, sf: Dec, cf: Dec, t: Dec) -> Dec {
+        let fm = 4096;
+        let (i16, fone, fhalf, ftwo) = (dint(16), dint(fm), dint(fm / 2), dint(2 * fm));
+        let three = dint(3);
+        let (num, denom) = dset(|c| {
+            let sqrtfive = dm::sqrt(dint(5), c);
+            let arg1 = dm::div(sf, i16, c);
+            let arg1 = dm::sub(st, arg1, c);
+            let arg2 = dm::div(st, i16, c);
+            let arg2 = dm::sub(sf, arg2, c);
+            let acc = d_take_fraction_in(arg1, arg2, c);
+            let arg2 = dm::sub(ct, cf, c);
+            let acc = d_take_fraction_in(acc, arg2, c);
+            let arg1 = dm::sqrt(dint(2), c);
+            let arg1 = dm::mul(arg1, fone, c);
+            let r1 = d_take_fraction_in(acc, arg1, c);
+            let mut num = dm::add(ftwo, r1, c);
+            let arg1 = dm::sub(sqrtfive, dint(1), c);
+            let arg1 = dm::mul(arg1, fhalf, c);
+            let arg1 = dm::mul(arg1, three, c);
+            let arg2 = dm::sub(three, sqrtfive, c);
+            let arg2 = dm::mul(arg2, fhalf, c);
+            let arg2 = dm::mul(arg2, three, c);
+            let r1 = d_take_fraction_in(ct, arg1, c);
+            let r2 = d_take_fraction_in(cf, arg2, c);
+            let denom = dm::add(dint(3 * fm), r1, c);
+            let denom = dm::add(denom, r2, c);
+            if !dm::compare_dec(t, dint(1)).is_zero() {
+                num = dm::div(num, t, c);
+            }
+            (num, denom)
+        });
+        let r2 = dset(|c| dm::div(num, dint(4), c));
+        let ret = if dm::compare_dec(denom, r2).is_negative() {
+            dint(4 * fm)
+        } else {
+            self.make_fraction(Number::Dec(num), Number::Dec(denom))
+                .dec()
+        };
+        self.dcheck(ret, Ctx::Set)
+    }
+
     /// `ab_vs_cd`: the sign of `ab-cd`, as a number.
-    pub fn ab_vs_cd(&self, a: Number, b: Number, c: Number, d: Number) -> Number {
+    pub fn ab_vs_cd(&mut self, a: Number, b: Number, c: Number, d: Number) -> Number {
         match (a, b, c, d) {
             (Number::S(_), Number::S(_), Number::S(_), Number::S(_)) => {
                 Number::S(sc::ab_vs_cd(a.s32(), b.s32(), c.s32(), d.s32()) as i64)
@@ -885,23 +1203,32 @@ impl Math {
                     0.0
                 })
             }
+            (Number::Dec(a), Number::Dec(b), Number::Dec(c), Number::Dec(d)) => {
+                let (ab, cd) = dset(|ctx| (dm::mul(a, b, ctx), dm::mul(c, d, ctx)));
+                let r = dm::compare_dec(ab, cd);
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
             _ => panic!("numbers of two systems"),
         }
     }
 
     /// `crossing_point`.
-    pub fn crossing_point(&self, a: Number, b: Number, c: Number) -> Number {
+    pub fn crossing_point(&mut self, a: Number, b: Number, c: Number) -> Number {
         match (a, b, c) {
             (Number::S(_), Number::S(_), Number::S(_)) => {
                 Number::S(sc::crossing_point(a.s32(), b.s32(), c.s32()) as i64)
             }
             (Number::D(a), Number::D(b), Number::D(c)) => Number::D(d_crossing_point(a, b, c)),
+            (Number::Dec(a), Number::Dec(b), Number::Dec(c)) => {
+                let r = dec_crossing_point(a, b, c);
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
             _ => panic!("numbers of two systems"),
         }
     }
 
     /// `square_rt`.
-    pub fn sqrt(&self, x: Number) -> Result<Number, (Number, MathError)> {
+    pub fn sqrt(&mut self, x: Number) -> Result<Number, (Number, MathError)> {
         if x.nonpositive() {
             if x.negative() {
                 let msg = format!("Square root of {} has been replaced by 0", x.to_string_mp());
@@ -918,6 +1245,10 @@ impl Math {
         Ok(match x {
             Number::S(v) => Number::S(sc::square_rt(v as i32) as i64),
             Number::D(v) => Number::D(v.sqrt()),
+            Number::Dec(v) => {
+                let r = dset(|c| dm::sqrt(v, c));
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
         })
     }
 
@@ -942,35 +1273,55 @@ impl Math {
                     Number::D(r)
                 }
             }
+            (Number::Dec(a), Number::Dec(b)) => {
+                let (a, b) = (a.copy_abs(), b.copy_abs());
+                let r = dset(|c| {
+                    let asq = dm::mul(a, a, c);
+                    let bsq = dm::mul(b, b, c);
+                    let s = dm::add(asq, bsq, c);
+                    dm::sqrt(s, c)
+                });
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
             _ => panic!("numbers of two systems"),
         }
     }
 
     /// `pyth_sub`.
     pub fn pyth_sub(&mut self, a: Number, b: Number) -> Result<Number, (Number, MathError)> {
-        let (aa, bb) = (a.abs(), b.abs());
+        let (aa, bb) = match (a, b) {
+            (Number::Dec(a), Number::Dec(b)) => {
+                (Number::Dec(a.copy_abs()), Number::Dec(b.copy_abs()))
+            }
+            _ => (a.abs(), b.abs()),
+        };
         if aa.lessequal(bb) {
-            if aa.less(bb) {
+            let err = if aa.less(bb) {
                 let msg = format!(
                     "Pythagorean subtraction {}+-+{} has been replaced by 0",
                     match aa {
                         Number::S(_) => aa.to_string_mp(),
-                        Number::D(_) => a.to_string_mp(),
+                        _ => a.to_string_mp(),
                     },
                     match bb {
                         Number::S(_) => bb.to_string_mp(),
-                        Number::D(_) => b.to_string_mp(),
+                        _ => b.to_string_mp(),
                     }
                 );
-                return Err((
-                    self.zero(),
-                    MathError {
-                        msg,
-                        help: NEGATIVE_HELP,
-                    },
-                ));
+                Some(MathError {
+                    msg,
+                    help: NEGATIVE_HELP,
+                })
+            } else {
+                None
+            };
+            if self.mode == Mode::Decimal {
+                self.dcheck(Dec::ZERO, Ctx::Set);
             }
-            return Ok(self.zero());
+            return match err {
+                Some(e) => Err((self.zero(), e)),
+                None => Ok(self.zero()),
+            };
         }
         Ok(match (aa, bb) {
             (Number::S(a), Number::S(b)) => {
@@ -984,14 +1335,26 @@ impl Math {
                 }
                 .sqrt(),
             ),
+            (Number::Dec(a), Number::Dec(b)) => {
+                let r = dset(|c| {
+                    let asq = dm::mul(a, a, c);
+                    let bsq = dm::mul(b, b, c);
+                    let d = dm::sub(asq, bsq, c);
+                    dm::sqrt(d, c)
+                });
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
             _ => panic!("numbers of two systems"),
         })
     }
 
     /// `m_log`.
-    pub fn m_log(&self, x: Number) -> Result<Number, (Number, MathError)> {
+    pub fn m_log(&mut self, x: Number) -> Result<Number, (Number, MathError)> {
         if x.nonpositive() {
             let msg = format!("Logarithm of {} has been replaced by 0", x.to_string_mp());
+            if self.mode == Mode::Decimal {
+                self.dcheck(Dec::ZERO, Ctx::Set);
+            }
             return Err((
                 self.zero(),
                 MathError {
@@ -1006,6 +1369,12 @@ impl Math {
         Ok(match x {
             Number::S(v) => Number::S(sc::m_log(v as i32) as i64),
             Number::D(v) => Number::D(v.ln() * 256.0),
+            Number::Dec(v) => {
+                let r = dm::with_ctx(Ctx::Limited, |c| dm::ln(v, c));
+                let r = self.dcheck(r, Ctx::Limited);
+                let r = dset(|c| dm::mul(r, dint(256), c));
+                Number::Dec(self.dcheck(r, Ctx::Set))
+            }
         })
     }
 
@@ -1022,12 +1391,34 @@ impl Math {
                     Number::D(r)
                 }
             }
+            Number::Dec(v) => {
+                let temp = dset(|c| dm::div(v, dint(256), c));
+                let (mut r, clamped) = dm::with_ctx(Ctx::Limited, |c| {
+                    c.status = 0;
+                    let r = dm::exp(temp, c);
+                    (r, c.status & dm::status::CLAMPED != 0)
+                });
+                if clamped {
+                    if dpositive(v) {
+                        self.arith_error = true;
+                        r = self.c.inf_t.dec();
+                    } else {
+                        r = Dec::ZERO;
+                    }
+                }
+                let r = self.dcheck(r, Ctx::Limited);
+                dm::with_ctx(Ctx::Limited, |c| c.status = 0);
+                Number::Dec(r)
+            }
         }
     }
 
     /// `n_arg`: the angle of `(x,y)`.
-    pub fn n_arg(&self, x: Number, y: Number) -> Result<Number, (Number, MathError)> {
+    pub fn n_arg(&mut self, x: Number, y: Number) -> Result<Number, (Number, MathError)> {
         if x.is_zero() && y.is_zero() {
+            if self.mode == Mode::Decimal {
+                self.dcheck(Dec::ZERO, Ctx::Set);
+            }
             return Err((
                 self.zero(),
                 MathError {
@@ -1046,6 +1437,15 @@ impl Math {
                 let y = if y == 0.0 { 0.0 } else { y };
                 let r = y.atan2(x) * (180.0 / std::f64::consts::PI) * ANGLE_MULTIPLIER;
                 Number::D(if r == 0.0 { 0.0 } else { r })
+            }
+            (Number::Dec(x), Number::Dec(y)) => {
+                let pi = self.pi;
+                let r = dset(|c| {
+                    let oneeighty_angle = dm::div(dint(180 * 16), pi, c);
+                    let atan2val = dec_atan2(y.check_zero(), x.check_zero(), pi, c);
+                    dm::mul(atan2val, oneeighty_angle, c).check_zero()
+                });
+                Number::Dec(self.dcheck(r, Ctx::Set))
             }
             _ => panic!("numbers of two systems"),
         })
@@ -1072,14 +1472,88 @@ impl Math {
                     (Number::D(rad.cos() * fm), Number::D(rad.sin() * fm))
                 }
             }
+            Number::Dec(v) => {
+                let (c, s) = self.d_sin_cos(v);
+                (Number::Dec(c), Number::Dec(s))
+            }
         }
+    }
+
+    /// `mp_decimal_sin_cos`.
+    fn d_sin_cos(&mut self, z: Dec) -> (Dec, Dec) {
+        let fm = dint(4096);
+        let tmp = z.to_f64() / 16.0;
+        let (n_cos, n_sin) = if tmp == 90.0 || tmp == -270.0 {
+            (Dec::ZERO, fm)
+        } else if tmp == -90.0 || tmp == 270.0 {
+            (Dec::ZERO, fm.copy_negate())
+        } else if tmp == 180.0 || tmp == -180.0 {
+            (fm.copy_negate(), Dec::ZERO)
+        } else {
+            let pi = self.pi;
+            let rad = dset(|c| {
+                let r = dm::mul(z, pi, c);
+                dm::div(r, dint(180 * 16), c)
+            });
+            let (s, c) = self.sinecosine(rad);
+            dset(|ctx| (dm::mul(c, fm, ctx), dm::mul(s, fm, ctx)))
+        };
+        let n_cos = self.dcheck(n_cos, Ctx::Set);
+        let n_sin = self.dcheck(n_sin, Ctx::Set);
+        (n_cos, n_sin)
+    }
+
+    /// mpmathdecimal.w's `sinecosine`: the sine and the cosine of an angle
+    /// in radians, by their Taylor series (with its factorial cache).
+    fn sinecosine(&mut self, theangle: Dec) -> (Dec, Dec) {
+        let mut c = Dec::ZERO; // the sine
+        let mut s = Dec::ZERO; // the cosine
+        let digits = dset(|ctx| ctx.digits);
+        let prec = (digits / 2).max(34);
+        let minusone = dint(-1);
+        let limited = |f: &mut dyn FnMut(&mut dm::Context) -> Dec| dm::with_ctx(Ctx::Limited, f);
+        for n in 0..prec {
+            let p = limited(&mut |ctx| dm::power_int(minusone, n as u32, ctx));
+            let mut pxa = if n == 0 {
+                dint(1)
+            } else {
+                limited(&mut |ctx| dm::power_int(theangle, 2 * n as u32, ctx))
+            };
+            let last = self.factorials.len() - 1;
+            let mut fac;
+            if ((2 * n) as usize) < last {
+                fac = self.factorials[(2 * n) as usize];
+            } else {
+                fac = self.factorials[last];
+                for i in last + 1..=(2 * n) as usize {
+                    fac = dset(|ctx| dm::mul(fac, dint(i as i32), ctx));
+                    if i < FACTORIALS_CACHESIZE {
+                        self.factorials.push(fac);
+                    }
+                }
+            }
+            dset(|ctx| {
+                pxa = dm::div(pxa, fac, ctx);
+                pxa = dm::mul(pxa, p, ctx);
+                s = dm::add(s, pxa, ctx);
+                fac = dm::mul(fac, dint(2 * n + 1), ctx);
+            });
+            let pxa = limited(&mut |ctx| dm::power_int(theangle, 2 * n as u32 + 1, ctx));
+            dset(|ctx| {
+                let pxa = dm::div(pxa, fac, ctx);
+                let pxa = dm::mul(pxa, p, ctx);
+                c = dm::add(c, pxa, ctx);
+            });
+        }
+        (c, s)
     }
 
     /// `init_randoms`.
     pub fn init_randoms(&mut self, seed: i32) {
         let fraction_one = match self.mode {
             Mode::Scaled => sc::FRACTION_ONE,
-            Mode::Double => 4096, // `fraction_multiplier` in mpmathdouble.w
+            // `fraction_multiplier` in mpmathdouble.w and mpmathdecimal.w
+            Mode::Double | Mode::Decimal => 4096,
         };
         let mut j = seed.wrapping_abs();
         while j >= fraction_one {
@@ -1093,15 +1567,12 @@ impl Math {
             if k < 0 {
                 k += fraction_one;
             }
-            self.randoms[(i * 21) % 55] = match self.mode {
-                Mode::Scaled => Number::S(j as i64),
-                Mode::Double => Number::D(j as f64),
-            };
+            self.randoms[(i * 21) % 55] = self.from_int(j);
         }
         self.new_randoms();
         self.new_randoms();
         self.new_randoms();
-        if self.mode == Mode::Double {
+        if self.mode != Mode::Scaled {
             self.knuth.start(seed as u32 as i64);
             self.knuth_started = true;
         }
@@ -1144,14 +1615,21 @@ impl Math {
                 let u = self.next_random();
                 self.take_fraction(abs_x, u)
             }
-            Mode::Double => {
+            Mode::Double | Mode::Decimal => {
                 if !self.knuth_started {
                     self.knuth.start(314159);
                     self.knuth_started = true;
                 }
                 let op = self.knuth.next() as u32;
-                let u = op as f64 / (MM as f64);
-                Number::D(abs_x.to_double() * u)
+                if self.mode == Mode::Double {
+                    let u = op as f64 / (MM as f64);
+                    Number::D(abs_x.to_double() * u)
+                } else {
+                    // mp_next_unif_random
+                    let u = dset(|c| dm::div(dint(op as i32), dint(MM as i32), c));
+                    let u = self.dcheck(u, Ctx::Set);
+                    Number::Dec(dset(|c| dm::mul(abs_x.dec(), u, c)))
+                }
             }
         };
         if y.equal(abs_x) {
@@ -1184,6 +1662,150 @@ impl Math {
             }
         }
     }
+}
+
+/// `mp_decimal_take_fraction`: `p*q/4096`.
+fn d_take_fraction(p: Dec, q: Dec) -> Dec {
+    dset(|c| d_take_fraction_in(p, q, c))
+}
+
+fn d_take_fraction_in(p: Dec, q: Dec, c: &mut dm::Context) -> Dec {
+    let r = dm::mul(p, q, c);
+    dm::div(r, dint(4096), c)
+}
+
+/// `mp_decimal_crossing_point` (before its `mp_check_decNumber`).
+fn dec_crossing_point(a: Dec, b: Dec, c: Dec) -> Dec {
+    let fone = dint(4096);
+    let no_crossing = dint(4097);
+    if a.is_negative() {
+        return Dec::ZERO;
+    }
+    if !c.is_negative() {
+        if !b.is_negative() {
+            if dpositive(c) || (a.is_zero() && b.is_zero()) {
+                return no_crossing;
+            }
+            return fone;
+        }
+        if a.is_zero() {
+            return Dec::ZERO;
+        }
+    } else if a.is_zero() && !dpositive(b) {
+        return Dec::ZERO;
+    }
+    // Bisection, with `d` a double as in mpmathdecimal.w.
+    let epsilonf = 2f64.powi(-52);
+    let fraction_one = 4096.0;
+    let gt = |x: Dec, y: Dec| dpositive(dm::compare_dec(x, y));
+    dset(|ctx| {
+        let mut d = epsilonf;
+        let mut x0 = a;
+        let mut x1 = dm::sub(a, b, ctx);
+        let mut x2 = dm::sub(b, c, ctx);
+        let scratch2 = Dec::from_f64(1e-12, ctx);
+        loop {
+            let x = dm::add(x1, x2, ctx);
+            let x = dm::div(x, dint(2), ctx);
+            let x = dm::add(x, scratch2, ctx);
+            let scratch = dm::sub(x1, x0, ctx);
+            if gt(scratch, x0) {
+                x2 = x;
+                x0 = dm::add(x0, x0, ctx);
+                d += d;
+            } else {
+                let xx = dm::add(scratch, x, ctx);
+                if gt(xx, x0) {
+                    x2 = x;
+                    x0 = dm::add(x0, x0, ctx);
+                    d += d;
+                } else {
+                    x0 = dm::sub(x0, xx, ctx);
+                    if !gt(x, x0) {
+                        let scratch = dm::add(x, x2, ctx);
+                        if !gt(scratch, x0) {
+                            return no_crossing;
+                        }
+                    }
+                    x1 = x;
+                    d = d + d + epsilonf;
+                }
+            }
+            if d >= fraction_one {
+                break;
+            }
+        }
+        let scratch = Dec::from_f64(d, ctx);
+        dm::sub(scratch, fone, ctx)
+    })
+}
+
+/// mpmathdecimal.w's `decNumberAtan` (from libdfp): the series after two
+/// halvings of the argument.
+fn dec_atan(x_orig: Dec, c: &mut dm::Context) -> Dec {
+    let one = dint(1);
+    let mut x = x_orig;
+    if x.is_zero() {
+        return x;
+    }
+    for _ in 0..2 {
+        let y = dm::mul(x, x, c);
+        let y = dm::add(y, one, c);
+        let y = dm::sqrt(y, c);
+        let y = dm::sub(y, one, c);
+        x = dm::div(y, x, c);
+        if x.is_zero() {
+            return x;
+        }
+    }
+    let mut f = x;
+    let mut g = one;
+    let mut result = x;
+    let mx2 = dm::mul(x, x, c);
+    let mx2 = dm::sub(Dec::ZERO, mx2, c); // decNumberMinus
+    for _ in 0..2 * c.digits {
+        f = dm::mul(f, mx2, c);
+        g = dm::add(g, dint(2), c);
+        let term = dm::div(f, g, c);
+        result = dm::add(result, term, c);
+    }
+    let result = dm::add(result, result, c);
+    dm::add(result, result, c)
+}
+
+/// mpmathdecimal.w's `decNumberAtan2`.
+fn dec_atan2(y: Dec, x: Dec, pi: Dec, c: &mut dm::Context) -> Dec {
+    if !x.is_infinite() && !y.is_zero() && !y.is_infinite() && !x.is_zero() {
+        let temp = dm::div(y, x, c);
+        let mut result = dec_atan(temp, c);
+        if x.is_negative() {
+            result = if y.is_negative() {
+                dm::sub(result, pi, c)
+            } else {
+                dm::add(result, pi, c)
+            };
+        }
+        return result;
+    }
+    let mut result = if y.is_infinite() && x.is_infinite() {
+        let r = dm::div(pi, dint(4), c);
+        if x.is_negative() {
+            let three = Dec::from_f64(3.0, c);
+            dm::mul(r, three, c)
+        } else {
+            r
+        }
+    } else if !y.is_zero() && !x.is_infinite() {
+        dm::div(pi, dint(2), c)
+    } else if x.is_negative() {
+        pi
+    } else {
+        Dec::ZERO
+    };
+    if y.is_negative() {
+        result = dm::sub(Dec::ZERO, result, c); // decNumberMinus
+    }
+    result
 }
 
 fn d_crossing_point(a: f64, b: f64, c: f64) -> f64 {

@@ -104,6 +104,7 @@ impl Mp {
         let ns: &[u8] = match opts.mode {
             Mode::Scaled => b"scaled",
             Mode::Double => b"double",
+            Mode::Decimal => b"decimal",
         };
         mp.internal[NUMBER_SYSTEM as usize].s = Some(ns.into());
         mp.init_prim();
