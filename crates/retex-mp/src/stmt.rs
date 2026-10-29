@@ -295,6 +295,23 @@ impl Mp {
                         self.get_x_next();
                     } else {
                         self.set_internal_from_cur_exp(q);
+                        if let Err(used) = self.math.set_precision(v) {
+                            // retex's decimal numbers have at most 38 digits.
+                            self.internal[q].n = used;
+                            let msg = format!(
+                                "Precision {} has been reduced to {}",
+                                v.to_string_mp(),
+                                used.to_string_mp()
+                            );
+                            self.error(
+                                &msg,
+                                &[
+                                    "This MetaPost keeps at most 38 digits in a decimal number",
+                                    "(MetaPost with decNumber allows 1000), so I'm using that many.",
+                                ],
+                                true,
+                            );
+                        }
                     }
                 } else {
                     self.set_internal_from_cur_exp(q);

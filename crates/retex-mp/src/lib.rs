@@ -7,6 +7,7 @@ pub mod arc;
 pub mod choices;
 pub mod cmds;
 pub mod codes;
+pub mod decimal;
 pub mod deps;
 pub mod edges;
 mod envelope;

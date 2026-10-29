@@ -1332,7 +1332,7 @@ mod tests {
     fn num(mp: &Mp, x: f64) -> Number {
         match mp.math.mode {
             Mode::Scaled => mp.math.from_scaled((x * 65536.0).round() as i32),
-            Mode::Double => mp.math.from_double(x),
+            Mode::Double | Mode::Decimal => mp.math.from_double(x),
         }
     }
 

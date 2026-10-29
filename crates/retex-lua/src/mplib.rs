@@ -463,8 +463,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             };
             let mode = match opts.get::<Option<String>>("math_mode")?.as_deref() {
                 Some("double") => Mode::Double,
-                // Not yet in retex-mp: decimal runs in double.
-                Some("decimal") => Mode::Double,
+                Some("decimal") => Mode::Decimal,
                 _ => Mode::Scaled,
             };
             let interaction = match opts.get::<Option<String>>("interaction")?.as_deref() {

@@ -917,6 +917,7 @@ mod tests {
         match mp.math.mode {
             Mode::Scaled => Number::S((x * 65536.0).round() as i64),
             Mode::Double => Number::D(x),
+            Mode::Decimal => mp.math.from_double(x),
         }
     }
 

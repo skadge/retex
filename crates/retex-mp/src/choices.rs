@@ -722,7 +722,7 @@ mod tests {
             let v: f64 = txt.parse().unwrap();
             let n = match mp.math.mode {
                 Mode::Scaled => mp.math.from_scaled((v * 65536.0).round() as i32),
-                Mode::Double => mp.math.from_double(v),
+                Mode::Double | Mode::Decimal => mp.math.from_double(v),
             };
             if neg { -n } else { n }
         }
