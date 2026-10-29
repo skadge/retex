@@ -3399,6 +3399,7 @@ mod tests {
 
     use super::*;
     use crate::number::Mode;
+    use crate::values::type_string;
 
     pub(crate) fn setup(mode: Mode) -> Mp {
         let mut mp = Mp::new(mode);
@@ -3986,5 +3987,319 @@ mod tests {
             assert_eq!(g, w, "value {i}");
         }
         assert_eq!(got.len(), want.len());
+    }
+
+    fn dependency_values(mode: Mode) -> Vec<String> {
+        let mut mp = setup(mode);
+        let mp = &mut mp;
+        let mut out = Vec::new();
+        let x = mp.get_value_node();
+        mp.new_indep(x);
+        let cx = move |mp: &mut Mp| {
+            let v = mp.new_value();
+            mp.flush_cur_exp(v);
+            mp.make_exp_copy(x);
+        };
+        let k = |v: f64| move |mp: &mut Mp| known(mp, v);
+        // (x,y) with x the variable x.
+        let px = move |y: f64| {
+            move |mp: &mut Mp| {
+                big(mp, &[0.0, y]);
+                let q = mp.value_node(mp.cur_exp_node());
+                mp.install(mp.part(q, 0), x);
+            }
+        };
+        macro_rules! push {
+            ($e:expr) => {{
+                $e;
+                out.push(show(mp));
+            }};
+        }
+        push!(bin(mp, |mp| bin(mp, cx, PLUS, k(3.0)), MINUS, cx));
+        push!(bin(
+            mp,
+            |mp| bin(mp, |mp| bin(mp, k(2.0), TIMES, cx), MINUS, cx),
+            MINUS,
+            cx
+        ));
+        push!({
+            bin(mp, px(2.0), ROTATED_BY, k(90.0));
+            mp.do_unary(X_PART);
+        });
+        push!(bin(
+            mp,
+            |mp| {
+                bin(mp, px(2.0), ROTATED_BY, k(90.0));
+                mp.do_unary(Y_PART);
+            },
+            EQUAL_TO,
+            cx
+        ));
+        push!(bin(mp, cx, LESS_THAN, |mp| bin(mp, cx, PLUS, k(1.0))));
+        push!(bin(
+            mp,
+            |mp| {
+                bin(mp, cx, TIMES, |mp| big(mp, &[1.0, 2.0]));
+                mp.do_unary(Y_PART);
+            },
+            MINUS,
+            |mp| bin(mp, k(2.0), TIMES, cx)
+        ));
+        push!(bin(
+            mp,
+            |mp| {
+                bin(mp, px(2.0), OVER, k(2.0));
+                mp.do_unary(X_PART);
+                bin(mp, |_| {}, TIMES, k(2.0));
+            },
+            MINUS,
+            cx
+        ));
+        push!(bin(
+            mp,
+            |mp| {
+                cx(mp);
+                let (one, three) = (num(mp, 1.0), num(mp, 3.0));
+                mp.frac_mult(one, three);
+                bin(mp, |_| {}, TIMES, k(3.0));
+            },
+            MINUS,
+            cx
+        ));
+        push!(bin(
+            mp,
+            |mp| bin(mp, px(2.0), TIMES, k(0.3)),
+            MINUS,
+            |mp| bin(mp, px(2.0), TIMES, k(0.3))
+        ));
+        push!(bin(
+            mp,
+            |mp| {
+                bin(mp, px(1.0), TRANSFORMED_BY, |mp| {
+                    bin(mp, identity, ROTATED_BY, k(30.0));
+                    bin(mp, |_| {}, SHIFTED_BY, |mp| big(mp, &[1.0, 2.0]));
+                })
+            },
+            MINUS,
+            |mp| {
+                bin(mp, px(1.0), ROTATED_BY, k(30.0));
+                bin(mp, |_| {}, SHIFTED_BY, |mp| big(mp, &[1.0, 2.0]));
+            }
+        ));
+        push!(bin(mp, px(7.0), EQUAL_TO, px(7.0)));
+        push!(bin(
+            mp,
+            |mp| {
+                cx(mp);
+                mp.do_unary(MINUS);
+            },
+            PLUS,
+            cx
+        ));
+        out
+    }
+
+    #[test]
+    fn dependencies() {
+        // observed with mpost 2.11 on testdata/ops_deps.mp, both number
+        // systems
+        let want = "3 0 -2 true true 0 0 0 (0,0) (0,0) true 0";
+        for mode in [Mode::Scaled, Mode::Double] {
+            let got = dependency_values(mode);
+            check(&got, &want.split(' ').collect::<Vec<_>>().join("\n"));
+        }
+    }
+
+    /// The current expression's path or pen, the expression made vacuous.
+    fn take_knot(mp: &mut Mp) -> KnotId {
+        let k = mp.cur_exp_knot();
+        mp.cur_exp.ty = VACUOUS;
+        k
+    }
+
+    /// `nullpicture` with `contour fullcircle scaled 10 withcolor (1,0,0)`
+    /// and `doublepath (0,0)..(10,10)..(20,0) withpen pencircle scaled 2
+    /// withcolor (0.1,0.2,0.3,0.4)` added.
+    fn picture(mp: &mut Mp) {
+        let h = mp.get_edge_header_node();
+        mp.init_edges(h);
+        bin(
+            mp,
+            |mp| {
+                mp.do_nullary(PEN_CIRCLE);
+                mp.do_unary(MAKE_PATH_OP);
+            },
+            SCALED_BY,
+            |mp| known(mp, 10.0),
+        );
+        let c = take_knot(mp);
+        let f = mp.new_fill_node(c);
+        let one = num(mp, 1.0);
+        let g = mp.grm(f);
+        g.color_model = RGB_MODEL;
+        g.red = one;
+        let t = mp.obj_tail(h);
+        mp.set_link(t, f);
+        mp.ehm(h).obj_tail = f;
+        let p = curve(mp, &[(0.0, 0.0), (10.0, 10.0), (20.0, 0.0)], false);
+        let s = mp.new_stroked_node(p);
+        bin(
+            mp,
+            |mp| mp.do_nullary(PEN_CIRCLE),
+            SCALED_BY,
+            |mp| known(mp, 2.0),
+        );
+        let pen = take_knot(mp);
+        let cmyk = [0.1, 0.2, 0.3, 0.4].map(|v| num(mp, v));
+        let g = mp.grm(s);
+        g.pen_p = pen;
+        g.color_model = CMYK_MODEL;
+        g.red = cmyk[0];
+        g.green = cmyk[1];
+        g.blue = cmyk[2];
+        g.black = cmyk[3];
+        mp.set_link(f, s);
+        mp.ehm(h).obj_tail = s;
+        let v = mp.new_value();
+        mp.flush_cur_exp(v);
+        mp.cur_exp.ty = PICTURE_TYPE;
+        mp.set_cur_exp_node(h);
+    }
+
+    fn picture_values(mode: Mode) -> Vec<String> {
+        let mut mp = setup(mode);
+        let mp = &mut mp;
+        let mut out = Vec::new();
+        let k = |v: f64| move |mp: &mut Mp| known(mp, v);
+        let b2 = |x: f64, y: f64| move |mp: &mut Mp| big(mp, &[x, y]);
+        for c in [
+            LL_CORNER_OP,
+            UR_CORNER_OP,
+            LENGTH_OP,
+            FILLED_OP,
+            STROKED_OP,
+            TEXTUAL_OP,
+            RED_PART,
+            COLOR_MODEL_PART,
+            GREEN_PART,
+            PATH_PART,
+            PEN_PART,
+            TEXT_PART,
+            PRESCRIPT_PART,
+            X_PART,
+        ] {
+            picture(mp);
+            mp.do_unary(c);
+            out.push(squeeze(&show(mp)));
+        }
+        macro_rules! un {
+            ($c:expr, $e:expr) => {{
+                $e(&mut *mp);
+                mp.do_unary($c);
+                out.push(squeeze(&show(mp)));
+            }};
+        }
+        un!(LL_CORNER_OP, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            SHIFTED_BY,
+            b2(1.0, 2.0)
+        ));
+        un!(UR_CORNER_OP, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            ROTATED_BY,
+            k(90.0)
+        ));
+        un!(LL_CORNER_OP, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            SCALED_BY,
+            k(2.0)
+        ));
+        un!(UR_CORNER_OP, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            SLANTED_BY,
+            k(1.0)
+        ));
+        un!(LENGTH_OP, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            SHIFTED_BY,
+            b2(1.0, 2.0)
+        ));
+        un!(LR_CORNER_OP, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            X_SCALED,
+            k(-1.0)
+        ));
+        un!(UL_CORNER_OP, |mp: &mut Mp| {
+            bin(mp, picture, Y_SCALED, k(-2.0));
+            bin(mp, |_| {}, SHIFTED_BY, b2(3.0, 0.0));
+        });
+        un!(PATH_PART, |mp: &mut Mp| bin(
+            mp,
+            picture,
+            Z_SCALED,
+            b2(1.0, 1.0)
+        ));
+        for c in [LENGTH_OP, LL_CORNER_OP, PATH_PART, PEN_PART] {
+            un!(c, |mp: &mut Mp| mp.do_nullary(NULL_PICTURE_CODE));
+        }
+        out
+    }
+
+    #[test]
+    fn pictures_scaled() {
+        let want = shown_values(include_str!("testdata/ops_pictures.mplog"));
+        check(&picture_values(Mode::Scaled), &want.join("\n"));
+    }
+
+    #[test]
+    fn pictures_double() {
+        let want = shown_values(include_str!("testdata/ops_pictures_double.mplog"));
+        check(&picture_values(Mode::Double), &want.join("\n"));
+    }
+
+    #[test]
+    fn readfrom() {
+        // observed with mpost 2.11: "first", "", "third", EOF, "first",
+        // and "first" again after closefrom; EOF for a missing file.
+        let path = std::env::temp_dir().join(format!("retex_mp_ops_{}.txt", std::process::id()));
+        std::fs::write(&path, "first\n\nthird\n").unwrap();
+        let name = path.to_str().unwrap().to_string();
+        let mut mp = setup(Mode::Scaled);
+        let read = |mp: &mut Mp, n: &str, c: u16| {
+            string(mp, n);
+            mp.do_unary(c);
+            if mp.cur_exp.ty == STRING_TYPE {
+                String::from_utf8_lossy(&mp.cur_exp_str()).into_owned()
+            } else {
+                type_string(mp.cur_exp.ty)
+            }
+        };
+        let got: Vec<String> = [
+            (name.as_str(), READ_FROM_OP),
+            (&name, READ_FROM_OP),
+            (&name, READ_FROM_OP),
+            (&name, READ_FROM_OP),
+            (&name, READ_FROM_OP),
+            (&name, CLOSE_FROM_OP),
+            (&name, READ_FROM_OP),
+            ("/nonexistent/retex.txt", READ_FROM_OP),
+        ]
+        .iter()
+        .map(|&(n, c)| read(&mut mp, n, c))
+        .collect();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            got,
+            [
+                "first", "", "third", "\0", "first", "vacuous", "first", "\0"
+            ]
+        );
+        assert_eq!(mp.in_open, crate::input::FILE_BOTTOM as usize);
     }
 }
