@@ -835,10 +835,14 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
             }
         }
     }
-    // Unencoded variants: map `name.suffix` to the code of `name`.
+    // Unencoded variants, and variants encoded in the private use area
+    // (Erewhon's small capitals at U+F761 and on, after Adobe's expert
+    // fonts): map `name.suffix` to the code of `name`, as LuaTeX does
+    // (observed: small capitals extract as capitals).
+    let pua = |c: u32| (0xE000..=0xF8FF).contains(&c);
     let mut wanted: Vec<(&str, u32)> = Vec::new();
     for (g, &c) in glyph_codes.iter().enumerate() {
-        if c >= PRIVATE_BASE
+        if (c >= PRIVATE_BASE || pua(c))
             && !out.contains_key(&c)
             && let Some(n) = font.glyph_name(g as u16)
             && let Some((base, _)) = n.split_once('.')
@@ -851,6 +855,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
         let mut found: HashMap<&str, u32> = HashMap::new();
         for (g, &c) in glyph_codes.iter().enumerate() {
             if c < PRIVATE_BASE
+                && !pua(c)
                 && let Some(n) = font.glyph_name(g as u16)
                 && bases.contains(n)
             {
@@ -869,7 +874,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT5";
+const MAGIC: &[u8; 8] = b"RTXFONT6";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());

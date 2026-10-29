@@ -48,6 +48,16 @@ fn tounicode_of_ligatures_matches_luatex() {
         let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
         assert_eq!(tex.tounicode(0xE049), [0x54, 0x68]);
     }
+    // Variants encoded in the private use area get the text of their base
+    // glyph (LuaTeX: Erewhon's small capitals, E.sc at U+F765, extract as
+    // capitals).
+    if let Some(path) = common::find_font(&mut k, "Erewhon-Regular") {
+        let data = std::fs::read(&path).unwrap();
+        let font = OpenTypeFont::parse(&data, 0).expect("parse");
+        let req = FontRequest::parse("[Erewhon-Regular]:+smcp;").expect("request");
+        let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+        assert_eq!(tex.tounicode(0xF765), [0x45]);
+    }
 }
 
 #[test]
