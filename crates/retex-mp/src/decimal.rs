@@ -217,6 +217,11 @@ const BASE: u64 = 1_000_000_000;
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 struct Big(Vec<u32>);
 
+/// The number of decimal digits of a coefficient (1 for zero).
+fn digits_u128(x: u128) -> i64 {
+    if x == 0 { 1 } else { x.ilog10() as i64 + 1 }
+}
+
 fn digits_u32(x: u32) -> i64 {
     if x == 0 { 0 } else { x.ilog10() as i64 + 1 }
 }
@@ -239,11 +244,21 @@ impl Big {
         Big(Vec::new())
     }
 
-    fn from_u128(mut v: u128) -> Big {
-        let mut l = Vec::new();
-        while v > 0 {
-            l.push((v % BASE as u128) as u32);
-            v /= BASE as u128;
+    fn from_u128(v: u128) -> Big {
+        let mut l = Vec::with_capacity(5);
+        let mut v64 = if v >> 64 == 0 {
+            v as u64
+        } else {
+            let mut v = v;
+            while v >> 64 != 0 {
+                l.push((v % BASE as u128) as u32);
+                v /= BASE as u128;
+            }
+            v as u64
+        };
+        while v64 > 0 {
+            l.push((v64 % BASE) as u32);
+            v64 /= BASE;
         }
         Big(l)
     }
@@ -597,7 +612,7 @@ impl Dec {
     }
 
     fn ndigits(self) -> i64 {
-        (self.big().digits()).max(1)
+        digits_u128(self.coef())
     }
 
     fn adjusted(self) -> i64 {
@@ -911,6 +926,17 @@ fn finish(neg: bool, c: Big, e: i64, sticky: bool, ctx: &mut Context, round: Rou
     Dec::finite(neg, c.to_u128(), e)
 }
 
+/// The finite number `c * 10^e` when it needs no rounding and is normal
+/// (the common case, without big integers).
+fn exact_normal(neg: bool, c: u128, e: i64, ctx: &Context) -> Option<Dec> {
+    let len = digits_u128(c);
+    if c == 0 || len > ctx.digits as i64 {
+        return None;
+    }
+    let adj = e + len - 1;
+    (adj >= ctx.emin && adj <= ctx.emax).then(|| Dec::finite(neg, c, e))
+}
+
 /// Drops the `k >= 1` last digits of `c` (and the `sticky` ones beyond),
 /// rounding: the shortened coefficient, and whether nonzero digits were
 /// discarded.
@@ -1077,6 +1103,25 @@ fn add_signed(a: Dec, b: Dec, negate_b: bool, ctx: &mut Context) -> Dec {
         let c = if xn == yn { xc } else { xc.sub_small(1) };
         return finish(xn, c, xe - kk, true, ctx, round);
     }
+    if d < 38
+        && let Some(xs) = x.coef().checked_mul(10u128.pow(d as u32))
+    {
+        let yc = y.coef();
+        let r = if xn == yn {
+            xs.checked_add(yc).map(|c| (xn, c))
+        } else if xs > yc {
+            Some((xn, xs - yc))
+        } else if xs < yc {
+            Some((yn, yc - xs))
+        } else {
+            None
+        };
+        if let Some((neg, c)) = r
+            && let Some(r) = exact_normal(neg, c, ye, ctx)
+        {
+            return r;
+        }
+    }
     let xc = x.big().shl10(d as u64);
     let yc = y.big();
     let (neg, c) = if xn == yn {
@@ -1103,12 +1148,18 @@ pub fn mul(a: Dec, b: Dec, ctx: &mut Context) -> Dec {
         }
         return Dec::inf(neg);
     }
+    let e = a.exp as i64 + b.exp as i64;
     let c = match a.coef().checked_mul(b.coef()) {
-        Some(c) => Big::from_u128(c),
+        Some(c) => {
+            if let Some(r) = exact_normal(neg, c, e, ctx) {
+                return r;
+            }
+            Big::from_u128(c)
+        }
         None => a.big().mul(&b.big()),
     };
     let round = ctx.round;
-    finish(neg, c, a.exp as i64 + b.exp as i64, false, ctx, round)
+    finish(neg, c, e, false, ctx, round)
 }
 
 /// `decNumberDivide`.
