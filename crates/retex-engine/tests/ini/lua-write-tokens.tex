@@ -1,0 +1,7 @@
+% tex.write passes token objects through (xint's \xintstrcmp writes
+% token.new tokens), and mixes them with strings.
+\catcode`\{=1 \catcode`\}=2
+\message{[\directlua{tex.write(token.new(49,12))}]}
+\message{[\directlua{tex.write(token.new(45,12), token.new(49,12))}]}
+\message{[\directlua{tex.write("x", token.new(49,12), "y")}]}
+\end

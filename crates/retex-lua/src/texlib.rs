@@ -170,15 +170,25 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     tex.set(
         "write",
         lua.create_function(|lua, args: MultiValue| {
-            for s in strings_of(lua, args.into_iter().collect())? {
-                push_print(
-                    lua,
-                    LuaItem::Text {
-                        text: s,
-                        kind: LuaLineKind::Sprint,
-                        catmode: CatMode::String,
-                    },
-                );
+            // Token userdata are injected as they are (xint's string
+            // comparison writes `token.new` tokens).
+            for item in args {
+                if let Value::UserData(u) = &item
+                    && let Ok(t) = u.borrow::<crate::tokenlib::LToken>()
+                {
+                    push_print(lua, LuaItem::Tokens(vec![retex_engine::token::Token(t.0)]));
+                    continue;
+                }
+                for s in strings_of(lua, vec![item])? {
+                    push_print(
+                        lua,
+                        LuaItem::Text {
+                            text: s,
+                            kind: LuaLineKind::Sprint,
+                            catmode: CatMode::String,
+                        },
+                    );
+                }
             }
             Ok(())
         })?,
