@@ -32,6 +32,18 @@ pub struct Options {
     pub date: Option<(i32, i32, i32, i32)>,
     /// The host's callbacks.
     pub host: Box<dyn Host>,
+    /// `error_line`: the width of context lines in error messages (at
+    /// least 79).
+    pub error_line: i32,
+    /// `half_error_line`: the width of their first part (at least 50, at
+    /// most `error_line` - 15).
+    pub half_error_line: i32,
+    /// `max_print_line`: the width of output lines (at least 79; mplib's
+    /// `print_line`).
+    pub max_print_line: i32,
+    /// `extensions`: 1 enables `runscript`, `maketext` and the scripts of
+    /// `btex`.
+    pub extensions: i32,
 }
 
 impl Default for Options {
@@ -44,6 +56,10 @@ impl Default for Options {
             utf8_mode: false,
             date: None,
             host: Box::new(crate::files::LocalHost),
+            error_line: 79,
+            half_error_line: 50,
+            max_print_line: 100,
+            extensions: 0,
         }
     }
 }
@@ -97,6 +113,12 @@ impl Mp {
         mp.interaction = opts.interaction;
         mp.job_name = opts.job_name;
         mp.random_seed = opts.random_seed;
+        mp.extensions = opts.extensions;
+        // `set_lower_limited_value`.
+        mp.error_line = opts.error_line.max(79);
+        mp.half_error_line = opts.half_error_line.max(50).min(mp.error_line - 15);
+        mp.max_print_line = opts.max_print_line.max(79) as u32;
+        mp.trick_buf = vec![0; mp.error_line as usize + 1];
         mp.reallocate_paths(1000);
         mp.history = FATAL_ERROR_STOP;
         mp.set_initial();

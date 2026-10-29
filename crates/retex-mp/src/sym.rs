@@ -88,6 +88,12 @@ impl Symbols {
         s
     }
 
+    /// The symbol named `name`, if there is one (a lookup that inserts
+    /// nothing, through a shared reference).
+    pub fn find(&self, name: &[u8]) -> Option<SymId> {
+        self.normal.get(name).copied()
+    }
+
     /// `mp_frozen_id_lookup`.
     pub fn frozen_lookup(&mut self, name: &[u8], insert: bool) -> SymId {
         if let Some(&s) = self.frozen.get(name) {

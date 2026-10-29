@@ -165,7 +165,12 @@ impl Mp {
                 if self.extensions != 0
                     && let Some(s) = self.script_string("runscript")
                 {
-                    let r = self.host.run_script(&s);
+                    // The host is set aside while the script runs, which
+                    // may read the instance.
+                    let mut host =
+                        std::mem::replace(&mut self.host, Box::new(crate::files::LocalHost));
+                    let r = host.run_script(self, &s);
+                    self.host = host;
                     self.run_script_result(r);
                 }
             }

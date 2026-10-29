@@ -25,8 +25,11 @@ pub trait Host {
         std::fs::read(path).ok()
     }
 
-    /// The result of `runscript`, read as MetaPost input.
-    fn run_script(&mut self, code: &[u8]) -> Option<Vec<u8>> {
+    /// The result of `runscript`, read as MetaPost input. The script may
+    /// read the instance's variables through `mp` ([`Mp::get_numeric_value`]
+    /// and the others).
+    fn run_script(&mut self, mp: &Mp, code: &[u8]) -> Option<Vec<u8>> {
+        let _ = mp;
         Some(code.to_vec())
     }
 

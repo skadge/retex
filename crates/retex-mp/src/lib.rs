@@ -2,6 +2,7 @@
 //! LuaTeX embeds, ported from MetaPost 2.11 (`mp.w` and its number systems,
 //! in the public domain).
 
+mod api;
 pub mod arc;
 pub mod choices;
 pub mod cmds;
