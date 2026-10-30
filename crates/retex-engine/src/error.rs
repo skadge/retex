@@ -700,6 +700,21 @@ impl Engine {
     /// `! error:  (category): message`, then `!  ==> Fatal error
     /// occurred, …`); ends the run without the transcript line.
     pub fn luatex_fatal(&mut self, category: &str, msg: &str) -> ! {
+        // For the default output mode, which reports diagnostics, not the
+        // transcript: the run ends here, with nothing else to show why.
+        let mut d = crate::diag::Diagnostic::new(
+            crate::diag::Severity::Error,
+            format!("fatal error in Lua ({category}): {msg}"),
+        );
+        if let Some((file, line, source, column)) = self.source_location() {
+            d.file = Some(file);
+            d.line = Some(line);
+            d.source = Some(source);
+            d.column = Some(column);
+        }
+        if let Some(list) = self.diagnostics.as_mut() {
+            list.push(d);
+        }
         self.normalize_selector();
         self.printer.print_nl("! error:  (");
         self.printer.print_str(category);

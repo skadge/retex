@@ -1,0 +1,7 @@
+error: fatal error in Lua (node lib): lua <node> expected, not an object with type nil
+  --> main.tex:4:32
+  |
+4 | \directlua{node.dimensions(nil)}
+  |                                ^
+
+retex: no PDF written with 1 error in <time> s, 2 passes; log in .retex/main-<hash>/main.log
