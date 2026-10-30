@@ -40,6 +40,17 @@ retex as a library, from Rust and Python; a native datatool test.
 * luaotfload: `luaotfload.parsers.font_request`, the LPeg pattern that
   parses font requests into tables (luatexja reads the features asked
   for with it).
+* luaotfload: the fontloader's tables of OpenType fonts in their Lua
+  table, built when first read: `shared` (features, `rawdata` with the
+  `metadata` and the glyph `descriptions`, vertical metrics included),
+  `resources` (`cidinfo`, layout `features` and `sequences`,
+  `duplicates`, `variants`, `marks`), `properties` and luaotfload's
+  other fields, as lualatex has them (checked on Harano Aji Mincho:
+  identical but for the unicode of unencoded glyphs). luaotfload's
+  `define_font`, taken out of the callback by a package to call it
+  itself, returns these tables.
+* luatexja (TeX Live 2026, #6): documents typeset with it, the sample
+  of the issue identical to lualatex's.
 * Box displays show rules of subtypes 3 and 4 as `\norule` and
   `\userrule`, and the math ones without a name, as LuaTeX does
   (luatexja's struts are empty rules).

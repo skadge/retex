@@ -506,6 +506,22 @@ luaotfload.main = function()
     return h
   end
   lb.add_to_callback("define_font", define_font, "luaotfload.define_font")
+  -- A package that takes luaotfload's define_font out of the callback to
+  -- call it itself (luatexja) gets font tables from it, as luaotfload's
+  -- is a function returning them: the tables of the native fonts, which
+  -- stand for them when the callback returns them.
+  local remove_from_callback = lb.remove_from_callback
+  function lb.remove_from_callback(name, description)
+    local f, d = remove_from_callback(name, description)
+    if f == define_font then
+      return function(...)
+        local id = define_font(...)
+        if type(id) == "number" then return font.getfont(id) or id end
+        return id
+      end, d
+    end
+    return f, d
+  end
   lb.new_attribute("luaotfload_color_attribute")
   log("conf", 'Root cache directory is "' .. cache .. '".')
   lb.add_to_callback("find_opentype_file", noop, "luaotfload.harf.strip_prefix")
@@ -602,6 +618,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })?;
             let r = define_font(lua, &name, size as i32);
             with_engine(lua, Engine::work_end)?;
+            // A new font keeps the table built for it (font.getfont).
+            if let Ok(Value::Integer(id)) = &r
+                && *id >= before as i64
+            {
+                crate::fontlib::mark_callback_font(lua, *id as u32)?;
+            }
             retex_engine::timing::FONTS.with(|a| a.add(t0));
             // A new font holds Lua references, as in LuaTeX (observed in
             // the numbers box displays show for Lua data).

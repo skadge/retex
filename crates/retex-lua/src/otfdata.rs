@@ -1,0 +1,677 @@
+//! The fontloader's tables of an OpenType font, as luaotfload leaves them
+//! in the font's Lua table (`font.getfont(id)`): `shared` (the features
+//! asked for and `rawdata` with the `metadata` and the glyph
+//! `descriptions`), `resources` (`cidinfo`, the layout `features` and
+//! `sequences`, `duplicates`, `variants`, `marks`, `unicodes`) and
+//! `properties`.
+//!
+//! retex shapes natively and needs none of this; luatexja reads it (the
+//! vertical metrics of the glyphs, the `vert` substitutions, the CID
+//! ordering). The tables are built when first read, with the shape and
+//! values observed in lualatex (TeX Live 2026, luaotfload 3.29), dumped
+//! from Lua; the fields luatexja does not read are left out.
+
+use std::sync::Arc;
+
+use mlua::{Lua, Table, Value};
+use retex_font::LoadedFont;
+use retex_font::layout::{GposSubtable, GsubSubtable, LayoutTable};
+
+/// The features of a node-mode font without any asked for (observed),
+/// with their values.
+const DEFAULT_FEATURES: &[(&str, Dflt)] = &[
+    ("abvm", Dflt::Bool),
+    ("amtra", Dflt::Str("auto")),
+    ("analyze", Dflt::Bool),
+    ("blwm", Dflt::Bool),
+    ("calt", Dflt::Bool),
+    ("ccmp", Dflt::Bool),
+    ("checkmarks", Dflt::Bool),
+    ("clig", Dflt::Bool),
+    ("curs", Dflt::Bool),
+    ("devanagari", Dflt::Bool),
+    ("dist", Dflt::Bool),
+    ("dottedcircle", Dflt::Bool),
+    ("features", Dflt::Bool),
+    ("fixedspace", Dflt::Str("auto")),
+    ("indic", Dflt::Str("auto")),
+    ("internal__variablespace", Dflt::Bool),
+    ("invisible", Dflt::Bool),
+    ("itlc", Dflt::Bool),
+    ("kern", Dflt::Bool),
+    ("liga", Dflt::Bool),
+    ("locl", Dflt::Bool),
+    ("mark", Dflt::Bool),
+    ("mkmk", Dflt::Bool),
+    ("no_designsize", Dflt::Bool),
+    ("nomathparam", Dflt::Str("auto")),
+    ("normalize", Dflt::Str("nfc")),
+    ("notdef", Dflt::Int(1)),
+    ("rclt", Dflt::Bool),
+    ("rlig", Dflt::Bool),
+    ("semiignored-node", Dflt::Bool),
+    ("spacekern", Dflt::Bool),
+    ("szss", Dflt::Str("auto")),
+];
+
+#[derive(Clone, Copy)]
+enum Dflt {
+    Bool,
+    Str(&'static str),
+    Int(i64),
+}
+
+/// The value of a feature asked for in a request: `true`, `false`, a
+/// number or a string.
+fn feature_value(lua: &Lua, v: &retex_font::FeatureValue) -> mlua::Result<Value> {
+    Ok(match v {
+        retex_font::FeatureValue::Bool(b) => Value::Boolean(*b),
+        retex_font::FeatureValue::Value(s) => match s.as_str() {
+            "true" | "yes" => Value::Boolean(true),
+            "false" | "no" => Value::Boolean(false),
+            _ => match s.parse::<i64>() {
+                Ok(n) => Value::Integer(n),
+                Err(_) => Value::String(lua.create_string(s)?),
+            },
+        },
+    })
+}
+
+/// The script, language and mode of a font as luaotfload names them.
+fn script_language(lf: &LoadedFont) -> (String, String, &'static str) {
+    let script = lf.request.script.clone().unwrap_or_else(|| "dflt".into());
+    let language = lf.request.language.clone().unwrap_or_else(|| "dflt".into());
+    let mode = match lf.request.mode {
+        retex_font::Mode::Harf => "harf",
+        retex_font::Mode::Base => "base",
+        retex_font::Mode::Node => "node",
+    };
+    (script, language, mode)
+}
+
+/// `properties`: the request, its script and language, the mode and the
+/// embedding.
+pub(crate) fn properties(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    let (script, language, mode) = script_language(lf);
+    let p = lua.create_table()?;
+    p.set("embedding", "subset")?;
+    p.set("language", language)?;
+    // Observed: "plug" for mode=harf.
+    p.set("mode", if mode == "harf" { "plug" } else { mode })?;
+    p.set("name", lf.request.raw.as_str())?;
+    p.set("script", script)?;
+    Ok(p)
+}
+
+/// `shared.features`: the default features with those asked for.
+fn shared_features(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    let (script, language, mode) = script_language(lf);
+    let t = lua.create_table()?;
+    for (k, d) in DEFAULT_FEATURES {
+        match d {
+            Dflt::Bool => t.set(*k, true)?,
+            Dflt::Str(s) => t.set(*k, *s)?,
+            Dflt::Int(n) => t.set(*k, *n)?,
+        }
+    }
+    t.set("language", language)?;
+    t.set("script", script)?;
+    t.set("mode", mode)?;
+    for (k, v) in &lf.request.features {
+        t.set(k.as_str(), feature_value(lua, v)?)?;
+    }
+    Ok(t)
+}
+
+/// `shared`: `features`, `dynamics`, `processes` and `rawdata` (with
+/// `metadata`, `resources` and, when first read, `descriptions`).
+pub(crate) fn shared(lua: &Lua, lf: &Arc<LoadedFont>, resources: Table) -> mlua::Result<Table> {
+    let shared = lua.create_table()?;
+    shared.set("features", shared_features(lua, lf)?)?;
+    shared.set("dynamics", lua.create_table()?)?;
+    shared.set("processes", lua.create_table()?)?;
+    let rawdata = lua.create_table()?;
+    rawdata.set("metadata", metadata(lua, lf)?)?;
+    rawdata.set("resources", resources)?;
+    rawdata.set("format", "opentype")?;
+    rawdata.set("nofglyphs", lf.file.num_glyphs)?;
+    let meta = lua.create_table()?;
+    let lf2 = lf.clone();
+    meta.set(
+        "__index",
+        lua.create_function(move |lua, (t, k): (Table, Value)| {
+            if matches!(&k, Value::String(s) if s.as_bytes().as_ref() == b"descriptions") {
+                let d = descriptions(lua, &lf2)?;
+                t.raw_set(k, d.clone())?;
+                return Ok(Value::Table(d));
+            }
+            Ok(Value::Nil)
+        })?,
+    )?;
+    rawdata.set_metatable(Some(meta))?;
+    shared.set("rawdata", rawdata)?;
+    Ok(shared)
+}
+
+/// `shared.rawdata.metadata`: names and global metrics in font units.
+fn metadata(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    let file = &lf.file;
+    let m = lua.create_table()?;
+    let name = |id: u16| file.name(id).map(str::to_owned);
+    if let Some(v) = name(5) {
+        m.set("version", v)?;
+    }
+    m.set(
+        "fontname",
+        name(6).unwrap_or_else(|| file.postscript_name()),
+    )?;
+    if let Some(v) = name(16).or_else(|| name(1)) {
+        // The typographic family when there is one (observed: Latin
+        // Modern Roman, not LM Roman 10).
+        m.set("familyname", v.clone())?;
+        m.set("family", v)?;
+    }
+    if let Some(v) = name(4) {
+        m.set("fullname", v)?;
+    }
+    if let Some(v) = name(17).or_else(|| name(2)) {
+        m.set("subfamily", v.clone())?;
+        m.set("subfamilyname", v)?;
+    }
+    m.set("units", file.units_per_em())?;
+    let bb = lua.create_table()?;
+    for (i, v) in file.head.bbox.iter().enumerate() {
+        bb.set(i + 1, *v)?;
+    }
+    m.set("boundingbox", bb)?;
+    if let Some(o) = file.os2 {
+        m.set("ascender", o.typo_ascender)?;
+        m.set("descender", o.typo_descender)?;
+        m.set("averagewidth", o.x_avg_char_width)?;
+        m.set("pfmweight", o.weight_class)?;
+        m.set("pfmwidth", o.width_class)?;
+        m.set("fstype", o.fs_type)?;
+        if o.version >= 2 {
+            m.set("capheight", o.cap_height)?;
+            m.set("xheight", o.x_height)?;
+        }
+    }
+    let italic = file.post.as_ref().map_or(0.0, |p| p.italic_angle_degrees());
+    m.set("italicangle", italic)?;
+    m.set(
+        "monospaced",
+        file.post.as_ref().is_some_and(|p| p.is_fixed_pitch),
+    )?;
+    let h = lua.create_table()?;
+    h.set("ascender", file.hhea.ascender)?;
+    h.set("descender", file.hhea.descender)?;
+    h.set("linegap", file.hhea.line_gap)?;
+    h.set("maxadvancewidth", file.hhea.advance_width_max)?;
+    m.set("horizontalmetrics", h)?;
+    if let Some(v) = vertical(lf) {
+        m.set("defaultvheight", v.default_advance())?;
+        let t = lua.create_table()?;
+        t.set("ascender", v.ascender)?;
+        t.set("descender", v.descender)?;
+        t.set("linegap", v.line_gap)?;
+        t.set("maxadvanceheight", v.advance_height_max)?;
+        t.set("maxextent", v.y_max_extent)?;
+        t.set("mintopsidebearing", v.min_top_side_bearing)?;
+        t.set("minbottomsidebearing", v.min_bottom_side_bearing)?;
+        t.set("version", v.version)?;
+        m.set("verticalmetrics", t)?;
+    }
+    Ok(m)
+}
+
+/// The vertical metrics of the font's file, if it has them.
+fn vertical(lf: &LoadedFont) -> Option<retex_font::vmetrics::VerticalMetrics> {
+    let data = std::fs::read(&lf.tex.path).ok()?;
+    retex_font::vmetrics::VerticalMetrics::parse(&data, lf.index(), lf.file.num_glyphs)
+        .ok()
+        .flatten()
+}
+
+/// `descriptions`: one per character code (all those of a glyph, and the
+/// private codes of glyphs without one), in font units: `index`,
+/// `unicode`, `width`, `height` and `depth` (when not zero),
+/// `boundingbox`, and from the vertical metrics `tsb` (when not zero)
+/// and `vheight` (when neither zero nor the default advance).
+pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    let file = &lf.file;
+    let vert = vertical(lf);
+    let default_vheight = vert.as_ref().map(|v| v.default_advance());
+    let n = file.num_glyphs as usize;
+    let bboxes = file.glyph_bboxes();
+    let marks: std::collections::HashSet<u16> = match &file.gdef {
+        Some(gdef) => (0..file.num_glyphs)
+            .filter(|&g| gdef.glyph_class.get(g) == 3)
+            .collect(),
+        None => Default::default(),
+    };
+    let t = lua.create_table_with_capacity(0, lf.tex.num_chars())?;
+    for (code, m) in lf.tex.chars() {
+        let g = m.glyph as usize;
+        if g >= n {
+            continue;
+        }
+        let d = lua.create_table()?;
+        d.set("index", g)?;
+        if marks.contains(&m.glyph) {
+            d.set("class", "mark")?;
+        }
+        // The characters of a ligature (observed: U+FB01 has { 102, 105 }),
+        // else the code (and .notdef its own private code). The private
+        // codes of other glyphs get the character retex derives for
+        // text extraction, not always luaotfload's.
+        match lf.tex.tounicode(code).as_slice() {
+            [u] => d.set("unicode", *u)?,
+            us if us.len() > 1 => d.set("unicode", us.to_vec())?,
+            _ => d.set("unicode", code)?,
+        }
+        d.set("width", file.advance(g as u16))?;
+        if let Some(b) = bboxes[g] {
+            let b = b.map(|v| v.round() as i64);
+            if b[3] > 0 {
+                d.set("height", b[3])?;
+            }
+            if b[1] < 0 {
+                d.set("depth", -b[1])?;
+            }
+            d.set("boundingbox", b.to_vec())?;
+        } else {
+            d.set("boundingbox", vec![0, 0, 0, 0])?;
+        }
+        if let Some(v) = &vert {
+            // Observed: only the glyphs with a long metric have a tsb.
+            let tsb = v.top_side_bearings.get(g).copied().unwrap_or(0);
+            if tsb != 0 && g < usize::from(v.num_long) {
+                d.set("tsb", tsb)?;
+            }
+            let adv = i32::from(v.advances.get(g).copied().unwrap_or(0));
+            if adv != 0 && Some(adv) != default_vheight {
+                d.set("vheight", adv)?;
+            }
+        }
+        t.raw_set(code, d)?;
+    }
+    Ok(t)
+}
+
+/// A layout table's script and language tags as luaotfload writes them:
+/// lowercase, without trailing spaces (`DFLT` is `dflt`).
+fn tag_name(t: retex_font::Tag) -> String {
+    t.to_string().trim_end().to_ascii_lowercase()
+}
+
+/// For each lookup of `table`, the features that use it, in the order
+/// of the feature list, each with its scripts and languages.
+#[allow(clippy::type_complexity)]
+fn lookup_features<S>(table: &LayoutTable<S>) -> Vec<Vec<(String, Vec<(String, String)>)>> {
+    let mut out: Vec<Vec<(String, Vec<(String, String)>)>> = vec![Vec::new(); table.lookups.len()];
+    for script in &table.scripts {
+        let sname = tag_name(script.tag);
+        let systems = script
+            .default
+            .iter()
+            .map(|l| ("dflt".to_owned(), l))
+            .chain(script.langs.iter().map(|(t, l)| (tag_name(*t), l)));
+        for (lname, sys) in systems {
+            for &fi in sys.required.iter().chain(&sys.features) {
+                let Some(feature) = table.features.get(fi as usize) else {
+                    continue;
+                };
+                let fname = tag_name(feature.tag);
+                for &li in &feature.lookups {
+                    let Some(slot) = out.get_mut(li as usize) else {
+                        continue;
+                    };
+                    let entry = match slot.iter_mut().position(|(f, _)| *f == fname) {
+                        Some(i) => &mut slot[i],
+                        None => {
+                            slot.push((fname.clone(), Vec::new()));
+                            slot.last_mut().expect("just pushed")
+                        }
+                    };
+                    entry.1.push((sname.clone(), lname.clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `{ feature = { script = { language = true } } }`.
+fn features_table(lua: &Lua, feats: &[(String, Vec<(String, String)>)]) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    for (f, pairs) in feats {
+        let ft: Table = match t.raw_get::<Value>(f.as_str())? {
+            Value::Table(x) => x,
+            _ => {
+                let x = lua.create_table()?;
+                t.raw_set(f.as_str(), x.clone())?;
+                x
+            }
+        };
+        for (s, l) in pairs {
+            let st: Table = match ft.raw_get::<Value>(s.as_str())? {
+                Value::Table(x) => x,
+                _ => {
+                    let x = lua.create_table()?;
+                    ft.raw_set(s.as_str(), x.clone())?;
+                    x
+                }
+            };
+            st.raw_set(l.as_str(), true)?;
+        }
+    }
+    Ok(t)
+}
+
+/// The fontloader's name of a `GSUB` lookup type.
+fn gsub_type(kind: u16) -> &'static str {
+    match kind {
+        1 => "gsub_single",
+        2 => "gsub_multiple",
+        3 => "gsub_alternate",
+        4 => "gsub_ligature",
+        5 => "gsub_context",
+        6 => "gsub_contextchain",
+        8 => "gsub_reversecontextchain",
+        _ => "gsub_unknown",
+    }
+}
+
+/// The fontloader's name of a `GPOS` lookup type.
+fn gpos_type(kind: u16) -> &'static str {
+    match kind {
+        1 => "gpos_single",
+        2 => "gpos_pair",
+        3 => "gpos_cursive",
+        4 => "gpos_mark2base",
+        5 => "gpos_mark2ligature",
+        6 => "gpos_mark2mark",
+        7 => "gpos_context",
+        8 => "gpos_contextchain",
+        _ => "gpos_unknown",
+    }
+}
+
+/// `resources`: the CID ordering, the layout features and sequences, the
+/// glyphs with several characters (`duplicates`), the variation
+/// sequences (`variants`), the marks and the glyph names (`unicodes`).
+pub(crate) fn resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    let file = &lf.file;
+    let code = |g: u16| lf.tex.code_of_glyph(g);
+    // All the codes of each glyph: its characters (the duplicates
+    // included, observed in the coverages), or its private code.
+    let mut by_glyph: std::collections::HashMap<u16, Vec<u32>> = Default::default();
+    for &(c, g) in &file.cmap.mappings {
+        by_glyph.entry(g).or_default().push(c);
+    }
+    let codes = |g: u16| -> Vec<u32> {
+        match by_glyph.get(&g) {
+            Some(v) => v.clone(),
+            None => code(g).into_iter().collect(),
+        }
+    };
+    let r = lua.create_table()?;
+    r.set("filename", lf.tex.path.to_string_lossy().into_owned())?;
+    // cidinfo, from the CFF ROS operator.
+    if let Some(cff) = file.cff.as_ref().filter(|c| c.is_cid)
+        && let Some(ros) = cff.top.get(retex_font::cff::dict::op::ROS)
+        && ros.len() >= 3
+    {
+        let s = |i: usize| cff.string(ros[i].as_i32() as u16).map(str::to_owned);
+        let c = lua.create_table()?;
+        if let (Some(reg), Some(ord)) = (s(0), s(1)) {
+            c.set("registry", reg)?;
+            c.set("ordering", ord)?;
+            c.set("supplement", ros[2].as_i32())?;
+            r.set("cidinfo", c)?;
+        }
+    }
+    // features and sequences.
+    let features = lua.create_table()?;
+    let sequences = lua.create_table()?;
+    let mut index = 0;
+    if let Some(gsub) = &file.gsub {
+        let lf_feats = lookup_features(gsub);
+        let all = lua.create_table()?;
+        for (li, feats) in lf_feats.iter().enumerate() {
+            if feats.is_empty() {
+                continue;
+            }
+            merge_features(lua, &all, feats)?;
+            index += 1;
+            let lookup = &gsub.lookups[li];
+            let s = sequence(
+                lua,
+                "s_s",
+                li,
+                index,
+                gsub_type(lookup.kind),
+                lookup.flag,
+                feats,
+            )?;
+            let step = lua.create_table()?;
+            let cov = lua.create_table()?;
+            for st in &lookup.subtables {
+                match st {
+                    GsubSubtable::SingleDelta { coverage, delta } => {
+                        for g in coverage.glyphs() {
+                            let to = (g as i32 + i32::from(*delta)).rem_euclid(65536) as u16;
+                            let Some(b) = code(to) else { continue };
+                            for a in codes(g) {
+                                if cov.raw_get::<Value>(a)?.is_nil() {
+                                    cov.raw_set(a, b)?;
+                                }
+                            }
+                        }
+                    }
+                    GsubSubtable::SingleList {
+                        coverage,
+                        substitutes,
+                    } => {
+                        for (i, g) in coverage.glyphs().into_iter().enumerate() {
+                            let Some(b) = substitutes.get(i).and_then(|&s| code(s)) else {
+                                continue;
+                            };
+                            for a in codes(g) {
+                                if cov.raw_get::<Value>(a)?.is_nil() {
+                                    cov.raw_set(a, b)?;
+                                }
+                            }
+                        }
+                    }
+                    GsubSubtable::Multiple {
+                        coverage,
+                        sequences: seqs,
+                    }
+                    | GsubSubtable::Alternate {
+                        coverage,
+                        alternates: seqs,
+                    } => {
+                        for (i, g) in coverage.glyphs().into_iter().enumerate() {
+                            let list: Vec<u32> = seqs
+                                .get(i)
+                                .map(|s| s.iter().filter_map(|&x| code(x)).collect())
+                                .unwrap_or_default();
+                            for a in codes(g) {
+                                if cov.raw_get::<Value>(a)?.is_nil() {
+                                    cov.raw_set(a, list.clone())?;
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            step.set("coverage", cov)?;
+            step.set("index", index)?;
+            s.set("steps", vec![step])?;
+            s.set("nofsteps", 1)?;
+            sequences.push(s)?;
+        }
+        features.set("gsub", all)?;
+    }
+    if let Some(gpos) = &file.gpos {
+        let lf_feats = lookup_features(gpos);
+        let all = lua.create_table()?;
+        for (li, feats) in lf_feats.iter().enumerate() {
+            if feats.is_empty() {
+                continue;
+            }
+            merge_features(lua, &all, feats)?;
+            index += 1;
+            let lookup = &gpos.lookups[li];
+            let s = sequence(
+                lua,
+                "p_s",
+                li,
+                index,
+                gpos_type(lookup.kind),
+                lookup.flag,
+                feats,
+            )?;
+            let step = lua.create_table()?;
+            let cov = lua.create_table()?;
+            for st in &lookup.subtables {
+                if let GposSubtable::Single { coverage, .. } = st {
+                    for g in coverage.glyphs() {
+                        if let Some(a) = code(g) {
+                            cov.raw_set(a, true)?;
+                        }
+                    }
+                }
+            }
+            step.set("coverage", cov)?;
+            step.set("index", index)?;
+            s.set("steps", vec![step])?;
+            s.set("nofsteps", 1)?;
+            sequences.push(s)?;
+        }
+        features.set("gpos", all)?;
+    }
+    r.set("features", features)?;
+    r.set("sequences", sequences)?;
+    // duplicates: the first code of a glyph with the others.
+    let duplicates = lua.create_table()?;
+    for (&g, all) in &by_glyph {
+        let Some(first) = code(g) else { continue };
+        let others: Vec<u32> = all.iter().copied().filter(|&c| c != first).collect();
+        if others.is_empty() {
+            continue;
+        }
+        let d = lua.create_table()?;
+        for c in others {
+            d.raw_set(c, true)?;
+        }
+        duplicates.raw_set(first, d)?;
+    }
+    r.set("duplicates", duplicates)?;
+    // variants: { selector = { base = code } }.
+    let variants = lua.create_table()?;
+    for (&(base, selector), &g) in &file.cmap.variations {
+        let Some(c) = code(g) else { continue };
+        let t: Table = match variants.raw_get::<Value>(selector)? {
+            Value::Table(t) => t,
+            _ => {
+                let t = lua.create_table()?;
+                variants.raw_set(selector, t.clone())?;
+                t
+            }
+        };
+        t.raw_set(base, c)?;
+    }
+    r.set("variants", variants)?;
+    // marks: the glyphs of GDEF class 3.
+    let marks = lua.create_table()?;
+    if let Some(gdef) = &file.gdef {
+        for g in 0..file.num_glyphs {
+            if gdef.glyph_class.get(g) == 3
+                && let Some(c) = code(g)
+            {
+                marks.raw_set(c, true)?;
+            }
+        }
+    }
+    r.set("marks", marks)?;
+    let unicodes = lua.create_table()?;
+    for g in 0..file.num_glyphs {
+        if let (Some(name), Some(c)) = (file.glyph_name(g), code(g)) {
+            unicodes.set(name, c)?;
+        }
+    }
+    r.set("unicodes", unicodes)?;
+    Ok(r)
+}
+
+/// Adds a lookup's features to `resources.features.gsub` (or `gpos`).
+fn merge_features(
+    lua: &Lua,
+    all: &Table,
+    feats: &[(String, Vec<(String, String)>)],
+) -> mlua::Result<()> {
+    let t = features_table(lua, feats)?;
+    for pair in t.pairs::<String, Table>() {
+        let (f, scripts) = pair?;
+        let ft: Table = match all.raw_get::<Value>(f.as_str())? {
+            Value::Table(x) => x,
+            _ => {
+                all.raw_set(f.as_str(), scripts)?;
+                continue;
+            }
+        };
+        for pair in scripts.pairs::<String, Table>() {
+            let (s, langs) = pair?;
+            let st: Table = match ft.raw_get::<Value>(s.as_str())? {
+                Value::Table(x) => x,
+                _ => {
+                    ft.raw_set(s.as_str(), langs)?;
+                    continue;
+                }
+            };
+            for pair in langs.pairs::<String, bool>() {
+                let (l, v) = pair?;
+                st.raw_set(l, v)?;
+            }
+        }
+    }
+    let _ = lua;
+    Ok(())
+}
+
+/// A sequence (lookup) without its steps.
+fn sequence(
+    lua: &Lua,
+    prefix: &str,
+    lookup: usize,
+    index: usize,
+    kind: &str,
+    flag: u16,
+    feats: &[(String, Vec<(String, String)>)],
+) -> mlua::Result<Table> {
+    let s = lua.create_table()?;
+    s.set("name", format!("{prefix}_{lookup}"))?;
+    s.set("index", index)?;
+    s.set("type", kind)?;
+    s.set(
+        "order",
+        feats.iter().map(|(f, _)| f.as_str()).collect::<Vec<_>>(),
+    )?;
+    s.set("features", features_table(lua, feats)?)?;
+    // Lookup flags: ignore marks, base glyphs and ligatures, mark
+    // attachment type.
+    s.set(
+        "flags",
+        vec![
+            flag & 0x8 != 0,
+            flag & 0x2 != 0,
+            flag & 0x4 != 0,
+            flag & 0xff00 != 0,
+        ],
+    )?;
+    s.set("skiphash", false)?;
+    Ok(s)
+}

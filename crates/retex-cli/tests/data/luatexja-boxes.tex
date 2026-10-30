@@ -1,0 +1,13 @@
+% luatexja (TeX Live 2026): Japanese text with its JFM glue, kanjiskip
+% and xkanjiskip, brackets and punctuation, broken into lines; the box
+% display is compared with lualatex's.
+\documentclass{ltjsarticle}
+\begin{document}
+\showboxdepth=10000 \showboxbreadth=10000
+\setbox0\vbox{\hsize=20zw これは日本語の文章です。LuaTeX-ja で組版します。
+English words mixed in.「括弧」や、句読点。の処理を確認する。
+\textbf{太字}と\textgt{ゴシック}。（全角括弧）と“引用符”、数字123と漢字。}
+\showbox0
+\setbox0\hbox{あ\hskip1pt い「う」\kern2pt え。}
+\showbox0
+\end{document}

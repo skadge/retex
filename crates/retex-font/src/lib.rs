@@ -51,6 +51,7 @@ pub mod texfont;
 pub mod tfm;
 mod unicode_tables;
 pub mod vf;
+pub mod vmetrics;
 
 pub use font::OpenTypeFont;
 pub use loader::{FontLoader, GlyphKey, KernPair, LoadedFont};

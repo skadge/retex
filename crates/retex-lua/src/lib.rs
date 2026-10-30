@@ -33,6 +33,7 @@ mod mplib;
 mod nestlib;
 pub mod nodelib;
 mod otfaux;
+mod otfdata;
 mod otfnodes;
 mod otfshapes;
 mod pdflib;

@@ -1,0 +1,45 @@
+same table true true
+units 1000
+encodingbytes 2
+embedding subset
+tounicode 1
+format opentype
+psname HaranoAjiMincho-Regular
+fontname HaranoAjiMincho-Regular
+type real
+direction 0
+identity horizontal
+writingmode horizontal
+nomath true
+properties.embedding subset
+properties.language dflt
+properties.mode node
+properties.name file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis
+properties.script dflt
+shared.features.jfm ujis
+shared.features.kern false
+shared.features.liga true
+shared.features.notdef 1
+shared.features.mode node
+shared.features.script dflt
+shared.features.language dflt
+shared.features.itlc true
+metadata.ascender 880
+metadata.descender -120
+metadata.defaultvheight 1000
+metadata.units 1000
+metadata.fontname HaranoAjiMincho-Regular
+metadata.fullname Harano Aji Mincho
+metadata.familyname Harano Aji Mincho
+metadata.version HaranoAjiMincho-Regular version 20250811;ttx 4.59.0
+metadata.capheight 729
+metadata.xheight 514
+cidinfo Adobe Japan1 7
+rawdata.resources true
+descriptions 23641 0ee7f34e5802b09d70b4db1d36e5f8fd
+sequences 24 28b4a017b2ec3d5f2e2ffc2790454565
+duplicates 556 0a6cab5a83744a2ec4ef7957b3867708
+variants 17 8456619587b23d2acbeba5f71f21bcc5
+marks 2 c5707525d920acc4aaaa86ad28f156ce
+gsub features aalt ccmp dlig expt fwid hist hkna hojo hwid jp78 jp83 jp90 liga locl nlck pkna pwid ruby trad vert vkna vrt2
+vert cyrl:dflt cyrl:jan dflt:dflt grek:dflt grek:jan hani:dflt hani:jan kana:dflt kana:jan latn:dflt latn:jan

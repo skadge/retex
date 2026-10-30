@@ -71,7 +71,8 @@ fn getfont(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
 
 /// Builds the Lua font table of engine font `f` (a subset of LuaTeX's
 /// fields: name, size, designsize, parameters, characters, hyphenchar,
-/// skewchar, psname, filename, and `resources.unicodes`).
+/// skewchar, psname, filename, and for OpenType fonts luaotfload's
+/// fields, see [`crate::otfdata`]).
 fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     struct Snap {
         name: Vec<u8>,
@@ -83,8 +84,8 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         file: Option<(String, String)>,
         math: Option<Vec<(&'static str, retex_font::texfont::MathValue)>>,
         expansion: Option<retex_engine::expansion::FontExpansion>,
-        /// luaotfload's processing mode (`properties.mode`).
-        mode: Option<&'static str>,
+        /// The OpenType font, if it is one.
+        lf: Option<std::sync::Arc<retex_font::LoadedFont>>,
     }
     let snap = with_engine(lua, |e| {
         if !e.font_exists(f as i32) {
@@ -97,13 +98,8 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
                 lf.tex.psname.clone(),
             )
         });
-        let math = crate::luaotfload::loaded_font(e, f).and_then(|lf| lf.tex.math.clone());
-        // Observed: "node", "base", and "plug" for mode=harf.
-        let mode = crate::luaotfload::loaded_font(e, f).map(|lf| match lf.request.mode {
-            retex_font::Mode::Harf => "plug",
-            retex_font::Mode::Base => "base",
-            retex_font::Mode::Node => "node",
-        });
+        let lf = crate::luaotfload::loaded_font(e, f);
+        let math = lf.as_ref().and_then(|lf| lf.tex.math.clone());
         Some(Snap {
             name: fi.name.clone(),
             size: fi.size,
@@ -114,7 +110,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             file,
             math,
             expansion: fi.expansion,
-            mode,
+            lf,
         })
     })?;
     let Some(s) = snap else {
@@ -149,12 +145,29 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         }
     }
     t.set("parameters", p)?;
-    if let Some(mode) = s.mode {
-        let props = lua.create_table()?;
-        props.set("mode", mode)?;
-        t.set("properties", props)?;
+    if let Some(lf) = &s.lf {
+        // luaotfload's fields of an OpenType font (observed).
+        t.set("properties", crate::otfdata::properties(lua, lf)?)?;
+        t.set("units", lf.tex.units_per_em)?;
+        t.set("encodingbytes", 2)?;
+        t.set("embedding", "subset")?;
+        t.set("tounicode", 1)?;
+        t.set("type", "real")?;
+        t.set("direction", 0)?;
+        t.set("cache", "yes")?;
+        t.set("extend", 1000)?;
+        t.set("slant", 0)?;
+        t.set("squeeze", 1000)?;
+        t.set("identity", "horizontal")?;
+        t.set("writingmode", "horizontal")?;
+        t.set("fontname", lf.tex.psname.as_str())?;
+        t.set("subfont", lf.index() + 1)?;
+        if lf.tex.math.is_none() {
+            t.set("nomath", true)?;
+        }
     }
-    // The character table is large: it is built when first used.
+    // The character table is large, and the fontloader's tables of an
+    // OpenType font larger: they are built when first used.
     let meta = lua.create_table()?;
     meta.set(
         "__index",
@@ -162,17 +175,25 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             let Value::String(key) = &k else {
                 return Ok(Value::Nil);
             };
-            let built = match key.as_bytes().as_ref() {
-                b"characters" => characters_table(lua, f)?,
-                b"resources" => match resources_table(lua, f)? {
-                    Some(r) => r,
-                    None => return Ok(Value::Nil),
-                },
-                b"shared" => match shared_table(lua, f)? {
-                    Some(r) => r,
-                    None => return Ok(Value::Nil),
-                },
-                _ => return Ok(Value::Nil),
+            let key = key.as_bytes().to_vec();
+            if key == b"characters" {
+                let built = characters_table(lua, f)?;
+                t.raw_set(k, built.clone())?;
+                return Ok(Value::Table(built));
+            }
+            if !matches!(key.as_slice(), b"resources" | b"shared" | b"descriptions") {
+                return Ok(Value::Nil);
+            }
+            let Some(lf) = with_engine(lua, |e| crate::luaotfload::loaded_font(e, f))? else {
+                return Ok(Value::Nil);
+            };
+            let built = match key.as_slice() {
+                b"resources" => crate::otfdata::resources(lua, &lf)?,
+                b"shared" => {
+                    let resources: Table = t.get("resources")?;
+                    crate::otfdata::shared(lua, &lf, resources)?
+                }
+                _ => crate::otfdata::descriptions(lua, &lf)?,
             };
             t.raw_set(k, built.clone())?;
             Ok(Value::Table(built))
@@ -198,64 +219,6 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         t.set("format", "opentype")?;
     }
     Ok(Some(t))
-}
-
-/// The fontloader's `shared.rawdata.metadata` of OpenType font `f`: its
-/// name-table strings `version`, `fontname`, `fullname` and `familyname`
-/// (gregoriotex checks its fonts' versions there).
-fn shared_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
-    let names = with_engine(lua, |e| {
-        let lf = crate::luaotfload::loaded_font(e, f)?;
-        let name = |id: u16| lf.file.name(id).map(str::to_owned);
-        Some([
-            ("version", name(5)),
-            (
-                "fontname",
-                name(6).or_else(|| Some(lf.file.postscript_name())),
-            ),
-            ("fullname", name(4)),
-            // The typographic family when there is one (observed:
-            // Latin Modern Roman, not LM Roman 10).
-            ("familyname", name(16).or_else(|| name(1))),
-        ])
-    })?;
-    let Some(names) = names else {
-        return Ok(None);
-    };
-    let metadata = lua.create_table()?;
-    for (k, v) in names {
-        if let Some(v) = v {
-            metadata.set(k, v)?;
-        }
-    }
-    let rawdata = lua.create_table()?;
-    rawdata.set("metadata", metadata)?;
-    let shared = lua.create_table()?;
-    shared.set("rawdata", rawdata)?;
-    Ok(Some(shared))
-}
-
-/// The fontloader's `resources` of OpenType font `f`: only `unicodes`, the
-/// character code of each named glyph (fontawesome5 defines its commands
-/// from it).
-fn resources_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
-    let names = with_engine(lua, |e| {
-        let lf = crate::luaotfload::loaded_font(e, f)?;
-        let names: Vec<(String, u32)> = (0..lf.file.num_glyphs)
-            .filter_map(|g| Some((lf.file.glyph_name(g)?.to_owned(), lf.tex.code_of_glyph(g)?)))
-            .collect();
-        Some(names)
-    })?;
-    let Some(names) = names else {
-        return Ok(None);
-    };
-    let unicodes = lua.create_table()?;
-    for (name, code) in names {
-        unicodes.set(name, code)?;
-    }
-    let r = lua.create_table()?;
-    r.set("unicodes", unicodes)?;
-    Ok(Some(r))
 }
 
 /// The `characters` table of font `f`.

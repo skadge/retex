@@ -36,6 +36,11 @@ pub struct LoadedFont {
 }
 
 impl LoadedFont {
+    /// The font's number in its file (0 unless it is a collection).
+    pub fn index(&self) -> u32 {
+        self.index
+    }
+
     /// HarfBuzz shaping for this font, if its file can be read.
     pub fn harf(&self) -> Option<&crate::harf::HarfFace> {
         self.harf

@@ -1,0 +1,8 @@
+% The fontloader tables of Harano Aji Mincho (TeX Live 2026), as luatexja
+% reads them: luatexja-fontdata.lua writes digests and fields, compared
+% with lualatex's (luatexja-fontdata.expected).
+\documentclass{article}
+\font\jx={file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis} at 9.24713pt
+\begin{document}
+\directlua{dofile("luatexja-fontdata.lua")}
+\end{document}
