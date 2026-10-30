@@ -338,3 +338,50 @@ fn names_cache_in_texmfcache() {
     assert!(log.contains(&expected), "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Kerning with spaces (`otf-spacekern.tex`): the glue next to a glyph
+/// is changed by the font's kern between the space and the glyph, in
+/// node and harf modes, as lualatex does (`otf-spacekern.expected`).
+#[test]
+fn kerning_with_spaces() {
+    for f in [
+        "Erewhon-Regular.otf",
+        "lmroman10-regular.otf",
+        "SourceSerifPro-Regular.otf",
+    ] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-spacekern", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(data("otf-spacekern.tex"), dir.join("otf-spacekern.tex")).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "--passes=1",
+            "-interaction=nonstopmode",
+            "otf-spacekern.tex",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("otf-spacekern.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let got: String = log
+        .lines()
+        .filter(|l| {
+            l.starts_with(".\\glue")
+                || l.starts_with("> \\box0")
+                || l.starts_with(".\\kern")
+                || l.starts_with(".\\penalty")
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-spacekern.expected")).unwrap(),
+    );
+}

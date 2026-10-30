@@ -200,6 +200,9 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                     shape_disc_run(e, &lf, &run, &ctx)
                         .unwrap_or_else(|| shape_separately(e, &lf, &run, ctx.2, ctx.3))
                 };
+                if lf.request.mode != retex_font::Mode::Base {
+                    space_kerns(e, &lf, font, new_first, q);
+                }
                 if first == head {
                     head = new_first;
                 }
@@ -227,6 +230,48 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
         }
     }
     head
+}
+
+/// luaotfload's kerning with spaces (observed with lualatex, in node and
+/// harf modes): glue right before the shaped run starting at `first`
+/// gets the font's kern between the space and the run's first glyph,
+/// and glue at `after`, right after the run, the kern between its last
+/// glyph and the space (Erewhon kerns a space and T by -34 units, Source
+/// Serif V and a space by -39). Only the glue's width changes; any glue
+/// counts, but only directly next to the glyph, and only in the glyph's
+/// font with its kerning on.
+fn space_kerns(e: &mut Engine, lf: &LoadedFont, font: u32, first: NodeRef, after: NodeRef) {
+    let Some(space) = lf.tex.glyph(32) else {
+        return;
+    };
+    let gid = |e: &Engine, p: NodeRef| -> Option<u16> {
+        match &e.nodes.get(p).data {
+            NodeData::Glyph(g) if g.font == font => lf.tex.glyph(g.chr),
+            _ => None,
+        }
+    };
+    let add = |e: &mut Engine, glue: NodeRef, k: i32| {
+        if k != 0
+            && let NodeData::Glue { spec, .. } = &mut e.nodes.get_mut(glue).data
+        {
+            spec.width += k;
+        }
+    };
+    let before = e.nodes.prev(first);
+    if !before.is_null()
+        && e.nodes.id(before) == id::GLUE
+        && let Some(g) = gid(e, first)
+    {
+        let k = lf.shaper.pair_kern(&lf.file, &lf.tex, space, g);
+        add(e, before, k);
+    }
+    if !after.is_null() && e.nodes.id(after) == id::GLUE {
+        let last = e.nodes.prev(after);
+        if let Some(g) = gid(e, last) {
+            let k = lf.shaper.pair_kern(&lf.file, &lf.tex, g, space);
+            add(e, after, k);
+        }
+    }
 }
 
 /// Builds nodes for shaped `items`; `src[i]` is the original glyph node of
