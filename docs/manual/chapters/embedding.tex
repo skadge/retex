@@ -1,0 +1,142 @@
+\section{retex in programs}
+\label{sec:embedding}
+\index{embedding}\index{Python}\index{library}
+
+retex is also a library: a program can compile documents without
+starting a \TeX{} program, from Python or from Rust. The build is the one
+\verb|retex doc.tex| runs, every pass included, and the result stays in
+memory, in all of retex's output formats.
+
+\subsection{From Python}
+\label{sec:python}
+
+\begin{source}
+import retex
+
+tex = retex.Retex()
+doc = tex(r"""
+\documentclass{article}
+\begin{document}
+Hello from Python! $e^{i\pi} + 1 = 0$
+\end{document}
+""")
+
+pdf = doc.to_pdf()        # bytes
+svg = doc.to_svg()        # str: every page, stacked
+odt = doc.to_odt()        # bytes; also to_odp()
+html = doc.to_html()      # str: one file, fonts and pictures in it
+md = doc.to_markdown()    # str
+doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md
+\end{source}
+The package is built with maturin~\cite{maturin}, in
+\file{crates/retex-python}:
+\begin{shell}
+$ maturin build --release
+$ pip install ../../target/wheels/retex-*.whl
+\end{shell}
+Its wheel works with every CPython from 3.9 on. It needs a \TeX{} Live
+installation, as the program does (\cref{sec:installing}).
+
+\verb|Retex()| takes keyword arguments:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+argument & meaning\\
+\midrule
+\texttt{passes} & at most this many passes (default 5; 1 runs \TeX{} once,
+  as \prog{lualatex})\\
+\texttt{shell\_escape} & let \cs{write18} run programs (default
+  \texttt{False})\\
+\texttt{accessible} & tag the PDF and check it, as \opt{--accessible}
+  (\cref{sec:accessible})\\
+\texttt{working\_dir} & where the document's own files are (pictures,
+  \file{.bib} files): relative names are relative to it\\
+\texttt{job\_name} & the job name, \cs{jobname} (default
+  \texttt{document})\\
+\texttt{files} & a dictionary of names to contents (\texttt{str} or
+  \texttt{bytes}): files the document reads, put next to it\\
+\texttt{keep\_files} & a directory to keep the build's files in (the log,
+  the \file{.aux} file) instead of a temporary one\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\verb|tex(source)| (or \verb|tex.compile(source)|) compiles a document
+given as text, and
+\begin{source}
+doc = tex.compile_file("paper.tex")
+\end{source}
+compiles a file, its directory being the working directory. One call
+does both steps:
+\begin{source}
+doc = retex.compile(source, passes=1)    # Retex(passes=1)(source)
+\end{source}
+
+A \verb|Document| has the outputs above and what the build reported:
+\verb|pages|, \verb|passes|, \verb|seconds|, \verb|log| (the log of the
+last pass) and \verb|diagnostics|, retex's errors, warnings, notes and
+hints (\cref{sec:messages}), with \verb|errors| and \verb|warnings| for
+two of the kinds. Each diagnostic has \verb|severity|, \verb|message|,
+\verb|origin|, \verb|file|, \verb|line|, \verb|column|, \verb|source|,
+\verb|notes| and \verb|help|. A document with errors still has its PDF,
+as with the program; a build that writes no output raises
+\verb|retex.RetexError|, whose \verb|diagnostics| and \verb|log| say why:
+\begin{source}
+try:
+    doc = tex(source)
+except retex.RetexError as e:
+    for d in e.diagnostics:
+        print(d)          # document.tex:3: error: undefined command \oops
+\end{source}
+In Jupyter, a document shows as its pages. \verb|doc.markdown(media)|
+gives the Markdown text with its pictures, a dictionary of names to
+bytes, that the text refers to as \meta{media}\verb|/|\meta{name}.
+
+\subsection{From Rust}
+\label{sec:rust}
+
+The \verb|retex| crate is the program and the library~\cite{retexdocs}:
+\begin{source}
+let doc = retex::Retex::new()
+    .passes(3)
+    .file("logo.png", std::fs::read("logo.png")?)
+    .compile(source)?;          // or .compile_file("paper.tex")
+std::fs::write("paper.pdf", doc.pdf())?;
+std::fs::write("paper.svg", doc.to_svg()?)?;
+for e in doc.errors() {
+    eprintln!("{e}");
+}
+\end{source}
+The options are those of the Python package, as builder methods;
+\verb|Document| has \verb|pdf|, \verb|to_svg|, \verb|to_odt|,
+\verb|to_odp|, \verb|to_html| and \verb|to_markdown|, and
+\verb|diagnostics|, \verb|errors|, \verb|log|, \verb|pages|,
+\verb|passes| and \verb|seconds|. A failed build is
+\verb|retex::Error::Failed|, with its diagnostics and log.
+
+\subsection{How a build runs}
+
+\begin{itemize}
+  \item \textbf{In a temporary directory}: the auxiliary files, the log
+    and the PDF go there, and it is removed after the build (unless
+    \verb|keep_files|); a document given as text is written there as
+    \meta{job}\file{.tex}.
+  \item \textbf{One at a time}: \TeX{} reads and writes files relative to
+    the current directory, so a build sets the process's current
+    directory to the working directory while it runs, and puts it back
+    after. Builds from several threads wait for each other. Python's
+    other threads run during a build (it releases the GIL), but should
+    not rely on the current directory meanwhile.
+  \item \textbf{On a thread of its own}, with the large stack \TeX's
+    recursion needs; an internal error in retex is reported as an error
+    (\verb|RetexError|, \verb|Error::Internal|), not a crash of the
+    program.
+  \item \textbf{Without snapshots}: later passes run from the start
+    rather than from the snapshot of the preamble the program takes
+    (\cref{sec:performance}), which forks a process; a build of several
+    passes takes longer than with the program.
+  \item \textbf{The OpenDocument, HTML and Markdown outputs} need the
+    marks of the document's structure (\cref{sec:outputs}): the first of
+    these conversions builds the document again with them; SVG converts
+    the PDF itself.
+\end{itemize}
