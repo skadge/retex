@@ -33,6 +33,7 @@ l.21 \g
 [macro:->\undefined x]
 [macro:->{\relax }&]
 [macro:->a&b]
+[macro:->ab]
 [0])
 (see the transcript file for additional information)
 Output written on macro-braced-args.dvi (1 page, 132 bytes).

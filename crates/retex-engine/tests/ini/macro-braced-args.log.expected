@@ -48,5 +48,6 @@ Such booboos are generally harmless, so keep going.
 [macro:->\undefined x]
 [macro:->{\relax }&]
 [macro:->a&b]
+[macro:->ab]
 [0])
 Output written on macro-braced-args.dvi (1 page, 132 bytes).

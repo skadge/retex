@@ -96,12 +96,21 @@ fn braced_arg(
         }
     };
     loop {
-        let tok = *list.get(i)?;
+        // Nothing read when giving up: the token-by-token path starts
+        // with an empty argument.
+        let Some(&tok) = list.get(i) else {
+            arg.clear();
+            return None;
+        };
         if !tok.is_cs() && tok.cmd() == Cmd::CarRet {
             // A parameter of the macro whose body this is.
-            let p = (tok.chr() as usize)
+            let Some(p) = (tok.chr() as usize)
                 .checked_sub(1)
-                .and_then(|k| input.param_stack.get(t.param_start + k))?;
+                .and_then(|k| input.param_stack.get(t.param_start + k))
+            else {
+                arg.clear();
+                return None;
+            };
             for &pt in p.iter() {
                 if (!pt.is_cs() && pt.cmd() == Cmd::CarRet)
                     || !check(pt, &mut depth, &mut align)

@@ -2,7 +2,7 @@
 % in one pass when nothing needs get_next's special handling): parameters
 % of the enclosing macro spliced in, spaces before the brace, nested
 % groups, \par in short and long macros, \noexpand markers, alignment
-% characters.
+% characters, a list ending inside the argument.
 \catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
 \def\show#1{\def\t{#1}\immediate\write16{[\meaning\t]}}
 \def\b#1#2{\show{x#1y#2z}}
@@ -23,4 +23,8 @@
 \def\k#1{\s{{#1}&}}
 \k{\relax}
 \halign{#\cr\s{a&b}\cr}
+% A token list that ends inside the argument's group (made by Lua): the
+% rest of the argument comes from the input after it.
+\directlua{token.set_macro("y", "\string\\s" .. string.char(123) .. "a")}
+\y b}
 \end
