@@ -1,0 +1,26 @@
+ restricted system commands enabled.
+**rule-subtypes.tex
+(./rule-subtypes.tex
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(2.0+3.0)x0.0
+.\box(2.0+3.0)x1.0
+.\image(2.0+3.0)x2.0
+.\norule(2.0+3.0)x3.0
+.\userrule(2.0+3.0)x4.0
+.2.0+3.0)x5.0
+.2.0+3.0)x6.0
+.2.0+3.0)x7.0
+.2.0+3.0)x8.0
+.2.0+3.0)x9.0
+.2.0+3.0)x10.0
+.\rule(1.0+1.0)x1.0
+
+
+! OK.
+l.18 \showbox0
+              
+
+)
+No pages of output.
+

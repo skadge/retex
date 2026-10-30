@@ -40,6 +40,9 @@ retex as a library, from Rust and Python; a native datatool test.
 * luaotfload: `luaotfload.parsers.font_request`, the LPeg pattern that
   parses font requests into tables (luatexja reads the features asked
   for with it).
+* Box displays show rules of subtypes 3 and 4 as `\norule` and
+  `\userrule`, and the math ones without a name, as LuaTeX does
+  (luatexja's struts are empty rules).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

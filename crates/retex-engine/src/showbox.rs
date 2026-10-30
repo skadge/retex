@@ -261,11 +261,17 @@ impl Engine {
                 ..
             } => {
                 let (w, d, h) = (*width, *depth, *height);
-                self.print_esc_str(match sub {
-                    crate::image::IMAGE_RULE => "image(",
-                    crate::image::BOX_RESOURCE_RULE => "box(",
-                    _ => "rule(",
-                });
+                // Observed: subtypes 3 (empty) and 4 (user) show as
+                // \norule and \userrule; the math rules (5 and up) show
+                // without any name, nor the parenthesis.
+                match sub {
+                    crate::image::IMAGE_RULE => self.print_esc_str("image("),
+                    crate::image::BOX_RESOURCE_RULE => self.print_esc_str("box("),
+                    3 => self.print_esc_str("norule("),
+                    4 => self.print_esc_str("userrule("),
+                    5.. => {}
+                    _ => self.print_esc_str("rule("),
+                }
                 self.print_rule_dimen(h);
                 self.printer.print_char('+' as u32);
                 self.print_rule_dimen(d);

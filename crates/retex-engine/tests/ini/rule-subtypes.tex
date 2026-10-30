@@ -1,0 +1,19 @@
+% Box displays of rules by subtype: \norule (3), \userrule (4), and the
+% math rules (5 and up) without a name.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\showboxdepth=100 \showboxbreadth=100
+\setbox0\hbox{}
+\directlua{
+  local h = tex.box[0]
+  local head
+  for st = 0, 10 do
+    local r = node.new("rule", st)
+    r.width, r.height, r.depth = 65536 * st, 2 * 65536, 3 * 65536
+    head = head and node.insert_after(head, node.tail(head), r) or r
+  end
+  local r = node.new("rule", 0) r.width, r.height, r.depth = 65536, 65536, 65536 r.left = 100 r.right = 200
+  node.insert_after(head, node.tail(head), r)
+  h.head = head
+}
+\showbox0
+\end
