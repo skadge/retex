@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0-beta.8 (2026-10-30)
+
+ProfCollege's manual's last differences from lualatex's, which other
+documents shared.
+
+* Math: OpenType math kerns (`MathKernInfo`) between a character and its
+  sub- and superscripts, as LuaTeX applies them. Erewhon, Garamond, New
+  Computer Modern, KpMath, STIX Two and other math fonts have them;
+  checked against lualatex on nine fonts, every script combination in
+  three styles.
+* Math: extensible delimiters asked for less than their shortest
+  assembly keep that size (braces, `\underbrace`).
+* `tex.runtoks`: a space starting a vertical list opened within it is
+  ignored, as in TeX (luamplib's `TEX()` labels with a minipage were
+  taller).
+* luaotfload: kerning with spaces only for glue of positive width (not
+  `\hspace*`'s zero-width glue, nor `\hfil`).
+* Corpus: ProfCollege's manual differs from lualatex's on 2 pages (29
+  before); the corpus on 87 pages (114 before), 574 of 617 documents
+  identical.
+
 ## 1.6.0-beta.7 (2026-10-30)
 
 Faster multi-pass builds: ProfCollege's manual 1.29× → 1.54× lualatex's,
