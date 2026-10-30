@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0-beta.9 (2026-10-30)
+
+Fixes for libertinus-otf and florilegium.
+
+* luaotfload: `fonts.handlers.otf.addfeature` for kern features, as
+  libertinus-otf adds its `hv-kern` (work item #5): keys as characters,
+  glyph names or code points; in node mode the added kerns sum with the
+  font's own, in base mode they apply only to pairs the font does not
+  kern, in HarfBuzz mode they are ignored, as lualatex does. Other
+  feature types are logged as ignored.
+* Lua: `node.dimensions(n, n.next)` at the end of a list (a nil stop
+  node) measures to the end, as LuaTeX does, where retex stopped with a
+  fatal error; `node.effective_glue` without a parent gives the natural
+  width. florilegium's documents build, `florilegium-grow.tex`
+  pixel-identical to lualatex's.
+* Errors: a fatal error of one of LuaTeX's Lua libraries is reported in
+  the default output, with its line, instead of only in the log.
+* Lua: a `user_defined` whatsit's `type` set after its `value` keeps
+  the value, as in LuaTeX (`n.user_id, n.type, n.value = id, 100, v`
+  assigns right to left): florilegium's flowers at the headings.
+
 ## 1.6.0-beta.8 (2026-10-30)
 
 ProfCollege's manual's last differences from lualatex's, which other
