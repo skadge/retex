@@ -29,8 +29,8 @@ fantastic typesetting system. All credits goes to them.
 retex is a clean-room implementation: no code of another TeX
 implementation has been read, whatever its license; its behaviour comes
 from lualatex's output, LuaTeX's documented Lua API, published
-specifications, and Knuth's published programs (`tex.web`), read as
-documentation. See the manual's chapter on provenance.
+specifications, Knuth's published programs (`tex.web`, `mf.web`), read as
+documentation, and MetaPost's public-domain source, which retex ports. See the manual's chapter on provenance.
 
 ## Highlights
 
@@ -75,18 +75,21 @@ in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf).
 
 retex is tested on a corpus of real documents: 524 arXiv papers (from
 2005 to 2026, 99 subject categories, the journal classes of revtex,
-amsart, IEEEtran, llncs, acmart, elsarticle...) and 89 CTAN package
-manuals, every one of which lualatex compiles. Each is built with
+amsart, IEEEtran, llncs, acmart, elsarticle...) and 93 CTAN package
+manuals (among them the pgf/TikZ manual and ProfCollege's 619 pages of
+MetaPost and TikZ), every one of which lualatex compiles. Each is built with
 lualatex and with retex, and their pages are compared as images.
 
-![retex on the test corpus: 571 of 613 documents identical to lualatex's; the speed-up of a full build, median 2.9×](docs/corpus.svg)
+![retex on the test corpus: 574 of 617 documents identical to lualatex's; the speed-up of a full build, median 2.6×](docs/corpus.svg)
 
-* 571 documents (93%) have every page identical to lualatex's; the other
-  42 differ on a few pages, mostly by a fraction of a point (one pixel
+* 574 documents (93%) have every page identical to lualatex's; the other
+  43 differ on a few pages, mostly by a fraction of a point (one pixel
   of antialiasing, a glyph shifted in a figure).
 * retex writes a PDF for every document, with the same number of pages,
   and none crashes or times out.
-* A full build is a median 2.9× faster than lualatex's.
+* A full build is a median 2.6× faster than lualatex's, and the whole
+  corpus builds 2.0× faster (3757 s against 7506 s, three documents at a
+  time on 8 cores).
 
 `cargo xtask corpus run` runs it (see the manual, "How retex is tested"); the
 results of each document are in `bench/corpus-baseline.json`, and

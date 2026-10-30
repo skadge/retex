@@ -25,6 +25,50 @@ In self time: `macro_call` and its argument handling take about 15%,
 `get_next` about 10%, and allocation plus memcpy/memset about 6%. Most of
 that is per-call `Vec` allocation and moving of token lists.
 
+### ProfCollege (2026-10-30)
+
+ProfCollege's manual (619 pages: luamplib, TikZ, xint, datatool,
+listofitems, tcolorbox, nicematrix) is the slowest corpus document. Its
+full build in compat mode, four passes: lualatex 1197 s; retex
+1.6.0-beta.6 931 s (1.29×); 1.6.0-beta.7 775 s (1.54×).
+
+The gain came from a bug: native state (`native/deps.rs`, the pgfmath
+evaluator) kept control-sequence ids in thread-local state, which outlived
+the engine of a pass. In the next pass, on the same thread, the ids no
+longer matched, the natives' checks failed and the macros ran instead:
+pass 1 took 186 s, passes 2–4 about 247 s. Each engine now has a unique
+`instance`, and native state is renewed when it changes; every pass takes
+about 195 s. On the corpus, pgfmanual went from 1.52× to 2.11×, the total
+from 1.83× to 2.00×; single-pass documents did not change.
+
+One full pass (≈194 s), sampled, inclusive time by the package that owns
+the expanding macro:
+
+| share | package |
+|---|---|
+| 23.8% | Lua, of which mplib ≈17% (the MetaPost interpreter is ≈7% of a MetaPost-heavy test; the rest is luamplib's TeX and Lua work around it) |
+| 18.9% | pgf/TikZ |
+| 15.8% | xint |
+| 10.6% | other |
+| 5.8% | datatool |
+| 5.5% | listofitems |
+| 4.5% | listings |
+| 4.1% | tcolorbox |
+| 4.0% | l3fp |
+| 3.6% | simplekv |
+| 2.7% | nicematrix |
+
+On a microbenchmark of one ProfCollege macro, retex expands about 1.85×
+faster than LuaTeX per step. Three changes to the core were measured and
+reverted: zero-copy argument slices with an in-list fast path (slower),
+a pool of argument buffers and an inlined end-of-list path in `get_next`
+(no measurable change). 2× on ProfCollege (600 s) needs about −23%:
+native xint arithmetic (9–12% expected), native list and key-value
+parsing for listofitems, simplekv and datatool (7–10%), luamplib's glue
+in Rust (5–8%), more pgf natives (4–7%). 3× needs more than natives: a
+change to how macros are expanded: stage 1 below (precompiled macro
+bodies) and after it.
+
 ## Staged plan
 
 A JIT that compiles macros to machine code is the end of a path, not the

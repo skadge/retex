@@ -1,6 +1,6 @@
 """Draws docs/corpus.svg from the results of a corpus run.
 
-    cargo xtask corpus run -j 4 --results target/corpus/results.json
+    cargo xtask corpus run -j 3 --results target/corpus/results.json
     python3 bench/corpus-figure.py target/corpus/results.json
 
 Two panels: how the pages of each document compare with lualatex's, by
@@ -122,7 +122,7 @@ def main():
     y += 18
     out.append(f'<text class="t2" x="{PAD}" y="{y}" font-size="12">'
                f'documents per range, median {med:.1f}×: lualatex rerun as LaTeX asks, '
-               f'against one retex run (four documents at a time on 8 cores)</text>')
+               f'against one retex run (three documents at a time on 8 cores)</text>')
     hist = [0] * len(BINS)
     for s in speedups:
         i = max(k for k, lo in enumerate(BINS) if s >= lo)

@@ -1,6 +1,6 @@
 {
-  "engine_version": "retex 1.3.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
-  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1792693819 /usr/share/texmf/ls-R@1792172716 /usr/share/texlive/texmf-dist/ls-R@1792693766",
+  "engine_version": "retex 1.6.0-beta.7 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
+  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1793307830 /usr/share/texmf/ls-R@1793297994 /usr/share/texlive/texmf-dist/ls-R@1793307743",
   "dpi": 150,
   "entries": {
     "0711.2834v1": {
@@ -848,8 +848,8 @@
       "status": "identical"
     },
     "1712.06721v2": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "1801.01095v3": {
       "pages_differing": 0,
@@ -2127,6 +2127,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "beameruserguide": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "biblatex-01-introduction": {
       "pages_differing": 0,
       "status": "identical"
@@ -2267,6 +2271,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "gregoriotex-example": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
     "l3styleguide": {
       "pages_differing": 0,
       "status": "identical"
@@ -2346,6 +2354,10 @@
     "physics": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "profcollege": {
+      "pages_differing": 29,
+      "status": "differs"
     },
     "quantikz": {
       "pages_differing": 0,

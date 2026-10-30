@@ -58,8 +58,30 @@ metropolis beamer demo & 33 & 3.5\,s & 3.8\,s & 10.8\,s & 3.9\,s\\
 (Measured on 2026-10-23 with retex 1.2.0 and the native pgfkeys code;
 the tikz-cd full build includes building retex's format cache.)
 
-On the corpus of \cref{sec:corpus}, a full build is a median 2.9 times
-faster than lualatex's.
+The corpus of \cref{sec:corpus} gives newer figures for the largest of
+them, and for ProfCollege's manual (619 pages of MetaPost and TikZ,
+through luamplib): full builds measured on 2026-10-30 with retex
+1.6.0-beta.7, three documents at a time on the same machine, so slower
+than the table above for both programs.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+document & pages & lualatex & retex & speed-up\\
+\midrule
+ProfCollege manual & 619 & 1197\,s & 775\,s & 1.54×\\
+pgf/TikZ manual & 1323 & 834\,s & 396\,s & 2.11×\\
+tabularray manual & 222 & 268\,s & 69\,s & 3.87×\\
+chemfig manual & 93 & 241\,s & 183\,s & 1.32×\\
+\bottomrule
+\end{tabular}
+\end{center}
+On the whole corpus, a full build is a median 2.6 times faster than
+lualatex's, and the 617 documents together build 2.0 times faster
+(3757\,s against 7506\,s). More than half of a ProfCollege pass goes to
+Lua (mostly luamplib's work around the MetaPost interpreter, which takes
+little itself), pgf and xint; native code for xint and for luamplib's
+glue are the next steps.
 
 \subsection{Where the speed comes from}
 
