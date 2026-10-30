@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0-beta.7 (2026-10-30)
+
+Faster multi-pass builds: ProfCollege's manual 1.29× → 1.54× lualatex's,
+the pgf/TikZ manual 1.52× → 2.11×.
+
+* Natives: their state (pgfmath, the dependency tracker) is renewed for
+  each engine. It kept the control sequences of the first pass, so in
+  every later pass the natives' checks failed and the macros ran
+  instead: later passes were a third slower than the first.
+* luaotfload: in node and harf modes, the kerning between a glyph and
+  the space is added to the interword glue next to it, as luaotfload
+  does. ProfCollege's manual differs from lualatex's on 29 pages instead
+  of 103.
+* Lua: `os.spawn` runs programs (an argument table or a command line,
+  no shell; restricted shell escape allows the listed commands only).
+* Lua: font tables have the fontloader's `shared.rawdata.metadata`
+  (version, font name, full name, family name).
+* Benchmarks: the corpus re-run, 574 of 617 documents identical, a full
+  build a median 2.6× faster, the corpus 2.0× in total; the manual's
+  provenance chapter covers MetaPost.
+
 ## 1.6.0-beta.6 (2026-10-29)
 
 MetaPost in process: luamplib figures are drawn.
