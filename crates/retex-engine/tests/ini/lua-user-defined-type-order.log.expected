@@ -1,0 +1,10 @@
+ restricted system commands enabled.
+**lua-user-defined-type-order.tex
+(./lua-user-defined-type-order.tex
+multiple type=100 value=3
+number type=100 value=4
+again type=100 value=4
+string type=115 value=abc
+in box: type=100 value=5)
+No pages of output.
+
