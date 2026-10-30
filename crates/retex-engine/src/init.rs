@@ -219,6 +219,7 @@ impl Engine {
             backend: None,
             dvi: Default::default(),
             local_level: 0,
+            local_nest: usize::MAX,
             lua_scanned_box: None,
             lua_scan_waiting: false,
             backend_cs: HashMap::new(),

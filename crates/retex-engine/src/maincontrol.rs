@@ -212,9 +212,7 @@ impl Engine {
             self.begin_token_list(l, TokKind::Inserted);
         }
         let _ = depth;
-        self.local_level += 1;
-        self.main_loop();
-        self.local_level -= 1;
+        self.run_local_loop();
     }
 
     /// Like [`run_local`](Self::run_local), but the material is whatever
@@ -234,7 +232,7 @@ impl Engine {
         self.scan_box(BoxContext::Lua);
         if self.lua_scanned_box.is_none() && self.save.cur_level > level {
             let waiting = std::mem::replace(&mut self.lua_scan_waiting, true);
-            self.run_local_loop();
+            self.local_loop(usize::MAX);
             self.lua_scan_waiting = waiting;
         }
         self.lua_scanned_box.take().unwrap_or(NodeRef::NULL)
@@ -242,9 +240,17 @@ impl Engine {
 
     /// Runs the nested main loop until the local-control marker is met.
     pub fn run_local_loop(&mut self) {
+        self.local_loop(self.nest.len());
+    }
+
+    /// The nested main loop, with `nest` as the semantic level where a
+    /// space in vertical mode is appended (see `dispatch`).
+    fn local_loop(&mut self, nest: usize) {
+        let saved = std::mem::replace(&mut self.local_nest, nest);
         self.local_level += 1;
         self.main_loop();
         self.local_level -= 1;
+        self.local_nest = saved;
     }
 
     /// LuaTeX's fatal error for a node freed twice (Lua code can put a
@@ -320,8 +326,12 @@ impl Engine {
             }
             // Observed: in local control (`tex.runtoks`), a space in
             // vertical mode appends an interword space, as in horizontal
-            // mode.
-            (K::Vertical, Cmd::Spacer) if self.local_level > 0 => {
+            // mode, but only in the list that was current when the local
+            // control began: in a \vbox opened within it, spaces are
+            // ignored as usual (luamplib's `TEX("\begin{minipage}{…} …")`).
+            (K::Vertical, Cmd::Spacer)
+                if self.local_level > 0 && self.nest.len() == self.local_nest =>
+            {
                 self.append_normal_space();
                 Next::BigSwitch
             }

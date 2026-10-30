@@ -1,0 +1,15 @@
+ restricted system commands enabled.
+(./lua-runtoks-vbox-space.tex
+! OK (see the transcript file).
+l.12 \showbox1 
+               \showbox2
+! OK (see the transcript file).
+l.12 \showbox1 \showbox2
+                        
+! OK (see the transcript file).
+l.14 \showbox3
+              
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on lua-runtoks-vbox-space.log.

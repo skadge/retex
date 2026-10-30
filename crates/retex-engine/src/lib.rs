@@ -661,6 +661,9 @@ pub struct Engine {
     pub backend_cs: std::collections::HashMap<&'static str, CsId>,
     /// Nesting depth of local control loops (`tex.runtoks`).
     pub local_level: u32,
+    /// The semantic nest depth at which the innermost local control loop
+    /// started (`usize::MAX` for `token.scan_list`'s).
+    pub local_nest: usize,
     /// The box `token.scan_list` scanned, once finished.
     pub lua_scanned_box: Option<nodes::NodeRef>,
     /// Whether `token.scan_list` runs local control for its box.

@@ -1,0 +1,31 @@
+ restricted system commands enabled.
+**lua-runtoks-vbox-space.tex
+(./lua-runtoks-vbox-space.tex
+> \box1=
+\vbox(0.4+0.0)x0.0, direction TLT
+.\rule(0.4+0.0)x*
+
+
+! OK.
+l.12 \showbox1 
+               \showbox2
+
+> \box2=
+\vbox(0.4+0.0)x0.0, direction TLT
+.\rule(0.4+0.0)x*
+
+! OK.
+l.12 \showbox1 \showbox2
+                        
+
+> \box3=
+\hbox(0.0+0.0)x3.0, direction TLT
+.\glue(\spaceskip) 3.0
+
+! OK.
+l.14 \showbox3
+              
+
+)
+No pages of output.
+

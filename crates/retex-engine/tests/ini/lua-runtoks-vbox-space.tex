@@ -1,0 +1,15 @@
+% tex.runtoks: a space in vertical mode is appended as interword glue only
+% in the list current when the local control began; in a \vbox opened
+% within it, spaces are ignored as usual.
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100 \spaceskip=3pt \def\space{ }
+\directlua{
+  local b = string.char(92)
+  tex.runtoks(function() tex.sprint(b .. "global" .. b .. "setbox1" .. b .. "vbox{ " .. b .. "hrule}") end)
+  tex.runtoks(function() tex.sprint(b .. "global" .. b .. "setbox2" .. b .. "vbox{" .. b .. "space" .. b .. "hrule" .. b .. "space}") end)
+}
+\showbox1 \showbox2
+\setbox3\hbox{\directlua{tex.runtoks(function() tex.sprint(" ") end)}}
+\showbox3
+\end
