@@ -35,6 +35,8 @@ retex as a library, from Rust and Python; a native datatool test.
   table each time for fonts of the native luaotfload, as luaotfload's
   (luatexja adds its data to them); such a table returned again by the
   callback stands for its font.
+* Lua: `token.scan_glue` returns a glue_spec node, as in LuaTeX, not a
+  table.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

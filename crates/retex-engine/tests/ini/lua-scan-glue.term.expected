@@ -1,0 +1,19 @@
+ restricted system commands enabled.
+(./lua-scan-glue.tex
+type userdata  glue_spec id 39 sub nil
+fields 65536 131072 196608 2 0
+getglue 65536 131072 196608 2 0
+direct getglue 65536 131072 196608 2 0
+next nil attr nil
+type userdata  glue_spec id 39 sub nil
+fields 262144 65536 0 3 0
+getglue 262144 65536 0 3 0
+direct getglue 262144 65536 0 3 0
+next nil attr nil
+type userdata  glue_spec id 39 sub nil
+fields 0 0 0 0 0
+getglue 0 0 0 0 0
+direct getglue 0 0 0 0 0
+next nil attr nil)
+No pages of output.
+Transcript written on lua-scan-glue.log.

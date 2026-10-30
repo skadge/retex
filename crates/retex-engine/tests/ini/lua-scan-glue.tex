@@ -1,0 +1,18 @@
+% token.scan_glue returns a glue_spec node.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  function SG(mu)
+    local g = token.scan_glue(mu)
+    texio.write_nl("type " .. type(g) .. " " .. " " .. node.type(g.id) .. " id " .. g.id .. " sub " .. tostring(g.subtype))
+    texio.write_nl("fields " .. g.width .. " " .. g.stretch .. " " .. g.shrink .. " " .. g.stretch_order .. " " .. g.shrink_order)
+    texio.write_nl("getglue " .. table.concat({node.getglue(g)}, " "))
+    local d = node.direct.todirect(g)
+    texio.write_nl("direct getglue " .. table.concat({node.direct.getglue(d)}, " "))
+    texio.write_nl("next " .. tostring(g.next) .. " attr " .. tostring(g.attr))
+    node.free(g)
+  end
+}
+\directlua{SG()}1pt plus 2fil minus 3pt\relax
+\directlua{SG(true)}4mu plus 1fill\relax
+\directlua{SG()}\skip0\relax
+\end

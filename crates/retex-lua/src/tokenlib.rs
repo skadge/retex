@@ -310,15 +310,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 } else {
                     retex_engine::scan::ValLevel::Glue
                 });
-                e.cur_glue
+                // A glue_spec node, as LuaTeX returns (observed).
+                e.nodes.alloc(
+                    retex_engine::nodes::id::GLUE_SPEC,
+                    0,
+                    retex_engine::nodes::NodeData::Glue {
+                        spec: e.cur_glue,
+                        leader: retex_engine::nodes::NodeRef::NULL,
+                    },
+                )
             })?;
-            let t = lua.create_table()?;
-            t.set("width", g.width)?;
-            t.set("stretch", g.stretch)?;
-            t.set("shrink", g.shrink)?;
-            t.set("stretch_order", g.stretch_order)?;
-            t.set("shrink_order", g.shrink_order)?;
-            Ok(t)
+            lua.create_userdata(crate::nodelib::LNode(g.0))
         })?,
     )?;
     t.set(
