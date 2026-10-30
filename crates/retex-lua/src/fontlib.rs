@@ -4,6 +4,71 @@ use mlua::{Lua, Table, Value};
 
 use crate::with_engine;
 
+/// The registry table of the font tables kept by id.
+const KEPT: &str = "retex.font_tables";
+/// The registry set of the fonts whose built table is kept (those the
+/// `define_font` callback gave as a font id).
+const CALLBACK_FONTS: &str = "retex.callback_fonts";
+/// The registry table of the built tables kept, mapped to their font id
+/// (weak keys).
+const BUILT: &str = "retex.built_font_tables";
+
+fn registry_table(lua: &Lua, name: &str, weak_keys: bool) -> mlua::Result<Table> {
+    if let Ok(t) = lua.named_registry_value::<Table>(name) {
+        return Ok(t);
+    }
+    let t = lua.create_table()?;
+    if weak_keys {
+        let mt = lua.create_table()?;
+        mt.set("__mode", "k")?;
+        t.set_metatable(Some(mt))?;
+    }
+    lua.set_named_registry_value(name, t.clone())?;
+    Ok(t)
+}
+
+/// Keeps `t` as the table of font `f`: `font.getfont(f)` then returns it,
+/// as LuaTeX returns the very table given to `font.define` or returned by
+/// the `define_font` callback (observed: fields added to it later are
+/// seen, and `\fontdimen` assignments are not).
+pub(crate) fn keep_table(lua: &Lua, f: u32, t: &Table) -> mlua::Result<()> {
+    registry_table(lua, KEPT, false)?.raw_set(f, t.clone())
+}
+
+/// Marks font `f` as defined by the `define_font` callback without a
+/// table (by the native luaotfload): its table is built once and kept,
+/// as luaotfload's are.
+pub(crate) fn mark_callback_font(lua: &Lua, f: u32) -> mlua::Result<()> {
+    registry_table(lua, CALLBACK_FONTS, false)?.raw_set(f, true)
+}
+
+/// The font a table built for `font.getfont` belongs to, if `t` is one:
+/// returned by a `define_font` callback, it stands for that font.
+pub(crate) fn built_table_font(lua: &Lua, t: &Table) -> mlua::Result<Option<u32>> {
+    let Ok(built) = lua.named_registry_value::<Table>(BUILT) else {
+        return Ok(None);
+    };
+    built.raw_get::<Option<u32>>(t.clone())
+}
+
+/// `font.getfont(f)`: the kept table of font `f`, or a new one.
+fn getfont(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
+    if let Ok(kept) = lua.named_registry_value::<Table>(KEPT)
+        && let Value::Table(t) = kept.raw_get(f)?
+    {
+        return Ok(Some(t));
+    }
+    let t = font_table(lua, f)?;
+    if let Some(t) = &t
+        && let Ok(cb) = lua.named_registry_value::<Table>(CALLBACK_FONTS)
+        && cb.raw_get::<bool>(f)?
+    {
+        keep_table(lua, f, t)?;
+        registry_table(lua, BUILT, true)?.raw_set(t.clone(), f)?;
+    }
+    Ok(t)
+}
+
 /// Builds the Lua font table of engine font `f` (a subset of LuaTeX's
 /// fields: name, size, designsize, parameters, characters, hyphenchar,
 /// skewchar, psname, filename, and `resources.unicodes`).
@@ -355,7 +420,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set(
         "getfont",
-        lua.create_function(|lua, f: i64| font_table(lua, f as u32))?,
+        lua.create_function(|lua, f: i64| getfont(lua, f as u32))?,
     )?;
     t.set(
         "getcopy",
@@ -421,6 +486,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 e.register_font(info)
             })?;
             crate::fonttable::attach_commands(lua, &tbl, f)?;
+            keep_table(lua, f, &tbl)?;
             Ok(i64::from(f))
         })?,
     )?;
@@ -446,7 +512,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 if i >= n {
                     return Ok((Value::Nil, Value::Nil));
                 }
-                let t = font_table(lua, i as u32)?;
+                let t = getfont(lua, i as u32)?;
                 Ok((Value::Integer(i), t.map_or(Value::Nil, Value::Table)))
             })?;
             Ok((iter, state))
@@ -460,7 +526,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "__index",
         lua.create_function(|lua, (_t, k): (Table, Value)| match k {
             Value::Integer(i) if i >= 0 => {
-                Ok(font_table(lua, i as u32)?.map_or(Value::Nil, Value::Table))
+                Ok(getfont(lua, i as u32)?.map_or(Value::Nil, Value::Table))
             }
             _ => Ok(Value::Nil),
         })?,

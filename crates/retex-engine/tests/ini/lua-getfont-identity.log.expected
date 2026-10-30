@@ -1,0 +1,8 @@
+ restricted system commands enabled.
+**lua-getfont-identity.tex
+(./lua-getfont-identity.tex
+define same true twice true fonts true extra yes
+later 1
+callback same true extra cb space 300)
+No pages of output.
+

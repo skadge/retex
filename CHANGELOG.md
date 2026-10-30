@@ -30,6 +30,11 @@ retex as a library, from Rust and Python; a native datatool test.
 * Lua: the register setters (`tex.setattribute`, `tex.setcount`, …)
   take any first argument of three as the prefix, `"global"` or not
   (luatexja passes `nil`).
+* Lua: `font.getfont` returns the very table given to `font.define` or
+  returned by the `define_font` callback, as LuaTeX does, and the same
+  table each time for fonts of the native luaotfload, as luaotfload's
+  (luatexja adds its data to them); such a table returned again by the
+  callback stands for its font.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

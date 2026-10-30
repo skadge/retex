@@ -634,10 +634,23 @@ impl LuaHost for LuaTexHost {
         let r = self.lend(engine, |_lua| {
             f.call::<Value>((name, i64::from(size), next_id))
         });
+        // A new font given as its id (by the native luaotfload) keeps
+        // the table built for it, as luaotfload's fonts keep theirs.
+        let callback_font = |n: u32| {
+            if i64::from(n) >= next_id {
+                let _ = fontlib::mark_callback_font(&self.lua, n);
+            }
+            Some(n)
+        };
         match r {
-            Ok(Value::Integer(n)) if n > 0 => Some(n as u32),
-            Ok(Value::Number(n)) if n > 0.0 => Some(n as u32),
+            Ok(Value::Integer(n)) if n > 0 => callback_font(n as u32),
+            Ok(Value::Number(n)) if n > 0.0 => callback_font(n as u32),
             Ok(Value::Table(t)) => {
+                // The table built for a font stands for it (luatexja hands
+                // the native luaotfload's tables back).
+                if let Ok(Some(f)) = fontlib::built_table_font(&self.lua, &t) {
+                    return Some(f);
+                }
                 if matches!(t.raw_get::<Value>("name"), Ok(Value::Nil)) {
                     engine
                         .luatex_fatal("font", &format!("lua-loaded font '{next_id}' has no name!"));
@@ -648,6 +661,7 @@ impl LuaHost for LuaTexHost {
                 if let Err(e) = self.lend(engine, |lua| fonttable::attach_commands(lua, &t, f)) {
                     engine.lua_error(&lua_error_message(&e));
                 }
+                let _ = fontlib::keep_table(&self.lua, f, &t);
                 Some(f)
             }
             Ok(_) => None,

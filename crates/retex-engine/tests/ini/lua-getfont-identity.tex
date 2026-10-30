@@ -1,0 +1,28 @@
+% font.getfont returns the very table given to font.define or returned by
+% the define_font callback: fields added later are seen, \fontdimen
+% assignments are not.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  local t = { name = "x", size = 655360, characters = { [65] = { width = 100 } },
+    parameters = { space = 200 }, extra = "yes" }
+  local id = font.define(t)
+  texio.write_nl("define same " .. tostring(font.getfont(id) == t) .. " twice "
+    .. tostring(font.getfont(id) == font.getfont(id)) .. " fonts " .. tostring(font.fonts[id] == t)
+    .. " extra " .. tostring(font.getfont(id).extra))
+  t.later = 1
+  texio.write_nl("later " .. tostring(font.getfont(id).later))
+  callback.register("define_font", function(name, size, i)
+    local u = { name = name, size = size, characters = { [65] = { width = 200 } },
+      parameters = { space = 300 }, extra = "cb" }
+    CBT = u
+    return u
+  end)
+}
+\font\x=foo \x
+\fontdimen2\x=7pt
+\directlua{
+  local id = font.current()
+  texio.write_nl("callback same " .. tostring(font.getfont(id) == CBT) .. " extra "
+    .. tostring(font.getfont(id).extra) .. " space " .. tostring(font.getfont(id).parameters.space))
+}
+\end
