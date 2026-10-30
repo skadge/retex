@@ -4,7 +4,7 @@
 //! new virtual environment and runs `crates/retex-python/tests` with
 //! `unittest`. Needed: `maturin` and `uv` on `PATH` (for example
 //! `uv tool install maturin`). The wheel is left in the target
-//! directory's `wheels/`.
+//! directory's `wheels/`. `cargo xtask ci --full` runs it too.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -19,6 +19,17 @@ pub fn run(mut args: Args) -> Result<bool> {
     if !args.positional()?.is_empty() {
         return Err(USAGE.into());
     }
+    test(keep)
+}
+
+/// The tools the tests need, missing from `PATH`, if any.
+pub fn missing_tools() -> Option<String> {
+    util::require_tools(&["maturin", "uv"]).err()
+}
+
+/// Builds the wheel and runs the tests (`keep`: keep the virtual
+/// environment).
+pub fn test(keep: bool) -> Result<bool> {
     util::require_tools(&["maturin", "uv"])?;
     let root = util::workspace_root();
     let crate_dir = root.join("crates/retex-python");

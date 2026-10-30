@@ -341,7 +341,18 @@ cargo xtask python         # its wheel (maturin), tested in a new virtual enviro
 ```
 
 Needs `maturin` and `uv` on `PATH` (`uv tool install maturin`). The
-tests are `crates/retex-python/tests/test_retex.py`.
+tests are in `crates/retex-python/tests`: `test_retex.py`, a quick smoke
+test, and the full suite, `test_outputs.py` (every output format and
+`save`), `test_documents.py` (options, inputs, pictures, BibTeX, biber,
+makeindex, Lua, fonts, TikZ, MetaPost, robustness), `test_diagnostics.py`
+(errors, warnings, `RetexError`), `test_threads.py` (builds from several
+threads, the GIL, many builds in a process) and `test_stubs.py` (the type
+stubs against the module; `mypy --strict` or `pyright --strict` on a
+typed example when installed). Tests needing a TeX Live package or font
+that is not installed are skipped. `cargo xtask ci --full` runs them all
+(and fails, saying how to install them, without `maturin` and `uv`); a
+single module runs with `cargo xtask python --keep`, then
+`<venv>/bin/python -m unittest -v test_outputs` in the tests directory.
 
 Or manually:
 

@@ -44,7 +44,8 @@ const USAGE: &str = "usage: cargo xtask <command> [options]
 
 commands:
   ci                      fmt --check, clippy -D warnings, tests (not the slow ones)
-         [--full]         all tests, and the minimum Rust version (before a release)
+         [--full]         all tests, the Python package's, and the minimum Rust
+                          version (before a release)
   oracle FILE|DIR|GLOB... compare the candidate engine with lualatex
          [--engine CMD] [--keep] [--single-pass] [--external-passes] [--timeout SECS]
   bench FILE.tex          time lualatex and the candidate engine
@@ -155,8 +156,8 @@ fn web_tests() -> bool {
 }
 
 /// The gate of every commit; with `full`, of a release: the slow tests
-/// too (`#[ignore = "slow: ..."]`) and a check with the minimum Rust
-/// version.
+/// too (`#[ignore = "slow: ..."]`), the Python package's tests (`cargo
+/// xtask python`) and a check with the minimum Rust version.
 fn ci(full: bool) -> bool {
     let test_all: &[&str] = &["test", "--workspace", "--quiet", "--", "--include-ignored"];
     let mut steps: Vec<&[&str]> = vec![
@@ -185,6 +186,24 @@ fn ci(full: bool) -> bool {
         return false;
     }
     if full {
+        if let Some(missing) = python::missing_tools() {
+            eprintln!(
+                "xtask ci: the Python package's tests need maturin and uv: {missing} \
+                 (uv: https://docs.astral.sh/uv/, then uv tool install maturin)"
+            );
+            return false;
+        }
+        match python::test(false) {
+            Ok(true) => {}
+            Ok(false) => {
+                eprintln!("xtask ci: the Python package's tests fail (cargo xtask python)");
+                return false;
+            }
+            Err(e) => {
+                eprintln!("xtask ci: the Python package's tests: {e}");
+                return false;
+            }
+        }
         // Through rustup's `cargo`, which selects the toolchain.
         let msrv = ["+1.88", "check", "--workspace", "--all-targets"];
         eprintln!("$ cargo {}", msrv.join(" "));
