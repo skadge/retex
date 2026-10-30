@@ -53,7 +53,7 @@ mod unicode_tables;
 pub mod vf;
 
 pub use font::OpenTypeFont;
-pub use loader::{FontLoader, LoadedFont};
+pub use loader::{FontLoader, GlyphKey, KernPair, LoadedFont};
 pub use request::{FeatureValue, FontRequest, FontSource, Mode, Style};
 pub use sfnt::Tag;
 pub use shape::{ShapeInput, ShapedGlyph, ShapedItem, Shaper};

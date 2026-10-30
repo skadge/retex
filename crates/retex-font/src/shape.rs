@@ -122,6 +122,11 @@ pub struct Shaper {
     /// Whether some of these lookups are contextual, so that text around a
     /// run (across spaces) can matter (see [`Shaper::shape_in_context`]).
     pub uses_context: bool,
+    /// Kerns of features added with luaotfload's
+    /// `fonts.handlers.otf.addfeature` (see [`crate::FontLoader`]), in
+    /// font units, by glyph pair: added to the `GPOS` kerns in node mode;
+    /// in base mode, kerns of pairs the font does not kern (observed).
+    pub added_kerns: Option<std::sync::Arc<std::collections::HashMap<(u16, u16), i32>>>,
     /// Results of [`shape`](Shaper::shape) by character sequence: running
     /// text repeats words constantly.
     pub cache: ShapeCache,
@@ -310,6 +315,7 @@ impl Shaper {
     fn new_without_context(font: &OpenTypeFont, request: &FontRequest) -> Shaper {
         Shaper {
             uses_context: false,
+            added_kerns: None,
             tlig: feature_on(request, "tlig").is_some(),
             base: request.mode == crate::request::Mode::Base,
             gsub_lookups: font
@@ -365,8 +371,14 @@ impl Shaper {
     }
 
     fn pair_kern_uncached(&self, font: &OpenTypeFont, tex: &TexFont, left: u16, right: u16) -> i32 {
+        let added = self
+            .added_kerns
+            .as_ref()
+            .and_then(|k| k.get(&(left, right)))
+            .copied()
+            .unwrap_or(0);
         let Some(gpos) = &font.gpos else {
-            return 0;
+            return tex.scale(f64::from(added));
         };
         let slot = |g: u16, cluster: usize| Slot {
             glyph: Some(g),
@@ -390,7 +402,12 @@ impl Shaper {
         for &li in &self.gpos_lookups {
             run.apply_gpos_lookup(gpos, li, 0);
         }
-        tex.scale(f64::from(run.slots[0].kern))
+        let own = run.slots[0].kern;
+        tex.scale(f64::from(if self.base && own != 0 {
+            own
+        } else {
+            own + added
+        }))
     }
 
     /// Shapes `text` as part of the longer text `before`, `text`, `after`:
@@ -570,6 +587,9 @@ impl Shaper {
             for &li in &self.gpos_lookups {
                 run.apply_gpos_lookup(gpos, li, 0);
             }
+        }
+        if let Some(k) = &self.added_kerns {
+            run.add_kerns(k, self.base);
         }
         let (lo, hi) = (run.lo, run.hi);
         run.slots.truncate(hi);
@@ -1105,6 +1125,24 @@ impl Run<'_> {
             return Some((positions, &r.lookups));
         }
         None
+    }
+
+    /// Adds the kerns of added features (see [`Shaper::added_kerns`]) to
+    /// the adjacent glyphs of the slots being shaped: observed, they sum
+    /// with the font's own kerns into one font kern, or in base mode only
+    /// kern pairs the font does not kern.
+    fn add_kerns(&mut self, kerns: &std::collections::HashMap<(u16, u16), i32>, base: bool) {
+        for i in self.lo..self.hi.saturating_sub(1) {
+            let right = &self.slots[i + 1];
+            let (Some(l), Some(r)) = (self.slots[i].glyph, right.kern_glyph.or(right.glyph)) else {
+                continue;
+            };
+            if let Some(&k) = kerns.get(&(l, r))
+                && !(base && self.slots[i].kern != 0)
+            {
+                self.slots[i].kern += k;
+            }
+        }
     }
 
     fn apply_gpos_lookup(&mut self, gpos: &LayoutTable<GposSubtable>, li: u16, depth: usize) {
