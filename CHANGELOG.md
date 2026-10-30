@@ -1,9 +1,8 @@
 # Changelog
 
-## Unreleased (main)
+## 1.7.0-alpha.1 (2026-10-30)
 
-retex as a library, from Rust and Python (not in the 1.6 releases,
-which come from the `1.6` branch).
+retex as a library, from Rust and Python; a native datatool test.
 
 * Library: the `retex` crate is a library under the program.
   `retex::Retex::new().compile(source)` (or `compile_file`) builds a
@@ -16,6 +15,9 @@ which come from the `1.6` branch).
   `retex.Retex()(source).to_pdf()`, `to_svg()`, `to_odt()`, `to_html()`,
   `to_markdown()`, `save(path)`, diagnostics, `RetexError` for a build
   without output; `cargo xtask python` builds and tests the wheel.
+* Natives: datatool's `\__datatool_if_starts_or_ends_with:nnTF`, which
+  datatool runs for every known currency on every value it parses:
+  ProfCollege's subset benchmark 16% fewer instructions, the same PDF.
 
 ## 1.6.0-beta.8 (2026-10-30)
 
