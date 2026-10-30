@@ -151,10 +151,8 @@ class Files(unittest.TestCase):
         self.assertIn("Version one.", tex(article(r"\input{v}")).to_markdown())
         self.assertIn("Version one.", tex(article(r"\input{v} again")).to_markdown())
 
-    # Bug: with working_dir (or compile_file), the build runs there, and
-    # the files given are in the build's temporary directory, where TeX
-    # does not look: \input{y} is not found.
-    @unittest.expectedFailure
+    # With working_dir (or compile_file), the build runs there, and the
+    # files given are in the build's directory, its output directory.
     def test_files_with_working_dir(self):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "x.tex"), "w") as f:
