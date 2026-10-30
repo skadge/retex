@@ -339,6 +339,28 @@ fn transcript_name_without_the_output_directory() {
 }
 
 #[test]
+fn kpse_finds_files_in_the_output_directory_with_suffixes() {
+    // Observed with LuaTeX: `kpse.find_file("y")` finds `y.tex` in the
+    // output directory (LaTeX's \IfFileExists{y} and \input{y} rely on
+    // it).
+    let d = dir("odkpse");
+    std::fs::create_dir_all(d.join("od")).unwrap();
+    std::fs::write(d.join("od/y.tex"), "").unwrap();
+    std::fs::write(
+        d.join("k.tex"),
+        format!(
+            "{PLAIN}\\directlua{{texio.write_nl('KPSE ' .. tostring(kpse.find_file('y') ~= nil)
+.. ' ' .. tostring(kpse.find_file('y', 'tex') ~= nil))}}\\end\n"
+        ),
+    )
+    .unwrap();
+    let out = retex(&d, &["-ini", "-output-directory=od", "k.tex"]);
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(term.contains("KPSE true true"), "{term}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 #[cfg(unix)]
 fn formats_run_in_errorstopmode_by_default() {
     // Observed: `luatex -fmt=luatex` stops at an error (and with no

@@ -535,7 +535,7 @@ fn write_atomically(path: &Path, data: &[u8]) {
 
 /// The names to try for `name`: with each standard suffix first (unless it
 /// already has one), then the name itself.
-fn candidate_names(name: &str, format: FileFormat) -> Vec<String> {
+pub fn candidate_names(name: &str, format: FileFormat) -> Vec<String> {
     let info = format.info();
     let has_suffix = info
         .suffixes
