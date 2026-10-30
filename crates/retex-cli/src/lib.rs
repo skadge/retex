@@ -912,7 +912,9 @@ fn prepare_pass(
         .then(|| std::path::PathBuf::from("."));
     // The SyncTeX file goes next to the PDF.
     engine.synctex.dir = pdf_dir.clone();
-    engine.files.private_output_dir = pdf_dir.is_some();
+    // An embedded build's output directory is its temporary one, retex's
+    // own too (`\include{chapters/one}` then works there).
+    engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,

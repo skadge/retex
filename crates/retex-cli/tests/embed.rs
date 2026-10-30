@@ -103,3 +103,31 @@ fn builds_from_threads_and_files() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn includes_files_of_subdirectories() {
+    // `\include{parts/one}` writes `parts/one.aux` in the build's
+    // directory, where `parts/` is made as needed.
+    let dir = std::env::temp_dir().join(format!("retex-embed-include-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("parts")).unwrap();
+    std::fs::write(dir.join("parts/one.tex"), "Included from a subdirectory.").unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\\begin{document}Main.\\include{parts/one}\\end{document}\n",
+    )
+    .unwrap();
+    let doc = Retex::new()
+        .compile_file(dir.join("main.tex"))
+        .expect("build");
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+    assert_eq!(doc.pages(), 2);
+    let md = doc.to_markdown("media").expect("markdown");
+    assert!(
+        md.text.contains("Included from a subdirectory."),
+        "{}",
+        md.text
+    );
+    // Nothing written next to the document.
+    assert!(!dir.join("parts/one.aux").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
