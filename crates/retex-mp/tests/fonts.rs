@@ -38,12 +38,13 @@ fn read(name: &str) -> String {
 }
 
 /// The transcript from the first line after the file is opened, without
-/// the parenthesis that closes the file.
+/// the parenthesis that closes the file. (A long path wraps the line that
+/// opens it, so only its end is looked for.)
 fn body(log: &str) -> String {
     let lines: Vec<&str> = log.lines().collect();
     let start = lines
         .iter()
-        .position(|l| l.contains('(') && l.ends_with(".mp"))
+        .position(|l| l.ends_with(".mp") && !l.starts_with("**"))
         .map_or(0, |i| i + 1);
     let s = lines[start..].join("\n");
     let s = s.trim_end();
