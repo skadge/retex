@@ -50,4 +50,7 @@ packages and fonts. Builds release the GIL; they run one at a time in a
 process, and change the current directory while they run.
 
 Build the wheel with [maturin](https://www.maturin.rs/): `maturin build
---release` in this directory.
+--release` in this directory; `cargo xtask python` builds it and runs
+`tests/`. For PyPI, a manylinux wheel: `maturin build --release --zig
+--compatibility manylinux_2_28` (with [zig](https://ziglang.org/) on
+`PATH`).

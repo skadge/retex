@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased (main)
+
+retex as a library, from Rust and Python (not in the 1.6 releases,
+which come from the `1.6` branch).
+
+* Library: the `retex` crate is a library under the program.
+  `retex::Retex::new().compile(source)` (or `compile_file`) builds a
+  document in process, as `retex doc.tex` does, to a `Document`: its PDF,
+  `to_svg`, `to_odt`, `to_odp`, `to_html`, `to_markdown`, and its
+  diagnostics, errors and log. Builds run one at a time, in a temporary
+  directory; see the manual's new chapter, "retex in programs".
+* Python: the `retex` package (`crates/retex-python`, PyO3, one abi3
+  wheel for CPython 3.9 and later, built with maturin):
+  `retex.Retex()(source).to_pdf()`, `to_svg()`, `to_odt()`, `to_html()`,
+  `to_markdown()`, `save(path)`, diagnostics, `RetexError` for a build
+  without output; `cargo xtask python` builds and tests the wheel.
+
 ## 1.6.0-beta.8 (2026-10-30)
 
 ProfCollege's manual's last differences from lualatex's, which other
