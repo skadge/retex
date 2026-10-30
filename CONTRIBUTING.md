@@ -343,6 +343,14 @@ cargo xtask python         # its wheel (maturin), tested in a new virtual enviro
 Needs `maturin` and `uv` on `PATH` (`uv tool install maturin`). The
 tests are `crates/retex-python/tests/test_retex.py`.
 
+Or manually:
+
+```sh
+cd crates/retex-python
+maturin build --release --zig --compatibility manylinux_2_28   # needs zig on PATH
+maturin upload ../../target/wheels/retex-*.whl                 # or: uv publish <wheels>
+```
+
 ### Windows and macOS
 
 ```sh
