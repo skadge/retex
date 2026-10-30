@@ -386,6 +386,19 @@ fn added_kern_features() {
     );
 }
 
+/// Glyph outlines from `fonts.handlers.otf.readers.loadshapes`
+/// (`otf-loadshapes.tex`, as florilegium draws its initials): the glyph
+/// table, names, code points, widths, boxes and CFF segments, as lualatex
+/// gives them (`otf-loadshapes.expected`).
+#[test]
+fn loadshapes() {
+    let got = showboxes("otf-loadshapes", |l| l.starts_with("SHAPE "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-loadshapes.expected")).unwrap(),
+    );
+}
+
 /// Extensible delimiters asked for less than their shortest assembly keep
 /// that size, vertical (a brace after a short array) and horizontal
 /// (`\underbrace` of narrow boxes), as lualatex's (`otf-assembly.expected`).

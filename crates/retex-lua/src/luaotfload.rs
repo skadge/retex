@@ -90,6 +90,10 @@ end
 fonts = fonts or {}
 fonts.names = fonts.names or {}
 fonts.names.set_location_precedence = native.set_location_precedence
+fonts.handlers = fonts.handlers or {}
+fonts.handlers.otf = fonts.handlers.otf or {}
+fonts.handlers.otf.readers = fonts.handlers.otf.readers or {}
+fonts.handlers.otf.readers.loadshapes = native.load_shapes
 fonts.hashes = fonts.hashes or {}
 fonts.hashes.identifiers = fonts.hashes.identifiers or setmetatable({}, {
   __index = function(_, id) if type(id) == "number" then return font.getfont(id) end end })
@@ -782,6 +786,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         .into_function()?;
     native.set("lualibs_utf", utf)?;
     crate::otfaux::install(lua, &native)?;
+    crate::otfshapes::install(lua, &native)?;
     let loader = lua.create_function(move |lua, ()| {
         // Like `require` of the real module: it fails where luaotfload
         // cannot be found (l3build sandboxes without the search tree).

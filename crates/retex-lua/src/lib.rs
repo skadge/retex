@@ -34,6 +34,7 @@ mod nestlib;
 pub mod nodelib;
 mod otfaux;
 mod otfnodes;
+mod otfshapes;
 mod pdflib;
 mod siolib;
 mod statuslib;

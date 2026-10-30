@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (1.7)
+
+* Lua: `fonts.handlers.otf.readers.loadshapes(path)`, the outlines of a
+  font's glyphs, which florilegium draws its decorated initials from:
+  CFF outlines as luaotfload gives them (checked on all 821 glyphs of
+  Latin Modern Roman Bold); TrueType glyphs without their outlines yet.
+
 ## 1.7.0-alpha.1 (2026-10-30)
 
 retex as a library, from Rust and Python; a native datatool test.

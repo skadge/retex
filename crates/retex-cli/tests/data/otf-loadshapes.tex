@@ -1,0 +1,37 @@
+% Glyph outlines from fonts.handlers.otf.readers.loadshapes (tests/otf.rs),
+% as florilegium reads the letters of its decorated initials. The log gets
+% the font's units and glyph count, a summary of every tenth glyph (name,
+% code point, width, bounding box, segment count and a checksum of the
+% segments) and the segments of `I`. otf-loadshapes.expected is those
+% lines of lualatex's log.
+\documentclass{article}
+\begin{document}
+\directlua{
+  local s = fonts.handlers.otf.readers.loadshapes(
+    kpse.find_file("lmroman10-bold.otf", "opentype fonts"))
+  local function len(t) local n = 0 for k in pairs(t) do if k > n then n = k end end return n end
+  local function log(...) texio.write_nl("log", "SHAPE " .. table.concat({...}, " ")) end
+  log("units", s.units, "format", s.format, "glyphs", len(s.glyphs), s.glyphs[0] and "from0" or "from1")
+  local function sum(g)
+    local c = 0
+    for k, sg in ipairs(g.segments) do
+      for j, v in ipairs(sg) do
+        if type(v) == "number" then c = math.fmod(c + v * (k * 7 + j), 1000000007) end
+      end
+    end
+    return c
+  end
+  for i = 0, len(s.glyphs), 10 do
+    local g = s.glyphs[i]
+    log(i, g.name, tostring(g.unicode), tostring(g.width), table.concat(g.boundingbox, ","),
+        len(g.segments), sum(g))
+  end
+  for i = 0, len(s.glyphs) do
+    local g = s.glyphs[i]
+    if g.name == "I" then
+      for _, sg in ipairs(g.segments) do log(table.concat(sg, " ")) end
+    end
+  end
+  texio.write_nl("log", "")
+}
+\end{document}

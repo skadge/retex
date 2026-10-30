@@ -229,3 +229,11 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   once and kept in the image cache, alpha as a soft mask, the extensions
   declared to graphicx. Open: AVIF (no established pure-Rust decoder of
   AV1 yet) and EPS without Ghostscript (a PostScript interpreter).
+
+Smaller items, low priority:
+
+- **TrueType outlines in `loadshapes`**: `fonts.handlers.otf.readers.loadshapes`
+  gives CFF fonts' outlines, as luaotfload does; TrueType glyphs have
+  no `segments` yet. luaotfload converts their quadratic curves to
+  cubic segments (fractional control points), each contour starting
+  with a move and a line to the same point (observed).
