@@ -7,7 +7,9 @@ retex is written from scratch and released under CC0. No code of another
 has been read, whatever its license. Its behaviour is established from
 the output of lualatex on test documents of our own, from the values
 that Lua\TeX's documented Lua interface returns, and from published
-documentation and specifications. The complete policy is in
+documentation and specifications. Two kinds of programs are exceptions,
+used as references: Knuth's, whose terms allow it, and MetaPost, which
+is in the public domain (both below). The complete policy is in
 \file{CONTRIBUTING.md}, in the repository.
 
 \subsection{Knuth's programs}
@@ -25,7 +27,8 @@ file & what it is & used for\\
 \file{etex.ch} & the e-\TeX{} change file to \file{tex.web}, by
   P.~Breitenlohner and the NTS team & the e-\TeX{} extensions\\
 \file{mf.web} & \emph{METAFONT: The Program}~\cite{mfprogram} & the
-  random number generator Lua\TeX{} shares with METAFONT\\
+  random number generator Lua\TeX{} shares with METAFONT, and the
+  algorithms MetaPost inherits from METAFONT\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -58,6 +61,47 @@ The files, with the license at the top of each, are on CTAN:
 \end{itemize}
 and \file{etex.ch} is in \TeX{} Live's source tree, as
 \file{texk/web2c/etexdir/etex.ch}.
+
+\subsection{MetaPost}
+
+retex's MetaPost (the \file{retex-mp} crate, behind Lua\TeX's
+\verb|mplib| library that luamplib uses) is a port to Rust of
+MetaPost~2.11, whose source is in the public domain:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+file & what it is\\
+\midrule
+\file{mp.w} & the MetaPost interpreter, by John Hobby and Taco
+  Hoekwater\\
+\file{mpmath.w}, \file{mpmathdouble.w}, \file{mpmathdecimal.w} & the
+  scaled, double and decimal number systems\\
+\file{psout.w}, \file{tfmin.w} & the exported figures and the \TeX{} font
+  metrics it reads\\
+\bottomrule
+\end{tabularx}
+\end{center}
+These CWEB files state that they are in the public domain, so retex may
+port them; it does so as it does everything else, under CC0. MetaPost is
+built on METAFONT, and \file{mf.web} (above) explains much of what
+\file{mp.w} takes for granted.
+\begin{itemize}
+  \item \textbf{Not read}: the libraries MetaPost links, which are not
+    in the public domain (MPFR, GMP, IBM's decNumber), and Lua\TeX's Lua
+    binding of the library (\file{lmplib.c}). The binary number system
+    (MPFR) is not implemented.
+  \item \textbf{Instead}: the decimal arithmetic is written from the
+    \emph{General Decimal Arithmetic} specification by Mike Cowlishaw,
+    the one decNumber implements, and decNumber's user's guide; its
+    numbers have at most 38 digits (MetaPost allows~1000). The
+    \verb|mplib| Lua interface follows the Lua\TeX{} manual and what
+    lualatex returns on test documents.
+  \item \textbf{Checked against} \verb|mpost| (the transcripts of
+    \verb|mpost -ini| runs, in each number system) and lualatex with
+    luamplib; behaviour found this way is marked \enquote{Observed} in
+    the code.
+\end{itemize}
 
 \subsection{Bibliographies and indexes}
 
