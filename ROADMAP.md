@@ -200,8 +200,12 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   done. Next: explaining a command at a line of the document
   (`docs/design/profiling.md`).
 - **P9 — retex as a library and a math renderer**: a Rust API with Python
-  bindings, done in 1.7 (`retex::Retex`, `crates/retex-python`);
-  open: formulas to SVG at millisecond latency.
+  bindings, done in 1.7 (`retex::Retex`, `crates/retex-python`).
+  Open: preamble snapshots in embedded builds, which run on a thread of
+  the host program (Python, …) and so cannot fork: each build in a
+  child `retex` process instead, which can snapshot as the program does
+  and keeps a crash out of the host; formulas to SVG at millisecond
+  latency.
 - **P10 — WebAssembly build**: done, the browser target above (WASI,
   an in-memory file system, files fetched from the site). Done too:
   preamble snapshots as memory images, in place of `fork`. Open: page
