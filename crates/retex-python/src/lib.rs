@@ -1,0 +1,401 @@
+//! Python bindings for retex (the `retex._retex` extension module; the
+//! `retex` package in `python/retex` wraps it).
+//!
+//! ```python
+//! import retex
+//! doc = retex.Retex()(r"\documentclass{article}\begin{document}Hi\end{document}")
+//! open("hi.pdf", "wb").write(doc.to_pdf())
+//! ```
+//!
+//! Builds release the GIL: other Python threads run meanwhile (retex
+//! runs one build at a time, see the `retex` crate's `embed` module).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use pyo3::create_exception;
+use pyo3::exceptions::{PyException, PyOSError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyDict};
+
+create_exception!(
+    retex,
+    RetexError,
+    PyException,
+    "A build that wrote no output; `diagnostics` and `log` say why."
+);
+
+/// A retex configuration; calling it compiles a document.
+#[pyclass(module = "retex", name = "Retex", frozen)]
+struct PyRetex {
+    inner: retex::Retex,
+}
+
+/// A compiled document.
+#[pyclass(module = "retex", name = "Document", frozen)]
+struct PyDocument {
+    inner: Arc<retex::Document>,
+}
+
+/// A diagnostic of a build.
+#[pyclass(module = "retex", name = "Diagnostic", frozen, get_all)]
+#[derive(Clone)]
+struct PyDiagnostic {
+    /// `"error"`, `"warning"`, `"note"` or `"hint"`.
+    severity: &'static str,
+    /// The message.
+    message: String,
+    /// Who reports it (`"LaTeX"`, `"Package hyperref"`), `None` for TeX.
+    origin: Option<String>,
+    /// The file, relative to the document's directory when it is in it.
+    file: Option<String>,
+    /// The line, from 1.
+    line: Option<u32>,
+    /// The column, from 1.
+    column: Option<u32>,
+    /// The source line.
+    source: Option<String>,
+    /// More about it.
+    notes: Vec<String>,
+    /// How to fix it.
+    help: Vec<String>,
+}
+
+impl From<&retex::Diagnostic> for PyDiagnostic {
+    fn from(d: &retex::Diagnostic) -> PyDiagnostic {
+        PyDiagnostic {
+            severity: match d.severity {
+                retex::Severity::Error => "error",
+                retex::Severity::Warning => "warning",
+                retex::Severity::Note => "note",
+                retex::Severity::Hint => "hint",
+            },
+            message: d.message.clone(),
+            origin: d.origin.clone(),
+            file: d.file.clone(),
+            line: d.line,
+            column: d.column,
+            source: d.source.clone(),
+            notes: d.notes.clone(),
+            help: d.help.clone(),
+        }
+    }
+}
+
+#[pymethods]
+impl PyDiagnostic {
+    fn __str__(&self) -> String {
+        let mut s = String::new();
+        if let Some(f) = &self.file {
+            s.push_str(f);
+            s.push(':');
+            if let Some(l) = self.line {
+                s.push_str(&format!("{l}:"));
+            }
+            s.push(' ');
+        }
+        s.push_str(&format!("{}: {}", self.severity, self.message));
+        s
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "Diagnostic(severity={:?}, message={:?}, file={:?}, line={:?})",
+            self.severity, self.message, self.file, self.line
+        )
+    }
+}
+
+/// A retex error as a Python exception.
+fn error(py: Python<'_>, e: retex::Error) -> PyErr {
+    match e {
+        retex::Error::Failed { diagnostics, log } => {
+            let err = RetexError::new_err(
+                retex::Error::Failed {
+                    diagnostics: diagnostics.clone(),
+                    log: log.clone(),
+                }
+                .to_string(),
+            );
+            let value = err.value(py);
+            let list: Vec<PyDiagnostic> = diagnostics.iter().map(PyDiagnostic::from).collect();
+            let _ = value.setattr("diagnostics", list);
+            let _ = value.setattr("log", log);
+            err
+        }
+        retex::Error::Io(m) => PyOSError::new_err(m),
+        retex::Error::Internal(m) => RetexError::new_err(format!("internal error in retex: {m}")),
+    }
+}
+
+#[pymethods]
+impl PyRetex {
+    /// `Retex(passes=None, shell_escape=False, accessible=False,
+    /// working_dir=None, job_name=None, files=None, keep_files=None)`.
+    ///
+    /// `files` maps names to contents (`str` or `bytes`): files the
+    /// document reads, put in the build's directory.
+    #[new]
+    #[pyo3(signature = (*, passes=None, shell_escape=false, accessible=false,
+        working_dir=None, job_name=None, files=None, keep_files=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        passes: Option<u32>,
+        shell_escape: bool,
+        accessible: bool,
+        working_dir: Option<PathBuf>,
+        job_name: Option<String>,
+        files: Option<&Bound<'_, PyDict>>,
+        keep_files: Option<PathBuf>,
+    ) -> PyResult<PyRetex> {
+        let mut r = retex::Retex::new()
+            .shell_escape(shell_escape)
+            .accessible(accessible);
+        if let Some(n) = passes {
+            if n == 0 {
+                return Err(PyValueError::new_err("passes must be at least 1"));
+            }
+            r = r.passes(n);
+        }
+        if let Some(d) = working_dir {
+            r = r.working_dir(d);
+        }
+        if let Some(j) = job_name {
+            r = r.job_name(j);
+        }
+        if let Some(d) = keep_files {
+            r = r.keep_files(d);
+        }
+        if let Some(files) = files {
+            for (k, v) in files.iter() {
+                let name: String = k.extract()?;
+                let data: Vec<u8> = if let Ok(s) = v.extract::<String>() {
+                    s.into_bytes()
+                } else {
+                    v.extract::<Vec<u8>>()?
+                };
+                r = r.file(name, data);
+            }
+        }
+        Ok(PyRetex { inner: r })
+    }
+
+    /// Compiles the document `source` (the text of a `.tex` file).
+    fn compile(&self, py: Python<'_>, source: &str) -> PyResult<PyDocument> {
+        let r = self.inner.clone();
+        let source = source.to_owned();
+        let doc = py
+            .detach(move || r.compile(&source))
+            .map_err(|e| error(py, e))?;
+        Ok(PyDocument {
+            inner: Arc::new(doc),
+        })
+    }
+
+    /// Compiles the document file `path`.
+    fn compile_file(&self, py: Python<'_>, path: PathBuf) -> PyResult<PyDocument> {
+        let r = self.inner.clone();
+        let doc = py
+            .detach(move || r.compile_file(&path))
+            .map_err(|e| error(py, e))?;
+        Ok(PyDocument {
+            inner: Arc::new(doc),
+        })
+    }
+
+    /// `tex(source)`: compiles the document `source`.
+    fn __call__(&self, py: Python<'_>, source: &str) -> PyResult<PyDocument> {
+        self.compile(py, source)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Retex({:?})", self.inner)
+    }
+}
+
+#[pymethods]
+impl PyDocument {
+    /// The PDF file.
+    fn to_pdf<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, self.inner.pdf())
+    }
+
+    /// One SVG document of all the pages.
+    fn to_svg(&self, py: Python<'_>) -> PyResult<String> {
+        let d = Arc::clone(&self.inner);
+        py.detach(move || d.to_svg()).map_err(|e| error(py, e))
+    }
+
+    /// An OpenDocument text document (`.odt`). The first conversion to
+    /// ODT, ODP, HTML or Markdown builds the document again.
+    fn to_odt<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let d = Arc::clone(&self.inner);
+        let data = py.detach(move || d.to_odt()).map_err(|e| error(py, e))?;
+        Ok(PyBytes::new(py, &data))
+    }
+
+    /// An OpenDocument presentation (`.odp`), a slide per page.
+    fn to_odp<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let d = Arc::clone(&self.inner);
+        let data = py.detach(move || d.to_odp()).map_err(|e| error(py, e))?;
+        Ok(PyBytes::new(py, &data))
+    }
+
+    /// One HTML file (fonts, pictures and images in it).
+    fn to_html(&self, py: Python<'_>) -> PyResult<String> {
+        let d = Arc::clone(&self.inner);
+        py.detach(move || d.to_html()).map_err(|e| error(py, e))
+    }
+
+    /// `(text, files)`: Markdown, its pictures referred to as
+    /// `<media>/<name>`, and the pictures, a dict of names to bytes.
+    #[pyo3(signature = (media="media"))]
+    fn markdown<'py>(
+        &self,
+        py: Python<'py>,
+        media: &str,
+    ) -> PyResult<(String, Bound<'py, PyDict>)> {
+        let d = Arc::clone(&self.inner);
+        let media = media.to_owned();
+        let m = py
+            .detach(move || d.to_markdown(&media))
+            .map_err(|e| error(py, e))?;
+        let files = PyDict::new(py);
+        for (name, data) in &m.files {
+            files.set_item(name, PyBytes::new(py, data))?;
+        }
+        Ok((m.text, files))
+    }
+
+    /// The Markdown text, its pictures referred to as `<media>/<name>`
+    /// (see `markdown` for the pictures themselves).
+    #[pyo3(signature = (media="media"))]
+    fn to_markdown(&self, py: Python<'_>, media: &str) -> PyResult<String> {
+        Ok(self.markdown(py, media)?.0)
+    }
+
+    /// Writes the document to `path`, in the format its extension names:
+    /// `.pdf`, `.svg`, `.odt`, `.odp`, `.html` or `.md` (with the pictures
+    /// in `<stem>_files/` beside it).
+    fn save(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let write = |p: &std::path::Path, data: &[u8]| -> PyResult<()> {
+            std::fs::write(p, data).map_err(|e| PyOSError::new_err(format!("{}: {e}", p.display())))
+        };
+        match ext.as_str() {
+            "pdf" => write(&path, self.inner.pdf()),
+            "svg" => write(&path, self.to_svg(py)?.as_bytes()),
+            "odt" => write(&path, self.to_odt(py)?.as_bytes()),
+            "odp" => write(&path, self.to_odp(py)?.as_bytes()),
+            "html" | "htm" => write(&path, self.to_html(py)?.as_bytes()),
+            "md" => {
+                let stem = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let media = format!("{stem}_files");
+                let d = Arc::clone(&self.inner);
+                let m = {
+                    let media = media.clone();
+                    py.detach(move || d.to_markdown(&media))
+                        .map_err(|e| error(py, e))?
+                };
+                write(&path, m.text.as_bytes())?;
+                if !m.files.is_empty() {
+                    let dir = path.with_file_name(&media);
+                    std::fs::create_dir_all(&dir)
+                        .map_err(|e| PyOSError::new_err(format!("{}: {e}", dir.display())))?;
+                    for (name, data) in &m.files {
+                        write(&dir.join(name), data)?;
+                    }
+                }
+                Ok(())
+            }
+            _ => Err(PyValueError::new_err(format!(
+                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html or .md)",
+                path.display()
+            ))),
+        }
+    }
+
+    /// The SVG of the pages, for Jupyter.
+    fn _repr_svg_(&self, py: Python<'_>) -> PyResult<String> {
+        self.to_svg(py)
+    }
+
+    /// The errors the build reported (the PDF was written all the same).
+    #[getter]
+    fn errors(&self) -> Vec<PyDiagnostic> {
+        self.inner.errors().map(PyDiagnostic::from).collect()
+    }
+
+    /// The warnings the build reported.
+    #[getter]
+    fn warnings(&self) -> Vec<PyDiagnostic> {
+        self.inner
+            .diagnostics()
+            .iter()
+            .filter(|d| d.severity == retex::Severity::Warning)
+            .map(PyDiagnostic::from)
+            .collect()
+    }
+
+    /// The number of pages.
+    #[getter]
+    fn pages(&self) -> u32 {
+        self.inner.pages()
+    }
+
+    /// The number of passes the build ran.
+    #[getter]
+    fn passes(&self) -> u32 {
+        self.inner.passes()
+    }
+
+    /// How long the build took, in seconds.
+    #[getter]
+    fn seconds(&self) -> f64 {
+        self.inner.seconds()
+    }
+
+    /// The log of the last pass.
+    #[getter]
+    fn log(&self) -> String {
+        self.inner.log().to_owned()
+    }
+
+    /// Everything the build reported.
+    #[getter]
+    fn diagnostics(&self) -> Vec<PyDiagnostic> {
+        self.inner
+            .diagnostics()
+            .iter()
+            .map(PyDiagnostic::from)
+            .collect()
+    }
+
+    fn __repr__(&self) -> String {
+        let errors = self.inner.errors().count();
+        format!(
+            "<retex.Document: {} page{}, {} error{}>",
+            self.inner.pages(),
+            if self.inner.pages() == 1 { "" } else { "s" },
+            errors,
+            if errors == 1 { "" } else { "s" }
+        )
+    }
+}
+
+/// The extension module.
+#[pymodule]
+fn _retex(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyRetex>()?;
+    m.add_class::<PyDocument>()?;
+    m.add_class::<PyDiagnostic>()?;
+    m.add("RetexError", m.py().get_type::<RetexError>())?;
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    Ok(())
+}

@@ -1,0 +1,30 @@
+[package]
+name = "retex-python"
+description = "Python bindings for retex: compile LaTeX documents to PDF, SVG, ODT, HTML and Markdown from Python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+# Published to PyPI as a wheel (maturin), not to crates.io.
+publish = false
+
+[lib]
+name = "_retex"
+crate-type = ["cdylib"]
+
+[lints.rust]
+# PyO3's macros expand to unsafe code; this crate writes none itself.
+unsafe_code = "allow"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+retex = { path = "../retex-cli" }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }

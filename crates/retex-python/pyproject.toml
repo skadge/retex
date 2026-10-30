@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "retex"
+description = "Compile LaTeX documents to PDF, SVG, ODT, HTML and Markdown from Python, with retex, a LuaLaTeX-compatible TeX engine in Rust"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "CC0-1.0"
+keywords = ["latex", "tex", "pdf", "typesetting", "luatex"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Text Processing :: Markup :: LaTeX",
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://gitlab.com/severin-lemaignan/retex"
+
+[tool.maturin]
+module-name = "retex._retex"
+python-source = "python"
+features = ["pyo3/extension-module"]
+strip = true
