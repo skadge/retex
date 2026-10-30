@@ -33,6 +33,9 @@ pub struct FontState {
     loader: Option<retex_font::FontLoader>,
     /// The `location-precedence` set before the loader was made.
     precedence: Option<Vec<String>>,
+    /// The kern features added before the loader was made (see
+    /// [`retex_font::FontLoader::add_kern_feature`]).
+    added: Vec<(String, Vec<retex_font::KernPair>)>,
     /// Engine font id of each loaded font (by `LoadedFont` identity, and
     /// whether the request was `scaled`): luaotfload returns the id of a
     /// font already loaded for an equivalent request (e.g. `Latin Modern
@@ -106,6 +109,22 @@ fonts.hashes.characters = fonts.hashes.characters or font_hash(function(id)
   if native.font_parameters(id) then return font.getfont(id).characters end
 end)
 fonts.hashes.quads = fonts.hashes.quads or {}
+-- `fonts.handlers.otf.addfeature{ name = …, type = …, data = … }` (or
+-- `addfeature(name, spec)`): features of type `kern` apply to the fonts
+-- in node mode loaded afterwards with the feature on (libertinus-otf's
+-- `+hv-kern`); other types are not supported, and are ignored.
+fonts.handlers = fonts.handlers or {}
+fonts.handlers.otf = fonts.handlers.otf or {}
+fonts.handlers.otf.addfeature = fonts.handlers.otf.addfeature or function(name, spec)
+  if type(name) == "table" then spec, name = name, name.name end
+  if type(name) ~= "string" or type(spec) ~= "table" then return end
+  if spec.type == "kern" and type(spec.data) == "table" then
+    native.add_kern_feature(name, spec.data)
+  else
+    log("addfeature", 'feature "' .. name .. '" of type "' .. tostring(spec.type)
+      .. '" ignored (retex supports type "kern")')
+  end
+end
 local initialized = false
 luaotfload.main = function()
   if initialized then
@@ -705,6 +724,54 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(())
         })?,
     )?;
+    // `fonts.handlers.otf.addfeature` of a `kern` feature: its data maps
+    // each first glyph to the second glyphs and their kerns (font units);
+    // a glyph is a character, a glyph name, or a character code.
+    native.set(
+        "add_kern_feature",
+        lua.create_function(|lua, (name, data): (String, mlua::Table)| {
+            let key = |v: Value| -> Option<retex_font::GlyphKey> {
+                match v {
+                    Value::String(s) => {
+                        Some(retex_font::GlyphKey::Name(s.to_str().ok()?.to_owned()))
+                    }
+                    Value::Integer(c) => u32::try_from(c).ok().map(retex_font::GlyphKey::Char),
+                    Value::Number(c) if c.fract() == 0.0 && c >= 0.0 => {
+                        Some(retex_font::GlyphKey::Char(c as u32))
+                    }
+                    _ => None,
+                }
+            };
+            let mut pairs = Vec::new();
+            for entry in data.pairs::<Value, Value>() {
+                let (l, rights) = entry?;
+                let (Some(l), Value::Table(rights)) = (key(l), rights) else {
+                    continue;
+                };
+                for entry in rights.pairs::<Value, Value>() {
+                    let (r, k) = entry?;
+                    let k = match k {
+                        Value::Integer(k) => k as f64,
+                        Value::Number(k) => k,
+                        _ => continue,
+                    };
+                    if let Some(r) = key(r) {
+                        pairs.push((l.clone(), r, k.round() as i32));
+                    }
+                }
+            }
+            let state = lua
+                .app_data_ref::<Rc<RefCell<FontState>>>()
+                .map(|s| s.clone())
+                .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
+            let mut st = state.borrow_mut();
+            match st.loader.as_mut() {
+                Some(l) => l.add_kern_feature(&name, pairs),
+                None => st.added.push((name, pairs)),
+            }
+            Ok(())
+        })?,
+    )?;
     native.set(
         "cache_dir",
         lua.create_function(|lua, ()| with_engine(lua, names_cache_dir))?,
@@ -906,6 +973,9 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             let mut l = retex_font::FontLoader::new(k);
             if let Some(p) = &st.precedence {
                 l.set_location_precedence(p);
+            }
+            for (name, pairs) in std::mem::take(&mut st.added) {
+                l.add_kern_feature(&name, pairs);
             }
             st.loader = Some(l);
         }

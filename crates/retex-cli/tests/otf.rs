@@ -366,6 +366,26 @@ fn kerning_with_spaces() {
     );
 }
 
+/// Kern features added with `fonts.handlers.otf.addfeature`
+/// (`otf-addfeature.tex`, as libertinus-otf adds `hv-kern`): keys as
+/// characters, glyph names and codes; summed with the font's kerns in
+/// node mode, only for pairs it does not kern in base mode, ignored in
+/// harf mode, as lualatex does (`otf-addfeature.expected`).
+#[test]
+fn added_kern_features() {
+    if !have_font("LibertinusSerif-Regular.otf") {
+        eprintln!("LibertinusSerif-Regular.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-addfeature", |l| {
+        l.starts_with("> \\box0") || l.starts_with(".\\kern") || l.starts_with(".\\TU")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-addfeature.expected")).unwrap(),
+    );
+}
+
 /// Extensible delimiters asked for less than their shortest assembly keep
 /// that size, vertical (a brace after a short array) and horizontal
 /// (`\underbrace` of narrow boxes), as lualatex's (`otf-assembly.expected`).

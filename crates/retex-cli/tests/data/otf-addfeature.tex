@@ -1,0 +1,36 @@
+% Kern features added with fonts.handlers.otf.addfeature (tests/otf.rs),
+% as libertinus-otf adds `hv-kern`: in node mode, the added kerns sum
+% with the font's own into one font kern; base and harf modes ignore
+% them. Keys are characters, glyph names or character codes.
+% otf-addfeature.expected is lualatex's \showbox output (box, glyph and
+% kern lines) for these boxes.
+\documentclass{article}
+\usepackage{fontspec}
+\directlua{
+  fonts.handlers.otf.addfeature {
+    name = "my-kern", type = "kern",
+    data = {
+      ["T"] = { ["a"] = 100, ["o"] = -20, ["i"] = -30 },
+      ["V"] = { ["A"] = 0 },
+      ["eacute"] = { ["t"] = 45 },
+      [0x58] = { [0x59] = 33 },
+    },
+  }
+  fonts.handlers.otf.addfeature("other-kern", {
+    type = "kern", data = { ["T"] = { ["a"] = 7 } } })
+}
+\setmainfont{LibertinusSerif-Regular.otf}[RawFeature=+my-kern]
+\newfontfamily\nokern{LibertinusSerif-Regular.otf}[RawFeature={+my-kern,-kern}]
+\newfontfamily\both{LibertinusSerif-Regular.otf}[RawFeature={+my-kern,+other-kern}]
+\newfontfamily\plain{LibertinusSerif-Regular.otf}
+\newfontfamily\base{LibertinusSerif-Regular.otf}[Renderer=Basic,RawFeature=+my-kern]
+\newfontfamily\harf{LibertinusSerif-Regular.otf}[Renderer=HarfBuzz,RawFeature=+my-kern]
+\begin{document}
+\showboxdepth=10 \showboxbreadth=1000
+\setbox0\hbox{Ta To Ti VA XY été}\showbox0
+\setbox0\hbox{\nokern Ta To Ti VA XY été}\showbox0
+\setbox0\hbox{\both Ta To Ti VA XY été}\showbox0
+\setbox0\hbox{\plain Ta To Ti VA XY été}\showbox0
+\setbox0\hbox{\base Ta To Ti VA XY été}\showbox0
+\setbox0\hbox{\harf Ta To Ti VA XY été}\showbox0
+\end{document}

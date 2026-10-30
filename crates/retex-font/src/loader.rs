@@ -56,6 +56,42 @@ pub struct FontLoader {
     precedence: Vec<Location>,
     /// The database in the order of a precedence other than the default.
     ordered: Option<NameDatabase>,
+    /// Kern features added with `fonts.handlers.otf.addfeature`, by name.
+    added: HashMap<String, Arc<[KernPair]>>,
+}
+
+/// A pair of glyphs and their kern in font units, in a feature added with
+/// luaotfload's `fonts.handlers.otf.addfeature`.
+pub type KernPair = (GlyphKey, GlyphKey, i32);
+
+/// A glyph in a feature added with luaotfload's
+/// `fonts.handlers.otf.addfeature`: a character (a string of one
+/// character, or its code) or a glyph name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlyphKey {
+    /// A character.
+    Char(u32),
+    /// A glyph name (`five.fitted`).
+    Name(String),
+}
+
+impl GlyphKey {
+    /// The glyph of `font` this key names.
+    fn glyph(&self, font: &OpenTypeFont) -> Option<u16> {
+        match self {
+            GlyphKey::Char(c) => font.cmap.glyph(*c),
+            GlyphKey::Name(n) => {
+                let mut chars = n.chars();
+                match (chars.next(), chars.next()) {
+                    (Some(c), None) => font
+                        .cmap
+                        .glyph(u32::from(c))
+                        .or_else(|| font.glyph_by_name(n)),
+                    _ => font.glyph_by_name(n),
+                }
+            }
+        }
+    }
 }
 
 /// Where a font file is, for luaotfload's `location-precedence`: the
@@ -102,7 +138,41 @@ impl FontLoader {
             names: None,
             precedence: DEFAULT_PRECEDENCE.to_vec(),
             ordered: None,
+            added: HashMap::new(),
         }
+    }
+
+    /// luaotfload's `fonts.handlers.otf.addfeature` for a feature of type
+    /// `kern`: pairs of glyphs and their kern in font units. A font whose
+    /// request turns the feature on gets these kerns (observed: in node
+    /// mode summed with its own into one font kern, in base mode for the
+    /// pairs it does not kern, in HarfBuzz mode none). Fonts loaded
+    /// before are not changed.
+    pub fn add_kern_feature(&mut self, name: &str, pairs: Vec<KernPair>) {
+        self.added.insert(name.to_owned(), pairs.into());
+    }
+
+    /// The added kerns that `request` turns on, by glyph pair of `font`.
+    fn added_kerns(
+        &self,
+        font: &OpenTypeFont,
+        request: &FontRequest,
+    ) -> Option<Arc<HashMap<(u16, u16), i32>>> {
+        if request.mode == crate::request::Mode::Harf {
+            return None;
+        }
+        let mut out = HashMap::new();
+        for (name, pairs) in &self.added {
+            if crate::shape::feature_on(request, name).is_none() {
+                continue;
+            }
+            for (l, r, k) in pairs.iter() {
+                if let (Some(l), Some(r)) = (l.glyph(font), r.glyph(font)) {
+                    *out.entry((l, r)).or_insert(0) += k;
+                }
+            }
+        }
+        (!out.is_empty()).then(|| Arc::new(out))
     }
 
     /// luaotfload's `fonts.names.set_location_precedence`: the order in
@@ -262,7 +332,8 @@ impl FontLoader {
             return Ok(f.clone());
         }
         let tex = TexFont::new(&file, &request, path, tex_size)?;
-        let shaper = Shaper::new(&file, &request);
+        let mut shaper = Shaper::new(&file, &request);
+        shaper.added_kerns = self.added_kerns(&file, &request);
         let loaded = Arc::new(LoadedFont {
             file,
             request,
