@@ -1,0 +1,298 @@
+.otf,Style=MathScript},{Size=-6.25,Font=Erewhon-Math.otf,Style=MathScriptScript
+.otf,Style=MathScript},{Size=-6.25,Font=Erewhon-Math.otf,Style=MathScriptScript
+.otf,Style=MathScript},{Size=-6.25,Font=Erewhon-Math.otf,Style=MathScriptScript
+.
+> \box1=
+.\mathon
+.\hbox(20.65+15.35)x24.86, direction TLT
+..\hbox(0.0+0.0)x1.2, direction TLT
+..\vbox(20.65+15.35)x15.86, direction TLT
+...\hbox(8.39996+3.60004)x15.86, direction TLT
+....\glue(\tabskip) 0.0
+....\hbox(8.39996+3.60004)x15.86, direction TLT
+.....\rule(8.39996+3.60004)x0.0
+.....\glue 5.0
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\TU/Erewhon-Math.otf(1)/m/n/10 𝑎
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\glue 5.0
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(8.39996+3.60004)x15.86, direction TLT
+....\glue(\tabskip) 0.0
+....\hbox(8.39996+3.60004)x15.86, glue set 0.02501fil, direction TLT
+.....\rule(8.39996+3.60004)x0.0
+.....\glue 5.0
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\TU/Erewhon-Math.otf(1)/m/n/10 𝑏
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\glue 5.0
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(8.39996+3.60004)x15.86, direction TLT
+....\glue(\tabskip) 0.0
+....\hbox(8.39996+3.60004)x15.86, glue set 0.36fil, direction TLT
+.....\rule(8.39996+3.60004)x0.0
+.....\glue 5.0
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\TU/Erewhon-Math.otf(1)/m/n/10 𝑐
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\glue 5.0
+....\glue(\tabskip) 0.0
+..\vbox(34.4+0.0)x7.8, shifted 14.55, direction TLT
+...\hbox(8.0+0.0)x7.8, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/10 ⎫
+...\glue -1.0 plus 0.8
+...\hbox(3.0+0.0)x7.8, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/10 ⎪
+...\glue -1.0 plus 0.8
+...\hbox(16.4+0.0)x7.8, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/10 ⎬
+...\glue -1.0 plus 0.8
+...\hbox(3.0+0.0)x7.8, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/10 ⎪
+...\glue -1.0 plus 0.8
+...\hbox(8.0+0.0)x7.8, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/10 ⎭
+.\mathoff
+> \box1=
+.\mathon
+.\hbox(15.84999+10.55002)x23.4, direction TLT
+..\hbox(0.0+0.0)x1.2, direction TLT
+..\vbox(14.65+9.35)x15.86, direction TLT
+...\hbox(8.39996+3.60004)x15.86, direction TLT
+....\glue(\tabskip) 0.0
+....\hbox(8.39996+3.60004)x15.86, direction TLT
+.....\rule(8.39996+3.60004)x0.0
+.....\glue 5.0
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\TU/Erewhon-Math.otf(1)/m/n/10 𝑎
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\glue 5.0
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(8.39996+3.60004)x15.86, direction TLT
+....\glue(\tabskip) 0.0
+....\hbox(8.39996+3.60004)x15.86, glue set 0.02501fil, direction TLT
+.....\rule(8.39996+3.60004)x0.0
+.....\glue 5.0
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\TU/Erewhon-Math.otf(1)/m/n/10 𝑏
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\glue 5.0
+....\glue(\tabskip) 0.0
+..\hbox(15.85+10.55)x6.34, shifted 0.00002, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/10 
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+7.36398)x3.87, direction TLT
+..\hbox(0.0+2.208)x3.87, glue set 0.435fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\vbox(0.0+2.208)x3.0, direction TLT
+....\hbox(0.0+0.0)x3.0, direction TLT
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\hbox(0.0+0.0)x3.0, direction TLT
+....\hbox(0.0+2.208)x0.0, shifted -0.65201, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 ⏟
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x3.87, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+7.36398)x5.74, direction TLT
+..\vbox(0.0+2.208)x5.74, direction TLT
+...\hbox(0.0+0.0)x5.74, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x5.74, direction TLT
+...\hbox(0.0+2.208)x0.0, shifted 0.718, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/8 ⏟
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x5.74, glue set 0.93501fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+7.588)x8.48, direction TLT
+..\vbox(0.0+2.432)x8.48, direction TLT
+...\hbox(0.0+0.0)x8.48, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x8.48, direction TLT
+...\hbox(0.0+2.432)x0.0, shifted 0.32, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/8 
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x8.48, glue set 2.30501fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+7.77998)x11.22, direction TLT
+..\vbox(0.0+2.624)x11.22, direction TLT
+...\hbox(0.0+0.0)x11.22, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x11.22, direction TLT
+...\hbox(0.0+2.624)x0.0, shifted 0.482, direction TLT
+....\TU/Erewhon-Math.otf(1)/m/n/8 
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x11.22, glue set 3.675fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+8.80399)x13.96, direction TLT
+..\vbox(0.0+3.648)x13.96, direction TLT
+...\hbox(0.0+0.0)x13.96, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x13.96, direction TLT
+...\hbox(0.0+3.648)x0.0, glue set 0.84703, direction TLT
+....\hbox(0.0+2.44)x3.704, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.232 plus 1.07199
+....\hbox(0.0+3.648)x7.208, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.232 plus 1.07199
+....\hbox(0.0+2.44)x3.696, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x13.96, glue set 5.04501fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+8.80399)x16.7, direction TLT
+..\vbox(0.0+3.648)x16.7, direction TLT
+...\hbox(0.0+0.0)x16.7, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x16.7, direction TLT
+...\hbox(0.0+3.648)x0.0, glue set 0.02263, direction TLT
+....\hbox(0.0+2.44)x3.704, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+3.648)x7.208, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.696, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x16.7, glue set 6.41501fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+8.80399)x22.18, direction TLT
+..\vbox(0.0+3.648)x22.18, direction TLT
+...\hbox(0.0+0.0)x22.18, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x22.18, direction TLT
+...\hbox(0.0+3.648)x0.0, glue set 0.30556, direction TLT
+....\hbox(0.0+2.44)x3.704, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+3.648)x7.208, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.696, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x22.18, glue set 9.155fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+.\mathon
+.\vbox(0.0+8.80399)x30.4, direction TLT
+..\vbox(0.0+3.648)x30.4, direction TLT
+...\hbox(0.0+0.0)x30.4, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\hbox(0.0+0.0)x30.4, direction TLT
+...\hbox(0.0+3.648)x0.0, glue set 0.85477, direction TLT
+....\hbox(0.0+2.44)x3.704, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+3.648)x7.208, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.008, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+....\glue -1.0 plus 0.84
+....\hbox(0.0+2.44)x3.696, direction TLT
+.....\TU/Erewhon-Math.otf(1)/m/n/8 
+..\kern1.256 (font)
+..\hbox(3.9+0.0)x30.4, glue set 13.265fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Erewhon-Math.otf(1)/m/n/6 𝐴
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff

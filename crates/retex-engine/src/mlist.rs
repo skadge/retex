@@ -859,7 +859,8 @@ impl Engine {
     /// times that lets the parts, overlapping by at least `overlap`, reach
     /// `v`; the parts are boxes as high as their glyphs, separated by
     /// glue that removes the largest overlap the connectors allow and
-    /// stretches back to the smallest; the vbox is set to `v`.
+    /// stretches back to the smallest; the vbox is set to `v`, or to the
+    /// assembly's smallest size if `v` is less.
     fn ot_extensible_box(&mut self, f: u32, c: u32, v: i32, overlap: i32) -> NodeRef {
         let parts = self
             .vert_parts(f, c)
@@ -884,6 +885,16 @@ impl Engine {
                 t -= i64::from(joint(&w[0], &w[1]).1);
             }
             t
+        };
+        // The parts overlapping as much as their connectors allow: the
+        // assembly is never set smaller (observed: a brace asked for less
+        // than its shortest assembly keeps that size).
+        let smallest = |seq: &[crate::fonts::ExtPart]| -> i32 {
+            let mut t: i64 = seq.iter().map(|p| i64::from(p.advance)).sum();
+            for w in seq.windows(2) {
+                t -= i64::from(joint(&w[0], &w[1]).0);
+            }
+            t as i32
         };
         let has_extender = parts.iter().any(|p| p.extender);
         let mut n = 0;
@@ -933,8 +944,7 @@ impl Engine {
             }
             tail = b;
         }
-        let natural = largest(&seq) as i32;
-        let target = v.max(natural.min(v));
+        let target = v.max(smallest(&seq));
         let b = self.vpack(head, crate::build::PackSpec::Exactly(target));
         self.nodes.set_subtype(b, list_sub::V_EXTENSIBLE);
         if let Some(bd) = self.nodes.box_data_mut(b) {
@@ -1400,6 +1410,13 @@ impl Engine {
             }
             t
         };
+        let smallest = |seq: &[crate::fonts::ExtPart]| -> i32 {
+            let mut t: i64 = seq.iter().map(|p| i64::from(p.advance)).sum();
+            for win in seq.windows(2) {
+                t -= i64::from(joint(&win[0], &win[1]).0);
+            }
+            t as i32
+        };
         let has_extender = parts.iter().any(|p| p.extender);
         let mut n = 0;
         let mut seq = expand(n);
@@ -1429,8 +1446,7 @@ impl Engine {
             }
             tail = b;
         }
-        let natural = largest(&seq) as i32;
-        let target = w.max(natural.min(w));
+        let target = w.max(smallest(&seq));
         let b = self.hpack(head, PackSpec::Exactly(target));
         self.nodes.set_subtype(b, list_sub::H_EXTENSIBLE);
         b

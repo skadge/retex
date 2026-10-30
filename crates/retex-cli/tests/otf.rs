@@ -354,34 +354,58 @@ fn kerning_with_spaces() {
             return;
         }
     }
-    let dir = std::env::temp_dir().join(format!("retex-otf-{}-spacekern", std::process::id()));
+    let got = showboxes("otf-spacekern", |l| {
+        l.starts_with(".\\glue")
+            || l.starts_with("> \\box0")
+            || l.starts_with(".\\kern")
+            || l.starts_with(".\\penalty")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-spacekern.expected")).unwrap(),
+    );
+}
+
+/// Extensible delimiters asked for less than their shortest assembly keep
+/// that size, vertical (a brace after a short array) and horizontal
+/// (`\underbrace` of narrow boxes), as lualatex's (`otf-assembly.expected`).
+#[test]
+fn assemblies_at_least_their_smallest_size() {
+    if !have_font("Erewhon-Math.otf") {
+        eprintln!("Erewhon-Math.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-assembly", |l| {
+        l.starts_with('.') || l.starts_with("> \\box")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-assembly.expected")).unwrap(),
+    );
+}
+
+/// Runs `retex --compat=lualatex` on `tests/data/<name>.tex` and returns
+/// the lines of its log that `keep` selects (from `\showbox`).
+fn showboxes(name: &str, keep: impl Fn(&str) -> bool) -> String {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(data("otf-spacekern.tex"), dir.join("otf-spacekern.tex")).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
     Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "--compat=lualatex",
             "--passes=1",
             "-interaction=nonstopmode",
-            "otf-spacekern.tex",
+            &tex,
         ])
         .current_dir(&dir)
         .output()
         .unwrap();
-    let log = std::fs::read_to_string(dir.join("otf-spacekern.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
-    let got: String = log
-        .lines()
-        .filter(|l| {
-            l.starts_with(".\\glue")
-                || l.starts_with("> \\box0")
-                || l.starts_with(".\\kern")
-                || l.starts_with(".\\penalty")
-        })
+    log.lines()
+        .filter(|l| keep(l))
         .map(|l| format!("{l}\n"))
-        .collect();
-    compare(
-        &got,
-        &std::fs::read_to_string(data("otf-spacekern.expected")).unwrap(),
-    );
+        .collect()
 }

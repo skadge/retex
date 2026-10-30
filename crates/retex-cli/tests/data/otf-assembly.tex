@@ -1,0 +1,18 @@
+% Extensible assemblies never set smaller than their shortest size
+% (tests/otf.rs): otf-assembly.expected is lualatex's \showbox output.
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{Erewhon-Math.otf}
+\begin{document}
+\showboxdepth=20 \showboxbreadth=200
+\setbox1\hbox{$\left.\begin{array}{c}a\\b\\c\end{array}\right\}$}\showbox1
+\setbox1\hbox{$\left.\begin{array}{c}a\\b\end{array}\right\}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 3pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 5.74pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 8.48pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 11.22pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 13.96pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 16.7pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 22.18pt{}}_{A}$}\showbox1
+\setbox1\hbox{\footnotesize$\underbrace{\hbox to 30.4pt{}}_{A}$}\showbox1
+\end{document}
