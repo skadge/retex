@@ -41,6 +41,91 @@ fn is_left_brace(t: Token) -> bool {
     !t.is_cs() && t.cmd_code() == Cmd::LeftBrace as u32
 }
 
+/// Reads an undelimited argument in braces straight from the token list
+/// being read, as `macro_call` would token by token, into `arg` (without
+/// the braces, a macro parameter `#n` replaced by its tokens). Gives the
+/// position after the right brace and the brace, or `None` (nothing read)
+/// when the token-by-token path is needed: the input is not a token list,
+/// no left brace comes next (after spaces), the list ends first, or a
+/// token needs `get_next`'s special handling (`\par` in a short macro's
+/// argument, an `\outer` macro or marker, an alignment entry's end).
+fn braced_arg(
+    input: &crate::input::InputState,
+    eqtb: &crate::eqtb::Eqtb,
+    arg: &mut Vec<Token>,
+    long: bool,
+    par_token: Token,
+) -> Option<(usize, Token)> {
+    let Some(Level::Tokens(t)) = input.stack.last() else {
+        return None;
+    };
+    let list = &t.list;
+    let mut i = t.loc;
+    while list.get(i) == Some(&Token::SPACE) {
+        i += 1;
+    }
+    if !is_left_brace(*list.get(i)?) {
+        return None;
+    }
+    i += 1;
+    let mut depth = 1u32;
+    let mut align = input.align_state + 1;
+    // Checks one token as `get_next` would read it; `false` to give up.
+    let check = |tok: Token, depth: &mut u32, align: &mut i32| -> bool {
+        if tok.is_cs() {
+            if tok == par_token && !long {
+                return false;
+            }
+            let cmd = eqtb.meaning(tok.cs_id()).cmd;
+            !(cmd.is_outer_or_special()
+                || (*align == 0 && cmd >= Cmd::TabMark && cmd <= Cmd::CarRet))
+        } else {
+            match tok.cmd() {
+                Cmd::LeftBrace => {
+                    *depth += 1;
+                    *align += 1;
+                }
+                Cmd::RightBrace => {
+                    *depth -= 1;
+                    *align -= 1;
+                }
+                Cmd::TabMark | Cmd::CarRet if *align == 0 => return false,
+                _ => {}
+            }
+            true
+        }
+    };
+    loop {
+        let tok = *list.get(i)?;
+        if !tok.is_cs() && tok.cmd() == Cmd::CarRet {
+            // A parameter of the macro whose body this is.
+            let p = (tok.chr() as usize)
+                .checked_sub(1)
+                .and_then(|k| input.param_stack.get(t.param_start + k))?;
+            for &pt in p.iter() {
+                if (!pt.is_cs() && pt.cmd() == Cmd::CarRet)
+                    || !check(pt, &mut depth, &mut align)
+                    || depth == 0
+                {
+                    arg.clear();
+                    return None;
+                }
+            }
+            arg.extend_from_slice(p);
+        } else {
+            if !check(tok, &mut depth, &mut align) {
+                arg.clear();
+                return None;
+            }
+            if depth == 0 {
+                return Some((i + 1, tok));
+            }
+            arg.push(tok);
+        }
+        i += 1;
+    }
+}
+
 impl Engine {
     /// Gets the next token, expanding macros and other expandable commands
     /// (`get_x_token`).
@@ -434,6 +519,7 @@ impl Engine {
             self.end_diagnostic(false);
         }
         let mut r = 0usize;
+        let tracing = self.eqtb.int(ip::TRACINGMACROS) > 0;
         // The arguments, in a buffer reused from call to call.
         let mut pstack: Vec<TokenList> = std::mem::take(&mut self.param_scratch);
         pstack.clear();
@@ -466,6 +552,36 @@ impl Engine {
                     match_chr = tokens[r].chr();
                     s = Some(r + 1);
                     r += 1;
+                }
+                // An undelimited argument in braces, all in the current
+                // token list: read in one pass (see `braced_arg`).
+                let fast = s.is_some()
+                    && is_match_or_end(tokens[r])
+                    && !tracing
+                    && braced_arg(
+                        &self.input,
+                        &self.eqtb,
+                        &mut self.runaway_list,
+                        self.long_state == Cmd::LongCall,
+                        par_token,
+                    )
+                    .map(|(loc, rbrace)| {
+                        if let Some(Level::Tokens(t)) = self.input.stack.last_mut() {
+                            t.loc = loc;
+                        }
+                        self.cur_tok = rbrace;
+                        self.cur_cs = NO_CS;
+                        self.cur_cmd = Cmd::RightBrace;
+                        self.cur_chr = rbrace.chr();
+                    })
+                    .is_some();
+                if fast {
+                    pstack.push(Rc::from(&self.runaway_list[..]));
+                    self.arg_scratch = std::mem::take(&mut self.runaway_list);
+                    if tokens[r] == Token::END_MATCH {
+                        break;
+                    }
+                    continue;
                 }
                 'cont: loop {
                     self.get_token();

@@ -1,0 +1,26 @@
+% Undelimited arguments in braces read from token lists (retex reads them
+% in one pass when nothing needs get_next's special handling): parameters
+% of the enclosing macro spliced in, spaces before the brace, nested
+% groups, \par in short and long macros, \noexpand markers, alignment
+% characters.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\def\show#1{\def\t{#1}\immediate\write16{[\meaning\t]}}
+\def\b#1#2{\show{x#1y#2z}}
+\b{1}{{2}3}
+\def\c#1{\b {#1} {#1#1}}
+\c{a b}
+\def\d{\b{p}}
+\d{q}
+\def\e{\b}
+\e{r}{s}
+\long\def\l#1{\show{#1}}
+\def\f{\l{a\par b}}
+\f
+\def\s#1{\show{#1}}
+\def\g{\s{a\par b}}
+\g
+\expandafter\s\expandafter{\noexpand\undefined x}
+\def\k#1{\s{{#1}&}}
+\k{\relax}
+\halign{#\cr\s{a&b}\cr}
+\end

@@ -1,0 +1,39 @@
+ restricted system commands enabled.
+(./macro-braced-args.tex
+[macro:->x1y{2}3z]
+[macro:->xa bya ba bz]
+[macro:->xpyqz]
+[macro:->xrysz]
+Runaway argument?
+{a
+! Paragraph ended before \show was complete.
+<to be read again> 
+                   \par 
+...
+l.18 \f
+       
+! Too many }'s.
+\l #1->\show {#1}
+                 
+l.18 \f
+       
+Runaway argument?
+{a
+! Paragraph ended before \s was complete.
+<to be read again> 
+                   \par 
+...
+l.21 \g
+       
+! Too many }'s.
+\g ->\s {a\par b}
+                 
+l.21 \g
+       
+[macro:->\undefined x]
+[macro:->{\relax }&]
+[macro:->a&b]
+[0])
+(see the transcript file for additional information)
+Output written on macro-braced-args.dvi (1 page, 132 bytes).
+Transcript written on macro-braced-args.log.

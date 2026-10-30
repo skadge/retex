@@ -1,0 +1,52 @@
+ restricted system commands enabled.
+**macro-braced-args.tex
+(./macro-braced-args.tex
+[macro:->x1y{2}3z]
+[macro:->xa bya ba bz]
+[macro:->xpyqz]
+[macro:->xrysz]
+Runaway argument?
+{a
+! Paragraph ended before \show was complete.
+<to be read again> 
+                   \par 
+...
+l.18 \f
+       
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+
+! Too many }'s.
+\l #1->\show {#1}
+                 
+l.18 \f
+       
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+Runaway argument?
+{a
+! Paragraph ended before \s was complete.
+<to be read again> 
+                   \par 
+...
+l.21 \g
+       
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+
+! Too many }'s.
+\g ->\s {a\par b}
+                 
+l.21 \g
+       
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+
+[macro:->\undefined x]
+[macro:->{\relax }&]
+[macro:->a&b]
+[0])
+Output written on macro-braced-args.dvi (1 page, 132 bytes).
