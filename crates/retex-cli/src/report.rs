@@ -304,6 +304,17 @@ static SHOWN: std::sync::Mutex<std::collections::BTreeSet<ErrorKey>> =
 /// The number of errors of the pass when [`live`] last looked.
 static SEEN_ERRORS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// Forgets the errors shown and the build notes of earlier builds (the
+/// library runs several in one process).
+pub fn reset() {
+    shown().clear();
+    SEEN_ERRORS.store(0, std::sync::atomic::Ordering::Relaxed);
+    BUILD_NOTES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+}
+
 /// An error's message, file and line.
 pub type ErrorKey = (String, Option<String>, Option<u32>);
 

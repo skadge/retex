@@ -86,6 +86,9 @@ impl OutputFormat {
 /// Parsed command-line arguments.
 #[derive(Clone, Debug, Default)]
 pub struct Args {
+    /// A build of the library's ([`crate::Retex`]), not of the command
+    /// line: no terminal output, the PDF kept whatever the format.
+    pub embedded: bool,
     pub mode: Mode,
     pub ini: bool,
     pub interaction: Option<Interaction>,

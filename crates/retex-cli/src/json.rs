@@ -44,6 +44,39 @@ use retex_engine::diag::{Diagnostic, Severity};
 /// The version of the records' schema.
 pub const VERSION: u32 = 2;
 
+/// The records of a library build ([`crate::Retex`]), kept instead of
+/// written while it runs.
+static CAPTURE: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+/// Keeps the records from now on, until [`end_capture`].
+pub fn start_capture() {
+    if let Ok(mut c) = CAPTURE.lock() {
+        *c = Some(Vec::new());
+    }
+}
+
+/// The records kept since [`start_capture`]; they are written again.
+pub fn end_capture() -> Vec<String> {
+    CAPTURE
+        .lock()
+        .ok()
+        .and_then(|mut c| c.take())
+        .unwrap_or_default()
+}
+
+/// Writes record `line` on stdout, or keeps it.
+fn write_record(line: String) {
+    if let Ok(mut c) = CAPTURE.lock()
+        && let Some(v) = c.as_mut()
+    {
+        v.push(line);
+        return;
+    }
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
 /// The last pass's `symbols` record, until the end of the build.
 static SYMBOLS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -59,9 +92,7 @@ pub fn emit_symbols() {
     let Some(record) = SYMBOLS.lock().ok().and_then(|mut s| s.take()) else {
         return;
     };
-    let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{record}");
-    let _ = out.flush();
+    write_record(record);
 }
 
 /// `s` as a JSON string.
@@ -165,9 +196,7 @@ impl Object {
 
     /// Writes the object as a line on stdout.
     pub fn emit(self) {
-        let mut out = std::io::stdout().lock();
-        let _ = writeln!(out, "{}", self.finish());
-        let _ = out.flush();
+        write_record(self.finish());
     }
 }
 

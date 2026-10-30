@@ -1,0 +1,105 @@
+//! The library ([`retex::Retex`]): documents compiled in this process, to
+//! every output format, one build after another and from several threads.
+
+use retex::{Error, Retex, Severity};
+
+const HELLO: &str = r"\documentclass{article}
+\begin{document}
+\section{Greeting}
+Hello, embedded world! See section~\ref{s}.
+\section{Second}\label{s}
+\end{document}
+";
+
+#[test]
+fn compiles_text_to_every_format() {
+    let cwd = std::env::current_dir().unwrap();
+    let doc = Retex::new().compile(HELLO).expect("build");
+    assert_eq!(
+        std::env::current_dir().unwrap(),
+        cwd,
+        "current directory put back"
+    );
+    assert!(doc.pdf().starts_with(b"%PDF-"));
+    assert_eq!(doc.pages(), 1);
+    // The reference needs a second pass.
+    assert_eq!(doc.passes(), 2);
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+    assert!(doc.log().contains("Output written"), "{}", doc.log());
+    let svg = doc.to_svg().expect("svg");
+    assert!(svg.contains("<svg"), "{svg:.200}");
+    let odt = doc.to_odt().expect("odt");
+    assert!(odt.starts_with(b"PK"));
+    let html = doc.to_html().expect("html");
+    assert!(html.contains("embedded world"), "{html:.400}");
+    let md = doc.to_markdown("media").expect("markdown");
+    assert!(md.text.contains("# "), "{}", md.text);
+    assert!(
+        md.text
+            .contains("Hello, embedded world! See section [2](#s)."),
+        "{}",
+        md.text
+    );
+}
+
+#[test]
+fn errors_are_diagnostics() {
+    let doc = Retex::new()
+        .compile("\\documentclass{article}\n\\begin{document}\n\\foo bar\n\\end{document}\n")
+        .expect("a PDF all the same");
+    let e = doc.errors().next().expect("an error");
+    assert_eq!(e.severity, Severity::Error);
+    assert_eq!(e.line, Some(3));
+    assert!(e.message.contains("\\foo"), "{e}");
+}
+
+#[test]
+fn no_output_is_an_error() {
+    match Retex::new()
+        .passes(1)
+        .compile("\\documentclass{article}\n\\input{missing-file}\n")
+    {
+        Err(Error::Failed { diagnostics, .. }) => {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("missing-file")),
+                "{diagnostics:?}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn builds_from_threads_and_files() {
+    let dir = std::env::temp_dir().join(format!("retex-embed-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("part.tex"), "From a file next to it.").unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\\begin{document}\\input{part}\\end{document}\n",
+    )
+    .unwrap();
+    let main = dir.join("main.tex");
+    let threads: Vec<_> = (0..3)
+        .map(|i| {
+            let main = main.clone();
+            std::thread::spawn(move || {
+                let r = Retex::new().passes(1);
+                let doc = if i % 2 == 0 {
+                    r.compile_file(&main)
+                } else {
+                    r.file("extra.tex", "Given with the build.").compile(
+                        "\\documentclass{article}\\begin{document}\\input{extra}\\end{document}",
+                    )
+                };
+                doc.expect("build").pages()
+            })
+        })
+        .collect();
+    for t in threads {
+        assert_eq!(t.join().unwrap(), 1);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

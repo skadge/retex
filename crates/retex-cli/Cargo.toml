@@ -11,9 +11,14 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[lib]
+name = "retex"
+path = "src/lib.rs"
+
 [[bin]]
 name = "retex"
 path = "src/main.rs"
+doc = false
 
 [lints.rust]
 # One audited unsafe site: fork and pipe for preamble snapshots (see
