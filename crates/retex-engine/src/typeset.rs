@@ -294,7 +294,7 @@ impl Engine {
         let a: Option<AttrList> = if v.is_empty() {
             None
         } else {
-            Some(std::rc::Rc::from(v))
+            Some(std::rc::Rc::new(v.into_boxed_slice()))
         };
         self.ts.attr_cache = Some((generation, a.clone()));
         a

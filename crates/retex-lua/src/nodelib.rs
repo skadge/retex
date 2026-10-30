@@ -1893,7 +1893,7 @@ fn set_attr(e: &mut Engine, p: NodeRef, n: u32, v: Option<i32>) {
     node.attr = if list.is_empty() {
         None
     } else {
-        Some(std::rc::Rc::from(list))
+        Some(std::rc::Rc::new(list.into_boxed_slice()))
     };
 }
 

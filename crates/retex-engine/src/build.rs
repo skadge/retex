@@ -578,7 +578,7 @@ impl Engine {
             // with those given by `attr`.
             let mut a = self.cur_attr();
             if !attrs.is_empty() {
-                let mut v: Vec<(u32, i32)> = a.as_deref().unwrap_or(&[]).to_vec();
+                let mut v: Vec<(u32, i32)> = a.as_deref().map_or(&[][..], |b| &b[..]).to_vec();
                 for (n, x) in attrs {
                     v.retain(|(k, _)| *k != n);
                     if x != crate::eqtb::UNUSED_ATTRIBUTE {
@@ -589,7 +589,7 @@ impl Engine {
                 a = if v.is_empty() {
                     None
                 } else {
-                    Some(std::rc::Rc::from(v))
+                    Some(std::rc::Rc::new(v.into_boxed_slice()))
                 };
             }
             self.push_saved(self.ts.box_attrs.len() as i64);

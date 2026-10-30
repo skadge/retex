@@ -669,7 +669,7 @@ impl Engine {
                 for _ in 1..k {
                     a.push((r.u32()?, r.i32()?));
                 }
-                Some(Rc::from(a))
+                Some(Rc::new(a.into_boxed_slice()))
             }
         };
         let sync = if self.nodes.sync.is_some() {

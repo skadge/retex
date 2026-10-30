@@ -219,7 +219,10 @@ pub mod whatsit_sub {
 }
 
 /// A list of attribute (number, value) pairs, sorted by number.
-pub type AttrList = Rc<[(u32, i32)]>;
+///
+/// A thin pointer (the slice is boxed), so that a node fits in 64 bytes,
+/// one cache line.
+pub type AttrList = Rc<Box<[(u32, i32)]>>;
 
 /// Box fields shared by hlist and vlist nodes.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -786,6 +789,9 @@ pub struct Node {
     /// Type-specific data.
     pub data: NodeData,
 }
+
+// One cache line: node lists are walked and copied a lot.
+const _: () = assert!(std::mem::size_of::<Node>() <= 64);
 
 impl Node {
     /// A temporary node, like the null node.
