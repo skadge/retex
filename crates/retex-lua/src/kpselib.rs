@@ -33,14 +33,19 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
 fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> {
     with_engine(lua, |e| {
         // Files the job wrote are in the output directory (as for TeX's
-        // own file lookup).
+        // own file lookup), with the format's suffixes as in the search
+        // path (observed: `kpse.find_file("y")` finds `y.tex` there).
         let in_output = e
             .files
             .output_dir
             .as_ref()
             .filter(|_| std::path::Path::new(name).is_relative())
-            .map(|d| d.join(name))
-            .filter(|p| p.is_file());
+            .and_then(|d| {
+                retex_kpath::candidate_names(name, fmt)
+                    .into_iter()
+                    .map(|c| d.join(c))
+                    .find(|p| p.is_file())
+            });
         let found = in_output.or_else(|| {
             e.kpse
                 .as_ref()
