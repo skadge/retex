@@ -37,6 +37,9 @@ retex as a library, from Rust and Python; a native datatool test.
   callback stands for its font.
 * Lua: `token.scan_glue` returns a glue_spec node, as in LuaTeX, not a
   table.
+* luaotfload: `luaotfload.parsers.font_request`, the LPeg pattern that
+  parses font requests into tables (luatexja reads the features asked
+  for with it).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

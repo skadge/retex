@@ -86,6 +86,8 @@ end
 aux.sprint_math_dimension = function(f, name)
   tex.sprint(-2, tostring(aux.get_math_dimension(f, name)))
 end
+-- The parser of font requests (luatexja reads the features asked for).
+luaotfload.parsers = luaotfload.parsers or native.request_parsers()
 -- The parts of the fontloader's `fonts` table that packages touch.
 fonts = fonts or {}
 fonts.names = fonts.names or {}
@@ -780,6 +782,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "cache_dir",
         lua.create_function(|lua, ()| with_engine(lua, names_cache_dir))?,
     )?;
+    let parsers = lua
+        .load(include_str!("request.lua"))
+        .set_name("=luaotfload-parsers")
+        .into_function()?;
+    native.set("request_parsers", parsers)?;
     let utf = lua
         .load(UTF_LUA)
         .set_name("=lualibs-unicode")

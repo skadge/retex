@@ -260,6 +260,33 @@ fn ligatures_shown_as_their_components() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `luaotfload.parsers.font_request` (luatexja reads the features of
+/// requests with it), compared with lualatex (`otf-request.tex`).
+#[test]
+fn font_request_parser() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-request", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["otf-request.tex", "otf-request.lua"] {
+        std::fs::copy(data(f), dir.join(f)).unwrap();
+    }
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-interaction=nonstopmode",
+            "otf-request.tex",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let got = std::fs::read_to_string(dir.join("otf-request.out")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-request.expected")).unwrap(),
+    );
+}
+
 /// lualibs' `table.swapped`, which TeX Live 2026's babel calls in its
 /// bidi code (`table.swapped(node.subtypes("hlist")).line`).
 #[test]

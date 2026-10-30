@@ -1,0 +1,88 @@
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis] = table
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis].features = table
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis].features.jfm = "ujis"
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis].features.kern = false
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis].lookup = "file"
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis].modifiers = table
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis].name = "HaranoAjiMincho-Regular.otf"
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt] = table
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].features = table
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].features.down = "3pt"
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].features.jfm = "ujis"
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].features.kern = false
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].lookup = "file"
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].modifiers = table
+[file:HaranoAjiMincho-Regular.otf:-kern;jfm=ujis;down=3pt].name = "HaranoAjiMincho-Regular.otf"
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false] = table
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].features = table
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].features.jfm = "ujis"
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].features.ltjksp = "false"
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].features.vert = true
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].features.vrt2 = false
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].lookup = "anon"
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].modifiers = table
+[HaranoAjiMincho-Regular:jfm=ujis;+vert;-vrt2;ltjksp=false].name = "HaranoAjiMincho-Regular"
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000] = table
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].features = table
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].features.color = "FF0000"
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].features.language = "dflt"
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].features.liga = true
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].features.script = "latn"
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].lookup = "name"
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].modifiers = table
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].modifiers.1 = "b"
+[name:Harano Aji Mincho/B:script=latn;language=dflt;+liga;color=FF0000].name = "Harano Aji Mincho"
+[[lmroman10-regular]:+tlig;] = table
+[[lmroman10-regular]:+tlig;].features = table
+[[lmroman10-regular]:+tlig;].features.tlig = true
+[[lmroman10-regular]:+tlig;].lookup = "path"
+[[lmroman10-regular]:+tlig;].modifiers = table
+[[lmroman10-regular]:+tlig;].name = "lmroman10-regular"
+[{file:foo.otf:jfm={ujis/{a,b}}}] = table
+[{file:foo.otf:jfm={ujis/{a,b}}}].features = table
+[{file:foo.otf:jfm={ujis/{a,b}}}].features.foo.otf:jfm = "ujis/{a,b}"
+[{file:foo.otf:jfm={ujis/{a,b}}}].lookup = "anon"
+[{file:foo.otf:jfm={ujis/{a,b}}}].modifiers = table
+[{file:foo.otf:jfm={ujis/{a,b}}}].name = "{file"
+[psft:Ryumin-Light:jfm=ujis] = table
+[psft:Ryumin-Light:jfm=ujis].features = table
+[psft:Ryumin-Light:jfm=ujis].features.Ryumin-Light:jfm = "ujis"
+[psft:Ryumin-Light:jfm=ujis].lookup = "anon"
+[psft:Ryumin-Light:jfm=ujis].modifiers = table
+[psft:Ryumin-Light:jfm=ujis].name = "psft"
+[foo at 10pt] = table
+[foo at 10pt].lookup = "anon"
+[foo at 10pt].modifiers = table
+[foo at 10pt].name = "foo at 10pt"
+[cmr10] = table
+[cmr10].lookup = "anon"
+[cmr10].modifiers = table
+[cmr10].name = "cmr10"
+[file:foo.otf(2):mode=harf;+kern] = table
+[file:foo.otf(2):mode=harf;+kern].features = table
+[file:foo.otf(2):mode=harf;+kern].features.kern = true
+[file:foo.otf(2):mode=harf;+kern].features.mode = "harf"
+[file:foo.otf(2):mode=harf;+kern].lookup = "file"
+[file:foo.otf(2):mode=harf;+kern].modifiers = table
+[file:foo.otf(2):mode=harf;+kern].name = "foo.otf"
+[file:foo.otf(2):mode=harf;+kern].sub = 3
+[foo:a=1;b=true;c=false;+d;-e;f=x,y] = table
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features = table
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.a = "1"
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.b = "true"
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.c = "false"
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.d = true
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.e = false
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.f = "x"
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].features.y = true
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].lookup = "anon"
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].modifiers = table
+[foo:a=1;b=true;c=false;+d;-e;f=x,y].name = "foo"
+[file:foo.otf/I:+smcp] = table
+[file:foo.otf/I:+smcp].features = table
+[file:foo.otf/I:+smcp].features.smcp = true
+[file:foo.otf/I:+smcp].lookup = "file"
+[file:foo.otf/I:+smcp].modifiers = table
+[file:foo.otf/I:+smcp].modifiers.1 = "i"
+[file:foo.otf/I:+smcp].name = "foo.otf"
+[] = nil
