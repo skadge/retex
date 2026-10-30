@@ -2,6 +2,7 @@
 //! macros a native implementation's TeX code would run, checked against
 //! known definitions) and a restricted `\edef` expander.
 
+use super::Following;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::Meaning;
@@ -281,6 +282,61 @@ pub fn sanitized(tokens: &[Token]) -> Option<Vec<u8>> {
         s.push(t.chr() as u8);
     }
     Some(s)
+}
+
+/// Whether `t` is a space token of character code 32.
+pub fn is_space(t: Token) -> bool {
+    !t.is_cs() && t.cmd_code() == Cmd::Spacer as u32 && t.chr() == u32::from(b' ')
+}
+
+/// An undelimited argument at token `*i` of `f` (after spaces): its
+/// tokens.
+pub fn read_arg(e: &Engine, f: &mut Following, i: &mut usize) -> Option<Vec<Token>> {
+    skip_spaces(e, f, i);
+    let t = f.get(e, *i)?;
+    if !t.is_cs() && t.cmd_code() == Cmd::Spacer as u32 {
+        return None; // a space token other than character 32
+    }
+    let par = e.hash.lookup(b"par").map(Token::cs);
+    let ok = |t: Token| Some(t) != par && (t.is_cs() || t.cmd_code() != Cmd::CarRet as u32);
+    if !t.is_cs() && t.cmd_code() == Cmd::LeftBrace as u32 {
+        let mut out = Vec::new();
+        let mut depth = 0;
+        loop {
+            let k = f.get(e, *i)?;
+            *i += 1;
+            if !ok(k) {
+                return None;
+            }
+            if !k.is_cs() {
+                let c = k.cmd_code();
+                if c == Cmd::LeftBrace as u32 {
+                    depth += 1;
+                    if depth == 1 {
+                        continue;
+                    }
+                } else if c == Cmd::RightBrace as u32 {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(out);
+                    }
+                }
+            }
+            out.push(k);
+        }
+    }
+    if (!t.is_cs() && t.cmd_code() == Cmd::RightBrace as u32) || !ok(t) {
+        return None;
+    }
+    *i += 1;
+    Some(vec![t])
+}
+
+/// Skips the space tokens at token `*i` of `f`.
+pub fn skip_spaces(e: &Engine, f: &mut Following, i: &mut usize) {
+    while f.get(e, *i).is_some_and(is_space) {
+        *i += 1;
+    }
 }
 
 #[cfg(test)]

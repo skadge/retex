@@ -26,9 +26,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use super::Native;
 use super::deps::{self, Deps};
 use super::xcolormix;
-use super::{Following, Native};
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Meaning, Val};
@@ -456,10 +456,6 @@ thread_local! {
         RefCell::new(Deps::new("colorlet", COLORLET_NAMES, COLORLET_KNOWN));
 }
 
-fn is_space(t: Token) -> bool {
-    !t.is_cs() && t.cmd_code() == Cmd::Spacer as u32 && t.chr() == u32::from(b' ')
-}
-
 /// Whether `t` is a token `\@ifnextchar[` would take for `[`.
 fn is_bracket(e: &Engine, t: Token) -> bool {
     let bracket = |cmd: u32, chr: u32| cmd == Cmd::OtherChar as u32 && chr == u32::from(b'[');
@@ -468,55 +464,6 @@ fn is_bracket(e: &Engine, t: Token) -> bool {
         m.mac.is_none() && bracket(m.cmd as u32, m.chr)
     } else {
         bracket(t.cmd_code(), t.chr())
-    }
-}
-
-/// An undelimited argument at token `*i` of `f` (after spaces): its
-/// tokens.
-fn read_arg(e: &Engine, f: &mut Following, i: &mut usize) -> Option<Vec<Token>> {
-    skip_spaces(e, f, i);
-    let t = f.get(e, *i)?;
-    if !t.is_cs() && t.cmd_code() == Cmd::Spacer as u32 {
-        return None; // a space token other than character 32
-    }
-    let par = e.hash.lookup(b"par").map(Token::cs);
-    let ok = |t: Token| Some(t) != par && (t.is_cs() || t.cmd_code() != Cmd::CarRet as u32);
-    if !t.is_cs() && t.cmd_code() == Cmd::LeftBrace as u32 {
-        let mut out = Vec::new();
-        let mut depth = 0;
-        loop {
-            let k = f.get(e, *i)?;
-            *i += 1;
-            if !ok(k) {
-                return None;
-            }
-            if !k.is_cs() {
-                let c = k.cmd_code();
-                if c == Cmd::LeftBrace as u32 {
-                    depth += 1;
-                    if depth == 1 {
-                        continue;
-                    }
-                } else if c == Cmd::RightBrace as u32 {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(out);
-                    }
-                }
-            }
-            out.push(k);
-        }
-    }
-    if (!t.is_cs() && t.cmd_code() == Cmd::RightBrace as u32) || !ok(t) {
-        return None;
-    }
-    *i += 1;
-    Some(vec![t])
-}
-
-fn skip_spaces(e: &Engine, f: &mut Following, i: &mut usize) {
-    while f.get(e, *i).is_some_and(is_space) {
-        *i += 1;
     }
 }
 
@@ -529,14 +476,14 @@ fn run_colorlet(e: &mut Engine, _args: &[TokenList]) -> bool {
     };
     let mut i = 0;
     // The first \@ifnextchar[: spaces, then not `[`.
-    skip_spaces(e, &mut f, &mut i);
+    deps::skip_spaces(e, &mut f, &mut i);
     if f.get(e, i).is_none_or(|t| is_bracket(e, t)) {
         return why("type");
     }
-    let Some(name) = read_arg(e, &mut f, &mut i) else {
+    let Some(name) = deps::read_arg(e, &mut f, &mut i) else {
         return why("arguments");
     };
-    skip_spaces(e, &mut f, &mut i);
+    deps::skip_spaces(e, &mut f, &mut i);
     let Some(next) = f.get(e, i) else {
         return why("arguments");
     };
@@ -546,7 +493,7 @@ fn run_colorlet(e: &mut Engine, _args: &[TokenList]) -> bool {
     if is_bracket(e, next) {
         return why("model");
     }
-    let Some(color) = read_arg(e, &mut f, &mut i) else {
+    let Some(color) = deps::read_arg(e, &mut f, &mut i) else {
         return why("arguments");
     };
     if f.count(e, i).is_none() {
@@ -771,14 +718,14 @@ fn run_color(e: &mut Engine, _args: &[TokenList]) -> bool {
         return why("color: arguments not in a token list");
     };
     let mut i = 0;
-    skip_spaces(e, &mut f, &mut i);
+    deps::skip_spaces(e, &mut f, &mut i);
     let Some(next) = f.get(e, i) else {
         return why("color: arguments");
     };
     if is_bracket(e, next) || (!next.is_cs() && next.cmd_code() == Cmd::Spacer as u32) {
         return why("color: model");
     }
-    let Some(arg) = read_arg(e, &mut f, &mut i) else {
+    let Some(arg) = deps::read_arg(e, &mut f, &mut i) else {
         return why("color: arguments");
     };
     if f.count(e, i).is_none() {
