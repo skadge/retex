@@ -8077,3 +8077,43 @@ source = "texlive:gregoriotex.doc"
 sha256 = "4ee42adcf36c86d531502f2158b8f741f13d50e695c13f6a6da0aa5a239f8d63"
 main = "texmf-dist/doc/luatex/gregoriotex/examples/main-lualatex.tex"
 tags = ["ctan", "scrartcl", "fontspec", "babel", "listings", "minted", "hyperref", "xcolor", "makeidx"]
+
+[[entry]]
+name = "florilegium"
+title = "florilegium: florilegium.tex (procedural ornament in Lua)"
+source = "url:https://github.com/kevinraymond/florilegium/archive/138f9f2603736eba8ea9014b33b381bdd5a503f5.tar.gz"
+sha256 = "c85dfdcf8023620859a91525302c7fb19697e04a9cbee7c336a79674caf6fceb"
+main = "florilegium-138f9f2603736eba8ea9014b33b381bdd5a503f5/florilegium.tex"
+tags = ["github", "article", "lua", "tikz", "amsthm"]
+
+[[entry]]
+name = "florilegium-grow"
+title = "florilegium: florilegium-grow.tex (procedural ornament in Lua)"
+source = "url:https://github.com/kevinraymond/florilegium/archive/138f9f2603736eba8ea9014b33b381bdd5a503f5.tar.gz"
+sha256 = "c85dfdcf8023620859a91525302c7fb19697e04a9cbee7c336a79674caf6fceb"
+main = "florilegium-138f9f2603736eba8ea9014b33b381bdd5a503f5/florilegium-grow.tex"
+tags = ["github", "article", "lua", "tikz", "amsthm"]
+
+[[entry]]
+name = "florilegium-specimen"
+title = "florilegium: specimen.tex (procedural ornament in Lua)"
+source = "url:https://github.com/kevinraymond/florilegium/archive/138f9f2603736eba8ea9014b33b381bdd5a503f5.tar.gz"
+sha256 = "c85dfdcf8023620859a91525302c7fb19697e04a9cbee7c336a79674caf6fceb"
+main = "florilegium-138f9f2603736eba8ea9014b33b381bdd5a503f5/specimen.tex"
+tags = ["github", "article", "lua", "tikz", "amsthm"]
+
+[[entry]]
+name = "florilegium-gallery"
+title = "florilegium: gallery.tex (procedural ornament in Lua)"
+source = "url:https://github.com/kevinraymond/florilegium/archive/138f9f2603736eba8ea9014b33b381bdd5a503f5.tar.gz"
+sha256 = "c85dfdcf8023620859a91525302c7fb19697e04a9cbee7c336a79674caf6fceb"
+main = "florilegium-138f9f2603736eba8ea9014b33b381bdd5a503f5/gallery.tex"
+tags = ["github", "article", "lua", "tikz", "amsthm"]
+
+[[entry]]
+name = "florilegium-showcase"
+title = "florilegium: showcase.tex (procedural ornament in Lua)"
+source = "url:https://github.com/kevinraymond/florilegium/archive/138f9f2603736eba8ea9014b33b381bdd5a503f5.tar.gz"
+sha256 = "c85dfdcf8023620859a91525302c7fb19697e04a9cbee7c336a79674caf6fceb"
+main = "florilegium-138f9f2603736eba8ea9014b33b381bdd5a503f5/showcase.tex"
+tags = ["github", "article", "lua", "tikz", "amsthm"]
