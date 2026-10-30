@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use pyo3::IntoPyObjectExt;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyOSError, PyValueError};
 use pyo3::prelude::*;
@@ -29,6 +30,8 @@ create_exception!(
 #[pyclass(module = "retex", name = "Retex", frozen)]
 struct PyRetex {
     inner: retex::Retex,
+    /// Its `repr`: the options given (the names of the files only).
+    repr: String,
 }
 
 /// A compiled document.
@@ -98,12 +101,20 @@ impl PyDiagnostic {
         s
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "Diagnostic(severity={:?}, message={:?}, file={:?}, line={:?})",
-            self.severity, self.message, self.file, self.line
-        )
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "Diagnostic(severity={}, message={}, file={}, line={})",
+            repr(py, self.severity)?,
+            repr(py, self.message.as_str())?,
+            repr(py, self.file.as_deref())?,
+            repr(py, self.line)?
+        ))
     }
+}
+
+/// Python's `repr` of `value`.
+fn repr<'py, T: IntoPyObject<'py>>(py: Python<'py>, value: T) -> PyResult<String> {
+    Ok(value.into_bound_py_any(py)?.repr()?.to_string())
 }
 
 /// A retex error as a Python exception.
@@ -140,6 +151,7 @@ impl PyRetex {
         working_dir=None, job_name=None, files=None, keep_files=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
+        py: Python<'_>,
         passes: Option<u32>,
         shell_escape: bool,
         accessible: bool,
@@ -151,22 +163,30 @@ impl PyRetex {
         let mut r = retex::Retex::new()
             .shell_escape(shell_escape)
             .accessible(accessible);
+        let mut options = Vec::new();
         if let Some(n) = passes {
             if n == 0 {
                 return Err(PyValueError::new_err("passes must be at least 1"));
             }
             r = r.passes(n);
+            options.push(format!("passes={n}"));
+        }
+        if shell_escape {
+            options.push("shell_escape=True".to_owned());
+        }
+        if accessible {
+            options.push("accessible=True".to_owned());
         }
         if let Some(d) = working_dir {
+            options.push(format!("working_dir={}", repr(py, d.to_string_lossy())?));
             r = r.working_dir(d);
         }
         if let Some(j) = job_name {
+            options.push(format!("job_name={}", repr(py, j.as_str())?));
             r = r.job_name(j);
         }
-        if let Some(d) = keep_files {
-            r = r.keep_files(d);
-        }
         if let Some(files) = files {
+            let mut names = Vec::new();
             for (k, v) in files.iter() {
                 let name: String = k.extract()?;
                 let data: Vec<u8> = if let Ok(s) = v.extract::<String>() {
@@ -174,10 +194,19 @@ impl PyRetex {
                 } else {
                     v.extract::<Vec<u8>>()?
                 };
+                names.push(repr(py, name.as_str())?);
                 r = r.file(name, data);
             }
+            options.push(format!("files=[{}]", names.join(", ")));
         }
-        Ok(PyRetex { inner: r })
+        if let Some(d) = keep_files {
+            options.push(format!("keep_files={}", repr(py, d.to_string_lossy())?));
+            r = r.keep_files(d);
+        }
+        Ok(PyRetex {
+            inner: r,
+            repr: format!("Retex({})", options.join(", ")),
+        })
     }
 
     /// Compiles the document `source` (the text of a `.tex` file).
@@ -209,7 +238,7 @@ impl PyRetex {
     }
 
     fn __repr__(&self) -> String {
-        format!("Retex({:?})", self.inner)
+        self.repr.clone()
     }
 }
 
