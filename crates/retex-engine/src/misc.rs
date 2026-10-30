@@ -130,7 +130,7 @@ impl Engine {
                 let toks = self.scan_toks_expanded();
                 let data =
                     self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
-                self.append_ext_whatsit(crate::nodes::Whatsit::Special { data });
+                self.append_ext_whatsit(crate::nodes::Whatsit::Special { data: data.into() });
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
             ext::SAVE_IMAGE_RESOURCE => self.save_image_resource(false),

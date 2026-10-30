@@ -593,6 +593,10 @@ pub mod noad_opt {
     pub const OVERLAY: u32 = 0x100;
 }
 
+/// The text of a whatsit, shared by its copies (pages are copied whole,
+/// with all their PDF literals).
+pub type Bytes = Rc<[u8]>;
+
 /// Whatsit payloads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Whatsit {
@@ -618,7 +622,7 @@ pub enum Whatsit {
     /// `\special`.
     Special {
         /// The text.
-        data: Vec<u8>,
+        data: Bytes,
     },
     /// `\latelua`.
     LateLua {
@@ -645,12 +649,12 @@ pub enum Whatsit {
         /// Command (set, push, pop, current).
         cmd: u8,
         /// Data.
-        data: Vec<u8>,
+        data: Bytes,
     },
     /// `\pdfextension setmatrix`.
     PdfSetmatrix {
         /// The matrix text.
-        data: Vec<u8>,
+        data: Bytes,
     },
     /// `\pdfextension save`.
     PdfSave,
@@ -720,12 +724,12 @@ pub enum LateData {
     /// Tokens, expanded at shipout.
     Tokens(TokenList),
     /// An already expanded string.
-    Bytes(Vec<u8>),
+    Bytes(Bytes),
     /// A string set from Lua outside IniTeX, which LuaTeX keeps as a Lua
     /// reference (observed: shown as `<lua data reference N>`).
     Lua {
         /// The string.
-        data: Vec<u8>,
+        data: Bytes,
         /// The reference number shown.
         reference: i32,
     },

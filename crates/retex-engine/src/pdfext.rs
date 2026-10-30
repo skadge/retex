@@ -946,7 +946,7 @@ impl Engine {
             let data = if late {
                 LateData::Tokens(self.scan_general_text())
             } else {
-                LateData::Bytes(self.scan_pdf_string())
+                LateData::Bytes(self.scan_pdf_string().into())
             };
             self.append_whatsit(
                 if late {
@@ -972,7 +972,10 @@ impl Engine {
             self.append_whatsit(whatsit_sub::PDF_RESTORE, Whatsit::PdfRestore);
         } else if self.scan_keyword("setmatrix") {
             let data = self.scan_pdf_string();
-            self.append_whatsit(whatsit_sub::PDF_SETMATRIX, Whatsit::PdfSetmatrix { data });
+            self.append_whatsit(
+                whatsit_sub::PDF_SETMATRIX,
+                Whatsit::PdfSetmatrix { data: data.into() },
+            );
         } else if self.scan_keyword("colorstack") {
             self.scan_int();
             let stack = self.cur_val;
@@ -995,7 +998,11 @@ impl Engine {
             };
             self.append_whatsit(
                 whatsit_sub::PDF_COLORSTACK,
-                Whatsit::PdfColorstack { stack, cmd, data },
+                Whatsit::PdfColorstack {
+                    stack,
+                    cmd,
+                    data: data.into(),
+                },
             );
         } else if self.scan_keyword("obj") {
             self.pdf_obj(immediate);

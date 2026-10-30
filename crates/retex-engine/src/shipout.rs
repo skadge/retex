@@ -1517,10 +1517,11 @@ impl Engine {
                 let bytes = match data {
                     crate::nodes::LateData::Bytes(b)
                     | crate::nodes::LateData::Lua { data: b, .. } => b,
-                    crate::nodes::LateData::Function { .. } => Vec::new(),
+                    crate::nodes::LateData::Function { .. } => std::rc::Rc::from(&[][..]),
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
                         self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
+                            .into()
                     }
                 };
                 if let Some(be) = w.backend.as_deref_mut() {
@@ -1530,7 +1531,7 @@ impl Engine {
             Whatsit::LateLua { data, .. } => {
                 let code = match data {
                     crate::nodes::LateData::Bytes(b)
-                    | crate::nodes::LateData::Lua { data: b, .. } => Ok(b),
+                    | crate::nodes::LateData::Lua { data: b, .. } => Ok(b.to_vec()),
                     crate::nodes::LateData::Tokens(t) => {
                         let toks = self.expand_late_tokens(&t);
                         Ok(self.lua_code(&toks))
@@ -1646,7 +1647,12 @@ impl Engine {
     }
 
     /// Applies a colour-stack command; returns the literal to emit.
-    fn colorstack_op(&mut self, stack: i32, cmd: u8, data: Vec<u8>) -> Option<(u8, Vec<u8>)> {
+    fn colorstack_op(
+        &mut self,
+        stack: i32,
+        cmd: u8,
+        data: crate::nodes::Bytes,
+    ) -> Option<(u8, Vec<u8>)> {
         use crate::pdfext::colorstack_cmd as c;
         self.pdf_ensure_colorstacks();
         let def = self.pdf.colorstacks.get(stack.max(0) as usize).cloned()?;
@@ -1654,6 +1660,7 @@ impl Engine {
             .colorstack_values
             .entry(stack)
             .or_insert_with(|| vec![def.init.clone()]);
+        let data = data.to_vec();
         match cmd {
             c::SET => {
                 if let Some(top) = st.last_mut() {

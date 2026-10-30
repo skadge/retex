@@ -2659,22 +2659,26 @@ pub(crate) fn lua_ref(lua: &Lua, v: Value) -> mlua::Result<i32> {
 fn new_whatsit(sub: u16) -> retex_engine::nodes::Whatsit {
     use retex_engine::nodes::{LateData, UserValue, Whatsit, whatsit_sub as ws};
     match sub {
-        ws::SPECIAL => Whatsit::Special { data: Vec::new() },
+        ws::SPECIAL => Whatsit::Special {
+            data: [][..].into(),
+        },
         ws::LATE_LUA => Whatsit::LateLua {
-            data: LateData::Bytes(Vec::new()),
+            data: LateData::Bytes([][..].into()),
             name: Vec::new(),
         },
         ws::PDF_LITERAL | ws::PDF_LATE_LITERAL => Whatsit::PdfLiteral {
             mode: 0,
-            data: LateData::Bytes(Vec::new()),
+            data: LateData::Bytes([][..].into()),
             late: sub == ws::PDF_LATE_LITERAL,
         },
         ws::PDF_COLORSTACK => Whatsit::PdfColorstack {
             stack: 0,
             cmd: 0,
-            data: Vec::new(),
+            data: [][..].into(),
         },
-        ws::PDF_SETMATRIX => Whatsit::PdfSetmatrix { data: Vec::new() },
+        ws::PDF_SETMATRIX => Whatsit::PdfSetmatrix {
+            data: [][..].into(),
+        },
         ws::PDF_SAVE => Whatsit::PdfSave,
         ws::PDF_RESTORE => Whatsit::PdfRestore,
         ws::PDF_REFOBJ => Whatsit::PdfRefobj { objnum: 0 },
@@ -2717,22 +2721,22 @@ fn dim_index(key: &str) -> usize {
 fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) -> R {
     use retex_engine::nodes::{LateData, UserValue, Whatsit};
     let mut late = |d: &LateData| match d {
-        LateData::Bytes(b) | LateData::Lua { data: b, .. } => R::S(b.clone()),
+        LateData::Bytes(b) | LateData::Lua { data: b, .. } => R::S(b.to_vec()),
         LateData::Tokens(t) => {
             R::S(e.print_to_string(|e| e.show_token_list(t, 0, t.len(), i64::MAX)))
         }
         LateData::Function { reference } => R::L(*reference),
     };
     match (w, key) {
-        (Whatsit::Special { data }, "data") => R::S(data.clone()),
+        (Whatsit::Special { data }, "data") => R::S(data.to_vec()),
         (Whatsit::LateLua { data, .. }, "data" | "string") => late(data),
         (Whatsit::LateLua { name, .. }, "name") => R::S(name.clone()),
         (Whatsit::PdfLiteral { mode, .. }, "mode") => R::I((*mode).into()),
         (Whatsit::PdfLiteral { data, .. }, "data") => late(data),
         (Whatsit::PdfColorstack { stack, .. }, "stack") => R::I((*stack).into()),
         (Whatsit::PdfColorstack { cmd, .. }, "command") => R::I((*cmd).into()),
-        (Whatsit::PdfColorstack { data, .. }, "data") => R::S(data.clone()),
-        (Whatsit::PdfSetmatrix { data }, "data") => R::S(data.clone()),
+        (Whatsit::PdfColorstack { data, .. }, "data") => R::S(data.to_vec()),
+        (Whatsit::PdfSetmatrix { data }, "data") => R::S(data.to_vec()),
         (Whatsit::PdfRefobj { objnum }, "objnum") => R::I((*objnum).into()),
         // Observed: `link_attr` reads as a string; running dimensions
         // read as -2^30.
@@ -2806,10 +2810,13 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
     let ini = with_engine(lua, |e| e.ini_version)?;
     let lua_string = |s: Vec<u8>| -> mlua::Result<LateData> {
         if ini {
-            Ok(LateData::Bytes(s))
+            Ok(LateData::Bytes(s.into()))
         } else {
             let reference = lua_ref(lua, Value::String(lua.create_string(&s)?))?;
-            Ok(LateData::Lua { data: s, reference })
+            Ok(LateData::Lua {
+                data: s.into(),
+                reference,
+            })
         }
     };
     let late = match (&s, key) {
@@ -2818,7 +2825,7 @@ fn set_whatsit_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result
         // except in IniTeX, which keeps an empty string.
         (None, "data" | "string") if matches!(v, Value::Function(_)) && late_lua(lua, p)? => {
             Some(if ini {
-                LateData::Bytes(Vec::new())
+                LateData::Bytes([][..].into())
             } else {
                 LateData::Function {
                     reference: lua_ref(lua, v.clone())?,
@@ -2884,11 +2891,14 @@ fn set_whatsit_data(
         match (&mut **w, key) {
             (Whatsit::Special { data }, "data") => {
                 if let Some(s) = &s {
-                    *data = s.clone();
+                    *data = s[..].into();
                 }
             }
             (Whatsit::LateLua { data, .. }, "data" | "string") => {
-                if let Some(l) = late.clone().or_else(|| s.clone().map(LateData::Bytes)) {
+                if let Some(l) = late
+                    .clone()
+                    .or_else(|| s.as_deref().map(|s| LateData::Bytes(s.into())))
+                {
                     *data = l;
                 }
             }
@@ -2908,7 +2918,7 @@ fn set_whatsit_data(
             (Whatsit::PdfColorstack { data, .. }, "data")
             | (Whatsit::PdfSetmatrix { data }, "data") => {
                 if let Some(s) = &s {
-                    *data = s.clone();
+                    *data = s[..].into();
                 }
             }
             (Whatsit::PdfRefobj { objnum }, "objnum")

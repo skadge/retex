@@ -884,7 +884,7 @@ fn read_whatsit(r: &mut Reader) -> Result<Whatsit, FormatError> {
     let late = |r: &mut Reader| -> Result<LateData, FormatError> {
         Ok(match r.u()? {
             0 => LateData::Tokens(read_tokens(r)?),
-            1 => LateData::Bytes(r.bytes()?.to_vec()),
+            1 => LateData::Bytes(r.bytes()?.into()),
             _ => return Err(corrupt("late data")),
         })
     };
@@ -899,7 +899,7 @@ fn read_whatsit(r: &mut Reader) -> Result<Whatsit, FormatError> {
         },
         2 => Whatsit::Close { stream: r.u32()? },
         3 => Whatsit::Special {
-            data: r.bytes()?.to_vec(),
+            data: r.bytes()?.into(),
         },
         4 => {
             let data = late(r)?;
@@ -921,10 +921,10 @@ fn read_whatsit(r: &mut Reader) -> Result<Whatsit, FormatError> {
         7 => Whatsit::PdfColorstack {
             stack: r.i32()?,
             cmd: (r.u()? as u8),
-            data: r.bytes()?.to_vec(),
+            data: r.bytes()?.into(),
         },
         8 => Whatsit::PdfSetmatrix {
-            data: r.bytes()?.to_vec(),
+            data: r.bytes()?.into(),
         },
         9 => Whatsit::PdfSave,
         10 => Whatsit::PdfRestore,
