@@ -207,7 +207,11 @@ class Failures(unittest.TestCase):
             "    print('raised')\n"
             "print('survived')\n" % article(r"\directlua{os.exit(3)}")
         )
-        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
+        with tempfile.TemporaryDirectory() as tmp:
+            # The build's temporary directory in it: a process that exits
+            # in the middle of a build does not remove it.
+            env = dict(os.environ, TMPDIR=tmp, TEMP=tmp, TMP=tmp)
+            r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, env=env)
         self.assertIn("survived", r.stdout, "exit status %d" % r.returncode)
 
     def test_emergency_stop(self):
