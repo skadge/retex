@@ -1,0 +1,26 @@
+% A user_defined whatsit's type set after its value keeps the value when
+% both store values the same way, as florilegium's marks do with
+% `n.user_id, n.type, n.value = id, 100, v` (Lua assigns right to left).
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+local function show(tag, n)
+  texio.write_nl(tag .. " type=" .. tostring(n.type) .. " value=" .. tostring(n.value))
+end
+local n = node.new("whatsit", "user_defined")
+n.user_id, n.type, n.value = 7, 100, 3
+show("multiple", n)
+n = node.new("whatsit", "user_defined")
+n.value = 4 n.type = 100 show("number", n)
+n.type = 100 show("again", n)
+n = node.new("whatsit", "user_defined")
+n.type = 115 n.value = "abc" n.type = 115 show("string", n)
+}
+\setbox0\hbox{\directlua{
+local n = node.new("whatsit", "user_defined")
+n.user_id, n.type, n.value = 7, 100, 5
+node.write(n)}}
+\directlua{show = nil
+for n in node.traverse(tex.box[0].list) do
+  texio.write_nl("in box: type=" .. n.type .. " value=" .. n.value)
+end}
+\end

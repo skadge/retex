@@ -2926,14 +2926,24 @@ fn set_whatsit_data(
             ) => dims[dim_index(key)] = i as i32,
             (Whatsit::PdfLinkState { state }, "value" | "objnum") => *state = i as i32,
             (Whatsit::UserDefined { user_id, .. }, "user_id") => *user_id = i as i32,
+            // LuaTeX keeps the value when the type is set after it (as
+            // `n.user_id, n.type, n.value = id, 100, v` does, right to
+            // left); a value stored another way is reinterpreted there
+            // (observed), and reset here.
             (Whatsit::UserDefined { value, .. }, "type") => {
-                *value = match i as u8 {
-                    b's' => UserValue::Str(Vec::new()),
-                    b't' => UserValue::Tokens(retex_engine::token::empty_list()),
-                    b'n' => UserValue::Nodes(NodeRef::NULL),
-                    b'l' => UserValue::Lua(0),
-                    b'a' => UserValue::Attr,
-                    _ => UserValue::Int(0),
+                let kind = |t: u8| match t {
+                    b's' | b't' | b'n' | b'l' | b'a' => t,
+                    _ => b'd',
+                };
+                if kind(i as u8) != kind(user_type(value)) {
+                    *value = match i as u8 {
+                        b's' => UserValue::Str(Vec::new()),
+                        b't' => UserValue::Tokens(retex_engine::token::empty_list()),
+                        b'n' => UserValue::Nodes(NodeRef::NULL),
+                        b'l' => UserValue::Lua(0),
+                        b'a' => UserValue::Attr,
+                        _ => UserValue::Int(0),
+                    }
                 }
             }
             (Whatsit::UserDefined { value, .. }, "value") => {
