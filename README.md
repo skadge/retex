@@ -128,6 +128,24 @@ warning: undefined reference `sec:result`
 
 More in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf).
 
+## From Python and Rust
+
+retex is also a library: documents compile in the program's own process,
+to every output format.
+
+```python
+import retex
+
+tex = retex.Retex()
+doc = tex(r"\documentclass{article}\begin{document}Hello!\end{document}")
+doc.to_pdf(); doc.to_svg(); doc.to_odt(); doc.to_html(); doc.to_markdown()
+doc.save("hello.pdf")      # diagnostics in doc.errors, doc.warnings
+```
+
+The Python package is in [crates/retex-python](crates/retex-python)
+(built with maturin); in Rust, `retex::Retex::new().compile(source)?`.
+See the manual, "retex in programs".
+
 ## Status
 
 **Status:** 1.6.0-beta.8. Large documents compile

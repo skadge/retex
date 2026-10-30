@@ -31,6 +31,7 @@ mod latex;
 mod lognorm;
 mod oracle;
 mod pgf;
+mod python;
 mod raster;
 mod svg;
 mod util;
@@ -66,6 +67,8 @@ commands:
          (cargo xtask index help for the options)
   wasm                    retex as a WebAssembly module (nightly, wasi-sdk)
          [--wasi-sdk DIR]
+  python                  the Python package: its wheel (maturin), tested in a
+         new virtual environment (uv) [--keep]
 
 The default candidate engine is target/release/retex.";
 
@@ -91,6 +94,7 @@ fn main() -> ExitCode {
         "bib" => bib::run(args),
         "index" => index::run(args),
         "wasm" => wasm::run(args),
+        "python" => python::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)

@@ -334,6 +334,15 @@ exit statuses and normalized warnings are compared. Also needs
 `docs/manual/chapters/provenance.tex` for the clean-room rules of the
 area.
 
+### The Python package
+
+```sh
+cargo xtask python         # its wheel (maturin), tested in a new virtual environment (uv)
+```
+
+Needs `maturin` and `uv` on `PATH` (`uv tool install maturin`). The
+tests are `crates/retex-python/tests/test_retex.py`.
+
 ### Windows and macOS
 
 ```sh
