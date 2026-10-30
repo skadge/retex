@@ -368,7 +368,16 @@ impl Retex {
                 continue;
             };
             match v["type"].as_str() {
-                Some("diagnostic") => diagnostics.push(diagnostic(&v)),
+                Some("diagnostic") => {
+                    let mut d = diagnostic(&v);
+                    // The build's own files by their names.
+                    if let Some(f) = &d.file
+                        && let Ok(rel) = Path::new(f).strip_prefix(dir)
+                    {
+                        d.file = Some(rel.to_string_lossy().into_owned());
+                    }
+                    diagnostics.push(d);
+                }
                 Some("finished") => finished = Some(v),
                 _ => {}
             }
