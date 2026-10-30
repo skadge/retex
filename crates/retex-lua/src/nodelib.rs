@@ -1032,17 +1032,31 @@ fn require_nodes(lua: &Lua, node: &Table) -> mlua::Result<()> {
         node.set(name, checked)?;
     }
     // node.dimensions and node.rangedimensions take glue settings or a
-    // parent before the node: nil there is fatal.
+    // parent before the node: nil there is fatal. Observed: nil after the
+    // first node is fine for node.dimensions (`node.dimensions(n, n.next)`
+    // at the end of a list, as for no stop node), fatal for
+    // node.rangedimensions.
     for name in ["dimensions", "rangedimensions"] {
         if let Ok(f) = node.get::<mlua::Function>(name) {
+            let ranged = name == "rangedimensions";
             let checked = lua.create_function(move |lua, args: MultiValue| {
-                if let Some(v) = args.iter().find(|v| {
-                    !matches!(v, Value::Integer(_) | Value::Number(_))
-                        && !matches!(v, Value::UserData(u) if u.is::<LNode>())
-                }) {
-                    return Err(crate::texlib::not_a_node(lua, v));
+                let is_node = |v: &Value| matches!(v, Value::UserData(u) if u.is::<LNode>());
+                let mut seen_node = false;
+                let mut kept = Vec::with_capacity(args.len());
+                for v in args {
+                    if matches!(v, Value::Integer(_) | Value::Number(_)) {
+                        kept.push(v);
+                    } else if is_node(&v) {
+                        seen_node = true;
+                        kept.push(v);
+                    } else if matches!(v, Value::Nil) && seen_node && !ranged {
+                        // As if absent: the arguments after it are ignored.
+                        break;
+                    } else {
+                        return Err(crate::texlib::not_a_node(lua, &v));
+                    }
                 }
-                f.call::<MultiValue>(args)
+                f.call::<MultiValue>(MultiValue::from_iter(kept))
             })?;
             node.set(name, checked)?;
         }
@@ -2481,13 +2495,19 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         t,
         "effective_glue",
         |lua, (g, parent): (Value, Value)| {
-            let (Some(g), Some(b)) = (to_ref(&g), to_ref(&parent)) else {
+            let Some(g) = to_ref(&g) else {
                 return Ok(Value::Nil);
             };
+            let parent = to_ref(&parent);
             with_engine(lua, |e| {
                 let spec = match &e.nodes.get(g).data {
                     NodeData::Glue { spec, .. } => *spec,
                     _ => return Value::Nil,
+                };
+                // Observed: without a parent, the natural width, an
+                // integer (with one, a float).
+                let Some(b) = parent else {
+                    return Value::Integer(spec.width.into());
                 };
                 let Some(bx) = e.nodes.box_data(b) else {
                     return Value::Number(spec.width.into());

@@ -1,0 +1,26 @@
+% node.dimensions with nil arguments, as LuaTeX treats them: nil after
+% the first node is as if absent (`node.dimensions(n, n.next)` at the end
+% of a list); node.effective_glue without a parent gives the natural
+% width, an integer. nil in place of the node stops the run (the last
+% test).
+\catcode`\{=1 \catcode`\}=2
+\setbox0\hbox{\kern1pt\hskip2pt plus 1fil\kern3pt}
+\setbox2\hbox to 10pt{\unhcopy0}
+\directlua{
+local b = tex.box[2]
+local h = b.list
+local t = node.tail(h)
+local g = h.next
+local function w(s, v) texio.write_nl(s .. " => " .. tostring(v)) end
+w("dimensions(t, t.next)", node.dimensions(t, t.next))
+w("dimensions(h, nil)", node.dimensions(h, nil))
+w("dimensions(h, nil, nil)", node.dimensions(h, nil, nil))
+w("dimensions(b, h, nil)", node.dimensions(b, h, nil))
+w("dimensions(1, 1, 0, h, nil)", node.dimensions(1, 1, 0, h, nil))
+w("effective_glue(g, b)", node.effective_glue(g, b))
+w("effective_glue(g)", node.effective_glue(g))
+w("effective_glue(g, nil)", node.effective_glue(g, nil))
+w("direct.effective_glue(g)", node.direct.effective_glue(node.direct.todirect(g)))
+}
+\directlua{node.dimensions(1, 1, 0, nil)}
+\end

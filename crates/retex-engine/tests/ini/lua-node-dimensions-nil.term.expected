@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+(./lua-node-dimensions-nil.tex
+dimensions(t, t.next) => 196608
+dimensions(h, nil) => 393216
+dimensions(h, nil, nil) => 393216
+dimensions(b, h, nil) => 655360
+dimensions(1, 1, 0, h, nil) => 393216
+effective_glue(g, b) => 393216.0
+effective_glue(g) => 131072
+effective_glue(g, nil) => 131072
+direct.effective_glue(g) => 131072
+! error:  (node lib): lua <node> expected, not an object with type nil
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
