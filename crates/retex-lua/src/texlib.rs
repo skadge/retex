@@ -861,6 +861,22 @@ fn split_global(args: MultiValue) -> (bool, Vec<Value>) {
     (global, v)
 }
 
+/// Splits the prefix off arguments that are more than `n`: whatever the
+/// first is, `"global"` making the assignment global (observed:
+/// `tex.setattribute(nil, n, v)`, as luatexja calls it, and
+/// `tex.setcount("local", n, v)` are local assignments).
+fn split_prefix(args: MultiValue, n: usize) -> (bool, Vec<Value>) {
+    let mut v: Vec<Value> = args.into_iter().collect();
+    if v.len() <= n {
+        return (false, v);
+    }
+    let first = v.remove(0);
+    (
+        matches!(first, Value::String(s) if s.as_bytes() == b"global"),
+        v,
+    )
+}
+
 fn lua_to_val(lua: &Lua, kind: Reg, v: &Value) -> mlua::Result<Val> {
     Ok(match kind {
         Reg::Count | Reg::Dimen | Reg::Attr => Val::Int(match v {
@@ -940,7 +956,7 @@ pub(crate) fn not_a_node(lua: &Lua, v: &Value) -> mlua::Error {
 }
 
 fn set_register(lua: &Lua, kind: Reg, args: MultiValue) -> mlua::Result<()> {
-    let (global, v) = split_global(args);
+    let (global, v) = split_prefix(args, 2);
     if v.len() < 2 {
         return Err(mlua::Error::runtime("register and value expected"));
     }

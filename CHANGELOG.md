@@ -27,6 +27,9 @@ retex as a library, from Rust and Python; a native datatool test.
   ProfCollege's subset benchmark 16% fewer instructions, the same PDF.
 * Lua: the `zlib` library (compress, decompress, checksums, stream
   objects), which lualibs reads when luatexja loads it (#6).
+* Lua: the register setters (`tex.setattribute`, `tex.setcount`, …)
+  take any first argument of three as the prefix, `"global"` or not
+  (luatexja passes `nil`).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

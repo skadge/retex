@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+(./lua-set-prefix.tex
+attr nil true 3
+attr false true 4
+attr float true 6
+count nil true 3
+dimen nil true 3
+attr local true 7
+attr x true 9
+toks nil true abc
+after group 0 11 0)
+No pages of output.
+Transcript written on lua-set-prefix.log.
