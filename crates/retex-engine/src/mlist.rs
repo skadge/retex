@@ -2226,17 +2226,25 @@ impl Engine {
         let opts = self.nodes.noad(q).map_or(0, |n| n.options);
         let supk = self.take_field(q, Field::Sup);
         let subk = self.take_field(q, Field::Sub);
+        // OpenType math kerns apply between a character nucleus and its
+        // scripts.
+        let base = (!p.is_null())
+            .then(|| self.nodes.glyph(p).map(|g| (g.font, g.chr)))
+            .flatten();
+        // Observed: LuaTeX takes a character script's kerns from the
+        // font of the current size, not the script's (and so without its
+        // script variant); looking it up reports undefined families.
+        let (mut sup_char, mut sub_char) = (Some(None), Some(None));
         if !p.is_null() && self.nodes.is_glyph(p) {
-            // LuaTeX looks at character scripts in the current size (for
-            // OpenType math kerns), which reports undefined families.
-            for k in [supk, subk] {
-                if !k.is_null() && self.nodes.id(k) == id::MATH_CHAR {
-                    let _ = self.fetch(k);
+            for (k, slot) in [(supk, &mut sup_char), (subk, &mut sub_char)] {
+                if !k.is_null() {
+                    *slot = self.kerning_char(k);
                 }
             }
         }
         let script_space = self.math_par(mp::SPACE_AFTER_SCRIPT);
         let x;
+        let mut pre_kern = 0;
         if supk.is_null() {
             // A subscript without superscript.
             let st = if opts & noad_opt::NO_SUB_SCRIPT == noad_opt::NO_SUB_SCRIPT {
@@ -2260,6 +2268,10 @@ impl Engine {
             }
             if let Some(b) = self.nodes.box_data_mut(x) {
                 b.shift = shift_down;
+            }
+            let k = self.sub_kern(base, sub_char, shift_down);
+            if k != 0 {
+                pre_kern = k;
             }
         } else {
             let st = if opts & noad_opt::NO_SUPER_SCRIPT == noad_opt::NO_SUPER_SCRIPT {
@@ -2285,6 +2297,7 @@ impl Engine {
                 if let Some(b) = self.nodes.box_data_mut(sx) {
                     b.shift = -shift_up;
                 }
+                pre_kern = self.sup_kern(base, sup_char, shift_up);
                 x = sx;
             } else {
                 let st = if opts & noad_opt::NO_SUB_SCRIPT == noad_opt::NO_SUB_SCRIPT {
@@ -2312,8 +2325,12 @@ impl Engine {
                         shift_down -= clr;
                     }
                 }
+                // Observed: the subscript's kern goes before the scripts,
+                // and the superscript moves by the difference.
+                let sup_k = self.sup_kern(base, sup_char, shift_up);
+                pre_kern = self.sub_kern(base, sub_char, shift_down);
                 if let Some(b) = self.nodes.box_data_mut(sx) {
-                    b.shift = delta;
+                    b.shift = delta + sup_k - pre_kern;
                 }
                 let p = self.new_kern_node((shift_up - xd) - (yh - shift_down), kern_sub::FONT);
                 self.nodes.link(sx, p);
@@ -2325,6 +2342,13 @@ impl Engine {
                 }
             }
         }
+        let x = if pre_kern != 0 {
+            let k = self.new_kern_node(pre_kern, kern_sub::FONT);
+            self.nodes.link(k, x);
+            k
+        } else {
+            x
+        };
         let nh = self.get_new_hlist(q);
         if nh.is_null() {
             self.set_new_hlist(q, x);
@@ -2332,6 +2356,104 @@ impl Engine {
             let t = self.nodes.tail_of(nh);
             self.nodes.link(t, x);
         }
+    }
+
+    /// The character whose kerns a script kernel `k` gets, in the font of
+    /// the current size (observed): a character's own; for a sub-list,
+    /// that of its first noad's character, kerns and glue skipped (none if
+    /// that noad's nucleus is not a character). `None` if the character's
+    /// font is not an OpenType math font, which leaves out the base's kern
+    /// too (`\mathrm{1}` as a subscript).
+    fn kerning_char(&mut self, k: NodeRef) -> Option<Option<(u32, u32)>> {
+        let mut k = k;
+        loop {
+            match self.nodes.id(k) {
+                id::MATH_CHAR => {
+                    let Some((f, c, _)) = self.fetch(k) else {
+                        return Some(None);
+                    };
+                    return self.is_opentype_math_font(f).then_some(Some((f, c)));
+                }
+                id::SUB_MLIST => {
+                    let mut q = self.nodes.list_ptr_kernel(k);
+                    while !q.is_null() && matches!(self.nodes.id(q), id::KERN | id::GLUE) {
+                        q = self.nodes.next(q);
+                    }
+                    if q.is_null() || self.nodes.id(q) != id::NOAD {
+                        return Some(None);
+                    }
+                    k = self.noad_field(q, Field::Nucleus);
+                    if k.is_null() {
+                        return Some(None);
+                    }
+                }
+                _ => return Some(None),
+            }
+        }
+    }
+
+    /// The OpenType math kern of corner `corner` of character `c` in font
+    /// `f` at height `h`.
+    fn math_kern(&self, f: u32, c: u32, corner: usize, h: i32) -> i32 {
+        self.math_char(f, c)
+            .and_then(|m| m.kerns.as_ref())
+            .and_then(|k| k[corner].as_ref())
+            .map_or(0, |k| k.at(h))
+    }
+
+    /// The kern between base character `base` and a superscript raised by
+    /// `shift_up`, character `script` (in the font of the current size):
+    /// the smaller of the sums of the base's top right and the script's
+    /// bottom left kerns, at the script's bottom and at the base's top.
+    /// Observed: both kerns are taken at the same height, relative to the
+    /// base's baseline, and the script's bottom is that of the character
+    /// in the current size (the OpenType specification measures the
+    /// script's kern from its own baseline).
+    fn sup_kern(
+        &self,
+        base: Option<(u32, u32)>,
+        script: Option<Option<(u32, u32)>>,
+        shift_up: i32,
+    ) -> i32 {
+        use crate::fonts::MathKern as K;
+        let (Some((bf, bc)), Some(script)) = (base, script) else {
+            return 0;
+        };
+        let bh = self.fonts.char_metrics(bf, bc).map_or(0, |m| m.height);
+        let sd = script.map_or(0, |(f, c)| {
+            self.fonts.char_metrics(f, c).map_or(0, |m| m.depth)
+        });
+        let at = |h: i32| {
+            self.math_kern(bf, bc, K::TOP_RIGHT, h)
+                + script.map_or(0, |(f, c)| self.math_kern(f, c, K::BOTTOM_LEFT, h))
+        };
+        at(shift_up - sd).min(at(bh))
+    }
+
+    /// The kern between base character `base` and a subscript lowered by
+    /// `shift_down`, character `script`: the smaller of the sums of the
+    /// base's bottom right and the script's top left kerns, at the
+    /// script's top and at the base's bottom (as for [`Self::sup_kern`],
+    /// both at the same height).
+    fn sub_kern(
+        &self,
+        base: Option<(u32, u32)>,
+        script: Option<Option<(u32, u32)>>,
+        shift_down: i32,
+    ) -> i32 {
+        use crate::fonts::MathKern as K;
+        let (Some((bf, bc)), Some(script)) = (base, script) else {
+            return 0;
+        };
+        let bd = self.fonts.char_metrics(bf, bc).map_or(0, |m| m.depth);
+        let sh = script.map_or(0, |(f, c)| {
+            self.fonts.char_metrics(f, c).map_or(0, |m| m.height)
+        });
+        let at = |h: i32| {
+            self.math_kern(bf, bc, K::BOTTOM_RIGHT, h)
+                + script.map_or(0, |(f, c)| self.math_kern(f, c, K::TOP_LEFT, h))
+        };
+        at(sh - shift_down).min(at(-bd))
     }
 
     /// The box of `\Uvextensible`, as observed in LuaTeX: without a

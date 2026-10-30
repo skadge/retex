@@ -284,6 +284,43 @@ pub struct MathCharInfo {
     pub vert: Option<std::rc::Rc<[ExtPart]>>,
     /// Horizontal extensible parts, left first.
     pub horiz: Option<std::rc::Rc<[ExtPart]>>,
+    /// The OpenType math kerns of the four corners, if any.
+    pub kerns: Option<std::rc::Rc<MathKerns>>,
+}
+
+/// The math kerns of a character's corners, in the order of
+/// [`MathKerns::TOP_RIGHT`] and the following constants.
+pub type MathKerns = [Option<MathKern>; 4];
+
+/// An OpenType math kern table, in scaled points: `values[i]` applies
+/// from `heights[i - 1]` (included) up to `heights[i]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MathKern {
+    /// The correction heights, lowest first.
+    pub heights: Vec<i32>,
+    /// The kerns, one more than the heights.
+    pub values: Vec<i32>,
+}
+
+impl MathKern {
+    /// The top right corner's index in [`MathKerns`].
+    pub const TOP_RIGHT: usize = 0;
+    /// The top left corner's index.
+    pub const TOP_LEFT: usize = 1;
+    /// The bottom right corner's index.
+    pub const BOTTOM_RIGHT: usize = 2;
+    /// The bottom left corner's index.
+    pub const BOTTOM_LEFT: usize = 3;
+
+    /// The kern at height `h` (OpenType specification, `MathKern`).
+    pub fn at(&self, h: i32) -> i32 {
+        let i = self.heights.iter().take_while(|&&x| h >= x).count();
+        self.values
+            .get(i)
+            .or(self.values.last())
+            .copied()
+            .unwrap_or(0)
+    }
 }
 
 /// Named OpenType math constants (luaotfload's `MathConstants`).

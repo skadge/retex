@@ -1,0 +1,125 @@
+% OpenType math kerns between a character and its scripts (tests/otf.rs):
+% single and height-dependent kerns, group scripts, both scripts, three
+% styles. otf-mathkern.expected is lualatex's \showbox output.
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{Erewhon-Math.otf}
+\setmathfont{STIXTwoMath-Regular.otf}[version=stix]
+\setmathfont{IBMPlexMath-Regular.otf}[version=plex]
+\setmathfont{Garamond-Math.otf}[version=garamond]
+\begin{document}
+\showboxdepth=20 \showboxbreadth=500
+\setbox1\hbox{\mathversion{normal}$\textstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\textstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{normal}$\scriptstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\textstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\scriptstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\textstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{plex}$\scriptstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\textstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle f_x$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle d_1$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle V_j$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle A_x^1$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle P_x^2$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle V^x$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle f_x^2$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle A_{12}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle A_{x1}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle A_{(1)}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle A_{\mathrm{1}}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle A_{\,1}$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle T_j^A$}\showbox1
+\setbox1\hbox{\mathversion{garamond}$\scriptstyle W_y$}\showbox1
+\setbox1\hbox{\mathversion{stix}$\displaystyle \int_a^b \sum\nolimits_i^n \int\nolimits_0^1$}\showbox1
+\end{document}

@@ -1026,6 +1026,7 @@ fn convert_math_chars(
     mc: HashMap<u32, retex_font::texfont::MathChar>,
 ) -> HashMap<u32, retex_engine::fonts::MathCharInfo> {
     use retex_engine::fonts::{ExtPart, MathCharInfo};
+    use retex_font::texfont::round_sp;
     let parts = |v: &Option<Vec<retex_font::texfont::MathPart>>| {
         v.as_ref().map(|ps| {
             ps.iter()
@@ -1048,6 +1049,14 @@ fn convert_math_chars(
                     top_accent: m.top_accent.map(retex_font::texfont::round_sp),
                     vert: parts(&m.vert),
                     horiz: parts(&m.horiz),
+                    kerns: m.kerns.map(|k| {
+                        Rc::new(k.map(|c| {
+                            c.map(|c| retex_engine::fonts::MathKern {
+                                heights: c.heights.iter().map(|&h| round_sp(h)).collect(),
+                                values: c.values.iter().map(|&v| round_sp(v)).collect(),
+                            })
+                        }))
+                    }),
                 },
             )
         })

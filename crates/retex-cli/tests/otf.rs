@@ -384,6 +384,32 @@ fn assemblies_at_least_their_smallest_size() {
     );
 }
 
+/// OpenType math kerns between a character and its sub- and superscripts
+/// (`MathKernInfo`), with fonts whose kerns are single values (Erewhon,
+/// Garamond) or depend on the height (STIX Two, IBM Plex), as lualatex's
+/// (`otf-mathkern.expected`).
+#[test]
+fn math_kerns_of_scripts() {
+    for f in [
+        "Erewhon-Math.otf",
+        "STIXTwoMath-Regular.otf",
+        "IBMPlexMath-Regular.otf",
+        "Garamond-Math.otf",
+    ] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-mathkern", |l| {
+        l.starts_with('.') || l.starts_with("> \\box")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-mathkern.expected")).unwrap(),
+    );
+}
+
 /// Runs `retex --compat=lualatex` on `tests/data/<name>.tex` and returns
 /// the lines of its log that `keep` selects (from `\showbox`).
 fn showboxes(name: &str, keep: impl Fn(&str) -> bool) -> String {

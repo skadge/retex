@@ -1,0 +1,946 @@
+.otf,Style=MathScript},{Size=-6.25,Font=Erewhon-Math.otf,Style=MathScriptScript
+.otf,Style=MathScript},{Size=-6.25,Font=Erewhon-Math.otf,Style=MathScriptScript
+.otf,Style=MathScript},{Size=-6.25,Font=Erewhon-Math.otf,Style=MathScriptScript
+.
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑓
+.\kern-2.0 (font)
+.\hbox(3.304+0.077)x4.688, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑑
+.\kern-0.7 (font)
+.\hbox(4.473+0.0)x4.149, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑉
+.\kern-1.5 (font)
+.\hbox(4.711+1.589)x3.141, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝐴
+.\kern-0.22 (font)
+.\vbox(10.673+0.077)x4.769, shifted 2.2, direction TLT
+..\hbox(4.473+0.0)x4.149, shifted 0.62, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 1
+..\kern2.896 (font)
+..\hbox(3.304+0.077)x4.688, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑃
+.\kern-1.0 (font)
+.\vbox(10.673+0.077)x5.769, shifted 2.2, direction TLT
+..\hbox(4.473+0.0)x4.149, shifted 1.62, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 2
+..\kern2.896 (font)
+..\hbox(3.304+0.077)x4.688, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑉
+.\kern0.42 (italic)
+.\kern0.55 (font)
+.\hbox(3.304+0.077)x4.688, shifted -4.0, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑓
+.\kern-2.0 (font)
+.\vbox(10.673+0.077)x6.46901, shifted 2.2, direction TLT
+..\hbox(4.473+0.0)x4.149, shifted 2.32, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 2
+..\kern2.896 (font)
+..\hbox(3.304+0.077)x4.688, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝐴
+.\kern-0.22 (font)
+.\hbox(4.473+0.0)x7.698, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 1
+..\TU/Erewhon-Math.otf(1)/m/n/7 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝐴
+.\kern-0.22 (font)
+.\hbox(4.473+0.077)x8.391, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 𝑥
+..\kern0.154 (italic)
+..\TU/Erewhon-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝐴
+.\kern-0.22 (font)
+.\hbox(5.026+1.316)x9.455, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 (
+..\TU/Erewhon-Math.otf(1)/m/n/7 1
+..\TU/Erewhon-Math.otf(1)/m/n/7 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝐴
+.\hbox(4.648+0.0)x4.58301, shifted 2.2, direction TLT
+..\TU/lmr/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝐴
+.\kern-0.22 (font)
+.\hbox(4.473+0.0)x5.31566, shifted 2.2, direction TLT
+..\glue 1.16666
+..\TU/Erewhon-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑇
+.\kern-1.2 (font)
+.\vbox(11.461+1.589)x7.235, shifted 2.911, direction TLT
+..\hbox(4.55+0.0)x5.115, shifted 2.12, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+..\kern2.2 (font)
+..\hbox(4.711+1.589)x3.141, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/10 𝑊
+.\kern-1.5 (font)
+.\hbox(3.304+1.589)x4.44301, shifted 2.2, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/7 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑓
+.\hbox(2.36+0.055)x3.385, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑑
+.\hbox(3.195+0.0)x2.995, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑉
+.\hbox(3.37+1.135)x2.29, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+.\vbox(7.535+0.055)x3.385, shifted 1.54, direction TLT
+..\hbox(3.195+0.0)x2.995, shifted 0.308, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 1
+..\kern1.98 (font)
+..\hbox(2.36+0.055)x3.385, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑃
+.\vbox(7.535+0.055)x3.485, shifted 1.54, direction TLT
+..\hbox(3.195+0.0)x2.995, shifted 0.49, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 2
+..\kern1.98 (font)
+..\hbox(2.36+0.055)x3.385, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑉
+.\kern0.406 (italic)
+.\hbox(2.36+0.055)x3.385, shifted -2.8, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑓
+.\vbox(7.535+0.055)x3.385, shifted 1.54, direction TLT
+..\hbox(3.195+0.0)x2.995, shifted 0.224, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 2
+..\kern1.98 (font)
+..\hbox(2.36+0.055)x3.385, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+.\hbox(3.195+0.0)x5.56999, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 1
+..\TU/Erewhon-Math.otf(1)/m/n/5 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+.\hbox(3.195+0.055)x6.06999, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 𝑥
+..\kern0.11 (italic)
+..\TU/Erewhon-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+.\hbox(3.595+0.945)x6.745, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 (
+..\TU/Erewhon-Math.otf(1)/m/n/5 1
+..\TU/Erewhon-Math.otf(1)/m/n/5 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+.\hbox(3.33+0.0)x3.825, shifted 1.54, direction TLT
+..\TU/lmr/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝐴
+.\hbox(3.195+0.0)x3.82831, shifted 1.54, direction TLT
+..\glue 0.83331
+..\TU/Erewhon-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑇
+.\vbox(8.15999+1.135)x4.093, shifted 2.10999, direction TLT
+..\hbox(3.25+0.0)x3.645, shifted 0.448, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 𝐴
+..\kern1.54 (font)
+..\hbox(3.37+1.135)x2.29, direction TLT
+...\TU/Erewhon-Math.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Erewhon-Math.otf(1)/m/n/7 𝑊
+.\hbox(2.36+1.135)x3.34999, shifted 1.54, direction TLT
+..\TU/Erewhon-Math.otf(1)/m/n/5 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑓
+.\kern-1.99 (font)
+.\hbox(3.619+0.07)x4.845, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑑
+.\hbox(4.669+0.0)x3.963, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑉
+.\kern-3.65 (font)
+.\hbox(5.033+1.582)x3.64099, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝐴
+.\vbox(10.36902+0.07)x4.845, shifted 2.1, direction TLT
+..\hbox(4.669+0.0)x3.963, shifted -0.7, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+..\kern2.08101 (font)
+..\hbox(3.619+0.07)x4.845, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑃
+.\kern-2.19 (font)
+.\vbox(10.39702+0.07)x6.608, shifted 2.1, direction TLT
+..\hbox(4.697+0.0)x4.068, shifted 2.54001, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 2
+..\kern2.08101 (font)
+..\hbox(3.619+0.07)x4.845, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑉
+.\kern1.0 (italic)
+.\hbox(3.619+0.07)x4.845, shifted -3.6, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑓
+.\kern-1.99 (font)
+.\vbox(10.39702+0.07)x6.258, shifted 2.1, direction TLT
+..\hbox(4.697+0.0)x4.068, shifted 2.19, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 2
+..\kern2.08101 (font)
+..\hbox(3.619+0.07)x4.845, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(4.697+0.0)x7.631, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(4.669+0.07)x8.47801, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑥
+..\kern0.07 (italic)
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(5.509+1.435)x9.80101, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 (
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(4.669+0.0)x3.963, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(4.669+0.0)x5.12965, shifted 2.1, direction TLT
+..\glue 1.16666
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑇
+.\kern-2.43 (font)
+.\vbox(11.496+1.582)x10.18399, shifted 2.733, direction TLT
+..\hbox(4.963+0.0)x5.944, shifted 4.23999, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+..\kern1.5 (font)
+..\hbox(5.033+1.582)x3.64099, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/10 𝑊
+.\kern-1.8 (font)
+.\hbox(3.633+1.526)x4.523, shifted 2.1, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑓
+.\kern-0.301 (font)
+.\hbox(2.75+0.06)x3.64, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑑
+.\hbox(3.445+0.0)x3.08499, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑉
+.\kern-0.56 (font)
+.\hbox(3.84+1.165)x2.785, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+.\kern-0.301 (font)
+.\vbox(7.43501+0.06)x3.64, shifted 1.47, direction TLT
+..\hbox(3.445+0.0)x3.08499, shifted -0.126, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+..\kern1.24 (font)
+..\hbox(2.75+0.06)x3.64, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑃
+.\kern-0.301 (font)
+.\vbox(7.455+0.06)x3.64, shifted 1.47, direction TLT
+..\hbox(3.465+0.0)x3.075, shifted 0.54599, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 2
+..\kern1.24 (font)
+..\hbox(2.75+0.06)x3.64, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑉
+.\kern0.77 (italic)
+.\hbox(2.75+0.06)x3.64, shifted -2.52, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑓
+.\kern-0.301 (font)
+.\vbox(7.455+0.06)x3.64, shifted 1.47, direction TLT
+..\hbox(3.465+0.0)x3.075, shifted 0.371, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 2
+..\kern1.24 (font)
+..\hbox(2.75+0.06)x3.64, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.465+0.0)x5.87999, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+.\kern-0.301 (font)
+.\hbox(3.445+0.06)x6.545, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑥
+..\kern0.1 (italic)
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(4.185+1.105)x7.655, shifted 1.609, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 (
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.445+0.0)x3.08499, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.445+0.0)x3.9183, shifted 1.47, direction TLT
+..\glue 0.83331
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑇
+.\kern-0.56 (font)
+.\vbox(8.58+1.165)x5.62999, shifted 2.23, direction TLT
+..\hbox(3.69+0.0)x4.545, shifted 1.08499, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝐴
+..\kern1.05 (font)
+..\hbox(3.84+1.165)x2.785, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑊
+.\kern-0.161 (font)
+.\hbox(2.75+1.17)x3.545, shifted 1.47, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/5 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑓
+.\hbox(3.969+0.091)x5.34799, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑑
+.\hbox(5.236+0.0)x5.558, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑉
+.\kern-2.63 (font)
+.\hbox(5.6+1.589)x4.095, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝐴
+.\vbox(12.006+0.091)x5.34799, shifted 2.0, direction TLT
+..\hbox(5.236+0.0)x5.558, shifted -1.23, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+..\kern2.80101 (font)
+..\hbox(3.969+0.091)x5.34799, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑃
+.\kern-3.06 (font)
+.\vbox(12.097+0.091)x8.618, shifted 2.0, direction TLT
+..\hbox(5.327+0.0)x5.558, shifted 3.06, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 2
+..\kern2.80101 (font)
+..\hbox(3.969+0.091)x5.34799, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑉
+.\kern1.24 (italic)
+.\hbox(3.969+0.091)x5.34799, shifted -4.77, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑓
+.\vbox(12.097+0.091)x7.508, shifted 2.0, direction TLT
+..\hbox(5.327+0.0)x5.558, shifted 1.95, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 2
+..\kern2.80101 (font)
+..\hbox(3.969+0.091)x5.34799, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(5.327+0.0)x10.696, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(5.236+0.091)x10.486, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑥
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(5.446+1.085)x10.16399, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 (
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(5.236+0.0)x5.558, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝐴
+.\hbox(5.236+0.0)x6.72466, shifted 2.0, direction TLT
+..\glue 1.16666
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑇
+.\kern-3.46 (font)
+.\vbox(13.476+1.589)x10.662, shifted 3.47, direction TLT
+..\hbox(5.236+0.0)x6.202, shifted 4.46, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+..\kern2.64 (font)
+..\hbox(5.6+1.589)x4.095, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/10 𝑊
+.\kern-2.19 (font)
+.\hbox(3.878+1.589)x5.341, shifted 2.0, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑓
+.\hbox(2.835+0.065)x3.81401, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑑
+.\hbox(3.74+0.0)x3.964, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑉
+.\kern-2.06499 (font)
+.\hbox(4.0+1.135)x2.919, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+.\vbox(8.479+0.065)x3.81401, shifted 1.4, direction TLT
+..\hbox(3.74+0.0)x3.964, shifted -0.994, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+..\kern1.90399 (font)
+..\hbox(2.835+0.065)x3.81401, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑃
+.\kern-2.408 (font)
+.\vbox(8.54399+0.065)x6.37201, shifted 1.4, direction TLT
+..\hbox(3.805+0.0)x3.964, shifted 2.408, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 2
+..\kern1.90399 (font)
+..\hbox(2.835+0.065)x3.81401, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑉
+.\kern0.847 (italic)
+.\hbox(2.835+0.065)x3.81401, shifted -3.339, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑓
+.\vbox(8.54399+0.065)x5.35701, shifted 1.4, direction TLT
+..\hbox(3.805+0.0)x3.964, shifted 1.393, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 2
+..\kern1.90399 (font)
+..\hbox(2.835+0.065)x3.81401, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.805+0.0)x7.634, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.74+0.065)x7.48401, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑥
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.89+0.775)x7.25401, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 (
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.74+0.0)x3.964, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝐴
+.\hbox(3.74+0.0)x4.79732, shifted 1.4, direction TLT
+..\glue 0.83331
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑇
+.\kern-2.723 (font)
+.\vbox(9.58801+1.135)x7.81201, shifted 2.509, direction TLT
+..\hbox(3.74+0.0)x4.42401, shifted 3.388, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝐴
+..\kern1.848 (font)
+..\hbox(4.0+1.135)x2.919, direction TLT
+...\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/IBMPlexMath-Regular.otf(1)/m/n/7 𝑊
+.\kern-1.75 (font)
+.\hbox(2.77+1.135)x3.809, shifted 1.4, direction TLT
+..\TU/IBMPlexMath-Regular.otf(1)/m/n/5 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑓
+.\kern-2.63 (font)
+.\hbox(2.919+0.098)x4.042, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑑
+.\kern-0.53 (font)
+.\hbox(4.459+0.021)x3.923, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑉
+.\kern-2.67 (font)
+.\hbox(4.326+2.03)x3.51, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝐴
+.\kern-0.91 (font)
+.\vbox(11.259+0.098)x4.83301, shifted 2.5, direction TLT
+..\hbox(4.459+0.021)x3.923, shifted 0.91, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 1
+..\kern3.86 (font)
+..\hbox(2.919+0.098)x4.042, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑃
+.\kern-2.58 (font)
+.\vbox(11.21+0.098)x6.503, shifted 2.5, direction TLT
+..\hbox(4.41+0.021)x3.923, shifted 2.58, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 2
+..\kern3.86 (font)
+..\hbox(2.919+0.098)x4.042, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑉
+.\hbox(2.919+0.098)x4.042, shifted -4.3, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑓
+.\kern-2.63 (font)
+.\vbox(11.21+0.098)x6.55301, shifted 2.5, direction TLT
+..\hbox(4.41+0.021)x3.923, shifted 2.63, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 2
+..\kern3.86 (font)
+..\hbox(2.919+0.098)x4.042, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝐴
+.\kern-0.49 (font)
+.\hbox(4.459+0.021)x7.34601, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 1
+..\TU/Garamond-Math.otf(1)/m/n/7 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝐴
+.\kern-0.91 (font)
+.\hbox(4.459+0.098)x7.46501, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 𝑥
+..\TU/Garamond-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝐴
+.\kern-0.36 (font)
+.\hbox(4.97+1.47)x9.173, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 (
+..\TU/Garamond-Math.otf(1)/m/n/7 1
+..\TU/Garamond-Math.otf(1)/m/n/7 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝐴
+.\kern-0.49 (font)
+.\hbox(4.459+0.021)x3.923, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝐴
+.\kern-0.49 (font)
+.\hbox(4.459+0.021)x5.08966, shifted 2.5, direction TLT
+..\glue 1.16666
+..\TU/Garamond-Math.otf(1)/m/n/7 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑇
+.\kern-2.28 (font)
+.\vbox(11.593+2.03)x7.81999, shifted 2.561, direction TLT
+..\hbox(4.732+0.035)x5.54, shifted 2.28, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+..\kern2.5 (font)
+..\hbox(4.326+2.03)x3.51, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/7 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/10 𝑊
+.\kern-2.42 (font)
+.\hbox(2.975+2.03)x3.741, shifted 2.5, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/7 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑓
+.\kern-1.827 (font)
+.\hbox(2.095+0.07)x2.92001, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑑
+.\kern-0.392 (font)
+.\hbox(3.185+0.015)x2.79501, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑉
+.\kern-1.869 (font)
+.\hbox(3.115+1.45)x2.54001, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+.\kern-0.623 (font)
+.\vbox(7.94499+0.07)x3.41801, shifted 1.75, direction TLT
+..\hbox(3.185+0.015)x2.79501, shifted 0.623, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 1
+..\kern2.65 (font)
+..\hbox(2.095+0.07)x2.92001, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑃
+.\kern-1.81299 (font)
+.\vbox(7.90999+0.07)x4.608, shifted 1.75, direction TLT
+..\hbox(3.15+0.015)x2.79501, shifted 1.81299, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 2
+..\kern2.65 (font)
+..\hbox(2.095+0.07)x2.92001, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑉
+.\hbox(2.095+0.07)x2.92001, shifted -3.01, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑓
+.\kern-1.827 (font)
+.\vbox(7.90999+0.07)x4.62201, shifted 1.75, direction TLT
+..\hbox(3.15+0.015)x2.79501, shifted 1.827, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 2
+..\kern2.65 (font)
+..\hbox(2.095+0.07)x2.92001, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 𝑥
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+.\kern-0.315 (font)
+.\hbox(3.185+0.015)x5.24002, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 1
+..\TU/Garamond-Math.otf(1)/m/n/5 2
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+.\kern-0.623 (font)
+.\hbox(3.185+0.07)x5.36502, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 𝑥
+..\TU/Garamond-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+.\kern-0.238 (font)
+.\hbox(3.55+1.05)x6.54501, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 (
+..\TU/Garamond-Math.otf(1)/m/n/5 1
+..\TU/Garamond-Math.otf(1)/m/n/5 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+.\kern-0.315 (font)
+.\hbox(3.185+0.015)x2.79501, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝐴
+.\kern-0.315 (font)
+.\hbox(3.185+0.015)x3.62833, shifted 1.75, direction TLT
+..\glue 0.83331
+..\TU/Garamond-Math.otf(1)/m/n/5 1
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑇
+.\kern-1.59601 (font)
+.\vbox(8.265+1.45)x5.60602, shifted 1.88, direction TLT
+..\hbox(3.375+0.025)x4.01001, shifted 1.59601, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 𝐴
+..\kern1.75 (font)
+..\hbox(3.115+1.45)x2.54001, direction TLT
+...\TU/Garamond-Math.otf(1)/m/n/5 𝑗
+.\mathoff
+> \box1=
+.\mathon
+.\TU/Garamond-Math.otf(1)/m/n/7 𝑊
+.\kern-1.694 (font)
+.\hbox(2.14+1.45)x2.725, shifted 1.75, direction TLT
+..\TU/Garamond-Math.otf(1)/m/n/5 𝑦
+.\mathoff
+> \box1=
+.\mathon
+.\hbox(14.29+9.17)x10.32, shifted -0.02, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/10 󰄸
+.\kern-5.4 (font)
+.\vbox(27.982+0.098)x9.94398, shifted 10.75, direction TLT
+..\hbox(5.222+0.091)x4.54399, shifted 5.4, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑏
+..\kern19.04999 (font)
+..\hbox(3.619+0.098)x4.663, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑎
+.\glue(\thinmuskip) 1.66663
+.\hbox(9.19+4.06)x11.12, shifted -0.015, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/10 󰄝
+.\vbox(16.169+0.063)x4.978, shifted 5.645, direction TLT
+..\hbox(3.619+0.07)x4.978, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑛
+..\kern7.44699 (font)
+..\hbox(5.033+0.063)x2.68199, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 𝑖
+.\glue(\thinmuskip) 1.66663
+.\hbox(14.29+9.17)x10.32, shifted -0.02, direction TLT
+..\TU/STIXTwoMath-Regular.otf(1)/m/n/10 󰄸
+.\kern-5.4 (font)
+.\vbox(27.429+0.091)x9.36299, shifted 10.75, direction TLT
+..\hbox(4.669+0.0)x3.963, shifted 5.4, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 1
+..\kern18.077 (font)
+..\hbox(4.683+0.091)x4.45999, direction TLT
+...\TU/STIXTwoMath-Regular.otf(1)/m/n/7 0
+.\mathoff

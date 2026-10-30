@@ -649,6 +649,19 @@ pub struct MathChar {
     pub vert: Option<Vec<MathPart>>,
     /// Horizontal extensible parts, left first.
     pub horiz: Option<Vec<MathPart>>,
+    /// The math kerns of the four corners (top right, top left, bottom
+    /// right, bottom left), if the glyph has any.
+    pub kerns: Option<Box<[Option<MathKern>; 4]>>,
+}
+
+/// A math kern table, scaled (unrounded): `values[i]` applies from
+/// `heights[i - 1]` (included) to `heights[i]`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MathKern {
+    /// The correction heights, lowest first.
+    pub heights: Vec<f64>,
+    /// The kerns, one more than the heights.
+    pub values: Vec<f64>,
 }
 
 impl TexFont {
@@ -676,6 +689,15 @@ impl TexFont {
         for &(code, g) in &self.chars {
             if let Some(v) = m.top_accent(g) {
                 out.entry(code).or_default().top_accent = Some(f64::from(v) * f);
+            }
+            if let Some(k) = m.kerns(g) {
+                let scaled = k.clone().map(|c| {
+                    c.map(|c| MathKern {
+                        heights: c.heights.iter().map(|&h| f64::from(h) * f).collect(),
+                        values: c.values.iter().map(|&v| f64::from(v) * f).collect(),
+                    })
+                });
+                out.entry(code).or_default().kerns = Some(Box::new(scaled));
             }
             for vertical in [true, false] {
                 let con = if vertical {

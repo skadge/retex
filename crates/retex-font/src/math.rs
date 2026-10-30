@@ -1,11 +1,10 @@
 //! The OpenType `MATH` table (OpenType specification, "MATH — The
 //! Mathematical Typesetting Table").
 //!
-//! Read: the `MathConstants` subtable, the italic corrections and top
-//! accent attachments of `MathGlyphInfo` (luaotfload uses the italic
-//! corrections whatever the request) and the glyph constructions of
-//! `MathVariants` (size variants and assemblies). Math kerns are not read
-//! yet.
+//! Read: the `MathConstants` subtable, the italic corrections, top
+//! accent attachments and math kerns of `MathGlyphInfo` (luaotfload uses
+//! the italic corrections whatever the request) and the glyph
+//! constructions of `MathVariants` (size variants and assemblies).
 //!
 //! luaotfload exposes the constants in the font's `MathConstants` table
 //! under the names in [`CONSTANT_NAMES`], plus three that are not in the
@@ -98,6 +97,8 @@ pub struct MathTable {
     pub italics: Vec<(u16, i16)>,
     /// Top accent attachment points (design units) by glyph id, sorted.
     pub top_accents: Vec<(u16, i16)>,
+    /// Math kerns (`MathKernInfo`) by glyph id, sorted.
+    pub kerns: Vec<(u16, GlyphKerns)>,
     /// Vertical glyph constructions by glyph id, sorted.
     pub vertical: Vec<(u16, GlyphConstruction)>,
     /// Horizontal glyph constructions by glyph id, sorted.
@@ -145,6 +146,11 @@ impl MathTable {
         } else {
             Vec::new()
         };
+        let kerns = if glyph_info_off != 0 {
+            parse_kerns(data, glyph_info_off).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let (vertical, horizontal) = if variants_off != 0 {
             parse_variants(data, variants_off).unwrap_or_default()
         } else {
@@ -155,6 +161,7 @@ impl MathTable {
             min_connector_overlap,
             italics,
             top_accents,
+            kerns,
             vertical,
             horizontal,
         })
@@ -177,6 +184,41 @@ impl MathTable {
             .map(|i| i32::from(self.constants[i]))
     }
 }
+
+/// A `MathKern` table: the kern (design units) for heights in ranges
+/// whose limits are `heights`, sorted; `values` has one more entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MathKern {
+    /// The correction heights, lowest first.
+    pub heights: Vec<i16>,
+    /// The kerns: below the first height, between consecutive heights,
+    /// and from the last height up.
+    pub values: Vec<i16>,
+}
+
+impl MathKern {
+    /// The kern at height `h`: the value of the range holding `h`, a
+    /// range including its lower limit (OpenType specification).
+    pub fn at(&self, h: i32) -> i16 {
+        let i = self
+            .heights
+            .iter()
+            .take_while(|&&x| h >= i32::from(x))
+            .count();
+        self.values
+            .get(i)
+            .or(self.values.last())
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+/// The math kerns of a glyph's four corners (`MathKernInfoRecord`), in
+/// the order of [`KERN_CORNERS`].
+pub type GlyphKerns = [Option<MathKern>; 4];
+
+/// The corners of [`GlyphKerns`], with luaotfload's names.
+pub const KERN_CORNERS: [&str; 4] = ["top_right", "top_left", "bottom_right", "bottom_left"];
 
 /// One part of a glyph assembly (`GlyphPart`), in design units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +254,14 @@ impl MathTable {
             .binary_search_by_key(&g, |&(x, _)| x)
             .ok()
             .map(|i| self.top_accents[i].1)
+    }
+
+    /// The math kerns of glyph `g`, if any.
+    pub fn kerns(&self, g: u16) -> Option<&GlyphKerns> {
+        self.kerns
+            .binary_search_by_key(&g, |(x, _)| *x)
+            .ok()
+            .map(|i| &self.kerns[i].1)
     }
 
     /// The vertical construction of glyph `g`, if any.
@@ -338,6 +388,50 @@ fn parse_italics(data: &[u8], off: usize) -> Result<Vec<(u16, i16)>, Error> {
     parse_value_records(data, off + ic)
 }
 
+/// Reads `MathKernInfo` from the `MathGlyphInfo` table at `off`.
+fn parse_kerns(data: &[u8], off: usize) -> Result<Vec<(u16, GlyphKerns)>, Error> {
+    let mut r = Reader::at(data, off)?;
+    r.skip(6)?;
+    let ki = r.u16()? as usize;
+    if ki == 0 {
+        return Ok(Vec::new());
+    }
+    let base = off + ki;
+    let mut r = Reader::at(data, base)?;
+    let glyphs = Coverage::parse(data, base + r.u16()? as usize)?.glyphs();
+    let n = r.u16()? as usize;
+    let mut out = Vec::with_capacity(n.min(glyphs.len()));
+    for g in glyphs.into_iter().take(n) {
+        let mut corners: GlyphKerns = Default::default();
+        for c in &mut corners {
+            let o = r.u16()? as usize;
+            if o != 0 {
+                *c = Some(parse_kern(data, base + o)?);
+            }
+        }
+        out.push((g, corners));
+    }
+    out.sort_by_key(|(g, _)| *g);
+    Ok(out)
+}
+
+/// Reads one `MathKern` table at `off`.
+fn parse_kern(data: &[u8], off: usize) -> Result<MathKern, Error> {
+    let mut r = Reader::at(data, off)?;
+    let n = r.u16()? as usize;
+    let mut heights = Vec::with_capacity(n.min(data.len() / 4));
+    for _ in 0..n {
+        heights.push(r.i16()?);
+        r.skip(2)?;
+    }
+    let mut values = Vec::with_capacity(n + 1);
+    for _ in 0..=n {
+        values.push(r.i16()?);
+        r.skip(2)?;
+    }
+    Ok(MathKern { heights, values })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,5 +459,22 @@ mod tests {
         assert_eq!(m.constant("nonsense"), None);
         assert_eq!(m.min_connector_overlap, 0);
         assert!(MathTable::parse(&d[..20]).is_err());
+    }
+
+    #[test]
+    fn kern_at_heights() {
+        let k = MathKern {
+            heights: vec![100, 300],
+            values: vec![-10, -20, -30],
+        };
+        assert_eq!(k.at(-50), -10);
+        assert_eq!(k.at(100), -20);
+        assert_eq!(k.at(299), -20);
+        assert_eq!(k.at(300), -30);
+        let single = MathKern {
+            heights: vec![],
+            values: vec![-200],
+        };
+        assert_eq!(single.at(12345), -200);
     }
 }
