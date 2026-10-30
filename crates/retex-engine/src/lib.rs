@@ -408,6 +408,10 @@ pub type PromptHook = Box<dyn FnMut(&[diag::Diagnostic], &str) -> bool>;
 
 /// The global state of a TeX run.
 pub struct Engine {
+    /// A number of its own among the engines of the process: state kept
+    /// outside the engine (the native implementations' control sequences)
+    /// belongs to one engine, and is renewed for another (the next pass).
+    pub instance: u64,
     /// Control-sequence names.
     pub hash: CsTable,
     /// The table of equivalents.

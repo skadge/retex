@@ -128,6 +128,10 @@ impl Engine {
         printer.error_line = options.line_lengths.1;
         printer.half_error_line = options.line_lengths.2;
         let mut e = Engine {
+            instance: {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
             hash: CsTable::new(),
             eqtb: Eqtb::initex(),
             save: SaveStack::default(),

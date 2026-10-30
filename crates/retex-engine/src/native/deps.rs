@@ -22,6 +22,8 @@ pub struct Deps {
     undef: Meaning,
     /// The size of the hash table when the ids were looked up.
     hash_len: usize,
+    /// The engine the ids and the snapshot are of ([`Engine::instance`]).
+    instance: u64,
 }
 
 /// Whether a meaning counts as absent for `\ifx\csname…\endcsname\relax`
@@ -58,6 +60,7 @@ impl Deps {
             ok: false,
             undef: Meaning::UNDEFINED,
             hash_len: 0,
+            instance: 0,
         }
     }
 
@@ -94,6 +97,12 @@ impl Deps {
 
     /// Whether every control sequence has its known meaning.
     pub fn check(&mut self, e: &Engine) -> bool {
+        if self.instance != e.instance {
+            // Another engine (the next pass): its control sequences.
+            self.instance = e.instance;
+            self.ids.clear();
+            self.snap.clear();
+        }
         if self.ids.len() != self.names.len()
             || (self.hash_len != e.hash.len() && self.ids.iter().any(Option::is_none))
         {
@@ -142,6 +151,7 @@ impl Deps {
                         ok: false,
                         undef: self.undef.clone(),
                         hash_len: 0,
+                        instance: e.instance,
                     };
                     eprintln!(
                         "[native] {} member \\{n}: 0x{:016x}",
@@ -271,4 +281,40 @@ pub fn sanitized(tokens: &[Token]) -> Option<Vec<u8>> {
         s.push(t.chr() as u8);
     }
     Some(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn engine() -> Engine {
+        Engine::new(&crate::init::Options::default(), Box::new(std::io::sink()))
+    }
+
+    /// The control sequences are looked up again for another engine (the
+    /// next pass), where the same names can have other ids: stale ids
+    /// turned native implementations off in later passes.
+    #[test]
+    fn dependencies_follow_the_engine() {
+        let names: &'static [&'static str] = &["depa", "depb"];
+        let mut a = engine();
+        a.define_macro_str("depa", "x");
+        a.define_macro_str("depb", "y");
+        let mut probe = Deps::new("t", names, &[]);
+        probe.check(&a);
+        let known: &'static [u64] = Box::leak(vec![probe.fingerprint(&a)].into_boxed_slice());
+        let mut d = Deps::new("t", names, known);
+        assert!(d.check(&a));
+        // The names in another order: other ids.
+        let mut b = engine();
+        b.define_macro_str("other", "z");
+        b.define_macro_str("depb", "y");
+        b.define_macro_str("depa", "x");
+        assert_ne!(a.hash.lookup(b"depa"), b.hash.lookup(b"depa"));
+        assert!(d.check(&b));
+        let mut c = engine();
+        c.define_macro_str("depb", "y");
+        c.define_macro_str("depa", "changed");
+        assert!(!d.check(&c));
+    }
 }

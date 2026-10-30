@@ -528,6 +528,8 @@ struct Group {
 }
 
 struct State {
+    /// The engine its control sequences are of ([`Engine::instance`]).
+    instance: u64,
     groups: Vec<Group>,
     misc: Vec<CsId>,
     ragged: super::deps::Deps,
@@ -594,6 +596,7 @@ impl State {
             .map(|n| e.hash.lookup_or_insert(n.as_bytes()))
             .collect();
         State {
+            instance: e.instance,
             groups,
             misc,
             ragged: super::deps::Deps::new("pgfmath ragged2e", RAGGED_NAMES, RAGGED_OK),
@@ -1761,7 +1764,8 @@ fn parse(e: &mut Engine, mut arg: Arg, consume: bool, accept: Accept) -> Option<
     }
     STATE.with(|st| {
         let mut st = st.borrow_mut();
-        if st.is_none() {
+        // Made for this engine (not the previous pass's).
+        if st.as_ref().is_none_or(|s| s.instance != e.instance) {
             *st = Some(State::new(e));
         }
         let st = st.as_mut().unwrap();
@@ -2029,7 +2033,8 @@ fn run_entry(e: &mut Engine, args: &[TokenList], func: &[u8], reads: Reads) -> b
     }
     STATE.with(|st| {
         let mut st = st.borrow_mut();
-        if st.is_none() {
+        // Made for this engine (not the previous pass's).
+        if st.as_ref().is_none_or(|s| s.instance != e.instance) {
             *st = Some(State::new(e));
         }
         let st = st.as_mut().unwrap();
