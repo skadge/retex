@@ -42,6 +42,7 @@
 
 use std::sync::OnceLock;
 
+mod datatool;
 mod deps;
 mod etoolbox;
 mod hyperxmp;
@@ -228,6 +229,7 @@ pub static NATIVES: &[Native] = &[
     pgfkeys::CASE_TWO_EXTERN,
     pgfkeys::CASE_THREE,
     pgfkeys::UNKNOWN,
+    datatool::IF_STARTS_OR_ENDS_WITH,
 ];
 
 /// The token counts that occur in the registry, sorted: a macro of any
