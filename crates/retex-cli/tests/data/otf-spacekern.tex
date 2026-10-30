@@ -1,6 +1,6 @@
 % Kerning with spaces in node and harf modes (tests/otf.rs): luaotfload
 % changes the width of glue next to a glyph by the font's kern between
-% the space and the glyph. otf-spacekern.expected is lualatex's \showbox
+% the space and the glyph, if its width is positive. otf-spacekern.expected is lualatex's \showbox
 % output (glue, kern and penalty lines) for these boxes.
 \documentclass{article}
 \usepackage{fontspec}
@@ -31,4 +31,9 @@
 \setbox0\hbox{\serif V a}\showbox0
 \setbox0\hbox{\serif a V}\showbox0
 \setbox0\hbox{\serif V V}\showbox0
+\setbox0\hbox{\hspace*{3pt}T}\showbox0
+\setbox0\hbox{a\hskip0pt T}\showbox0
+\setbox0\hbox{a\hskip-1pt T}\showbox0
+\setbox0\hbox to 20pt{a\hfil T}\showbox0
+\setbox0\hbox{T\hskip0.2pt V}\showbox0
 \end{document}

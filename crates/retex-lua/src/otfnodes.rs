@@ -238,8 +238,9 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
 /// and glue at `after`, right after the run, the kern between its last
 /// glyph and the space (Erewhon kerns a space and T by -34 units, Source
 /// Serif V and a space by -39). Only the glue's width changes; any glue
-/// counts, but only directly next to the glyph, and only in the glyph's
-/// font with its kerning on.
+/// of positive width counts (not the zero-width glue that ends LaTeX's
+/// `\hspace*`, nor `\hfil`), but only directly next to the glyph, and
+/// only in the glyph's font with its kerning on.
 fn space_kerns(e: &mut Engine, lf: &LoadedFont, font: u32, first: NodeRef, after: NodeRef) {
     let Some(space) = lf.tex.glyph(32) else {
         return;
@@ -253,6 +254,7 @@ fn space_kerns(e: &mut Engine, lf: &LoadedFont, font: u32, first: NodeRef, after
     let add = |e: &mut Engine, glue: NodeRef, k: i32| {
         if k != 0
             && let NodeData::Glue { spec, .. } = &mut e.nodes.get_mut(glue).data
+            && spec.width > 0
         {
             spec.width += k;
         }

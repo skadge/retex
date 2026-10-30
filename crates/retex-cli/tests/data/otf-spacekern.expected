@@ -42,3 +42,15 @@
 .\glue(\spaceskip) 2.03 plus 1.165 minus 0.77667
 > \box0=
 .\glue(\spaceskip) 1.64 plus 1.16382 minus 0.77744
+> \box0=
+.\penalty 10000
+.\glue 3.0
+.\glue 0.0
+> \box0=
+.\glue 0.0
+> \box0=
+.\glue -1.0
+> \box0=
+.\glue 0.0 plus 1.0fil
+> \box0=
+.\glue -0.36
