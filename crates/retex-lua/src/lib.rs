@@ -42,6 +42,7 @@ mod texiolib;
 mod texlib;
 mod tokenlib;
 mod vflib;
+mod zliblib;
 
 /// The scoped engine references lent to Lua, innermost last (app data:
 /// a type-indexed lookup, cheaper than a string-keyed registry entry for
@@ -310,6 +311,7 @@ impl LuaTexHost {
         fontloaderlib::install(&lua)?;
         pdflib::install(&lua)?;
         vflib::install(&lua)?;
+        zliblib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;
         retex_engine::timing::mark("create: LPeg");

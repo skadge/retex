@@ -971,6 +971,7 @@ dependencies = [
 name = "retex-lua"
 version = "1.7.0-alpha.1"
 dependencies = [
+ "flate2",
  "mlua",
  "retex-engine",
  "retex-font",

@@ -1,0 +1,36 @@
+% The zlib library: round trips, statuses, checksums and stream objects
+% (compressed bytes are not compared: they need not be zlib's).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  local function W(...) local t = {} for i = 1, select('\string#', ...) do t[i] = tostring((select(i, ...))) end texio.write_nl(table.concat(t, " ")) end
+  local s = string.rep("hello ", 40)
+  local c, st = zlib.compress(s)
+  W("compress", type(c), st, zlib.decompress(c) == s)
+  W("level 99", zlib.compress(s, 99))
+  local raw = zlib.compress(s, 9, 8, -15)
+  local a, b = zlib.decompress(raw, -15) W("raw", a == s, b)
+  W("raw as zlib", zlib.decompress(raw))
+  local gz = zlib.compress(s, 9, 8, 31)
+  W("gzip", gz:byte(1), gz:byte(2), zlib.decompress(gz, 31) == s, zlib.decompress(gz, 47) == s, zlib.decompress(c, 47) == s)
+  W("garbage", zlib.decompress("garbage"))
+  W("empty", zlib.decompress(""))
+  local t1, t2 = zlib.decompress(c:sub(1, 4)) W("truncated", t2)
+  W("trailing", zlib.decompress(c .. "junk") == s)
+  W("crc", zlib.crc32(0, "hello"), zlib.crc32(), zlib.crc32(zlib.crc32(0, "hel"), "lo"), math.type(zlib.crc32(0, "")))
+  W("adler", zlib.adler32(1, "hello"), zlib.adler32(0, "hello"), zlib.adler32())
+  W("crc error", pcall(zlib.crc32, 5))
+  W("compress error", pcall(zlib.compress))
+  W("decompresssize", zlib.decompresssize)
+  local o = zlib.compressobj(9)
+  W("deflate stream", tostring(o):match("^[^(]*"))
+  local d = o:compress(s) .. o:compress(s) .. o:flush()
+  W("deflate obj", zlib.decompress(d) == s .. s, o:flush(), o:adler() == zlib.adler32(1, s .. s))
+  o:close()
+  local i = zlib.decompressobj()
+  W("inflate stream", tostring(i):match("^[^(]*"))
+  local p1 = i:decompress(c:sub(1, 10)) local p2 = i:decompress(c:sub(11))
+  W("inflate obj", p1 .. p2 == s, i:flush(), i:adler() == zlib.adler32(1, s))
+  local r = zlib.decompressobj(-15) W("inflate raw", r:decompress(raw) == s)
+  W("loaded", package.loaded.zlib == zlib)
+}
+\end

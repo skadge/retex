@@ -1,0 +1,26 @@
+ restricted system commands enabled.
+(./lua-zlib.tex
+compress string 1.0 true
+level 99 nil -2.0
+raw true 1.0
+raw as zlib  -3.0
+gzip 31 139 true true true
+garbage  -3.0
+empty  -5.0
+truncated -5.0
+trailing true
+crc 907060870.0 0.0 907060870.0 float
+adler 103547413.0 103219732.0 1.0
+crc error false bad argument #2 to 'zlib.crc32' (string expected, got no value)
+
+compress error false bad argument #1 to 'zlib.compress' (string expected, got n
+o value)
+decompresssize nil
+deflate stream zlib deflate stream 
+deflate obj true  true
+inflate stream zlib inflate stream 
+inflate obj true  true
+inflate raw true
+loaded true)
+No pages of output.
+Transcript written on lua-zlib.log.

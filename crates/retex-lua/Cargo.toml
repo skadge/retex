@@ -29,3 +29,4 @@ retex-hyph.workspace = true
 retex-lpeg.workspace = true
 retex-mp.workspace = true
 mlua.workspace = true
+flate2.workspace = true

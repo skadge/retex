@@ -25,6 +25,8 @@ retex as a library, from Rust and Python; a native datatool test.
 * Natives: datatool's `\__datatool_if_starts_or_ends_with:nnTF`, which
   datatool runs for every known currency on every value it parses:
   ProfCollege's subset benchmark 16% fewer instructions, the same PDF.
+* Lua: the `zlib` library (compress, decompress, checksums, stream
+  objects), which lualibs reads when luatexja loads it (#6).
 
 ## 1.6.0-beta.8 (2026-10-30)
 
