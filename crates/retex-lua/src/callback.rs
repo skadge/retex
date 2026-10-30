@@ -99,10 +99,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 ));
             }
             let reg: Table = lua.named_registry_value("retex.callbacks")?;
-            if let Some(i) = HOT.iter().position(|n| *n == name)
+            if let Some(i) = KNOWN.iter().position(|n| *n == name)
                 && let Some(mut hot) = lua.app_data_mut::<Hot>()
             {
-                let bit = 1u32 << i;
+                let bit = 1u128 << i;
                 hot.function &= !bit;
                 hot.disabled &= !bit;
                 match f {
@@ -152,30 +152,22 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     Ok(())
 }
 
-/// Callbacks the engine asks about for every list or paragraph: whether
-/// they are set is kept in bit masks, which is cheaper than the registry.
-const HOT: &[&str] = &[
-    "hyphenate",
-    "ligaturing",
-    "kerning",
-    "buildpage_filter",
-    "contribute_filter",
-    "hpack_quality",
-    "vpack_quality",
-    "linebreak_filter",
-];
-
-/// Which [`HOT`] callbacks hold a function, and which `false`.
+/// Which callbacks of [`KNOWN`] hold a function, and which `false`
+/// (bit masks by position in [`KNOWN`]): the engine asks about some of
+/// them for every list or paragraph, and the masks are cheaper than the
+/// registry.
 #[derive(Default)]
 struct Hot {
-    function: u32,
-    disabled: u32,
+    function: u128,
+    disabled: u128,
 }
 
-/// For a callback of [`HOT`]: whether a function is registered, and
+const _: () = assert!(KNOWN.len() <= 128);
+
+/// For a callback of [`KNOWN`]: whether a function is registered, and
 /// whether `false` is.
 pub fn hot(lua: &Lua, name: &str) -> Option<(bool, bool)> {
-    let i = HOT.iter().position(|n| *n == name)?;
+    let i = KNOWN.iter().position(|n| *n == name)?;
     let hot = lua.app_data_ref::<Hot>()?;
     Some((hot.function >> i & 1 == 1, hot.disabled >> i & 1 == 1))
 }
