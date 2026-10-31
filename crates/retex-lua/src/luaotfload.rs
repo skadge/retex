@@ -759,36 +759,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             else {
                 return Ok(None);
             };
-            let t = &lf.tex;
-            let p = lua.create_table()?;
-            for (k, v) in retex_font::texfont::LOADER_PARAMS
-                .iter()
-                .zip(t.loader_params)
-            {
-                let spacing = matches!(*k, "space_stretch" | "space_shrink" | "extra_space");
-                let v = if spacing && v == 0.0 {
-                    // Monospaced fonts: integer zeros (observed).
-                    Value::Integer(0)
-                } else {
-                    Value::Number(v)
-                };
-                match k.parse::<i64>() {
-                    Ok(n) => p.set(n, v)?,
-                    Err(_) => p.set(*k, v)?,
-                }
-            }
-            let factor = t.size_f64 / f64::from(t.units_per_em);
-            for k in ["factor", "hfactor", "vfactor"] {
-                p.set(k, factor)?;
-            }
-            for k in ["size", "scaledpoints", "textsize"] {
-                p.set(k, t.size)?;
-            }
-            p.set("units", t.units_per_em)?;
-            p.set("extrafactor", 1)?;
-            for k in ["mathsize", "mode", "width"] {
-                p.set(k, 0)?;
-            }
+            let p = loader_parameters(lua, &lf)?;
             Ok(Some(p))
         })?,
     )?;
@@ -917,6 +888,42 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         .call::<mlua::Function>(())?;
     preload.set("luaharfbuzz", harfbuzz)?;
     Ok(())
+}
+
+/// The fontloader's parameters of font `lf` (unrounded): those of its
+/// Lua table and of `fonts.hashes.parameters`.
+pub(crate) fn loader_parameters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<mlua::Table> {
+    let t = &lf.tex;
+    let p = lua.create_table()?;
+    for (k, v) in retex_font::texfont::LOADER_PARAMS
+        .iter()
+        .zip(t.loader_params)
+    {
+        let spacing = matches!(*k, "space_stretch" | "space_shrink" | "extra_space");
+        let v = if spacing && v == 0.0 {
+            // Monospaced fonts: integer zeros (observed).
+            Value::Integer(0)
+        } else {
+            Value::Number(v)
+        };
+        match k.parse::<i64>() {
+            Ok(n) => p.set(n, v)?,
+            Err(_) => p.set(*k, v)?,
+        }
+    }
+    let factor = t.size_f64 / f64::from(t.units_per_em);
+    for k in ["factor", "hfactor", "vfactor"] {
+        p.set(k, factor)?;
+    }
+    for k in ["size", "scaledpoints", "textsize"] {
+        p.set(k, t.size)?;
+    }
+    p.set("units", t.units_per_em)?;
+    p.set("extrafactor", 1)?;
+    for k in ["mathsize", "mode", "width"] {
+        p.set(k, 0)?;
+    }
+    Ok(p)
 }
 
 /// The directory of luaotfload's font names database: in the first

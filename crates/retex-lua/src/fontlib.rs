@@ -146,7 +146,9 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     }
     t.set("parameters", p)?;
     if let Some(lf) = &s.lf {
-        // luaotfload's fields of an OpenType font (observed).
+        // luaotfload's fields of an OpenType font (observed), its
+        // parameters unrounded.
+        t.set("parameters", crate::luaotfload::loader_parameters(lua, lf)?)?;
         t.set("properties", crate::otfdata::properties(lua, lf)?)?;
         t.set("units", lf.tex.units_per_em)?;
         t.set("encodingbytes", 2)?;
@@ -177,7 +179,11 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             };
             let key = key.as_bytes().to_vec();
             if key == b"characters" {
-                let built = characters_table(lua, f)?;
+                let lf = with_engine(lua, |e| crate::luaotfload::loaded_font(e, f))?;
+                let built = match lf {
+                    Some(lf) => crate::otfdata::characters(lua, &lf)?,
+                    None => characters_table(lua, f)?,
+                };
                 t.raw_set(k, built.clone())?;
                 return Ok(Value::Table(built));
             }

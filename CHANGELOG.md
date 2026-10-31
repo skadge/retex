@@ -90,6 +90,11 @@ retex as a library, from Rust and Python; a native datatool test.
   the font has that character or makes it a mark in GDEF (Harano Aji
   composes `か` and U+3099, `A` and U+030A, as in lualatex; they were
   left apart, with a `.notdef` for U+030A).
+* luaotfload: OpenType fonts' Lua tables have luaotfload's unrounded
+  `parameters` and character metrics (luatexja computes baseline
+  shifts from them: vertical paragraphs were 1 sp off), the legacy
+  `family` and `subfamily`, the design size, and a `defaultvheight` of
+  0 without vertical metrics.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

@@ -165,18 +165,36 @@ fn metadata(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         "fontname",
         name(6).unwrap_or_else(|| file.postscript_name()),
     )?;
+    // familyname is the typographic family when there is one, family the
+    // legacy one (observed: Latin Modern Roman and LM Roman 10).
     if let Some(v) = name(16).or_else(|| name(1)) {
-        // The typographic family when there is one (observed: Latin
-        // Modern Roman, not LM Roman 10).
-        m.set("familyname", v.clone())?;
+        m.set("familyname", v)?;
+    }
+    if let Some(v) = name(1) {
         m.set("family", v)?;
     }
     if let Some(v) = name(4) {
         m.set("fullname", v)?;
     }
     if let Some(v) = name(17).or_else(|| name(2)) {
-        m.set("subfamily", v.clone())?;
         m.set("subfamilyname", v)?;
+    }
+    if let Some(v) = name(2) {
+        m.set("subfamily", v)?;
+    }
+    m.set("subfontindex", lf.index() + 1)?;
+    // The design size and range of the GPOS size feature, in decipoints
+    // (observed: LM Roman 10 has 100, 95 and 110).
+    if let Some(sz) = file
+        .gpos
+        .as_ref()
+        .and_then(|g| g.features.iter().find_map(|f| f.size_params))
+    {
+        m.set("designsize", sz[0])?;
+        if sz[3] != 0 || sz[4] != 0 {
+            m.set("minsize", sz[3])?;
+            m.set("maxsize", sz[4])?;
+        }
     }
     m.set("units", file.units_per_em())?;
     let bb = lua.create_table()?;
@@ -208,8 +226,13 @@ fn metadata(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     h.set("linegap", file.hhea.line_gap)?;
     h.set("maxadvancewidth", file.hhea.advance_width_max)?;
     m.set("horizontalmetrics", h)?;
-    if let Some(v) = vertical(lf) {
-        m.set("defaultvheight", v.default_advance())?;
+    // Observed: 0 for a font without vertical metrics.
+    let vert = vertical(lf);
+    m.set(
+        "defaultvheight",
+        vert.as_ref().map_or(0, |v| v.default_advance()),
+    )?;
+    if let Some(v) = vert {
         let t = lua.create_table()?;
         t.set("ascender", v.ascender)?;
         t.set("descender", v.descender)?;
@@ -294,6 +317,61 @@ pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
             }
         }
         t.raw_set(code, d)?;
+    }
+    Ok(t)
+}
+
+/// `characters`, as luaotfload makes them: per character code, the
+/// unrounded `width`, `height` and `depth` (when positive) of its glyph
+/// at the font's size, its `index`, `unicode` and `tounicode` (observed:
+/// あ in Harano Aji at 606020 sp is 606020.0 wide, 476937.74 high).
+pub(crate) fn characters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    let file = &lf.file;
+    let tex = &lf.tex;
+    let factor = tex.size_f64 / f64::from(tex.units_per_em);
+    let n = file.num_glyphs as usize;
+    let bboxes = file.glyph_bboxes();
+    let t = lua.create_table_with_capacity(0, tex.num_chars())?;
+    for (code, m) in tex.chars() {
+        let g = m.glyph as usize;
+        let c = lua.create_table()?;
+        c.set("index", g)?;
+        if g < n {
+            c.set("width", f64::from(file.advance(g as u16)) * factor)?;
+            let b = bboxes[g].unwrap_or([0.0; 4]).map(|v| v.round());
+            c.set("height", b[3].max(0.0) * factor)?;
+            if b[1] < 0.0 {
+                c.set("depth", -b[1] * factor)?;
+            }
+        } else {
+            c.set("width", f64::from(m.width))?;
+        }
+        let u = tex.tounicode(code);
+        match u.as_slice() {
+            [x] => c.set("unicode", *x)?,
+            [] => c.set("unicode", code)?,
+            xs => c.set("unicode", xs.to_vec())?,
+        }
+        let mut hex = String::new();
+        for &x in &u {
+            if x > 0xFFFF {
+                let v = x - 0x10000;
+                hex.push_str(&format!(
+                    "{:04X}{:04X}",
+                    0xD800 + (v >> 10),
+                    0xDC00 + (v & 0x3FF)
+                ));
+            } else {
+                hex.push_str(&format!("{x:04X}"));
+            }
+        }
+        // Observed: private-use characters have U+FFFD.
+        let private = |x: u32| (0xE000..=0xF8FF).contains(&x) || x >= 0xF0000;
+        if hex.is_empty() || u.iter().all(|&x| private(x)) {
+            hex = "FFFD".into();
+        }
+        c.set("tounicode", hex)?;
+        t.raw_set(code, c)?;
     }
     Ok(t)
 }
