@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.7.0-beta.2 (2026-10-31)
 
+Examples for the Python package, and the manual's timings measured
+again.
+
+* Manual: the timings of the papers and of the large manuals measured
+  again with 1.7.0-beta.1, on an idle machine (they were from 1.2.0 and
+  1.4.0-beta.1); a full build is said to be two to three times faster
+  than lualatex's (the corpus's median is 2.6×), not three to seven.
 * Python: examples, in `crates/retex-python/examples`, in the README
   and in the manual: a formula in a matplotlib figure, one PDF per name
   from a template, a contact sheet of a document's pages, a check of
