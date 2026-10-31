@@ -149,6 +149,17 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
         written.bytes as f64 / 1e6
     );
     manual(dir, &root, &retex)?;
+    // The examples whose files are on the site (`site:` in
+    // web/examples.js), each a directory of web/examples.
+    for entry in std::fs::read_dir(root.join("web/examples")).map_err(|e| e.to_string())? {
+        let name = entry.map_err(|e| e.to_string())?.file_name();
+        let name = name.to_string_lossy();
+        site_files(
+            &root,
+            &format!("web/examples/{name}"),
+            &dir.join("examples").join(&*name),
+        )?;
+    }
     // The site's build: what the module and the tree are.
     let mut key = std::fs::read(dir.join("tree/index.txt")).map_err(|e| e.to_string())?;
     key.extend(std::fs::read(module).map_err(|e| e.to_string())?);
@@ -192,22 +203,20 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
     Ok(true)
 }
 
-/// The manual (`docs/manual`, the files git has) in `dir/manual/`, for
-/// the editor, which opens it on a first visit (`web/examples.js`), with
-/// the list of its files, `files.txt`; and as a PDF, typeset by `retex`,
-/// `dir/retex-manual.pdf`.
-fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
+/// The files git has in `from` (relative to the repository `root`), copied
+/// to `to` with their list, `files.txt`, which the editor reads
+/// (`siteFiles` in web/examples.js).
+fn site_files(root: &Path, from: &str, to: &Path) -> Result<()> {
     let out = Command::new("git")
-        .args(["ls-files", "-z", "docs/manual"])
+        .args(["ls-files", "-z", from])
         .current_dir(root)
         .output()
         .map_err(|e| format!("cannot run git: {e}"))?;
     if !out.status.success() {
-        return Err("git ls-files docs/manual failed".into());
+        return Err(format!("git ls-files {from} failed"));
     }
-    let to = dir.join("manual");
     if to.exists() {
-        std::fs::remove_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+        std::fs::remove_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     let mut list = String::new();
     for path in String::from_utf8_lossy(&out.stdout)
@@ -215,8 +224,9 @@ fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
         .filter(|p| !p.is_empty())
     {
         let rel = path
-            .strip_prefix("docs/manual/")
-            .ok_or("a file of docs/manual")?;
+            .strip_prefix(from)
+            .and_then(|p| p.strip_prefix('/'))
+            .ok_or_else(|| format!("a file of {from}"))?;
         let dest = to.join(rel);
         std::fs::create_dir_all(dest.parent().expect("a file in a directory"))
             .map_err(|e| e.to_string())?;
@@ -225,9 +235,18 @@ fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
         list += "\n";
     }
     if list.is_empty() {
-        return Err("docs/manual has no files (in git)".into());
+        return Err(format!("{from} has no files (in git)"));
     }
-    std::fs::write(to.join("files.txt"), &list).map_err(|e| e.to_string())?;
+    std::fs::write(to.join("files.txt"), &list).map_err(|e| e.to_string())
+}
+
+/// The manual (`docs/manual`, the files git has) in `dir/manual/`, for
+/// the editor, which opens it on a first visit (`web/examples.js`), with
+/// the list of its files, `files.txt`; and as a PDF, typeset by `retex`,
+/// `dir/retex-manual.pdf`.
+fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
+    let to = dir.join("manual");
+    site_files(root, "docs/manual", &to)?;
     eprintln!("$ retex retex-manual.tex (the manual)");
     let tmp = util::TempDir::new("manual", false)?;
     util::copy_tree(&to, tmp.path())?;

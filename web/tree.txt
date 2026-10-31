@@ -21,6 +21,7 @@ examples web/examples.js
 # samples/hero/hero.tex) has Arabic and Hindi in Noto fonts, which TeX
 # Live does not have (Debian's fonts-noto-core).
 doc docs/manual/retex-manual.tex
+doc web/examples/florilegium/showcase.tex
 font /usr/share/fonts/truetype/noto/NotoNaskhArabic-*.ttf
 font /usr/share/fonts/truetype/noto/NotoSerifDevanagari-*.ttf
 

@@ -764,6 +764,15 @@ references from \texttt{refs.bib}).
 `,
     },
   },
+  // Kevin Raymond's florilegium (github.com/kevinraymond/florilegium),
+  // with his permission: margins of flowers drawn in Lua. Its files are in
+  // web/examples/florilegium, on the site in `examples/florilegium/`.
+  florilegium: {
+    label: 'Flowers drawn in Lua (florilegium)',
+    main: 'showcase.tex',
+    site: 'examples/florilegium/',
+    facts: 'by Kevin Raymond, MIT License',
+  },
 };
 
 /// The files of an example on the site (`site`), as bytes: `read(path)`
