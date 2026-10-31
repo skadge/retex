@@ -78,6 +78,10 @@ retex as a library, from Rust and Python; a native datatool test.
 * Lua: `font.current(f)` is a local assignment, as in LuaTeX (it
   outlived the group; luatexja's `\ltjjachar` left the rest of the
   paragraph in a Japanese font).
+* Speed: the current attribute list is made from the attribute
+  registers up to the highest one set, not from all 65536, after each
+  change (luatexja changes attributes all the time: its manual's
+  passes take 30 s instead of 40, as lualatex's do).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

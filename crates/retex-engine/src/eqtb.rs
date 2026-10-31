@@ -438,6 +438,9 @@ pub struct Eqtb {
     pub attr_generation: u64,
     /// Whether any attribute register was ever set.
     pub attrs_in_use: bool,
+    /// One more than the highest attribute register ever set: the current
+    /// attribute list is made from the registers below it.
+    pub attr_max: usize,
 }
 
 impl Eqtb {
@@ -487,6 +490,7 @@ impl Eqtb {
             local_count: [Slot::new(0), Slot::new(0)],
             attr_generation: 0,
             attrs_in_use: false,
+            attr_max: 0,
         }
     }
 
@@ -676,6 +680,7 @@ impl Eqtb {
                 };
                 self.attr_generation += 1;
                 self.attrs_in_use = true;
+                self.attr_max = self.attr_max.max(i as usize + 1);
             }
             Loc::DimenPar(i) => {
                 self.dimen_par[i as usize] = Slot {

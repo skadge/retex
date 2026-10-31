@@ -286,7 +286,8 @@ impl Engine {
             return a.clone();
         }
         let mut v: Vec<(u32, i32)> = Vec::new();
-        for (i, s) in self.eqtb.attr.iter().enumerate() {
+        let max = self.eqtb.attr_max.min(self.eqtb.attr.len());
+        for (i, s) in self.eqtb.attr[..max].iter().enumerate() {
             if s.val != crate::eqtb::UNUSED_ATTRIBUTE {
                 v.push((i as u32, s.val));
             }

@@ -696,6 +696,9 @@ impl Engine {
                     .get_mut(i)
                     .ok_or(FormatError::Corrupt("register index"))?
                     .val = v;
+                if which == 1 {
+                    self.eqtb.attr_max = self.eqtb.attr_max.max(i + 1);
+                }
             }
         }
         for which in 0..2 {
