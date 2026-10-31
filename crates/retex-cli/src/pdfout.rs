@@ -32,6 +32,8 @@ pub struct PdfBackend {
     fonts: HashMap<u32, (FontId, Arc<LoadedFont>), retex_engine::hash::FastHash>,
     /// Font data by PDF font id (for subsetting at the end).
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
+    /// The PDF fonts for vertical writing (`Identity-V`).
+    vertical_pdf_fonts: std::collections::HashSet<FontId>,
     /// The font map (`pdftex.map`), read when a TFM font is first drawn.
     font_map: Option<retex_pdf::type1::FontMap>,
     /// Where the font map was found.
@@ -85,6 +87,7 @@ impl PdfBackend {
             snapshot_len: None,
             fonts: HashMap::default(),
             by_pdf_font: HashMap::new(),
+            vertical_pdf_fonts: std::collections::HashSet::new(),
             font_map: None,
             type1_fonts: HashMap::new(),
             type1_programs: HashMap::new(),
@@ -230,22 +233,31 @@ impl PdfBackend {
             return Some(x.clone());
         }
         let lf = retex_lua::luaotfload::loaded_font(engine, f)?;
+        let vertical = engine.font(f).vertical;
         let doc = self.doc.as_mut()?;
         // Reuse the PDF font if another size of the same font file with
         // the same glyphs exists (LuaTeX embeds a math font once per set
-        // of substitutions such as +ssty=0, as observed).
+        // of substitutions such as +ssty=0, as observed), in the same
+        // writing mode.
         let existing = self
             .by_pdf_font
             .iter()
-            .find(|(_, other)| {
-                Arc::ptr_eq(&other.file, &lf.file) && other.tex.same_glyph_mapping(&lf.tex)
+            .find(|(id, other)| {
+                Arc::ptr_eq(&other.file, &lf.file)
+                    && other.tex.same_glyph_mapping(&lf.tex)
+                    && self.vertical_pdf_fonts.contains(id) == vertical
             })
             .map(|(id, _)| *id);
         let id = match existing {
             Some(id) => id,
             None => {
-                let id = doc.add_font(font_spec(&lf));
+                let mut spec = font_spec(&lf);
+                spec.vertical = vertical;
+                let id = doc.add_font(spec);
                 self.by_pdf_font.insert(id, lf.clone());
+                if vertical {
+                    self.vertical_pdf_fonts.insert(id);
+                }
                 id
             }
         };
@@ -382,6 +394,7 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         glyphs,
         units_per_em,
         position_by_widths: extended,
+        vertical: false,
     }
 }
 
@@ -441,6 +454,7 @@ fn truetype_spec(lf: &LoadedFont) -> FontSpec {
         glyphs,
         units_per_em: file.head.units_per_em.max(1),
         position_by_widths: true,
+        vertical: false,
     }
 }
 

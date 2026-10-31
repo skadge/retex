@@ -148,6 +148,29 @@ fn normalization_off() {
     compare_boxes("luatexja-normalize-off");
 }
 
+/// Vertical writing with `luatexja_cmapidv`: Identity-V fonts and RTT
+/// boxes, the page content's text matrices and glyph runs as lualatex's.
+#[test]
+fn vertical_writing_identity_v() {
+    if !have_luatexja() {
+        eprintln!("luatexja or Harano Aji not installed; skipped");
+        return;
+    }
+    let pdf = run("luatexja-cmapidv", &[], "pdf");
+    let got: String = pdf
+        .lines()
+        .filter(|l| l.contains(" Tm ") || l.ends_with(" cm") || l.contains("/Identity-"))
+        .map(|l| match l.find("/Encoding /Identity-") {
+            Some(i) => format!("{}\n", &l[i..i + "/Encoding /Identity-H".len()]),
+            None => format!("{l}\n"),
+        })
+        .collect();
+    compare(
+        &got,
+        &std::fs::read_to_string(data("luatexja-cmapidv.expected")).unwrap(),
+    );
+}
+
 /// Vertical writing: tate boxes with the vertical forms of brackets
 /// (luatexja turns vrt2 on in its vertical fonts), yoko boxes in them,
 /// a vertical paragraph.

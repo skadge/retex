@@ -196,6 +196,10 @@ pub struct Content {
     /// font of the next glyphs, in thousandths.
     next_slant: i64,
     next_extend: i64,
+    /// Whether the open `TJ` array is a vertical run (see
+    /// [`Content::glyph_vertical`]), at x `line_x`.
+    vertical_run: bool,
+    line_x: i64,
 }
 
 impl Content {
@@ -221,6 +225,8 @@ impl Content {
             slant: 0,
             next_slant: 0,
             next_extend: 1000,
+            vertical_run: false,
+            line_x: 0,
         }
     }
 
@@ -386,6 +392,7 @@ impl Content {
             || s <= 0
             || ns != self.scale
             || self.next_slant != self.slant
+            || self.vertical_run
         {
             self.need_tm = true;
         }
@@ -411,6 +418,7 @@ impl Content {
             self.slant = self.next_slant;
             self.cur = xs as i128 * self.g * 10_000;
             self.need_tm = false;
+            self.vertical_run = false;
         }
         // Also right after `Tm`: at tiny sizes the rounding of the `Tm`
         // position can exceed 0.95 units (observed: Latin Modern at 0.2pt
@@ -442,6 +450,82 @@ impl Content {
             write_hex16(&mut self.buf, cid);
         }
         self.cur += width as i128 * s as i128 * self.l * m;
+    }
+
+    /// Places glyph `cid` of a vertical writing font (`Identity-V`, see
+    /// [`FontSpec::vertical`](crate::FontSpec::vertical)) at (`x`, `y`),
+    /// where LuaTeX would place it in a horizontal font. Observed: glyphs
+    /// at the same `x` go into one `TJ` array, each advancing 1 em
+    /// downwards, with adjustments towards the next glyph's `y` in
+    /// thousandths of the size, positive upwards as LuaTeX counts them
+    /// (in the PDF they move the other way).
+    pub fn glyph_vertical(
+        &mut self,
+        res: u32,
+        size: Sp,
+        units_per_em: u16,
+        cid: u16,
+        x: Sp,
+        y: Sp,
+    ) {
+        let s = if units_per_em == 1000 || units_per_em == 0 {
+            sp_to_scaled_bp(size as i64, self.size_digits)
+        } else {
+            crate::num::round_div(
+                size as i128 * 7200 * pow10(self.size_digits) * 1000,
+                BP_DEN * i128::from(units_per_em),
+            ) as i64
+        };
+        self.begin_text();
+        if self.font != Some((res, s)) {
+            self.close_array();
+            self.buf.extend_from_slice(format!("/F{res} ").as_bytes());
+            write_fixed(&mut self.buf, s, self.size_digits);
+            self.buf.extend_from_slice(b" Tf\n");
+            self.font = Some((res, s));
+            self.need_tm = true;
+        }
+        let xs = self.scaled(x);
+        if self.state != State::Array || !self.vertical_run || xs != self.line_x || s <= 0 {
+            self.need_tm = true;
+        }
+        if self.need_tm {
+            self.close_array();
+            let ys = self.scaled(y);
+            self.buf.extend_from_slice(b"1 0 0 1 ");
+            self.num(xs);
+            self.buf.push(b' ');
+            self.num(ys);
+            self.buf.extend_from_slice(b" Tm [");
+            self.state = State::Array;
+            self.line_x = xs;
+            self.line_y = i64::MIN;
+            self.scale = 1000;
+            self.slant = 0;
+            self.cur = ys as i128 * self.g * 10_000;
+            self.need_tm = false;
+            self.vertical_run = true;
+        }
+        let num = sp_to_bp_times_den(y as i64, self.l * self.g * 1000) * 10 - self.cur * BP_DEN;
+        let den = s as i128 * self.l * 1000 * BP_DEN * 10;
+        let mag = crate::num::div(20 * num.abs() + den, 20 * den);
+        let t = if num < 0 { -mag } else { mag };
+        if t != 0 {
+            if let Some(c) = self.open.take() {
+                self.buf.push(c);
+            }
+            self.buf.extend_from_slice(t.to_string().as_bytes());
+            self.cur += t * s as i128 * self.l * 1000 * 10;
+        }
+        if self.open != Some(b'>') {
+            if let Some(c) = self.open.take() {
+                self.buf.push(c);
+            }
+            self.buf.push(b'<');
+            self.open = Some(b'>');
+        }
+        write_hex16(&mut self.buf, cid);
+        self.cur -= 10_000 * s as i128 * self.l * 1000;
     }
 
     /// The `TJ` adjustment (in thousandths of the font size, positive to the

@@ -182,6 +182,10 @@ pub struct FontInfo {
     /// font (`.vf`) of the same name, or a font from Lua whose characters
     /// have `commands`.
     pub vf: Option<std::rc::Rc<VirtualFont>>,
+    /// Whether the font's table says `writingmode = "vertical"`: the
+    /// backend draws it with an `Identity-V` font (luatexja's vertical
+    /// fonts with `luatexja_cmapidv`).
+    pub vertical: bool,
 }
 
 /// The drawing instructions of a virtual font at the size it was loaded
@@ -356,6 +360,7 @@ impl FontInfo {
             data: None,
             expansion: None,
             vf: None,
+            vertical: false,
         }
     }
 }
@@ -892,6 +897,7 @@ impl Engine {
             data: Some(tfm_font_data(tfm, data)),
             expansion: None,
             vf: None,
+            vertical: false,
         })
     }
 

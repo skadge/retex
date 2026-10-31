@@ -876,6 +876,9 @@ impl Engine {
             sign: b.glue_sign,
             set: b.glue_set,
         };
+        if b.dir == 3 {
+            return self.rtt_hlist_out(w, &b, cur_h, cur_v);
+        }
         Self::enter_box(w);
         let base_line = cur_v;
         let left_edge = cur_h;
@@ -1088,6 +1091,105 @@ impl Engine {
             self.synctex.end_run(cur_h, base_line);
             let f = self.sync_of(this_box);
             self.synctex.box_close(true, f, cur_h, base_line);
+        }
+        Self::leave_box(w);
+    }
+
+    /// Outputs an hlist box of direction RTT (top to bottom, the glyphs
+    /// upright), as LuaTeX's backend places it (observed): the line runs
+    /// down from the box's top, `width` above its reference point, along
+    /// a vertical baseline `depth` right of it. A glyph is centred on
+    /// that baseline (moved right by its y offset) with its top at the
+    /// current position (moved down by its x offset), which then
+    /// advances by its height plus depth; kerns and glue advance by their
+    /// width; a rule spans its height and depth across the baseline and
+    /// its width down. luatexja puts its vertical text in such boxes,
+    /// in a rotated frame, with `luatexja_cmapidv`.
+    fn rtt_hlist_out(
+        &mut self,
+        w: &mut Walker,
+        b: &crate::nodes::BoxData,
+        left_edge: i32,
+        base_line: i32,
+    ) {
+        let mut gs = GlueState {
+            cur_g: 0,
+            cur_glue: 0.0,
+            order: b.glue_order,
+            sign: b.glue_sign,
+            set: b.glue_set,
+        };
+        Self::enter_box(w);
+        let ctx = crate::pdfship::BoxCtx {
+            left: left_edge,
+            base: base_line,
+            width: b.width,
+            height: b.height,
+            depth: b.depth,
+        };
+        let x_base = left_edge + b.depth;
+        let top = base_line - b.width;
+        let mut pos = 0i32;
+        let mut p = b.head;
+        while !p.is_null() {
+            let next = self.nodes.next(p);
+            let n = self.nodes.get(p);
+            match &n.data {
+                NodeData::Glyph(g) => {
+                    let (font, chr, xo, yo, ef) =
+                        (g.font, g.chr, g.xoffset, g.yoffset, g.expansion_factor);
+                    if self.fonts.char_metrics(font, chr).is_none() {
+                        self.shipout_lost_char(font, chr);
+                    }
+                    let wd = self.font_char_dimen(font, chr, 0);
+                    let ht = self.font_char_dimen(font, chr, 1);
+                    let dp = self.font_char_dimen(font, chr, 2);
+                    let x = x_base + yo - wd / 2;
+                    self.out_glyph(w, font, chr, x, top + pos + xo + ht, ef);
+                    pos += ht + dp;
+                }
+                NodeData::Kern {
+                    kern,
+                    expansion_factor,
+                } => pos += kern + expansion_factor,
+                NodeData::Glue { spec, .. } => {
+                    let spec = *spec;
+                    pos += gs.advance(&spec);
+                }
+                NodeData::Rule {
+                    width,
+                    height,
+                    depth,
+                    ..
+                } => {
+                    let ht = if *height == RUNNING {
+                        b.height
+                    } else {
+                        *height
+                    };
+                    let dp = if *depth == RUNNING { b.depth } else { *depth };
+                    let wd = *width;
+                    if wd > 0 && ht + dp > 0 {
+                        Self::out_rule(w, x_base - dp, top + pos + wd, ht + dp, wd);
+                    }
+                    pos += wd;
+                }
+                NodeData::Box(inner) => {
+                    let (ih, id, head) = (inner.height, inner.depth, inner.head);
+                    if !head.is_null() {
+                        self.out_box(w, p, x_base, top + pos + ih);
+                    }
+                    pos += ih + id;
+                }
+                NodeData::Math { surround, .. } => pos += surround,
+                NodeData::Whatsit(_) => {
+                    self.out_what(w, p, x_base, top + pos, &ctx);
+                    p = self.nodes.next(p);
+                    continue;
+                }
+                _ => {}
+            }
+            p = next;
         }
         Self::leave_box(w);
     }

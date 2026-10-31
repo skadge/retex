@@ -663,6 +663,12 @@ impl LuaHost for LuaTexHost {
                 // The table built for a font stands for it (luatexja hands
                 // the native luaotfload's tables back).
                 if let Ok(Some(f)) = fontlib::built_table_font(&self.lua, &t) {
+                    // luatexja makes it vertical (luatexja_cmapidv).
+                    if fonttable::is_vertical(&t)
+                        && let Some(fi) = engine.fonts.fonts.get_mut(f as usize)
+                    {
+                        fi.vertical = true;
+                    }
                     return Some(f);
                 }
                 if matches!(t.raw_get::<Value>("name"), Ok(Value::Nil)) {

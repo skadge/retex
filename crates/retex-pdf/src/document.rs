@@ -1328,7 +1328,11 @@ impl<W: Write> Document<W> {
         };
         page.content.set_font_effects(slant, extend);
         page.content.use_tex_font(tex_font);
-        page.content.glyph(res, size, upem, cid, width, x, y);
+        if f.spec.vertical {
+            page.content.glyph_vertical(res, size, upem, cid, x, y);
+        } else {
+            page.content.glyph(res, size, upem, cid, width, x, y);
+        }
         Ok(())
     }
 
@@ -1929,6 +1933,7 @@ mod tests {
             glyphs,
             units_per_em: 1000,
             position_by_widths: false,
+            vertical: false,
         });
         doc.define_font(15, font, 10 * PT).unwrap();
         // A form reserved by the engine (1), written while no page is open.

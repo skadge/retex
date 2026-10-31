@@ -164,6 +164,10 @@ pub struct FontSpec {
     /// widths rather than their `hmtx` advances: TrueType fonts, and
     /// fonts first used extended (observed).
     pub position_by_widths: bool,
+    /// Whether the font is for vertical writing: its `Type0` font has
+    /// the `Identity-V` encoding, and its glyphs advance downwards (see
+    /// `Content::glyph_vertical`).
+    pub vertical: bool,
 }
 
 impl FontSpec {
@@ -400,7 +404,11 @@ pub(crate) fn write_font<W: std::io::Write>(
     )?;
 
     let cid_ref = w.alloc();
-    let mut t0 = b"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /BaseFont ".to_vec();
+    let mut t0 = if spec.vertical {
+        b"<< /Type /Font /Subtype /Type0 /Encoding /Identity-V /BaseFont ".to_vec()
+    } else {
+        b"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /BaseFont ".to_vec()
+    };
     t0.extend_from_slice(&base_name);
     t0.extend_from_slice(
         format!(" /DescendantFonts [ {cid_ref} ] /ToUnicode {tu_ref} >>").as_bytes(),

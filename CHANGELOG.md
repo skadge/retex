@@ -150,6 +150,14 @@ retex as a library, from Rust and Python; a native datatool test.
   glyphs are drawn with LuaTeX's text matrix (`extend 0 slant 1`); a
   font first used extended has its `/W` widths and positions from the
   TeX widths. They were ignored.
+* Vertical writing as with luatexja's `luatexja_cmapidv`: a font whose
+  table has `writingmode = "vertical"` is drawn with its own
+  `Identity-V` PDF font, its glyphs at the same x in one `TJ` array
+  advancing downwards; hlist boxes of direction RTT are output as
+  LuaTeX's backend does (the line running down from the box's top,
+  glyphs centred on a vertical baseline). Vertical text in the
+  luatexja manuals (which set `luatexja_cmapidv`) was drawn
+  horizontally.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

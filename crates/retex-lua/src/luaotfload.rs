@@ -1180,6 +1180,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             expansion: None,
             size_spec: i32::MIN,
             vf: None,
+            vertical: false,
             math_chars: {
                 let mc = tex.math_chars(&font.file);
                 (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))

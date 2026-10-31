@@ -1,0 +1,12 @@
+% Vertical writing with luatexja_cmapidv: luatexja's vertical fonts have
+% writingmode "vertical" (Identity-V fonts in the PDF file) and their
+% glyphs go into RTT boxes in a rotated frame, where LuaTeX's backend
+% runs the line downwards.
+\directlua{luatexja_cmapidv = true}
+\documentclass{ltjsarticle}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\begin{document}
+\noindent\hbox{\tate 縦組の中に、「x」と書く。}\quad
+\hbox{\tate\ltjsetparameter{kanjiskip=2pt}あい・う\kern3pt え}
+\end{document}

@@ -26,6 +26,7 @@
 //!     glyphs,
 //!     units_per_em: 1000,
 //!     position_by_widths: false,
+//!     vertical: false,
 //! });
 //! doc.define_font(15, font, 10 * 65536)?; // TeX font 15 at 10pt
 //! doc.begin_page(39158276, 55380990)?; // A4 in sp

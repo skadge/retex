@@ -106,6 +106,7 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
         info.math_constants = Some(std::rc::Rc::new(m));
     }
     info.hyphen_char = t.get::<Option<i32>>("hyphenchar")?.unwrap_or(i32::MIN);
+    info.vertical = is_vertical(t);
     info.skew_char = t.get::<Option<i32>>("skewchar")?.unwrap_or(i32::MIN);
     info.kind = FontKind::OpenType;
     Ok(info)
@@ -266,4 +267,10 @@ fn packet(lua: &Lua, cmds: &Table) -> mlua::Result<Vec<PacketCommand>> {
         }
     }
     Ok(out)
+}
+
+/// Whether font table `t` is for vertical writing (`writingmode`
+/// `"vertical"`), which the backend draws with an `Identity-V` font.
+pub(crate) fn is_vertical(t: &Table) -> bool {
+    matches!(t.raw_get::<Value>("writingmode"), Ok(Value::String(s)) if s.as_bytes() == b"vertical")
 }
