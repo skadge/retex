@@ -1,0 +1,9 @@
+% The characters and parameters of OpenType fonts' Lua tables
+% (otf-chars.lua writes otf-chars.out); otf-chars.expected was written by
+% lualatex (TeX Live 2025, luaotfload 3.29).
+\documentclass{article}
+\font\it={file:lmroman10-italic.otf} at 10pt
+\font\rm={file:lmroman10-regular.otf:+tlig} at 12pt
+\begin{document}
+\directlua{dofile("otf-chars.lua")}
+\end{document}

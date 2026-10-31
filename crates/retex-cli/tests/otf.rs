@@ -287,6 +287,40 @@ fn font_request_parser() {
     );
 }
 
+/// The characters and parameters of OpenType fonts' Lua tables, as
+/// luaotfload has them: unrounded, with italic corrections (luatexja's
+/// `\\/` reads them), unicode and tounicode (`otf-chars.tex`).
+#[test]
+fn font_table_characters() {
+    for f in ["lmroman10-italic.otf", "lmroman10-regular.otf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-chars", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["otf-chars.tex", "otf-chars.lua"] {
+        std::fs::copy(data(f), dir.join(f)).unwrap();
+    }
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-interaction=nonstopmode",
+            "otf-chars.tex",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let got = std::fs::read_to_string(dir.join("otf-chars.out")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-chars.expected")).unwrap(),
+    );
+}
+
 /// lualibs' `table.swapped`, which TeX Live 2026's babel calls in its
 /// bidi code (`table.swapped(node.subtypes("hlist")).line`).
 #[test]

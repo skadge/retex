@@ -381,7 +381,6 @@ pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
 pub(crate) fn characters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     let file = &lf.file;
     let tex = &lf.tex;
-    let factor = tex.size_f64 / f64::from(tex.units_per_em);
     let n = file.num_glyphs as usize;
     let bboxes = file.glyph_bboxes();
     let t = lua.create_table_with_capacity(0, tex.num_chars())?;
@@ -390,11 +389,14 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         let c = lua.create_table()?;
         c.set("index", g)?;
         if g < n {
-            c.set("width", f64::from(file.advance(g as u16)) * factor)?;
-            let b = bboxes[g].unwrap_or([0.0; 4]).map(|v| v.round());
-            c.set("height", b[3].max(0.0) * factor)?;
-            if b[1] < 0.0 {
-                c.set("depth", -b[1] * factor)?;
+            let [w, h, d, i] = tex.unrounded_metrics(g as u16, bboxes[g]);
+            c.set("width", w)?;
+            c.set("height", h)?;
+            if d > 0.0 {
+                c.set("depth", d)?;
+            }
+            if i > 0.0 {
+                c.set("italic", i)?;
             }
         } else {
             c.set("width", f64::from(m.width))?;

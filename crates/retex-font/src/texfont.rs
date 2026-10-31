@@ -167,6 +167,31 @@ impl VerticalMetrics {
         [scale(ymax.max(0.0)), scale((-ymin).max(0.0)), italic]
     }
 
+    /// Height, depth and italic correction of glyph `g` in scaled
+    /// points, unrounded (luaotfload's values, which `metrics_of_bbox`
+    /// rounds).
+    fn unrounded(&self, g: usize, bbox: Option<[f64; 4]>) -> [f64; 3] {
+        let adv = f64::from(self.advances.get(g).copied().unwrap_or(0));
+        let [_, ymin, xmax, ymax] = bbox.unwrap_or([0.0; 4]).map(round_bbox);
+        let math = self
+            .math_italics
+            .binary_search_by_key(&(g as u16), |&(x, _)| x)
+            .ok()
+            .map(|i| self.math_italics[i].1);
+        let italic = if let Some(m) = math {
+            f64::from(m)
+        } else if self.italics {
+            (xmax - adv + 20.0).max(0.0)
+        } else {
+            0.0
+        };
+        [
+            ymax.max(0.0) * self.factor,
+            (-ymin).max(0.0) * self.factor,
+            italic * self.factor,
+        ]
+    }
+
     fn get(&self, g: u16) -> [i32; 3] {
         let Some(cell) = self.cells.get(g as usize) else {
             return [0; 3];
@@ -549,6 +574,16 @@ impl TexFont {
     /// All characters with their metrics, sorted by code.
     pub fn chars(&self) -> impl Iterator<Item = (u32, CharMetrics)> + '_ {
         self.chars.iter().map(|&(c, g)| (c, self.glyph_metrics(g)))
+    }
+
+    /// The width, height, depth and italic correction of glyph `gid` in
+    /// scaled points, unrounded, as luaotfload's font tables have them;
+    /// `bbox` is the glyph's box in font units, if it has one.
+    pub fn unrounded_metrics(&self, gid: u16, bbox: Option<[f64; 4]>) -> [f64; 4] {
+        let g = gid as usize;
+        let adv = f64::from(self.vertical.advances.get(g).copied().unwrap_or(0));
+        let [h, d, i] = self.vertical.unrounded(g, bbox);
+        [adv * self.vertical.factor, h, d, i]
     }
 
     /// The character code of glyph `gid` (its first Unicode code point,

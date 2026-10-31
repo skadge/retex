@@ -1,0 +1,40 @@
+it same table true
+it parameters.quad = 655360.0000
+it parameters.space = 234618.8800
+it parameters.space_stretch = 117309.4400
+it parameters.space_shrink = 78206.2933
+it parameters.x_height = 282460.1600
+it parameters.slant = 16383.9397
+it parameters.extra_space = 78206.2933
+it parameters.ascender = 528220.1600
+it parameters.descender = 127139.8400
+it parameters.units = 1000
+it parameters.size = 655360
+it 65 height=469237.7600 index=27 tounicode=0041 unicode=65 width=486932.4800
+it 102 depth=134348.8000 height=462028.8000 index=55 italic=108134.4000 tounicode=0066 unicode=102 width=201195.5200
+it 103 depth=134348.8000 height=289669.1200 index=59 italic=30801.9200 tounicode=0067 unicode=103 width=301465.6000
+it 106 depth=134348.8000 height=428605.4400 index=68 italic=46530.5600 tounicode=006A unicode=106 width=201195.5200
+it 64257 depth=134348.8000 height=462028.8000 index=125 italic=35389.4400 tounicode=00660069 unicode={102,105} width=368312.3200
+it 8212 height=181534.7200 index=283 italic=22282.2400 tounicode=2014 unicode=8212 width=669777.9200
+it 32 height=0.0000 index=103 tounicode=0020 unicode=32 width=234618.8800
+it 46 height=69468.1600 index=88 tounicode=002E unicode=46 width=201195.5200
+rm same table true
+rm parameters.quad = 786432.0000
+rm parameters.space = 261881.8560
+rm parameters.space_stretch = 130940.9280
+rm parameters.space_shrink = 87293.9520
+rm parameters.x_height = 338952.1920
+rm parameters.slant = 0.0000
+rm parameters.extra_space = 87293.9520
+rm parameters.ascender = 633864.1920
+rm parameters.descender = 152567.8080
+rm parameters.units = 1000
+rm parameters.size = 786432
+rm 65 height=563085.3120 index=27 tounicode=0041 unicode=65 width=589824.0000
+rm 102 height=554434.5600 index=55 tounicode=0066 unicode=102 width=240648.1920
+rm 103 depth=162004.9920 height=356253.6960 index=59 tounicode=0067 unicode=103 width=393216.0000
+rm 106 depth=161218.5600 height=516685.8240 index=68 tounicode=006A unicode=106 width=240648.1920
+rm 64257 height=554434.5600 index=125 tounicode=00660069 unicode={102,105} width=437256.1920
+rm 8212 height=217841.6640 index=283 tounicode=2014 unicode=8212 width=786432.0000
+rm 32 height=0.0000 index=103 tounicode=0020 unicode=32 width=261881.8560
+rm 46 height=83361.7920 index=88 tounicode=002E unicode=46 width=218628.0960

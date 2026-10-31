@@ -91,8 +91,9 @@ retex as a library, from Rust and Python; a native datatool test.
   composes `か` and U+3099, `A` and U+030A, as in lualatex; they were
   left apart, with a `.notdef` for U+030A).
 * luaotfload: OpenType fonts' Lua tables have luaotfload's unrounded
-  `parameters` and character metrics (luatexja computes baseline
-  shifts from them: vertical paragraphs were 1 sp off), the legacy
+  `parameters` and character metrics, italic corrections included
+  (luatexja computes baseline shifts and its `\/` from them: vertical
+  paragraphs were 1 sp off), the legacy
   `family` and `subfamily`, the design size, and a `defaultvheight` of
   0 without vertical metrics.
 * luaotfload: OpenType features turned on or off in a font's
