@@ -183,6 +183,56 @@ top of 1.6.0-beta.9's fixes.
   group (lua-ul underlined the inside of luatexja's ruby boxes under
   `\underLine` and `\highLight`).
 
+## 1.6.0 (2026-10-31)
+
+A language server, the retex manual, and MetaPost in process. The
+details are in the sections of the betas below.
+
+Highlights since 1.5.0:
+
+* **`retex lsp`**, a language server for editors (Neovim, Helix,
+  Emacs…): the build's errors and warnings where they are, with retex's
+  explanations and fixes as quick fixes; the hints about the source as
+  you type; hover, go to definition (into the TeX tree too),
+  references, completion of commands, environments, labels and
+  citation keys, the outline.
+* **The browser editor uses the language server** (compiled to
+  WebAssembly, in its own worker, answering while a build runs); it
+  opens **GitLab projects** and commits edits back, to the branch or
+  to a merge request; a first build shows its pages after the first
+  pass; rebuilds as you type are quiet.
+* **The retex manual** (`docs/manual`, typeset by retex): installing
+  and using retex, the messages, bibliographies and indexes, every
+  option and environment variable, the comparison with lualatex,
+  timings, provenance and testing; published on the site, and opened by
+  the browser editor on a first visit.
+* **MetaPost in process** (`retex-mp`, ported from MetaPost 2.11's
+  public-domain sources, results matching mpost's) behind LuaTeX's
+  `mplib` interface: luamplib figures are drawn without an external
+  program. ProfCollege's 619-page manual, MetaPost throughout, is in
+  the corpus and differs from lualatex's on 2 pages.
+* **Faster multi-pass builds**: the natives now work in every pass,
+  not only the first; ProfCollege's manual went from 1.29× to 1.54×
+  lualatex's speed, the pgf/TikZ manual from 1.52× to 2.11×.
+* **Closer to lualatex**: OpenType math kerns between characters and
+  their scripts; luaotfload's kerning with spaces; luaotfload's font
+  search order; `addfeature` kerns (libertinus-otf); xint and
+  listofitems under `tex.write`; fontspec's feature tests;
+  `tex.dimen.hoffset`-style parameter names (marginalia); `os.spawn`.
+  florilegium's Lua ornaments build. 574 of the corpus's 617 documents
+  (now with gregoriotex and marginalia) are pixel-identical to
+  lualatex's.
+* **TeX Live 2026**: the whole corpus checked with it as well as with
+  TeX Live 2025; the cached format is rebuilt when TeX Live changes.
+* **More image formats**: JBIG2 and JPEG 2000, embedded as LuaTeX
+  embeds them, and GIF, WebP and TIFF, which lualatex refuses.
+
+Since 1.6.0-beta.9:
+
+* Lua: `kpse.find_file('y')` finds `y.tex` in the output directory, as
+  LuaTeX does: LaTeX's `\IfFileExists{y}` and `\input{y}` failed for
+  files there.
+
 ## 1.7.0-alpha.1 (2026-10-30)
 
 retex as a library, from Rust and Python; a native datatool test.
