@@ -30,8 +30,9 @@
 //! * link annotations become `<a>` elements (`#pageN` for links inside
 //!   the document).
 //!
-//! What has no SVG equivalent (mesh shadings, JPEG 2000 images, knockout
-//! groups) is left out, with a warning.
+//! Gouraud-shaded triangle meshes are drawn as small flat triangles
+//! ([`mesh`]). What has no SVG equivalent (patch meshes, JPEG 2000
+//! images, knockout groups) is left out, with a warning.
 
 mod cmap;
 mod color;
@@ -39,6 +40,7 @@ mod content;
 mod fonts;
 mod function;
 mod image;
+mod mesh;
 mod outline;
 
 use std::collections::HashMap;
@@ -1143,9 +1145,28 @@ impl Writer<'_> {
                     }
                 }
                 b"sh" => {
-                    if let Some(Object::Name(nm)) = a.first()
-                        && let Some(sh) = frame.res.get(self.pdf, b"Shading", nm)
-                        && let Some(grad) = self.gradient(&sh, gs.fill_alpha, None, frame)
+                    let sh = match a.first() {
+                        Some(Object::Name(nm)) => frame.res.get(self.pdf, b"Shading", nm),
+                        _ => None,
+                    };
+                    if let Some(sh) = &sh
+                        && let Some((paths, bbox)) = self.mesh(sh, frame)
+                    {
+                        self.cover(&gs, gs.ctm, bbox);
+                        let opacity = if gs.fill_alpha < 1.0 {
+                            format!(" opacity=\"{}\"", n(gs.fill_alpha))
+                        } else {
+                            String::new()
+                        };
+                        // Not antialiased: no seams between the pieces.
+                        let _ = writeln!(
+                            out,
+                            "<g{}{opacity}{} shape-rendering=\"crispEdges\">\n{paths}</g>",
+                            matrix_attr(gs.ctm),
+                            blend_attr(&gs)
+                        );
+                    } else if let Some(sh) = &sh
+                        && let Some(grad) = self.gradient(sh, gs.fill_alpha, None, frame)
                     {
                         // A rectangle covering the page, in user space.
                         let inv = invert(gs.ctm).unwrap_or(ID);
@@ -1627,6 +1648,58 @@ impl Writer<'_> {
         );
     }
 
+    /// A mesh shading (types 4 and 5, see [`mesh`]) as SVG paths in
+    /// shading space, and their box; `None` for other shadings.
+    fn mesh(&mut self, sh: &Object, frame: &Frame) -> Option<(String, [f64; 4])> {
+        let pdf = self.pdf;
+        let Object::Stream(s) = resolve(pdf, sh)? else {
+            return None;
+        };
+        let d = &s.dict;
+        let get = |k: &[u8]| d.get(k).and_then(|v| resolve(pdf, v));
+        let int = |k: &[u8]| get(k).and_then(|v| v.as_i64()).unwrap_or(0);
+        let kind = int(b"ShadingType");
+        if kind != 4 && kind != 5 {
+            return None;
+        }
+        let res = frame.res.clone();
+        let cs = get(b"ColorSpace")
+            .and_then(|c| ColorSpace::parse(pdf, &c, &|nm| res.get(pdf, b"ColorSpace", nm)))?;
+        let func = d
+            .get(b"Function")
+            .and_then(|f| function::Function::parse(pdf, f));
+        let bits = |k: &[u8]| int(k).clamp(0, 64) as u32;
+        let layout = mesh::Layout {
+            kind,
+            coord_bits: bits(b"BitsPerCoordinate"),
+            comp_bits: bits(b"BitsPerComponent"),
+            flag_bits: bits(b"BitsPerFlag"),
+            decode: get(b"Decode").map(|v| nums(&v)).unwrap_or_default(),
+            comps: if func.is_some() { 1 } else { cs.components() },
+            per_row: int(b"VerticesPerRow").max(0) as usize,
+        };
+        let data = pdf.decode_stream(&s).ok()?;
+        let tris = mesh::triangles(&data, &layout);
+        if tris.is_empty() {
+            self.warn("a mesh shading without triangles was left out");
+            return None;
+        }
+        let mut bbox = EMPTY;
+        for (p, _) in tris.iter().flatten() {
+            bbox = [
+                bbox[0].min(p[0]),
+                bbox[1].min(p[1]),
+                bbox[2].max(p[0]),
+                bbox[3].max(p[1]),
+            ];
+        }
+        let color = |c: &[f64]| match &func {
+            Some(f) => cs.to_rgb(&f.eval(c)),
+            None => cs.to_rgb(c),
+        };
+        Some((mesh::paths(&tris, &color), bbox))
+    }
+
     /// A gradient for a shading (or a shading pattern, with its matrix
     /// `m` from shading space to the painted element's user space).
     fn gradient(&mut self, sh: &Object, alpha: f64, m: Option<M>, frame: &Frame) -> Option<String> {
@@ -1761,6 +1834,25 @@ impl Writer<'_> {
         match get(b"PatternType").and_then(|v| v.as_i64()) {
             Some(2) => {
                 let sh = dict.get(b"Shading")?.clone();
+                if let Some((paths, b)) = self.mesh(&sh, frame) {
+                    // One tile, the mesh's box: nothing is painted around
+                    // it where a path stays inside it. The tile's content
+                    // has its origin at the tile's corner.
+                    let id = self.id("p");
+                    let transform = matrix_attr(m).replace(" transform=", " patternTransform=");
+                    let _ = writeln!(
+                        self.defs,
+                        "<pattern id=\"{id}\" patternUnits=\"userSpaceOnUse\" x=\"{x}\" y=\"{y}\" width=\"{}\" height=\"{}\"{transform}>\n\
+                         <g shape-rendering=\"crispEdges\" transform=\"translate({} {})\">\n{paths}</g>\n</pattern>",
+                        n(b[2] - b[0]),
+                        n(b[3] - b[1]),
+                        n(-b[0]),
+                        n(-b[1]),
+                        x = n(b[0]),
+                        y = n(b[1]),
+                    );
+                    return Some(id);
+                }
                 self.gradient(&sh, alpha, Some(m), frame)
             }
             Some(1) => {

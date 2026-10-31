@@ -19,6 +19,10 @@ editor, and the luatexja manuals in the corpus's gate.
   (resolution, transparent background, cropped to the ink),
   `render_all`, and `to_png`. Drawn in process from the page's SVG
   with resvg; JPEG images are not drawn yet.
+* SVG: Gouraud-shaded triangle meshes (shading types 4 and 5, as
+  pgfplots' `shader=interp` writes them) are drawn, as small flat
+  triangles, alone (`sh`) or as shading patterns; they were left out.
+  The README's 3D surface plot now shows in the SVG and in page images.
 * Python: `doc.to_numpy(page=0, dpi=150, alpha=False, crop=False)`, a
   numpy array (height, width, 3 or 4), `to_png`, `to_pil` (Pillow),
   `page=None` for every page, and `_repr_png_` for Jupyter. numpy and
