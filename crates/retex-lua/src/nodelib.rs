@@ -2038,6 +2038,22 @@ fn list_iterator(
     Ok((iter, Value::Nil, Value::Nil))
 }
 
+/// The field `getdata` and `setdata` access: a user_defined whatsit's
+/// value (observed; its `data` field is nil), else `key`.
+fn data_key(lua: &Lua, p: NodeRef, key: &'static str) -> mlua::Result<&'static str> {
+    if key != "data" {
+        return Ok(key);
+    }
+    with_engine(lua, |e| match &e.nodes.get(p).data {
+        NodeData::Whatsit(w)
+            if matches!(&**w, retex_engine::nodes::Whatsit::UserDefined { .. }) =>
+        {
+            "value"
+        }
+        _ => key,
+    })
+}
+
 /// The `get…`/`set…` accessors and helpers of LuaTeX's `node.direct`
 /// (most are also in `node`), LuaTeX manual §10.6.
 fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
@@ -2060,7 +2076,7 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             t,
             &format!("get{name}"),
             move |lua, v: Value| match to_ref(&v) {
-                Some(p) => get_field_impl(lua, p, key, direct),
+                Some(p) => get_field_impl(lua, p, data_key(lua, p, key)?, direct),
                 None => Ok(Value::Nil),
             },
         )?;
@@ -2069,7 +2085,7 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             t,
             &format!("set{name}"),
             move |lua, (v, x): (Value, Value)| match to_ref(&v) {
-                Some(p) => set_field(lua, p, key, x),
+                Some(p) => set_field(lua, p, data_key(lua, p, key)?, x),
                 None => Ok(()),
             },
         )?;

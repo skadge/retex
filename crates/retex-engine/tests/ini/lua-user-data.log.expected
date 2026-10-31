@@ -1,0 +1,10 @@
+ restricted system commands enabled.
+**lua-user-data.tex
+(./lua-user-data.tex
+lua table true true true 108
+node via todirect true number true false true
+number true 42 42
+string true abc
+userdata node true userdata 1 true)
+No pages of output.
+

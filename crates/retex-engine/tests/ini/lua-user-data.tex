@@ -1,0 +1,36 @@
+% node.direct.getdata and setdata of user_defined whatsits: their value
+% (a Lua table, a node, a number, a string).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  local D = node.direct
+  local function T(name, f) local r = table.pack(pcall(f)) for i = 1, r.n do r[i] = tostring(r[i]) end texio.write_nl(name .. " " .. table.concat(r, " ", 1, r.n)) end
+  local sid = node.subtype("user_defined")
+  local wid = node.id("whatsit")
+  T("lua table", function()
+    local w = D.new(wid, sid) D.setfield(w, "type", 108)
+    local t = { pre = 3 } D.setdata(w, t)
+    return D.getdata(w) == t, D.getfield(w, "value") == t, D.getfield(w, "type")
+  end)
+  T("node via todirect", function()
+    local w = D.new(wid, sid) D.setfield(w, "type", 110)
+    local v = D.new(wid, sid) D.setfield(v, "type", 108)
+    D.setdata(w, D.tonode(v))
+    local got = D.getdata(w)
+    return type(got), got == v, got == D.tonode(v), D.getfield(w, "value") == v
+  end)
+  T("number", function()
+    local w = D.new(wid, sid) D.setfield(w, "type", 100) D.setdata(w, 42)
+    return D.getdata(w), D.getfield(w, "value")
+  end)
+  T("string", function()
+    local w = D.new(wid, sid) D.setfield(w, "type", 115) D.setdata(w, "abc")
+    return D.getdata(w)
+  end)
+  T("userdata node", function()
+    local w = node.new(wid, sid) w.type = 110
+    local v = node.new(wid, sid) v.type = 108 v.value = { x = 1 }
+    w.value = v
+    return type(w.value), w.value.value.x, w.value == v
+  end)
+}
+\end

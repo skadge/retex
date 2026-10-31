@@ -57,6 +57,8 @@ retex as a library, from Rust and Python; a native datatool test.
 * Lua: `node.insert_after` and `node.insert_before` insert the node
   only, not the list it may start, as LuaTeX does (luatexja's ruby
   made loops); without a current node, at the tail.
+* Lua: `node.direct.getdata` and `setdata` of user_defined whatsits get
+  and set their value (luatexja's ruby keeps its data there).
 
 ## 1.6.0-beta.8 (2026-10-30)
 
