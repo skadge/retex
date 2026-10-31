@@ -54,6 +54,9 @@ retex as a library, from Rust and Python; a native datatool test.
 * Box displays show rules of subtypes 3 and 4 as `\norule` and
   `\userrule`, and the math ones without a name, as LuaTeX does
   (luatexja's struts are empty rules).
+* Lua: `node.insert_after` and `node.insert_before` insert the node
+  only, not the list it may start, as LuaTeX does (luatexja's ruby
+  made loops); without a current node, at the tail.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

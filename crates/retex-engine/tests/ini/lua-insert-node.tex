@@ -1,0 +1,35 @@
+% node.insert_after and insert_before insert the node only, not the list it
+% may start; without a current node, at the tail; without a head, alone.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  local D = node.direct
+  local K = node.id("kern")
+  local function mk(a, n) local t = {} for i = 1, n do t[i] = D.new(K) D.setkern(t[i], a + i) end for i = 1, n - 1 do D.setlink(t[i], t[i+1]) end return t end
+  local function chain(h) local s = {} local guard = 0 while h and guard < 10 do s[\string#s+1] = tostring(math.floor(D.getkern(h))) h = D.getnext(h) guard = guard + 1 end return table.concat(s, ",") end
+  local function pv(n) local p = D.getprev(n) return p and tostring(math.floor(D.getkern(p))) or "nil" end
+  local function W(s) texio.write_nl(s) end
+  local t = mk(10, 2) local n = mk(20, 2)
+  local h, cur = D.insert_after(t[1], t[1], n[1])
+  W("after: " .. chain(h) .. " | n2: " .. chain(n[2]) .. " t2prev " .. pv(t[2]) .. " n2prev " .. pv(n[2]))
+  local t = mk(10, 2) local n = mk(20, 2)
+  local h, cur = D.insert_before(t[1], t[2], n[1])
+  W("before: " .. chain(h) .. " | n2: " .. chain(n[2]) .. " t2prev " .. pv(t[2]) .. " n1prev " .. pv(n[1]))
+  local t = mk(10, 2) local n = mk(20, 2)
+  local h, cur = D.insert_after(t[1], t[2], n[1])
+  W("after tail: " .. chain(h) .. " | n2: " .. chain(n[2]))
+  local t = mk(10, 2) local n = mk(20, 2)
+  local h, cur = D.insert_before(t[1], t[1], n[1])
+  W("before head: " .. chain(h))
+  local t = mk(10, 2) local n = mk(20, 2)
+  local h, cur = D.insert_before(t[1], nil, n[1])
+  W("before nil: " .. chain(h))
+  local n = mk(20, 2)
+  local h, cur = D.insert_after(nil, nil, n[1])
+  W("after nil: " .. chain(h))
+  local t = mk(10, 2)
+  local t = mk(10, 2)
+  local tt = node.new("kern") tt.kern = 30 local tt2 = node.new("kern") tt2.kern = 31 tt.next = tt2
+  local h = node.insert_after(D.tonode(t[1]), D.tonode(t[1]), tt)
+  W("node.after: " .. chain(D.todirect(h)))
+}
+\end

@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+**lua-insert-node.tex
+(./lua-insert-node.tex
+after: 11,21,12 | n2: 22 t2prev 21 n2prev 21
+before: 11,21,12 | n2: 22 t2prev 21 n1prev 11
+after tail: 11,12,21 | n2: 22
+before head: 21,11,12
+before nil: 11,21,12
+after nil: 21
+node.after: 11,30,12)
+No pages of output.
+

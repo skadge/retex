@@ -1503,16 +1503,27 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 return Ok(MultiValue::from_iter([h, Value::Nil]));
             };
             let cur = to_ref(&c);
-            let head = with_engine(lua, |e| match (head, cur) {
-                (None, _) | (_, None) => n,
-                (Some(h), Some(c)) => {
-                    // The tail of the new list is found before linking:
-                    // inserting a node after itself must not make a loop
-                    // (found by fuzzing).
+            // Observed: only the node is inserted, not the list it may
+            // start (its `next` is replaced, the rest of its list left
+            // alone); without a current node, after the tail; without a
+            // head, the node alone.
+            let head = with_engine(lua, |e| match head {
+                None => {
+                    e.nodes.get_mut(n).next = NodeRef::NULL;
+                    e.nodes.get_mut(n).prev = NodeRef::NULL;
+                    n
+                }
+                Some(h) => {
+                    let c = match cur {
+                        Some(c) => c,
+                        None => tail(e, h),
+                    };
+                    // The next node is taken before linking: inserting a
+                    // node after itself must not make a loop (found by
+                    // fuzzing).
                     let nx = e.nodes.next(c);
-                    let tail = tail(e, n);
                     e.nodes.link(c, n);
-                    e.nodes.link(tail, nx);
+                    e.nodes.link(n, nx);
                     h
                 }
             })?;
@@ -1530,17 +1541,25 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             };
             let head = to_ref(&h);
             let cur = to_ref(&c);
-            let head = with_engine(lua, |e| match (head, cur) {
-                (None, _) => n,
-                (Some(h), None) => {
-                    let t = tail(e, h);
-                    e.nodes.link(t, n);
-                    h
+            // Observed: only the node is inserted, not the list it may
+            // start; without a current node, before the tail; without a
+            // head, the node alone.
+            let head = with_engine(lua, |e| match head {
+                None => {
+                    e.nodes.get_mut(n).next = NodeRef::NULL;
+                    e.nodes.get_mut(n).prev = NodeRef::NULL;
+                    n
                 }
-                (Some(h), Some(c)) => {
+                Some(h) => {
+                    let c = match cur {
+                        Some(c) => c,
+                        None => tail(e, h),
+                    };
+                    if c == n {
+                        return h;
+                    }
                     let pv = e.nodes.get(c).prev;
-                    let tail = tail(e, n);
-                    e.nodes.link(tail, c);
+                    e.nodes.link(n, c);
                     if c == h || pv.is_null() {
                         e.nodes.get_mut(n).prev = NodeRef::NULL;
                         n

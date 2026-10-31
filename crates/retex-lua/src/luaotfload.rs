@@ -320,7 +320,15 @@ luaotfload.main = function()
         if n.components and letterspaced[n.font] and not keep_ligature(n) then
           local parts = split_ligature(n)
           local first = parts
-          head = node.insert_before(head, n, parts)
+          -- node.insert_before inserts one node, not a list.
+          local list = {}
+          while parts do
+            list[#list + 1] = parts
+            parts = parts.next
+          end
+          for _, p in ipairs(list) do
+            head = node.insert_before(head, n, p)
+          end
           head = node.remove(head, n)
           node.free(n)
           n = first
