@@ -15,21 +15,29 @@ fn data(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Whether luatexja and its default fonts are installed.
+/// Whether luatexja and its default fonts are installed, from TeX Live
+/// 2026: TeX Live 2025's (Debian's texlive-lang-japanese) typesets some
+/// of these documents differently, under lualatex too.
 fn have_luatexja() -> bool {
-    [
-        "luatexja.sty",
-        "ltjsarticle.cls",
-        "HaranoAjiMincho-Regular.otf",
-    ]
-    .iter()
-    .all(|f| {
-        Command::new("kpsewhich")
-            .arg(f)
-            .output()
-            .map(|o| o.status.success() && !o.stdout.is_empty())
-            .unwrap_or(false)
-    })
+    let tl2026 = Command::new("luatex")
+        .arg("--version")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains("TeX Live 2026"))
+        .unwrap_or(false);
+    tl2026
+        && [
+            "luatexja.sty",
+            "ltjsarticle.cls",
+            "HaranoAjiMincho-Regular.otf",
+        ]
+        .iter()
+        .all(|f| {
+            Command::new("kpsewhich")
+                .arg(f)
+                .output()
+                .map(|o| o.status.success() && !o.stdout.is_empty())
+                .unwrap_or(false)
+        })
 }
 
 /// Runs retex on `tests/data/<name>.tex` (with `files` next to it) and
