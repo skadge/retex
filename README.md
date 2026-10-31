@@ -38,7 +38,7 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   of your TeX Live installation, and on the documents we test its pages
   are pixel-identical to lualatex's at 300 dpi.
 * **Faster.** One pass takes a third to a half of lualatex's time on most
-  documents, and full builds are three to seven times faster: later passes
+  documents, and full builds are two to three times faster: later passes
   resume after the preamble. A few numbers (more in
   [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)):
 
