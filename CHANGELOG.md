@@ -25,6 +25,11 @@ retex as a library, from Rust and Python; a native datatool test.
 * Natives: datatool's `\__datatool_if_starts_or_ends_with:nnTF`, which
   datatool runs for every known currency on every value it parses:
   ProfCollege's subset benchmark 16% fewer instructions, the same PDF.
+* luatexja (LuaTeX-ja, TeX Live 2026) works (#6): Japanese text, JFM
+  glue, ruby, vertical writing (also with `luatexja_cmapidv`),
+  `luatexja-fontspec`; its manuals are pixel-identical to lualatex's
+  (the changes below; the manual has a section on it, and the corpus
+  five entries tagged `luatexja`).
 * Lua: the `zlib` library (compress, decompress, checksums, stream
   objects), which lualibs reads when luatexja loads it (#6).
 * Lua: the register setters (`tex.setattribute`, `tex.setcount`, …)
