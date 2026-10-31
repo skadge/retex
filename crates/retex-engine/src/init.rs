@@ -235,6 +235,7 @@ impl Engine {
             param_scratch: Vec::new(),
             write_paths: Vec::new(),
             snapshot_cs: None,
+            embedded: false,
             snapshot_hook: None,
             page_hook: None,
             loop_hook: None,

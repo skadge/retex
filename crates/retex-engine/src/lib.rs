@@ -679,6 +679,10 @@ pub struct Engine {
     /// The macro at whose expansion [`snapshot_hook`](Self::snapshot_hook)
     /// runs (LaTeX's `\document`).
     pub snapshot_cs: Option<CsId>,
+    /// Whether the run is embedded in a program (the `retex` library, the
+    /// Python package): Lua's `os.exit` then stops the build rather than
+    /// end that program.
+    pub embedded: bool,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
     /// Called once, at the top of the outermost main loop (between two

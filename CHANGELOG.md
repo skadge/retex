@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (1.7)
+
+* Library and Python: Lua's `os.exit` in a document stops the build
+  with an error (`RetexError` in Python), where it ended the program
+  running the build. The `retex` program is unchanged.
+
 ## 1.7.0-alpha.2 (2026-10-31)
 
 luatexja, a faster engine, and a test suite for the Python package; on

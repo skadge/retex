@@ -194,10 +194,8 @@ class Failures(unittest.TestCase):
         self.assertEqual(doc.errors[0].line, 4)
         self.assertIn("After.", doc.to_markdown())
 
-    # Bug: Lua's os.exit is the C library's exit(): it ends the Python
-    # process, not the build. In a child process, so that the suite
-    # survives it.
-    @unittest.expectedFailure
+    # Lua's os.exit stops the build with RetexError, not the Python
+    # process. In a child process, so that the suite survives a regression.
     def test_lua_os_exit(self):
         code = (
             "import retex\n"
@@ -212,7 +210,7 @@ class Failures(unittest.TestCase):
             # in the middle of a build does not remove it.
             env = dict(os.environ, TMPDIR=tmp, TEMP=tmp, TMP=tmp)
             r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, env=env)
-        self.assertIn("survived", r.stdout, "exit status %d" % r.returncode)
+        self.assertIn("raised\nsurvived", r.stdout, "exit status %d: %s" % (r.returncode, r.stderr))
 
     def test_emergency_stop(self):
         e = self.assertFails(article(r"\csname"), passes=1)

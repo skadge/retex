@@ -71,6 +71,25 @@ fn no_output_is_an_error() {
     }
 }
 
+/// Lua's `os.exit` stops an embedded build with an error, not the program
+/// (this test process).
+#[test]
+fn lua_os_exit_stops_the_build() {
+    match Retex::new()
+        .passes(1)
+        .compile("\\documentclass{article}\n\\begin{document}\nA.\n\\directlua{os.exit(3)}\n\\end{document}\n")
+    {
+        Err(Error::Failed { diagnostics, .. }) => {
+            let d = diagnostics
+                .iter()
+                .find(|d| d.message.contains("os.exit(3)"))
+                .unwrap_or_else(|| panic!("{diagnostics:?}"));
+            assert_eq!(d.line, Some(4), "{d}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn builds_from_threads_and_files() {
     let dir = std::env::temp_dir().join(format!("retex-embed-test-{}", std::process::id()));

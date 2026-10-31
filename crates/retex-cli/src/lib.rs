@@ -915,6 +915,7 @@ fn prepare_pass(
     // An embedded build's output directory is its temporary one, retex's
     // own too (`\include{chapters/one}` then works there).
     engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
+    engine.embedded = args.embedded;
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,

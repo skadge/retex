@@ -206,6 +206,30 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     // os.setenv is defined in shell.lua.
+    // In an embedded build, os.exit stops the build as a fatal error
+    // (the library reports it), not the program that runs it.
+    let exit: mlua::Function = os.get("exit")?;
+    os.set(
+        "exit",
+        lua.create_function(move |lua, args: mlua::MultiValue| {
+            if crate::with_engine(lua, |e| e.embedded).unwrap_or(false) {
+                let code = match args.front() {
+                    None | Some(mlua::Value::Nil) | Some(mlua::Value::Boolean(true)) => {
+                        "0".to_owned()
+                    }
+                    Some(mlua::Value::Boolean(false)) => "1".to_owned(),
+                    Some(v) => v.to_string().unwrap_or_default(),
+                };
+                let msg = format!(
+                    "os.exit({code}) ends the build here (in an embedded build, not the program)"
+                );
+                match crate::with_engine(lua, |e| e.luatex_fatal("os", &msg)) {
+                    Err(e) => return Err(e),
+                }
+            }
+            exit.call::<mlua::MultiValue>(args)
+        })?,
+    )?;
     os.set(
         "tmpdir",
         lua.create_function(|_, template: Option<String>| {
