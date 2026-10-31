@@ -578,14 +578,42 @@ return luaotfload
 
 /// lualibs' `utf` table: the functions packages call, with the behaviour
 /// observed in lualatex (`utf.byte` gives the first code point only and
-/// nothing for an empty string; `utf.sub` counts characters as
-/// `string.sub` counts bytes).
+/// nothing for an empty string; `utf.len` counts an invalid byte as a
+/// character; `utf.sub` counts characters as `string.sub` counts bytes).
 const UTF_LUA: &str = r#"
 local u = {}
 u.char = utf8.char
-u.len = utf8.len
+-- The length of the UTF-8 sequence at byte i of s, and whether it is
+-- valid (an invalid byte is a sequence of one).
+local function seqlen(s, i)
+  local c = s:byte(i)
+  local n = c < 0x80 and 1 or (c >= 0xF0 and c < 0xF5) and 4 or c >= 0xE0 and 3
+    or c >= 0xC2 and 2 or 0
+  if n <= 1 then return 1, n == 1 end
+  for k = i + 1, i + n - 1 do
+    local d = s:byte(k)
+    if not d or d < 0x80 or d > 0xBF then return 1, false end
+  end
+  return n, true
+end
+-- Observed: each invalid byte counts as a character (luatexja's
+-- process_input_buffer callback counts the characters of every line).
+function u.len(s)
+  local n = utf8.len(s)
+  if n then return n end
+  local i, len = 1, #s
+  n = 0
+  while i <= len do
+    i = i + seqlen(s, i)
+    n = n + 1
+  end
+  return n
+end
 function u.byte(s)
-  if s and #s > 0 then return utf8.codepoint(s, 1) end
+  if s and #s > 0 then
+    if select(2, seqlen(s, 1)) then return utf8.codepoint(s, 1) end
+    return s:byte(1)
+  end
 end
 function u.sub(s, i, j)
   local n = utf8.len(s) or 0
@@ -598,16 +626,9 @@ function u.sub(s, i, j)
   local e = utf8.offset(s, j + 1)
   return s:sub(b, (e or #s + 1) - 1)
 end
-function u.characters(s)
-  return s:gmatch(utf8.charpattern)
-end
-function u.values(s)
-  local f = s:gmatch(utf8.charpattern)
-  return function()
-    local c = f()
-    if c then return utf8.codepoint(c) end
-  end
-end
+-- As lualibs has them (observed).
+u.characters = string.utfcharacters
+u.values = string.utfvalues
 return u
 "#;
 
@@ -1188,6 +1209,16 @@ mod tests {
     #[test]
     fn lualibs_utf() {
         let lua = mlua::Lua::new();
+        // LuaTeX's string.utfcharacters and string.utfvalues.
+        lua.load(
+            r#"function string.utfcharacters(s) return s:gmatch(utf8.charpattern) end
+               function string.utfvalues(s)
+                 local f = s:gmatch(utf8.charpattern)
+                 return function() local c = f() if c then return utf8.codepoint(c) end end
+               end"#,
+        )
+        .exec()
+        .expect("string extras");
         let utf: mlua::Table = lua.load(super::UTF_LUA).eval().expect("utf");
         lua.globals().set("utf", utf).expect("set");
         let r: String = lua
@@ -1199,11 +1230,15 @@ mod tests {
                        utf.sub("\u{3B1}\u{3B2}c", 2), utf.sub("\u{3B1}\u{3B2}c", -1))
                    for c in utf.characters("a\u{3B1}") do add(c) end
                    for c in utf.values("a\u{3B1}") do add(c) end
+                   add(utf.len("a\255b"), utf.len("\226\130"), utf.byte("\255"))
                    return table.concat(o, "|")"##,
             )
             .eval()
             .expect("run");
         // Observed in lualatex.
-        assert_eq!(r, "A\u{3B1},945,0|2,\u{3B2}c,\u{3B2}c,c|a|\u{3B1}|97|945");
+        assert_eq!(
+            r,
+            "A\u{3B1},945,0|2,\u{3B2}c,\u{3B2}c,c|a|\u{3B1}|97|945|3,2,255"
+        );
     }
 }

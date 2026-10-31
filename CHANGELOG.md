@@ -62,6 +62,9 @@ retex as a library, from Rust and Python; a native datatool test.
 * The `process_input_buffer` callback, for the lines of files and
   `\read` streams (luatexja ends lines after Japanese characters with
   a comment character, and its listings support marks them).
+* lualibs' `utf.len` counts an invalid byte as a character, as in
+  lualatex (it was nil, and luatexja's input callback failed);
+  `utf.characters` and `utf.values` are LuaTeX's string functions.
 
 ## 1.6.0-beta.8 (2026-10-30)
 
