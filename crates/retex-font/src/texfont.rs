@@ -365,13 +365,18 @@ impl TexFont {
             }
         }
         // Glyphs without a character get private codes: one after the
-        // other, or in mode=harf the glyph id above 0x120000.
+        // other, or in mode=harf the glyph id above 0x120000 (0x130000 in
+        // a colour bitmap font, observed with Noto Color Emoji).
         let harf = request.mode == crate::request::Mode::Harf;
+        let harf_base = match font.bitmap_bboxes {
+            Some(_) => crate::harf::HARF_BITMAP_PRIVATE_BASE,
+            None => crate::harf::HARF_PRIVATE_BASE,
+        };
         let mut next = PRIVATE_BASE;
         for (g, code) in glyph_codes.iter_mut().enumerate() {
             if *code == u32::MAX {
                 *code = if harf {
-                    crate::harf::HARF_PRIVATE_BASE + g as u32
+                    harf_base + g as u32
                 } else {
                     next += 1;
                     next - 1
@@ -399,10 +404,19 @@ impl TexFont {
                 .map(|m| m.italics.clone())
                 .unwrap_or_default(),
         };
+        // Colour bitmap glyphs in mode=harf: the image's box, as HarfBuzz
+        // gives it (observed with Noto Color Emoji: the height and depth
+        // of a 128-pixel image 101 pixels above the baseline in a strike
+        // of 109 pixels per em, in rounded font units). In node mode
+        // LuaTeX cannot use such a font.
+        let bitmaps = font.bitmap_bboxes.as_ref().filter(|_| harf);
         if font.cff.is_none() {
             // TrueType boxes are stored in `glyf`: no need to wait.
             for g in 0..n {
-                let b = font.glyph_bbox(g as u16).ok().flatten();
+                let b = match bitmaps {
+                    Some(b) => b.get(g).copied().flatten().map(|b| b.map(f64::from)),
+                    None => font.glyph_bbox(g as u16).ok().flatten(),
+                };
                 let v = vertical.metrics_of_bbox(g, b);
                 let _ = vertical.cells[g].set(v);
             }

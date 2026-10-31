@@ -1,0 +1,24 @@
+% A colour bitmap font (Noto Color Emoji, CBDT/CBLC) in mode=harf: glyph
+% heights and depths from the images, emoji joined with zero width
+% joiners as one glyph (whose code is 0x130000 plus its glyph id), and
+% characters without an image (a joiner alone, a letter missing from the
+% font) in the null font. Each glyph is drawn as an image.
+\documentclass{article}
+\begin{document}
+\font\e={file:NotoColorEmoji.ttf:mode=harf}
+\def\dump{\directlua{
+  for n in node.traverse(tex.box[0].head) do
+    if n.id == node.id("glyph") then
+      local w, h, d = n.width, n.height, n.depth
+      texio.write_nl("G " .. n.font .. " " .. string.format(string.char(37) .. "X", n.char)
+        .. " " .. w .. " " .. h .. " " .. d)
+    else
+      texio.write_nl("N " .. node.type(n.id) .. " " .. tostring(n.width))
+    end
+  end}}
+\setbox0\hbox{\e 😀👍🏽 🇫🇷}\dump
+\setbox0\hbox{\e 👩^^^^200d❤^^^^fe0f^^^^200d💋^^^^200d👨}\dump
+\setbox0\hbox{\e X😀 ^^^^200dY}\dump
+\setbox0\hbox{\e 😀}\box0
+\setbox0\hbox{\e 👩^^^^200d❤^^^^fe0f^^^^200d💋^^^^200d👨😀}\box0
+\end{document}

@@ -63,7 +63,8 @@ impl LoadedFont {
     pub fn harf(&self) -> Option<&crate::harf::HarfFace> {
         self.harf
             .get_or_init(|| {
-                crate::harf::HarfFace::new(&self.tex.path, self.index, &self.request).map(Arc::new)
+                crate::harf::HarfFace::new(&self.tex.path, self.index, &self.request)
+                    .map(|h| Arc::new(h.with_images(self.file.bitmap_bboxes.as_ref())))
             })
             .as_deref()
     }

@@ -119,6 +119,14 @@ retex as a library, from Rust and Python; a native datatool test.
 * Error context lines cut at their start ("...") leave out the rest of
   a character cut in the middle, as LuaTeX does (they showed its last
   bytes).
+* Fonts: colour bitmap fonts (`CBDT`/`CBLC`, as Noto Color Emoji) in
+  `mode=harf`, as luaotfload draws them: each glyph is a PNG image the
+  size of the character, whose height and depth come from the image;
+  emoji joined with zero width joiners make one glyph (HarfBuzz now
+  shapes such text in harf mode); glyphs without an image (a joiner, a
+  missing character) go to the null font. Unencoded glyphs of such fonts
+  get codes from 0x130000. The PDF failed with "missing table loca"
+  (luatexja's Japanese manual shows emoji).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

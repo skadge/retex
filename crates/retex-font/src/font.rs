@@ -40,6 +40,9 @@ pub struct OpenTypeFont {
     pub gdef: Option<Gdef>,
     /// Glyph bounding boxes from `glyf` (TrueType outlines only).
     pub glyf_bboxes: Option<Vec<Option<[i16; 4]>>>,
+    /// The boxes of colour bitmap glyphs (`CBLC`/`CBDT`, see
+    /// [`crate::cbdt`]) in font units, for fonts without outlines.
+    pub bitmap_bboxes: Option<Vec<Option<[i16; 4]>>>,
     /// The `MATH` table (a malformed one is ignored).
     pub math: Option<crate::math::MathTable>,
 }
@@ -81,6 +84,15 @@ impl OpenTypeFont {
             )?),
             _ => None,
         };
+        let bitmap_bboxes = match (&glyf_bboxes, &cff, opt("CBLC")?, opt("CBDT")?) {
+            (None, None, Some(cblc), Some(cbdt)) => {
+                crate::cbdt::ColorBitmaps::parse(cblc, cbdt, num_glyphs)
+                    .ok()
+                    .flatten()
+                    .map(|b| b.bboxes(head.units_per_em))
+            }
+            _ => None,
+        };
         let math = opt("MATH")?.and_then(|d| crate::math::MathTable::parse(d).ok());
         Ok(OpenTypeFont {
             directory,
@@ -97,6 +109,7 @@ impl OpenTypeFont {
             gpos,
             gdef,
             glyf_bboxes,
+            bitmap_bboxes,
             math,
         })
     }

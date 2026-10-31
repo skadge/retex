@@ -31,6 +31,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cbdt;
 pub mod cff;
 pub mod cmap;
 pub mod font;

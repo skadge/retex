@@ -28,12 +28,19 @@ use crate::texfont::TexFont;
 /// this plus the glyph id (observed: `0x1203EE` for glyph 1006).
 pub const HARF_PRIVATE_BASE: u32 = 0x120000;
 
+/// [`HARF_PRIVATE_BASE`] in fonts of colour bitmaps (see [`crate::cbdt`]):
+/// observed, `0x130959` for glyph 2393 of Noto Color Emoji.
+pub const HARF_BITMAP_PRIVATE_BASE: u32 = 0x130000;
+
 /// A font file ready for HarfBuzz shaping with a request's settings.
 pub struct HarfFace {
     font: Font,
     features: Vec<Feature>,
     script: Option<Script>,
     language: Option<Language>,
+    /// In a colour bitmap font (see [`crate::cbdt`]), which glyphs have an
+    /// image.
+    images: Option<Vec<bool>>,
 }
 
 impl std::fmt::Debug for HarfFace {
@@ -126,7 +133,15 @@ impl HarfFace {
             features,
             script,
             language,
+            images: None,
         })
+    }
+
+    /// This face for a colour bitmap font whose glyphs have the image
+    /// boxes `bboxes` (`None` for glyphs without an image).
+    pub fn with_images(mut self, bboxes: Option<&Vec<Option<[i16; 4]>>>) -> HarfFace {
+        self.images = bboxes.map(|b| b.iter().map(Option::is_some).collect());
+        self
     }
 
     /// Shapes `text` (`rtl`: right to left) into items in logical order.
@@ -176,6 +191,32 @@ impl HarfFace {
             let pos = &positions[i];
             let gid = u16::try_from(info.glyph_id).unwrap_or(0);
             let cluster = info.cluster as usize;
+            // Observed with Noto Color Emoji: a glyph without an image (a
+            // zero width joiner's, or .notdef for a character missing from
+            // the font) becomes its character, which retex then puts in
+            // the null font, without width.
+            if let Some(im) = &self.images
+                && !im.get(usize::from(gid)).copied().unwrap_or(false)
+            {
+                // The k-th glyph of a cluster stands for its k-th
+                // character (HarfBuzz puts a joiner in the cluster of the
+                // character before it).
+                let k = infos
+                    .iter()
+                    .take(i)
+                    .filter(|g| g.cluster as usize == cluster)
+                    .count();
+                let at = (cluster + k).min(cluster_end(cluster).max(cluster + 1) - 1);
+                out.push(ShapedItem::Glyph(ShapedGlyph {
+                    code: text.get(at).copied().unwrap_or(0),
+                    glyph: None,
+                    components: Vec::new(),
+                    x_offset: 0,
+                    y_offset: 0,
+                    cluster,
+                }));
+                continue;
+            }
             let nominal = shaper.glyph_h_advance(harfrust::GlyphId::new(info.glyph_id));
             let kern = tex.scale(f64::from(pos.x_advance - nominal));
             let end = cluster_end(cluster).min(text.len());

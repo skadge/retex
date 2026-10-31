@@ -1207,7 +1207,8 @@ impl<W: Write> Document<W> {
                 r.extend_from_slice(format!(" /Fm{name} {}", ObjRef(n)).as_bytes());
             }
             for (n, name) in &p.images {
-                r.extend_from_slice(format!(" /Im{name} {}", ObjRef(*n)).as_bytes());
+                let name = crate::content::image_name(*name);
+                r.extend_from_slice(format!(" /{name} {}", ObjRef(*n)).as_bytes());
             }
             r.extend_from_slice(b" >>");
         }

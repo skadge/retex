@@ -203,6 +203,9 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                 if lf.request.mode != retex_font::Mode::Base {
                     space_kerns(e, &lf, font, new_first, q);
                 }
+                if lf.request.mode == retex_font::Mode::Harf && lf.file.bitmap_bboxes.is_some() {
+                    unimaged_to_null_font(e, &lf, font, new_first, q);
+                }
                 if first == head {
                     head = new_first;
                 }
@@ -230,6 +233,36 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
         }
     }
     head
+}
+
+/// In a mode=harf colour bitmap font, the glyphs from `first` to before
+/// `after` without an image (characters missing from the font, zero
+/// width joiners) go to the null font, so that they take no room (as
+/// observed with Noto Color Emoji; LuaTeX then reports a missing
+/// character at shipout for those that are not ignorable).
+fn unimaged_to_null_font(
+    e: &mut Engine,
+    lf: &LoadedFont,
+    font: u32,
+    first: NodeRef,
+    after: NodeRef,
+) {
+    let Some(boxes) = &lf.file.bitmap_bboxes else {
+        return;
+    };
+    let mut p = first;
+    while !p.is_null() && p != after {
+        if let NodeData::Glyph(g) = &mut e.nodes.get_mut(p).data
+            && g.font == font
+            && !lf
+                .tex
+                .glyph(g.chr)
+                .is_some_and(|gid| boxes.get(usize::from(gid)).is_some_and(Option::is_some))
+        {
+            g.font = 0;
+        }
+        p = e.nodes.next(p);
+    }
 }
 
 /// luaotfload's kerning with spaces (observed with lualatex, in node and
@@ -444,7 +477,13 @@ fn shape_text(
 ) -> Vec<retex_font::ShapedItem> {
     let harf = lf.request.mode == retex_font::Mode::Harf;
     let use_hb = if harf {
+        // HarfBuzz also forms the ligatures of emoji joined with zero
+        // width joiners (observed with Noto Color Emoji: a couple kissing
+        // is one glyph), and handles colour bitmap fonts' glyphs without
+        // an image (see `HarfFace::shape`).
         rtl || retex_font::harf::needs_harfbuzz(text)
+            || text.contains(&0x200D)
+            || lf.file.bitmap_bboxes.is_some()
     } else {
         lf.request.mode == retex_font::Mode::Node && retex_font::harf::joining_script(text)
     };

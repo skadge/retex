@@ -65,6 +65,12 @@ pub struct PdfBackend {
     /// Images that could not be written (a file damaged past its header,
     /// say), reported when the PDF is finished.
     image_errors: Vec<String>,
+    /// Colour bitmap fonts' images (see [`draws_bitmaps`]), by font file,
+    /// read when first drawn.
+    bitmaps: HashMap<usize, Option<Bitmaps>>,
+    /// The image XObject and resource number of each colour bitmap glyph
+    /// drawn, by font file and glyph.
+    glyph_images: HashMap<(usize, u16), (u32, u32)>,
     error: Option<String>,
 }
 
@@ -91,7 +97,71 @@ impl PdfBackend {
             pending_images: Vec::new(),
             written_images: Vec::new(),
             image_errors: Vec::new(),
+            bitmaps: HashMap::new(),
+            glyph_images: HashMap::new(),
             error: None,
+        }
+    }
+
+    /// Draws glyph `gid` (character `chr`) of colour bitmap font `font`
+    /// (see [`draws_bitmaps`]) as an image filling the character's box.
+    #[allow(clippy::too_many_arguments)]
+    fn bitmap_glyph(
+        &mut self,
+        engine: &Engine,
+        font: u32,
+        lf: &Arc<LoadedFont>,
+        chr: u32,
+        gid: u16,
+        x: i32,
+        y: i32,
+    ) {
+        let file = Arc::as_ptr(&lf.file) as usize;
+        let (n, name) = match self.glyph_images.get(&(file, gid)) {
+            Some(&e) => e,
+            None => {
+                let bitmaps = self
+                    .bitmaps
+                    .entry(file)
+                    .or_insert_with(|| {
+                        let data = std::fs::read(&lf.tex.path).ok()?;
+                        let (b, at) = retex_font::cbdt::ColorBitmaps::load(
+                            &data,
+                            lf.index(),
+                            lf.file.num_glyphs,
+                        )
+                        .ok()
+                        .flatten()?;
+                        Some(Arc::new((data[at].to_vec(), b)))
+                    })
+                    .clone();
+                let Some(png) = bitmaps.as_ref().and_then(|b| b.1.png(&b.0, gid)) else {
+                    return;
+                };
+                let Some(doc) = self.doc.as_mut() else {
+                    return;
+                };
+                let n = doc.alloc().0;
+                if let Err(e) = write_png(doc, n, png, b"") {
+                    self.image_errors.push(format!(
+                        "Glyph {gid} of `{}' could not be written: {e}",
+                        lf.tex.path.display()
+                    ));
+                    return;
+                }
+                let name = retex_pdf::content::GLYPH_IMAGE | (self.glyph_images.len() as u32 + 1);
+                self.glyph_images.insert((file, gid), (n, name));
+                (n, name)
+            }
+        };
+        let Some(m) = engine.font(font).chars.get(&chr) else {
+            return;
+        };
+        let (w, h, d) = (m.width, m.height, m.depth);
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.image(n, name, x, y - d, w, h + d)
+        {
+            self.error = Some(e.to_string());
         }
     }
 
@@ -626,24 +696,7 @@ impl PdfBackend {
                     })
                 }
             }
-            retex_image::Kind::Png
-                if doc.writer().compress_level() > 0
-                    && retex_image::png::needs_decoding(&data).unwrap_or(false) =>
-            {
-                compressed_raster(doc.writer(), &data, retex_image::png::decode).and_then(|c| {
-                    doc.write_image(n, ImageData::CompressedRaster(&c), &img.attr)
-                        .map_err(|e| e.to_string())
-                })
-            }
-            retex_image::Kind::Png => match retex_image::png::embed(&data) {
-                Ok(retex_image::png::Embed::Copy(c)) => doc
-                    .write_image(n, ImageData::PngCopy(&c), &img.attr)
-                    .map_err(|e| e.to_string()),
-                Ok(retex_image::png::Embed::Raster(r)) => doc
-                    .write_image(n, ImageData::Raster(&r), &img.attr)
-                    .map_err(|e| e.to_string()),
-                Err(e) => Err(e.to_string()),
-            },
+            retex_image::Kind::Png => write_png(doc, n, &data, &img.attr),
             retex_image::Kind::Pdf => unreachable!("PDF pages are handled above"),
         };
         if let Err(e) = result {
@@ -1018,10 +1071,10 @@ impl Backend for PdfBackend {
 
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         // The common case first, without cloning the font data.
-        let gid = match self.fonts.get(&font) {
-            Some((_, lf)) => lf.tex.glyph(chr),
+        let (gid, bitmaps) = match self.fonts.get(&font) {
+            Some((_, lf)) => (lf.tex.glyph(chr), draws_bitmaps(lf)),
             None => match self.pdf_font(engine, font) {
-                Some((_, lf)) => lf.tex.glyph(chr),
+                Some((_, lf)) => (lf.tex.glyph(chr), draws_bitmaps(&lf)),
                 None => {
                     // A TFM font: draw it with its Type 1 font.
                     if chr < 256
@@ -1038,6 +1091,10 @@ impl Backend for PdfBackend {
         let Some(gid) = gid else {
             return;
         };
+        if bitmaps && let Some((_, lf)) = self.fonts.get(&font) {
+            let lf = lf.clone();
+            return self.bitmap_glyph(engine, font, &lf, chr, gid, x, y);
+        }
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.glyph(font, gid, x, y)
         {
@@ -1332,6 +1389,38 @@ fn compressed_raster<W: std::io::Write>(
     }
     Ok(c)
 }
+
+/// Writes PNG file `data` as image XObject `n`.
+fn write_png(
+    doc: &mut Document<BufWriter<File>>,
+    n: u32,
+    data: &[u8],
+    attr: &[u8],
+) -> Result<ObjRef, String> {
+    let r = if doc.writer().compress_level() > 0
+        && retex_image::png::needs_decoding(data).unwrap_or(false)
+    {
+        let c = compressed_raster(doc.writer(), data, retex_image::png::decode)?;
+        doc.write_image(n, ImageData::CompressedRaster(&c), attr)
+    } else {
+        match retex_image::png::embed(data).map_err(|e| e.to_string())? {
+            retex_image::png::Embed::Copy(c) => doc.write_image(n, ImageData::PngCopy(&c), attr),
+            retex_image::png::Embed::Raster(r) => doc.write_image(n, ImageData::Raster(&r), attr),
+        }
+    };
+    r.map_err(|e| e.to_string())
+}
+
+/// Whether `lf` draws its glyphs as colour bitmaps: a font without
+/// outlines but with `CBDT` images, in mode=harf (observed: luaotfload
+/// draws each glyph as a PNG image, with the glyph's width, height and
+/// depth; in node mode LuaTeX fails to embed the font).
+fn draws_bitmaps(lf: &LoadedFont) -> bool {
+    lf.file.bitmap_bboxes.is_some() && lf.request.mode == retex_font::Mode::Harf
+}
+
+/// The `CBDT` table of a font and where its glyph images are.
+type Bitmaps = Arc<(Vec<u8>, retex_font::cbdt::ColorBitmaps)>;
 
 #[cfg(test)]
 mod tests {

@@ -529,3 +529,43 @@ fn showboxes(name: &str, keep: impl Fn(&str) -> bool) -> String {
         .map(|l| format!("{l}\n"))
         .collect()
 }
+
+/// A colour bitmap font in mode=harf (`otf-emoji.tex`): the glyphs'
+/// codes and metrics as lualatex's (`otf-emoji.expected`), and each
+/// glyph drawn once as an image with a soft mask, as lualatex draws them.
+#[test]
+fn colour_bitmap_glyphs() {
+    if !have_font("NotoColorEmoji.ttf") {
+        eprintln!("NotoColorEmoji.ttf not installed; skipped");
+        return;
+    }
+    let name = "otf-emoji";
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", &tex])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    // The last line runs into the page number of the shipout.
+    let got: String = log
+        .lines()
+        .filter(|l| l.starts_with("G "))
+        .map(|l| l.split(' ').take(6).collect::<Vec<_>>().join(" ") + "\n")
+        .collect();
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-emoji.expected")).unwrap(),
+    );
+    let images = pdf
+        .windows(b"/Subtype /Image".len())
+        .filter(|w| w == b"/Subtype /Image")
+        .count();
+    assert_eq!(images, 4, "two glyph images, each with its soft mask");
+}

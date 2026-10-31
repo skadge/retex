@@ -143,6 +143,19 @@ enum State {
     Array,
 }
 
+/// Image resource numbers with this bit set name colour bitmap glyphs
+/// drawn as images (`/Ig<n>`), apart from the engine's images (`/Im<n>`).
+pub const GLYPH_IMAGE: u32 = 1 << 31;
+
+/// The resource name of image `n` (without the slash).
+pub fn image_name(n: u32) -> String {
+    if n & GLYPH_IMAGE != 0 {
+        format!("Ig{}", n & !GLYPH_IMAGE)
+    } else {
+        format!("Im{n}")
+    }
+}
+
 /// Builder for one page content stream.
 #[derive(Debug)]
 pub struct Content {
@@ -551,7 +564,7 @@ impl Content {
         self.buf.push(b' ');
         self.num(dy);
         self.buf
-            .extend_from_slice(format!(" cm\n/Im{n} Do\nQ\n").as_bytes());
+            .extend_from_slice(format!(" cm\n/{} Do\nQ\n", image_name(n)).as_bytes());
     }
 
     /// Draws form XObject `/Im<n>` (an included PDF page) with the matrix
