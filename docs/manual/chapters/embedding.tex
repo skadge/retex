@@ -112,6 +112,125 @@ and Pillow are needed only by the methods that return their objects.
 What the SVG output leaves out is not drawn either
 (\cref{sec:outputs}).
 
+\subsection{Examples in Python}
+\label{sec:python-examples}
+\index{Python!examples}
+
+The scripts of this section are in
+\file{crates/retex-python/examples}, complete.
+
+\paragraph{A formula in a matplotlib figure.} Typeset by \LaTeX{}, with
+any package, rather than by matplotlib's own mathematics; the image is
+cut down to the formula, its background transparent:
+\begin{source}
+DPI = 300
+formula = retex.compile(r"""\documentclass{standalone}
+\begin{document}$\displaystyle \varphi(x) = \frac{1}{\sqrt{2\pi}}\, e^{-x^2/2}$
+\end{document}""").to_numpy(dpi=DPI, alpha=True, crop=True)
+
+fig, ax = plt.subplots(figsize=(6, 3.5), dpi=150)
+ax.plot(x, np.exp(-x**2 / 2) / np.sqrt(2 * np.pi))
+ax.add_artist(AnnotationBbox(OffsetImage(formula, zoom=fig.dpi / DPI),
+                             (-2.6, 0.3), frameon=False))
+\end{source}
+
+\paragraph{One PDF per person.} Certificates, letters or badges: a
+template, filled in and compiled in a loop. A \verb|Retex| keeps its
+options from one build to the next. Text put in a template this way is
+\TeX{} source: a name with \verb|&| or \verb|%| needs a backslash
+before them.
+\begin{source}
+tex = retex.Retex(passes=2)  # remember picture needs a second pass
+for name in ["Ada Lovelace", "Alan Turing", "Grace Hopper"]:
+    source = TEMPLATE.replace("@NAME@", name)
+    tex(source).save(f"certificate-{name.split()[-1].lower()}.pdf")
+\end{source}
+
+\paragraph{A contact sheet.} Every page of a document as a thumbnail,
+in one image, to see a long document at a glance:
+\begin{source}
+doc = retex.Retex().compile_file("thesis.tex")
+pages = doc.to_pil(page=None, dpi=24)
+w, h = pages[0].size
+sheet = Image.new("RGB", (8 * w, -(-len(pages) // 8) * h), "white")
+for i, page in enumerate(pages):
+    sheet.paste(page, ((i % 8) * w, (i // 8) * h))
+sheet.save("contact_sheet.png")
+\end{source}
+
+\paragraph{A check for continuous integration.} Every document of a
+directory built, and its errors printed with their file and line, as
+the program prints them; the script fails if one has an error:
+\begin{source}
+for path in sorted(pathlib.Path(sys.argv[1]).rglob("*.tex")):
+    if r"\documentclass" not in path.read_text(errors="replace"):
+        continue  # a chapter, \input by another file
+    try:
+        problems = tex.compile_file(path).errors
+    except retex.RetexError as e:
+        problems = e.diagnostics
+    for d in problems:
+        print(d)
+    failed += bool(problems)
+\end{source}
+
+\paragraph{An animated picture.} The curves are computed by numpy and
+drawn by TikZ, a \env{tikzpicture} for each frame. With the \verb|tikz|
+option of the \pkg{standalone} class, each picture is a page, and
+\verb|page=None| gives every page as an image, a frame of a GIF file
+(\cref{fig:python-art}, left):
+\begin{source}
+a = np.linspace(0, 2 * np.pi, 300)
+pictures = []
+for degrees in range(0, 360, 5):
+    t = np.radians(degrees)
+    curves = []
+    for k in range(6):   # a ribbon of 6 curves
+        x, y = 2 * np.sin(3 * a + t - k * 0.08), 2 * np.sin(2 * a)
+        path = " -- ".join(f"({u:.3f},{v:.3f})" for u, v in zip(x, y))
+        hue = (degrees + 15 * k) % 360
+        curves.append(rf"\definecolor{{c}}{{Hsb}}{{{hue},0.65,1}}"
+                      rf"\draw[c, opacity={1 - k / 8:.2f}] {path};")
+    pictures.append(r"\begin{tikzpicture}"
+                    r"\fill[black!90] (-2.4,-2.4) rectangle (2.4,2.4);"
+                    + "\n".join(curves) + r"\end{tikzpicture}")
+
+doc = retex.compile(r"\documentclass[tikz]{standalone}\begin{document}"
+                    + "\n".join(pictures) + r"\end{document}")
+frames = doc.to_pil(page=None, dpi=72)
+frames[0].save("lissajous.gif", save_all=True,
+               append_images=frames[1:], duration=60, loop=0)
+\end{source}
+The 72 frames take about 20~seconds.
+
+\paragraph{From \TeX{} to pixels and back.} A glyph drawn as an array,
+then drawn again as a TikZ picture of dots, one a cell, as large as
+the cell is dark: a halftone that is a vector drawing
+(\cref{fig:python-art}, right):
+\begin{source}
+glyph = retex.compile(r"""\documentclass[border=4pt]{standalone}
+\begin{document}\fontsize{60}{60}\selectfont\itshape\&\end{document}""")
+ink = 1 - glyph.to_numpy(dpi=40).mean(axis=2) / 255  # 1 is black
+
+dots = []
+for r, c in cells:   # the cells of a grid over the image
+    v = ink[r*cell:(r+1)*cell, c*cell:(c+1)*cell].mean()
+    dots.append(rf"\fill ({c},{-r}) circle ({0.55 * v**0.5:.3f});")
+retex.compile(r"""\documentclass[tikz]{standalone}
+\begin{document}\begin{tikzpicture}[x=3mm, y=3mm]
+""" + "\n".join(dots) + r"""
+\end{tikzpicture}\end{document}""").save("halftone.pdf")
+\end{source}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[height=45mm]{python-lissajous.png}\hspace{15mm}
+  \includegraphics[height=45mm]{python-halftone.pdf}
+  \caption{Two pictures from Python: frames of the animated
+    Lissajous curves, and the halftone ampersand, drawn by TikZ.}
+  \label{fig:python-art}
+\end{figure}
+
 \subsection{From Rust}
 \label{sec:rust}
 
@@ -127,13 +246,13 @@ for e in doc.errors() {
     eprintln!("{e}");
 }
 \end{source}
-The options are those of the Python package, as builder methods;
-\verb|Document| has \verb|pdf|, \verb|to_svg|, \verb|to_odt|,
-\verb|to_odp|, \verb|to_html| and \verb|to_markdown|, the images of
-the pages, \verb|render(page, dpi)| (an \verb|Image| of RGBA pixels),
-\verb|render_with(page, &RenderOptions)|, \verb|render_all| and
-\verb|to_png(page, dpi)|, and
-\verb|diagnostics|, \verb|errors|, \verb|log|, \verb|pages|,
+The options are those of the Python package, as builder methods.
+A \verb|Document| has the outputs, \verb|pdf|, \verb|to_svg|,
+\verb|to_odt|, \verb|to_odp|, \verb|to_html| and \verb|to_markdown|;
+the images of the pages, \verb|render(page, dpi)| (an \verb|Image| of
+RGBA pixels), \verb|render_with(page, &RenderOptions)|,
+\verb|render_all| and \verb|to_png(page, dpi)|; and what the build
+reported, \verb|diagnostics|, \verb|errors|, \verb|log|, \verb|pages|,
 \verb|passes| and \verb|seconds|. A failed build is
 \verb|retex::Error::Failed|, with its diagnostics and log.
 

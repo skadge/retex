@@ -18,6 +18,10 @@ dynamic = ["version"]
 
 [project.urls]
 Homepage = "https://gitlab.com/severin-lemaignan/retex"
+Repository = "https://gitlab.com/severin-lemaignan/retex"
+Documentation = "https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf"
+Issues = "https://gitlab.com/severin-lemaignan/retex/-/issues"
+Changelog = "https://gitlab.com/severin-lemaignan/retex/-/blob/main/CHANGELOG.md"
 
 [tool.maturin]
 module-name = "retex._retex"

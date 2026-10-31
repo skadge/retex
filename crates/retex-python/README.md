@@ -5,6 +5,12 @@ Markdown, with [retex](https://gitlab.com/severin-lemaignan/retex), a
 TeX engine written in Rust whose output is pixel-identical to LuaLaTeX's.
 retex runs in the Python process: no TeX program is started.
 
+* Source code, issues and releases:
+  <https://gitlab.com/severin-lemaignan/retex>
+* The manual (PDF): <https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf>
+  ("retex in programs")
+* Try retex in your browser: <https://severin-lemaignan.gitlab.io/retex>
+
 ```python
 import retex
 
@@ -72,3 +78,86 @@ Build the wheel with [maturin](https://www.maturin.rs/): `maturin build
 `tests/`. For PyPI, a manylinux wheel: `maturin build --release --zig
 --compatibility manylinux_2_28` (with [zig](https://ziglang.org/) on
 `PATH`).
+
+## Examples
+
+The scripts are in
+[examples/](https://gitlab.com/severin-lemaignan/retex/-/tree/main/crates/retex-python/examples).
+
+**A formula in a matplotlib figure**, typeset by LaTeX (amsmath, any
+package) rather than by mathtext:
+
+```python
+formula = retex.compile(r"""\documentclass{standalone}
+\begin{document}$\displaystyle \varphi(x) = \frac{1}{\sqrt{2\pi}}\, e^{-x^2/2}$
+\end{document}""").to_numpy(dpi=300, alpha=True, crop=True)
+ax.add_artist(AnnotationBbox(OffsetImage(formula, zoom=fig.dpi / 300),
+                             (-2.6, 0.3), frameon=False))
+```
+
+**One PDF per person**: a template filled in and compiled in a loop
+(certificates, letters, badges). A `Retex` keeps its options from one
+build to the next:
+
+```python
+tex = retex.Retex(passes=2)
+for name in ["Ada Lovelace", "Alan Turing", "Grace Hopper"]:
+    tex(TEMPLATE.replace("@NAME@", name)).save(f"certificate-{name.split()[-1]}.pdf")
+```
+
+**A contact sheet**: every page of a document as a thumbnail, in one
+image:
+
+```python
+pages = retex.Retex().compile_file("thesis.tex").to_pil(page=None, dpi=24)
+w, h = pages[0].size
+sheet = Image.new("RGB", (8 * w, rows * h), "white")
+for i, page in enumerate(pages):
+    sheet.paste(page, ((i % 8) * w, (i // 8) * h))
+```
+
+**A check for continuous integration**: build every document and print
+its errors, with their file and line, as the `retex` program does:
+
+```python
+tex = retex.Retex()
+for path in pathlib.Path("docs").rglob("*.tex"):
+    try:
+        problems = tex.compile_file(path).errors
+    except retex.RetexError as e:
+        problems = e.diagnostics
+    for d in problems:
+        print(d)   # docs/intro.tex:12: error: undefined command \sectoin
+```
+
+**An animated GIF**: numpy computes the curves, TikZ draws them, one
+`tikzpicture` a frame; with the `standalone` class's `tikz` option each
+picture is a page, and `page=None` gives every page as an image:
+
+```python
+a = np.linspace(0, 2 * np.pi, 300)
+pictures = []
+for degrees in range(0, 360, 5):
+    t = np.radians(degrees)
+    x, y = 2 * np.sin(3 * a + t), 2 * np.sin(2 * a)
+    path = " -- ".join(f"({u:.3f},{v:.3f})" for u, v in zip(x, y))
+    pictures.append(rf"\begin{{tikzpicture}} ... \draw {path}; \end{{tikzpicture}}")
+doc = retex.compile(r"\documentclass[tikz]{standalone}\begin{document}"
+                    + "\n".join(pictures) + r"\end{document}")
+frames = doc.to_pil(page=None, dpi=72)
+frames[0].save("lissajous.gif", save_all=True, append_images=frames[1:], duration=60, loop=0)
+```
+
+![Lissajous curves, a ribbon of colours, turning: an animated GIF](https://gitlab.com/severin-lemaignan/retex/-/raw/main/crates/retex-python/examples/images/lissajous.gif)
+
+**TeX to pixels and back**: a glyph drawn as an array, then redrawn as a
+TikZ picture of dots, one for each cell, as large as the cell is dark; a
+vector halftone:
+
+```python
+ink = 1 - retex.compile(GLYPH).to_numpy(dpi=40).mean(axis=2) / 255
+dots = [rf"\fill ({c},{-r}) circle ({0.55 * ink[r, c]**0.5:.3f});" for r, c in cells]
+retex.compile(TIKZ_HEAD + "\n".join(dots) + TIKZ_TAIL).save("halftone.pdf")
+```
+
+![An italic ampersand redrawn as coloured TikZ dots](https://gitlab.com/severin-lemaignan/retex/-/raw/main/crates/retex-python/examples/images/halftone.png)

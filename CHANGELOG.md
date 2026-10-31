@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* Python: examples, in `crates/retex-python/examples`, in the README
+  and in the manual: a formula in a matplotlib figure, one PDF per name
+  from a template, a contact sheet of a document's pages, a check of
+  documents for CI, an animated GIF from TikZ, and a halftone of TikZ
+  dots. The package's PyPI page links to the repository, the manual,
+  the issues and this changelog.
+
 ## 1.7.0-beta.1 (2026-10-31)
 
 Pages as images, for scripts: numpy arrays, PNG files and Pillow images
