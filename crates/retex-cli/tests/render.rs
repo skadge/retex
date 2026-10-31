@@ -58,3 +58,25 @@ fn renders_pages_to_images() {
     assert!(matches!(doc.render(0, 0.0), Err(Error::InvalidArgument(_))));
     assert!(matches!(doc.render(0, 1e6), Err(Error::InvalidArgument(_))));
 }
+
+/// PNG and JPEG images are drawn (mwe's example images: grey fields).
+#[test]
+fn renders_raster_images() {
+    let doc = Retex::new()
+        .passes(1)
+        .compile(
+            "\\documentclass{article}\\usepackage{graphicx}\\pagestyle{empty}\n\
+             \\begin{document}\n\\includegraphics[width=6cm]{example-image-a.png}\n\
+             \\newpage\n\\includegraphics[width=6cm]{example-image.jpg}\n\\end{document}\n",
+        )
+        .expect("build");
+    for page in 0..2 {
+        let img = doc.render(page, 72.0).expect("render");
+        let grey = img
+            .rgba
+            .chunks_exact(4)
+            .filter(|p| (60..235).contains(&p[0]) && p[0].abs_diff(p[2]) < 40)
+            .count();
+        assert!(grey > 5000, "page {page}: {grey} grey pixels");
+    }
+}

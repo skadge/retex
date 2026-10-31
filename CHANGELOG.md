@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased (1.7)
+
+* Library: pages as images, `Document::render(page, dpi)` (RGBA
+  pixels, pages numbered from 0), `render_with` with `RenderOptions`
+  (resolution, transparent background, cropped to the ink),
+  `render_all`, and `to_png`. Drawn in process from the page's SVG
+  with resvg, images (PNG, JPEG) included.
+* SVG: Gouraud-shaded triangle meshes (shading types 4 and 5, as
+  pgfplots' `shader=interp` writes them) are drawn, as small flat
+  triangles, alone (`sh`) or as shading patterns; they were left out.
+  The README's 3D surface plot now shows in the SVG and in page images.
+* Python: `doc.to_numpy(page=0, dpi=150, alpha=False, crop=False)`, a
+  numpy array (height, width, 3 or 4), `to_png`, `to_pil` (Pillow),
+  `page=None` for every page, and `_repr_png_` for Jupyter. numpy and
+  Pillow are imported when needed, not dependencies of the package.
+* Browser editor: the page lands on the Projects page, a first visit
+  too (the manual is the project waiting there); the bar starts with a
+  Projects button, a house and its name, and the file panel's switch is
+  at the top left of the source.
+
 ## 1.7.0-alpha.3 (2026-10-31)
 
 On top of 1.6.0: os.exit in embedded builds, florilegium in the browser
@@ -12,21 +32,6 @@ editor, and the luatexja manuals in the corpus's gate.
   flowers drawn in Lua, with his permission) is one of the examples.
 * Corpus: the five luatexja entries are in the baseline, checked with
   TeX Live 2025's luatexja (Debian's `texlive-lang-japanese`).
-## Unreleased (1.7)
-
-* Library: pages as images, `Document::render(page, dpi)` (RGBA
-  pixels, pages numbered from 0), `render_with` with `RenderOptions`
-  (resolution, transparent background, cropped to the ink),
-  `render_all`, and `to_png`. Drawn in process from the page's SVG
-  with resvg; JPEG images are not drawn yet.
-* SVG: Gouraud-shaded triangle meshes (shading types 4 and 5, as
-  pgfplots' `shader=interp` writes them) are drawn, as small flat
-  triangles, alone (`sh`) or as shading patterns; they were left out.
-  The README's 3D surface plot now shows in the SVG and in page images.
-* Python: `doc.to_numpy(page=0, dpi=150, alpha=False, crop=False)`, a
-  numpy array (height, width, 3 or 4), `to_png`, `to_pil` (Pillow),
-  `page=None` for every page, and `_repr_png_` for Jupyter. numpy and
-  Pillow are imported when needed, not dependencies of the package.
 
 ## 1.7.0-alpha.2 (2026-10-31)
 

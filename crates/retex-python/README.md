@@ -46,7 +46,7 @@ Pages are numbered from 0 (negative numbers count from the end).
 `crop=True` keeps what the page paints, with a margin of 2 points: for
 a formula, with `\pagestyle{empty}` or the `standalone` class so that
 the page number is not part of it. numpy and Pillow are needed only by
-`to_numpy` and `to_pil`. JPEG images are not drawn yet.
+`to_numpy` and `to_pil`.
 
 Options, all keyword arguments of `Retex`:
 
