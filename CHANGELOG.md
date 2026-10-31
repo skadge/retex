@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (1.7)
+## 1.7.0-beta.1 (2026-10-31)
+
+Pages as images, for scripts: numpy arrays, PNG files and Pillow images
+from Python, RGBA pixels from Rust; the browser editor lands on its
+Projects page.
 
 * Library: pages as images, `Document::render(page, dpi)` (RGBA
   pixels, pages numbered from 0), `render_with` with `RenderOptions`
