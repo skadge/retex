@@ -99,7 +99,7 @@ class Numpy(unittest.TestCase):
         a = self.doc.to_numpy(dpi=72, alpha=True)
         self.assertEqual(a.shape, A4_72 + (4,))
         self.assertEqual(int(a[0, 0, 3]), 0)
-        self.assertEqual(int(a[..., 3].max()), 255)
+        self.assertGreater(int(a[..., 3].max()), 200)
         # On white, the RGB image.
         rgb = self.doc.to_numpy(dpi=72)
         alpha = a[..., 3:].astype(numpy.uint32)

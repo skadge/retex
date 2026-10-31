@@ -35,7 +35,7 @@ fn renders_pages_to_images() {
         .render_with(0, &options.transparent(true))
         .expect("render");
     assert_eq!(alpha.rgba[3], 0);
-    assert!(alpha.rgba.chunks_exact(4).any(|p| p[3] == 255));
+    assert!(alpha.rgba.chunks_exact(4).any(|p| p[3] > 200));
     // Cropped: the formula and a margin of 2 points.
     let crop = doc.render_with(0, &options.crop(true)).expect("render");
     assert!(

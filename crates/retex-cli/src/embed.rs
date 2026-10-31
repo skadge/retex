@@ -783,8 +783,11 @@ fn rasterize(page: &retex_svg::Page, options: &RenderOptions) -> Result<Image, E
         pixmap.fill(tiny_skia::Color::WHITE);
     }
     let size = tree.size();
-    let transform =
-        tiny_skia::Transform::from_scale(w as f32 / size.width(), h as f32 / size.height());
+    // The resolution exactly, the last column and row partly covered.
+    let transform = tiny_skia::Transform::from_scale(
+        (page.width * scale) as f32 / size.width(),
+        (page.height * scale) as f32 / size.height(),
+    );
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let (x0, y0, x1, y1) = if options.crop {
         let margin = (2.0 * scale).round().max(1.0) as u32;
