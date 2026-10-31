@@ -1,0 +1,24 @@
+> \box0=
+\hbox(7.78+0.27)x10.0, direction TLT
+.\x が
+
+! OK.
+> \box0=
+\hbox(8.18+0.15)x5.47, direction TLT
+.\x é
+
+! OK.
+> \box0=
+\hbox(9.73+0.0)x7.18, direction TLT
+.\x Å
+
+! OK.
+> \box0=
+\hbox(8.75+0.15)x30.16002, direction TLT
+.\x ö
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x k
+.\x a
+.\x ゙
+
+! OK.

@@ -86,6 +86,10 @@ retex as a library, from Rust and Python; a native datatool test.
   and kerning callbacks before `hpack_filter`, as in LuaTeX (luatexja
   freed nodes twice, and table cells with a size change lost their
   contents).
+* luaotfload: a list with a combining character is normalized whether
+  the font has that character or makes it a mark in GDEF (Harano Aji
+  composes `か` and U+3099, `A` and U+030A, as in lualatex; they were
+  left apart, with a `.notdef` for U+030A).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

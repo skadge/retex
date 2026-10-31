@@ -80,15 +80,8 @@ fn font_tables() {
     );
 }
 
-/// Paragraphs of Japanese text: JFM glue, kanjiskip and xkanjiskip,
-/// line breaking, as box displays.
-#[test]
-fn japanese_paragraphs() {
-    if !have_luatexja() {
-        eprintln!("luatexja or Harano Aji not installed; skipped");
-        return;
-    }
-    let log = run("luatexja-boxes", &[], "log");
+/// The `\\showbox0` displays of a log, from `> \\box0=` to `! OK`.
+fn box_displays(log: &str) -> String {
     let mut boxes = String::new();
     let mut inside = false;
     for l in log.lines() {
@@ -103,8 +96,32 @@ fn japanese_paragraphs() {
             inside = false;
         }
     }
+    boxes
+}
+
+/// Compares the box displays of `tests/data/<name>.tex` with
+/// `<name>.expected`.
+fn compare_boxes(name: &str) {
+    if !have_luatexja() {
+        eprintln!("luatexja or Harano Aji not installed; skipped");
+        return;
+    }
+    let log = run(name, &[], "log");
     compare(
-        &boxes,
-        &std::fs::read_to_string(data("luatexja-boxes.expected")).unwrap(),
+        &box_displays(&log),
+        &std::fs::read_to_string(data(&format!("{name}.expected"))).unwrap(),
     );
+}
+
+/// Paragraphs of Japanese text: JFM glue, kanjiskip and xkanjiskip,
+/// line breaking, as box displays.
+#[test]
+fn japanese_paragraphs() {
+    compare_boxes("luatexja-boxes");
+}
+
+/// luaotfload's normalization of combining characters in Harano Aji.
+#[test]
+fn normalization() {
+    compare_boxes("luatexja-normalize");
 }

@@ -607,10 +607,11 @@ impl Shaper {
 const HIDDEN: u32 = 0xFFFF_FFFF;
 
 impl Shaper {
-    /// Whether `text` holds a combining mark of the font: a character
-    /// whose glyph has GDEF class mark or, in a font without glyph
-    /// classes, a character with a nonzero combining class. luaotfload
-    /// normalizes a list only if it holds one (observed).
+    /// Whether `text` holds a combining mark: a character with a nonzero
+    /// combining class, in the font or not, or one whose glyph has GDEF
+    /// class mark. luaotfload normalizes a list only if it holds one
+    /// (observed: Harano Aji composes `か` and U+3099, and `A` and U+030A,
+    /// which it does not have, though its GDEF has neither as a mark).
     pub fn has_marks(&self, font: &OpenTypeFont, tex: &TexFont, text: &[u32]) -> bool {
         let classes = font
             .gdef
@@ -619,10 +620,10 @@ impl Shaper {
             .filter(|c| !matches!(c, crate::layout::common::ClassDef::Empty));
         text.iter().any(|&c| {
             c >= 0x300
-                && tex.glyph(c).is_some_and(|g| match classes {
-                    Some(cl) => cl.get(g) == 3,
-                    None => crate::normalize::combining_class(c) != 0,
-                })
+                && (crate::normalize::combining_class(c) != 0
+                    || tex
+                        .glyph(c)
+                        .is_some_and(|g| classes.is_some_and(|cl| cl.get(g) == 3)))
         })
     }
 
