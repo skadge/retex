@@ -650,8 +650,34 @@ pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<St
         let Ok(p) = pdf.page(i) else {
             continue;
         };
+        out.push(w.page_document(i, &p));
+    }
+    (out, w.warnings)
+}
+
+/// Converts page `number` (from 1) of `pdf` to its own SVG document, as
+/// [`convert_pages`] does, without hooks. Also returns what could not be
+/// converted. `None` if there is no such page.
+pub fn convert_page(pdf: &PdfFile, number: u32) -> Option<(Page, Vec<String>)> {
+    let p = pdf.page(number).ok()?;
+    let mut hooks = NoHooks;
+    let mut w = Writer::new(pdf, &mut hooks);
+    for i in 1..=pdf.page_count() {
+        if let Ok(q) = pdf.page(i) {
+            w.page_numbers.insert(q.obj, i as usize);
+        }
+    }
+    let page = w.page_document(number, &p);
+    Some((page, w.warnings))
+}
+
+impl Writer<'_> {
+    /// Page `i` (`p`) as a standalone SVG document.
+    fn page_document(&mut self, i: u32, p: &retex_image::pdf::Page) -> Page {
+        let w = self;
+        let pdf = w.pdf;
         w.page_numbers.insert(p.obj, i as usize);
-        let (width, height) = page_size(&p);
+        let (width, height) = page_size(p);
         w.hooks.start_page(i as usize, width, height);
         // Ids start again: the same content gives the same document.
         w.next_id = 0;
@@ -660,7 +686,7 @@ pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<St
         w.images.clear();
         w.regions.clear();
         let mut body = String::new();
-        w.page(&p, 0.0, &mut body);
+        w.page(p, 0.0, &mut body);
         let flip = w.flip;
         let regions = w
             .regions
@@ -704,7 +730,7 @@ pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<St
             .get(b"Dur")
             .and_then(|d| resolve(pdf, d))
             .and_then(|d| d.as_f64());
-        out.push(Page {
+        Page {
             width,
             height,
             svg,
@@ -712,9 +738,8 @@ pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<St
             regions,
             transition,
             duration,
-        });
+        }
     }
-    (out, w.warnings)
 }
 
 /// The size of a page as shown (its crop box, rotated).
