@@ -1,0 +1,25 @@
+> \box0=
+\hbox(8.77+0.77)x89.15, direction TLT
+.\x か
+.\x ゙
+.\x は
+.\x ゚
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x 塚
+.\x 塚
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x e
+.\x ́
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x 辻
+
+! OK.
+> \box0=
+\hbox(7.16+0.11)x15.27, direction TLT
+.\z e
+.\z ́
+.\glue(\spaceskip) 3.33 plus 1.665 minus 1.11
+.\z A
+.\z ̊
+
+! OK.

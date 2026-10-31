@@ -134,6 +134,9 @@ pub struct Shaper {
     /// The font's variation sequences (`(base, selector) → glyph`), if
     /// its `cmap` has them (format 14).
     pub variations: Option<std::sync::Arc<std::collections::HashMap<(u32, u32), u16>>>,
+    /// Whether the request turns `normalize` off: observed, the text is
+    /// then neither composed nor are characters replaced (U+FA10 stays).
+    pub no_normalize: bool,
     /// Results of [`shape`](Shaper::shape) by character sequence: running
     /// text repeats words constantly.
     pub cache: ShapeCache,
@@ -343,6 +346,10 @@ impl Shaper {
                 .cmap
                 .has_variations
                 .then(|| std::sync::Arc::new(font.cmap.variations.clone())),
+            no_normalize: matches!(
+                request.feature("normalize"),
+                Some(FeatureValue::Bool(false))
+            ),
             cache: ShapeCache::default(),
         }
     }
@@ -696,7 +703,9 @@ impl Shaper {
                     {
                         out.pop();
                         let from = src.pop().unwrap_or(i);
-                        match crate::normalize::replacement(code, has) {
+                        match crate::normalize::replacement(code, has)
+                            .filter(|_| !self.no_normalize)
+                        {
                             Some(r) => out.extend(r),
                             None => out.push(code),
                         }
@@ -709,14 +718,16 @@ impl Shaper {
                     out.push(c);
                 } else if crate::normalize::is_hidden(c) && has(0x20) {
                     out.push(HIDDEN);
-                } else if let Some(r) = crate::normalize::replacement(c, has) {
+                } else if let Some(r) =
+                    crate::normalize::replacement(c, has).filter(|_| !self.no_normalize)
+                {
                     out.extend(r);
                 } else {
                     out.push(c);
                 }
                 src.resize(out.len().max(len), i);
             }
-            if marks {
+            if marks && !self.no_normalize {
                 let n = crate::normalize::normalize(&out, |c| c == HIDDEN || has(c));
                 let keep = dropped && n == out;
                 (n, keep.then_some(src))

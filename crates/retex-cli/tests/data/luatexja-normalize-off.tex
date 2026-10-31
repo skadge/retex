@@ -1,0 +1,11 @@
+% luaotfload's -normalize: combining characters stay apart and
+% compatibility ideographs stay themselves (luatexja's manual shows it in
+% its figure on ltjpci); variation selectors still select variants.
+\documentclass{article}
+\begin{document}
+\showboxdepth=100 \showboxbreadth=10000
+\font\x={file:HaranoAjiMincho-Regular.otf:mode=node;-normalize} at 10pt
+\setbox0\hbox{\x か^^^^3099は^^^^309a 塚^^^^fa10 e^^^^0301 辻^^^^fe00}\showbox0
+\font\z={file:lmroman10-regular.otf:mode=node;-normalize} at 10pt
+\setbox0\hbox{\z e^^^^0301 A^^^^030a}\showbox0
+\end{document}

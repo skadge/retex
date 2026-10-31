@@ -142,6 +142,12 @@ fn proportional_alternates() {
     compare_boxes("luatexja-palt");
 }
 
+/// luaotfload's `-normalize`: no composition, no replacement.
+#[test]
+fn normalization_off() {
+    compare_boxes("luatexja-normalize-off");
+}
+
 /// Vertical writing: tate boxes with the vertical forms of brackets
 /// (luatexja turns vrt2 on in its vertical fonts), yoko boxes in them,
 /// a vertical paragraph.

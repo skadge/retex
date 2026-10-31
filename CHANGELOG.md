@@ -140,6 +140,9 @@ retex as a library, from Rust and Python; a native datatool test.
   between Japanese characters came before it), and the GPOS sequences
   of a font's `resources` have luaotfload's coverage tables (where
   luatexja looks up pair kerns).
+* luaotfload: `-normalize` turns normalization off: combining
+  characters stay apart and compatibility ideographs stay themselves,
+  as in luaotfload (luatexja's manual shows it).
 
 ## 1.6.0-beta.8 (2026-10-30)
 
