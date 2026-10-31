@@ -58,6 +58,10 @@ retex as a library, from Rust and Python; a native datatool test.
 * Lua: a freed user_defined whatsit keeps its value until the node is
   used again, as in LuaTeX (luatexja reads its `\inhibitglue`
   whatsits after freeing them: `\inhibitglue` did nothing).
+* Lua: `node.insert_before` and `node.remove` find the node before the
+  current one from the head when its `prev` does not link back to it,
+  as LuaTeX does (luatexja's ruby joins lists with `setnext`: the glue
+  between groups of a jukugo ruby was missing).
 * Box displays show rules of subtypes 3 and 4 as `\norule` and
   `\userrule`, and the math ones without a name, as LuaTeX does
   (luatexja's struts are empty rules).

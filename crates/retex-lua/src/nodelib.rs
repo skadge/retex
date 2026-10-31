@@ -1585,7 +1585,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                     if c == n {
                         return h;
                     }
-                    let pv = e.nodes.get(c).prev;
+                    let pv = predecessor(e, h, c);
                     e.nodes.link(n, c);
                     if c == h || pv.is_null() {
                         e.nodes.get_mut(n).prev = NodeRef::NULL;
@@ -1636,7 +1636,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 return Ok(MultiValue::from_iter([h, Value::Nil]));
             };
             let (head, next) = with_engine(lua, |e| {
-                let pv = e.nodes.get(c).prev;
+                let pv = predecessor(e, h, c);
                 let nx = e.nodes.next(c);
                 let head = if c == h {
                     nx
@@ -1985,6 +1985,32 @@ fn impossible(lua: &Lua, v: &Value, what: &str) -> mlua::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The node before `c` in the list starting at `h`: its `prev` when that
+/// links back to it, else the node found walking from `h` (observed:
+/// LuaTeX's insert_before and remove find the place of a node linked
+/// with setnext only, or whose prev was freed; luatexja's ruby joins
+/// lists so), or null.
+fn predecessor(e: &mut Engine, h: NodeRef, c: NodeRef) -> NodeRef {
+    let pv = e.nodes.get(c).prev;
+    if !pv.is_null() && !e.nodes.is_free(pv) && e.nodes.next(pv) == c {
+        return pv;
+    }
+    if c == h {
+        return NodeRef::NULL;
+    }
+    let mut p = h;
+    let mut left = e.nodes.capacity();
+    while !p.is_null() && left > 0 {
+        let nx = e.nodes.next(p);
+        if nx == c {
+            return p;
+        }
+        p = nx;
+        left -= 1;
+    }
+    pv
 }
 
 /// Ends the run for a list that Lua code linked into a loop: walking it

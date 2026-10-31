@@ -1,0 +1,37 @@
+% node.direct.insert_before and remove find the node before the current one
+% by walking from the head when its prev does not link back to it (linked
+% with setnext only, or a freed prev); a consistent stale prev is used.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  local D = node.direct
+  local K = node.id("kern")
+  local function k(v) local n = D.new(K) D.setkern(n, v) return n end
+  local function chain(h) local s = {} local g = 0 while h and g < 10 do s[\string#s+1] = tostring(math.floor(D.getkern(h))) h = D.getnext(h) g = g + 1 end return table.concat(s, ",") end
+  local function pk(n) local p = D.getprev(n) return p and tostring(math.floor(D.getkern(p))) or "nil" end
+  local function W(s) texio.write_nl(s) end
+  local a, b, c = k(1), k(2), k(3)
+  D.setlink(a, b) D.setnext(b, c)
+  local h = D.insert_before(a, c, k(9))
+  W("prev nil: " .. chain(h))
+  local a, b, c, x = k(1), k(2), k(3), k(7)
+  D.setlink(a, b) D.setlink(x, c) D.setnext(b, c)
+  local h = D.insert_before(a, c, k(9))
+  W("prev stale: " .. chain(h) .. " | x: " .. chain(x))
+  local a, b, c, x = k(1), k(2), k(3), k(7)
+  D.setlink(x, c) D.setlink(a, b) D.setnext(b, c) D.free(x)
+  local h = D.insert_before(a, c, k(9))
+  W("prev freed: " .. chain(h))
+  local a, b, c, d = k(1), k(2), k(3), k(4)
+  D.setlink(a, b) D.setnext(b, c) D.setlink(c, d)
+  local h, n = D.remove(a, c)
+  W("remove prev nil: " .. chain(h) .. " next " .. tostring(n and math.floor(D.getkern(n))) .. " dprev " .. pk(d))
+  local a, b, c, d, x = k(1), k(2), k(3), k(4), k(7)
+  D.setlink(a, b) D.setlink(x, c) D.setnext(b, c) D.setlink(c, d)
+  local h, n = D.remove(a, c)
+  W("remove prev stale: " .. chain(h) .. " | x: " .. chain(x))
+  local a, b, c = k(1), k(2), k(3)
+  D.setlink(a, b) D.setnext(b, c)
+  local h, n = D.insert_after(a, b, k(9))
+  W("after with nil prev of next: " .. chain(h) .. " cprev " .. pk(c))
+}
+\end
