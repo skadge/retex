@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased (1.7)
+## 1.7.0-alpha.3 (2026-10-31)
+
+On top of 1.6.0: os.exit in embedded builds, florilegium in the browser
+editor, and the luatexja manuals in the corpus's gate.
 
 * Library and Python: Lua's `os.exit` in a document stops the build
   with an error (`RetexError` in Python), where it ended the program
   running the build. The `retex` program is unchanged.
+* Browser editor: florilegium's showcase (Kevin Raymond's margins of
+  flowers drawn in Lua, with his permission) is one of the examples.
+* Corpus: the five luatexja entries are in the baseline, checked with
+  TeX Live 2025's luatexja (Debian's `texlive-lang-japanese`).
 
 ## 1.7.0-alpha.2 (2026-10-31)
 
