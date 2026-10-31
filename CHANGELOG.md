@@ -143,6 +143,12 @@ retex as a library, from Rust and Python; a native datatool test.
 * luaotfload: `-normalize` turns normalization off: combining
   characters stay apart and compatibility ideographs stay themselves,
   as in luaotfload (luatexja's manual shows it).
+* luaotfload: the `extend=` and `slant=` font options: widths, italic
+  corrections and the space and quad parameters are extended (heights
+  and kerns are not), the font table has `extend` and `slant`, and the
+  glyphs are drawn with LuaTeX's text matrix (`extend 0 slant 1`); a
+  font first used extended has its `/W` widths and positions from the
+  TeX widths. They were ignored.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

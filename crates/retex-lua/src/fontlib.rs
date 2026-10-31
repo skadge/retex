@@ -157,8 +157,15 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         t.set("type", "real")?;
         t.set("direction", 0)?;
         t.set("cache", "yes")?;
-        t.set("extend", 1000)?;
-        t.set("slant", 0)?;
+        // Observed: given, extend and slant are thousandths as floats.
+        match lf.request.number_option("extend").filter(|e| *e > 0.0) {
+            Some(e) => t.set("extend", e * 1000.0)?,
+            None => t.set("extend", 1000)?,
+        }
+        match lf.request.number_option("slant") {
+            Some(v) => t.set("slant", v * 1000.0)?,
+            None => t.set("slant", 0)?,
+        }
         t.set("squeeze", 1000)?;
         t.set("identity", "horizontal")?;
         t.set("writingmode", "horizontal")?;

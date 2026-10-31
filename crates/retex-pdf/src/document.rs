@@ -343,6 +343,9 @@ pub struct Document<W: Write> {
     fonts: Vec<EmbeddedFont>,
     /// The PDF font and size of each TeX font, by TeX font number.
     tex_fonts: Vec<Option<(FontId, Sp)>>,
+    /// The slant and extension (thousandths) of the TeX fonts that have
+    /// them (luaotfload's `slant=` and `extend=`).
+    tex_font_effects: HashMap<u32, (i64, i64)>,
     /// Fonts in order of first use.
     font_order: Vec<AnyFont>,
     /// Leaf `Pages` nodes and their kids.
@@ -436,8 +439,15 @@ impl<W: Write> Document<W> {
         }
         let _ = write!(
             s,
-            "{:?}{:?}{:?}",
-            self.tex_fonts, self.font_order, self.leaves
+            "{:?}{:?}{:?}{:?}",
+            self.tex_fonts,
+            {
+                let mut e: Vec<_> = self.tex_font_effects.iter().collect();
+                e.sort();
+                e
+            },
+            self.font_order,
+            self.leaves
         );
         let _ = write!(
             s,
@@ -475,6 +485,7 @@ impl<W: Write> Document<W> {
             opts,
             fonts: Vec::new(),
             tex_fonts: Vec::new(),
+            tex_font_effects: HashMap::new(),
             font_order: Vec::new(),
             leaves: Vec::new(),
             page: None,
@@ -505,9 +516,9 @@ impl<W: Write> Document<W> {
         // TrueType fonts are positioned with their `/W` widths, with one
         // decimal (DejaVu Sans at 10pt: "Hello" advances 2534.6
         // thousandths, not 2535).
-        let truetype = spec.kind == FontKind::TrueType;
+        let by_widths = spec.kind == FontKind::TrueType || spec.position_by_widths;
         for (&cid, g) in &spec.glyphs {
-            widths[usize::from(cid)] = if truetype {
+            widths[usize::from(cid)] = if by_widths {
                 g.width10
             } else {
                 g.advance.saturating_mul(10)
@@ -538,6 +549,17 @@ impl<W: Write> Document<W> {
         }
         self.tex_fonts[i] = Some((font, size));
         Ok(())
+    }
+
+    /// Draws TeX font `tex_font` slanted and extended (thousandths: the
+    /// text matrix `extend 0 slant 1`), as LuaTeX does for a font table's
+    /// `slant` and `extend`.
+    pub fn set_font_effects(&mut self, tex_font: u32, slant: i64, extend: i64) {
+        if slant == 0 && extend == 1000 {
+            self.tex_font_effects.remove(&tex_font);
+        } else {
+            self.tex_font_effects.insert(tex_font, (slant, extend));
+        }
     }
 
     /// Gives PDF font `font` the resource number and `Type0` object that
@@ -1296,6 +1318,15 @@ impl<W: Write> Document<W> {
         }
         let res = f.res.unwrap_or(tex_font);
         let upem = f.spec.glyph_space_units();
+        let (slant, extend) = if self.tex_font_effects.is_empty() {
+            (0, 1000)
+        } else {
+            self.tex_font_effects
+                .get(&tex_font)
+                .copied()
+                .unwrap_or((0, 1000))
+        };
+        page.content.set_font_effects(slant, extend);
         page.content.use_tex_font(tex_font);
         page.content.glyph(res, size, upem, cid, width, x, y);
         Ok(())
@@ -1897,6 +1928,7 @@ mod tests {
             },
             glyphs,
             units_per_em: 1000,
+            position_by_widths: false,
         });
         doc.define_font(15, font, 10 * PT).unwrap();
         // A form reserved by the engine (1), written while no page is open.

@@ -1,0 +1,29 @@
+% luaotfload's extend= and slant=: widths, italic corrections and the
+% space and quad parameters extended (unrounded in the font table),
+% heights and kerns not; the glyphs drawn with the text matrix
+% `extend 0 slant 1`.
+\documentclass{article}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\begin{document}
+\font\a={file:lmroman10-regular.otf:mode=node;+kern} at 10.3pt
+\font\b={file:lmroman10-regular.otf:mode=node;+kern;extend=1.37} at 10.3pt
+\font\c={file:lmroman10-italic.otf:mode=node;+kern;extend=1.37;slant=0.2} at 10.3pt
+\font\d={file:lmroman10-regular.otf:mode=node;+kern;slant=0.5} at 10pt
+\directlua{
+  for _, n in ipairs({'a','b','c','d'}) do
+    local id = font.id(n)
+    local f = font.getfont(id)
+    local s = 'T ' .. n .. ' extend=' .. tostring(f.extend) .. ' slant=' .. tostring(f.slant)
+    for _, c in ipairs({97, 102, 65, 86}) do
+      local ch = f.characters[c]
+      s = s .. ' ' .. c .. ':' .. tostring(ch.width) .. '/' .. tostring(ch.italic) .. '/' .. tostring(ch.height)
+    end
+    texio.write_nl(s)
+    local p = f.parameters
+    texio.write_nl('P ' .. n .. ' ' .. tostring(p.slant) .. ' ' .. tostring(p.space) .. ' ' .. tostring(p.space_stretch) .. ' ' .. tostring(p.space_shrink) .. ' ' .. tostring(p.x_height) .. ' ' .. tostring(p.quad) .. ' ' .. tostring(p.extra_space))
+  end
+}
+\typeout{D \the\fontcharwd\b`a\space\the\fontcharwd\b`f\space\the\fontcharwd\b`A\space\the\fontcharic\c`f\space\the\fontdimen1\c\space\the\fontdimen2\b\space\the\fontdimen3\b\space\the\fontdimen4\b\space\the\fontdimen6\b\space\the\fontdimen7\b}
+\noindent\a A\b AVa\c AVf\d AV\a A\par
+\end{document}

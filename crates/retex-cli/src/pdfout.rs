@@ -254,6 +254,18 @@ impl PdfBackend {
             self.error = Some(e.to_string());
             return None;
         }
+        // luaotfload's slant= and extend= (observed: the text matrix).
+        let slant = lf.request.number_option("slant").unwrap_or(0.0);
+        let extend = lf
+            .request
+            .number_option("extend")
+            .filter(|e| *e > 0.0)
+            .unwrap_or(1.0);
+        doc.set_font_effects(
+            f,
+            (slant * 1000.0).round() as i64,
+            (extend * 1000.0).round() as i64,
+        );
         if let Some(&(res, obj)) = engine.pdf.fonts.get(&f) {
             doc.preset_font(id, res, retex_pdf::ObjRef(obj as u32));
         }
@@ -265,7 +277,7 @@ impl PdfBackend {
 /// Builds the PDF font description of a loaded OpenType font.
 ///
 /// For a font with 1000 units per em, the `/W` widths are the `hmtx`
-/// advances. Otherwise LuaTeX keeps the glyph space in font units (see
+/// advances, unless its first use is extended. Otherwise LuaTeX keeps the glyph space in font units (see
 /// [`FontSpec::units_per_em`]), and the widths come from the TeX font of
 /// the first use of the PDF font, as observed for Inter at 0.33pt and
 /// 7.3pt: the TeX width in thousandths of the font size, rounded to one
@@ -289,8 +301,15 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         }) as i32
     };
     let size = i64::from(lf.tex.size.max(1));
+    // An extended font (extend=) has its TeX widths too, also with 1000
+    // units per em (observed: Latin Modern Italic's 743-unit "A" is
+    // written 1017.9 when the first use is extended by 1.37).
+    let extended = lf
+        .request
+        .number_option("extend")
+        .is_some_and(|e| e > 0.0 && e != 1.0);
     let width10 = |advance: u16, width: i32| -> i32 {
-        if units_per_em == 1000 {
+        if units_per_em == 1000 && !extended {
             return i32::from(advance) * 10;
         }
         let thousandths10 = round_div(i64::from(width) * 10_000, size);
@@ -362,6 +381,7 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         },
         glyphs,
         units_per_em,
+        position_by_widths: extended,
     }
 }
 
@@ -420,6 +440,7 @@ fn truetype_spec(lf: &LoadedFont) -> FontSpec {
         },
         glyphs,
         units_per_em: file.head.units_per_em.max(1),
+        position_by_widths: true,
     }
 }
 

@@ -569,3 +569,45 @@ fn colour_bitmap_glyphs() {
         .count();
     assert_eq!(images, 4, "two glyph images, each with its soft mask");
 }
+
+/// luaotfload's `extend=` and `slant=` (`otf-extend.tex`): the font
+/// tables, TeX metrics and text matrices as lualatex's
+/// (`otf-extend.expected`).
+#[test]
+fn extended_and_slanted_fonts() {
+    for f in ["lmroman10-regular.otf", "lmroman10-italic.otf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let name = "otf-extend";
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", &tex])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut got: String = log
+        .lines()
+        .filter(|l| ["T ", "P ", "D "].iter().any(|p| l.starts_with(p)))
+        .map(|l| format!("{}\n", l.trim_end_matches(" [1")))
+        .collect();
+    for l in String::from_utf8_lossy(&pdf).lines() {
+        if l.contains(" Tm ") {
+            got.push_str(l);
+            got.push('\n');
+        }
+    }
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-extend.expected")).unwrap(),
+    );
+}

@@ -253,6 +253,14 @@ impl FontRequest {
         self.features.iter().find(|(k, _)| k == tag).map(|(_, v)| v)
     }
 
+    /// A numeric option (`extend=1.5`), if given and a number.
+    pub fn number_option(&self, key: &str) -> Option<f64> {
+        match self.feature(key) {
+            Some(FeatureValue::Value(v)) => v.trim().parse::<f64>().ok().filter(|x| x.is_finite()),
+            _ => None,
+        }
+    }
+
     /// The OpenType feature settings (excluding options such as `color`).
     pub fn feature_settings(&self) -> impl Iterator<Item = (&str, &FeatureValue)> {
         self.features

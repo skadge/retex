@@ -145,6 +145,9 @@ struct VerticalMetrics {
     italics: bool,
     /// Italic corrections from the `MATH` table (glyph id, font units).
     math_italics: Vec<(u16, i16)>,
+    /// The horizontal extension (`extend=`), which italic corrections
+    /// get too.
+    extend: f64,
 }
 
 impl VerticalMetrics {
@@ -158,9 +161,9 @@ impl VerticalMetrics {
             .ok()
             .map(|i| self.math_italics[i].1);
         let italic = if let Some(m) = math {
-            scale(f64::from(m))
+            round_sp(f64::from(m) * self.factor * self.extend)
         } else if self.italics {
-            scale((xmax - adv + 20.0).max(0.0))
+            round_sp((xmax - adv + 20.0).max(0.0) * self.factor * self.extend)
         } else {
             0
         };
@@ -188,7 +191,7 @@ impl VerticalMetrics {
         [
             ymax.max(0.0) * self.factor,
             (-ymin).max(0.0) * self.factor,
-            italic * self.factor,
+            italic * self.factor * self.extend,
         ]
     }
 
@@ -389,8 +392,15 @@ impl TexFont {
             apply_base_substitutions(font, request, &mut chars);
         }
 
+        // Observed (luaotfload's extend=): widths, italic corrections and
+        // the space and quad parameters are scaled, before rounding;
+        // heights, depths and kerns are not.
+        let extend = request
+            .number_option("extend")
+            .filter(|e| *e > 0.0)
+            .unwrap_or(1.0);
         let widths: Vec<i32> = (0..n)
-            .map(|g| scale(f64::from(font.advance(g as u16))))
+            .map(|g| round_sp(f64::from(font.advance(g as u16)) * f * extend))
             .collect();
         let vertical = VerticalMetrics {
             cff: font.cff.clone(),
@@ -403,6 +413,7 @@ impl TexFont {
                 .as_ref()
                 .map(|m| m.italics.clone())
                 .unwrap_or_default(),
+            extend,
         };
         // Colour bitmap glyphs in mode=harf: the image's box, as HarfBuzz
         // gives it (observed with Noto Color Emoji: the height and depth
@@ -451,23 +462,27 @@ impl TexFont {
         let flex = if mono { 0.0 } else { 1.0 };
         let mut params = vec![
             round_sp(slant * 65536.0),
-            round_sp(space),
-            round_sp(flex * space / 2.0),
-            round_sp(flex * space / 3.0),
+            round_sp(space * extend),
+            round_sp(flex * space / 2.0 * extend),
+            round_sp(flex * space / 3.0 * extend),
             scale(x_height_units),
-            size,
-            round_sp(flex * space / 3.0),
+            if extend == 1.0 {
+                size
+            } else {
+                round_sp(f64::from(upem) * f * extend)
+            },
+            round_sp(flex * space / 3.0 * extend),
             scale(f64::from(cap_height)),
         ];
         let loader_params = [
             // + 0.0: upright fonts have a slant of 0, not -0.
             slant * 65536.0 + 0.0,
-            space,
-            flex * space / 2.0,
-            flex * space / 3.0,
+            space * extend,
+            flex * space / 2.0 * extend,
+            flex * space / 3.0 * extend,
             x_height_units * f,
-            f64::from(upem) * f,
-            flex * space / 3.0,
+            f64::from(upem) * f * extend,
+            flex * space / 3.0 * extend,
             f64::from(cap_height) * f,
             f64::from(ascender) * f,
             -f64::from(font.os2.map_or(0, |o| o.typo_descender)) * f,
@@ -597,7 +612,7 @@ impl TexFont {
         let g = gid as usize;
         let adv = f64::from(self.vertical.advances.get(g).copied().unwrap_or(0));
         let [h, d, i] = self.vertical.unrounded(g, bbox);
-        [adv * self.vertical.factor, h, d, i]
+        [adv * self.vertical.factor * self.vertical.extend, h, d, i]
     }
 
     /// The character code of glyph `gid` (its first Unicode code point,
@@ -1117,6 +1132,7 @@ impl TexFont {
             factor: 0.0,
             italics: false,
             math_italics: Vec::new(),
+            extend: 1.0,
         };
         let n = r.u32()? as usize;
         let mut glyph_codes = Vec::with_capacity(n.min(data.len() / 4));

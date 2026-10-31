@@ -160,6 +160,10 @@ pub struct FontSpec {
     /// [`widths_array`]). TrueType fonts always use thousandths of an em
     /// ([`FontSpec::glyph_space_units`]).
     pub units_per_em: u16,
+    /// Whether glyphs are positioned (`TJ` adjustments) with their `/W`
+    /// widths rather than their `hmtx` advances: TrueType fonts, and
+    /// fonts first used extended (observed).
+    pub position_by_widths: bool,
 }
 
 impl FontSpec {

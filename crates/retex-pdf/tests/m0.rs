@@ -83,6 +83,7 @@ fn font_spec() -> FontSpec {
         },
         glyphs,
         units_per_em: 1000,
+        position_by_widths: false,
     }
 }
 

@@ -177,6 +177,7 @@ fn build(writer: WriterOptions, with_programs: bool) -> Vec<u8> {
                     descriptor: r.descriptor,
                     glyphs: r.glyphs.clone(),
                     units_per_em: 1000,
+                    position_by_widths: false,
                 });
                 let file = Path::new(fields["file"])
                     .file_name()
