@@ -70,6 +70,9 @@ retex as a library, from Rust and Python; a native datatool test.
   a `sub_box` or `sub_mlist` kernel takes its list (luatexja puts
   Japanese characters in math in such boxes).
 * Lua: `node.direct.setfont(n, font, char)` sets the character too.
+* lualibs' `utf.byte(s, i, j)` counts characters, as in lualatex (it
+  gave the first character whatever `i`; luatexja's input callback
+  looked at the wrong one, and lines after Japanese text got spaces).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

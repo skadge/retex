@@ -577,9 +577,9 @@ return luaotfload
 "#;
 
 /// lualibs' `utf` table: the functions packages call, with the behaviour
-/// observed in lualatex (`utf.byte` gives the first code point only and
-/// nothing for an empty string; `utf.len` counts an invalid byte as a
-/// character; `utf.sub` counts characters as `string.sub` counts bytes).
+/// observed in lualatex (`utf.byte` and `utf.sub` count characters as
+/// `string.byte` and `string.sub` count bytes; `utf.len` and `utf.byte`
+/// take an invalid byte for a character).
 const UTF_LUA: &str = r#"
 local u = {}
 u.char = utf8.char
@@ -609,11 +609,31 @@ function u.len(s)
   end
   return n
 end
-function u.byte(s)
-  if s and #s > 0 then
-    if select(2, seqlen(s, 1)) then return utf8.codepoint(s, 1) end
-    return s:byte(1)
+-- As string.byte, counting characters (observed: utf.byte(s, i, j),
+-- an invalid byte gives its value).
+function u.byte(s, i, j)
+  if not s then return end
+  i = i or 1
+  j = j or i
+  local n = utf8.len(s)
+  local codes
+  if not n then
+    codes = {}
+    local k, len = 1, #s
+    while k <= len do
+      local m, ok = seqlen(s, k)
+      codes[#codes + 1] = ok and utf8.codepoint(s, k) or s:byte(k)
+      k = k + m
+    end
+    n = #codes
   end
+  if i < 0 then i = n + i + 1 end
+  if j < 0 then j = n + j + 1 end
+  if i < 1 then i = 1 end
+  if j > n then j = n end
+  if i > j then return end
+  if codes then return table.unpack(codes, i, j) end
+  return utf8.codepoint(s, utf8.offset(s, i), utf8.offset(s, j))
 end
 function u.sub(s, i, j)
   local n = utf8.len(s) or 0
@@ -1231,6 +1251,9 @@ mod tests {
                    for c in utf.characters("a\u{3B1}") do add(c) end
                    for c in utf.values("a\u{3B1}") do add(c) end
                    add(utf.len("a\255b"), utf.len("\226\130"), utf.byte("\255"))
+                   add(utf.byte("\u{65E5}\u{672C}b", 2), utf.byte("\u{65E5}\u{672C}b", 2, 3),
+                       select("#", utf.byte("\u{65E5}\u{672C}b", 4)),
+                       utf.byte("\u{65E5}\u{672C}b", -1), utf.byte("a\255b", 2))
                    return table.concat(o, "|")"##,
             )
             .eval()
@@ -1238,7 +1261,8 @@ mod tests {
         // Observed in lualatex.
         assert_eq!(
             r,
-            "A\u{3B1},945,0|2,\u{3B2}c,\u{3B2}c,c|a|\u{3B1}|97|945|3,2,255"
+            "A\u{3B1},945,0|2,\u{3B2}c,\u{3B2}c,c|a|\u{3B1}|97|945|3,2,255|\
+             26412,26412,0,98,255"
         );
     }
 }
