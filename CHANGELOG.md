@@ -55,6 +55,9 @@ retex as a library, from Rust and Python; a native datatool test.
   (cmap format 14): the selector goes and the character before it
   becomes its variant, as in lualatex (`葛` and U+E0100 in Harano Aji;
   they were a glyph and a space).
+* Lua: a freed user_defined whatsit keeps its value until the node is
+  used again, as in LuaTeX (luatexja reads its `\inhibitglue`
+  whatsits after freeing them: `\inhibitglue` did nothing).
 * Box displays show rules of subtypes 3 and 4 as `\norule` and
   `\userrule`, and the math ones without a name, as LuaTeX does
   (luatexja's struts are empty rules).

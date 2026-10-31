@@ -1,0 +1,7 @@
+ restricted system commands enabled.
+**lua-user-value-after-free.tex
+(./lua-user-value-after-free.tex
+after free 7
+string after free abc)
+No pages of output.
+

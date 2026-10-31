@@ -1091,7 +1091,14 @@ impl Nodes {
             self.lua_refs.release(r);
         }
         self.at_mut(p).id = id::FREE;
-        self.at_mut(p).data = NodeData::Temp;
+        // A user_defined whatsit keeps its value until the node is used
+        // again: LuaTeX's freed nodes keep their fields, and luatexja
+        // reads the value of its \inhibitglue whatsits after freeing them.
+        let keep = matches!(&self.at(p).data, NodeData::Whatsit(w)
+            if matches!(**w, Whatsit::UserDefined { .. }));
+        if !keep {
+            self.at_mut(p).data = NodeData::Temp;
+        }
         self.at_mut(p).attr = None;
         self.free.push(p.0);
         self.in_use -= 1;

@@ -1,0 +1,16 @@
+% A freed user_defined whatsit keeps its value until the node is used
+% again (luatexja reads its \inhibitglue whatsits' value after freeing
+% them).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  local D = node.direct
+  local w = D.new(node.id("whatsit"), node.subtype("user_defined"))
+  D.setfield(w, "user_id", 42) D.setfield(w, "type", 100) D.setdata(w, 7)
+  D.free(w)
+  texio.write_nl("after free " .. tostring(D.getdata(w)))
+  local s = D.new(node.id("whatsit"), node.subtype("user_defined"))
+  D.setfield(s, "type", 115) D.setdata(s, "abc")
+  D.flush_node(s)
+  texio.write_nl("string after free " .. tostring(D.getdata(s)))
+}
+\end
