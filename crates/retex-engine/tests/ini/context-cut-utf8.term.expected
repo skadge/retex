@@ -1,0 +1,24 @@
+ restricted system commands enabled.
+(./context-cut-utf8.tex
+! Undefined control sequence.
+l.6 ...，，，，，，，，，，，\undefined
+                                                  
+! Undefined control sequence.
+l.7 ...，，，，，，，，，，，\undefined
+                                                  
+! Undefined control sequence.
+l.8 ...，，，，，，，，，，，\undefined
+                                                  
+! Undefined control sequence.
+l.9 ...𝔸𝔸𝔸𝔸𝔸𝔸𝔸𝔸\undefined
+                                                  
+! Undefined control sequence.
+l.10 ...𝔸𝔸𝔸𝔸𝔸𝔸𝔸𝔸\undefined
+                                                  
+! Undefined control sequence.
+l.11 ...𝔸𝔸𝔸𝔸𝔸𝔸𝔸𝔸\undefined
+                                                  
+[0])
+(see the transcript file for additional information)
+Output written on context-cut-utf8.dvi (1 page, 132 bytes).
+Transcript written on context-cut-utf8.log.

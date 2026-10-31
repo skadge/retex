@@ -116,6 +116,9 @@ retex as a library, from Rust and Python; a native datatool test.
   of the characters before them, and with them what luatexja had
   recorded (the JFM glue around full-width commas after an ideographic
   variation sequence was wrong).
+* Error context lines cut at their start ("...") leave out the rest of
+  a character cut in the middle, as LuaTeX does (they showed its last
+  bytes).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

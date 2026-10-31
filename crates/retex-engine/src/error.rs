@@ -1121,6 +1121,12 @@ impl Engine {
         for q in start..first_count {
             bytes.extend_from_slice(&buf[q % error_line]);
         }
+        if start > 0 {
+            // Observed: after "...", the rest of a character cut at the
+            // start is left out.
+            let cut = bytes.iter().take_while(|&&b| b & 0xC0 == 0x80).count();
+            bytes.drain(..cut);
+        }
         self.print_raw_bytes(&bytes);
         self.printer.print_ln();
         for _ in 0..n {
