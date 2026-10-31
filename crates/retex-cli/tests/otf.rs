@@ -611,3 +611,21 @@ fn extended_and_slanted_fonts() {
         &std::fs::read_to_string(data("otf-extend.expected")).unwrap(),
     );
 }
+
+/// Font colours and boxes (`otf-color-boxes.tex`): boxes packed without
+/// callbacks are coloured with the list around them, as lualatex does
+/// (`otf-color-boxes.expected`).
+#[test]
+fn colour_carried_into_boxes() {
+    if !have_font("lmroman10-regular.otf") {
+        eprintln!("lmroman10-regular.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-color-boxes", |l| {
+        l.starts_with('.') || l.starts_with("> \\box") || l.starts_with("\\hbox")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-color-boxes.expected")).unwrap(),
+    );
+}

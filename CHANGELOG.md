@@ -158,6 +158,11 @@ retex as a library, from Rust and Python; a native datatool test.
   glyphs centred on a vertical baseline). Vertical text in the
   luatexja manuals (which set `luatexja_cmapidv`) was drawn
   horizontally.
+* luaotfload: font colours (`color=`) go into boxes packed without
+  callbacks, the colour carried in and out of them, as luaotfload does
+  (luatexja's boxes of single characters: its vertical text in
+  `TateFeatures={Color=…}` was black); a box already coloured still
+  ends a coloured run.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

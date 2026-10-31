@@ -1,0 +1,18 @@
+% Font colours (color=) and boxes: luaotfload colours the glyphs of boxes
+% packed without callbacks (as luatexja's boxes of single characters) as
+% part of the list, the colour carried in and out of them; a box with
+% colour whatsits already ends a coloured run.
+\documentclass{article}
+\begin{document}\showboxdepth=100 \showboxbreadth=1000
+\font\c={file:lmroman10-regular.otf:color=FF0000} at 10pt
+\font\n={file:lmroman10-regular.otf} at 10pt
+\def\lb#1#2{\directlua{
+  local g = node.new('glyph'); g.font = font.id('#1'); g.char = string.byte('#2')
+  local b = node.hpack(g); node.write(b)}}
+\setbox0\hbox{\c a\hbox{\c b}c}\showbox0
+\setbox0\hbox{\c a\lb cb c}\showbox0
+\setbox0\hbox{\lb cb}\showbox0
+\setbox0\hbox{\n x\lb cb\n y}\showbox0
+\setbox0\hbox{\n x\lb cb}\showbox0
+\setbox0\hbox{\lb cb\lb nb\c c}\showbox0
+\end{document}

@@ -486,9 +486,22 @@ luaotfload.main = function()
     if data then w.data = data end
     return w
   end
+  local COLORSTACK = node.subtype("pdf_colorstack")
+  -- Whether list `head` has a colour stack whatsit (a box coloured when
+  -- it was packed).
+  local function has_colorstack(head)
+    for w in node.traverse_id(WHATSIT, head) do
+      if w.subtype == COLORSTACK then return true end
+    end
+    return false
+  end
   -- Colours the glyphs of `head` starting with colour `current`; returns
   -- the new head and the colour at its end. Paragraph lines are coloured
-  -- on their own; other boxes and whatsits end a coloured run.
+  -- on their own. Other boxes are coloured as part of the list, the
+  -- colour carried in and out of them (observed: luatexja's boxes of
+  -- single characters get the push inside the first one, the pop at the
+  -- end of the outer list), unless they have colour whatsits already;
+  -- those and whatsits end a coloured run.
   local function colorize(head, current)
     local n = head
     while n do
@@ -510,6 +523,8 @@ luaotfload.main = function()
           list = node.insert_after(list, node.tail(list), stack(2))
         end
         n.list = list
+      elseif (id == HLIST or id == VLIST) and n.list and not has_colorstack(n.list) then
+        n.list, current = colorize(n.list, current)
       elseif id == HLIST or id == VLIST or id == WHATSIT then
         if current then
           head = node.insert_before(head, n, stack(2))
