@@ -51,6 +51,10 @@ retex as a library, from Rust and Python; a native datatool test.
   itself, returns these tables.
 * luatexja (TeX Live 2026, #6): documents typeset with it, the sample
   of the issue identical to lualatex's.
+* luaotfload: variation selectors in fonts with variation sequences
+  (cmap format 14): the selector goes and the character before it
+  becomes its variant, as in lualatex (`葛` and U+E0100 in Harano Aji;
+  they were a glyph and a space).
 * Box displays show rules of subtypes 3 and 4 as `\norule` and
   `\userrule`, and the math ones without a name, as LuaTeX does
   (luatexja's struts are empty rules).

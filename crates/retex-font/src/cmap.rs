@@ -20,6 +20,8 @@ pub struct Cmap {
     /// Non-default variation sequences from format 14:
     /// `(base, selector) → glyph`.
     pub variations: HashMap<(u32, u32), u16>,
+    /// Whether the table has a format 14 subtable (variation sequences).
+    pub has_variations: bool,
 }
 
 impl Cmap {
@@ -69,6 +71,7 @@ impl Cmap {
         Ok(Cmap {
             mappings,
             variations,
+            has_variations: var_offset.is_some(),
         })
     }
 

@@ -22,3 +22,22 @@
 .\x ゙
 
 ! OK.
+> \box0=
+\hbox(8.37+0.93)x78.95999, direction TLT
+.\x 󰆂
+.\x 城
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x 葛
+.\x 城
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x 辻
+.\x x
+.\glue(\spaceskip) 2.56 plus 1.28 minus 0.85333
+.\x 城
+.\x x
+
+! OK.
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+
+! OK.

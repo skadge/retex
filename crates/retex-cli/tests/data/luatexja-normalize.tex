@@ -1,6 +1,9 @@
 % luaotfload's normalization with Harano Aji (TeX Live 2026): a list with
 % a combining character is composed, though the font's GDEF classes do
-% not make U+3099 or U+0301 marks and it has no U+030A or U+0308.
+% not make U+3099 or U+0301 marks and it has no U+030A or U+0308; and
+% variation selectors, which go, the character before them becoming its
+% variant if the font has one (and a compatibility ideograph its unified
+% form).
 \documentclass{article}
 \font\x={file:HaranoAjiMincho-Regular.otf} at 10pt
 \begin{document}
@@ -9,4 +12,6 @@
 \setbox0\hbox{\x e^^^^0301}\showbox0
 \setbox0\hbox{\x A^^^^030a}\showbox0
 \setbox0\hbox{\x o^^^^0308 ka^^^^3099}\showbox0
+\setbox0\hbox{\x 葛^^^^^^0e0100城 葛^^^^^^0e0101城 辻^^^^fe00x 城^^^^^^0e0100x}\showbox0
+\setbox0\hbox{\x ^^^^^^0e0100}\showbox0
 \end{document}

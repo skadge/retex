@@ -127,6 +127,9 @@ pub struct Shaper {
     /// font units, by glyph pair: added to the `GPOS` kerns in node mode;
     /// in base mode, kerns of pairs the font does not kern (observed).
     pub added_kerns: Option<std::sync::Arc<std::collections::HashMap<(u16, u16), i32>>>,
+    /// The font's variation sequences (`(base, selector) → glyph`), if
+    /// its `cmap` has them (format 14).
+    pub variations: Option<std::sync::Arc<std::collections::HashMap<(u32, u32), u16>>>,
     /// Results of [`shape`](Shaper::shape) by character sequence: running
     /// text repeats words constantly.
     pub cache: ShapeCache,
@@ -328,6 +331,10 @@ impl Shaper {
                 .as_ref()
                 .map(|t| select(t, request).into_iter().map(|(l, _)| l).collect())
                 .unwrap_or_default(),
+            variations: font
+                .cmap
+                .has_variations
+                .then(|| std::sync::Arc::new(font.cmap.variations.clone())),
             cache: ShapeCache::default(),
         }
     }
@@ -648,8 +655,27 @@ impl Shaper {
     ) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
         let has = |c: u32| tex.has_char(c);
         let map = |t: &[u32]| {
-            let mut out = Vec::with_capacity(t.len());
+            let mut out: Vec<u32> = Vec::with_capacity(t.len());
             for &c in t {
+                // Observed: in a font with variation sequences, a
+                // selector goes, turning the character before it into its
+                // variant if the font has one.
+                // The variant goes through the replacements too (observed:
+                // a compatibility ideograph becomes its unified form).
+                if let Some(vars) = &self.variations
+                    && ((0xFE00..=0xFE0F).contains(&c) || (0xE0100..=0xE01EF).contains(&c))
+                {
+                    if let Some(&last) = out.last()
+                        && let Some(code) = vars.get(&(last, c)).and_then(|&g| tex.code_of_glyph(g))
+                    {
+                        out.pop();
+                        match crate::normalize::replacement(code, has) {
+                            Some(r) => out.extend(r),
+                            None => out.push(code),
+                        }
+                    }
+                    continue;
+                }
                 if c < 0x300 {
                     out.push(c);
                 } else if crate::normalize::is_hidden(c) && has(0x20) {
