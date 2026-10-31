@@ -1,0 +1,11 @@
+% Ideographic variation sequences in luatexja: the variation selector goes
+% and the ideograph before it becomes its variant, the other characters
+% keeping their nodes (and with them what luatexja recorded about them:
+% the JFM glue and penalties around the full-width commas).
+\documentclass{ltjsarticle}
+\begin{document}
+\showboxdepth=100 \showboxbreadth=10000
+\setbox0\hbox{葛^^^^^^0e0100城市，葛^^^^^^0e0101飾区，葛西}\showbox0
+\ltjdefcharrange{4}{"E0100-"E01EF}
+\setbox0\hbox{葛^^^^^^0e0100城市，葛^^^^^^0e0101飾区，葛西}\showbox0
+\end{document}

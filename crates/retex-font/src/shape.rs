@@ -505,10 +505,11 @@ impl Shaper {
         after: &[u32],
         marks: bool,
     ) -> Vec<ShapedItem> {
-        let (before, text, after) = if self.base {
-            (before.to_vec(), text.to_vec(), after.to_vec())
+        let (before, (text, sources), after) = if self.base {
+            (before.to_vec(), (text.to_vec(), None), after.to_vec())
         } else {
-            self.node_mode_text(tex, before, text, after, marks)
+            let (b, t, a) = self.node_mode_text(tex, before, text, after, marks);
+            (b.0, t, a.0)
         };
         let first = before.len();
         let end = first + text.len();
@@ -603,6 +604,9 @@ impl Shaper {
         run.slots.drain(..lo);
         for s in &mut run.slots {
             s.cluster -= first;
+            if let Some(src) = &sources {
+                s.cluster = src.get(s.cluster).copied().unwrap_or(s.cluster);
+            }
         }
         run.output()
     }
@@ -637,14 +641,17 @@ impl Shaper {
     /// Whether node mode shapes other characters than `text` (see
     /// [`Shaper::has_marks`] for `marks`).
     pub fn changes_text(&self, tex: &TexFont, text: &[u32], marks: bool) -> bool {
-        !self.base && self.node_mode_text(tex, &[], text, &[], marks).1 != text
+        !self.base && self.node_mode_text(tex, &[], text, &[], marks).1.0 != text
     }
 
     /// The text luaotfload's node mode shapes for `before`, `text` and
     /// `after` (observed): default ignorable characters are hidden, a few
     /// characters are replaced (see [`crate::normalize::replacement`]),
     /// and the text is normalized (see [`crate::normalize`]) if `marks`
-    /// (see [`Shaper::has_marks`]).
+    /// (see [`Shaper::has_marks`]). With each text, where its characters
+    /// come from in the input when variation selectors were dropped (and
+    /// nothing was normalized), so that glyphs keep their nodes.
+    #[allow(clippy::type_complexity)]
     fn node_mode_text(
         &self,
         tex: &TexFont,
@@ -652,11 +659,18 @@ impl Shaper {
         text: &[u32],
         after: &[u32],
         marks: bool,
-    ) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+    ) -> (
+        (Vec<u32>, Option<Vec<usize>>),
+        (Vec<u32>, Option<Vec<usize>>),
+        (Vec<u32>, Option<Vec<usize>>),
+    ) {
         let has = |c: u32| tex.has_char(c);
         let map = |t: &[u32]| {
             let mut out: Vec<u32> = Vec::with_capacity(t.len());
-            for &c in t {
+            let mut src: Vec<usize> = Vec::with_capacity(t.len());
+            let mut dropped = false;
+            for (i, &c) in t.iter().enumerate() {
+                let len = out.len();
                 // Observed: in a font with variation sequences, a
                 // selector goes, turning the character before it into its
                 // variant if the font has one.
@@ -669,11 +683,14 @@ impl Shaper {
                         && let Some(code) = vars.get(&(last, c)).and_then(|&g| tex.code_of_glyph(g))
                     {
                         out.pop();
+                        let from = src.pop().unwrap_or(i);
                         match crate::normalize::replacement(code, has) {
                             Some(r) => out.extend(r),
                             None => out.push(code),
                         }
+                        src.resize(out.len(), from);
                     }
+                    dropped = true;
                     continue;
                 }
                 if c < 0x300 {
@@ -685,11 +702,14 @@ impl Shaper {
                 } else {
                     out.push(c);
                 }
+                src.resize(out.len().max(len), i);
             }
             if marks {
-                crate::normalize::normalize(&out, |c| c == HIDDEN || has(c))
+                let n = crate::normalize::normalize(&out, |c| c == HIDDEN || has(c));
+                let keep = dropped && n == out;
+                (n, keep.then_some(src))
             } else {
-                out
+                (out, dropped.then_some(src))
             }
         };
         (map(before), map(text), map(after))

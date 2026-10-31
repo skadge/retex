@@ -128,6 +128,13 @@ fn normalization() {
     compare_boxes("luatexja-normalize");
 }
 
+/// Ideographic variation sequences: the selector goes, the other
+/// characters keep their nodes and what luatexja recorded about them.
+#[test]
+fn variation_sequences() {
+    compare_boxes("luatexja-ivs");
+}
+
 /// Vertical writing: tate boxes with the vertical forms of brackets
 /// (luatexja turns vrt2 on in its vertical fonts), yoko boxes in them,
 /// a vertical paragraph.

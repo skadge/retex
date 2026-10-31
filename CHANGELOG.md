@@ -111,6 +111,11 @@ retex as a library, from Rust and Python; a native datatool test.
   `shared.features` after loading it apply to its later lists, as in
   luaotfload's node mode (luatexja turns `vrt2` on in its vertical
   fonts: vertical brackets and punctuation).
+* Fonts: where a variation selector goes (in a font with variation
+  sequences), the glyphs after it keep their own nodes: they took those
+  of the characters before them, and with them what luatexja had
+  recorded (the JFM glue around full-width commas after an ideographic
+  variation sequence was wrong).
 
 ## 1.6.0-beta.8 (2026-10-30)
 
