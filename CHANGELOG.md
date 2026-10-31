@@ -65,6 +65,10 @@ retex as a library, from Rust and Python; a native datatool test.
 * lualibs' `utf.len` counts an invalid byte as a character, as in
   lualatex (it was nil, and luatexja's input callback failed);
   `utf.characters` and `utf.values` are LuaTeX's string functions.
+* Lua: math nodes made by `node.new` (noads, fractions, fences,
+  kernels, delimiters, choices) have their fields, zero, as in LuaTeX;
+  a `sub_box` or `sub_mlist` kernel takes its list (luatexja puts
+  Japanese characters in math in such boxes).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

@@ -289,6 +289,31 @@ fn new_data(t: u8) -> NodeData {
         },
         id::DIR => NodeData::Dir { dir: 0, level: 0 },
         id::STYLE => NodeData::Style { style: 0 },
+        // Math nodes, with zero fields (observed; luatexja makes
+        // sub_box kernels).
+        id::NOAD | id::RADICAL | id::ACCENT => NodeData::Noad(Default::default()),
+        id::FRACTION => NodeData::Fraction(Box::new(retex_engine::nodes::FractionData {
+            thickness: 0,
+            num: NodeRef::NULL,
+            denom: NodeRef::NULL,
+            left: NodeRef::NULL,
+            right: NodeRef::NULL,
+            middle: NodeRef::NULL,
+            options: 0,
+            new_hlist: NodeRef::NULL,
+        })),
+        id::FENCE => NodeData::Fence(Default::default()),
+        id::MATH_CHAR | id::MATH_TEXT_CHAR => NodeData::MathChar { fam: 0, chr: 0 },
+        id::SUB_BOX | id::SUB_MLIST => NodeData::SubList {
+            head: NodeRef::NULL,
+        },
+        id::DELIM => NodeData::Delim {
+            small_fam: 0,
+            small_char: 0,
+            large_fam: 0,
+            large_char: 0,
+        },
+        id::CHOICE => NodeData::Choice(Box::new([NodeRef::NULL; 4])),
         id::LOCAL_PAR => NodeData::LocalPar {
             pen_inter: 0,
             pen_broken: 0,
@@ -519,6 +544,7 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "left" => R::N(d.left),
                 "right" => R::N(d.right),
                 "middle" => R::N(d.middle),
+                "options" => R::I(d.options.into()),
                 _ => R::Nil,
             },
             NodeData::Fence(d) => match key {
@@ -789,6 +815,7 @@ fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Result<()> {
                 "left" => d.left = r,
                 "right" => d.right = r,
                 "middle" => d.middle = r,
+                "options" => d.options = i as u32,
                 _ => {}
             },
             NodeData::Fence(d) => match key {

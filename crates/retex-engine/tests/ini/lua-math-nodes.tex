@@ -1,0 +1,59 @@
+% Math nodes made from Lua: their fields, and sub_box kernels with a
+% box (luatexja puts Japanese characters in math in them).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\_=8 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\font\rm=cmr10 \font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10
+\textfont0=\rm \scriptfont0=\rm \scriptscriptfont0=\rm
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\showboxdepth=100 \showboxbreadth=100
+\directlua{
+  local D = node.direct
+  local q = D.new(node.id("sub_box"))
+  local r = D.new(node.id("hlist"))
+  D.setwidth(r, 65536 * 3)
+  D.setlist(q, r)
+  texio.write_nl("sub_box list " .. tostring(D.getlist(q) == r) .. " head " .. tostring(D.getfield(q, "head") == r) .. " list field " .. tostring(D.getfield(q, "list") == r))
+  local q2 = node.new("sub_box")
+  local r2 = node.new("hlist") r2.width = 4 * 65536
+  q2.head = r2
+  texio.write_nl("node sub_box head " .. tostring(q2.head == r2) .. " list " .. tostring(q2.list == r2))
+  callback.register("mlist_to_hlist", function(h, style, pen)
+    for n in node.traverse(h) do
+      if n.id == node.id("noad") and n.nucleus and n.nucleus.id == node.id("math_char") then
+        local q = D.new(node.id("sub_box"))
+        local r = D.new(node.id("hlist"))
+        D.setwidth(r, 65536 * 5) D.setdir(r, "TLT")
+        D.setlist(q, r)
+        local old = n.nucleus
+        n.nucleus = D.tonode(q)
+        node.free(old)
+      end
+    end
+    return node.mlist_to_hlist(h, style, pen)
+  end)
+}
+\directlua{
+  local function show(n, ty)
+    local t = {}
+    for _, f in ipairs(node.fields(n.id, n.subtype)) do
+      local ok, v = pcall(function() return n[f] end)
+      if f ~= "attr" and f ~= "next" and f ~= "prev" and not (ty == "fraction" and f == "fam") then t[\string#t+1] = f .. "=" .. tostring(ok and (type(v) == "userdata" and node.type(v.id) or v) or "ERR") end
+    end
+    return table.concat(t, " ")
+  end
+  for _, ty in ipairs{"noad", "radical", "fraction", "accent", "fence", "math_char", "sub_box", "sub_mlist", "math_text_char", "delim", "choice", "style"} do
+    local n = node.new(ty)
+    texio.write_nl(ty .. ": " .. show(n, ty))
+  end
+  local f = node.new("fraction") f.num = node.new("sub_mlist") f.num.head = node.new("noad")
+  texio.write_nl("frac num: " .. node.type(f.num.id) .. " " .. node.type(f.num.head.id))
+  local m = node.new("math_char") m.fam = 2 m.char = 65
+  texio.write_nl("math_char set: " .. m.fam .. " " .. m.char)
+  local d = node.new("delim") d.small_fam = 1 d.small_char = 40 d.large_fam = 3 d.large_char = 0
+  texio.write_nl("delim set: " .. d.small_fam .. d.small_char .. d.large_fam .. d.large_char)
+}
+\setbox0\hbox{$x$}
+\showbox0
+\end

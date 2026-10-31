@@ -1,0 +1,29 @@
+ restricted system commands enabled.
+(./lua-math-nodes.tex
+sub_box list true head true list field true
+node sub_box head true list true
+noad: id=18 subtype=0 nucleus=ERR sub=ERR sup=ERR
+radical: id=19 subtype=0 nucleus=ERR sub=ERR sup=ERR left=ERR degree=ERR width=
+0 options=0
+fraction: id=20 subtype=0 width=0 num=ERR denom=ERR left=ERR right=ERR middle=E
+RR options=0
+accent: id=21 subtype=0 nucleus=ERR sub=ERR sup=ERR accent=ERR bot_accent=ERR t
+op_accent=ERR overlay_accent=ERR fraction=0
+fence: id=22 subtype=0 delim=ERR italic=0 height=0 depth=0 options=0 class=0
+math_char: id=23 subtype=0 fam=0 char=0
+sub_box: id=24 subtype=0 head=ERR
+sub_mlist: id=25 subtype=0 head=ERR
+math_text_char: id=26 subtype=0 fam=0 char=0
+delim: id=27 subtype=0 small_fam=0 small_char=0 large_fam=0 large_char=0
+choice: id=17 subtype=0 display=ERR text=ERR script=ERR scriptscript=ERR
+style: id=16 subtype=0 style=display
+frac num: sub_mlist noad
+math_char set: 2 65
+delim set: 14030
+! OK (see the transcript file).
+l.58 \showbox0
+              
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on lua-math-nodes.log.
