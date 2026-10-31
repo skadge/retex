@@ -747,7 +747,6 @@ impl Engine {
         let which = self.cur_chr;
         let n: i32 = match which {
             dc::CATCODE => 15,
-            dc::MATHCODE => 0x8000,
             dc::SFCODE => 0o77777,
             _ => 0x10_FFFF,
         };
@@ -755,7 +754,14 @@ impl Engine {
         let c = self.cur_val as u32;
         self.scan_optional_equals();
         self.scan_int();
-        if self.cur_val < 0 || self.cur_val > n {
+        if which == dc::MATHCODE {
+            // Observed in LuaTeX 1.22: numbers above "8000 are packed
+            // math codes, as for `\mathchardef`, so the value `\the\mathcode`
+            // reports for a `\Umathcode` can be assigned back.
+            if !(0..=0x8000).contains(&self.cur_val) && !self.check_math_fallback(self.cur_val) {
+                self.cur_val = 0;
+            }
+        } else if self.cur_val < 0 || self.cur_val > n {
             self.invalid_code(self.cur_val, n, true);
         }
         let v = self.cur_val;
@@ -770,6 +776,8 @@ impl Engine {
             _ => {
                 let code = if v == 0x8000 {
                     crate::codes::MATH_ACTIVE
+                } else if v > 0x8000 {
+                    i64::from(v)
                 } else {
                     let v = v as u32;
                     crate::codes::math_code(v >> 12, (v >> 8) & 0xF, v & 0xFF)

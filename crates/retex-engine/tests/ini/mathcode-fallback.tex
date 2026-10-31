@@ -1,0 +1,14 @@
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% \mathcode reads numbers above "8000 as packed math codes, so what
+% \the\mathcode reports for a \Umathcode can be assigned back (mathastext
+% and hyperref's \url do this).
+\Umathcode`|=0 4 `|
+\mathcode`.=\mathcode`| \message{[\the\mathcode`.]}
+\mathcode`,=67108910 \message{[\the\mathcode`,]}
+\mathcode`;="8001 \message{[\the\mathcode`;]}
+\mathcode`;="F200000 \message{[\the\mathcode`;]}
+\mathcode`;=-1 \message{[\the\mathcode`;]}
+\mathcode`;="7FFFFFFF \message{[\the\mathcode`;]}
+\mathcode`;="1FFFFF \message{[\the\mathcode`;]}
+\end

@@ -1,0 +1,23 @@
+ restricted system commands enabled.
+**mathcode-fallback.tex
+(./mathcode-fallback.tex [67108988] [67108910] [32769] [253755392]
+! Bad mathchar (-1).
+l.11 \mathcode`;=-1 
+                    \message{[\the\mathcode`;]}
+I'm going to use 0 instead of that illegal code value.
+
+[0]
+! Invalid math code during > 0x8000 mathcode fallback.
+l.12 \mathcode`;="7FFFFFFF 
+                           \message{[\the\mathcode`;]}
+I'm going to use 0 instead of that illegal code value.
+
+[0]
+! Invalid math code during > 0x8000 mathcode fallback.
+l.13 \mathcode`;="1FFFFF 
+                         \message{[\the\mathcode`;]}
+I'm going to use 0 instead of that illegal code value.
+
+[0])
+No pages of output.
+

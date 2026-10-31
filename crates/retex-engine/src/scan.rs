@@ -456,25 +456,34 @@ impl Engine {
     pub fn scan_math_given(&mut self) -> u32 {
         self.scan_int();
         let v = self.cur_val;
-        let g = if v < 0 {
+        let g = if (0..=0x8000).contains(&v) {
+            return v as u32;
+        } else if self.check_math_fallback(v) {
+            v as u32 | crate::codes::MATH_GIVEN_PACKED
+        } else {
+            0
+        };
+        self.cur_val = crate::codes::math_given_report(g);
+        g
+    }
+
+    /// Checks a math character number outside `0..="8000` (see
+    /// [`Self::scan_math_given`]; `\mathcode` behaves the same): true if
+    /// it is a valid packed math code, otherwise reports the error and
+    /// returns false.
+    pub(crate) fn check_math_fallback(&mut self, v: i32) -> bool {
+        if v < 0 {
             self.print_err("Bad mathchar (");
             self.printer.print_int(v.into());
             self.printer.print_char(')' as u32);
-            0
-        } else if v <= 0x8000 {
-            return v as u32;
         } else if crate::codes::math_char(v.into()) > 0x10FFFF {
             self.print_err("Invalid math code during > 0x8000 mathcode fallback");
-            0
         } else {
-            v as u32 | crate::codes::MATH_GIVEN_PACKED
-        };
-        if g == 0 {
-            self.help(&["I'm going to use 0 instead of that illegal code value."]);
-            self.error();
+            return true;
         }
-        self.cur_val = crate::codes::math_given_report(g);
-        g
+        self.help(&["I'm going to use 0 instead of that illegal code value."]);
+        self.error();
+        false
     }
 
     /// Scans a 27-bit delimiter code (`scan_twenty_seven_bit_int`).
