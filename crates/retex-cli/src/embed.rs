@@ -101,7 +101,8 @@ impl RenderOptions {
     }
 
     /// The resolution, in dots (pixels) per inch (default 150): a page of
-    /// `w` points is `w * dpi / 72` pixels wide, rounded.
+    /// `w` points is `w * dpi / 72` pixels wide, rounded up (as
+    /// `pdftoppm` does).
     pub fn dpi(mut self, dpi: f64) -> RenderOptions {
         self.dpi = dpi;
         self
@@ -764,8 +765,9 @@ fn check_dpi(dpi: f64) -> Result<(), Error> {
 fn rasterize(page: &retex_svg::Page, options: &RenderOptions) -> Result<Image, Error> {
     use resvg::{tiny_skia, usvg};
     let scale = options.dpi / 72.0;
-    let width = (page.width * scale).round().max(1.0);
-    let height = (page.height * scale).round().max(1.0);
+    // Rounded up, as pdftoppm does (not up for a rounding error).
+    let width = (page.width * scale - 1e-6).ceil().max(1.0);
+    let height = (page.height * scale - 1e-6).ceil().max(1.0);
     if width * height > MAX_PIXELS {
         return Err(Error::InvalidArgument(format!(
             "a page of {width} × {height} pixels is too large (at most {MAX_PIXELS} pixels): \

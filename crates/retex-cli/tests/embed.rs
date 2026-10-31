@@ -161,10 +161,10 @@ fn renders_pages_to_images() {
         )
         .expect("build");
     assert_eq!(doc.pages(), 2);
-    // A4 (595.28 × 841.89 points) at 72 dpi, rounded.
+    // A4 (595.28 × 841.89 points) at 72 dpi, rounded up.
     let img = doc.render(0, 72.0).expect("render");
-    assert_eq!((img.width, img.height), (595, 842));
-    assert_eq!(img.rgba.len(), 595 * 842 * 4);
+    assert_eq!((img.width, img.height), (596, 842));
+    assert_eq!(img.rgba.len(), 596 * 842 * 4);
     assert_eq!(&img.rgba[..4], &[255, 255, 255, 255], "white background");
     let dark = img
         .rgba
@@ -172,7 +172,7 @@ fn renders_pages_to_images() {
         .filter(|p| p[0] < 100 && p[1] < 100 && p[2] < 100)
         .count();
     assert!(dark > 20, "{dark} dark pixels");
-    assert_eq!(img.rgb().len(), 595 * 842 * 3);
+    assert_eq!(img.rgb().len(), 596 * 842 * 3);
     // At twice the resolution, twice the size.
     let big = doc.render(1, 144.0).expect("render");
     assert_eq!((big.width, big.height), (1191, 1684));
