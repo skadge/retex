@@ -6,25 +6,6 @@
   font's glyphs, which florilegium draws its decorated initials from:
   CFF outlines as luaotfload gives them (checked on all 821 glyphs of
   Latin Modern Roman Bold); TrueType glyphs without their outlines yet.
-
-## 1.7.0-alpha.1 (2026-10-30)
-
-retex as a library, from Rust and Python; a native datatool test.
-
-* Library: the `retex` crate is a library under the program.
-  `retex::Retex::new().compile(source)` (or `compile_file`) builds a
-  document in process, as `retex doc.tex` does, to a `Document`: its PDF,
-  `to_svg`, `to_odt`, `to_odp`, `to_html`, `to_markdown`, and its
-  diagnostics, errors and log. Builds run one at a time, in a temporary
-  directory; see the manual's new chapter, "retex in programs".
-* Python: the `retex` package (`crates/retex-python`, PyO3, one abi3
-  wheel for CPython 3.9 and later, built with maturin):
-  `retex.Retex()(source).to_pdf()`, `to_svg()`, `to_odt()`, `to_html()`,
-  `to_markdown()`, `save(path)`, diagnostics, `RetexError` for a build
-  without output; `cargo xtask python` builds and tests the wheel.
-* Natives: datatool's `\__datatool_if_starts_or_ends_with:nnTF`, which
-  datatool runs for every known currency on every value it parses:
-  ProfCollege's subset benchmark 16% fewer instructions, the same PDF.
 * luatexja (LuaTeX-ja, TeX Live 2026) works (#6): Japanese text, JFM
   glue, ruby, vertical writing (also with `luatexja_cmapidv`),
   `luatexja-fontspec`; its manuals are pixel-identical to lualatex's
@@ -182,6 +163,25 @@ retex as a library, from Rust and Python; a native datatool test.
   and its attribute list, as in LuaTeX; they got only the list and the
   group (lua-ul underlined the inside of luatexja's ruby boxes under
   `\underLine` and `\highLight`).
+
+## 1.7.0-alpha.1 (2026-10-30)
+
+retex as a library, from Rust and Python; a native datatool test.
+
+* Library: the `retex` crate is a library under the program.
+  `retex::Retex::new().compile(source)` (or `compile_file`) builds a
+  document in process, as `retex doc.tex` does, to a `Document`: its PDF,
+  `to_svg`, `to_odt`, `to_odp`, `to_html`, `to_markdown`, and its
+  diagnostics, errors and log. Builds run one at a time, in a temporary
+  directory; see the manual's new chapter, "retex in programs".
+* Python: the `retex` package (`crates/retex-python`, PyO3, one abi3
+  wheel for CPython 3.9 and later, built with maturin):
+  `retex.Retex()(source).to_pdf()`, `to_svg()`, `to_odt()`, `to_html()`,
+  `to_markdown()`, `save(path)`, diagnostics, `RetexError` for a build
+  without output; `cargo xtask python` builds and tests the wheel.
+* Natives: datatool's `\__datatool_if_starts_or_ends_with:nnTF`, which
+  datatool runs for every known currency on every value it parses:
+  ProfCollege's subset benchmark 16% fewer instructions, the same PDF.
 
 ## 1.6.0-beta.8 (2026-10-30)
 
