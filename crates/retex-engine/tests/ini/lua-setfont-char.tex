@@ -1,0 +1,12 @@
+% node.direct.setfont with a third argument sets the character too.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\font\rm=cmr10 \rm
+\directlua{
+  local D = node.direct
+  local g = D.new(node.id("glyph"))
+  D.setfont(g, font.current(), 65)
+  texio.write_nl("direct " .. D.getfont(g) .. " " .. D.getchar(g))
+  D.setfont(g, 0)
+  texio.write_nl("direct two " .. D.getfont(g) .. " " .. D.getchar(g))
+}
+\end

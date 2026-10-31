@@ -1714,6 +1714,23 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             })?,
         )?;
     }
+    // setfont(n, font, char): the character too, when given (luatexja
+    // makes its glyphs in math so).
+    t.set(
+        "setfont",
+        lua.create_function(move |lua, (v, f, c): (Value, Value, Option<Value>)| {
+            match to_ref(&v) {
+                Some(p) => {
+                    set_field(lua, p, "font", f)?;
+                    match c {
+                        Some(c) if !c.is_nil() => set_field(lua, p, "char", c),
+                        _ => Ok(()),
+                    }
+                }
+                None => Ok(()),
+            }
+        })?,
+    )?;
     install_accessors(lua, t, direct)?;
     // Engine operations that ltluatex installs as callback defaults; the
     // real implementations come with the typesetting code.

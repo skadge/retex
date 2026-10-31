@@ -69,6 +69,7 @@ retex as a library, from Rust and Python; a native datatool test.
   kernels, delimiters, choices) have their fields, zero, as in LuaTeX;
   a `sub_box` or `sub_mlist` kernel takes its list (luatexja puts
   Japanese characters in math in such boxes).
+* Lua: `node.direct.setfont(n, font, char)` sets the character too.
 
 ## 1.6.0-beta.8 (2026-10-30)
 
