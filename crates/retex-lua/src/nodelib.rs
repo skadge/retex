@@ -1145,6 +1145,25 @@ fn set_property(lua: &Lua, p: NodeRef, v: Value) -> mlua::Result<()> {
     store.raw_set(p.0, v)
 }
 
+/// Sets the `injections` of glyph `n`'s properties as luaotfload does for
+/// a glyph with kerns `left` before and `right` after it (see
+/// `otfnodes::take_injections`), keeping its other properties.
+pub(crate) fn set_injections(lua: &Lua, n: NodeRef, left: i32, right: i32) -> mlua::Result<()> {
+    let store = properties(lua)?;
+    let t = match store.raw_get::<Value>(n.0)? {
+        Value::Table(t) => t,
+        _ => {
+            let t = lua.create_table()?;
+            set_property(lua, n, Value::Table(t.clone()))?;
+            t
+        }
+    };
+    let inj = lua.create_table()?;
+    inj.set("leftkern", f64::from(left))?;
+    inj.set("rightkern", f64::from(right))?;
+    t.set("injections", inj)
+}
+
 /// `get_properties_table`, `getproperty`, `setproperty`,
 /// `flush_properties_table` and `set_properties_mode` (LuaTeX manual
 /// §10.6.6). The tables returned by `get_properties_table` are proxies

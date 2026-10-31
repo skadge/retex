@@ -515,6 +515,154 @@ fn gsub_type(kind: u16) -> &'static str {
     }
 }
 
+/// The coverage of a `GPOS` lookup's step and its format, as luaotfload
+/// gives them (observed with Harano Aji, whose lookups have several
+/// subtables, merged into one step, the first subtable taking a glyph):
+/// for single adjustments (`single`), each character's (duplicates
+/// included) values
+/// `{xplacement, yplacement, xadvance, yadvance}`; for pair adjustments,
+/// each first character's table of second characters, with the first
+/// glyph's horizontal advance when that is all the lookup changes
+/// (`move`), else `{first values, second values}` (`pair`, the second
+/// left out when zero). Classes are expanded; the pairs of class 0 and
+/// those with no adjustment are left out.
+fn gpos_coverage(
+    lua: &Lua,
+    lookup: &retex_font::layout::Lookup<GposSubtable>,
+    codes: &dyn Fn(u16) -> Vec<u32>,
+    code: &dyn Fn(u16) -> Option<u32>,
+) -> mlua::Result<(Table, Option<&'static str>)> {
+    use retex_font::layout::ValueRecord;
+    let cov = lua.create_table()?;
+    let values = |v: &ValueRecord| -> mlua::Result<Table> {
+        lua.create_sequence_from([
+            i32::from(v.x_placement),
+            i32::from(v.y_placement),
+            i32::from(v.x_advance),
+            i32::from(v.y_advance),
+        ])
+    };
+    match lookup.kind {
+        1 => {
+            for st in &lookup.subtables {
+                if let GposSubtable::Single {
+                    coverage,
+                    values: vs,
+                } = st
+                {
+                    for (i, g) in coverage.glyphs().into_iter().enumerate() {
+                        let v = if vs.len() == 1 { vs.first() } else { vs.get(i) };
+                        let Some(v) = v else { continue };
+                        for a in codes(g) {
+                            if cov.raw_get::<Value>(a)?.is_nil() {
+                                cov.raw_set(a, values(v)?)?;
+                            }
+                        }
+                    }
+                }
+            }
+            Ok((cov, Some("single")))
+        }
+        2 => {
+            // All pairs, in subtable order.
+            let mut pairs: Vec<(u16, u16, ValueRecord, ValueRecord)> = Vec::new();
+            for st in &lookup.subtables {
+                match st {
+                    GposSubtable::PairGlyphs {
+                        coverage,
+                        sets,
+                        pairs: ps,
+                    } => {
+                        for (k, g1) in coverage.glyphs().into_iter().enumerate() {
+                            let Some(&(start, len)) = sets.get(k) else {
+                                continue;
+                            };
+                            let set = ps
+                                .get(start as usize..(start as usize).saturating_add(len as usize))
+                                .unwrap_or(&[]);
+                            for &(g2, v1, v2) in set {
+                                pairs.push((g1, g2, v1, v2));
+                            }
+                        }
+                    }
+                    GposSubtable::PairClasses {
+                        coverage,
+                        class1,
+                        class2,
+                        class2_count,
+                        values: vs,
+                    } => {
+                        let seconds = class_members(class2);
+                        for g1 in coverage.glyphs() {
+                            let c1 = usize::from(class1.get(g1));
+                            for &(g2, c2) in &seconds {
+                                let at = c1 * usize::from(*class2_count) + usize::from(c2);
+                                if let Some(&(v1, v2)) = vs.get(at) {
+                                    pairs.push((g1, g2, v1, v2));
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            pairs.retain(|p| !(p.2.is_zero() && p.3.is_zero()));
+            let moves = pairs.iter().all(|(_, _, v1, v2)| {
+                v2.is_zero() && v1.x_placement == 0 && v1.y_placement == 0 && v1.y_advance == 0
+            });
+            for (g1, g2, v1, v2) in pairs {
+                // Pairs are keyed by the glyphs' own codes, without the
+                // duplicates (observed: U+232A but not U+3009).
+                if let Some(a) = code(g1) {
+                    let t = match cov.raw_get::<Value>(a)? {
+                        Value::Table(t) => t,
+                        _ => {
+                            let t = lua.create_table()?;
+                            cov.raw_set(a, &t)?;
+                            t
+                        }
+                    };
+                    if let Some(b) = code(g2)
+                        && t.raw_get::<Value>(b)?.is_nil()
+                    {
+                        if moves {
+                            t.raw_set(b, i32::from(v1.x_advance))?;
+                        } else {
+                            let pv = lua.create_table()?;
+                            pv.raw_set(1, values(&v1)?)?;
+                            if !v2.is_zero() {
+                                pv.raw_set(2, values(&v2)?)?;
+                            }
+                            t.raw_set(b, pv)?;
+                        }
+                    }
+                }
+            }
+            Ok((cov, Some(if moves { "move" } else { "pair" })))
+        }
+        _ => Ok((cov, None)),
+    }
+}
+
+/// The glyphs of class definition `cd` in a class above 0, with it.
+fn class_members(cd: &retex_font::layout::ClassDef) -> Vec<(u16, u16)> {
+    use retex_font::layout::ClassDef;
+    match cd {
+        ClassDef::Empty => Vec::new(),
+        ClassDef::Array { start, classes } => classes
+            .iter()
+            .enumerate()
+            .filter(|&(_, &c)| c > 0)
+            .map(|(i, &c)| (start.wrapping_add(i as u16), c))
+            .collect(),
+        ClassDef::Ranges(r) => r
+            .iter()
+            .filter(|&&(s, e, c)| c > 0 && s <= e)
+            .flat_map(|&(s, e, c)| (s..=e).map(move |g| (g, c)))
+            .collect(),
+    }
+}
+
 /// The fontloader's name of a `GPOS` lookup type.
 fn gpos_type(kind: u16) -> &'static str {
     match kind {
@@ -668,18 +816,13 @@ pub(crate) fn resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
                 feats,
             )?;
             let step = lua.create_table()?;
-            let cov = lua.create_table()?;
-            for st in &lookup.subtables {
-                if let GposSubtable::Single { coverage, .. } = st {
-                    for g in coverage.glyphs() {
-                        if let Some(a) = code(g) {
-                            cov.raw_set(a, true)?;
-                        }
-                    }
-                }
-            }
+            let (cov, format) = gpos_coverage(lua, lookup, &codes, &code)?;
             step.set("coverage", cov)?;
-            step.set("index", index)?;
+            if let Some(f) = format {
+                step.set("format", f)?;
+            }
+            // Observed: the steps of GPOS sequences are numbered from 1.
+            step.set("index", 1)?;
             s.set("steps", vec![step])?;
             s.set("nofsteps", 1)?;
             sequences.push(s)?;

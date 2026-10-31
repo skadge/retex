@@ -1,0 +1,16 @@
+% Single adjustments (Harano Aji's palt) as luaotfload's node mode makes
+% them: kerns before and after the glyph, not offsets, the last one kept
+% at the end of the list; pair kerns before the second glyph. luatexja
+% keeps a glyph's kern after it with the glyph (from its injections
+% property) and finds the pair kerns in the font's kern lookup.
+\documentclass{ltjsarticle}
+\begin{document}
+\showboxdepth=100 \showboxbreadth=10000
+\font\x={file:HaranoAjiMincho-Regular.otf:mode=node;script=dflt;+palt;+kern} at 17.28pt
+\setbox0\hbox{\x ダイナ}\showbox0
+\jfont\KMPW = HaranoAjiMincho-Regular:jfm=prop;script=dflt;+palt;-kern at 17.28pt
+\jfont\KMPK = HaranoAjiMincho-Regular:jfm=prop;script=dflt;+palt;+kern at 17.28pt
+\ltjsetparameter{kanjiskip=0pt}
+\setbox0\hbox{\KMPW ダイナミックダイクマ}\showbox0
+\setbox0\hbox{\KMPK ダイナミックダイクマ}\showbox0
+\end{document}

@@ -132,6 +132,21 @@ struct DiscRun {
     lists: Vec<[Vec<NodeRef>; 3]>,
 }
 
+thread_local! {
+    /// Glyphs given a kern after them by a single adjustment, with their
+    /// kerns before and after, for [`take_injections`].
+    static INJECTIONS: std::cell::RefCell<Vec<(NodeRef, i32, i32)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The glyphs [`process_list`] gave a kern after them through a single
+/// adjustment (`palt`), with their kerns before and after: luaotfload
+/// records those as the glyph's `injections` property, which luatexja
+/// reads to keep the kern with its character.
+pub fn take_injections() -> Vec<(NodeRef, i32, i32)> {
+    INJECTIONS.with(|v| std::mem::take(&mut *v.borrow_mut()))
+}
+
 /// Shapes all runs of unprocessed glyphs in the list starting at `head`
 /// (luaotfload's node mode). Returns the (possibly new) head of the list.
 pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
@@ -385,6 +400,9 @@ fn build(
                     e.nodes.get_mut(n).attr = attr;
                     n
                 };
+                if let Some((l, r)) = g.injection {
+                    INJECTIONS.with(|v| v.borrow_mut().push((n, l, r)));
+                }
                 out.push(n);
             }
             ShapedItem::Kern(k) => {

@@ -1,0 +1,109 @@
+> \box0=
+\hbox(8.13748+1.10965)x27.7414, direction TLT
+.\whatsit4=[]
+.\norule(8.13748+1.10965)x0.0
+.\JY3/mc/m/n/10 ダ
+.\glue 0.0 plus 0.92476 minus 0.0924
+.\norule(8.13748+1.10965)x0.0
+.\JY3/mc/m/n/10 イ
+.\glue 0.0 plus 0.92476 minus 0.0924
+.\norule(8.13748+1.10965)x0.0
+.\JY3/mc/m/n/10 ナ
+
+! OK.
+> \box0=
+\hbox(14.0832+1.14047)x142.45634, direction TLT
+.\whatsit4=[]
+.\kern-0.5184 (font)
+.\KMPW ダ
+.\kern-1.1232 (font)
+.\glue 0.0
+.\kern-1.07137 (font)
+.\KMPW イ
+.\kern-2.40192 (font)
+.\glue 0.0
+.\kern-0.50111 (font)
+.\KMPW ナ
+.\kern-1.0368 (font)
+.\glue 0.0
+.\kern-2.17728 (font)
+.\KMPW ミ
+.\kern-2.7648 (font)
+.\penalty 150
+.\glue 0.0
+.\kern-2.8512 (font)
+.\KMPW ッ
+.\kern-3.07584 (font)
+.\glue 0.0
+.\kern-1.14047 (font)
+.\KMPW ク
+.\kern-2.10815 (font)
+.\glue 0.0
+.\kern-0.5184 (font)
+.\KMPW ダ
+.\kern-1.1232 (font)
+.\glue 0.0
+.\kern-1.07137 (font)
+.\KMPW イ
+.\kern-2.40192 (font)
+.\glue 0.0
+.\kern-1.14047 (font)
+.\KMPW ク
+.\kern-2.10815 (font)
+.\glue 0.0
+.\kern-0.38016 (font)
+.\KMPW マ
+.\kern-0.82944 (font)
+
+
+! OK.
+> \box0=
+\hbox(14.0832+1.14047)x140.72835, direction TLT
+.\whatsit4=[]
+.\kern-0.5184 (font)
+.\KMPK ダ
+.\kern-1.1232 (font)
+.\glue 0.0
+.\kern-0.3456
+.\kern-1.07137 (font)
+.\KMPK イ
+.\kern-2.40192 (font)
+.\glue 0.0
+.\kern-0.50111 (font)
+.\KMPK ナ
+.\kern-1.0368 (font)
+.\glue 0.0
+.\kern-2.17728 (font)
+.\KMPK ミ
+.\kern-2.7648 (font)
+.\penalty 150
+.\glue 0.0
+.\kern-0.3456
+.\kern-2.8512 (font)
+.\KMPK ッ
+.\kern-3.07584 (font)
+.\glue 0.0
+.\kern-1.14047 (font)
+.\KMPK ク
+.\kern-2.10815 (font)
+.\glue 0.0
+.\kern-0.3456
+.\kern-0.5184 (font)
+.\KMPK ダ
+.\kern-1.1232 (font)
+.\glue 0.0
+.\kern-0.3456
+.\kern-1.07137 (font)
+.\KMPK イ
+.\kern-2.40192 (font)
+.\glue 0.0
+.\kern-0.3456
+.\kern-1.14049 (font)
+.\KMPK ク
+.\kern-2.10815 (font)
+.\glue 0.0
+.\kern-0.38016 (font)
+.\KMPK マ
+.\kern-0.82944 (font)
+
+! OK.

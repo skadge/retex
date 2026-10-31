@@ -135,6 +135,13 @@ fn variation_sequences() {
     compare_boxes("luatexja-ivs");
 }
 
+/// Single adjustments (`palt`) as kerns around the glyph, pair kerns
+/// before the second glyph, and luatexja's handling of both.
+#[test]
+fn proportional_alternates() {
+    compare_boxes("luatexja-palt");
+}
+
 /// Vertical writing: tate boxes with the vertical forms of brackets
 /// (luatexja turns vrt2 on in its vertical fonts), yoko boxes in them,
 /// a vertical paragraph.

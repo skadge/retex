@@ -721,6 +721,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             };
             if let Some(h) = h {
                 let nh = with_engine(lua, |e| process_list(e, h))?;
+                for (n, l, r) in crate::otfnodes::take_injections() {
+                    crate::nodelib::set_injections(lua, n, l, r)?;
+                }
                 if nh != h {
                     return Ok(Value::UserData(
                         lua.create_userdata(crate::nodelib::LNode(nh.0))?,

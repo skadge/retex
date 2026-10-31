@@ -214,6 +214,7 @@ impl HarfFace {
                     x_offset: 0,
                     y_offset: 0,
                     cluster,
+                    injection: None,
                 }));
                 continue;
             }
@@ -235,6 +236,7 @@ impl HarfFace {
                 x_offset: if rtl { -x } else { x },
                 y_offset: tex.scale(f64::from(pos.y_offset)),
                 cluster,
+                injection: None,
             });
             if rtl && kern != 0 {
                 out.push(ShapedItem::Kern(kern));

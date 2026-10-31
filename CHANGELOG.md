@@ -131,6 +131,15 @@ retex as a library, from Rust and Python; a native datatool test.
   scriptscript), as in LuaTeX; it always gave the text font (luatexja
   shifted Japanese characters in scripts by its full
   `yalbaselineshift`).
+* luaotfload: single adjustments (`palt`, `halt`) are kerns before
+  and after the glyph, as in luaotfload's node mode, not an offset and
+  one kern; the last glyph's kern stays at the end of the list. Pair
+  kerns go before the second glyph (after marks between them). A glyph
+  with such a kern after it has luaotfload's `injections` property,
+  which luatexja reads to keep that kern with its character (the glue
+  between Japanese characters came before it), and the GPOS sequences
+  of a font's `resources` have luaotfload's coverage tables (where
+  luatexja looks up pair kerns).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

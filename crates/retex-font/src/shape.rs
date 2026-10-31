@@ -95,6 +95,10 @@ pub struct ShapedGlyph {
     /// ligature, its first component). When normalization changes the
     /// length of the input, this indexes the normalized text instead.
     pub cluster: usize,
+    /// For a glyph with a single adjustment and a kern after it: the
+    /// kerns before and after it in scaled points, which luaotfload
+    /// records as the glyph's `injections` (`leftkern`, `rightkern`).
+    pub injection: Option<(i32, i32)>,
 }
 
 /// An element of the shaped output.
@@ -276,6 +280,10 @@ struct Slot {
     components: Vec<u32>,
     /// Advance adjustment (font units) after this glyph.
     kern: i32,
+    /// A kern (font units) before this glyph (see [`Run::adjust_single`]).
+    pre_kern: i32,
+    /// Whether a single adjustment applies.
+    single: bool,
     /// Offsets in scaled points.
     x_off: i32,
     y_off: i32,
@@ -392,6 +400,8 @@ impl Shaper {
             code: tex.code_of_glyph(g).unwrap_or(0),
             components: Vec::new(),
             kern: 0,
+            pre_kern: 0,
+            single: false,
             x_off: 0,
             y_off: 0,
             cluster,
@@ -409,7 +419,7 @@ impl Shaper {
         for &li in &self.gpos_lookups {
             run.apply_gpos_lookup(gpos, li, 0);
         }
-        let own = run.slots[0].kern;
+        let own = run.slots[0].kern + run.slots[1].pre_kern;
         tex.scale(f64::from(if self.base && own != 0 {
             own
         } else {
@@ -519,6 +529,8 @@ impl Shaper {
             code,
             components: Vec::new(),
             kern: 0,
+            pre_kern: 0,
+            single: false,
             x_off: 0,
             y_off: 0,
             cluster,
@@ -727,6 +739,9 @@ impl Run<'_> {
         let n = self.slots.len();
         for (i, s) in self.slots.into_iter().enumerate() {
             let (kern, keep) = (s.kern, s.keeps_kern);
+            if s.pre_kern != 0 {
+                out.push(ShapedItem::Kern(self.tex.scale(f64::from(s.pre_kern))));
+            }
             out.push(ShapedItem::Glyph(ShapedGlyph {
                 code: s.code,
                 glyph: s.glyph,
@@ -734,6 +749,12 @@ impl Run<'_> {
                 x_offset: s.x_off,
                 y_offset: s.y_off,
                 cluster: s.cluster,
+                injection: (s.single && kern != 0).then(|| {
+                    (
+                        self.tex.scale(f64::from(s.pre_kern)),
+                        self.tex.scale(f64::from(kern)),
+                    )
+                }),
             }));
             if kern != 0 && (i + 1 < n || keep) {
                 out.push(ShapedItem::Kern(self.tex.scale(f64::from(kern))));
@@ -1176,7 +1197,8 @@ impl Run<'_> {
 
     /// Adds the kerns of added features (see [`Shaper::added_kerns`]) to
     /// the adjacent glyphs of the slots being shaped: observed, they sum
-    /// with the font's own kerns into one font kern, or in base mode only
+    /// with the font's own kerns (before the second glyph, see
+    /// [`Run::adjust_pair`]) into one font kern, or in base mode only
     /// kern pairs the font does not kern.
     fn add_kerns(&mut self, kerns: &std::collections::HashMap<(u16, u16), i32>, base: bool) {
         for i in self.lo..self.hi.saturating_sub(1) {
@@ -1184,10 +1206,11 @@ impl Run<'_> {
             let (Some(l), Some(r)) = (self.slots[i].glyph, right.kern_glyph.or(right.glyph)) else {
                 continue;
             };
+            let own = self.slots[i].kern + right.pre_kern;
             if let Some(&k) = kerns.get(&(l, r))
-                && !(base && self.slots[i].kern != 0)
+                && !(base && own != 0)
             {
-                self.slots[i].kern += k;
+                self.slots[i + 1].pre_kern += k;
             }
         }
     }
@@ -1196,6 +1219,35 @@ impl Run<'_> {
         for i in self.lo..self.hi {
             self.gpos_at(gpos, li, i, depth);
         }
+    }
+
+    /// A single adjustment: observed (Harano Aji's `palt` in lualatex's
+    /// node mode), the horizontal placement is a kern before the glyph,
+    /// not an offset, and the advance is a kern after it less that
+    /// placement, kept at the end of the run.
+    fn adjust_single(&mut self, i: usize, v: &ValueRecord) {
+        let s = &mut self.slots[i];
+        let (dx, adv) = (i32::from(v.x_placement), i32::from(v.x_advance));
+        s.pre_kern += dx;
+        s.kern += adv - dx;
+        s.single = true;
+        if adv != dx {
+            s.keeps_kern = true;
+        }
+        s.y_off += self.tex.scale(f64::from(v.y_placement));
+    }
+
+    /// A pair adjustment: observed, the first glyph's advance is a kern
+    /// before the second glyph (luaotfload's `leftkern` of the second),
+    /// after any marks between them.
+    fn adjust_pair(&mut self, i: usize, j: usize, v1: &ValueRecord, v2: &ValueRecord) {
+        self.slots[j].pre_kern += i32::from(v1.x_advance);
+        let v1 = ValueRecord {
+            x_advance: 0,
+            ..*v1
+        };
+        self.adjust(i, &v1);
+        self.adjust(j, v2);
     }
 
     fn adjust(&mut self, i: usize, v: &ValueRecord) {
@@ -1225,7 +1277,7 @@ impl Run<'_> {
                         } else {
                             values.get(k as usize).copied().unwrap_or_default()
                         };
-                        self.adjust(i, &v);
+                        self.adjust_single(i, &v);
                         return;
                     }
                 }
@@ -1256,8 +1308,7 @@ impl Run<'_> {
                     if let Some((_, v1, v2)) = found
                         && !(v1.is_zero() && v2.is_zero())
                     {
-                        self.adjust(i, &v1);
-                        self.adjust(j, &v2);
+                        self.adjust_pair(i, j, &v1, &v2);
                         return;
                     }
                 }
@@ -1282,8 +1333,7 @@ impl Run<'_> {
                     if let Some(&(v1, v2)) = values.get(idx)
                         && !(v1.is_zero() && v2.is_zero())
                     {
-                        self.adjust(i, &v1);
-                        self.adjust(j, &v2);
+                        self.adjust_pair(i, j, &v1, &v2);
                         return;
                     }
                 }
