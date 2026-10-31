@@ -1,0 +1,38 @@
+% The arguments of hpack_filter and vpack_filter: group, size, pack type,
+% (vpack) maximum depth, direction and the box's attribute list (the
+% attributes when the box began).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"attribute", "boxdir", "textdir", "bodydir"})}
+\font\x=cmr10 \x
+\directlua{
+  local function attrs(a)
+    if not a then return "nil" end
+    local s = {}
+    for n in node.traverse(a) do if n.number then s[\string#s+1] = n.number .. "=" .. n.value end end
+    return "[" .. table.concat(s, " ") .. "]"
+  end
+  callback.register("hpack_filter", function(head, group, size, packtype, dir, attr, extra)
+    texio.write_nl("hpack " .. tostring(group) .. " " .. tostring(size) .. " " .. tostring(packtype)
+      .. " " .. tostring(dir) .. " " .. attrs(attr) .. " " .. tostring(extra))
+    return true
+  end)
+  callback.register("vpack_filter", function(head, group, size, packtype, maxdepth, dir, attr, extra)
+    texio.write_nl("vpack " .. tostring(group) .. " " .. tostring(size) .. " " .. tostring(packtype)
+      .. " " .. tostring(maxdepth) .. " " .. tostring(dir) .. " " .. attrs(attr) .. " " .. tostring(extra))
+    return true
+  end)
+}
+\attribute1=5
+\setbox0\hbox{x}
+\setbox0\hbox to 20pt{x}
+\setbox0\hbox spread 3pt{\attribute2=7 x}
+\setbox0\hbox dir TRT{x}
+\boxmaxdepth=2pt
+\setbox0\vbox{x}
+\setbox0\vtop to 30pt{x}
+\textdir TRT
+\setbox0\hbox{x}
+\setbox0\vbox spread 1pt{x}
+\attribute1=-"7FFFFFFF
+\setbox0\hbox{x}
+\end

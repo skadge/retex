@@ -433,6 +433,24 @@ pub type EngineHook = Box<dyn FnOnce(&mut Engine)>;
 /// [`Engine::prompt_hook`]).
 pub type PromptHook = Box<dyn FnMut(&[diag::Diagnostic], &str) -> bool>;
 
+/// The arguments of `hpack_filter` and `vpack_filter` after the list and
+/// the group (LuaTeX manual, "hpack_filter"): the size and pack type of
+/// the box specification, `\boxmaxdepth` (vpack), the box's direction and
+/// its attribute list.
+#[derive(Clone, Debug)]
+pub struct PackArgs {
+    /// The size of `to` or `spread`.
+    pub size: i32,
+    /// Whether the size is `to` (`exactly`), else `spread` (`additional`).
+    pub exactly: bool,
+    /// `\boxmaxdepth`, for `vpack_filter`.
+    pub maxdepth: Option<i32>,
+    /// The box's direction (0 TLT, 1 TRT, 2 LTL, 3 RTT).
+    pub dir: i8,
+    /// The attributes when the box began.
+    pub attr: Option<nodes::AttrList>,
+}
+
 /// The global state of a TeX run.
 pub struct Engine {
     /// A number of its own among the engines of the process: state kept
@@ -541,6 +559,9 @@ pub struct Engine {
     /// (from `dir`/`bdir` of a box specification), or -1. It is set before
     /// packing because over- and underfull box reports show it.
     pub pack_dir: i8,
+    /// What `hpack_filter` and `vpack_filter` get besides the list and
+    /// the group, for a box being finished (see [`PackArgs`]).
+    pub pack_args: Option<PackArgs>,
     /// `\randomseed`: the seed `\setrandomseed` last gave (its absolute
     /// value), or the one chosen at startup.
     pub random_seed: i32,

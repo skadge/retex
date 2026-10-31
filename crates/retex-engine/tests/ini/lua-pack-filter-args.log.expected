@@ -1,0 +1,47 @@
+ restricted system commands enabled.
+**lua-pack-filter-args.tex
+(./lua-pack-filter-args.tex
+hpack hbox 0 additional TLT [1=5] nil
+hpack hbox 1310720 exactly TLT [1=5] nil
+Underfull \hbox (badness 10000) detected at line 27
+\x x
+
+\hbox(4.30554+0.0)x20.0, direction TLT []
+
+hpack hbox 196608 additional TLT [1=5] nil
+Underfull \hbox (badness 10000) detected at line 28
+\x x
+
+\hbox(4.30554+0.0)x8.2778, direction TLT []
+
+hpack hbox 0 additional TRT [1=5] nil
+Overfull \hbox (5.2778pt too wide) in paragraph at lines 31--31
+[]\x x
+
+\hbox(4.30554+0.0)x0.0, direction TLT []
+
+vpack vbox 0 additional 131072 TLT [1=5] nil
+Overfull \hbox (5.2778pt too wide) in paragraph at lines 32--32
+[]\x x
+
+\hbox(4.30554+0.0)x0.0, direction TLT []
+
+vpack vtop 1966080 exactly 131072 TLT [1=5] nil
+Underfull \vbox (badness 10000) detected at line 32
+
+\vbox(30.0+0.0)x0.0, direction TLT []
+
+hpack hbox 0 additional TLT [1=5] nil
+Overfull \hbox (5.2778pt too wide) in paragraph at lines 35--35
+[]\x x
+
+\hbox(4.30554+0.0)x0.0, direction TLT []
+
+vpack vbox 65536 additional 131072 TLT [1=5] nil
+Underfull \vbox (badness 10000) detected at line 35
+
+\vbox(5.30554+0.0)x0.0, direction TLT []
+
+hpack hbox 0 additional TLT nil nil)
+No pages of output.
+

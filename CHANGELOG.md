@@ -172,6 +172,11 @@ retex as a library, from Rust and Python; a native datatool test.
   between characters inherited attributes it should not have (its ruby
   at the end of a paragraph failed with "attempt to index a nil
   value").
+* Lua: `hpack_filter` and `vpack_filter` get the size and pack type of
+  the box specification, `\boxmaxdepth` (vpack), the box's direction
+  and its attribute list, as in LuaTeX; they got only the list and the
+  group (lua-ul underlined the inside of luatexja's ruby boxes under
+  `\underLine` and `\highLight`).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

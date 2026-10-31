@@ -703,13 +703,41 @@ impl LuaHost for LuaTexHost {
         let Some(f) = callback::get(&self.lua, callback_name) else {
             return ListFilter::Keep(head);
         };
+        let pack = engine.pack_args.take();
         let r = self.lend(engine, |lua| {
             let h = if head.is_null() {
                 Value::Nil
             } else {
                 Value::UserData(lua.create_userdata(nodelib::LNode(head.0))?)
             };
-            f.call::<Value>((h, group))
+            match pack {
+                // The size, pack type, (vpack) maximum depth, direction
+                // and attribute list of the box.
+                Some(p) => {
+                    let mut args: Vec<Value> = vec![
+                        h,
+                        Value::String(lua.create_string(group)?),
+                        Value::Integer(i64::from(p.size)),
+                        Value::String(lua.create_string(if p.exactly {
+                            "exactly"
+                        } else {
+                            "additional"
+                        })?),
+                    ];
+                    if let Some(d) = p.maxdepth {
+                        args.push(Value::Integer(i64::from(d)));
+                    }
+                    let dir =
+                        retex_engine::showbox::DIR_NAMES[usize::from(p.dir.clamp(0, 3) as u8)];
+                    args.push(Value::String(lua.create_string(dir)?));
+                    args.push(match p.attr {
+                        Some(a) => Value::UserData(lua.create_userdata(nodelib::LAttr(a))?),
+                        None => Value::Nil,
+                    });
+                    f.call::<Value>(mlua::MultiValue::from_vec(args))
+                }
+                None => f.call::<Value>((h, group)),
+            }
         });
         let r = match r {
             Ok(Value::Boolean(false)) => return ListFilter::Flush,

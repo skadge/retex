@@ -936,7 +936,16 @@ impl Engine {
                 } else {
                     "hbox"
                 };
-                self.filter_list("hpack_filter", first, g)
+                self.pack_args = Some(crate::PackArgs {
+                    size: spec_size(spec),
+                    exactly: matches!(spec, PackSpec::Exactly(_)),
+                    maxdepth: None,
+                    dir: dir.max(0) as i8,
+                    attr: attr.clone(),
+                });
+                let first = self.filter_list("hpack_filter", first, g);
+                self.pack_args = None;
+                first
             };
             self.pack_dir = dir as i8;
             self.hpack(first, spec)
@@ -944,7 +953,17 @@ impl Engine {
             let first = if kind == chr::VPACK || kind == chr::TPACK {
                 first
             } else {
-                self.filter_list("vpack_filter", first, if vtop { "vtop" } else { "vbox" })
+                self.pack_args = Some(crate::PackArgs {
+                    size: spec_size(spec),
+                    exactly: matches!(spec, PackSpec::Exactly(_)),
+                    maxdepth: Some(d),
+                    dir: dir.max(0) as i8,
+                    attr: attr.clone(),
+                });
+                let first =
+                    self.filter_list("vpack_filter", first, if vtop { "vtop" } else { "vbox" });
+                self.pack_args = None;
+                first
             };
             self.pack_dir = dir as i8;
             let b = self.vpackage(first, spec, d);
@@ -1844,5 +1863,12 @@ pub fn box_with(width: i32, height: i32, depth: i32) -> BoxData {
         height,
         depth,
         ..BoxData::default()
+    }
+}
+
+/// The dimension of a box specification.
+fn spec_size(spec: PackSpec) -> i32 {
+    match spec {
+        PackSpec::Exactly(v) | PackSpec::Additional(v) => v,
     }
 }
