@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+**lua-family-font-size.tex
+(./lua-family-font-size.tex
+size 0: 1
+size 1: 2
+size 2: 3
+size 3: 0
+size -1: 0
+size 16: 0
+size 32: 0
+no size: 1)
+No pages of output.
+

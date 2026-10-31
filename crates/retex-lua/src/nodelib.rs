@@ -1836,11 +1836,17 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     // The font of a math family in text size.
     t.set(
         "family_font",
-        lua.create_function(|lua, fam: i64| {
-            if !(0..retex_engine::eqtb::NUM_FAMILIES as i64).contains(&fam) {
+        // family_font(fam [, size]): the font of family `fam` in text
+        // (0, the default), script (1) or scriptscript (2) size, 0 for
+        // other sizes (observed).
+        lua.create_function(|lua, (fam, size): (i64, Option<i64>)| {
+            let size = size.unwrap_or(0);
+            if !(0..retex_engine::eqtb::NUM_FAMILIES as i64).contains(&fam)
+                || !(0..=2).contains(&size)
+            {
                 return Ok(0);
             }
-            with_engine(lua, |e| i64::from(e.fam_fnt(fam as u32, 0)))
+            with_engine(lua, |e| i64::from(e.fam_fnt(fam as u32, size as u32)))
         })?,
     )?;
     t.set(

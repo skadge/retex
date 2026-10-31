@@ -1,0 +1,12 @@
+% node.family_font(fam, size): the font of a family in text (0), script
+% (1) and scriptscript (2) size; the size defaults to text.
+\catcode`\{=1 \catcode`\}=2
+\font\a=cmr10 \font\b=cmr7 \font\c=cmr5
+\textfont2=\a \scriptfont2=\b \scriptscriptfont2=\c
+\directlua{
+  for _, s in ipairs({0, 1, 2, 3, -1, 16, 32}) do
+    texio.write_nl("size " .. s .. ": " .. tostring(node.family_font(2, s)))
+  end
+  texio.write_nl("no size: " .. tostring(node.family_font(2)))
+}
+\end

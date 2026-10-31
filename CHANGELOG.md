@@ -127,6 +127,10 @@ retex as a library, from Rust and Python; a native datatool test.
   missing character) go to the null font. Unencoded glyphs of such fonts
   get codes from 0x130000. The PDF failed with "missing table loca"
   (luatexja's Japanese manual shows emoji).
+* Lua: `node.family_font` takes the size as second argument (script,
+  scriptscript), as in LuaTeX; it always gave the text font (luatexja
+  shifted Japanese characters in scripts by its full
+  `yalbaselineshift`).
 
 ## 1.6.0-beta.8 (2026-10-30)
 
