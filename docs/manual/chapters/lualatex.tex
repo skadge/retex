@@ -104,3 +104,24 @@ images). retex chooses Lua\TeX{} 1.24's behaviour (the italic correction
 of characters in math, mostly) only for formats of \LaTeX{} 2026-06-01
 or later, so \TeX{} Live 2025 behaves exactly as before.
 \Cref{sec:tl2026-testing} has the details.
+
+\subsection{Japanese with Lua\TeX-ja}
+\label{sec:luatexja}
+\index{luatexja}
+
+retex runs \pkg{luatexja} (Lua\TeX-ja, in \TeX{} Live 2026, with the
+Harano Aji fonts) as lualatex does: its JFM glue, kanjiskip and
+xkanjiskip, line breaking rules, ruby (\pkg{luatexja-ruby}, also under
+\pkg{lua-ul}'s underlines), \pkg{luatexja-fontspec}, vertical writing
+(\cs{tate} boxes, with \verb|luatexja_cmapidv| too: \texttt{Identity-V}
+fonts in RTT boxes), ideographic variation sequences and proportional
+metrics (\texttt{palt}). luatexja relies on luaotfload's internals; retex's
+native luaotfload gives it the font tables it reads, with their features,
+coverage tables and unrounded metrics. The manuals of Lua\TeX-ja
+(\file{luatexja-ja}, \file{luatexja-en}, \file{luatexja-ruby},
+\file{lltjp-geometry} and the classes' \file{.dtx} files; the first two
+with Harano Aji and Latin Modern Mono in place of fonts \TeX{} Live does
+not have) are pixel-identical to lualatex's, except where a page prints
+the contents of a Lua table in the order of \texttt{pairs}, which
+Lua\TeX{} itself changes from run to run.
+

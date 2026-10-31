@@ -37,7 +37,10 @@ what people compile: papers with their own macros, publishers' classes,
 shipped bibliographies and many figures, and the documentation of popular
 packages. It holds 524 arXiv papers (from 2005 to 2026, 99 subject
 categories, the journal classes of revtex, amsart, IEEEtran, llncs,
-acmart, elsarticle\dots) and 89 CTAN package manuals.
+acmart, elsarticle\dots) and 89 CTAN package manuals. Five more manuals,
+tagged \texttt{luatexja} (Lua\TeX-ja's, from \TeX{} Live 2025's
+archive), need \pkg{luatexja} and the Harano Aji fonts, which \TeX{} Live
+2026 has (put its \file{bin} first on the \var{PATH}).
 \begin{shell}
 $ cargo build --release -p retex
 $ cargo xtask corpus fetch                   # download what is not cached yet

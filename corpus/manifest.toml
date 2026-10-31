@@ -8117,3 +8117,38 @@ source = "url:https://github.com/kevinraymond/florilegium/archive/138f9f2603736e
 sha256 = "c85dfdcf8023620859a91525302c7fb19697e04a9cbee7c336a79674caf6fceb"
 main = "florilegium-138f9f2603736eba8ea9014b33b381bdd5a503f5/showcase.tex"
 tags = ["github", "article", "lua", "tikz", "amsthm"]
+
+[[entry]]
+name = "luatexja-ruby"
+source = "texlive:luatexja.doc"
+sha256 = "889a32068d2ce440ef860683d87df59cb233759adfa1f526e6dac1c1a504c2d7"
+main = "doc/luatex/luatexja/luatexja-ruby.tex"
+tags = ["ctan", "ltjsarticle", "tikz", "xy", "fontspec", "unicode-math", "listings", "hyperref", "xcolor", "mathtools", "amsthm", "luatexja"]
+
+[[entry]]
+name = "lltjp-geometry"
+source = "texlive:luatexja.doc"
+sha256 = "889a32068d2ce440ef860683d87df59cb233759adfa1f526e6dac1c1a504c2d7"
+main = "doc/luatex/luatexja/lltjp-geometry.tex"
+tags = ["ctan", "ltjsarticle", "tikz", "xy", "fontspec", "unicode-math", "listings", "hyperref", "xcolor", "mathtools", "amsthm", "luatexja"]
+
+[[entry]]
+name = "ltjsclasses"
+source = "texlive:luatexja.source"
+sha256 = "9b99130d38485b416aea17ffb250f24cb7a3fe9e240ce02e70e2edae69dd0c7e"
+main = "source/luatex/luatexja/ltjsclasses.dtx"
+tags = ["ctan", "ltjsarticle", "unicode-math", "hyperref", "expl3", "dtx", "large", "luatexja"]
+
+[[entry]]
+name = "ltjclasses"
+source = "texlive:luatexja.source"
+sha256 = "9b99130d38485b416aea17ffb250f24cb7a3fe9e240ce02e70e2edae69dd0c7e"
+main = "source/luatex/luatexja/ltjclasses.dtx"
+tags = ["ctan", "ltjltxdoc", "unicode-math", "hyperref", "expl3", "dtx", "large", "luatexja"]
+
+[[entry]]
+name = "ltjltxdoc"
+source = "texlive:luatexja.source"
+sha256 = "9b99130d38485b416aea17ffb250f24cb7a3fe9e240ce02e70e2edae69dd0c7e"
+main = "source/luatex/luatexja/ltjltxdoc.dtx"
+tags = ["ctan", "ltjltxdoc", "unicode-math", "hyperref", "expl3", "dtx", "luatexja"]
