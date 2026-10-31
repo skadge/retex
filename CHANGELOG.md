@@ -1,7 +1,26 @@
 # Changelog
 
-## Unreleased (1.7)
+## 1.7.0-alpha.2 (2026-10-31)
 
+luatexja, a faster engine, and a test suite for the Python package; on
+top of 1.6.0-beta.9's fixes.
+
+* Speed: a macro's braced undelimited arguments are read from the
+  current token list in one pass; whatsit text (specials, colour
+  stacks) is shared by copies; nodes take 64 bytes, one cache line;
+  whether a Lua callback is set comes from bit masks for all callbacks.
+  ProfCollege's subset benchmark: 8% fewer instructions (353 G → 324 G),
+  about 1.9× lualatex's speed; a plain paragraph with Lua callbacks
+  1.48 s → 0.91 s (LuaTeX: 0.96 s). The same PDFs.
+* Python: a full test suite of the package (155 tests: outputs,
+  documents, diagnostics, threads, type stubs), run by
+  `cargo xtask ci --full`; `Retex` and `Diagnostic` reprs in Python's
+  notation.
+* Library: `\include` of a file in a subdirectory works in an embedded
+  build.
+* Lua: `kpse.find_file('y')` finds `y.tex` in the output directory, as
+  LuaTeX does (files given to a build with a working directory).
+* Corpus: florilegium's five documents, all identical to lualatex's.
 * Lua: `fonts.handlers.otf.readers.loadshapes(path)`, the outlines of a
   font's glyphs, which florilegium draws its decorated initials from:
   CFF outlines as luaotfload gives them (checked on all 821 glyphs of
