@@ -1,0 +1,31 @@
+% process_input_buffer: called for the lines of files (\input ones and
+% the first line included) and \read streams, without their trailing
+% spaces; not for \scantokens nor tex.print; nil keeps the line.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives('', tex.extraprimitives('etex'))}
+\immediate\openout1=lua-pib-sub.tex
+\immediate\write1{\noexpand\message{zz sub first}}
+\immediate\write1{\noexpand\message{zz sub second}}
+\immediate\closeout1
+\directlua{
+  callback.register('process_input_buffer', function(buf)
+    texio.write_nl('PIB[' .. buf .. ']')
+    if buf:find('drop') then return nil end
+    return (buf:gsub('zz', 'QQ'))
+  end)
+}
+\message{zz trailing}
+\input lua-pib-sub
+\openin1=lua-pib-sub \read1 to\x \message{read:\meaning\x}\closein1
+\lowercase{\scantokens{\message{ZZ scan}}}
+\directlua{tex.print(string.lower('\string\\message{ZZ print}'))}
+\message{zz drop}
+\endlinechar=-1
+\message{zz noeol}
+\endlinechar=13
+\message{zz  two spaces  }
+\directlua{callback.register('process_input_buffer', function(buf) return buf .. "\string\\relax" end)}
+\message{zz appended}
+\directlua{callback.register('process_input_buffer', nil)}
+\message{zz none}
+\end

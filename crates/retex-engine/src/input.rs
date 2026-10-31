@@ -624,12 +624,19 @@ impl Engine {
         };
         // \scantextokens text gets no \endlinechar after its last line.
         let mut eol = true;
+        let has_lua = self.lua.is_some();
+        let mut raw = None;
         let line: Vec<u32> = match &mut t.source {
             LineSource::File { data, pos } => match next_line(data, *pos) {
                 Some((bytes, next)) => {
-                    let l = decode_line(bytes);
                     *pos = next;
-                    l
+                    if has_lua {
+                        // Read below, through process_input_buffer.
+                        raw = Some(bytes.to_vec());
+                        Vec::new()
+                    } else {
+                        decode_line(bytes)
+                    }
                 }
                 None => return false,
             },
@@ -680,6 +687,13 @@ impl Engine {
                 }
             }
             LineSource::Terminal | LineSource::Read(_) => return false,
+        };
+        let line = match raw {
+            Some(bytes) => self.input_line(&bytes),
+            None => line,
+        };
+        let Some(Level::Text(t)) = self.input.stack.last_mut() else {
+            return false;
         };
         t.buf = line;
         if eol && (0..=0x10_FFFF).contains(&end_line_char) {

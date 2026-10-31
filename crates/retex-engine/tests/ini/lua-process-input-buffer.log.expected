@@ -1,0 +1,23 @@
+ restricted system commands enabled.
+**lua-process-input-buffer.tex
+(./lua-process-input-buffer.tex
+\openout1 = lua-pib-sub.tex
+
+PIB[\message{zz trailing}] QQ trailing
+PIB[\input lua-pib-sub] (./lua-pib-sub.tex
+PIB[\message {zz sub first}] QQ sub first
+PIB[\message {zz sub second}] QQ sub second)
+PIB[\openin1=lua-pib-sub \read1 to\x \message{read:\meaning\x}\closein1]
+PIB[\message {zz sub first}] read:macro:->\message {QQ sub first} 
+PIB[\lowercase{\scantokens{\message{ZZ scan}}}] zz scan
+PIB[\directlua{tex.print(string.lower('\string\\message{ZZ print}'))}]
+zz print
+PIB[\message{zz drop}] zz drop
+PIB[\endlinechar=-1]
+PIB[\message{zz noeol}] QQ noeol
+PIB[\endlinechar=13]
+PIB[\message{zz  two spaces  }] QQ two spaces 
+PIB[\directlua{callback.register('process_input_buffer', function(buf) return bu
+f .. "\string\\relax" end)}] zz appended zz none)
+No pages of output.
+

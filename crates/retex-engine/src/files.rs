@@ -348,19 +348,21 @@ impl Engine {
 
     fn read_first_line(&mut self) {
         let end_line_char = self.eqtb.int(pg::assign_int::ENDLINECHAR);
-        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
-            t.line = 0;
-            let line = match &mut t.source {
+        let raw = match self.input.stack.last_mut() {
+            Some(Level::Text(t)) => match &mut t.source {
                 LineSource::File { data, pos } => match crate::input::next_line(data, *pos) {
                     Some((bytes, next)) => {
-                        let l = crate::input::decode_line(bytes);
                         *pos = next;
-                        Some(l)
+                        Some(bytes.to_vec())
                     }
                     None => None,
                 },
                 _ => None,
-            };
+            },
+            _ => None,
+        };
+        let line = raw.map(|bytes| self.input_line(&bytes));
+        if let Some(Level::Text(t)) = self.input.stack.last_mut() {
             t.line = 1;
             t.sync.1 = 1;
             t.buf = line.unwrap_or_default();
@@ -618,7 +620,7 @@ impl Engine {
                 },
             };
             let end_line_char = self.eqtb.int(pg::assign_int::ENDLINECHAR);
-            let mut buf = crate::input::decode_line(&line);
+            let mut buf = self.input_line(&line);
             if (0..=0x10_FFFF).contains(&end_line_char) {
                 buf.push(end_line_char as u32);
             }

@@ -628,6 +628,19 @@ impl LuaHost for LuaTexHost {
             .any(|d| d.map_or(true, |d| !d.starts_with("luaotfload.")))
     }
 
+    fn process_input_buffer(&self, engine: &mut Engine, line: &[u8]) -> Option<Vec<u8>> {
+        let f = callback::get(&self.lua, "process_input_buffer")?;
+        let line = self.lua.create_string(line).ok()?;
+        match self.lend(engine, |_lua| f.call::<Value>(line)) {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            Ok(_) => None,
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
     fn define_font(&self, engine: &mut Engine, name: &[u8], size: i32) -> Option<u32> {
         let f = callback::get(&self.lua, "define_font")?;
         let next_id = engine.fonts.fonts.len() as i64;

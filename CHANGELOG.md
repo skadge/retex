@@ -59,6 +59,9 @@ retex as a library, from Rust and Python; a native datatool test.
   made loops); without a current node, at the tail.
 * Lua: `node.direct.getdata` and `setdata` of user_defined whatsits get
   and set their value (luatexja's ruby keeps its data there).
+* The `process_input_buffer` callback, for the lines of files and
+  `\read` streams (luatexja ends lines after Japanese characters with
+  a comment character, and its listings support marks them).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

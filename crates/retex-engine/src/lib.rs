@@ -159,6 +159,13 @@ pub trait LuaHost {
         self.has_callback(name)
     }
 
+    /// Calls the `process_input_buffer` callback on a line read from a
+    /// file (without its trailing spaces): the line to read instead, or
+    /// `None` to read it as it is.
+    fn process_input_buffer(&self, _engine: &mut Engine, _line: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Calls the `define_font` callback. Returns the id of the font it
     /// defined, or `None` if the font could not be loaded.
     fn define_font(&self, _engine: &mut Engine, _name: &[u8], _size: i32) -> Option<u32> {
@@ -296,6 +303,26 @@ pub enum ListFilter {
 }
 
 impl Engine {
+    /// A line read from a file, through the `process_input_buffer`
+    /// callback when one is set (observed in LuaTeX: for the lines of
+    /// files and `\read` streams, not for `\scantokens` or Lua's
+    /// `tex.print`; the callback gets the line without its trailing
+    /// spaces, and `\endlinechar` is appended to what it returns).
+    pub fn input_line(&mut self, bytes: &[u8]) -> Vec<u32> {
+        if let Some(h) = self.lua.clone()
+            && h.has_callback("process_input_buffer")
+        {
+            let mut end = bytes.len();
+            while end > 0 && bytes[end - 1] == b' ' {
+                end -= 1;
+            }
+            if let Some(line) = h.process_input_buffer(self, &bytes[..end]) {
+                return utf8x::chars_marking_invalid(&line);
+            }
+        }
+        crate::input::decode_line(bytes)
+    }
+
     /// Whether the Lua callback `name` is set.
     pub fn has_callback(&self, name: &str) -> bool {
         self.lua.as_ref().is_some_and(|h| h.has_callback(name))
