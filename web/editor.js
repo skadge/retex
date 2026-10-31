@@ -2850,7 +2850,8 @@ const projects = projectsPage({
     // The project opened last.
     key = [...store.metas].sort((a, b) => b[1].opened - a[1].opened)[0]?.[0] ?? key;
   }
-  // A first visit opens the manual, in the editor.
+  // A first visit's project is the manual, shown when the Projects page
+  // is left.
   const firstVisit = !store.metas.size;
   const saved = await store.load(key);
   if (saved && Object.keys(saved.files).length) loadProject(saved, key);
@@ -2861,8 +2862,8 @@ const projects = projectsPage({
   const opened = resume === false ? false
     : resume?.link ? await openGitLab(resume.link, resume.main) : await openFromAddress();
   // The editor lands on the Projects page, unless the address opened a
-  // project.
-  const landing = !linked && resume !== false && !firstVisit;
+  // project (a first visit too: the manual is among the examples).
+  const landing = !linked && resume !== false;
   if (landing && location.hash !== '#projects') {
     history.replaceState(null, '', `${location.pathname}${location.search}#projects`);
     dispatchEvent(new HashChangeEvent('hashchange'));

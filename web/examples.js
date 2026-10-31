@@ -1,7 +1,7 @@
 // The documents a new project can start from.
 
 export const EXAMPLES = {
-  // The manual (docs/manual), which a first visit opens. Its files are on
+  // The manual (docs/manual), a first visit's project. Its files are on
   // the site, in `manual/` with their list, `files.txt` (`cargo xtask
   // wasm --site` copies them there): see `siteFiles`.
   manual: {
@@ -768,10 +768,10 @@ references from \texttt{refs.bib}).
   // with his permission: margins of flowers drawn in Lua. Its files are in
   // web/examples/florilegium, on the site in `examples/florilegium/`.
   florilegium: {
-    label: 'Flowers drawn in Lua (florilegium)',
+    label: 'Flowers drawn in Lua',
     main: 'showcase.tex',
     site: 'examples/florilegium/',
-    facts: 'by Kevin Raymond, MIT License',
+    facts: 'florilegium, by Kevin Raymond',
   },
 };
 

@@ -162,9 +162,9 @@ retex is tested on Linux; **Windows and macOS support is experimental** (see the
 * **[The retex manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)**
   (PDF, typeset by retex): installing and using retex, every option, the
   comparison with lualatex, timings, provenance, and how retex is tested.
-  Its source is in [docs/manual/](docs/manual/), and it is the project
-  the [browser editor](https://severin-lemaignan.gitlab.io/retex) opens on
-  a first visit: read it there, and change it.
+  Its source is in [docs/manual/](docs/manual/), and it is a first
+  visit's project in the [browser editor](https://severin-lemaignan.gitlab.io/retex):
+  read it there, and change it.
 * [ROADMAP.md](ROADMAP.md): status and plans; design notes in
   [docs/design/](docs/design/)
 * [ARCHITECTURE.md](ARCHITECTURE.md): crate layout and design

@@ -34,13 +34,9 @@
 </head>
 <body>
 <header class="bar">
-  <button class="icon" id="toggle-files" aria-controls="files" aria-expanded="true" title="Show or hide the files">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h5l2 2h7v10H3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-    <span class="sr">Files</span>
-  </button>
-  <button class="icon projects-button" id="projects-button" aria-expanded="false" aria-controls="projects-page" title="Your projects">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5h8.5v11M4 6h8.5v10.5H4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-    <span class="sr">Projects</span>
+  <button class="home" id="projects-button" aria-expanded="false" aria-controls="projects-page" title="Your projects and the examples">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9.5 10 4l6.5 5.5M5.5 8v8h3.5v-4.5h2V16h3.5V8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="home-label">Projects</span>
   </button>
   <h1 class="wordmark"><img src="favicon.svg" alt="retex" width="32" height="32"></h1>
   <a class="version" href="https://gitlab.com/severin-lemaignan/retex/-/tree/@COMMIT@" target="_blank" rel="noopener" title="The version of retex in this page, and its commit">@VERSION@</a>
@@ -87,6 +83,10 @@
 
   <section class="source" aria-label="Source">
     <div class="source-head">
+      <button class="icon small" id="toggle-files" aria-controls="files" aria-expanded="true" title="Show or hide the files">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4v12" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="sr">Files</span>
+      </button>
       <span id="current-file" class="current-file"></span>
       <span id="binary-note" class="binary-note" hidden></span>
     </div>

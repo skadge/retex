@@ -31,10 +31,14 @@ the site.
   panel, which can be hidden, lists them: files and folders dropped on
   the page or chosen are added; a file can be renamed, deleted,
   downloaded, or made the file to build. Example projects: the manual
-  (`docs/manual`, which a first visit opens in the editor; its files are
+  (`docs/manual`, a first visit's project; its files are
   copied to the site's `manual/` with their list, `files.txt`, and
   fetched when a project is made from it), an article, beamer slides, a
-  report with an index, an ACM and an IEEE paper.
+  report with an index, an ACM and an IEEE paper, florilegium's
+  showcase (`web/examples/florilegium`, copied to the site's
+  `examples/florilegium/`). The page lands on the Projects page, which
+  the Projects button, first in the bar, opens; the file panel's switch
+  is at the top left of the source.
 - On a phone the source and the PDF are tabs, the file panel over them.
 
 ## The module
