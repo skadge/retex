@@ -13,21 +13,21 @@ more lualatex runs, against a single \verb|retex doc.tex|.
 \toprule
 document & lualatex & retex\\
 \midrule
-one-page article (\enquote{Hello world}), one pass & 0.58\,s & 0.077\,s\\
-3-page ACM article (acmart, BibTeX), one pass & 5.6\,s & 1.8\,s\\
-\quad the same, full build & 17.0\,s & 2.5\,s\\
-9-page ACM article (acmart, biblatex), one pass & 7.7\,s & 4.3\,s\\
-\quad the same, full build & 26.9\,s & 7.3\,s\\
+one-page article (\enquote{Hello world}), one pass & 0.64\,s & 0.15\,s\\
+3-page ACM article (acmart, BibTeX), one pass & 6.3\,s & 1.9\,s\\
+\quad the same, full build & 18.0\,s & 2.8\,s\\
+9-page ACM article (acmart, biblatex), one pass & 9.5\,s & 4.1\,s\\
+\quad the same, full build & 28.8\,s & 8.0\,s\\
 30-page project proposal (biblatex, TikZ, many packages), one pass &
-  7.6\,s & 4.2\,s\\
-\quad the same, full build & 23.8\,s & 7.5\,s\\
+  8.1\,s & 4.0\,s\\
+\quad the same, full build & 25.7\,s & 8.0\,s\\
 \bottomrule
 \end{tabularx}
 \end{center}
-The full builds were measured on 2026-10-25 (retex 1.4.0-beta.1, the
-median of three runs), once retex ran BibTeX and biber in process: the
-biblatex documents gained most, as biber took 1.7 to 3.9\,s of each
-build. The bibliographies and the pages are identical to lualatex's.
+Measured on 2026-10-31 with retex 1.7.0-beta.1 (full builds: the
+median of three runs). retex runs BibTeX and biber in process: the
+biblatex documents gain most, as biber takes 1.7 to 3.9\,s of each
+lualatex build. The bibliographies and the pages are identical to lualatex's.
 
 \subsection{Large manuals and presentations}
 
@@ -46,17 +46,16 @@ lualatex's.
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
 document & pages & lualatex & retex & lualatex ×3 & retex\\
 \midrule
-pgf/TikZ manual & 1323 & 268\,s & 122\,s & 800\,s & 505\,s\\
-chemfig manual & 93 & 73\,s & 57\,s & 220\,s & 173\,s\\
-tabularray manual & 222 & 76\,s & 21\,s & 228\,s & 64\,s\\
-forest (\file{forest.dtx}) & 170 & 5.5\,s & 2.3\,s & 16.5\,s & 7.1\,s\\
-tikz-cd manual & 18 & 4.5\,s & 2.6\,s & 13.4\,s & 7.0\,s\\
-metropolis beamer demo & 33 & 3.5\,s & 3.8\,s & 10.8\,s & 3.9\,s\\
+pgf/TikZ manual & 1323 & 423\,s & 134\,s & 1103\,s & 511\,s\\
+chemfig manual & 93 & 74\,s & 56\,s & 228\,s & 172\,s\\
+tabularray manual & 222 & 76\,s & 23\,s & 226\,s & 64\,s\\
+forest (\file{forest.dtx}) & 170 & 5.3\,s & 2.6\,s & 15.8\,s & 7.8\,s\\
+tikz-cd manual & 19 & 4.3\,s & 2.7\,s & 13.0\,s & 6.8\,s\\
+metropolis beamer demo & 33 & 3.5\,s & 1.9\,s & 10.8\,s & 3.8\,s\\
 \bottomrule
 \end{tabular}
 \end{center}
-(Measured on 2026-10-23 with retex 1.2.0 and the native pgfkeys code;
-the tikz-cd full build includes building retex's format cache.)
+(Measured on 2026-10-31 with retex 1.7.0-beta.1, on an idle machine.)
 
 The corpus of \cref{sec:corpus} gives newer figures for the largest of
 them, and for ProfCollege's manual (619 pages of MetaPost and TikZ,
