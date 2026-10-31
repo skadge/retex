@@ -1,0 +1,28 @@
+ restricted system commands enabled.
+(./lua-align-node-passes.tex
+hyphenate: temp,glyph,glyph
+ligaturing: temp,glyph,glyph
+kerning: temp,glyph,glyph
+hpack_filter align_set: glyph,glyph
+hyphenate: temp,glyph
+ligaturing: temp,glyph
+kerning: temp,glyph
+hpack_filter align_set: glyph
+hyphenate: temp,glue,unset,glue,unset,glue
+ligaturing: temp,glue,unset,glue,unset,glue
+kerning: temp,glue,unset,glue,unset,glue
+hpack_filter fin_row: glue,unset,glue,unset,glue
+vpack_filter vbox: hlist
+hyphenate: temp,glyph
+ligaturing: temp,glyph
+kerning: temp,glyph
+hpack_filter adjusted_hbox: glyph
+vpack_filter align_set: hlist
+vpack_filter fin_row: glue,unset,glue
+vpack_filter preamble: glue,unset,glue
+hyphenate: temp,vlist
+ligaturing: temp,vlist
+kerning: temp,vlist
+hpack_filter hbox: vlist)
+No pages of output.
+Transcript written on lua-align-node-passes.log.

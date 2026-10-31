@@ -606,8 +606,11 @@ impl Engine {
         let first = self.nodes.next(head);
         self.nodes.set_next(head, NodeRef::NULL);
         let p = if self.mode == Mode::RestrictedHorizontal {
-            // Observed: the row goes through hpack_filter (group
-            // "fin_row") while its list is still the current one.
+            // Observed: the row goes through the hyphenate, ligaturing
+            // and kerning callbacks, then hpack_filter (group "fin_row"),
+            // while its list is still the current one (luatexja frees the
+            // whatsits its hyphenate callback took out at hpack_filter).
+            let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
             let first = self.filter_list("hpack_filter", first, "fin_row");
             let p = self.hpack(first, PackSpec::NATURAL);
             self.pop_nest();

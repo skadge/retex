@@ -1,0 +1,22 @@
+% An \halign row goes through the hyphenate, ligaturing and kerning
+% callbacks before hpack_filter (fin_row); a \valign row does not.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\font\rm=cmr10 \rm
+\directlua{
+  local function desc(h)
+    local t = {}
+    for n in node.traverse(h) do t[\string#t+1] = node.type(n.id) end
+    return table.concat(t, ",")
+  end
+  for _, cb in ipairs{"hyphenate", "ligaturing", "kerning"} do
+    callback.register(cb, function(h, t)
+      texio.write_nl(cb .. ": " .. desc(h))
+      if cb == "hyphenate" then lang.hyphenate(h) elseif cb == "ligaturing" then node.ligaturing(h) else node.kerning(h) end
+    end)
+  end
+  callback.register("hpack_filter", function(h, g) texio.write_nl("hpack_filter " .. g .. ": " .. desc(h)) return h end)
+  callback.register("vpack_filter", function(h, g) texio.write_nl("vpack_filter " .. g .. ": " .. desc(h)) return h end)
+}
+\setbox0\vbox{\halign{#\tabskip3pt&#\cr ab&c\cr}}
+\setbox0\hbox{\valign{#\cr \hbox{x}\cr}}
+\end

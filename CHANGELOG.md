@@ -82,6 +82,10 @@ retex as a library, from Rust and Python; a native datatool test.
   registers up to the highest one set, not from all 65536, after each
   change (luatexja changes attributes all the time: its manual's
   passes take 30 s instead of 40, as lualatex's do).
+* Alignments: an `\halign` row goes through the hyphenate, ligaturing
+  and kerning callbacks before `hpack_filter`, as in LuaTeX (luatexja
+  freed nodes twice, and table cells with a size change lost their
+  contents).
 
 ## 1.6.0-beta.8 (2026-10-30)
 
