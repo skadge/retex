@@ -1,7 +1,6 @@
 {
-  "engine_version": "retex 1.6.0-beta.8 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
-  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1793307830 /usr/share/texmf/ls-R@1793297994 /usr/share/texlive/texmf-dist/ls-R@1793307743",
   "dpi": 150,
+  "engine_version": "retex 1.7.0-alpha.2 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
   "entries": {
     "0711.2834v1": {
       "pages_differing": 0,
@@ -2279,11 +2278,31 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "lltjp-geometry": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "ltjclasses": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "ltjltxdoc": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "ltjsclasses": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "lua-ul": {
       "pages_differing": 0,
       "status": "identical"
     },
     "luacode": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "luatexja-ruby": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2471,5 +2490,6 @@
       "pages_differing": 0,
       "status": "identical"
     }
-  }
+  },
+  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1793438332 /usr/share/texmf/ls-R@1793438209 /usr/share/texlive/texmf-dist/ls-R@1793438209"
 }
