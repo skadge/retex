@@ -171,6 +171,26 @@ fn vertical_writing_identity_v() {
     );
 }
 
+/// Characters NFC replaces keep their glyph where the replacement has
+/// another width (Harano Aji's U+212B).
+#[test]
+fn replacement_by_width() {
+    if !have_luatexja() {
+        eprintln!("luatexja or Harano Aji not installed; skipped");
+        return;
+    }
+    let log = run("luatexja-nfc-width", &[], "log");
+    let got: String = log
+        .lines()
+        .filter(|l| l.starts_with("C "))
+        .map(|l| format!("{}\n", l.split(" (").next().unwrap_or(l)))
+        .collect();
+    compare(
+        &got,
+        &std::fs::read_to_string(data("luatexja-nfc-width.expected")).unwrap(),
+    );
+}
+
 /// Vertical writing: tate boxes with the vertical forms of brackets
 /// (luatexja turns vrt2 on in its vertical fonts), yoko boxes in them,
 /// a vertical paragraph.

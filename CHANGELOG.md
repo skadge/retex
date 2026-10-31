@@ -163,6 +163,9 @@ retex as a library, from Rust and Python; a native datatool test.
   (luatexja's boxes of single characters: its vertical text in
   `TateFeatures={Color=…}` was black); a box already coloured still
   ends a coloured run.
+* luaotfload: a character the font has that NFC maps to one character
+  of another width stays (Harano Aji's full-width U+212B, whose Å is
+  proportional), as in luaotfload; it was replaced.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

@@ -684,6 +684,7 @@ impl Shaper {
         (Vec<u32>, Option<Vec<usize>>),
     ) {
         let has = |c: u32| tex.has_char(c);
+        let width = |c: u32| tex.char(c).map(|m| m.width);
         let map = |t: &[u32]| {
             let mut out: Vec<u32> = Vec::with_capacity(t.len());
             let mut src: Vec<usize> = Vec::with_capacity(t.len());
@@ -703,7 +704,7 @@ impl Shaper {
                     {
                         out.pop();
                         let from = src.pop().unwrap_or(i);
-                        match crate::normalize::replacement(code, has)
+                        match crate::normalize::replacement(code, has, width)
                             .filter(|_| !self.no_normalize)
                         {
                             Some(r) => out.extend(r),
@@ -719,7 +720,7 @@ impl Shaper {
                 } else if crate::normalize::is_hidden(c) && has(0x20) {
                     out.push(HIDDEN);
                 } else if let Some(r) =
-                    crate::normalize::replacement(c, has).filter(|_| !self.no_normalize)
+                    crate::normalize::replacement(c, has, width).filter(|_| !self.no_normalize)
                 {
                     out.extend(r);
                 } else {

@@ -176,13 +176,25 @@ pub fn is_hidden(c: u32) -> bool {
 ///   decomposition if the font has that;
 /// * U+1E9E (capital sharp s) missing from the font becomes `SS`.
 ///
+/// A character the font has stays when its NFC form is one character of
+/// another width (`width` gives the widths): Harano Aji keeps its
+/// full-width U+212B, not its proportional Å, but replaces U+2126 by
+/// U+03A9, both full-width; DejaVu Sans replaces both.
+///
 /// Returns `None` when `c` stays.
-pub fn replacement(c: u32, has: impl Fn(u32) -> bool) -> Option<Vec<u32>> {
+pub fn replacement(
+    c: u32,
+    has: impl Fn(u32) -> bool,
+    width: impl Fn(u32) -> Option<i32>,
+) -> Option<Vec<u32>> {
     if c == 0x1E9E {
         return (!has(c) && has(0x53)).then(|| vec![0x53, 0x53]);
     }
     let n = nfc_char(c);
     if n == [c] {
+        return None;
+    }
+    if n.len() == 1 && has(c) && width(c) != width(n[0]) {
         return None;
     }
     if n.iter().all(|&d| has(d)) {

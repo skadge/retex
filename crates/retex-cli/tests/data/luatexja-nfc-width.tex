@@ -1,0 +1,24 @@
+% Characters NFC replaces: one the font has stays when its NFC form has
+% another width (Harano Aji's full-width U+212B, its Å being
+% proportional), else it is replaced (U+2126 by U+03A9 in Harano Aji,
+% U+212B by U+00C5 in DejaVu Sans, where both have the same width).
+\documentclass{article}
+\begin{document}
+\font\x={file:HaranoAjiMincho-Regular.otf} at 10pt
+\font\z={file:DejaVuSans.ttf} at 10pt
+\def\dump#1#2{\setbox0\hbox{#1#2}\directlua{
+  local s = {}
+  for n in node.traverse_id(node.id('glyph'), tex.box[0].head) do s[\string#s+1] = string.format(string.char(37) .. 'X', n.char) end
+  texio.write_nl('C ' .. table.concat(s, ' '))}}
+\dump\x{^^^^212b}
+\dump\x{^^^^2126}
+\dump\x{^^^^212bA}
+\dump\x{A^^^^212b}
+\dump\x{^^^^212b^^^^0301}
+\dump\x{x^^^^212b}
+\dump\x{^^^^00c5}
+\dump\x{A^^^^030a}
+\dump\z{^^^^212b}
+\dump\z{^^^^2126}
+\dump\z{A^^^^030a}
+\end{document}
