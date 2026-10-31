@@ -31,6 +31,10 @@ const TEXT = new Set([
 const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', gif: 'image/gif', webp: 'image/webp' };
 const extension = (path) => path.split('.').pop().toLowerCase();
 const isText = (path) => TEXT.has(extension(path));
+/// The text files that are TeX sources (or BibTeX's): those the language
+/// server reads, with its hints. Markdown, Lua, data and the like are not.
+const NOT_TEX = new Set(['lua', 'txt', 'md', 'csv', 'dat', 'svg']);
+const isTeX = (path) => isText(path) && !NOT_TEX.has(extension(path));
 const BUILD_DELAY = 700;
 /// The key of the local project of the editor's first versions, which had
 /// only one; new local projects get their own (`newKey`).
@@ -255,7 +259,7 @@ function docFor(path) {
     doc.on('change', (_, c) => {
       project.files[path] = doc.getValue();
       // The edit, for the language server: its range in the text before.
-      lsp.change(path, project.files[path], [{
+      if (isTeX(path)) lsp.change(path, project.files[path], [{
         range: { start: { line: c.from.line, character: c.from.ch }, end: { line: c.to.line, character: c.to.ch } },
         text: c.text.join('\n'),
       }]);
@@ -727,14 +731,14 @@ function showResult(result) {
 
 const lsp = new LanguageServer('lsp-worker.js', showDiagnostics);
 
-/// The project's text files, as the language server has them: opened,
+/// The project's TeX sources, as the language server has them: opened,
 /// changed (other than in the editor: taken in from GitLab) or closed.
 function syncDocuments() {
   for (const path of lsp.paths()) {
-    if (typeof project.files[path] !== 'string') lsp.close(path);
+    if (typeof project.files[path] !== 'string' || !isTeX(path)) lsp.close(path);
   }
   for (const [path, content] of Object.entries(project.files)) {
-    if (typeof content !== 'string' || !isText(path)) continue;
+    if (typeof content !== 'string' || !isTeX(path)) continue;
     if (!lsp.has(path)) lsp.open(path, content);
     else if (!lsp.current(path, content)) lsp.change(path, content);
   }

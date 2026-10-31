@@ -19,6 +19,8 @@
   too (the manual is the project waiting there); the bar starts with a
   Projects button, a house and its name, and the file panel's switch is
   at the top left of the source.
+* Browser editor: the hints about the source are for TeX sources only
+  (`.tex`, `.sty`, `.bib`…), not Markdown, Lua or data files.
 
 ## 1.7.0-alpha.3 (2026-10-31)
 
