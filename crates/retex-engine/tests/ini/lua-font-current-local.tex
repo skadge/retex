@@ -1,0 +1,12 @@
+% font.current(f) is a local assignment of the current font, even with
+% \globaldefs positive (luatexja's \ltjjachar sets it in a group).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\font\a=cmr10 \font\b=cmr7 \a
+\begingroup \directlua{font.current(font.id("b"))}\message{in:\fontname\font}\endgroup
+\message{out:\fontname\font}
+\begingroup \globaldefs=1 \directlua{font.current(font.id("b"))}\endgroup
+\message{global:\fontname\font}
+\a
+\begingroup \directlua{font.current(font.id("b"))}\directlua{texio.write_nl("cur " .. font.current())}\endgroup
+\directlua{texio.write_nl("after " .. font.current())}
+\end

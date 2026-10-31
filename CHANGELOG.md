@@ -75,6 +75,9 @@ retex as a library, from Rust and Python; a native datatool test.
   looked at the wrong one, and lines after Japanese text got spaces).
 * luaotfload: lualibs, loaded by luatexja, does not announce itself a
   second time in the log.
+* Lua: `font.current(f)` is a local assignment, as in LuaTeX (it
+  outlived the group; luatexja's `\ltjjachar` left the rest of the
+  paragraph in a Japanese font).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

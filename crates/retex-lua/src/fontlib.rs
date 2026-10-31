@@ -397,7 +397,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let ok = with_engine(lua, |e| match f {
                 Some(f) if f >= 0 => match usize::try_from(f) {
                     Ok(i) if i < e.fonts.fonts.len() => {
-                        e.eqtb.cur_font.val = i as u32;
+                        // A local assignment, whatever \globaldefs is
+                        // (observed: the font comes back after a group).
+                        e.define(
+                            false,
+                            retex_engine::eqtb::Loc::CurFont,
+                            retex_engine::eqtb::Val::Int(i as i64),
+                        );
                         true
                     }
                     _ => false,
