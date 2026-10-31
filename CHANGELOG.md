@@ -166,6 +166,12 @@ retex as a library, from Rust and Python; a native datatool test.
 * luaotfload: a character the font has that NFC maps to one character
   of another width stays (Harano Aji's full-width U+212B, whose Å is
   proportional), as in luaotfload; it was replaced.
+* Lua: the attribute nodes that walking an attribute list yields have
+  their `id`, `subtype`, `number` and `value` for `node.direct.getid`,
+  `getsubtype` and `getfield` too (they gave nil): luatexja's glue
+  between characters inherited attributes it should not have (its ruby
+  at the end of a paragraph failed with "attempt to index a nil
+  value").
 
 ## 1.6.0-beta.8 (2026-10-30)
 

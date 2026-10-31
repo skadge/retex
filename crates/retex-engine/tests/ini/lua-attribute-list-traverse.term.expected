@@ -1,0 +1,8 @@
+ restricted system commands enabled.
+(./lua-attribute-list-traverse.tex
+b attribute_list:nil=nil attribute:1=5 attribute:3=7 attribute:4=9
+a attribute_list:nil=nil attribute:3=8 attribute:4=9
+b after attribute_list:nil=nil attribute:1=5 attribute:3=7 attribute:4=9
+n attr1 nil attr3 nil attr4 9)
+No pages of output.
+Transcript written on lua-attribute-list-traverse.log.

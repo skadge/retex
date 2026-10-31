@@ -1,0 +1,37 @@
+% Walking a node's attribute list (node.direct.getattributelist and
+% traverse), as luatexja's node_inherit_attr does: the list starts with
+% the attribute_list node, then one attribute node per attribute with
+% its number and value; unsetting on a node that shares the list.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"attribute"})}
+\font\x=cmr10 \x
+\attribute1=5 \attribute3=7 \attribute4=9
+\setbox0\hbox{a}
+\setbox2\hbox{\attribute3=8 \attribute1=-"7FFFFFFF b}
+\directlua{
+  local D = node.direct
+  local b = D.getlist(D.todirect(tex.box[0]))
+  local a = D.getlist(D.todirect(tex.box[2]))
+  local function show(tag, n)
+    local s = {}
+    for na in D.traverse(D.getattributelist(n)) do
+      s[\string#s+1] = tostring(node.type(D.getid(na))) .. ":"
+        .. tostring(D.getfield(na, "number")) .. "=" .. tostring(D.getfield(na, "value"))
+    end
+    texio.write_nl(tag .. " " .. table.concat(s, " "))
+  end
+  show("b", b) show("a", a)
+  local n = D.new(node.id("glue"))
+  local al = D.getattributelist(b)
+  D.setattributelist(n, al)
+  for na in D.traverse(al) do
+    local id = D.getfield(na, "number")
+    if id and D.getfield(na, "value") ~= D.get_attribute(a, id) then
+      D.unset_attribute(n, id)
+    end
+  end
+  show("b after", b)
+  texio.write_nl("n attr1 " .. tostring(D.get_attribute(n, 1)) .. " attr3 " .. tostring(D.get_attribute(n, 3))
+    .. " attr4 " .. tostring(D.get_attribute(n, 4)))
+}
+\end

@@ -201,6 +201,31 @@ impl UserData for LAttrEntry {
     }
 }
 
+/// Field `key` of an attribute list or of one of its attributes (as
+/// `node.traverse` yields them), for the node functions that take one
+/// (`getid`, `getsubtype`, `getfield`): luatexja walks attribute lists
+/// with them.
+fn attr_proxy_field(v: &Value, key: &str) -> Option<Value> {
+    let Value::UserData(u) = v else {
+        return None;
+    };
+    if u.borrow::<LAttr>().is_ok() {
+        return Some(match key {
+            "id" => Value::Integer(40),
+            "subtype" => Value::Integer(0),
+            _ => Value::Nil,
+        });
+    }
+    let e = u.borrow::<LAttrEntry>().ok()?;
+    Some(match key {
+        "id" => Value::Integer(38),
+        "subtype" => Value::Integer(0),
+        "number" => Value::Integer(i64::from(e.0)),
+        "value" => Value::Integer(i64::from(e.1)),
+        _ => Value::Nil,
+    })
+}
+
 /// What `node.traverse` yields for an attribute list: the list itself,
 /// then each attribute (node, id and subtype).
 fn attr_entries(lua: &Lua, list: &mlua::AnyUserData) -> mlua::Result<Vec<[Value; 3]>> {
@@ -1692,7 +1717,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         "getfield",
         lua.create_function(move |lua, (v, f): (Value, String)| match to_ref(&v) {
             Some(p) => get_field_impl(lua, p, &f, direct),
-            None => Ok(Value::Nil),
+            None => Ok(attr_proxy_field(&v, &f).unwrap_or(Value::Nil)),
         })?,
     )?;
     t.set(
@@ -1721,7 +1746,7 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 format!("get{name}"),
                 lua.create_function(move |lua, v: Value| match to_ref(&v) {
                     Some(p) => get_field_impl(lua, p, key, direct),
-                    None => Ok(Value::Nil),
+                    None => Ok(attr_proxy_field(&v, key).unwrap_or(Value::Nil)),
                 })?,
             )?;
         }
