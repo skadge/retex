@@ -123,11 +123,64 @@ fn shared_features(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     Ok(t)
 }
 
+/// `shared.features` of font `f`, through a proxy: setting an OpenType
+/// feature there turns it on or off for the font's later shaping, as
+/// luaotfload's node mode reads these features when it processes a list
+/// (luatexja enables `vert` or `vrt2` in its vertical fonts so).
+fn features_proxy(lua: &Lua, lf: &LoadedFont, f: u32) -> mlua::Result<Table> {
+    let backing = shared_features(lua, lf)?;
+    let proxy = lua.create_table()?;
+    let meta = lua.create_table()?;
+    meta.set("__index", backing.clone())?;
+    let b = backing.clone();
+    meta.set(
+        "__newindex",
+        lua.create_function(move |lua, (_t, k, v): (Table, Value, Value)| {
+            b.raw_set(k.clone(), v.clone())?;
+            let (Value::String(name), Value::Boolean(on)) = (&k, &v) else {
+                return Ok(());
+            };
+            let name = name.to_str()?.to_owned();
+            let is_tag =
+                (1..=4).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_alphanumeric());
+            if is_tag {
+                let on = *on;
+                crate::with_engine(lua, |e| {
+                    if let Some(lf) = crate::luaotfload::loaded_font(e, f)
+                        && let Some(fi) = e.fonts.fonts.get_mut(f as usize)
+                    {
+                        let new = lf.with_feature(&name, retex_font::FeatureValue::Bool(on));
+                        fi.data = Some(retex_engine::fonts::FontData(std::rc::Rc::new(Arc::new(
+                            new,
+                        ))));
+                    }
+                })?;
+            }
+            Ok(())
+        })?,
+    )?;
+    let b = backing;
+    meta.set(
+        "__pairs",
+        lua.create_function(move |lua, _t: Table| {
+            let next: mlua::Function = lua.globals().get("next")?;
+            Ok((next, b.clone(), Value::Nil))
+        })?,
+    )?;
+    proxy.set_metatable(Some(meta))?;
+    Ok(proxy)
+}
+
 /// `shared`: `features`, `dynamics`, `processes` and `rawdata` (with
 /// `metadata`, `resources` and, when first read, `descriptions`).
-pub(crate) fn shared(lua: &Lua, lf: &Arc<LoadedFont>, resources: Table) -> mlua::Result<Table> {
+pub(crate) fn shared(
+    lua: &Lua,
+    lf: &Arc<LoadedFont>,
+    resources: Table,
+    f: u32,
+) -> mlua::Result<Table> {
     let shared = lua.create_table()?;
-    shared.set("features", shared_features(lua, lf)?)?;
+    shared.set("features", features_proxy(lua, lf, f)?)?;
     shared.set("dynamics", lua.create_table()?)?;
     shared.set("processes", lua.create_table()?)?;
     let rawdata = lua.create_table()?;

@@ -95,6 +95,10 @@ retex as a library, from Rust and Python; a native datatool test.
   shifts from them: vertical paragraphs were 1 sp off), the legacy
   `family` and `subfamily`, the design size, and a `defaultvheight` of
   0 without vertical metrics.
+* luaotfload: OpenType features turned on or off in a font's
+  `shared.features` after loading it apply to its later lists, as in
+  luaotfload's node mode (luatexja turns `vrt2` on in its vertical
+  fonts: vertical brackets and punctuation).
 
 ## 1.6.0-beta.8 (2026-10-30)
 

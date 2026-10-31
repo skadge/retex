@@ -1,0 +1,21 @@
+% luatexja's vertical writing (TeX Live 2026): tate boxes, with the
+% vertical forms of brackets and punctuation (luatexja enables vrt2 in
+% its vertical fonts) and yoko boxes inside; box displays compared with
+% lualatex's.
+\documentclass{ltjsarticle}
+\begin{document}
+\showboxdepth=10000 \showboxbreadth=10000
+\setbox0\hbox{\tate 縦「括弧」、。ー（丸）}
+\showbox0
+\setbox0\hbox{ここは横組%
+\hbox{\tate
+  \hbox{縦組}%
+  の中に
+  \hbox{\yoko 横組の内容}%
+  を挿入する
+}
+また横組に戻る}
+\showbox0
+\setbox0\vbox{\tate\hsize=5zw 縦書きの段落を組むと、行が右から左へ並ぶ。}
+\showbox0
+\end{document}

@@ -41,6 +41,24 @@ impl LoadedFont {
         self.index
     }
 
+    /// This font with OpenType feature `name` set to `value`, as if the
+    /// request had asked for it: same file and metrics, another shaper
+    /// (luatexja enables `vert` in a font it loaded for vertical text).
+    pub fn with_feature(&self, name: &str, value: crate::FeatureValue) -> LoadedFont {
+        let mut request = self.request.clone();
+        request.features.retain(|(k, _)| k != name);
+        request.features.push((name.to_owned(), value));
+        let shaper = Shaper::new(&self.file, &request);
+        LoadedFont {
+            file: self.file.clone(),
+            request,
+            tex: self.tex.clone(),
+            shaper,
+            harf: std::sync::OnceLock::new(),
+            index: self.index,
+        }
+    }
+
     /// HarfBuzz shaping for this font, if its file can be read.
     pub fn harf(&self) -> Option<&crate::harf::HarfFace> {
         self.harf

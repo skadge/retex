@@ -52,7 +52,9 @@ fn run(name: &str, files: &[&str], ext: &str) -> String {
         .current_dir(&dir)
         .output()
         .unwrap();
-    let res = std::fs::read_to_string(dir.join(format!("{name}.{ext}")))
+    // Logs break lines inside UTF-8 sequences, as LuaTeX's do.
+    let res = std::fs::read(dir.join(format!("{name}.{ext}")))
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_else(|_| panic!("no output:\n{}", String::from_utf8_lossy(&out.stdout)));
     let _ = std::fs::remove_dir_all(&dir);
     res
@@ -109,7 +111,7 @@ fn compare_boxes(name: &str) {
     let log = run(name, &[], "log");
     compare(
         &box_displays(&log),
-        &std::fs::read_to_string(data(&format!("{name}.expected"))).unwrap(),
+        &String::from_utf8_lossy(&std::fs::read(data(&format!("{name}.expected"))).unwrap()),
     );
 }
 
@@ -124,4 +126,12 @@ fn japanese_paragraphs() {
 #[test]
 fn normalization() {
     compare_boxes("luatexja-normalize");
+}
+
+/// Vertical writing: tate boxes with the vertical forms of brackets
+/// (luatexja turns vrt2 on in its vertical fonts), yoko boxes in them,
+/// a vertical paragraph.
+#[test]
+fn vertical_writing() {
+    compare_boxes("luatexja-tate");
 }

@@ -197,7 +197,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
                 b"resources" => crate::otfdata::resources(lua, &lf)?,
                 b"shared" => {
                     let resources: Table = t.get("resources")?;
-                    crate::otfdata::shared(lua, &lf, resources)?
+                    crate::otfdata::shared(lua, &lf, resources, f)?
                 }
                 _ => crate::otfdata::descriptions(lua, &lf)?,
             };
