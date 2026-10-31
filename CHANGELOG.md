@@ -73,6 +73,8 @@ retex as a library, from Rust and Python; a native datatool test.
 * lualibs' `utf.byte(s, i, j)` counts characters, as in lualatex (it
   gave the first character whatever `i`; luatexja's input callback
   looked at the wrong one, and lines after Japanese text got spaces).
+* luaotfload: lualibs, loaded by luatexja, does not announce itself a
+  second time in the log.
 
 ## 1.6.0-beta.8 (2026-10-30)
 

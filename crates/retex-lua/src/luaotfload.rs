@@ -144,6 +144,21 @@ luaotfload.main = function()
     description = "ConTeXt Lua standard libraries." })
   lb.provides_module({ name = "lualibs-extended", date = "2023-07-13", version = "2.76",
     description = "ConTeXt Lua libraries -- extended collection." })
+  -- luaotfload loads lualibs in lualatex, and a package's
+  -- require("lualibs") finds it loaded and announces nothing (observed).
+  -- Here lualibs is loaded then: its announcements are left out.
+  do
+    local provides = lb.provides_module
+    function lb.provides_module(info)
+      local name = type(info) == "table" and info.name
+      if name == "lualibs" or name == "lualibs-extended" then
+        return function(...) return lb.module_error(name, ...) end,
+          function(...) return lb.module_warning(name, ...) end,
+          function(...) return lb.module_info(name, ...) end
+      end
+      return provides(info)
+    end
+  end
   -- lualibs' global `utf` (luamml uses it).
   if not utf then utf = native.lualibs_utf() end
   -- lualibs' `table.copy(t)`: a deep copy, keys included, that keeps
