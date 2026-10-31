@@ -4,6 +4,10 @@
 \documentclass{article}
 \begin{document}
 \showboxdepth=100 \showboxbreadth=10000
+% (A font of the same file and size with normalization comes first: the
+% two are different fonts.)
+\font\w={file:HaranoAjiMincho-Regular.otf:mode=node} at 10pt
+\setbox0\hbox{\w か^^^^3099}
 \font\x={file:HaranoAjiMincho-Regular.otf:mode=node;-normalize} at 10pt
 \setbox0\hbox{\x か^^^^3099は^^^^309a 塚^^^^fa10 e^^^^0301 辻^^^^fe00}\showbox0
 \font\z={file:lmroman10-regular.otf:mode=node;-normalize} at 10pt

@@ -288,6 +288,9 @@ impl FontRequest {
             .iter()
             .map(|&k| (k, "true".to_string()))
             .collect();
+        // Normalization is on unless turned off (`-normalize`), which
+        // changes the shaping.
+        eff.insert("normalize", "true".to_string());
         for (k, v) in &self.features {
             let v = match v {
                 FeatureValue::Bool(b) => b.to_string(),

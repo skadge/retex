@@ -142,7 +142,8 @@ retex as a library, from Rust and Python; a native datatool test.
   luatexja looks up pair kerns).
 * luaotfload: `-normalize` turns normalization off: combining
   characters stay apart and compatibility ideographs stay themselves,
-  as in luaotfload (luatexja's manual shows it).
+  as in luaotfload (luatexja's manual shows it); such a font is not
+  shared with one of the same file and size that normalizes.
 * luaotfload: the `extend=` and `slant=` font options: widths, italic
   corrections and the space and quad parameters are extended (heights
   and kerns are not), the font table has `extend` and `slant`, and the
