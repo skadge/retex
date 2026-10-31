@@ -92,6 +92,26 @@ In Jupyter, a document shows as its pages. \verb|doc.markdown(media)|
 gives the Markdown text with its pictures, a dictionary of names to
 bytes, that the text refers to as \meta{media}\verb|/|\meta{name}.
 
+\index{images, of pages}%
+Pages are also images: \verb|doc.to_png(page=0, dpi=150)| gives a page
+as a PNG file,
+\verb|doc.to_numpy(...)| as a numpy array of bytes, of shape
+(\meta{height}, \meta{width}, 3), and \verb|doc.to_pil(...)| as a
+Pillow image; \verb|page=None| gives a list, one image per page. Pages
+are numbered from 0. \verb|alpha=True| leaves what the page does not
+paint transparent (4 channels), and \verb|crop=True| cuts the image
+down to what the page paints, with a margin of 2~points:
+\begin{source}
+doc = retex.compile(r"""\documentclass{standalone}
+\begin{document}$\displaystyle\int_0^1 x^2\,dx = \frac13$\end{document}""")
+formula = doc.to_numpy(dpi=300, alpha=True, crop=True)
+\end{source}
+The pages are drawn in the process, from their SVG documents (glyphs as
+outlines) by resvg, a few tens of milliseconds a page at 150~dpi; numpy
+and Pillow are needed only by the methods that return their objects.
+JPEG images are not drawn yet, nor what the SVG output leaves out
+(\cref{sec:outputs}).
+
 \subsection{From Rust}
 \label{sec:rust}
 
@@ -109,7 +129,10 @@ for e in doc.errors() {
 \end{source}
 The options are those of the Python package, as builder methods;
 \verb|Document| has \verb|pdf|, \verb|to_svg|, \verb|to_odt|,
-\verb|to_odp|, \verb|to_html| and \verb|to_markdown|, and
+\verb|to_odp|, \verb|to_html| and \verb|to_markdown|, the images of
+the pages, \verb|render(page, dpi)| (an \verb|Image| of RGBA pixels),
+\verb|render_with(page, &RenderOptions)|, \verb|render_all| and
+\verb|to_png(page, dpi)|, and
 \verb|diagnostics|, \verb|errors|, \verb|log|, \verb|pages|,
 \verb|passes| and \verb|seconds|. A failed build is
 \verb|retex::Error::Failed|, with its diagnostics and log.
