@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use pyo3::IntoPyObjectExt;
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyOSError, PyValueError};
+use pyo3::exceptions::{PyException, PyIndexError, PyOSError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
 
@@ -135,6 +135,8 @@ fn error(py: Python<'_>, e: retex::Error) -> PyErr {
             err
         }
         retex::Error::Io(m) => PyOSError::new_err(m),
+        e @ retex::Error::NoSuchPage { .. } => PyIndexError::new_err(e.to_string()),
+        retex::Error::InvalidArgument(m) => PyValueError::new_err(m),
         retex::Error::Internal(m) => RetexError::new_err(format!("internal error in retex: {m}")),
     }
 }

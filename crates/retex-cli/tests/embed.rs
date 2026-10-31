@@ -150,3 +150,58 @@ fn includes_files_of_subdirectories() {
     assert!(!dir.join("parts/one.aux").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn renders_pages_to_images() {
+    let doc = Retex::new()
+        .passes(1)
+        .compile(
+            "\\documentclass[a4paper]{article}\\pagestyle{empty}\n\\begin{document}\n\
+             \\[ \\int_0^1 x^2\\,dx = \\frac13 \\]\n\\newpage\nSecond page.\n\\end{document}\n",
+        )
+        .expect("build");
+    assert_eq!(doc.pages(), 2);
+    // A4 (595.28 × 841.89 points) at 72 dpi, rounded.
+    let img = doc.render(0, 72.0).expect("render");
+    assert_eq!((img.width, img.height), (595, 842));
+    assert_eq!(img.rgba.len(), 595 * 842 * 4);
+    assert_eq!(&img.rgba[..4], &[255, 255, 255, 255], "white background");
+    let dark = img
+        .rgba
+        .chunks_exact(4)
+        .filter(|p| p[0] < 100 && p[1] < 100 && p[2] < 100)
+        .count();
+    assert!(dark > 20, "{dark} dark pixels");
+    assert_eq!(img.rgb().len(), 595 * 842 * 3);
+    // At twice the resolution, twice the size.
+    let big = doc.render(1, 144.0).expect("render");
+    assert_eq!((big.width, big.height), (1191, 1684));
+    // Transparent where nothing is painted, opaque ink.
+    let options = retex::RenderOptions::new().dpi(72.0);
+    let alpha = doc
+        .render_with(0, &options.transparent(true))
+        .expect("render");
+    assert_eq!(alpha.rgba[3], 0);
+    assert!(alpha.rgba.chunks_exact(4).any(|p| p[3] == 255));
+    // Cropped: the formula and a margin of 2 points.
+    let crop = doc.render_with(0, &options.crop(true)).expect("render");
+    assert!(
+        crop.width < 200 && crop.height < 60 && crop.width > crop.height,
+        "{crop:?}"
+    );
+    assert_eq!(&crop.rgba[..4], &[255, 255, 255, 255], "the margin");
+    // PNG files.
+    let png = doc.to_png(0, 36.0).expect("png");
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(alpha.to_png().expect("png").starts_with(b"\x89PNG"));
+    // Every page, and the errors.
+    let all = doc.render_all(&options.dpi(36.0)).expect("pages");
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[1].width, 298);
+    assert!(matches!(
+        doc.render(2, 72.0),
+        Err(Error::NoSuchPage { page: 2, pages: 2 })
+    ));
+    assert!(matches!(doc.render(0, 0.0), Err(Error::InvalidArgument(_))));
+    assert!(matches!(doc.render(0, 1e6), Err(Error::InvalidArgument(_))));
+}

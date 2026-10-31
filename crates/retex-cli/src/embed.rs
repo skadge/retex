@@ -70,6 +70,119 @@ pub struct Markdown {
     pub files: Vec<(String, Vec<u8>)>,
 }
 
+/// How [`Document::render_with`] draws a page: at what resolution, on
+/// what background, cropped or not.
+///
+/// ```
+/// let options = retex::RenderOptions::new().dpi(300.0).transparent(true).crop(true);
+/// # let _ = options;
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RenderOptions {
+    dpi: f64,
+    transparent: bool,
+    crop: bool,
+}
+
+impl Default for RenderOptions {
+    fn default() -> RenderOptions {
+        RenderOptions {
+            dpi: 150.0,
+            transparent: false,
+            crop: false,
+        }
+    }
+}
+
+impl RenderOptions {
+    /// The default options: 150 dots per inch, on white, the whole page.
+    pub fn new() -> RenderOptions {
+        RenderOptions::default()
+    }
+
+    /// The resolution, in dots (pixels) per inch (default 150): a page of
+    /// `w` points is `w * dpi / 72` pixels wide, rounded.
+    pub fn dpi(mut self, dpi: f64) -> RenderOptions {
+        self.dpi = dpi;
+        self
+    }
+
+    /// Whether what the page does not paint stays transparent (default:
+    /// no, the page is on white).
+    pub fn transparent(mut self, on: bool) -> RenderOptions {
+        self.transparent = on;
+        self
+    }
+
+    /// Whether the image is cut down to what the page paints (anything
+    /// but white), with a margin of 2 points: for a formula or a picture
+    /// alone on its page (default: no). A page that paints nothing gives
+    /// one pixel of background. Page numbers count as ink: for formulas,
+    /// use `\pagestyle{empty}` or the `standalone` class.
+    pub fn crop(mut self, on: bool) -> RenderOptions {
+        self.crop = on;
+        self
+    }
+}
+
+/// A rendered page ([`Document::render`]): `width` × `height` pixels, row
+/// by row from the top left corner, 4 bytes each (red, green, blue,
+/// alpha; sRGB, alpha not premultiplied).
+#[derive(Clone, PartialEq, Eq)]
+pub struct Image {
+    /// The width, in pixels.
+    pub width: u32,
+    /// The height, in pixels.
+    pub height: u32,
+    /// The pixels, `4 * width * height` bytes.
+    pub rgba: Vec<u8>,
+}
+
+impl std::fmt::Debug for Image {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Image({}×{})", self.width, self.height)
+    }
+}
+
+impl Image {
+    /// The pixels on white, 3 bytes each (red, green, blue).
+    pub fn rgb(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.rgba.len() / 4 * 3);
+        for px in self.rgba.chunks_exact(4) {
+            let a = u32::from(px[3]);
+            for &c in &px[..3] {
+                // c·a + 255·(255 − a), over 255, rounded.
+                let v = u32::from(c) * a + 255 * (255 - a);
+                out.push(((v + 127) / 255) as u8);
+            }
+        }
+        out
+    }
+
+    /// The image as a PNG file (RGB if it is opaque, RGBA otherwise).
+    pub fn to_png(&self) -> Result<Vec<u8>, Error> {
+        let opaque = self.rgba.chunks_exact(4).all(|px| px[3] == 255);
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, self.width, self.height);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Fast);
+        let rgb;
+        let data: &[u8] = if opaque {
+            enc.set_color(png::ColorType::Rgb);
+            rgb = self.rgb();
+            &rgb
+        } else {
+            enc.set_color(png::ColorType::Rgba);
+            &self.rgba
+        };
+        let png_error = |e: png::EncodingError| Error::Internal(format!("PNG: {e}"));
+        let mut w = enc.write_header().map_err(png_error)?;
+        w.write_image_data(data).map_err(png_error)?;
+        w.finish().map_err(png_error)?;
+        Ok(out)
+    }
+}
+
 /// How serious a diagnostic is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -120,6 +233,15 @@ pub enum Error {
     },
     /// A file could not be read or written.
     Io(String),
+    /// A page that the document does not have was asked for.
+    NoSuchPage {
+        /// The page asked for, from 0.
+        page: u32,
+        /// The number of pages.
+        pages: u32,
+    },
+    /// An argument out of its range (a resolution, an image too large).
+    InvalidArgument(String),
     /// retex itself failed (a bug: please report it).
     Internal(String),
 }
@@ -138,6 +260,12 @@ impl std::fmt::Display for Error {
                 }
             }
             Error::Io(e) => write!(f, "{e}"),
+            Error::NoSuchPage { page, pages } => write!(
+                f,
+                "no page {page}: the document has {pages} page{} (numbered from 0)",
+                if *pages == 1 { "" } else { "s" }
+            ),
+            Error::InvalidArgument(e) => write!(f, "{e}"),
             Error::Internal(e) => write!(f, "internal error in retex: {e}"),
         }
     }
@@ -507,6 +635,64 @@ impl Document {
         Ok(retex_svg::convert(&pdf).svg)
     }
 
+    /// Page `page` (numbered from 0) as an image of `dpi` dots per inch,
+    /// on white (see [`Document::render_with`]).
+    pub fn render(&self, page: u32, dpi: f64) -> Result<Image, Error> {
+        self.render_with(page, &RenderOptions::new().dpi(dpi))
+    }
+
+    /// Page `page` (numbered from 0) as an image, drawn as `options` say.
+    /// The page goes through its SVG document (the one of
+    /// [`Document::to_svg`], glyphs as outlines), drawn by resvg; JPEG
+    /// images and what the SVG output leaves out are not drawn.
+    pub fn render_with(&self, page: u32, options: &RenderOptions) -> Result<Image, Error> {
+        check_dpi(options.dpi)?;
+        let pdf = parse_pdf(&self.pdf)?;
+        let pages = pdf.page_count();
+        if page >= pages {
+            return Err(Error::NoSuchPage { page, pages });
+        }
+        let (svg, _warnings) = retex_svg::convert_page(&pdf, page + 1)
+            .ok_or_else(|| Error::Internal(format!("page {page} cannot be read")))?;
+        rasterize(&svg, options)
+    }
+
+    /// Every page as an image, drawn as `options` say (several pages at a
+    /// time, on as many threads as there are processors).
+    pub fn render_all(&self, options: &RenderOptions) -> Result<Vec<Image>, Error> {
+        check_dpi(options.dpi)?;
+        let pdf = parse_pdf(&self.pdf)?;
+        struct NoHooks;
+        impl retex_svg::Hooks for NoHooks {}
+        let (pages, _warnings) = retex_svg::convert_pages(&pdf, &mut NoHooks);
+        let threads = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(pages.len())
+            .max(1);
+        let chunk = pages.len().div_ceil(threads).max(1);
+        std::thread::scope(|s| {
+            let handles: Vec<_> = pages
+                .chunks(chunk)
+                .map(|c| s.spawn(move || c.iter().map(|p| rasterize(p, options)).collect()))
+                .collect();
+            let mut out = Vec::with_capacity(pages.len());
+            for h in handles {
+                let images: Result<Vec<Image>, Error> = h
+                    .join()
+                    .map_err(|_| Error::Internal("rendering a page panicked".to_owned()))?;
+                out.extend(images?);
+            }
+            Ok(out)
+        })
+    }
+
+    /// Page `page` (numbered from 0) as a PNG file of `dpi` dots per inch,
+    /// on white (for other options, [`Document::render_with`] and
+    /// [`Image::to_png`]).
+    pub fn to_png(&self, page: u32, dpi: f64) -> Result<Vec<u8>, Error> {
+        self.render(page, dpi)?.to_png()
+    }
+
     /// The document as an OpenDocument text document (`.odt`), its text
     /// flowing. The first conversion to ODT, ODP, HTML or Markdown builds
     /// the document again, with the marks of its structure.
@@ -558,4 +744,99 @@ impl Document {
 
 fn parse_pdf(data: &[u8]) -> Result<retex_image::pdf::PdfFile, Error> {
     retex_image::pdf::PdfFile::parse(data).map_err(|e| Error::Internal(format!("PDF: {e}")))
+}
+
+/// The largest image [`Document::render`] makes, in pixels (1 GiB of
+/// RGBA; an A4 page at 1200 dpi is 139 million pixels).
+const MAX_PIXELS: f64 = (1u64 << 28) as f64;
+
+fn check_dpi(dpi: f64) -> Result<(), Error> {
+    if dpi.is_finite() && dpi > 0.0 {
+        Ok(())
+    } else {
+        Err(Error::InvalidArgument(format!(
+            "the resolution must be a positive number of dots per inch, not {dpi}"
+        )))
+    }
+}
+
+/// Draws the SVG document of a page.
+fn rasterize(page: &retex_svg::Page, options: &RenderOptions) -> Result<Image, Error> {
+    use resvg::{tiny_skia, usvg};
+    let scale = options.dpi / 72.0;
+    let width = (page.width * scale).round().max(1.0);
+    let height = (page.height * scale).round().max(1.0);
+    if width * height > MAX_PIXELS {
+        return Err(Error::InvalidArgument(format!(
+            "a page of {width} × {height} pixels is too large (at most {MAX_PIXELS} pixels): \
+             lower the resolution"
+        )));
+    }
+    let tree = usvg::Tree::from_str(&page.svg, &usvg::Options::default())
+        .map_err(|e| Error::Internal(format!("the page's SVG: {e}")))?;
+    let (w, h) = (width as u32, height as u32);
+    let mut pixmap = tiny_skia::Pixmap::new(w, h)
+        .ok_or_else(|| Error::InvalidArgument(format!("no image of {w} × {h} pixels")))?;
+    if !options.transparent {
+        pixmap.fill(tiny_skia::Color::WHITE);
+    }
+    let size = tree.size();
+    let transform =
+        tiny_skia::Transform::from_scale(w as f32 / size.width(), h as f32 / size.height());
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    let (x0, y0, x1, y1) = if options.crop {
+        let margin = (2.0 * scale).round().max(1.0) as u32;
+        match ink_box(&pixmap) {
+            Some((x0, y0, x1, y1)) => (
+                x0.saturating_sub(margin),
+                y0.saturating_sub(margin),
+                (x1 + margin).min(w),
+                (y1 + margin).min(h),
+            ),
+            None => (0, 0, 1, 1),
+        }
+    } else {
+        (0, 0, w, h)
+    };
+    // Straight alpha, from tiny-skia's premultiplied pixels.
+    let pixels = pixmap.pixels();
+    let mut rgba = Vec::with_capacity(((x1 - x0) * (y1 - y0) * 4) as usize);
+    for y in y0..y1 {
+        let row = &pixels[(y * w) as usize..((y + 1) * w) as usize];
+        for p in &row[x0 as usize..x1 as usize] {
+            let c = p.demultiply();
+            rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+        }
+    }
+    Ok(Image {
+        width: x1 - x0,
+        height: y1 - y0,
+        rgba,
+    })
+}
+
+/// The box (`x0`, `y0` included, `x1`, `y1` excluded) of the pixels of
+/// `pixmap` that are not white once on white, `None` if there are none.
+fn ink_box(pixmap: &resvg::tiny_skia::Pixmap) -> Option<(u32, u32, u32, u32)> {
+    let w = pixmap.width();
+    let mut b: Option<(u32, u32, u32, u32)> = None;
+    for (y, row) in pixmap.pixels().chunks_exact(w as usize).enumerate() {
+        // On white, a premultiplied channel c of alpha a gives c + 255 − a:
+        // white unless c < a.
+        let ink = |p: &&resvg::tiny_skia::PremultipliedColorU8| {
+            let a = p.alpha();
+            p.red() < a || p.green() < a || p.blue() < a
+        };
+        let Some(first) = row.iter().position(|p| ink(&p)) else {
+            continue;
+        };
+        let last = row.iter().rposition(|p| ink(&p)).unwrap_or(first);
+        let y = y as u32;
+        let (first, last) = (first as u32, last as u32 + 1);
+        b = Some(match b {
+            None => (first, y, last, y + 1),
+            Some((x0, y0, x1, _)) => (x0.min(first), y0, x1.max(last), y + 1),
+        });
+    }
+    b
 }

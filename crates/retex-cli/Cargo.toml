@@ -42,6 +42,8 @@ retex-font.workspace = true
 retex-image.workspace = true
 retex-svg.workspace = true
 retex-odf.workspace = true
+resvg.workspace = true
+png.workspace = true
 libc.workspace = true
 libmimalloc-sys.workspace = true
 

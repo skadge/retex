@@ -12,6 +12,13 @@ editor, and the luatexja manuals in the corpus's gate.
   flowers drawn in Lua, with his permission) is one of the examples.
 * Corpus: the five luatexja entries are in the baseline, checked with
   TeX Live 2025's luatexja (Debian's `texlive-lang-japanese`).
+## Unreleased (1.7)
+
+* Library: pages as images, `Document::render(page, dpi)` (RGBA
+  pixels, pages numbered from 0), `render_with` with `RenderOptions`
+  (resolution, transparent background, cropped to the ink),
+  `render_all`, and `to_png`. Drawn in process from the page's SVG
+  with resvg; JPEG images are not drawn yet.
 
 ## 1.7.0-alpha.2 (2026-10-31)
 

@@ -44,7 +44,7 @@ mod snapshot;
 mod symbols;
 mod watch;
 
-pub use embed::{Diagnostic, Document, Error, Markdown, Retex, Severity};
+pub use embed::{Diagnostic, Document, Error, Image, Markdown, RenderOptions, Retex, Severity};
 
 use cmdline::{Args, Mode, parse_args};
 use retex_engine::Engine;
