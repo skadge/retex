@@ -75,6 +75,17 @@ pub fn test(keep: bool) -> Result<bool> {
     )? {
         return Ok(false);
     }
+    // numpy and Pillow, for the tests of to_numpy and to_pil (not
+    // dependencies of the package); without them (offline), those tests
+    // are skipped.
+    if !status(
+        Command::new("uv")
+            .args(["pip", "install", "-q", "--python"])
+            .arg(&python)
+            .args(["numpy", "pillow"]),
+    )? {
+        eprintln!("xtask python: numpy and Pillow not installed, their tests are skipped");
+    }
     let ok = status(
         Command::new(&python)
             .args(["-B", "-m", "unittest", "discover", "-v", "-s", "tests"])

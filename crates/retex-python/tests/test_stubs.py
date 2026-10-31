@@ -123,6 +123,8 @@ class Stubs(unittest.TestCase):
         self.assertIsInstance(doc.to_odp(), bytes)
         self.assertIsInstance(doc.to_html(), str)
         self.assertIsInstance(doc.to_markdown(), str)
+        self.assertIsInstance(doc.to_png(dpi=20), bytes)
+        self.assertIsInstance(doc.to_png(None, dpi=20), list)
         text, files = doc.markdown()
         self.assertIsInstance(text, str)
         self.assertIsInstance(files, dict)
@@ -205,6 +207,9 @@ def build(source: str) -> bytes:
     except retex.RetexError as e:
         print(e.log, [d.message for d in e.diagnostics])
     print(retex.__version__, pages, seconds, svg)
+    png: bytes = doc.to_png(0, dpi=72, alpha=True, crop=True)
+    pngs: list[bytes] = doc.to_png(None)
+    print(len(png), len(pngs))
     return doc.to_pdf() + doc.to_odt() + doc.to_odp()
 '''
 

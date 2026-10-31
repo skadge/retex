@@ -10,6 +10,8 @@ fonts.
     >>> doc = tex(r"\\documentclass{article}\\begin{document}Hello!\\end{document}")
     >>> pdf = doc.to_pdf()          # bytes
     >>> svg = doc.to_svg()          # str: every page, stacked
+    >>> png = doc.to_png(0, dpi=150)  # bytes: page 0 (the first) as an image
+    >>> a = doc.to_numpy()          # the same as a numpy array (H, W, 3)
     >>> doc.save("hello.odt")       # .pdf, .svg, .odt, .odp, .html, .md
 
 A build runs every pass the document needs (BibTeX, biber and makeindex

@@ -28,7 +28,25 @@ A build runs every pass the document needs, BibTeX, biber and makeindex
 included. What it reported is in `doc.diagnostics`, `doc.errors` and
 `doc.warnings`; a build that writes no output raises `retex.RetexError`,
 whose `diagnostics` and `log` say why. In Jupyter, a document shows as
-its pages.
+its pages (an SVG image; front ends that take PNG images show the first
+page at 96 dpi).
+
+Pages as images, drawn in the process (from the page's SVG, with
+[resvg](https://github.com/linebender/resvg)):
+
+```python
+png = doc.to_png()                 # bytes: the first page at 150 dpi
+a = doc.to_numpy(page=0, dpi=300)  # numpy array, uint8, (height, width, 3)
+a = doc.to_numpy(alpha=True)       # (height, width, 4), transparent background
+pages = doc.to_numpy(page=None)    # a list, one array per page
+im = doc.to_pil(crop=True)         # a PIL image, cut down to the ink
+```
+
+Pages are numbered from 0 (negative numbers count from the end).
+`crop=True` keeps what the page paints, with a margin of 2 points: for
+a formula, with `\pagestyle{empty}` or the `standalone` class so that
+the page number is not part of it. numpy and Pillow are needed only by
+`to_numpy` and `to_pil`. JPEG images are not drawn yet.
 
 Options, all keyword arguments of `Retex`:
 

@@ -19,6 +19,10 @@ editor, and the luatexja manuals in the corpus's gate.
   (resolution, transparent background, cropped to the ink),
   `render_all`, and `to_png`. Drawn in process from the page's SVG
   with resvg; JPEG images are not drawn yet.
+* Python: `doc.to_numpy(page=0, dpi=150, alpha=False, crop=False)`, a
+  numpy array (height, width, 3 or 4), `to_png`, `to_pil` (Pillow),
+  `page=None` for every page, and `_repr_png_` for Jupyter. numpy and
+  Pillow are imported when needed, not dependencies of the package.
 
 ## 1.7.0-alpha.2 (2026-10-31)
 

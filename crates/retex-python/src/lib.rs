@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use pyo3::IntoPyObjectExt;
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyIndexError, PyOSError, PyValueError};
+use pyo3::exceptions::{PyException, PyImportError, PyIndexError, PyOSError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyByteArray, PyBytes, PyDict, PyList};
 
 create_exception!(
     retex,
@@ -357,6 +357,102 @@ impl PyDocument {
         self.to_svg(py)
     }
 
+    /// `to_png(page=0, dpi=150, alpha=False, crop=False)`: page `page`
+    /// (from 0; negative from the end) as a PNG file, or every page, a
+    /// list, if `page` is None. `alpha`: what the page does not paint is
+    /// transparent instead of white; `crop`: the image is cut down to
+    /// what the page paints, with a margin of 2 points.
+    #[pyo3(signature = (page=Some(0), dpi=150.0, alpha=false, crop=false),
+        text_signature = "(self, page=0, dpi=150.0, alpha=False, crop=False)")]
+    fn to_png<'py>(
+        &self,
+        py: Python<'py>,
+        page: Option<i64>,
+        dpi: f64,
+        alpha: bool,
+        crop: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let images = self.render(py, page, dpi, alpha, crop, |i| i.to_png())?;
+        let mut out = Vec::with_capacity(images.len());
+        for data in images {
+            out.push(PyBytes::new(py, &data).into_any());
+        }
+        one_or_list(py, page, out)
+    }
+
+    /// `to_numpy(page=0, dpi=150, alpha=False, crop=False)`: page `page`
+    /// as a numpy array of `uint8`, of shape (height, width, 3), or
+    /// (height, width, 4) with `alpha`; a list of them for `page=None`
+    /// (see `to_png`). Needs numpy.
+    #[pyo3(signature = (page=Some(0), dpi=150.0, alpha=false, crop=false),
+        text_signature = "(self, page=0, dpi=150.0, alpha=False, crop=False)")]
+    fn to_numpy<'py>(
+        &self,
+        py: Python<'py>,
+        page: Option<i64>,
+        dpi: f64,
+        alpha: bool,
+        crop: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let np = import(
+            py,
+            "numpy",
+            "Document.to_numpy needs numpy: pip install numpy",
+        )?;
+        let images = self.render(py, page, dpi, alpha, crop, |i| Ok(pixels(i, alpha)))?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("dtype", "uint8")?;
+        let mut out = Vec::with_capacity(images.len());
+        for (w, h, channels, data) in images {
+            // A bytearray, so that the array is writable.
+            let buf = PyByteArray::new(py, &data);
+            let a = np.call_method("frombuffer", (buf,), Some(&kwargs))?;
+            out.push(a.call_method1("reshape", ((h, w, channels),))?);
+        }
+        one_or_list(py, page, out)
+    }
+
+    /// `to_pil(page=0, dpi=150, alpha=False, crop=False)`: page `page` as
+    /// a Pillow image, RGB, or RGBA with `alpha`; a list of them for
+    /// `page=None` (see `to_png`). Needs Pillow.
+    #[pyo3(signature = (page=Some(0), dpi=150.0, alpha=false, crop=false),
+        text_signature = "(self, page=0, dpi=150.0, alpha=False, crop=False)")]
+    fn to_pil<'py>(
+        &self,
+        py: Python<'py>,
+        page: Option<i64>,
+        dpi: f64,
+        alpha: bool,
+        crop: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let pil = import(
+            py,
+            "PIL.Image",
+            "Document.to_pil needs Pillow: pip install Pillow",
+        )?;
+        let images = self.render(py, page, dpi, alpha, crop, |i| Ok(pixels(i, alpha)))?;
+        let mode = if alpha { "RGBA" } else { "RGB" };
+        let mut out = Vec::with_capacity(images.len());
+        for (w, h, _, data) in images {
+            let data = PyBytes::new(py, &data);
+            out.push(pil.call_method1("frombytes", (mode, (w, h), data))?);
+        }
+        one_or_list(py, page, out)
+    }
+
+    /// The first page as a PNG image at 96 dpi, for Jupyter (None if the
+    /// document has no pages).
+    fn _repr_png_<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyBytes>>> {
+        if self.inner.pages() == 0 {
+            return Ok(None);
+        }
+        let d = Arc::clone(&self.inner);
+        let data = py
+            .detach(move || d.to_png(0, 96.0))
+            .map_err(|e| error(py, e))?;
+        Ok(Some(PyBytes::new(py, &data)))
+    }
+
     /// The errors the build reported (the PDF was written all the same).
     #[getter]
     fn errors(&self) -> Vec<PyDiagnostic> {
@@ -417,6 +513,82 @@ impl PyDocument {
             errors,
             if errors == 1 { "" } else { "s" }
         )
+    }
+}
+
+impl PyDocument {
+    /// Page `page` (from 0, negative from the end), or every page if
+    /// `None`, drawn and given to `f`, the GIL released.
+    fn render<T: Send>(
+        &self,
+        py: Python<'_>,
+        page: Option<i64>,
+        dpi: f64,
+        alpha: bool,
+        crop: bool,
+        f: impl Fn(retex::Image) -> Result<T, retex::Error> + Send + Sync,
+    ) -> PyResult<Vec<T>> {
+        let options = retex::RenderOptions::new()
+            .dpi(dpi)
+            .transparent(alpha)
+            .crop(crop);
+        let page = match page {
+            None => None,
+            Some(p) => {
+                let pages = i64::from(self.inner.pages());
+                let q = if p < 0 { p + pages } else { p };
+                if q < 0 || q > i64::from(u32::MAX) {
+                    return Err(PyIndexError::new_err(format!(
+                        "no page {p}: the document has {pages} page{} (numbered from 0)",
+                        if pages == 1 { "" } else { "s" }
+                    )));
+                }
+                Some(q as u32)
+            }
+        };
+        let d = Arc::clone(&self.inner);
+        py.detach(move || match page {
+            None => d.render_all(&options)?.into_iter().map(&f).collect(),
+            Some(p) => Ok(vec![f(d.render_with(p, &options)?)?]),
+        })
+        .map_err(|e| error(py, e))
+    }
+}
+
+/// The pixels of `image`: (width, height, channels, bytes), RGBA if
+/// `alpha`, RGB on white otherwise.
+fn pixels(image: retex::Image, alpha: bool) -> (u32, u32, u32, Vec<u8>) {
+    if alpha {
+        (image.width, image.height, 4, image.rgba)
+    } else {
+        (image.width, image.height, 3, image.rgb())
+    }
+}
+
+/// The module `name`, imported; an `ImportError` saying `message` if it
+/// is not installed.
+fn import<'py>(py: Python<'py>, name: &str, message: &str) -> PyResult<Bound<'py, PyModule>> {
+    py.import(name).map_err(|e| {
+        if e.is_instance_of::<PyImportError>(py) {
+            let err = PyImportError::new_err(message.to_owned());
+            err.set_cause(py, Some(e));
+            err
+        } else {
+            e
+        }
+    })
+}
+
+/// The one value of `values` if a page was asked for, a list otherwise.
+fn one_or_list<'py>(
+    py: Python<'py>,
+    page: Option<i64>,
+    values: Vec<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    match (page, values.len()) {
+        (Some(_), 1) => Ok(values.into_iter().next().expect("one value")),
+        (Some(_), _) => Err(RetexError::new_err("internal error in retex: no image")),
+        (None, _) => Ok(PyList::new(py, values)?.into_any()),
     }
 }
 
