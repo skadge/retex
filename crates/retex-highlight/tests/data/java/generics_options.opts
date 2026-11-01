@@ -1,0 +1,5 @@
+gobble=4
+keywordcase=capitalize
+extrakeywordsdeclaration=edges
+codetagify=BFS
+stripnl=true

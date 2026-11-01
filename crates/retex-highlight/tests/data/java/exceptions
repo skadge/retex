@@ -1,0 +1,41 @@
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Copy {
+    static class CopyException extends Exception {
+        CopyException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    public static long copy(Path from, Path to) throws CopyException {
+        try (InputStream in = Files.newInputStream(from);
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(to))) {
+            byte[] buffer = new byte[8192];
+            long total = 0L;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                out.write(buffer, 0, n);
+                total += n;
+            }
+            return total;
+        } catch (FileNotFoundException | NoSuchFileException e) {
+            throw new CopyException("missing: " + from, e);
+        } catch (IOException e) {
+            throw new CopyException("I/O error", e);
+        } finally {
+            System.err.println("done");
+        }
+    }
+
+    public static void main(String... args) {
+        assert args.length == 2 : "two arguments";
+        try {
+            copy(Path.of(args[0]), Path.of(args[1]));
+        } catch (CopyException e) {
+            e.printStackTrace();
+            System.exit(1);
+        }
+    }
+}

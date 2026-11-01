@@ -1,0 +1,55 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public abstract class Shape implements Comparable<Shape> {
+    protected final String name;
+
+    protected Shape(String name) {
+        this.name = name;
+    }
+
+    public abstract double area();
+
+    @Override
+    public int compareTo(Shape other) {
+        return Double.compare(area(), other.area());
+    }
+
+    @Override
+    public String toString() {
+        return String.format("%s(%.2f)", name, area());
+    }
+}
+
+class Circle extends Shape {
+    private final double radius;
+
+    Circle(double radius) {
+        super("circle");
+        this.radius = radius;
+    }
+
+    @Override
+    public double area() {
+        return Math.PI * radius * radius;
+    }
+}
+
+interface Drawable {
+    void draw();
+
+    default void drawTwice() {
+        draw();
+        draw();
+    }
+}
+
+final class Shapes {
+    private Shapes() {}
+
+    static List<Shape> sorted(List<? extends Shape> shapes) {
+        List<Shape> out = new ArrayList<>(shapes);
+        out.sort(null);
+        return out;
+    }
+}

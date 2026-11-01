@@ -1,0 +1,39 @@
+public record Point(int x, int y) {
+    public Point {
+        if (x < 0 || y < 0) throw new IllegalArgumentException("negative");
+    }
+}
+
+sealed interface Expr permits Num, Add {}
+record Num(double value) implements Expr {}
+record Add(Expr left, Expr right) implements Expr {}
+
+class Eval {
+    static double eval(Expr e) {
+        return switch (e) {
+            case Num n -> n.value();
+            case Add(Expr l, Expr r) -> eval(l) + eval(r);
+        };
+    }
+
+    static String describe(Object o) {
+        if (o instanceof String s && !s.isBlank()) {
+            return "string of length " + s.length();
+        }
+        var text = """
+            A text block, with "quotes"
+            and two lines.
+            """;
+        return text;
+    }
+
+    static int days(String month) {
+        return switch (month) {
+            case "feb" -> 28;
+            case "apr", "jun", "sep", "nov" -> 30;
+            default -> {
+                yield 31;
+            }
+        };
+    }
+}

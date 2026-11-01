@@ -1,0 +1,35 @@
+import java.util.*;
+import java.util.function.Function;
+import static java.util.stream.Collectors.toList;
+
+public class Graph<V extends Comparable<V>> {
+    private final Map<V, Set<V>> edges = new TreeMap<>();
+
+    public void addEdge(V from, V to) {
+        edges.computeIfAbsent(from, k -> new TreeSet<>()).add(to);
+        edges.computeIfAbsent(to, k -> new TreeSet<>());
+    }
+
+    /** Breadth-first search from {@code start}. */
+    public List<V> bfs(V start) {
+        List<V> order = new ArrayList<>();
+        Deque<V> queue = new ArrayDeque<>();
+        Set<V> seen = new HashSet<>();
+        queue.add(start);
+        seen.add(start);
+        while (!queue.isEmpty()) {
+            V v = queue.poll();
+            order.add(v);
+            for (V w : edges.getOrDefault(v, Collections.emptySet())) {
+                if (seen.add(w)) {
+                    queue.add(w);
+                }
+            }
+        }
+        return order;
+    }
+
+    public <R> List<R> mapVertices(Function<? super V, ? extends R> f) {
+        return edges.keySet().stream().map(f).collect(toList());
+    }
+}

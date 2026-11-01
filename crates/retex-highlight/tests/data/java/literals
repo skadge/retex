@@ -1,0 +1,17 @@
+class Literals {
+    // Numbers of every kind.
+    int dec = 1_000_000, oct = 0755, hex = 0xCAFE_BABE, bin = 0b1010;
+    long big = 9_223_372_036_854_775_807L, zero = 0L;
+    float f = 3.14f, g = 1e-3F, h = .5f, i = 2f;
+    double d = 6.022e23, e = 1., x = 0x1.8p1, y = 12e5;
+    char c = 'a', tab = '\t', quote = '\'', uni = '\u00e9', raw = 'é';
+    String s = "escapes: \"quoted\" \\ \n \u0041";
+    String empty = "";
+    boolean yes = true, no = false;
+    Object nothing = null;
+    int[] array = {1, 2, 3};
+    int[][] grid = new int[3][4];
+    /* A block comment
+       on two lines. */
+    @SuppressWarnings("unused") private transient volatile int flags;
+}
