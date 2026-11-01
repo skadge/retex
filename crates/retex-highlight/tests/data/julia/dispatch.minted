@@ -1,0 +1,47 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{abstract}\PYG{+w}{ }\PYG{k}{type} \PYG{k+kt}{Shape}\PYG{+w}{ }\PYG{k}{end}
+\PYG{k}{abstract}\PYG{+w}{ }\PYG{k}{type} \PYG{k+kt}{AbstractPolygon}\PYG{+w}{ }\PYG{o}{\PYGZlt{}:}\PYG{+w}{ }\PYG{k+kt}{Shape}\PYG{+w}{ }\PYG{k}{end}
+
+\PYG{k}{struct} \PYG{k+kt}{Circle}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{o}{\PYGZlt{}:}\PYG{k+kt}{Real}\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{o}{\PYGZlt{}:}\PYG{+w}{ }\PYG{k+kt}{Shape}
+\PYG{+w}{    }\PYG{n}{center}\PYG{o}{::}\PYG{k+kt}{Tuple}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{,}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{    }\PYG{n}{radius}\PYG{o}{::}\PYG{k+kt}{T}
+\PYG{k}{end}
+
+\PYG{k}{mutable}\PYG{+w}{ }\PYG{k}{struct} \PYG{k+kt}{Rectangle}\PYG{+w}{ }\PYG{o}{\PYGZlt{}:}\PYG{+w}{ }\PYG{k+kt}{AbstractPolygon}
+\PYG{+w}{    }\PYG{n}{width}\PYG{o}{::}\PYG{k+kt}{Float64}
+\PYG{+w}{    }\PYG{n}{height}\PYG{o}{::}\PYG{k+kt}{Float64}
+\PYG{k}{end}
+
+\PYG{k}{struct} \PYG{k+kt}{Triangle}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{o}{\PYGZlt{}:}\PYG{+w}{ }\PYG{k+kt}{AbstractPolygon}
+\PYG{+w}{    }\PYG{n}{a}\PYG{o}{::}\PYG{k+kt}{T}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{b}\PYG{o}{::}\PYG{k+kt}{T}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{c}\PYG{o}{::}\PYG{k+kt}{T}
+\PYG{+w}{    }\PYG{k}{function}\PYG{+w}{ }\PYG{k+kt}{Triangle}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}(}\PYG{n}{a}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{b}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c}\PYG{p}{)}\PYG{+w}{ }\PYG{k}{where}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{        }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{b}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{n}{c}\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }\PYG{n}{b}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{c}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{c}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{n}{b}\PYG{+w}{ }\PYG{o}{||}\PYG{+w}{ }\PYG{n}{error}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}not a triangle\PYGZdq{}}\PYG{p}{)}
+\PYG{+w}{        }\PYG{k+kt}{new}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}(}\PYG{n}{a}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{b}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c}\PYG{p}{)}
+\PYG{+w}{    }\PYG{k}{end}
+\PYG{k}{end}
+\PYG{n}{Triangle}\PYG{p}{(}\PYG{n}{a}\PYG{o}{::}\PYG{k+kt}{T}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{b}\PYG{o}{::}\PYG{k+kt}{T}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c}\PYG{o}{::}\PYG{k+kt}{T}\PYG{p}{)}\PYG{+w}{ }\PYG{k}{where}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{o}{\PYGZlt{}:}\PYG{k+kt}{Number}\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kt}{Triangle}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}(}\PYG{n}{a}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{b}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c}\PYG{p}{)}
+
+\PYG{k}{primitive}\PYG{+w}{ }\PYG{k}{type} \PYG{k+kt}{Flags}\PYG{+w}{ }\PYG{l+m+mi}{8}\PYG{+w}{ }\PYG{k}{end}
+
+\PYG{n}{area}\PYG{p}{(}\PYG{n}{c}\PYG{o}{::}\PYG{k+kt}{Circle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nb}{π}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{c}\PYG{o}{.}\PYG{n}{radius}\PYG{o}{\PYGZca{}}\PYG{l+m+mi}{2}
+\PYG{n}{area}\PYG{p}{(}\PYG{n}{r}\PYG{o}{::}\PYG{k+kt}{Rectangle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{r}\PYG{o}{.}\PYG{n}{width}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{r}\PYG{o}{.}\PYG{n}{height}
+\PYG{k}{function}\PYG{+w}{ }\PYG{n}{area}\PYG{p}{(}\PYG{n}{t}\PYG{o}{::}\PYG{k+kt}{Triangle}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{s}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{t}\PYG{o}{.}\PYG{n}{a}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{t}\PYG{o}{.}\PYG{n}{b}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{t}\PYG{o}{.}\PYG{n}{c}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m+mi}{2}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{n}{sqrt}\PYG{p}{(}\PYG{n}{s}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{s}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{t}\PYG{o}{.}\PYG{n}{a}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{s}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{t}\PYG{o}{.}\PYG{n}{b}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{s}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{t}\PYG{o}{.}\PYG{n}{c}\PYG{p}{))}
+\PYG{k}{end}
+\PYG{n}{perimeter}\PYG{p}{(}\PYG{o}{::}\PYG{k+kt}{Shape}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nb}{missing}
+\PYG{n}{perimeter}\PYG{p}{(}\PYG{n}{r}\PYG{o}{::}\PYG{k+kt}{Rectangle}\PYG{p}{)}\PYG{o}{::}\PYG{k+kt}{Float64}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{(}\PYG{n}{r}\PYG{o}{.}\PYG{n}{width}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{r}\PYG{o}{.}\PYG{n}{height}\PYG{p}{)}
+
+\PYG{n}{Base}\PYG{o}{.}\PYG{n}{show}\PYG{p}{(}\PYG{n}{io}\PYG{o}{::}\PYG{k+kt}{IO}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c}\PYG{o}{::}\PYG{k+kt}{Circle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{print}\PYG{p}{(}\PYG{n}{io}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Circle(r=\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c}\PYG{o}{.}\PYG{n}{radius}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{})\PYGZdq{}}\PYG{p}{)}
+\PYG{n}{Base}\PYG{o}{.:+}\PYG{p}{(}\PYG{n}{r}\PYG{o}{::}\PYG{k+kt}{Rectangle}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{s}\PYG{o}{::}\PYG{k+kt}{Rectangle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{Rectangle}\PYG{p}{(}\PYG{n}{r}\PYG{o}{.}\PYG{n}{width}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{s}\PYG{o}{.}\PYG{n}{width}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{max}\PYG{p}{(}\PYG{n}{r}\PYG{o}{.}\PYG{n}{height}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{s}\PYG{o}{.}\PYG{n}{height}\PYG{p}{))}
+\PYG{n}{Base}\PYG{o}{.}\PYG{n}{isless}\PYG{p}{(}\PYG{n}{a}\PYG{o}{::}\PYG{k+kt}{Shape}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{b}\PYG{o}{::}\PYG{k+kt}{Shape}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{isless}\PYG{p}{(}\PYG{n}{area}\PYG{p}{(}\PYG{n}{a}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{area}\PYG{p}{(}\PYG{n}{b}\PYG{p}{))}
+
+\PYG{n}{shapes}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{Shape}\PYG{p}{[}\PYG{n}{Circle}\PYG{p}{((}\PYG{l+m+mi}{0}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{p}{),}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{Rectangle}\PYG{p}{(}\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{3}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{Triangle}\PYG{p}{(}\PYG{l+m+mf}{3.0}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{4.0}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{5.0}\PYG{p}{)]}
+\PYG{k}{for}\PYG{+w}{ }\PYG{n}{s}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{n}{sort}\PYG{p}{(}\PYG{n}{shapes}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{println}\PYG{p}{(}\PYG{n}{rpad}\PYG{p}{(}\PYG{n}{string}\PYG{p}{(}\PYG{n}{typeof}\PYG{p}{(}\PYG{n}{s}\PYG{p}{)),}\PYG{+w}{ }\PYG{l+m+mi}{20}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{area}\PYG{p}{(}\PYG{n}{s}\PYG{p}{))}
+\PYG{k}{end}
+\PYG{n}{total}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{sum}\PYG{p}{(}\PYG{n}{area}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{shapes}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{init}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0.0}\PYG{p}{)}
+\PYG{k}{isa}\PYG{p}{(}\PYG{n}{shapes}\PYG{p}{[}\PYG{l+m+mi}{1}\PYG{p}{],}\PYG{+w}{ }\PYG{n}{Circle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }\PYG{n+nd}{@info}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}first is a circle\PYGZdq{}}\PYG{+w}{ }\PYG{n}{total}
+\PYG{n}{x}\PYG{o}{::}\PYG{k+kt}{Union}\PYG{p}{\PYGZob{}}\PYG{k+kt}{Int}\PYG{p}{,}\PYG{k+kt}{Nothing}\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nb}{nothing}
+\PYG{k}{const}\PYG{+w}{ }\PYG{k+kt}{Point2}\PYG{p}{\PYGZob{}}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kt}{NTuple}\PYG{p}{\PYGZob{}}\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{k+kt}{T}\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{k}{where}\PYG{+w}{ }\PYG{k+kt}{T}
+\end{MintedVerbatim}

@@ -1,0 +1,47 @@
+using LinearAlgebra
+
+"""
+    lu_nopivot(A) -> (L, U)
+
+LU factorization without pivoting, ``A = LU``.
+"""
+function lu_nopivot(A::AbstractMatrix{T}) where {T<:AbstractFloat}
+    n = size(A, 1)
+    size(A, 2) == n || throw(DimensionMismatch("matrix is not square"))
+    L = Matrix{T}(I, n, n)
+    U = copy(A)
+    @inbounds for k in 1:n-1
+        for i in k+1:n
+            L[i, k] = U[i, k] / U[k, k]
+            U[i, k:end] .-= L[i, k] .* U[k, k:end]
+        end
+    end
+    return LowerTriangular(L), UpperTriangular(U)
+end
+
+A = [4.0 3 0; 3 4 -1; 0 -1 4]
+b = [24.0, 30, -24]
+L, U = lu_nopivot(A)
+@assert L * U ≈ A
+x = U \ (L \ b)
+r = A * x - b
+println("residual: ", norm(r), " cond: ", cond(A))
+
+# Power iteration for the dominant eigenvalue
+function power_iteration(A; tol = 1e-12, maxiter = 10_000)
+    v = normalize!(rand(size(A, 1)))
+    λ = zero(eltype(A))
+    for _ = 1:maxiter
+        w = A * v
+        λnew = v' * w
+        normalize!(w)
+        abs(λnew - λ) < tol && return λnew, w
+        λ, v = λnew, w
+    end
+    @warn "no convergence after $maxiter iterations"
+    return λ, v
+end
+
+λ, v = power_iteration(Symmetric(A))
+Q, R = qr(A)
+@show λ eigvals(A)[end] diag(R) Q'Q ≈ I

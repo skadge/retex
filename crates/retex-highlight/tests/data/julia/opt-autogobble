@@ -1,0 +1,11 @@
+        # Monte Carlo estimate of π
+        function estimate_pi(n::Int)
+            hits = 0
+            for _ in 1:n
+                x, y = rand(), rand()
+                hits += x^2 + y^2 ≤ 1
+            end
+            return 4hits / n
+        end
+
+        @time estimate_pi(10^7)

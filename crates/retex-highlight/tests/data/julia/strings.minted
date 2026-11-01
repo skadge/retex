@@ -1,0 +1,42 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{using}\PYG{+w}{ }\PYG{n}{Printf}
+
+\PYG{n}{name}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Julia\PYGZdq{}}
+\PYG{n}{greeting}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Hello, }\PYG{l+s+si}{\PYGZdl{}name!}\PYG{l+s}{ 1 + 2 = }\PYG{l+s+si}{\PYGZdl{}}\PYG{p}{(}\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{)}\PYG{l+s}{, escaped }\PYG{l+s+se}{\PYGZbs{}\PYGZdl{}}\PYG{l+s}{name and }\PYG{l+s+se}{\PYGZbs{}\PYGZdq{}}\PYG{l+s}{quotes}\PYG{l+s+se}{\PYGZbs{}\PYGZdq{}\PYGZbs{}n}\PYG{l+s}{\PYGZdq{}}
+\PYG{n}{multi}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s}{    Indented triple\PYGZhy{}quoted string with }\PYG{l+s+si}{\PYGZdl{}name}\PYG{l+s}{,}
+\PYG{l+s}{    a \PYGZdq{}quote\PYGZdq{} inside and }\PYG{l+s+si}{\PYGZdl{}}\PYG{p}{(}\PYG{n}{uppercase}\PYG{p}{(}\PYG{n}{name}\PYG{p}{))}\PYG{l+s}{.}
+\PYG{l+s}{    \PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{n}{path}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sa}{raw}\PYG{l+s}{\PYGZdq{}C:\PYGZbs{}Users\PYGZbs{}data\PYGZbs{}file.csv\PYGZdq{}}
+\PYG{n}{pattern}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sa}{r}\PYG{l+s+sr}{\PYGZdq{}\PYGZca{}(}\PYG{err}{\PYGZbs{}}\PYG{l+s+sr}{d+)}\PYG{err}{\PYGZbs{}}\PYG{l+s+sr}{s*([a\PYGZhy{}z]+)\PYGZdl{}\PYGZdq{}}\PYG{l+s+sa}{i}
+\PYG{n}{m}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{match}\PYG{p}{(}\PYG{n}{pattern}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}42 Apples\PYGZdq{}}\PYG{p}{)}
+\PYG{n}{m}\PYG{+w}{ }\PYG{o}{===}\PYG{+w}{ }\PYG{n+nb}{nothing}\PYG{+w}{ }\PYG{o}{||}\PYG{+w}{ }\PYG{n}{println}\PYG{p}{(}\PYG{n}{m}\PYG{p}{[}\PYG{l+m+mi}{1}\PYG{p}{],}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{} / \PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{m}\PYG{o}{.}\PYG{n}{captures}\PYG{p}{[}\PYG{l+m+mi}{2}\PYG{p}{])}
+\PYG{n}{bytes}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sa}{b}\PYG{l+s}{\PYGZdq{}}\PYG{l+s+se}{\PYGZbs{}x00\PYGZbs{}xff}\PYG{l+s}{\PYGZdq{}}
+\PYG{n}{ver}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sa}{v}\PYG{l+s}{\PYGZdq{}1.10.0\PYGZdq{}}
+\PYG{n}{html\PYGZus{}str}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sa}{html}\PYG{l+s}{\PYGZdq{}\PYGZlt{}b\PYGZgt{}bold\PYGZlt{}/b\PYGZgt{}\PYGZdq{}}
+\PYG{n}{s}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}unicode: }\PYG{l+s+se}{\PYGZbs{}u03b1\PYGZbs{}U1F600}\PYG{l+s}{, octal }\PYG{l+s+se}{\PYGZbs{}101}\PYG{l+s}{, tab}\PYG{l+s+se}{\PYGZbs{}t}\PYG{l+s}{end\PYGZdq{}}
+\PYG{n}{c1}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c2}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{c3}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sc}{\PYGZsq{}a\PYGZsq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s+sc}{\PYGZsq{}\PYGZbs{}n\PYGZsq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s+sc}{\PYGZsq{}\PYGZbs{}u2200\PYGZsq{}}
+\PYG{n+nd}{@printf}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}}\PYG{l+s+si}{\PYGZpc{}5.2f}\PYG{l+s}{ }\PYG{l+s+si}{\PYGZpc{}\PYGZhy{}8s}\PYG{l+s}{ }\PYG{l+s+si}{\PYGZpc{}d\PYGZpc{}\PYGZpc{}}\PYG{l+s+se}{\PYGZbs{}n}\PYG{l+s}{\PYGZdq{}}\PYG{+w}{ }\PYG{l+m+mf}{3.14159}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}pi\PYGZdq{}}\PYG{+w}{ }\PYG{l+m+mi}{99}
+\PYG{n+nd}{@sprintf}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}}\PYG{l+s+si}{\PYGZpc{}08.3e}\PYG{l+s}{\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{12345.678}\PYG{p}{)}
+\PYG{n}{cmd}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sb}{`ls \PYGZhy{}l }\PYG{l+s+si}{\PYGZdl{}path}\PYG{l+s+sb}{`}
+\PYG{n}{run}\PYG{p}{(}\PYG{l+s+sb}{`echo }\PYG{l+s+si}{\PYGZdl{}}\PYG{p}{(}\PYG{n}{name}\PYG{p}{)}\PYG{l+s+sb}{`}\PYG{p}{)}
+\PYG{l+s+sa}{md}\PYG{l+s}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s}{\PYGZsh{} Title}
+\PYG{l+s}{Some *markdown* with }\PYG{l+s+si}{\PYGZdl{}x}
+\PYG{l+s}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{n}{sym}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+ss}{:symbol}
+\PYG{n}{ex}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{o}{:}\PYG{p}{(}\PYG{n}{a}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{b}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{c}\PYG{p}{)}
+\PYG{n}{q}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k}{quote}
+\PYG{+w}{    }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{o}{\PYGZdl{}}\PYG{n}{sym}
+\PYG{k}{end}
+\PYG{k}{macro}\PYG{+w}{ }\PYG{n}{twice}\PYG{p}{(}\PYG{n}{ex}\PYG{p}{)}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{k}{quote}
+\PYG{+w}{        }\PYG{o}{\PYGZdl{}}\PYG{p}{(}\PYG{n}{esc}\PYG{p}{(}\PYG{n}{ex}\PYG{p}{))}
+\PYG{+w}{        }\PYG{o}{\PYGZdl{}}\PYG{p}{(}\PYG{n}{esc}\PYG{p}{(}\PYG{n}{ex}\PYG{p}{))}
+\PYG{+w}{    }\PYG{k}{end}
+\PYG{k}{end}
+\PYG{n+nd}{@twice}\PYG{+w}{ }\PYG{n}{println}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}hi\PYGZdq{}}\PYG{p}{)}
+\PYG{n}{Meta}\PYG{o}{.}\PYG{n}{parse}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}1 + 2\PYGZdq{}}\PYG{p}{)}\PYG{+w}{ }\PYG{k}{isa}\PYG{+w}{ }\PYG{k+kt}{Expr}
+\PYG{n}{join}\PYG{p}{([}\PYG{l+s}{\PYGZdq{}a\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}b\PYGZdq{}}\PYG{p}{],}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}, \PYGZdq{}}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}!\PYGZdq{}}
+\PYG{l+s}{\PYGZdq{}\PYGZdq{}\PYGZdq{}Triple\PYGZdq{}\PYGZdq{}\PYGZdq{}}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}x\PYGZdq{}}\PYG{l+s+sa}{suffix}
+\end{MintedVerbatim}

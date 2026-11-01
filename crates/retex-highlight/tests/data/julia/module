@@ -1,0 +1,48 @@
+module Particles
+
+export Particle, step!, kinetic_energy
+
+using StaticArrays
+import Base: show, +
+using Random: AbstractRNG, default_rng
+
+const G = 6.674_30e-11
+const Vec3 = SVector{3,Float64}
+
+Base.@kwdef mutable struct Particle
+    pos::Vec3 = zero(Vec3)
+    vel::Vec3 = zero(Vec3)
+    mass::Float64 = 1.0
+end
+
+kinetic_energy(p::Particle) = 0.5 * p.mass * sum(abs2, p.vel)
+
+"""
+    step!(ps, dt)
+
+Advances the particles by one leapfrog step of length `dt`.
+"""
+function step!(ps::Vector{Particle}, dt::Real)
+    n = length(ps)
+    acc = fill(zero(Vec3), n)
+    Threads.@threads for i in 1:n
+        for j in 1:n
+            i == j && continue
+            d = ps[j].pos - ps[i].pos
+            acc[i] += G * ps[j].mass * d / (sum(abs2, d) + eps())^(3 / 2)
+        end
+    end
+    for (p, a) in zip(ps, acc)
+        p.vel += a * dt
+        p.pos += p.vel * dt
+    end
+    return ps
+end
+
+function random_particles(n::Integer; rng::AbstractRNG = default_rng())
+    return [Particle(pos = randn(rng, Vec3), mass = rand(rng)) for _ in 1:n]
+end
+
+show(io::IO, p::Particle) = print(io, "Particle(m = $(p.mass))")
+
+end # module

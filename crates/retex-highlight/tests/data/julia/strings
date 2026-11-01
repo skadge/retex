@@ -1,0 +1,40 @@
+using Printf
+
+name = "Julia"
+greeting = "Hello, $name! 1 + 2 = $(1 + 2), escaped \$name and \"quotes\"\n"
+multi = """
+    Indented triple-quoted string with $name,
+    a "quote" inside and $(uppercase(name)).
+    """
+path = raw"C:\Users\data\file.csv"
+pattern = r"^(\d+)\s*([a-z]+)$"i
+m = match(pattern, "42 Apples")
+m === nothing || println(m[1], " / ", m.captures[2])
+bytes = b"\x00\xff"
+ver = v"1.10.0"
+html_str = html"<b>bold</b>"
+s = "unicode: \u03b1\U1F600, octal \101, tab\tend"
+c1, c2, c3 = 'a', '\n', '\u2200'
+@printf "%5.2f %-8s %d%%\n" 3.14159 "pi" 99
+@sprintf("%08.3e", 12345.678)
+cmd = `ls -l $path`
+run(`echo $(name)`)
+md"""
+# Title
+Some *markdown* with $x
+"""
+sym = :symbol
+ex = :(a + b * c)
+q = quote
+    x = $sym
+end
+macro twice(ex)
+    return quote
+        $(esc(ex))
+        $(esc(ex))
+    end
+end
+@twice println("hi")
+Meta.parse("1 + 2") isa Expr
+join(["a", "b"], ", ") * "!"
+"""Triple""" * "x"suffix

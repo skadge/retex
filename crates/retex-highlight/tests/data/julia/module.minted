@@ -1,0 +1,50 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{module}\PYG{+w}{ }\PYG{n}{Particles}
+
+\PYG{k}{export}\PYG{+w}{ }\PYG{n}{Particle}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{step!}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{kinetic\PYGZus{}energy}
+
+\PYG{k}{using}\PYG{+w}{ }\PYG{n}{StaticArrays}
+\PYG{k}{import}\PYG{+w}{ }\PYG{n}{Base}\PYG{o}{:}\PYG{+w}{ }\PYG{n}{show}\PYG{p}{,}\PYG{+w}{ }\PYG{o}{+}
+\PYG{k}{using}\PYG{+w}{ }\PYG{n}{Random}\PYG{o}{:}\PYG{+w}{ }\PYG{n}{AbstractRNG}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{default\PYGZus{}rng}
+
+\PYG{k}{const}\PYG{+w}{ }\PYG{n}{G}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{6.674\PYGZus{}30e\PYGZhy{}11}
+\PYG{k}{const}\PYG{+w}{ }\PYG{n}{Vec3}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kt}{SVector}\PYG{p}{\PYGZob{}}\PYG{l+m+mi}{3}\PYG{p}{,}\PYG{k+kt}{Float64}\PYG{p}{\PYGZcb{}}
+
+\PYG{n}{Base}\PYG{o}{.}\PYG{n+nd}{@kwdef}\PYG{+w}{ }\PYG{k}{mutable}\PYG{+w}{ }\PYG{k}{struct} \PYG{k+kt}{Particle}
+\PYG{+w}{    }\PYG{n}{pos}\PYG{o}{::}\PYG{k+kt}{Vec3}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{zero}\PYG{p}{(}\PYG{n}{Vec3}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{vel}\PYG{o}{::}\PYG{k+kt}{Vec3}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{zero}\PYG{p}{(}\PYG{n}{Vec3}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{mass}\PYG{o}{::}\PYG{k+kt}{Float64}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1.0}
+\PYG{k}{end}
+
+\PYG{n}{kinetic\PYGZus{}energy}\PYG{p}{(}\PYG{n}{p}\PYG{o}{::}\PYG{k+kt}{Particle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0.5}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{p}\PYG{o}{.}\PYG{n}{mass}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{sum}\PYG{p}{(}\PYG{n}{abs2}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{p}\PYG{o}{.}\PYG{n}{vel}\PYG{p}{)}
+
+\PYG{l+s}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s}{    step!(ps, dt)}
+
+\PYG{l+s}{Advances the particles by one leapfrog step of length `dt`.}
+\PYG{l+s}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{k}{function}\PYG{+w}{ }\PYG{n}{step!}\PYG{p}{(}\PYG{n}{ps}\PYG{o}{::}\PYG{k+kt}{Vector}\PYG{p}{\PYGZob{}}\PYG{k+kt}{Particle}\PYG{p}{\PYGZcb{},}\PYG{+w}{ }\PYG{n}{dt}\PYG{o}{::}\PYG{k+kt}{Real}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{n}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{length}\PYG{p}{(}\PYG{n}{ps}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{acc}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{fill}\PYG{p}{(}\PYG{n}{zero}\PYG{p}{(}\PYG{n}{Vec3}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{n}\PYG{p}{)}
+\PYG{+w}{    }\PYG{n}{Threads}\PYG{o}{.}\PYG{n+nd}{@threads}\PYG{+w}{ }\PYG{k}{for}\PYG{+w}{ }\PYG{n}{i}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{o}{:}\PYG{n}{n}
+\PYG{+w}{        }\PYG{k}{for}\PYG{+w}{ }\PYG{n}{j}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{o}{:}\PYG{n}{n}
+\PYG{+w}{            }\PYG{n}{i}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{n}{j}\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }\PYG{k}{continue}
+\PYG{+w}{            }\PYG{n}{d}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{ps}\PYG{p}{[}\PYG{n}{j}\PYG{p}{]}\PYG{o}{.}\PYG{n}{pos}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{ps}\PYG{p}{[}\PYG{n}{i}\PYG{p}{]}\PYG{o}{.}\PYG{n}{pos}
+\PYG{+w}{            }\PYG{n}{acc}\PYG{p}{[}\PYG{n}{i}\PYG{p}{]}\PYG{+w}{ }\PYG{o}{+=}\PYG{+w}{ }\PYG{n}{G}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{ps}\PYG{p}{[}\PYG{n}{j}\PYG{p}{]}\PYG{o}{.}\PYG{n}{mass}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{d}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{sum}\PYG{p}{(}\PYG{n}{abs2}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{d}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{eps}\PYG{p}{())}\PYG{o}{\PYGZca{}}\PYG{p}{(}\PYG{l+m+mi}{3}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{)}
+\PYG{+w}{        }\PYG{k}{end}
+\PYG{+w}{    }\PYG{k}{end}
+\PYG{+w}{    }\PYG{k}{for}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{p}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{a}\PYG{p}{)}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{n}{zip}\PYG{p}{(}\PYG{n}{ps}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{acc}\PYG{p}{)}
+\PYG{+w}{        }\PYG{n}{p}\PYG{o}{.}\PYG{n}{vel}\PYG{+w}{ }\PYG{o}{+=}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{dt}
+\PYG{+w}{        }\PYG{n}{p}\PYG{o}{.}\PYG{n}{pos}\PYG{+w}{ }\PYG{o}{+=}\PYG{+w}{ }\PYG{n}{p}\PYG{o}{.}\PYG{n}{vel}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{dt}
+\PYG{+w}{    }\PYG{k}{end}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{n}{ps}
+\PYG{k}{end}
+
+\PYG{k}{function}\PYG{+w}{ }\PYG{n}{random\PYGZus{}particles}\PYG{p}{(}\PYG{n}{n}\PYG{o}{::}\PYG{k+kt}{Integer}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{rng}\PYG{o}{::}\PYG{k+kt}{AbstractRNG}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{default\PYGZus{}rng}\PYG{p}{())}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{p}{[}\PYG{n}{Particle}\PYG{p}{(}\PYG{n}{pos}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{randn}\PYG{p}{(}\PYG{n}{rng}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{Vec3}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{mass}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{rand}\PYG{p}{(}\PYG{n}{rng}\PYG{p}{))}\PYG{+w}{ }\PYG{k}{for}\PYG{+w}{ }\PYG{n}{\PYGZus{}}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{o}{:}\PYG{n}{n}\PYG{p}{]}
+\PYG{k}{end}
+
+\PYG{n}{show}\PYG{p}{(}\PYG{n}{io}\PYG{o}{::}\PYG{k+kt}{IO}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{p}\PYG{o}{::}\PYG{k+kt}{Particle}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{print}\PYG{p}{(}\PYG{n}{io}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Particle(m = }\PYG{l+s+si}{\PYGZdl{}}\PYG{p}{(}\PYG{n}{p}\PYG{o}{.}\PYG{n}{mass}\PYG{p}{)}\PYG{l+s}{)\PYGZdq{}}\PYG{p}{)}
+
+\PYG{k}{end}\PYG{+w}{ }\PYG{c}{\PYGZsh{} module}
+\end{MintedVerbatim}

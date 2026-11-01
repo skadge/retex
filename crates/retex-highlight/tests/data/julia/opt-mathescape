@@ -1,0 +1,9 @@
+# Gradient descent: $x_{k+1} = x_k - \eta \nabla f(x_k)$
+function gd(∇f, x; η = 0.1, iters = 100)
+    for k in 1:iters
+        x -= η * ∇f(x)   # $\eta$ fixed, cost $O(n)$ per step
+    end
+    #= not math: $a$ in a block comment =#
+    return x   # "$x" stays as is
+end
+gd(x -> 2x, 1.0)

@@ -1,0 +1,11 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{c}{\PYGZsh{} Gradient descent: $x_{k+1} = x_k - \eta \nabla f(x_k)$}
+\PYG{k}{function}\PYG{+w}{ }\PYG{n}{gd}\PYG{p}{(}\PYG{n}{∇f}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{η}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0.1}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{iters}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{100}\PYG{p}{)}
+\PYG{+w}{    }\PYG{k}{for}\PYG{+w}{ }\PYG{n}{k}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{o}{:}\PYG{n}{iters}
+\PYG{+w}{        }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{\PYGZhy{}=}\PYG{+w}{ }\PYG{n}{η}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{∇f}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}\PYG{+w}{   }\PYG{c}{\PYGZsh{} $\eta$ fixed, cost $O(n)$ per step}
+\PYG{+w}{    }\PYG{k}{end}
+\PYG{+w}{    }\PYG{c+cm}{\PYGZsh{}= not math: $a$ in a block comment =\PYGZsh{}}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{   }\PYG{c}{\PYGZsh{} \PYGZdq{}$x" stays as is}
+\PYG{k}{end}
+\PYG{n}{gd}\PYG{p}{(}\PYG{n}{x}\PYG{+w}{ }\PYG{o}{\PYGZhy{}\PYGZgt{}}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{1.0}\PYG{p}{)}
+\end{MintedVerbatim}

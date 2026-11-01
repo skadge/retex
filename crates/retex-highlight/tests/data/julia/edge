@@ -1,0 +1,30 @@
+#= A block comment
+   #= nested =# still in it
+=#
+n = 1_000_000 + 0x1f + 0b1010 + 0o17 + 0xdead_beef
+f = 1e-3 + 1E5 + 1f0 + 2.5f-3 + .5 + 1. + 0x1.8p3 + 1_000.000_1
+z = 2im + 3.0im + 1.5e3im
+r = 1:n; s = 1:2:n; t = 1.0:0.5:2.0
+u = a'b' + a' * b'' + (a)' + x[1]'
+chars = ('x', '\'', '\\', '"', '\x41', '\u00e9')
+ok = a ? b : c
+v = x[end÷2:end]
+y = x -> x^2 + 1
+(a, b) -> a + b
+function (f::Foo)(x)  # a callable struct
+    f.k * x
+end
+@inline g(x)::Int = x
+@generated h(x) = :(x)
+@. x = y + 1
+@inbounds @simd for i in eachindex(x)
+    x[i] *= 2
+end
+if x < 0 println("neg") elseif x == 0 println("zero") else println("pos") end
+x !== nothing && x != 0 || error("bad")
+a <: b, A >: B, T <: Real, Int <: Integer
+a = [1 2; 3 4]; a[:, 1]; :x; :(:)
+Foo{T}() where T = 1
+x = (; a = 1, b = 2)
+1 + 2 # comment at the end
+Dict{String, Vector{Int}}()

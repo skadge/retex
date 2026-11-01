@@ -1,0 +1,36 @@
+using DifferentialEquations, Plots
+using LinearAlgebra: norm
+
+# The Lorenz system, in place (note the `!`).
+function lorenz!(du, u, p, t)
+    σ, ρ, β = p
+    du[1] = σ * (u[2] - u[1])
+    du[2] = u[1] * (ρ - u[3]) - u[2]
+    du[3] = u[1] * u[2] - β * u[3]
+    return nothing
+end
+
+u0 = [1.0, 0.0, 0.0]
+tspan = (0.0, 100.0)
+p = (10.0, 28.0, 8 / 3)
+prob = ODEProblem(lorenz!, u0, tspan, p)
+sol = solve(prob, Tsit5(); reltol = 1e-8, abstol = 1e-10)
+
+println("Solved with $(length(sol.t)) steps, final norm ", norm(sol.u[end]))
+plot(sol, idxs = (1, 2, 3), lw = 0.5, legend = false,
+     xlabel = "x", ylabel = "y", zlabel = "z")
+savefig("lorenz.pdf")
+
+# Explicit Euler, by hand
+function euler(f, u0::Vector{Float64}, tspan::Tuple, h::Real)
+    t0, t1 = tspan
+    n = ceil(Int, (t1 - t0) / h)
+    us = Vector{typeof(u0)}(undef, n + 1)
+    us[1] = copy(u0)
+    for k in 1:n
+        du = similar(u0)
+        f(du, us[k], p, t0 + (k - 1) * h)
+        us[k+1] = us[k] .+ h .* du
+    end
+    return us
+end

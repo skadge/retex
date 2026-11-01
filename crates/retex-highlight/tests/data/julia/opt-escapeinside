@@ -1,0 +1,15 @@
+function newton(f, f′, x₀; tol = 1e-10)
+    x = x₀   |\label{init}|
+    for k in 1:100
+        Δ = f(x) / f′(x)   # step |$\Delta_k$|
+        x -= Δ
+        abs(Δ) < tol && return x, k   |\label{line:stop}|
+    end
+    error("no convergence: |not escaped|")
+end
+
+root, iters = newton(x -> x^2 - 2, x -> 2x, 1.0)
+|\textbf{struct}| Point{T} <: Any
+    x::|\emph{T}|
+end
+println("√2 ≈ $root after $iters steps")

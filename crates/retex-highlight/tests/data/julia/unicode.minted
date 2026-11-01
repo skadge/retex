@@ -1,0 +1,24 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c}{\PYGZsh{} Unicode in identifiers and operators}
+\PYG{k}{const}\PYG{+w}{ }\PYG{n}{ε₀}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{8.854\PYGZus{}187\PYGZus{}8128e\PYGZhy{}12}\PYG{+w}{   }\PYG{c}{\PYGZsh{} F/m}
+\PYG{k}{const}\PYG{+w}{ }\PYG{n}{μ₀}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{4}\PYG{n+nb}{π}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{l+m+mf}{1e\PYGZhy{}7}
+\PYG{n}{c}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{o}{√}\PYG{p}{(}\PYG{n}{ε₀}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{μ₀}\PYG{p}{)}
+
+\PYG{n}{x̄}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{sum}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{n}{length}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{)}
+\PYG{n}{σ²}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{sum}\PYG{p}{((}\PYG{n}{xs}\PYG{+w}{ }\PYG{o}{.\PYGZhy{}}\PYG{+w}{ }\PYG{n}{x̄}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{))}\PYG{+w}{ }\PYG{o}{.\PYGZca{}}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{length}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{)}
+\PYG{n}{∇f}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{n}{x}
+
+\PYG{n}{δ}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1e\PYGZhy{}3}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{α′}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0.5}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{β₁}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{β₂}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0.9}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{0.999}
+\PYG{n}{xs}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{[}\PYG{l+m+mf}{0.1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{0.4}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{0.35}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{0.8}\PYG{p}{]}
+\PYG{n+nd}{@assert}\PYG{+w}{ }\PYG{n}{all}\PYG{p}{(}\PYG{l+m+mi}{0}\PYG{+w}{ }\PYG{o}{≤}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{≤}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{k}{for}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{n}{xs}\PYG{p}{)}
+\PYG{n+nd}{@assert}\PYG{+w}{ }\PYG{n}{x̄}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{≈}\PYG{+w}{ }\PYG{l+m+mf}{0.4125}\PYG{+w}{ }\PYG{n}{atol}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1e\PYGZhy{}12}
+\PYG{n}{println}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}σ² = \PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{σ²}\PYG{p}{(}\PYG{n}{xs}\PYG{p}{),}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}, c ≈ \PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{round}\PYG{p}{(}\PYG{n}{c}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{sigdigits}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{4}\PYG{p}{))}
+
+\PYG{n}{A}\PYG{+w}{ }\PYG{o}{∪}\PYG{+w}{ }\PYG{n}{B}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{A}\PYG{+w}{ }\PYG{o}{∩}\PYG{+w}{ }\PYG{n}{B}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{∈}\PYG{+w}{ }\PYG{n}{A}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{b}\PYG{+w}{ }\PYG{o}{∉}\PYG{+w}{ }\PYG{n}{B}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{A}\PYG{+w}{ }\PYG{o}{⊆}\PYG{+w}{ }\PYG{n}{B}
+\PYG{n}{u}\PYG{+w}{ }\PYG{o}{⋅}\PYG{+w}{ }\PYG{n}{v}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{u}\PYG{+w}{ }\PYG{o}{×}\PYG{+w}{ }\PYG{n}{v}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{kron}\PYG{p}{(}\PYG{n}{A}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{B}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{n}{A}\PYG{+w}{ }\PYG{o}{⊗}\PYG{+w}{ }\PYG{n}{B}
+\PYG{n}{f}\PYG{+w}{ }\PYG{o}{∘}\PYG{+w}{ }\PYG{n}{g}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{÷}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{⊻}\PYG{+w}{ }\PYG{n}{y}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{≠}\PYG{+w}{ }\PYG{n}{b}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{o}{≡}\PYG{+w}{ }\PYG{n}{b}\PYG{p}{,}\PYG{+w}{ }\PYG{o}{¬}\PYG{n}{p}
+\PYG{n}{x}\PYG{+w}{ }\PYG{o}{.≤}\PYG{+w}{ }\PYG{n}{y}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{.÷=}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{z₁}\PYG{+w}{ }\PYG{o}{⊕₁}\PYG{+w}{ }\PYG{n}{z₂}
+\PYG{n}{x}\PYG{+w}{ }\PYG{o}{→}\PYG{+w}{ }\PYG{n}{y}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{∀}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{∑}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{sum}
+\PYG{n+nb}{ℯ}\PYG{o}{\PYGZca{}}\PYG{p}{(}\PYG{n+nb}{im}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nb}{π}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{o}{≈}\PYG{+w}{ }\PYG{l+m+mi}{0}
+\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{o}{±}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{o}{∓}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{+w}{ }\PYG{o}{≥}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{+w}{ }\PYG{o}{≥}\PYG{+w}{ }\PYG{l+m+mi}{0}
+\end{MintedVerbatim}
