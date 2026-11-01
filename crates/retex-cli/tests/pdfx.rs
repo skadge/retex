@@ -1,4 +1,5 @@
-//! `--pdfx`: the document's PDF made a PDF/X for the press.
+//! `--output-format=pdf-x4`, `pdf-x1a`: the document's PDF made a
+//! PDF/X for the press.
 
 use std::path::Path;
 use std::process::Command;
@@ -34,7 +35,7 @@ fn pdf_x4_identification_and_rgb_tagged_as_srgb() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
-    let messages = build(&dir, "x4", DOC, &["--pdfx=x-4"]);
+    let messages = build(&dir, "x4", DOC, &["--output-format=pdf-x4"]);
     assert!(!messages.contains("error"), "{messages}");
     let data = std::fs::read(dir.join("x4.pdf")).unwrap();
     assert!(data.starts_with(b"%PDF-1.6\n"));
@@ -79,9 +80,9 @@ fn pdf_x4_identification_and_rgb_tagged_as_srgb() {
     assert_eq!(rgb[0], Object::Name(b"ICCBased".to_vec()));
 
     // An unknown variant is reported.
-    let messages = build(&dir, "x9", DOC, &["--pdfx=x-9"]);
+    let messages = build(&dir, "x9", DOC, &["--output-format=pdf-x9"]);
     assert!(
-        messages.contains("unknown PDF/X variant 'x-9'"),
+        messages.contains("bad output format 'pdf-x9'"),
         "{messages}"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -129,7 +130,7 @@ fn pdf_x1a_cmyk_and_no_transparency() {
           \\node at (6,-1) {After the transparency};\n\
         \\end{tikzpicture}\n\
         \\end{document}\n";
-    let messages = build(&dir, "x1a", doc, &["--pdfx=x-1a"]);
+    let messages = build(&dir, "x1a", doc, &["--output-format=pdf-x1a"]);
     assert!(!messages.contains("error"), "{messages}");
     assert!(
         messages.contains("transparency flattened: 1 region"),

@@ -1,5 +1,6 @@
-//! `--pdfx=x-4` (or `x-1a`): the document's PDF made into a PDF/X for
-//! the press (retex-pdfx), once the last pass has written it.
+//! `--output-format=pdf-x4` (or `pdf-x1a`): the document's PDF made
+//! into a PDF/X for the press (retex-pdfx), once the last pass has
+//! written it.
 //!
 //! The output intent is TeX Live's `FOGRA39L_coated.icc` (from the
 //! colorprofiles package, free to embed) unless `--output-intent=FILE.icc`
@@ -13,8 +14,7 @@ use retex_pdfx::{Options, Variant};
 
 use crate::cmdline::Args;
 
-/// The variant `--pdfx` asks for, if any (an unknown one is reported by
-/// [`make`]).
+/// Whether a PDF/X is asked for.
 pub fn wanted(args: &Args) -> bool {
     args.pdfx.is_some()
 }
@@ -34,7 +34,7 @@ pub fn make(pdf: &Path, args: &Args, main: &str) -> Vec<Diagnostic> {
     let Some(variant) = Variant::parse(asked) else {
         return problem(
             format!("unknown PDF/X variant '{asked}'"),
-            "use --pdfx=x-4 or --pdfx=x-1a",
+            "use -output-format=pdf-x4 or -output-format=pdf-x1a",
         );
     };
     let mut kopts = retex_kpath::Options::lualatex();

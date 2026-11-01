@@ -18,5 +18,5 @@ that printers ask for.
   and laid over the page as CMYK images, while text and drawings above
   the last transparent object stay vectors.
 
-`retex --pdfx=x-4 doc.tex` (or `--pdfx=x-1a`) runs it on the document's
+`retex --output-format=pdf-x4 doc.tex` (or `pdf-x1a`) runs it on the document's
 PDF.

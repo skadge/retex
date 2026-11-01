@@ -517,10 +517,7 @@ Build:
   --open                 open the PDF in the viewer after the first good build
   --accessible           a tagged, accessible PDF (PDF/UA-2) with LaTeX's
                          tagging, and checks of what screen readers need
-  --pdfx=x-4|x-1a        a PDF/X for the press: output intent, metadata,
-                         page boxes; RGB tagged as sRGB (x-4), or colour in
-                         CMYK and transparency flattened (x-1a)
-  --output-intent=FILE   the PDF/X's printing condition, a CMYK ICC profile
+  --output-intent=FILE   a PDF/X's printing condition, a CMYK ICC profile
                          (default: FOGRA39L_coated.icc from TeX Live)
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
@@ -532,7 +529,9 @@ Build:
   -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
                          OpenDocument presentation), odt (an OpenDocument
                          text document), html or md (Markdown and a
-                         directory of pictures); the last four experimental
+                         directory of pictures; these four experimental);
+                         pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
+                         (an accessible PDF, as --accessible)
   -draftmode             typeset without writing the PDF
 Files:
   -output-directory=DIR  write all output files to DIR

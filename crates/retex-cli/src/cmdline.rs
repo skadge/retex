@@ -149,8 +149,8 @@ pub struct Args {
     /// `--accessible`: a tagged PDF (PDF/UA-2) for a document that does not
     /// ask for one, and the accessibility checks.
     pub accessible: bool,
-    /// `--pdfx=VARIANT`: the PDF made a PDF/X (`x-4`, `x-1a`) for the
-    /// press.
+    /// `--output-format=pdf-x4` (or `pdf-x1a`): the PDF made a PDF/X for
+    /// the press, of this variant (`x-4`, `x-1a`).
     pub pdfx: Option<String>,
     /// `--output-intent=FILE.icc`: the PDF/X's output intent profile.
     pub output_intent: Option<String>,
@@ -244,7 +244,6 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("notify", Arg::No),
     ("open", Arg::No),
     ("accessible", Arg::No),
-    ("pdfx", Arg::Required),
     ("output-intent", Arg::Required),
     ("symbols", Arg::No),
     ("color", Arg::Required),
@@ -378,7 +377,6 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "notify" => a.notify = true,
         "open" => a.open = true,
         "accessible" => a.accessible = true,
-        "pdfx" => a.pdfx = Some(v()),
         "output-intent" => a.output_intent = Some(v()),
         "symbols" => a.symbols = true,
         "quiet" => a.quiet = true,
@@ -465,6 +463,19 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "odt" => OutputFormat::Odt,
                 "html" => OutputFormat::Html,
                 "md" | "markdown" => OutputFormat::Markdown,
+                // PDF for the press, and accessible PDF: PDF all the same.
+                f if f
+                    .strip_prefix("pdf")
+                    .and_then(retex_pdfx::Variant::parse)
+                    .is_some() =>
+                {
+                    a.pdfx = Some(f["pdf".len()..].trim_start_matches(['-', '/']).to_owned());
+                    OutputFormat::Pdf
+                }
+                "pdf-ua" | "pdf/ua" | "pdfua" => {
+                    a.accessible = true;
+                    OutputFormat::Pdf
+                }
                 // luatex: "bad output format" and PDF.
                 other => {
                     a.warnings.push(format!("bad output format '{other}'"));
