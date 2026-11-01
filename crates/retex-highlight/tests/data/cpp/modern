@@ -1,0 +1,36 @@
+#include <optional>
+#include <variant>
+
+enum class Color : unsigned char { Red, Green, Blue };
+enum struct Direction { North, South };
+enum Legacy { A, B };
+
+[[nodiscard]] constexpr int square(int x) noexcept { return x * x; }
+
+struct [[deprecated("use Point3")]] Point { int x, y; };
+
+consteval int answer() { return 42; }
+constinit thread_local int tls = 0;
+static_assert(square(3) == 9, "math works");
+
+std::optional<int> parse(std::string_view s)
+{
+    if (s.empty())
+        return std::nullopt;
+    int value = 0;
+    for (char c : s) {
+        if (c < '0' || c > '9')
+            return {};
+        value = value * 10 + (c - '0');
+    }
+    return value;
+}
+
+auto visit_all(const std::variant<int, double> &v)
+{
+    return std::visit([](auto &&x) { return static_cast<double>(x); }, v);
+}
+
+co_await something;
+alignas(16) float buffer[4];
+decltype(auto) forward_it(auto &&x) { return std::forward<decltype(x)>(x); }

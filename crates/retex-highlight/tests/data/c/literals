@@ -1,0 +1,15 @@
+/* Character and string literals. */
+char c1 = 'a', c2 = '\n', c3 = '\'', c4 = '\\', c5 = '\0';
+char c6 = '\x41', c7 = '\101', c8 = '"';
+int multi = 'ab';
+wchar_t w = L'x';
+const char *s1 = "tab\there, newline\n, quote \" and backslash \\";
+const char *s2 = "hex \x7f octal \177 unicode \u00e9 \U0001F600";
+const char *s3 = "not escapes: \e \q \% \?";
+const char *s4 = "concatenated " "strings";
+const char *s5 = "continued \
+on the next line";
+const char *s6 = L"wide" u8"utf-8" u"utf-16" U"utf-32";
+const char *s7 = R"(not raw in C)";
+const char *bad = "unterminated
+int after_it;

@@ -1,0 +1,30 @@
+extern int errno;
+static volatile sig_atomic_t stop = 0;
+register int r;
+int (*handler)(int, void *);
+void (*signal(int sig, void (*func)(int)))(int);
+typedef int (*cmp_fn)(const void *, const void *);
+
+struct point { int x, y; };
+union value { int i; double d; char *s; };
+struct point origin = { .x = 0, .y = 0 };
+int squares[] = { [0] = 0, [1] = 1, [2] = 4 };
+
+_Noreturn void die(const char *msg);
+_Static_assert(sizeof(int) == 4, "int is 32 bits");
+_Bool flag;
+_Atomic int counter;
+inline restrict thread __declspec(dllexport) int __cdecl winapi(void);
+unsigned long long int big(void) __attribute__((const));
+char *strdup(const char *s);
+const char * const names[];
+
+int old_style(a, b)
+    int a;
+    char *b;
+{
+    return a;
+}
+
+int MyType function_with_macro(int x);
+WINAPI int other(void);

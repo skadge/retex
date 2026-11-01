@@ -1,0 +1,38 @@
+#include <stdlib.h>
+#include <stdbool.h>
+
+/* A singly linked list of integers. */
+typedef struct node {
+    int value;
+    struct node *next;
+} node_t;
+
+static node_t *push(node_t *head, int value)
+{
+    node_t *n = malloc(sizeof *n);
+    if (n == NULL)
+        return head;
+    n->value = value;
+    n->next = head;
+    return n;
+}
+
+bool contains(const node_t *list, int value)
+{
+    for (; list != NULL; list = list->next) {
+        if (list->value == value)
+            return true;
+    }
+    return false;
+}
+
+size_t length(const node_t *list);
+
+void free_list(node_t *list)
+{
+    while (list) {
+        node_t *next = list->next;
+        free(list);
+        list = next;
+    }
+}

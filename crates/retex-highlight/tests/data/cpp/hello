@@ -1,0 +1,13 @@
+// hello.cpp
+#include <iostream>
+#include <string>
+
+using namespace std;
+
+int main(int argc, char **argv)
+{
+    string name = argc > 1 ? argv[1] : "world";
+    cout << "Hello, " << name << "!" << endl;
+    std::cerr << "done\n";
+    return 0;
+}

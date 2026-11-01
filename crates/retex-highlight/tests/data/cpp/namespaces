@@ -1,0 +1,37 @@
+namespace geometry {
+
+struct Point {
+    double x = 0, y = 0;
+};
+
+double distance(Point a, Point b);
+
+namespace detail {
+inline double sq(double v) { return v * v; }
+}
+
+} // namespace geometry
+
+namespace geometry::io {
+void print(const Point &p);
+}
+
+inline namespace v2 {
+int version() { return 2; }
+}
+
+namespace fs = std::filesystem;
+using geometry::Point;
+using namespace std::literals;
+
+double geometry::distance(Point a, Point b)
+{
+    using detail::sq;
+    return std::sqrt(sq(a.x - b.x) + sq(a.y - b.y));
+}
+
+namespace {
+int hidden_counter;
+}
+
+int ::global_function(void);

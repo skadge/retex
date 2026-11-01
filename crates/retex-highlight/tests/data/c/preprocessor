@@ -1,0 +1,31 @@
+#ifndef VECTOR_H
+#define VECTOR_H
+
+#include <stddef.h>   /* size_t */
+#include"local.h" // no space
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define SQUARE(x) \
+    ((x) * (x))
+#define STR(s) #s
+#define CAT(a, b) a ## b
+
+  #  pragma once
+#if defined(DEBUG) && DEBUG > 1
+#  define LOG(...) fprintf(stderr, __VA_ARGS__)
+#elif 0
+#else
+#  define LOG(...) ((void)0)
+#endif
+
+#if 0
+This is not compiled: "unbalanced quote
+#if NESTED
+still not
+#endif
+#else
+int compiled_again;
+#endif
+
+/* comment */ #define AFTER_COMMENT 1
+#endif /* VECTOR_H */

@@ -1,0 +1,36 @@
+#include <algorithm>
+#include <map>
+#include <numeric>
+#include <string>
+#include <vector>
+
+std::map<std::string, int> word_count(const std::vector<std::string> &words)
+{
+    std::map<std::string, int> counts;
+    for (const auto &w : words)
+        ++counts[w];
+    return counts;
+}
+
+int main()
+{
+    std::vector<int> v{5, 3, 8, 1, 9, 2};
+    std::sort(v.begin(), v.end());
+    std::sort(v.begin(), v.end(), [](int a, int b) { return a > b; });
+
+    auto sum = std::accumulate(v.begin(), v.end(), 0);
+    auto evens = std::count_if(v.cbegin(), v.cend(),
+                               [](int x) { return x % 2 == 0; });
+
+    int threshold = 4;
+    v.erase(std::remove_if(v.begin(), v.end(),
+                           [&threshold](int x) { return x < threshold; }),
+            v.end());
+
+    std::map<std::string, int> ages = {{"alice", 31}, {"bob", 27}};
+    for (const auto &[name, age] : ages)
+        std::printf("%s is %d\n", name.c_str(), age);
+
+    auto add = [=](auto x) mutable -> int { return x + sum; };
+    return add(evens) == 0;
+}

@@ -1,0 +1,38 @@
+#include <math.h>
+#include <stdint.h>
+
+#define N 4
+
+typedef double matrix[N][N];
+
+/* c = a * b */
+void multiply(const matrix a, const matrix b, matrix c)
+{
+    for (size_t i = 0; i < N; ++i)
+        for (size_t j = 0; j < N; ++j) {
+            double sum = 0.0;
+            for (size_t k = 0; k < N; ++k)
+                sum += a[i][k] * b[k][j];
+            c[i][j] = sum;
+        }
+}
+
+double norm(const double *v, size_t n)
+{
+    double s = 0.;
+    while (n--)
+        s += v[n] * v[n];
+    return sqrt(s);
+}
+
+float lerp(float a, float b, float t) { return a + t * (b - a); }
+
+uint32_t checksum(const uint8_t *data, size_t len)
+{
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < len; i++) {
+        h ^= data[i];
+        h *= 16777619u;
+    }
+    return h;
+}

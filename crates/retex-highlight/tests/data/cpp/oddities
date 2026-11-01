@@ -1,0 +1,15 @@
+struct A { A(); void f(); } a;
+class B { public: B() {} int g(int x) { return x; } };
+template <class T> class Stack { T pop(); };
+Foo::Foo() : x_(0) {}
+Foo::~Foo() {}
+int Foo::get() const { return x_; }
+std::vector<int> make(int n);
+namespace n { int f(int); } int after(void);
+enum /* c */ E e;
+enum class
+    Wrapped {};
+x.template foo<int>();
+auto r = R"delimiter_too_long_for_cpp(x)delimiter_too_long_for_cpp";
+case_label: default:;
+int operator ""_w(const char *);

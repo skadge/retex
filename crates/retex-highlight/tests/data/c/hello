@@ -1,0 +1,14 @@
+/* hello.c: the classic first program. */
+#include <stdio.h>
+#include <stdlib.h>
+#include "config.h"
+
+int main(int argc, char *argv[])
+{
+    const char *name = argc > 1 ? argv[1] : "world";
+
+    printf("Hello, %s!\n", name);
+    for (int i = 0; i < argc; i++)
+        printf("argv[%d] = \"%s\"\n", i, argv[i]);
+    return EXIT_SUCCESS;
+}

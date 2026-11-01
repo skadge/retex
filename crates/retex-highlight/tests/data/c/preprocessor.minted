@@ -1,0 +1,33 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+cp}{\PYGZsh{}ifndef VECTOR\PYGZus{}H}
+\PYG{c+cp}{\PYGZsh{}define VECTOR\PYGZus{}H}
+
+\PYG{c+cp}{\PYGZsh{}include}\PYG{+w}{ }\PYG{c+cpf}{\PYGZlt{}stddef.h\PYGZgt{}}\PYG{c+c1}{   /* size\PYGZus{}t */}
+\PYG{c+cp}{\PYGZsh{}include}\PYG{c+cpf}{\PYGZdq{}local.h\PYGZdq{}}\PYG{c+c1}{ // no space}
+
+\PYG{c+cp}{\PYGZsh{}define MIN(a, b) ((a) \PYGZlt{} (b) ? (a) : (b))}
+\PYG{c+cp}{\PYGZsh{}define SQUARE(x) \PYGZbs{}}
+\PYG{c+cp}{    ((x) * (x))}
+\PYG{c+cp}{\PYGZsh{}define STR(s) \PYGZsh{}s}
+\PYG{c+cp}{\PYGZsh{}define CAT(a, b) a \PYGZsh{}\PYGZsh{} b}
+
+\PYG{+w}{  }\PYG{c+cp}{\PYGZsh{}  pragma once}
+\PYG{c+cp}{\PYGZsh{}if defined(DEBUG) \PYGZam{}\PYGZam{} DEBUG \PYGZgt{} 1}
+\PYG{c+cp}{\PYGZsh{}  define LOG(...) fprintf(stderr, \PYGZus{}\PYGZus{}VA\PYGZus{}ARGS\PYGZus{}\PYGZus{})}
+\PYG{c+cp}{\PYGZsh{}elif 0}
+\PYG{c+cp}{\PYGZsh{}else}
+\PYG{c+cp}{\PYGZsh{}  define LOG(...) ((void)0)}
+\PYG{c+cp}{\PYGZsh{}endif}
+
+\PYG{c+cp}{\PYGZsh{}if 0}
+\PYG{c}{This is not compiled: \PYGZdq{}unbalanced quote}
+\PYG{c+cp}{\PYGZsh{}if NESTED}
+\PYG{c}{still not}
+\PYG{c+cp}{\PYGZsh{}endif}
+\PYG{c+cp}{\PYGZsh{}else}
+\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n}{compiled\PYGZus{}again}\PYG{p}{;}
+\PYG{c+cp}{\PYGZsh{}endif}
+
+\PYG{c+cm}{/* comment */}\PYG{+w}{ }\PYG{c+cp}{\PYGZsh{}define AFTER\PYGZus{}COMMENT 1}
+\PYG{c+cp}{\PYGZsh{}endif }\PYG{c+cm}{/* VECTOR\PYGZus{}H */}
+\end{MintedVerbatim}

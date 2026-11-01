@@ -1,0 +1,7 @@
+template <typename T>
+T accumulate(const std::vector<T> &v)  |\label{acc}|
+{
+    T sum{};                             // |$\sum$| "not |this|"
+    for (const T &x : v) sum += x;       |\textbf{loop}|
+    return sum;
+}

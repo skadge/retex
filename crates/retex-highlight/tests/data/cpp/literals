@@ -1,0 +1,24 @@
+#include <string>
+using namespace std::string_literals;
+
+auto raw = R"(C:\path\to\file "quoted")";
+auto json = R"json({"key": "value)"})json";
+auto multi = R"(first line
+second line)";
+auto prefixed = u8R"(utf-8)" LR"(wide)" uR"(16)" UR"(32)";
+auto empty = R"()";
+auto notraw = R "(x)";
+
+char c = 'x', nl = '\n', u8c = u8'a';
+char16_t c16 = u'\u00e9';
+char32_t c32 = U'\U0001F600';
+auto s = "hello"s;
+auto wide = L"wide string\t";
+
+int million = 1'000'000;
+auto mask = 0b1111'0000u;
+auto big = 0xFFFF'FFFFull;
+auto pi = 3.141'592'653;
+auto duration = 10ms, distance = 1.5_km;
+bool flags[] = {true, false};
+int *p = nullptr, *q = NULL;

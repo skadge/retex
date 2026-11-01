@@ -1,0 +1,16 @@
+int f(void) { return 0; } int g(void);
+x = 1; #define NOT_A_DIRECTIVE
+@ ` \ $dollar a$b
+char bad = '';
+char bad2 = 'abc';
+// a comment \
+   continued on the next line
+/* an unclosed comment ends
+   nowhere: */ int h(int a /* ) */);
+int k(int a, char c = ')');
+label: x++;
+  indented_label :
+a ? b : c;
+public: private:
+std::string s;
+int a::b(void);

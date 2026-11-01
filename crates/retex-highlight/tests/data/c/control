@@ -1,0 +1,41 @@
+enum color { RED, GREEN = 2, BLUE };
+
+const char *color_name(enum color c)
+{
+    switch (c) {
+    case RED:
+        return "red";
+    case GREEN:
+    case BLUE: {
+        int x = c == BLUE ? 1 : 0;
+        return x ? "blue" : "green";
+    }
+    case 'z':
+    case 1 ... 9:
+        break;
+    default:
+        return "?";
+    }
+    return NULL;
+}
+
+int find(const int *a, int n, int key)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (a[i] == key)
+            goto found;
+    return -1;
+found:
+    return i;
+}
+
+void loop(void)
+{
+again:
+    while (1) {
+        if (poll() < 0) continue;
+        else break;
+    }
+    do { step(); } while (!done());
+}

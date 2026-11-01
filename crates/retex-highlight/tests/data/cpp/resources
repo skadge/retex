@@ -1,0 +1,40 @@
+#include <cstdio>
+#include <stdexcept>
+#include <utility>
+
+// RAII wrapper around a FILE *.
+class File {
+public:
+    explicit File(const char *path) : f_(std::fopen(path, "r"))
+    {
+        if (!f_)
+            throw std::runtime_error("cannot open file");
+    }
+    ~File() { if (f_) std::fclose(f_); }
+
+    File(const File &) = delete;
+    File &operator=(const File &) = delete;
+    File(File &&other) noexcept : f_(std::exchange(other.f_, nullptr)) {}
+
+    FILE *get() const { return f_; }
+
+private:
+    FILE *f_;
+};
+
+int read_first(const char *path)
+{
+    try {
+        File file(path);
+        return std::fgetc(file.get());
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "error: %s\n", e.what());
+        return -1;
+    } catch (...) {
+        throw;
+    }
+}
+
+void *operator new(std::size_t n);
+int *p = new int[10];
+delete[] p;

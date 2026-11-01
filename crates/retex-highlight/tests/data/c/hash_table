@@ -1,0 +1,45 @@
+#include <string.h>
+#include <stdlib.h>
+
+#define TABLE_SIZE 101
+
+struct entry {
+    char *key;
+    void *value;
+    struct entry *next;
+};
+
+static struct entry *table[TABLE_SIZE];
+
+/* djb2, by Dan Bernstein. */
+static unsigned long hash(const char *str)
+{
+    unsigned long h = 5381;
+    int c;
+
+    while ((c = *str++) != '\0')
+        h = ((h << 5) + h) + c; /* h * 33 + c */
+    return h % TABLE_SIZE;
+}
+
+void *lookup(const char *key)
+{
+    struct entry *e;
+    for (e = table[hash(key)]; e != NULL; e = e->next)
+        if (strcmp(key, e->key) == 0)
+            return e->value;
+    return NULL;
+}
+
+int insert(const char *key, void *value)
+{
+    unsigned long h = hash(key);
+    struct entry *e = malloc(sizeof(struct entry));
+    if (!e)
+        return -1;
+    e->key = strdup(key);
+    e->value = value;
+    e->next = table[h];
+    table[h] = e;
+    return 0;
+}

@@ -1,0 +1,9 @@
+int gcd(int a, int b)
+{                        |\label{line:gcd}|
+    while (b != 0) {     /* |not escaped| */
+        int t = b;       |\textrm{(swap)}|
+        b = a % b;
+        a = t;
+    }
+    return a;            // "|neither|"
+}

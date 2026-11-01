@@ -1,0 +1,12 @@
+int dec = 42, neg = -17, zero = 0;
+unsigned long ul = 42UL, ull = 42ull, lu = 42lu;
+long l = 42L, ll = 42LL;
+int oct = 0755, hex = 0xDEADbeef, bin = 0b1010;
+unsigned hexu = 0xFFu, octu = 017U, binu = 0b11ul;
+double d1 = 3.14, d2 = .5, d3 = 1., d4 = 6.02e23, d5 = 1e-9;
+float f1 = 2.5f, f2 = 1e3F, f3 = 1f;
+long double ld = 2.5L, ld2 = 1e100l;
+double hf = 0x1.8p3, hf2 = 0x1p-2;
+int sep = 1'000'000, hsep = 0xFF'FF;
+int odd1 = 08, odd2 = 0x, odd3 = 1.2.3;
+int range = a-1, sum = x+1;

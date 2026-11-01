@@ -1,0 +1,28 @@
+#pragma once
+#include <cstddef>
+#include "detail/impl.hpp" // local header
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define CHECK(cond)                                   \
+    do {                                              \
+        if (!(cond)) fail(#cond, __FILE__, __LINE__); \
+    } while (0)
+
+#if 0
+old_code(); // "disabled
+#endif
+
+#if __cplusplus >= 201703L
+#  define FALLTHROUGH [[fallthrough]]
+#else
+#  define FALLTHROUGH
+#endif
+
+void fail(const char *what, const char *file, int line);
+
+#ifdef __cplusplus
+}
+#endif

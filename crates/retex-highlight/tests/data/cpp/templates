@@ -1,0 +1,39 @@
+#include <type_traits>
+
+template <typename T>
+T max(T a, T b)
+{
+    return a > b ? a : b;
+}
+
+template <class T, std::size_t N>
+class Array {
+public:
+    using value_type = T;
+    using iterator = T *;
+
+    constexpr std::size_t size() const noexcept { return N; }
+    T &operator[](std::size_t i) { return data_[i]; }
+    const T &operator[](std::size_t i) const { return data_[i]; }
+    iterator begin() { return data_; }
+    iterator end() { return data_ + N; }
+
+private:
+    T data_[N];
+};
+
+template <typename T>
+concept Number = std::is_arithmetic_v<T>;
+
+template <Number T>
+auto square(T x) -> decltype(x * x) { return x * x; }
+
+template <typename... Args>
+void ignore(Args &&...) {}
+
+template <>
+struct std::hash<Point> {
+    std::size_t operator()(const Point &p) const noexcept;
+};
+
+typename Array<int, 3>::iterator it;

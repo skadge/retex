@@ -1,0 +1,30 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+cp}{\PYGZsh{}pragma once}
+\PYG{c+cp}{\PYGZsh{}include}\PYG{+w}{ }\PYG{c+cpf}{\PYGZlt{}cstddef\PYGZgt{}}
+\PYG{c+cp}{\PYGZsh{}include}\PYG{+w}{ }\PYG{c+cpf}{\PYGZdq{}detail/impl.hpp\PYGZdq{}}\PYG{c+c1}{ // local header}
+
+\PYG{c+cp}{\PYGZsh{}ifdef \PYGZus{}\PYGZus{}cplusplus}
+\PYG{k}{extern}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}C\PYGZdq{}}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{c+cp}{\PYGZsh{}endif}
+
+\PYG{c+cp}{\PYGZsh{}define CHECK(cond)                                   \PYGZbs{}}
+\PYG{c+cp}{    do \PYGZob{}                                              \PYGZbs{}}
+\PYG{c+cp}{        if (!(cond)) fail(\PYGZsh{}cond, \PYGZus{}\PYGZus{}FILE\PYGZus{}\PYGZus{}, \PYGZus{}\PYGZus{}LINE\PYGZus{}\PYGZus{}); \PYGZbs{}}
+\PYG{c+cp}{    \PYGZcb{} while (0)}
+
+\PYG{c+cp}{\PYGZsh{}if 0}
+\PYG{c}{old\PYGZus{}code(); // \PYGZdq{}disabled}
+\PYG{c+cp}{\PYGZsh{}endif}
+
+\PYG{c+cp}{\PYGZsh{}if \PYGZus{}\PYGZus{}cplusplus \PYGZgt{}= 201703L}
+\PYG{c+cp}{\PYGZsh{}  define FALLTHROUGH [[fallthrough]]}
+\PYG{c+cp}{\PYGZsh{}else}
+\PYG{c+cp}{\PYGZsh{}  define FALLTHROUGH}
+\PYG{c+cp}{\PYGZsh{}endif}
+
+\PYG{k+kt}{void}\PYG{+w}{ }\PYG{n+nf}{fail}\PYG{p}{(}\PYG{k}{const}\PYG{+w}{ }\PYG{k+kt}{char}\PYG{+w}{ }\PYG{o}{*}\PYG{n}{what}\PYG{p}{,}\PYG{+w}{ }\PYG{k}{const}\PYG{+w}{ }\PYG{k+kt}{char}\PYG{+w}{ }\PYG{o}{*}\PYG{n}{file}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n}{line}\PYG{p}{);}
+
+\PYG{c+cp}{\PYGZsh{}ifdef \PYGZus{}\PYGZus{}cplusplus}
+\PYG{p}{\PYGZcb{}}
+\PYG{c+cp}{\PYGZsh{}endif}
+\end{MintedVerbatim}

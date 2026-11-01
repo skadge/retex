@@ -1,0 +1,18 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n+nf}{f}\PYG{p}{(}\PYG{k+kt}{void}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{p}{;}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n+nf}{g}\PYG{p}{(}\PYG{k+kt}{void}\PYG{p}{);}
+\PYG{n}{x}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{;}\PYG{+w}{ }\PYG{err}{\PYGZsh{}}\PYG{n}{define}\PYG{+w}{ }\PYG{n}{NOT\PYGZus{}A\PYGZus{}DIRECTIVE}
+\PYG{err}{@}\PYG{+w}{ }\PYG{err}{`}\PYG{+w}{ }\PYG{err}{\PYGZbs{}}\PYG{+w}{ }\PYG{n}{\PYGZdl{}dollar}\PYG{+w}{ }\PYG{n}{a\PYGZdl{}b}
+\PYG{k+kt}{char}\PYG{+w}{ }\PYG{n}{bad}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{err}{\PYGZsq{}\PYGZsq{}}\PYG{p}{;}
+\PYG{k+kt}{char}\PYG{+w}{ }\PYG{n}{bad2}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{err}{\PYGZsq{}}\PYG{n}{abc}\PYG{err}{\PYGZsq{}}\PYG{p}{;}
+\PYG{c+c1}{// a comment \PYGZbs{}}
+\PYG{c+c1}{   continued on the next line}
+\PYG{c+cm}{/* an unclosed comment ends}
+\PYG{c+cm}{   nowhere: */}\PYG{+w}{ }\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n}{h}\PYG{p}{(}\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n}{a}\PYG{+w}{ }\PYG{c+cm}{/* ) */}\PYG{p}{);}
+\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n}{k}\PYG{p}{(}\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n}{a}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kt}{char}\PYG{+w}{ }\PYG{n}{c}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sc}{\PYGZsq{})\PYGZsq{}}\PYG{p}{);}
+\PYG{n+nl}{label}\PYG{p}{:}\PYG{+w}{ }\PYG{n}{x}\PYG{o}{++}\PYG{p}{;}
+\PYG{+w}{  }\PYG{n+nl}{indented\PYGZus{}label}\PYG{+w}{ }\PYG{p}{:}
+\PYG{n}{a}\PYG{+w}{ }\PYG{o}{?}\PYG{+w}{ }\PYG{n}{b}\PYG{+w}{ }\PYG{o}{:}\PYG{+w}{ }\PYG{n}{c}\PYG{p}{;}
+\PYG{n}{public}\PYG{o}{:}\PYG{+w}{ }\PYG{n}{private}\PYG{o}{:}
+\PYG{n}{std}\PYG{o}{::}\PYG{n}{string}\PYG{+w}{ }\PYG{n}{s}\PYG{p}{;}
+\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n+nf}{a::b}\PYG{p}{(}\PYG{k+kt}{void}\PYG{p}{);}
+\end{MintedVerbatim}
