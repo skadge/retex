@@ -273,14 +273,9 @@ fn compare(candidate: &Path, reference: &Path, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// lualatex's PDF of a sample: `NAME.lualatex.pdf` next to the showcases
-/// of `samples/` (whose `NAME.pdf` is retex's), `NAME.pdf` in
-/// `tests/gate/`.
+/// The PDF a sample's pages are compared with: the `NAME.pdf` next to it,
+/// lualatex's in `tests/gate/`, retex's own (as typeset on Linux) for the
+/// showcases of `samples/`.
 fn reference_pdf(tex: &Path) -> PathBuf {
-    let lualatex = tex.with_extension("lualatex.pdf");
-    if lualatex.is_file() {
-        lualatex
-    } else {
-        tex.with_extension("pdf")
-    }
+    tex.with_extension("pdf")
 }

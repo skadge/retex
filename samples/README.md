@@ -2,9 +2,9 @@
 
 Documents that show what retex does, each typeset by one `retex NAME.tex`
 (every pass, the bibliography and the code highlighting included). In each
-directory, `NAME.pdf` is retex's PDF and `NAME.lualatex.pdf` lualatex's:
-the two are identical at 300 dpi, pixel for pixel, and the pixel gate
-checks that they stay so.
+directory, `NAME.pdf` is retex's PDF; the cross-platform gate (`cargo
+xtask cross`) checks that Windows and macOS give the same pages, pixel for
+pixel at 300 dpi.
 
 | Document | What it shows |
 |---|---|

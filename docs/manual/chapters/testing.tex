@@ -14,10 +14,12 @@ the rules for contributions (each change passes \verb|cargo xtask ci|).
     they replace; error messages against expected terminal output.
   \item[Samples] (\verb|cargo xtask oracle|): the documents of
     \file{tests/gate/} (one feature each: text, mathematics, fonts and
-    graphics, TikZ, languages) and the showcase documents of
-    \file{samples/} (a paper, slides, a multilingual document, a magazine spread), typeset
-    by lualatex and retex, their pages rendered at 300\,dpi and compared
-    pixel by pixel, their logs normalized and compared.
+    graphics, TikZ, languages), typeset by lualatex and retex, their
+    pages rendered at 300\,dpi and compared pixel by pixel, their logs
+    normalized and compared. The showcase documents of \file{samples/}
+    (a paper, slides, a multilingual document, a magazine) are retex's
+    own; \verb|cargo xtask cross| checks that other platforms give the
+    same pages.
   \item[Test suites] (\verb|cargo xtask latex2e|, \texttt{l3},
     \texttt{pgf}, \texttt{babel}): the l3build suites of the \LaTeX{}
     kernel, expl3, pgf and babel, with retex as the engine
