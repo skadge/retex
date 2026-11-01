@@ -16,6 +16,7 @@ mod rust;
 mod tex;
 mod text;
 mod typescript;
+mod xml;
 
 /// A lexer: pushes the tokens of the code.
 pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
@@ -32,6 +33,7 @@ const LEXERS: &[(&str, Lex)] = &[
     ("tex", tex::lex),
     ("text", text::lex),
     ("typescript", typescript::lex),
+    ("xml", xml::lex),
 ];
 
 /// Every lexer's names (aliases), one lexer per line, first the name

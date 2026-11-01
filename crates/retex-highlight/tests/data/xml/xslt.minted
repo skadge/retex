@@ -1,0 +1,21 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{\PYGZlt{}xsl:stylesheet}\PYG{+w}{ }\PYG{n+na}{version=}\PYG{l+s}{\PYGZdq{}1.0\PYGZdq{}}\PYG{+w}{ }\PYG{n+na}{xmlns:xsl=}\PYG{l+s}{\PYGZdq{}http://www.w3.org/1999/XSL/Transform\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}xsl:output}\PYG{+w}{ }\PYG{n+na}{method=}\PYG{l+s}{\PYGZdq{}html\PYGZdq{}}\PYG{+w}{ }\PYG{n+na}{indent=}\PYG{l+s}{\PYGZdq{}yes\PYGZdq{}}\PYG{n+nt}{/\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}xsl:template}\PYG{+w}{ }\PYG{n+na}{match=}\PYG{l+s}{\PYGZdq{}/\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}}
+\PYG{+w}{    }\PYG{n+nt}{\PYGZlt{}html\PYGZgt{}}
+\PYG{+w}{      }\PYG{n+nt}{\PYGZlt{}body\PYGZgt{}}
+\PYG{+w}{        }\PYG{n+nt}{\PYGZlt{}h2\PYGZgt{}}My\PYG{+w}{ }CD\PYG{+w}{ }Collection\PYG{n+nt}{\PYGZlt{}/h2\PYGZgt{}}
+\PYG{+w}{        }\PYG{n+nt}{\PYGZlt{}table}\PYG{+w}{ }\PYG{n+na}{border=}\PYG{l+s}{\PYGZdq{}1\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}}
+\PYG{+w}{          }\PYG{n+nt}{\PYGZlt{}xsl:for\PYGZhy{}each}\PYG{+w}{ }\PYG{n+na}{select=}\PYG{l+s}{\PYGZdq{}catalog/cd[artist=\PYGZsq{}Bob Dylan\PYGZsq{}]\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}}
+\PYG{+w}{            }\PYG{n+nt}{\PYGZlt{}xsl:sort}\PYG{+w}{ }\PYG{n+na}{select=}\PYG{l+s}{\PYGZdq{}title\PYGZdq{}}\PYG{n+nt}{/\PYGZgt{}}
+\PYG{+w}{            }\PYG{n+nt}{\PYGZlt{}tr\PYGZgt{}}
+\PYG{+w}{              }\PYG{n+nt}{\PYGZlt{}td\PYGZgt{}\PYGZlt{}xsl:value\PYGZhy{}of}\PYG{+w}{ }\PYG{n+na}{select=}\PYG{l+s}{\PYGZdq{}title\PYGZdq{}}\PYG{n+nt}{/\PYGZgt{}\PYGZlt{}/td\PYGZgt{}}
+\PYG{+w}{              }\PYG{n+nt}{\PYGZlt{}td\PYGZgt{}\PYGZlt{}xsl:value\PYGZhy{}of}\PYG{+w}{ }\PYG{n+na}{select=}\PYG{l+s}{\PYGZdq{}artist\PYGZdq{}}\PYG{n+nt}{/\PYGZgt{}\PYGZlt{}/td\PYGZgt{}}
+\PYG{+w}{            }\PYG{n+nt}{\PYGZlt{}/tr\PYGZgt{}}
+\PYG{+w}{          }\PYG{n+nt}{\PYGZlt{}/xsl:for\PYGZhy{}each\PYGZgt{}}
+\PYG{+w}{        }\PYG{n+nt}{\PYGZlt{}/table\PYGZgt{}}
+\PYG{+w}{      }\PYG{n+nt}{\PYGZlt{}/body\PYGZgt{}}
+\PYG{+w}{    }\PYG{n+nt}{\PYGZlt{}/html\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}/xsl:template\PYGZgt{}}
+\PYG{n+nt}{\PYGZlt{}/xsl:stylesheet\PYGZgt{}}
+\end{MintedVerbatim}

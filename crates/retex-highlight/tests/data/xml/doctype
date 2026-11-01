@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="style.xsl"?>
+<!DOCTYPE note [
+  <!ELEMENT note (to,from,body)>
+  <!ATTLIST note date CDATA #IMPLIED>
+  <!ENTITY writer "Donald Duck.">
+]>
+<note date="2024-01-01">
+  <to>Tove</to>
+  <from>&writer;</from>
+  <body>Don't forget me this weekend!</body>
+</note>
+<!--
+  A comment over
+  several lines -- with dashes
+-->

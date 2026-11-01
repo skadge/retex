@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#36c"/>
+      <stop offset="100%" stop-color='#9cf' />
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="100" height="60" rx="8" fill="url(#g)"/>
+  <text x="60" y="45" text-anchor="middle" font-family="sans-serif">
+    Caf&#233; &amp; &lt;tea&gt; &copy;
+  </text>
+  <style><![CDATA[
+    rect:hover { fill: #f60; }
+  ]]></style>
+</svg>

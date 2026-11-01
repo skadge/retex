@@ -1,0 +1,12 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{\PYGZlt{}a}\PYG{+w}{ }\PYG{n+na}{b=}\PYG{l+s}{unquoted}\PYG{+w}{ }\PYG{n+na}{c =}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}spaced\PYGZdq{}}\PYG{+w}{ }\PYG{n+na}{d=}\PYG{l+s}{\PYGZsq{}x\PYGZgt{}y\PYGZsq{}}\PYG{+w}{ }\PYG{n+na}{e=}\PYG{l+s}{\PYGZdq{}multi}
+\PYG{l+s}{line\PYGZdq{}}\PYG{+w}{ }\PYG{err}{f}\PYG{n+nt}{\PYGZgt{}}bare\PYG{+w}{ }\PYG{err}{\PYGZam{}}\PYG{+w}{ }amp\PYG{+w}{ }\PYG{err}{\PYGZam{}}bad\PYG{+w}{ }\PYG{n+ni}{\PYGZam{}\PYGZsh{}x1F600;}\PYG{n+nt}{\PYGZlt{}/a \PYGZgt{}}
+\PYG{n+nt}{\PYGZlt{} spaced\PYGZhy{}tag}\PYG{+w}{ }\PYG{n+nt}{/ \PYGZgt{}}
+\PYG{err}{\PYGZlt{}}/\PYG{+w}{ }a\PYG{+w}{ }b\PYGZgt{}
+\PYG{n+nt}{\PYGZlt{}a}\PYG{+w}{ }\PYG{n+na}{b=}\PYG{l+s}{\PYGZdq{}unclosed\PYGZgt{}}
+\PYG{l+s}{\PYGZlt{}!\PYGZhy{}\PYGZhy{} unclosed comment \PYGZgt{}}
+\PYG{l+s}{\PYGZlt{}? unclosed}
+\PYG{l+s}{\PYGZlt{}![CDATA[ not closed ]]}
+\PYG{l+s}{\PYGZlt{}\PYGZus{}x.y\PYGZhy{}z:w \PYGZdl{}bad=\PYGZdq{}}\PYG{err}{1\PYGZdq{}}\PYG{+w}{ }\PYG{n+nt}{/\PYGZgt{}}
+text\PYG{+w}{ }\PYGZgt{}\PYG{+w}{ }more\PYG{+w}{ }]]\PYGZgt{}\PYG{+w}{ }\PYG{n+ni}{\PYGZam{}lt;}
+\end{MintedVerbatim}

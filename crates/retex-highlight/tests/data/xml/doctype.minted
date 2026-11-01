@@ -1,0 +1,18 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+cp}{\PYGZlt{}?xml version=\PYGZdq{}1.0\PYGZdq{}?\PYGZgt{}}
+\PYG{c+cp}{\PYGZlt{}?xml\PYGZhy{}stylesheet type=\PYGZdq{}text/xsl\PYGZdq{} href=\PYGZdq{}style.xsl\PYGZdq{}?\PYGZgt{}}
+\PYG{c+cp}{\PYGZlt{}!DOCTYPE note [}
+\PYG{c+cp}{  \PYGZlt{}!ELEMENT note (to,from,body)\PYGZgt{}}
+\PYG{+w}{  }\PYG{c+cp}{\PYGZlt{}!ATTLIST note date CDATA \PYGZsh{}IMPLIED\PYGZgt{}}
+\PYG{+w}{  }\PYG{c+cp}{\PYGZlt{}!ENTITY writer \PYGZdq{}Donald Duck.\PYGZdq{}\PYGZgt{}}
+]\PYGZgt{}
+\PYG{n+nt}{\PYGZlt{}note}\PYG{+w}{ }\PYG{n+na}{date=}\PYG{l+s}{\PYGZdq{}2024\PYGZhy{}01\PYGZhy{}01\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}to\PYGZgt{}}Tove\PYG{n+nt}{\PYGZlt{}/to\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}from\PYGZgt{}}\PYG{n+ni}{\PYGZam{}writer;}\PYG{n+nt}{\PYGZlt{}/from\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}body\PYGZgt{}}Don\PYGZsq{}t\PYG{+w}{ }forget\PYG{+w}{ }me\PYG{+w}{ }this\PYG{+w}{ }weekend!\PYG{n+nt}{\PYGZlt{}/body\PYGZgt{}}
+\PYG{n+nt}{\PYGZlt{}/note\PYGZgt{}}
+\PYG{c+cm}{\PYGZlt{}!\PYGZhy{}\PYGZhy{}}
+\PYG{c+cm}{  A comment over}
+\PYG{c+cm}{  several lines \PYGZhy{}\PYGZhy{} with dashes}
+\PYG{c+cm}{\PYGZhy{}\PYGZhy{}\PYGZgt{}}
+\end{MintedVerbatim}

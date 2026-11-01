@@ -1,0 +1,10 @@
+<a b=unquoted c = "spaced" d='x>y' e="multi
+line" f>bare & amp &bad &#x1F600;</a >
+< spaced-tag / >
+</ a b>
+<a b="unclosed>
+<!-- unclosed comment >
+<? unclosed
+<![CDATA[ not closed ]]
+<_x.y-z:w $bad="1" />
+text > more ]]> &lt;
