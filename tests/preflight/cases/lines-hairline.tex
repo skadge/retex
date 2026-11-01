@@ -1,0 +1,10 @@
+% Hairlines: 0.05 pt rules and a zero-width line.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\begin{document}
+\tikz{\draw[line width=0.05pt] (0,0) -- (4,0); \draw[line width=0pt] (0,0.5) -- (4,0.5);
+\draw[line width=0.1pt, red] (0,1) -- (4,1);}
+\end{document}

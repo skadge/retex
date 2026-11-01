@@ -1,0 +1,10 @@
+% A PostScript XObject and a transfer function in a graphics state.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\pdfvariable pageresources{/ExtGState << /GStr << /Type /ExtGState /TR /Identity >> >>}
+\begin{document}
+\pdfextension literal{/GStr gs} Text drawn with a transfer function.
+\immediate\pdfextension obj stream attr {/Type /XObject /Subtype /PS} {0 0 moveto}
+\end{document}

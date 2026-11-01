@@ -1,0 +1,9 @@
+% Document JavaScript (an open action).
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\pdfextension catalog{/OpenAction << /S /JavaScript /JS (app.alert('hello');) >>}
+\begin{document}
+A document that runs JavaScript when opened.
+\end{document}

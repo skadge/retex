@@ -1,0 +1,16 @@
+% A spot colour (Separation, CMYK alternate) and a tint of it, with LaTeX's l3color.
+\DocumentMetadata{}
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\ExplSyntaxOn
+\color_model_new:nnn {pantone} {Separation}
+  {name=PANTONE~485~C, alternative-model=cmyk, alternative-values={0,0.95,1,0}}
+\color_set:nnn {pantone-full} {pantone} {1}
+\color_set:nnn {pantone-tint} {pantone} {0.3}
+\NewDocumentCommand \spot {m m} {\group_begin: \color_select:n {#1} #2 \group_end:}
+\ExplSyntaxOff
+\begin{document}
+\spot{pantone-full}{Spot colour text} and \spot{pantone-tint}{a 30\% tint \rule{2cm}{8pt}}.
+\end{document}

@@ -1,0 +1,17 @@
+% RGB, CMYK, gray and a spot colour on one page.
+\DocumentMetadata{}
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\ExplSyntaxOn
+\color_model_new:nnn {pantone} {Separation}
+  {name=PANTONE~3005~C, alternative-model=cmyk, alternative-values={1,0.34,0,0.02}}
+\color_set:nnn {pantone-full} {pantone} {1}
+\color_set:nnn {pantone-tint} {pantone} {0.3}
+\NewDocumentCommand \spot {m m} {\group_begin: \color_select:n {#1} #2 \group_end:}
+\ExplSyntaxOff
+\begin{document}
+\textcolor[rgb]{1,0,0}{RGB}, \textcolor[cmyk]{0,1,1,0}{CMYK}, \textcolor[gray]{0.5}{gray},
+\spot{pantone-full}{spot}.
+\end{document}

@@ -1,0 +1,9 @@
+% A TrimBox outside the MediaBox and a BleedBox inside the TrimBox.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\pdfvariable pageattr{/TrimBox [-10 -10 500 400] /BleedBox [20 20 300 200]}
+\begin{document}
+Content.
+\end{document}

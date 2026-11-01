@@ -1,0 +1,11 @@
+% A blend mode (multiply).
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\begin{document}
+\begin{tikzpicture}[blend group=multiply]
+\fill[cyan] (0,0) circle (1); \fill[magenta] (1,0) circle (1); \fill[yellow] (0.5,0.8) circle (1);
+\end{tikzpicture}
+\end{document}

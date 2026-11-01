@@ -1,0 +1,11 @@
+% Small text in rich black (C60 M40 Y40 K100), and a 4-colour gray.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\definecolor{rich}{cmyk}{0.6,0.4,0.4,1}
+\definecolor{gray4}{cmyk}{0.3,0.3,0.3,0.3}
+\begin{document}
+{\small\color{rich} Small text in rich black, which misregisters on press.}
+{\footnotesize\color{gray4} Gray made of four inks.}
+\end{document}

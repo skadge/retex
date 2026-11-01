@@ -1,0 +1,10 @@
+% Total ink coverage above 300%: fills at 400% and 360%.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\definecolor{a}{cmyk}{1,1,1,1}\definecolor{b}{cmyk}{0.9,0.9,0.9,0.9}
+\begin{document}
+\tikz{\fill[a] (0,0) rectangle (3,2); \fill[b] (3.5,0) rectangle (6.5,2);}
+\end{document}

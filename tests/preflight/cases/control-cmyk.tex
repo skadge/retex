@@ -1,0 +1,11 @@
+% Control: CMYK colour only (xcolor's cmyk model).
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\definecolor{c}{cmyk}{1,0.2,0,0}\definecolor{m}{cmyk}{0,1,0,0}
+\begin{document}
+\textcolor[cmyk]{0,0.6,1,0}{Orange text} and boxes:
+\tikz{\fill[c] (0,0) rectangle (1,1); \draw[m] (1.5,0) -- (2.5,1);}
+\end{document}

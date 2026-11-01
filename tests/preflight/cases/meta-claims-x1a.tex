@@ -1,0 +1,13 @@
+% Claims PDF/X-1a (pdfx package) but has RGB and transparency.
+\begin{filecontents*}[overwrite]{\jobname.xmpdata}
+\Title{Claims X-1a}
+\end{filecontents*}
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage[x-1a1]{pdfx}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\begin{document}
+\textcolor[rgb]{1,0,0}{RGB text} \tikz\fill[blue, opacity=0.5] (0,0) circle (0.5);
+\end{document}
