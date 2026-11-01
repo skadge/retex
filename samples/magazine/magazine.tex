@@ -1,353 +1,376 @@
-% A showcase of retex: a three-page magazine, in full bleed.
+% A showcase of retex: four pages of a lifestyle magazine, in full bleed.
 %
-% The drawings run off the edges of the paper (eso-pic puts them behind
-% the pages, MetaPost draws them through luamplib, which retex runs
-% natively), and the text flows around shapes that are not rectangles:
-% two columns around a round medallion that straddles their gutter, and
-% a paragraph along the slope of a mountain. The shapes of the
-% paragraphs are \parshape specifications computed in Lua (wrap.lua)
-% from the same numbers MetaPost draws with. Also: a drop cap
-% drawn into the paragraph's shape, a pull quote and a sidebar (tcolorbox), a chart, three
-% OpenType families (Inter Display, Inter, EB Garamond) and colour
-% emoji (Noto Color Emoji, shaped by HarfBuzz). `retex magazine.tex` is
-% the whole build.
+% The cover is a photograph with its cover star cut out in front of the
+% masthead (two WebP pictures, the star's with an alpha channel, full
+% bleed through eso-pic; lualatex reads no WebP, so its copy of this
+% document is built from lossless PNG copies of them). Inside, the text flows around shapes that are not
+% rectangles: the interview runs along the silhouette of the cover star,
+% whose alpha channel a few lines of Lua read (wrap.lua, from
+% images/mascot-alpha.pgm) to give each line its length, and two columns
+% part around a round photograph across their gutter. The pictures are
+% clipped by TikZ (an arch, a circle), the map and the barcode are drawn
+% by MetaPost through luamplib, which retex runs natively. Four OpenType
+% families (Playfair Display, EB Garamond, Inter, Noto Color Emoji,
+% shaped by HarfBuzz). `retex magazine.tex` is the whole build.
 \documentclass[10pt]{article}
-\usepackage[a4paper,top=20mm,bottom=22mm,left=16mm,right=16mm]{geometry}
+\usepackage[a4paper,top=20mm,bottom=24mm,left=18mm,right=18mm]{geometry}
 \usepackage{fontspec}
 \setmainfont{EB Garamond}[Numbers=OldStyle]
 \setsansfont{Inter}[Scale=0.92]
-\newfontfamily\display{Inter Display}[UprightFont=* Black,BoldFont=* Black]
-\newfontfamily\displaylight{Inter Display}[UprightFont=* Light]
+\newfontfamily\didone{PlayfairDisplay}[Extension=.otf,UprightFont=*-Regular,
+  ItalicFont=*-Italic,BoldFont=*-Bold,BoldItalicFont=*-BoldItalic,Numbers=Lining]
+\newfontfamily\didoneblack{PlayfairDisplay}[Extension=.otf,UprightFont=*-Black,
+  ItalicFont=*-BlackItalic,Numbers=Lining]
+\newfontfamily\capsfont{Inter}[UprightFont=* SemiBold,LetterSpace=14]
 \newfontfamily\emoji{Noto Color Emoji}[Renderer=HarfBuzz,BoldFont=*]
 \usepackage{xcolor}
-\definecolor{ink}{HTML}{1B1F3B}
-\definecolor{coral}{HTML}{F25C54}
-\definecolor{sun}{HTML}{F7B267}
-\definecolor{sea}{HTML}{2A9D8F}
-\definecolor{paper}{HTML}{FFF8F0}
+\definecolor{ink}{HTML}{16181D}
+\definecolor{rose}{HTML}{C8235F}
+\definecolor{sea}{HTML}{1F5D8C}
+\definecolor{sand}{HTML}{E9DCC6}
+\definecolor{paper}{HTML}{FBF7F0}
+\usepackage{graphicx}
+\usepackage{tikz}
 \usepackage{luamplib}
 \mplibtextextlabel{enable}
 \usepackage{eso-pic}
-\usepackage[most]{tcolorbox}
-\usepackage{enumitem}
+\usepackage{multicol}
+\usepackage{lettrine}
 \usepackage{microtype}
 \pagestyle{empty}
 \setlength{\parindent}{1em}
 \setlength{\parskip}{0pt}
 \setlength{\emergencystretch}{2em}
+\setlength{\columnsep}{6mm}
 \tolerance=2000
+\linespread{1.05}
 \directlua{wrap = dofile(kpse.find_file("wrap.lua"))}
 
-% The two columns of page 2 and the medallion across their gutter.
-\newlength{\colw}\setlength{\colw}{85mm}
-\newlength{\gutter}\setlength{\gutter}{8mm}
-\newlength{\medr}\setlength{\medr}{27mm}  % radius
-\newlength{\medy}\setlength{\medy}{50mm}  % centre, below the columns' top
-\newlength{\medpad}\setlength{\medpad}{3mm}
-% The slope of page 3: the edge leaves the line's end at line \slantfrom
-% and moves left by \slope a line, for \slantlines lines.
-\newcommand{\slantfrom}{3}
-\newcommand{\slantlines}{21}
-\newlength{\slope}\setlength{\slope}{3.2mm}
-
+% Letter-spaced capitals for kickers, labels and running heads (written
+% in capitals).
+\newcommand{\caps}[2][7.5]{{\capsfont\fontsize{#1}{#1}\selectfont#2}}
+% Something at (x, y) from the lower left corner of the page.
+\newcommand{\at}[3]{\put(\LenToUnit{#1},\LenToUnit{#2}){#3}}
+% The folio and running foot of the inner pages.
+\newcommand{\folio}[1]{\AtPageLowerLeft{%
+  \at{18mm}{12mm}{\color{ink}\didone\fontsize{9}{9}\selectfont #1}%
+  \at{26mm}{12mm}{\caps[6.5]{\color{ink!60}SERIF\quad SUMMER 2026}}}}
+\newcommand{\paperbg}{\AtPageLowerLeft{\color{paper}\rule{\paperwidth}{\paperheight}}}
+% The logo, with kerns for Playfair's capitals.
+\newcommand{\TeXlogo}{T\kern-.13em\lower.36ex\hbox{E}\kern-.09emX}
 \newcommand{\pt}[1]{\directlua{tex.sprint(\number\dimexpr#1\relax / 65536)}}
-\newcommand{\folio}[2]{\AtPageLowerLeft{\put(\LenToUnit{\paperwidth/2},\LenToUnit{10mm}){%
-  \makebox[0pt]{\sffamily\scriptsize\color{#2}#1}}}}
+% A question of the interview and its answer, each starting a line of
+% the paragraph.
+\newcommand{\Q}[1]{\unskip\hfil\penalty-10000{\didone\bfseries\small #1}\enspace}
+\newcommand{\A}{\unskip\hfil\penalty-10000\ignorespaces}
 
-% The drop cap of page 2, three lines high.
-\newsavebox{\dropcap}
-\sbox{\dropcap}{\display\fontsize{44}{0}\selectfont\color{coral}T}
+% The interview's first page: the cover star's picture (1024 by 1536
+% pixels, the figure itself 846 by 1228 from (77, 283)), its size and the
+% place of its top left corner.
+\newlength{\starh}\setlength{\starh}{222.6mm}
+\newlength{\starw}\setlength{\starw}{\dimexpr\starh*1024/1536\relax}
+\newlength{\starx}\setlength{\starx}{\dimexpr\textwidth-121.8mm\relax}
+\newlength{\stary}\setlength{\stary}{-47mm}
+% Its second page: two columns and the photograph across their gutter.
+\newlength{\colw}\setlength{\colw}{83mm}
+\newlength{\gutter}\setlength{\gutter}{8mm}
+\newlength{\medr}\setlength{\medr}{26mm}  % radius
+\newlength{\medy}\setlength{\medy}{44mm}  % centre, below the columns' top
+\newlength{\medpad}\setlength{\medpad}{3mm}
 
 \begin{document}
-% ---------------------------------------------------------------- art
-% (drawn here, not in the preamble: geometry sets the page dimensions
-% they use at \begin{document})
-% The cover, the size of the page.
-\newsavebox{\coverart}
-\begin{lrbox}{\coverart}
-\begin{mplibcode}
-beginfig(1);
-  w := \mpdim{\paperwidth}; h := \mpdim{\paperheight};
-  color ink, coral, sun, sea, paper;
-  ink = (27,31,59)/255; coral = (242,92,84)/255; sun = (247,178,103)/255;
-  sea = (42,157,143)/255; paper = (255,248,240)/255;
-  % Sky, darker towards the top.
-  for i = 0 upto 19:
-    fill unitsquare xscaled w yscaled (h/20 + 1) shifted (0, 0.38h + i*0.62h/20)
-      withcolor (i/19)[paper, (0.55)[sun, coral]];
+% ================================================================ cover
+\AddToShipoutPictureBG*{\AtPageLowerLeft{%
+  \at{0mm}{-9mm}{\includegraphics[width=\paperwidth]{images/mediterranean_bg.webp}}%
+  % The foot of the picture darkened, under the cover story.
+  \at{0mm}{0mm}{\begin{tikzpicture}
+    \foreach \i in {0,...,29}
+      \fill[black,fill opacity=0.02*(30-\i)/1.5] (0,\i*3mm) rectangle (\paperwidth,\i*3mm+3mm);
+  \end{tikzpicture}}%
+  \at{13mm}{289mm}{\caps[8]{\color{white}THE RIVIERA ISSUE}}%
+  \at{0mm}{289mm}{\makebox[\dimexpr\paperwidth-13mm][r]{\caps[8]{\color{ink}%
+    SUMMER 2026\quad Nº 12\quad €9,50}}}%
+  \at{11mm}{226mm}{\resizebox{188mm}{!}{\color{ink}\didone SERIF}}}}
+\AddToShipoutPictureFG*{\AtPageLowerLeft{%
+  \at{26.3mm}{82.5mm}{\includegraphics[height=212.6mm]{images/TeX_mascot.webp}}%
+  % Cover lines, on the right.
+  \at{160mm}{212mm}{\parbox[t]{38mm}{\raggedleft\color{white}%
+    \caps{THE LONG LUNCH}\par\vspace{1.5mm}
+    {\didone\itshape\fontsize{15}{17}\selectfont Olive oil, ligatures
+      and slowing down}\par\vspace{7mm}
+    \caps{HYPHEN SEASON}\par\vspace{1.5mm}
+    {\didone\itshape\fontsize{15}{17}\selectfont Why the dash is this
+      summer's accessory}\par\vspace{7mm}
+    \caps{TRAVEL {\emoji ☀️}}\par\vspace{1.5mm}
+    {\didone\fontsize{26}{27}\selectfont 48 hours\\ in Èze}}}%
+  % On the left, over the flowers.
+  \at{13mm}{218mm}{\parbox[t]{40mm}{\color{white}%
+    {\didoneblack\fontsize{54}{50}\selectfont 10}\par\vspace{2mm}
+    \caps[9]{SCRIPTS,}\par\vspace{1.2mm}\caps[9]{ONE PAGE}}}%
+  % The cover story, on the stone.
+  \at{13mm}{18mm}{\parbox[b]{150mm}{\color{white}%
+    \caps[8.5]{COVER STORY}\par\vspace{2mm}
+    {\didoneblack\fontsize{76}{70}\selectfont\TeXlogo{} at 48}\par\vspace{3mm}
+    {\didone\itshape\fontsize{17}{20}\selectfont The grand old letter of typesetting
+      on fame, fonts\\ and finally learning to walk}}}%
+  % A barcode.
+  \at{174mm}{14mm}{\begin{mplibcode}
+beginfig(7);
+  fill unitsquare xscaled 26mm yscaled 17mm shifted (-2mm, -2mm) withcolor white;
+  string bars; bars := "1112321211321113121122121113111211231121321211313211231111";
+  x := 0;
+  for i = 1 upto length bars:
+    numeric bw; bw := scantokens(substring (i-1, i) of bars) * 0.33mm;
+    if odd i: fill unitsquare xscaled bw yscaled 11mm shifted (x, 2mm) withcolor black; fi
+    x := x + bw;
   endfor
-  % The sun, in rings.
-  for i = 0 upto 9:
-    fill fullcircle scaled (110mm - 9i*mm) shifted (0.66w, 0.50h)
-      withcolor (i/9)[sun, coral];
-  endfor
-  % Waves, each a little darker.
-  for k = 0 upto 7:
-    path wave; wave := (0, 0.44h - 15k*mm)
-      for x = 1 upto 30: .. (x/30*w, 0.44h - 15k*mm + 5mm*sind(x*40 + 33k)) endfor;
-    fill wave -- (w, 0) -- (0, 0) -- cycle withcolor (k/7)[sea, ink];
-  endfor
-  % Letters floating on the sea.
-  for j = 0 upto 5:
-    label(textext("\display\fontsize{" & decimal(44 - 5j) & "}{0}\selectfont "
-      & substring (j, j+1) of "AaQgxR"), (0.1w + j*0.09w, 0.47h + 9mm*sind(70j)))
-      withcolor ink;
-  endfor
-  clip currentpicture to unitsquare xscaled w yscaled h;
+  label.bot(textext("\sffamily\fontsize{5}{5}\selectfont 9 771234 567003"), (x/2, 2mm));
 endfig;
-\end{mplibcode}
-\end{lrbox}
-
-% The band at the top of page 2, its lower edge a wave.
-\newsavebox{\bandart}
-\begin{lrbox}{\bandart}
-\begin{mplibcode}
-beginfig(2);
-  w := \mpdim{\paperwidth}; h := 78mm;
-  color coral, sun; coral = (242,92,84)/255; sun = (247,178,103)/255;
-  path edge; edge := (0, 8mm) for x = 1 upto 24: .. (x/24*w, 8mm + 5mm*sind(x*30)) endfor;
-  fill edge -- (w, h) -- (0, h) -- cycle withcolor coral;
-  for i = 0 upto 5:
-    draw fullcircle scaled (40mm + 14i*mm) shifted (0.86w, 0.95h)
-      withpen pencircle scaled 1.2pt withcolor (0.35 + 0.05i)[coral, sun];
-  endfor
-  clip currentpicture to edge -- (w, h) -- (0, h) -- cycle;
-  setbounds currentpicture to unitsquare xscaled w yscaled h;
-endfig;
-\end{mplibcode}
-\end{lrbox}
-
-% The medallion between the columns of page 2.
-\newsavebox{\medal}
-\begin{lrbox}{\medal}
-\begin{mplibcode}
-beginfig(3);
-  r := \mpdim{\medr};
-  color ink, coral, sun, sea, paper;
-  ink = (27,31,59)/255; coral = (242,92,84)/255; sun = (247,178,103)/255;
-  sea = (42,157,143)/255; paper = (255,248,240)/255;
-  for i = 0 upto 6:
-    fill fullcircle scaled (2r - 7i*mm) withcolor (i/6)[sea, ink];
-  endfor
-  label(textext("\display\fontsize{92}{0}\selectfont\color{sun}\&"), (0, -2mm));
-  draw fullcircle scaled (2r) withpen pencircle scaled 1.5pt withcolor coral;
-  setbounds currentpicture to fullcircle scaled (2r);
-endfig;
-\end{mplibcode}
-\end{lrbox}
-
-% The mountain of page 3, its left flank along the slanted paragraph.
-\newsavebox{\mountain}
-\begin{lrbox}{\mountain}
-\begin{mplibcode}
-beginfig(4);
-  w := \mpdim{\paperwidth}; h := \mpdim{\paperheight};
-  b := \mpdim{\baselineskip}; s := \mpdim{\slope}; k0 := \slantfrom; n := \slantlines;
-  xr := \mpdim{\dimexpr\oddsidemargin+1in+\textwidth\relax} + 2mm;
-  ytop := h - \mpdim{\dimexpr\topmargin+1in+\headheight+\headsep\relax};
-  color ink, coral, sun, sea, paper;
-  ink = (27,31,59)/255; coral = (242,92,84)/255; sun = (247,178,103)/255;
-  sea = (42,157,143)/255; paper = (255,248,240)/255;
-  pair A, B, P;
-  A = (xr, ytop - k0*b);              % where the slope leaves the lines
-  B = (xr - (n - k0)*s, ytop - n*b);  % its foot, under the last line
-  P = (xr + 9mm, h - 5mm);            % the summit, near the top edge
-  path m; m := B -- A -- P -- (w + 1, h - 30mm) -- (w + 1, ypart B) -- cycle;
-  for i = 0 upto 23:
-    fill unitsquare xscaled (w + 2) yscaled (1 + (ypart P - ypart B)/24)
-      shifted (0, ypart B + i*(ypart P - ypart B)/24) withcolor (i/23)[ink, sea];
-  endfor
-  clip currentpicture to m;
-  fill P -- (P + 0.24(A - P)) -- (P + 0.2(A - P) + (6mm, -4mm))
-    -- (P + 0.3((w + 1, h - 30mm) - P)) -- cycle withcolor paper;
-  draw B -- A withpen pencircle scaled 1.2pt withcolor coral;
-  setbounds currentpicture to unitsquare xscaled w yscaled h;
-endfig;
-\end{mplibcode}
-\end{lrbox}
-
-% The colophon band at the foot of page 3.
-\newsavebox{\footband}
-\begin{lrbox}{\footband}
-\begin{mplibcode}
-beginfig(5);
-  w := \mpdim{\paperwidth};
-  color ink; ink = (27,31,59)/255;
-  path top; top := (0, 40mm) for x = 1 upto 16: .. (x/16*w, 40mm + 3mm*sind(x*45)) endfor;
-  fill top -- (w, 0) -- (0, 0) -- cycle withcolor ink;
-endfig;
-\end{mplibcode}
-\end{lrbox}
-
-% ============================================================= page 1
-\AddToShipoutPictureBG*{\AtPageLowerLeft{\usebox{\coverart}}}
-\noindent{\display\fontsize{78}{74}\selectfont\color{white}KERNING}\par
-\vspace{1mm}
-\noindent{\sffamily\color{ink}\textbf{Issue 12} \,·\, Winter 2026 \,·\, The magazine of
-letters and the space between them}\par
-\vfill
-\noindent\begin{minipage}[b]{100mm}
-  {\sffamily\small\color{white}\textbf{IN THIS ISSUE}}\par\smallskip
-  {\sffamily\color{white}
-  {\emoji 🔤}\enspace The quiet return of the printed page\par
-  {\emoji 🎨}\enspace Colour in type: a short history\par
-  {\emoji 🧑🏽‍💻}\enspace Interview: setting a dictionary\par
-  {\emoji 👩‍🔬}\enspace The science of reading speed\par
-  {\emoji 🌍}\enspace Ten scripts on one page\par}
-  \bigskip\raggedright
-  {\display\fontsize{34}{36}\selectfont\color{white}The quiet return\\ of the printed page}
-\end{minipage}
+\end{mplibcode}}}}
+\null
 \newpage
 
-% ============================================================= page 2
-\AddToShipoutPictureBG*{\AtPageUpperLeft{\raisebox{-\height}{\usebox{\bandart}}}%
-  \folio{2}{ink!60}}
-\noindent\begin{minipage}[t][46mm][t]{\textwidth}
+% ============================================================ contents
+\AddToShipoutPictureBG*{\paperbg\folio{3}}
+\noindent{\didone\itshape\fontsize{64}{64}\selectfont Contents}%
+  \hfill\caps{Nº 12\quad SUMMER 2026}\par
+\vspace{3mm}
+{\color{ink}\hrule height 0.4pt}
+\vspace{7mm}
+% An entry: page, section, title and a line about it.
+\newcommand{\entry}[4]{%
+  \noindent\hspace{17mm}\caps{\color{ink!70}#2}\par\vspace{1.5mm}
+  \noindent\makebox[17mm][l]{\didone\fontsize{30}{30}\selectfont\color{rose}#1}%
+  {\didone\fontsize{16}{18}\selectfont #3}\par\vspace{1mm}
+  \noindent\hspace{17mm}\parbox[t]{\dimexpr\linewidth-17mm}{\itshape #4}\par\vspace{8mm}}
+\noindent
+\begin{minipage}[t]{66mm}
+  \vspace{0pt}
+  \begin{tikzpicture}
+    \begin{scope}
+      \clip (0,0) -- (0,119mm) arc[start angle=180,end angle=0,radius=33mm]
+        -- (66mm,0) -- cycle;
+      \node[anchor=north west,inner sep=0] at (-4mm,164mm)
+        {\includegraphics[height=172mm]{images/mediterranean_bg.webp}};
+    \end{scope}
+  \end{tikzpicture}\par
   \vspace{2mm}
-  {\sffamily\footnotesize\color{white}\textbf{KERNING} QUARTERLY \,·\, FEATURE {\emoji 📰}}\par
-  \vspace{4mm}
-  {\display\fontsize{40}{42}\selectfont\color{white}The quiet return\\ of the printed page}
-\end{minipage}\par
-\vspace{8mm}
-\noindent{\sffamily\large\color{ink!85}Paper never left; it simply waited for software to
-catch up. A tour of the workshops where pages are set by rule and by eye, and why readers
-notice the difference. {\emoji ✨}}\par
-\vspace{2mm}
-\noindent{\sffamily\footnotesize\color{coral}\textbf{By A.~Sample} \,·\, Drawings by MetaPost}\par
+  {\footnotesize\itshape On the cover: \TeX, forty-eight this year, on a terrace above
+  the sea. Bronze by the sitter's own hand; bougainvillea, local.}
+\end{minipage}\hfill
+\begin{minipage}[t]{98mm}
+  \vspace{2mm}
+  \entry{06}{COVER STORY}{The letter that learned to walk}{\TeX{} at forty-eight: on
+    paragraphs, patience and the hexadecimal dollar.}
+  \entry{14}{TRAVEL {\emoji ☀️}}{Forty-eight hours in Èze}{A perched village, five
+    stops and a map drawn by MetaPost.}
+  \entry{22}{LIVING {\emoji 🍋}}{The long lunch}{Olive oil, ligatures and the art of
+    slowing down, at a table for twelve.}
+  \entry{28}{STYLE}{Hyphen season}{The en dash, the em dash and the discretionary
+    hyphen: a field guide.}
+  \entry{35}{CULTURE {\emoji 🌍}}{Ten scripts, one page}{From Devanagari to Mongolian,
+    the alphabets that share a line.}
+\end{minipage}
+
+\vfill
+{\color{ink}\hrule height 0.4pt}
+\vspace{4mm}
+\noindent\caps{LETTER FROM THE EDITOR}\par
+\vspace{3mm}
+\begin{multicols}{3}
+\lettrine[lines=3,findent=2pt,nindent=0pt]{\didoneblack\color{rose}E}{very summer} we
+leave the city for the south, and every summer we promise ourselves a quieter issue. This
+is not it. Our cover star agreed to sit for us on a terrace above the sea, and then talked
+for an afternoon about line breaks, ligatures and why a document written in 1990 should
+still look the same today. We let it. Elsewhere we take the slow road to a perched village,
+spend a whole afternoon over lunch and learn, at last, the difference between the two
+dashes. As ever, these pages were set from a single plain-text file, by an engine that
+looks at every paragraph whole before it breaks a single line. You may not notice; that
+is the point. Have a good summer, and read slowly.\par
+\smallskip\raggedleft{\didone\itshape Clara Vent}\enspace{\emoji 🌺}\par
+\end{multicols}
+\newpage
+
+% ====================================================== feature opener
+\AddToShipoutPictureBG*{\paperbg\folio{6}}
+\noindent\caps[8.5]{\color{rose}COVER STORY\quad·\quad IN CONVERSATION}\par
+\vspace{4mm}
+\noindent{\didoneblack\fontsize{46}{44}\selectfont The letter that\\ learned to
+  {\itshape walk}}\par
+\vspace{5mm}
+\noindent\parbox{100mm}{\didone\itshape\fontsize{14}{18}\selectfont Forty-eight years
+  after its first line, \TeX{} still sets the world's mathematics, and lately its
+  theses, its slides and its menus. We met the grand old letter of typesetting above
+  the sea.}\par
+\vspace{4mm}
+\noindent\caps[6.5]{\color{ink!70}INTERVIEW BY CLARA VENT\quad·\quad PHOTOGRAPHS BY
+  THE SITTER}\par
 \vspace{6mm}
 
+% The cover star, in a box of no size at the start of the paragraph, and
+% the paragraph's shape from its silhouette.
+\noindent\vbox to 0pt{\vskip\stary
+  \hbox{\kern\starx\rlap{\includegraphics[height=\starh]{images/TeX_mascot.webp}}}\vss}%
+\directlua{wrap.image(\pt{\textwidth}, \pt{\baselineskip}, "images/mascot-alpha.pgm",
+  \pt{\starx}, \pt{\stary}, \pt{\starw}, \pt{\starh}, \pt{4mm}, 44)}%
+\noindent\Q{You turn forty-eight this year. How does it feel?}
+\A Stable. My version number has been creeping towards π since the eighties, one digit at
+a time, and one day it will be frozen at π for good. Few of us know the exact number we
+are heading for. I find that restful.
+\Q{You were born of irritation, they say.}
+\A My author received the proofs of the second edition of his book and found the
+mathematics badly set. He thought a computer could do better, and that it would take him a
+few months. It took him the better part of ten years. I like to think I was worth the wait.
+\Q{What is your secret?}
+\A Patience. I never commit to a line before I have looked at all of them. Every place
+where a line could end gets a score, and I keep the breaks with the best total, for the
+whole paragraph at once. This one is set that way, around my own silhouette: a few lines of
+Lua read it from the picture beside you and tell me how long each line may be. The rest is
+what I have always done.
+\Q{And the walking?}
+\A That is new. For most of my life I sat still, in one program on one machine. Since then
+I have been rewritten, ported, taught Unicode and Lua, put in browsers. This version,
+retex, is written in Rust and does the whole build in one command, bibliography and
+drawings included. I get out more.
+\Q{Does it bother you that people find you difficult?}
+\A They said the same of Latin. My manners are old, a backslash before every command and
+braces around everything that matters, but I have never lost a document.
+\Q{What do you wear, on a day like this?}
+\A Bronze, as you see, and good shoes; I have a lot of walking to catch up on. As for
+type, I travel light: a serif for reading, a sans for the labels, and something with high
+contrast for the headlines. Old-style figures in the text, 1, 2, 3, so that numbers sit
+in the line like lower-case letters. Real small capitals, never shrunken ones. And the
+emoji, these days, which are letters like any other: a code, a width, a place in the
+line, only in colour.\par
+\newpage
+
+% ======================================================= feature, cont.
+\AddToShipoutPictureBG*{\paperbg\folio{7}}
+\noindent\caps{\color{rose}COVER STORY}\hfill\caps{\color{ink!60}TEX AT 48}\par
+\vspace{2mm}
+{\color{ink}\hrule height 0.4pt}
+\vspace{6mm}
 \noindent
 \begin{minipage}[t]{\colw}
-  % The medallion and the drop cap (its baseline on the third line's), in
-  % one box of no height, as the empty one of the other column.
-  \vbox to 0pt{%
-    \vbox to 0pt{\vskip\dimexpr\medy-\medr\relax
-      \hbox{\kern\dimexpr\colw+\gutter/2-\medr\relax\rlap{\usebox{\medal}}}\vss}%
-    \nointerlineskip
-    \vbox to 0pt{\vskip\dimexpr3\baselineskip-2.5pt\relax
-      \hbox{\smash{\usebox{\dropcap}}}\vss}\vss}%
+  % The photograph, in a box of no size, as the empty one of the other column.
+  \vbox to 0pt{\vskip\dimexpr\medy-\medr\relax
+    \hbox{\kern\dimexpr\colw+\gutter/2-\medr\relax\rlap{%
+      \begin{tikzpicture}
+        \useasboundingbox (-\medr,-\medr) rectangle (\medr,\medr);
+        \begin{scope}
+          \clip (0,0) circle[radius=\medr];
+          \node[anchor=north west,inner sep=0] at (-82mm,40mm)
+            {\includegraphics[width=112mm]{images/mediterranean_bg.webp}};
+        \end{scope}
+        \draw[white,line width=2pt] (0,0) circle[radius=\medr-1pt];
+        \draw[rose,line width=0.6pt] (0,0) circle[radius=\medr+1.5pt];
+      \end{tikzpicture}}}\vss}%
   \directlua{wrap.circle(\pt{\colw}, \pt{\baselineskip}, \pt{\colw+\gutter/2},
-    \pt{\medy}, \pt{\medr}, \pt{\medpad}, "right", 40, \pt{\wd\dropcap+3pt}, 3)}%
-  \noindent\textsc{he first thing} you notice in a good book is nothing at all. The
-  lines are even, the words sit at a comfortable distance from one another, and the page
-  has a colour, an even grey that the eye crosses without stumbling. That evenness is not
-  an accident: it is the result of thousands of small decisions, most of them taken by a
-  program that looks at a whole paragraph before it breaks a single line. For decades that
-  program has been \TeX. Its line-breaking algorithm scores every way of setting a
-  paragraph and keeps the best one, and the newer engines have only added to it: OpenType
-  fonts, Unicode, scripts written from right to left, and a programming language inside the
-  engine. The same algorithm sets this column, around a medallion that is not a
-  rectangle: each line is given its own length, computed from the circle it must not touch,
-  and the paragraph is broken into lines of those lengths, the best way it can be. In a
-  small studio on the edge of town, three designers share a long table and a single
-  printer, and set their books this way. They argue about commas and hyphens, about how
-  much a line may stretch before the eye notices, and about whether a word may be broken
-  across two pages; the engine settles most of these arguments the same way every time,
-  which is why they trust it with the rest.
+    \pt{\medy}, \pt{\medr}, \pt{\medpad}, "right", 40)}%
+  \noindent A file written for me in 1990 still comes out the same today, to the
+  last dot, and that is rarer than you would think. People who complain about my manners
+  rarely complain about my pages.
+  \Q{You have a favourite letter?}
+  \A Two of them, which agree to become one: f and i. Set side by side they collide, the
+  hook of the f against the dot of the i, so the font draws them as a single shape, a
+  ligature. Nobody notices, which is exactly what it is for. It is the most civilised
+  thing in typography.
+  \Q{And a favourite space?}
+  \A The one between a capital A and a V. Left alone, it looks like a hole; so the font
+  says how much closer the pair should sit, and I move them. That is kerning. Readers do not
+  see it either. They just find the page restful, and keep reading.
+  \Q{And the long words?}
+  \A I break them, when I must, where the language allows: I carry patterns for dozens of
+  them, and I would rather stretch a line a little than hyphenate twice in a row.
 \end{minipage}\hspace{\gutter}%
 \begin{minipage}[t]{\colw}
   \vbox to 0pt{}%
   \directlua{wrap.circle(\pt{\colw}, \pt{\baselineskip}, \pt{-\gutter/2},
     \pt{\medy}, \pt{\medr}, \pt{\medpad}, "left", 40)}%
-  \noindent Their books are set in classic faces, with old-style figures that sit in the
-  line like lower-case letters (1, 2, 3, 1984) and real small capitals for acronyms such as
-  \textsc{unesco} or \textsc{nasa}. “We spend more time on the space than on the letters,”
-  one of them says. They show us proofs: wide margins, a running head in a light sans
-  serif, a drop cap at the start of each chapter. Every page goes through the same build,
-  a single command, and comes out the same on every machine. None of this needs expensive
-  equipment. The studio's whole toolchain fits on a laptop: a text editor, a set of fonts,
-  and an engine that turns plain text into pages. What used to take an afternoon of runs
-  and reruns now takes a few seconds, references and index included, and the drawings are
-  programs too, written in MetaPost and drawn by the engine while it sets the text around
-  them. {\emoji 🛠️} When a proof comes back with a mistake, they fix the source and build
-  again; the pages that did not change come out exactly as before, to the last pixel, and
-  the ones that did are set anew with the same care. Nothing is placed by hand that a rule
-  could place instead, and the rules are written down, in the same file as the words.
+  \Q{Rivals?}
+  \A Plenty, and younger. Most set a line at a time and move on, which is quick, and shows:
+  a loose line here, a river of white running down the page there. I do not mind them.
+  There is room on the beach for everyone.
+  \Q{And your author's cheques?}
+  \A A cheque for \$2.56, one hexadecimal dollar, to anyone who finds an error in his
+  books. Hardly anyone cashes them; people frame them instead. I am told I have become
+  rather hard to fault. I take that as a compliment.
+  \Q{Summer plans?}
+  \A Here, mostly. A long lunch on the terrace, a swim, a new font or two, and in the
+  evening, when the light goes gold over the bay, a few pages, set slowly, the way I like
+  them. Then home, where the whole build is one command, and the pages come out the same
+  as they did the summer before.
 \end{minipage}
 
 \vfill
-\begin{tcolorbox}[enhanced,frame hidden,boxrule=0pt,colback=paper,
-    borderline west={3pt}{0pt}{coral},left=10pt,right=8pt,top=6pt,bottom=6pt,sharp corners]
-  {\displaylight\fontsize{19}{23}\selectfont\color{ink}“We spend more time on the space
-  than on the letters.”}\par
-  \smallskip{\sffamily\footnotesize\color{ink!70}— A designer at the studio}
-\end{tcolorbox}
-\newpage
+\noindent\begin{minipage}{\textwidth}
+  \centering{\color{rose}\rule{14mm}{0.6pt}}\par\vspace{4mm}
+  {\didone\itshape\fontsize{27}{33}\selectfont\color{ink}“A file written for me in 1990
+  still comes out\\ the same today, to the last dot.”}\par\vspace{4mm}
+  {\color{rose}\rule{14mm}{0.6pt}}
+\end{minipage}
+\vfill
 
-% ============================================================= page 3
-\AddToShipoutPictureBG*{\AtPageLowerLeft{\usebox{\mountain}}%
-  \AtPageLowerLeft{\usebox{\footband}}\folio{3}{white}}
-\directlua{wrap.slant(\pt{\textwidth}, \pt{\baselineskip}, \slantfrom, \pt{\slope},
-  \slantlines)}%
-\noindent{\sffamily\bfseries\small\color{coral}Measured reading {\emoji 📏}}\quad
-Readers do notice. In one informal test, people asked to read the same text set two ways
-preferred the evenly spaced version four times out of five, without being able to say why.
-The chart below shows how many words per minute they managed on each setting: ragged right,
-justified, justified with hyphenation, and justified with hyphenation and font expansion,
-which stretches or shrinks the letters themselves by a fraction of a percent so that the
-spaces between words can stay even. This paragraph runs along the slope of a mountain: from
-its fourth line, each line is a little shorter than the one before, by the same amount the
-mountain's flank moves to the left. The lengths come from a few lines of Lua, which hand the
-engine one length per line; the engine breaks the paragraph into lines of those lengths and
-hyphenates where it must, as it does any other paragraph. The flank itself is drawn by
-MetaPost from the same numbers, the depth of a line and the slope, so that the text and the
-drawing agree to a fraction of a point. Pages like this one used to be made by hand, line
-by line, in a layout program. Here they come out of the same plain-text file as the rest of
-the magazine, and they come out the same on every machine, which is what the designers
-care about most: that a page, once right, stays right. Colour has always been the hard part
-of printing, and for type it came late. Today a single font can carry pictures in full
-colour: the emoji on our phones are letters of a font like any other, with a code, a width
-and a place in the line. Set next to text they behave like words {\emoji 😀👍🏽}, and a
-sequence of several characters joined by invisible joiners becomes a single picture, like
-the scientist {\emoji 👩‍🔬} or the rainbow flag {\emoji 🏳️‍🌈}.\par
-
-\vspace{5mm}
 \noindent
-\begin{minipage}[t]{0.52\textwidth}
+\begin{minipage}[t]{96mm}
+\vspace{0pt}
 \begin{mplibcode}
 beginfig(6);
-  w := \mpdim{\linewidth}; u := w/5;
-  color coral, sea, ink;
-  coral = (242,92,84)/255; sea = (42,157,143)/255; ink = (27,31,59)/255;
-  numeric v[]; v1 = 212; v2 = 236; v3 = 241; v4 = 258;
-  string n[]; n1 = "ragged"; n2 = "justified"; n3 = "+ hyphens"; n4 = "+ expansion";
-  for i = 1 upto 4:
-    fill unitsquare xscaled (0.62u) yscaled ((v[i] - 180) * 0.45mm)
-      shifted ((i - 0.8) * 1.2u, 0)
-      withcolor if i = 4: coral else: (0.35 + 0.15i)[white, sea] fi;
-    label.top(textext("\sffamily\scriptsize " & decimal v[i]),
-      ((i - 0.49) * 1.2u, (v[i] - 180) * 0.45mm)) withcolor ink;
-    label.bot(textext("\sffamily\tiny " & n[i]), ((i - 0.49) * 1.2u, -1mm))
-      withcolor ink;
+  w := \mpdim{\linewidth}; h := 64mm;
+  color ink, rose, sea, sand, paper, land, deep;
+  ink = (22,24,29)/255; rose = (200,35,95)/255; sea = (31,93,140)/255;
+  sand = (233,220,198)/255; paper = (251,247,240)/255;
+  land = 0.6[sand, paper]; deep = 0.25[sea, paper];
+  % The sea, and the coast across it.
+  fill unitsquare xscaled w yscaled h withcolor 0.75[deep, paper];
+  path coast; coast := (0, 0.46h) .. (0.18w, 0.40h) .. (0.33w, 0.47h) .. (0.52w, 0.34h)
+    .. (0.70w, 0.42h) .. (0.86w, 0.30h) .. (w, 0.37h);
+  fill coast -- (w, h) -- (0, h) -- cycle withcolor land;
+  draw coast withpen pencircle scaled 0.8pt withcolor sea;
+  % The hill under the village.
+  for i = 0 upto 4:
+    draw fullcircle xscaled (0.46w - 0.08i*w) yscaled (0.36h - 0.06i*h)
+      shifted (0.55w, 0.76h) withpen pencircle scaled 0.4pt withcolor 0.55[sand, ink];
   endfor
-  draw (0, 0) -- (w, 0) withpen pencircle scaled 0.4pt withcolor ink;
+  % The walk, and its five stops.
+  pair p[]; p1 = (0.53w, 0.78h); p2 = (0.60w, 0.90h); p3 = (0.38w, 0.68h);
+  p4 = (0.23w, 0.50h); p5 = (0.83w, 0.42h);
+  draw p1 .. p2 .. p3 .. p4 & p4 .. (0.52w, 0.50h) .. p5 dashed withdots scaled 0.6
+    withpen pencircle scaled 1.4pt withcolor rose;
+  for i = 1 upto 5:
+    fill fullcircle scaled 4.6mm shifted p[i] withcolor rose;
+    label(textext("\sffamily\bfseries\fontsize{6.5}{6.5}\selectfont " & decimal i), p[i])
+      withcolor white;
+  endfor
+  label(textext("\didone\itshape\fontsize{13}{13}\selectfont Èze"), (0.70w, 0.80h))
+    withcolor ink;
+  label(textext("\capsfont\fontsize{6}{6}\selectfont MER MÉDITERRANÉE"), (0.45w, 0.12h))
+    withcolor sea;
+  % North.
+  draw (0.93w, 0.66h) -- (0.93w, 0.86h) withpen pencircle scaled 0.5pt withcolor ink;
+  fill (0.93w, 0.90h) -- (0.92w, 0.84h) -- (0.94w, 0.84h) -- cycle withcolor ink;
+  label.top(textext("\sffamily\fontsize{6}{6}\selectfont N"), (0.93w, 0.91h)) withcolor ink;
+  draw unitsquare xscaled w yscaled h withpen pencircle scaled 0.4pt withcolor ink;
 endfig;
 \end{mplibcode}
-\par\smallskip
-{\sffamily\scriptsize\color{ink!70}Words per minute, by setting. Drawn with MetaPost.}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.42\textwidth}
-\vspace{0pt}
-\begin{tcolorbox}[enhanced,colback=sea!8,colframe=sea,boxrule=0.6pt,arc=2mm,
-    left=6pt,right=6pt,top=4pt,bottom=4pt,
-    title={\sffamily\bfseries\small A short glossary {\emoji 📖}},
-    coltitle=white,colbacktitle=sea,fonttitle=\sffamily]
-  \sffamily\footnotesize
-  \begin{description}[leftmargin=0pt,itemsep=1pt,font=\normalfont\bfseries\color{ink}]
-    \item[{\emoji 🔗} Ligature] Two letters drawn as one: fi, fl, ffi.
-    \item[{\emoji ↔️} Kerning] The space between two particular letters, as in AV.
-    \item[{\emoji 🌊} River] White space running down a paragraph.
-    \item[{\emoji 🎯} Protrusion] Punctuation hung into the margin.
-  \end{description}
-\end{tcolorbox}
+\begin{minipage}[t]{70mm}
+  \vspace{0pt}
+  \caps{\color{rose}TRAVEL}\par\vspace{1mm}
+  {\didone\fontsize{17}{20}\selectfont Forty-eight hours in Èze}\par\vspace{3mm}
+  \newcommand{\walkstop}[3]{\noindent\makebox[7mm][l]{\didone\bfseries\color{rose}#1}%
+    \parbox[t]{\dimexpr\linewidth-7mm}{\small #3\hfill{\emoji #2}}\par\vspace{1.6mm}}
+  \walkstop{1}{☕}{Espresso on the square, before the coaches.}
+  \walkstop{2}{🌵}{The garden at the top, and the whole bay.}
+  \walkstop{3}{🍋}{Lunch in the shade. Order the lemon tart.}
+  \walkstop{4}{🏊}{Down the mule path to the sea, for a swim.}
+  \walkstop{5}{🌅}{The bay at sunset, from the cape.}
 \end{minipage}
 
-\AddToShipoutPictureFG*{\AtPageLowerLeft{\put(\LenToUnit{16mm},\LenToUnit{17mm}){%
-  \parbox[b]{\dimexpr\paperwidth-32mm\relax}{\sffamily\footnotesize\color{white}%
-  \textbf{\color{sun}Colophon} {\emoji 🖨️}\quad These pages were typeset by retex from a
-  single plain-text file, in one command: text in EB Garamond, headlines in Inter Display,
-  captions in Inter, emoji in Noto Color Emoji. The cover, the band, the medallion, the
-  mountain and the chart were drawn by MetaPost inside the document, and the paragraphs
-  were shaped around them in Lua. The same file gives the same pages with lualatex, pixel
-  for pixel.}}}}
+\AddToShipoutPictureFG*{\AtPageLowerLeft{\at{0mm}{0mm}{%
+  \color{ink}\rule{\paperwidth}{8mm}}\at{18mm}{3mm}{\parbox[b]{174mm}{\sffamily
+  \fontsize{6}{7.5}\selectfont\color{white!80!ink}Set by retex from one plain-text file, in
+  one command: Playfair Display, EB Garamond, Inter and Noto Color Emoji. The interview
+  runs along a silhouette read in Lua from the picture's alpha channel; the map and the
+  barcode are MetaPost. The same file gives the same pages with lualatex, pixel for pixel.}}}}
 \end{document}

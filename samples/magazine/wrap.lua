@@ -49,13 +49,56 @@ function wrap.circle(w, b, cx, cy, r, pad, side, n, capw, caplines)
   emit(spec)
 end
 
--- A slope cutting into the end of the lines: the edge is at w at depth
--- k0*b and moves left by `slope` for each further b of depth; each line
--- ends where the edge is at the bottom of its band.
-function wrap.slant(w, b, k0, slope, n)
+-- The alpha channel of a picture, as a binary PGM (P5) file: width,
+-- height and one byte a pixel, row by row from the top.
+local function read_pgm(name)
+  local f = assert(io.open(name, "rb"))
+  local data = f:read("a")
+  f:close()
+  local fields, pos = {}, 3
+  assert(data:sub(1, 2) == "P5", name .. " is not a binary PGM file")
+  while #fields < 3 do
+    local s, e = data:find("^%s+", pos)
+    if s then pos = e + 1 end
+    if data:sub(pos, pos) == "#" then
+      pos = data:find("\n", pos) + 1
+    else
+      local num = data:match("^%d+", pos)
+      fields[#fields + 1] = tonumber(num)
+      pos = pos + #num
+    end
+  end
+  return { w = fields[1], h = fields[2], data = data, start = pos + 1 }
+end
+
+-- A picture with transparent parts, drawn iw by ih with its top left
+-- corner at (x0, y0) from the paragraph's top left (y down), on the right
+-- of the lines: each line ends `pad` before the leftmost pixel of the
+-- picture that is at least half opaque in the band of the line (widened
+-- by pad above and below). `alpha` is the picture's alpha channel as a
+-- PGM file, at any resolution.
+function wrap.image(w, b, alpha, x0, y0, iw, ih, pad, n)
+  local img = read_pgm(alpha)
   local spec = {}
   for k = 0, n - 1 do
-    spec[#spec + 1] = { 0, w - math.max(k + 1 - k0, 0) * slope }
+    local top, bot = k * b - pad - y0, (k + 1) * b + pad - y0
+    local r0 = math.max(math.floor(top / ih * img.h), 0)
+    local r1 = math.min(math.ceil(bot / ih * img.h), img.h) - 1
+    local left = img.w
+    for r = r0, r1 do
+      local row = img.start + r * img.w
+      for c = 0, left - 1 do
+        if img.data:byte(row + c) >= 128 then
+          left = c
+          break
+        end
+      end
+    end
+    local len = w
+    if left < img.w then
+      len = math.max(math.min(w, x0 + left / img.w * iw - pad), 0)
+    end
+    spec[#spec + 1] = { 0, len }
   end
   emit(spec)
 end
