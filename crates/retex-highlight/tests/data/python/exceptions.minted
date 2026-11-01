@@ -1,0 +1,36 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{logging}
+
+\PYG{n}{log} \PYG{o}{=} \PYG{n}{logging}\PYG{o}{.}\PYG{n}{getLogger}\PYG{p}{(}\PYG{n+nv+vm}{\PYGZus{}\PYGZus{}name\PYGZus{}\PYGZus{}}\PYG{p}{)}
+
+
+\PYG{k}{class}\PYG{+w}{ }\PYG{n+nc}{ValidationError}\PYG{p}{(}\PYG{n+ne}{Exception}\PYG{p}{):}
+    \PYG{k}{def}\PYG{+w}{ }\PYG{n+nf+fm}{\PYGZus{}\PYGZus{}init\PYGZus{}\PYGZus{}}\PYG{p}{(}\PYG{n+nb+bp}{self}\PYG{p}{,} \PYG{n}{field}\PYG{p}{,} \PYG{n}{message}\PYG{p}{):}
+        \PYG{n+nb}{super}\PYG{p}{()}\PYG{o}{.}\PYG{n+nf+fm}{\PYGZus{}\PYGZus{}init\PYGZus{}\PYGZus{}}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}}\PYG{l+s+si}{\PYGZob{}}\PYG{n}{field}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{message}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+        \PYG{n+nb+bp}{self}\PYG{o}{.}\PYG{n}{field} \PYG{o}{=} \PYG{n}{field}
+
+
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{parse}\PYG{p}{(}\PYG{n}{text}\PYG{p}{):}
+    \PYG{k}{try}\PYG{p}{:}
+        \PYG{n}{value} \PYG{o}{=} \PYG{n+nb}{int}\PYG{p}{(}\PYG{n}{text}\PYG{p}{)}
+    \PYG{k}{except} \PYG{n+ne}{ValueError}\PYG{p}{:}
+        \PYG{n}{log}\PYG{o}{.}\PYG{n}{warning}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}not a number: }\PYG{l+s+si}{\PYGZpc{}r}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{,} \PYG{n}{text}\PYG{p}{)}
+        \PYG{k}{raise}
+    \PYG{k}{except} \PYG{p}{(}\PYG{n+ne}{TypeError}\PYG{p}{,} \PYG{n+ne}{OverflowError}\PYG{p}{)} \PYG{k}{as} \PYG{n}{exc}\PYG{p}{:}
+        \PYG{k}{raise} \PYG{n}{ValidationError}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}text\PYGZdq{}}\PYG{p}{,} \PYG{n+nb}{str}\PYG{p}{(}\PYG{n}{exc}\PYG{p}{))} \PYG{k+kn}{from}\PYG{+w}{ }\PYG{k+kc}{None}
+    \PYG{k}{except}\PYG{o}{*} \PYG{n+ne}{KeyError} \PYG{k}{as} \PYG{n}{group}\PYG{p}{:}
+        \PYG{k}{pass}
+    \PYG{k}{else}\PYG{p}{:}
+        \PYG{k}{if} \PYG{n}{value} \PYG{o}{\PYGZlt{}} \PYG{l+m+mi}{0}\PYG{p}{:}
+            \PYG{k}{raise} \PYG{n}{ValidationError}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}text\PYGZdq{}}\PYG{p}{,} \PYG{l+s+s2}{\PYGZdq{}negative\PYGZdq{}}\PYG{p}{)}
+        \PYG{k}{return} \PYG{n}{value}
+    \PYG{k}{finally}\PYG{p}{:}
+        \PYG{n}{log}\PYG{o}{.}\PYG{n}{debug}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}parsed }\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{,} \PYG{n}{text}\PYG{p}{)}
+
+
+\PYG{k}{try}\PYG{p}{:}
+    \PYG{n}{parse}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}\PYGZhy{}1\PYGZdq{}}\PYG{p}{)}
+\PYG{k}{except} \PYG{n}{ValidationError} \PYG{k}{as} \PYG{n}{e}\PYG{p}{:}
+    \PYG{n+nb}{print}\PYG{p}{(}\PYG{n}{e}\PYG{o}{.}\PYG{n}{field}\PYG{p}{,} \PYG{n}{e}\PYG{o}{.}\PYG{n}{args}\PYG{p}{,} \PYG{n}{e}\PYG{o}{.}\PYG{n}{\PYGZus{}\PYGZus{}traceback\PYGZus{}\PYGZus{}}\PYG{p}{,} \PYG{n}{e}\PYG{o}{.}\PYG{n+nv+vm}{\PYGZus{}\PYGZus{}class\PYGZus{}\PYGZus{}}\PYG{p}{)}
+    \PYG{k}{assert} \PYG{n+nb}{isinstance}\PYG{p}{(}\PYG{n}{e}\PYG{p}{,} \PYG{n+ne}{BaseException}\PYG{p}{)}
+\end{MintedVerbatim}

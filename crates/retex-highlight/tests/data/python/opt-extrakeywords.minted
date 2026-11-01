@@ -1,0 +1,5 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{x} \PYG{o}{=} \PYG{k}{y} \PYG{o}{+} \PYG{n}{z}
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{x}\PYG{p}{(}\PYG{k}{y}\PYG{p}{):} \PYG{k}{return} \PYG{k}{y}\PYG{o}{.}\PYG{k}{x}
+\PYG{n+nb}{print}\PYG{p}{(}\PYG{k}{x}\PYG{p}{,} \PYG{l+s+s2}{\PYGZdq{}y\PYGZdq{}}\PYG{p}{,} \PYG{n}{xy}\PYG{p}{,} \PYG{n+nb+bp}{self}\PYG{o}{.}\PYG{k}{y}\PYG{p}{)}
+\end{MintedVerbatim}

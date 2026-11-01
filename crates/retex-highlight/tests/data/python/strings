@@ -1,0 +1,22 @@
+name = "World"
+greeting = 'Hello, %s! You are %d years old.' % (name, 42)
+template = "{0} has {count:>5d} items, {1[0]!r} and {obj.attr}"
+legacy = u"caf\xe9 \N{GREEK SMALL LETTER ALPHA} \u03b2 \U0001F600"
+data = b"\x00\x01\n%s" + B'raw bytes \\'
+path = r"C:\Users\name\new" + R'\d+\.\d*'
+pattern = rb"\x[0-9a-f]+" + br'\w'
+escapes = "tab\there\nnewline \"quoted\" \'single\' \\ backslash \101"
+joined = ("one "
+          'two '
+          "three")
+long_text = """A string
+spanning %(n)s lines with {braces}
+and "quotes" inside."""
+other = '''It's
+here'''
+continued = "first line \
+second line"
+empty = "" + '' + """""" + b''
+unterminated = "this string never
+ends = 1
+percent = "100%% sure, %5.2f%% done, %-10s|%+d|%x"

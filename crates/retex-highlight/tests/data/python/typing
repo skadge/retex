@@ -1,0 +1,31 @@
+from typing import Callable, Generic, Iterator, Protocol, TypeVar
+
+T = TypeVar("T")
+Number = int | float
+
+
+class Comparable(Protocol):
+    def __lt__(self, other: "Comparable", /) -> bool: ...
+
+
+class Tree(Generic[T]):
+    def __init__(self, value: T, children: list["Tree[T]"] | None = None) -> None:
+        self.value = value
+        self.children = children or []
+
+    def __iter__(self) -> Iterator[T]:
+        yield self.value
+        for child in self.children:
+            yield from child
+
+    def map[U](self, f: Callable[[T], U]) -> "Tree[U]":
+        return Tree(f(self.value), [c.map(f) for c in self.children])
+
+
+def first[K: Comparable](xs: list[K], *, default: K | None = None) -> K | None:
+    return min(xs) if xs else default
+
+
+counts: dict[str, int] = {}
+handler: Callable[..., None] = print
+assert isinstance(Tree(1), Tree), NotImplemented

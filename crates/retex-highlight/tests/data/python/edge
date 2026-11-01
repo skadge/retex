@@ -1,0 +1,20 @@
+x = 1if y else 2
+total = a + \
+    b
+nonlocal_ = global_ = None
+print `old` $ ? !x
+café = naïve = 1; αβγ = é.ü
+value = obj.int + obj.print + obj.self + obj.True + obj.__init__
+n = 0777 + 1__2 + 0x + 1_ + 1.e5 + .e5 + 1j + 1.5j + 1e3j
+ops = a // b ** c << d >> e & f | g ^ ~h != i <> j -> k := l ...
+def
+f(): pass
+class (Broken): pass
+yield from gen; yield  from gen
+lambda *a, **k: (a, k)
+del x[0], y.z
+with open("f") as fh, open("g") as gh: pass
+while True: break
+else_ = elif_ = None
+@ property
+def g(): ...

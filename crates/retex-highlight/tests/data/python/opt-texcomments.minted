@@ -1,0 +1,7 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{c+ch}{\PYGZsh{}!/usr/bin/env python}
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{energy}\PYG{p}{(}\PYG{n}{m}\PYG{p}{,} \PYG{n}{c}\PYG{o}{=}\PYG{l+m+mi}{299\PYGZus{}792\PYGZus{}458}\PYG{p}{):}  \PYG{c+c1}{\PYGZsh{} \emph{Einstein}: $E = mc^2$}
+    \PYG{c+c1}{\PYGZsh{} The \textbf{rest} energy}
+    \PYG{k}{return} \PYG{n}{m} \PYG{o}{*} \PYG{n}{c} \PYG{o}{**} \PYG{l+m+mi}{2}  \PYG{c+c1}{\PYGZsh{}no space}
+\PYG{n}{s} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}\PYGZsh{} not a comment\PYGZdq{}}
+\end{MintedVerbatim}

@@ -1,0 +1,11 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{k}{class}\PYG{+w}{ }\PYG{esc}{\textit{Name}}\PYG{err}{:}\PYG{err}{ }\PYG{n+nc}{pass}
+\PYG{k}{def}\PYG{+w}{ }\PYG{esc}{f(x): return x}
+\PYG{esc}{x = }\PYG{n+nf}{a}\PYG{err}{|}
+\PYG{+w}{    }\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}docstring after an escape\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{k}{match} \PYG{n}{point}\PYG{p}{:}
+    \PYG{k}{case}\PYG{+w}{ }\PYG{k}{\PYGZus{}}\PYG{+w}{ }\PYG{esc}{\ldots}\PYG{+w}{ }\PYG{k}{\PYGZus{}}\PYG{p}{:}
+        \PYG{k}{pass}
+\PYG{l+s+s2}{\PYGZdq{}}\PYG{l+s+s2}{s}\PYG{l+s+s2}{\PYGZdq{}}\PYG{n}{case} \PYG{o}{=} \PYG{l+m+mi}{1} \PYG{esc}{ 2}
+\PYG{esc}{y = 1}\PYG{l+m+mi}{2} \PYG{o}{+} \PYG{err}{|}\PYG{n}{unclosed}
+\end{MintedVerbatim}

@@ -1,0 +1,5 @@
+    def f(x):
+        """Doc."""
+        return x + 1
+  x = f(2)
+ y

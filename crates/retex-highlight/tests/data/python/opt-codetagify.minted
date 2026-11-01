@@ -1,0 +1,7 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{todo}\PYG{p}{():}
+\PYG{+w}{    }\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}\PYG{c+cs}{TODO}\PYG{l+s+sd}{: write the docstring. }\PYG{c+cs}{XXX}\PYG{l+s+sd}{ and TODOS and }\PYG{c+cs}{XXX}\PYG{l+s+sd}{.\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+    \PYG{c+c1}{\PYGZsh{} }\PYG{c+cs}{TODO}\PYG{c+c1}{ fix }\PYG{c+cs}{XXX}\PYG{c+c1}{, not XXXL nor \PYGZus{}TODO}
+    \PYG{n}{s} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}TODO in a string\PYGZdq{}}
+    \PYG{k}{return} \PYG{n}{TODO}  \PYG{c+c1}{\PYGZsh{} }\PYG{c+cs}{XXX}
+\end{MintedVerbatim}

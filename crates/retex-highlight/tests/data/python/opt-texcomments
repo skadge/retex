@@ -1,0 +1,5 @@
+#!/usr/bin/env python
+def energy(m, c=299_792_458):  # \emph{Einstein}: $E = mc^2$
+    # The \textbf{rest} energy
+    return m * c ** 2  #no space
+s = "# not a comment"

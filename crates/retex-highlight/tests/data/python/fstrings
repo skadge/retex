@@ -1,0 +1,21 @@
+width, precision = 10, 4
+value = 3.14159265
+items = {"a": 1, "b": 2}
+
+print(f"value = {value}")
+print(f"{value:{width}.{precision}f}")
+print(f"{value!r:>{width}} and {value=} and {value = :.2f}")
+print(f'{items["a"] + items["b"]} items, {len(items)} keys')
+print(F"{{literal braces}} and {'nested' if value > 3 else 'flat'}")
+print(f"{[x * 2 for x in range(3)]} {dict(a=1)} { {1: 2} }")
+print(f"{', '.join(f'{k}={v}' for k, v in items.items())}")
+print(rf"\section{{{name}}}" fr'\n is {value}')
+print(f"tab\t{value:%}\N{BULLET} {lambda: 1}")
+date = f"{now:%Y-%m-%d %H:%M}"
+msg = (
+    f"multi {value}"
+    f"""line {
+        value * 2
+    } done"""
+)
+print(f"{value:}}}" f"{value:{{x}}}" f"{value!s:^{width}}")

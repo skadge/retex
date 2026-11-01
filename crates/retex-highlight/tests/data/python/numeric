@@ -1,0 +1,31 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
+
+# Constants
+G = 6.674_30e-11
+MASK = 0xFF_FF
+FLAGS = 0o755 | 0b1010
+EPS = 1e-9
+z = 3.5 + 2e3j
+
+t = np.linspace(0.0, 10.0, 1_000)
+y = np.sin(2 * np.pi * t) * np.exp(-.5 * t)
+A = np.array([[1., 2.], [3., 4.]])
+x = np.linalg.solve(A, [5, 6])
+B = A @ A.T
+B @= np.eye(2)
+
+
+def rhs(t, state, k=0.1):
+    pos, vel = state
+    return [vel, -k * vel - pos]
+
+
+sol = solve_ivp(rhs, (0, 20), [1, 0], max_step=0.01)
+fig, ax = plt.subplots(figsize=(6, 4))
+ax.plot(sol.t, sol.y[0], label=r"$x(t)$")
+ax.set_xlabel("time [s]")
+ax.legend()
+plt.savefig("oscillator.pdf")
+print(f"error: {abs(x[0] + 4):.3e}, mask={MASK:#x}, {z.real=}")

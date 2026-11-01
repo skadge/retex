@@ -6,13 +6,14 @@
 
 use crate::Token;
 
+mod python;
 mod text;
 
 /// A lexer: pushes the tokens of the code.
 pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
 
 /// The lexers retex has, by the first name of their Pygments lexer.
-const LEXERS: &[(&str, Lex)] = &[("text", text::lex)];
+const LEXERS: &[(&str, Lex)] = &[("python", python::lex), ("text", text::lex)];
 
 /// Every lexer's names (aliases), one lexer per line, first the name
 /// this crate knows it by.

@@ -1,0 +1,9 @@
+
+        class A:
+            """Indented docstring."""
+
+            def m(self):
+                match self:
+                    case _:
+                        return 1
+

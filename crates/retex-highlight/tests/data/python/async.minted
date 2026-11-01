@@ -1,0 +1,34 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{asyncio}
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{aiohttp}
+
+
+\PYG{k}{async} \PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{fetch}\PYG{p}{(}\PYG{n}{session}\PYG{p}{,} \PYG{n}{url}\PYG{p}{,} \PYG{o}{*}\PYG{p}{,} \PYG{n}{retries}\PYG{o}{=}\PYG{l+m+mi}{3}\PYG{p}{):}
+    \PYG{k}{for} \PYG{n}{attempt} \PYG{o+ow}{in} \PYG{n+nb}{range}\PYG{p}{(}\PYG{n}{retries}\PYG{p}{):}
+        \PYG{k}{try}\PYG{p}{:}
+            \PYG{k}{async} \PYG{k}{with} \PYG{n}{session}\PYG{o}{.}\PYG{n}{get}\PYG{p}{(}\PYG{n}{url}\PYG{p}{,} \PYG{n}{timeout}\PYG{o}{=}\PYG{l+m+mi}{10}\PYG{p}{)} \PYG{k}{as} \PYG{n}{response}\PYG{p}{:}
+                \PYG{n}{response}\PYG{o}{.}\PYG{n}{raise\PYGZus{}for\PYGZus{}status}\PYG{p}{()}
+                \PYG{k}{return} \PYG{k}{await} \PYG{n}{response}\PYG{o}{.}\PYG{n}{text}\PYG{p}{()}
+        \PYG{k}{except} \PYG{p}{(}\PYG{n}{aiohttp}\PYG{o}{.}\PYG{n}{ClientError}\PYG{p}{,} \PYG{n}{asyncio}\PYG{o}{.}\PYG{n}{TimeoutError}\PYG{p}{)} \PYG{k}{as} \PYG{n}{exc}\PYG{p}{:}
+            \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}attempt }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{attempt}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{ failed: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{exc}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+            \PYG{k}{await} \PYG{n}{asyncio}\PYG{o}{.}\PYG{n}{sleep}\PYG{p}{(}\PYG{l+m+mi}{2} \PYG{o}{**} \PYG{n}{attempt}\PYG{p}{)}
+    \PYG{k}{raise} \PYG{n+ne}{ConnectionError}\PYG{p}{(}\PYG{n}{url}\PYG{p}{)}
+
+
+\PYG{k}{async} \PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{ticker}\PYG{p}{(}\PYG{n}{delay}\PYG{p}{,} \PYG{n}{to}\PYG{p}{):}
+    \PYG{k}{for} \PYG{n}{i} \PYG{o+ow}{in} \PYG{n+nb}{range}\PYG{p}{(}\PYG{n}{to}\PYG{p}{):}
+        \PYG{k}{yield} \PYG{n}{i}
+        \PYG{k}{await} \PYG{n}{asyncio}\PYG{o}{.}\PYG{n}{sleep}\PYG{p}{(}\PYG{n}{delay}\PYG{p}{)}
+
+
+\PYG{k}{async} \PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{main}\PYG{p}{():}
+    \PYG{k}{async} \PYG{k}{with} \PYG{n}{aiohttp}\PYG{o}{.}\PYG{n}{ClientSession}\PYG{p}{()} \PYG{k}{as} \PYG{n}{session}\PYG{p}{:}
+        \PYG{n}{pages} \PYG{o}{=} \PYG{k}{await} \PYG{n}{asyncio}\PYG{o}{.}\PYG{n}{gather}\PYG{p}{(}\PYG{o}{*}\PYG{p}{(}\PYG{n}{fetch}\PYG{p}{(}\PYG{n}{session}\PYG{p}{,} \PYG{n}{u}\PYG{p}{)} \PYG{k}{for} \PYG{n}{u} \PYG{o+ow}{in} \PYG{n}{URLS}\PYG{p}{))}
+    \PYG{k}{async} \PYG{k}{for} \PYG{n}{tick} \PYG{o+ow}{in} \PYG{n}{ticker}\PYG{p}{(}\PYG{l+m+mf}{0.1}\PYG{p}{,} \PYG{l+m+mi}{5}\PYG{p}{):}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{n}{tick}\PYG{p}{,} \PYG{n}{end}\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{} \PYGZdq{}}\PYG{p}{)}
+    \PYG{k}{return} \PYG{p}{[}\PYG{n+nb}{len}\PYG{p}{(}\PYG{n}{p}\PYG{p}{)} \PYG{k}{async} \PYG{k}{for} \PYG{n}{p} \PYG{o+ow}{in} \PYG{n+nb}{aiter}\PYG{p}{(}\PYG{n}{pages}\PYG{p}{)]}
+
+
+\PYG{k}{if} \PYG{n+nv+vm}{\PYGZus{}\PYGZus{}name\PYGZus{}\PYGZus{}} \PYG{o}{==} \PYG{l+s+s2}{\PYGZdq{}\PYGZus{}\PYGZus{}main\PYGZus{}\PYGZus{}\PYGZdq{}}\PYG{p}{:}
+    \PYG{n}{asyncio}\PYG{o}{.}\PYG{n}{run}\PYG{p}{(}\PYG{n}{main}\PYG{p}{())}
+\end{MintedVerbatim}

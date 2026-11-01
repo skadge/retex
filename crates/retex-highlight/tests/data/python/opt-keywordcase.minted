@@ -1,0 +1,9 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kn}{FROM}\PYG{+w}{ }\PYG{n+nn}{os}\PYG{+w}{ }\PYG{k+kn}{IMPORT} \PYG{n}{path} \PYG{k}{AS} \PYG{n}{p}
+\PYG{k}{DEF}\PYG{+w}{ }\PYG{n+nf}{f}\PYG{p}{(}\PYG{n}{x}\PYG{p}{):}
+    \PYG{k}{IF} \PYG{n}{x} \PYG{o+ow}{is} \PYG{o+ow}{not} \PYG{k+kc}{NONE} \PYG{o+ow}{and} \PYG{k+kc}{TRUE}\PYG{p}{:}
+        \PYG{k}{RETURN} \PYG{k}{LAMBDA}\PYG{p}{:} \PYG{n}{x}
+    \PYG{k}{MATCH} \PYG{n}{x}\PYG{p}{:}
+        \PYG{k}{CASE}\PYG{+w}{ }\PYG{k}{\PYGZus{}}\PYG{p}{:}
+            \PYG{k}{YIELD FROM} \PYG{n+nb}{range}\PYG{p}{(}\PYG{l+m+mi}{3}\PYG{p}{)}
+\end{MintedVerbatim}

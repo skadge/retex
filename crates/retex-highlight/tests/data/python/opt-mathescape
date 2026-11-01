@@ -1,0 +1,4 @@
+def norm(v):  # returns $\sqrt{\sum_i v_i^2}$
+    # costs $O(n)$, and $x$ and $y$ too
+    return sum(x * x for x in v) ** 0.5  # a $ alone
+s = "$not math$"

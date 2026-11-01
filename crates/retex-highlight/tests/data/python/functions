@@ -1,0 +1,28 @@
+def fibonacci(n):
+    """Return the n-th Fibonacci number."""
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+
+
+def gcd(a: int, b: int) -> int:
+    '''Euclid's algorithm.'''
+    while b:
+        a, b = b, a % b
+    return abs(a)
+
+
+def mean(*values, weights=None, **options):
+    if not values:
+        raise ValueError("mean of an empty sequence")
+    if weights is None:
+        weights = [1] * len(values)
+    total = sum(w * v for w, v in zip(weights, values))
+    return total / sum(weights)
+
+
+squares = [x ** 2 for x in range(10) if x % 2 == 0]
+lookup = {name: len(name) for name in ("alpha", "beta")}
+evens = list(filter(lambda k: k % 2 == 0, squares))
+print(fibonacci(10), gcd(12, 18), mean(1, 2, 3))

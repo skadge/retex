@@ -1,0 +1,26 @@
+def describe(command):
+    match command.split():
+        case [action]:
+            return f"single {action}"
+        case ["go", direction] if direction in DIRECTIONS:
+            return "moving"
+        case ["drop", *objects]:
+            return objects
+        case Point(x=0, y=0):
+            return "origin"
+        case Point(x=x, y=_):
+            return x
+        case {"type": "circle", "r": r} | {"radius": r}:
+            return r
+        case [_, _, *rest]:
+            return rest
+        case str() | bytes() as text:
+            return text
+        case _:
+            return None
+
+
+match = re.match(r"\d+", "42")
+case = match.group(0)
+print(match, case)
+type Vector = list[float]

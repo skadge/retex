@@ -1,0 +1,6 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{norm}\PYG{p}{(}\PYG{n}{v}\PYG{p}{):}  \PYG{c+c1}{\PYGZsh{} returns $\sqrt{\sum_i v_i^2}$}
+    \PYG{c+c1}{\PYGZsh{} costs $O(n)$, and $x$ and $y$ too}
+    \PYG{k}{return} \PYG{n+nb}{sum}\PYG{p}{(}\PYG{n}{x} \PYG{o}{*} \PYG{n}{x} \PYG{k}{for} \PYG{n}{x} \PYG{o+ow}{in} \PYG{n}{v}\PYG{p}{)} \PYG{o}{**} \PYG{l+m+mf}{0.5}  \PYG{c+c1}{\PYGZsh{} a $ alone}
+\PYG{n}{s} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}\PYGZdl{}not math\PYGZdl{}\PYGZdq{}}
+\end{MintedVerbatim}

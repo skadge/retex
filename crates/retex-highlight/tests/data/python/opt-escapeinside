@@ -1,0 +1,6 @@
+def area(r):  # |\textbf{circle}| area
+    """Area of a circle |of radius r|."""
+    s = "a |string| %s {0}" % r
+    return |$\pi$| * r ** 2  # TODO: f"{r!r:>5}"
+x = f'{r} \t |esc|' + r'\d|x|'
+y = |\emph{x}| + 1

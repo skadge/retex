@@ -1,0 +1,5 @@
+def todo():
+    """TODO: write the docstring. XXX and TODOS and XXX."""
+    # TODO fix XXX, not XXXL nor _TODO
+    s = "TODO in a string"
+    return TODO  # XXX

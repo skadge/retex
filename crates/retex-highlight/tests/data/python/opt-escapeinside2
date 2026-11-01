@@ -1,0 +1,12 @@
+
+
+class |\textit{Name}|: pass
+def |f(x): return x
+x = |a|
+    """docstring after an escape"""
+match point:
+    case _ |\ldots| _:
+        pass
+"s"case = 1 | 2
+y = 1|2 + |unclosed
+

@@ -1,0 +1,33 @@
+r"""Module docstring with a \raw backslash.
+
+Second paragraph.
+"""
+
+
+def documented(a, b):
+    """Add two numbers.
+
+    Args:
+        a: The first number.
+        b: The second one.
+
+    >>> documented(1, 2)
+    3
+    """
+    return a + b
+
+
+def single():
+    'Single quoted, not a docstring for the lexer.'
+    x = """this one is not a docstring"""
+    """But this one is, at the start of a line."""
+    return x
+
+
+class Config:
+    '''Triple single quotes.'''
+
+    def method(self):
+        u"""Unicode prefix."""
+        b'''Bytes prefix, still highlighted as a docstring.'''
+        f"""f-strings are never docstrings: {self}"""

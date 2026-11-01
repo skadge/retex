@@ -1,0 +1,7 @@
+from os import path as p
+def f(x):
+    if x is not None and True:
+        return lambda: x
+    match x:
+        case _:
+            yield from range(3)

@@ -1,0 +1,35 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{l+s+sa}{r}\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}Module docstring with a \PYGZbs{}raw backslash.}
+
+\PYG{l+s+sd}{Second paragraph.}
+\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+
+
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{documented}\PYG{p}{(}\PYG{n}{a}\PYG{p}{,} \PYG{n}{b}\PYG{p}{):}
+\PYG{+w}{    }\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}Add two numbers.}
+
+\PYG{l+s+sd}{    Args:}
+\PYG{l+s+sd}{        a: The first number.}
+\PYG{l+s+sd}{        b: The second one.}
+
+\PYG{l+s+sd}{    \PYGZgt{}\PYGZgt{}\PYGZgt{} documented(1, 2)}
+\PYG{l+s+sd}{    3}
+\PYG{l+s+sd}{    \PYGZdq{}\PYGZdq{}\PYGZdq{}}
+    \PYG{k}{return} \PYG{n}{a} \PYG{o}{+} \PYG{n}{b}
+
+
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{single}\PYG{p}{():}
+    \PYG{l+s+s1}{\PYGZsq{}Single quoted, not a docstring for the lexer.\PYGZsq{}}
+    \PYG{n}{x} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}\PYGZdq{}\PYGZdq{}this one is not a docstring\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{+w}{    }\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}But this one is, at the start of a line.\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+    \PYG{k}{return} \PYG{n}{x}
+
+
+\PYG{k}{class}\PYG{+w}{ }\PYG{n+nc}{Config}\PYG{p}{:}
+\PYG{+w}{    }\PYG{l+s+sd}{\PYGZsq{}\PYGZsq{}\PYGZsq{}Triple single quotes.\PYGZsq{}\PYGZsq{}\PYGZsq{}}
+
+    \PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{method}\PYG{p}{(}\PYG{n+nb+bp}{self}\PYG{p}{):}
+\PYG{+w}{        }\PYG{l+s+sa}{u}\PYG{l+s+sd}{\PYGZdq{}\PYGZdq{}\PYGZdq{}Unicode prefix.\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{+w}{        }\PYG{l+s+sa}{b}\PYG{l+s+sd}{\PYGZsq{}\PYGZsq{}\PYGZsq{}Bytes prefix, still highlighted as a docstring.\PYGZsq{}\PYGZsq{}\PYGZsq{}}
+        \PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}\PYGZdq{}\PYGZdq{}f\PYGZhy{}strings are never docstrings: }\PYG{l+s+si}{\PYGZob{}}\PYG{n+nb+bp}{self}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\end{MintedVerbatim}
