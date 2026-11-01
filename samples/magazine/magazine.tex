@@ -10,18 +10,25 @@
 % part around a round photograph across their gutter. The pictures are
 % clipped by TikZ (an arch, a circle), the map and the barcode are drawn
 % by MetaPost through luamplib, which retex runs natively. Four OpenType
-% families (Playfair Display, EB Garamond, Inter, Noto Color Emoji,
-% shaped by HarfBuzz). `retex magazine.tex` is the whole build.
+% families (Playfair Display, Source Serif 4 in two optical sizes, Source
+% Sans 3, Noto Color Emoji, shaped by HarfBuzz). `retex magazine.tex` is the whole build.
 \documentclass[10pt]{article}
 \usepackage[a4paper,top=20mm,bottom=24mm,left=18mm,right=18mm]{geometry}
 \usepackage{fontspec}
-\setmainfont{EB Garamond}[Numbers=OldStyle]
-\setsansfont{Inter}[Scale=0.92]
+% Source Serif 4 and Source Sans 3 (SIL Open Font License), from fonts/;
+% the serif in its small-text optical size below 9 points.
+\setmainfont{SourceSerif4}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,
+  ItalicFont=*-It,BoldFont=*-Semibold,BoldItalicFont=*-SemiboldIt,Numbers=OldStyle,
+  UprightFeatures={SizeFeatures={{Size=-9,Font=SourceSerif4SmText-Regular},{Size=9-}}},
+  ItalicFeatures={SizeFeatures={{Size=-9,Font=SourceSerif4SmText-It},{Size=9-}}}]
+\setsansfont{SourceSans3}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,
+  ItalicFont=*-It,BoldFont=*-Bold]
 \newfontfamily\didone{PlayfairDisplay}[Extension=.otf,UprightFont=*-Regular,
   ItalicFont=*-Italic,BoldFont=*-Bold,BoldItalicFont=*-BoldItalic,Numbers=Lining]
 \newfontfamily\didoneblack{PlayfairDisplay}[Extension=.otf,UprightFont=*-Black,
   ItalicFont=*-BlackItalic,Numbers=Lining]
-\newfontfamily\capsfont{Inter}[UprightFont=* SemiBold,LetterSpace=14]
+\newfontfamily\capsfont{SourceSans3}[Path=fonts/,Extension=.otf,
+  UprightFont=*-Semibold,LetterSpace=14]
 \newfontfamily\emoji{Noto Color Emoji}[Renderer=HarfBuzz,BoldFont=*]
 \usepackage{xcolor}
 \definecolor{ink}{HTML}{16181D}
@@ -225,13 +232,12 @@ are heading for. I find that restful.
 \Q{You were born of irritation, they say.}
 \A My author received the proofs of the second edition of his book and found the
 mathematics badly set. He thought a computer could do better, and that it would take him a
-few months. It took him the better part of ten years. I like to think I was worth the wait.
+few months. It took him the better part of ten years.
 \Q{What is your secret?}
 \A Patience. I never commit to a line before I have looked at all of them. Every place
 where a line could end gets a score, and I keep the breaks with the best total, for the
 whole paragraph at once. This one is set that way, around my own silhouette: a few lines of
-Lua read it from the picture beside you and tell me how long each line may be. The rest is
-what I have always done.
+Lua read it from the picture beside you and tell me how long each line may be.
 \Q{And the walking?}
 \A That is new. For most of my life I sat still, in one program on one machine. Since then
 I have been rewritten, ported, taught Unicode and Lua, put in browsers. This version,
@@ -241,12 +247,8 @@ drawings included. I get out more.
 \A They said the same of Latin. My manners are old, a backslash before every command and
 braces around everything that matters, but I have never lost a document.
 \Q{What do you wear, on a day like this?}
-\A Bronze, as you see, and good shoes; I have a lot of walking to catch up on. As for
-type, I travel light: a serif for reading, a sans for the labels, and something with high
-contrast for the headlines. Old-style figures in the text, 1, 2, 3, so that numbers sit
-in the line like lower-case letters. Real small capitals, never shrunken ones. And the
-emoji, these days, which are letters like any other: a code, a width, a place in the
-line, only in colour.\par
+\A Bronze, and good shoes: I have a lot of walking to catch up on. And a little colour
+{\emoji 🌺}, like everyone in Barcelona.\par
 \newpage
 
 % ======================================================= feature, cont.
@@ -394,7 +396,7 @@ endfig;
 \AddToShipoutPictureFG*{\AtPageLowerLeft{\at{0mm}{0mm}{%
   \color{ink}\rule{\paperwidth}{8mm}}\at{18mm}{3mm}{\parbox[b]{174mm}{\sffamily
   \fontsize{6}{7.5}\selectfont\color{white!80!ink}Set by retex from one plain-text file, in
-  one command: Playfair Display, EB Garamond, Inter and Noto Color Emoji. The interview
+  one command: Playfair Display, Source Serif 4, Source Sans 3 and Noto Color Emoji. The interview
   runs along a silhouette read in Lua from the picture's alpha channel; the map and the
   barcode are MetaPost. The same file gives the same pages with lualatex, pixel for pixel.}}}}
 \end{document}
