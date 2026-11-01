@@ -1,0 +1,43 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kn}{package}\PYG{+w}{ }\PYG{n+nx}{collections}
+
+\PYG{k+kd}{type}\PYG{+w}{ }\PYG{n+nx}{Number}\PYG{+w}{ }\PYG{k+kd}{interface}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{o}{\PYGZti{}}\PYG{k+kt}{int}\PYG{+w}{ }\PYG{o}{|}\PYG{+w}{ }\PYG{o}{\PYGZti{}}\PYG{k+kt}{int64}\PYG{+w}{ }\PYG{o}{|}\PYG{+w}{ }\PYG{o}{\PYGZti{}}\PYG{k+kt}{float64}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{n+nx}{Sum}\PYG{p}{[}\PYG{n+nx}{T}\PYG{+w}{ }\PYG{n+nx}{Number}\PYG{p}{](}\PYG{n+nx}{xs}\PYG{+w}{ }\PYG{p}{[]}\PYG{n+nx}{T}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{T}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{total}\PYG{+w}{ }\PYG{n+nx}{T}
+\PYG{+w}{	}\PYG{k}{for}\PYG{+w}{ }\PYG{n+nx}{\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{x}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{k}{range}\PYG{+w}{ }\PYG{n+nx}{xs}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{		}\PYG{n+nx}{total}\PYG{+w}{ }\PYG{o}{+=}\PYG{+w}{ }\PYG{n+nx}{x}
+\PYG{+w}{	}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{	}\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{total}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{n+nx}{Map}\PYG{p}{[}\PYG{n+nx}{T}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{U}\PYG{+w}{ }\PYG{k+kt}{any}\PYG{p}{](}\PYG{n+nx}{xs}\PYG{+w}{ }\PYG{p}{[]}\PYG{n+nx}{T}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{f}\PYG{+w}{ }\PYG{k+kd}{func}\PYG{p}{(}\PYG{n+nx}{T}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{U}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{[]}\PYG{n+nx}{U}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{n+nx}{out}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{n+nb}{make}\PYG{p}{([]}\PYG{n+nx}{U}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nb}{len}\PYG{p}{(}\PYG{n+nx}{xs}\PYG{p}{))}
+\PYG{+w}{	}\PYG{k}{for}\PYG{+w}{ }\PYG{n+nx}{\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{x}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{k}{range}\PYG{+w}{ }\PYG{n+nx}{xs}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{		}\PYG{n+nx}{out}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nb}{append}\PYG{p}{(}\PYG{n+nx}{out}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{f}\PYG{p}{(}\PYG{n+nx}{x}\PYG{p}{))}
+\PYG{+w}{	}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{	}\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{out}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{type}\PYG{+w}{ }\PYG{n+nx}{Stack}\PYG{p}{[}\PYG{n+nx}{T}\PYG{+w}{ }\PYG{k+kt}{any}\PYG{p}{]}\PYG{+w}{ }\PYG{k+kd}{struct}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{n+nx}{items}\PYG{+w}{ }\PYG{p}{[]}\PYG{n+nx}{T}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{s}\PYG{+w}{ }\PYG{o}{*}\PYG{n+nx}{Stack}\PYG{p}{[}\PYG{n+nx}{T}\PYG{p}{])}\PYG{+w}{ }\PYG{n+nx}{Push}\PYG{p}{(}\PYG{n+nx}{x}\PYG{+w}{ }\PYG{n+nx}{T}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nb}{append}\PYG{p}{(}\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{x}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{s}\PYG{+w}{ }\PYG{o}{*}\PYG{n+nx}{Stack}\PYG{p}{[}\PYG{n+nx}{T}\PYG{p}{])}\PYG{+w}{ }\PYG{n+nx}{Pop}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{T}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kt}{bool}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{zero}\PYG{+w}{ }\PYG{n+nx}{T}
+\PYG{+w}{	}\PYG{k}{if}\PYG{+w}{ }\PYG{n+nb}{len}\PYG{p}{(}\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{		}\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{zero}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{false}
+\PYG{+w}{	}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{	}\PYG{n+nx}{x}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{p}{[}\PYG{n+nb}{len}\PYG{p}{(}\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{p}{)}\PYG{o}{\PYGZhy{}}\PYG{l+m+mi}{1}\PYG{p}{]}
+\PYG{+w}{	}\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{p}{[:}\PYG{n+nb}{len}\PYG{p}{(}\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{items}\PYG{p}{)}\PYG{o}{\PYGZhy{}}\PYG{l+m+mi}{1}\PYG{p}{]}
+\PYG{+w}{	}\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{true}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{type}\PYG{+w}{ }\PYG{n+nx}{Set}\PYG{p}{[}\PYG{n+nx}{K}\PYG{+w}{ }\PYG{k+kt}{comparable}\PYG{p}{]}\PYG{+w}{ }\PYG{k+kd}{map}\PYG{p}{[}\PYG{n+nx}{K}\PYG{p}{]}\PYG{k+kd}{struct}\PYG{p}{\PYGZob{}\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{s}\PYG{+w}{ }\PYG{n+nx}{Set}\PYG{p}{[}\PYG{n+nx}{K}\PYG{p}{])}\PYG{+w}{ }\PYG{n+nx}{Has}\PYG{p}{(}\PYG{n+nx}{k}\PYG{+w}{ }\PYG{n+nx}{K}\PYG{p}{)}\PYG{+w}{ }\PYG{k+kt}{bool}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{n+nx}{\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{ok}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{[}\PYG{n+nx}{k}\PYG{p}{];}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{ok}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+\end{MintedVerbatim}

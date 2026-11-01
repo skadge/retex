@@ -1,0 +1,43 @@
+package main
+
+/* Literals of every kind,
+   in a block comment. */
+const (
+	A = iota
+	B
+	Big     = 1 << 62
+	Hex     = 0xFF
+	Oct     = 0755
+	Float   = 6.022e23
+	Small   = .5
+	Dot     = 1.
+	Imag    = 2i + 1.5i + 1e-3i
+	Char    = 'x'
+	Newline = '\n'
+	Octal   = '\101'
+	Unicode = '\u00e9'
+	Big32   = '\U0001F600'
+	Quote   = '\''
+)
+
+var (
+	s   = "tab\t quote\" backslash\\ unicode é"
+	raw = `C:\path\with "quotes"
+and a second line`
+	b   = []byte("bytes")
+	r   = []rune(s)
+	ok  bool
+	p   *int = nil
+	m       = map[string]int{"one": 1, "two": 2}
+	u   uint8
+	x   = complex(1, 2)
+)
+
+func ops(a, b int) int {
+	a += b; a -= b; a *= b; a /= 2; a %= 3
+	a &= b; a |= b; a ^= b; a <<= 1; a >>= 1; a &^= b
+	if a != b && !(a < b || a >= b) {
+		a++
+	}
+	return a &^ b
+}

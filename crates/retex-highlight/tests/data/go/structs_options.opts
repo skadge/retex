@@ -1,0 +1,5 @@
+rangestartstring=func (r Rect)
+rangestopstring=return best
+autogobble=true
+keywordcase=upper
+extrakeywordstype=Shape Rect

@@ -1,0 +1,53 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kn}{package}\PYG{+w}{ }\PYG{n+nx}{geometry}
+
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}math\PYGZdq{}}
+
+\PYG{c+c1}{// Shape is anything with an area and a perimeter.}
+\PYG{k+kd}{type}\PYG{+w}{ }\PYG{n+nx}{Shape}\PYG{+w}{ }\PYG{k+kd}{interface}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{n+nx}{Area}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kt}{float64}
+\PYG{+w}{	}\PYG{n+nx}{Perimeter}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kt}{float64}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{type}\PYG{+w}{ }\PYG{n+nx}{Rect}\PYG{+w}{ }\PYG{k+kd}{struct}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{n+nx}{Width}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{Height}\PYG{+w}{ }\PYG{k+kt}{float64}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{type}\PYG{+w}{ }\PYG{n+nx}{Circle}\PYG{+w}{ }\PYG{k+kd}{struct}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{n+nx}{Radius}\PYG{+w}{ }\PYG{k+kt}{float64}\PYG{+w}{ }\PYG{l+s}{`json:\PYGZdq{}radius\PYGZdq{}`}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{r}\PYG{+w}{ }\PYG{n+nx}{Rect}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{Area}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kt}{float64}\PYG{+w}{      }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{r}\PYG{p}{.}\PYG{n+nx}{Width}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nx}{r}\PYG{p}{.}\PYG{n+nx}{Height}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{r}\PYG{+w}{ }\PYG{n+nx}{Rect}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{Perimeter}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kt}{float64}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{r}\PYG{p}{.}\PYG{n+nx}{Width}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nx}{r}\PYG{p}{.}\PYG{n+nx}{Height}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{c}\PYG{+w}{ }\PYG{o}{*}\PYG{n+nx}{Circle}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{Area}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kt}{float64}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{math}\PYG{p}{.}\PYG{n+nx}{Pi}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{p}{.}\PYG{n+nx}{Radius}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{p}{.}\PYG{n+nx}{Radius}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{c}\PYG{+w}{ }\PYG{o}{*}\PYG{n+nx}{Circle}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{Perimeter}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kt}{float64}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k}{return}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nx}{math}\PYG{p}{.}\PYG{n+nx}{Pi}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{p}{.}\PYG{n+nx}{Radius}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{c+c1}{// Largest returns the shape with the largest area, or nil.}
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{n+nx}{Largest}\PYG{p}{(}\PYG{n+nx}{shapes}\PYG{+w}{ }\PYG{o}{...}\PYG{n+nx}{Shape}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nx}{Shape}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{best}\PYG{+w}{ }\PYG{n+nx}{Shape}
+\PYG{+w}{	}\PYG{k}{for}\PYG{+w}{ }\PYG{n+nx}{\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{k}{range}\PYG{+w}{ }\PYG{n+nx}{shapes}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{		}\PYG{k}{if}\PYG{+w}{ }\PYG{n+nx}{best}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{k+kc}{nil}\PYG{+w}{ }\PYG{o}{||}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{Area}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{\PYGZgt{}}\PYG{+w}{ }\PYG{n+nx}{best}\PYG{p}{.}\PYG{n+nx}{Area}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{			}\PYG{n+nx}{best}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nx}{s}
+\PYG{+w}{		}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{	}\PYG{p}{\PYGZcb{}}
+\PYG{+w}{	}\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{best}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{func}\PYG{+w}{ }\PYG{n+nx}{describe}\PYG{p}{(}\PYG{n+nx}{s}\PYG{+w}{ }\PYG{n+nx}{Shape}\PYG{p}{)}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k}{switch}\PYG{+w}{ }\PYG{n+nx}{v}\PYG{+w}{ }\PYG{o}{:=}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{.(}\PYG{k+kd}{type}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{	}\PYG{k}{case}\PYG{+w}{ }\PYG{n+nx}{Rect}\PYG{p}{:}
+\PYG{+w}{		}\PYG{k}{return}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}rectangle\PYGZdq{}}
+\PYG{+w}{	}\PYG{k}{case}\PYG{+w}{ }\PYG{o}{*}\PYG{n+nx}{Circle}\PYG{p}{:}
+\PYG{+w}{		}\PYG{n+nx}{\PYGZus{}}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nx}{v}
+\PYG{+w}{		}\PYG{k}{return}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}circle\PYGZdq{}}
+\PYG{+w}{	}\PYG{k}{default}\PYG{p}{:}
+\PYG{+w}{		}\PYG{k}{return}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}unknown\PYGZdq{}}
+\PYG{+w}{	}\PYG{p}{\PYGZcb{}}
+\PYG{p}{\PYGZcb{}}
+\end{MintedVerbatim}

@@ -6,6 +6,7 @@
 
 use crate::Token;
 
+mod go;
 mod java;
 mod python;
 mod rust;
@@ -16,6 +17,7 @@ pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
 
 /// The lexers retex has, by the first name of their Pygments lexer.
 const LEXERS: &[(&str, Lex)] = &[
+    ("go", go::lex),
     ("java", java::lex),
     ("python", python::lex),
     ("rust", rust::lex),

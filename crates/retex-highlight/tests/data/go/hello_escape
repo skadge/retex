@@ -1,0 +1,18 @@
+// Command hello greets its arguments.
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+func main() {
+	names := os.Args[1:] |\label{args}|
+	if len(names) == 0 {
+		names = []string{"a|b"} // c|d |\(\emptyset\)|
+	}
+	for i, name := range names {
+		fmt.Printf("%d: Hello, %s!\n", i, strings.Title(name))
+	}
+}
