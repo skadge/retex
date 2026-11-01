@@ -1,0 +1,280 @@
+% A showcase of retex: a two-page magazine spread.
+%
+% A complex layout: a masthead, a cover illustration, a chart and a
+% diagram drawn by MetaPost (luamplib, which retex runs natively), a drop cap (lettrine),
+% three columns of text with rules (multicol), a pull quote across them,
+% a sidebar box (tcolorbox), running heads and feet (fancyhdr), several
+% OpenType families (Inter Display, Inter, EB Garamond), and colour
+% emoji (Noto Color Emoji, shaped by HarfBuzz, zero width joiner
+% sequences and skin tones included). `retex magazine.tex` is the whole
+% build.
+\documentclass[10pt]{article}
+\usepackage[a4paper,top=20mm,bottom=22mm,left=16mm,right=16mm,
+  headsep=6mm,footskip=10mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{EB Garamond}[Numbers=OldStyle]
+\setsansfont{Inter}[Scale=0.92]
+\newfontfamily\display{Inter Display}[UprightFont=* Black,BoldFont=* Black]
+\newfontfamily\displaylight{Inter Display}[UprightFont=* Light]
+\newfontfamily\emoji{Noto Color Emoji}[Renderer=HarfBuzz,BoldFont=*]
+\usepackage{xcolor}
+\definecolor{ink}{HTML}{1B1F3B}
+\definecolor{coral}{HTML}{F25C54}
+\definecolor{sun}{HTML}{F7B267}
+\definecolor{sea}{HTML}{2A9D8F}
+\definecolor{paper}{HTML}{FFF8F0}
+\usepackage{luamplib}
+\mplibtextextlabel{enable}
+\usepackage{multicol}
+\setlength{\columnsep}{6mm}
+\setlength{\columnseprule}{0.3pt}
+\renewcommand{\columnseprulecolor}{\color{ink!25}}
+\usepackage{lettrine}
+\renewcommand{\LettrineFontHook}{\display\color{coral}}
+\setlength{\DefaultFindent}{1.5pt}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\sffamily\scriptsize\color{ink!70}\textbf{KERNING} QUARTERLY}
+\fancyhead[R]{\sffamily\scriptsize\color{ink!70}Issue 12 \,·\, Winter 2026}
+\fancyfoot[C]{\sffamily\scriptsize\color{ink!70}\thepage}
+\usepackage{microtype}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\raggedbottom
+
+% Section heads inside the columns.
+\newcommand{\kicker}[1]{\par\medskip{\sffamily\bfseries\small\color{coral}#1}\par\nobreak\smallskip}
+% A pull quote across the columns.
+\newcommand{\pullquote}[2]{%
+  \begin{tcolorbox}[enhanced,frame hidden,boxrule=0pt,colback=paper,
+      borderline west={3pt}{0pt}{coral},left=10pt,right=8pt,top=6pt,
+      bottom=6pt,sharp corners]
+    {\displaylight\fontsize{17}{21}\selectfont\color{ink}“#1”}\par
+    \smallskip{\sffamily\footnotesize\color{ink!70}— #2}
+  \end{tcolorbox}}
+
+\begin{document}
+\thispagestyle{empty}
+
+% Masthead.
+\noindent{\display\fontsize{46}{46}\selectfont\color{ink}KERNING}%
+\hfill{\sffamily\small\color{ink!70}\begin{tabular}[b]{@{}r@{}}
+  Issue 12 \,·\, Winter 2026\\ The magazine of letters and the space between them
+\end{tabular}}\par
+\vspace{2mm}\noindent{\color{coral}\rule{\linewidth}{2.5pt}}\par
+\vspace{4mm}
+
+% Cover illustration, drawn by MetaPost.
+\noindent\begin{mplibcode}
+beginfig(1);
+  w := \mpdim{\linewidth}; h := 62mm;
+  color ink, coral, sun, sea, paper;
+  ink = (27,31,59)/255; coral = (242,92,84)/255; sun = (247,178,103)/255;
+  sea = (42,157,143)/255; paper = (255,248,240)/255;
+  fill unitsquare xscaled w yscaled h withcolor paper;
+  % The sun, in rings.
+  for i = 0 upto 8:
+    fill fullcircle scaled (60mm - 6i*mm) shifted (0.72w, 0.62h)
+      withcolor (i/8)[sun, coral];
+  endfor
+  % Waves, each a little darker.
+  for k = 0 upto 5:
+    path wave; wave := (0, 0.42h - 7k*mm)
+      for x = 1 upto 24: .. (x/24*w, 0.42h - 7k*mm + 3.5mm*sind(x*45 + 30k)) endfor;
+    fill wave -- (w, 0) -- (0, 0) -- cycle withcolor (k/5)[sea, ink];
+  endfor
+  % Letters floating on the sea.
+  for j = 0 upto 4:
+    label(textext("\display\fontsize{" & decimal(26 - 3j) & "}{0}\selectfont "
+      & substring (j, j+1) of "AaQgx"), (0.1w + j*0.11w, 0.52h + 6mm*sind(70j)))
+      withcolor ink;
+  endfor
+  clip currentpicture to unitsquare xscaled w yscaled h;
+endfig;
+\end{mplibcode}
+\par\vspace{5mm}
+
+% Headline and standfirst.
+\noindent{\display\fontsize{30}{32}\selectfont\color{ink}The quiet return of\\ the printed page}\par
+\vspace{3mm}
+\noindent{\sffamily\large\color{ink!80}Paper never left; it simply waited for
+software to catch up. A tour of the workshops where pages are set by rule
+and by eye, and why readers notice the difference. {\emoji 📰✨}}\par
+\vspace{2mm}
+\noindent{\sffamily\footnotesize\color{coral}\textbf{By A.~Sample} \,·\, Photographs by nobody, drawings by MetaPost}\par
+\vspace{4mm}
+
+\begin{multicols}{3}
+\lettrine[lines=3]{T}{he first thing} you notice in a good book is nothing at
+all. The lines are even, the words sit at a comfortable distance from one
+another, and the page has a colour, an even grey that the eye crosses without
+stumbling. That evenness is not an accident: it is the result of thousands of
+small decisions, most of them taken by a program that looks at a whole
+paragraph before it breaks a single line.
+
+For decades that program has been \TeX. Its line-breaking algorithm scores
+every way of setting a paragraph and keeps the best one, and the newer
+engines have only added to it: OpenType fonts, Unicode, scripts written from
+right to left, and a programming language inside the engine.
+
+\kicker{The workshop {\emoji 🛠️}}
+In a small studio on the edge of town, three designers share a long table
+and a single printer. Their books are set in classic faces, with old-style
+figures that sit in the line like lower-case letters (1, 2, 3, 1984) and real
+small capitals for acronyms such as \textsc{unesco} or \textsc{nasa}. “We
+spend more time on the space than on the letters,” one of them says.
+
+They show us proofs: wide margins, a running head in a light sans serif, a
+drop cap at the start of each chapter. Every page goes through the same
+build, a single command, and comes out the same on every machine.
+
+
+\begin{tcolorbox}[enhanced,colback=sea!8,colframe=sea,boxrule=0.6pt,
+    arc=2mm,left=6pt,right=6pt,top=4pt,bottom=4pt,
+    title={\sffamily\bfseries\small In this issue {\emoji 🗞️}},
+    coltitle=white,colbacktitle=sea,fonttitle=\sffamily]
+  \sffamily\footnotesize
+  \begin{tabular}{@{}l@{\hspace{3pt}}l@{}}
+    {\emoji 🔤} & The return of the printed page\\
+    {\emoji 🎨} & Colour in type: a short history\\
+    {\emoji 🧑🏽‍💻} & Interview: a dictionary\\
+    {\emoji 👩‍🔬} & The science of reading speed\\
+    {\emoji 🌍} & Ten scripts on one page\\
+  \end{tabular}
+\end{tcolorbox}
+
+\kicker{Measured reading}
+Readers do notice. In one informal test, people asked to read the same text
+set two ways preferred the evenly spaced version four times out of five,
+without being able to say why. The chart below shows how many words per
+minute they managed on each.
+
+\medskip
+\noindent\begin{mplibcode}
+beginfig(2);
+  w := \mpdim{\linewidth}; u := w/5;
+  color coral, sea, ink;
+  coral = (242,92,84)/255; sea = (42,157,143)/255; ink = (27,31,59)/255;
+  numeric v[]; v1 = 212; v2 = 236; v3 = 241; v4 = 258;
+  string n[]; n1 = "ragged"; n2 = "justified"; n3 = "+ hyphens"; n4 = "+ expansion";
+  for i = 1 upto 4:
+    fill unitsquare xscaled (0.62u) yscaled ((v[i] - 180) * 0.32mm)
+      shifted ((i - 0.8) * 1.2u, 0)
+      withcolor if i = 4: coral else: (0.35 + 0.15i)[white, sea] fi;
+    label.top(textext("\sffamily\scriptsize " & decimal v[i]),
+      ((i - 0.49) * 1.2u, (v[i] - 180) * 0.32mm)) withcolor ink;
+    label.bot(textext("\sffamily\tiny " & n[i]), ((i - 0.49) * 1.2u, -1mm))
+      withcolor ink;
+  endfor
+  draw (0, 0) -- (w, 0) withpen pencircle scaled 0.4pt withcolor ink;
+endfig;
+\end{mplibcode}
+\par\smallskip
+{\sffamily\scriptsize\color{ink!70}Words per minute, by setting. Drawn with MetaPost.}
+
+\kicker{The machines {\emoji ⚙️}}
+None of this needs expensive equipment. The studio's whole toolchain fits on
+a laptop: a text editor, a set of fonts, and an engine that turns plain text
+into pages. What used to take an afternoon of runs and reruns now takes a
+few seconds, references and index included.
+
+\end{multicols}
+
+\pullquote{We spend more time on the space than on the letters.}{A designer at the studio}
+
+\begin{multicols}{3}
+\kicker{Colour, finally}
+Colour has always been the hard part of printing, and for type it came
+late. Today a single font can carry pictures in full colour: the emoji on
+our phones are letters of a font like any other, with a code, a width and a
+place in the line. Set next to text they behave like words {\emoji 😀👍🏽},
+and a sequence of several characters joined by invisible joiners becomes a
+single picture, like the scientist {\emoji 👩‍🔬} or the rainbow flag
+{\emoji 🏳️‍🌈}.
+
+\kicker{Pages that travel}
+A page set this way travels well. It can be printed, read on a screen,
+converted for a reader that speaks it aloud, or put on the web. The same
+source gives all of them, and the layout survives because it was decided
+once, by rule, rather than by hand on each copy.
+
+\kicker{What comes next {\emoji 🔭}}
+The designers are not nostalgic. They use whatever helps them set better
+pages faster: fonts with dozens of features, scripts from every continent,
+drawings written as programs. Their next book, a field guide to the birds of
+the coast {\emoji 🐦}, will mix three scripts and two hundred drawings, all
+of them typeset from plain text.
+
+Paper, they say, was never the problem. The problem was the time it took to
+make it look right. That time is almost gone.\hfill{\color{coral}\rule{0.6em}{0.6em}}
+\end{multicols}
+
+\vspace{6mm}
+\noindent{\display\fontsize{18}{20}\selectfont\color{ink}The anatomy of a letter}
+\hfill{\sffamily\footnotesize\color{ink!70}EB Garamond, measured by MetaPost {\emoji 📐}}\par
+\vspace{2mm}
+\noindent\begin{mplibcode}
+beginfig(3);
+  w := \mpdim{\linewidth};
+  color coral, sea, ink, sun;
+  coral = (242,92,84)/255; sea = (42,157,143)/255; ink = (27,31,59)/255;
+  sun = (247,178,103)/255;
+  picture g; g := textext("\fontsize{120}{0}\selectfont Hxgf");
+  % The word, set by TeX; its box gives the depth and the height.
+  x0 := 0.08w; y0 := 0;
+  draw g shifted (x0 - xpart llcorner g, 0);
+  numeric xh, caph, asc, desc;
+  xh := ypart urcorner textext("\fontsize{120}{0}\selectfont x");
+  caph := ypart urcorner textext("\fontsize{120}{0}\selectfont H");
+  asc := ypart urcorner g; desc := ypart llcorner g;
+  def guide(expr y, c, s, above) =
+    draw (0, y) -- (w, y) dashed evenly withpen pencircle scaled 0.5pt withcolor c;
+    label.lft(textext("\sffamily\scriptsize " & s),
+      (w, y + if above: 2.2mm else: -2.2mm fi)) withcolor c;
+  enddef;
+  guide(asc, sun, "ascender", true);
+  guide(caph, coral, "cap height", false);
+  guide(xh, sea, "x-height", true);
+  guide(0, ink, "baseline", true);
+  guide(desc, sun, "descender", false);
+  % Brackets for the x-height and the descender.
+  drawdblarrow (0.02w, 0) -- (0.02w, xh) withpen pencircle scaled 0.6pt withcolor sea;
+  drawdblarrow (0.02w, desc) -- (0.02w, 0) withpen pencircle scaled 0.6pt withcolor sun;
+endfig;
+\end{mplibcode}
+\par\vspace{6mm}
+
+\begin{multicols}{2}
+\kicker{A short glossary}
+\begin{description}[leftmargin=1.6em,labelindent=0pt,labelsep=0.4em,itemsep=2pt,
+    font=\normalfont\sffamily\small\bfseries\color{ink}]
+  \item[{\emoji 📏} Measure] The length of a line. Between 45 and 75
+    characters reads best; these columns hold about 40.
+  \item[{\emoji ↔️} Kerning] The space adjusted between two particular
+    letters, such as the A and V of AVATAR.
+  \item[{\emoji 🔗} Ligature] Two letters drawn as one: fi, fl, ffi.
+  \item[{\emoji 🌊} River] White space running down a paragraph, from gap
+    to gap; good line breaking avoids it.
+  \item[{\emoji 🧱} Widow] A last line left alone at the top of a page.
+  \item[{\emoji 🎯} Optical margin] Punctuation hung a little into the
+    margin, so that the edge of the text looks straight.
+\end{description}
+\end{multicols}
+
+\vfill
+\begin{tcolorbox}[enhanced,colback=ink,colupper=white,boxrule=0pt,arc=0pt,
+    left=8pt,right=8pt,top=6pt,bottom=6pt]
+  \sffamily\footnotesize
+  \textbf{\color{sun}Colophon} {\emoji 🖨️}\quad This spread was typeset by
+  retex from a single plain-text file, in one command: text in EB Garamond,
+  headlines in Inter Display, captions in Inter, emoji in Noto Color Emoji;
+  the cover, the chart and the anatomy of the letters were drawn by
+  MetaPost, inside the document. The same file gives the same pages with
+  lualatex, pixel for pixel.
+\end{tcolorbox}
+
+\end{document}

@@ -1,0 +1,228 @@
+% A showcase of retex: a beamer talk with code.
+%
+% beamer (metropolis theme, Inter through fontspec), overlays (each step
+% a page), columns, blocks, a TikZ picture built step by step, a
+% pgfplots chart, a booktabs table, and listings highlighted by minted
+% in five languages. retex highlights the code itself, in process,
+% without Python and without -shell-escape; `retex slides.tex` is the
+% whole build, and `retex --output-format=odp slides.tex` makes an
+% OpenDocument presentation of it.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[progressbar=frametitle,numbering=fraction]{metropolis}
+\usepackage{fontspec}
+\setsansfont{Inter}[Scale=0.95]
+\setmonofont{DejaVu Sans Mono}[Scale=MatchLowercase]
+\usefonttheme[onlymath]{serif}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{minted}
+\setminted{fontsize=\footnotesize,style=friendly,bgcolor=black!3}
+\definecolor{accent}{HTML}{EB811B}
+
+\title{Typesetting at the speed of thought}
+\subtitle{What a TeX engine in Rust does with your documents}
+\author{A.~Sample}
+\institute{Retex Laboratory}
+\date{November 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{The engine}
+
+\begin{frame}{One command, every pass}
+  \begin{itemize}[<+->]
+    \item \texttt{retex paper.tex} runs as many passes as the document
+      needs: references, contents, \alert{bibliographies} and
+      \alert{indexes} settle by themselves.
+    \item biber, BibTeX and makeindex run \emph{in process}.
+    \item Code listings are highlighted natively: no Python, no
+      \texttt{-shell-escape}.
+    \item Later passes resume after the preamble.
+  \end{itemize}
+  \only<5>{%
+    \begin{alertblock}{The rule}
+      The same PDF as lualatex, pixel for pixel.
+    \end{alertblock}}
+\end{frame}
+
+\begin{frame}{From source to PDF}
+  \centering
+  \begin{tikzpicture}[
+      node distance=7mm and 12mm,
+      stage/.style={draw=accent,thick,rounded corners,minimum width=24mm,
+        minimum height=9mm,align=center,font=\small},
+      arr/.style={-{Stealth[length=2.5mm]},thick}]
+    \node[stage] (tex) {\texttt{paper.tex}};
+    \node[stage,right=of tex] (engine) {retex\\[-2pt]\scriptsize passes};
+    \node[stage,right=of engine] (pdf) {\texttt{paper.pdf}};
+    \draw[arr] (tex) -- (engine);
+    \draw[arr] (engine) -- (pdf);
+    \visible<2->{
+      \node[stage,below=of engine,fill=accent!10] (tools)
+        {biber $\cdot$ makeindex\\[-2pt]\scriptsize in process};
+      \draw[arr,<->] (engine) -- (tools);}
+    \visible<3->{
+      \node[stage,above=of engine,fill=accent!10] (code)
+        {highlighting\\[-2pt]\scriptsize minted, natively};
+      \draw[arr,<->] (engine) -- (code);}
+    \visible<4->{
+      \node[stage,below=of pdf,fill=black!5] (other)
+        {SVG $\cdot$ HTML $\cdot$ ODF};
+      \draw[arr,dashed] (engine) -- (other);}
+  \end{tikzpicture}
+\end{frame}
+
+\section{Code on slides}
+
+\begin{frame}[fragile]{Python, with lines picked out}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+\begin{minted}[highlightlines={4-5},linenos]{python}
+def total_demerits(lines, penalty=10):
+    """Demerits of a paragraph's lines."""
+    total = 0
+    for badness, p in lines:
+        total += (penalty + badness) ** 2 + p * p
+    return total
+
+print(total_demerits([(12, 0), (40, 50)]))
+\end{minted}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{block}{Demerits}
+        \[
+          d = (\lambda + \beta)^2 + p^2
+        \]
+        summed over the lines; the breaking with the least wins.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Rust and C++, side by side}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+\begin{minted}{rust}
+/// Badness of a line set with ratio r.
+fn badness(r: f64) -> u32 {
+    let b = 100.0 * r.abs().powi(3);
+    b.min(10_000.0) as u32
+}
+\end{minted}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+\begin{minted}{cpp}
+// Badness of a line set with ratio r.
+#include <algorithm>
+#include <cmath>
+unsigned badness(double r) {
+    double b = 100 * std::pow(std::abs(r), 3);
+    return std::min(b, 1e4);
+}
+\end{minted}
+    \end{column}
+  \end{columns}
+  \vfill
+  \begin{exampleblock}{Same algorithm, same colours}
+    Both listings are highlighted as Pygments would, token for token.
+  \end{exampleblock}
+\end{frame}
+
+\begin{frame}[fragile]{Shell and configuration}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+\begin{minted}{bash}
+#!/bin/sh
+# Build every talk, stop at an error.
+set -e
+for f in talks/*.tex; do
+    retex --quiet "$f"
+done
+echo "built $(ls talks/*.pdf | wc -l) PDFs"
+\end{minted}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+\begin{minted}{yaml}
+# CI: typeset the slides on push
+build:
+  image: texlive/texlive:latest
+  script:
+    - retex slides.tex
+  artifacts:
+    paths: [slides.pdf]
+\end{minted}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Numbers}
+
+\begin{frame}{Build times}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[
+            width=\linewidth, height=52mm, ybar, bar width=9pt,
+            symbolic x coords={paper,thesis,slides,manual}, ymax=72,
+            xtick=data, ylabel={seconds}, ymin=0,
+            legend style={draw=none,font=\scriptsize,at={(0.03,0.97)},anchor=north west},
+            tick label style={font=\scriptsize}, label style={font=\scriptsize},
+            enlarge x limits=0.18]
+          \addplot[fill=black!30,draw=none] coordinates
+            {(paper,9.1) (thesis,31) (slides,12.4) (manual,58)};
+          \addplot[fill=accent,draw=none] coordinates
+            {(paper,3.6) (thesis,11.8) (slides,4.9) (manual,22)};
+          \legend{lualatex (all runs), retex}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \small
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        Document & Passes & Speed-up \\
+        \midrule
+        paper  & 3 & 2.5$\times$ \\
+        thesis & 4 & 2.6$\times$ \\
+        slides & 2 & 2.5$\times$ \\
+        manual & 4 & 2.6$\times$ \\
+        \bottomrule
+      \end{tabular}
+      \par\medskip
+      \scriptsize Illustrative figures for this talk.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Summary}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{What you get}
+        \begin{itemize}
+          \item one command for every pass
+          \item readable messages
+          \item code highlighted without Python
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{What stays the same}
+        Your documents, your packages, and lualatex's PDF.
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[standout]
+  Questions?
+\end{frame}
+
+\end{document}

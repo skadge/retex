@@ -1,0 +1,266 @@
+% A showcase of retex: a short research paper in two columns.
+%
+% OpenType text and mathematics (fontspec, unicode-math: Libertinus),
+% microtype, theorems, aligned equations, cross-references (cleveref,
+% hyperref), a pgfplots plot and a TikZ diagram, a booktabs and siunitx
+% table, a code listing highlighted by minted, footnotes, and a
+% bibliography by biblatex and biber. retex runs biber and minted's
+% highlighting itself, in process, and as many passes as the document
+% needs: `retex paper.tex` is the whole build.
+\documentclass[10pt,twocolumn]{article}
+\usepackage[a4paper,margin=18mm,columnsep=7mm]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath,amsthm}
+\usepackage[math-style=ISO,bold-style=ISO]{unicode-math}
+\setmainfont{Libertinus Serif}
+\setsansfont{Libertinus Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=MatchLowercase]
+\setmathfont{Libertinus Math}
+\usepackage[babel=true]{microtype}
+\usepackage[english]{babel}
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{1F5FA8}
+\usepackage{booktabs,siunitx}
+\sisetup{group-minimum-digits=4}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[style=numeric-comp,sorting=nyt,maxbibnames=4]{biblatex}
+\addbibresource{refs.bib}
+\usepackage{minted}
+\usepackage{csquotes} % after fvextra (minted)
+\setminted{fontsize=\footnotesize,frame=lines,framesep=2mm}
+\usepackage[colorlinks,allcolors=accent]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont={bf,color=accent}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+\title{\bfseries Line Breaking as Shortest Paths:\\a Small Experiment}
+\author{A.~Sample\thanks{Written to show what retex typesets; the
+  experiment is illustrative.}\\[2pt]
+  \small Retex Laboratory, Somewhere}
+\date{November 2026}
+
+\begin{document}
+\twocolumn[
+  \maketitle
+  \begin{abstract}
+    \noindent Knuth and Plass showed that breaking a paragraph into
+    lines is a shortest-path problem on a graph of feasible
+    breakpoints~\cite{knuth:plass}. We restate the model, prove that the
+    number of active breakpoints stays bounded for paragraphs of
+    reasonable width, and measure how the total demerits of a paragraph
+    change with its measure and with font expansion~\cite{thanh:microtype}.
+    The figures, the tables and the code in this paper are typeset by
+    the engine whose algorithm they describe.
+  \end{abstract}
+  \vspace{1.5em}
+]
+
+\section{Introduction}
+\label{sec:intro}
+
+\TeX{} chooses the breaks of a whole paragraph at once rather than line
+by line~\cite{knuth:texbook}. Every way of breaking is scored, and the
+paragraph with the fewest \emph{demerits} wins. The method has survived
+in every engine since, \LaTeX{}~\cite{lamport:latex} and
+Lua\TeX{}~\cite{luatex} included.\footnote{Lua\TeX{} even lets a Lua
+function replace the algorithm, through its \texttt{linebreak\_filter}
+callback.} \Cref{sec:model} recalls the model, \cref{sec:bound} bounds
+its cost and \cref{sec:experiment} measures it.
+
+\section{The model}
+\label{sec:model}
+
+\begin{definition}
+  A \emph{breakpoint} is a place where a line may end: glue, a penalty
+  below \num{10000}, or a discretionary. A breakpoint~$b$ is
+  \emph{feasible} after $a$ if the line from $a$ to $b$ can be stretched
+  or shrunk to the measure with a badness of at most the
+  \texttt{\textbackslash tolerance}.
+\end{definition}
+
+For a line of natural width $w$, stretchability $y$ and shrinkability
+$z$, set to the measure $\ell$, the adjustment ratio and the badness are
+\begin{align}
+  r &= \begin{cases}
+         (\ell - w)/y & \text{if } w < \ell,\\
+         (\ell - w)/z & \text{if } w > \ell,
+       \end{cases} \label{eq:ratio}\\
+  \beta &= \min\bigl(100\,\lvert r\rvert^{3},\; 10\,000\bigr).
+  \label{eq:badness}
+\end{align}
+The demerits of a line with penalty $p$ and line penalty $\lambda$ are
+\begin{equation}
+  d = \begin{cases}
+        (\lambda + \beta)^2 + p^2 & \text{if } p \ge 0,\\
+        (\lambda + \beta)^2 - p^2 & \text{if } -10\,000 < p < 0,
+      \end{cases}
+  \label{eq:demerits}
+\end{equation}
+and the paragraph minimises $\sum_i d_i$ over all sequences of feasible
+breakpoints: a shortest path in a directed acyclic graph, solved by
+dynamic programming (\cref{fig:graph}).
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+      node distance=6mm and 9mm,
+      bp/.style={circle,draw=accent,thick,minimum size=6mm,inner sep=0pt,font=\small},
+      ln/.style={-{Stealth[length=2mm]},thick},
+      best/.style={ln,accent,line width=1.4pt}]
+    \node[bp] (s) {$0$};
+    \node[bp,above right=of s] (a) {$a$};
+    \node[bp,below right=of s] (b) {$b$};
+    \node[bp,right=of a] (c) {$c$};
+    \node[bp,right=of b] (d) {$d$};
+    \node[bp,below right=of c] (e) {$e$};
+    \draw[ln,gray] (s) -- node[above left,font=\scriptsize]{410} (a);
+    \draw[best] (s) -- node[below left,font=\scriptsize]{100} (b);
+    \draw[ln,gray] (a) -- node[above,font=\scriptsize]{900} (c);
+    \draw[ln,gray] (a) -- node[pos=.3,right,font=\scriptsize]{250} (d);
+    \draw[best] (b) -- node[below,font=\scriptsize]{164} (d);
+    \draw[ln,gray] (c) -- node[above right,font=\scriptsize]{121} (e);
+    \draw[best] (d) -- node[below right,font=\scriptsize]{144} (e);
+  \end{tikzpicture}
+  \caption{Feasible breakpoints of a short paragraph and the demerits
+    of each line; the best breaking, of total demerits $408$, in
+    colour.}
+  \label{fig:graph}
+\end{figure}
+
+\section{A bound on the active nodes}
+\label{sec:bound}
+
+The cost of the algorithm is the number of \emph{active} breakpoints,
+those from which a line may still start, times the length of the
+paragraph.
+
+\begin{lemma}
+  \label{lem:width}
+  If every box is at least $\omega > 0$ wide and every line has
+  shrinkability at most $\sigma\ell$ with $\sigma < 1$, a line contains at
+  most $\ell/((1-\sigma)\,\omega)$ boxes.
+\end{lemma}
+
+\begin{proof}
+  A line that shrinks to $\ell$ has natural width at most
+  $\ell/(1-\sigma)$, and each box takes $\omega$ of it.
+\end{proof}
+
+\begin{theorem}
+  \label{thm:active}
+  Under the hypotheses of \cref{lem:width}, at most
+  $\lceil \ell/((1-\sigma)\,\omega) \rceil + 1$ breakpoints are active at
+  any time, whatever the length of the paragraph.
+\end{theorem}
+
+\begin{proof}
+  A breakpoint stays active only while a feasible line can start
+  there, so only while it is less than a line away from the current
+  position. \Cref{lem:width} bounds the boxes of a line, and between two
+  boxes there is at most one breakpoint.
+\end{proof}
+
+The bound makes the algorithm linear in the length of the paragraph.
+\Cref{lst:breaks} is the dynamic programme, in the plainest form.
+
+\begin{listing}[t]
+\begin{minted}{python}
+def breaks(widths, measure, tol=200):
+    """Best breaks of a paragraph: one
+    unit of stretch per space."""
+    best = {0: (0, None)}  # demerits, link
+    for b in range(1, len(widths) + 1):
+        for a in list(best):
+            gaps = max(b - a - 1, 1)
+            w = sum(widths[a:b]) + b - a - 1
+            r = (measure - w) / gaps
+            if r < -1:     # too long: inactive
+                del best[a]
+                continue
+            beta = min(100 * abs(r)**3, 10_000)
+            if beta > tol:
+                continue
+            d = best[a][0] + (10 + beta)**2
+            if b not in best or d < best[b][0]:
+                best[b] = (d, a)
+    return best
+\end{minted}
+\caption{The dynamic programme of \cref{sec:model}, without penalties.}
+\label{lst:breaks}
+\end{listing}
+
+\section{Experiment}
+\label{sec:experiment}
+
+We broke the paragraphs of a novel into lines of several measures, with
+and without font expansion, and recorded the mean demerits per line and
+the share of paragraphs that needed a second pass. \Cref{tab:results}
+and \cref{fig:demerits} show the results: expansion lowers the demerits
+by about a third at every measure, and makes second passes rare.
+
+\begin{table}[t]
+  \centering
+  \caption{Mean demerits per line and paragraphs needing a second pass.}
+  \label{tab:results}
+  \begin{tabular}{S[table-format=2.0] S[table-format=4.0] S[table-format=4.0] S[table-format=2.1]}
+    \toprule
+    {Measure (em)} & \multicolumn{2}{c}{Demerits per line} & {Second pass} \\
+    \cmidrule(lr){2-3}
+     & {plain} & {expansion} & {\%} \\
+    \midrule
+    15 & 2850 & 1930 & 18.4 \\
+    20 & 1410 &  960 &  7.9 \\
+    25 &  880 &  590 &  3.2 \\
+    30 &  640 &  420 &  1.1 \\
+    35 &  510 &  350 &  0.4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+        width=\columnwidth, height=48mm,
+        xlabel={Measure (em)}, ylabel={Demerits per line},
+        grid=major, ymin=0, grid style={gray!25},
+        legend style={font=\small,draw=none,fill=none},
+        legend pos=north east, tick label style={font=\small},
+        label style={font=\small}]
+      \addplot[thick,mark=*,gray] coordinates
+        {(15,2850) (20,1410) (25,880) (30,640) (35,510)};
+      \addlegendentry{plain}
+      \addplot[thick,mark=square*,accent] coordinates
+        {(15,1930) (20,960) (25,590) (30,420) (35,350)};
+      \addlegendentry{with expansion}
+      \addplot[dashed,domain=15:35,samples=40,black!60]
+        {640*(30/x)^2.3};
+      \addlegendentry{$\propto \ell^{-2.3}$}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Demerits per line against the measure (\cref{tab:results}),
+    with a power law fitted to the plain breaking.}
+  \label{fig:demerits}
+\end{figure}
+
+The fitted exponent, about $-2.3$, is close to what \cref{eq:badness}
+predicts if the stretch available to a line grows linearly with its
+length: the badness falls as $\ell^{-3}$, damped by the line penalty
+of \cref{eq:demerits}.
+
+\section{Conclusion}
+
+Breaking a whole paragraph at once remains cheap, because only a
+bounded number of breakpoints are ever active (\cref{thm:active}), and font expansion buys
+a third of the demerits back. The diagrams of this paper were drawn with
+TikZ and pgfplots~\cite{tantau:tikz}.
+
+\printbibliography
+\end{document}
