@@ -13,7 +13,7 @@ pub fn identify(t: &mut Table, opts: &Options) -> Vec<String> {
     let info = info(t, opts);
     output_intent(t, opts, &mut notes);
     xmp(t, opts, &info, &mut notes);
-    trim_boxes(t);
+    notes.extend(page_boxes(t));
     notes
 }
 
@@ -21,6 +21,8 @@ pub fn identify(t: &mut Table, opts: &Options) -> Vec<String> {
 #[derive(Default)]
 struct Info {
     title: Option<String>,
+    subject: Option<String>,
+    keywords: Option<String>,
     author: Option<String>,
     creator: Option<String>,
     producer: Option<String>,
@@ -45,8 +47,22 @@ fn info(t: &mut Table, opts: &Options) -> Info {
     if d.get(b"Trapped").and_then(Object::as_name) != Some(b"True") {
         set(d, b"Trapped", name(b"False"));
     }
-    if d.get(b"Title").is_none() {
+    // Empty entries (hyperref writes `/Title ()`, `/Subject ()`,
+    // `/Keywords ()` when none are given) would have to be empty in the
+    // XMP too, and an empty title is an error: the title is the job
+    // name, the others go.
+    let empty = |d: &Dict, k: &[u8]| match d.get(k) {
+        Some(Object::String(s)) => decode_string(s).trim().is_empty(),
+        Some(_) => false,
+        None => true,
+    };
+    if empty(d, b"Title") {
         set(d, b"Title", text(&opts.title));
+    }
+    for k in [&b"Subject"[..], b"Keywords", b"Author", b"Creator"] {
+        if d.get(k).is_some() && empty(d, k) {
+            crate::table::remove(d, k);
+        }
     }
     match opts.variant {
         Variant::X1a => {
@@ -64,6 +80,8 @@ fn info(t: &mut Table, opts: &Options) -> Info {
     };
     Info {
         title: s(b"Title"),
+        subject: s(b"Subject"),
+        keywords: s(b"Keywords"),
         author: s(b"Author"),
         creator: s(b"Creator"),
         producer: s(b"Producer"),
@@ -136,7 +154,7 @@ fn xmp(t: &mut Table, opts: &Options, info: &Info, notes: &mut Vec<String>) {
             // The document's own packet (pdfx, \DocumentMetadata): kept,
             // with what a PDF/X needs added if it is missing.
             if !x.contains("GTS_PDFXVersion") || has_version(&x, version) {
-                let added = missing(&x, opts.variant);
+                let added = missing(&x, opts.variant, info);
                 let x = match x.rfind("</rdf:RDF>") {
                     _ if added.is_empty() => Some(x.clone()),
                     Some(at) => Some(format!("{}{added}{}", &x[..at], &x[at..])),
@@ -156,11 +174,6 @@ fn xmp(t: &mut Table, opts: &Options, info: &Info, notes: &mut Vec<String>) {
         notes.push("the document's XMP metadata replaced by a PDF/X one".into());
     }
     let id = uuid(t.id.as_ref());
-    let esc = |s: &str| {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    };
     let mut x = String::from(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
          <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n\
@@ -179,6 +192,15 @@ fn xmp(t: &mut Table, opts: &Options, info: &Info, notes: &mut Vec<String>) {
             "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>\n",
             esc(s)
         );
+    }
+    if let Some(s) = &info.subject {
+        x += &format!(
+            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:description>\n",
+            esc(s)
+        );
+    }
+    if let Some(s) = &info.keywords {
+        x += &format!("<pdf:Keywords>{}</pdf:Keywords>\n", esc(s));
     }
     if let Some(s) = &info.author {
         x += &format!(
@@ -234,6 +256,13 @@ fn xmp(t: &mut Table, opts: &Options, info: &Info, notes: &mut Vec<String>) {
     }
 }
 
+/// `s` as XML text.
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// The text of XMP stream `n` (decompressed).
 fn xmp_text(t: &Table, n: u32) -> Option<String> {
     let Some(Entry::Stream { dict, data }) = t.get(n) else {
@@ -261,29 +290,53 @@ fn has_version(x: &str, v: &str) -> bool {
 
 /// An `rdf:Description` with the properties a PDF/X needs that XMP text
 /// `x` lacks (empty if it lacks none).
-fn missing(x: &str, variant: Variant) -> String {
-    let mut props = Vec::new();
+fn missing(x: &str, variant: Variant, info: &Info) -> String {
+    let mut props: Vec<String> = Vec::new();
+    // What the Info dictionary has and the packet must repeat.
+    if let Some(s) = &info.title
+        && !x.contains("dc:title")
+    {
+        props.push(format!(
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>",
+            esc(s)
+        ));
+    }
+    if let Some(s) = &info.subject
+        && !x.contains("dc:description")
+    {
+        props.push(format!(
+            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:description>",
+            esc(s)
+        ));
+    }
+    if let Some(s) = &info.keywords
+        && !x.contains("Keywords")
+    {
+        props.push(format!("<pdf:Keywords>{}</pdf:Keywords>", esc(s)));
+    }
     if !x.contains("Trapped") {
-        props.push("<pdf:Trapped>False</pdf:Trapped>");
+        props.push("<pdf:Trapped>False</pdf:Trapped>".into());
     }
     if !x.contains("VersionID") {
-        props.push("<xmpMM:VersionID>1</xmpMM:VersionID>");
+        props.push("<xmpMM:VersionID>1</xmpMM:VersionID>".into());
     }
     if !x.contains("RenditionClass") {
-        props.push("<xmpMM:RenditionClass>default</xmpMM:RenditionClass>");
+        props.push("<xmpMM:RenditionClass>default</xmpMM:RenditionClass>".into());
     }
     match variant {
         Variant::X1a => {
             if !x.contains("GTS_PDFXVersion") {
-                props.push("<pdfx:GTS_PDFXVersion>PDF/X-1:2001</pdfx:GTS_PDFXVersion>");
+                props.push("<pdfx:GTS_PDFXVersion>PDF/X-1:2001</pdfx:GTS_PDFXVersion>".into());
             }
             if !x.contains("GTS_PDFXConformance") {
-                props.push("<pdfx:GTS_PDFXConformance>PDF/X-1a:2001</pdfx:GTS_PDFXConformance>");
+                props.push(
+                    "<pdfx:GTS_PDFXConformance>PDF/X-1a:2001</pdfx:GTS_PDFXConformance>".into(),
+                );
             }
         }
         Variant::X4 => {
             if !x.contains("GTS_PDFXVersion") {
-                props.push("<pdfxid:GTS_PDFXVersion>PDF/X-4</pdfxid:GTS_PDFXVersion>");
+                props.push("<pdfxid:GTS_PDFXVersion>PDF/X-4</pdfxid:GTS_PDFXVersion>".into());
             }
         }
     }
@@ -292,6 +345,7 @@ fn missing(x: &str, variant: Variant) -> String {
     }
     format!(
         "<rdf:Description rdf:about=\"\"\n \
+         xmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n \
          xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\"\n \
          xmlns:xmpMM=\"http://ns.adobe.com/xap/1.0/mm/\"\n \
          xmlns:pdfx=\"http://ns.adobe.com/pdfx/1.3/\"\n \
@@ -300,21 +354,92 @@ fn missing(x: &str, variant: Variant) -> String {
     )
 }
 
-/// A TrimBox for each page that has neither a TrimBox nor an ArtBox: the
-/// CropBox, or the MediaBox.
-fn trim_boxes(t: &mut Table) {
+/// The page boxes made what a PDF/X needs: each inside the MediaBox,
+/// the TrimBox (or ArtBox) inside the BleedBox, and a TrimBox for each
+/// page that has neither a TrimBox nor an ArtBox (the CropBox, or the
+/// MediaBox). Returns a note if a box was off by more than rounding.
+fn page_boxes(t: &mut Table) -> Option<String> {
+    let mut moved = 0;
     for (n, page) in t.pages() {
-        if page.get(b"TrimBox").is_some() || page.get(b"ArtBox").is_some() {
-            continue;
-        }
-        let Some(b) = page.get(b"CropBox").or_else(|| page.get(b"MediaBox")) else {
+        let mut off = false;
+        let get = |k: &[u8]| {
+            page.get(k)
+                .and_then(|b| t.resolve(b))
+                .and_then(crate::press::rect)
+        };
+        let Some(media) = get(b"MediaBox") else {
             continue;
         };
-        let b = t.resolve(b).cloned().unwrap_or(Object::Null);
+        let inside = |b: [f64; 4], o: [f64; 4]| {
+            [
+                b[0].max(o[0]),
+                b[1].max(o[1]),
+                b[2].min(o[2]),
+                b[3].min(o[3]),
+            ]
+        };
+        let far = |a: [f64; 4], b: [f64; 4]| a.iter().zip(b).any(|(x, y)| (x - y).abs() > 1.0);
+        let mut boxes: Vec<(&[u8], [f64; 4])> = Vec::new();
+        let mut put = |k: &'static [u8], b: [f64; 4], was: Option<[f64; 4]>| {
+            if was.is_some_and(|w| far(w, b)) {
+                off = true;
+            }
+            if was != Some(b) {
+                boxes.push((k, b));
+            }
+        };
+        let crop = get(b"CropBox").map(|c| inside(c, media));
+        if let Some(c) = crop {
+            put(b"CropBox", c, get(b"CropBox"));
+        }
+        let mut trim = get(b"TrimBox").map(|b| inside(b, media));
+        let art = get(b"ArtBox").map(|b| inside(b, media));
+        if trim.is_none() && art.is_none() {
+            trim = Some(crop.unwrap_or(media));
+        }
+        let bleed = get(b"BleedBox").map(|b| {
+            // The bleed contains what is trimmed.
+            let mut b = inside(b, media);
+            for i in trim.iter().chain(art.iter()) {
+                b = [
+                    b[0].min(i[0]),
+                    b[1].min(i[1]),
+                    b[2].max(i[2]),
+                    b[3].max(i[3]),
+                ];
+            }
+            b
+        });
+        if let Some(b) = bleed {
+            put(b"BleedBox", b, get(b"BleedBox"));
+        }
+        if let Some(b) = trim {
+            put(b"TrimBox", b, get(b"TrimBox"));
+        }
+        if let Some(b) = art {
+            put(b"ArtBox", b, get(b"ArtBox"));
+        }
+        moved += usize::from(off);
         if let Some(d) = t.get_mut(n).and_then(Entry::dict_mut) {
-            set(d, b"TrimBox", b);
+            for (k, b) in boxes {
+                let v = b.iter().map(|&v| {
+                    let r = (v * 1000.0).round() / 1000.0;
+                    if r.fract() == 0.0 {
+                        Object::Int(r as i64)
+                    } else {
+                        Object::Real(r)
+                    }
+                });
+                set(d, k, Object::Array(v.collect()));
+            }
         }
     }
+    (moved > 0).then(|| {
+        format!(
+            "page boxes corrected on {moved} page{}: inside the MediaBox, the TrimBox inside the BleedBox",
+            if moved == 1 { "" } else { "s" }
+        )
+    })
 }
 
 /// The text of a PDF string as written: `(…)` with its escapes, or
