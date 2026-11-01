@@ -1329,13 +1329,11 @@ impl Engine {
         let mut obj = obj.clone();
         if obj.file {
             let name = String::from_utf8_lossy(&obj.data).into_owned();
+            // As `\input` finds files: a file the document wrote (pdfx's
+            // XMP packet, written with `\openout`) is in the output
+            // directory.
             let path = self
-                .kpse
-                .as_ref()
-                .and_then(|k| {
-                    k.borrow_mut()
-                        .find_file(&name, retex_kpath::FileFormat::Tex)
-                })
+                .find_input_file(&name, retex_kpath::FileFormat::Tex)
                 .unwrap_or_else(|| std::path::PathBuf::from(&name));
             match std::fs::read(&path) {
                 Ok(d) => {
