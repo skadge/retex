@@ -1,0 +1,15 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYGZdl{}\PYG{+w}{ }git\PYG{+w}{ }clone\PYG{+w}{ }https://github.com/user/project.git
+\PYGZdl{}\PYG{+w}{ }\PYG{n+nb}{cd}\PYG{+w}{ }project\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }git\PYG{+w}{ }checkout\PYG{+w}{ }\PYGZhy{}b\PYG{+w}{ }feature/new\PYGZhy{}parser
+\PYGZdl{}\PYG{+w}{ }python3\PYG{+w}{ }\PYGZhy{}m\PYG{+w}{ }venv\PYG{+w}{ }.venv\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }\PYG{n+nb}{source}\PYG{+w}{ }.venv/bin/activate
+\PYG{o}{(}.venv\PYG{o}{)}\PYG{+w}{ }\PYGZdl{}\PYG{+w}{ }pip\PYG{+w}{ }install\PYG{+w}{ }\PYGZhy{}r\PYG{+w}{ }requirements.txt
+\PYGZdl{}\PYG{+w}{ }\PYG{n+nb}{export}\PYG{+w}{ }\PYG{n+nv}{CC}\PYG{o}{=}clang\PYG{+w}{ }\PYG{n+nv}{CXX}\PYG{o}{=}clang++
+\PYGZdl{}\PYG{+w}{ }cmake\PYG{+w}{ }\PYGZhy{}S\PYG{+w}{ }.\PYG{+w}{ }\PYGZhy{}B\PYG{+w}{ }build\PYG{+w}{ }\PYGZhy{}DCMAKE\PYGZus{}BUILD\PYGZus{}TYPE\PYG{o}{=}Release
+\PYGZdl{}\PYG{+w}{ }cmake\PYG{+w}{ }\PYGZhy{}\PYGZhy{}build\PYG{+w}{ }build\PYG{+w}{ }\PYGZhy{}\PYGZhy{}parallel\PYG{+w}{ }\PYG{l+m}{8}
+\PYGZdl{}\PYG{+w}{ }./build/bin/project\PYG{+w}{ }\PYGZhy{}\PYGZhy{}input\PYG{+w}{ }data/sample.csv\PYG{+w}{ }\PYGZhy{}\PYGZhy{}output\PYG{+w}{ }out.json
+\PYGZdl{}\PYG{+w}{ }find\PYG{+w}{ }.\PYG{+w}{ }\PYGZhy{}name\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}*.o\PYGZsq{}}\PYG{+w}{ }\PYGZhy{}exec\PYG{+w}{ }rm\PYG{+w}{ }\PYG{o}{\PYGZob{}\PYGZcb{}}\PYG{+w}{ }\PYG{l+s+se}{\PYGZbs{};}
+\PYGZdl{}\PYG{+w}{ }grep\PYG{+w}{ }\PYGZhy{}rn\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}TODO\PYGZdq{}}\PYG{+w}{ }src/\PYG{+w}{ }\PYG{p}{|}\PYG{+w}{ }wc\PYG{+w}{ }\PYGZhy{}l
+\PYGZdl{}\PYG{+w}{ }docker\PYG{+w}{ }run\PYG{+w}{ }\PYGZhy{}\PYGZhy{}rm\PYG{+w}{ }\PYGZhy{}it\PYG{+w}{ }\PYGZhy{}v\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}PWD}\PYG{l+s+s2}{\PYGZdq{}}:/work\PYG{+w}{ }\PYGZhy{}w\PYG{+w}{ }/work\PYG{+w}{ }texlive/texlive:latest\PYG{+w}{ }lualatex\PYG{+w}{ }main.tex
+\PYGZdl{}\PYG{+w}{ }ssh\PYG{+w}{ }user@host\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}tail \PYGZhy{}f /var/log/syslog\PYGZsq{}}
+\PYGZdl{}\PYG{+w}{ }\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{n+nv}{\PYGZdl{}PATH}\PYG{+w}{ }\PYG{p}{|}\PYG{+w}{ }tr\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}:\PYGZsq{}}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}\PYGZbs{}n\PYGZsq{}}
+\end{MintedVerbatim}

@@ -1,0 +1,10 @@
+echo done.txt fifo do-it a#b # a comment
+echo it's unclosed
+echo "a\
+b" \
+  c
+ls>out 2>&1 &>/dev/null |& tee log ;; &&& |||
+until false; do break; done; select x in a b; do continue; done
+time (sleep 1)
+echo `echo \`nested\``
+echo "${x:-"$(printf '%s' "deep")"}" ${x'

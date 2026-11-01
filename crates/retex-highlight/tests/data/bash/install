@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Installs the tool and its dependencies.
+set -euo pipefail
+
+PREFIX="${PREFIX:-/usr/local}"
+VERSION=1.4.2
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    brew install cmake pkg-config
+elif command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update
+    sudo apt-get install -y build-essential cmake libssl-dev
+else
+    echo "Unsupported system: $(uname -s)" >&2
+    exit 1
+fi
+
+cd "$TMP"
+curl -fsSL "https://example.org/tool-${VERSION}.tar.gz" | tar xz
+cd "tool-$VERSION"
+./configure --prefix="$PREFIX" \
+            --enable-shared \
+            --disable-docs
+make -j"$(nproc)"
+sudo make install
+
+echo "Installed tool $VERSION in $PREFIX/bin"

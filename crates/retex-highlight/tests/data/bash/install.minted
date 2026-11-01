@@ -1,0 +1,31 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+ch}{\PYGZsh{}!/usr/bin/env bash}
+\PYG{c+c1}{\PYGZsh{} Installs the tool and its dependencies.}
+\PYG{n+nb}{set}\PYG{+w}{ }\PYGZhy{}euo\PYG{+w}{ }pipefail
+
+\PYG{n+nv}{PREFIX}\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{}}\PYG{l+s+si}{\PYGZdl{}\PYGZob{}}\PYG{n+nv}{PREFIX}\PYG{k}{:\PYGZhy{}}\PYG{p}{/usr/local}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}
+\PYG{n+nv}{VERSION}\PYG{o}{=}\PYG{l+m}{1}.4.2
+\PYG{n+nv}{TMP}\PYG{o}{=}\PYG{k}{\PYGZdl{}(}mktemp\PYG{+w}{ }\PYGZhy{}d\PYG{k}{)}
+\PYG{n+nb}{trap}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}rm \PYGZhy{}rf \PYGZdq{}\PYGZdl{}TMP\PYGZdq{}\PYGZsq{}}\PYG{+w}{ }EXIT
+
+\PYG{k}{if}\PYG{+w}{ }\PYG{o}{[[}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{k}{\PYGZdl{}(}uname\PYG{+w}{ }\PYGZhy{}s\PYG{k}{)}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}Darwin\PYGZdq{}}\PYG{+w}{ }\PYG{o}{]]}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{then}
+\PYG{+w}{    }brew\PYG{+w}{ }install\PYG{+w}{ }cmake\PYG{+w}{ }pkg\PYGZhy{}config
+\PYG{k}{elif}\PYG{+w}{ }\PYG{n+nb}{command}\PYG{+w}{ }\PYGZhy{}v\PYG{+w}{ }apt\PYGZhy{}get\PYG{+w}{ }\PYGZgt{}/dev/null\PYG{+w}{ }\PYG{l+m}{2}\PYGZgt{}\PYG{p}{\PYGZam{}}\PYG{l+m}{1}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{then}
+\PYG{+w}{    }sudo\PYG{+w}{ }apt\PYGZhy{}get\PYG{+w}{ }update
+\PYG{+w}{    }sudo\PYG{+w}{ }apt\PYGZhy{}get\PYG{+w}{ }install\PYG{+w}{ }\PYGZhy{}y\PYG{+w}{ }build\PYGZhy{}essential\PYG{+w}{ }cmake\PYG{+w}{ }libssl\PYGZhy{}dev
+\PYG{k}{else}
+\PYG{+w}{    }\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}Unsupported system: }\PYG{k}{\PYGZdl{}(}uname\PYG{+w}{ }\PYGZhy{}s\PYG{k}{)}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYGZgt{}\PYG{p}{\PYGZam{}}\PYG{l+m}{2}
+\PYG{+w}{    }\PYG{n+nb}{exit}\PYG{+w}{ }\PYG{l+m}{1}
+\PYG{k}{fi}
+
+\PYG{n+nb}{cd}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}TMP}\PYG{l+s+s2}{\PYGZdq{}}
+curl\PYG{+w}{ }\PYGZhy{}fsSL\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}https://example.org/tool\PYGZhy{}}\PYG{l+s+si}{\PYGZdl{}\PYGZob{}}\PYG{n+nv}{VERSION}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{.tar.gz\PYGZdq{}}\PYG{+w}{ }\PYG{p}{|}\PYG{+w}{ }tar\PYG{+w}{ }xz
+\PYG{n+nb}{cd}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}tool\PYGZhy{}}\PYG{n+nv}{\PYGZdl{}VERSION}\PYG{l+s+s2}{\PYGZdq{}}
+./configure\PYG{+w}{ }\PYGZhy{}\PYGZhy{}prefix\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}PREFIX}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYG{l+s+se}{\PYGZbs{}}
+\PYG{+w}{            }\PYGZhy{}\PYGZhy{}enable\PYGZhy{}shared\PYG{+w}{ }\PYG{l+s+se}{\PYGZbs{}}
+\PYG{+w}{            }\PYGZhy{}\PYGZhy{}disable\PYGZhy{}docs
+make\PYG{+w}{ }\PYGZhy{}j\PYG{l+s+s2}{\PYGZdq{}}\PYG{k}{\PYGZdl{}(}nproc\PYG{k}{)}\PYG{l+s+s2}{\PYGZdq{}}
+sudo\PYG{+w}{ }make\PYG{+w}{ }install
+
+\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}Installed tool }\PYG{n+nv}{\PYGZdl{}VERSION}\PYG{l+s+s2}{ in }\PYG{n+nv}{\PYGZdl{}PREFIX}\PYG{l+s+s2}{/bin\PYGZdq{}}
+\end{MintedVerbatim}

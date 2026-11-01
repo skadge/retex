@@ -137,6 +137,12 @@ pub fn ascii_ident_len(s: &str) -> usize {
     }
 }
 
+/// Whether there is a word boundary (`\b`) between `a` and `b`, the
+/// characters before and after (`None` at the ends of the text).
+pub fn is_boundary(a: Option<char>, b: Option<char>) -> bool {
+    a.is_some_and(is_ident) != b.is_some_and(is_ident)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,5 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{k}{if}\PYG{+w}{ }\PYG{o}{[}\PYG{+w}{ }\PYGZhy{}f\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}f}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYG{o}{]}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{then}\PYG{+w}{ }\PYG{c+c1}{\PYGZsh{} \textbf{exists}}
+\PYG{+w}{  }\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{esc}{$x^2$}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}@x@\PYGZdq{}}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}y\PYGZsq{}}\PYG{+w}{ }\PYG{k}{done}
+\PYG{k}{fi}
+\end{MintedVerbatim}

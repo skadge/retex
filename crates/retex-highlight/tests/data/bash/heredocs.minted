@@ -1,0 +1,22 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+cat\PYG{+w}{ }\PYGZgt{}\PYG{+w}{ }config.ini\PYG{+w}{ }\PYG{l+s}{\PYGZlt{}\PYGZlt{}\PYGZsq{}END\PYGZsq{}}
+\PYG{l+s}{[server]}
+\PYG{l+s}{host = \PYGZdl{}HOST}
+\PYG{l+s}{END}
+
+cat\PYG{+w}{ }\PYG{l+s}{\PYGZlt{}\PYGZlt{}\PYGZhy{}EOF | sed \PYGZsq{}s/\PYGZca{}/  /\PYGZsq{}}
+\PYG{l+s}{	indented \PYGZdl{}text}
+\PYG{l+s}{	EOF}
+
+mysql\PYG{+w}{ }\PYGZhy{}u\PYG{+w}{ }root\PYG{+w}{ }\PYG{l+s}{\PYGZlt{}\PYGZlt{}SQL}
+\PYG{l+s}{CREATE DATABASE app;}
+\PYG{l+s}{SQL}
+
+\PYG{n+nb}{read}\PYG{+w}{ }\PYGZhy{}r\PYG{+w}{ }first\PYG{+w}{ }rest\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZlt{}\PYGZlt{}}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}one two three\PYGZdq{}}
+cat\PYG{+w}{ }\PYGZlt{}\PYGZlt{}\PYG{l+s+s2}{\PYGZdq{}QUOTED\PYGZdq{}}
+not\PYG{+w}{ }a\PYG{+w}{ }heredoc\PYG{+w}{ }\PYG{k}{for}\PYG{+w}{ }this\PYG{+w}{ }lexer
+QUOTED
+\PYG{k}{while}\PYG{+w}{ }\PYG{n+nv}{IFS}\PYG{o}{=}:\PYG{+w}{ }\PYG{n+nb}{read}\PYG{+w}{ }\PYGZhy{}r\PYG{+w}{ }user\PYG{+w}{ }\PYGZus{}\PYG{+w}{ }uid\PYG{+w}{ }\PYGZus{}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{do}
+\PYG{+w}{  }\PYG{k}{if}\PYG{+w}{ }\PYG{o}{((}\PYG{+w}{ }uid\PYG{+w}{ }\PYGZgt{}\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{1000}\PYG{+w}{ }\PYG{o}{))}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{then}\PYG{+w}{ }\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}user}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{fi}
+\PYG{k}{done}\PYG{+w}{ }\PYGZlt{}\PYG{+w}{ }/etc/passwd
+\end{MintedVerbatim}

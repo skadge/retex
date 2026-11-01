@@ -1,0 +1,20 @@
+cat > config.ini <<'END'
+[server]
+host = $HOST
+END
+
+cat <<-EOF | sed 's/^/  /'
+	indented $text
+	EOF
+
+mysql -u root <<SQL
+CREATE DATABASE app;
+SQL
+
+read -r first rest <<< "one two three"
+cat <<"QUOTED"
+not a heredoc for this lexer
+QUOTED
+while IFS=: read -r user _ uid _; do
+  if (( uid >= 1000 )); then echo "$user"; fi
+done < /etc/passwd

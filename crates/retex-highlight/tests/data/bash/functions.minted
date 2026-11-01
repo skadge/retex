@@ -1,0 +1,37 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+log\PYG{o}{()}\PYG{+w}{ }\PYG{o}{\PYGZob{}}
+\PYG{+w}{    }\PYG{n+nb}{local}\PYG{+w}{ }\PYG{n+nv}{level}\PYG{o}{=}\PYG{n+nv}{\PYGZdl{}1}\PYG{p}{;}\PYG{+w}{ }\PYG{n+nb}{shift}
+\PYG{+w}{    }\PYG{n+nb}{printf}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}[\PYGZpc{}s] \PYGZpc{}s: \PYGZpc{}s\PYGZbs{}n\PYGZsq{}}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{k}{\PYGZdl{}(}date\PYG{+w}{ }+\PYGZpc{}T\PYG{k}{)}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}level}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}*}\PYG{l+s+s2}{\PYGZdq{}}\PYG{+w}{ }\PYGZgt{}\PYG{p}{\PYGZam{}}\PYG{l+m}{2}
+\PYG{o}{\PYGZcb{}}
+
+die\PYG{o}{()}\PYG{+w}{ }\PYG{o}{\PYGZob{}}\PYG{+w}{ }log\PYG{+w}{ }ERROR\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}@}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{;}\PYG{+w}{ }\PYG{n+nb}{exit}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{;}\PYG{+w}{ }\PYG{o}{\PYGZcb{}}
+
+usage\PYG{o}{()}\PYG{+w}{ }\PYG{o}{\PYGZob{}}
+\PYG{+w}{    }cat\PYG{+w}{ }\PYG{l+s}{\PYGZlt{}\PYGZlt{}EOF}
+\PYG{l+s}{Usage: \PYGZdl{}\PYGZob{}0\PYGZsh{}\PYGZsh{}*/\PYGZcb{} [\PYGZhy{}v] [\PYGZhy{}o DIR] FILE...}
+\PYG{l+s}{  \PYGZhy{}v      verbose}
+\PYG{l+s}{  \PYGZhy{}o DIR  output directory (default: \PYGZdl{}OUT)}
+\PYG{l+s}{EOF}
+\PYG{o}{\PYGZcb{}}
+
+\PYG{k}{function}\PYG{+w}{ }count\PYGZus{}lines\PYG{+w}{ }\PYG{o}{\PYGZob{}}
+\PYG{+w}{    }\PYG{n+nb}{local}\PYG{+w}{ }\PYG{n+nv}{total}\PYG{o}{=}\PYG{l+m}{0}\PYG{+w}{ }n
+\PYG{+w}{    }\PYG{k}{for}\PYG{+w}{ }file\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}@}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{do}
+\PYG{+w}{        }\PYG{n+nv}{n}\PYG{o}{=}\PYG{k}{\PYGZdl{}(}wc\PYG{+w}{ }\PYGZhy{}l\PYG{+w}{ }\PYGZlt{}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}file}\PYG{l+s+s2}{\PYGZdq{}}\PYG{k}{)}
+\PYG{+w}{        }\PYG{n+nv}{total}\PYG{o}{=}\PYG{k}{\PYGZdl{}((}\PYG{n+nv}{total}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nv}{n}\PYG{k}{))}
+\PYG{+w}{        }\PYG{o}{((}\PYG{+w}{ }n\PYG{+w}{ }\PYGZgt{}\PYG{+w}{ }\PYG{l+m}{100}\PYG{+w}{ }\PYG{o}{))}\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}}\PYG{+w}{ }log\PYG{+w}{ }WARN\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}file}\PYG{l+s+s2}{ is long (}\PYG{n+nv}{\PYGZdl{}n}\PYG{l+s+s2}{ lines)\PYGZdq{}}
+\PYG{+w}{    }\PYG{k}{done}
+\PYG{+w}{    }\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{n+nv}{\PYGZdl{}total}
+\PYG{o}{\PYGZcb{}}
+
+\PYG{k}{while}\PYG{+w}{ }\PYG{n+nb}{getopts}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}vo:h\PYGZdq{}}\PYG{+w}{ }opt\PYG{p}{;}\PYG{+w}{ }\PYG{k}{do}
+\PYG{+w}{    }\PYG{k}{case}\PYG{+w}{ }\PYG{n+nv}{\PYGZdl{}opt}\PYG{+w}{ }\PYG{k}{in}
+\PYG{+w}{        }v\PYG{o}{)}\PYG{+w}{ }\PYG{n+nv}{VERBOSE}\PYG{o}{=}\PYG{l+m}{1}\PYG{+w}{ }\PYG{p}{;;}
+\PYG{+w}{        }o\PYG{o}{)}\PYG{+w}{ }\PYG{n+nv}{OUT}\PYG{o}{=}\PYG{n+nv}{\PYGZdl{}OPTARG}\PYG{+w}{ }\PYG{p}{;;}
+\PYG{+w}{        }h\PYG{p}{|}*\PYG{o}{)}\PYG{+w}{ }usage\PYG{p}{;}\PYG{+w}{ }\PYG{n+nb}{exit}\PYG{+w}{ }\PYG{l+m}{0}\PYG{+w}{ }\PYG{p}{;;}
+\PYG{+w}{    }\PYG{k}{esac}
+\PYG{k}{done}
+\PYG{n+nb}{shift}\PYG{+w}{ }\PYG{k}{\PYGZdl{}((}\PYG{n+nv}{OPTIND}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{1}\PYG{k}{))}
+\PYG{o}{[}\PYG{+w}{ }\PYG{n+nv}{\PYGZdl{}\PYGZsh{}}\PYG{+w}{ }\PYGZhy{}gt\PYG{+w}{ }\PYG{l+m}{0}\PYG{+w}{ }\PYG{o}{]}\PYG{+w}{ }\PYG{o}{||}\PYG{+w}{ }die\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}no input files\PYGZdq{}}
+count\PYGZus{}lines\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}@}\PYG{l+s+s2}{\PYGZdq{}}
+\end{MintedVerbatim}

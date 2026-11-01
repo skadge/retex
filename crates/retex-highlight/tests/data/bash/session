@@ -1,0 +1,13 @@
+$ git clone https://github.com/user/project.git
+$ cd project && git checkout -b feature/new-parser
+$ python3 -m venv .venv && source .venv/bin/activate
+(.venv) $ pip install -r requirements.txt
+$ export CC=clang CXX=clang++
+$ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+$ cmake --build build --parallel 8
+$ ./build/bin/project --input data/sample.csv --output out.json
+$ find . -name '*.o' -exec rm {} \;
+$ grep -rn "TODO" src/ | wc -l
+$ docker run --rm -it -v "$PWD":/work -w /work texlive/texlive:latest lualatex main.tex
+$ ssh user@host 'tail -f /var/log/syslog'
+$ echo $PATH | tr ':' '\n'

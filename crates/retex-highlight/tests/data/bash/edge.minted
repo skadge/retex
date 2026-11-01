@@ -1,0 +1,12 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nb}{echo}\PYG{+w}{ }\PYG{k}{done}.txt\PYG{+w}{ }fifo\PYG{+w}{ }\PYG{k}{do}\PYGZhy{}it\PYG{+w}{ }a\PYGZsh{}b\PYG{+w}{ }\PYG{c+c1}{\PYGZsh{} a comment}
+\PYG{n+nb}{echo}\PYG{+w}{ }it\PYG{l+s+s1}{\PYGZsq{}s unclosed}
+\PYG{l+s+s1}{echo \PYGZdq{}a\PYGZbs{}}
+\PYG{l+s+s1}{b\PYGZdq{} \PYGZbs{}}
+\PYG{l+s+s1}{  c}
+\PYG{l+s+s1}{ls\PYGZgt{}out 2\PYGZgt{}\PYGZam{}1 \PYGZam{}\PYGZgt{}/dev/null |\PYGZam{} tee log ;; \PYGZam{}\PYGZam{}\PYGZam{} |||}
+\PYG{l+s+s1}{until false; do break; done; select x in a b; do continue; done}
+\PYG{l+s+s1}{time (sleep 1)}
+\PYG{l+s+s1}{echo `echo \PYGZbs{}`nested\PYGZbs{}``}
+\PYG{l+s+s1}{echo \PYGZdq{}\PYGZdl{}\PYGZob{}x:\PYGZhy{}\PYGZdq{}\PYGZdl{}(printf \PYGZsq{}}\PYGZpc{}s\PYG{l+s+s1}{\PYGZsq{} \PYGZdq{}deep\PYGZdq{})\PYGZdq{}\PYGZcb{}\PYGZdq{} \PYGZdl{}\PYGZob{}x\PYGZsq{}}
+\end{MintedVerbatim}

@@ -1,0 +1,16 @@
+name="report.final.pdf"
+echo ${name%.*} ${name%%.*} ${name#*.} ${name##*.} ${#name}
+echo ${name/final/draft} ${name//./_} ${name:0:6} ${name^^}
+echo ${UNSET:-default} ${UNSET:=assigned} ${SET:+alternate} ${REQ:?missing}
+files=(a.txt "b c.txt" 'd.txt')
+files+=(e.txt)
+echo "${files[@]}" ${#files[@]} ${files[1]} ${!files[@]}
+declare -A ages=([alice]=31 [bob]=27)
+for k in "${!ages[@]}"; do echo "$k: ${ages[$k]}"; done
+echo $$ $! $? $# $0 $1 ${10} "$@" "$*"
+echo $((2**10)) $(( (a + b) * c / 2 % 7 )) $((16#ff)) $((0x1F | 1 << 3))
+echo `date +%Y` $(echo $(echo nested))
+echo $'tab:\t newline:\n' $"translated"
+echo 'single $not "expanded"' "double $HOME \"quoted\" \$escaped"
+echo ~/docs ~root/ *.log file?.txt [abc]*.c
+x=1 y= z+=2
