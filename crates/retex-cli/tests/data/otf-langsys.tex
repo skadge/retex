@@ -1,0 +1,39 @@
+% OpenType language systems (tests/otf.rs). luaotfload uses the requested
+% script when GSUB or GPOS has it, else dflt, then the requested language
+% when the script has it in either table, else dflt; each table then uses
+% exactly that language system, without falling back to its default one.
+% Domitian's DEU and TRK, Libertinus Sans's FIN and ETbb's EWE are only in
+% GSUB (so no kerns), ETbb's ROM only in GPOS and Roboto Slab's latn only
+% in GPOS (so no ligatures), Libertinus Sans's hebr only in GSUB; ETbb's
+% EWE is tagged " EWE". babel's \foreignlanguage{german} requests
+% language=DEU. otf-langsys.expected is lualatex's \showbox output (box,
+% glyph and kern lines) for these boxes.
+\documentclass{article}
+\usepackage[english,provide=*]{babel}
+\babelprovide[import]{german}
+\babelfont{rm}{Domitian}
+\begin{document}
+\showboxdepth=10 \showboxbreadth=100
+\def\t#1#2{\font\x={file:#1:#2} at 10pt
+  \setbox0\hbox{\x AV To Wa fi ffi}\showbox0}
+\t{Domitian-Roman.otf}{mode=node;script=latn}
+\t{Domitian-Roman.otf}{mode=node;script=latn;language=DEU}
+\t{Domitian-Roman.otf}{mode=node;script=latn;language=deu}
+\t{Domitian-Roman.otf}{mode=node;script=latn;language=FRA}
+\t{Domitian-Roman.otf}{mode=node;script=latn;language=TRK}
+\t{Domitian-Roman.otf}{mode=node;script=cyrl}
+\t{Domitian-Roman.otf}{mode=node;script=arab}
+\t{Domitian-Roman.otf}{mode=node;language=DEU}
+\t{Domitian-Roman.otf}{mode=base;script=latn;language=DEU}
+\t{ETbb-Regular.otf}{mode=node;script=latn}
+\t{ETbb-Regular.otf}{mode=node;script=latn;language=ROM}
+\t{ETbb-Regular.otf}{mode=node;script=latn;language=EWE}
+\t{ETbb-Regular.otf}{mode=node;script=kana}
+\t{LibertinusSans-Regular.otf}{mode=node;script=hebr}
+\t{LibertinusSans-Regular.otf}{mode=node;script=latn;language=FIN}
+\t{LibertinusSans-Regular.otf}{mode=node;script=latn;language=TRK}
+\t{RobotoSlab-Regular.otf}{mode=node}
+\t{RobotoSlab-Regular.otf}{mode=node;script=latn}
+\setbox0\hbox{AV To fi Wa}\showbox0
+\setbox0\hbox{\foreignlanguage{german}{AV To fi Wa}}\showbox0
+\end{document}

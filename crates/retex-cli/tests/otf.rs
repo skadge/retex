@@ -550,6 +550,37 @@ fn duplicate_characters_are_not_kerned() {
     );
 }
 
+/// OpenType language systems (`otf-langsys.tex`): a script or language
+/// that only `GSUB` or only `GPOS` has selects nothing in the other table
+/// (Domitian's `DEU` is not kerned, also through babel's
+/// `\foreignlanguage{german}`; Roboto Slab's `latn` gets no ligatures),
+/// one neither has falls back to `dflt`, and tags compare in lowercase
+/// without spaces, as lualatex does (`otf-langsys.expected`).
+#[test]
+fn language_systems_of_both_tables() {
+    for f in [
+        "Domitian-Roman.otf",
+        "ETbb-Regular.otf",
+        "LibertinusSans-Regular.otf",
+        "RobotoSlab-Regular.otf",
+    ] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-langsys", |l| {
+        l.starts_with("> \\box0")
+            || l.starts_with(".\\kern")
+            || l.starts_with(".\\TU")
+            || l.starts_with(".\\x")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-langsys.expected")).unwrap(),
+    );
+}
+
 /// Glyph outlines from `fonts.handlers.otf.readers.loadshapes`
 /// (`otf-loadshapes.tex`, as florilegium draws its initials): the glyph
 /// table, names, code points, widths, boxes and CFF segments, as lualatex

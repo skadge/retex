@@ -10,6 +10,9 @@
 //!   `calt`, `ccmp`, `clig`, `curs`, `dist`, `kern`, `liga`, `locl`,
 //!   `mark`, `mkmk`, `rclt`, `rlig` (plus `itlc`, which only affects the
 //!   metrics). A request's `+tag`/`-tag` switch features on or off.
+//! * **Language systems** (`script=`, `language=`): one script and
+//!   language for both `GSUB` and `GPOS`, with no fallback per table (see
+//!   [`language_system`]): a language only `GSUB` has is not kerned.
 //! * **Lookup order.** Lookups run in the order of the font's lookup list,
 //!   each over the whole run, as the OpenType model prescribes.
 //! * **`tlig`** is synthetic (no font has it): first the ligatures
@@ -50,7 +53,7 @@
 use crate::font::OpenTypeFont;
 use crate::layout::common::{
     Context, ContextRule, Coverage, IGNORE_BASE_GLYPHS, IGNORE_LIGATURES, IGNORE_MARKS,
-    LookupRecord, MARK_ATTACHMENT_TYPE,
+    LookupRecord, MARK_ATTACHMENT_TYPE, normalized_tag,
 };
 use crate::layout::{Gdef, GposSubtable, GsubSubtable, LayoutTable, ValueRecord};
 use crate::request::{FeatureValue, FontRequest};
@@ -258,13 +261,72 @@ fn lang_tag(s: Option<&str>) -> Tag {
     }
 }
 
-/// The lookups of the features enabled by `request` in table `t`, with
-/// the alternate index for each, sorted by lookup index.
-pub(crate) fn select<S>(t: &LayoutTable<S>, request: &FontRequest) -> Vec<(u16, u16)> {
-    let script = script_tag(request.script.as_deref());
-    let lang = lang_tag(request.language.as_deref());
-    let Some(ls) = t.lang_sys(script, lang) else {
-        return Vec::new();
+/// The script and language whose features luaotfload applies for
+/// `request` in `font` (node and base modes), normalized as
+/// [`normalized_tag`]. Observed with lualatex:
+///
+/// * The request's script counts when some language system of it, in
+///   `GSUB` or `GPOS`, enables a feature with lookups; otherwise the
+///   script is `dflt`. Then the language counts when the script has it
+///   in either table, else it is `dflt`.
+/// * Each table then uses exactly that language system, with no fallback
+///   of its own: a language only in `GSUB` (the variable EB Garamond's
+///   and Domitian's `DEU`, Libertinus Sans's `FIN`) gets no `GPOS`
+///   lookups, so no kerning, and a script only in `GPOS` (Roboto Slab's
+///   `latn`) no `GSUB` lookups, so no ligatures. HarfBuzz, and the
+///   OpenType specification, use the default language system of each
+///   table instead; [`select`] does that in `mode=harf`.
+/// * Tags compare in lowercase without spaces, so ETbb's ` VIT` is `VIT`.
+pub(crate) fn language_system(font: &OpenTypeFont, request: &FontRequest) -> (String, String) {
+    let script = normalized_tag(request.script.as_deref().unwrap_or("dflt"));
+    let lang = normalized_tag(request.language.as_deref().unwrap_or("dflt"));
+    let has = |s: &str, l: Option<&str>| {
+        font.gsub.as_ref().is_some_and(|t| t.has_lang_sys(s, l))
+            || font.gpos.as_ref().is_some_and(|t| t.has_lang_sys(s, l))
+    };
+    let script = if has(&script, None) {
+        script
+    } else {
+        "dflt".to_string()
+    };
+    let lang = if has(&script, Some(&lang)) {
+        lang
+    } else {
+        "dflt".to_string()
+    };
+    (script, lang)
+}
+
+/// The lookups of the features enabled by `request` in table `t` of
+/// `font`, with the alternate index for each, sorted by lookup index.
+pub(crate) fn select<S>(
+    t: &LayoutTable<S>,
+    font: &OpenTypeFont,
+    request: &FontRequest,
+) -> Vec<(u16, u16)> {
+    let merged;
+    let ls = if request.mode == crate::request::Mode::Harf {
+        let script = script_tag(request.script.as_deref());
+        let lang = lang_tag(request.language.as_deref());
+        match t.lang_sys(script, lang) {
+            Some(ls) => ls,
+            None => return Vec::new(),
+        }
+    } else {
+        let (script, lang) = language_system(font, request);
+        match t.lang_systems(&script, &lang).as_slice() {
+            [] => return Vec::new(),
+            [ls] => ls,
+            [first, others @ ..] => {
+                let mut all = (*first).clone();
+                for other in others {
+                    all.required = all.required.or(other.required);
+                    all.features.extend(&other.features);
+                }
+                merged = all;
+                &merged
+            }
+        }
     };
     let mut out: Vec<(u16, u16)> = Vec::new();
     for &fi in ls.required.iter().chain(&ls.features) {
@@ -352,12 +414,17 @@ impl Shaper {
             gsub_lookups: font
                 .gsub
                 .as_ref()
-                .map(|t| select(t, request))
+                .map(|t| select(t, font, request))
                 .unwrap_or_default(),
             gpos_lookups: font
                 .gpos
                 .as_ref()
-                .map(|t| select(t, request).into_iter().map(|(l, _)| l).collect())
+                .map(|t| {
+                    select(t, font, request)
+                        .into_iter()
+                        .map(|(l, _)| l)
+                        .collect()
+                })
                 .unwrap_or_default(),
             variations: font
                 .cmap

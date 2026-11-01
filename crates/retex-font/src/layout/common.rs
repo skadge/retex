@@ -313,6 +313,60 @@ impl<S> LayoutTable<S> {
             .or(s.default.as_ref())
     }
 
+    /// The language systems of `script` and `lang`, compared as
+    /// luaotfload compares tags: lowercase, without spaces, the script
+    /// `DFLT` as `dflt` and the language `dflt` meaning the script's
+    /// default language system. Several records with the same tag (some
+    /// fonts have both `AZE ` and ` AZE`) all match.
+    pub fn lang_systems(&self, script: &str, lang: &str) -> Vec<&LangSys> {
+        let script = normalized_tag(script);
+        let lang = normalized_tag(lang);
+        let mut out = Vec::new();
+        for s in &self.scripts {
+            if normalized_tag(&s.tag.as_str()) != script {
+                continue;
+            }
+            if lang == "dflt" {
+                out.extend(&s.default);
+            }
+            out.extend(
+                s.langs
+                    .iter()
+                    .filter(|(t, _)| normalized_tag(&t.as_str()) == lang)
+                    .map(|(_, l)| l),
+            );
+        }
+        out
+    }
+
+    /// Whether some language system of `script` (any language, when
+    /// `lang` is `None`) enables a feature that has lookups: what
+    /// luaotfload's tables of features by script and language list.
+    pub fn has_lang_sys(&self, script: &str, lang: Option<&str>) -> bool {
+        let used = |ls: &LangSys| {
+            ls.required.iter().chain(&ls.features).any(|&fi| {
+                self.features
+                    .get(fi as usize)
+                    .is_some_and(|f| f.lookups.iter().any(|&l| (l as usize) < self.lookups.len()))
+            })
+        };
+        match lang {
+            Some(lang) => self.lang_systems(script, lang).into_iter().any(used),
+            None => {
+                let script = normalized_tag(script);
+                self.scripts
+                    .iter()
+                    .filter(|s| normalized_tag(&s.tag.as_str()) == script)
+                    .any(|s| {
+                        s.default
+                            .iter()
+                            .chain(s.langs.iter().map(|(_, l)| l))
+                            .any(used)
+                    })
+            }
+        }
+    }
+
     /// The lookup indices of the features with tag `feature` enabled for
     /// `script`/`lang`.
     pub fn feature_lookups(&self, script: Tag, lang: Tag, feature: Tag) -> Vec<u16> {
@@ -330,6 +384,15 @@ impl<S> LayoutTable<S> {
         out.dedup();
         out
     }
+}
+
+/// A script or language tag as luaotfload keys it: lowercase, without
+/// spaces.
+pub fn normalized_tag(tag: &str) -> String {
+    tag.chars()
+        .filter(|&c| c != ' ')
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 fn parse_lang_sys(data: &[u8], offset: usize) -> Result<LangSys, Error> {

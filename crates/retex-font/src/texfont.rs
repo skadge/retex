@@ -836,7 +836,7 @@ fn apply_base_substitutions(font: &OpenTypeFont, request: &FontRequest, chars: &
     let Some(gsub) = &font.gsub else {
         return;
     };
-    let lookups = crate::shape::select(gsub, request);
+    let lookups = crate::shape::select(gsub, font, request);
     for (li, alt) in lookups {
         let Some(lookup) = gsub.lookups.get(li as usize) else {
             continue;
