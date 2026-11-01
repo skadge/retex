@@ -1318,7 +1318,9 @@ fn raw_object(engine: &Engine, obj: &PdfObject) -> RawObject {
         RawObject::Stream {
             attr: obj.attr.clone(),
             data: obj.data.clone(),
-            compress: engine.eqtb.int(bk::COMPRESS_LEVEL) > 0,
+            // `uncompressed` also leaves a stream's data as it is
+            // (observed: the XMP packet of `\DocumentMetadata`).
+            compress: !obj.uncompressed && engine.eqtb.int(bk::COMPRESS_LEVEL) > 0,
         }
     } else {
         RawObject::Plain {
