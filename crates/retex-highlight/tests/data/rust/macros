@@ -1,0 +1,37 @@
+#![allow(dead_code)]
+
+macro_rules! square {
+    ($x:expr) => {
+        $x * $x
+    };
+}
+
+macro_rules! maximum {
+    ($x:expr) => ($x);
+    ($x:expr, $($rest:expr),+) => {
+        { let a = $x; let b = maximum!($($rest),+); if a > b { a } else { b } }
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn out_of_bounds() {
+        let v = vec![1, 2, 3];
+        let _ = v[10];
+    }
+
+    #[test]
+    fn squares() {
+        assert_eq!(square!(4), 16);
+        assert!(maximum!(1, 5, 3) == 5, "max was {}", maximum!(1, 5, 3));
+        debug_assert_ne!(square!(2), 5);
+        let s = format!("{:>8}|{:<8}|", "right", "left");
+        let t = stringify!(a + b);
+        let n = matches!(Some(3), Some(x) if x > 2);
+        todo!();
+    }
+}

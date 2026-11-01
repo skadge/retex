@@ -1,0 +1,27 @@
+fn literals() {
+    let decimal = 98_222;
+    let hex = 0xff_u8;
+    let octal = 0o77;
+    let binary = 0b1111_0000;
+    let byte = b'A';
+    let big = 1_000_000i64;
+    let wide = 340u128;
+    let float = 2.5e-3_f64;
+    let half = 0.5f32;
+    let dot = 1.;
+    let tuple = ((1, 2), 3);
+    let nested = tuple.0.1;
+    let range = 1..10;
+    let inclusive = 'a'..='z';
+
+    let escaped = "tab:\t newline:\n quote:\" backslash:\\ nul:\0";
+    let unicode = "snowman: \u{2603}, ascii: \x41";
+    let bytes = b"\x00\xff raw bytes";
+    let raw = r"C:\path\no\escapes";
+    let hashes = r#"a "quoted" word"#;
+    let more = br##"bytes with "# inside"##;
+    let multi = "first line
+second line, \
+    continued";
+    let chars = ['x', '\n', '\'', '\u{1F600}', 'é'];
+}

@@ -120,6 +120,23 @@ pub fn is_ident(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
 }
 
+/// Whether `c` is whitespace as Pygments' regular expressions see it
+/// (`\s`: also the separators U+001C to U+001F).
+pub fn is_space(c: char) -> bool {
+    c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
+}
+
+/// The length in bytes of the ASCII identifier at the start of `s`: a
+/// letter or `_`, then letters, digits and `_` of any script (`\w`).
+pub fn ascii_ident_len(s: &str) -> usize {
+    match s.chars().next() {
+        Some(c) if c == '_' || c.is_ascii_alphabetic() => {
+            1 + s[1..].find(|c| !is_ident(c)).unwrap_or(s.len() - 1)
+        }
+        _ => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,46 @@
+//! Reading a configuration file, with errors.
+
+use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader};
+use std::num::ParseIntError;
+
+#[derive(Debug)]
+enum ConfigError {
+    Io(io::Error),
+    Parse { line: usize, source: ParseIntError },
+}
+
+impl From<io::Error> for ConfigError {
+    fn from(e: io::Error) -> Self {
+        ConfigError::Io(e)
+    }
+}
+
+/// Reads one number per line.
+///
+/// # Errors
+///
+/// Fails if the file cannot be read or a line is not a number.
+pub fn read_numbers(path: &str) -> Result<Vec<i32>, ConfigError> {
+    let file = File::open(path)?;
+    let mut out = Vec::new();
+    for (i, line) in BufReader::new(file).lines().enumerate() {
+        let line = line?;
+        let n = line
+            .trim()
+            .parse::<i32>()
+            .map_err(|source| ConfigError::Parse { line: i + 1, source })?;
+        out.push(n);
+    }
+    Ok(out)
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let numbers = read_numbers("config.txt").unwrap_or_default();
+    let Some(first) = numbers.first() else {
+        return Err("empty".into());
+    };
+    println!("{first}");
+    Ok(())
+}

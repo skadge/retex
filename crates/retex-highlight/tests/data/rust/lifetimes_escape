@@ -1,0 +1,34 @@
+struct Parser<'src> {
+    input: &'src str,
+    pos: usize,
+}
+
+impl<'src> Parser<'src> {
+    fn new(input: &'src str) -> Self {
+        Parser { input, pos: 0 }
+    }
+
+    |\label{peek}|fn peek(&self) -> Option<char> {
+        self.input[self.pos..].chars().next()
+    }
+
+    fn word(&mut self) -> &'src str {
+        let start = self.pos; |\(\leftarrow\)| "a|b" // c|d
+        'scan: loop {
+            match self.peek() {
+                Some(c) if c.is_alphanumeric() => self.pos += c.len_utf8(),
+                Some('\'') => break 'scan,
+                _ => break,
+            }
+        }
+        &self.input[start..self.pos]
+    }
+}
+
+fn longest<'a, 'b: 'a>(x: &'a str, y: &'b str) -> &'a str {
+    if x.len() >= y.len() { x } else { y }
+}
+
+static GREETING: &'static str = "hello";
+const TAB: char = '\t';
+const NUL: u8 = b'\0';

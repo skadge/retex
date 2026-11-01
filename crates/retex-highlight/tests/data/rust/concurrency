@@ -1,0 +1,33 @@
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+
+/* Spawns workers that add to a shared counter.
+   /* Comments nest. */ Still a comment. */
+pub async fn fetch(url: &str) -> reqwest::Result<String> {
+    let body = reqwest::get(url).await?.text().await?;
+    Ok(body)
+}
+
+fn workers() {
+    let counter = Arc::new(Mutex::new(0));
+    let (tx, rx) = mpsc::channel::<u32>();
+    let mut handles = vec![];
+    for id in 0..4 {
+        let counter = Arc::clone(&counter);
+        let tx = tx.clone();
+        handles.push(thread::spawn(move || {
+            let mut n = counter.lock().unwrap();
+            *n += 1;
+            tx.send(id).unwrap();
+        }));
+    }
+    drop(tx);
+    for h in handles {
+        h.join().unwrap();
+    }
+    let ids: Vec<_> = rx.iter().collect();
+    unsafe {
+        let p = &ids as *const Vec<u32>;
+        println!("{:p}", p);
+    }
+}

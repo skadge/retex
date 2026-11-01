@@ -1,0 +1,52 @@
+use std::collections::HashMap;
+use std::fmt::{self, Display};
+
+/// A shape with an area.
+pub trait Shape {
+    fn area(&self) -> f64;
+    fn name(&self) -> String {
+        String::from("shape")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Circle {
+    pub radius: f64,
+}
+
+pub enum Polygon {
+    Square(f64),
+    Rectangle { width: f64, height: f64 },
+}
+
+impl Shape for Circle {
+    fn area(&self) -> f64 {
+        std::f64::consts::PI * self.radius.powi(2)
+    }
+}
+
+impl Display for Circle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Circle(r = {:.2})", self.radius)
+    }
+}
+
+impl<T: Shape + ?Sized> Shape for Box<T> {
+    fn area(&self) -> f64 {
+        (**self).area()
+    }
+}
+
+fn largest<'a>(shapes: &'a [Box<dyn Shape>]) -> Option<&'a Box<dyn Shape>> {
+    shapes
+        .iter()
+        .max_by(|a, b| a.area().partial_cmp(&b.area()).unwrap())
+}
+
+fn count_names(shapes: &[Box<dyn Shape>]) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for s in shapes {
+        *counts.entry(s.name()).or_insert(0) += 1;
+    }
+    counts
+}

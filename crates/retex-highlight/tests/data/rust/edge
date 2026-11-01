@@ -1,0 +1,18 @@
+#!/usr/bin/env run-cargo-script
+/** Outer doc block. */
+/*! Inner doc block. */
+//// Four slashes: a plain comment.
+type Grid<T> = Vec<Vec<T>>;
+union IntOrFloat { i: u32, f: f32 }
+pub(crate) extern "C" fn callback(x: i32) -> i32 { x }
+let v = 1.0.0;
+let w = 1..2;
+let r#type = 3;
+let x = y as usize << 2 >> 1;
+let p: *mut u8 = std::ptr::null_mut();
+let s = Point { x: 1, y: 2 };
+'outer: for a in 0.. {}
+let c = 'é';
+let é = 1;
+#[a = "b]"] fn f() {}
+x?.y()?;

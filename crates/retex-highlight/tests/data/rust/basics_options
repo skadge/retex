@@ -1,0 +1,31 @@
+// Computes the n-th Fibonacci number, iteratively.
+fn fibonacci(n: u64) -> u64 {
+    let (mut a, mut b) = (0, 1);
+    for _ in 0..n {
+        let t = a + b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn main() {
+    let numbers: Vec<u64> = (1..=10).map(fibonacci).collect();
+    println!("The first ten: {:?}", numbers);
+    let total: u64 = numbers.iter().sum();
+    if total > 100 && total % 2 == 0 {
+        println!("even and large: {total}");
+    } else {
+        eprintln!("odd or small");
+    }
+    let mut i = 0;
+    while i < 3 {
+        i += 1;
+    }
+    let label = match i {
+        0 => "zero",
+        1 | 2 => "few",
+        _ => "many",
+    };
+    assert_eq!(label, "many");
+}
