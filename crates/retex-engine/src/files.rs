@@ -79,6 +79,9 @@ pub struct FileState {
     /// Whether the log went to TEXMFOUTPUT (the current directory was not
     /// writable).
     pub log_in_texmfoutput: bool,
+    /// Files read in place of others, by name as the document asks for
+    /// them (`minted2.sty`): retex's own versions of packages.
+    pub substitutes: Vec<(String, PathBuf)>,
     /// Further files the job depends on that the pass driver does not
     /// compare between passes (images, OpenType fonts), for `--watch` and
     /// `-recorder`.
@@ -97,6 +100,7 @@ impl Default for FileState {
             command_line: Vec::new(),
             log_name: None,
             log_in_texmfoutput: false,
+            substitutes: Vec::new(),
             watched: Vec::new(),
         }
     }
@@ -220,6 +224,9 @@ impl Engine {
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
     pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {
+        if let Some((_, p)) = self.files.substitutes.iter().find(|(n, _)| n == name) {
+            return Some(p.clone());
+        }
         if let Some(dir) = &self.files.output_dir {
             for cand in [format!("{name}.tex"), name.to_owned()] {
                 let p = dir.join(&cand);

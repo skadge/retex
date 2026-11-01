@@ -124,13 +124,23 @@ impl Engine {
     }
 
     /// The innermost input file: name, line number, line text and the
-    /// reading position in it.
+    /// reading position in it. minted's cache files in retex's own
+    /// directory for auxiliary files (`_minted/….highlight.minted`, which
+    /// retex writes) are left out: what they say is about the document's
+    /// line that reads them.
     pub fn source_location(&self) -> Option<(String, u32, String, usize)> {
         let elc = self
             .eqtb
             .int(crate::primitives_gen::assign_int::ENDLINECHAR);
+        let generated = |name: &[u8]| {
+            self.files.private_output_dir
+                && name.ends_with(b".minted")
+                && self.files.output_dir.as_ref().is_some_and(|d| {
+                    std::path::Path::new(&*String::from_utf8_lossy(name)).starts_with(d)
+                })
+        };
         self.input.stack.iter().rev().find_map(|l| match l {
-            crate::input::Level::Text(t) if t.is_input_file => {
+            crate::input::Level::Text(t) if t.is_input_file && !generated(&t.name) => {
                 let mut chars: &[u32] = &t.buf;
                 if let Some((&last, rest)) = chars.split_last()
                     && i64::from(last) == i64::from(elc)
