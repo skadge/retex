@@ -75,7 +75,7 @@ fn serialization_roundtrips() {
     }
 }
 
-/// `samples/m0.tex`: LaTeX typesets "Hello World" in
+/// `tests/gate/m0.tex`: LaTeX typesets "Hello World" in
 /// `"[lmroman10-regular]:+tlig;" at 10pt`; LuaTeX's `\showbox` gives
 /// H e l l o, glue, W, `\kern-0.83 (font)`, o r l d.
 #[test]

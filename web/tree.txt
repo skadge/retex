@@ -11,10 +11,10 @@
 # `font PATH`: font files from outside the TeX trees (a pattern, an
 # absolute path: the system's fonts), in `fonts/truetype/system/`.
 
-doc samples/m0.tex
-doc samples/m1/*.tex
-doc samples/m3/*.tex
-doc samples/m5/*.tex
+doc tests/gate/m0.tex
+doc tests/gate/text/*.tex
+doc tests/gate/math/*.tex
+doc tests/gate/tikz/*.tex
 doc web/seeds/*.tex
 examples web/examples.js
 # The manual, the project a first visit opens; its front page (as

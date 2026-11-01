@@ -1,4 +1,4 @@
-//! Reproduces `samples/m0.pdf` (lualatex's "Hello World" in the article
+//! Reproduces `tests/gate/m0.pdf` (lualatex's "Hello World" in the article
 //! class) from hard-coded glyph positions and compares
 //!
 //! 1. the uncompressed file with lualatex's uncompressed output
@@ -6,7 +6,7 @@
 //!    compresslevel=0`, `objcompresslevel=0`, `SOURCE_DATE_EPOCH=0`,
 //!    `TZ=UTC`), object by object, ignoring only the font program bytes,
 //!    the xref offsets and the `/ID`;
-//! 2. the 300 dpi rasters of the compressed file and `samples/m0.pdf`,
+//! 2. the 300 dpi rasters of the compressed file and `tests/gate/m0.pdf`,
 //!    pixel by pixel.
 //!
 //! The font program is the whole `CFF ` table of `lmroman10-regular.otf`
@@ -163,7 +163,7 @@ fn raster_matches_m0() {
     std::fs::create_dir_all(&dir).unwrap();
     let ours_pdf = dir.join("ours.pdf");
     std::fs::write(&ours_pdf, &ours).unwrap();
-    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/m0.pdf");
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/gate/m0.pdf");
     let (Some(a), Some(b)) = (
         common::render(&ours_pdf, &dir.join("ours")),
         common::render(&reference, &dir.join("ref")),
@@ -183,7 +183,7 @@ fn compressed_layout_matches_m0() {
         eprintln!("lmroman10-regular.otf not found: skipped");
         return;
     };
-    // Same object numbering as samples/m0.pdf: 15 objects, object stream 6,
+    // Same object numbering as tests/gate/m0.pdf: 15 objects, object stream 6,
     // Info 14 written directly, xref stream 15. The order in the file may
     // differ: page content streams are compressed on a worker thread and
     // written later.

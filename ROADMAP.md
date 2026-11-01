@@ -29,8 +29,8 @@ projects in the browser editor); TeX Live 2026 (P14) is in the manual's
 - **Output modes**: by default, short readable messages; with
   `--compat=lualatex` (or as `luatex`/`lualatex`), LuaTeX's exact terminal
   output and logs, for tools that parse them.
-- **Samples**: every milestone's samples (`samples/mN/`) must stay
-  raster-identical to lualatex's, and so must three local real-world
+- **Samples**: the gate's documents (`tests/gate/`) and the showcase
+  documents (`samples/`) must stay raster-identical to lualatex's, and so must three local real-world
   documents that cannot be published (two ACM articles, a 30-page
   proposal), each built with a single `retex` run.
 - **Reference environment**: LuaHBTeX 1.22.0 (TeX Live 2025/Debian), LaTeX

@@ -40,7 +40,7 @@ Measured with `target/release/retex` 1.2.0 (TeX Live 2025), on a
 pseudo-terminal (stdin, stdout and stderr on a pty, `COLUMNS=100`) and
 with `</dev/null 2>&1 | cat`.
 
-**A clean build, piped** (`samples/m0.tex`, and 30 of the 31 samples
+**A clean build, piped** (`tests/gate/m0.tex`, and 30 of the 31 samples
 the same way):
 
 ```text

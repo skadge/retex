@@ -56,8 +56,8 @@ shipped `.bbl`):
 
 | name | what | pages |
 |---|---|---|
-| m0 | `samples/m0.tex` | 1 |
-| report-ch | `samples/m1/report-chapters.tex` | 9 |
+| m0 | `tests/gate/m0.tex` | 1 |
+| report-ch | `tests/gate/text/report-chapters.tex` | 9 |
 | bench-report | `bench/docs/report.tex` (figures, TOC, LOF/LOT) | 127 |
 | book | synthetic book: 25 chapters, TOC/LOF/LOT, 150 equations with `\eqref`/`\pageref`, hyperref, makeidx (3000 `\index`) | 213 |
 | acm-bibtex | private ACM article, BibTeX | 3 |

@@ -93,10 +93,11 @@ and coreutils' `timeout` and `sha256sum`. `latex2e` and `l3` need `git`,
 ### Oracle
 
 ```sh
-cargo xtask oracle samples/m0.tex
-cargo xtask oracle samples/m1/            # every document below a directory
-cargo xtask oracle 'samples/**/*.tex'     # glob (quoted; *, ?, **)
-cargo xtask oracle samples/m0.tex --engine lualatex   # self-test
+cargo xtask oracle tests/gate/m0.tex
+cargo xtask oracle tests/gate/text/        # every document below a directory
+cargo xtask oracle 'tests/gate/**/*.tex'  # glob (quoted; *, ?, **)
+cargo xtask oracle samples/paper/          # the showcase documents too
+cargo xtask oracle tests/gate/m0.tex --engine lualatex   # self-test
 ```
 
 The oracle copies the input's directory into two temporary directories,
@@ -132,8 +133,8 @@ each run.
 ### SyncTeX
 
 ```sh
-tools/synctex-compare.py samples/m1/*.tex          # forward and inverse search
-tools/synctex-compare.py --bytes samples/m1/basic-math.tex   # and the files
+tools/synctex-compare.py tests/gate/text/*.tex          # forward and inverse search
+tools/synctex-compare.py --bytes tests/gate/text/basic-math.tex   # and the files
 ```
 
 The script compiles each document with `lualatex -synctex=1` (rerun until
@@ -149,8 +150,8 @@ placeholder). `--env VAR=VALUE` sets the environment of both engines,
 ### Benchmarks
 
 ```sh
-cargo xtask bench samples/m0.tex [--runs 5] [--min-speedup 10] [--engine CMD]
-cargo xtask bench samples/m0.tex --engine lualatex --save-baseline
+cargo xtask bench tests/gate/m0.tex [--runs 5] [--min-speedup 10] [--engine CMD]
+cargo xtask bench tests/gate/m0.tex --engine lualatex --save-baseline
 ```
 
 Each engine compiles its own copy of the input directory: one warm-up run,
@@ -377,7 +378,7 @@ ziglang` and a link to its `zig`), `cargo install cargo-zigbuild`, and for
 run (tests that need Unix, such as snapshots or shell commands, are
 compiled for Unix only), and retex.exe reads this machine's
 TeX Live (its `texmf.cnf` directories are passed as `TEXMFCNF`), and each
-sample of `samples/m1`, `m3`–`m6` is compared at 300 dpi with its
+document of `tests/gate/` and of the showcases of `samples/` is compared at 300 dpi with its
 reference PDF. The two index samples cannot pass there: makeindex is a
 Linux program on this machine, which retex.exe cannot start.
 

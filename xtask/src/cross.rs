@@ -190,12 +190,18 @@ fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> 
     let tests = filter.is_some() || wine_tests(wrappers, &cnf);
     let tmp = TempDir::new("cross-wine", keep)?;
     let cache = tmp.path().join("cache");
-    let mut samples: Vec<PathBuf> = ["m1", "m3", "m4", "m5", "m6"]
-        .iter()
-        .flat_map(|m| util::glob(&format!("{}/samples/{m}/*.tex", root.display())))
-        .filter(|t| t.with_extension("pdf").is_file())
-        .filter(|t| filter.is_none_or(|f| t.to_string_lossy().contains(f)))
-        .collect();
+    let mut samples: Vec<PathBuf> = [
+        "tests/gate/*/*.tex",
+        "samples/paper/*.tex",
+        "samples/slides/*.tex",
+        "samples/multilingual/*.tex",
+        "samples/magazine/*.tex",
+    ]
+    .iter()
+    .flat_map(|g| util::glob(&format!("{}/{g}", root.display())))
+    .filter(|t| reference_pdf(t).is_file())
+    .filter(|t| filter.is_none_or(|f| t.to_string_lossy().contains(f)))
+    .collect();
     samples.sort();
     let (mut passed, mut failed, mut expected) = (0, 0, 0);
     for tex in &samples {
@@ -218,7 +224,7 @@ fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> 
         let run = util::run_logged(&mut cmd, &work.join("retex.out"), Duration::from_secs(600))?;
         let verdict = compare(
             &work.join(format!("{name}.pdf")),
-            &tex.with_extension("pdf"),
+            &reference_pdf(tex),
             &work,
         );
         let why = WINE_ONLY_FAILURES
@@ -265,4 +271,16 @@ fn compare(candidate: &Path, reference: &Path, dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// lualatex's PDF of a sample: `NAME.lualatex.pdf` next to the showcases
+/// of `samples/` (whose `NAME.pdf` is retex's), `NAME.pdf` in
+/// `tests/gate/`.
+fn reference_pdf(tex: &Path) -> PathBuf {
+    let lualatex = tex.with_extension("lualatex.pdf");
+    if lualatex.is_file() {
+        lualatex
+    } else {
+        tex.with_extension("pdf")
+    }
 }

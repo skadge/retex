@@ -5,9 +5,9 @@ warm caches (luaotfload font cache and names database already built), five runs.
 
 | input | wall time (s) | max RSS |
 |---|---|---|
-| `samples/m0.tex` | 0.42–0.46, median 0.44 | ~110 MB |
+| `tests/gate/m0.tex` | 0.42–0.46, median 0.44 | ~110 MB |
 
-Target for retex: ≤ 0.044 s on `samples/m0.tex`.
+Target for retex: ≤ 0.044 s on `tests/gate/m0.tex`.
 
 Machine-readable timings: `bench/baseline.json` (written by
 `cargo xtask bench FILE --engine lualatex --save-baseline`; the m0 entry

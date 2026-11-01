@@ -3,7 +3,7 @@
 //! LuaTeX embeds OpenType/CFF fonts as CID-keyed CFF (`FontFile3` with
 //! subtype `CIDFontType0C`) under a `Type0` font with `Identity-H`
 //! encoding. The subset written here is byte-for-byte the one LuaTeX
-//! writes (checked against `samples/m0.pdf` and further LuaTeX output for
+//! writes (checked against `tests/gate/m0.pdf` and further LuaTeX output for
 //! Latin Modern, TeX Gyre and Noto CJK fonts), except for the subset tag:
 //!
 //! * The CID of a glyph is its glyph id for name-keyed fonts, and its

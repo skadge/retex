@@ -1,5 +1,5 @@
 //! CFF subsetting: the subset re-parses, keeps the outlines, and matches
-//! the structure of the subset LuaTeX embeds in `samples/m0.pdf`; when
+//! the structure of the subset LuaTeX embeds in `tests/gate/m0.pdf`; when
 //! `pdftoppm` is available it also renders identically to LuaTeX's subset.
 
 mod common;
@@ -42,9 +42,9 @@ fn lm10() -> Option<OpenTypeFont> {
     OpenTypeFont::parse(&std::fs::read(path).ok()?, 0).ok()
 }
 
-/// Extracts the (inflated) `FontFile3` stream from `samples/m0.pdf`.
+/// Extracts the (inflated) `FontFile3` stream from `tests/gate/m0.pdf`.
 fn luatex_subset() -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../samples/m0.pdf");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/gate/m0.pdf");
     let pdf = std::fs::read(path).expect("m0.pdf");
     let key = b"/Subtype /CIDFontType0C";
     let at = pdf
