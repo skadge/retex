@@ -81,40 +81,45 @@
 \begin{document}
 % ================================================================ cover
 \AddToShipoutPictureBG*{\AtPageLowerLeft{%
-  \at{0mm}{-9mm}{\includegraphics[width=\paperwidth]{images/mediterranean_bg.webp}}%
+  \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/mediterranean_bg.webp}}%
   % The foot of the picture darkened, under the cover story.
   \at{0mm}{0mm}{\begin{tikzpicture}
-    \foreach \i in {0,...,29}
-      \fill[black,fill opacity=0.02*(30-\i)/1.5] (0,\i*3mm) rectangle (\paperwidth,\i*3mm+3mm);
+    \foreach \i in {0,...,19}
+      \fill[black,fill opacity=0.025*(20-\i)] (0,\i*3mm) rectangle (\paperwidth,\i*3mm+3mm);
   \end{tikzpicture}}%
-  \at{13mm}{289mm}{\caps[8]{\color{white}THE RIVIERA ISSUE}}%
-  \at{0mm}{289mm}{\makebox[\dimexpr\paperwidth-13mm][r]{\caps[8]{\color{ink}%
+  % And its sides, under the cover lines.
+  \at{0mm}{0mm}{\begin{tikzpicture}
+    \foreach \i in {0,...,15} {
+      \fill[black,fill opacity=0.02*(16-\i)] (\i*3mm,0) rectangle (\i*3mm+3mm,\paperheight);
+      \fill[black,fill opacity=0.02*(16-\i)] (\paperwidth-\i*3mm-3mm,0)
+        rectangle (\paperwidth-\i*3mm,\paperheight);}
+  \end{tikzpicture}}%
+  \at{13mm}{287mm}{\caps[8]{\color{white}THE BARCELONA ISSUE}}%
+  \at{0mm}{287mm}{\makebox[\dimexpr\paperwidth-13mm][r]{\caps[8]{\color{ink}%
     SUMMER 2026\quad Nº 12\quad €9,50}}}%
-  \at{11mm}{226mm}{\resizebox{188mm}{!}{\color{ink}\didone SERIF}}}}
+  \at{11mm}{214mm}{\resizebox{188mm}{!}{\color{ink}\didone SERIF}}}}
 \AddToShipoutPictureFG*{\AtPageLowerLeft{%
-  \at{26.3mm}{82.5mm}{\includegraphics[height=212.6mm]{images/TeX_mascot.webp}}%
-  % Cover lines, on the right.
-  \at{160mm}{212mm}{\parbox[t]{38mm}{\raggedleft\color{white}%
-    \caps{THE LONG LUNCH}\par\vspace{1.5mm}
-    {\didone\itshape\fontsize{15}{17}\selectfont Olive oil, ligatures
-      and slowing down}\par\vspace{7mm}
-    \caps{HYPHEN SEASON}\par\vspace{1.5mm}
-    {\didone\itshape\fontsize{15}{17}\selectfont Why the dash is this
-      summer's accessory}\par\vspace{7mm}
-    \caps{TRAVEL {\emoji ☀️}}\par\vspace{1.5mm}
-    {\didone\fontsize{26}{27}\selectfont 48 hours\\ in Èze}}}%
-  % On the left, over the flowers.
-  \at{13mm}{218mm}{\parbox[t]{40mm}{\color{white}%
+  % The cover star, drawn to sit on the wall of the photograph: the two
+  % pictures have the same size and are put at the same place.
+  \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/TeX_mascot.webp}}%
+  % Cover lines, on the left, over the leaves.
+  \at{10mm}{180mm}{\parbox[t]{34mm}{\color{white}%
     {\didoneblack\fontsize{54}{50}\selectfont 10}\par\vspace{2mm}
-    \caps[9]{SCRIPTS,}\par\vspace{1.2mm}\caps[9]{ONE PAGE}}}%
+    \caps[8]{SCRIPTS,}\par\vspace{1.2mm}\caps[8]{ONE PAGE}\par\vspace{8mm}
+    \caps[8]{THE LONG LUNCH}\par\vspace{1.5mm}
+    {\didone\itshape\fontsize{14}{16}\selectfont Olive oil\\ and ligatures}}}%
+  % On the right, over the town.
+  \at{150mm}{121mm}{\parbox[t]{50mm}{\raggedleft\color{white}%
+    \caps[8]{TRAVEL {\emoji ☀️}}\par\vspace{1.5mm}
+    {\didone\fontsize{22}{23}\selectfont 48 hours in\\ Barcelona}}}%
   % The cover story, on the stone.
-  \at{13mm}{18mm}{\parbox[b]{150mm}{\color{white}%
-    \caps[8.5]{COVER STORY}\par\vspace{2mm}
-    {\didoneblack\fontsize{76}{70}\selectfont\TeXlogo{} at 48}\par\vspace{3mm}
-    {\didone\itshape\fontsize{17}{20}\selectfont The grand old letter of typesetting
-      on fame, fonts\\ and finally learning to walk}}}%
+  \at{0mm}{12mm}{\makebox[\dimexpr\paperwidth-12mm][r]{\parbox[b]{100mm}{\raggedleft
+    \color{white}\caps[8.5]{COVER STORY}\par\vspace{2mm}
+    {\didoneblack\fontsize{64}{60}\selectfont\TeXlogo{} at 48}\par\vspace{2mm}
+    {\didone\itshape\fontsize{14}{17}\selectfont The grand old letter of typesetting,\\
+      on fame, fonts and finally sitting still}}}}%
   % A barcode.
-  \at{174mm}{14mm}{\begin{mplibcode}
+  \at{12mm}{12mm}{\begin{mplibcode}
 beginfig(7);
   fill unitsquare xscaled 26mm yscaled 17mm shifted (-2mm, -2mm) withcolor white;
   string bars; bars := "1112321211321113121122121113111211231121321211313211231111";
@@ -155,15 +160,15 @@ endfig;
     \end{scope}
   \end{tikzpicture}\par
   \vspace{2mm}
-  {\footnotesize\itshape On the cover: \TeX, forty-eight this year, on a terrace above
-  the sea. Bronze by the sitter's own hand; bougainvillea, local.}
+  {\footnotesize\itshape On the cover: \TeX, forty-eight this year, on a wall above
+  Barcelona. Bronze by the sitter's own hand; bougainvillea, local.}
 \end{minipage}\hfill
 \begin{minipage}[t]{98mm}
   \vspace{2mm}
   \entry{06}{COVER STORY}{The letter that learned to walk}{\TeX{} at forty-eight: on
     paragraphs, patience and the hexadecimal dollar.}
-  \entry{14}{TRAVEL {\emoji ☀️}}{Forty-eight hours in Èze}{A perched village, five
-    stops and a map drawn by MetaPost.}
+  \entry{14}{TRAVEL {\emoji ☀️}}{Forty-eight hours in Barcelona}{Five stops, a grid
+    of chamfered blocks and a map drawn by MetaPost.}
   \entry{22}{LIVING {\emoji 🍋}}{The long lunch}{Olive oil, ligatures and the art of
     slowing down, at a table for twelve.}
   \entry{28}{STYLE}{Hyphen season}{The en dash, the em dash and the discretionary
@@ -180,9 +185,9 @@ endfig;
 \begin{multicols}{3}
 \lettrine[lines=3,findent=2pt,nindent=0pt]{\didoneblack\color{rose}E}{very summer} we
 leave the city for the south, and every summer we promise ourselves a quieter issue. This
-is not it. Our cover star agreed to sit for us on a terrace above the sea, and then talked
+is not it. Our cover star agreed to sit for us on a wall above Barcelona, and then talked
 for an afternoon about line breaks, ligatures and why a document written in 1990 should
-still look the same today. We let it. Elsewhere we take the slow road to a perched village,
+still look the same today. We let it. Elsewhere we walk the city from its hills to its beach,
 spend a whole afternoon over lunch and learn, at last, the difference between the two
 dashes. As ever, these pages were set from a single plain-text file, by an engine that
 looks at every paragraph whole before it breaks a single line. You may not notice; that
@@ -201,7 +206,7 @@ is the point. Have a good summer, and read slowly.\par
 \noindent\parbox{100mm}{\didone\itshape\fontsize{14}{18}\selectfont Forty-eight years
   after its first line, \TeX{} still sets the world's mathematics, and lately its
   theses, its slides and its menus. We met the grand old letter of typesetting above
-  the sea.}\par
+  Barcelona.}\par
 \vspace{4mm}
 \noindent\caps[6.5]{\color{ink!70}INTERVIEW BY CLARA VENT\quad·\quad PHOTOGRAPHS BY
   THE SITTER}\par
@@ -296,8 +301,8 @@ line, only in colour.\par
   books. Hardly anyone cashes them; people frame them instead. I am told I have become
   rather hard to fault. I take that as a compliment.
   \Q{Summer plans?}
-  \A Here, mostly. A long lunch on the terrace, a swim, a new font or two, and in the
-  evening, when the light goes gold over the bay, a few pages, set slowly, the way I like
+  \A Here, mostly. A long lunch in the old town, a swim, a new font or two, and in the
+  evening, when the light goes gold over the sea, a few pages, set slowly, the way I like
   them. Then home, where the whole build is one command, and the pages come out the same
   as they did the summer before.
 \end{minipage}
@@ -317,34 +322,53 @@ line, only in colour.\par
 \begin{mplibcode}
 beginfig(6);
   w := \mpdim{\linewidth}; h := 64mm;
-  color ink, rose, sea, sand, paper, land, deep;
+  color ink, rose, sea, sand, paper, land, water, block, park;
   ink = (22,24,29)/255; rose = (200,35,95)/255; sea = (31,93,140)/255;
   sand = (233,220,198)/255; paper = (251,247,240)/255;
-  land = 0.6[sand, paper]; deep = 0.25[sea, paper];
-  % The sea, and the coast across it.
-  fill unitsquare xscaled w yscaled h withcolor 0.75[deep, paper];
-  path coast; coast := (0, 0.46h) .. (0.18w, 0.40h) .. (0.33w, 0.47h) .. (0.52w, 0.34h)
-    .. (0.70w, 0.42h) .. (0.86w, 0.30h) .. (w, 0.37h);
-  fill coast -- (w, h) -- (0, h) -- cycle withcolor land;
+  land = 0.6[sand, paper]; water = 0.8[sea, paper]; block = 0.3[sand, ink];
+  park = (0.55, 0.68, 0.45);
+  fill unitsquare xscaled w yscaled h withcolor land;
+  % The sea, south-east of the coast.
+  path coast; coast := (0.08w, 0) .. (0.30w, 0.12h) .. (0.46w, 0.24h) .. (0.62w, 0.29h)
+    .. (0.80w, 0.40h) .. (w, 0.52h);
+  fill coast -- (w, 0) -- cycle withcolor water;
   draw coast withpen pencircle scaled 0.8pt withcolor sea;
-  % The hill under the village.
-  for i = 0 upto 4:
-    draw fullcircle xscaled (0.46w - 0.08i*w) yscaled (0.36h - 0.06i*h)
-      shifted (0.55w, 0.76h) withpen pencircle scaled 0.4pt withcolor 0.55[sand, ink];
+  % Montjuïc, by the sea.
+  for i = 0 upto 3:
+    draw fullcircle xscaled (0.20w - 0.045i*w) yscaled (0.20h - 0.045i*h) rotated 30
+      shifted (0.20w, 0.24h) withpen pencircle scaled 0.4pt withcolor 0.55[sand, ink];
   endfor
+  % The Eixample: blocks with their corners cut, on a grid turned to the coast.
+  s := 2.5mm; g := 0.7mm; c := 0.55mm;
+  path blk; blk := (c, 0) -- (s - c, 0) -- (s, c) -- (s, s - c) -- (s - c, s) -- (c, s)
+    -- (0, s - c) -- (0, c) -- cycle;
+  picture grid; grid := image(
+    for i = -15 upto 15: for j = -15 upto 15:
+      fill blk shifted (i*(s + g), j*(s + g)) withcolor block;
+    endfor endfor);
+  grid := grid rotated 36 shifted (0.56w, 0.60h);
+  clip grid to (0.27w, 0.42h) .. (0.52w, 0.40h) .. (0.86w, 0.52h) .. (0.82w, 0.76h)
+    .. (0.52w, 0.78h) .. (0.30w, 0.66h) .. cycle;
+  draw grid;
+  % The Diagonal, across the grid.
+  draw (0.30w, 0.69h) -- (0.86w, 0.47h) withpen pencircle scaled 1.3pt withcolor paper;
+  % Park Güell, up the hill.
+  fill fullcircle xscaled 0.12w yscaled 0.10h shifted (0.50w, 0.89h) withcolor park;
   % The walk, and its five stops.
-  pair p[]; p1 = (0.53w, 0.78h); p2 = (0.60w, 0.90h); p3 = (0.38w, 0.68h);
-  p4 = (0.23w, 0.50h); p5 = (0.83w, 0.42h);
-  draw p1 .. p2 .. p3 .. p4 & p4 .. (0.52w, 0.50h) .. p5 dashed withdots scaled 0.6
-    withpen pencircle scaled 1.4pt withcolor rose;
+  pair p[]; p1 = (0.47w, 0.33h); p2 = (0.50w, 0.89h); p3 = (0.40w, 0.36h);
+  p4 = (0.62w, 0.34h); p5 = (0.72w, 0.88h);
+  draw p1 .. (0.40w, 0.62h) .. p2 .. (0.36w, 0.70h) .. p3 .. p4 .. (0.78w, 0.62h) .. p5
+    dashed withdots scaled 0.6 withpen pencircle scaled 1.4pt withcolor rose;
   for i = 1 upto 5:
     fill fullcircle scaled 4.6mm shifted p[i] withcolor rose;
     label(textext("\sffamily\bfseries\fontsize{6.5}{6.5}\selectfont " & decimal i), p[i])
       withcolor white;
   endfor
-  label(textext("\didone\itshape\fontsize{13}{13}\selectfont Èze"), (0.70w, 0.80h))
+  label(textext("\didone\itshape\fontsize{13}{13}\selectfont Barcelona"), (0.16w, 0.86h))
     withcolor ink;
-  label(textext("\capsfont\fontsize{6}{6}\selectfont MER MÉDITERRANÉE"), (0.45w, 0.12h))
+  label(textext("\didone\itshape\fontsize{7}{7}\selectfont Montjuïc"), (0.20w, 0.37h))
+    withcolor ink;
+  label(textext("\capsfont\fontsize{6}{6}\selectfont MAR MEDITERRÀNIA"), (0.66w, 0.12h))
     withcolor sea;
   % North.
   draw (0.93w, 0.66h) -- (0.93w, 0.86h) withpen pencircle scaled 0.5pt withcolor ink;
@@ -357,14 +381,14 @@ endfig;
 \begin{minipage}[t]{70mm}
   \vspace{0pt}
   \caps{\color{rose}TRAVEL}\par\vspace{1mm}
-  {\didone\fontsize{17}{20}\selectfont Forty-eight hours in Èze}\par\vspace{3mm}
+  {\didone\fontsize{17}{20}\selectfont Forty-eight hours\\ in Barcelona}\par\vspace{3mm}
   \newcommand{\walkstop}[3]{\noindent\makebox[7mm][l]{\didone\bfseries\color{rose}#1}%
     \parbox[t]{\dimexpr\linewidth-7mm}{\small #3\hfill{\emoji #2}}\par\vspace{1.6mm}}
-  \walkstop{1}{☕}{Espresso on the square, before the coaches.}
-  \walkstop{2}{🌵}{The garden at the top, and the whole bay.}
-  \walkstop{3}{🍋}{Lunch in the shade. Order the lemon tart.}
-  \walkstop{4}{🏊}{Down the mule path to the sea, for a swim.}
-  \walkstop{5}{🌅}{The bay at sunset, from the cape.}
+  \walkstop{1}{☕}{Coffee in the Gothic Quarter, early.}
+  \walkstop{2}{🦎}{Park Güell, its mosaics and its dragon.}
+  \walkstop{3}{🍅}{Lunch at La Boqueria: pa amb tomàquet.}
+  \walkstop{4}{🏊}{A swim off the beach at Barceloneta.}
+  \walkstop{5}{🌅}{Sunset from the Bunkers del Carmel.}
 \end{minipage}
 
 \AddToShipoutPictureFG*{\AtPageLowerLeft{\at{0mm}{0mm}{%
