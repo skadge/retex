@@ -12,6 +12,7 @@ mod cmyk;
 mod content;
 mod flatten;
 mod meta;
+mod press;
 mod rgb;
 pub mod table;
 
@@ -98,6 +99,9 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
     let mut t = table::Table::read(&file)?;
     let mut notes = Vec::new();
     let mut problems = Vec::new();
+    // Interactive content first: what prints of it is drawn into the
+    // pages, and converted and flattened with them.
+    notes.extend(press::clean(&mut t, opts.variant));
     match opts.variant {
         Variant::X4 => {
             rgb::tag(&mut t, &opts.rgb_profile);
