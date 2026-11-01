@@ -70,6 +70,8 @@ pub struct Options {
     pub literalenvname: String,
     /// Characters removed from the start of each line.
     pub gobble: usize,
+    /// Characters removed from the start of each line, after `gobble`.
+    pub gobblefilter: usize,
     /// Removes the indentation all lines share.
     pub autogobble: bool,
     /// Strips the newlines at the start and the end of the code.
@@ -117,6 +119,7 @@ impl Default for Options {
             commandprefix: "PYG".to_owned(),
             literalenvname: "MintedVerbatim".to_owned(),
             gobble: 0,
+            gobblefilter: 0,
             autogobble: false,
             stripnl: false,
             stripall: false,
@@ -142,6 +145,9 @@ pub enum Error {
     /// A range option whose string is not in the code.
     #[error("Failed to find string for \"{0}\"")]
     Range(String),
+    /// An option retex does not have.
+    #[error("retex does not support option \"{0}\"")]
+    Unsupported(String),
     /// An option with a value it cannot have.
     #[error("invalid value \"{value}\" for option \"{key}\"")]
     InvalidOption {
@@ -177,6 +183,9 @@ impl Options {
             "commandprefix" => self.commandprefix = value.to_owned(),
             "literalenvname" => self.literalenvname = value.to_owned(),
             "gobble" => self.gobble = value.parse().map_err(|_| invalid())?,
+            // Observed to remove characters as `gobble` does.
+            "gobblefilter" => self.gobblefilter = value.parse().map_err(|_| invalid())?,
+            "rangeregex" if !value.is_empty() => return Err(Error::Unsupported(key.to_owned())),
             "autogobble" => self.autogobble = boolean()?,
             "stripnl" => self.stripnl = boolean()?,
             "stripall" => self.stripall = boolean()?,

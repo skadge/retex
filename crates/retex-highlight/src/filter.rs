@@ -42,14 +42,13 @@ pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
             .ok_or_else(|| missing("rangestopbeforestring"))?;
         code.truncate(i);
     }
-    if opts.gobble > 0 {
-        code = map_lines(&code, |l| {
-            let n = l
-                .char_indices()
-                .nth(opts.gobble)
-                .map_or(l.len(), |(i, _)| i);
-            &l[n..]
-        });
+    for n in [opts.gobble, opts.gobblefilter] {
+        if n > 0 {
+            code = map_lines(&code, |l| {
+                let n = l.char_indices().nth(n).map_or(l.len(), |(i, _)| i);
+                &l[n..]
+            });
+        }
     }
     if opts.autogobble {
         let indent = code
