@@ -1,7 +1,8 @@
-//! Pygments' `c` and `cpp` lexers, as observed (`tools/minted/tok.py`).
+//! Pygments' `c`, `cpp` and `cuda` lexers, as observed (`tools/minted/tok.py`).
 //!
-//! Both lexers work the same way; C++ has more keywords and a few more
-//! rules ([`Lang`]). The lexer is a stack of states:
+//! The lexers work the same way; C++ has more keywords and a few more
+//! rules, CUDA (C otherwise) more names ([`Lang`]). The lexer is a stack
+//! of states:
 //!
 //! * **root**, at the top level of the code. A *function definition*
 //!   (`int *f(int a) const {`) or *declaration* (`int f(int a);`) found
@@ -68,6 +69,11 @@ pub fn lex_cpp<'a>(code: &'a str, out: &mut Vec<Token<'a>>) {
     Lexer::new(code, out, &CPP).run();
 }
 
+/// The `cuda` lexer: C's, with CUDA's names.
+pub fn lex_cuda<'a>(code: &'a str, out: &mut Vec<Token<'a>>) {
+    Lexer::new(code, out, &CUDA).run();
+}
+
 /// What differs between the C and C++ lexers.
 struct Lang {
     cpp: bool,
@@ -78,6 +84,8 @@ struct Lang {
     types: &'static [&'static str],
     /// The words before a name that make it `Name.Class`.
     class_words: &'static [&'static str],
+    /// More names of another type, as [`NAME_TYPES`] (sorted).
+    names: &'static [(&'static str, Tok)],
 }
 
 /// `Keyword.Reserved` (sorted); `__int8` to `__int64` and `__wchar_t` are
@@ -144,6 +152,35 @@ const C: Lang = Lang {
         "float", "int", "long", "short", "signed", "unsigned", "void"
     ],
     class_words: &["struct", "union"],
+    names: &[],
+};
+
+/// CUDA's names: qualifiers, vector types, built-in variables and
+/// synchronization functions (sorted).
+#[rustfmt::skip]
+const CUDA_NAMES: &[(&str, Tok)] = {
+    use token::{KEYWORD_RESERVED as R, KEYWORD_TYPE as T, NAME_BUILTIN as B, NAME_FUNCTION as F};
+    &[
+        ("__constant__", T), ("__device__", T), ("__forceinline__", R), ("__global__", R),
+        ("__host__", R), ("__noinline__", R), ("__restrict__", T), ("__shared__", T),
+        ("__syncthreads", F), ("__syncthreads_and", F), ("__syncthreads_count", F),
+        ("__syncthreads_or", F), ("__threadfence", F), ("__threadfence_block", F),
+        ("__threadfence_system", F), ("blockDim", B), ("blockIdx", B), ("char1", T),
+        ("char2", T), ("char3", T), ("char4", T), ("dim3", T), ("double1", T), ("double2", T),
+        ("float1", T), ("float2", T), ("float3", T), ("float4", T), ("gridDim", B), ("int1", T),
+        ("int2", T), ("int3", T), ("int4", T), ("long1", T), ("long2", T), ("long3", T),
+        ("long4", T), ("longlong1", T), ("longlong2", T), ("short1", T), ("short2", T),
+        ("short3", T), ("short4", T), ("threadIdx", B), ("uchar1", T), ("uchar2", T),
+        ("uchar3", T), ("uchar4", T), ("uint1", T), ("uint2", T), ("uint3", T), ("uint4", T),
+        ("ulong1", T), ("ulong2", T), ("ulong3", T), ("ulong4", T), ("ulonglong1", T),
+        ("ulonglong2", T), ("ushort1", T), ("ushort2", T), ("ushort3", T), ("ushort4", T),
+        ("warpSize", B),
+    ]
+};
+
+const CUDA: Lang = Lang {
+    names: CUDA_NAMES,
+    ..C
 };
 
 #[rustfmt::skip]
@@ -167,6 +204,7 @@ const CPP: Lang = Lang {
         "float", "int", "long", "short", "signed", "unsigned", "void"
     ],
     class_words: &["class", "concept", "struct", "typename", "union"],
+    names: &[],
 };
 
 impl Lang {
@@ -1085,8 +1123,11 @@ impl<'a, 'o> Lexer<'a, 'o> {
             return self.keyword(w, kind);
         }
         if let Some(e) = ident(src, pos) {
-            let kind = if NAME_TYPES.binary_search(&&src[pos..e]).is_ok() {
+            let name = &src[pos..e];
+            let kind = if NAME_TYPES.binary_search(&name).is_ok() {
                 token::KEYWORD_TYPE
+            } else if let Ok(k) = self.lang.names.binary_search_by_key(&name, |&(n, _)| n) {
+                self.lang.names[k].1
             } else {
                 token::NAME
             };
@@ -1255,6 +1296,7 @@ mod tests {
         }
         assert!(RESERVED.windows(2).all(|w| w[0] < w[1]));
         assert!(NAME_TYPES.windows(2).all(|w| w[0] < w[1]));
+        assert!(CUDA_NAMES.windows(2).all(|w| w[0].0 < w[1].0));
     }
 
     #[test]

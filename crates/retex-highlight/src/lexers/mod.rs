@@ -28,6 +28,7 @@ const LEXERS: &[(&str, Lex)] = &[
     ("bash", bash::lex),
     ("c", c::lex_c),
     ("cpp", c::lex_cpp),
+    ("cuda", c::lex_cuda),
     ("go", go::lex),
     ("java", java::lex),
     ("javascript", javascript::lex),
