@@ -185,7 +185,12 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   restart it), pictures in macros and `\tikz` commands, other
   environments (`tikzcd`, `forest`), pictures with PDF objects.
 - **P6 — Syntax highlighting without shell escape**: minted highlighted
-  natively, without Python or Pygments.
+  natively, without Python or Pygments. Done: minted 3's latexminted in
+  process (`retex-highlight`), byte for byte as TeX Live's for Python,
+  C, C++, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash, TeX, XML
+  and YAML, all options but `rangeregex`, all Pygments styles; minted2
+  documents through a minted2.sty on minted 3. Next: more lexers (by
+  what the corpus uses), `pycon`, `rangeregex`.
 - **P7 — A language server driven by the engine**: diagnostics, go to
   definition, completion and hover from the engine's own state, natively
   (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).

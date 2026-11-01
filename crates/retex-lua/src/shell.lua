@@ -137,7 +137,10 @@ end
 local function in_process(cmd, dry)
   local w = words(cmd)[1]
   local dir = output_directory()
-  if not (dir and private_output_directory() and w and aux_tools[w]) then dir = "." end
+  -- latexminted works in TEXMF_OUTPUT_DIRECTORY, where minted writes its
+  -- files.
+  if w == "latexminted" then dir = dir or "." end
+  if not (dir and (w == "latexminted" or private_output_directory() and w and aux_tools[w])) then dir = "." end
   return command_hook(cmd, dir, dry or false)
 end
 

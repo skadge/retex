@@ -25,6 +25,7 @@ mod index;
 mod json;
 mod lsp;
 mod mainfile;
+mod minted;
 #[cfg(unix)]
 mod pages;
 mod pdfout;
@@ -687,6 +688,15 @@ fn on_progress(engine: &mut Engine) {
 /// `os.execute` that writes the command's output to the log (default
 /// output mode). Without shell escape, `os.execute` and `io.popen` are not
 /// there, and nothing changes.
+/// The commands of the shell escape retex runs in process: makeindex
+/// ([`index::command_hook`]) and latexminted ([`minted::command`]).
+fn command_hook() -> retex_lua::CommandHook {
+    let index = index::command_hook();
+    std::rc::Rc::new(move |cmd: &str, dir: &std::path::Path, dry: bool| {
+        minted::command(cmd, dir, dry).or_else(|| index(cmd, dir, dry))
+    })
+}
+
 const QUIET_EXECUTE: &str = "
 local execute, popen = os.execute, os.retex_popen_all
 os.retex_popen_all = nil
@@ -878,10 +888,11 @@ fn prepare_pass(
     {
         eprintln!("retex: {e}");
     }
-    // makeindex commands of the shell escape (imakeidx) run in process in
-    // the default mode; in the compatibility mode the installed program
-    // runs, as with lualatex, but where no program can be started.
-    retex_lua::set_command_hook((friendly || cfg!(target_os = "wasi")).then(index::command_hook));
+    // makeindex (imakeidx) and latexminted (minted) commands of the shell
+    // escape run in process in the default mode; in the compatibility mode
+    // the installed programs run, as with lualatex, but where no program
+    // can be started.
+    retex_lua::set_command_hook((friendly || cfg!(target_os = "wasi")).then(command_hook));
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
         // Not found as given, the script is looked for in LUATEXDIR
@@ -915,6 +926,10 @@ fn prepare_pass(
     // An embedded build's output directory is its temporary one, retex's
     // own too (`\include{chapters/one}` then works there).
     engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
+    // minted2 as minted 3, highlighted in process (`minted.rs`).
+    if friendly || cfg!(target_os = "wasi") {
+        engine.files.substitutes = minted::substitutes();
+    }
     engine.embedded = args.embedded;
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,

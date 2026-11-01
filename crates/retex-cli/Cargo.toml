@@ -35,6 +35,7 @@ serde_json.workspace = true
 retex-engine.workspace = true
 retex-bib.workspace = true
 retex-index.workspace = true
+retex-highlight.workspace = true
 retex-kpath.workspace = true
 retex-lua.workspace = true
 retex-pdf.workspace = true

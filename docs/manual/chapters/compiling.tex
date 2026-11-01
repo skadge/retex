@@ -89,6 +89,36 @@ As with lualatex, a document may run only the programs that
 A document that runs \prog{makeindex} itself, as \pkg{imakeidx} does,
 gets retex's own makeindex (\cref{sec:makeindex}).
 
+\subsection{Code listings: minted}
+\label{sec:minted}
+\index{minted}
+
+\pkg{minted} colours code with Pygments, a Python program it runs
+through the shell escape (\prog{latexminted}). retex does that work
+itself, in process: documents that use minted compile without Python,
+without \opt{-shell-escape}, and in the browser, faster, and their code
+is coloured as with lualatex, macro for macro, in these languages:
+Python, C, C++, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash (and
+\texttt{sh}, \texttt{zsh}), \TeX{} and \LaTeX, XML and YAML. Code in
+another language Pygments knows is typeset as it is, without colours,
+with a warning at the line of the listing. minted's options work
+(\texttt{escapeinside}, \texttt{mathescape}, \texttt{texcomments},
+\texttt{autogobble}, the range options\dots), with Pygments' styles,
+except \texttt{rangeregex}.
+
+Documents written for minted~2, which ran \prog{pygmentize} and needed
+\opt{-shell-escape} (\verb|\usepackage{minted2}|), get minted~3 in
+retex's default mode, through a version of \file{minted2.sty} that loads
+it: the same commands and options, coloured in process. Their listings
+are laid out as minted~3 lays them out. In the compatibility mode
+(\opt{--compat=lualatex}), the installed \prog{latexminted} and
+minted~2 run, as with lualatex.
+
+\begin{variable}{RETEX_MINTED}
+  \texttt{external} runs the installed \prog{latexminted} instead of
+  retex's highlighting (it needs Python).
+\end{variable}
+
 \subsection{Images}
 \label{sec:images}
 \index{images}

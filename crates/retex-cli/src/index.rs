@@ -253,7 +253,7 @@ fn run_internal(dir: &Path, args: &[String]) -> Result<(i32, Vec<u8>), String> {
 /// The words of a command line, as a shell splits them (quotes; no
 /// substitutions), or `None` if it uses what only a shell does (pipes,
 /// redirections, several commands, variables).
-fn shell_words(cmd: &str) -> Option<Vec<String>> {
+pub(crate) fn shell_words(cmd: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut cur = String::new();
     let mut inword = false;
