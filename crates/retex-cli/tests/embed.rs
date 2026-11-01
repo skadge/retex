@@ -3,6 +3,16 @@
 
 use retex::{Error, Retex, Severity};
 
+/// One test of this file at a time: a build changes the process's current
+/// directory, which `compiles_text_to_every_format` checks is put back
+/// (the library runs one build at a time, but the tests read the
+/// directory outside its builds).
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 const HELLO: &str = r"\documentclass{article}
 \begin{document}
 \section{Greeting}
@@ -13,6 +23,7 @@ Hello, embedded world! See section~\ref{s}.
 
 #[test]
 fn compiles_text_to_every_format() {
+    let _serial = serial();
     let cwd = std::env::current_dir().unwrap();
     let doc = Retex::new().compile(HELLO).expect("build");
     assert_eq!(
@@ -44,6 +55,7 @@ fn compiles_text_to_every_format() {
 
 #[test]
 fn errors_are_diagnostics() {
+    let _serial = serial();
     let doc = Retex::new()
         .compile("\\documentclass{article}\n\\begin{document}\n\\foo bar\n\\end{document}\n")
         .expect("a PDF all the same");
@@ -55,6 +67,7 @@ fn errors_are_diagnostics() {
 
 #[test]
 fn no_output_is_an_error() {
+    let _serial = serial();
     match Retex::new()
         .passes(1)
         .compile("\\documentclass{article}\n\\input{missing-file}\n")
@@ -75,6 +88,7 @@ fn no_output_is_an_error() {
 /// (this test process).
 #[test]
 fn lua_os_exit_stops_the_build() {
+    let _serial = serial();
     match Retex::new()
         .passes(1)
         .compile("\\documentclass{article}\n\\begin{document}\nA.\n\\directlua{os.exit(3)}\n\\end{document}\n")
@@ -92,6 +106,7 @@ fn lua_os_exit_stops_the_build() {
 
 #[test]
 fn builds_from_threads_and_files() {
+    let _serial = serial();
     let dir = std::env::temp_dir().join(format!("retex-embed-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("part.tex"), "From a file next to it.").unwrap();
@@ -125,6 +140,7 @@ fn builds_from_threads_and_files() {
 
 #[test]
 fn includes_files_of_subdirectories() {
+    let _serial = serial();
     // `\include{parts/one}` writes `parts/one.aux` in the build's
     // directory, where `parts/` is made as needed.
     let dir = std::env::temp_dir().join(format!("retex-embed-include-{}", std::process::id()));
