@@ -1184,7 +1184,13 @@ impl<'a, 'o> Lexer<'a, 'o> {
                 }
             }
             b'/' => {
-                if let Some(e) = block_comment(src, pos) {
+                // A comment here has no line continuation after `/`.
+                let comment = src[pos..]
+                    .starts_with("/*")
+                    .then(|| src[pos + 2..].find("*/"))
+                    .flatten()
+                    .map(|k| pos + 2 + k + 2);
+                if let Some(e) = comment {
                     self.s.push(token::COMMENT_MULTILINE, e - pos);
                 } else if let Some(e) = src[pos..]
                     .starts_with("//")
@@ -1306,6 +1312,16 @@ mod tests {
         assert!(t.contains(&(token::NAME, "g".into())));
         let t = toks(lex_c, "const char * const foo(int a);\n");
         assert!(!t.iter().any(|(k, _)| *k == token::NAME_FUNCTION));
+    }
+
+    /// In a directive, `/\` and `*` on the next line start no comment (they
+    /// do elsewhere).
+    #[test]
+    fn directive_comments() {
+        let t = toks(lex_c, "#define X /\\\n* c */ y\n");
+        assert!(t.iter().all(|(k, _)| *k == token::COMMENT_PREPROC));
+        let t = toks(lex_c, "x /\\\n* c */ y\n");
+        assert!(t.contains(&(token::COMMENT_MULTILINE, "/\\\n* c */".into())));
     }
 
     #[test]
