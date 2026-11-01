@@ -29,6 +29,7 @@ mod minted;
 #[cfg(unix)]
 mod pages;
 mod pdfout;
+mod pdfx;
 mod profile;
 mod progress;
 mod report;
@@ -516,6 +517,10 @@ Build:
   --open                 open the PDF in the viewer after the first good build
   --accessible           a tagged, accessible PDF (PDF/UA-2) with LaTeX's
                          tagging, and checks of what screen readers need
+  --pdfx=x-4|x-1a        a PDF/X for the press: output intent, metadata,
+                         page boxes; RGB tagged as sRGB (x-4)
+  --output-intent=FILE   the PDF/X's printing condition, a CMYK ICC profile
+                         (default: FOGRA39L_coated.icc from TeX Live)
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
@@ -1289,6 +1294,15 @@ impl Driver {
                     let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                     let main = d.args.rest.first().cloned().unwrap_or_default();
                     tools.extend(a11y::check(&dir.join(name), &main, d.args.accessible));
+                }
+                // A PDF/X for the press (`--pdfx`), from the finished PDF.
+                if let Some((name, _, _)) = &r.output
+                    && name.ends_with(".pdf")
+                    && pdfx::wanted(&d.args)
+                {
+                    let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
+                    let main = d.args.rest.first().cloned().unwrap_or_default();
+                    tools.extend(pdfx::make(&dir.join(name), &d.args, &main));
                 }
                 let (errors, _) = report::present(
                     &r.diagnostics,

@@ -207,6 +207,24 @@ Then check what screen readers need: a title, a language, alternative
 text for images and TikZ pictures. These checks also run for documents
 that turn tagging on themselves.
 .TP
+.BI \-\-pdfx= variant
+Make the PDF a PDF/X for the press:
+.B x\-4
+(PDF/X-4) or
+.B x\-1a
+(PDF/X-1a). The finished PDF gets what identifies a PDF/X (the version
+in its XMP metadata, \fBTrapped\fR, an output intent with its ICC
+profile, a TrimBox on each page) and is written again; metadata the
+document wrote itself (with the \fBpdfx\fR package or
+\fB\\DocumentMetadata\fR) is kept and completed. For PDF/X-4, RGB
+colour is tagged as sRGB. PDF/X-1a, which needs CMYK colour and no
+transparency, is not supported yet.
+.TP
+.BI \-\-output\-intent= file.icc
+The printing condition of a PDF/X: a CMYK ICC profile, found as a file
+or in TeX Live. The default is \fBFOGRA39L_coated.icc\fR (coated paper,
+from the colorprofiles package).
+.TP
 .B \-\-no\-clear
 With
 .BR \-\-watch ,

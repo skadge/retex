@@ -149,6 +149,11 @@ pub struct Args {
     /// `--accessible`: a tagged PDF (PDF/UA-2) for a document that does not
     /// ask for one, and the accessibility checks.
     pub accessible: bool,
+    /// `--pdfx=VARIANT`: the PDF made a PDF/X (`x-4`, `x-1a`) for the
+    /// press.
+    pub pdfx: Option<String>,
+    /// `--output-intent=FILE.icc`: the PDF/X's output intent profile.
+    pub output_intent: Option<String>,
     /// `--symbols`: with `--message-format=json`, a `symbols` record (the
     /// document's index, for the language server) after the last pass.
     pub symbols: bool,
@@ -239,6 +244,8 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("notify", Arg::No),
     ("open", Arg::No),
     ("accessible", Arg::No),
+    ("pdfx", Arg::Required),
+    ("output-intent", Arg::Required),
     ("symbols", Arg::No),
     ("color", Arg::Required),
     ("hyperlinks", Arg::Required),
@@ -371,6 +378,8 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "notify" => a.notify = true,
         "open" => a.open = true,
         "accessible" => a.accessible = true,
+        "pdfx" => a.pdfx = Some(v()),
+        "output-intent" => a.output_intent = Some(v()),
         "symbols" => a.symbols = true,
         "quiet" => a.quiet = true,
         "message-format" => {

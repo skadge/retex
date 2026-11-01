@@ -863,6 +863,7 @@ dependencies = [
  "retex-lua",
  "retex-odf",
  "retex-pdf",
+ "retex-pdfx",
  "retex-svg",
  "serde_json",
  "windows-sys",
@@ -1024,6 +1025,15 @@ version = "1.7.0-beta.2"
 dependencies = [
  "flate2",
  "png",
+ "retex-image",
+ "thiserror",
+]
+
+[[package]]
+name = "retex-pdfx"
+version = "1.7.0-beta.2"
+dependencies = [
+ "flate2",
  "retex-image",
  "thiserror",
 ]
