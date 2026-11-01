@@ -1,7 +1,7 @@
-% A showcase of retex: four pages of a lifestyle magazine, in full bleed.
+% A showcase of retex: five pages of a lifestyle magazine, in full bleed.
 %
 % The cover is a photograph with its cover star cut out in front of the
-% masthead (two WebP pictures, the star's with an alpha channel, full
+% masthead, the story opens on another (WebP pictures, the star's with an alpha channel, full
 % bleed through eso-pic; lualatex reads no WebP, so its copy of this
 % document is built from lossless PNG copies of them). Inside, the text flows around shapes that are not
 % rectangles: the interview runs along the silhouette of the cover star,
@@ -74,10 +74,10 @@
 % The interview's first page: the cover star's picture (1024 by 1536
 % pixels, the figure itself 846 by 1228 from (77, 283)), its size and the
 % place of its top left corner.
-\newlength{\starh}\setlength{\starh}{222.6mm}
+\newlength{\starh}\setlength{\starh}{250mm}
 \newlength{\starw}\setlength{\starw}{\dimexpr\starh*1024/1536\relax}
-\newlength{\starx}\setlength{\starx}{\dimexpr\textwidth-121.8mm\relax}
-\newlength{\stary}\setlength{\stary}{-47mm}
+\newlength{\starx}\setlength{\starx}{\dimexpr\textwidth-138.2mm\relax}
+\newlength{\stary}\setlength{\stary}{-52mm}
 % Its second page: two columns and the photograph across their gutter.
 \newlength{\colw}\setlength{\colw}{83mm}
 \newlength{\gutter}\setlength{\gutter}{8mm}
@@ -204,32 +204,50 @@ is the point. Have a good summer, and read slowly.\par
 \newpage
 
 % ====================================================== feature opener
-\AddToShipoutPictureBG*{\paperbg\folio{6}}
+% The photograph, full bleed, darkened towards the top for the title.
+\AddToShipoutPictureBG*{\AtPageLowerLeft{%
+  \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/tex_barcelona.webp}}%
+  \at{0mm}{0mm}{\begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\paperwidth,\paperheight);
+    \foreach \i in {0,...,27}
+      \fill[black,fill opacity=0.026*(28-\i)]
+        (0,\paperheight-\i*4mm-4mm) rectangle (\paperwidth,\paperheight-\i*4mm);
+  \end{tikzpicture}}}}
+\AddToShipoutPictureFG*{\AtPageLowerLeft{%
+  \at{18mm}{277mm}{\parbox[t]{174mm}{\color{white}%
+    \caps[8.5]{COVER STORY\quad·\quad IN CONVERSATION}\par\vspace{5mm}
+    {\didoneblack\fontsize{50}{47}\selectfont The letter that\\ learned to
+      {\itshape walk}}\par\vspace{4mm}
+    {\didone\itshape\fontsize{16}{19}\selectfont \TeX{} at forty-eight, out and about in
+      Barcelona}\par\vspace{2.5mm}
+    \caps[6.5]{PHOTOGRAPHS BY THE SITTER}}}}}
+\null
+\newpage
+
+% ============================================================ interview
+\AddToShipoutPictureBG*{\paperbg\folio{7}}
 \noindent\caps[8.5]{\color{rose}COVER STORY\quad·\quad IN CONVERSATION}\par
-\vspace{4mm}
-\noindent{\didoneblack\fontsize{46}{44}\selectfont The letter that\\ learned to
-  {\itshape walk}}\par
-\vspace{5mm}
-\noindent\parbox{100mm}{\didone\itshape\fontsize{14}{18}\selectfont Forty-eight years
-  after its first line, \TeX{} still sets the world's mathematics, and lately its
-  theses, its slides and its menus. We met the grand old letter of typesetting above
-  Barcelona.}\par
-\vspace{4mm}
-\noindent\caps[6.5]{\color{ink!70}INTERVIEW BY CLARA VENT\quad·\quad PHOTOGRAPHS BY
-  THE SITTER}\par
 \vspace{6mm}
+\noindent{\didone\itshape\fontsize{17}{23}\selectfont
+  \lettrine[lines=2,findent=3pt,nindent=0pt]{\didoneblack\color{rose}F}{orty-eight}
+  years after its first line, \TeX{} still sets the world's mathematics, and lately its
+  theses, its slides and its menus. We met the grand old letter of typesetting in
+  Barcelona, between a lunch and a swim, and asked it how it keeps so well.\par}
+\vspace{4mm}
+\noindent\caps[6.5]{\color{ink!70}INTERVIEW BY CLARA VENT}\par
+\vspace{8mm}
 
 % The cover star, in a box of no size at the start of the paragraph, and
 % the paragraph's shape from its silhouette.
 \noindent\vbox to 0pt{\vskip\stary
   \hbox{\kern\starx\rlap{\includegraphics[height=\starh]{images/TeX_mascot.webp}}}\vss}%
 \directlua{wrap.image(\pt{\textwidth}, \pt{\baselineskip}, "images/mascot-alpha.pgm",
-  \pt{\starx}, \pt{\stary}, \pt{\starw}, \pt{\starh}, \pt{4mm}, 44)}%
+  \pt{\starx}, \pt{\stary}, \pt{\starw}, \pt{\starh}, \pt{4mm}, 50)}%
 \noindent\Q{You turn forty-eight this year. How does it feel?}
 \A Stable. My version number has been creeping towards π since the eighties, one digit at
 a time, and one day it will be frozen at π for good. Few of us know the exact number we
 are heading for. I find that restful.
-\Q{You were born of irritation, they say.}
+\Q{Born of irritation, they say?}
 \A My author received the proofs of the second edition of his book and found the
 mathematics badly set. He thought a computer could do better, and that it would take him a
 few months. It took him the better part of ten years.
@@ -246,13 +264,15 @@ drawings included. I get out more.
 \Q{Does it bother you that people find you difficult?}
 \A They said the same of Latin. My manners are old, a backslash before every command and
 braces around everything that matters, but I have never lost a document.
-\Q{What do you wear, on a day like this?}
-\A Bronze, and good shoes: I have a lot of walking to catch up on. And a little colour
-{\emoji 🌺}, like everyone in Barcelona.\par
+\Q{Why Barcelona?}
+\A Look at a map of it. In 1859 Ildefons Cerdà laid out the new town as a grid of equal
+blocks, every corner cut on the diagonal so that the street opens out at each crossing.
+It is a page: a measure, a gutter, room to breathe. I felt at home at once {\emoji 🌺}.
+\par
 \newpage
 
 % ======================================================= feature, cont.
-\AddToShipoutPictureBG*{\paperbg\folio{7}}
+\AddToShipoutPictureBG*{\paperbg\folio{8}}
 \noindent\caps{\color{rose}COVER STORY}\hfill\caps{\color{ink!60}TEX AT 48}\par
 \vspace{2mm}
 {\color{ink}\hrule height 0.4pt}
@@ -266,8 +286,8 @@ braces around everything that matters, but I have never lost a document.
         \useasboundingbox (-\medr,-\medr) rectangle (\medr,\medr);
         \begin{scope}
           \clip (0,0) circle[radius=\medr];
-          \node[anchor=north west,inner sep=0] at (-82mm,40mm)
-            {\includegraphics[width=112mm]{images/mediterranean_bg.webp}};
+          \node[anchor=north west,inner sep=0] at (-120mm,40mm)
+            {\includegraphics[width=150mm]{images/tex_barcelona.webp}};
         \end{scope}
         \draw[white,line width=2pt] (0,0) circle[radius=\medr-1pt];
         \draw[rose,line width=0.6pt] (0,0) circle[radius=\medr+1.5pt];
