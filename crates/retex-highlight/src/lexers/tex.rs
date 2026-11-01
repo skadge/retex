@@ -34,12 +34,15 @@ enum State {
 pub fn lex<'a>(code: &'a str, out: &mut Vec<Token<'a>>) {
     let mut s = Scanner::new(code, out);
     let mut state = State::Text;
+    // Where the first `]` or newline after a position is, remembered for
+    // the positions before it (linear time with many unclosed `[`).
+    let mut ahead: Option<(usize, Option<usize>)> = None;
     while !s.done() {
         match state {
             State::Command => {
                 if s.starts_with("*") {
                     s.push(token::KEYWORD, 1);
-                } else if let Some(n) = attribute(s.rest()) {
+                } else if let Some(n) = attribute(s.src, s.pos, &mut ahead) {
                     s.push(token::NAME_ATTRIBUTE, n);
                 } else {
                     state = State::Text;
@@ -103,11 +106,21 @@ fn one_non_space(r: &str) -> usize {
         .map_or(0, char::len_utf8)
 }
 
-/// The length of the `[...]` at the start of `r`, on one line.
-fn attribute(r: &str) -> Option<usize> {
-    let body = r.strip_prefix('[')?;
-    let end = body.find([']', '\n'])?;
-    (body.as_bytes()[end] == b']').then_some(end + 2)
+/// The length of the `[...]` at position `pos` of `src`, on one line.
+fn attribute(src: &str, pos: usize, ahead: &mut Option<(usize, Option<usize>)>) -> Option<usize> {
+    if !src[pos..].starts_with('[') {
+        return None;
+    }
+    let from = pos + 1;
+    let end = match *ahead {
+        Some((f, at)) if f <= from && at.is_none_or(|a| from <= a) => at,
+        _ => {
+            let at = src[from..].find([']', '\n']).map(|i| from + i);
+            *ahead = Some((from, at));
+            at
+        }
+    }?;
+    (src.as_bytes()[end] == b']').then_some(end + 1 - pos)
 }
 
 /// The rules of text and math: comments, braces and `& _ ^`.

@@ -36,6 +36,7 @@ fn is_name(c: char) -> bool {
 pub fn lex<'a>(code: &'a str, out: &mut Vec<Token<'a>>) {
     let mut s = Scanner::new(code, out);
     let mut state = State::Text;
+    let mut ahead = Ahead::default();
     while !s.done() {
         let start = s.pos;
         if s.eat_while(is_space) > 0 {
@@ -43,7 +44,7 @@ pub fn lex<'a>(code: &'a str, out: &mut Vec<Token<'a>>) {
             continue;
         }
         match state {
-            State::Text => text(&mut s, &mut state),
+            State::Text => text(&mut s, &mut state, &mut ahead),
             State::Tag => {
                 let r = s.rest();
                 let name = r.find(|c| !is_name(c)).unwrap_or(r.len());
@@ -94,20 +95,62 @@ fn tag_end(r: &str) -> Option<usize> {
     body.starts_with('>').then_some(r.len() - body.len() + 1)
 }
 
-/// The length of the text from `open` to the first `close` after it, at
-/// the start of `r`.
-fn delimited(r: &str, open: &str, close: &str) -> Option<usize> {
-    let body = r.strip_prefix(open)?;
-    body.find(close).map(|i| open.len() + i + close.len())
+/// Where the ends of comments, entities and the like are, remembered:
+/// the next occurrence of a needle from a position is the same for all
+/// the positions before it, so that each needle is looked for once over
+/// the text (in linear time).
+#[derive(Default)]
+struct Ahead {
+    /// For each needle, where it was looked for from, and where it is.
+    found: [Option<(usize, Option<usize>)>; 5],
+}
+
+impl Ahead {
+    /// The position of needle `i` (found by `find`) in `src` from `from`.
+    fn next(
+        &mut self,
+        i: usize,
+        src: &str,
+        from: usize,
+        find: impl Fn(&str) -> Option<usize>,
+    ) -> Option<usize> {
+        if let Some((f, at)) = self.found[i]
+            && f <= from
+            && at.is_none_or(|a| from <= a)
+        {
+            return at;
+        }
+        let at = find(&src[from..]).map(|j| from + j);
+        self.found[i] = Some((from, at));
+        at
+    }
+
+    /// The length of the text from `open` to the first `close` after it
+    /// (needle `i`), at position `pos` of `src`.
+    fn delimited(
+        &mut self,
+        i: usize,
+        src: &str,
+        pos: usize,
+        open: &str,
+        close: &str,
+    ) -> Option<usize> {
+        if !src[pos..].starts_with(open) {
+            return None;
+        }
+        let at = self.next(i, src, pos + open.len(), |r| r.find(close))?;
+        Some(at + close.len() - pos)
+    }
 }
 
 /// The rules between tags (whitespace is done).
-fn text(s: &mut Scanner<'_, '_>, state: &mut State) {
+fn text(s: &mut Scanner<'_, '_>, state: &mut State, ahead: &mut Ahead) {
     let r = s.rest();
-    let start = s.pos;
+    let (src, start) = (s.src, s.pos);
     if r.starts_with('&') {
-        match r.find(|c: char| c == ';' || is_space(c)) {
-            Some(i) if r.as_bytes()[i] == b';' => s.push(token::NAME_ENTITY, i + 1),
+        let end = ahead.next(4, src, start, |r| r.find(|c: char| c == ';' || is_space(c)));
+        match end {
+            Some(i) if src.as_bytes()[i] == b';' => s.push(token::NAME_ENTITY, i + 1 - start),
             _ => error(s),
         }
         return;
@@ -117,11 +160,19 @@ fn text(s: &mut Scanner<'_, '_>, state: &mut State) {
         s.token(token::TEXT, start);
         return;
     }
-    let found = delimited(r, "<![CDATA[", "]]>")
-        .map(|n| (token::COMMENT_PREPROC, n))
-        .or_else(|| delimited(r, "<!--", "-->").map(|n| (token::COMMENT_MULTILINE, n)))
-        .or_else(|| delimited(r, "<?", "?>").map(|n| (token::COMMENT_PREPROC, n)))
-        .or_else(|| delimited(r, "<!", ">").map(|n| (token::COMMENT_PREPROC, n)));
+    let found = [
+        ("<![CDATA[", "]]>", token::COMMENT_PREPROC),
+        ("<!--", "-->", token::COMMENT_MULTILINE),
+        ("<?", "?>", token::COMMENT_PREPROC),
+        ("<!", ">", token::COMMENT_PREPROC),
+    ]
+    .into_iter()
+    .enumerate()
+    .find_map(|(i, (open, close, kind))| {
+        ahead
+            .delimited(i, src, start, open, close)
+            .map(|n| (kind, n))
+    });
     if let Some((kind, n)) = found {
         s.push(kind, n);
         return;
