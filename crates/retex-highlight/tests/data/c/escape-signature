@@ -1,0 +1,8 @@
+int f(void) |X| {
+  return 0;
+}
+int |Y| g(void);
+int h(void) /* c */ |Z| {
+}
+int k(void) "s" |W| {
+}
