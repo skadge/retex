@@ -1056,6 +1056,14 @@ impl Engine {
         }
         let l = u16::try_from(fi.chars.get(&left)?.index).ok()?;
         let r = u16::try_from(fi.chars.get(&right)?.index).ok()?;
+        // A character that is not its glyph's first has no kerns (see
+        // `retex_font::shape`).
+        let duplicate = |c: u32, g: u16| {
+            lf.file.cmap.glyph(c) == Some(g) && lf.tex.code_of_glyph(g).is_some_and(|p| p != c)
+        };
+        if duplicate(left, l) || duplicate(right, r) {
+            return None;
+        }
         let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
         (k != 0).then_some(LigOp::Kern(k))
     }

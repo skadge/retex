@@ -447,6 +447,28 @@ fn added_kern_features() {
     );
 }
 
+/// Characters sharing a glyph (`otf-duplicates.tex`, Inter's U+02BC and
+/// U+2019): luaotfload keys the lookups by the glyph's lowest character,
+/// so the others are not kerned in node and base modes (`’s`, `A’`,
+/// tlig's `'`, Inter Display's `.”`), but are in harf mode, as lualatex
+/// does (`otf-duplicates.expected`).
+#[test]
+fn duplicate_characters_are_not_kerned() {
+    for f in ["Inter-Regular.otf", "InterDisplay-Light.otf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-duplicates", |l| {
+        l.starts_with("> \\box0") || l.starts_with(".\\kern") || l.starts_with(".\\TU")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-duplicates.expected")).unwrap(),
+    );
+}
+
 /// Glyph outlines from `fonts.handlers.otf.readers.loadshapes`
 /// (`otf-loadshapes.tex`, as florilegium draws its initials): the glyph
 /// table, names, code points, widths, boxes and CFF segments, as lualatex

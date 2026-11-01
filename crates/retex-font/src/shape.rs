@@ -33,6 +33,15 @@
 //!   missing from the font is followed by the `.notdef` glyph.
 //! * **Character codes** of substituted glyphs are the codes of the
 //!   [`TexFont`]: their Unicode value, or their private-use code.
+//! * **Duplicates.** luaotfload keys the lookups by character, a glyph
+//!   that several characters map to by the lowest of them, and only
+//!   single substitutions and adjustments also list the others. So a
+//!   character that is not its glyph's first (Inter's U+2019, whose glyph
+//!   U+02BC also has; U+2206 beside U+0394) is not kerned, on either side
+//!   of a pair, nor matched by ligatures, contexts or mark attachment,
+//!   though its glyph is: lualatex does not kern `’s` or `A’` in Inter, but
+//!   kerns `ʼs` and `Aʼ`, in node and base mode. `tlig`'s `'` is U+2019
+//!   too. `mode=harf` kerns them (HarfBuzz sees glyphs).
 //!
 //! The API takes a run of characters. LuaTeX hyphenates before shaping, so
 //! luaotfload also sees discretionaries; [`ShapeInput`] is designed so that
@@ -118,6 +127,10 @@ pub struct Shaper {
     /// Whether the font is in `mode=base`, where `tlig`'s single
     /// substitutions are part of the character table instead.
     pub base: bool,
+    /// Whether the lookups see glyphs by character, so that duplicate
+    /// characters are not kerned (node and base modes; HarfBuzz sees
+    /// glyphs, see the module documentation).
+    pub by_code: bool,
     /// `GSUB` lookups to apply, in order, with the alternate index to use
     /// for alternate substitutions (0 = first).
     pub gsub_lookups: Vec<(u16, u16)>,
@@ -298,6 +311,9 @@ struct Slot {
     /// Whether `kern` stays at the end of the run (it cancels the space
     /// glyph of a hidden character).
     keeps_kern: bool,
+    /// Whether the character is not its glyph's first (a duplicate), so
+    /// that only single substitutions and adjustments see the glyph.
+    unkeyed: bool,
 }
 
 struct Run<'a> {
@@ -332,6 +348,7 @@ impl Shaper {
             added_kerns: None,
             tlig: feature_on(request, "tlig").is_some(),
             base: request.mode == crate::request::Mode::Base,
+            by_code: request.mode != crate::request::Mode::Harf,
             gsub_lookups: font
                 .gsub
                 .as_ref()
@@ -414,6 +431,7 @@ impl Shaper {
             cluster,
             kern_glyph: None,
             keeps_kern: false,
+            unkeyed: false,
         };
         let mut run = Run {
             font,
@@ -543,6 +561,7 @@ impl Shaper {
             cluster,
             kern_glyph: None,
             keeps_kern: false,
+            unkeyed: false,
         };
         let mut slots = Vec::with_capacity(chars.len());
         for (i, c) in chars.into_iter().enumerate() {
@@ -577,6 +596,23 @@ impl Shaper {
         };
         if self.tlig {
             run.tlig(self.base);
+        }
+        for slot in run.slots.iter_mut().filter(|_| self.by_code) {
+            let Some(g) = slot.glyph else { continue };
+            // The character the lookups know the glyph by: in base mode, a
+            // character `tlig` substitutes in the character table is known
+            // by its target, one other lookups substitute by its glyph.
+            let key = if self.base && font.cmap.glyph(slot.code) != Some(g) {
+                TLIG_SINGLES
+                    .iter()
+                    .find(|&&(from, to)| {
+                        self.tlig && from == slot.code && font.cmap.glyph(to) == Some(g)
+                    })
+                    .map(|&(_, to)| to)
+            } else {
+                Some(slot.code)
+            };
+            slot.unkeyed = key.is_some_and(|k| tex.code_of_glyph(g).is_some_and(|c| c != k));
         }
         if self.base {
             // The character table holds the base-mode substitutions
@@ -780,6 +816,26 @@ impl Run<'_> {
         let s = &mut self.slots[i];
         s.glyph = Some(g);
         s.code = code;
+        s.unkeyed = false;
+    }
+
+    /// The glyph of slot `k` as the lookups other than single
+    /// substitutions and adjustments see it: none for a duplicate
+    /// character (see the module documentation).
+    fn keyed(&self, k: usize) -> Option<u16> {
+        let s = &self.slots[k];
+        s.glyph.filter(|_| !s.unkeyed)
+    }
+
+    /// The glyph of slot `j` as pair kerning sees it on the right of a
+    /// pair: in base mode, the character's own glyph (none when the
+    /// character is a duplicate).
+    fn right_glyph(&self, j: usize) -> Option<u16> {
+        let s = &self.slots[j];
+        match s.kern_glyph {
+            Some(g) => (self.tex.code_of_glyph(g) == Some(s.code)).then_some(g),
+            None => self.keyed(j),
+        }
     }
 
     fn component_codes(&self, i: usize) -> Vec<u32> {
@@ -940,6 +996,7 @@ impl Run<'_> {
         if self.skipped(Some(g), flag, ms) {
             return 0;
         }
+        let key = self.keyed(i);
         for st in &lookup.subtables {
             match st {
                 GsubSubtable::SingleDelta { coverage, delta } => {
@@ -988,7 +1045,10 @@ impl Run<'_> {
                     }
                 }
                 GsubSubtable::Ligature { coverage, sets } => {
-                    let Some(set) = coverage.get(g).and_then(|k| sets.get(k as usize)) else {
+                    let Some(set) = key
+                        .and_then(|g| coverage.get(g))
+                        .and_then(|k| sets.get(k as usize))
+                    else {
                         continue;
                     };
                     for lig in set {
@@ -997,7 +1057,7 @@ impl Run<'_> {
                         let mut cur = i;
                         for &c in &lig.components {
                             match self.next_in(cur, flag, ms) {
-                                Some(k) if self.slots[k].glyph == Some(c) => {
+                                Some(k) if self.keyed(k) == Some(c) => {
                                     positions.push(k);
                                     cur = k;
                                 }
@@ -1042,7 +1102,7 @@ impl Run<'_> {
                     lookahead,
                     substitutes,
                 } => {
-                    if let Some(k) = coverage.get(g)
+                    if let Some(k) = key.and_then(|g| coverage.get(g))
                         && self.match_coverages_back(i, backtrack, flag, ms)
                         && self
                             .match_coverages_ahead(i, lookahead, flag, ms, false)
@@ -1069,7 +1129,7 @@ impl Run<'_> {
         let mut cur = i;
         for c in covs {
             match self.prev(cur, flag, ms) {
-                Some(k) if self.slots[k].glyph.is_some_and(|g| c.get(g).is_some()) => cur = k,
+                Some(k) if self.keyed(k).is_some_and(|g| c.get(g).is_some()) => cur = k,
                 _ => return false,
             }
         }
@@ -1095,7 +1155,7 @@ impl Run<'_> {
                 self.next(cur, flag, ms)
             };
             match next {
-                Some(k) if self.slots[k].glyph.is_some_and(|g| c.get(g).is_some()) => {
+                Some(k) if self.keyed(k).is_some_and(|g| c.get(g).is_some()) => {
                     out.push(k);
                     cur = k;
                 }
@@ -1114,7 +1174,7 @@ impl Run<'_> {
         flag: u16,
         ms: Option<u16>,
     ) -> Option<(Vec<usize>, &'c [LookupRecord])> {
-        let g = self.slots[i].glyph?;
+        let g = self.keyed(i)?;
         match ctx {
             Context::Coverages {
                 backtrack,
@@ -1138,7 +1198,7 @@ impl Run<'_> {
                 rule_sets,
             } => {
                 let set = rule_sets.get(coverage.get(g)? as usize)?;
-                let val = |k: usize| self.slots[k].glyph.map(u32::from);
+                let val = |k: usize| self.keyed(k).map(u32::from);
                 self.match_rules(set, i, flag, ms, &val, &val, &val)
             }
             Context::Classes {
@@ -1151,7 +1211,7 @@ impl Run<'_> {
                 coverage.get(g)?;
                 let set = rule_sets.get(input.get(g) as usize)?;
                 let cls = |cd: &crate::layout::ClassDef, k: usize| {
-                    self.slots[k].glyph.map(|g| u32::from(cd.get(g)))
+                    self.keyed(k).map(|g| u32::from(cd.get(g)))
                 };
                 self.match_rules(
                     set,
@@ -1280,6 +1340,7 @@ impl Run<'_> {
         if self.skipped(Some(g), flag, ms) {
             return;
         }
+        let key = self.keyed(i);
         for st in &lookup.subtables {
             match st {
                 GposSubtable::Single { coverage, values } => {
@@ -1298,7 +1359,9 @@ impl Run<'_> {
                     sets,
                     pairs,
                 } => {
-                    let Some(&(start, len)) = coverage.get(g).and_then(|k| sets.get(k as usize))
+                    let Some(&(start, len)) = key
+                        .and_then(|g| coverage.get(g))
+                        .and_then(|k| sets.get(k as usize))
                     else {
                         continue;
                     };
@@ -1308,7 +1371,7 @@ impl Run<'_> {
                     let Some(j) = self.next(i, flag, ms) else {
                         return;
                     };
-                    let Some(g2) = self.slots[j].kern_glyph.or(self.slots[j].glyph) else {
+                    let Some(g2) = self.right_glyph(j) else {
                         return;
                     };
                     let found = match set.binary_search_by_key(&g2, |e| e.0) {
@@ -1331,13 +1394,13 @@ impl Run<'_> {
                     class2_count,
                     values,
                 } => {
-                    if coverage.get(g).is_none() {
+                    let Some(g) = key.filter(|&g| coverage.get(g).is_some()) else {
                         continue;
-                    }
+                    };
                     let Some(j) = self.next(i, flag, ms) else {
                         return;
                     };
-                    let Some(g2) = self.slots[j].kern_glyph.or(self.slots[j].glyph) else {
+                    let Some(g2) = self.right_glyph(j) else {
                         return;
                     };
                     let idx =
@@ -1355,7 +1418,10 @@ impl Run<'_> {
                     mark_records,
                     base_anchors,
                 } => {
-                    let Some(mr) = marks.get(g).and_then(|k| mark_records.get(k as usize)) else {
+                    let Some(mr) = key
+                        .and_then(|g| marks.get(g))
+                        .and_then(|k| mark_records.get(k as usize))
+                    else {
                         continue;
                     };
                     // The base is the previous non-mark glyph (for
@@ -1378,7 +1444,7 @@ impl Run<'_> {
                         })
                     };
                     let Some(b) = base else { continue };
-                    let Some(bg) = self.slots[b].glyph else {
+                    let Some(bg) = self.keyed(b) else {
                         continue;
                     };
                     let Some(ba) = bases
@@ -1397,7 +1463,10 @@ impl Run<'_> {
                     mark_records,
                     lig_anchors,
                 } => {
-                    let Some(mr) = marks.get(g).and_then(|k| mark_records.get(k as usize)) else {
+                    let Some(mr) = key
+                        .and_then(|g| marks.get(g))
+                        .and_then(|k| mark_records.get(k as usize))
+                    else {
                         continue;
                     };
                     let Some(b) = (0..i).rev().find(|&k| {
@@ -1407,7 +1476,7 @@ impl Run<'_> {
                     }) else {
                         continue;
                     };
-                    let Some(bg) = self.slots[b].glyph else {
+                    let Some(bg) = self.keyed(b) else {
                         continue;
                     };
                     // Attach to the last component that has an anchor.

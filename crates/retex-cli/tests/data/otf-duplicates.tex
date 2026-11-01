@@ -1,0 +1,22 @@
+% Characters that share a glyph (tests/otf.rs): Inter and Inter Display
+% map U+02BC and U+2019 to one glyph, U+02EE and U+201D, U+0394 and
+% U+2206. luaotfload keys the lookups by the glyph's lowest character, so
+% the others (also tlig's quotes) are not kerned, in node and base modes;
+% harf mode kerns glyphs. otf-duplicates.expected is lualatex's \showbox
+% output (box, glyph and kern lines) for these boxes.
+\documentclass{article}
+\usepackage{fontspec}
+\setmainfont{Inter-Regular.otf}[Scale=0.95]
+\newfontfamily\base{Inter-Regular.otf}[Renderer=Base]
+\newfontfamily\harf{Inter-Regular.otf}[Renderer=HarfBuzz]
+\newfontfamily\display{InterDisplay-Light.otf}
+\begin{document}
+\showboxdepth=10 \showboxbreadth=100
+\setbox0\hbox{’s ʼs A’ Aʼ A” Aˮ}\showbox0
+\setbox0\hbox{AΔ A∆ ΔA ∆A}\showbox0
+\setbox0\hbox{lualatex’s lualatex's A' A''}\showbox0
+\setbox0\hbox{\base ’s ʼs A’ Aʼ A” Aˮ AΔ A∆ ∆A}\showbox0
+\setbox0\hbox{\base lualatex's A' A''}\showbox0
+\setbox0\hbox{\display\fontsize{17}{20}\selectfont letters.” letters.ˮ}\showbox0
+\setbox0\hbox{\harf ’s ʼs A’ Aʼ A∆}\showbox0
+\end{document}
