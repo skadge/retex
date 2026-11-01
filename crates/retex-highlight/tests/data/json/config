@@ -1,0 +1,22 @@
+{
+  "editor.fontSize": 14,
+  "editor.rulers": [80, 100],
+  "files.exclude": {
+    "**/*.aux": true,
+    "**/*.log": true
+  },
+  "latex-workshop.latex.tools": [
+    {
+      "name": "lualatex",
+      "command": "lualatex",
+      "args": ["-synctex=1", "-interaction=nonstopmode", "%DOC%"],
+      "env": {}
+    }
+  ],
+  "unicode": "café — 日本語 — ✓",
+  "escapes": "tab\there, newline\n, slash \/ and backslash \\",
+  "nested": {"a": {"b": {"c": [1, [2, [3, []]]]}}},
+  "empty": "",
+  "emptyObject": {},
+  "emptyArray": [ ]
+}

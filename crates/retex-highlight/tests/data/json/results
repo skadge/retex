@@ -1,0 +1,6 @@
+[
+  {"run": 1, "seed": 42, "loss": 0.0137, "accuracy": 0.987, "converged": true},
+  {"run": 2, "seed": 7, "loss": 1.2e-3, "accuracy": 0.991, "converged": true},
+  {"run": 3, "seed": -1, "loss": 3.5E+2, "accuracy": 0, "converged": false},
+  {"run": 4, "seed": null, "loss": -0.0, "accuracy": null, "notes": "diverged \u2014 see \"log.txt\""}
+]

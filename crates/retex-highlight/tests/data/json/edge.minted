@@ -1,0 +1,17 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+c1}{// Not JSON, but often found in .json files.}
+\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{c+cm}{/* a block}
+\PYG{c+cm}{     comment */}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZdq{}trailing\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{p}{[}\PYG{l+m+mi}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{3}\PYG{p}{,],}
+\PYG{+w}{  }\PYG{err}{u}\PYG{k+kc}{n}\PYG{err}{quo}\PYG{k+kc}{te}\PYG{err}{d}\PYG{p}{:}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{,}
+\PYG{+w}{  }\PYG{err}{\PYGZsq{}si}\PYG{k+kc}{n}\PYG{err}{gle\PYGZsq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{\PYGZsq{}quo}\PYG{k+kc}{tes}\PYG{err}{\PYGZsq{}}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZdq{}key\PYGZdq{}}\PYG{+w}{ }\PYG{c+cm}{/* between */}\PYG{+w}{ }\PYG{p}{:}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}value\PYGZdq{}}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZdq{}two\PYGZdq{}}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}keys\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{k+kc}{true}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZdq{}nan\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{NaN}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}inf\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{I}\PYG{k+kc}{nf}\PYG{err}{i}\PYG{k+kc}{n}\PYG{err}{i}\PYG{k+kc}{t}\PYG{err}{y}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}hex\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{err}{x}\PYG{l+m+mi}{1}\PYG{err}{F}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}plus\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{+}\PYG{l+m+mi}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}dot\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{.}\PYG{l+m+mi}{5}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZdq{}odd numbers\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{p}{[}\PYG{l+m+mf}{1.2.3}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{\PYGZhy{}\PYGZhy{}1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{1e}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{1+2}\PYG{p}{],}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZdq{}words\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{p}{[}\PYG{err}{True}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{nul}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{tru}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{nan}\PYG{p}{,}\PYG{+w}{ }\PYG{err}{u}\PYG{k+kc}{n}\PYG{err}{de}\PYG{k+kc}{f}\PYG{err}{i}\PYG{k+kc}{ne}\PYG{err}{d}\PYG{p}{],}
+\PYG{+w}{  }\PYG{l+s+s2}{\PYGZdq{}value\PYGZdq{}}\PYG{+w}{ }\PYG{p}{,}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}after\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{l+m+mi}{1}
+\PYG{p}{\PYGZcb{}}
+\PYG{err}{\PYGZdq{}unterminated string}
+\end{MintedVerbatim}

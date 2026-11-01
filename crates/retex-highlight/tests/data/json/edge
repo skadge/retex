@@ -1,0 +1,15 @@
+// Not JSON, but often found in .json files.
+{
+  /* a block
+     comment */
+  "trailing": [1, 2, 3,],
+  unquoted: 1,
+  'single': 'quotes',
+  "key" /* between */ : "value",
+  "two" "keys": true,
+  "nan": NaN, "inf": Infinity, "hex": 0x1F, "plus": +1, "dot": .5,
+  "odd numbers": [1.2.3, --1, 1e, 1+2],
+  "words": [True, nul, tru, nan, undefined],
+  "value" , "after": 1
+}
+"unterminated string

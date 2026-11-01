@@ -9,6 +9,7 @@ use crate::Token;
 mod go;
 mod java;
 mod javascript;
+mod json;
 mod python;
 mod rust;
 mod text;
@@ -22,6 +23,7 @@ const LEXERS: &[(&str, Lex)] = &[
     ("go", go::lex),
     ("java", java::lex),
     ("javascript", javascript::lex),
+    ("json", json::lex),
     ("python", python::lex),
     ("rust", rust::lex),
     ("text", text::lex),
