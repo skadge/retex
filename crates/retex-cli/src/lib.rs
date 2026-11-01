@@ -518,7 +518,8 @@ Build:
   --accessible           a tagged, accessible PDF (PDF/UA-2) with LaTeX's
                          tagging, and checks of what screen readers need
   --pdfx=x-4|x-1a        a PDF/X for the press: output intent, metadata,
-                         page boxes; RGB tagged as sRGB (x-4)
+                         page boxes; RGB tagged as sRGB (x-4), or colour in
+                         CMYK and transparency flattened (x-1a)
   --output-intent=FILE   the PDF/X's printing condition, a CMYK ICC profile
                          (default: FOGRA39L_coated.icc from TeX Live)
   --passes=N             at most N passes (1: a single run, as lualatex)
@@ -1295,20 +1296,26 @@ impl Driver {
                     let main = d.args.rest.first().cloned().unwrap_or_default();
                     tools.extend(a11y::check(&dir.join(name), &main, d.args.accessible));
                 }
-                // A PDF/X for the press (`--pdfx`), from the finished PDF.
-                if let Some((name, _, _)) = &r.output
+                // A PDF/X for the press (`--pdfx`), from the finished PDF:
+                // the summary gives the size of the file as rewritten.
+                let mut output = r.output.clone();
+                if let Some((name, _, size)) = &mut output
                     && name.ends_with(".pdf")
                     && pdfx::wanted(&d.args)
                 {
                     let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                     let main = d.args.rest.first().cloned().unwrap_or_default();
-                    tools.extend(pdfx::make(&dir.join(name), &d.args, &main));
+                    let path = dir.join(&*name);
+                    tools.extend(pdfx::make(&path, &d.args, &main));
+                    if let Ok(m) = std::fs::metadata(&path) {
+                        *size = m.len();
+                    }
                 }
                 let (errors, _) = report::present(
                     &r.diagnostics,
                     &tools,
                     &report::Outcome {
-                        output: r.output.as_ref(),
+                        output: output.as_ref(),
                         kept: kept_output(&d.args, r),
                         dir: d.args.output_dir.clone().unwrap_or_else(|| ".".to_owned()),
                         log: &r.log,

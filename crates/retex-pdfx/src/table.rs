@@ -146,6 +146,43 @@ impl Table {
         self.add(Entry::Stream { dict, data })
     }
 
+    /// Drops the objects that nothing refers to any more (from the
+    /// catalog and the Info dictionary on).
+    pub fn collect_garbage(&mut self) {
+        fn mark(o: &Object, todo: &mut Vec<u32>) {
+            match o {
+                Object::Ref(n, _) => todo.push(*n),
+                Object::Array(a) => a.iter().for_each(|v| mark(v, todo)),
+                Object::Dict(d) => d.0.iter().for_each(|(_, v)| mark(v, todo)),
+                _ => {}
+            }
+        }
+        let mut live = vec![false; self.objects.len()];
+        let mut todo = vec![self.root];
+        todo.extend(self.info);
+        while let Some(n) = todo.pop() {
+            let Some(l) = live.get_mut(n as usize) else {
+                continue;
+            };
+            if *l {
+                continue;
+            }
+            *l = true;
+            match self.get(n) {
+                Some(Entry::Plain(o)) => mark(o, &mut todo),
+                Some(Entry::Stream { dict, .. }) => {
+                    dict.0.iter().for_each(|(_, v)| mark(v, &mut todo));
+                }
+                None => {}
+            }
+        }
+        for (n, o) in self.objects.iter_mut().enumerate() {
+            if !live[n] {
+                *o = None;
+            }
+        }
+    }
+
     /// The pages, in order: (object number, dictionary with what it
     /// inherits filled in: `MediaBox`, `CropBox`, `Resources`, `Rotate`).
     pub fn pages(&self) -> Vec<(u32, Dict)> {

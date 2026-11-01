@@ -217,8 +217,11 @@ in its XMP metadata, \fBTrapped\fR, an output intent with its ICC
 profile, a TrimBox on each page) and is written again; metadata the
 document wrote itself (with the \fBpdfx\fR package or
 \fB\\DocumentMetadata\fR) is kept and completed. For PDF/X-4, RGB
-colour is tagged as sRGB. PDF/X-1a, which needs CMYK colour and no
-transparency, is not supported yet.
+colour is tagged as sRGB. For PDF/X-1a, colour is converted to CMYK
+through the output intent's profile (neutral grays and black to black
+ink alone), and transparency is flattened: what transparent objects
+cover is drawn as CMYK images at 400 dpi, while text and drawings above
+them stay as they are.
 .TP
 .BI \-\-output\-intent= file.icc
 The printing condition of a PDF/X: a CMYK ICC profile, found as a file

@@ -4,9 +4,13 @@
 //! [`conform`] reads the PDF retex wrote, gives it what identifies a
 //! PDF/X (the version in the XMP metadata and the Info dictionary,
 //! `Trapped`, an output intent with its ICC profile, TrimBoxes), and for
-//! PDF/X-4 tags its RGB colour with an ICC profile. The file is written
-//! again whole, with a classic cross-reference table.
+//! PDF/X-4 tags its RGB colour with an ICC profile; for PDF/X-1a it
+//! flattens the transparency and converts the colour to CMYK. The file
+//! is written again whole, with a classic cross-reference table.
 
+mod cmyk;
+mod content;
+mod flatten;
 mod meta;
 mod rgb;
 pub mod table;
@@ -57,6 +61,9 @@ pub struct Options {
     pub output_condition_id: String,
     /// The ICC profile that device RGB is taken as (sRGB).
     pub rgb_profile: Vec<u8>,
+    /// The resolution of flattened transparency (PDF/X-1a), in dots per
+    /// inch.
+    pub dpi: f64,
 }
 
 /// The rewritten file and what happened to it.
@@ -64,8 +71,11 @@ pub struct Options {
 pub struct Outcome {
     /// The PDF/X file.
     pub pdf: Vec<u8>,
-    /// What was replaced on the way (the document's own metadata).
+    /// What was replaced on the way (the document's own metadata), what
+    /// was flattened.
     pub notes: Vec<String>,
+    /// What could not be made conforming: the file is not a PDF/X.
+    pub problems: Vec<String>,
 }
 
 /// Why a PDF could not be made a PDF/X.
@@ -84,15 +94,40 @@ pub enum Error {
 
 /// `pdf` as a PDF/X of `opts.variant`.
 pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
-    if opts.variant == Variant::X1a {
-        return Err(Error::Unsupported("PDF/X-1a (conversion to CMYK)"));
-    }
     let file = PdfFile::parse(pdf).map_err(|e| Error::Read(e.to_string()))?;
     let mut t = table::Table::read(&file)?;
-    let notes = meta::identify(&mut t, opts);
-    if opts.variant == Variant::X4 {
-        rgb::tag(&mut t, &opts.rgb_profile);
+    let mut notes = Vec::new();
+    let mut problems = Vec::new();
+    match opts.variant {
+        Variant::X4 => {
+            rgb::tag(&mut t, &opts.rgb_profile);
+        }
+        Variant::X1a => {
+            let cmm = cmyk::Cmm::new(&opts.rgb_profile, &opts.output_profile)
+                .map_err(|e| Error::Read(format!("colour profiles: {e}")))?;
+            // Transparency first, drawn from the file as it was; then
+            // the colour of what remains.
+            let mut flat = 0;
+            for (i, (n, page)) in t.pages().into_iter().enumerate() {
+                match flatten::flatten_page(&mut t, &file, i as u32 + 1, n, &page, &cmm, opts.dpi) {
+                    Ok(f) => flat += f.regions,
+                    Err(e) => problems.push(e),
+                }
+            }
+            if flat > 0 {
+                notes.push(format!(
+                    "transparency flattened: {flat} region{} drawn as images at {} dpi",
+                    if flat == 1 { "" } else { "s" },
+                    opts.dpi
+                ));
+            }
+            flatten::neutralize(&mut t);
+            t.collect_garbage();
+            problems.extend(cmyk::convert(&mut t, &cmm));
+        }
     }
+    notes.extend(meta::identify(&mut t, opts));
+    t.collect_garbage();
     let version = match opts.variant {
         Variant::X1a => (1, 3),
         Variant::X4 => (1, 6),
@@ -100,5 +135,6 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
     Ok(Outcome {
         pdf: t.write(version),
         notes,
+        problems,
     })
 }

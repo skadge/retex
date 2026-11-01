@@ -86,3 +86,84 @@ fn pdf_x4_identification_and_rgb_tagged_as_srgb() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Whether `o` (or anything in it) names an RGB colour space, or is
+/// transparent: a soft mask, an alpha below 1, a transparency group.
+fn forbidden_in_x1a(o: &Object, found: &mut Vec<String>) {
+    match o {
+        Object::Name(n) if n == b"DeviceRGB" || n == b"CalRGB" => found.push("RGB".into()),
+        Object::Array(a) => a.iter().for_each(|v| forbidden_in_x1a(v, found)),
+        Object::Dict(d) => {
+            for (k, v) in &d.0 {
+                match (k.as_slice(), v) {
+                    (b"SMask", v) if v.as_name() != Some(b"None") => found.push("soft mask".into()),
+                    (b"CA" | b"ca", v) if v.as_f64().is_some_and(|a| a < 1.0) => {
+                        found.push("alpha".into());
+                    }
+                    (b"S", Object::Name(n)) if n == b"Transparency" => {
+                        found.push("transparency group".into());
+                    }
+                    _ => {}
+                }
+                forbidden_in_x1a(v, found);
+            }
+        }
+        Object::Stream(s) => forbidden_in_x1a(&Object::Dict(s.dict.clone()), found),
+        _ => {}
+    }
+}
+
+#[test]
+fn pdf_x1a_cmyk_and_no_transparency() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx1a-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage{tikz}\n\
+        \\begin{document}\n\
+        Black, \\textcolor{red}{red}, \\colorbox{blue!20}{a tint}.\n\n\
+        \\begin{tikzpicture}\n\
+          \\shade[left color=red, right color=blue] (0,0) rectangle (4,1);\n\
+          \\fill[green!60!black] (0,-2) rectangle (3,-1);\n\
+          \\fill[orange, opacity=0.5] (1,-2.5) circle (1);\n\
+          \\node at (6,-1) {After the transparency};\n\
+        \\end{tikzpicture}\n\
+        \\end{document}\n";
+    let messages = build(&dir, "x1a", doc, &["--pdfx=x-1a"]);
+    assert!(!messages.contains("error"), "{messages}");
+    assert!(
+        messages.contains("transparency flattened: 1 region"),
+        "{messages}"
+    );
+    let data = std::fs::read(dir.join("x1a.pdf")).unwrap();
+    assert!(data.starts_with(b"%PDF-1.3\n"));
+    let pdf = PdfFile::parse(&data).unwrap();
+    let size = pdf.trailer().get(b"Size").and_then(Object::as_i64).unwrap();
+    let mut found = Vec::new();
+    for n in 1..size as u32 {
+        if let Some(o) = pdf.get(n) {
+            forbidden_in_x1a(&o, &mut found);
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+    let info = pdf.resolve(pdf.trailer().get(b"Info").unwrap()).unwrap();
+    let info = info.as_dict().unwrap();
+    assert_eq!(
+        info.get(b"GTS_PDFXVersion"),
+        Some(&Object::String(b"(PDF/X-1:2001)".to_vec()))
+    );
+    // The page draws in CMYK: `k`, never `rg`.
+    let page = pdf.page(1).unwrap();
+    let Some(Object::Ref(c, _)) = page.dict.get(b"Contents") else {
+        panic!()
+    };
+    let Object::Stream(s) = &*pdf.get(*c).unwrap() else {
+        panic!()
+    };
+    let content = String::from_utf8_lossy(&pdf.decode_stream(s).unwrap()).into_owned();
+    assert!(
+        content.contains(" k\n") && !content.contains(" rg\n"),
+        "{content}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -87,24 +87,36 @@ pub fn make(pdf: &Path, args: &Args, main: &str) -> Vec<Diagnostic> {
         output_condition: condition,
         output_condition_id: condition_id,
         rgb_profile,
+        dpi: 400.0,
     };
     let data = match std::fs::read(pdf) {
         Ok(d) => d,
         Err(e) => return problem(format!("{}: {e}", pdf.display()), ""),
     };
     match retex_pdfx::conform(&data, &opts) {
-        Ok(out) => {
+        Ok(mut out) => {
+            let out_problems = std::mem::take(&mut out.problems);
             if let Err(e) = std::fs::write(pdf, &out.pdf) {
                 return problem(format!("{}: {e}", pdf.display()), "");
             }
-            out.notes
+            let diag = |severity, n: String| {
+                let mut d = Diagnostic::new(severity, n);
+                d.origin = Some("PDF/X".to_owned());
+                d.file = Some(main.to_owned());
+                d
+            };
+            let mut out: Vec<Diagnostic> = out
+                .notes
                 .into_iter()
-                .map(|n| {
-                    let mut d = Diagnostic::new(Severity::Note, n);
-                    d.origin = Some("PDF/X".to_owned());
-                    d
-                })
-                .collect()
+                .map(|n| diag(Severity::Note, n))
+                .collect();
+            for p in out_problems {
+                out.push(diag(
+                    Severity::Error,
+                    format!("not a {}: {p}", variant.name()),
+                ));
+            }
+            out
         }
         Err(e) => problem(
             format!("the PDF could not be made a {}: {e}", variant.name()),

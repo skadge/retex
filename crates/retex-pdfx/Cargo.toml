@@ -16,5 +16,9 @@ workspace = true
 
 [dependencies]
 retex-image.workspace = true
+retex-svg.workspace = true
+resvg.workspace = true
 flate2.workspace = true
+jpeg-encoder.workspace = true
+moxcms.workspace = true
 thiserror.workspace = true
