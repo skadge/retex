@@ -17,4 +17,5 @@
 \PYG{k+kd}{let}\PYG{+w}{ }\PYG{err}{é}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mi}{1}\PYG{p}{;}
 \PYG{c+cp}{\PYGZsh{}[a = }\PYG{l+s}{\PYGZdq{}b]\PYGZdq{}}\PYG{c+cp}{]}\PYG{+w}{ }\PYG{k}{fn}\PYG{+w}{ }\PYG{n+nf}{f}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{\PYGZob{}\PYGZcb{}}
 \PYG{n}{x}\PYG{o}{?}\PYG{p}{.}\PYG{n}{y}\PYG{p}{()}\PYG{o}{?}\PYG{p}{;}
+\PYG{k}{impl}\PYG{o}{\PYGZlt{}}\PYG{n}{T}\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{n}{Spec}\PYG{+w}{ }\PYG{k}{for}\PYG{+w}{ }\PYG{n}{T}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{default}\PYG{+w}{ }\PYG{k}{fn}\PYG{+w}{ }\PYG{n}{spec}\PYG{p}{(}\PYG{o}{\PYGZam{}}\PYG{n+nb+bp}{self}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}\PYGZcb{}}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
 \end{MintedVerbatim}

@@ -55,6 +55,7 @@ const TYPES: &[&str] = &[
     "complex128",
     "complex64",
     "error",
+    "float",
     "float32",
     "float64",
     "int",

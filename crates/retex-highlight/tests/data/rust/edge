@@ -16,3 +16,4 @@ let c = 'é';
 let é = 1;
 #[a = "b]"] fn f() {}
 x?.y()?;
+impl<T> Spec for T { default fn spec(&self) {} }

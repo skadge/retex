@@ -7,7 +7,7 @@
 //! (`n+nb+bp`), the names of the prelude (`n+nb`) or plain names.
 //!
 //! After `fn` the name is a function (`n+nf`), after `mod` a namespace
-//! (`n+nn`). After `struct`, `enum`, `union`, `type`, after `->` and after
+//! (`n+nn`), but not after `default fn` or `default type`. After `struct`, `enum`, `union`, `type`, after `->` and after
 //! a `:` (not one of a `::` followed by a word character, a `::` that is
 //! one token), the next word is a type: `k+kt`, `n+nb` or, whatever it is
 //! (even a keyword), `n+nc`; on the way, whitespace, `&` (`k+kp`) and
@@ -309,6 +309,22 @@ fn word(s: &mut Scanner<'_, '_>) -> Expect {
         s.push(token::WHITESPACE, ws);
         s.push(token::NAME_LABEL, l);
         return Expect::Any;
+    }
+    if w == "default" {
+        // `default fn` and `default type` (specialization): keywords,
+        // with no function or type name after them.
+        let after = &rest[n..];
+        let ws = after.len() - after.trim_start_matches(is_space).len();
+        let next = &after[ws..];
+        if let Some(kw) = ["fn", "type"].iter().find(|k| next.starts_with(**k))
+            && ws > 0
+            && !next[kw.len()..].starts_with(is_ident)
+        {
+            s.push(token::KEYWORD, n);
+            s.push(token::WHITESPACE, ws);
+            s.push(token::KEYWORD, kw.len());
+            return Expect::Any;
+        }
     }
     if rest[n..].starts_with('!') && MACROS.contains(&w) {
         s.push(token::NAME_FUNCTION_MAGIC, n + 1);
