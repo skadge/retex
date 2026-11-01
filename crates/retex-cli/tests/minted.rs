@@ -183,10 +183,10 @@ fn unknown_languages() {
     let (ok, term) = typeset(
         &dir,
         "\\documentclass{article}\n\\usepackage{minted}\n\\begin{document}\n\
-         \\begin{minted}{matlab}\nx = [1 2 3];\n\\end{minted}\n\\end{document}\n",
+         \\begin{minted}{ruby}\nputs [1, 2, 3].sum\n\\end{minted}\n\\end{document}\n",
     );
     assert!(ok, "{term}");
-    assert!(term.contains("retex has no lexer for matlab"), "{term}");
+    assert!(term.contains("retex has no lexer for ruby"), "{term}");
     assert!(term.contains("doc.tex:6"), "{term}");
     no_program_ran(&dir);
     // A name Pygments does not know: minted's error, with its place.
