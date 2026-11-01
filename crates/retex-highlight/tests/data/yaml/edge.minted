@@ -1,0 +1,25 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{a}\PYG{p}{:}
+\PYG{+w}{    }\PYG{n+nt}{b}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{1}
+\PYG{+w+wError}{  }\PYG{n+nt}{c}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{2}
+\PYG{+w+wError}{ }\PYG{n+nt}{d}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{3}
+\PYG{l+lScalar+lScalarPlain}{key}\PYG{err}{:	}\PYG{l+lScalar+lScalarPlain}{tab}
+\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{not a sequence here}
+\PYG{n+nt}{x}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{err ? err}
+\PYG{n+nt}{@reserved}\PYG{p}{:}\PYG{+w}{ }\PYG{err}{`}\PYG{l+lScalar+lScalarPlain}{ticks`}
+\PYG{n+nt}{flow}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{a}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZob{}}\PYG{n+nt}{b}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nv}{c}\PYG{p+pIndicator}{\PYGZcb{},}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{d}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{e}\PYG{p+pIndicator}{],}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}f\PYGZdq{}}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}g\PYGZsq{}}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nl}{\PYGZam{}h}\PYG{+w}{ }\PYG{n+nv}{i}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{*j}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{k+kt}{!k}\PYG{+w}{ }\PYG{n+nv}{l}\PYG{p+pIndicator}{]}
+\PYG{n+nt}{map}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZob{}}\PYG{n+nt}{x}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nv}{1}\PYG{p+pIndicator}{,}\PYG{n+nt}{y}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nv}{2}\PYG{+w}{ }\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{z}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZcb{}}
+\PYG{n+nt}{bad}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{a}\PYG{err}{\PYGZcb{}}
+\PYG{l+s}{\PYGZdq{}quoted}\PYG{n+nv}{ }\PYG{l+s}{key\PYGZdq{}}\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{n+nv}{v}
+\PYG{n+nv}{\PYGZsq{}single key\PYGZsq{}}\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{n+nv}{v}
+\PYG{p+pIndicator}{[}\PYG{n+nv}{flow}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{key}\PYG{p+pIndicator}{]:}\PYG{+w}{ }\PYG{n+nv}{v}
+\PYG{p+pIndicator}{?}\PYG{+w}{ }\PYG{err}{|}
+\PYG{+w}{  }\PYG{n+nv}{block key}
+\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{n+nv}{\PYGZhy{} item}
+\PYG{n+nv}{...}
+\PYG{n+nv}{\PYGZhy{}\PYGZhy{}\PYGZhy{} |}
+\PYG{+w}{ }\PYG{n+nv}{top\PYGZhy{}level block}
+\PYG{n+nv}{\PYGZhy{}\PYGZhy{}\PYGZhy{}}
+\PYG{n+nv}{text}
+\PYG{+w}{  }\PYG{c+c1}{\PYGZsh{} continued}
+\end{MintedVerbatim}

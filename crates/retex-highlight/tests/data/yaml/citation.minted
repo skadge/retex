@@ -1,0 +1,22 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{cff\PYGZhy{}version}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{1.2.0}
+\PYG{n+nt}{message}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}If}\PYG{n+nv}{ }\PYG{l+s}{you}\PYG{n+nv}{ }\PYG{l+s}{use}\PYG{n+nv}{ }\PYG{l+s}{this}\PYG{n+nv}{ }\PYG{l+s}{software,}\PYG{n+nv}{ }\PYG{l+s}{please}\PYG{n+nv}{ }\PYG{l+s}{cite}\PYG{n+nv}{ }\PYG{l+s}{it}\PYG{n+nv}{ }\PYG{l+s}{as}\PYG{n+nv}{ }\PYG{l+s}{below.\PYGZdq{}}
+\PYG{n+nt}{title}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}retex:}\PYG{n+nv}{ }\PYG{l+s}{a}\PYG{n+nv}{ }\PYG{l+s}{TeX}\PYG{n+nv}{ }\PYG{l+s}{engine\PYGZsq{}}
+\PYG{n+nt}{authors}\PYG{p}{:}
+\PYG{+w}{  }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{family\PYGZhy{}names}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Doe}
+\PYG{+w}{    }\PYG{n+nt}{given\PYGZhy{}names}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Jane}
+\PYG{+w}{    }\PYG{n+nt}{orcid}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{https://orcid.org/0000\PYGZhy{}0000\PYGZhy{}0000\PYGZhy{}0000}
+\PYG{+w}{  }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{family\PYGZhy{}names}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{O\PYGZsq{}Neil}
+\PYG{+w}{    }\PYG{n+nt}{given\PYGZhy{}names}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Sam\PYGZdq{}}
+\PYG{n+nt}{version}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{1.7.0}
+\PYG{n+nt}{date\PYGZhy{}released}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{2026\PYGZhy{}11\PYGZhy{}01}
+\PYG{n+nt}{keywords}\PYG{p}{:}
+\PYG{+w}{  }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{typesetting}
+\PYG{+w}{  }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{LaTeX}
+\PYG{n+nt}{abstract}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZgt{}\PYGZhy{}}
+\PYG{+w}{  }\PYG{n+no}{A reimplementation of LuaLaTeX,}
+\PYG{+w}{  }\PYG{n+no}{with native syntax highlighting.}
+
+\PYG{+w}{  }\PYG{n+no}{Second paragraph.}
+\PYG{n+nt}{license}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{CC0\PYGZhy{}1.0}
+\end{MintedVerbatim}

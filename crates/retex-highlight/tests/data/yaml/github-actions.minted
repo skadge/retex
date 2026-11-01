@@ -1,0 +1,36 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{CI}
+
+\PYG{n+nt}{on}\PYG{p}{:}
+\PYG{+w}{  }\PYG{n+nt}{push}\PYG{p}{:}
+\PYG{+w}{    }\PYG{n+nt}{branches}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{main}\PYG{p+pIndicator}{]}
+\PYG{+w}{  }\PYG{n+nt}{pull\PYGZus{}request}\PYG{p}{:}
+\PYG{+w}{    }\PYG{n+nt}{branches}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{+w}{ }\PYG{n+nv}{main}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}release/**\PYGZsq{}}\PYG{+w}{ }\PYG{p+pIndicator}{]}
+
+\PYG{n+nt}{env}\PYG{p}{:}
+\PYG{+w}{  }\PYG{n+nt}{CARGO\PYGZus{}TERM\PYGZus{}COLOR}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{always}
+
+\PYG{n+nt}{jobs}\PYG{p}{:}
+\PYG{+w}{  }\PYG{n+nt}{test}\PYG{p}{:}
+\PYG{+w}{    }\PYG{n+nt}{runs\PYGZhy{}on}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{\PYGZdl{}\PYGZob{}\PYGZob{} matrix.os \PYGZcb{}\PYGZcb{}}
+\PYG{+w}{    }\PYG{n+nt}{strategy}\PYG{p}{:}
+\PYG{+w}{      }\PYG{n+nt}{fail\PYGZhy{}fast}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{false}
+\PYG{+w}{      }\PYG{n+nt}{matrix}\PYG{p}{:}
+\PYG{+w}{        }\PYG{n+nt}{os}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{ubuntu\PYGZhy{}latest}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{macos\PYGZhy{}latest}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{windows\PYGZhy{}latest}\PYG{p+pIndicator}{]}
+\PYG{+w}{        }\PYG{n+nt}{rust}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{stable}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}1.88\PYGZdq{}}\PYG{p+pIndicator}{]}
+\PYG{+w}{    }\PYG{n+nt}{steps}\PYG{p}{:}
+\PYG{+w}{      }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{uses}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{actions/checkout@v4}
+\PYG{+w}{      }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Install TeX Live}
+\PYG{+w}{        }\PYG{n+nt}{if}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{runner.os == \PYGZsq{}Linux\PYGZsq{}}
+\PYG{+w}{        }\PYG{n+nt}{run}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{|}
+\PYG{+w}{          }\PYG{n+no}{sudo apt\PYGZhy{}get update}
+\PYG{+w}{          }\PYG{n+no}{sudo apt\PYGZhy{}get install \PYGZhy{}y texlive\PYGZhy{}latex\PYGZhy{}base   \PYGZsh{} minimal}
+\PYG{+w}{      }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Build}
+\PYG{+w}{        }\PYG{n+nt}{run}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{cargo build \PYGZhy{}\PYGZhy{}release \PYGZhy{}\PYGZhy{}locked}
+\PYG{+w}{      }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Test}
+\PYG{+w}{        }\PYG{n+nt}{run}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZgt{}}
+\PYG{+w}{          }\PYG{n+no}{cargo test \PYGZhy{}\PYGZhy{}workspace}
+\PYG{+w}{          }\PYG{n+no}{\PYGZhy{}\PYGZhy{} \PYGZhy{}\PYGZhy{}nocapture}
+\PYG{+w}{        }\PYG{n+nt}{env}\PYG{p}{:}
+\PYG{+w}{          }\PYG{n+nt}{RUST\PYGZus{}BACKTRACE}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{1}
+\end{MintedVerbatim}

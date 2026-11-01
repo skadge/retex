@@ -17,6 +17,7 @@ mod tex;
 mod text;
 mod typescript;
 mod xml;
+mod yaml;
 
 /// A lexer: pushes the tokens of the code.
 pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
@@ -34,6 +35,7 @@ const LEXERS: &[(&str, Lex)] = &[
     ("text", text::lex),
     ("typescript", typescript::lex),
     ("xml", xml::lex),
+    ("yaml", yaml::lex),
 ];
 
 /// Every lexer's names (aliases), one lexer per line, first the name

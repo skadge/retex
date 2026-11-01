@@ -1,0 +1,23 @@
+a:
+    b: 1
+  c: 2
+ d: 3
+key:	tab
+- not a sequence here
+x: - err ? err
+@reserved: `ticks`
+flow: [a, {b: c}, [d, e], "f", 'g', &h i, *j, !k l]
+map: {x: 1,y: 2 , z }
+bad: [a}
+"quoted key": v
+'single key': v
+[flow, key]: v
+? |
+  block key
+: - item
+...
+--- |
+ top-level block
+---
+text
+  # continued

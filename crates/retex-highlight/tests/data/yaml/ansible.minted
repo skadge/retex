@@ -1,0 +1,26 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nn}{\PYGZhy{}\PYGZhy{}\PYGZhy{}}
+\PYG{c+c1}{\PYGZsh{} Installs and configures nginx.}
+\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{hosts}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{webservers}
+\PYG{+w}{  }\PYG{n+nt}{become}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{true}
+\PYG{+w}{  }\PYG{n+nt}{vars}\PYG{p}{:}
+\PYG{+w}{    }\PYG{n+nt}{http\PYGZus{}port}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{80}
+\PYG{+w}{    }\PYG{n+nt}{max\PYGZus{}clients}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{200}
+\PYG{+w}{  }\PYG{n+nt}{tasks}\PYG{p}{:}
+\PYG{+w}{    }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Ensure nginx is at the latest version}
+\PYG{+w}{      }\PYG{n+nt}{ansible.builtin.apt}\PYG{p}{:}
+\PYG{+w}{        }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{nginx}
+\PYG{+w}{        }\PYG{n+nt}{state}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{latest}
+\PYG{+w}{        }\PYG{n+nt}{update\PYGZus{}cache}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{yes}
+\PYG{+w}{    }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Write the configuration}
+\PYG{+w}{      }\PYG{n+nt}{ansible.builtin.template}\PYG{p}{:}
+\PYG{+w}{        }\PYG{n+nt}{src}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{templates/nginx.conf.j2}
+\PYG{+w}{        }\PYG{n+nt}{dest}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{/etc/nginx/nginx.conf}
+\PYG{+w}{        }\PYG{n+nt}{mode}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}0644\PYGZsq{}}
+\PYG{+w}{      }\PYG{n+nt}{notify}\PYG{p}{:}
+\PYG{+w}{        }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Restart nginx}
+\PYG{+w}{  }\PYG{n+nt}{handlers}\PYG{p}{:}
+\PYG{+w}{    }\PYG{p+pIndicator}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nt}{name}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{Restart nginx}
+\PYG{+w}{      }\PYG{n+nt}{ansible.builtin.service}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{name=nginx state=restarted}
+\PYG{n+nn}{...}
+\end{MintedVerbatim}

@@ -1,0 +1,25 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{\PYGZpc{}YAML}\PYG{+w}{ }\PYG{l+m}{1.2}
+\PYG{n+nt}{\PYGZpc{}TAG}\PYG{+w}{ }\PYG{k+kt}{!e!}\PYG{+w}{ }\PYG{k+kt}{tag:example.com,2000:app/}
+\PYG{n+nn}{\PYGZhy{}\PYGZhy{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kt}{!e!config}
+\PYG{n+nt}{defaults}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nl}{\PYGZam{}defaults}
+\PYG{+w}{  }\PYG{n+nt}{adapter}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{postgres}
+\PYG{+w}{  }\PYG{n+nt}{host}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{localhost}
+\PYG{+w}{  }\PYG{n+nt}{timeout}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{5000}
+
+\PYG{n+nt}{development}\PYG{p}{:}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}\PYGZlt{}}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nv}{*defaults}
+\PYG{+w}{  }\PYG{n+nt}{database}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{dev\PYGZus{}db}
+
+\PYG{n+nt}{test}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nl}{\PYGZam{}test}
+\PYG{+w}{  }\PYG{n+nt}{\PYGZlt{}\PYGZlt{}}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nv}{*defaults}
+\PYG{+w}{  }\PYG{n+nt}{database}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{test\PYGZus{}db}
+\PYG{+w}{  }\PYG{n+nt}{binary}\PYG{p}{:}\PYG{+w}{ }\PYG{k+kt}{!!binary}\PYG{+w}{ }\PYG{p+pIndicator}{|}
+\PYG{+w}{    }\PYG{n+no}{R0lGODlhDAAMAIQAAP//9/X17unp5WZmZgAAAOfn515eXvPz7Y6OjuDg4J+fn5}
+\PYG{+w}{  }\PYG{n+nt}{set}\PYG{p}{:}\PYG{+w}{ }\PYG{k+kt}{!!set}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZob{}}\PYG{n+nv}{a}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{b}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{c}\PYG{p+pIndicator}{\PYGZcb{}}
+\PYG{+w}{  }\PYG{n+nt}{ordered}\PYG{p}{:}\PYG{+w}{ }\PYG{k+kt}{!!omap}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{one}\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{n+nv}{1}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{two}\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{n+nv}{2}\PYG{p+pIndicator}{]}
+\PYG{p+pIndicator}{?}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{complex key}
+\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{complex value}
+\PYG{p+pIndicator}{?}\PYG{+w}{ }\PYG{p+pIndicator}{[}\PYG{n+nv}{a}\PYG{p+pIndicator}{,}\PYG{+w}{ }\PYG{n+nv}{b}\PYG{p+pIndicator}{]}
+\PYG{p+pIndicator}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{sequence key}
+\end{MintedVerbatim}

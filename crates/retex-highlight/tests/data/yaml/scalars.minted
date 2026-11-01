@@ -1,0 +1,26 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n+nt}{plain}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{a plain scalar}
+\PYG{+w}{  }\PYG{l+lScalar+lScalarPlain}{continued on the next line}
+\PYG{+w}{  }\PYG{l+lScalar+lScalarPlain}{\PYGZsh{} not a comment here}
+\PYG{n+nt}{quoted}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}tab\PYGZbs{}tnewline\PYGZbs{}n}\PYG{n+nv}{ }\PYG{l+s}{unicode}\PYG{n+nv}{ }\PYG{l+s}{☺}\PYG{n+nv}{ }\PYG{l+s}{hex}\PYG{n+nv}{ }\PYG{l+s+se}{\PYGZbs{}x41}\PYG{n+nv}{ }\PYG{l+s}{bad}\PYG{n+nv}{ }\PYG{err}{\PYGZbs{}}\PYG{l+s}{q\PYGZdq{}}
+\PYG{n+nt}{single}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}it}\PYG{l+s+se}{\PYGZsq{}\PYGZsq{}}\PYG{l+s}{s}\PYG{n+nv}{ }\PYG{l+s+se}{\PYGZsq{}\PYGZsq{}}\PYG{l+s}{quoted}\PYG{l+s+se}{\PYGZsq{}\PYGZsq{}}\PYG{l+s}{\PYGZsq{}}
+\PYG{n+nt}{multi}\PYG{p}{:}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}first}\PYG{n+nv}{ }\PYG{l+s}{line}
+\PYG{+w}{  }\PYG{l+s}{second}\PYG{n+nv}{ }\PYG{l+s}{line\PYGZdq{}}
+\PYG{n+nt}{literal}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{|2+}
+\PYG{+w}{    }\PYG{n+no}{indented by four}
+
+\PYG{n+nt}{keep}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{|\PYGZhy{}}
+\PYG{+w}{  }\PYG{n+no}{text \PYGZsh{} not a comment}
+\PYG{+w}{  }\PYG{n+no}{more text}
+\PYG{n+nt}{folded}\PYG{p}{:}\PYG{+w}{ }\PYG{p+pIndicator}{\PYGZgt{}}
+\PYG{+w}{  }\PYG{n+no}{a}
+\PYG{+w}{   }\PYG{n+no}{b}
+
+\PYG{+w}{  }\PYG{n+no}{c}
+\PYG{n+nt}{number}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{3.14}
+\PYG{n+nt}{url}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{http://example.com:8080/a?b=c\PYGZsh{}frag}
+\PYG{n+nt}{time}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{12:30:45}
+\PYG{n+nt}{empty}\PYG{p}{:}
+\PYG{n+nt}{tilde}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{\PYGZti{}}
+\PYG{n+nt}{key with spaces: value}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{with colon}
+\end{MintedVerbatim}

@@ -1,0 +1,23 @@
+%YAML 1.2
+%TAG !e! tag:example.com,2000:app/
+--- !e!config
+defaults: &defaults
+  adapter: postgres
+  host: localhost
+  timeout: 5000
+
+development:
+  <<: *defaults
+  database: dev_db
+
+test: &test
+  <<: *defaults
+  database: test_db
+  binary: !!binary |
+    R0lGODlhDAAMAIQAAP//9/X17unp5WZmZgAAAOfn515eXvPz7Y6OjuDg4J+fn5
+  set: !!set {a, b, c}
+  ordered: !!omap [one: 1, two: 2]
+? complex key
+: complex value
+? [a, b]
+: sequence key
