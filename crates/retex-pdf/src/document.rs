@@ -72,6 +72,9 @@ pub struct Options {
     pub info: InfoOptions,
     /// Where object numbers come from (shared with the engine).
     pub counter: ObjCounter,
+    /// Small corrections outside the compatibility mode ([`crate::tidy`]):
+    /// page boxes inside the MediaBox.
+    pub tidy: bool,
 }
 
 /// An object given by the document's author (`\pdfextension obj`,
@@ -757,7 +760,12 @@ impl<W: Write> Document<W> {
         &mut self.extras
     }
 
-    /// The Info dictionary options.
+    /// The options the document is written with.
+    pub fn options(&self) -> &Options {
+        &self.opts
+    }
+
+    /// The Info dictionary's options, to change.
     pub fn info_mut(&mut self) -> &mut InfoOptions {
         &mut self.opts.info
     }
@@ -1461,7 +1469,11 @@ impl<W: Write> Document<W> {
         let (contents, page, resources, width, height) =
             (p.contents, p.page, p.resources, p.width, p.height);
         let fonts = p.fonts.clone();
-        let attr = std::mem::take(&mut p.attr);
+        let mut attr = std::mem::take(&mut p.attr);
+        if self.opts.tidy && !attr.is_empty() {
+            let bp = |v: i32| v as f64 / 65536.0 * 72.0 / 72.27;
+            attr = crate::tidy::page_boxes(&attr, [0.0, 0.0, bp(width), bp(height)]);
+        }
         let data = content.finish();
         // The previous page's content stream has been compressing while
         // this page was typeset; this one compresses during the next.

@@ -939,6 +939,7 @@ fn prepare_pass(
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,
+        tidy: friendly,
     }));
     if let Some(hook) = hook {
         // LaTeX's \document: the preamble is over.
@@ -2324,6 +2325,8 @@ struct LazyPdf {
     /// The directory of the PDF file if not the output directory (the
     /// current one when auxiliary files go under `.retex/`).
     pdf_dir: Option<std::path::PathBuf>,
+    /// Small corrections to the PDF, outside the compatibility mode.
+    tidy: bool,
 }
 
 impl LazyPdf {
@@ -2345,7 +2348,9 @@ impl LazyPdf {
             {
                 path.set_extension("pdf.draft");
             }
-            pdfout::PdfBackend::new(path, name)
+            let mut b = pdfout::PdfBackend::new(path, name);
+            b.tidy = self.tidy;
+            b
         })
     }
 }
