@@ -73,8 +73,8 @@ name = "tcolorbox-poster"
 source = "texlive:tcolorbox.doc"
 sha256 = "e095edf082fecc4afb3ea29f3621258b857b35286fd912afc86932b4aaffd427"
 main = "doc/latex/tcolorbox/tcolorbox-example-poster.tex"
-exclude = "lualatex exit 1: ! Package minted Error: You must invoke LaTeX with the -shell-escape flag."
-tags = ["ctan", "article", "tikz", "pgfplots", "pstricks", "biblatex", "babel", "tcolorbox", "minted", "cleveref", "tabularray", "hyperref", "xcolor", "amsthm", "tikz-heavy", "expl3", "figures"]
+args = ["-shell-escape"]
+tags = ["ctan", "article", "tikz", "pgfplots", "pstricks", "biblatex", "babel", "tcolorbox", "minted", "minted2", "cleveref", "tabularray", "hyperref", "xcolor", "amsthm", "tikz-heavy", "expl3", "figures"]
 
 [[entry]]
 name = "tabularray"
