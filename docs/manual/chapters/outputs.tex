@@ -37,6 +37,113 @@ our tests retex's tagged PDFs have the same structure as lualatex's and
 pass veraPDF's PDF/UA-2 profile. Tagging changes the layout a little
 and takes longer, as with lualatex, which is why it is not the default.
 
+\subsection{PDF for the press: PDF/X}
+\label{sec:pdfx}
+\index{PDF/X}\index{printing}
+
+Printers ask for a PDF/X: a PDF restricted to what a press can print
+the same everywhere~\cite{pdfx4}. It is in the colours of the inks, says
+for which paper it was made, and has nothing a press cannot use: no
+links, no forms, no JavaScript. A PDF made by \LaTeX{} is none of this
+on its own.
+\begin{shell}
+$ retex -output-format=pdf-x4 book.tex
+\end{shell}
+makes \file{book.pdf} a PDF/X-4, which is what most printers want today.
+\opt{-output-format=pdf-x1a} makes a PDF/X-1a instead, for printers whose
+workflow is older: it allows no RGB and no transparency at all.
+The PDF is for coated paper printed in offset (FOGRA39, the profile of
+the \pkg{colorprofiles} package) unless \opt{--output-intent=FILE.icc}
+names the CMYK profile your printer gives you.
+
+A document that says it is a PDF/X itself, with
+\begin{source}
+\DocumentMetadata{pdfstandard=X-4}
+\end{source}
+or with the \pkg{pdfx} package, is made one without the option:
+\LaTeX{} records the claim but leaves out most of what the standard
+asks for.
+
+\paragraph{What retex does for you.} You need no package: neither
+\pkg{pdfx} nor \cs{DocumentMetadata}. Once the last pass has written
+the PDF, retex rewrites it:
+\begin{itemize}
+  \item it adds what identifies a PDF/X: the output intent (the paper's
+    ICC profile), the version in the XMP metadata, \texttt{Trapped},
+    a TrimBox on every page (the page itself, unless you set one). If
+    the document has metadata of its own (from \pkg{pdfx},
+    \pkg{hyperref}, \cs{DocumentMetadata}), retex keeps it and adds what
+    is missing. An empty title (\pkg{hyperref} writes one when you give
+    none) becomes the name of the document;
+  \item it converts colour to CMYK through the paper's profile: text,
+    rules, drawings and shadings, and for PDF/X-1a images too. Gray and
+    black become black ink alone, so that small text stays sharp. A
+    PDF/X-4 keeps its images in RGB, tagged as sRGB, for the printer to
+    separate with the press's own settings, and its transparency, blended
+    in CMYK. A PDF/X-1a has its transparency flattened: the parts of the
+    page that transparent objects cover are drawn as CMYK images at
+    400~dpi, while the text and drawings above them stay as they were;
+  \item it takes out what a press cannot use: links, comments, form
+    fields, actions, JavaScript, transfer functions. A form field or a
+    stamp that is set to print is drawn into the page first, as a viewer
+    would print it. Bookmarks stay. Layers stay in a PDF/X-4. A PDF/X-1a
+    cannot have layers: those hidden by default are left out and the
+    others merged into the page;
+  \item it puts the page boxes inside the paper, and the TrimBox inside
+    the BleedBox.
+\end{itemize}
+Each of these changes that you can see is reported in a note: how many
+links went, which pictures were flattened.
+
+The PDF/X-4 that retex makes follows the Ghent Workgroup's
+specification (GWG~2022~\cite{gwg2022}), which printers check against,
+on top of the standard. The standard alone would let text and drawings
+stay in RGB tagged as sRGB. The GWG allows RGB only in images. We test
+retex's PDF/X against a printer's preflight tool, a commercial preflight tool,
+with its PDF/X profiles and the GWG's.
+
+\paragraph{What needs your care.} The conversion makes the file valid,
+not beautiful. These are for you to decide, and to check in a proof
+from your printer:
+\begin{itemize}
+  \item \emph{Colour.} An RGB colour that the paper cannot print, a
+    bright blue or green, comes out duller. Define the colours that
+    matter (a brand's) in CMYK, with the values your printer or your
+    designer gives: \verb|\definecolor{brand}{cmyk}{1,.45,0,.2}|. CMYK
+    colours are never changed.
+  \item \emph{Bleed and trim.} A picture or a background that runs to
+    the edge of the page must run 3~mm beyond it, since the paper is cut
+    after printing. Make the paper larger by the bleed on each side and
+    say where the page is cut:
+\begin{source}
+\pdfvariable pageattr{/TrimBox [8.504 8.504 428.03 306.14]
+                      /BleedBox [0 0 436.54 314.65]}
+\end{source}
+    (here for a 148\,mm by 105\,mm card with 3\,mm of bleed: the
+    numbers are in points, from the lower-left corner). Keep text 5~mm
+    inside the trim. Without a TrimBox, retex takes the whole page as
+    what is cut.
+  \item \emph{Small text and thin lines.} Text under 8\,pt should be in
+    black alone, not in a colour of several inks or in a ``rich black''
+    (black with cyan, magenta and yellow). Neither should white text
+    under 8\,pt on a coloured background, nor lines thinner than
+    0.25\,pt. On press, the inks do not land exactly on top of each
+    other.
+  \item \emph{Ink.} A very dark mixture (more than 300\% of ink in all)
+    does not dry. Keep dark colours to black with a little of the
+    others.
+  \item \emph{Images.} 300~pixels per inch at the size printed: a
+    picture of 1200 pixels across prints at 10\,cm. Images do not gain
+    detail on the way. PDF/X-1a does not allow JPEG~2000 images: use
+    JPEG or PNG.
+  \item \emph{Fonts.} Fonts are always embedded. Bitmap (Type~3) fonts,
+    which old \TeX{} fonts are without \pkg{cm-super} or Latin Modern,
+    print poorly: use OpenType fonts, as \pkg{fontspec} does.
+  \item \emph{What goes.} Links, forms and comments are gone from the
+    PDF/X. Keep the screen PDF for readers: make the PDF/X as a copy
+    for the printer.
+\end{itemize}
+
 \subsection{SyncTeX}
 \label{sec:synctex}
 \index{SyncTeX}
