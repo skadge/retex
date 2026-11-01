@@ -65,6 +65,13 @@ pub struct Options {
     /// The resolution of flattened transparency (PDF/X-1a), in dots per
     /// inch.
     pub dpi: f64,
+    /// Whether the file follows the Ghent Workgroup's specification
+    /// (GWG 2022) on top of ISO's, as most printers check: for PDF/X-4,
+    /// colour other than images in CMYK and transparency blended in CMYK
+    /// (images keep their RGB, tagged as sRGB); for both, gray drawn
+    /// with black ink. Without it a PDF/X-4 keeps its RGB, tagged as
+    /// sRGB, as the standard allows (and PDF/X-6 will build on).
+    pub gwg: bool,
 }
 
 /// The rewritten file and what happened to it.
@@ -104,6 +111,22 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
     notes.extend(press::clean(&mut t, opts.variant));
     match opts.variant {
         Variant::X4 => {
+            if opts.gwg {
+                let cmm = cmyk::Cmm::new(&opts.rgb_profile, &opts.output_profile)
+                    .map_err(|e| Error::Read(format!("colour profiles: {e}")))?;
+                let conv = cmyk::Conversion {
+                    images: false,
+                    gray_to_black: true,
+                    keep_groups: true,
+                };
+                // What is left in RGB is still a PDF/X-4 (tagged as sRGB
+                // below), only not what the Ghent Workgroup asks.
+                for p in cmyk::convert(&mut t, &cmm, conv) {
+                    notes.push(format!(
+                        "kept in RGB (the Ghent Workgroup asks for CMYK): {p}"
+                    ));
+                }
+            }
             rgb::tag(&mut t, &opts.rgb_profile);
         }
         Variant::X1a => {
@@ -127,7 +150,12 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
             }
             flatten::neutralize(&mut t);
             t.collect_garbage();
-            problems.extend(cmyk::convert(&mut t, &cmm));
+            let conv = cmyk::Conversion {
+                images: true,
+                gray_to_black: opts.gwg,
+                keep_groups: false,
+            };
+            problems.extend(cmyk::convert(&mut t, &cmm, conv));
         }
     }
     notes.extend(meta::identify(&mut t, opts));

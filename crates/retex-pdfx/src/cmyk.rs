@@ -67,6 +67,81 @@ impl Cmm {
     }
 }
 
+/// What colour is converted to: the output intent's CMYK, or gray (in
+/// soft masks, whose luminosity is what counts).
+#[derive(Clone, Copy)]
+pub struct To<'a> {
+    /// The conversion to CMYK; `None` for gray.
+    cmm: Option<&'a Cmm>,
+    /// Whether transparency groups stay (PDF/X-4), blended in the
+    /// target's space, or go with flattening (PDF/X-1a).
+    keep_groups: bool,
+}
+
+impl To<'_> {
+    /// The colour of RGB `c` in the target space.
+    fn color(self, c: [f64; 3]) -> Vec<f64> {
+        match self.cmm {
+            Some(m) => m.color(c).to_vec(),
+            None => vec![luminance(c)],
+        }
+    }
+
+    /// RGB pixels (3 bytes each) in the target space.
+    fn pixels(self, rgb: &[u8]) -> Vec<u8> {
+        match self.cmm {
+            Some(m) => m.pixels(rgb),
+            None => rgb
+                .chunks_exact(3)
+                .map(|p| {
+                    let c = [p[0], p[1], p[2]].map(|v| f64::from(v) / 255.0);
+                    (luminance(c) * 255.0).round() as u8
+                })
+                .collect(),
+        }
+    }
+
+    /// The device space of the target.
+    fn space(self) -> &'static [u8] {
+        if self.cmm.is_some() {
+            b"DeviceCMYK"
+        } else {
+            b"DeviceGray"
+        }
+    }
+
+    /// The operator that sets a colour of the target space, for filling
+    /// (`k`, `g`) or stroking (`K`, `G`).
+    fn op(self, fill: bool) -> &'static [u8] {
+        match (self.cmm.is_some(), fill) {
+            (true, true) => b"k",
+            (true, false) => b"K",
+            (false, true) => b"g",
+            (false, false) => b"G",
+        }
+    }
+}
+
+/// The gray of RGB `c` that a luminosity soft mask sees, rounded to a
+/// thousandth.
+fn luminance(c: [f64; 3]) -> f64 {
+    let y = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+    (y.clamp(0.0, 1.0) * 1000.0).round() / 1000.0
+}
+
+/// How the colour of a file is converted.
+#[derive(Clone, Copy, Debug)]
+pub struct Conversion {
+    /// Whether images are converted too (PDF/X-1a); otherwise they keep
+    /// their RGB, tagged as sRGB (the Ghent Workgroup's PDF/X-4).
+    pub images: bool,
+    /// Whether gray (and the default black) is drawn in CMYK black ink
+    /// rather than in DeviceGray, as the Ghent Workgroup wants.
+    pub gray_to_black: bool,
+    /// Whether transparency groups stay (PDF/X-4).
+    pub keep_groups: bool,
+}
+
 /// What a colour space is, for the conversion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -78,6 +153,8 @@ enum Kind {
     Cmyk,
     /// An uncoloured pattern over RGB: its colour components converted.
     PatternRgb,
+    /// Gray drawn as black ink (in content only).
+    GrayAsBlack,
     /// Patterns, Separation, DeviceN, Lab, Indexed: left as they are
     /// (Indexed and Separation spaces are converted where they are
     /// defined).
@@ -123,21 +200,35 @@ fn kind(t: &Table, cs: &Object) -> Kind {
 }
 
 /// The device space written for a space of kind `k`.
-fn device(k: Kind) -> Option<&'static [u8]> {
+fn device(k: Kind, to: To<'_>) -> Option<&'static [u8]> {
     match k {
-        Kind::Rgb => Some(b"DeviceCMYK"),
+        Kind::Rgb => Some(to.space()),
         Kind::Gray => Some(b"DeviceGray"),
-        Kind::Cmyk => Some(b"DeviceCMYK"),
+        Kind::Cmyk | Kind::GrayAsBlack => Some(b"DeviceCMYK"),
         Kind::Other | Kind::PatternRgb => None,
     }
 }
 
-/// Converts the colour of the whole file. Returns what could not be
-/// converted.
-pub fn convert(t: &mut Table, cmm: &Cmm) -> Vec<String> {
+/// Converts the colour of the whole file to CMYK through `cmm`, as
+/// `conv` says; soft masks to gray. Returns what could not be converted.
+pub fn convert(t: &mut Table, cmm: &Cmm, conv: Conversion) -> Vec<String> {
     let mut problems = BTreeSet::new();
+    let cmyk = To {
+        cmm: Some(cmm),
+        keep_groups: conv.keep_groups,
+    };
+    let gray = To {
+        cmm: None,
+        keep_groups: conv.keep_groups,
+    };
+    let masks = mask_objects(t);
     let streams = content_streams(t);
+    if conv.gray_to_black {
+        default_black(t);
+    }
     for (n, resources) in streams {
+        let in_mask = masks.contains(&n);
+        let to = if in_mask { gray } else { cmyk };
         let spaces = named_spaces(t, resources.as_ref());
         let Some(Entry::Stream { dict, data }) = t.get(n) else {
             continue;
@@ -147,13 +238,107 @@ pub fn convert(t: &mut Table, cmm: &Cmm) -> Vec<String> {
             continue;
         };
         let tokens = content::parse(&decoded);
-        let (tokens, changed) = convert_content(tokens, &spaces, cmm, &mut problems);
+        let black = conv.gray_to_black && !in_mask;
+        let (tokens, changed) = convert_content(tokens, &spaces, to, black, &mut problems);
         if changed {
             replace_stream(t, n, &content::write(&tokens));
         }
     }
-    convert_objects(t, cmm, &mut problems);
+    convert_objects(t, cmyk, gray, &masks, conv.images, &mut problems);
     problems.into_iter().collect()
+}
+
+/// Every page drawn from CMYK black: the colour a page starts with is
+/// DeviceGray black, which the Ghent Workgroup flags for text.
+fn default_black(t: &mut Table) {
+    let start = t.add_stream(Dict::default(), b"0 0 0 1 k 0 0 0 1 K\n");
+    for (n, page) in t.pages() {
+        let mut contents = vec![Object::Ref(start, 0)];
+        match page.get(b"Contents") {
+            Some(Object::Ref(c, _)) => match t.get(*c) {
+                Some(Entry::Plain(Object::Array(a))) => contents.extend(a.iter().cloned()),
+                _ => contents.push(Object::Ref(*c, 0)),
+            },
+            Some(Object::Array(a)) => contents.extend(a.iter().cloned()),
+            _ => continue,
+        }
+        if let Some(d) = t.get_mut(n).and_then(Entry::dict_mut) {
+            set(d, b"Contents", Object::Array(contents));
+        }
+    }
+}
+
+/// The objects that draw soft masks: the forms of `SMask` dictionaries
+/// (`/G`), and the forms, shadings, patterns and functions their
+/// resources name.
+fn mask_objects(t: &Table) -> BTreeSet<u32> {
+    let mut todo = Vec::new();
+    for e in t.objects.iter().flatten() {
+        let mut find = |d: &Dict| {
+            if matches!(
+                d.get(b"S").and_then(Object::as_name),
+                Some(b"Luminosity" | b"Alpha")
+            ) && let Some(Object::Ref(g, _)) = d.get(b"G")
+            {
+                todo.push(*g);
+            }
+        };
+        fn walk(o: &Object, f: &mut dyn FnMut(&Dict)) {
+            match o {
+                Object::Dict(d) => {
+                    f(d);
+                    d.0.iter().for_each(|(_, v)| walk(v, f));
+                }
+                Object::Array(a) => a.iter().for_each(|v| walk(v, f)),
+                _ => {}
+            }
+        }
+        match e {
+            Entry::Plain(o) => walk(o, &mut find),
+            Entry::Stream { dict, .. } => walk(&Object::Dict(dict.clone()), &mut find),
+        }
+    }
+    let mut out = BTreeSet::new();
+    while let Some(n) = todo.pop() {
+        if !out.insert(n) {
+            continue;
+        }
+        let Some(d) = t.get(n).and_then(Entry::dict) else {
+            continue;
+        };
+        // A shading's or a pattern's function, a pattern's shading.
+        for k in [&b"Function"[..], b"Shading"] {
+            match d.get(k) {
+                Some(Object::Ref(m, _)) => todo.push(*m),
+                Some(Object::Array(a)) => {
+                    todo.extend(a.iter().filter_map(|v| match v {
+                        Object::Ref(m, _) => Some(*m),
+                        _ => None,
+                    }));
+                }
+                _ => {}
+            }
+        }
+        let Some(res) = d.get(b"Resources").and_then(|r| t.dict(r)) else {
+            continue;
+        };
+        for k in [&b"XObject"[..], b"Shading", b"Pattern"] {
+            if let Some(x) = res.get(k).and_then(|x| t.dict(x)) {
+                for (_, v) in &x.0 {
+                    if let Object::Ref(m, _) = v {
+                        // Forms only, not images.
+                        let image = t.get(*m).and_then(Entry::dict).is_some_and(|d| {
+                            d.get(b"Subtype").and_then(Object::as_name) == Some(b"Image")
+                        });
+                        if !image {
+                            todo.push(*m);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Replaces the data of stream `n` by `data`, compressed.
@@ -241,7 +426,8 @@ fn named_spaces(t: &Table, res: Option<&Object>) -> BTreeMap<Vec<u8>, Kind> {
 fn convert_content(
     tokens: Vec<Token>,
     spaces: &BTreeMap<Vec<u8>, Kind>,
-    cmm: &Cmm,
+    to: To<'_>,
+    black: bool,
     problems: &mut BTreeSet<String>,
 ) -> (Vec<Token>, bool) {
     let space_kind = |o: &Object| match o.as_name() {
@@ -257,7 +443,7 @@ fn convert_content(
     let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
     let mut operands: Vec<Token> = Vec::new();
     let mut changed = false;
-    let push_cmyk = |out: &mut Vec<Token>, c: [f64; 4]| {
+    let push_cmyk = |out: &mut Vec<Token>, c: Vec<f64>| {
         for v in c {
             out.push(Token::Operand(number(v)));
         }
@@ -283,30 +469,52 @@ fn convert_content(
             b"Q" => state = saved.pop().unwrap_or((Kind::Gray, Kind::Gray)),
             b"rg" | b"RG" => {
                 if let Some(c) = content::numbers(&operands).filter(|c| c.len() == 3) {
-                    push_cmyk(&mut out, cmm.color([c[0], c[1], c[2]]));
-                    out.push(Token::Op(if op == b"rg" {
-                        b"k".to_vec()
-                    } else {
-                        b"K".to_vec()
-                    }));
+                    push_cmyk(&mut out, to.color([c[0], c[1], c[2]]));
+                    out.push(Token::Op(to.op(op == b"rg").to_vec()));
                     operands.clear();
                     changed = true;
+                    let k = if to.cmm.is_some() {
+                        Kind::Cmyk
+                    } else {
+                        Kind::Gray
+                    };
                     if op == b"rg" {
+                        state.0 = k;
+                    } else {
+                        state.1 = k;
+                    }
+                    continue;
+                }
+            }
+            b"g" | b"G" => {
+                let fill = op == b"g";
+                if black && let Some(c) = content::numbers(&operands).filter(|c| c.len() == 1) {
+                    push_cmyk(&mut out, vec![0.0, 0.0, 0.0, (1.0 - c[0]).clamp(0.0, 1.0)]);
+                    out.push(Token::Op(if fill { b"k".to_vec() } else { b"K".to_vec() }));
+                    operands.clear();
+                    changed = true;
+                    if fill {
                         state.0 = Kind::Cmyk;
                     } else {
                         state.1 = Kind::Cmyk;
                     }
                     continue;
                 }
+                if fill {
+                    state.0 = Kind::Gray;
+                } else {
+                    state.1 = Kind::Gray;
+                }
             }
-            b"g" => state.0 = Kind::Gray,
-            b"G" => state.1 = Kind::Gray,
             b"k" => state.0 = Kind::Cmyk,
             b"K" => state.1 = Kind::Cmyk,
             b"cs" | b"CS" => {
                 if let Some(Token::Operand(o)) = operands.last() {
-                    let k = space_kind(o);
-                    if let Some(dev) = device(k)
+                    let mut k = space_kind(o);
+                    if black && k == Kind::Gray {
+                        k = Kind::GrayAsBlack;
+                    }
+                    if let Some(dev) = device(k, to)
                         && o.as_name() != Some(dev)
                     {
                         operands.pop();
@@ -327,10 +535,19 @@ fn convert_content(
                     (Kind::PatternRgb, Some(Token::Operand(Object::Name(_)))) => operands.pop(),
                     _ => None,
                 };
+                if k == Kind::GrayAsBlack
+                    && let Some(c) = content::numbers(&operands).filter(|c| c.len() == 1)
+                {
+                    push_cmyk(&mut out, vec![0.0, 0.0, 0.0, (1.0 - c[0]).clamp(0.0, 1.0)]);
+                    out.push(Token::Op(op));
+                    operands.clear();
+                    changed = true;
+                    continue;
+                }
                 if matches!(k, Kind::Rgb | Kind::PatternRgb)
                     && let Some(c) = content::numbers(&operands).filter(|c| c.len() == 3)
                 {
-                    push_cmyk(&mut out, cmm.color([c[0], c[1], c[2]]));
+                    push_cmyk(&mut out, to.color([c[0], c[1], c[2]]));
                     out.extend(pattern);
                     out.push(Token::Op(op));
                     operands.clear();
@@ -367,7 +584,14 @@ fn number(v: f64) -> Object {
 }
 
 /// Images, colour space resources, shadings and transparency groups.
-fn convert_objects(t: &mut Table, cmm: &Cmm, problems: &mut BTreeSet<String>) {
+fn convert_objects(
+    t: &mut Table,
+    cmyk: To<'_>,
+    gray: To<'_>,
+    masks: &BTreeSet<u32>,
+    images: bool,
+    problems: &mut BTreeSet<String>,
+) {
     // Indirect colour spaces (ICC-based arrays shared by references) are
     // replaced where they are used, so the walk sees every use.
     let spaces = space_dicts(t);
@@ -375,15 +599,19 @@ fn convert_objects(t: &mut Table, cmm: &Cmm, problems: &mut BTreeSet<String>) {
         let Some(e) = t.objects[n].take() else {
             continue;
         };
+        let in_mask = masks.contains(&(n as u32));
+        let to = if in_mask { gray } else { cmyk };
         let e = match e {
             Entry::Plain(Object::Dict(mut d)) if spaces.contains(&(n as u32)) => {
-                convert_spaces(t, &mut d, cmm, problems);
+                convert_spaces(t, &mut d, to, problems);
                 Entry::Plain(Object::Dict(d))
             }
             Entry::Stream { mut dict, data } => {
                 let is_image = dict.get(b"Subtype").and_then(Object::as_name) == Some(b"Image");
-                if is_image {
-                    match convert_image(t, &mut dict, &data, cmm) {
+                if is_image && !images {
+                    Entry::Stream { dict, data }
+                } else if is_image {
+                    match convert_image(t, &mut dict, &data, to) {
                         Ok(Some(new)) => Entry::Stream { dict, data: new },
                         Ok(None) => Entry::Stream { dict, data },
                         Err(p) => {
@@ -392,13 +620,13 @@ fn convert_objects(t: &mut Table, cmm: &Cmm, problems: &mut BTreeSet<String>) {
                         }
                     }
                 } else {
-                    convert_dict(t, &mut dict, cmm, problems);
+                    convert_dict(t, &mut dict, to, problems);
                     Entry::Stream { dict, data }
                 }
             }
             Entry::Plain(mut o) => {
                 if let Object::Dict(d) = &mut o {
-                    convert_dict(t, d, cmm, problems);
+                    convert_dict(t, d, to, problems);
                 }
                 Entry::Plain(o)
             }
@@ -409,7 +637,7 @@ fn convert_objects(t: &mut Table, cmm: &Cmm, problems: &mut BTreeSet<String>) {
 
 /// A dictionary's colour: a resource dictionary's colour spaces, a
 /// shading's, a transparency group's.
-fn convert_dict(t: &Table, d: &mut Dict, cmm: &Cmm, problems: &mut BTreeSet<String>) {
+fn convert_dict(t: &Table, d: &mut Dict, to: To<'_>, problems: &mut BTreeSet<String>) {
     // A shading.
     if d.get(b"ShadingType").is_some()
         && let Some(cs) = d.get(b"ColorSpace").cloned()
@@ -419,7 +647,7 @@ fn convert_dict(t: &Table, d: &mut Dict, cmm: &Cmm, problems: &mut BTreeSet<Stri
             match d
                 .get(b"Function")
                 .cloned()
-                .map(|f| convert_function(t, &f, cmm))
+                .map(|f| convert_function(t, &f, to))
             {
                 Some(Some(f)) => set(d, b"Function", f),
                 Some(None) => {
@@ -433,7 +661,7 @@ fn convert_dict(t: &Table, d: &mut Dict, cmm: &Cmm, problems: &mut BTreeSet<Stri
                 && let Some(c) = bg.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
                 && c.len() == 3
             {
-                let c = cmm.color([c[0], c[1], c[2]]);
+                let c = to.color([c[0], c[1], c[2]]);
                 set(
                     d,
                     b"Background",
@@ -441,25 +669,42 @@ fn convert_dict(t: &Table, d: &mut Dict, cmm: &Cmm, problems: &mut BTreeSet<Stri
                 );
             }
         }
-        if let Some(dev) = device(k) {
+        if let Some(dev) = device(k, to) {
             set(d, b"ColorSpace", name(dev));
         }
     }
-    // A transparency group's blending space (groups go with flattening).
+    // A transparency group's blending space: the target's (groups go
+    // with flattening for PDF/X-1a).
     if d.get(b"S").and_then(Object::as_name) == Some(b"Transparency") {
-        remove(d, b"CS");
+        if to.keep_groups {
+            set(d, b"CS", name(to.space()));
+        } else {
+            remove(d, b"CS");
+        }
+    }
+    // A luminosity soft mask's backdrop, in its group's space (gray).
+    if d.get(b"S").and_then(Object::as_name) == Some(b"Luminosity")
+        && let Some(Object::Array(bc)) = d.get(b"BC").cloned()
+        && let Some(c) = bc.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
+        && c.len() == 3
+    {
+        set(
+            d,
+            b"BC",
+            Object::Array(vec![number(luminance([c[0], c[1], c[2]]))]),
+        );
     }
     // Inside: a resource dictionary's colour spaces (a `ColorSpace`
     // whose value is a dictionary), and nested dictionaries (inline
     // resources, their shadings and patterns).
     for (k, v) in &mut d.0 {
         match v {
-            Object::Dict(inner) if k == b"ColorSpace" => convert_spaces(t, inner, cmm, problems),
-            Object::Dict(inner) => convert_dict(t, inner, cmm, problems),
+            Object::Dict(inner) if k == b"ColorSpace" => convert_spaces(t, inner, to, problems),
+            Object::Dict(inner) => convert_dict(t, inner, to, problems),
             Object::Array(a) => {
                 for v in a {
                     if let Object::Dict(inner) = v {
-                        convert_dict(t, inner, cmm, problems);
+                        convert_dict(t, inner, to, problems);
                     }
                 }
             }
@@ -469,10 +714,10 @@ fn convert_dict(t: &Table, d: &mut Dict, cmm: &Cmm, problems: &mut BTreeSet<Stri
 }
 
 /// The entries of a colour space resource dictionary, for CMYK output.
-fn convert_spaces(t: &Table, cs: &mut Dict, cmm: &Cmm, problems: &mut BTreeSet<String>) {
+fn convert_spaces(t: &Table, cs: &mut Dict, to: To<'_>, problems: &mut BTreeSet<String>) {
     remove(cs, b"DefaultRGB");
     for (_, v) in &mut cs.0 {
-        *v = convert_space(t, v, cmm, problems);
+        *v = convert_space(t, v, to, problems);
     }
 }
 
@@ -509,9 +754,9 @@ fn space_dicts(t: &Table) -> BTreeSet<u32> {
 }
 
 /// A colour space written for CMYK output.
-fn convert_space(t: &Table, v: &Object, cmm: &Cmm, problems: &mut BTreeSet<String>) -> Object {
+fn convert_space(t: &Table, v: &Object, to: To<'_>, problems: &mut BTreeSet<String>) -> Object {
     let k = kind(t, v);
-    if let Some(dev) = device(k) {
+    if let Some(dev) = device(k, to) {
         return name(dev);
     }
     let Some(Object::Array(a)) = t.resolve(v) else {
@@ -523,7 +768,7 @@ fn convert_space(t: &Table, v: &Object, cmm: &Cmm, problems: &mut BTreeSet<Strin
             let bk = kind(t, &base);
             if bk != Kind::Rgb {
                 let mut a = a.clone();
-                if let Some(dev) = device(bk) {
+                if let Some(dev) = device(bk, to) {
                     a[1] = name(dev);
                 }
                 return Object::Array(a);
@@ -532,35 +777,35 @@ fn convert_space(t: &Table, v: &Object, cmm: &Cmm, problems: &mut BTreeSet<Strin
                 problems.insert("an indexed colour space's table is not read".into());
                 return v.clone();
             };
-            let cmyk = cmm.pixels(&table);
+            let converted = to.pixels(&table);
             let mut hex = b"<".to_vec();
-            for b in cmyk {
+            for b in converted {
                 hex.extend_from_slice(format!("{b:02X}").as_bytes());
             }
             hex.push(b'>');
             Object::Array(vec![
                 name(b"Indexed"),
-                name(b"DeviceCMYK"),
+                name(to.space()),
                 a.get(2).cloned().unwrap_or(Object::Int(0)),
                 Object::String(hex),
             ])
         }
         Some(b"Pattern") if a.len() == 2 => Object::Array(vec![
             name(b"Pattern"),
-            convert_space(t, &a[1], cmm, problems),
+            convert_space(t, &a[1], to, problems),
         ]),
         Some(b"Separation" | b"DeviceN") => {
             // The alternate space and its tint transform.
             let mut a = a.clone();
             let alt = kind(t, a.get(2).unwrap_or(&Object::Null));
             if alt == Kind::Rgb {
-                if let Some(f) = a.get(3).and_then(|f| convert_function(t, f, cmm)) {
-                    a[2] = name(b"DeviceCMYK");
+                if let Some(f) = a.get(3).and_then(|f| convert_function(t, f, to)) {
+                    a[2] = name(to.space());
                     a[3] = f;
                 } else {
                     problems.insert("a spot colour's RGB alternate is not converted".into());
                 }
-            } else if let Some(dev) = device(alt) {
+            } else if let Some(dev) = device(alt, to) {
                 a[2] = name(dev);
             }
             Object::Array(a)
@@ -594,7 +839,7 @@ fn lookup_bytes(t: &Table, l: &Object) -> Option<Vec<u8>> {
 
 /// A function giving RGB as one giving CMYK: exponential functions
 /// (their two ends converted) and stitching functions of them.
-fn convert_function(t: &Table, f: &Object, cmm: &Cmm) -> Option<Object> {
+fn convert_function(t: &Table, f: &Object, to: To<'_>) -> Option<Object> {
     let d = t.dict(f)?;
     if matches!(f, Object::Ref(n, _) if matches!(t.get(*n), Some(Entry::Stream { .. }))) {
         // Sampled and PostScript functions are streams.
@@ -614,9 +859,9 @@ fn convert_function(t: &Table, f: &Object, cmm: &Cmm) -> Option<Object> {
                     _ => None,
                 }
             };
-            let c0 = cmm.color(end(b"C0", 0.0)?);
-            let c1 = cmm.color(end(b"C1", 1.0)?);
-            let arr = |c: [f64; 4]| Object::Array(c.iter().map(|&v| number(v)).collect());
+            let c0 = to.color(end(b"C0", 0.0)?);
+            let c1 = to.color(end(b"C1", 1.0)?);
+            let arr = |c: Vec<f64>| Object::Array(c.iter().map(|&v| number(v)).collect());
             set(&mut d, b"C0", arr(c0));
             set(&mut d, b"C1", arr(c1));
             remove(&mut d, b"Range");
@@ -627,7 +872,7 @@ fn convert_function(t: &Table, f: &Object, cmm: &Cmm) -> Option<Object> {
             else {
                 return None;
             };
-            let fs: Option<Vec<Object>> = fs.iter().map(|f| convert_function(t, f, cmm)).collect();
+            let fs: Option<Vec<Object>> = fs.iter().map(|f| convert_function(t, f, to)).collect();
             set(&mut d, b"Functions", Object::Array(fs?));
             remove(&mut d, b"Range");
             Some(Object::Dict(d))
@@ -642,7 +887,7 @@ fn convert_image(
     t: &Table,
     dict: &mut Dict,
     data: &[u8],
-    cmm: &Cmm,
+    to: To<'_>,
 ) -> Result<Option<Vec<u8>>, String> {
     if dict
         .get(b"ImageMask")
@@ -653,20 +898,6 @@ fn convert_image(
     let Some(cs) = dict.get(b"ColorSpace").cloned() else {
         return Ok(None);
     };
-    let k = kind(t, &cs);
-    if k != Kind::Rgb {
-        // ICC-based gray and CMYK become device spaces; indexed and
-        // separation spaces are converted where they are.
-        let mut problems = BTreeSet::new();
-        let new = convert_space(t, &cs, cmm, &mut problems);
-        if new != cs {
-            set(dict, b"ColorSpace", new);
-        }
-        return match problems.into_iter().next() {
-            Some(p) => Err(p),
-            None => Ok(None),
-        };
-    }
     let filters = match dict.get(b"Filter") {
         Some(Object::Name(n)) => vec![n.clone()],
         Some(Object::Array(a)) => a
@@ -675,12 +906,12 @@ fn convert_image(
             .collect(),
         _ => Vec::new(),
     };
-    if filters
-        .iter()
-        .any(|f| matches!(f.as_slice(), b"DCTDecode" | b"JPXDecode"))
-    {
-        return Err("an RGB JPEG image is not converted (convert it to CMYK beforehand)".into());
+    if filters.iter().any(|f| f == b"JPXDecode") {
+        return Err(
+            "a JPEG 2000 image is not allowed in a PDF/X-1a (include it as JPEG or PNG)".into(),
+        );
     }
+    let jpeg = filters.iter().any(|f| f == b"DCTDecode");
     let bpc = dict
         .get(b"BitsPerComponent")
         .and_then(Object::as_i64)
@@ -695,6 +926,50 @@ fn convert_image(
         .and_then(Object::as_i64)
         .unwrap_or(0)
         .max(0) as usize;
+    let k = kind(t, &cs);
+    if k != Kind::Rgb {
+        // ICC-based gray and CMYK become device spaces; indexed and
+        // separation spaces are converted where they are.
+        let mut problems = BTreeSet::new();
+        let new = convert_space(t, &cs, to, &mut problems);
+        if new != cs {
+            set(dict, b"ColorSpace", new);
+        }
+        if let Some(p) = problems.into_iter().next() {
+            return Err(p);
+        }
+        // 16 bits per component: PDF 1.3 has 8 at most.
+        if bpc == 16 && !jpeg {
+            let raw = retex_image::pdf::filter::decode(dict, data)
+                .map_err(|_| "a 16-bit image could not be decoded".to_owned())?;
+            let high: Vec<u8> = raw.chunks_exact(2).map(|c| c[0]).collect();
+            set(dict, b"BitsPerComponent", Object::Int(8));
+            remove(dict, b"DecodeParms");
+            set(dict, b"Filter", name(b"FlateDecode"));
+            return Ok(Some(deflate(&high)));
+        }
+        return Ok(None);
+    }
+    if jpeg {
+        if filters.len() > 1 {
+            return Err("an RGB JPEG image with other filters is not converted".into());
+        }
+        let rgb = decode_jpeg(data)
+            .filter(|p| p.len() >= w * h * 3)
+            .ok_or_else(|| "an RGB JPEG image could not be decoded".to_owned())?;
+        let px = to.pixels(&rgb[..w * h * 3]);
+        set(dict, b"ColorSpace", name(to.space()));
+        set(dict, b"BitsPerComponent", Object::Int(8));
+        remove(dict, b"DecodeParms");
+        remove(dict, b"Decode");
+        if to.cmm.is_some()
+            && let Some(j) = cmyk_jpeg(&px, w as u32, h as u32)
+        {
+            return Ok(Some(j));
+        }
+        set(dict, b"Filter", name(b"FlateDecode"));
+        return Ok(Some(deflate(&px)));
+    }
     let raw = retex_image::pdf::filter::decode(dict, data)
         .map_err(|_| "an RGB image could not be decoded".to_owned())?;
     let rgb: Vec<u8> = match bpc {
@@ -706,14 +981,44 @@ fn convert_image(
             ));
         }
     };
-    let cmyk = cmm.pixels(&rgb);
-    use std::io::Write as _;
-    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-    let _ = z.write_all(&cmyk);
-    set(dict, b"ColorSpace", name(b"DeviceCMYK"));
+    let px = to.pixels(&rgb);
+    set(dict, b"ColorSpace", name(to.space()));
     set(dict, b"BitsPerComponent", Object::Int(8));
     set(dict, b"Filter", name(b"FlateDecode"));
     remove(dict, b"DecodeParms");
     remove(dict, b"Decode");
-    Ok(Some(z.finish().unwrap_or_default()))
+    Ok(Some(deflate(&px)))
+}
+
+/// `data` compressed with Flate.
+fn deflate(data: &[u8]) -> Vec<u8> {
+    use std::io::Write as _;
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    let _ = z.write_all(data);
+    z.finish().unwrap_or_default()
+}
+
+/// The RGB pixels of JPEG `data`.
+fn decode_jpeg(data: &[u8]) -> Option<Vec<u8>> {
+    use zune_core::colorspace::ColorSpace;
+    use zune_core::options::DecoderOptions;
+    let opts = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut d = zune_jpeg::JpegDecoder::new_with_options(std::io::Cursor::new(data), opts);
+    d.decode().ok()
+}
+
+/// CMYK pixels `cmyk` (`w` by `h`) as a JPEG, stored inverted as
+/// Adobe's CMYK JPEGs are (readers invert them back).
+pub fn cmyk_jpeg(cmyk: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
+    let inverted: Vec<u8> = cmyk.iter().map(|v| 255 - v).collect();
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 92)
+        .encode(
+            &inverted,
+            u16::try_from(w).ok()?,
+            u16::try_from(h).ok()?,
+            jpeg_encoder::ColorType::Cmyk,
+        )
+        .ok()?;
+    Some(jpeg)
 }

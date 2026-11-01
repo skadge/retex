@@ -78,6 +78,11 @@ fn pdf_x4_identification_and_rgb_tagged_as_srgb() {
     let rgb = get(cs.as_dict().unwrap().get(b"DefaultRGB").unwrap());
     let Object::Array(rgb) = &*rgb else { panic!() };
     assert_eq!(rgb[0], Object::Name(b"ICCBased".to_vec()));
+    // Text and drawings in CMYK, as the Ghent Workgroup asks: black in
+    // black ink alone.
+    let content = page_content(&pdf, 1);
+    assert!(!content.contains(" rg\n"), "{content}");
+    assert!(content.contains("0 0 0 1 k\n"), "{content}");
 
     // An unknown variant is reported.
     let messages = build(&dir, "x9", DOC, &["--output-format=pdf-x9"]);
@@ -86,6 +91,28 @@ fn pdf_x4_identification_and_rgb_tagged_as_srgb() {
         "{messages}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The content of page `n` of `pdf`, all its streams.
+fn page_content(pdf: &PdfFile, n: u32) -> String {
+    let page = pdf.page(n).unwrap();
+    let refs = match page.dict.get(b"Contents").unwrap() {
+        Object::Array(a) => a.clone(),
+        c => match &*pdf.resolve(c).unwrap() {
+            Object::Array(a) => a.clone(),
+            _ => vec![c.clone()],
+        },
+    };
+    let mut out = String::new();
+    for r in refs {
+        let Object::Ref(c, _) = r else { panic!() };
+        let Object::Stream(s) = &*pdf.get(c).unwrap() else {
+            panic!()
+        };
+        out += &String::from_utf8_lossy(&pdf.decode_stream(s).unwrap());
+        out.push('\n');
+    }
+    out
 }
 
 /// Whether `o` (or anything in it) names an RGB colour space, or is
@@ -154,17 +181,26 @@ fn pdf_x1a_cmyk_and_no_transparency() {
         Some(&Object::String(b"(PDF/X-1:2001)".to_vec()))
     );
     // The page draws in CMYK: `k`, never `rg`.
-    let page = pdf.page(1).unwrap();
-    let Some(Object::Ref(c, _)) = page.dict.get(b"Contents") else {
-        panic!()
-    };
-    let Object::Stream(s) = &*pdf.get(*c).unwrap() else {
-        panic!()
-    };
-    let content = String::from_utf8_lossy(&pdf.decode_stream(s).unwrap()).into_owned();
+    let content = page_content(&pdf, 1);
     assert!(
         content.contains(" k\n") && !content.contains(" rg\n"),
         "{content}"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_document_that_claims_pdf_x4_is_made_one() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-claim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = format!("\\DocumentMetadata{{pdfstandard=X-4}}\n{DOC}");
+    let messages = build(&dir, "claim", &doc, &[]);
+    assert!(!messages.contains("error"), "{messages}");
+    let data = std::fs::read(dir.join("claim.pdf")).unwrap();
+    assert!(data.starts_with(b"%PDF-1.6\n"), "{messages}");
+    let pdf = PdfFile::parse(&data).unwrap();
+    let root = pdf.resolve(pdf.trailer().get(b"Root").unwrap()).unwrap();
+    assert!(root.as_dict().unwrap().get(b"OutputIntents").is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }

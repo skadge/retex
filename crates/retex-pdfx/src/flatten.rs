@@ -646,19 +646,9 @@ fn xobject_regions(t: &Table, n: u32) -> Vec<Rect> {
 /// The JPEG has an Adobe marker, and CMYK in such a JPEG is stored
 /// inverted (Photoshop's convention, which PDF readers follow).
 fn image_stream(t: &mut Table, mut d: Dict, cmyk: &[u8], w: u32, h: u32) -> u32 {
-    let inverted: Vec<u8> = cmyk.iter().map(|v| 255 - v).collect();
-    let mut jpeg = Vec::new();
-    let encoded = u16::try_from(w)
-        .ok()
-        .zip(u16::try_from(h).ok())
-        .is_some_and(|(w, h)| {
-            jpeg_encoder::Encoder::new(&mut jpeg, 92)
-                .encode(&inverted, w, h, jpeg_encoder::ColorType::Cmyk)
-                .is_ok()
-        });
-    if !encoded {
+    let Some(jpeg) = crate::cmyk::cmyk_jpeg(cmyk, w, h) else {
         return t.add_stream(d, cmyk);
-    }
+    };
     set(&mut d, b"Filter", name(b"DCTDecode"));
     t.add(Entry::Stream {
         dict: d,

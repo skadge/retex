@@ -1062,6 +1062,8 @@ dependencies = [
  "retex-image",
  "retex-svg",
  "thiserror",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

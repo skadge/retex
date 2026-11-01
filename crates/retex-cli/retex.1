@@ -370,11 +370,16 @@ what identifies a PDF/X (the version in its XMP metadata,
 \fBTrapped\fR, an output intent with its ICC profile, a TrimBox on each
 page) and is written again; metadata the document wrote itself (with
 the \fBpdfx\fR package or \fB\\DocumentMetadata\fR) is kept and
-completed. For PDF/X-4, RGB colour is tagged as sRGB. For PDF/X-1a,
-colour is converted to CMYK through the output intent's profile
-(neutral grays and black to black ink alone), and transparency is
-flattened: what transparent objects cover is drawn as CMYK images at
-400 dpi, while text and drawings above them stay as they are.
+completed. Links, comments, form fields, actions and JavaScript are
+taken out (what prints of them is drawn into the page). Colour is
+converted to CMYK through the output intent's profile (gray and black
+to black ink alone): for PDF/X-4 all but images, which stay RGB tagged
+as sRGB, as the Ghent Workgroup's GWG 2022 specification asks; for
+PDF/X-1a images too, and transparency is flattened: what transparent
+objects cover is drawn as CMYK images at 400 dpi, while text and
+drawings above them stay as they are. A document that claims to be a
+PDF/X-4 or a PDF/X-1a itself (\fB\\DocumentMetadata{pdfstandard=X-4}\fR,
+the \fBpdfx\fR package) is made one without the option.
 .B pdf\-ua
 is \fB\-\-accessible\fR.
 .TP

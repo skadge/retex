@@ -21,4 +21,6 @@ resvg.workspace = true
 flate2.workspace = true
 jpeg-encoder.workspace = true
 moxcms.workspace = true
+zune-core.workspace = true
+zune-jpeg.workspace = true
 thiserror.workspace = true

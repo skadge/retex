@@ -5,6 +5,12 @@
 //! The output intent is TeX Live's `FOGRA39L_coated.icc` (from the
 //! colorprofiles package, free to embed) unless `--output-intent=FILE.icc`
 //! names another profile; device RGB is taken as sRGB (`sRGB.icc`).
+//!
+//! A document that claims to be a PDF/X-4 or a PDF/X-1a itself (with
+//! `\DocumentMetadata{pdfstandard=X-4}`, or the pdfx package), without
+//! the command-line option, is made one too: the claim is in its XMP
+//! metadata (or, for PDF/X-1a, its Info dictionary), and the kernel and
+//! pdfx leave out much of what the standard needs.
 
 use std::path::Path;
 
@@ -14,13 +20,59 @@ use retex_pdfx::{Options, Variant};
 
 use crate::cmdline::Args;
 
-/// Whether a PDF/X is asked for.
-pub fn wanted(args: &Args) -> bool {
-    args.pdfx.is_some()
+/// The PDF/X variant asked for: by the command line, or claimed by the
+/// document (`pdf`, as written).
+pub fn wanted(args: &Args, pdf: &Path) -> Option<String> {
+    if let Some(v) = &args.pdfx {
+        return Some(v.clone());
+    }
+    claimed(&std::fs::read(pdf).ok()?).map(|v| v.name().to_owned())
 }
 
-/// Makes `pdf` a PDF/X as `args` ask; returns what to report.
-pub fn make(pdf: &Path, args: &Args, main: &str) -> Vec<Diagnostic> {
+/// The PDF/X variant PDF `data` claims to be, if retex makes that one.
+fn claimed(data: &[u8]) -> Option<Variant> {
+    use retex_image::pdf::{Object, PdfFile};
+    // Cheap first: the key, in an uncompressed XMP packet or in the Info
+    // dictionary, or anywhere compressed (the kernel compresses its
+    // packet unless told otherwise).
+    let file = PdfFile::parse(data).ok()?;
+    let mut texts = Vec::new();
+    let root = file.trailer().get(b"Root").cloned()?;
+    let catalog = file.resolve(&root)?;
+    if let Some(m) = catalog.as_dict().and_then(|c| c.get(b"Metadata"))
+        && let Some(Object::Stream(s)) = file.resolve(m).as_deref()
+        && let Ok(x) = retex_image::pdf::filter::decode(&s.dict, file.stream_data(s))
+    {
+        texts.push(String::from_utf8_lossy(&x).into_owned());
+    }
+    if let Some(i) = file.trailer().get(b"Info").cloned()
+        && let Some(info) = file.resolve(&i)
+        && let Some(Object::String(v)) = info.as_dict().and_then(|d| d.get(b"GTS_PDFXVersion"))
+    {
+        texts.push(format!("GTS_PDFXVersion>{}<", String::from_utf8_lossy(v)));
+    }
+    // The key is named in schema declarations too (the kernel's packet
+    // declares it for PDF/A): every occurrence is looked at.
+    for x in texts {
+        for (at, _) in x.match_indices("GTS_PDFXVersion") {
+            let v: String = x[at + "GTS_PDFXVersion".len()..]
+                .trim_start_matches(['>', '=', '"', ' '])
+                .chars()
+                .take_while(|c| !matches!(c, '<' | '"' | ')'))
+                .collect();
+            match v.trim() {
+                "PDF/X-4" => return Some(Variant::X4),
+                v if v.starts_with("PDF/X-1") => return Some(Variant::X1a),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// Makes `pdf` a PDF/X of variant `asked`, as `args` say; returns what
+/// to report.
+pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic> {
     let problem = |message: String, help: &str| {
         let mut d = Diagnostic::new(Severity::Error, message);
         d.origin = Some("PDF/X".to_owned());
@@ -30,7 +82,6 @@ pub fn make(pdf: &Path, args: &Args, main: &str) -> Vec<Diagnostic> {
         }
         vec![d]
     };
-    let asked = args.pdfx.as_deref().unwrap_or_default();
     let Some(variant) = Variant::parse(asked) else {
         return problem(
             format!("unknown PDF/X variant '{asked}'"),
@@ -88,6 +139,7 @@ pub fn make(pdf: &Path, args: &Args, main: &str) -> Vec<Diagnostic> {
         output_condition_id: condition_id,
         rgb_profile,
         dpi: 400.0,
+        gwg: true,
     };
     let data = match std::fs::read(pdf) {
         Ok(d) => d,

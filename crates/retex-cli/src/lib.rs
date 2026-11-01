@@ -1295,17 +1295,18 @@ impl Driver {
                     let main = d.args.rest.first().cloned().unwrap_or_default();
                     tools.extend(a11y::check(&dir.join(name), &main, d.args.accessible));
                 }
-                // A PDF/X for the press (`--pdfx`), from the finished PDF:
+                // A PDF/X for the press (`-output-format=pdf-x4`, or a
+                // document that claims to be one), from the finished PDF:
                 // the summary gives the size of the file as rewritten.
                 let mut output = r.output.clone();
+                let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                 if let Some((name, _, size)) = &mut output
                     && name.ends_with(".pdf")
-                    && pdfx::wanted(&d.args)
+                    && let Some(variant) = pdfx::wanted(&d.args, &dir.join(&*name))
                 {
-                    let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                     let main = d.args.rest.first().cloned().unwrap_or_default();
                     let path = dir.join(&*name);
-                    tools.extend(pdfx::make(&path, &d.args, &main));
+                    tools.extend(pdfx::make(&path, &variant, &d.args, &main));
                     if let Ok(m) = std::fs::metadata(&path) {
                         *size = m.len();
                     }
