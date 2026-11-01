@@ -1,0 +1,23 @@
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/plot.pdf}
+  \caption[Short]{A long caption with \emph{emphasis} and 50\% of the data.}
+  \label{fig:plot}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \begin{tabular}{l|rr}
+    \hline
+    Method & Time (s) & Error \\
+    \hline
+    Ours   & 1.2 & $10^{-3}$ \\
+    Theirs & 3.4 & $10^{-2}$ \\*
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item[--] First, ``quoted'' text~here.
+  \item Second: a\_b, \{braces\}, \#hash, \$dollar, \&amp.
+\end{itemize}

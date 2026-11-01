@@ -1,0 +1,18 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}equation\PYG{n+nb}{\PYGZcb{}}\PYG{k}{\PYGZbs{}label}\PYG{n+nb}{\PYGZob{}}eq:gauss\PYG{n+nb}{\PYGZcb{}}
+  \PYG{k}{\PYGZbs{}int\PYGZus{}}\PYG{n+nb}{\PYGZob{}}\PYGZhy{}\PYG{k}{\PYGZbs{}infty}\PYG{n+nb}{\PYGZcb{}\PYGZca{}\PYGZob{}}+\PYG{k}{\PYGZbs{}infty}\PYG{n+nb}{\PYGZcb{}} e\PYG{n+nb}{\PYGZca{}\PYGZob{}}\PYGZhy{}x\PYG{n+nb}{\PYGZca{}}2\PYG{n+nb}{\PYGZcb{}}\PYG{k}{\PYGZbs{},}dx = \PYG{k}{\PYGZbs{}sqrt}\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}pi}\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}equation\PYG{n+nb}{\PYGZcb{}}
+
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}align*\PYG{n+nb}{\PYGZcb{}}
+  (a + b)\PYG{n+nb}{\PYGZca{}}2 \PYG{n+nb}{\PYGZam{}}= a\PYG{n+nb}{\PYGZca{}}2 + 2ab + b\PYG{n+nb}{\PYGZca{}}2 \PYG{k}{\PYGZbs{}\PYGZbs{}}
+  \PYG{k}{\PYGZbs{}sum\PYGZus{}}\PYG{n+nb}{\PYGZob{}}k=1\PYG{n+nb}{\PYGZcb{}\PYGZca{}\PYGZob{}}n\PYG{n+nb}{\PYGZcb{}} k \PYG{n+nb}{\PYGZam{}}= \PYG{k}{\PYGZbs{}frac}\PYG{n+nb}{\PYGZob{}}n(n+1)\PYG{n+nb}{\PYGZcb{}\PYGZob{}}2\PYG{n+nb}{\PYGZcb{}} \PYG{k}{\PYGZbs{}\PYGZbs{}}\PYG{n+na}{[1ex]}
+  f(x) \PYG{n+nb}{\PYGZam{}}= \PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}cases\PYG{n+nb}{\PYGZcb{}} 1 \PYG{n+nb}{\PYGZam{}} x \PYG{k}{\PYGZbs{}geq} 0 \PYG{k}{\PYGZbs{}\PYGZbs{}} \PYGZhy{}1 \PYG{n+nb}{\PYGZam{}} x \PYGZlt{} 0 \PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}cases\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}align*\PYG{n+nb}{\PYGZcb{}}
+
+Inline: \PYG{l+s}{\PYGZdl{}}\PYG{n+nv}{\PYGZbs{}alpha}\PYG{n+nb}{\PYGZus{}}\PYG{l+m}{1}\PYG{n+nb}{ }\PYG{o}{+}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}beta}\PYG{n+nb}{\PYGZca{}\PYGZob{}}\PYG{l+m}{2}\PYG{n+nb}{\PYGZcb{} }\PYG{o}{=}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}gamma}\PYG{o}{!}\PYG{l+s}{\PYGZdl{}}, also \PYG{l+s}{\PYGZbs{}(}\PYG{n+nb}{x }\PYG{n+nv}{\PYGZbs{}in}\PYG{n+nb}{ }\PYG{o}{[}\PYG{l+m}{0}\PYG{n+nb}{, }\PYG{l+m}{1}\PYG{o}{]}\PYG{l+s}{\PYGZbs{})} and
+\PYG{l+s+sb}{\PYGZdl{}\PYGZdl{}}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}lim}\PYG{n+nb}{\PYGZus{}\PYGZob{}n}\PYG{n+nv}{\PYGZbs{}to\PYGZbs{}infty}\PYG{n+nb}{\PYGZcb{} }\PYG{n+nv}{\PYGZbs{}left}\PYG{o}{(}\PYG{l+m}{1}\PYG{n+nb}{ }\PYG{o}{+}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}frac}\PYG{n+nb}{\PYGZob{}}\PYG{l+m}{1}\PYG{n+nb}{\PYGZcb{}\PYGZob{}n\PYGZcb{}}\PYG{n+nv}{\PYGZbs{}right}\PYG{o}{)}\PYG{n+nb}{\PYGZca{}n }\PYG{o}{=}\PYG{n+nb}{ e }\PYG{l+s}{\PYGZdl{}\PYGZdl{}}
+or \PYG{l+s+sb}{\PYGZbs{}[}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}mathbf}\PYG{n+nb}{\PYGZob{}A\PYGZcb{}}\PYG{n+nv}{\PYGZbs{}mathbf}\PYG{n+nb}{\PYGZob{}x\PYGZcb{} }\PYG{o}{=}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}mathbf}\PYG{n+nb}{\PYGZob{}b\PYGZcb{} }\PYG{n+nv}{\PYGZbs{}quad\PYGZbs{}text}\PYG{n+nb}{\PYGZob{}for \PYGZcb{} x }\PYG{n+nv}{\PYGZbs{}neq}\PYG{n+nb}{ }\PYG{l+m}{0}\PYG{n+nb}{ }\PYG{l+s}{\PYGZbs{}]}
+with \PYG{l+s}{\PYGZdl{}}\PYG{l+m}{3}\PYG{n+nb}{.}\PYG{l+m}{14}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}approx}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}pi}\PYG{l+s}{\PYGZdl{}} \PYG{c}{\PYGZpc{} a comment in text}
+and \PYG{l+s}{\PYGZdl{}}\PYG{n+nb}{a }\PYG{c}{\PYGZpc{} a comment in math}
+\PYG{o}{+}\PYG{n+nb}{ b}\PYG{l+s}{\PYGZdl{}}.
+\end{MintedVerbatim}

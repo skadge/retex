@@ -1,0 +1,32 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{\PYGZbs{}documentclass}\PYG{n+na}{[a4paper,11pt]}\PYG{n+nb}{\PYGZob{}}article\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}usepackage}\PYG{n+na}{[utf8]}\PYG{n+nb}{\PYGZob{}}inputenc\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}usepackage}\PYG{n+na}{[T1]}\PYG{n+nb}{\PYGZob{}}fontenc\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}usepackage}\PYG{n+nb}{\PYGZob{}}amsmath,amssymb\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}usepackage}\PYG{n+na}{[colorlinks=true,linkcolor=blue]}\PYG{n+nb}{\PYGZob{}}hyperref\PYG{n+nb}{\PYGZcb{}}
+
+\PYG{k}{\PYGZbs{}title}\PYG{n+nb}{\PYGZob{}}A Short Note on Primes\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}author}\PYG{n+nb}{\PYGZob{}}A. Author\PYG{k}{\PYGZbs{}thanks}\PYG{n+nb}{\PYGZob{}}Supported by grant 42.\PYG{n+nb}{\PYGZcb{}\PYGZcb{}}
+\PYG{k}{\PYGZbs{}date}\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}today}\PYG{n+nb}{\PYGZcb{}}
+
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}document\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}maketitle}
+
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}abstract\PYG{n+nb}{\PYGZcb{}}
+We show that there are infinitely many primes, following Euclid.
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}abstract\PYG{n+nb}{\PYGZcb{}}
+
+\PYG{k}{\PYGZbs{}section}\PYG{n+nb}{\PYGZob{}}Introduction\PYG{n+nb}{\PYGZcb{}}\PYG{k}{\PYGZbs{}label}\PYG{n+nb}{\PYGZob{}}sec:intro\PYG{n+nb}{\PYGZcb{}}
+Let \PYG{l+s}{\PYGZdl{}}\PYG{n+nb}{p\PYGZus{}}\PYG{l+m}{1}\PYG{n+nb}{, }\PYG{n+nv}{\PYGZbs{}dots}\PYG{n+nb}{, p\PYGZus{}n}\PYG{l+s}{\PYGZdl{}} be the first \PYG{l+s}{\PYGZdl{}}\PYG{n+nb}{n}\PYG{l+s}{\PYGZdl{}} primes and let
+\PYG{l+s+sb}{\PYGZbs{}[}
+\PYG{n+nb}{  N }\PYG{o}{=}\PYG{n+nb}{ p\PYGZus{}}\PYG{l+m}{1}\PYG{n+nb}{ p\PYGZus{}}\PYG{l+m}{2}\PYG{n+nb}{ }\PYG{n+nv}{\PYGZbs{}cdots}\PYG{n+nb}{ p\PYGZus{}n }\PYG{o}{+}\PYG{n+nb}{ }\PYG{l+m}{1}\PYG{n+nb}{.}
+\PYG{l+s}{\PYGZbs{}]}
+Then no \PYG{l+s}{\PYGZdl{}}\PYG{n+nb}{p\PYGZus{}i}\PYG{l+s}{\PYGZdl{}} divides \PYG{l+s}{\PYGZdl{}}\PYG{n+nb}{N}\PYG{l+s}{\PYGZdl{}} (see Section\PYGZti{}\PYG{k}{\PYGZbs{}ref}\PYG{n+nb}{\PYGZob{}}sec:intro\PYG{n+nb}{\PYGZcb{}} and\PYGZti{}\PYG{k}{\PYGZbs{}cite}\PYG{n+nb}{\PYGZob{}}euclid\PYG{n+nb}{\PYGZcb{}}).
+
+\PYG{k}{\PYGZbs{}section*}\PYG{n+nb}{\PYGZob{}}Acknowledgements\PYG{n+nb}{\PYGZcb{}}
+Thanks to everyone. \PYG{c}{\PYGZpc{} TODO: names}
+
+\PYG{k}{\PYGZbs{}bibliographystyle}\PYG{n+nb}{\PYGZob{}}plain\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}bibliography}\PYG{n+nb}{\PYGZob{}}refs\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}document\PYG{n+nb}{\PYGZcb{}}
+\end{MintedVerbatim}

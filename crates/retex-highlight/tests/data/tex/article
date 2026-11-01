@@ -1,0 +1,30 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\title{A Short Note on Primes}
+\author{A. Author\thanks{Supported by grant 42.}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We show that there are infinitely many primes, following Euclid.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+Let $p_1, \dots, p_n$ be the first $n$ primes and let
+\[
+  N = p_1 p_2 \cdots p_n + 1.
+\]
+Then no $p_i$ divides $N$ (see Section~\ref{sec:intro} and~\cite{euclid}).
+
+\section*{Acknowledgements}
+Thanks to everyone. % TODO: names
+
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

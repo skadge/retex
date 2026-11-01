@@ -1,0 +1,8 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{\PYGZbs{}foo}\PYG{n+na}{[a][b]}\PYG{k}{*} \PYG{k}{\PYGZbs{}foo**} [c] \PYG{k}{\PYGZbs{}foo}[a
+b] \PYG{k}{\PYGZbs{}foo}\PYG{c}{\PYGZpc{}}
+[d] \PYG{k}{\PYGZbs{}\PYGZbs{}}\PYG{n+na}{[2pt]} \PYG{k}{\PYGZbs{}\PYGZbs{}*} \PYG{k}{\PYGZbs{}} x \PYG{k}{\PYGZbs{}é} \PYG{k}{\PYGZbs{}1}
+\PYG{l+s}{\PYGZdl{}}\PYG{n+nv}{\PYGZbs{}(}\PYG{n+nb}{x}\PYG{l+s}{\PYGZbs{})} \PYG{l+s}{\PYGZdl{}}\PYG{n+nv}{\PYGZbs{}[}\PYG{l+s}{\PYGZdl{}} \PYG{l+s+sb}{\PYGZdl{}\PYGZdl{}}\PYG{n+nb}{a\PYGZdl{}b}\PYG{l+s}{\PYGZdl{}\PYGZdl{}} \PYG{l+s}{\PYGZbs{}(}\PYG{n+nb}{a}\PYG{l+s}{\PYGZdl{}}b\PYG{k}{\PYGZbs{})} \PYG{l+s+sb}{\PYGZbs{}[}\PYG{n+nb}{a}\PYG{n+nv}{\PYGZbs{})}\PYG{n+nb}{b}\PYG{l+s}{\PYGZbs{}]}
+\PYG{l+s+sb}{\PYGZdl{}\PYGZdl{}}\PYG{n+nb}{\PYGZdl{} x }\PYG{l+s}{\PYGZdl{}\PYGZdl{}}\PYG{l+s+sb}{\PYGZdl{}\PYGZdl{}}\PYG{n+nb}{ y \PYGZdl{}}
+\PYG{n+nb}{unclosed \PYGZdl{}math}
+\end{MintedVerbatim}

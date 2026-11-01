@@ -1,0 +1,16 @@
+\begin{equation}\label{eq:gauss}
+  \int_{-\infty}^{+\infty} e^{-x^2}\,dx = \sqrt{\pi}
+\end{equation}
+
+\begin{align*}
+  (a + b)^2 &= a^2 + 2ab + b^2 \\
+  \sum_{k=1}^{n} k &= \frac{n(n+1)}{2} \\[1ex]
+  f(x) &= \begin{cases} 1 & x \geq 0 \\ -1 & x < 0 \end{cases}
+\end{align*}
+
+Inline: $\alpha_1 + \beta^{2} = \gamma!$, also \(x \in [0, 1]\) and
+$$ \lim_{n\to\infty} \left(1 + \frac{1}{n}\right)^n = e $$
+or \[ \mathbf{A}\mathbf{x} = \mathbf{b} \quad\text{for } x \neq 0 \]
+with $3.14 \approx \pi$ % a comment in text
+and $a % a comment in math
++ b$.

@@ -1,0 +1,25 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}figure\PYG{n+nb}{\PYGZcb{}}[htbp]
+  \PYG{k}{\PYGZbs{}centering}
+  \PYG{k}{\PYGZbs{}includegraphics}\PYG{n+na}{[width=0.8\PYGZbs{}linewidth]}\PYG{n+nb}{\PYGZob{}}figures/plot.pdf\PYG{n+nb}{\PYGZcb{}}
+  \PYG{k}{\PYGZbs{}caption}\PYG{n+na}{[Short]}\PYG{n+nb}{\PYGZob{}}A long caption with \PYG{k}{\PYGZbs{}emph}\PYG{n+nb}{\PYGZob{}}emphasis\PYG{n+nb}{\PYGZcb{}} and 50\PYG{k}{\PYGZbs{}\PYGZpc{}} of the data.\PYG{n+nb}{\PYGZcb{}}
+  \PYG{k}{\PYGZbs{}label}\PYG{n+nb}{\PYGZob{}}fig:plot\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}figure\PYG{n+nb}{\PYGZcb{}}
+
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}table\PYG{n+nb}{\PYGZcb{}}[t]
+  \PYG{k}{\PYGZbs{}centering}
+  \PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}tabular\PYG{n+nb}{\PYGZcb{}\PYGZob{}}l|rr\PYG{n+nb}{\PYGZcb{}}
+    \PYG{k}{\PYGZbs{}hline}
+    Method \PYG{n+nb}{\PYGZam{}} Time (s) \PYG{n+nb}{\PYGZam{}} Error \PYG{k}{\PYGZbs{}\PYGZbs{}}
+    \PYG{k}{\PYGZbs{}hline}
+    Ours   \PYG{n+nb}{\PYGZam{}} 1.2 \PYG{n+nb}{\PYGZam{}} \PYG{l+s}{\PYGZdl{}}\PYG{l+m}{10}\PYG{n+nb}{\PYGZca{}\PYGZob{}}\PYG{o}{\PYGZhy{}}\PYG{l+m}{3}\PYG{n+nb}{\PYGZcb{}}\PYG{l+s}{\PYGZdl{}} \PYG{k}{\PYGZbs{}\PYGZbs{}}
+    Theirs \PYG{n+nb}{\PYGZam{}} 3.4 \PYG{n+nb}{\PYGZam{}} \PYG{l+s}{\PYGZdl{}}\PYG{l+m}{10}\PYG{n+nb}{\PYGZca{}\PYGZob{}}\PYG{o}{\PYGZhy{}}\PYG{l+m}{2}\PYG{n+nb}{\PYGZcb{}}\PYG{l+s}{\PYGZdl{}} \PYG{k}{\PYGZbs{}\PYGZbs{}*}
+    \PYG{k}{\PYGZbs{}hline}
+  \PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}tabular\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}table\PYG{n+nb}{\PYGZcb{}}
+
+\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}itemize\PYG{n+nb}{\PYGZcb{}}
+  \PYG{k}{\PYGZbs{}item}\PYG{n+na}{[\PYGZhy{}\PYGZhy{}]} First, ``quoted\PYGZsq{}\PYGZsq{} text\PYGZti{}here.
+  \PYG{k}{\PYGZbs{}item} Second: a\PYG{k}{\PYGZbs{}\PYGZus{}b}, \PYG{k}{\PYGZbs{}\PYGZob{}}braces\PYG{k}{\PYGZbs{}\PYGZcb{}}, \PYG{k}{\PYGZbs{}\PYGZsh{}}hash, \PYG{k}{\PYGZbs{}\PYGZdl{}}dollar, \PYG{k}{\PYGZbs{}\PYGZam{}}amp.
+\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}itemize\PYG{n+nb}{\PYGZcb{}}
+\end{MintedVerbatim}

@@ -1,0 +1,20 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{\PYGZbs{}makeatletter}
+\PYG{k}{\PYGZbs{}newcommand*}\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}vect}\PYG{n+nb}{\PYGZcb{}}[1]\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}mathbf}\PYG{n+nb}{\PYGZob{}}\PYGZsh{}1\PYG{n+nb}{\PYGZcb{}\PYGZcb{}}
+\PYG{k}{\PYGZbs{}newcommand}\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}norm}\PYG{n+nb}{\PYGZcb{}}[2][2]\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}left\PYGZbs{}lVert} \PYGZsh{}2 \PYG{k}{\PYGZbs{}right\PYGZbs{}rVert\PYGZus{}}\PYG{n+nb}{\PYGZob{}}\PYGZsh{}1\PYG{n+nb}{\PYGZcb{}\PYGZcb{}}
+\PYG{k}{\PYGZbs{}renewcommand\PYGZbs{}@seccntformat}\PYG{n+na}{[1]}\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}csname} the\PYGZsh{}1\PYG{k}{\PYGZbs{}endcsname}.\PYG{k}{\PYGZbs{}quad}\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}def\PYGZbs{}@tempa}\PYGZsh{}1\PYGZsh{}2\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}expandafter\PYGZbs{}def\PYGZbs{}csname} foo@\PYGZsh{}1\PYG{k}{\PYGZbs{}endcsname}\PYG{n+nb}{\PYGZob{}}\PYGZsh{}2\PYG{n+nb}{\PYGZcb{}\PYGZcb{}}
+\PYG{k}{\PYGZbs{}let\PYGZbs{}oldsection\PYGZbs{}section}
+\PYG{k}{\PYGZbs{}ExplSyntaxOn}
+\PYG{k}{\PYGZbs{}cs\PYGZus{}new:Npn} \PYG{k}{\PYGZbs{}my\PYGZus{}func:n} \PYGZsh{}1 \PYG{n+nb}{\PYGZob{}} \PYG{k}{\PYGZbs{}tl\PYGZus{}use:N} \PYG{k}{\PYGZbs{}l\PYGZus{}my\PYGZus{}tl} \PYGZsh{}1 \PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}ExplSyntaxOff}
+\PYG{k}{\PYGZbs{}newenvironment}\PYG{n+nb}{\PYGZob{}}note\PYG{n+nb}{\PYGZcb{}}[1][Note]
+  \PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}begin}\PYG{n+nb}{\PYGZob{}}quote\PYG{n+nb}{\PYGZcb{}}\PYG{k}{\PYGZbs{}textbf}\PYG{n+nb}{\PYGZob{}}\PYGZsh{}1:\PYG{n+nb}{\PYGZcb{}}\PYG{k}{\PYGZbs{}itshape}\PYG{n+nb}{\PYGZcb{}}
+  \PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}end}\PYG{n+nb}{\PYGZob{}}quote\PYG{n+nb}{\PYGZcb{}\PYGZcb{}}
+\PYG{k}{\PYGZbs{}catcode}`\PYG{k}{\PYGZbs{}@}=11
+\PYG{k}{\PYGZbs{}makeatother}
+\PYG{k}{\PYGZbs{}setlength}\PYG{n+nb}{\PYGZob{}}\PYG{k}{\PYGZbs{}parindent}\PYG{n+nb}{\PYGZcb{}\PYGZob{}}0pt\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}setcounter}\PYG{n+nb}{\PYGZob{}}secnumdepth\PYG{n+nb}{\PYGZcb{}\PYGZob{}}3\PYG{n+nb}{\PYGZcb{}}
+\PYG{k}{\PYGZbs{}newif\PYGZbs{}ifdraft} \PYG{k}{\PYGZbs{}drafttrue}
+\PYG{k}{\PYGZbs{}ifdraft} \PYG{k}{\PYGZbs{}typeout}\PYG{n+nb}{\PYGZob{}}Draft mode\PYG{n+nb}{\PYGZcb{}}\PYG{k}{\PYGZbs{}else} \PYG{k}{\PYGZbs{}relax\PYGZbs{}fi}
+\end{MintedVerbatim}

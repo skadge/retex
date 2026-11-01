@@ -1,0 +1,6 @@
+\foo[a][b]* \foo** [c] \foo[a
+b] \foo%
+[d] \\[2pt] \\* \ x \é \1
+$\(x\) $\[$ $$a$b$$ \(a$b\) \[a\)b\]
+$$$ x $$$$ y $
+unclosed $math

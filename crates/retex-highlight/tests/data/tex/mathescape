@@ -1,0 +1,3 @@
+% The sum $\sum_i x_i$ in a comment
+\newcommand{\sq}[1]{#1^2} % squares $x \mapsto x^2$
+Text $a+b$ % and $\alpha$ here
