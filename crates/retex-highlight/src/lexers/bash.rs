@@ -33,7 +33,7 @@
 //!   nest.
 
 use crate::Token;
-use crate::scan::{Scanner, is_boundary, is_ident as is_word, is_space};
+use crate::scan::{Scanner, is_boundary, is_digit, is_ident as is_word, is_space};
 use crate::token::{self, Tok};
 
 /// What the lexer is in.
@@ -91,6 +91,11 @@ pub fn lex<'a>(code: &'a str, out: &mut Vec<Token<'a>>) {
 struct Lexer<'a, 'o> {
     s: Scanner<'a, 'o>,
     stack: Vec<State>,
+}
+
+/// A hexadecimal digit (with the digits of `is_digit`).
+fn is_hex(c: char) -> bool {
+    is_digit(c) || "abcdefABCDEF".contains(c)
 }
 
 /// The characters that end a plain word.
@@ -218,7 +223,7 @@ impl Lexer<'_, '_> {
             s.token(token::WHITESPACE, start);
             return true;
         }
-        if s.eat_while(|c| c.is_ascii_digit()) > 0 {
+        if s.eat_while(is_digit) > 0 {
             if is_boundary(s.prev(), s.peek()) {
                 s.token(token::NUMBER, start);
                 return true;
@@ -277,8 +282,7 @@ impl Lexer<'_, '_> {
         s.pos += 1;
         if s.eat_if(|c| c.is_ascii_alphabetic() || c == '_') {
             s.eat_while(is_word);
-        } else if s.eat_while(|c| c.is_ascii_digit()) == 0 && !s.eat_if(|c| "#$?!_*@-".contains(c))
-        {
+        } else if s.eat_while(is_digit) == 0 && !s.eat_if(|c| "#$?!_*@-".contains(c)) {
             s.token(token::TEXT, start);
             return true;
         }
@@ -323,18 +327,18 @@ impl Lexer<'_, '_> {
             return true;
         }
         let start = s.pos;
-        if s.eat_while(|c| c.is_ascii_digit()) > 0 {
+        if s.eat_while(is_digit) > 0 {
             // `16#ff` (a base, unless a space follows the `#`: not
             // another whitespace character), `0x1F`.
             if s.starts_with("#") && s.peek_nth(1) != Some(' ') {
                 s.pos += 1;
-                s.eat_while(|c| c.is_ascii_alphanumeric());
+                s.eat_while(|c| is_digit(c) || c.is_ascii_alphabetic());
             } else if &s.src[start..s.pos] == "0"
                 && s.peek().is_some_and(|c| c == 'x' || c == 'X')
-                && s.peek_nth(1).is_some_and(|c| c.is_ascii_hexdigit())
+                && s.peek_nth(1).is_some_and(is_hex)
             {
                 s.pos += 1;
-                s.eat_while(|c| c.is_ascii_hexdigit());
+                s.eat_while(is_hex);
             }
             s.token(token::NUMBER, start);
             return true;
