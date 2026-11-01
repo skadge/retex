@@ -1,0 +1,46 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kd}{enum}\PYG{+w}{ }\PYG{n+nx}{Color}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n+nx}{Red}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}RED\PYGZsq{}}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n+nx}{Green}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}GREEN\PYGZsq{}}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n+nx}{Blue}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}BLUE\PYGZsq{}}\PYG{p}{,}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{k+kd}{enum}\PYG{+w}{ }\PYG{n+nx}{Direction}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{n+nx}{Up}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{Down}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{Left}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{Right}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+
+\PYG{k}{abstract}\PYG{+w}{ }\PYG{k+kd}{class}\PYG{+w}{ }\PYG{n+nx}{Animal}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k}{static}\PYG{+w}{ }\PYG{n+nx}{population}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0}\PYG{p}{;}
+\PYG{+w}{  }\PYG{k}{protected}\PYG{+w}{ }\PYG{k}{abstract}\PYG{+w}{ }\PYG{n+nx}{sound}\PYG{p}{()}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{p}{;}
+
+\PYG{+w}{  }\PYG{k+kr}{constructor}\PYG{p}{(}\PYG{k}{public}\PYG{+w}{ }\PYG{k}{readonly}\PYG{+w}{ }\PYG{n+nx}{name}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{p}{,}\PYG{+w}{ }\PYG{k}{private}\PYG{+w}{ }\PYG{n+nx}{age?}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{number}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{n+nx}{Animal}\PYG{p}{.}\PYG{n+nx}{population}\PYG{o}{++}\PYG{p}{;}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+
+\PYG{+w}{  }\PYG{n+nx}{speak}\PYG{p}{(}\PYG{n+nx}{times}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{number}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{)}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{l+s+sb}{`}\PYG{l+s+si}{\PYGZdl{}\PYGZob{}}\PYG{k}{this}\PYG{p}{.}\PYG{n+nx}{name}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+sb}{ says }\PYG{l+s+si}{\PYGZdl{}\PYGZob{}}\PYG{k}{this}\PYG{p}{.}\PYG{n+nx}{sound}\PYG{p}{().}\PYG{n+nx}{repeat}\PYG{p}{(}\PYG{n+nx}{times}\PYG{p}{)}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+sb}{`}\PYG{p}{;}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{class}\PYG{+w}{ }\PYG{n+nx}{Dog}\PYG{+w}{ }\PYG{k}{extends}\PYG{+w}{ }\PYG{n+nx}{Animal}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k+kd}{override}\PYG{+w}{ }\PYG{n+nx}{sound}\PYG{p}{()}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}woof \PYGZsq{}}\PYG{p}{;}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+\PYG{+w}{  }\PYG{n+nx}{fetch}\PYG{o}{\PYGZlt{}}\PYG{n+nx}{T}\PYG{o}{\PYGZgt{}}\PYG{p}{(}\PYG{n+nx}{thing}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{T}\PYG{p}{)}\PYG{o}{:}\PYG{+w}{ }\PYG{n+nx}{T}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{n+nx}{thing}\PYG{p}{;}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{class}\PYG{+w}{ }\PYG{n+nx}{Counter}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n}{\PYGZsh{}count}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0}\PYG{p}{;}
+\PYG{+w}{  }\PYG{k+kr}{declare}\PYG{+w}{ }\PYG{k}{readonly}\PYG{+w}{ }\PYG{n+nx}{label}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{p}{;}
+\PYG{+w}{  }\PYG{n+nx}{increment}\PYG{p}{(}\PYG{n+nx}{by}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{)}\PYG{o}{:}\PYG{+w}{ }\PYG{k}{this}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{k}{this}\PYG{p}{.}\PYG{n}{\PYGZsh{}count}\PYG{+w}{ }\PYG{o}{+=}\PYG{+w}{ }\PYG{n+nx}{by}\PYG{p}{;}
+\PYG{+w}{    }\PYG{k}{return}\PYG{+w}{ }\PYG{k}{this}\PYG{p}{;}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+\PYG{+w}{  }\PYG{n+nx}{get}\PYG{+w}{ }\PYG{n+nx}{value}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{k}{this}\PYG{p}{.}\PYG{n}{\PYGZsh{}count}\PYG{p}{;}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{rex}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{o+ow}{new}\PYG{+w}{ }\PYG{n+nx}{Dog}\PYG{p}{(}\PYG{l+s+s1}{\PYGZsq{}Rex\PYGZsq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{3}\PYG{p}{);}
+\PYG{n+nx}{console}\PYG{p}{.}\PYG{n+nx}{log}\PYG{p}{(}\PYG{n+nx}{rex}\PYG{p}{.}\PYG{n+nx}{speak}\PYG{p}{(}\PYG{l+m+mf}{2}\PYG{p}{),}\PYG{+w}{ }\PYG{n+nx}{Color}\PYG{p}{.}\PYG{n+nx}{Red}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{Direction}\PYG{p}{.}\PYG{n+nx}{Up}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{Animal}\PYG{p}{.}\PYG{n+nx}{population}\PYG{p}{);}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{o+ow}{new}\PYG{+w}{ }\PYG{n+nx}{Counter}\PYG{p}{().}\PYG{n+nx}{increment}\PYG{p}{().}\PYG{n+nx}{increment}\PYG{p}{(}\PYG{l+m+mf}{5}\PYG{p}{);}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{favourite}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{Color}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{Color}\PYG{p}{.}\PYG{n+nx}{Blue}\PYG{p}{;}
+\end{MintedVerbatim}

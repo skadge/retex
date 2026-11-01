@@ -1,0 +1,43 @@
+// Shapes of the data, and a function over them.
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface Shape {
+  kind: 'circle' | 'rect';
+  origin: Point;
+  label?: string;
+  tags: string[];
+  meta: Record<string, unknown>;
+}
+
+interface Circle extends Shape {
+  kind: 'circle';
+  radius: number;
+}
+
+type Rect = Shape & { kind: 'rect'; width: number; height: number };
+type AnyShape = Circle | Rect;
+
+export function area(s: AnyShape): number {
+  switch (s.kind) {
+    case 'circle':
+      return Math.PI * s.radius ** 2;
+    case 'rect':
+      return s.width * s.height;
+  }
+}
+
+const unit: Circle = {
+  kind: 'circle',
+  origin: { x: 0, y: 0 },
+  radius: 1,
+  tags: [],
+  meta: {},
+};
+
+let total: number = 0;
+const shapes: AnyShape[] = [unit];
+for (const s of shapes) total += area(s);
+console.log(`total area: ${total.toFixed(3)}`);

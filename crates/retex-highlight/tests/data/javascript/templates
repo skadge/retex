@@ -1,0 +1,24 @@
+// Template literals: interpolation, nesting, escapes, tags.
+const user = { name: 'Ada', langs: ['en', 'fr'] };
+const greeting = `Hello, ${user.name}!`;
+const list = `<ul>
+  ${user.langs.map((l) => `<li>${l.toUpperCase()}</li>`).join('\n  ')}
+</ul>`;
+const price = `Total: $${(cents / 100).toFixed(2)} (incl. ${rate * 100}% VAT)`;
+const escaped = `a backtick \` and \${not interpolated} and a \\ backslash`;
+const empty = ``;
+const nothing = `${''}`;
+
+function html(strings, ...values) {
+  return strings.reduce((out, s, i) => out + s + (i < values.length ? escape(values[i]) : ''), '');
+}
+const card = html`<p class="${cls}">${body}</p>`;
+const raw = String.raw`C:\Users\${name}\Documents`;
+
+const sql = `
+  SELECT *
+  FROM users
+  WHERE id = ${id} AND status = '${status}'
+`;
+const braces = `${ {a: 1}.a } and ${ fn({x}) }`;
+console.log(`${a}${b}${c}`, `$`, `$ {x}`, `{}`);

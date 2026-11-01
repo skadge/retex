@@ -1,0 +1,38 @@
+// A declaration file, as in `index.d.ts`.
+declare module 'fancy-logger' {
+  export type Level = 'debug' | 'info' | 'warn' | 'error';
+  export interface Options {
+    level?: Level;
+    prefix?: string;
+    colors: boolean;
+  }
+  export default function createLogger(options?: Options): Logger;
+}
+
+declare namespace NodeJS {
+  interface ProcessEnv {
+    NODE_ENV: 'development' | 'production';
+    PORT?: string;
+  }
+}
+
+declare global {
+  interface Window {
+    __APP_STATE__: unknown;
+  }
+}
+
+module Legacy {
+  export const version = 1;
+}
+
+namespace Geometry.Shapes {
+  export function square(x: number) { return x * x; }
+}
+
+declare const VERSION: string;
+declare function greet(name: string): void;
+declare let moduleName: string;
+export = Geometry;
+import fs = require('fs');
+/// <reference types="node" />

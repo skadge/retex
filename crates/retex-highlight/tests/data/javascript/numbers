@@ -1,0 +1,29 @@
+// Numeric literals and arithmetic.
+const ints = [0, 7, 42, 017, 08, 0o755, 0O17, 0b1010, 0B11, 0xFF, 0XdeadBEEF];
+const floats = [3.14, .5, 5., 1e10, 1E-7, 6.022e+23, 2.5e3];
+const big = [10n, 0n, 0x1Fn, 0b101n, 0o7n, 2n ** 64n];
+const separated = 1_000_000 + 0x_FF;
+
+function gcd(a, b) {
+  while (b !== 0) [a, b] = [b, a % b];
+  return a;
+}
+
+function fib(n) {
+  let [x, y] = [0n, 1n];
+  for (let i = 0; i < n; i++) [x, y] = [y, x + y];
+  return x;
+}
+
+const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+const variance = (xs) => {
+  const m = mean(xs);
+  return xs.map((x) => (x - m) ** 2).reduce((a, b) => a + b) / (xs.length - 1);
+};
+
+let x = 10;
+x += 5; x -= 3; x *= 2; x /= 4; x %= 3; x **= 2;
+x <<= 1; x >>= 1; x >>>= 0; x &= 0xF; x |= 0b1; x ^= 1;
+console.log(gcd(48, 18), fib(90), Math.sqrt(variance([1, 2, 3, 4])));
+console.log(Number.MAX_SAFE_INTEGER, Number.EPSILON, NaN === NaN, isNaN(parseFloat('x')));
+console.log(1..toString(2), (255).toString(16), ~~3.7, -x, +'42', !x);

@@ -1,0 +1,44 @@
+enum Color {
+  Red = 'RED',
+  Green = 'GREEN',
+  Blue = 'BLUE',
+}
+
+const enum Direction { Up = 1, Down, Left, Right }
+
+abstract class Animal {
+  static population = 0;
+  protected abstract sound(): string;
+
+  constructor(public readonly name: string, private age?: number) {
+    Animal.population++;
+  }
+
+  speak(times: number = 1): string {
+    return `${this.name} says ${this.sound().repeat(times)}`;
+  }
+}
+
+class Dog extends Animal {
+  override sound(): string {
+    return 'woof ';
+  }
+  fetch<T>(thing: T): T {
+    return thing;
+  }
+}
+
+class Counter {
+  #count = 0;
+  declare readonly label: string;
+  increment(by = 1): this {
+    this.#count += by;
+    return this;
+  }
+  get value() { return this.#count; }
+}
+
+const rex = new Dog('Rex', 3);
+console.log(rex.speak(2), Color.Red, Direction.Up, Animal.population);
+const c = new Counter().increment().increment(5);
+let favourite: Color = Color.Blue;

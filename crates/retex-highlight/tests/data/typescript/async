@@ -1,0 +1,42 @@
+interface User {
+  id: number;
+  name: string;
+  email?: string;
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    throw new HttpError(res.status, `GET ${url} failed`);
+  }
+  return (await res.json()) as T;
+}
+
+export async function loadUsers(ids: number[]): Promise<User[]> {
+  const results = await Promise.allSettled(
+    ids.map((id) => getJSON<User>(`/api/users/${id}`)),
+  );
+  return results
+    .filter((r): r is PromiseFulfilledResult<User> => r.status === 'fulfilled')
+    .map((r) => r.value);
+}
+
+const retry = async <T>(fn: () => Promise<T>, attempts = 3): Promise<T> => {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e: unknown) {
+      if (i >= attempts) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 2 ** i * 100));
+    }
+  }
+};
+
+const timeout = (ms: number) => new Promise<never>((_, reject) =>
+  setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms));

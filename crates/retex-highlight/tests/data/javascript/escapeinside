@@ -1,0 +1,6 @@
+function area(r) {
+  return Math.PI * r ** 2; |\label{line:area}|
+}
+const s = "|not| escaped", re = /a|b|c/g;
+let t = `|in| template`; // |comment|
+x = a |\textbf{b}| + 2;

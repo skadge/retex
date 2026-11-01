@@ -1,0 +1,46 @@
+import { Component, Input, Output, EventEmitter, OnInit } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import type { Observable } from 'rxjs';
+
+@Component({
+  selector: 'app-todo-list',
+  templateUrl: './todo-list.component.html',
+  styleUrls: ['./todo-list.component.css'],
+})
+export class TodoListComponent implements OnInit {
+  @Input() title = 'Todo';
+  @Input() items: Todo[] = [];
+  @Output() done = new EventEmitter<Todo>();
+
+  private loading = false;
+  protected readonly api = '/api/todos';
+
+  constructor(private http: HttpClient) {}
+
+  ngOnInit(): void {
+    this.loading = true;
+    this.fetch().subscribe((todos) => {
+      this.items = todos;
+      this.loading = false;
+    });
+  }
+
+  fetch(): Observable<Todo[]> {
+    return this.http.get<Todo[]>(this.api);
+  }
+
+  toggle(item: Todo): void {
+    item.completed = !item.completed;
+    if (item.completed) this.done.emit(item);
+  }
+
+  get remaining(): number {
+    return this.items.filter((t) => !t.completed).length;
+  }
+}
+
+export interface Todo {
+  id: number;
+  text: string;
+  completed: boolean;
+}

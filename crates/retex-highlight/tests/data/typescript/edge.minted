@@ -1,0 +1,21 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+ch}{\PYGZsh{}!/usr/bin/env ts\PYGZhy{}node}
+\PYG{c+c1}{// Where Pygments\PYGZsq{} `name: Type` rule applies, and where not.}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{o}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{n+nx}{a}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}b\PYGZsq{}}\PYG{o}{:}\PYG{+w}{ }\PYG{l+m+mf}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}c\PYGZdq{}}\PYG{o}{:}\PYG{+w}{ }\PYG{n+nx}{three}\PYG{p}{,}\PYG{+w}{ }\PYG{p}{[}\PYG{n+nx}{d}\PYG{p}{]}\PYG{o}{:}\PYG{+w}{ }\PYG{l+m+mf}{4}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{e}\PYG{+w}{ }\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{f}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{g}\PYG{o}{:}\PYG{k+kt}{h}\PYG{+w}{ }\PYG{p}{\PYGZcb{};}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{t}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{cond}\PYG{+w}{ }\PYG{o}{?}\PYG{+w}{ }\PYG{n+nx}{yes}\PYG{+w}{ }\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{no}\PYG{p}{;}
+\PYG{k}{switch}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{n}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k}{case}\PYG{+w}{ }\PYG{n+nx}{1}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{break}\PYG{p}{;}
+\PYG{+w}{  }\PYG{n+nx}{default}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{other}\PYG{p}{();}
+\PYG{p}{\PYGZcb{}}
+\PYG{n+nx}{label}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{for}\PYG{+w}{ }\PYG{p}{(;;)}\PYG{+w}{ }\PYG{k}{break}\PYG{+w}{ }\PYG{n+nx}{label}\PYG{p}{;}
+\PYG{k+kd}{function}\PYG{+w}{ }\PYG{n+nx}{f}\PYG{p}{(}\PYG{n+nx}{this}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{Window}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{x?}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{number}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{...rest}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{p}{[])}\PYG{o}{:}\PYG{+w}{ }\PYG{o+ow}{void}\PYG{+w}{ }\PYG{p}{\PYGZob{}\PYGZcb{}}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{a}\PYG{o}{!:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{p}{;}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{m}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kr}{module}\PYG{n+nx}{Name}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{n+nx}{string}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{re}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{x}\PYG{o}{:}\PYG{+w}{ }\PYG{l+s+sr}{/re/}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{string}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}string\PYGZsq{}}\PYG{p}{;}
+\PYG{k+kr}{type}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{number}\PYG{p}{;}
+\PYG{k+kr}{module}\PYG{n+nx}{.exports}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k+kr}{type}\PYG{o}{:}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}commonjs\PYGZsq{}}\PYG{+w}{ }\PYG{p}{\PYGZcb{};}
+\PYG{k+kd}{@sealed}\PYG{+w}{ }\PYG{k+kd}{@log}\PYG{p}{()}\PYG{+w}{ }\PYG{k+kd}{class}\PYG{+w}{ }\PYG{n+nx}{Decorated}\PYG{+w}{ }\PYG{p}{\PYGZob{}\PYGZcb{}}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{bigs}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{[}\PYG{l+m+mh}{0x1Fn}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mb}{0b1n}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{10n}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{n+nx}{\PYGZus{}000}\PYG{p}{];}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{u}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sb}{`}\PYG{l+s+si}{\PYGZdl{}\PYGZob{}}\PYG{n+nx}{a}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{b}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+sb}{`}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{regex}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sr}{/[a\PYGZhy{}z]+/gi}\PYG{p}{.}\PYG{n+nx}{test}\PYG{p}{(}\PYG{n+nx}{input}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m+mf}{2}\PYG{p}{;}
+\end{MintedVerbatim}

@@ -1,0 +1,19 @@
+<!-- an HTML comment opener, as old scripts had
+var café = "naïve", π = 3.14159, $el = $('#id'), _private = 0;
+var 日本語 = 'unicode identifiers', \u0061bc = 1;
+var s1 = "double \"quoted\" \n\t", s2 = 'single \'quoted\'', s3 = "two\
+lines";
+var multi = "spans
+lines";
+var bad = "never closed;
+var bad2 = 'also not;
+@decorator
+class A { #x = 1; static #count; m() { return this.#x; } }
+x?.y?.[0] ?? z;
+a ||= b; c &&= d; e ??= f;
+a === b !== c == d != e;
+i++ + ++j - k-- - --l;
+x = a ? b : c;
+y = -1 >>> 0;
+/* unterminated block comment
+z = 1;

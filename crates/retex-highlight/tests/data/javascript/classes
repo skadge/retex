@@ -1,0 +1,50 @@
+/**
+ * A bounded stack, with private fields and a static factory.
+ */
+export default class Stack extends Array {
+  #capacity;
+  static count = 0;
+
+  constructor(capacity = Infinity) {
+    super();
+    this.#capacity = capacity;
+    Stack.count++;
+  }
+
+  static of(...items) {
+    const s = new Stack(items.length);
+    items.forEach((x) => s.push(x));
+    return s;
+  }
+
+  get top() {
+    return this.length > 0 ? this[this.length - 1] : undefined;
+  }
+
+  set capacity(n) {
+    if (typeof n !== 'number' || n < 0) {
+      throw new RangeError(`bad capacity: ${n}`);
+    }
+    this.#capacity = n;
+  }
+
+  push(...xs) {
+    if (this.length + xs.length > this.#capacity) {
+      throw new Error('overflow');
+    }
+    return super.push(...xs);
+  }
+
+  *[Symbol.iterator]() {
+    for (let i = this.length - 1; i >= 0; i--) yield this[i];
+  }
+
+  toJSON() {
+    return { type: 'Stack', items: [...this], full: this.length === this.#capacity };
+  }
+}
+
+const s = Stack.of(1, 2, 3);
+console.log(s.top, [...s], JSON.stringify(s), s instanceof Array);
+delete s.extra;
+void 0;

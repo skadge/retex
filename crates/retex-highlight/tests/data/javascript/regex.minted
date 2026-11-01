@@ -1,0 +1,28 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+c1}{// Regular expressions, and the slashes that are not.}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{words}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{text}\PYG{p}{.}\PYG{n+nx}{split}\PYG{p}{(}\PYG{l+s+sr}{/\PYGZbs{}s+/}\PYG{p}{).}\PYG{n+nx}{filter}\PYG{p}{(}\PYG{n+nb}{Boolean}\PYG{p}{);}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{date}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sr}{/(\PYGZbs{}d\PYGZob{}4\PYGZcb{})\PYGZhy{}(\PYGZbs{}d\PYGZob{}2\PYGZcb{})\PYGZhy{}(\PYGZbs{}d\PYGZob{}2\PYGZcb{})/u}\PYG{p}{.}\PYG{n+nx}{exec}\PYG{p}{(}\PYG{n+nx}{input}\PYG{p}{);}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{slash}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sr}{/[/\PYGZbs{}\PYGZbs{}]/g}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{escaped}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+sr}{/a\PYGZbs{}/b/}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{ratio}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{width}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{n+nx}{height}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m+mf}{2}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{half}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{a}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nx}{b}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m+mf}{2}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{last}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{list}\PYG{p}{[}\PYG{n+nx}{list}\PYG{p}{.}\PYG{n+nx}{length}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{]}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{n+nx}{total}\PYG{p}{;}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{n}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{count}\PYG{o}{++}\PYG{+w}{ }\PYG{err}{/ 2;}
+
+\PYG{k}{if}\PYG{+w}{ }\PYG{p}{(}\PYG{l+s+sr}{/\PYGZca{}\PYGZsh{}[0\PYGZhy{}9a\PYGZhy{}f]\PYGZob{}6\PYGZcb{}\PYGZdl{}/i}\PYG{p}{.}\PYG{n+nx}{test}\PYG{p}{(}\PYG{n+nx}{color}\PYG{p}{))}\PYG{+w}{ }\PYG{n+nx}{paint}\PYG{p}{(}\PYG{n+nx}{color}\PYG{p}{);}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{out}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{s}\PYG{p}{.}\PYG{n+nx}{replace}\PYG{p}{(}\PYG{l+s+sr}{/\PYGZam{}/g}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}\PYGZam{}amp;\PYGZsq{}}\PYG{p}{).}\PYG{n+nx}{replace}\PYG{p}{(}\PYG{l+s+sr}{/\PYGZlt{}/g}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}\PYGZam{}lt;\PYGZsq{}}\PYG{p}{);}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{parts}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{path}\PYG{p}{.}\PYG{n+nx}{match}\PYG{p}{(}\PYG{l+s+sr}{/[\PYGZca{}/]+/g}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{||}\PYG{+w}{ }\PYG{p}{[];}
+\PYG{k}{return}\PYG{+w}{ }\PYG{o+ow}{typeof}\PYG{+w}{ }\PYG{n+nx}{re}\PYG{+w}{ }\PYG{o}{===}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}string\PYGZsq{}}\PYG{+w}{ }\PYG{o}{?}\PYG{+w}{ }\PYG{o+ow}{new}\PYG{+w}{ }\PYG{n+nb}{RegExp}\PYG{p}{(}\PYG{n+nx}{re}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{:}\PYG{+w}{ }\PYG{l+s+sr}{/default/}\PYG{p}{;}
+
+\PYG{k}{switch}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{kind}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k}{case}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}a\PYGZsq{}}\PYG{o}{:}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{l+s+sr}{/a/}\PYG{p}{;}
+\PYG{+w}{  }\PYG{k}{default}\PYG{o}{:}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{l+s+sr}{/z/m}\PYG{p}{;}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{tricky}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{x}
+\PYG{+w}{  }\PYG{o}{/}\PYG{+w}{ }\PYG{n+nx}{y}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{regexOnNewLine}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}
+\PYG{l+s+sr}{/foo/g}\PYG{p}{.}\PYG{n+nx}{lastIndex}\PYG{p}{;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{notAFlag}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{err}{/abc/v;}
+\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{unclosed}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{err}{/[abc/;}
+\PYG{n+nx}{done}\PYG{p}{();}\PYG{+w}{ }\PYG{c+c1}{// and the next line is fine}
+\end{MintedVerbatim}

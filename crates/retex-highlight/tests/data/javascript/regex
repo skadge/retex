@@ -1,0 +1,26 @@
+// Regular expressions, and the slashes that are not.
+const words = text.split(/\s+/).filter(Boolean);
+const date = /(\d{4})-(\d{2})-(\d{2})/u.exec(input);
+const slash = /[/\\]/g, escaped = /a\/b/;
+const ratio = width / height / 2;
+const half = (a + b) / 2;
+const last = list[list.length - 1] / total;
+let n = count++ / 2;
+
+if (/^#[0-9a-f]{6}$/i.test(color)) paint(color);
+const out = s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const parts = path.match(/[^/]+/g) || [];
+return typeof re === 'string' ? new RegExp(re) : /default/;
+
+switch (kind) {
+  case 'a': return /a/;
+  default: return /z/m;
+}
+
+const tricky = x
+  / y;
+const regexOnNewLine = 1
+/foo/g.lastIndex;
+const notAFlag = /abc/v;
+const unclosed = /[abc/;
+done(); // and the next line is fine

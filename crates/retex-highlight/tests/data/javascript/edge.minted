@@ -1,0 +1,21 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c}{\PYGZlt{}!\PYGZhy{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nx}{an}\PYG{+w}{ }\PYG{n+nx}{HTML}\PYG{+w}{ }\PYG{n+nx}{comment}\PYG{+w}{ }\PYG{n+nx}{opener}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kr}{as}\PYG{+w}{ }\PYG{n+nx}{old}\PYG{+w}{ }\PYG{n+nx}{scripts}\PYG{+w}{ }\PYG{n+nx}{had}
+\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{café}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}naïve\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{π}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{3.14159}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{\PYGZdl{}el}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{\PYGZdl{}}\PYG{p}{(}\PYG{l+s+s1}{\PYGZsq{}\PYGZsh{}id\PYGZsq{}}\PYG{p}{),}\PYG{+w}{ }\PYG{n+nx}{\PYGZus{}private}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{0}\PYG{p}{;}
+\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{日本語}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}unicode identifiers\PYGZsq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{\PYGZbs{}u0061bc}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{;}
+\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{s1}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}double \PYGZbs{}\PYGZdq{}quoted\PYGZbs{}\PYGZdq{} \PYGZbs{}n\PYGZbs{}t\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{s2}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s1}{\PYGZsq{}single \PYGZbs{}\PYGZsq{}quoted\PYGZbs{}\PYGZsq{}\PYGZsq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{s3}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}two\PYGZbs{}}
+\PYG{l+s+s2}{lines\PYGZdq{}}\PYG{p}{;}
+\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{multi}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}spans}
+\PYG{l+s+s2}{lines\PYGZdq{}}\PYG{p}{;}
+\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{bad}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{err}{\PYGZdq{}}\PYG{n+nx}{never}\PYG{+w}{ }\PYG{n+nx}{closed}\PYG{p}{;}
+\PYG{k+kd}{var}\PYG{+w}{ }\PYG{n+nx}{bad2}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{err}{\PYGZsq{}}\PYG{n+nx}{also}\PYG{+w}{ }\PYG{n+nx}{not}\PYG{p}{;}
+\PYG{err}{@}\PYG{n+nx}{decorator}
+\PYG{k+kd}{class}\PYG{+w}{ }\PYG{n+nx}{A}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{n}{\PYGZsh{}x}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{static}\PYG{+w}{ }\PYG{n}{\PYGZsh{}count}\PYG{p}{;}\PYG{+w}{ }\PYG{n+nx}{m}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{k}{this}\PYG{p}{.}\PYG{n}{\PYGZsh{}x}\PYG{p}{;}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+\PYG{n+nx}{x}\PYG{o}{?}\PYG{p}{.}\PYG{n+nx}{y}\PYG{o}{?}\PYG{p}{.[}\PYG{l+m+mf}{0}\PYG{p}{]}\PYG{+w}{ }\PYG{o}{??}\PYG{+w}{ }\PYG{n+nx}{z}\PYG{p}{;}
+\PYG{n+nx}{a}\PYG{+w}{ }\PYG{o}{||=}\PYG{+w}{ }\PYG{n+nx}{b}\PYG{p}{;}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{+w}{ }\PYG{o}{\PYGZam{}\PYGZam{}=}\PYG{+w}{ }\PYG{n+nx}{d}\PYG{p}{;}\PYG{+w}{ }\PYG{n+nx}{e}\PYG{+w}{ }\PYG{o}{??=}\PYG{+w}{ }\PYG{n+nx}{f}\PYG{p}{;}
+\PYG{n+nx}{a}\PYG{+w}{ }\PYG{o}{===}\PYG{+w}{ }\PYG{n+nx}{b}\PYG{+w}{ }\PYG{o}{!==}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{n+nx}{d}\PYG{+w}{ }\PYG{o}{!=}\PYG{+w}{ }\PYG{n+nx}{e}\PYG{p}{;}
+\PYG{n+nx}{i}\PYG{o}{++}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{o}{++}\PYG{n+nx}{j}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n+nx}{k}\PYG{o}{\PYGZhy{}\PYGZhy{}}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{o}{\PYGZhy{}\PYGZhy{}}\PYG{n+nx}{l}\PYG{p}{;}
+\PYG{n+nx}{x}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nx}{a}\PYG{+w}{ }\PYG{o}{?}\PYG{+w}{ }\PYG{n+nx}{b}\PYG{+w}{ }\PYG{o}{:}\PYG{+w}{ }\PYG{n+nx}{c}\PYG{p}{;}
+\PYG{n+nx}{y}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{l+m+mf}{1}\PYG{+w}{ }\PYG{o}{\PYGZgt{}\PYGZgt{}\PYGZgt{}}\PYG{+w}{ }\PYG{l+m+mf}{0}\PYG{p}{;}
+\PYG{err}{/* unterminated block comment}
+\PYG{n+nx}{z}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{1}\PYG{p}{;}
+\end{MintedVerbatim}

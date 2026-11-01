@@ -1,0 +1,47 @@
+import fs from 'node:fs';
+import { readFile, writeFile as write } from "node:fs/promises";
+import * as utils from './utils.js';
+export { default as Stack } from './stack.js';
+export const VERSION = '1.2.0';
+
+/* Load a configuration, falling back to defaults. */
+export async function loadConfig(file = 'config.json') {
+  const defaults = { debug: false, retries: 3, timeout: null };
+  try {
+    const text = await readFile(file, 'utf8');
+    return { ...defaults, ...JSON.parse(text) };
+  } catch (e) {
+    if (e instanceof SyntaxError) console.warn('bad JSON in', file);
+    return defaults;
+  } finally {
+    utils.log?.('loaded');
+  }
+}
+
+export function* chunks(array, size) {
+  for (let i = 0; i < array.length; i += size) {
+    yield array.slice(i, i + size);
+  }
+}
+
+const lazy = () => import('./heavy.js').then((m) => m.default);
+
+Promise.all([loadConfig(), lazy()])
+  .then(([config, heavy]) => heavy(config))
+  .catch((err) => process.exit(1));
+
+for await (const line of readLines(input)) {
+  if (line === '') continue;
+  else if (line.startsWith('#')) break;
+}
+
+do {
+  attempts--;
+} while (attempts > 0 && !ok);
+
+label: for (const key in object) {
+  if (Object.hasOwn(object, key)) continue label;
+}
+var legacy = function () { return arguments.length; };
+with (Math) { debugger; }
+console.log(import.meta.url, new.target, globalThis === window);

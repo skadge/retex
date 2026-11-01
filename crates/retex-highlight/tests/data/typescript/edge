@@ -1,0 +1,19 @@
+#!/usr/bin/env ts-node
+// Where Pygments' `name: Type` rule applies, and where not.
+const o = { a: 1, 'b': 2, "c": three, [d]: 4, e : f, g:h };
+const t = cond ? yes : no;
+switch (n) {
+  case 1: break;
+  default: other();
+}
+label: for (;;) break label;
+function f(this: Window, x?: number, ...rest: string[]): void {}
+let a!: string;
+let m = moduleName, s = 1string, re = x: /re/;
+const string: string = 'string';
+type: number;
+module.exports = { type: 'commonjs' };
+@sealed @log() class Decorated {}
+let bigs = [0x1Fn, 0b1n, 10n, 1_000];
+let u = `${a: b}`;
+const regex = /[a-z]+/gi.test(input) / 2;

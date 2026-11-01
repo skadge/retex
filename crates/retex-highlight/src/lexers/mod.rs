@@ -8,9 +8,11 @@ use crate::Token;
 
 mod go;
 mod java;
+mod javascript;
 mod python;
 mod rust;
 mod text;
+mod typescript;
 
 /// A lexer: pushes the tokens of the code.
 pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
@@ -19,9 +21,11 @@ pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
 const LEXERS: &[(&str, Lex)] = &[
     ("go", go::lex),
     ("java", java::lex),
+    ("javascript", javascript::lex),
     ("python", python::lex),
     ("rust", rust::lex),
     ("text", text::lex),
+    ("typescript", typescript::lex),
 ];
 
 /// Every lexer's names (aliases), one lexer per line, first the name

@@ -1,0 +1,44 @@
+// Form validation in the browser.
+const form = document.querySelector('#signup');
+const email = form.elements.namedItem('email');
+const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+
+function showError(input, message) {
+  const hint = input.nextElementSibling;
+  hint.textContent = message;
+  input.classList.toggle('invalid', message !== '');
+  input.setAttribute('aria-invalid', String(!!message));
+}
+
+email.addEventListener('input', (event) => {
+  const value = event.target.value.trim();
+  if (value.length === 0) {
+    showError(email, 'Please enter an address.');
+  } else if (!EMAIL.test(value)) {
+    showError(email, "That doesn't look like an e-mail address.");
+  } else {
+    showError(email, '');
+  }
+});
+
+form.addEventListener('submit', async function (e) {
+  e.preventDefault();
+  const body = new FormData(this);
+  const response = await fetch(this.action, { method: 'POST', body });
+  if (!response.ok) {
+    alert('Error ' + response.status);
+    return;
+  }
+  const { id, created } = await response.json();
+  window.location.hash = '#user-' + id;
+  document.title = `Welcome (${new Date(created).toLocaleDateString()})`;
+});
+
+// Debounce: at most one call every `wait` milliseconds.
+function debounce(fn, wait = 250) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), wait);
+  };
+}
