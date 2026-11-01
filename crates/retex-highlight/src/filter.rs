@@ -1,0 +1,281 @@
+//! The options that change the code before lexing, and the tokens after.
+//!
+//! As observed with latexminted: the range options cut the code at the
+//! first occurrence of their string; `gobble` removes characters from
+//! the start of each line, then `autogobble` the indentation all lines
+//! share; `stripnl` strips newlines and `stripall` whitespace at both
+//! ends. Then `extrakeywords*` make plain names (`Name`, not its subtypes)
+//! keywords, `keywordcase` changes the case of keywords, tokens of the
+//! same type merge (`tokenmerge`, not with `escapeinside`), and
+//! `codetagify` makes its words of comments and docstrings special.
+
+use std::borrow::Cow;
+
+use crate::lexers::Lex;
+use crate::token;
+use crate::{Case, Error, Options, Token};
+
+/// The code `opts` select and change, before lexing.
+pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
+    let mut code = code.replace("\r\n", "\n");
+    let r = &opts.range;
+    let missing = |key: &str| Error::Range(key.to_owned());
+    if !r.start.is_empty() {
+        let i = code
+            .find(&r.start)
+            .ok_or_else(|| missing("rangestartstring"))?;
+        code.drain(..i);
+    } else if !r.start_after.is_empty() {
+        let i = code
+            .find(&r.start_after)
+            .ok_or_else(|| missing("rangestartafterstring"))?;
+        code.drain(..i + r.start_after.len());
+    }
+    if !r.stop.is_empty() {
+        let i = code
+            .find(&r.stop)
+            .ok_or_else(|| missing("rangestopstring"))?;
+        code.truncate(i + r.stop.len());
+    } else if !r.stop_before.is_empty() {
+        let i = code
+            .find(&r.stop_before)
+            .ok_or_else(|| missing("rangestopbeforestring"))?;
+        code.truncate(i);
+    }
+    if opts.gobble > 0 {
+        code = map_lines(&code, |l| {
+            let n = l
+                .char_indices()
+                .nth(opts.gobble)
+                .map_or(l.len(), |(i, _)| i);
+            &l[n..]
+        });
+    }
+    if opts.autogobble {
+        let indent = code
+            .split('\n')
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| l.len() - l.trim_start_matches([' ', '\t']).len())
+            .min()
+            .unwrap_or(0);
+        if indent > 0 {
+            code = map_lines(&code, |l| {
+                &l[indent.min(l.len() - l.trim_start_matches([' ', '\t']).len())..]
+            });
+        }
+    }
+    if opts.stripall {
+        code = code.trim().to_owned();
+    } else if opts.stripnl {
+        code = code.trim_matches('\n').to_owned();
+    }
+    Ok(code)
+}
+
+fn map_lines<'a>(code: &'a str, f: impl Fn(&'a str) -> &'a str) -> String {
+    let mut out = String::with_capacity(code.len());
+    for (i, l) in code.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(f(l));
+    }
+    out
+}
+
+/// The tokens of `code`, with the token options of `opts`.
+pub fn lex<'a>(lex: Lex, code: &'a str, opts: &Options) -> Vec<Token<'a>> {
+    let mut toks = Vec::new();
+    lex(code, &mut toks);
+    if let Some((left, right)) = opts.escapeinside {
+        toks = embed(lex, code, toks, left, right);
+    }
+    for t in &mut toks {
+        if t.kind == token::NAME
+            && let Some((kind, _)) = opts
+                .extrakeywords
+                .iter()
+                .find(|(_, words)| words.iter().any(|w| *w == t.text))
+        {
+            t.kind = kind;
+        }
+        if token::is_keyword(t.kind) && opts.keywordcase != Case::None {
+            t.text = Cow::Owned(case(&t.text, opts.keywordcase));
+        }
+    }
+    if opts.tokenmerge && opts.escapeinside.is_none() {
+        toks = merge(toks);
+    }
+    if !opts.codetagify.is_empty() {
+        toks = codetags(toks, &opts.codetagify);
+    }
+    toks
+}
+
+fn case(s: &str, c: Case) -> String {
+    match c {
+        Case::None => s.to_owned(),
+        Case::Lower => s.to_lowercase(),
+        Case::Upper => s.to_uppercase(),
+        Case::Capitalize => {
+            let mut ch = s.chars();
+            match ch.next() {
+                Some(f) => f
+                    .to_uppercase()
+                    .chain(ch.flat_map(char::to_lowercase))
+                    .collect(),
+                None => String::new(),
+            }
+        }
+    }
+}
+
+/// Consecutive tokens of the same type as one.
+fn merge(toks: Vec<Token<'_>>) -> Vec<Token<'_>> {
+    let mut out: Vec<Token<'_>> = Vec::with_capacity(toks.len());
+    for t in toks {
+        if t.text.is_empty() {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if last.kind == t.kind => last.text.to_mut().push_str(&t.text),
+            _ => out.push(t),
+        }
+    }
+    out
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The words of `tags` in comments and docstrings as `Comment.Special`.
+fn codetags<'a>(toks: Vec<Token<'a>>, tags: &[String]) -> Vec<Token<'a>> {
+    let mut out = Vec::with_capacity(toks.len());
+    for t in toks {
+        if !(token::is_comment(t.kind) || t.kind == token::STRING_DOC) {
+            out.push(t);
+            continue;
+        }
+        let text = &*t.text;
+        let mut last = 0;
+        let mut pieces = Vec::new();
+        let mut i = 0;
+        while i < text.len() {
+            let before = text[..i].chars().next_back();
+            if before.is_none_or(|c| !is_word(c))
+                && let Some(tag) = tags.iter().find(|tag| {
+                    text[i..].starts_with(tag.as_str())
+                        && text[i + tag.len()..]
+                            .chars()
+                            .next()
+                            .is_none_or(|c| !is_word(c))
+                })
+            {
+                pieces.push((t.kind, last, i));
+                pieces.push((token::COMMENT_SPECIAL, i, i + tag.len()));
+                i += tag.len();
+                last = i;
+                continue;
+            }
+            i += text[i..].chars().next().map_or(1, char::len_utf8);
+        }
+        if pieces.is_empty() {
+            out.push(t);
+            continue;
+        }
+        pieces.push((t.kind, last, text.len()));
+        for (kind, a, b) in pieces {
+            if a < b {
+                out.push(Token {
+                    kind,
+                    text: Cow::Owned(text[a..b].to_owned()),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// `escapeinside`, as Pygments' documentation describes its
+/// `LatexEmbeddedLexer`: strings and comments stay as the lexer gave
+/// them; the text of the other tokens between them is scanned for the
+/// escaped parts (`Escape` tokens), and the rest is lexed again.
+fn embed<'a>(
+    lex: Lex,
+    code: &'a str,
+    toks: Vec<Token<'a>>,
+    left: char,
+    right: char,
+) -> Vec<Token<'a>> {
+    let mut out = Vec::with_capacity(toks.len());
+    let mut pos = 0;
+    let mut run = 0;
+    let flush = |out: &mut Vec<Token<'a>>, text: &'a str| {
+        let mut rest = text;
+        while let Some(i) = rest.find(left) {
+            let after = &rest[i + left.len_utf8()..];
+            let Some(j) = after.find(right) else { break };
+            lex(&rest[..i], out);
+            out.push(Token::new(token::ESCAPE, &after[..j]));
+            rest = &after[j + right.len_utf8()..];
+        }
+        lex(rest, out);
+    };
+    for t in toks {
+        let len = t.text.len();
+        if token::is_string(t.kind) || token::is_comment(t.kind) {
+            flush(&mut out, &code[run..pos]);
+            out.push(t);
+            run = pos + len;
+        }
+        pos += len;
+    }
+    flush(&mut out, &code[run..]);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(f: impl FnOnce(&mut Options)) -> Options {
+        let mut o = Options::default();
+        f(&mut o);
+        o
+    }
+
+    #[test]
+    fn gobbling() {
+        let o = opts(|o| {
+            o.gobble = 3;
+            o.autogobble = true;
+        });
+        assert_eq!(prepare("\n\n  x\n  y\n\n", &o).unwrap(), "\n\n\n\n\n");
+        let o = opts(|o| o.autogobble = true);
+        assert_eq!(prepare("    a\n\n      b\n", &o).unwrap(), "a\n\n  b\n");
+        let o = opts(|o| o.stripall = true);
+        assert_eq!(prepare("\n\n  x\n  y\n\n", &o).unwrap(), "x\n  y");
+        let o = opts(|o| o.stripnl = true);
+        assert_eq!(prepare("\n\n  x\n  y\n\n", &o).unwrap(), "  x\n  y");
+    }
+
+    #[test]
+    fn ranges() {
+        let code = "a\nb # START\nc\nd # END\ne\n";
+        let o = opts(|o| o.range.start = "START".into());
+        assert_eq!(prepare(code, &o).unwrap(), "START\nc\nd # END\ne\n");
+        let o = opts(|o| o.range.stop_before = "END".into());
+        assert_eq!(prepare(code, &o).unwrap(), "a\nb # START\nc\nd # ");
+        let o = opts(|o| o.range.start = "NOPE".into());
+        assert_eq!(
+            prepare(code, &o),
+            Err(Error::Range("rangestartstring".into()))
+        );
+    }
+
+    #[test]
+    fn capitalize() {
+        assert_eq!(case("dEF", Case::Capitalize), "Def");
+    }
+}

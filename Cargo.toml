@@ -20,6 +20,7 @@ retex-kpath = { path = "crates/retex-kpath", version = "1.7.0-beta.2" }
 retex-font = { path = "crates/retex-font", version = "1.7.0-beta.2" }
 retex-hyph = { path = "crates/retex-hyph", version = "1.7.0-beta.2" }
 retex-index = { path = "crates/retex-index", version = "1.7.0-beta.2" }
+retex-highlight = { path = "crates/retex-highlight", version = "1.7.0-beta.2" }
 retex-engine = { path = "crates/retex-engine", version = "1.7.0-beta.2" }
 retex-lua = { path = "crates/retex-lua", version = "1.7.0-beta.2" }
 retex-pdf = { path = "crates/retex-pdf", version = "1.7.0-beta.2" }

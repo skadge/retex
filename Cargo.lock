@@ -923,6 +923,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "retex-highlight"
+version = "1.7.0-beta.2"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "retex-hyph"
 version = "1.7.0-beta.2"
 dependencies = [

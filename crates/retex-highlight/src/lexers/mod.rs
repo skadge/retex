@@ -1,0 +1,83 @@
+//! The lexers, and the names of Pygments' lexers.
+//!
+//! A lexer splits code into tokens whose texts, put together, are the
+//! code. Each one reproduces the tokens of a Pygments lexer, as observed
+//! (`tools/minted/tok.py` shows Pygments' tokens of a file).
+
+use crate::Token;
+
+mod text;
+
+/// A lexer: pushes the tokens of the code.
+pub type Lex = for<'a> fn(&'a str, &mut Vec<Token<'a>>);
+
+/// The lexers retex has, by the first name of their Pygments lexer.
+const LEXERS: &[(&str, Lex)] = &[("text", text::lex)];
+
+/// Every lexer's names (aliases), one lexer per line, first the name
+/// this crate knows it by.
+const NAMES: &str = include_str!("../../data/lexers.txt");
+
+/// The first name of the Pygments lexer of name `name`.
+fn canonical(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    NAMES
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .find(|l| l.split(' ').any(|a| a == name))
+        .and_then(|l| l.split(' ').next())
+}
+
+/// The lexer of name `name` (any of the Pygments lexer's names).
+pub fn find(name: &str) -> Option<Lex> {
+    let first = canonical(name)?;
+    LEXERS.iter().find(|(n, _)| *n == first).map(|(_, l)| *l)
+}
+
+/// Whether retex has a lexer for Pygments' lexer `name`.
+pub fn has_lexer(name: &str) -> bool {
+    find(name).is_some()
+}
+
+/// Whether Pygments has a lexer of name `name`.
+pub fn is_pygments_lexer(name: &str) -> bool {
+    canonical(name).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names() {
+        assert!(is_pygments_lexer("Python3"));
+        assert!(is_pygments_lexer("text"));
+        assert!(!is_pygments_lexer("nosuchlang"));
+        assert_eq!(canonical("py"), Some("python"));
+        assert!(has_lexer("text"));
+    }
+
+    /// Every lexer gives back its code, for any code.
+    #[test]
+    fn lossless() {
+        let samples = [
+            "",
+            "\n",
+            "x = 1\n",
+            "/* unterminated\n",
+            "\"unterminated\n'\\",
+            "#include <a>\n#define X \\\n  1\n",
+            "fn é() { «ü» }\r\n\t\0\x7f",
+            "<?php ?> <a href='x'>&amp;</a> ${x} `y` $(z) @{w}",
+            "1e 0x 0b2 1.2.3 1__2 'a' '\\u{1F600}' r#\"x\"# b'\\x00'",
+        ];
+        for (name, lex) in LEXERS {
+            for s in samples {
+                let mut out = Vec::new();
+                lex(s, &mut out);
+                let back: String = out.iter().map(|t| &*t.text).collect();
+                assert_eq!(back, s, "lexer {name}");
+            }
+        }
+    }
+}
