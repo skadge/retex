@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+% A brace saved by \aftergroup inside an alignment cell: it is counted
+% when \aftergroup reads it, its reinsertion at the end of the group
+% undoes that (like back_input), and reading it again counts it again.
+% (tcolorbox's lrbox: \setbox0\hbox{\begingroup\aftergroup} ... \endgroup.)
+\tracingonline1 \showboxdepth10 \showboxbreadth100
+\setbox1\vbox{\halign{#&#\cr
+\setbox0\hbox{\begingroup\aftergroup}\endgroup A&B\cr
+\setbox0\hbox{\begingroup\aftergroup{\endgroup A}}A&B\cr
+\setbox0\hbox{\begingroup\aftergroup}\aftergroup{\aftergroup}\endgroup A&B\cr
+\setbox0\hbox{\begingroup\aftergroup}\endgroup A\cr}}
+\showbox1
+\end

@@ -1,0 +1,45 @@
+ restricted system commands enabled.
+**aftergroup-brace-align.tex
+(./aftergroup-brace-align.tex
+> \box1=
+\vbox(0.0+0.0)x0.0, direction TLT
+.\hbox(0.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont A
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont B
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 0.0
+.\hbox(0.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont A
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont B
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 0.0
+.\hbox(0.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont A
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont B
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 0.0
+.\hbox(0.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x0.0, direction TLT
+...\nullfont A
+..\glue(\tabskip) 0.0
+
+! OK.
+l.12 \showbox1
+              
+
+)
+No pages of output.
+

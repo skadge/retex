@@ -2,6 +2,7 @@
 //! e-TeX tracing extensions).
 
 use crate::Engine;
+use crate::cmd::Cmd;
 use crate::eqtb::{CodeKind, Eqtb, LEVEL_ONE, LEVEL_ZERO, Loc, Meaning, Val};
 use crate::primitives_gen::assign_int as ip;
 use crate::token::Token;
@@ -299,6 +300,20 @@ impl Engine {
                     }
                     if !after.is_empty() {
                         after.reverse();
+                        // Each token goes back into the input like
+                        // `back_input` (§326): \aftergroup counted its
+                        // brace once when it read it, reading it again
+                        // counts it twice, so `align_state` is adjusted.
+                        for t in &after {
+                            if t.0 < crate::token::CS_TOKEN_FLAG {
+                                let cmd = t.cmd_code();
+                                if cmd == Cmd::RightBrace as u32 {
+                                    self.input.align_state += 1;
+                                } else if cmd == Cmd::LeftBrace as u32 {
+                                    self.input.align_state -= 1;
+                                }
+                            }
+                        }
                         self.back_list(std::rc::Rc::from(after));
                     }
                     break;
