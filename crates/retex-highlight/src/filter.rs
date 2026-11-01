@@ -12,7 +12,7 @@
 use std::borrow::Cow;
 
 use crate::lexers::Lex;
-use crate::token;
+use crate::token::{self, Tok};
 use crate::{Case, Error, Options, Token};
 
 /// The code `opts` select and change, before lexing.
@@ -65,7 +65,9 @@ pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
     }
     if opts.stripall {
         code = code.trim().to_owned();
-    } else if opts.stripnl {
+    } else if opts.stripnl || opts.escapeinside.is_some() {
+        // With `escapeinside`, Pygments' embedding lexer strips newlines
+        // as its default `stripnl` does.
         code = code.trim_matches('\n').to_owned();
     }
     Ok(code)
@@ -199,7 +201,12 @@ fn codetags<'a>(toks: Vec<Token<'a>>, tags: &[String]) -> Vec<Token<'a>> {
 /// `escapeinside`, as Pygments' documentation describes its
 /// `LatexEmbeddedLexer`: strings and comments stay as the lexer gave
 /// them; the text of the other tokens between them is scanned for the
-/// escaped parts (`Escape` tokens), and the rest is lexed again.
+/// escaped parts (`Escape` tokens), and the rest is lexed again. As
+/// observed, that is the whole code without the escaped parts, lexed in
+/// one go (so that a lexer's state goes on across an escape: `class
+/// |A|: pass` makes `pass` the class name), with the escapes put back
+/// where they were, splitting the tokens there. A left delimiter
+/// without a right one after it is an error.
 fn embed<'a>(
     lex: Lex,
     code: &'a str,
@@ -207,30 +214,83 @@ fn embed<'a>(
     left: char,
     right: char,
 ) -> Vec<Token<'a>> {
-    let mut out = Vec::with_capacity(toks.len());
+    // The escaped parts, delimiters included (or a lone left delimiter).
+    let mut escapes: Vec<(usize, usize, Tok)> = Vec::new();
+    let scan = |escapes: &mut Vec<(usize, usize, Tok)>, mut i: usize, end: usize| {
+        while let Some(l) = code[i..end].find(left) {
+            let after = i + l + left.len_utf8();
+            match code[after..end].find(right) {
+                Some(r) => {
+                    escapes.push((i + l, after + r + right.len_utf8(), token::ESCAPE));
+                    i = after + r + right.len_utf8();
+                }
+                None => {
+                    escapes.push((i + l, after, token::ERROR));
+                    i = after;
+                }
+            }
+        }
+    };
     let mut pos = 0;
     let mut run = 0;
-    let flush = |out: &mut Vec<Token<'a>>, text: &'a str| {
-        let mut rest = text;
-        while let Some(i) = rest.find(left) {
-            let after = &rest[i + left.len_utf8()..];
-            let Some(j) = after.find(right) else { break };
-            lex(&rest[..i], out);
-            out.push(Token::new(token::ESCAPE, &after[..j]));
-            rest = &after[j + right.len_utf8()..];
-        }
-        lex(rest, out);
-    };
-    for t in toks {
-        let len = t.text.len();
+    for t in &toks {
         if token::is_string(t.kind) || token::is_comment(t.kind) {
-            flush(&mut out, &code[run..pos]);
-            out.push(t);
-            run = pos + len;
+            scan(&mut escapes, run, pos);
+            run = pos + t.text.len();
         }
-        pos += len;
+        pos += t.text.len();
     }
-    flush(&mut out, &code[run..]);
+    scan(&mut escapes, run, code.len());
+    if escapes.is_empty() {
+        return toks;
+    }
+    // The code without them, and where they were in it.
+    let mut stripped = String::with_capacity(code.len());
+    let mut cuts = Vec::with_capacity(escapes.len());
+    let mut last = 0;
+    for &(a, b, kind) in &escapes {
+        stripped.push_str(&code[last..a]);
+        let text = if kind == token::ESCAPE {
+            &code[a + left.len_utf8()..b - right.len_utf8()]
+        } else {
+            &code[a..b]
+        };
+        cuts.push((stripped.len(), kind, text));
+        last = b;
+    }
+    stripped.push_str(&code[last..]);
+    let mut again = Vec::new();
+    lex(&stripped, &mut again);
+    let mut out = Vec::with_capacity(again.len() + 2 * cuts.len());
+    let mut cuts = cuts.into_iter().peekable();
+    let mut pos = 0;
+    for t in &again {
+        let text = &*t.text;
+        let mut start = 0;
+        while let Some(&(at, kind, esc)) = cuts.peek() {
+            if at >= pos + text.len() {
+                break;
+            }
+            let k = at - pos;
+            if k > start {
+                out.push(Token {
+                    kind: t.kind,
+                    text: Cow::Owned(text[start..k].to_owned()),
+                });
+            }
+            out.push(Token::new(kind, esc));
+            start = k;
+            cuts.next();
+        }
+        if start < text.len() {
+            out.push(Token {
+                kind: t.kind,
+                text: Cow::Owned(text[start..].to_owned()),
+            });
+        }
+        pos += text.len();
+    }
+    out.extend(cuts.map(|(_, kind, esc)| Token::new(kind, esc)));
     out
 }
 
