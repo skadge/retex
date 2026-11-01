@@ -73,8 +73,8 @@ impl LoadedFont {
 /// Loads fonts from requests, with caching.
 pub struct FontLoader {
     kpse: retex_kpath::Shared,
-    files: HashMap<PathBuf, Arc<OpenTypeFont>>,
-    fonts: HashMap<(PathBuf, String, i32), Arc<LoadedFont>>,
+    files: HashMap<(PathBuf, u32), Arc<OpenTypeFont>>,
+    fonts: HashMap<(PathBuf, u32, String, i32), Arc<LoadedFont>>,
     names: Option<Arc<NameDatabase>>,
     /// luaotfload's `location-precedence`.
     precedence: Vec<Location>,
@@ -228,9 +228,21 @@ impl FontLoader {
             .or_else(|| k.find_file(name, FileFormat::TrueType))
     }
 
-    /// Resolves a request to a font file.
-    pub fn resolve(&mut self, request: &FontRequest, size: i32) -> Result<PathBuf, Error> {
+    /// Resolves a request to a font: its file and its number in the file
+    /// (for a collection). A font found by name is the member of the
+    /// collection that has the name, whatever the subfont of the request
+    /// (observed: `name:Noto Serif CJK SC(1)` is font 2 of
+    /// `NotoSerifCJK-Regular.ttc`); a file is the member that the
+    /// subfont selects, the first without one.
+    pub fn resolve(&mut self, request: &FontRequest, size: i32) -> Result<(PathBuf, u32), Error> {
         let not_found = || Error::NotFound(request.raw.clone());
+        let in_file = |p: PathBuf| {
+            let index = request
+                .subfont
+                .as_deref()
+                .map_or(0, |s| crate::names::subfont_index(&p, s));
+            (p, index)
+        };
         match &request.source {
             // A file not found through kpathsea may be one of the system
             // fonts that luaotfload indexes (observed for ~/.fonts).
@@ -246,18 +258,18 @@ impl FontLoader {
                     .iter()
                     .any(|p| request.raw.trim_start().starts_with(p)) =>
             {
-                self.find_file(n).ok_or_else(not_found)
+                self.find_file(n).map(in_file).ok_or_else(not_found)
             }
             FontSource::File(n) => match self.find_bare_indexed_file(n) {
-                Some(p) => Ok(p),
+                Some(p) => Ok(in_file(p)),
                 None => match self.find_file(n) {
-                    Some(p) => Ok(p),
-                    None => self.find_indexed_file(n).ok_or_else(not_found),
+                    Some(p) => Ok(in_file(p)),
+                    None => self.find_indexed_file(n).map(in_file).ok_or_else(not_found),
                 },
             },
             FontSource::Any(n) => {
                 match self.find_bare_indexed_file(n).or_else(|| self.find_file(n)) {
-                    Some(p) => Ok(p),
+                    Some(p) => Ok(in_file(p)),
                     None => self.find_name(n, request, size).ok_or_else(not_found),
                 }
             }
@@ -265,10 +277,15 @@ impl FontLoader {
         }
     }
 
-    fn find_name(&mut self, name: &str, request: &FontRequest, size: i32) -> Option<PathBuf> {
+    fn find_name(
+        &mut self,
+        name: &str,
+        request: &FontRequest,
+        size: i32,
+    ) -> Option<(PathBuf, u32)> {
         self.names()
             .lookup(name, request.style, size)
-            .map(Path::to_path_buf)
+            .map(|e| (e.path.clone(), e.index))
     }
 
     /// The indexed font file named `name`, with or without its extension,
@@ -329,13 +346,15 @@ impl FontLoader {
         self.ordered.get_or_insert_default()
     }
 
-    /// Returns the parsed font file at `path`, parsing it on first use.
+    /// Returns font number `index` of the file at `path`, parsing it on
+    /// first use.
     pub fn file(&mut self, path: &Path, index: u32) -> Result<Arc<OpenTypeFont>, Error> {
-        if let Some(f) = self.files.get(path) {
+        let key = (path.to_path_buf(), index);
+        if let Some(f) = self.files.get(&key) {
             return Ok(f.clone());
         }
         let f = Arc::new(read_font_file(path, index)?);
-        self.files.insert(path.to_path_buf(), f.clone());
+        self.files.insert(key, f.clone());
         Ok(f)
     }
 
@@ -343,15 +362,10 @@ impl FontLoader {
     /// points, or `-s` for `scaled s`), as `\font` would.
     pub fn load(&mut self, raw: &str, tex_size: i32) -> Result<Arc<LoadedFont>, Error> {
         let request = FontRequest::parse(raw)?;
-        let path = self.resolve(&request, tex_size)?;
-        let index = request
-            .subfont
-            .as_deref()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
+        let (path, index) = self.resolve(&request, tex_size)?;
         let file = self.file(&path, index)?;
         let size = crate::texfont::resolve_size(&file, tex_size);
-        let key = (path.clone(), request.share_key(), size);
+        let key = (path.clone(), index, request.share_key(), size);
         if let Some(f) = self.fonts.get(&key) {
             return Ok(f.clone());
         }

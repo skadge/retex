@@ -81,7 +81,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         params: Vec<i32>,
         hyphen: i32,
         skew: i32,
-        file: Option<(String, String)>,
+        file: Option<(String, String, String)>,
         math: Option<Vec<(&'static str, retex_font::texfont::MathValue)>>,
         expansion: Option<retex_engine::expansion::FontExpansion>,
         /// The OpenType font, if it is one.
@@ -93,9 +93,16 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         }
         let fi = e.font(f);
         let file = crate::luaotfload::loaded_font(e, f).map(|lf| {
+            // Observed: the full name is the `name` table's (`DejaVu
+            // Sans`, `Noto Serif CJK SC Bold`), not the PostScript name.
+            let full = lf
+                .file
+                .name(4)
+                .map_or_else(|| lf.tex.psname.clone(), str::to_owned);
             (
                 lf.tex.path.to_string_lossy().into_owned(),
                 lf.tex.psname.clone(),
+                full,
             )
         });
         let lf = crate::luaotfload::loaded_font(e, f);
@@ -225,10 +232,10 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         }
         t.set("MathConstants", mc)?;
     }
-    if let Some((file, ps)) = s.file {
+    if let Some((file, ps, full)) = s.file {
         t.set("filename", file)?;
-        t.set("psname", ps.clone())?;
-        t.set("fullname", ps)?;
+        t.set("psname", ps)?;
+        t.set("fullname", full)?;
         t.set("format", "opentype")?;
     }
     Ok(Some(t))

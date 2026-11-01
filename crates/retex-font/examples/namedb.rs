@@ -23,8 +23,9 @@ fn main() {
     let n = retex_font::names::normalize(&args[0]);
     for e in &db.entries {
         if e.families.contains(&n) {
-            println!("{:?} {:?} {:?}", e.path, e.style, e.size);
+            println!("{:?}({}) {:?} {:?}", e.path, e.index, e.style, e.size);
         }
     }
-    println!("=> {:?}", db.lookup(&args[0], Style::Regular, size));
+    let found = db.lookup(&args[0], Style::Regular, size);
+    println!("=> {:?}", found.map(|e| (&e.path, e.index)));
 }

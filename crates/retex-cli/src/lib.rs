@@ -1706,7 +1706,11 @@ fn convert_odf(
             retex_font::names::NameDatabase::shared(dirs, k.cache_dir())
         });
         let want = retex_font::names::normalize(ps);
-        let e = db.entries.iter().find(|e| e.psname == want)?;
+        // A file of one font (not the whole of a collection).
+        let e = db
+            .entries
+            .iter()
+            .find(|e| e.psname == want && !e.in_collection())?;
         std::fs::read(&e.path).ok()
     };
     let read_file = |name: &str| -> Option<Vec<u8>> {

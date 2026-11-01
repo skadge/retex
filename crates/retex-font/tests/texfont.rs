@@ -284,6 +284,112 @@ fn name_lookup_follows_directory_precedence() {
     let found = db
         .lookup("Latin Modern Roman", retex_font::Style::Regular, 10 * 65536)
         .expect("found");
-    assert!(found.starts_with(&first), "{}", found.display());
+    assert!(found.path.starts_with(&first), "{}", found.path.display());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A collection (`ttcf`) of the fonts `members`: their table directories,
+/// one after the other, with table offsets made relative to the file.
+fn collection(members: &[Vec<u8>]) -> Vec<u8> {
+    let header = 12 + 4 * members.len();
+    let mut out = b"ttcf\0\x01\0\0".to_vec();
+    out.extend_from_slice(&(members.len() as u32).to_be_bytes());
+    let mut base = header;
+    for m in members {
+        out.extend_from_slice(&(base as u32).to_be_bytes());
+        base += m.len().next_multiple_of(4);
+    }
+    for m in members {
+        let start = out.len() as u32;
+        let mut m = m.clone();
+        let tables = u16::from_be_bytes([m[4], m[5]]) as usize;
+        for t in 0..tables {
+            let at = 12 + 16 * t + 8;
+            let off = u32::from_be_bytes(m[at..at + 4].try_into().unwrap());
+            m[at..at + 4].copy_from_slice(&(off + start).to_be_bytes());
+        }
+        out.extend_from_slice(&m);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    out
+}
+
+/// Every font of a collection is indexed with its number, found by name
+/// (`Noto Serif CJK SC` is font 2 of `NotoSerifCJK-Regular.ttc` for
+/// luaotfload) and by a subfont selector, a number or a PostScript name,
+/// and loaded on its own.
+#[test]
+fn fonts_of_a_collection() {
+    let Some(mut k) = common::kpse() else { return };
+    let (Some(regular), Some(bold)) = (
+        common::find_font(&mut k, "lmroman10-regular"),
+        common::find_font(&mut k, "lmroman10-bold"),
+    ) else {
+        return;
+    };
+    let root = std::env::temp_dir().join(format!("retex-ttc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("fonts")).unwrap();
+    let ttc = root.join("fonts/lm.ttc");
+    let data = collection(&[
+        std::fs::read(regular).unwrap(),
+        std::fs::read(bold).unwrap(),
+    ]);
+    std::fs::write(&ttc, data).unwrap();
+    // The database, also through its cache file.
+    let dirs = [root.join("fonts")];
+    let db = retex_font::names::NameDatabase::scan_cached(&dirs, Some(&root));
+    let members: Vec<(u32, &str)> = db
+        .entries
+        .iter()
+        .map(|e| (e.index, e.psname.as_str()))
+        .collect();
+    assert_eq!(members, [(0, "lmroman10regular"), (1, "lmroman10bold")]);
+    let cached = retex_font::names::NameDatabase::scan_cached(&dirs, Some(&root));
+    assert_eq!(cached.entries, db.entries);
+    let found = |name: &str, style| db.lookup(name, style, 0).map(|e| (e.path.clone(), e.index));
+    use retex_font::Style;
+    assert_eq!(
+        found("LMRoman10-Bold", Style::Regular),
+        Some((ttc.clone(), 1))
+    );
+    assert_eq!(
+        found("Latin Modern Roman", Style::Bold),
+        Some((ttc.clone(), 1))
+    );
+    assert_eq!(
+        found("Latin Modern Roman", Style::Regular),
+        Some((ttc.clone(), 0))
+    );
+    // Only the first font for the readers of one font per file.
+    assert_eq!(db.family_files("Latin Modern Roman"), [ttc.as_path()]);
+    // Subfont selectors (observed with luatex on NotoSerifCJK-Regular.ttc:
+    // `(1)`, `(NotoSerifCJKkr-Regular)` and `(Noto Serif CJK KR Regular)`
+    // are font 1; a full name, `(Noto Serif CJK KR)`, is font 0).
+    use retex_font::names::subfont_index;
+    assert_eq!(subfont_index(&ttc, "1"), 1);
+    assert_eq!(subfont_index(&ttc, "LMRoman10-Bold"), 1);
+    assert_eq!(subfont_index(&ttc, "lm roman 10 bold"), 1);
+    assert_eq!(subfont_index(&ttc, "LM Roman 10"), 0);
+    // Loading: each member on its own.
+    let mut loader = FontLoader::new(retex_kpath::shared(k));
+    let path = ttc.display();
+    let first = loader.load(&format!("[{path}]"), 655360).expect("load");
+    let second = loader.load(&format!("[{path}](1)"), 655360).expect("load");
+    let named = loader
+        .load(&format!("[{path}](LMRoman10-Bold)"), 655360)
+        .expect("load");
+    assert_eq!(
+        (first.index(), first.tex.psname.as_str()),
+        (0, "LMRoman10-Regular")
+    );
+    assert_eq!(
+        (second.index(), second.tex.psname.as_str()),
+        (1, "LMRoman10-Bold")
+    );
+    assert_eq!(named.index(), 1);
+    assert!(!std::sync::Arc::ptr_eq(&first.file, &second.file));
+    assert!(std::sync::Arc::ptr_eq(&second.file, &named.file));
+    assert!(loader.load(&format!("[{path}](2)"), 655360).is_err());
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -31,6 +31,11 @@
 //!   decipoints of PostScript points, so 9.5pt (94.65 dp) selects the
 //!   range (85, 95] but 9.54pt (95.04 dp) selects (95, 110]. A `scaled`
 //!   size counts as 10pt.
+//! * Every member of a collection (`.ttc`, `.otc`) is indexed, under the
+//!   collection's path and its number in it: `Noto Serif CJK SC` is font
+//!   2 of `NotoSerifCJK-Regular.ttc` (luaotfload reports `subfont` 3, the
+//!   number plus one). All members share the file stem; a request for the
+//!   file without a subfont is its first member.
 
 use std::path::{Path, PathBuf};
 
@@ -43,6 +48,8 @@ use crate::sfnt::{TableDirectory, Tag, parse_name};
 pub struct NameEntry {
     /// The font file.
     pub path: PathBuf,
+    /// The font's number in its file (0 unless it is a collection).
+    pub index: u32,
     /// Normalized family names (typographic and legacy).
     pub families: Vec<String>,
     /// Normalized full name.
@@ -118,11 +125,29 @@ fn gpos_size(data: &[u8]) -> Option<[u16; 3]> {
 }
 
 impl NameEntry {
-    /// Indexes one font file (the first font of a collection).
-    pub fn read(path: &Path) -> Option<NameEntry> {
-        let data = std::fs::read(path).ok()?;
-        let dir = TableDirectory::parse(&data, 0).ok()?;
-        let names = parse_name(dir.table(&data, Tag::new("name")).ok()??).ok()?;
+    /// Whether the font is one of a collection (a `.ttc` or `.otc` file).
+    pub fn in_collection(&self) -> bool {
+        self.path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("ttc") || e.eq_ignore_ascii_case("otc"))
+    }
+
+    /// Indexes one font file: its font, or every member of a collection.
+    pub fn read(path: &Path) -> Vec<NameEntry> {
+        let Ok(data) = std::fs::read(path) else {
+            return Vec::new();
+        };
+        (0..collection_size(&data))
+            .filter_map(|i| NameEntry::parse(path, &data, i))
+            .collect()
+    }
+
+    /// Indexes font number `index` of the file `path`, whose contents are
+    /// `data`.
+    fn parse(path: &Path, data: &[u8], index: u32) -> Option<NameEntry> {
+        let dir = TableDirectory::parse(data, index).ok()?;
+        let names = parse_name(dir.table(data, Tag::new("name")).ok()??).ok()?;
         let get = |id: u16| {
             names
                 .iter()
@@ -137,12 +162,13 @@ impl NameEntry {
         let families: Vec<String> = family.iter().map(|f| normalize(f)).collect();
         let sub = sub.unwrap_or_default();
         let size = dir
-            .table(&data, Tag::new("GPOS"))
+            .table(data, Tag::new("GPOS"))
             .ok()
             .flatten()
             .and_then(gpos_size);
         Some(NameEntry {
             path: path.to_path_buf(),
+            index,
             families,
             fullname: normalize(&get(4).unwrap_or_default()),
             psname: normalize(&get(6).unwrap_or_default()),
@@ -156,6 +182,33 @@ impl NameEntry {
             size,
         })
     }
+}
+
+/// The number of fonts in `data`: that of a collection's header (at most
+/// 1024), else 1.
+fn collection_size(data: &[u8]) -> u32 {
+    if !data.starts_with(b"ttcf") {
+        return 1;
+    }
+    data.get(8..12).map_or(0, |b| {
+        u32::from_be_bytes([b[0], b[1], b[2], b[3]]).min(1024)
+    })
+}
+
+/// The number of the font of file `path` that the subfont selector of a
+/// request names (`file.ttc(2)`): a number, or a PostScript name compared
+/// as font names are (`NotoSerifCJKkr-Regular` and `Noto Serif CJK KR
+/// Regular` both select font 1 of `NotoSerifCJK-Regular.ttc`). Observed:
+/// a name no member has (such as a full name) selects the first font.
+pub fn subfont_index(path: &Path, subfont: &str) -> u32 {
+    if let Ok(n) = subfont.trim().parse() {
+        return n;
+    }
+    let n = normalize(subfont);
+    NameEntry::read(path)
+        .into_iter()
+        .find(|e| e.psname == n)
+        .map_or(0, |e| e.index)
 }
 
 /// The font files of `dirs`, in their order of precedence (files are
@@ -192,9 +245,10 @@ fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 // The cache file: a magic number, then per font file its path, size,
-// modification time (ns) and entry, if it is a font.
+// modification time (ns), the number of its fonts (0 if it is none) and
+// their entries, each with the font's number in the file.
 
-const CACHE_MAGIC: &[u8; 8] = b"RTXNAME1";
+const CACHE_MAGIC: &[u8; 8] = b"RTXNAME2";
 
 /// Size and modification time of a font file.
 type Stamp = (u64, u64);
@@ -210,42 +264,41 @@ fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(s.as_bytes());
 }
 
-fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Option<NameEntry>)]) {
+fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Vec<NameEntry>)]) {
     let mut out = CACHE_MAGIC.to_vec();
-    for (p, (len, time), e) in records {
+    for (p, (len, time), entries) in records {
         let Some(ps) = p.to_str() else {
             continue;
         };
         put_str(&mut out, ps);
         out.extend_from_slice(&len.to_le_bytes());
         out.extend_from_slice(&time.to_le_bytes());
-        let Some(e) = e else {
-            out.push(0);
-            continue;
-        };
-        out.push(1);
-        out.extend_from_slice(&(e.families.len() as u32).to_le_bytes());
-        for f in &e.families {
-            put_str(&mut out, f);
-        }
-        put_str(&mut out, &e.fullname);
-        put_str(&mut out, &e.psname);
-        put_str(&mut out, &e.stem);
-        out.push(match e.style {
-            None => 0,
-            Some(Style::Regular) => 1,
-            Some(Style::Bold) => 2,
-            Some(Style::Italic) => 3,
-            Some(Style::BoldItalic) => 4,
-        });
-        match e.size {
-            Some(s) => {
-                out.push(1);
-                for v in s {
-                    out.extend_from_slice(&v.to_le_bytes());
-                }
+        out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for e in entries {
+            out.extend_from_slice(&e.index.to_le_bytes());
+            out.extend_from_slice(&(e.families.len() as u32).to_le_bytes());
+            for f in &e.families {
+                put_str(&mut out, f);
             }
-            None => out.push(0),
+            put_str(&mut out, &e.fullname);
+            put_str(&mut out, &e.psname);
+            put_str(&mut out, &e.stem);
+            out.push(match e.style {
+                None => 0,
+                Some(Style::Regular) => 1,
+                Some(Style::Bold) => 2,
+                Some(Style::Italic) => 3,
+                Some(Style::BoldItalic) => 4,
+            });
+            match e.size {
+                Some(s) => {
+                    out.push(1);
+                    for v in s {
+                        out.extend_from_slice(&v.to_le_bytes());
+                    }
+                }
+                None => out.push(0),
+            }
         }
     }
     if let Some(dir) = path.parent() {
@@ -259,7 +312,7 @@ fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Option<NameEntry>)]) {
     }
 }
 
-type CacheMap = std::collections::HashMap<PathBuf, (Stamp, Option<NameEntry>)>;
+type CacheMap = std::collections::HashMap<PathBuf, (Stamp, Vec<NameEntry>)>;
 
 fn read_cache(b: &[u8]) -> Option<CacheMap> {
     let mut r = b.strip_prefix(CACHE_MAGIC)?;
@@ -282,46 +335,47 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
     while !r.is_empty() {
         let path = PathBuf::from(str_(&mut r)?);
         let stamp = (u64_(&mut r)?, u64_(&mut r)?);
-        let entry = match take(&mut r, 1)?[0] {
-            0 => None,
-            _ => {
-                let n = u32_(&mut r)? as usize;
-                let mut families = Vec::with_capacity(n.min(64));
-                for _ in 0..n {
-                    families.push(str_(&mut r)?);
-                }
-                let fullname = str_(&mut r)?;
-                let psname = str_(&mut r)?;
-                let stem = str_(&mut r)?;
-                let style = match take(&mut r, 1)?[0] {
-                    1 => Some(Style::Regular),
-                    2 => Some(Style::Bold),
-                    3 => Some(Style::Italic),
-                    4 => Some(Style::BoldItalic),
-                    _ => None,
-                };
-                let size = match take(&mut r, 1)?[0] {
-                    0 => None,
-                    _ => {
-                        let mut s = [0u16; 3];
-                        for v in &mut s {
-                            *v = u16::from_le_bytes(take(&mut r, 2)?.try_into().ok()?);
-                        }
-                        Some(s)
-                    }
-                };
-                Some(NameEntry {
-                    path: path.clone(),
-                    families,
-                    fullname,
-                    psname,
-                    stem,
-                    style,
-                    size,
-                })
+        let count = u32_(&mut r)? as usize;
+        let mut entries = Vec::with_capacity(count.min(64));
+        for _ in 0..count {
+            let index = u32_(&mut r)?;
+            let n = u32_(&mut r)? as usize;
+            let mut families = Vec::with_capacity(n.min(64));
+            for _ in 0..n {
+                families.push(str_(&mut r)?);
             }
-        };
-        map.insert(path, (stamp, entry));
+            let fullname = str_(&mut r)?;
+            let psname = str_(&mut r)?;
+            let stem = str_(&mut r)?;
+            let style = match take(&mut r, 1)?[0] {
+                1 => Some(Style::Regular),
+                2 => Some(Style::Bold),
+                3 => Some(Style::Italic),
+                4 => Some(Style::BoldItalic),
+                _ => None,
+            };
+            let size = match take(&mut r, 1)?[0] {
+                0 => None,
+                _ => {
+                    let mut s = [0u16; 3];
+                    for v in &mut s {
+                        *v = u16::from_le_bytes(take(&mut r, 2)?.try_into().ok()?);
+                    }
+                    Some(s)
+                }
+            };
+            entries.push(NameEntry {
+                path: path.clone(),
+                index,
+                families,
+                fullname,
+                psname,
+                stem,
+                style,
+                size,
+            });
+        }
+        map.insert(path, (stamp, entries));
     }
     Some(map)
 }
@@ -339,7 +393,10 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
         if p.is_dir() {
             walk(&p, out, depth + 1);
         } else if let Some(ext) = p.extension().and_then(|e| e.to_str())
-            && matches!(ext.to_ascii_lowercase().as_str(), "otf" | "ttf")
+            && matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "otf" | "ttf" | "otc" | "ttc"
+            )
         {
             out.push(p);
         }
@@ -371,7 +428,8 @@ impl NameDatabase {
         NameDatabase { entries }
     }
 
-    /// Scans `dirs` recursively for `.otf` and `.ttf` files.
+    /// Scans `dirs` recursively for `.otf`, `.ttf`, `.otc` and `.ttc`
+    /// files.
     pub fn scan(dirs: &[PathBuf]) -> NameDatabase {
         NameDatabase::scan_cached(dirs, None)
     }
@@ -392,7 +450,10 @@ impl NameDatabase {
                         .chain([0])
                 })
                 .collect();
-            d.join(format!("fontnames-{:016x}.idx", fnv(&key)))
+            // The file of each format version is its own (versions of
+            // retex that share a cache directory do not rewrite each
+            // other's).
+            d.join(format!("fontnames2-{:016x}.idx", fnv(&key)))
         });
         let old = cache_file
             .as_ref()
@@ -423,20 +484,21 @@ impl NameDatabase {
             write_cache(f, &records);
         }
         NameDatabase {
-            entries: records.into_iter().filter_map(|(_, _, e)| e).collect(),
+            entries: records.into_iter().flat_map(|(_, _, e)| e).collect(),
         }
     }
 
     /// The files of every member of family `name` (all weights, widths
     /// and styles), in index order. Of a family with optical sizes, only
     /// the size closest to 10pt (as a browser chooses `Latin Modern
-    /// Roman`, from `lmroman10-regular`, not `lmroman5-regular`).
+    /// Roman`, from `lmroman10-regular`, not `lmroman5-regular`). Of a
+    /// collection, only its first font (the one its readers take).
     pub fn family_files(&self, name: &str) -> Vec<&Path> {
         let n = normalize(name);
         let members: Vec<&NameEntry> = self
             .entries
             .iter()
-            .filter(|e| e.families.contains(&n))
+            .filter(|e| e.index == 0 && e.families.contains(&n))
             .collect();
         let best = members
             .iter()
@@ -449,9 +511,10 @@ impl NameDatabase {
             .collect()
     }
 
-    /// Finds the file for font name `name` with `style` at `size` (scaled
-    /// points; non-positive for a `scaled` request).
-    pub fn lookup(&self, name: &str, style: Style, size: i32) -> Option<&Path> {
+    /// Finds the font for font name `name` with `style` at `size` (scaled
+    /// points; non-positive for a `scaled` request): its file and its
+    /// number in it.
+    pub fn lookup(&self, name: &str, style: Style, size: i32) -> Option<&NameEntry> {
         let n = normalize(name);
         // Exact full-name, PostScript-name or file matches first; among
         // fonts sharing a full name, the regular one (`Fira Mono` is the
@@ -466,7 +529,7 @@ impl NameDatabase {
                     .chain(exact)
                     .find(|e| e.style == Some(Style::Regular))
                     .unwrap_or(first);
-                return Some(&e.path);
+                return Some(e);
             }
         }
         let mut cands: Vec<&NameEntry> = self
@@ -515,14 +578,14 @@ impl NameDatabase {
         };
         let dp = pt * 720.0 / 72.27;
         if let Some(e) = cands.iter().find(|e| e.size.is_none()) {
-            return Some(&e.path);
+            return Some(e);
         }
         let sized: Vec<&&NameEntry> = cands.iter().collect();
         if let Some(e) = sized.iter().find(|e| {
             let [_, lo, hi] = e.size.unwrap_or_default();
             hi > 0 && f64::from(lo) < dp && dp <= f64::from(hi)
         }) {
-            return Some(&e.path);
+            return Some(e);
         }
         sized
             .iter()
@@ -531,7 +594,7 @@ impl NameDatabase {
                 let db = (f64::from(b.size.unwrap_or_default()[0]) - dp).abs();
                 da.total_cmp(&db)
             })
-            .map(|e| e.path.as_path())
+            .map(|e| **e)
     }
 }
 
@@ -591,9 +654,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    fn path(e: Option<&NameEntry>) -> Option<&Path> {
+        e.map(|e| e.path.as_path())
+    }
+
     fn entry(path: &str, family: &str, style: Option<Style>, size: Option<[u16; 3]>) -> NameEntry {
         NameEntry {
             path: PathBuf::from(path),
+            index: 0,
             families: vec![normalize(family)],
             fullname: normalize(path),
             psname: String::new(),
@@ -625,11 +693,11 @@ mod tests {
             entries: vec![oblique, regular],
         };
         assert_eq!(
-            db.lookup("Fira Mono", Style::Regular, 0),
+            path(db.lookup("Fira Mono", Style::Regular, 0)),
             Some(Path::new("FiraMono-Regular"))
         );
         assert_eq!(
-            db.lookup("Fira Mono", Style::Italic, 0),
+            path(db.lookup("Fira Mono", Style::Italic, 0)),
             Some(Path::new("FiraMono-Oblique"))
         );
     }
@@ -642,11 +710,11 @@ mod tests {
             entries: vec![book, regular],
         };
         assert_eq!(
-            db.lookup("Fira Sans", Style::Regular, 0),
+            path(db.lookup("Fira Sans", Style::Regular, 0)),
             Some(Path::new("FiraSans-Regular"))
         );
         assert_eq!(
-            db.lookup("Fira Sans Book", Style::Regular, 0),
+            path(db.lookup("Fira Sans Book", Style::Regular, 0)),
             Some(Path::new("FiraSans-Book"))
         );
     }
@@ -666,7 +734,7 @@ mod tests {
             ],
         };
         assert_eq!(
-            db.lookup("EB Garamond", Style::Regular, 8 * 65536),
+            path(db.lookup("EB Garamond", Style::Regular, 8 * 65536)),
             Some(Path::new("b"))
         );
         // Optical sizes only: by range.
@@ -687,7 +755,7 @@ mod tests {
             ],
         };
         assert_eq!(
-            db.lookup("Latin Modern Roman", Style::Regular, 8 * 65536),
+            path(db.lookup("Latin Modern Roman", Style::Regular, 8 * 65536)),
             Some(Path::new("lm8"))
         );
     }
@@ -701,20 +769,33 @@ mod tests {
             Some([100, 95, 110]),
         );
         let f = entry("b.ttf", "Other", None, None);
+        // The members of a collection.
+        let mut g0 = entry("d.ttc", "Noto Serif CJK JP", Some(Style::Regular), None);
+        let mut g1 = g0.clone();
+        g1.index = 1;
+        g1.families = vec![normalize("Noto Serif CJK KR")];
+        g0.path = PathBuf::from("d.ttc");
+        g1.path = PathBuf::from("d.ttc");
         let dir = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
         let path = dir.join("n.idx");
         write_cache(
             &path,
             &[
-                (PathBuf::from("a.otf"), (10, 20), Some(e.clone())),
-                (PathBuf::from("b.ttf"), (30, 40), Some(f.clone())),
-                (PathBuf::from("c.ttf"), (50, 60), None),
+                (PathBuf::from("a.otf"), (10, 20), vec![e.clone()]),
+                (PathBuf::from("b.ttf"), (30, 40), vec![f.clone()]),
+                (PathBuf::from("c.ttf"), (50, 60), Vec::new()),
+                (
+                    PathBuf::from("d.ttc"),
+                    (70, 80),
+                    vec![g0.clone(), g1.clone()],
+                ),
             ],
         );
         let map = read_cache(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(map[Path::new("a.otf")], ((10, 20), Some(e)));
-        assert_eq!(map[Path::new("b.ttf")], ((30, 40), Some(f)));
-        assert_eq!(map[Path::new("c.ttf")], ((50, 60), None));
+        assert_eq!(map[Path::new("a.otf")], ((10, 20), vec![e]));
+        assert_eq!(map[Path::new("b.ttf")], ((30, 40), vec![f]));
+        assert_eq!(map[Path::new("c.ttf")], ((50, 60), Vec::new()));
+        assert_eq!(map[Path::new("d.ttc")], ((70, 80), vec![g0, g1]));
         let _ = std::fs::remove_dir_all(dir);
     }
 

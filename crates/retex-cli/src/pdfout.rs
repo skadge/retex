@@ -398,6 +398,16 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
     }
 }
 
+/// Whether the font file at `path` is a collection (`ttcf`).
+fn is_collection(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut magic = [0; 4];
+    File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .is_ok()
+        && &magic == b"ttcf"
+}
+
 /// Builds the PDF font description of a font with TrueType outlines.
 ///
 /// Observed in LuaTeX's output (DejaVu, Liberation, Tinos, Open Sans, Lato,
@@ -1235,18 +1245,18 @@ impl Backend for PdfBackend {
             embedded.push(format!("<{}>", lf.tex.path.to_string_lossy()));
             if spec.kind == FontKind::TrueType {
                 let data = std::fs::read(&lf.tex.path).map_err(|e| e.to_string())?;
-                let index = lf
-                    .request
-                    .subfont
-                    .as_deref()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(0);
-                let sub = retex_font::glyf_subset::subset_glyf(&data, index, used)
+                let sub = retex_font::glyf_subset::subset_glyf(&data, lf.index(), used)
                     .map_err(|e| e.to_string())?;
                 return Ok(FontProgram {
                     tag: None,
                     data: sub.data,
                 });
+            }
+            // Observed: luatex lists the file of a CFF font of a
+            // collection twice, unless HarfBuzz shapes it (and that of a
+            // TrueType one once).
+            if lf.request.mode != retex_font::Mode::Harf && is_collection(&lf.tex.path) {
+                embedded.push(format!("<{}>", lf.tex.path.to_string_lossy()));
             }
             let cff = lf.file.cff.as_ref().ok_or("font has no CFF outlines")?;
             let glyphs: Vec<u16> = used.iter().copied().collect();

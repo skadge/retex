@@ -400,6 +400,87 @@ fn names_cache_in_texmfcache() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Fonts of collections, by name and by subfont, with luaotfload's
+/// `filename`, `subfont` (the font's number in the file plus one),
+/// `fontname` and `fullname` as lualatex reports them for Debian's Noto
+/// CJK collections (TeX Live 2025, luaotfload 3.29).
+#[test]
+fn fonts_of_collections() {
+    let noto = Path::new("/usr/share/fonts/opentype/noto");
+    for f in [
+        "NotoSerifCJK-Regular.ttc",
+        "NotoSerifCJK-Bold.ttc",
+        "NotoSansCJK-Regular.ttc",
+    ] {
+        if !noto.join(f).is_file() {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-ttc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let requests = [
+        "name:Noto Serif CJK SC",
+        "name:Noto Serif CJK SC/B",
+        "Noto Serif CJK SC Bold",
+        "name:Noto Serif CJK SC/I",
+        "name:NotoSerifCJKsc-Regular",
+        "name:Noto Serif CJK SC(1)",
+        "name:Noto Sans CJK JP",
+        "name:Noto Sans Mono CJK SC",
+        "file:NotoSerifCJK-Regular.ttc",
+        "file:NotoSerifCJK-Regular.ttc(2)",
+        "NotoSerifCJK-Regular(4)",
+        "file:NotoSerifCJK-Regular.ttc(NotoSerifCJKkr-Regular)",
+        "file:NotoSerifCJK-Regular.ttc(Noto Serif CJK KR Regular)",
+        "file:NotoSerifCJK-Regular.ttc(Noto Serif CJK KR)",
+    ];
+    let mut tex = String::from(
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+  out = io.open('f.out', 'w')
+}
+\def\t#1{\font\x={#1}\x\directlua{
+  local f = fonts.hashes.identifiers[font.current()]
+  out:write(f.filename:match('[^/]*$'), ' ', f.subfont, ' ', f.fontname, ' ', f.fullname, '\string\n')
+}}
+",
+    );
+    for r in requests {
+        tex.push_str(&format!("\\t{{{r}}}\n"));
+    }
+    tex.push_str("\\directlua{out:close()}\\end\n");
+    std::fs::write(dir.join("f.tex"), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "f.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let got = std::fs::read_to_string(dir.join("f.out"))
+        .unwrap_or_else(|_| panic!("no output:\n{}", String::from_utf8_lossy(&out.stdout)));
+    let expected = "\
+NotoSerifCJK-Regular.ttc 3 NotoSerifCJKsc-Regular Noto Serif CJK SC
+NotoSerifCJK-Bold.ttc 3 NotoSerifCJKsc-Bold Noto Serif CJK SC Bold
+NotoSerifCJK-Bold.ttc 3 NotoSerifCJKsc-Bold Noto Serif CJK SC Bold
+NotoSerifCJK-Regular.ttc 3 NotoSerifCJKsc-Regular Noto Serif CJK SC
+NotoSerifCJK-Regular.ttc 3 NotoSerifCJKsc-Regular Noto Serif CJK SC
+NotoSerifCJK-Regular.ttc 3 NotoSerifCJKsc-Regular Noto Serif CJK SC
+NotoSansCJK-Regular.ttc 1 NotoSansCJKjp-Regular Noto Sans CJK JP
+NotoSansCJK-Regular.ttc 8 NotoSansMonoCJKsc-Regular Noto Sans Mono CJK SC
+NotoSerifCJK-Regular.ttc 1 NotoSerifCJKjp-Regular Noto Serif CJK JP
+NotoSerifCJK-Regular.ttc 3 NotoSerifCJKsc-Regular Noto Serif CJK SC
+NotoSerifCJK-Regular.ttc 5 NotoSerifCJKhk-Regular Noto Serif CJK HK
+NotoSerifCJK-Regular.ttc 2 NotoSerifCJKkr-Regular Noto Serif CJK KR
+NotoSerifCJK-Regular.ttc 2 NotoSerifCJKkr-Regular Noto Serif CJK KR
+NotoSerifCJK-Regular.ttc 1 NotoSerifCJKjp-Regular Noto Serif CJK JP
+";
+    compare(&got, expected);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Kerning with spaces (`otf-spacekern.tex`): the glue next to a glyph
 /// is changed by the font's kern between the space and the glyph, in
 /// node and harf modes, as lualatex does (`otf-spacekern.expected`).
