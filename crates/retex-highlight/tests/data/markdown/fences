@@ -1,0 +1,43 @@
+Code in several languages.
+
+```rust
+fn main() {
+    let v: Vec<u32> = (1..=10).collect();
+    println!("{}", v.iter().sum::<u32>());
+}
+```
+
+```c {.numberLines}
+#include <stdio.h>
+int main(void) { return printf("hi\n") < 0; }
+```
+
+  ```JavaScript
+  const add = (a, b) => a + b;
+  console.log(`sum: ${add(1, 2)}`);
+  ```
+
+```xml
+<config version="2"><item key="a">1</item></config>
+```
+
+```tex
+\section{Intro} Some $x^2$ math. % a comment
+```
+
+```sh
+for f in *.md; do wc -l "$f"; done
+```
+
+```
+A block without a language, *not* highlighted.
+```
+
+```text
+Plain text: **not bold**
+```
+
+```ts
+let n: number = 42;
+
+```

@@ -1,0 +1,39 @@
+How to write a list in Markdown:
+
+```markdown
+# Title
+
+- one *item*
+- [ ] a task
+```
+
+Nested lists and quotes:
+
+- fruits
+  - apples
+    1. Granny Smith
+    2. Gala
+  - pears
+- vegetables
+	- carrots (a tab)
+
+> A quote
+> > nested in another
+>
+> with a list:
+> - item
+
+Go and Java, inside a list item:
+
+1. Go:
+   ```go
+   package main
+   func main() { println("hi") }
+   ```
+2. Java:
+
+   ```java
+   class A { public static void main(String[] a) {} }
+   ```
+3. And a definition inside an item:
+- [ref]: https://example.org

@@ -1,0 +1,38 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Diagrams and other blocks}
+
+A sequence diagram, in a language Pygments does not know:
+
+\PYG{l+s+sb}{```mermaid}
+\PYG{l+s}{sequenceDiagram}
+\PYG{l+s}{    Alice\PYGZhy{}\PYGZgt{}\PYGZgt{}Bob: Hello *Bob*}
+\PYG{l+s}{    Bob\PYGZhy{}\PYGZhy{}\PYGZgt{}\PYGZgt{}Alice: Hi!}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```plantuml}\PYG{+w}{ }\PYGZob{}width=50\PYGZpc{}\PYGZcb{}
+\PYG{l+s}{@startuml}
+\PYG{l+s}{A \PYGZhy{}\PYGZgt{} B}
+\PYG{l+s}{@enduml}
+\PYG{l+s+sb}{```}
+
+The program prints:
+
+\PYG{l+s+sb}{```output}
+\PYG{g+go}{Compiling demo v0.1.0}
+\PYG{g+go}{    Finished release [optimized] target(s)}
+\PYG{l+s+sb}{```}
+
+Empty blocks:
+
+\PYG{l+s+sb}{```nosuchlang}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```}
+\PYG{l+s+sb}{```}
+
+A fence that is not closed is plain text:
+
+```python
+def f():
+    return \PYG{g+ge}{*x*}
+\end{MintedVerbatim}

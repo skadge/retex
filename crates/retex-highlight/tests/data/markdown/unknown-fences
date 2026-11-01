@@ -1,0 +1,36 @@
+## Diagrams and other blocks
+
+A sequence diagram, in a language Pygments does not know:
+
+```mermaid
+sequenceDiagram
+    Alice->>Bob: Hello *Bob*
+    Bob-->>Alice: Hi!
+```
+
+```plantuml {width=50%}
+@startuml
+A -> B
+@enduml
+```
+
+The program prints:
+
+```output
+Compiling demo v0.1.0
+    Finished release [optimized] target(s)
+```
+
+Empty blocks:
+
+```nosuchlang
+```
+
+```
+```
+
+A fence that is not closed is plain text:
+
+```python
+def f():
+    return *x*

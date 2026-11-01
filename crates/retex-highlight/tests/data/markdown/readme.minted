@@ -1,0 +1,50 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gh}{\PYGZsh{} fastgrep}
+
+[\PYG{n+nt}{![Build}](\PYG{n+na}{https://ci.example.org/fastgrep/badge.svg})](https://ci.example.org/fastgrep)
+[\PYG{n+nt}{![Crates.io}](\PYG{n+na}{https://img.shields.io/crates/v/fastgrep.svg})](https://crates.io/crates/fastgrep)
+
+A \PYG{g+ge}{*fast*}, \PYG{g+gs}{**parallel**} grep for large code bases, written in Rust.
+It respects your \PYG{l+s+sb}{`.gitignore`} and skips binary files by default.
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Installation}
+
+With Cargo:
+
+\PYG{l+s+sb}{```bash}
+cargo\PYG{+w}{ }install\PYG{+w}{ }fastgrep\PYG{+w}{ }\PYGZhy{}\PYGZhy{}locked
+\PYG{n+nb}{export}\PYG{+w}{ }\PYG{n+nv}{PATH}\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}HOME}\PYG{l+s+s2}{/.cargo/bin:}\PYG{n+nv}{\PYGZdl{}PATH}\PYG{l+s+s2}{\PYGZdq{}}
+\PYG{l+s+sb}{```}
+
+Or download a binary from the [\PYG{n+nt}{releases page}](\PYG{n+na}{https://example.org/fastgrep/releases}).
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Usage}
+
+    fastgrep [OPTIONS] PATTERN [PATH...]
+
+\PYG{k}{1.} Search the current directory: \PYG{l+s+sb}{`fastgrep TODO`}
+\PYG{k}{2.} Search only Rust files: \PYG{l+s+sb}{`fastgrep \PYGZhy{}t rust \PYGZsq{}fn main\PYGZsq{}`}
+\PYG{k}{3.} Count matches per file with \PYG{l+s+sb}{`\PYGZhy{}c`}.
+
+From Python, through the bindings:
+
+\PYG{l+s+sb}{```python}
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{fastgrep}
+
+\PYG{k}{for} \PYG{n}{hit} \PYG{o+ow}{in} \PYG{n}{fastgrep}\PYG{o}{.}\PYG{n}{search}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}TODO\PYGZdq{}}\PYG{p}{,} \PYG{n}{path}\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{}src/\PYGZdq{}}\PYG{p}{,} \PYG{n}{ignore\PYGZus{}case}\PYG{o}{=}\PYG{k+kc}{True}\PYG{p}{):}
+    \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}}\PYG{l+s+si}{\PYGZob{}}\PYG{n}{hit}\PYG{o}{.}\PYG{n}{path}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{:}\PYG{l+s+si}{\PYGZob{}}\PYG{n}{hit}\PYG{o}{.}\PYG{n}{line}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{hit}\PYG{o}{.}\PYG{n}{text}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+\PYG{l+s+sb}{```}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Contributing}
+
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }Read [\PYG{n+nt}{CONTRIBUTING.md}](\PYG{n+na}{CONTRIBUTING.md}) first
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }Run \PYG{l+s+sb}{`cargo test`} before sending a pull request
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }Be nice :)
+
+\PYG{k}{\PYGZgt{} }\PYG{g+ge}{**Note:** the `\PYGZhy{}\PYGZhy{}mmap` option was removed in 2.0.}
+
+Licensed under either of [\PYG{n+nt}{Apache\PYGZhy{}2.0}][\PYG{n+nl}{apache}] or [\PYG{n+nt}{MIT}][\PYG{n+nl}{mit}], at your option.
+
+[\PYG{n+nl}{apache}]: \PYG{n+na}{https://www.apache.org/licenses/LICENSE\PYGZhy{}2.0}
+[\PYG{n+nl}{mit}]: \PYG{n+na}{https://opensource.org/licenses/MIT}
+\end{MintedVerbatim}

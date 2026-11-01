@@ -1,0 +1,27 @@
+# Meeting notes, 2024-03-12
+
+Attendees: @alice, @bob, @carol/infra
+
+## Agenda
+
+- [x] Review the release checklist
+- [ ] Decide on the ~~Tuesday~~ Thursday freeze
+- [X] Triage #bug-reports
+- [ ] Ask @dave about the *flaky* test in `ci/run.sh`
+
+## Discussion
+
+Alice thinks the cache is **the** problem: hit rate is ~40%, while the
+target is 90%. Bob disagrees, see his_notes_v2 and __the graph__.
+
+* The `LRU` size is 512 MB; doubling it costs little
+* We could also shard by tenant (__risky__ before the freeze)
+- Carol: "measure first, *then* decide"
+
+Action items:
+
+1. Alice: profile `cache::get` on staging (due Friday)
+2. Bob: write up the sharding proposal
+10. Everyone: read <https://example.org/rfc/42>
+
+Next meeting: same time, room 4.2 & online.

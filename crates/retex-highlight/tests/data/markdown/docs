@@ -1,0 +1,48 @@
+Configuration
+=============
+
+The server reads its settings from `config.yaml`, then from the
+environment. See the [reference] for every key, and [the FAQ][faq]
+for common questions.
+
+Quick start
+-----------
+
+Create the file:
+
+```yaml
+server:
+  host: 0.0.0.0
+  port: 8080   # the default
+log_level: info
+```
+
+Then check it with `server --check`. The result is printed as JSON:
+
+```json
+{"ok": true, "warnings": [], "port": 8080}
+```
+
+### Environment variables
+
+* `APP_HOST` overrides `server.host`
+* `APP_PORT` overrides `server.port`
+    * it must be between 1 and 65535
+* `APP_DEBUG=1` turns on _verbose_ logging
+
+#### Precedence
+
+1. command line flags
+2. environment variables
+3. the configuration file
+
+> Changing `port` needs a restart; `log_level` does not.
+>
+> -- the operations team
+
+---
+
+Last updated by @ops-team, see #config and ~~the old wiki~~ this page.
+
+[reference]: https://docs.example.org/reference "Reference"
+[faq]: <https://docs.example.org/faq>

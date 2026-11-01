@@ -1,0 +1,29 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gh}{\PYGZsh{} Meeting notes, 2024\PYGZhy{}03\PYGZhy{}12}
+
+Attendees: \PYG{n+ni}{@alice}, \PYG{n+ni}{@bob}, \PYG{n+ni}{@carol/infra}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Agenda}
+
+\PYG{k}{\PYGZhy{} [x]} Review the release checklist
+\PYG{k}{\PYGZhy{} [ ]} Decide on the \PYG{g+gd}{\PYGZti{}\PYGZti{}Tuesday\PYGZti{}\PYGZti{}} Thursday freeze
+\PYG{k}{\PYGZhy{} [X]} Triage \PYG{n+ni}{\PYGZsh{}bug}\PYGZhy{}reports
+\PYG{k}{\PYGZhy{} [ ]} Ask \PYG{n+ni}{@dave} about the \PYG{g+ge}{*flaky*} test in \PYG{l+s+sb}{`ci/run.sh`}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Discussion}
+
+Alice thinks the cache is \PYG{g+gs}{**the**} problem: hit rate is \PYGZti{}40\PYGZpc{}, while the
+target is 90\PYGZpc{}. Bob disagrees, see his\PYGZus{}notes\PYGZus{}v2 and \PYG{g+gs}{\PYGZus{}\PYGZus{}the graph\PYGZus{}\PYGZus{}}.
+
+\PYG{k}{*}\PYG{+w}{ }The \PYG{l+s+sb}{`LRU`} size is 512 MB; doubling it costs little
+\PYG{k}{*}\PYG{+w}{ }We could also shard by tenant (\PYG{g+gs}{\PYGZus{}\PYGZus{}risky\PYGZus{}\PYGZus{}} before the freeze)
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }Carol: \PYGZdq{}measure first, \PYG{g+ge}{*then*} decide\PYGZdq{}
+
+Action items:
+
+\PYG{k}{1.} Alice: profile \PYG{l+s+sb}{`cache::get`} on staging (due Friday)
+\PYG{k}{2.} Bob: write up the sharding proposal
+\PYG{k}{10.} Everyone: read \PYGZlt{}https://example.org/rfc/42\PYGZgt{}
+
+Next meeting: same time, room 4.2 \PYGZam{} online.
+\end{MintedVerbatim}

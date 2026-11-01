@@ -1,0 +1,13 @@
+# Release |\textbf{2.0}|
+
+The *new* parser|\footnote{Since 2.0.}| is **faster**.
+
+- [ ] Update the docs |\label{todo}|
+- See `config|\ |file` and [the guide](|\url{x}|)
+
+```python
+x = 1  # |\emph{one}|
+s = "|not escaped|"
+```
+
+> Quoted |\cite{knuth}| text

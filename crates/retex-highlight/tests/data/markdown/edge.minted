@@ -1,0 +1,29 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gh}{\PYGZsh{}hashtag\PYGZhy{}like heading}
+\PYG{n+ni}{\PYGZsh{}x}
+\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{} seven
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{} six}
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}}
+\PYG{g+gu}{Text with *em*, \PYGZus{}em\PYGZus{}, **strong**, \PYGZus{}\PYGZus{}strong\PYGZus{}\PYGZus{} and \PYGZti{}\PYGZti{}gone\PYGZti{}\PYGZti{}.}
+In words: a\PYG{g+ge}{*b*}c, ab*c*d, snake\PYGZus{}case\PYGZus{}name, x\PYG{g+ge}{\PYGZus{}y\PYGZus{}}z and 2\PYG{g+ge}{*3*}4.
+Nested: **a \PYG{g+ge}{*b*} c**, \PYG{g+ge}{*a **b*}* c\PYG{g+ge}{*, \PYGZus{}a *}b* c\PYGZus{}, ***triple***.
+Unclosed: \PYG{g+ge}{*a, *}*b, `c, \PYGZti{}\PYGZti{}d, [\PYG{n+nt}{e}](\PYG{n+na}{f and ![g].}
+\PYG{n+na}{Spaces: * not em*, ** not strong**, *em *, `` `code` ``.}
+\PYG{n+na}{Escapes: \PYGZbs{}*not em\PYGZbs{}*, \PYGZbs{}\PYGZus{}x\PYGZbs{}\PYGZus{}, \PYGZbs{}`y\PYGZbs{}`, \PYGZbs{}\PYGZbs{}, \PYGZbs{}\PYGZsh{} and a final \PYGZbs{}}
+\PYG{n+na}{Links: [a](b}) [\PYG{n+nt}{c d}](\PYG{n+na}{e \PYGZdq{}f\PYGZdq{}}) [\PYG{n+nt}{g}][\PYG{n+nl}{h}] [\PYG{n+nt}{i}][] ![\PYG{n+nt}{j}](\PYG{n+na}{k.png}) x[l](m) [[n]](o)
+Entities: \PYG{n+ni}{\PYGZsh{}tag} \PYG{n+ni}{@user} \PYG{n+ni}{\PYGZsh{}a/b:c} \PYG{n+ni}{@x}.y (\PYGZsh{}no) a\PYGZsh{}b
+Across lines: [\PYG{n+nt}{text}
+\PYG{n+nt}{on two lines}](\PYG{n+na}{url}) and *not
+emphasis*.
+Setext over a list
+\PYG{g+gh}{\PYGZhy{} item}
+\PYG{g+gh}{===}
+\PYGZhy{}not a list
++ not a list either
+1) nor this
+2.no space
+\PYG{k}{\PYGZgt{} }\PYG{g+ge}{quote with *markup*}
+\PYGZgt{}no space
+***
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }\PYGZhy{} \PYGZhy{}
+\end{MintedVerbatim}

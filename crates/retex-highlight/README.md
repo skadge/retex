@@ -23,6 +23,7 @@ it has lexers for:
 | TeX and LaTeX | `tex`, `latex` |
 | XML | `xml` |
 | YAML | `yaml` |
+| Markdown | `markdown`, `md` |
 | plain text | `text` |
 
 Code in another language Pygments knows is typeset without colours, with

@@ -1,0 +1,50 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gh}{Configuration}
+\PYG{g+gh}{=============}
+
+The server reads its settings from \PYG{l+s+sb}{`config.yaml`}, then from the
+environment. See the [reference] for every key, and [\PYG{n+nt}{the FAQ}][\PYG{n+nl}{faq}]
+for common questions.
+
+\PYG{g+gu}{Quick start}
+\PYG{g+gu}{\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}}
+
+Create the file:
+
+\PYG{l+s+sb}{```yaml}
+\PYG{n+nt}{server}\PYG{p}{:}
+\PYG{+w}{  }\PYG{n+nt}{host}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{0.0.0.0}
+\PYG{+w}{  }\PYG{n+nt}{port}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{8080}\PYG{+w}{   }\PYG{c+c1}{\PYGZsh{} the default}
+\PYG{n+nt}{log\PYGZus{}level}\PYG{p}{:}\PYG{+w}{ }\PYG{l+lScalar+lScalarPlain}{info}
+\PYG{l+s+sb}{```}
+
+Then check it with \PYG{l+s+sb}{`server \PYGZhy{}\PYGZhy{}check`}. The result is printed as JSON:
+
+\PYG{l+s+sb}{```json}
+\PYG{p}{\PYGZob{}}\PYG{n+nt}{\PYGZdq{}ok\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{k+kc}{true}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}warnings\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{p}{[],}\PYG{+w}{ }\PYG{n+nt}{\PYGZdq{}port\PYGZdq{}}\PYG{p}{:}\PYG{+w}{ }\PYG{l+m+mi}{8080}\PYG{p}{\PYGZcb{}}
+\PYG{l+s+sb}{```}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{} Environment variables}
+
+\PYG{k}{*}\PYG{+w}{ }\PYG{l+s+sb}{`APP\PYGZus{}HOST`} overrides \PYG{l+s+sb}{`server.host`}
+\PYG{k}{*}\PYG{+w}{ }\PYG{l+s+sb}{`APP\PYGZus{}PORT`} overrides \PYG{l+s+sb}{`server.port`}
+\PYG{+w}{    }\PYG{k}{*}\PYG{+w}{ }it must be between 1 and 65535
+\PYG{k}{*}\PYG{+w}{ }\PYG{l+s+sb}{`APP\PYGZus{}DEBUG=1`} turns on \PYG{g+ge}{\PYGZus{}verbose\PYGZus{}} logging
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{}\PYGZsh{} Precedence}
+
+\PYG{k}{1.} command line flags
+\PYG{k}{2.} environment variables
+\PYG{k}{3.} the configuration file
+
+\PYG{k}{\PYGZgt{} }\PYG{g+ge}{Changing `port` needs a restart; `log\PYGZus{}level` does not.}
+\PYG{k}{\PYGZgt{}}
+\PYG{g+ge}{\PYGZgt{} \PYGZhy{}\PYGZhy{} the operations team}
+
+\PYGZhy{}\PYGZhy{}\PYGZhy{}
+
+Last updated by \PYG{n+ni}{@ops}\PYGZhy{}team, see \PYG{n+ni}{\PYGZsh{}config} and \PYG{g+gd}{\PYGZti{}\PYGZti{}the old wiki\PYGZti{}\PYGZti{}} this page.
+
+[\PYG{n+nl}{reference}]: \PYG{n+na}{https://docs.example.org/reference \PYGZdq{}Reference\PYGZdq{}}
+[\PYG{n+nl}{faq}]: \PYG{n+na}{\PYGZlt{}https://docs.example.org/faq\PYGZgt{}}
+\end{MintedVerbatim}

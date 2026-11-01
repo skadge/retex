@@ -1,0 +1,48 @@
+# fastgrep
+
+[![Build](https://ci.example.org/fastgrep/badge.svg)](https://ci.example.org/fastgrep)
+[![Crates.io](https://img.shields.io/crates/v/fastgrep.svg)](https://crates.io/crates/fastgrep)
+
+A *fast*, **parallel** grep for large code bases, written in Rust.
+It respects your `.gitignore` and skips binary files by default.
+
+## Installation
+
+With Cargo:
+
+```bash
+cargo install fastgrep --locked
+export PATH="$HOME/.cargo/bin:$PATH"
+```
+
+Or download a binary from the [releases page](https://example.org/fastgrep/releases).
+
+## Usage
+
+    fastgrep [OPTIONS] PATTERN [PATH...]
+
+1. Search the current directory: `fastgrep TODO`
+2. Search only Rust files: `fastgrep -t rust 'fn main'`
+3. Count matches per file with `-c`.
+
+From Python, through the bindings:
+
+```python
+import fastgrep
+
+for hit in fastgrep.search("TODO", path="src/", ignore_case=True):
+    print(f"{hit.path}:{hit.line}: {hit.text}")
+```
+
+## Contributing
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) first
+- Run `cargo test` before sending a pull request
+- Be nice :)
+
+> **Note:** the `--mmap` option was removed in 2.0.
+
+Licensed under either of [Apache-2.0][apache] or [MIT][mit], at your option.
+
+[apache]: https://www.apache.org/licenses/LICENSE-2.0
+[mit]: https://opensource.org/licenses/MIT

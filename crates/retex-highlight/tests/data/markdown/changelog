@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- `--json` output for the `list` command (#214)
+- Support for `XDG_CONFIG_HOME`, thanks @mkdir-p
+
+### Fixed
+- A crash on empty input files ([#209])
+- **Breaking:** `parse()` now returns `Result<Doc, Error>`
+
+## [1.4.0] - 2024-01-15
+
+### Changed
+* Bumped the MSRV to 1.70
+* ~~Deprecated~~ Removed the `legacy` feature
+
+### Security
+* Upgraded `zip` to 0.6.6 (RUSTSEC-2023-0042)
+
+[Unreleased]: https://github.com/example/tool/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/example/tool/compare/v1.3.2...v1.4.0
+[#209]: https://github.com/example/tool/issues/209

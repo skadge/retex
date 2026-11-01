@@ -1,0 +1,27 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} Supported platforms}
+
+| Platform | Arch           | Status      |
+|\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}|:\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}:|\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}\PYGZhy{}:|
+| Linux    | \PYG{l+s+sb}{`x86\PYGZus{}64`}       | \PYG{g+gs}{**stable**}  |
+| macOS    | \PYG{l+s+sb}{`aarch64`}      | \PYG{g+ge}{*beta*}      |
+| Windows  | \PYG{l+s+sb}{`x86\PYGZus{}64`}       | \PYG{g+gd}{\PYGZti{}\PYGZti{}planned\PYGZti{}\PYGZti{}} |
+
+\PYGZlt{}details\PYGZgt{}
+\PYGZlt{}summary\PYGZgt{}Older releases\PYGZlt{}/summary\PYGZgt{}
+
+\PYGZlt{}p align=\PYGZdq{}center\PYGZdq{}\PYGZgt{}
+  \PYGZlt{}img src=\PYGZdq{}logo.png\PYGZdq{} width=\PYGZdq{}200\PYGZdq{} alt=\PYGZdq{}Logo\PYGZdq{}\PYGZgt{}
+\PYGZlt{}/p\PYGZgt{}
+
+\PYGZlt{}/details\PYGZgt{}
+
+\PYGZlt{}!\PYGZhy{}\PYGZhy{} TODO: add FreeBSD \PYGZhy{}\PYGZhy{}\PYGZgt{}
+
+Contact: \PYGZlt{}mailto:team@example.org\PYGZgt{} or https://example.org/contact.
+Entities: \PYGZam{}copy; 2024 \PYGZam{}mdash; \PYGZam{}\PYGZsh{}x2014; A\PYGZam{}B.
+
+Line with a hard break\PYGZbs{}
+and one with two trailing spaces
+then the next line.
+\end{MintedVerbatim}

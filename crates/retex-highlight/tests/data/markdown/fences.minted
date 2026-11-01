@@ -1,0 +1,45 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+Code in several languages.
+
+\PYG{l+s+sb}{```rust}
+\PYG{k}{fn}\PYG{+w}{ }\PYG{n+nf}{main}\PYG{p}{()}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n}{v}\PYG{p}{:}\PYG{+w}{ }\PYG{n+nb}{Vec}\PYG{o}{\PYGZlt{}}\PYG{k+kt}{u32}\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{(}\PYG{l+m+mi}{1}\PYG{o}{..=}\PYG{l+m+mi}{10}\PYG{p}{).}\PYG{n}{collect}\PYG{p}{();}
+\PYG{+w}{    }\PYG{n+nf+fm}{println!}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}\PYGZob{}\PYGZcb{}\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{v}\PYG{p}{.}\PYG{n}{iter}\PYG{p}{().}\PYG{n}{sum}\PYG{p}{::}\PYG{o}{\PYGZlt{}}\PYG{k+kt}{u32}\PYG{o}{\PYGZgt{}}\PYG{p}{());}
+\PYG{p}{\PYGZcb{}}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```c}\PYG{+w}{ }\PYGZob{}.numberLines\PYGZcb{}
+\PYG{c+cp}{\PYGZsh{}include}\PYG{+w}{ }\PYG{c+cpf}{\PYGZlt{}stdio.h\PYGZgt{}}
+\PYG{k+kt}{int}\PYG{+w}{ }\PYG{n+nf}{main}\PYG{p}{(}\PYG{k+kt}{void}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}\PYG{+w}{ }\PYG{k}{return}\PYG{+w}{ }\PYG{n}{printf}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}hi}\PYG{l+s+se}{\PYGZbs{}n}\PYG{l+s}{\PYGZdq{}}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{\PYGZlt{}}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{p}{;}\PYG{+w}{ }\PYG{p}{\PYGZcb{}}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{  ```JavaScript}
+\PYG{+w}{  }\PYG{k+kd}{const}\PYG{+w}{ }\PYG{n+nx}{add}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nx}{a}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nx}{b}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{=\PYGZgt{}}\PYG{+w}{ }\PYG{n+nx}{a}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nx}{b}\PYG{p}{;}
+\PYG{+w}{  }\PYG{n+nx}{console}\PYG{p}{.}\PYG{n+nx}{log}\PYG{p}{(}\PYG{l+s+sb}{`sum: }\PYG{l+s+si}{\PYGZdl{}\PYGZob{}}\PYG{n+nx}{add}\PYG{p}{(}\PYG{l+m+mf}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mf}{2}\PYG{p}{)}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+sb}{`}\PYG{p}{);}
+\PYG{l+s+sb}{  ```}
+
+\PYG{l+s+sb}{```xml}
+\PYG{n+nt}{\PYGZlt{}config}\PYG{+w}{ }\PYG{n+na}{version=}\PYG{l+s}{\PYGZdq{}2\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}\PYGZlt{}item}\PYG{+w}{ }\PYG{n+na}{key=}\PYG{l+s}{\PYGZdq{}a\PYGZdq{}}\PYG{n+nt}{\PYGZgt{}}1\PYG{n+nt}{\PYGZlt{}/item\PYGZgt{}\PYGZlt{}/config\PYGZgt{}}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```tex}
+\PYG{k}{\PYGZbs{}section}\PYG{n+nb}{\PYGZob{}}Intro\PYG{n+nb}{\PYGZcb{}} Some \PYG{l+s}{\PYGZdl{}}\PYG{n+nb}{x\PYGZca{}}\PYG{l+m}{2}\PYG{l+s}{\PYGZdl{}} math. \PYG{c}{\PYGZpc{} a comment}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```sh}
+\PYG{k}{for}\PYG{+w}{ }f\PYG{+w}{ }\PYG{k}{in}\PYG{+w}{ }*.md\PYG{p}{;}\PYG{+w}{ }\PYG{k}{do}\PYG{+w}{ }wc\PYG{+w}{ }\PYGZhy{}l\PYG{+w}{ }\PYG{l+s+s2}{\PYGZdq{}}\PYG{n+nv}{\PYGZdl{}f}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{;}\PYG{+w}{ }\PYG{k}{done}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```}
+\PYG{l+s+sb}{A block without a language, *not* highlighted.}
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```text}
+Plain text: **not bold**
+\PYG{l+s+sb}{```}
+
+\PYG{l+s+sb}{```ts}
+\PYG{k+kd}{let}\PYG{+w}{ }\PYG{n+nx}{n}\PYG{o}{:}\PYG{+w}{ }\PYG{k+kt}{number}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m+mf}{42}\PYG{p}{;}
+
+\PYG{l+s+sb}{```}
+\end{MintedVerbatim}

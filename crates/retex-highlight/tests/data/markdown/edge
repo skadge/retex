@@ -1,0 +1,27 @@
+#hashtag-like heading
+#x
+####### seven
+###### six
+##
+Text with *em*, _em_, **strong**, __strong__ and ~~gone~~.
+In words: a*b*c, ab*c*d, snake_case_name, x_y_z and 2*3*4.
+Nested: **a *b* c**, *a **b** c*, _a *b* c_, ***triple***.
+Unclosed: *a, **b, `c, ~~d, [e](f and ![g].
+Spaces: * not em*, ** not strong**, *em *, `` `code` ``.
+Escapes: \*not em\*, \_x\_, \`y\`, \\, \# and a final \
+Links: [a](b) [c d](e "f") [g][h] [i][] ![j](k.png) x[l](m) [[n]](o)
+Entities: #tag @user #a/b:c @x.y (#no) a#b
+Across lines: [text
+on two lines](url) and *not
+emphasis*.
+Setext over a list
+- item
+===
+-not a list
++ not a list either
+1) nor this
+2.no space
+> quote with *markup*
+>no space
+***
+- - -

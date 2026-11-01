@@ -1,0 +1,15 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{g+gh}{\PYGZsh{} Release }\PYG{esc}{\textbf{2.0}}
+
+The \PYG{g+ge}{*new*} parser\PYG{esc}{\footnote{Since 2.0.}} is \PYG{g+gs}{**faster**}.
+
+\PYG{k}{\PYGZhy{} }\PYG{k}{[ ]} Update the docs \PYG{esc}{\label{todo}}
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }See \PYG{l+s+sb}{`config|\PYGZbs{} |file`} and [the guide](\PYG{esc}{\url{x}})
+
+\PYG{l+s+sb}{```}\PYG{l+s+sb}{python}
+\PYG{n}{x} \PYG{o}{=} \PYG{l+m+mi}{1}  \PYG{c+c1}{\PYGZsh{} \emph{one}}
+\PYG{n}{s} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}}\PYG{l+s+s2}{|not escaped|}\PYG{l+s+s2}{\PYGZdq{}}
+\PYG{l+s+sb}{```}
+
+\PYG{k}{\PYGZgt{} }\PYG{g+ge}{Quoted }\PYG{esc}{\cite{knuth}}\PYG{g+ge}{ text}
+\end{MintedVerbatim}

@@ -1,0 +1,30 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{g+gh}{\PYGZsh{} Changelog}
+
+All notable changes to this project are documented in this file.
+The format is based on [\PYG{n+nt}{Keep a Changelog}](\PYG{n+na}{https://keepachangelog.com/en/1.1.0/}),
+and this project adheres to [\PYG{n+nt}{Semantic Versioning}](\PYG{n+na}{https://semver.org/}).
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} [Unreleased]}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{} Added}
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+s+sb}{`\PYGZhy{}\PYGZhy{}json`} output for the \PYG{l+s+sb}{`list`} command (\PYGZsh{}214)
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }Support for \PYG{l+s+sb}{`XDG\PYGZus{}CONFIG\PYGZus{}HOME`}, thanks \PYG{n+ni}{@mkdir}\PYGZhy{}p
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{} Fixed}
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }A crash on empty input files ([\PYGZsh{}209])
+\PYG{k}{\PYGZhy{}}\PYG{+w}{ }\PYG{g+gs}{**Breaking:**} \PYG{l+s+sb}{`parse()`} now returns \PYG{l+s+sb}{`Result\PYGZlt{}Doc, Error\PYGZgt{}`}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{} [1.4.0] \PYGZhy{} 2024\PYGZhy{}01\PYGZhy{}15}
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{} Changed}
+\PYG{k}{*}\PYG{+w}{ }Bumped the MSRV to 1.70
+\PYG{k}{*}\PYG{+w}{ }\PYG{g+gd}{\PYGZti{}\PYGZti{}Deprecated\PYGZti{}\PYGZti{}} Removed the \PYG{l+s+sb}{`legacy`} feature
+
+\PYG{g+gu}{\PYGZsh{}\PYGZsh{}\PYGZsh{} Security}
+\PYG{k}{*}\PYG{+w}{ }Upgraded \PYG{l+s+sb}{`zip`} to 0.6.6 (RUSTSEC\PYGZhy{}2023\PYGZhy{}0042)
+
+[\PYG{n+nl}{Unreleased}]: \PYG{n+na}{https://github.com/example/tool/compare/v1.4.0...HEAD}
+[\PYG{n+nl}{1.4.0}]: \PYG{n+na}{https://github.com/example/tool/compare/v1.3.2...v1.4.0}
+[\PYG{n+nl}{\PYGZsh{}209}]: \PYG{n+na}{https://github.com/example/tool/issues/209}
+\end{MintedVerbatim}

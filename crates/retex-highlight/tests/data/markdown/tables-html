@@ -1,0 +1,25 @@
+## Supported platforms
+
+| Platform | Arch           | Status      |
+|----------|:--------------:|------------:|
+| Linux    | `x86_64`       | **stable**  |
+| macOS    | `aarch64`      | *beta*      |
+| Windows  | `x86_64`       | ~~planned~~ |
+
+<details>
+<summary>Older releases</summary>
+
+<p align="center">
+  <img src="logo.png" width="200" alt="Logo">
+</p>
+
+</details>
+
+<!-- TODO: add FreeBSD -->
+
+Contact: <mailto:team@example.org> or https://example.org/contact.
+Entities: &copy; 2024 &mdash; &#x2014; A&B.
+
+Line with a hard break\
+and one with two trailing spaces
+then the next line.
