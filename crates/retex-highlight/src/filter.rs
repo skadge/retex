@@ -17,7 +17,10 @@ use crate::{Case, Error, Options, Token};
 
 /// The code `opts` select and change, before lexing.
 pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
-    let mut code = code.replace("\r\n", "\n");
+    // As Pygments' lexers do (observed): no byte order mark, and `\r\n`
+    // and `\r` alone are newlines.
+    let code = code.strip_prefix('\u{feff}').unwrap_or(code);
+    let mut code = code.replace("\r\n", "\n").replace('\r', "\n");
     let r = &opts.range;
     let missing = |key: &str| Error::Range(key.to_owned());
     if !r.start.is_empty() {
