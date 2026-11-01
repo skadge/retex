@@ -24,6 +24,9 @@ it has lexers for:
 | XML | `xml` |
 | YAML | `yaml` |
 | Markdown | `markdown`, `md` |
+| R | `r`, `splus`, `s` |
+| Julia | `julia`, `jl` |
+| MATLAB | `matlab` |
 | plain text | `text` |
 
 Code in another language Pygments knows is typeset without colours, with
