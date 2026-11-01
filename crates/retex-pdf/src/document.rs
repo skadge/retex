@@ -574,6 +574,18 @@ impl<W: Write> Document<W> {
         }
     }
 
+    /// Sets the text of glyph `gid` of PDF font `font` for its `ToUnicode`
+    /// CMap (written at the end), if the font has that glyph.
+    pub fn set_glyph_unicode(&mut self, font: FontId, gid: u16, text: String) {
+        if let Some(g) = self
+            .fonts
+            .get_mut(font.0)
+            .and_then(|f| f.spec.glyphs.get_mut(&gid))
+        {
+            g.unicode = text;
+        }
+    }
+
     /// Begins a page of the given size (`\pagewidth`, `\pageheight`).
     pub fn begin_page(&mut self, width: Sp, height: Sp) -> Result<(), Error> {
         self.begin_page_as(width, height, None)

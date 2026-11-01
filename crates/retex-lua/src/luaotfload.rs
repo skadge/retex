@@ -573,7 +573,11 @@ luaotfload.main = function()
   -- Box displays show the character as UTF-8 (observed: "^^@" for 0
   -- and ^^^^^^ notation beyond Unicode).
   lb.add_to_callback("glyph_info", function(n)
-    -- mode=harf glyphs show their text (a ligature's characters).
+    -- mode=harf glyphs show the text of their cluster (none for the
+    -- cluster's other glyphs), else a ligature's characters.
+    local p = node.getproperty(n)
+    local info = p and p.glyph_info
+    if info then return info end
     local text = native.harf_glyph_text(n.font, n.char)
     if text then return text end
     local c = n.char
@@ -738,6 +742,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 let nh = with_engine(lua, |e| process_list(e, h))?;
                 for (n, l, r) in crate::otfnodes::take_injections() {
                     crate::nodelib::set_injections(lua, n, l, r)?;
+                }
+                for (n, text) in crate::otfactual::take_glyph_infos() {
+                    crate::nodelib::set_glyph_info(lua, n, &text)?;
                 }
                 if nh != h {
                     return Ok(Value::UserData(

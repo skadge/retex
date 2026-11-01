@@ -1239,6 +1239,29 @@ impl Backend for PdfBackend {
             let name = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
             name(a).cmp(&name(b))
         });
+        // mode=harf glyphs: the text of their first use, as luaotfload
+        // (see `retex_lua::otfactual`), unless that is a character the
+        // font maps to the glyph (Noto Naskh's alef keeps its U+FE8D);
+        // glyphs without a character of their own and never used alone
+        // get U+FFFD (observed).
+        for (&id, lf) in &fonts {
+            if lf.request.mode != retex_font::Mode::Harf {
+                continue;
+            }
+            let table = engine
+                .pdf
+                .harf_tounicode
+                .get(&(lf.tex.path.clone(), lf.index()));
+            for (code, m) in lf.tex.chars() {
+                let text = match table.and_then(|t| t.get(&m.glyph)).map(Vec::as_slice) {
+                    Some(&[c]) if lf.tex.glyph(c) == Some(m.glyph) => continue,
+                    Some(t) => t.iter().filter_map(|&c| char::from_u32(c)).collect(),
+                    None if code >= retex_font::harf::HARF_PRIVATE_BASE => "\u{FFFD}".to_owned(),
+                    None => continue,
+                };
+                doc.set_glyph_unicode(id, m.glyph, text);
+            }
+        }
         let stats = doc.objstm_stats();
         let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;

@@ -1032,8 +1032,13 @@ impl Engine {
                         }
                         match &self.nodes.get(q).data {
                             NodeData::Glyph(g) => {
-                                let (font, chr, ef) = (g.font, g.chr, g.expansion_factor);
-                                self.out_glyph(w, font, chr, cur_h, base_line, ef);
+                                let (font, chr, xo, yo, ef) =
+                                    (g.font, g.chr, g.xoffset, g.yoffset, g.expansion_factor);
+                                // Offsets as in the list (mark positioning
+                                // in mode=harf words that the
+                                // discretionary takes whole).
+                                let x = if rtl { cur_h - xo } else { cur_h + xo };
+                                self.out_glyph(w, font, chr, x, base_line - yo, ef);
                                 if w.sync {
                                     self.synctex.glyph();
                                 }
@@ -1073,6 +1078,9 @@ impl Engine {
                                 Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
                                 cur_h += wd;
                             }
+                            // luaotfload's ActualText spans in mode=harf
+                            // (observed in LuaTeX's PDF output).
+                            NodeData::Whatsit(_) => self.out_what(w, q, cur_h, base_line, &ctx),
                             _ => {}
                         }
                     }

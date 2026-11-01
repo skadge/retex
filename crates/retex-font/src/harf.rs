@@ -15,6 +15,11 @@
 //!   before it, in logical order).
 //! * Offsets are HarfBuzz's, scaled; in right-to-left text the horizontal
 //!   one is negated, as LuaTeX applies it towards the left there.
+//! * Clusters are HarfBuzz's "monotone characters" ones (cluster level 1):
+//!   marks keep clusters of their own, so that `उन्हें` has the clusters
+//!   `उ`, `न्`, `ह` and `ें` (observed in what box displays show for each
+//!   glyph and in the `ActualText` spans of the PDF file), while glyphs
+//!   reordered or decomposed by the shaper share one (`द्धि`).
 
 use std::path::Path;
 
@@ -78,6 +83,34 @@ fn script_of(tag: &str) -> Option<Script> {
     Script::from_iso15924_tag(Tag::new(&t))
 }
 
+/// Thai and Lao: the glyphs of a sara am (U+0E33, U+0EB3), which the
+/// shaper decomposes into a nikhahit and a sara aa, share the cluster of
+/// the consonant before it and of the marks between (as HarfBuzz gives
+/// them, observed in luaotfload's `ActualText` spans: `กำ` is one cluster;
+/// HarfRust leaves the consonant out).
+fn sara_am_clusters(text: &[u32], mut clusters: Vec<usize>) -> Vec<usize> {
+    let mark = |c: u32| {
+        matches!(c, 0x0E31 | 0x0E34..=0x0E3A | 0x0E47..=0x0E4E | 0x0EB1 | 0x0EB4..=0x0EBC
+            | 0x0EC8..=0x0ECD)
+    };
+    for (i, &c) in text.iter().enumerate() {
+        if c != 0x0E33 && c != 0x0EB3 {
+            continue;
+        }
+        let mut j = i;
+        while j > 0 && mark(text[j - 1]) {
+            j -= 1;
+        }
+        let Some(base) = j.checked_sub(1) else {
+            continue;
+        };
+        for k in clusters.iter_mut().filter(|k| (base..=i).contains(*k)) {
+            *k = base;
+        }
+    }
+    clusters
+}
+
 /// Characters of the joining scripts (Arabic, Syriac, Thaana, N'Ko and
 /// Arabic presentation forms), which retex shapes with HarfBuzz in node
 /// mode too: luaotfload joins their letters there as HarfBuzz does
@@ -121,13 +154,33 @@ impl HarfFace {
             features.push(Feature::new(Tag::new(&t), value, ..));
         }
         let script = request.script.as_deref().and_then(script_of);
-        // The OpenType language system as given (HarfBuzz's private-use
-        // BCP 47 form).
-        let language = request
-            .language
-            .as_deref()
-            .filter(|l| !l.eq_ignore_ascii_case("dflt"))
-            .and_then(|l| Language::new(format!("x-hbot{}", l.to_ascii_uppercase())));
+        // The OpenType language system as given, and the first Indic
+        // shaping tags (`deva`, not `dev2`) as given, so that HarfBuzz
+        // shapes such text the way of those tags (observed with
+        // `script=deva`: a consonant and its vowel sign are one cluster,
+        // with `dev2` they are two), in HarfBuzz's private-use BCP 47 form.
+        let old_indic = request.script.as_deref().filter(|s| {
+            matches!(
+                *s,
+                "deva" | "beng" | "guru" | "gujr" | "orya" | "taml" | "telu" | "knda" | "mlym"
+            )
+        });
+        let subtags: Vec<String> = old_indic
+            .map(|s| format!("hbsc{s}"))
+            .into_iter()
+            .chain(
+                request
+                    .language
+                    .as_deref()
+                    .filter(|l| !l.eq_ignore_ascii_case("dflt"))
+                    .map(|l| format!("hbot{}", l.to_ascii_uppercase())),
+            )
+            .collect();
+        let language = if subtags.is_empty() {
+            None
+        } else {
+            Language::new(format!("x-{}", subtags.join("-")))
+        };
         Some(HarfFace {
             font,
             features,
@@ -163,6 +216,7 @@ impl HarfFace {
         if let Some(l) = &self.language {
             buf.set_language(Some(l.clone()));
         }
+        buf.set_cluster_level(harfrust::ClusterLevel::MonotoneCharacters);
         let options = ShapeOptions::new().features(&self.features);
         if harfrust::shape(&shaper, &mut buf, options).is_err() {
             return Vec::new();
@@ -173,8 +227,9 @@ impl HarfFace {
         if rtl {
             order.reverse();
         }
+        let clusters = sara_am_clusters(text, infos.iter().map(|i| i.cluster as usize).collect());
         // The text of each cluster, for the first glyph of a ligature.
-        let mut starts: Vec<usize> = infos.iter().map(|i| i.cluster as usize).collect();
+        let mut starts: Vec<usize> = clusters.clone();
         starts.sort_unstable();
         starts.dedup();
         let cluster_end = |c: usize| {
@@ -190,7 +245,7 @@ impl HarfFace {
             let info = &infos[i];
             let pos = &positions[i];
             let gid = u16::try_from(info.glyph_id).unwrap_or(0);
-            let cluster = info.cluster as usize;
+            let cluster = clusters[i];
             // Observed with Noto Color Emoji: a glyph without an image (a
             // zero width joiner's, or .notdef for a character missing from
             // the font) becomes its character, which retex then puts in
@@ -201,11 +256,7 @@ impl HarfFace {
                 // The k-th glyph of a cluster stands for its k-th
                 // character (HarfBuzz puts a joiner in the cluster of the
                 // character before it).
-                let k = infos
-                    .iter()
-                    .take(i)
-                    .filter(|g| g.cluster as usize == cluster)
-                    .count();
+                let k = clusters.iter().take(i).filter(|&&c| c == cluster).count();
                 let at = (cluster + k).min(cluster_end(cluster).max(cluster + 1) - 1);
                 out.push(ShapedItem::Glyph(ShapedGlyph {
                     code: text.get(at).copied().unwrap_or(0),
@@ -215,6 +266,7 @@ impl HarfFace {
                     y_offset: 0,
                     cluster,
                     injection: None,
+                    unsafe_to_break: info.unsafe_to_break(),
                 }));
                 continue;
             }
@@ -237,6 +289,7 @@ impl HarfFace {
                 y_offset: tex.scale(f64::from(pos.y_offset)),
                 cluster,
                 injection: None,
+                unsafe_to_break: info.unsafe_to_break(),
             });
             if rtl && kern != 0 {
                 out.push(ShapedItem::Kern(kern));

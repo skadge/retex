@@ -1189,6 +1189,22 @@ pub(crate) fn set_injections(lua: &Lua, n: NodeRef, left: i32, right: i32) -> ml
     t.set("injections", inj)
 }
 
+/// Sets the `glyph_info` property of glyph `n` (luaotfload's text of a
+/// `mode=harf` glyph for box displays, see `otfactual`), keeping its other
+/// properties.
+pub(crate) fn set_glyph_info(lua: &Lua, n: NodeRef, text: &str) -> mlua::Result<()> {
+    let store = properties(lua)?;
+    let t = match store.raw_get::<Value>(n.0)? {
+        Value::Table(t) => t,
+        _ => {
+            let t = lua.create_table()?;
+            set_property(lua, n, Value::Table(t.clone()))?;
+            t
+        }
+    };
+    t.set("glyph_info", text)
+}
+
 /// `get_properties_table`, `getproperty`, `setproperty`,
 /// `flush_properties_table` and `set_properties_mode` (LuaTeX manual
 /// §10.6.6). The tables returned by `get_properties_table` are proxies

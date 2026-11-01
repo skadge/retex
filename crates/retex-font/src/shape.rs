@@ -111,6 +111,10 @@ pub struct ShapedGlyph {
     /// kerns before and after it in scaled points, which luaotfload
     /// records as the glyph's `injections` (`leftkern`, `rightkern`).
     pub injection: Option<(i32, i32)>,
+    /// HarfBuzz's flag that breaking the text right before this glyph
+    /// would change the shaping (`HB_GLYPH_FLAG_UNSAFE_TO_BREAK`); always
+    /// false for retex's own shaper.
+    pub unsafe_to_break: bool,
 }
 
 /// An element of the shaped output.
@@ -864,6 +868,7 @@ impl Run<'_> {
                 x_offset: s.x_off,
                 y_offset: s.y_off,
                 cluster: s.cluster,
+                unsafe_to_break: false,
                 injection: (s.single && kern != 0).then(|| {
                     (
                         self.tex.scale(f64::from(s.pre_kern)),

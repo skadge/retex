@@ -763,3 +763,64 @@ fn colour_carried_into_boxes() {
         &std::fs::read_to_string(data("otf-color-boxes.expected")).unwrap(),
     );
 }
+
+/// ActualText spans of mode=harf fonts (`otf-actualtext.tex`): the
+/// literals around the clusters whose glyphs do not spell their text and
+/// the discretionaries around them in box displays, the spans in the PDF
+/// file and the glyphs' `ToUnicode` entries (the text of their first use),
+/// as lualatex's (`otf-actualtext.expected`).
+#[test]
+fn actual_text_spans() {
+    for f in [
+        "NotoSerifDevanagari-Regular.ttf",
+        "NotoSerifBengali-Regular.ttf",
+        "NotoSerifThai-Regular.ttf",
+        "NotoSansHebrew-Regular.ttf",
+        "NotoNaskhArabic-Regular.ttf",
+        "texgyretermes-regular.otf",
+    ] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let name = "otf-actualtext";
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "--passes=1",
+            "-interaction=nonstopmode",
+            &tex,
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut got: String = log
+        .lines()
+        .filter(|l| l.starts_with('.') || l.starts_with("> \\box"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    // `<001E> <094B>`: a ToUnicode entry.
+    let cmap_entry = |l: &str| {
+        let b = l.as_bytes();
+        b.len() > 8 && b[0] == b'<' && b[5] == b'>' && b[6] == b' ' && b[7] == b'<'
+    };
+    for l in String::from_utf8_lossy(&pdf).lines() {
+        if l.ends_with("BDC") || l == "EMC" || cmap_entry(l) {
+            got.push_str(l);
+            got.push('\n');
+        }
+    }
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-actualtext.expected")).unwrap(),
+    );
+}

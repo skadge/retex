@@ -637,7 +637,7 @@ impl Engine {
         h.debug(&(p.last_link, p.counter.get(), &p.map_entries, &p.lua));
         h.debug(&(p.retval, p.pos, &p.page_annots, p.output_opened));
         h.debug(&(&p.dest_order, &p.threads, &p.pending, p.fatal));
-        h.debug(&(&p.active_links, p.stream_written));
+        h.debug(&(&p.active_links, p.stream_written, &p.harf_tounicode));
         h.map(p.kinds.iter());
         h.map(p.page_refs.iter());
         h.map(p.fonts.iter());

@@ -45,6 +45,7 @@ use retex_engine::nodes::{GlyphData, NodeData, NodeRef, glyph_sub, id, kern_sub}
 use retex_font::{LoadedFont, ShapedItem};
 
 use crate::luaotfload::loaded_font;
+use crate::otfactual;
 
 /// Protection bit LuaTeX sets in the subtype of processed glyphs.
 const PROTECTED: u16 = 256;
@@ -308,15 +309,23 @@ fn space_kerns(e: &mut Engine, lf: &LoadedFont, font: u32, first: NodeRef, after
         }
     };
     let before = e.nodes.prev(first);
+    // The glyphs at the ends, inside any ActualText spans.
+    let mut glyph = first;
+    while !glyph.is_null() && glyph != after && otfactual::is_span_literal(e, glyph) {
+        glyph = e.nodes.next(glyph);
+    }
     if !before.is_null()
         && e.nodes.id(before) == id::GLUE
-        && let Some(g) = gid(e, first)
+        && let Some(g) = gid(e, glyph)
     {
         let k = lf.shaper.pair_kern(&lf.file, &lf.tex, space, g);
         add(e, before, k);
     }
     if !after.is_null() && e.nodes.id(after) == id::GLUE {
-        let last = e.nodes.prev(after);
+        let mut last = e.nodes.prev(after);
+        while !last.is_null() && last != before && otfactual::is_span_literal(e, last) {
+            last = e.nodes.prev(last);
+        }
         if let Some(g) = gid(e, last) {
             let k = lf.shaper.pair_kern(&lf.file, &lf.tex, g, space);
             add(e, after, k);
@@ -576,6 +585,7 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
     let first = run[0];
     let last = *run.last().expect("non-empty run");
     let base = lf.request.mode == retex_font::Mode::Base;
+    let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
     if unchanged {
         for &n in run {
             let node = e.nodes.get_mut(n);
@@ -584,11 +594,17 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
             }
             node.subtype |= PROTECTED;
         }
-        return first;
+        let spans = otfactual::mark(e, lf, &items, run, &chars, true);
+        if spans.is_empty() {
+            return first;
+        }
+        let new = otfactual::insert_spans(e, run.to_vec(), 0, &spans);
+        return splice(e, prev, next, &new);
     }
     let mut reused = HashSet::new();
-    let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
     let new = build(e, &items, run, &mut reused, base);
+    let spans = otfactual::mark(e, lf, &items, &new, &chars, true);
+    let new = otfactual::insert_spans(e, new, 0, &spans);
     let new_first = splice(e, prev, next, &new);
     free_glyphs(e, run, &reused);
     new_first
@@ -644,6 +660,7 @@ fn shape_disc_run(
     let u = shape_text(lf, &ctx.0, &uchars, &ctx.1, ctx.2, ctx.3);
     let n = u.len();
     let is_kern = |i: usize| matches!(u[i], ShapedItem::Kern(_));
+    let unsafe_at = |i: usize| matches!(&u[i], ShapedItem::Glyph(g) if g.unsafe_to_break);
     struct Piece {
         pre: (Vec<ShapedItem>, Vec<NodeRef>),
         post: (Vec<ShapedItem>, Vec<NodeRef>),
@@ -692,11 +709,13 @@ fn shape_disc_run(
         }
         let mut hi = n - s;
         if harf {
-            // Out to boundaries where breaking is safe: no kern there.
-            while lo > 0 && (is_kern(lo - 1) || (lo < n && is_kern(lo))) {
+            // Out to boundaries where breaking is safe: no kern there, and
+            // no glyph HarfBuzz marks unsafe to break before (`बु\-द्धि`
+            // puts the whole word into the discretionary, as observed).
+            while lo > 0 && (is_kern(lo - 1) || (lo < n && (is_kern(lo) || unsafe_at(lo)))) {
                 lo -= 1;
             }
-            while hi < n && (is_kern(hi) || (hi > 0 && is_kern(hi - 1))) {
+            while hi < n && (is_kern(hi) || unsafe_at(hi) || (hi > 0 && is_kern(hi - 1))) {
                 hi += 1;
             }
         }
@@ -797,22 +816,59 @@ fn shape_disc_run(
             merged: run.discs[first + 1..=last].to_vec(),
         });
     }
-    // Build the new list.
-    let mut out: Vec<NodeRef> = Vec::new();
-    let mut pos = 0usize;
+    // Build the new list (in this order: the original glyph nodes go to
+    // the first list taking their characters), then give the glyphs their
+    // texts: those of the unbroken text (the main list and the
+    // replacements, which get the spans), then the pre-break and
+    // post-break texts.
+    let texts: Vec<[Vec<u32>; 2]> = pieces
+        .iter()
+        .map(|pc| [&pc.pre.1, &pc.post.1].map(|src| src.iter().map(|&n| chr(e, n)).collect()))
+        .collect();
     let mut reused = HashSet::new();
+    let mut unodes = vec![NodeRef::NULL; n];
+    let mut built = |e: &mut Engine, lo: usize, hi: usize, reused: &mut HashSet<NodeRef>| {
+        let nodes = build(e, &u[lo..hi], &usrc, reused, base);
+        unodes[lo..hi].copy_from_slice(&nodes);
+        nodes
+    };
+    struct Built {
+        at: usize,
+        before: Vec<NodeRef>,
+        pre: Vec<NodeRef>,
+        post: Vec<NodeRef>,
+        rep: Vec<NodeRef>,
+    }
+    let mut parts: Vec<Built> = Vec::with_capacity(pieces.len());
+    let mut pos = 0usize;
     for pc in &pieces {
-        out.extend(build(e, &u[pos..pc.lo], &usrc, &mut reused, base));
+        let before = built(e, pos, pc.lo, &mut reused);
         let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused, base);
         let post = build(e, &pc.post.0, &pc.post.1, &mut reused, base);
-        let rep = build(e, &u[pc.rep_lo..pc.hi], &usrc, &mut reused, base);
-        let d = pc.disc;
-        let lists = [link_all(e, &pre), link_all(e, &post), link_all(e, &rep)];
-        set_disc_lists(e, d, lists);
-        out.push(d);
+        let rep = built(e, pc.rep_lo, pc.hi, &mut reused);
+        parts.push(Built {
+            at: pos,
+            before,
+            pre,
+            post,
+            rep,
+        });
         pos = pc.hi;
     }
-    out.extend(build(e, &u[pos..], &usrc, &mut reused, base));
+    let tail = built(e, pos, n, &mut reused);
+    let spans = otfactual::mark(e, lf, &u, &unodes, &uchars, true);
+    let mut out: Vec<NodeRef> = Vec::new();
+    for ((pc, b), [pre_text, post_text]) in pieces.iter().zip(parts).zip(&texts) {
+        otfactual::mark(e, lf, &pc.pre.0, &b.pre, pre_text, false);
+        otfactual::mark(e, lf, &pc.post.0, &b.post, post_text, false);
+        out.extend(otfactual::insert_spans(e, b.before, b.at, &spans));
+        let rep = otfactual::insert_spans(e, b.rep, pc.rep_lo, &spans);
+        let d = pc.disc;
+        let lists = [link_all(e, &b.pre), link_all(e, &b.post), link_all(e, &rep)];
+        set_disc_lists(e, d, lists);
+        out.push(d);
+    }
+    out.extend(otfactual::insert_spans(e, tail, pos, &spans));
     // Splice, then free the old glyphs.
     let new_first = splice(e, prev, next, &out);
     for seg in &run.segs {

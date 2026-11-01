@@ -1,0 +1,44 @@
+% ActualText spans of mode=harf fonts (tests/otf.rs). luaotfload groups
+% the glyphs of a shaped run by cluster (HarfBuzz's monotone characters
+% clusters): a group of several glyphs gets a span, a group of one glyph
+% gives the glyph its text (the ToUnicode entry) unless it has one, and
+% gets a span if that is another text. In मनुष्यों the ा glyph is the
+% first part of ो, so का has a span around it; बु\-द्धि goes whole into
+% the discretionary (HarfBuzz marks the break unsafe), whose replacement
+% gets the span of द्धि, not the post-break text. script=deva shapes as
+% HarfBuzz's first Indic tags (a consonant and its vowel sign are one
+% cluster), সো splits its vowel sign around the consonant, Thai's sara
+% am decomposes, Hebrew shaped right to left in a left-to-right box puts
+% the mark first, Latin ligatures take the text of their first use. A
+% glyph first used for a character the font maps to it keeps that
+% character's usual ToUnicode entry (Naskh's hamza, also U+FE80, gets
+% U+FE80), but the span compares with the first text.
+% otf-actualtext.expected has lualatex's \showbox output, then the spans
+% of the PDF file's page and the ToUnicode entries of its fonts (LuaTeX
+% also lists the glyphs of discretionaries that are not broken, retex not
+% yet: the test uses them elsewhere too).
+\documentclass{article}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\begin{document}
+\showboxdepth=10 \showboxbreadth=100
+\font\d={file:NotoSerifDevanagari-Regular.ttf:mode=harf;script=dev2;language=HIN} at 10pt
+\font\o={file:NotoSerifDevanagari-Regular.ttf:mode=harf;script=deva} at 12pt
+\font\b={file:NotoSerifBengali-Regular.ttf:mode=harf;script=bng2} at 10pt
+\font\t={file:NotoSerifThai-Regular.ttf:mode=harf;script=thai} at 10pt
+\font\h={file:NotoSansHebrew-Regular.ttf:mode=harf;script=hebr} at 10pt
+\font\l={file:texgyretermes-regular.otf:mode=harf} at 10pt
+\font\a={file:NotoNaskhArabic-Regular.ttf:mode=harf;script=arab} at 10pt
+\def\s#1{\setbox0\hbox{#1}\showbox0 \box0\par}
+\s{\d उन्हें}
+\s{\d मनुष्यों का कों}
+\s{\d बु\-द्धि ख\discretionary{कि}{की}{कै}ख की-}
+\s{\d किं कि ि}
+\s{\o कु का हें}
+\s{\b সোনার}
+\s{\t กุ กำ}
+\s{\h בּ}
+\s{\h\textdir TRT בּ}
+\s{\l ffi ﬃ fi}
+\s{\a\textdir TRT ء ﺀ}
+\end{document}

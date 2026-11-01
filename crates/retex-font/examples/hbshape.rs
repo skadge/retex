@@ -25,6 +25,8 @@ fn main() {
     } else {
         buf.guess_segment_properties();
     }
+    // The clusters retex asks for (see `retex_font::harf`).
+    buf.set_cluster_level(harfrust::ClusterLevel::MonotoneCharacters);
     harfrust::shape(&shaper, &mut buf, ShapeOptions::new()).expect("shaping");
     for (i, p) in buf.glyph_infos().iter().zip(buf.glyph_positions()) {
         println!(

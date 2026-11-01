@@ -469,6 +469,15 @@ pub struct PdfState {
     pub map_note_done: bool,
     /// Links started but not ended yet, innermost last.
     pub active_links: Vec<ActiveLink>,
+    /// The text of glyphs of `mode=harf` fonts for the `ToUnicode` CMaps,
+    /// by font file (path and number in a collection) and glyph id: as in
+    /// luaotfload, the text of the first cluster made of the glyph alone
+    /// (later clusters of the glyph with another text get an `ActualText`
+    /// span), whatever the size and features of the font.
+    pub harf_tounicode: std::collections::BTreeMap<
+        (std::path::PathBuf, u32),
+        std::collections::BTreeMap<u16, Vec<u32>>,
+    >,
 }
 
 impl PdfState {

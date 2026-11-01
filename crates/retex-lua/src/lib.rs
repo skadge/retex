@@ -32,6 +32,7 @@ pub mod luaotfload;
 mod mplib;
 mod nestlib;
 pub mod nodelib;
+mod otfactual;
 mod otfaux;
 mod otfdata;
 mod otfnodes;

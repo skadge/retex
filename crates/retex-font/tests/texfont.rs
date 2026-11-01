@@ -102,6 +102,7 @@ fn m0_hello_world() {
             y_offset: 0,
             cluster,
             injection: None,
+            unsafe_to_break: false,
         })
     };
     let hello: Vec<u32> = "Hello".chars().map(u32::from).collect();
