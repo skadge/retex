@@ -1,17 +1,18 @@
 % A showcase of retex: five pages of a lifestyle magazine, in full bleed.
 %
 % The cover is a photograph with its cover star cut out in front of the
-% masthead, the story opens on another (WebP pictures, the star's with an alpha channel, full
-% bleed through eso-pic; lualatex reads no WebP, so its copy of this
-% document is built from lossless PNG copies of them). Inside, the text flows around shapes that are not
+% masthead, and the cover story opens on another photograph (WebP
+% pictures, the star's with an alpha channel, full bleed through
+% eso-pic). Inside, the text flows around shapes that are not
 % rectangles: the interview runs along the silhouette of the cover star,
 % whose alpha channel a few lines of Lua read (wrap.lua, from
 % images/mascot-alpha.pgm) to give each line its length, and two columns
 % part around a round photograph across their gutter. The pictures are
 % clipped by TikZ (an arch, a circle), the map and the barcode are drawn
 % by MetaPost through luamplib, which retex runs natively. Four OpenType
-% families (Playfair Display, Source Serif 4 in two optical sizes, Source
-% Sans 3, Noto Color Emoji, shaped by HarfBuzz). `retex magazine.tex` is the whole build.
+% families (Playfair Display, Source Serif 4 in two optical sizes,
+% Source Sans 3, Noto Color Emoji, shaped by HarfBuzz). `retex
+% magazine.tex` is the whole build.
 \documentclass[10pt]{article}
 \usepackage[a4paper,top=20mm,bottom=24mm,left=18mm,right=18mm]{geometry}
 \usepackage{fontspec}
@@ -89,18 +90,9 @@
 % ================================================================ cover
 \AddToShipoutPictureBG*{\AtPageLowerLeft{%
   \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/mediterranean_bg.webp}}%
-  % The foot of the picture darkened, under the cover story.
-  \at{0mm}{0mm}{\begin{tikzpicture}
-    \foreach \i in {0,...,19}
-      \fill[black,fill opacity=0.025*(20-\i)] (0,\i*3mm) rectangle (\paperwidth,\i*3mm+3mm);
-  \end{tikzpicture}}%
-  % And its sides, under the cover lines.
-  \at{0mm}{0mm}{\begin{tikzpicture}
-    \foreach \i in {0,...,15} {
-      \fill[black,fill opacity=0.02*(16-\i)] (\i*3mm,0) rectangle (\i*3mm+3mm,\paperheight);
-      \fill[black,fill opacity=0.02*(16-\i)] (\paperwidth-\i*3mm-3mm,0)
-        rectangle (\paperwidth-\i*3mm,\paperheight);}
-  \end{tikzpicture}}%
+  % The foot of the picture and its sides darkened, under the cover lines.
+  \at{0mm}{0mm}{\includegraphics{images/shade-bottom.svg}}%
+  \at{0mm}{0mm}{\includegraphics{images/shade-sides.svg}}%
   \at{13mm}{287mm}{\caps[8]{\color{white}THE BARCELONA ISSUE}}%
   \at{0mm}{287mm}{\makebox[\dimexpr\paperwidth-13mm][r]{\caps[8]{\color{ink}%
     SUMMER 2026\quad Nº 12\quad €9,50}}}%
@@ -128,7 +120,6 @@
   % A barcode.
   \at{12mm}{12mm}{\begin{mplibcode}
 beginfig(7);
-  fill unitsquare xscaled 26mm yscaled 17mm shifted (-2mm, -2mm) withcolor white;
   string bars; bars := "1112321211321113121122121113111211231121321211313211231111";
   x := 0;
   for i = 1 upto length bars:
@@ -137,6 +128,10 @@ beginfig(7);
     x := x + bw;
   endfor
   label.bot(textext("\sffamily\fontsize{5}{5}\selectfont 9 771234 567003"), (x/2, 2mm));
+  % The white ground, under all of it.
+  picture code; code := currentpicture; currentpicture := nullpicture;
+  bboxmargin := 1.5mm; fill bbox code withcolor white;
+  draw code;
 endfig;
 \end{mplibcode}}}}
 \null
@@ -207,12 +202,7 @@ is the point. Have a good summer, and read slowly.\par
 % The photograph, full bleed, darkened towards the top for the title.
 \AddToShipoutPictureBG*{\AtPageLowerLeft{%
   \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/tex_barcelona.webp}}%
-  \at{0mm}{0mm}{\begin{tikzpicture}
-    \useasboundingbox (0,0) rectangle (\paperwidth,\paperheight);
-    \foreach \i in {0,...,27}
-      \fill[black,fill opacity=0.026*(28-\i)]
-        (0,\paperheight-\i*4mm-4mm) rectangle (\paperwidth,\paperheight-\i*4mm);
-  \end{tikzpicture}}}}
+  \at{0mm}{185mm}{\includegraphics{images/shade-top.svg}}}}
 \AddToShipoutPictureFG*{\AtPageLowerLeft{%
   \at{18mm}{277mm}{\parbox[t]{174mm}{\color{white}%
     \caps[8.5]{COVER STORY\quad·\quad IN CONVERSATION}\par\vspace{5mm}
@@ -229,7 +219,8 @@ is the point. Have a good summer, and read slowly.\par
 \noindent\caps[8.5]{\color{rose}COVER STORY\quad·\quad IN CONVERSATION}\par
 \vspace{6mm}
 \noindent{\didone\itshape\fontsize{17}{23}\selectfont
-  \lettrine[lines=2,findent=3pt,nindent=0pt]{\didoneblack\color{rose}F}{orty-eight}
+  \renewcommand{\LettrineTextFont}{}%
+  \lettrine[lines=2,findent=3pt,nindent=0pt,loversize=0.12]{\didoneblack\color{rose}F}{orty-eight}
   years after its first line, \TeX{} still sets the world's mathematics, and lately its
   theses, its slides and its menus. We met the grand old letter of typesetting in
   Barcelona, between a lunch and a swim, and asked it how it keeps so well.\par}
@@ -416,7 +407,7 @@ endfig;
 \AddToShipoutPictureFG*{\AtPageLowerLeft{\at{0mm}{0mm}{%
   \color{ink}\rule{\paperwidth}{8mm}}\at{18mm}{3mm}{\parbox[b]{174mm}{\sffamily
   \fontsize{6}{7.5}\selectfont\color{white!80!ink}Set by retex from one plain-text file, in
-  one command: Playfair Display, Source Serif 4, Source Sans 3 and Noto Color Emoji. The interview
-  runs along a silhouette read in Lua from the picture's alpha channel; the map and the
-  barcode are MetaPost. The same file gives the same pages with lualatex, pixel for pixel.}}}}
+  one command: Playfair Display, Source Serif 4, Source Sans 3 and Noto Color Emoji. The
+  interview runs along a silhouette read in Lua from the picture's alpha channel; the map
+  and the barcode are MetaPost, the round and arched photographs clipped by TikZ.}}}}
 \end{document}
