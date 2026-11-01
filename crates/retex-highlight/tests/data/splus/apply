@@ -1,0 +1,17 @@
+m <- matrix(rnorm(20), nrow = 4, dimnames = list(NULL, paste0("v", 1:5)))
+apply(m, 2, function(col) c(mean = mean(col), sd = sd(col)))
+sapply(split(mtcars$mpg, mtcars$cyl), median)
+vapply(mtcars, is.numeric, logical(1))
+mapply(function(a, b) a + b, 1:3, 4:6)
+Map(`+`, 1:3, 4:6)
+Reduce(`%in%`, list(1:5, 3:7), accumulate = FALSE)
+Filter(Negate(is.null), list(1, NULL, 3))
+outer(1:3, 1:4, "*") %o% 1
+tapply(warpbreaks$breaks, warpbreaks[, -1], sum)
+aggregate(len ~ supp + dose, data = ToothGrowth, FUN = mean)
+with(airquality, cor(Ozone, Temp, use = "complete.obs"))
+do.call("rbind", strsplit(c("a-b", "c-d"), "-", fixed = TRUE))
+rapply(list(1, list(2, "x")), function(x) x * 10, classes = "numeric",
+       how = "unlist")
+m %*% t(m)
+crossprod(m)[1:2, 1:2]

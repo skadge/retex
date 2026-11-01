@@ -1,0 +1,9 @@
+\begin{MintedVerbatim}[commandchars=\\\{\},codes={\catcode`\$=3\catcode`\^=7\catcode`\_=8\relax}]
+\PYG{n}{fit}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{lm}\PYG{p}{(}\PYG{n}{y}\PYG{+w}{ }\PYG{o}{\PYGZti{}}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{data}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{d}\PYG{p}{)}\PYG{+w}{ }\PYG{esc}{\label{line:fit}}
+\PYG{n}{beta}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{coef}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}\PYG{p}{[}\PYG{l+s}{\PYGZdq{}}\PYG{l+s}{x\PYGZdq{}}\PYG{p}{]}\PYG{+w}{  }\PYG{c+c1}{\PYGZsh{} the slope $\hat\beta$}
+\PYG{n}{se}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{sqrt}\PYG{p}{(}\PYG{n+nf}{diag}\PYG{p}{(}\PYG{n+nf}{vcov}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}\PYG{p}{)}\PYG{p}{)}\PYG{esc}{\textbf{[2]}}
+\PYG{n}{z}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{beta}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{n}{se}\PYG{p}{[}\PYG{l+s}{\PYGZdq{}}\PYG{l+s}{x\PYGZdq{}}\PYG{p}{]}
+\PYG{esc}{\colorbox{yellow}{p}}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{2}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nf}{pnorm}\PYG{p}{(}\PYG{o}{\PYGZhy{}}\PYG{n+nf}{abs}\PYG{p}{(}\PYG{n}{z}\PYG{p}{)}\PYG{p}{)}
+\PYG{n}{msg}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}}\PYG{l+s}{pipes |not escaped| in strings\PYGZdq{}}
+\PYG{n}{ci}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{beta}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{\PYGZhy{}1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n+nf}{qnorm}\PYG{p}{(}\PYG{l+m}{0.975}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{se}\PYG{p}{[}\PYG{l+s}{\PYGZdq{}}\PYG{l+s}{x\PYGZdq{}}\PYG{p}{]}\PYG{+w}{ }\PYG{esc}{\label{line:ci}}
+\end{MintedVerbatim}

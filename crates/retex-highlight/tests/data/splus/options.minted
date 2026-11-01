@@ -1,0 +1,13 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+c1}{\PYGZsh{} }\PYG{c+cs}{TODO}\PYG{c+c1}{: vectorise this loop}
+\PYG{n}{simulate}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{FUNCTION}\PYG{p}{(}\PYG{n}{n}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{p}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{0.5}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{c+c1}{\PYGZsh{} }\PYG{c+cs}{FIXME}\PYG{c+c1}{: seed handling}
+\PYG{+w}{  }\PYG{n}{out}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{logical}\PYG{p}{(}\PYG{n}{n}\PYG{p}{)}
+\PYG{+w}{  }\PYG{k+kr}{FOR}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{i}\PYG{+w}{ }\PYG{k+kr}{IN}\PYG{+w}{ }\PYG{n+nf}{seq\PYGZus{}len}\PYG{p}{(}\PYG{n}{n}\PYG{p}{))}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{n}{out}\PYG{p}{[}\PYG{n}{i}\PYG{p}{]}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{IF}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nf}{runif}\PYG{p}{(}\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{\PYGZlt{}}\PYG{+w}{ }\PYG{n}{p}\PYG{p}{)}\PYG{+w}{ }\PYG{k+kc}{TRUE}\PYG{+w}{ }\PYG{k+kr}{ELSE}\PYG{+w}{ }\PYG{k+kc}{FALSE}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+\PYG{+w}{  }\PYG{k+kr}{RETURN}\PYG{p}{(}\PYG{n}{out}\PYG{p}{)}
+\PYG{p}{\PYGZcb{}}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} }\PYG{c+cs}{XXX}\PYG{c+c1}{ roxygen: @param n }\PYG{c+cs}{BUG}\PYG{c+c1}{ here}
+\PYG{k+kr}{WHILE}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nf}{is.null}\PYG{p}{(}\PYG{n}{x}\PYG{p}{))}\PYG{+w}{ }\PYG{k+kr}{REPEAT}\PYG{+w}{ }\PYG{k+kr}{BREAK}
+\end{MintedVerbatim}

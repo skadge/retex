@@ -1,0 +1,6 @@
+library(data.table)
+dt <- as.data.table(mtcars, keep.rownames = "model")
+dt[, .(mean_mpg = mean(mpg), .N), by = .(cyl, am)][order(-mean_mpg)]
+dt[hp > 100, hp_per_wt := hp / wt]
+setkey(dt, cyl)
+my_mean(dt$mpg)

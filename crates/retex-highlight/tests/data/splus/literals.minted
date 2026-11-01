@@ -1,0 +1,23 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n}{integers}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{1L}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{42L}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{\PYGZhy{}7L}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mh}{0x1FL}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{1e3L}\PYG{p}{)}
+\PYG{n}{doubles}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{1}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{2.5}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{\PYGZhy{}0.25}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{1e\PYGZhy{}8}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{6.022E+23}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{.}\PYG{l+m}{5}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{5}\PYG{n}{.}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{\PYGZhy{}.75}\PYG{p}{)}
+\PYG{n}{hex}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m+mh}{0xFF}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mh}{0X1f}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mh}{0xAp3}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mh}{0x1P4L}\PYG{p}{)}
+\PYG{n}{complex}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{1i}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{2.5i}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{\PYGZhy{}3+4i}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{1e2i}\PYG{p}{)}
+\PYG{n}{specials}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{list}\PYG{p}{(}\PYG{k+kc}{TRUE}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{FALSE}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nb+bp}{T}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nb+bp}{F}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{NA}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{NULL}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{Inf}\PYG{p}{,}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{k+kc}{Inf}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{NaN}\PYG{p}{)}
+\PYG{n}{typed\PYGZus{}na}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{k+kc}{NA\PYGZus{}integer\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{NA\PYGZus{}real\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{NA\PYGZus{}character\PYGZus{}}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{NA\PYGZus{}complex\PYGZus{}}\PYG{p}{)}
+\PYG{n}{builtin}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{k+kc}{pi}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{letters}\PYG{p}{[}\PYG{l+m}{1}\PYG{o}{:}\PYG{l+m}{3}\PYG{p}{],}\PYG{+w}{ }\PYG{k+kc}{LETTERS}\PYG{p}{[}\PYG{l+m}{24}\PYG{o}{:}\PYG{l+m}{26}\PYG{p}{],}\PYG{+w}{ }\PYG{n}{month.name}\PYG{p}{[}\PYG{l+m}{1}\PYG{p}{])}
+
+\PYG{n}{s1}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}double \PYGZbs{}\PYGZdq{}quoted\PYGZbs{}\PYGZdq{} with \PYGZbs{}t tab and \PYGZbs{}n newline\PYGZdq{}}
+\PYG{n}{s2}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}single \PYGZbs{}\PYGZsq{}quoted\PYGZbs{}\PYGZsq{} with a \PYGZdq{}double\PYGZdq{} inside\PYGZsq{}}
+\PYG{n}{s3}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}unicode: é \PYGZbs{}U0001F600 \PYGZbs{}x41\PYGZdq{}}
+\PYG{n}{s4}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}a string}
+\PYG{l+s}{that spans two lines\PYGZdq{}}
+\PYG{n}{s5}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{r}\PYG{l+s}{\PYGZdq{}(a raw string with \PYGZdq{}}\PYG{n}{quotes}\PYG{l+s}{\PYGZdq{} and \PYGZbs{}backslashes)\PYGZdq{}}
+\PYG{n}{s6}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{R}\PYG{l+s}{\PYGZdq{}[brackets]\PYGZdq{}}
+
+\PYG{n}{`odd name`}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{3}
+\PYG{n}{`if`}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{k+kc}{...}\PYG{p}{)}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}shadowed\PYGZdq{}}
+\PYG{n}{x}\PYG{o}{\PYGZdl{}}\PYG{n}{`weird column`}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kc}{NULL}
+\PYG{n}{.hidden}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{..count}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{0}
+\PYG{n}{x}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{1}\PYG{o}{:}\PYG{l+m}{10}\PYG{p}{;}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{[}\PYG{l+m}{\PYGZhy{}1}\PYG{p}{];}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{[}\PYG{n}{x}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{l+m}{5}\PYG{+w}{ }\PYG{o}{\PYGZam{}}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{\PYGZpc{}\PYGZpc{}}\PYG{+w}{ }\PYG{l+m}{2}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{l+m}{0}\PYG{p}{]}
+\end{MintedVerbatim}

@@ -1,0 +1,7 @@
+fit <- lm(y ~ x, data = d) |\label{line:fit}|
+beta <- coef(fit)["x"]  # the slope |$\hat\beta$|
+se <- sqrt(diag(vcov(fit)))|\textbf{[2]}|
+z <- beta / se["x"]
+|\colorbox{yellow}{p}| <- 2 * pnorm(-abs(z))
+msg <- "pipes |not escaped| in strings"
+ci <- beta + c(-1, 1) * qnorm(0.975) * se["x"] |\label{line:ci}|

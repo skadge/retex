@@ -1,0 +1,33 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+c1}{\PYGZsh{} Linear regression on the built\PYGZhy{}in mtcars data}
+\PYG{n+nf}{data}\PYG{p}{(}\PYG{n}{mtcars}\PYG{p}{)}
+\PYG{n+nf}{str}\PYG{p}{(}\PYG{n}{mtcars}\PYG{p}{)}
+
+\PYG{n}{fit}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{lm}\PYG{p}{(}\PYG{n}{mpg}\PYG{+w}{ }\PYG{o}{\PYGZti{}}\PYG{+w}{ }\PYG{n}{wt}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{hp}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nf}{factor}\PYG{p}{(}\PYG{n}{cyl}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{data}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{mtcars}\PYG{p}{)}
+\PYG{n+nf}{summary}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}
+\PYG{n+nf}{anova}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}
+
+\PYG{c+c1}{\PYGZsh{} Interactions and polynomial terms}
+\PYG{n}{fit2}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{lm}\PYG{p}{(}\PYG{n}{mpg}\PYG{+w}{ }\PYG{o}{\PYGZti{}}\PYG{+w}{ }\PYG{n}{wt}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{hp}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nf}{I}\PYG{p}{(}\PYG{n}{wt}\PYG{o}{\PYGZca{}}\PYG{l+m}{2}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{data}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{mtcars}\PYG{p}{)}
+\PYG{n+nf}{AIC}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{fit2}\PYG{p}{)}
+\PYG{n+nf}{coef}\PYG{p}{(}\PYG{n+nf}{summary}\PYG{p}{(}\PYG{n}{fit2}\PYG{p}{))[,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Pr(\PYGZgt{}|t|)\PYGZdq{}}\PYG{p}{]}
+
+\PYG{c+c1}{\PYGZsh{} Logistic regression}
+\PYG{n}{glm\PYGZus{}fit}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{glm}\PYG{p}{(}\PYG{n}{am}\PYG{+w}{ }\PYG{o}{\PYGZti{}}\PYG{+w}{ }\PYG{n}{wt}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{qsec}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{family}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{binomial}\PYG{p}{(}\PYG{n}{link}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}logit\PYGZdq{}}\PYG{p}{),}
+\PYG{+w}{               }\PYG{n}{data}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{mtcars}\PYG{p}{)}
+\PYG{n+nf}{exp}\PYG{p}{(}\PYG{n+nf}{coef}\PYG{p}{(}\PYG{n}{glm\PYGZus{}fit}\PYG{p}{))}
+\PYG{n+nf}{confint.default}\PYG{p}{(}\PYG{n}{glm\PYGZus{}fit}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{level}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{0.95}\PYG{p}{)}
+
+\PYG{c+c1}{\PYGZsh{} Predictions on new data}
+\PYG{n}{new\PYGZus{}cars}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{data.frame}\PYG{p}{(}\PYG{n}{wt}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{2.5}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{3.0}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{3.5}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{hp}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{100L}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{150L}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{200L}\PYG{p}{),}
+\PYG{+w}{                       }\PYG{n}{cyl}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{4}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{6}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{8}\PYG{p}{))}
+\PYG{n+nf}{predict}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{newdata}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{new\PYGZus{}cars}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{interval}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}prediction\PYGZdq{}}\PYG{p}{)}
+
+\PYG{c+c1}{\PYGZsh{} Diagnostics}
+\PYG{n+nf}{par}\PYG{p}{(}\PYG{n}{mfrow}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+m}{2}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{2}\PYG{p}{))}
+\PYG{n+nf}{plot}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}
+\PYG{n}{res}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{residuals}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}
+\PYG{n+nf}{shapiro.test}\PYG{p}{(}\PYG{n}{res}\PYG{p}{)}\PYG{o}{\PYGZdl{}}\PYG{n}{p.value}
+\PYG{n}{cooks}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{cooks.distance}\PYG{p}{(}\PYG{n}{fit}\PYG{p}{)}
+\PYG{n+nf}{which}\PYG{p}{(}\PYG{n}{cooks}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{l+m}{4}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{n+nf}{nrow}\PYG{p}{(}\PYG{n}{mtcars}\PYG{p}{))}
+\end{MintedVerbatim}

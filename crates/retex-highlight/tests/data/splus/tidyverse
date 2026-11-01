@@ -1,0 +1,36 @@
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Summaries by group, with the magrittr pipe
+summary_tbl <- starwars %>%
+  filter(!is.na(height), species %in% c("Human", "Droid")) %>%
+  group_by(species, sex) %>%
+  summarise(
+    n = n(),
+    mean_height = mean(height, na.rm = TRUE),
+    sd_height = sd(height, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(mean_height))
+
+# The native pipe and a lambda
+squares <- 1:10 |> (\(x) x^2)() |> sum()
+
+long <- iris |>
+  mutate(id = row_number()) |>
+  pivot_longer(cols = starts_with("Sepal"), names_to = "measure",
+               values_to = "value")
+
+ggplot(long, aes(x = Species, y = value, fill = measure)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 0.8) +
+  facet_wrap(~ measure, scales = "free_y") +
+  labs(title = "Sepal measurements", x = NULL, y = "cm") +
+  theme_minimal(base_size = 12)
+
+ggsave("sepal.pdf", width = 7, height = 4)
+
+# Joins
+left_join(band_members, band_instruments, by = join_by(name)) |>
+  replace_na(list(plays = "none")) -> bands

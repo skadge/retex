@@ -1,0 +1,41 @@
+# S3: a constructor, a generic and methods
+new_temperature <- function(x, unit = c("C", "F")) {
+  unit <- match.arg(unit)
+  structure(list(value = x, unit = unit), class = "temperature")
+}
+print.temperature <- function(x, ...) {
+  cat(format(x$value, nsmall = 1), "°", x$unit, "\n", sep = "")
+  invisible(x)
+}
+to_fahrenheit <- function(t) UseMethod("to_fahrenheit")
+to_fahrenheit.temperature <- function(t) {
+  if (t$unit == "F") t else new_temperature(t$value * 9 / 5 + 32, "F")
+}
+
+# S4: classes, validity, generics and methods
+setClass("Person", representation(name = "character", age = "numeric"),
+         validity = function(object) {
+           if (object@age < 0) "age must be non-negative" else TRUE
+         })
+setGeneric("greet", function(obj, ...) standardGeneric("greet"))
+setMethod("greet", "Person", function(obj, ...) {
+  cat("Hello,", obj@name, "\n")
+})
+alice <- new("Person", name = "Alice", age = 30)
+greet(alice)
+isVirtualClass("Person")
+
+# Reference classes (R5)
+Account <- setRefClass("Account",
+  fields = list(balance = "numeric"),
+  methods = list(
+    deposit = function(x) {
+      balance <<- balance + x
+      invisible(.self)
+    },
+    show = function() cat("Balance:", balance, "\n")
+  )
+)
+acc <- Account$new(balance = 100)
+acc$deposit(50)$show()
+methods::slotNames("Person"); stats:::print.lm

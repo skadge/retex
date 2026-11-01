@@ -1,0 +1,31 @@
+# Linear regression on the built-in mtcars data
+data(mtcars)
+str(mtcars)
+
+fit <- lm(mpg ~ wt + hp + factor(cyl), data = mtcars)
+summary(fit)
+anova(fit)
+
+# Interactions and polynomial terms
+fit2 <- lm(mpg ~ wt * hp + I(wt^2), data = mtcars)
+AIC(fit, fit2)
+coef(summary(fit2))[, "Pr(>|t|)"]
+
+# Logistic regression
+glm_fit <- glm(am ~ wt + qsec, family = binomial(link = "logit"),
+               data = mtcars)
+exp(coef(glm_fit))
+confint.default(glm_fit, level = 0.95)
+
+# Predictions on new data
+new_cars <- data.frame(wt = c(2.5, 3.0, 3.5), hp = c(100L, 150L, 200L),
+                       cyl = c(4, 6, 8))
+predict(fit, newdata = new_cars, interval = "prediction")
+
+# Diagnostics
+par(mfrow = c(2, 2))
+plot(fit)
+res <- residuals(fit)
+shapiro.test(res)$p.value
+cooks <- cooks.distance(fit)
+which(cooks > 4 / nrow(mtcars))

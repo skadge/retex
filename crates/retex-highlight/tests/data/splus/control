@@ -1,0 +1,35 @@
+# Simulating a random walk with the control flow keywords
+set.seed(2024)
+n_steps <- 500
+pos <- numeric(n_steps)
+for (i in 2:n_steps) {
+  step <- sample(c(-1, 1), 1)
+  pos[i] <- pos[i - 1] + step
+  if (abs(pos[i]) > 20) {
+    message("boundary hit at step ", i)
+    break
+  } else if (pos[i] == 0) {
+    next
+  }
+}
+
+k <- 0
+while (TRUE) {
+  k <- k + 1
+  if (k >= 10) break
+}
+
+repeat {
+  u <- runif(1)
+  if (u < 0.05) break
+}
+
+result <- tryCatch({
+  log(-1)
+}, warning = function(w) {
+  conditionMessage(w)
+}, error = function(e) NA, finally = cat("done\n"))
+
+res <- ifelse(pos > 0, "up", ifelse(pos < 0, "down", "zero"))
+table(res)
+seq(0, 1, by = 0.1) -> grid

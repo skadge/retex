@@ -13,6 +13,7 @@ mod java;
 mod javascript;
 mod json;
 mod python;
+mod r;
 mod rust;
 mod tex;
 mod text;
@@ -35,6 +36,7 @@ const LEXERS: &[(&str, Lex)] = &[
     ("json", json::lex),
     ("python", python::lex),
     ("rust", rust::lex),
+    ("splus", r::lex),
     ("tex", tex::lex),
     ("text", text::lex),
     ("typescript", typescript::lex),

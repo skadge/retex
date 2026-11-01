@@ -1,0 +1,5 @@
+library(survival)
+fit <- coxph(Surv(time, status) ~ age + sex, data = lung)
+summary(fit)$coefficients
+km <- survfit(Surv(time, status) ~ sex, data = lung)
+plot(km, col = c("blue", "red"), xlab = "Days", mark.time = TRUE)

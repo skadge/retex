@@ -1,0 +1,11 @@
+    # TODO: vectorise this loop
+    simulate <- function(n, p = 0.5) {
+      # FIXME: seed handling
+      out <- logical(n)
+      for (i in seq_len(n)) {
+        out[i] <- if (runif(1) < p) TRUE else FALSE
+      }
+      return(out)
+    }
+    #' XXX roxygen: @param n BUG here
+    while (is.null(x)) repeat break

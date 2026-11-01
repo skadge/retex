@@ -1,0 +1,17 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{n}{x}\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{l+m}{1}\PYG{p}{;}\PYG{n}{y}\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{l+m}{\PYGZhy{}2}\PYG{p}{;}\PYG{n}{z}\PYG{o}{\PYGZlt{}\PYGZlt{}\PYGZhy{}}\PYG{n}{x}\PYG{o}{\PYGZhy{}\PYGZgt{}\PYGZgt{}}\PYG{n}{w}
+\PYG{n}{a}\PYG{o}{\PYGZlt{}=}\PYG{n}{b}\PYG{p}{;}\PYG{n}{a}\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{n}{b}\PYG{p}{;}\PYG{n}{a}\PYG{o}{\PYGZlt{}}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{n}{b}\PYG{p}{;}\PYG{n}{a}\PYG{o}{\PYGZhy{}\PYGZhy{}\PYGZgt{}}\PYG{n}{b}\PYG{p}{;}\PYG{n}{a}\PYG{o}{\PYGZlt{}\PYGZlt{}\PYGZlt{}\PYGZhy{}}\PYG{n}{b}
+\PYG{n}{p}\PYG{l+m}{+1}\PYG{+w}{ }\PYG{n}{p}\PYG{l+m}{\PYGZhy{}1}\PYG{+w}{ }\PYG{n}{x}\PYG{o}{+}\PYG{+w}{ }\PYG{l+m}{1}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{l+m}{\PYGZhy{}1}\PYG{+w}{ }\PYG{n}{x}\PYG{o}{*}\PYG{l+m}{\PYGZhy{}2}\PYG{+w}{ }\PYG{l+m}{2}\PYG{o}{\PYGZhy{}}\PYG{l+m}{\PYGZhy{}1}\PYG{+w}{ }\PYG{l+m}{+.5}\PYG{+w}{ }\PYG{l+m}{\PYGZhy{}.e3}\PYG{+w}{ }\PYG{l+m}{+0}\PYG{n}{x1F}
+\PYG{n+nb+bp}{T}\PYG{n}{.x}\PYG{+w}{ }\PYG{n+nb+bp}{F}\PYG{k+kc}{..1}\PYG{+w}{ }\PYG{n}{T\PYGZus{}}\PYG{+w}{ }\PYG{n+nf}{Tx}\PYG{p}{(}\PYG{+w}{ }\PYG{n}{...x}\PYG{+w}{ }\PYG{n}{..1x}\PYG{+w}{ }\PYG{k+kc}{..2}\PYG{+w}{ }\PYG{n+nf}{. }\PYG{p}{(}\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{n}{.}\PYG{l+m}{5}\PYG{+w}{ }\PYG{n}{x.1}\PYG{+w}{ }\PYGZus{}\PYG{n}{x}\PYG{+w}{ }\PYG{l+m}{1}\PYG{n}{x}
+\PYG{n}{ifelse.x}\PYG{+w}{ }\PYG{n}{if\PYGZus{}x}\PYG{+w}{ }\PYG{n}{function2}\PYG{+w}{ }\PYG{n}{TRUE.x}\PYG{+w}{ }\PYG{n}{TRUE\PYGZus{}}\PYG{+w}{ }\PYG{n}{pi.r}
+\PYG{o}{:::}\PYG{+w}{ }\PYG{o}{::::}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{o}{\PYGZhy{}\PYGZgt{}\PYGZgt{}}\PYG{+w}{ }\PYG{o}{**}\PYG{+w}{ }\PYG{o}{\PYGZca{}}\PYG{+w}{ }\PYG{o}{\PYGZpc{}\PYGZpc{}}\PYG{+w}{ }\PYG{o}{\PYGZpc{}/\PYGZpc{}}\PYG{+w}{ }\PYG{o}{\PYGZpc{}in\PYGZpc{}}\PYG{+w}{ }\PYG{o}{\PYGZpc{}\PYGZgt{}\PYGZpc{}}\PYG{+w}{ }\PYG{o}{\PYGZpc{} \PYGZpc{}}
+`\PYG{n}{unterminated}\PYG{+w}{ }\PYG{n}{backtick}
+\PYG{l+s}{\PYGZdq{}}\PYG{err}{an unterminated string \PYGZbs{}}
+\PYG{l+s}{x \PYGZlt{}\PYGZhy{} \PYGZdq{}}\PYG{n}{ok}\PYG{l+s}{\PYGZdq{}}
+\PYG{l+s}{\PYGZsq{}escaped \PYGZbs{}\PYGZsq{} quote\PYGZsq{} \PYGZdq{}}\PYG{n}{and}\PYG{+w}{ }\PYGZbs{}\PYGZbs{}\PYG{l+s}{\PYGZdq{}}\PYG{err}{ x}
+\PYG{n+nf}{`a`}\PYG{p}{(}\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nf}{`b`  }\PYG{p}{(}\PYG{l+m}{2}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nf}{f}
+\PYG{p}{(}\PYG{l+m}{3}\PYG{p}{)}\PYG{+w}{ }\PYG{n}{f}\PYG{+w}{ }\PYG{c+c1}{\PYGZsh{} no call}
+\PYG{p}{(}\PYG{l+m}{4}\PYG{p}{)}
+\PYG{n}{x}\PYG{p}{[[}\PYG{l+m}{1}\PYG{p}{]][[}\PYG{l+m}{2}\PYG{p}{]]}\PYG{+w}{ }\PYG{p}{]]]}\PYG{+w}{ }\PYG{p}{[[[}
+\PYGZbs{}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}\PYG{+w}{ }\PYG{n}{x}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{;}\PYG{+w}{ }\PYGZbs{}\PYG{+w}{ }é\PYG{+w}{ }ß\PYG{+w}{ }\PYGZus{}
+\end{MintedVerbatim}

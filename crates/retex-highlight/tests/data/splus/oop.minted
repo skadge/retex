@@ -1,0 +1,43 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+c1}{\PYGZsh{} S3: a constructor, a generic and methods}
+\PYG{n}{new\PYGZus{}temperature}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{unit}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}C\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}F\PYGZdq{}}\PYG{p}{))}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n}{unit}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{match.arg}\PYG{p}{(}\PYG{n}{unit}\PYG{p}{)}
+\PYG{+w}{  }\PYG{n+nf}{structure}\PYG{p}{(}\PYG{n+nf}{list}\PYG{p}{(}\PYG{n}{value}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{unit}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{unit}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{class}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}temperature\PYGZdq{}}\PYG{p}{)}
+\PYG{p}{\PYGZcb{}}
+\PYG{n}{print.temperature}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{...}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n+nf}{cat}\PYG{p}{(}\PYG{n+nf}{format}\PYG{p}{(}\PYG{n}{x}\PYG{o}{\PYGZdl{}}\PYG{n}{value}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{nsmall}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{),}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}°\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{o}{\PYGZdl{}}\PYG{n}{unit}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}\PYGZbs{}n\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{sep}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}\PYGZdq{}}\PYG{p}{)}
+\PYG{+w}{  }\PYG{n+nf}{invisible}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}
+\PYG{p}{\PYGZcb{}}
+\PYG{n}{to\PYGZus{}fahrenheit}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{t}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nf}{UseMethod}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}to\PYGZus{}fahrenheit\PYGZdq{}}\PYG{p}{)}
+\PYG{n}{to\PYGZus{}fahrenheit.temperature}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{t}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k+kr}{if}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{t}\PYG{o}{\PYGZdl{}}\PYG{n}{unit}\PYG{+w}{ }\PYG{o}{==}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}F\PYGZdq{}}\PYG{p}{)}\PYG{+w}{ }\PYG{n}{t}\PYG{+w}{ }\PYG{k+kr}{else}\PYG{+w}{ }\PYG{n+nf}{new\PYGZus{}temperature}\PYG{p}{(}\PYG{n}{t}\PYG{o}{\PYGZdl{}}\PYG{n}{value}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{l+m}{9}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m}{5}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{l+m}{32}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}F\PYGZdq{}}\PYG{p}{)}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{c+c1}{\PYGZsh{} S4: classes, validity, generics and methods}
+\PYG{n+nf}{setClass}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Person\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nf}{representation}\PYG{p}{(}\PYG{n}{name}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}character\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{age}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}numeric\PYGZdq{}}\PYG{p}{),}
+\PYG{+w}{         }\PYG{n}{validity}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{object}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{           }\PYG{k+kr}{if}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{object}\PYG{o}{@}\PYG{n}{age}\PYG{+w}{ }\PYG{o}{\PYGZlt{}}\PYG{+w}{ }\PYG{l+m}{0}\PYG{p}{)}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}age must be non\PYGZhy{}negative\PYGZdq{}}\PYG{+w}{ }\PYG{k+kr}{else}\PYG{+w}{ }\PYG{k+kc}{TRUE}
+\PYG{+w}{         }\PYG{p}{\PYGZcb{})}
+\PYG{n+nf}{setGeneric}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}greet\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{obj}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{...}\PYG{p}{)}\PYG{+w}{ }\PYG{n+nf}{standardGeneric}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}greet\PYGZdq{}}\PYG{p}{))}
+\PYG{n+nf}{setMethod}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}greet\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Person\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{obj}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{...}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n+nf}{cat}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Hello,\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{obj}\PYG{o}{@}\PYG{n}{name}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}\PYGZbs{}n\PYGZdq{}}\PYG{p}{)}
+\PYG{p}{\PYGZcb{})}
+\PYG{n}{alice}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{new}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Person\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{name}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}Alice\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{age}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{30}\PYG{p}{)}
+\PYG{n+nf}{greet}\PYG{p}{(}\PYG{n}{alice}\PYG{p}{)}
+\PYG{n+nf}{isVirtualClass}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Person\PYGZdq{}}\PYG{p}{)}
+
+\PYG{c+c1}{\PYGZsh{} Reference classes (R5)}
+\PYG{n}{Account}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{setRefClass}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Account\PYGZdq{}}\PYG{p}{,}
+\PYG{+w}{  }\PYG{n}{fields}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{list}\PYG{p}{(}\PYG{n}{balance}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}numeric\PYGZdq{}}\PYG{p}{),}
+\PYG{+w}{  }\PYG{n}{methods}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{list}\PYG{p}{(}
+\PYG{+w}{    }\PYG{n}{deposit}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{      }\PYG{n}{balance}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{balance}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{x}
+\PYG{+w}{      }\PYG{n+nf}{invisible}\PYG{p}{(}\PYG{n}{.self}\PYG{p}{)}
+\PYG{+w}{    }\PYG{p}{\PYGZcb{},}
+\PYG{+w}{    }\PYG{n}{show}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{()}\PYG{+w}{ }\PYG{n+nf}{cat}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Balance:\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{balance}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}\PYGZbs{}n\PYGZdq{}}\PYG{p}{)}
+\PYG{+w}{  }\PYG{p}{)}
+\PYG{p}{)}
+\PYG{n}{acc}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{Account}\PYG{o}{\PYGZdl{}}\PYG{n+nf}{new}\PYG{p}{(}\PYG{n}{balance}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{100}\PYG{p}{)}
+\PYG{n}{acc}\PYG{o}{\PYGZdl{}}\PYG{n+nf}{deposit}\PYG{p}{(}\PYG{l+m}{50}\PYG{p}{)}\PYG{o}{\PYGZdl{}}\PYG{n+nf}{show}\PYG{p}{()}
+\PYG{n}{methods}\PYG{o}{::}\PYG{n+nf}{slotNames}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}Person\PYGZdq{}}\PYG{p}{);}\PYG{+w}{ }\PYG{n}{stats}\PYG{o}{:::}\PYG{n}{print.lm}
+\end{MintedVerbatim}

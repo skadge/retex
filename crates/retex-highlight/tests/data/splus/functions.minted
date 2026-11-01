@@ -1,0 +1,49 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} Bootstrap confidence interval for a statistic}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{}}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @param x A numeric vector.}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @param stat The statistic, a function of one vector.}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @param B The number of resamples (default `1000`).}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @param level The confidence level.}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @return A named numeric vector with the lower and upper bounds.}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @examples}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} boot\PYGZus{}ci(rnorm(50), median)}
+\PYG{c+c1}{\PYGZsh{}\PYGZsq{} @export}
+\PYG{n}{boot\PYGZus{}ci}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{stat}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n}{mean}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{B}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{1000L}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{level}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{0.95}\PYG{p}{,}\PYG{+w}{ }\PYG{k+kc}{...}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n+nf}{stopifnot}\PYG{p}{(}\PYG{n+nf}{is.numeric}\PYG{p}{(}\PYG{n}{x}\PYG{p}{),}\PYG{+w}{ }\PYG{n+nf}{length}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{)}
+\PYG{+w}{  }\PYG{n}{n}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{length}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}
+\PYG{+w}{  }\PYG{n}{reps}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{vapply}\PYG{p}{(}\PYG{n+nf}{seq\PYGZus{}len}\PYG{p}{(}\PYG{n}{B}\PYG{p}{),}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{b}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{n+nf}{stat}\PYG{p}{(}\PYG{n+nf}{sample}\PYG{p}{(}\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{n}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{replace}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kc}{TRUE}\PYG{p}{),}\PYG{+w}{ }\PYG{k+kc}{...}\PYG{p}{)}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{},}\PYG{+w}{ }\PYG{n+nf}{numeric}\PYG{p}{(}\PYG{l+m}{1}\PYG{p}{))}
+\PYG{+w}{  }\PYG{n}{alpha}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{p}{(}\PYG{l+m}{1}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{level}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{/}\PYG{+w}{ }\PYG{l+m}{2}
+\PYG{+w}{  }\PYG{n}{ci}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{quantile}\PYG{p}{(}\PYG{n}{reps}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{probs}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{n}{alpha}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m}{1}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{alpha}\PYG{p}{),}\PYG{+w}{ }\PYG{n}{names}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kc}{FALSE}\PYG{p}{)}
+\PYG{+w}{  }\PYG{n+nf}{setNames}\PYG{p}{(}\PYG{n}{ci}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nf}{c}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}lower\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}upper\PYGZdq{}}\PYG{p}{))}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{c+c1}{\PYGZsh{} Recursion, switch and early returns}
+\PYG{n}{fib}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{n}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k+kr}{if}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{n}\PYG{+w}{ }\PYG{o}{\PYGZlt{}=}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{k+kr}{return}\PYG{p}{(}\PYG{n}{n}\PYG{p}{)}
+\PYG{+w}{  }\PYG{n+nf}{fib}\PYG{p}{(}\PYG{n}{n}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n+nf}{fib}\PYG{p}{(}\PYG{n}{n}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{l+m}{2}\PYG{p}{)}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{n}{describe}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{k+kr}{switch}\PYG{p}{(}\PYG{n+nf}{class}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)[}\PYG{l+m}{1}\PYG{p}{],}
+\PYG{+w}{    }\PYG{n}{numeric}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{sprintf}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}a number: \PYGZpc{}.2f\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{),}
+\PYG{+w}{    }\PYG{n}{character}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{n+nf}{paste0}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}a string: \PYGZsq{}\PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n}{x}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}\PYGZsq{}\PYGZdq{}}\PYG{p}{),}
+\PYG{+w}{    }\PYG{n}{logical}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kr}{if}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nf}{isTRUE}\PYG{p}{(}\PYG{n}{x}\PYG{p}{))}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}yes\PYGZdq{}}\PYG{+w}{ }\PYG{k+kr}{else}\PYG{+w}{ }\PYG{l+s}{\PYGZdq{}no\PYGZdq{}}\PYG{p}{,}
+\PYG{+w}{    }\PYG{n+nf}{stop}\PYG{p}{(}\PYG{l+s}{\PYGZdq{}unsupported type: \PYGZdq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nf}{class}\PYG{p}{(}\PYG{n}{x}\PYG{p}{)[}\PYG{l+m}{1}\PYG{p}{],}\PYG{+w}{ }\PYG{n}{call.}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{k+kc}{FALSE}\PYG{p}{)}
+\PYG{+w}{  }\PYG{p}{)}
+\PYG{p}{\PYGZcb{}}
+
+\PYG{c+c1}{\PYGZsh{} Variadic functions and closures}
+\PYG{n}{make\PYGZus{}counter}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{start}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{0}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{  }\PYG{n}{count}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{start}
+\PYG{+w}{  }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{by}\PYG{+w}{ }\PYG{o}{=}\PYG{+w}{ }\PYG{l+m}{1}\PYG{p}{)}\PYG{+w}{ }\PYG{p}{\PYGZob{}}
+\PYG{+w}{    }\PYG{n}{count}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n}{count}\PYG{+w}{ }\PYG{o}{+}\PYG{+w}{ }\PYG{n}{by}
+\PYG{+w}{    }\PYG{n+nf}{invisible}\PYG{p}{(}\PYG{n}{count}\PYG{p}{)}
+\PYG{+w}{  }\PYG{p}{\PYGZcb{}}
+\PYG{p}{\PYGZcb{}}
+\PYG{n}{counter}\PYG{+w}{ }\PYG{o}{\PYGZlt{}\PYGZhy{}}\PYG{+w}{ }\PYG{n+nf}{make\PYGZus{}counter}\PYG{p}{()}
+\PYG{n+nf}{counter}\PYG{p}{();}\PYG{+w}{ }\PYG{n+nf}{counter}\PYG{p}{(}\PYG{l+m}{2}\PYG{p}{)}
+\PYG{n+nf}{do.call}\PYG{p}{(}\PYG{n}{rbind}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nf}{lapply}\PYG{p}{(}\PYG{n+nf}{list}\PYG{p}{(}\PYG{k+kc}{...}\PYG{p}{),}\PYG{+w}{ }\PYG{k+kr}{function}\PYG{p}{(}\PYG{n}{arg}\PYG{p}{)}\PYG{+w}{ }\PYG{k+kc}{..1}\PYG{p}{))}
+\end{MintedVerbatim}

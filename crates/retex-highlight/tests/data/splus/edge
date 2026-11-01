@@ -1,0 +1,15 @@
+x<-1;y<--2;z<<-x->>w
+a<=b;a<-b;a< -b;a-->b;a<<<-b
+p+1 p-1 x+ 1 x -1 x*-2 2--1 +.5 -.e3 +0x1F
+T.x F..1 T_ Tx( ...x ..1x ..2 . (1) .5 x.1 _x 1x
+ifelse.x if_x function2 TRUE.x TRUE_ pi.r
+::: :::: <<- ->> ** ^ %% %/% %in% %>% % %
+`unterminated backtick
+"an unterminated string \
+x <- "ok"
+'escaped \' quote' "and \\" x
+`a`(1) `b`  (2) f
+(3) f # no call
+(4)
+x[[1]][[2]] ]]] [[[
+\(x) x + 1; \ é ß _
