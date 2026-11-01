@@ -1,0 +1,32 @@
+% Least squares and eigenvalues
+A = [4 -2 1; -2 4 -2; 1 -2 4];
+b = [11; -16; 17];
+x = A \ b;
+r = b - A*x;
+
+M = magic(4);
+Mt = M';          % conjugate transpose
+Ms = M.';         % plain transpose
+P = M .* Mt ./ (1 + M.^2);
+Q = M(2:end, [1 end]);
+M(end, end) = 0;
+v = M(:)';
+w = v(end:-1:1);
+
+[V, D] = eig(A);
+lambda = diag(D)';
+assert(norm(A*V - V*D) < 1e-10);
+
+% A Vandermonde fit, in a cell array.
+xs = linspace(0, 1, 11)';
+ys = exp(xs) + 0.01*randn(size(xs));
+V = xs.^(0:3);
+c = (V'*V) \ (V'*ys);
+fits = {c, norm(V*c - ys), 'cubic'};
+
+I = eye(3); Z = zeros(2, 3); O = ones(3, 2);
+B = [I; Z]';
+C = kron(I, [1 2; 3 4]);
+s = sum(C(:)) + trace(C) - det(A) + rank(B);
+K = cond(A) * inv(A) * A;
+isequal(round(K), eye(3))

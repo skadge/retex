@@ -1,0 +1,48 @@
+% Collatz lengths, with every control statement
+n_max = 30;
+lengths = zeros(1, n_max);
+for n = 1:n_max
+    k = n;
+    steps = 0;
+    while k ~= 1
+        if mod(k, 2) == 0
+            k = k / 2;
+        elseif k > 1e6
+            break;
+        else
+            k = 3*k + 1;
+        end
+        steps = steps + 1;
+    end
+    lengths(n) = steps;
+end
+
+mode = 'max';
+switch lower(mode)
+    case {'max', 'maximum'}
+        [m, i] = max(lengths);
+    case 'min'
+        [m, i] = min(lengths);
+    otherwise
+        error('unknown mode: %s', mode);
+end
+
+try
+    value = lengths(n_max + 1);
+catch err
+    disp(err.message);
+end
+
+parfor j = 1:4
+    out(j) = j^2;
+end
+
+global COUNTER
+persistent cache
+if isempty(cache), cache = containers.Map(); end
+x = 0;
+while true
+    x = x + 1;
+    if x < 3, continue, end
+    break
+end

@@ -1,0 +1,25 @@
+name = 'O''Brien';
+greeting = "Hello, ""world""";
+s = ['abc', 'def'];
+c = {'one', "two", 'three'};
+t = s';
+u = name(end:-1:1)';
+n = numel(c{2})';
+fprintf('%s has %d chars\n', name, length(name));
+msg = sprintf("%6.2f|", pi, exp(1));
+parts = strsplit('a,b,,c', ',');
+joined = strjoin(parts, ' + ');
+x = str2double('3.14') + num2str(42)';
+if strcmp(s, 'abcdef') && contains(greeting, "world")
+    disp(['ok: ' upper(s)]);
+end
+words = split("the quick brown fox");
+lens = strlength(words)';
+k = strfind('abcabc', 'bc');
+y = regexprep('a1b22c333', '\d+', '#');
+z = {a}';
+w = "line one
+line two";
+q = x' + y';
+r = [x' y'];
+e = 'unterminated

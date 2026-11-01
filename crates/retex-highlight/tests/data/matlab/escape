@@ -1,0 +1,14 @@
+% Newton's method |\label{lst:newton}|
+f = @(x) x.^3 - 2*x - 5;     |\textbf{the function}|
+df = @(x) 3*x.^2 - 2;
+x = 2;
+for k = 1:|$n$|
+    dx = f(x) / df(x);
+    x = x - dx;              % update |\ref{eq:newton}|
+    if abs(dx) < 1e-12, break; end
+end
+fprintf('root: %.15f |not escaped|\n', x);
+function |r| = g(y)
+  hold |on|
+  r = y';
+end

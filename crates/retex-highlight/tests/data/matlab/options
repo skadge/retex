@@ -1,0 +1,12 @@
+    function K = stiffness(E, A, L, n)
+        % Assembles the stiffness matrix of a bar of n elements.
+        % TODO: sparse storage
+        h = L / n;
+        k = E*A/h * [1 -1; -1 1];
+        K = zeros(n + 1);
+        for e = 1:n
+            idx = [e, e + 1];
+            K(idx, idx) = K(idx, idx) + k;
+        end
+        if issparse(K), K = full(K); end
+    end

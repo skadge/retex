@@ -1,0 +1,47 @@
+classdef BankAccount < handle
+    % BANKACCOUNT  A simple account, with events.
+
+    properties (SetAccess = private, GetAccess = public)
+        Balance = 0
+        Owner
+    end
+
+    properties (Constant = true, Hidden = true)
+        Rate = 0.025
+    end
+
+    properties (Dependent)
+        Interest
+    end
+
+    events
+        InsufficientFunds
+    end
+
+    methods
+        function obj = BankAccount(owner, initial)
+            if nargin > 0
+                obj.Owner = owner;
+                obj.Balance = initial;
+            end
+        end
+
+        function withdraw(obj, amount)
+            if amount > obj.Balance
+                notify(obj, 'InsufficientFunds');
+                return
+            end
+            obj.Balance = obj.Balance - amount;
+        end
+
+        function value = get.Interest(obj)
+            value = obj.Balance * BankAccount.Rate;
+        end
+    end
+
+    methods (Static)
+        function obj = empty_account()
+            obj = BankAccount('nobody', 0);
+        end
+    end
+end

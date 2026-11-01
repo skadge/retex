@@ -14,6 +14,7 @@ mod javascript;
 mod json;
 mod julia;
 mod markdown;
+mod matlab;
 mod python;
 mod r;
 mod rust;
@@ -38,6 +39,7 @@ const LEXERS: &[(&str, Lex)] = &[
     ("json", json::lex),
     ("julia", julia::lex),
     ("markdown", markdown::lex),
+    ("matlab", matlab::lex),
     ("python", python::lex),
     ("rust", rust::lex),
     ("splus", r::lex),

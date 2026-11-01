@@ -1,0 +1,42 @@
+function [x, iters, res] = jacobi(A, b, tol, maxit)
+%JACOBI  Solves A*x = b with Jacobi iterations.
+%   [X, ITERS, RES] = JACOBI(A, B) uses TOL = 1e-8 and MAXIT = 500.
+%
+%   See also PCG, GMRES.
+
+if nargin < 3 || isempty(tol), tol = 1e-8; end
+if nargin < 4
+    maxit = 500;
+end
+
+n = size(A, 1);
+D = diag(diag(A));
+R = A - D;
+x = zeros(n, 1);
+for iters = 1:maxit
+    x_new = D \ (b - R*x);
+    res = norm(x_new - x, inf) / max(norm(x_new, inf), realmin);
+    x = x_new;
+    if res < tol
+        return
+    end
+end
+warning('jacobi:maxit', 'No convergence after %d iterations', maxit);
+end
+
+function y = clamp(x, lo, hi)
+% A local function.
+y = min(max(x, lo), hi);
+end
+
+function varargout = stats(varargin)
+    data = [varargin{:}];
+    varargout{1} = mean(data);
+    if nargout > 1
+        varargout{2} = std(data, 0);
+    end
+end
+
+function [] = report(~, name)
+    fprintf("%s done\n", name);
+end

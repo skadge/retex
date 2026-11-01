@@ -1,0 +1,49 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k}{classdef}\PYG{+w}{ }\PYG{n}{BankAccount}\PYG{+w}{ }\PYG{o}{\PYGZlt{}}\PYG{+w}{ }\PYG{n+nb}{handle}
+\PYG{+w}{    }\PYG{c}{\PYGZpc{} BANKACCOUNT  A simple account, with events.}
+
+\PYG{+w}{    }\PYG{k}{properties}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nb}{SetAccess}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{k}{private}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nb}{GetAccess}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{k}{public}\PYG{p}{)}
+\PYG{+w}{        }\PYG{n}{Balance}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{l+m+mi}{0}
+\PYG{+w}{        }\PYG{n}{Owner}
+\PYG{+w}{    }\PYG{k}{end}
+
+\PYG{+w}{    }\PYG{k}{properties}\PYG{+w}{ }\PYG{p}{(}\PYG{n+nb}{Constant}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{k}{true}\PYG{p}{,}\PYG{+w}{ }\PYG{n+nb}{Hidden}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{k}{true}\PYG{p}{)}
+\PYG{+w}{        }\PYG{n}{Rate}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{l+m+mf}{0.025}
+\PYG{+w}{    }\PYG{k}{end}
+
+\PYG{+w}{    }\PYG{k}{properties}\PYG{+w}{ }\PYG{p}{(}Dependent\PYG{p}{)}
+\PYG{+w}{        }\PYG{n}{Interest}
+\PYG{+w}{    }\PYG{k}{end}
+
+\PYG{+w}{    }\PYG{n+nb}{events}
+\PYG{+w}{        }\PYG{n}{InsufficientFunds}
+\PYG{+w}{    }\PYG{k}{end}
+
+\PYG{+w}{    }\PYG{k}{methods}
+\PYG{+w}{        }\PYG{k}{function}\PYG{+w}{ }obj\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nf}{BankAccount}\PYG{p}{(}owner, initial\PYG{p}{)}
+\PYG{+w}{            }\PYG{k}{if}\PYG{+w}{ }\PYG{n+nb}{nargin}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{l+m+mi}{0}
+\PYG{+w}{                }\PYG{n}{obj}\PYG{p}{.}\PYG{n}{Owner}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n}{owner}\PYG{p}{;}
+\PYG{+w}{                }\PYG{n}{obj}\PYG{p}{.}\PYG{n}{Balance}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n}{initial}\PYG{p}{;}
+\PYG{+w}{            }\PYG{k}{end}
+\PYG{+w}{        }\PYG{k}{end}
+
+\PYG{+w}{        }\PYG{k}{function}\PYG{+w}{ }\PYG{n+nf}{withdraw}\PYG{p}{(}obj, amount\PYG{p}{)}
+\PYG{+w}{            }\PYG{k}{if}\PYG{+w}{ }\PYG{n}{amount}\PYG{+w}{ }\PYG{o}{\PYGZgt{}}\PYG{+w}{ }\PYG{n}{obj}\PYG{p}{.}\PYG{n}{Balance}
+\PYG{+w}{                }\PYG{n+nb}{notify}\PYG{p}{(}\PYG{n}{obj}\PYG{p}{,}\PYG{+w}{ }\PYG{l+s}{\PYGZsq{}InsufficientFunds\PYGZsq{}}\PYG{p}{);}
+\PYG{+w}{                }\PYG{k}{return}
+\PYG{+w}{            }\PYG{k}{end}
+\PYG{+w}{            }\PYG{n}{obj}\PYG{p}{.}\PYG{n}{Balance}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n}{obj}\PYG{p}{.}\PYG{n}{Balance}\PYG{+w}{ }\PYG{o}{\PYGZhy{}}\PYG{+w}{ }\PYG{n}{amount}\PYG{p}{;}
+\PYG{+w}{        }\PYG{k}{end}
+
+\PYG{+w}{        }\PYG{k}{function}\PYG{+w}{ }value\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nf}{get.Interest}\PYG{p}{(}obj\PYG{p}{)}
+\PYG{+w}{            }\PYG{n}{value}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n}{obj}\PYG{p}{.}\PYG{n}{Balance}\PYG{+w}{ }\PYG{o}{*}\PYG{+w}{ }\PYG{n}{BankAccount}\PYG{p}{.}\PYG{n}{Rate}\PYG{p}{;}
+\PYG{+w}{        }\PYG{k}{end}
+\PYG{+w}{    }\PYG{k}{end}
+
+\PYG{+w}{    }\PYG{k}{methods}\PYG{+w}{ }\PYG{p}{(}\PYG{n}{Static}\PYG{p}{)}
+\PYG{+w}{        }\PYG{k}{function}\PYG{+w}{ }obj\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n+nf}{empty\PYGZus{}account}\PYG{p}{()}
+\PYG{+w}{            }\PYG{n}{obj}\PYG{+w}{ }\PYG{p}{=}\PYG{+w}{ }\PYG{n}{BankAccount}\PYG{p}{(}\PYG{l+s}{\PYGZsq{}nobody\PYGZsq{}}\PYG{p}{,}\PYG{+w}{ }\PYG{l+m+mi}{0}\PYG{p}{);}
+\PYG{+w}{        }\PYG{k}{end}
+\PYG{+w}{    }\PYG{k}{end}
+\PYG{k}{end}
+\end{MintedVerbatim}

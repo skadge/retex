@@ -1,0 +1,30 @@
+% Damped pendulum: theta'' + c*theta' + (g/l)*sin(theta) = 0
+g = 9.81; l = 1.0; c = 0.2;
+tspan = [0 20];
+y0 = [pi/4; 0];
+
+pendulum = @(t, y) [y(2); -c*y(2) - (g/l)*sin(y(1))];
+opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-8);
+[t, y] = ode45(pendulum, tspan, y0, opts);
+
+% Small-angle approximation, solved exactly.
+w = sqrt(g/l - c^2/4);
+theta_lin = y0(1)*exp(-c*t/2).*cos(w*t);
+
+figure('Name', 'Pendulum');
+plot(t, y(:,1), '-', t, theta_lin, '--');
+xlabel('Time (s)');
+ylabel('\theta (rad)');
+legend('ode45', 'linearized');
+title(sprintf('c = %g, l = %g m', c, l));
+
+% Energy, which should decay.
+E = 0.5*l^2*y(:,2).^2 + g*l*(1 - cos(y(:,1)));
+assert(all(diff(E) <= 1e-6), 'energy increased');
+
+% A stiff problem, with ode15s and a Jacobian.
+mu = 1000;
+vdp = @(t, y) [y(2); mu*(1 - y(1)^2)*y(2) - y(1)];
+J = @(t, y) [0 1; -2*mu*y(1)*y(2) - 1, mu*(1 - y(1)^2)];
+[t2, y2] = ode15s(vdp, [0 3000], [2; 0], odeset('Jacobian', J));
+semilogy(t2, abs(y2(:,1)) + eps);

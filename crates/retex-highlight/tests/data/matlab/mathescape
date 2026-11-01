@@ -1,0 +1,15 @@
+% Heat equation $u_t = \alpha u_{xx}$ on $[0, 1]$, explicit Euler
+alpha = 0.01;
+N = 50; dx = 1/N;
+dt = 0.4*dx^2/alpha;      % stability: $\Delta t \le \Delta x^2 / (2\alpha)$
+x = (0:N)'*dx;
+u = sin(pi*x);            % $u(x, 0) = \sin(\pi x)$
+%{
+  Exact solution: $u(x,t) = e^{-\alpha \pi^2 t} \sin(\pi x)$
+%}
+for n = 1:200
+    u(2:end-1) = u(2:end-1) + alpha*dt/dx^2 * ...  $\delta_x^2 u$
+        (u(3:end) - 2*u(2:end-1) + u(1:end-2));
+end
+err = max(abs(u - exp(-alpha*pi^2*200*dt)*sin(pi*x)));
+fprintf('$err$ = %g\n', err);   % a $ alone
