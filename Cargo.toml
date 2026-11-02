@@ -49,6 +49,10 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 libmimalloc-sys = { version = "0.1", default-features = false }
 serde_json = "1.0"
+ureq = { version = "3.1", default-features = false, features = ["rustls"] }
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
+tar = { version = "0.4", default-features = false }
+sha2 = "0.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

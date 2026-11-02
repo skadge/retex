@@ -171,6 +171,17 @@ fn ci(full: bool) -> bool {
             "warnings",
         ],
         &["test", "--workspace", "--quiet"],
+        // retex without package downloads (no HTTP client, xz or tar).
+        &[
+            "clippy",
+            "-p",
+            "retex",
+            "--no-default-features",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
     ];
     if full {
         steps[2] = test_all;

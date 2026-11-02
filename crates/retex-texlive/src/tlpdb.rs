@@ -19,26 +19,54 @@
 //! pgf for its ConTeXt file, because `tex/context/` is not in LaTeX's
 //! search path (`docs/design/package-download.md`, section 3).
 
+//!
+//! The index keeps, per package, what installing it needs: its revision,
+//! the size and SHA-512 checksum of its archive (`containersize`,
+//! `containerchecksum`) and its run-time files. It has a compact binary
+//! form ([`Index::to_bytes`]), cached beside the database, which loads
+//! without parsing the 17 MB of text.
+
 use std::collections::HashMap;
 
+/// A string in the index's string table: offset and length.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Str(u32, u32);
+
 /// One package of the database.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct Package {
-    name: String,
+    name: Str,
     /// The collection that depends on it (the first, in the database's
-    /// order), as an index into the packages.
-    collection: Option<u32>,
+    /// order), as an index into the packages; `u32::MAX`: none.
+    collection: u32,
+    revision: u32,
+    size: u64,
+    checksum: Str,
+    /// Its run-time files: a range of `Index::package_files`.
+    files: (u32, u32),
+}
+
+/// A run-time file.
+#[derive(Debug, Clone, Copy)]
+struct Entry {
+    base: Str,
+    dir: u32,
+    package: u32,
 }
 
 /// The index of a `texlive.tlpdb`.
 #[derive(Debug, Default)]
 pub struct Index {
     release: Option<u16>,
+    strings: String,
     packages: Vec<Package>,
     /// Directories of files, relative to `texmf-dist`.
-    dirs: Vec<String>,
-    /// File name → (directory, package), in the database's order.
-    files: HashMap<String, Vec<(u32, u32)>>,
+    dirs: Vec<Str>,
+    /// The files, sorted by name (in the database's order for equal
+    /// names).
+    entries: Vec<Entry>,
+    /// Indices into `entries`, grouped by package.
+    package_files: Vec<u32>,
 }
 
 /// Where a file is in TeX Live.
@@ -52,14 +80,68 @@ pub struct Hit<'a> {
     pub path: String,
 }
 
+/// What the database says about a package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageInfo<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its revision (`0` when not given).
+    pub revision: u32,
+    /// The size of its archive, in bytes (`0` when not given).
+    pub size: u64,
+    /// The SHA-512 checksum of its archive, in hexadecimal (empty when
+    /// not given).
+    pub checksum: &'a str,
+    /// Its collection.
+    pub collection: Option<&'a str>,
+    /// Its run-time files under `texmf-dist/`: `texmf-dist/tex/...`.
+    pub runfiles: Vec<String>,
+}
+
+/// Builds the string table.
+#[derive(Default)]
+struct Strings {
+    text: String,
+    ids: HashMap<String, Str>,
+}
+
+impl Strings {
+    fn add(&mut self, s: &str) -> Str {
+        if let Some(&id) = self.ids.get(s) {
+            return id;
+        }
+        let id = Str(self.text.len() as u32, s.len() as u32);
+        self.text.push_str(s);
+        self.ids.insert(s.to_owned(), id);
+        id
+    }
+
+    /// A string that is not shared (checksums): not remembered.
+    fn add_unique(&mut self, s: &str) -> Str {
+        let id = Str(self.text.len() as u32, s.len() as u32);
+        self.text.push_str(s);
+        id
+    }
+}
+
 impl Index {
+    fn str(&self, s: Str) -> &str {
+        self.strings
+            .get(s.0 as usize..(s.0 + s.1) as usize)
+            .unwrap_or("")
+    }
+
     /// Reads the text of a `texlive.tlpdb`. Lines it does not know are
     /// skipped: the format gains keys over the years.
     pub fn parse(text: &str) -> Index {
-        let mut index = Index::default();
-        let mut dir_ids: HashMap<String, u32> = HashMap::new();
-        // Each package's `depend` lines, while its category is a
-        // collection.
+        let mut strings = Strings::default();
+        let mut release = None;
+        let mut packages: Vec<Package> = Vec::new();
+        let mut names: Vec<&str> = Vec::new();
+        let mut dirs: Vec<Str> = Vec::new();
+        let mut dir_ids: HashMap<&str, u32> = HashMap::new();
+        let mut entries: Vec<Entry> = Vec::new();
+        // Each collection's `depend` lines.
         let mut depends: Vec<(u32, Vec<&str>)> = Vec::new();
         let mut current: Option<u32> = None;
         let mut collection = false;
@@ -81,41 +163,46 @@ impl Index {
                     continue;
                 };
                 let (dir, base) = rel.rsplit_once('/').unwrap_or(("", rel));
-                let next = index.dirs.len() as u32;
-                let dir = *dir_ids.entry(dir.to_owned()).or_insert_with(|| {
-                    index.dirs.push(dir.to_owned());
+                let next = dirs.len() as u32;
+                let dir = *dir_ids.entry(dir).or_insert_with(|| {
+                    dirs.push(strings.add(dir));
                     next
                 });
-                index
-                    .files
-                    .entry(base.to_owned())
-                    .or_default()
-                    .push((dir, pkg));
+                entries.push(Entry {
+                    base: strings.add(base),
+                    dir,
+                    package: pkg,
+                });
                 continue;
             }
             in_runfiles = false;
             let (key, value) = line.split_once(' ').unwrap_or((line, ""));
-            match key {
-                "" => {
+            let pkg = current.map(|p| &mut packages[p as usize]);
+            match (key, pkg) {
+                ("", _) => {
                     current = None;
                     collection = false;
                 }
-                "name" => {
-                    let id = index.packages.len() as u32;
-                    index.packages.push(Package {
-                        name: value.to_owned(),
-                        collection: None,
+                ("name", _) => {
+                    current = Some(packages.len() as u32);
+                    packages.push(Package {
+                        name: strings.add(value),
+                        collection: u32::MAX,
+                        ..Package::default()
                     });
-                    current = Some(id);
+                    names.push(value);
                     collection = false;
                 }
-                "category" => collection = value == "Collection",
-                "depend" => {
-                    let Some(pkg) = current else { continue };
+                ("category", Some(_)) => collection = value == "Collection",
+                ("revision", Some(p)) => p.revision = value.trim().parse().unwrap_or(0),
+                ("containersize", Some(p)) => p.size = value.trim().parse().unwrap_or(0),
+                ("containerchecksum", Some(p)) => p.checksum = strings.add_unique(value.trim()),
+                ("depend", Some(_)) => {
+                    let pkg = current.unwrap_or_default();
                     if let Some(year) = value.strip_prefix("release/")
-                        && index.packages[pkg as usize].name == "00texlive.config"
+                        && names[pkg as usize] == "00texlive.config"
                     {
-                        index.release = crate::year::parse_year(year).ok();
+                        release = crate::year::parse_year(year).ok();
                     } else if collection {
                         match depends.last_mut() {
                             Some((p, d)) if *p == pkg => d.push(value),
@@ -123,28 +210,52 @@ impl Index {
                         }
                     }
                 }
-                "runfiles" => in_runfiles = true,
+                ("runfiles", Some(_)) => in_runfiles = true,
                 _ => {}
             }
         }
-        let ids: HashMap<&str, u32> = index
-            .packages
+        let ids: HashMap<&str, u32> = names
             .iter()
             .enumerate()
-            .map(|(i, p)| (p.name.as_str(), i as u32))
+            .map(|(i, n)| (*n, i as u32))
             .collect();
-        let mut owner: Vec<Option<u32>> = vec![None; index.packages.len()];
         for (coll, deps) in &depends {
             for d in deps {
-                if let Some(&id) = ids.get(d) {
-                    owner[id as usize].get_or_insert(*coll);
+                if let Some(&id) = ids.get(d)
+                    && packages[id as usize].collection == u32::MAX
+                {
+                    packages[id as usize].collection = *coll;
                 }
             }
         }
-        for (p, o) in index.packages.iter_mut().zip(owner) {
-            p.collection = o;
+        let text = strings.text;
+        let key = |e: &Entry| &text[e.base.0 as usize..(e.base.0 + e.base.1) as usize];
+        entries.sort_by(|a, b| key(a).cmp(key(b)));
+        let mut by_package: Vec<(u32, u32)> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.package, i as u32))
+            .collect();
+        by_package.sort_unstable();
+        let mut package_files = Vec::with_capacity(by_package.len());
+        let mut start = 0;
+        for (p, pkg) in packages.iter_mut().enumerate() {
+            while package_files.len() < by_package.len()
+                && by_package[package_files.len()].0 == p as u32
+            {
+                package_files.push(by_package[package_files.len()].1);
+            }
+            pkg.files = (start as u32, (package_files.len() - start) as u32);
+            start = package_files.len();
         }
-        index
+        Index {
+            release,
+            strings: text,
+            packages,
+            dirs,
+            entries,
+            package_files,
+        }
     }
 
     /// The TeX Live year of the database (`depend release/2026` of
@@ -163,11 +274,52 @@ impl Index {
         self.packages.is_empty()
     }
 
+    fn package_id(&self, name: &str) -> Option<usize> {
+        self.packages.iter().position(|p| self.str(p.name) == name)
+    }
+
+    fn collection_name(&self, p: &Package) -> Option<&str> {
+        (p.collection != u32::MAX).then(|| self.str(self.packages[p.collection as usize].name))
+    }
+
     /// The collection holding `package`.
     pub fn collection_of(&self, package: &str) -> Option<&str> {
-        let p = self.packages.iter().find(|p| p.name == package)?;
-        p.collection
-            .map(|c| self.packages[c as usize].name.as_str())
+        let p = &self.packages[self.package_id(package)?];
+        self.collection_name(p)
+    }
+
+    fn path(&self, e: &Entry) -> String {
+        let dir = self.str(self.dirs[e.dir as usize]);
+        let base = self.str(e.base);
+        if dir.is_empty() {
+            format!("texmf-dist/{base}")
+        } else {
+            format!("texmf-dist/{dir}/{base}")
+        }
+    }
+
+    /// What the database says about `package`.
+    pub fn package(&self, package: &str) -> Option<PackageInfo<'_>> {
+        let p = &self.packages[self.package_id(package)?];
+        let (start, len) = (p.files.0 as usize, p.files.1 as usize);
+        Some(PackageInfo {
+            name: self.str(p.name),
+            revision: p.revision,
+            size: p.size,
+            checksum: self.str(p.checksum),
+            collection: self.collection_name(p),
+            runfiles: self.package_files[start..start + len]
+                .iter()
+                .map(|&e| self.path(&self.entries[e as usize]))
+                .collect(),
+        })
+    }
+
+    /// The files named `base` (the last component of a path).
+    fn named(&self, base: &str) -> &[Entry] {
+        let from = self.entries.partition_point(|e| self.str(e.base) < base);
+        let to = from + self.entries[from..].partition_point(|e| self.str(e.base) == base);
+        &self.entries[from..to]
     }
 
     /// The first file among `names` (tried in order for each element)
@@ -182,10 +334,10 @@ impl Index {
                     Some((s, b)) => (Some(s), b),
                     None => (None, name.as_str()),
                 };
-                for &(dir, pkg) in self.files.get(base).into_iter().flatten() {
-                    let full = &self.dirs[dir as usize];
+                for e in self.named(base) {
+                    let full = self.str(self.dirs[e.dir as usize]);
                     let dir = match sub {
-                        None => full.as_str(),
+                        None => full,
                         Some(s) if full == s => "",
                         Some(s) => match full.strip_suffix(s) {
                             Some(d) if d.ends_with('/') => &d[..d.len() - 1],
@@ -193,24 +345,154 @@ impl Index {
                         },
                     };
                     if dir_matches(elt, dir) {
-                        let p = &self.packages[pkg as usize];
-                        let path = if full.is_empty() {
-                            format!("texmf-dist/{base}")
-                        } else {
-                            format!("texmf-dist/{full}/{base}")
-                        };
+                        let p = &self.packages[e.package as usize];
                         return Some(Hit {
-                            package: &p.name,
-                            collection: p
-                                .collection
-                                .map(|c| self.packages[c as usize].name.as_str()),
-                            path,
+                            package: self.str(p.name),
+                            collection: self.collection_name(p),
+                            path: self.path(e),
                         });
                     }
                 }
             }
         }
         None
+    }
+
+    /// The index in binary form, with `key` (what it was made from: the
+    /// database's checksum) to check when it is read back.
+    pub fn to_bytes(&self, key: &str) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.strings.len() + 16 * self.entries.len());
+        out.extend_from_slice(MAGIC);
+        let put = |out: &mut Vec<u8>, v: u32| out.extend_from_slice(&v.to_le_bytes());
+        put(&mut out, key.len() as u32);
+        out.extend_from_slice(key.as_bytes());
+        put(&mut out, u32::from(self.release.unwrap_or(0)));
+        put(&mut out, self.strings.len() as u32);
+        out.extend_from_slice(self.strings.as_bytes());
+        put(&mut out, self.packages.len() as u32);
+        for p in &self.packages {
+            for v in [
+                p.name.0,
+                p.name.1,
+                p.collection,
+                p.revision,
+                p.size as u32,
+                (p.size >> 32) as u32,
+                p.checksum.0,
+                p.checksum.1,
+                p.files.0,
+                p.files.1,
+            ] {
+                put(&mut out, v);
+            }
+        }
+        put(&mut out, self.dirs.len() as u32);
+        for d in &self.dirs {
+            put(&mut out, d.0);
+            put(&mut out, d.1);
+        }
+        put(&mut out, self.entries.len() as u32);
+        for e in &self.entries {
+            for v in [e.base.0, e.base.1, e.dir, e.package] {
+                put(&mut out, v);
+            }
+        }
+        put(&mut out, self.package_files.len() as u32);
+        for &f in &self.package_files {
+            put(&mut out, f);
+        }
+        out
+    }
+
+    /// Reads the binary form back, if it was made from `key` and is
+    /// sound.
+    pub fn from_bytes(data: &[u8], key: &str) -> Option<Index> {
+        let mut r = Reader(data.strip_prefix(MAGIC)?);
+        let k = r.u32()? as usize;
+        if r.take(k)? != key.as_bytes() {
+            return None;
+        }
+        let release = r.u32()?;
+        let n = r.u32()? as usize;
+        let strings = String::from_utf8(r.take(n)?.to_vec()).ok()?;
+        let n = r.u32()? as usize;
+        let mut packages = Vec::with_capacity(n);
+        for _ in 0..n {
+            let v: Vec<u32> = (0..10).map(|_| r.u32()).collect::<Option<_>>()?;
+            packages.push(Package {
+                name: Str(v[0], v[1]),
+                collection: v[2],
+                revision: v[3],
+                size: u64::from(v[4]) | u64::from(v[5]) << 32,
+                checksum: Str(v[6], v[7]),
+                files: (v[8], v[9]),
+            });
+        }
+        let n = r.u32()? as usize;
+        let dirs = (0..n)
+            .map(|_| Some(Str(r.u32()?, r.u32()?)))
+            .collect::<Option<Vec<_>>>()?;
+        let n = r.u32()? as usize;
+        let entries = (0..n)
+            .map(|_| {
+                Some(Entry {
+                    base: Str(r.u32()?, r.u32()?),
+                    dir: r.u32()?,
+                    package: r.u32()?,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let n = r.u32()? as usize;
+        let package_files = (0..n).map(|_| r.u32()).collect::<Option<Vec<_>>>()?;
+        // Every reference must be in range, so that lookups cannot panic.
+        let ok_str = |s: Str| {
+            (s.0 as usize + s.1 as usize) <= strings.len()
+                && strings.is_char_boundary(s.0 as usize)
+                && strings.is_char_boundary((s.0 + s.1) as usize)
+        };
+        let sound = packages.iter().all(|p| {
+            ok_str(p.name)
+                && ok_str(p.checksum)
+                && (p.collection == u32::MAX || (p.collection as usize) < packages.len())
+                && (p.files.0 as usize + p.files.1 as usize) <= package_files.len()
+        }) && dirs.iter().all(|&d| ok_str(d))
+            && entries.iter().all(|e| {
+                ok_str(e.base)
+                    && (e.dir as usize) < dirs.len()
+                    && (e.package as usize) < packages.len()
+            })
+            && package_files.iter().all(|&f| (f as usize) < entries.len());
+        sound.then_some(Index {
+            release: u16::try_from(release).ok().filter(|&y| y != 0),
+            strings,
+            packages,
+            dirs,
+            entries,
+            package_files,
+        })
+    }
+
+    /// The names of the packages, in the database's order.
+    pub fn package_names(&self) -> impl Iterator<Item = &str> {
+        self.packages.iter().map(|p| self.str(p.name))
+    }
+}
+
+/// The start of the binary form.
+const MAGIC: &[u8] = b"retex-tlpdb-index 1\n";
+
+struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let v = self.0.get(..n)?;
+        self.0 = &self.0[n..];
+        Some(v)
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        let b = self.take(4)?;
+        Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 }
 
@@ -245,36 +527,13 @@ pub fn dir_matches(pattern: &str, dir: &str) -> bool {
     last.is_empty() || (d.len() >= pos + last.len() && d.ends_with(&last))
 }
 
-/// The search path of `format`, reduced to its elements inside
-/// `TEXMFDIST` and made relative to it: `tex/latex//` for
-/// `!!/usr/share/texlive/texmf-dist/tex/latex//`. Elements of other
-/// trees (the current directory, TEXMFHOME, TEXMFLOCAL) are left out:
-/// the database describes `texmf-dist` only.
+/// The search path of `format` relative to `TEXMFDIST`
+/// ([`retex_kpath::Kpathsea::dist_search_path`]).
 pub fn relative_search_path(
     kpse: &mut retex_kpath::Kpathsea,
     format: retex_kpath::FileFormat,
 ) -> Vec<String> {
-    let Some(dist) = kpse.var_value("TEXMFDIST") else {
-        return Vec::new();
-    };
-    let dist = dist.trim_end_matches('/').to_owned();
-    if dist.is_empty() {
-        return Vec::new();
-    }
-    kpse.search_path(format)
-        .iter()
-        .filter_map(|e| {
-            let e = e.strip_prefix("!!").unwrap_or(e);
-            let rest = e.strip_prefix(dist.as_str())?;
-            if rest.is_empty() {
-                Some(String::new())
-            } else if rest.starts_with("//") {
-                Some(rest.to_owned())
-            } else {
-                rest.strip_prefix('/').map(str::to_owned)
-            }
-        })
-        .collect()
+    kpse.dist_search_path(format)
 }
 
 #[cfg(test)]
@@ -301,6 +560,7 @@ name pgf
 category Package
 revision 79866
 depend atveryend
+containersize 1234
 containerchecksum abc
 runfiles size=4
  RELOC/tex/generic/pgf/utilities/pgfutil-common.tex
@@ -379,6 +639,39 @@ runfiles size=1
         assert_eq!(i.find(&latex_path(), &n).unwrap().package, "pgf");
         let n = vec!["other/pgfutil-common.tex".to_owned()];
         assert_eq!(i.find(&latex_path(), &n), None);
+    }
+
+    #[test]
+    fn package_details() {
+        let i = Index::parse(TLPDB);
+        let p = i.package("pgf").unwrap();
+        assert_eq!(p.revision, 79866);
+        assert_eq!(p.checksum, "abc");
+        assert_eq!(p.size, 1234);
+        // In the order of the files' names.
+        assert_eq!(
+            p.runfiles,
+            [
+                "texmf-dist/tex/generic/pgf/utilities/pgfutil-common.tex",
+                "texmf-dist/tex/context/third/pgf/t-tikz.tex",
+                "texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty",
+            ]
+        );
+        assert!(i.package("nosuch").is_none());
+        assert_eq!(i.package("dup").unwrap().runfiles.len(), 1);
+    }
+
+    #[test]
+    fn binary_form() {
+        let i = Index::parse(TLPDB);
+        let bytes = i.to_bytes("key");
+        assert!(Index::from_bytes(&bytes, "other").is_none());
+        assert!(Index::from_bytes(&bytes[..bytes.len() - 1], "key").is_none());
+        let j = Index::from_bytes(&bytes, "key").unwrap();
+        assert_eq!(j.release(), Some(2026));
+        let names = vec!["tikz.sty".to_owned()];
+        assert_eq!(j.find(&latex_path(), &names), i.find(&latex_path(), &names));
+        assert_eq!(j.package("pgf"), i.package("pgf"));
     }
 
     #[test]
