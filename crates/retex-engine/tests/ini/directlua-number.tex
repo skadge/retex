@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2
+% \directlua takes a register number before its code, as Lua states of
+% older LuaTeX: it is scanned and ignored (texosquery has \directlua0).
+\directlua0{texio.write_nl("[zero]")}
+\directlua 12 {texio.write_nl("[twelve]")}
+\count5=3 \directlua\count5{texio.write_nl("[register]")}
+\directlua\relax{texio.write_nl("[relax]")}
+\directlua -3 {texio.write_nl("[negative]")}
+\edef\x{\directlua 1{tex.sprint("[expanded]")}}\directlua{texio.write_nl("\x")}
+\end

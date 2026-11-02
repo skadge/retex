@@ -1,0 +1,17 @@
+ restricted system commands enabled.
+**directlua-number.tex
+(./directlua-number.tex
+[zero]
+[twelve]
+[register]
+[relax]
+! Bad register code (-3).
+l.8 \directlua -3 
+                  {texio.write_nl("[negative]")}
+A register code must be between 0 and 65535.
+I changed this one to zero.
+
+[negative]
+[expanded])
+No pages of output.
+
