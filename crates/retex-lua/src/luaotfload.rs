@@ -196,6 +196,33 @@ luaotfload.main = function()
     return native.define_font(name, size)
   end
   fonts.definers.register = fonts.definers.register or function(_, id) return id end
+  -- The fontloader's `analyze(name, size)`: the request as a
+  -- specification (luatexja reads `name` of its `psft:` fonts). Its
+  -- shape, observed in lualatex (luaotfload 3.29): `lookup`, `name`,
+  -- `sub` (false without a subfont), `style` ("b" of "/B"), `size`,
+  -- `specification` (the request), `forced` (a `mode=`), and
+  -- `features.raw` (as asked) and `features.normal` (the defaults of
+  -- node mode, then the request's, keys lowercased, numbers numbers).
+  fonts.definers.analyze = fonts.definers.analyze or function(name, size)
+    local t = luaotfload.parsers.font_request:match(name) or { lookup = "anon", name = name }
+    local raw = t.features or {}
+    local normal = {
+      abvm = true, blwm = true, calt = true, ccmp = true, clig = true,
+      curs = true, dist = true, itlc = true, kern = true, liga = true,
+      locl = true, mark = true, mkmk = true, rclt = true, rlig = true,
+      language = "dflt", script = "dflt", mode = "node",
+    }
+    for k, v in next, raw do
+      normal[string.lower(k)] = type(v) == "string" and tonumber(v) or v
+    end
+    return {
+      lookup = t.lookup, name = t.name, sub = t.sub or false,
+      style = t.modifiers and t.modifiers[1] or nil,
+      size = size, specification = name,
+      forced = type(raw.mode) == "string" and raw.mode or nil,
+      features = { raw = raw, normal = normal },
+    }
+  end
   local cache = native.cache_dir()
   log("conf", 'Root cache directory is "' .. cache .. '".')
   -- As luaotfload does before loading the fontloader, which wants the
