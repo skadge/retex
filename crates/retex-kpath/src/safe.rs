@@ -103,6 +103,41 @@ impl Kpathsea {
         self.output_directory = Some(dir);
     }
 
+    /// Sets the engine's own directory for auxiliary files (retex's
+    /// `.retex/<job>`): a name in it is checked as if relative to it.
+    /// The paranoid check refuses the directory's own name, which starts
+    /// with a dot, but the job writes there what LuaTeX writes in the
+    /// current directory (markdown's cache, `_markdown_<job>/`, is made
+    /// in the output directory).
+    pub fn set_private_directory(&mut self, dir: Option<&std::path::Path>) {
+        self.private_directory.clear();
+        if let Some(d) = dir {
+            let given = d.to_string_lossy().trim_end_matches('/').to_owned();
+            if let Ok(cwd) = std::env::current_dir()
+                && d.is_relative()
+            {
+                let abs = cwd.join(d.strip_prefix("./").unwrap_or(d));
+                self.private_directory
+                    .push(abs.to_string_lossy().into_owned());
+            }
+            self.private_directory.push(given);
+        }
+    }
+
+    /// The part of `name` inside the private directory, if it is in it.
+    fn in_private_directory<'a>(&self, name: &'a str) -> Option<&'a str> {
+        let name = name.strip_prefix("./").unwrap_or(name);
+        self.private_directory.iter().find_map(|d| {
+            let d = d.strip_prefix("./").unwrap_or(d);
+            let rest = name.strip_prefix(d).filter(|_| !d.is_empty())?;
+            match rest.strip_prefix('/') {
+                Some(r) => Some(r),
+                None if rest.is_empty() => Some(rest),
+                None => None,
+            }
+        })
+    }
+
     fn output_directory(&self) -> Option<String> {
         match &self.output_directory {
             Some(d) => d.clone(),
@@ -125,6 +160,11 @@ impl Kpathsea {
             value: value.clone(),
         };
         if self.normal_name_ok(name, level) {
+            return Ok(());
+        }
+        if let Some(rest) = self.in_private_directory(name)
+            && (rest.is_empty() || (!rest.starts_with('/') && self.normal_name_ok(rest, level)))
+        {
             return Ok(());
         }
         if extended && name.starts_with('/') {

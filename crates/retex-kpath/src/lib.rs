@@ -158,6 +158,9 @@ pub struct Kpathsea {
     cache_dir: Option<PathBuf>,
     /// `TEXMF_OUTPUT_DIRECTORY` as set by the engine, if it was.
     output_directory: Option<Option<String>>,
+    /// The engine's own directory for auxiliary files, as given and
+    /// absolute (see [`Kpathsea::set_private_directory`]).
+    private_directory: Vec<String>,
     /// Whether names not found are looked for in other cases
     /// (`texmf_casefold_search`).
     casefold: bool,
@@ -214,6 +217,7 @@ impl Kpathsea {
             paths: HashMap::new(),
             cache_dir,
             output_directory: None,
+            private_directory: Vec::new(),
             casefold: false,
         };
         let t0 = std::time::Instant::now();

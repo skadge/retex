@@ -250,6 +250,38 @@ fn safe_names_as_kpsewhich() {
     }
 }
 
+/// retex's own directory for auxiliary files (`.retex/<job>`): names in
+/// it are checked as if relative to it, so the job may write there
+/// although the directory's name starts with a dot.
+#[test]
+fn names_in_the_private_directory() {
+    if !available() {
+        return;
+    }
+    let mut k = Kpathsea::with_env(Options::lualatex(), Box::new(With(vec![]))).unwrap();
+    let w = retex_kpath::Access::Write;
+    assert!(k.name_ok(".retex/doc-1/a.tex", w, false).is_err());
+    k.set_private_directory(Some(std::path::Path::new(".retex/doc-1")));
+    for n in [
+        ".retex/doc-1/a.tex",
+        "./.retex/doc-1/_markdown_doc/x.md.tex",
+        ".retex/doc-1",
+    ] {
+        assert!(k.name_ok(n, w, false).is_ok(), "{n}");
+    }
+    let abs = std::env::current_dir().unwrap().join(".retex/doc-1/b.tex");
+    assert!(k.name_ok(&abs.to_string_lossy(), w, true).is_ok());
+    for n in [
+        ".retex/doc-1/.hidden",
+        ".retex/doc-1/../x",
+        ".retex/doc-12/a.tex",
+        ".retex/other/a.tex",
+        ".other/a.tex",
+    ] {
+        assert!(k.name_ok(n, w, false).is_err(), "{n}");
+    }
+}
+
 #[test]
 fn casefolding_search_as_kpsewhich() {
     if !available() {

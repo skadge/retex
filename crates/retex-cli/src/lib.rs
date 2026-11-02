@@ -926,6 +926,14 @@ fn prepare_pass(
     // An embedded build's output directory is its temporary one, retex's
     // own too (`\include{chapters/one}` then works there).
     engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
+    // The job may write anywhere in it, although `.retex` starts with a
+    // dot (markdown makes its cache there).
+    if engine.files.private_output_dir
+        && let Some(k) = &engine.kpse
+    {
+        k.borrow_mut()
+            .set_private_directory(opts.output_dir.as_deref());
+    }
     // minted2 as minted 3, highlighted in process (`minted.rs`).
     if friendly || cfg!(target_os = "wasi") {
         engine.files.substitutes = minted::substitutes();
