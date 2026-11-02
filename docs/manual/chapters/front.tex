@@ -97,13 +97,14 @@
     \node[inner sep=0pt] at (150,150)
       {\includegraphics[width=46mm]{retex-logo.svg}};
     \node[anchor=south east, align=left, inner sep=0pt]
-      at (\W-16, 30) {%
+      at (\W-16, 28) {%
       {\sffamily\fontsize{84pt}{88pt}\selectfont\bfseries\color{litho-brown}retex}\\[6mm]
-      {\sffamily\fontsize{32pt}{36pt}\selectfont\color{litho-deepteal}user manual}\\[5mm]
-      {\sffamily\Large\color{litho-coral}version \retexversion}};
-    % The address, in a dark brown banner along the bottom.
+      {\sffamily\fontsize{32pt}{36pt}\selectfont\color{litho-deepteal}user manual}};
+    % The version and the address, in a dark brown banner along the bottom.
     \fill[litho-brown] (0,0) rectangle (\W,13);
-    \node[inner sep=0pt] at (\W/2, 6.5)
+    \node[anchor=west, inner sep=0pt] at (16, 6.5)
+      {\sffamily\small\color{litho-cream}version \retexversion};
+    \node[anchor=east, inner sep=0pt] at (\W-16, 6.5)
       {\hypersetup{urlcolor=litho-cream}\sffamily\small
        \url{https://gitlab.com/severin-lemaignan/retex}};
   \end{scope}
