@@ -78,6 +78,13 @@ Then, each a few documents:
 - `tex.setmathcode` / `tex.setdelcode` with the parts as separate
   arguments (correctness).
 
+## After the fixes (`a3a5163`)
+
+The 594 retex-only failures with an error message, compiled again:
+441 compile, 152 fail, 1 times out. Of the 152, 51 are the false
+positives below, so about 100 documents remain retex's to fix
+(17 timeouts without a message were not rechecked).
+
 ## False positives
 
 Byte-identical to what TeX Live's makeindex writes; `lualatex`,
