@@ -231,15 +231,24 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
             let code = match req.get("inputfilepath") {
                 Some(path) => {
                     let p = Path::new(path);
-                    // Relative to the document's directory, else to the output's.
-                    std::fs::read(p)
-                        .or_else(|e| {
-                            if p.is_relative() {
-                                std::fs::read(dir.join(p))
-                            } else {
-                                Err(e)
-                            }
-                        })
+                    // Relative to the document's directory, else to the
+                    // output's, else in the TeX tree, as latexminted
+                    // finds it with kpsewhich (farbe's manual shows
+                    // farbe.lua).
+                    let found = if p.is_file() {
+                        Some(p.to_owned())
+                    } else if p.is_relative() && dir.join(p).is_file() {
+                        Some(dir.join(p))
+                    } else {
+                        kpse_find(path)
+                    };
+                    let Some(found) = found else {
+                        return Err(format!(
+                            "Cannot locate file {} (kpsewhich failed)",
+                            detok_q(path)
+                        ));
+                    };
+                    std::fs::read(&found)
                         .map(|d| String::from_utf8_lossy(&d).into_owned())
                         .map_err(|_| format!("Cannot read file {}", detok_q(path)))?
                 }
@@ -283,6 +292,29 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
 
 /// The name of a lexer retex has that `name` (no Pygments lexer's) looks
 /// like a typo of: the closest, one edit away (two for longer names).
+/// File `name` in the TeX tree: a Lua file where `require` looks, any
+/// other where `\\input` does (kpsewhich picks the format by suffix).
+fn kpse_find(name: &str) -> Option<PathBuf> {
+    use retex_kpath::{FileFormat, Kpathsea};
+    thread_local! {
+        static KPSE: std::cell::RefCell<Option<Kpathsea>> = const { std::cell::RefCell::new(None) };
+    }
+    KPSE.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.is_none() {
+            let mut kopts = retex_kpath::Options::lualatex();
+            kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
+            *k = Kpathsea::new(kopts).ok();
+        }
+        let format = if name.ends_with(".lua") {
+            FileFormat::Lua
+        } else {
+            FileFormat::Tex
+        };
+        k.as_mut()?.find_file(name, format)
+    })
+}
+
 fn typo_of(name: &str) -> Option<&'static str> {
     let name = name.to_lowercase();
     let max = if name.chars().count() <= 4 { 1 } else { 2 };

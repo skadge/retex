@@ -135,6 +135,26 @@ fn minted_highlights_in_process() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `\inputminted` finds a file in the TeX tree, as latexminted does with
+/// kpsewhich (minted itself reports a file found nowhere).
+#[test]
+fn input_files_from_the_tex_tree() {
+    if !have_minted() {
+        eprintln!("minted is not installed: skipped");
+        return;
+    }
+    let dir = setup("tree");
+    let (ok, term) = typeset(
+        &dir,
+        "\\documentclass{article}\n\\usepackage{minted}\n\\begin{document}\n\
+         \\inputminted[firstline=1,lastline=40]{text}{article.cls}\n\\end{document}\n",
+    );
+    no_program_ran(&dir);
+    assert!(ok && !term.contains("error"), "{term}");
+    assert!(highlighted(&dir).contains("article"), "{term}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn minted2_documents_get_minted_3() {
     if !have_minted() {
