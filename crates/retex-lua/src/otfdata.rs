@@ -697,7 +697,7 @@ pub(crate) fn resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         }
     };
     let r = lua.create_table()?;
-    r.set("filename", lf.tex.path.to_string_lossy().into_owned())?;
+    r.set("filename", retex_kpath::kpse_path(&lf.tex.path))?;
     // cidinfo, from the CFF ROS operator.
     if let Some(cff) = file.cff.as_ref().filter(|c| c.is_cid)
         && let Some(ros) = cff.top.get(retex_font::cff::dict::op::ROS)

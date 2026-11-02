@@ -591,6 +591,13 @@ pub(crate) fn join(dir: &str, name: &str) -> String {
     }
 }
 
+/// A file's path as kpathsea writes it: with `/`, also on Windows (for
+/// paths retex finds by other means, such as the fonts of the font name
+/// database, that reach TeX or Lua).
+pub fn kpse_path(p: &std::path::Path) -> String {
+    slashed(&p.to_string_lossy())
+}
+
 /// A directory name as kpathsea writes it: with `/` (also on Windows,
 /// where `\\?\\` before a canonical name is dropped).
 fn slashed(p: &str) -> String {

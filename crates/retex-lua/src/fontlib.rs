@@ -123,7 +123,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
                 .name(4)
                 .map_or_else(|| lf.tex.psname.clone(), str::to_owned);
             (
-                lf.tex.path.to_string_lossy().into_owned(),
+                retex_kpath::kpse_path(&lf.tex.path),
                 lf.tex.psname.clone(),
                 full,
             )
