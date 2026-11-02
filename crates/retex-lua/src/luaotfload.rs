@@ -189,6 +189,11 @@ luaotfload.main = function()
       return n
     end
   end
+  -- lualibs' `table.getn(t)`: `#t`, nil for nil (observed; piton,
+  -- cartonaugh and lualinalg call it).
+  if not table.getn then
+    table.getn = function(t) if t ~= nil then return #t end end
+  end
   -- The fontloader's definer, which luapstricks loads its fonts with: a
   -- font defined here is registered already, so `read` gives its id.
   fonts.definers = fonts.definers or {}

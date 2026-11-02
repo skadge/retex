@@ -351,6 +351,36 @@ fn lualibs_table_swapped() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// lualibs' `table.getn`: the length, nil for nil (piton builds an LPeg
+/// pattern with `/ table.getn`, which LPeg refuses if it is nil).
+#[test]
+fn lualibs_table_getn() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-getn", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("g.tex"),
+        r"\documentclass{article}
+\begin{document}
+\directlua{
+  local p = lpeg.Ct(lpeg.C(' ')^0) / table.getn
+  texio.write_nl('log', 'getn: ' .. table.getn({1, 2, 3}) .. ' ' .. table.getn({n = 5})
+    .. ' ' .. table.getn('abc') .. ' ' .. tostring((table.getn(nil))) .. ' ' .. lpeg.match(p, string.rep(' ', 2) .. 'x'))
+}
+\end{document}
+",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "g.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("g.log")).unwrap_or_default();
+    assert!(log.contains("getn: 3 0 3 nil 2"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn names_cache_in_texmfcache() {
     // Observed with lualatex: luaotfload's cache is in the first writable
