@@ -327,13 +327,14 @@ fn diagnostics(ilg: &str, entries: &[u8], path: &Path) -> Vec<Diagnostic> {
     let lines: Vec<&str> = ilg.lines().collect();
     let mut out = Vec::new();
     for (i, line) in lines.iter().enumerate() {
-        let severity = if line.starts_with("!! ") {
-            Severity::Error
-        } else if line.starts_with("## Warning") {
-            Severity::Warning
-        } else {
+        // A rejected entry is left out of the index, and makeindex goes
+        // on (exit status 0): a warning, not an error that fails the
+        // document (the doc package with hyperref makes such entries).
+        let rejected = line.starts_with("!! ");
+        if !rejected && !line.starts_with("## Warning") {
             continue;
-        };
+        }
+        let severity = Severity::Warning;
         let Some(msg) = lines.get(i + 1).and_then(|l| l.trim().strip_prefix("-- ")) else {
             continue;
         };
@@ -350,6 +351,10 @@ fn diagnostics(ilg: &str, entries: &[u8], path: &Path) -> Vec<Diagnostic> {
                 .and_then(|e| e.rsplit_once("}{"))
                 .map_or(entry, |(e, _)| e);
             d.notes.push(format!("the entry: \\index{{{entry}}}"));
+        }
+        if rejected {
+            d.notes
+                .push("makeindex leaves this entry out of the index".to_owned());
         }
         d.notes
             .push(format!("makeindex's transcript is {}", path.display()));
@@ -386,8 +391,12 @@ mod tests {
             ds[0].message,
             "index: Extra `@` at position 3 of first argument"
         );
-        assert_eq!(ds[0].severity, Severity::Error);
+        assert_eq!(ds[0].severity, Severity::Warning);
         assert_eq!(ds[0].notes[0], "the entry: \\index{a@@b}");
+        assert_eq!(
+            ds[0].notes[1],
+            "makeindex leaves this entry out of the index"
+        );
         assert_eq!(ds[1].severity, Severity::Warning);
         assert_eq!(ds[1].notes[0], "the entry: \\index{x|(}");
     }
