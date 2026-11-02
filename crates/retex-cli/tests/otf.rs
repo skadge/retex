@@ -381,6 +381,38 @@ fn lualibs_table_getn() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `font.getparameters(id)`: a new table of the font's dimensions each
+/// time, nothing for an id of no font (observed; luatexko).
+#[test]
+fn font_getparameters() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-getparameters", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("p.tex"),
+        r"\documentclass{article}
+\font\tenrm=cmr10
+\begin{document}
+\directlua{
+  local id = font.id('tenrm')
+  local p = font.getparameters(id)
+  texio.write_nl('log', 'params: ' .. p.quad .. ' ' .. p.space .. ' ' .. p.slant .. ' '
+    .. tostring(p == font.getparameters(id)) .. ' ' .. table.pack(font.getparameters(9999)).n)
+}
+\end{document}
+",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "p.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("p.log")).unwrap_or_default();
+    assert!(log.contains("params: 655361 218453 0 false 0"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn names_cache_in_texmfcache() {
     // Observed with lualatex: luaotfload's cache is in the first writable

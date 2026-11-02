@@ -51,6 +51,29 @@ pub(crate) fn built_table_font(lua: &Lua, t: &Table) -> mlua::Result<Option<u32>
     built.raw_get::<Option<u32>>(t.clone())
 }
 
+/// The font dimensions `params` (from 1) as a Lua font table's
+/// `parameters`: the first seven by name, the others by number.
+fn parameters_table(lua: &Lua, params: &[i32]) -> mlua::Result<Table> {
+    let p = lua.create_table()?;
+    let names = [
+        "slant",
+        "space",
+        "space_stretch",
+        "space_shrink",
+        "x_height",
+        "quad",
+        "extra_space",
+    ];
+    for (i, v) in params.iter().enumerate().skip(1) {
+        if let Some(n) = names.get(i - 1) {
+            p.set(*n, *v)?;
+        } else {
+            p.set(i, *v)?;
+        }
+    }
+    Ok(p)
+}
+
 /// `font.getfont(f)`: the kept table of font `f`, or a new one.
 fn getfont(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     if let Ok(kept) = lua.named_registry_value::<Table>(KEPT)
@@ -134,24 +157,7 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         t.set("shrink", x.shrink)?;
         t.set("step", x.step)?;
     }
-    let p = lua.create_table()?;
-    let names = [
-        "slant",
-        "space",
-        "space_stretch",
-        "space_shrink",
-        "x_height",
-        "quad",
-        "extra_space",
-    ];
-    for (i, v) in s.params.iter().enumerate().skip(1) {
-        if let Some(n) = names.get(i - 1) {
-            p.set(*n, *v)?;
-        } else {
-            p.set(i, *v)?;
-        }
-    }
-    t.set("parameters", p)?;
+    t.set("parameters", parameters_table(lua, &s.params)?)?;
     if let Some(lf) = &s.lf {
         // luaotfload's fields of an OpenType font (observed), its
         // parameters unrounded.
@@ -404,6 +410,24 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "getfont",
         lua.create_function(|lua, f: i64| getfont(lua, f as u32))?,
+    )?;
+    t.set(
+        "getparameters",
+        // As observed: a new table each time, the font's dimensions
+        // (\fontdimen), nothing for an id of no font.
+        lua.create_function(|lua, f: i64| {
+            let params = with_engine(lua, |e| {
+                u32::try_from(f)
+                    .ok()
+                    .filter(|&f| e.font_exists(f as i32))
+                    .map(|f| e.font(f).params.clone())
+            })?;
+            let mut out = mlua::Variadic::new();
+            if let Some(p) = params {
+                out.push(parameters_table(lua, &p)?);
+            }
+            Ok(out)
+        })?,
     )?;
     t.set(
         "getcopy",
