@@ -75,6 +75,17 @@ fn cache_dir() -> std::path::PathBuf {
     base.join("retex").join(env!("CARGO_PKG_VERSION"))
 }
 
+/// The directory of the TeX Live package databases (and, later, trees)
+/// retex keeps, shared by its versions: `texlive` beside the version
+/// directories of the cache, or inside `RETEX_CACHE` when it is set.
+fn texlive_cache() -> std::path::PathBuf {
+    if let Ok(d) = std::env::var("RETEX_CACHE") {
+        return std::path::Path::new(&d).join("texlive");
+    }
+    let dir = cache_dir();
+    dir.parent().unwrap_or(&dir).join("texlive")
+}
+
 /// Takes `max_print_line`, `error_line` and `half_error_line` from
 /// kpathsea (texmf.cnf or the environment), as luatex does; l3build sets
 /// `max_print_line=9999`. Values outside TeX's limits (tex.web §14: error

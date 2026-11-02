@@ -23,7 +23,7 @@ fn tree(name: &str, release: Option<&str>, kernel: Option<&str>) -> PathBuf {
         root.join("texmf-dist/web2c/texmf.cnf"),
         format!(
             "TEXMFROOT = {r}\nTEXMFDIST = {r}/texmf-dist\nTEXMF = {r}/texmf-dist\n\
-             TEXINPUTS = .{sep}{r}/texmf-dist/tex//\nTEXFORMATS = .\nTEXMFDBS =\n"
+             TEXINPUTS = .{sep}{r}/texmf-dist/tex/{{latex,generic}}//\nTEXFORMATS = .\nTEXMFDBS =\n"
         ),
     )
     .unwrap();
@@ -238,6 +238,108 @@ fn without_tex_live_the_default_year() {
     assert!(
         String::from_utf8_lossy(&out.stdout)
             .contains("--tl=2026: no TeX Live is installed, and retex cannot make a tree")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A package database in the form of the network repository's.
+const TLPDB: &str = "\
+name 00texlive.config
+category TLCore
+depend release/2025
+
+name collection-pictures
+category Collection
+depend pgf
+
+name pgf
+category Package
+revision 79866
+runfiles size=2
+ RELOC/tex/latex/pgf/frontendlayer/tikz.sty
+ RELOC/tex/context/third/pgf/t-tikz.tex
+";
+
+fn missing(d: &Path, file: &str) -> String {
+    std::fs::write(d.join("work/miss.tex"), format!("\\input {file}\\end\n")).unwrap();
+    let out = retex(
+        d,
+        &["--no-aux-dir", "--color=never", "-fmt=mini", "miss.tex"],
+        &[],
+    );
+    // The messages as one line: they are wrapped to the terminal's width.
+    String::from_utf8_lossy(&out.stderr)
+        .replace('│', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn a_missing_file_is_found_in_the_package_database() {
+    let d = tree("tlpdb", Some(RELEASE), None);
+    // Without a database: tlmgr's search.
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("tlmgr search --global --file tikz.sty"),
+        "{err}"
+    );
+    // The repository's database, where retex keeps it.
+    let db = d.join("cache/texlive/2025/tlpdb");
+    std::fs::create_dir_all(&db).unwrap();
+    std::fs::write(db.join("texlive.tlpdb"), TLPDB).unwrap();
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("tikz.sty is in the TeX Live package `pgf`"),
+        "{err}"
+    );
+    assert!(!err.contains("tlmgr search"), "{err}");
+    // ConTeXt's files are not in LaTeX's search path.
+    let err = missing(&d, "t-tikz.tex");
+    assert!(
+        err.contains("no package of TeX Live 2025 has a file t-tikz.tex"),
+        "{err}"
+    );
+    let err = missing(&d, "nosuch.sty");
+    assert!(
+        err.contains("no package of TeX Live 2025 has a file nosuch.sty"),
+        "{err}"
+    );
+    // A database of another year is not used.
+    std::fs::write(
+        db.join("texlive.tlpdb"),
+        TLPDB.replace("release/2025", "release/2026"),
+    )
+    .unwrap();
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("tlmgr search --global --file tikz.sty"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_file_missing_from_an_installed_package() {
+    let d = tree("installed", Some(RELEASE), None);
+    let tlpkg = d.join("tl/tlpkg");
+    std::fs::create_dir_all(&tlpkg).unwrap();
+    std::fs::write(
+        tlpkg.join("texlive.tlpdb"),
+        TLPDB.replace("RELOC/", "texmf-dist/"),
+    )
+    .unwrap();
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("belongs to the TeX Live package `pgf`, which")
+            && err.contains("tlmgr install --reinstall pgf"),
+        "{err}"
+    );
+    // Not in the installed packages: the database cannot tell.
+    let err = missing(&d, "nosuch.sty");
+    assert!(
+        err.contains("tlmgr search --global --file nosuch.sty"),
+        "{err}"
     );
     let _ = std::fs::remove_dir_all(&d);
 }

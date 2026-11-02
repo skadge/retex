@@ -1,0 +1,399 @@
+//! TeX Live's package database, `texlive.tlpdb`, read as an index from
+//! file names to the packages that hold them.
+//!
+//! The format (documented in the TeX Live guide and the tlmgr manual,
+//! and seen in the file itself): records separated by blank lines; in a
+//! record, lines `key value`; `name` starts a package, `category` says
+//! whether it is a `Package`, a `Collection`, a `Scheme`..., `depend`
+//! names another package, and `runfiles size=N` is followed by the
+//! package's run-time files, one per line, each indented by a space:
+//! `texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty` in an installed
+//! database, `RELOC/tex/...` in the network repository's. The record
+//! `00texlive.config` has `depend release/2026`.
+//!
+//! Only run-time files under `texmf-dist/` are indexed: they are what
+//! the search paths of `texmf.cnf` reach. A lookup goes through the
+//! search path of the file's format mapped onto `texmf-dist`
+//! ([`relative_search_path`]), so that a file is found where kpathsea
+//! would find it in a full installation: `\input{t-tikz}` does not name
+//! pgf for its ConTeXt file, because `tex/context/` is not in LaTeX's
+//! search path (`docs/design/package-download.md`, section 3).
+
+use std::collections::HashMap;
+
+/// One package of the database.
+#[derive(Debug, Clone)]
+struct Package {
+    name: String,
+    /// The collection that depends on it (the first, in the database's
+    /// order), as an index into the packages.
+    collection: Option<u32>,
+}
+
+/// The index of a `texlive.tlpdb`.
+#[derive(Debug, Default)]
+pub struct Index {
+    release: Option<u16>,
+    packages: Vec<Package>,
+    /// Directories of files, relative to `texmf-dist`.
+    dirs: Vec<String>,
+    /// File name → (directory, package), in the database's order.
+    files: HashMap<String, Vec<(u32, u32)>>,
+}
+
+/// Where a file is in TeX Live.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit<'a> {
+    /// The package holding the file.
+    pub package: &'a str,
+    /// The collection holding the package, if any (`collection-pictures`).
+    pub collection: Option<&'a str>,
+    /// The file's path in the tree: `texmf-dist/tex/...`.
+    pub path: String,
+}
+
+impl Index {
+    /// Reads the text of a `texlive.tlpdb`. Lines it does not know are
+    /// skipped: the format gains keys over the years.
+    pub fn parse(text: &str) -> Index {
+        let mut index = Index::default();
+        let mut dir_ids: HashMap<String, u32> = HashMap::new();
+        // Each package's `depend` lines, while its category is a
+        // collection.
+        let mut depends: Vec<(u32, Vec<&str>)> = Vec::new();
+        let mut current: Option<u32> = None;
+        let mut collection = false;
+        let mut in_runfiles = false;
+        for line in text.lines() {
+            if let Some(file) = line.strip_prefix(' ') {
+                if !in_runfiles {
+                    continue;
+                }
+                let Some(pkg) = current else { continue };
+                // Run-time files have no attributes; others may
+                // (` path details="..."`).
+                let file = file.split(" details=").next().unwrap_or(file).trim();
+                let rel = if let Some(r) = file.strip_prefix("RELOC/") {
+                    r
+                } else if let Some(r) = file.strip_prefix("texmf-dist/") {
+                    r
+                } else {
+                    continue;
+                };
+                let (dir, base) = rel.rsplit_once('/').unwrap_or(("", rel));
+                let next = index.dirs.len() as u32;
+                let dir = *dir_ids.entry(dir.to_owned()).or_insert_with(|| {
+                    index.dirs.push(dir.to_owned());
+                    next
+                });
+                index
+                    .files
+                    .entry(base.to_owned())
+                    .or_default()
+                    .push((dir, pkg));
+                continue;
+            }
+            in_runfiles = false;
+            let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+            match key {
+                "" => {
+                    current = None;
+                    collection = false;
+                }
+                "name" => {
+                    let id = index.packages.len() as u32;
+                    index.packages.push(Package {
+                        name: value.to_owned(),
+                        collection: None,
+                    });
+                    current = Some(id);
+                    collection = false;
+                }
+                "category" => collection = value == "Collection",
+                "depend" => {
+                    let Some(pkg) = current else { continue };
+                    if let Some(year) = value.strip_prefix("release/")
+                        && index.packages[pkg as usize].name == "00texlive.config"
+                    {
+                        index.release = crate::year::parse_year(year).ok();
+                    } else if collection {
+                        match depends.last_mut() {
+                            Some((p, d)) if *p == pkg => d.push(value),
+                            _ => depends.push((pkg, vec![value])),
+                        }
+                    }
+                }
+                "runfiles" => in_runfiles = true,
+                _ => {}
+            }
+        }
+        let ids: HashMap<&str, u32> = index
+            .packages
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.name.as_str(), i as u32))
+            .collect();
+        let mut owner: Vec<Option<u32>> = vec![None; index.packages.len()];
+        for (coll, deps) in &depends {
+            for d in deps {
+                if let Some(&id) = ids.get(d) {
+                    owner[id as usize].get_or_insert(*coll);
+                }
+            }
+        }
+        for (p, o) in index.packages.iter_mut().zip(owner) {
+            p.collection = o;
+        }
+        index
+    }
+
+    /// The TeX Live year of the database (`depend release/2026` of
+    /// `00texlive.config`).
+    pub fn release(&self) -> Option<u16> {
+        self.release
+    }
+
+    /// The number of packages, collections and schemes.
+    pub fn len(&self) -> usize {
+        self.packages.len()
+    }
+
+    /// Whether the database has no package at all.
+    pub fn is_empty(&self) -> bool {
+        self.packages.is_empty()
+    }
+
+    /// The collection holding `package`.
+    pub fn collection_of(&self, package: &str) -> Option<&str> {
+        let p = self.packages.iter().find(|p| p.name == package)?;
+        p.collection
+            .map(|c| self.packages[c as usize].name.as_str())
+    }
+
+    /// The first file among `names` (tried in order for each element)
+    /// in the first element of `search_path` that has one, as kpathsea
+    /// looks a file up. The elements are relative to `texmf-dist`, as
+    /// [`relative_search_path`] gives them; a name may have directories
+    /// (`pgf/utilities/pgfutil-common.tex`).
+    pub fn find(&self, search_path: &[String], names: &[String]) -> Option<Hit<'_>> {
+        for elt in search_path {
+            for name in names {
+                let (sub, base) = match name.rsplit_once('/') {
+                    Some((s, b)) => (Some(s), b),
+                    None => (None, name.as_str()),
+                };
+                for &(dir, pkg) in self.files.get(base).into_iter().flatten() {
+                    let full = &self.dirs[dir as usize];
+                    let dir = match sub {
+                        None => full.as_str(),
+                        Some(s) if full == s => "",
+                        Some(s) => match full.strip_suffix(s) {
+                            Some(d) if d.ends_with('/') => &d[..d.len() - 1],
+                            _ => continue,
+                        },
+                    };
+                    if dir_matches(elt, dir) {
+                        let p = &self.packages[pkg as usize];
+                        let path = if full.is_empty() {
+                            format!("texmf-dist/{base}")
+                        } else {
+                            format!("texmf-dist/{full}/{base}")
+                        };
+                        return Some(Hit {
+                            package: &p.name,
+                            collection: p
+                                .collection
+                                .map(|c| self.packages[c as usize].name.as_str()),
+                            path,
+                        });
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Whether the directory `dir` is one that the search path element
+/// `pattern` covers, both relative to the same tree: equal, or, where
+/// the pattern has `//`, with any directories (none included) there.
+pub fn dir_matches(pattern: &str, dir: &str) -> bool {
+    fn comps(s: &str) -> Vec<&str> {
+        s.split('/').filter(|c| !c.is_empty()).collect()
+    }
+    let parts: Vec<&str> = pattern.split("//").collect();
+    let d = comps(dir);
+    if parts.len() == 1 {
+        return comps(pattern) == d;
+    }
+    let first = comps(parts[0]);
+    if !d.starts_with(&first) {
+        return false;
+    }
+    let mut pos = first.len();
+    for mid in &parts[1..parts.len() - 1] {
+        let m = comps(mid);
+        if m.is_empty() {
+            continue;
+        }
+        match (pos..=d.len()).find(|&i| d.len() - i >= m.len() && d[i..i + m.len()] == m[..]) {
+            Some(i) => pos = i + m.len(),
+            None => return false,
+        }
+    }
+    let last = comps(parts[parts.len() - 1]);
+    last.is_empty() || (d.len() >= pos + last.len() && d.ends_with(&last))
+}
+
+/// The search path of `format`, reduced to its elements inside
+/// `TEXMFDIST` and made relative to it: `tex/latex//` for
+/// `!!/usr/share/texlive/texmf-dist/tex/latex//`. Elements of other
+/// trees (the current directory, TEXMFHOME, TEXMFLOCAL) are left out:
+/// the database describes `texmf-dist` only.
+pub fn relative_search_path(
+    kpse: &mut retex_kpath::Kpathsea,
+    format: retex_kpath::FileFormat,
+) -> Vec<String> {
+    let Some(dist) = kpse.var_value("TEXMFDIST") else {
+        return Vec::new();
+    };
+    let dist = dist.trim_end_matches('/').to_owned();
+    if dist.is_empty() {
+        return Vec::new();
+    }
+    kpse.search_path(format)
+        .iter()
+        .filter_map(|e| {
+            let e = e.strip_prefix("!!").unwrap_or(e);
+            let rest = e.strip_prefix(dist.as_str())?;
+            if rest.is_empty() {
+                Some(String::new())
+            } else if rest.starts_with("//") {
+                Some(rest.to_owned())
+            } else {
+                rest.strip_prefix('/').map(str::to_owned)
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TLPDB: &str = "\
+name 00texlive.config
+category TLCore
+depend minrelease/2016
+depend release/2026
+
+name collection-pictures
+category Collection
+revision 1
+depend pgf
+depend tikz-cd
+
+name collection-context
+category Collection
+depend context
+
+name pgf
+category Package
+revision 79866
+depend atveryend
+containerchecksum abc
+runfiles size=4
+ RELOC/tex/generic/pgf/utilities/pgfutil-common.tex
+ RELOC/tex/latex/pgf/frontendlayer/tikz.sty
+ RELOC/tex/context/third/pgf/t-tikz.tex
+docfiles size=1
+ RELOC/doc/generic/pgf/pgfmanual.pdf details=\"The manual\"
+
+name context
+category ConTeXt
+runfiles size=1
+ texmf-dist/tex/context/base/t-tikz.tex
+
+name tikz-cd
+category Package
+runfiles size=1
+ texmf-dist/tex/latex/tikz-cd/tikz-cd.sty
+binfiles arch=x86_64-linux size=1
+ bin/x86_64-linux/tikzcd
+
+name dup
+category Package
+runfiles size=1
+ texmf-dist/tex/plain/dup/tikz-cd.sty
+";
+
+    fn latex_path() -> Vec<String> {
+        [
+            "tex/lualatex//",
+            "tex/latex//",
+            "tex/luatex//",
+            "tex/generic//",
+            "tex//",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    #[test]
+    fn packages_collections_release() {
+        let i = Index::parse(TLPDB);
+        assert_eq!(i.release(), Some(2026));
+        assert_eq!(i.len(), 7);
+        assert_eq!(i.collection_of("pgf"), Some("collection-pictures"));
+        assert_eq!(i.collection_of("tikz-cd"), Some("collection-pictures"));
+        assert_eq!(i.collection_of("dup"), None);
+    }
+
+    #[test]
+    fn found_through_the_search_path() {
+        let i = Index::parse(TLPDB);
+        let names = vec!["tikz.sty".to_owned()];
+        assert_eq!(
+            i.find(&latex_path(), &names),
+            Some(Hit {
+                package: "pgf",
+                collection: Some("collection-pictures"),
+                path: "texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty".into(),
+            })
+        );
+        // Only documentation and binaries name these.
+        assert_eq!(i.find(&latex_path(), &["pgfmanual.pdf".into()]), None);
+        assert_eq!(i.find(&latex_path(), &["tikzcd".into()]), None);
+        // ConTeXt's directories are not in LaTeX's search path...
+        let t = vec!["t-tikz.tex".to_owned()];
+        assert_eq!(i.find(&latex_path()[..4], &t), None);
+        // ... but `tex//` holds them all: the first in the database.
+        assert_eq!(i.find(&latex_path(), &t).unwrap().package, "pgf");
+        // The element order decides between equal names.
+        let cd = vec!["tikz-cd.sty".to_owned()];
+        assert_eq!(i.find(&latex_path(), &cd).unwrap().package, "tikz-cd");
+        let plain = vec!["tex/plain//".to_owned(), "tex/latex//".to_owned()];
+        assert_eq!(i.find(&plain, &cd).unwrap().package, "dup");
+        // A name with directories.
+        let n = vec!["pgf/utilities/pgfutil-common.tex".to_owned()];
+        assert_eq!(i.find(&latex_path(), &n).unwrap().package, "pgf");
+        let n = vec!["other/pgfutil-common.tex".to_owned()];
+        assert_eq!(i.find(&latex_path(), &n), None);
+    }
+
+    #[test]
+    fn directory_patterns() {
+        assert!(dir_matches("tex/latex//", "tex/latex"));
+        assert!(dir_matches("tex/latex//", "tex/latex/pgf/frontendlayer"));
+        assert!(!dir_matches("tex/latex//", "tex/latexextra"));
+        assert!(!dir_matches("tex/latex//", "tex/generic/pgf"));
+        assert!(dir_matches("tex/latex", "tex/latex"));
+        assert!(!dir_matches("tex/latex", "tex/latex/pgf"));
+        assert!(dir_matches("fonts//opentype", "fonts/x/y/opentype"));
+        assert!(!dir_matches("fonts//opentype", "fonts/opentype/x"));
+        assert!(dir_matches("fonts//type1//", "fonts/x/type1/public/lm"));
+        assert!(dir_matches("//", "anything/at/all"));
+        assert!(dir_matches("", ""));
+        assert!(!dir_matches("", "tex"));
+    }
+}

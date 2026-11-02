@@ -7,6 +7,15 @@ retry the lookup). This document settles the parts that design left
 open: system installations, several TeX Live years, reproducibility,
 the format, fonts, and the user interface.
 
+Implementation (branch `auto-download`): section 5 (`--tl`, `RETEX_TL`,
+the year's reporting) and the offline part of phase 1: the index is
+built from an uncompressed `texlive.tlpdb` found at
+`<cache-root>/texlive/<year>/tlpdb/texlive.tlpdb` (the repository's) or
+in the installed tree's `tlpkg/` (installed packages only), and the
+missing-file message names the package and the system's command. Fetching
+and verifying the tlpdb is not implemented: it waits on the dependencies
+(HTTP client, xz, OpenPGP; open question 2).
+
 Sources used: the tlmgr manual, the TeX Live guide, the layout of tlnet
 and of the historic archive (observed with HEAD requests on 2026-11-02),
 the TL2026 `texlive.tlpdb` installed at

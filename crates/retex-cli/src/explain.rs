@@ -1060,14 +1060,29 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
             d.help
                 .push(format!("did you mean {}?", similar.join(" or ")));
         }
-        if name.ends_with(".sty") || name.ends_with(".cls") {
-            d.help.push(format!(
-                "check the spelling; if it belongs to a TeX Live package that is not \
-                 installed, `tlmgr search --global --file {name}` names the package to install"
-            ));
-        } else {
-            d.help
-                .push("check the spelling and the path (relative to the document)".to_owned());
+        match crate::texlive::missing_file(&name) {
+            crate::texlive::Missing::Package { notes, help } => {
+                d.notes.extend(notes);
+                d.help.extend(help);
+            }
+            crate::texlive::Missing::NotInTexLive(note) => {
+                d.notes.push(note);
+                d.help
+                    .push("check the spelling and the path (relative to the document)".to_owned());
+            }
+            crate::texlive::Missing::Unknown => {
+                if name.ends_with(".sty") || name.ends_with(".cls") {
+                    d.help.push(format!(
+                        "check the spelling; if it belongs to a TeX Live package that is not \
+                         installed, `tlmgr search --global --file {name}` names the package to \
+                         install"
+                    ));
+                } else {
+                    d.help.push(
+                        "check the spelling and the path (relative to the document)".to_owned(),
+                    );
+                }
+            }
         }
     }
     true
