@@ -632,6 +632,10 @@ impl Engine {
         let mut toks = crate::the::str_toks(s.as_bytes());
         let stop = Token::cs(self.cs.frozen_relax);
         toks.push(stop);
+        // A used-up list below (the rest of the macro Lua was called from,
+        // read by `token.scan_string`) would be popped while scanning,
+        // and the stop marker left in the input.
+        self.pop_used_up_token_lists();
         let depth = self.input.stack.len();
         self.ins_list(Rc::from(toks));
         self.scan_normal_dimen();

@@ -1,0 +1,18 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% tex.sp reads a dimension from a string and leaves nothing in the input,
+% also when the macro the Lua code was called from is used up: expl3's
+% \lua_load_module:n scans the module name, the last tokens of a macro,
+% and lua-widow-control then calls tex.sp("1in").
+\directlua{
+  lua.get_functions_table()[7] = function()
+    local s = token.scan_string()
+    tex.sprint("<" .. s .. " " .. tex.sp("1in") .. " " .. tex.sp(" 3 pt ") .. ">")
+  end
+  token.set_lua("fn", 7)
+}
+\edef\x{\fn{abc}}\show\x
+\def\c#1{\fn{#1}}
+\edef\x{\c{abc}}\show\x
+\def\d#1{\c{#1}}
+\edef\x{\d{abc}.}\show\x
+\end

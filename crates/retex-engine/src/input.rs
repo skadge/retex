@@ -520,15 +520,20 @@ impl Engine {
         self.check_interrupt();
     }
 
-    /// Puts the current token back into the input (`back_input`).
-    pub fn back_input(&mut self) {
-        // Pop exhausted token lists first (but not v templates).
+    /// Pops the token lists on top of the input stack that are used up
+    /// (but not v templates), as TeX does before backing a token up.
+    pub fn pop_used_up_token_lists(&mut self) {
         while let Some(Level::Tokens(t)) = self.input.stack.last() {
             if t.loc < t.list.len() || t.kind == TokKind::VTemplate {
                 break;
             }
             self.end_token_list();
         }
+    }
+
+    /// Puts the current token back into the input (`back_input`).
+    pub fn back_input(&mut self) {
+        self.pop_used_up_token_lists();
         let tok = self.cur_tok;
         if tok.0 < crate::token::CS_TOKEN_FLAG {
             let cmd = tok.cmd_code();

@@ -1,0 +1,18 @@
+ restricted system commands enabled.
+(./lua-sp-after-macro.tex
+> \x=macro:
+-><abc 4736286 196608>.
+l.13 \edef\x{\fn{abc}}\show\x
+                             
+> \x=macro:
+-><abc 4736286 196608>.
+l.15 \edef\x{\c{abc}}\show\x
+                            
+> \x=macro:
+-><abc 4736286 196608>..
+l.17 \edef\x{\d{abc}.}\show\x
+                             
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on lua-sp-after-macro.log.
