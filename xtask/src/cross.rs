@@ -176,7 +176,11 @@ fn wine_gate(root: &Path, wrappers: &Path, filter: Option<&str>, keep: bool) -> 
     if !build.status().is_ok_and(|s| s.success()) {
         return Err("cannot build retex.exe".into());
     }
-    let exe = root.join(format!("target/{target}/release/retex.exe"));
+    // Where cargo put it: CARGO_TARGET_DIR when set, as for the build.
+    let exe = std::env::var_os("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| root.join("target"))
+        .join(format!("{target}/release/retex.exe"));
     // This machine's texmf.cnf files, as a Windows path list.
     let out = Command::new("kpsewhich")
         .args(["-all", "texmf.cnf"])
