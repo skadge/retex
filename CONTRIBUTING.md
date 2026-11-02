@@ -11,7 +11,7 @@
   starts the GitLab pipeline of `.gitlab-ci.yml`: the programs for Linux, Windows and
   macOS are cross-compiled on Linux, as `cargo xtask cross` does, and the
   release is created with them and the version's changelog section. The
-  pipeline does not run the tests: run the gates above before tagging.
+  pipeline does not run the tests, so run the gates above before tagging.
   The whole checklist (documentation, version numbers, crates.io, PyPI)
   is in `RELEASING.md`.
   In a pipeline run from the web UI, the same build is started by hand
@@ -25,8 +25,8 @@
   produce diagnostics, never panics. Internal invariant violations may use
   `debug_assert!` or `unreachable!` with a comment.
 * **Errors.** Libraries return typed errors (`thiserror`). TeX-level errors
-  are printed exactly the way LuaTeX prints them: the log is an API that
-  l3build test suites diff byte for byte.
+  are printed exactly the way LuaTeX prints them, because the log is an API
+  that l3build test suites diff byte for byte.
 * **Dependencies.** Only well-established, stable crates, each justified in
   `DEPENDENCIES.md`. Adding one requires an entry there.
 * **MSRV.** Rust 1.88 (`rust-version` in the workspace manifest).
@@ -300,11 +300,13 @@ This converts the SVG files of resvg's test suite
 `target/resvg` at the commit pinned in `xtask/svg.lock`, the release that
 goes with retex's usvg) with `retex-image`'s `svg2pdf` example, renders
 each PDF at the size of resvg's reference PNG with `pdftoppm` (and with
-Ghostscript when that fails: poppler leaves seams between pattern tiles)
+Ghostscript when that fails, because poppler leaves seams between pattern
+tiles)
 and compares the two. A pixel is wrong if no reference pixel within one
 pixel of it is within 80 in every channel; a test passes with less than
 1% wrong pixels. Filters are not converted, so their tests are counted
-apart. The gate: every test that passes in the baseline still passes.
+apart. The gate is that every test that passes in the baseline still
+passes.
 
 ### Corpus (arXiv papers, CTAN documentation)
 
@@ -314,10 +316,10 @@ cargo xtask corpus run --tag beamer --engine "target/release/retex profile"
 cargo xtask corpus add 2104.01234         # fetch, tag, check with lualatex
 ```
 
-Real-world documents pinned in `corpus/manifest.toml` (downloaded into
-`~/.cache/retex-corpus`, never committed), compiled with lualatex (cached)
-and the candidate; exit status, log, pages and rasters are compared, with
-times and speedups. `run` also needs `curl`, `tar`, `gzip`, `unzip`,
+The corpus is a set of real-world documents pinned in
+`corpus/manifest.toml` (downloaded into `~/.cache/retex-corpus`, never
+committed), compiled with lualatex (cached) and the candidate. Exit
+status, log, pages and rasters are compared, with times and speedups. `run` also needs `curl`, `tar`, `gzip`, `unzip`,
 `sha256sum`, and `biber`, `bibtex` and `makeindex` for the reference. See
 `docs/manual/chapters/testing.tex`.
 
@@ -329,10 +331,10 @@ cargo xtask bib run --self --tool bibtex  # self-test: all must pass
 cargo xtask bib run 'bibtex-unit/names-*'
 ```
 
-retex-bib's `bibtool` example against the installed `bibtex` and `biber`
-(cached references) on targeted cases, every installed `.bst` file,
-corpus databases, biblatex's examples and an option sweep; `.bbl` files,
-exit statuses and normalized warnings are compared. Also needs
+This runs retex-bib's `bibtool` example and the installed `bibtex` and
+`biber` (cached references) on targeted cases, every installed `.bst`
+file, corpus databases, biblatex's examples and an option sweep, and
+compares the `.bbl` files, exit statuses and normalized warnings. Also needs
 `lualatex` and `gzip`. See `docs/manual/chapters/testing.tex`, and
 `docs/manual/chapters/provenance.tex` for the clean-room rules of the
 area.
@@ -389,4 +391,4 @@ Linux program on this machine, which retex.exe cannot start.
 `RETEX_TIMING=1` prints phase timings (format load, Lua chunks, font
 loading) and `RETEX_LUA_PROFILE=1` samples Lua code. For the engine itself,
 `tools/profile.py` is a gdb-based sampling profiler (`perf` may not be
-permitted): see the comment at its top for usage.
+permitted). The comment at its top explains its usage.
