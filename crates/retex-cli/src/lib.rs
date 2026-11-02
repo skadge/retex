@@ -1103,6 +1103,9 @@ struct Driver {
     previous_errors: Option<usize>,
     /// `--open`: whether the viewer was started.
     opened: bool,
+    /// `--accessible`: whether the accessibility checks of the last pass
+    /// found errors (they fail the build).
+    accessibility_errors: bool,
 }
 
 impl Driver {
@@ -1166,6 +1169,7 @@ impl Driver {
             previous_errors: None,
             // A program restarted by `--watch` opened the viewer already.
             opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
+            accessibility_errors: false,
         }
     }
 }
@@ -1290,13 +1294,22 @@ impl Driver {
                 // The accessibility of a tagged PDF (`--accessible`, or a
                 // document that turns tagging on).
                 let mut tools = r.tools.clone();
+                d.accessibility_errors = false;
                 if let Some((name, _, _)) = &r.output
                     && name.ends_with(".pdf")
                     && a11y::wanted(&d.args)
                 {
                     let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                     let main = d.args.rest.first().cloned().unwrap_or_default();
-                    tools.extend(a11y::check(&dir.join(name), &main, d.args.accessible));
+                    let found = a11y::check(&dir.join(name), &main, d.args.accessible);
+                    // Asked for with `--accessible`, a PDF screen readers
+                    // cannot use fails the build; for a document that
+                    // turns tagging on itself, the errors are reported.
+                    d.accessibility_errors = d.args.accessible
+                        && found
+                            .iter()
+                            .any(|t| t.severity == retex_engine::diag::Severity::Error);
+                    tools.extend(found);
                 }
                 let (errors, _) = report::present(
                     &r.diagnostics,
@@ -1343,9 +1356,10 @@ impl Driver {
             // (lualatex's exit status is its own, whatever BibTeX or
             // makeindex report).
             let tool_errors = d.friendly
-                && r.tools
-                    .iter()
-                    .any(|t| t.severity == retex_engine::diag::Severity::Error);
+                && (d.accessibility_errors
+                    || r.tools
+                        .iter()
+                        .any(|t| t.severity == retex_engine::diag::Severity::Error));
             if !d.friendly {
                 for t in &r.tools {
                     report::plain(t);

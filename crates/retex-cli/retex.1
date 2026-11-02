@@ -1,4 +1,4 @@
-.TH RETEX 1 "October 2026" "retex 1.7.0-beta.2" "User Commands"
+.TH RETEX 1 "November 2026" "retex 1.7.0-beta.2" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -204,8 +204,10 @@ tagging, as if the document began with
 class is left untagged, as LaTeX does not support its tagging yet).
 Tagging changes the layout a little, as with lualatex, and takes longer.
 Then check what screen readers need: a title, a language, alternative
-text for images and TikZ pictures. These checks also run for documents
-that turn tagging on themselves.
+text for images and TikZ pictures. A PDF without a title or a language
+fails the build (it is still written). The checks also run for documents
+that turn tagging on themselves, where they only report (and not with
+.BR \-\-compat ).
 .TP
 .B \-\-no\-clear
 With
@@ -224,11 +226,13 @@ it never stops.
 .BI \-\-passes= N
 Run at most
 .I N
-passes;
+passes (default 5);
 .B \-\-passes=1
 gives the classic single run.
 .TP
 .B \-\-compat=lualatex
+(or
+.BR \-\-compat=luatex )
 LuaTeX's exact terminal output, one pass, auxiliary files next to the
 document.
 .TP
@@ -520,7 +524,9 @@ The LaTeX format, built at the first run.
 .\"=====================================================================
 .SH "EXIT STATUS"
 0 if the document was typeset without errors, 1 if there were errors
-(including those of BibTeX, biber and makeindex), 2 for a bad command
+(including those of BibTeX, biber and makeindex, and, with
+.BR \-\-accessible ,
+a PDF without a title or a language), 2 for a bad command
 line.
 Warnings and \fB\eshow\fR never change the exit status (in the
 default output mode).

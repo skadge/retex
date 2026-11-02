@@ -4,9 +4,9 @@
 use std::path::Path;
 use std::process::Command;
 
-/// Builds `text` as `name.tex` with `--accessible` in `dir`; returns the
-/// messages.
-fn build(dir: &Path, name: &str, text: &str) -> String {
+/// Builds `text` as `name.tex` with `--accessible` in `dir`; returns
+/// whether retex succeeded, and the messages.
+fn build_status(dir: &Path, name: &str, text: &str) -> (bool, String) {
     std::fs::write(dir.join(format!("{name}.tex")), text).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args(["--accessible", "--color=never", &format!("{name}.tex")])
@@ -14,11 +14,12 @@ fn build(dir: &Path, name: &str, text: &str) -> String {
         .current_dir(dir)
         .output()
         .unwrap();
-    format!(
+    let messages = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
-    )
+    );
+    (out.status.success(), messages)
 }
 
 #[test]
@@ -27,7 +28,7 @@ fn tagged_pdf_and_what_screen_readers_miss() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
-    let messages = build(
+    let (ok, messages) = build_status(
         &dir,
         "paper",
         "\\documentclass{article}\n\\usepackage{graphicx,tikz}\n\\title{A Paper}\n\
@@ -38,6 +39,7 @@ fn tagged_pdf_and_what_screen_readers_miss() {
          \\begin{tikzpicture}[alt={A circle}]\\draw (0,0) circle (1);\\end{tikzpicture}\n\
          \\end{document}\n",
     );
+    assert!(ok, "warnings only: {messages}");
     let pdf = std::fs::read(dir.join("paper.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF-2.0"), "{messages}");
     assert!(
@@ -58,14 +60,18 @@ fn tagged_pdf_and_what_screen_readers_miss() {
         "{messages}"
     );
 
-    let messages = build(
+    // A PDF without a title fails the build (it is still written).
+    let (ok, messages) = build_status(
         &dir,
         "untitled",
         "\\documentclass{article}\n\\begin{document}\nText.\n\\end{document}\n",
     );
     assert!(messages.contains("the PDF has no title"), "{messages}");
+    assert!(!ok, "{messages}");
+    assert!(dir.join("untitled.pdf").is_file(), "{messages}");
 
-    let messages = build(
+    // An untagged PDF is a warning: the build succeeds.
+    let (ok, messages) = build_status(
         &dir,
         "slides",
         "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}Hi\\end{frame}\n\\end{document}\n",
@@ -75,5 +81,6 @@ fn tagged_pdf_and_what_screen_readers_miss() {
         messages.contains("the beamer class does not support LaTeX's tagging yet"),
         "{messages}"
     );
+    assert!(ok, "{messages}");
     let _ = std::fs::remove_dir_all(&dir);
 }

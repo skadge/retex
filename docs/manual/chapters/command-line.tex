@@ -189,7 +189,8 @@ ignored, and unknown options are reported and skipped.
 \begin{tabularx}{\linewidth}{@{}lL@{}}
 \toprule
 0 & the document was typeset without errors\\
-1 & there were errors, those of BibTeX, biber and makeindex included\\
+1 & there were errors, those of BibTeX, biber and makeindex included,
+      and with \opt{--accessible} a PDF without a title or a language\\
 2 & the command line was wrong\\
 101 & an internal error: a bug in retex, reported as such\\
 130 & interrupted by \key{Ctrl}\,+\,\key{C} (which also ends \opt{--watch});
