@@ -375,6 +375,41 @@ fn files_of_subdirectories_in_the_hidden_directory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A file the document writes (pdfx writes its patched XMP packet) is
+/// embedded from the hidden directory by `\pdfextension obj file`.
+#[test]
+fn objects_embed_files_written_in_the_hidden_directory() {
+    let dir = std::env::temp_dir().join(format!("retex-objfile-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("emb.tex"),
+        "\\directlua{tex.enableprimitives('', tex.extraprimitives())}\n\
+         \\outputmode=1 \\pdfvariable compresslevel=0\n\
+         \\immediate\\openout2=meta.xmpi \\immediate\\write2{retex-embedded}\\immediate\\closeout2\n\
+         \\immediate\\pdfextension obj stream file{meta.xmpi}\n\
+         \\pdfextension catalog{/Metadata \\pdffeedback lastobj 0 R}\n\
+         \\shipout\\hbox{}\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-fmt=mini", "emb.tex"])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "stdout:\n{term}\nstderr:\n{err}");
+    assert!(!dir.join("meta.xmpi").exists());
+    let pdf = std::fs::read(dir.join("emb.pdf")).unwrap();
+    assert!(
+        pdf.windows(14).any(|w| w == b"retex-embedded"),
+        "stderr:\n{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// doc's change history (`.glo`) is made into `.gls` with `gglo.ist`,
 /// in process.
 #[test]
