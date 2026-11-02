@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% tex.setmathcode and tex.setdelcode take the parts of a code as separate
+% values too (lua-unicode-math sets them so).
+\directlua{
+  tex.setmathcode(65, 7, 1, 66)
+  tex.setmathcode("global", 67, 2, 3, 0x2217)
+  tex.setmathcode(68, tex.getmathcodes(67))
+  tex.setdelcode(40, 1, 41, 2, 42)
+  tex.setdelcode(43, 3, 0x27E8, 0, 0)
+  tex.setdelcode(44, tex.getdelcodes(40))
+  for _, c in ipairs{65, 67, 68} do
+    texio.write_nl("[math " .. c .. ": " .. table.concat(tex.getmathcode(c), " ") .. "]")
+  end
+  for _, c in ipairs{40, 43, 44} do
+    texio.write_nl("[del " .. c .. ": " .. table.concat(tex.getdelcode(c), " ") .. "]")
+  end
+}
+\message{[\the\mathcode65] [\the\delcode40]}
+\end

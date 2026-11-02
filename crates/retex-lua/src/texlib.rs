@@ -1148,6 +1148,21 @@ fn set_code(lua: &Lua, kind: CodeT, name: &str, args: MultiValue) -> mlua::Resul
         return Err(mlua::Error::runtime("character and value expected"));
     };
     let c = check_char(c, 0x10_FFFF, name)?;
+    // `setmathcode(c, class, family, char)`, `setdelcode(c, small family,
+    // small char, large family, large char)`: the parts as values.
+    let parts = match kind {
+        CodeT::Code(CodeKind::Math) => 3,
+        CodeT::Code(CodeKind::Del) => 4,
+        _ => 0,
+    };
+    if parts > 0 && v.len() > parts {
+        let t = lua.create_sequence_from(v[1..=parts].iter().cloned())?;
+        let val = code_from_parts(kind, &t)?;
+        return with_engine(lua, |e| {
+            let loc = code_loc(e, kind, None, c);
+            e.define(global, loc, Val::Int(val));
+        });
+    }
     let val = match val {
         Value::Table(t) => code_from_parts(kind, t)?,
         v => {
