@@ -66,9 +66,10 @@ has said so for this release.
 ## 5. Publish (with the maintainer's go-ahead)
 
 - [ ] Push the branch and the tag: `git push origin <branch> X.Y.Z`. The tag
-  pipeline builds the four binaries and creates the GitLab release with
-  the changelog section; watch it finish, and check the release page's
-  downloads.
+  pipeline builds the four binaries, typesets the manual with the Linux
+  one (`manual` job), and creates the GitLab release with the changelog
+  section; watch it finish, and check the release page's downloads (the
+  manual's front page shows the version).
 - [ ] GitLab Pages: the pipeline of a tag or of `main` publishes the
   browser editor and the manual PDF (`cargo xtask wasm --site`); check
   that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf shows the

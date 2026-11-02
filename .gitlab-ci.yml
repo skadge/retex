@@ -1,6 +1,7 @@
 # Release binaries. On a tag (the version, X.Y.Z, without a v), retex is
-# built for Linux, Windows and macOS, and the release is created with the
-# binaries attached. Other pipelines are only those run from the web UI,
+# built for Linux, Windows and macOS, the manual typeset by the Linux
+# program, and the release is created with the binaries and the manual
+# attached. Other pipelines are only those run from the web UI,
 # where the build is started by hand ("build" job).
 #
 # Every target is cross-compiled on a Linux runner with zig through
@@ -109,6 +110,46 @@ binaries:
       - dist/
     expire_in: 1 week
 
+# The manual, typeset by the Linux program of "binaries" with the TeX Live
+# of the image (and the Arabic and Devanagari fonts of its front page's
+# example, which TeX Live does not have). On a tag, it is attached to the
+# release as retex-manual.pdf.
+manual:
+  stage: build
+  image: texlive/texlive:latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null
+      when: never
+    - when: on_success
+  needs:
+    - job: binaries
+      parallel:
+        matrix:
+          - TARGET: x86_64-unknown-linux-gnu
+            ZIGTARGET: x86_64-unknown-linux-gnu.2.28
+            NAME: x86_64-linux
+  script:
+    - |
+      set -eu
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends curl ca-certificates fonts-noto-core
+      VERSION=${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}
+      tar xzf "dist/retex-$VERSION-x86_64-linux.tar.gz" -C /tmp
+      RETEX=/tmp/retex-$VERSION-x86_64-linux/retex
+      "$RETEX" --version
+      (cd docs/manual && "$RETEX" --color=never retex-manual.tex)
+      mkdir -p manual
+      FILE=retex-manual-$VERSION.pdf
+      cp docs/manual/retex-manual.pdf "manual/$FILE"
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+          --upload-file "manual/$FILE" "$PACKAGE_URL/$VERSION/$FILE"
+      fi
+  artifacts:
+    paths:
+      - manual/
+    expire_in: 1 week
+
 release:
   stage: release
   image: registry.gitlab.com/gitlab-org/cli:latest
@@ -116,6 +157,7 @@ release:
     - if: $CI_COMMIT_TAG
   needs:
     - binaries
+    - manual
   script:
     # The notes are the version's section of the changelog.
     - |
@@ -148,6 +190,10 @@ release:
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-x86_64-macos.tar.gz
           filepath: /retex-x86_64-macos.tar.gz
           link_type: package
+        - name: User manual (PDF)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-${CI_COMMIT_TAG}.pdf
+          filepath: /retex-manual.pdf
+          link_type: other
 
 # The browser version on GitLab Pages: the WebAssembly module, the editor
 # page and the TeX tree, chosen by typesetting web/tree.txt's documents
