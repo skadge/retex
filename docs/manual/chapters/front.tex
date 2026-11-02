@@ -1,6 +1,6 @@
 % The front page: a pattern of triangles in the colours of a Haeckel
 % lithograph (Kunstformen der Natur, plate 37, one of hero.tex's
-% pictures), above the page's diagonal; the title below it. Then what
+% pictures), above a line at 45 degrees; the title below it. Then what
 % retex typesets (hero.tex), the note for readers in the browser editor,
 % and the contents.
 
@@ -42,22 +42,29 @@
   \begin{scope}[shift={(current page.south west)}]
     \pgfmathsetmacro\W{\paperwidth/1mm}
     \pgfmathsetmacro\H{\paperheight/1mm}
-    \def\s{15}
-    % The half above the diagonal, from the bottom left to the top right.
+    \def\s{30}
+    % The part above a line at 45 degrees from the bottom left corner,
+    % one of the triangles' own edges: only whole triangles above it.
     \begin{scope}
-      \clip (0,0) -- (0,\H) -- (\W,\H) -- cycle;
+      \clip (0,0) -- (\W,\W) -- (\W,\H) -- (0,\H) -- cycle;
       \pgfmathsetseed{1904}
-      \foreach \i in {0,...,13} {
-        \foreach \j in {0,...,19} {
+      \foreach \i in {0,...,6} {
+        \foreach \j in {0,...,9} {
           \pgfmathsetmacro\x{\i*\s}
           \pgfmathsetmacro\y{\j*\s}
-          % Squares wholly below the diagonal are skipped.
-          \pgfmathsetmacro\above{(\y+\s) - \x*(\H/\W)}
-          \ifdim\above pt>0pt
-            % The distance above the diagonal, 0 to 1: the farther, the
+          % Squares wholly below the line are skipped.
+          \ifdim\y pt>\x pt
+            \def\inside{1}
+          \else\ifdim\y pt=\x pt
+            \def\inside{1}
+          \else
+            \def\inside{0}
+          \fi\fi
+          \ifnum\inside=1
+            % The distance above the line, 0 to 1: the farther, the
             % more colour.
-            \pgfmathsetmacro\dist{max(0, min(1, (\y+\s/2 - (\x+\s/2)*(\H/\W))/(0.55*\H)))}
-            \pgfmathsetmacro\p{0.18 + 0.8*\dist}
+            \pgfmathsetmacro\dist{max(0, min(1, (\y - \x)/150))}
+            \pgfmathsetmacro\p{0.3 + 0.7*\dist}
             \pgfmathsetmacro\X{\x+\s}
             \pgfmathsetmacro\Y{\y+\s}
             \pgfmathsetmacro\cx{\x+\s/2}
@@ -69,21 +76,31 @@
           \fi
         }
       }
-      % The squares' diagonals and sides, in the page's colour.
-      \draw[litho-cream, line width=0.9pt]
-        \foreach \i in {0,...,14} { (\i*\s,0) -- (\i*\s,\H) }
-        \foreach \j in {0,...,20} { (0,\j*\s) -- (\W,\j*\s) }
-        \foreach \k in {-20,...,14} { (\k*\s,0) -- ++(20*\s,20*\s)
-                                      (\k*\s,20*\s) -- ++(20*\s,-20*\s) };
+      % The squares' sides and diagonals, in the page's colour.
+      \draw[litho-cream, line width=1.2pt]
+        \foreach \i in {0,...,7} { (\i*\s,0) -- (\i*\s,\H) }
+        \foreach \j in {0,...,10} { (0,\j*\s) -- (\W,\j*\s) }
+        \foreach \k in {-10,...,7} { (\k*\s,0) -- ++(11*\s,11*\s) }
+        \foreach \m in {0,...,18} { (\m*\s,0) -- ++(-11*\s,11*\s) };
     \end{scope}
-    \draw[litho-brown, line width=0.6pt] (0,0) -- (\W,\H);
-    % The title, in the lower half.
+    % Below the line, a faint texture: light waves.
+    \begin{scope}
+      \clip (0,0) -- (\W,0) -- (\W,\W) -- cycle;
+      \foreach \k in {0,...,34} {
+        \draw[litho-ochre, opacity=0.28, line width=0.5pt]
+          plot[domain=0:\W, samples=90, smooth]
+          (\x, {6*\k + 1.6*sin(\x*7 + 25*\k)});
+      }
+    \end{scope}
+    \draw[litho-brown, line width=0.7pt] (0,0) -- (\W,\W);
+    % The logo on the line; the title below it.
+    \node[inner sep=0pt] at (150,150)
+      {\includegraphics[width=46mm]{retex-logo.svg}};
     \node[anchor=south east, align=right, inner sep=0pt]
-      at (\W-18, 22) {%
-      \includegraphics[width=24mm]{retex-logo.svg}\\[9mm]
-      {\sffamily\fontsize{52pt}{56pt}\selectfont\bfseries\color{litho-brown}retex}\\[4mm]
-      {\sffamily\fontsize{20pt}{24pt}\selectfont\color{litho-deepteal}User manual}\\[3mm]
-      {\sffamily\large\color{litho-coral}Version \retexversion}\\[14mm]
+      at (\W-16, 18) {%
+      {\sffamily\fontsize{84pt}{88pt}\selectfont\bfseries\color{litho-brown}retex}\\[6mm]
+      {\sffamily\fontsize{32pt}{36pt}\selectfont\color{litho-deepteal}User manual}\\[5mm]
+      {\sffamily\Large\color{litho-coral}Version \retexversion}\\[12mm]
       {\itshape\color{litho-brown!80}A Lua\LaTeX-compatible \TeX{} engine}\\
       {\itshape\color{litho-brown!80}that runs the passes, and explains the errors}\\[3mm]
       {\sffamily\small\color{litho-brown!65}\url{https://gitlab.com/severin-lemaignan/retex}}};
