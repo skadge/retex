@@ -62,6 +62,9 @@ fn lua_objects_match_luatex() {
             .output()
             .unwrap();
         let want = std::fs::read_to_string(data.join(log)).unwrap();
-        assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{src} {mode}");
+        // On Windows the standard output writes line ends as \r\n (a
+        // lone \r, as in one prescript, is the data's own).
+        let got = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+        assert_eq!(got, want, "{src} {mode}");
     }
 }
