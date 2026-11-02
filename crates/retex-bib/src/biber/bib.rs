@@ -411,25 +411,22 @@ impl Parser<'_> {
                     self.bump();
                     out.push_str(&self.delimited('"')?);
                 }
-                Some(c) if c.is_ascii_digit() => {
-                    while let Some(d) = self.peek().filter(char::is_ascii_digit) {
-                        out.push(d);
-                        self.bump();
-                    }
-                }
                 Some(c) if is_id_char(c) => {
                     let line = self.line;
                     let name = self.ident();
-                    match self.macros.get(&name.to_lowercase()) {
-                        Some(v) => out.push_str(&v.clone()),
-                        None => {
-                            for _ in 0..if twice { 2 } else { 1 } {
-                                self.out.messages.push(Message {
-                                    error: false,
-                                    line,
-                                    text: format!("warning: undefined macro \"{name}\""),
-                                });
-                            }
+                    // A number; anything else, `5230.24` or `257--268`
+                    // too, is a macro name (observed with biber).
+                    if name.bytes().all(|b| b.is_ascii_digit()) {
+                        out.push_str(&name);
+                    } else if let Some(v) = self.macros.get(&name.to_lowercase()) {
+                        out.push_str(&v.clone());
+                    } else {
+                        for _ in 0..if twice { 2 } else { 1 } {
+                            self.out.messages.push(Message {
+                                error: false,
+                                line,
+                                text: format!("warning: undefined macro \"{name}\""),
+                            });
                         }
                     }
                 }
@@ -531,5 +528,33 @@ mod tests {
         assert_eq!(e.key, "a");
         assert_eq!(e.fields[0], ("title".into(), "a Foo b c 1984".into()));
         assert_eq!(e.fields[1], ("month".into(), "1".into()));
+    }
+
+    /// Unbraced values that are not numbers are macro names, undefined
+    /// ones a warning (biber: `undefined macro "5230.24"`).
+    #[test]
+    fn unbraced_values_not_numbers_are_macro_names() {
+        let mut m = month_macros();
+        let d = parse(
+            "@manual{a, number = 5230.24, pages = 257--268, year = 2018, volume = 7 # foo}",
+            &mut m,
+        );
+        let e = &d.entries[0];
+        assert_eq!(e.key, "a");
+        assert!(
+            e.fields.contains(&("year".into(), "2018".into())),
+            "{:?}",
+            e.fields
+        );
+        let warnings: Vec<_> = d.messages.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(
+            warnings,
+            [
+                "warning: undefined macro \"5230.24\"",
+                "warning: undefined macro \"257--268\"",
+                "warning: undefined macro \"foo\"",
+            ]
+        );
+        assert!(d.messages.iter().all(|m| !m.error));
     }
 }
