@@ -38,6 +38,7 @@ mod otfdata;
 mod otfnodes;
 mod otfshapes;
 mod pdflib;
+mod sha2;
 mod siolib;
 mod statuslib;
 mod texiolib;
@@ -306,6 +307,7 @@ impl LuaTexHost {
         nodelib::install(&lua)?;
         tokenlib::install(&lua)?;
         extras::install(&lua)?;
+        sha2::install(&lua)?;
         mplib::install(&lua)?;
         luaotfload::install(&lua)?;
         langlib::install(&lua)?;
