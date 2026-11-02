@@ -1,7 +1,7 @@
 # retex-lsp
 
-The retex language server, as a state machine without I/O: LSP messages and
-build records in, LSP messages and build requests out. `retex lsp` runs it
+The retex language server, written as a state machine without I/O. It takes
+LSP messages and build records and returns LSP messages and build requests. `retex lsp` runs it
 over stdio; the browser editor runs it in a worker. It also holds the hints
 about the document's source (the lint).
 

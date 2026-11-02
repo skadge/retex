@@ -1,6 +1,6 @@
 # retex-index
 
-Index processing for retex: makeindex, which sorts the entries of an
+Index processing for retex. It implements makeindex, which sorts the entries of an
 `.idx` file (written by LaTeX's `\index`), merges their page numbers into
 lists and ranges and writes the `.ind` file that `\printindex` reads, in
 the format an `.ist` style file describes. It runs in process, reading
