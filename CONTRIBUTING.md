@@ -12,6 +12,8 @@
   macOS are cross-compiled on Linux, as `cargo xtask cross` does, and the
   release is created with them and the version's changelog section. The
   pipeline does not run the tests: run the gates above before tagging.
+  The whole checklist (documentation, version numbers, crates.io, PyPI)
+  is in `RELEASING.md`.
   In a pipeline run from the web UI, the same build is started by hand
   (the `build` job). Pushes start no pipeline.
 * **Tests with every change.** Unit tests live next to the code. Behaviour

@@ -1,0 +1,95 @@
+# Releasing retex
+
+The checklist for a release (`X.Y.Z`) or a pre-release (`X.Y.Z-alpha.N`,
+`-beta.N`, `-rc.N`). Work on a clean tree, on the release's branch:
+`main`, or the branch of an older series (`1.6`) for its releases.
+Pushing, tagging for real and publishing happen only once the maintainer
+has said so for this release.
+
+## 1. Content
+
+- [ ] **Changelog** (`CHANGELOG.md`): a section `## X.Y.Z (YYYY-MM-DD)`
+  (the release job copies exactly this section into the GitLab release).
+  It opens with a short paragraph of highlights, then the changes, user
+  visible first. Fold an "Unreleased" section in, if there is one. For a final release,
+  the section summarises its pre-releases' highlights.
+- [ ] **New features documented in the manual** (`docs/manual/chapters/`):
+  every new option in `command-line.tex` (and its exit status, if it
+  changes it), new outputs in `outputs.tex`, library and Python API in
+  `embedding.tex`, lualatex differences in `lualatex.tex`.
+- [ ] **History** (`docs/manual/chapters/history.tex`): an item for a
+  final release (pre-releases are named in their release's item) with
+  its date and what it adds, in a few lines.
+- [ ] **Man page** (`crates/retex-cli/retex.1`): new and changed options,
+  their defaults, values and exit status; the `.TH` line's month and
+  version. `cargo test -p retex --test options` checks only that every
+  option of `--help` appears in it: read the page (`man -l
+  crates/retex-cli/retex.1`).
+- [ ] **README**: the Status line's version; Highlights and the
+  Python/Rust section if a feature changes them; the links to the
+  sample PDFs (`samples/*/*.pdf`, rebuilt with this version if their
+  output changed).
+- [ ] **Python package** (`crates/retex-python/README.md`, the PyPI page):
+  new API, examples still right.
+- [ ] **ROADMAP.md**: the version's row (dates of the pre-releases).
+
+## 2. Version numbers
+
+- [ ] `Cargo.toml`: `[workspace.package] version` and every
+  `retex-* = { path = …, version = … }` of `[workspace.dependencies]`
+  (the Python package takes the workspace's version through maturin).
+- [ ] `docs/manual/retex-manual.sty`: `\retexversion`.
+- [ ] `docs/manual/chapters/installing.tex`: the `retex --version` sample.
+- [ ] `crates/retex-cli/retex.1`: `.TH`.
+- [ ] `README.md`: Status.
+- [ ] A build (`cargo build`), so that `Cargo.lock` takes the new version.
+- [ ] `git grep -n 'OLD-VERSION'` finds only the changelog and history.
+
+## 3. Gates
+
+- [ ] `cargo xtask ci --full`: the slow tests, the minimum Rust version
+  (1.88), the Python package's tests (needs `maturin` and `uv`).
+- [ ] `cargo xtask cross --wine`: Windows and macOS (clippy), the tests
+  and the samples under Wine.
+- [ ] The gate documents and the samples against lualatex:
+  `cargo xtask oracle 'tests/gate/**/*.tex'` and `cargo xtask oracle samples/`
+  (CONTRIBUTING.md, *Oracle*); the corpus has no new failures.
+- [ ] The manual builds with this retex (`retex docs/manual/retex-manual.tex`)
+  without errors.
+
+## 4. Commit and tag
+
+- [ ] `git status`: stage everything, **`Cargo.lock` included** (the
+  tag's binaries build with `--locked`). Commit "Release X.Y.Z".
+- [ ] Annotated tag `X.Y.Z`, without a `v`: `git tag -a X.Y.Z -m "retex X.Y.Z"`.
+
+## 5. Publish (with the maintainer's go-ahead)
+
+- [ ] Push the branch and the tag: `git push origin <branch> X.Y.Z`. The tag
+  pipeline builds the four binaries and creates the GitLab release with
+  the changelog section; watch it finish, and check the release page's
+  downloads.
+- [ ] GitLab Pages: the pipeline of a tag or of `main` publishes the
+  browser editor and the manual PDF (`cargo xtask wasm --site`); check
+  that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf shows the
+  new version.
+- [ ] **crates.io**: `cargo publish --workspace` (it orders the crates
+  itself). It refuses a dirty tree: with work since the tag, publish
+  from a temporary worktree at the tag, with a target directory of its
+  own.
+- [ ] **PyPI** (main's releases only: the `1.6` series has no Python
+  package):
+  ```sh
+  cd crates/retex-python
+  maturin build --release --zig --compatibility manylinux_2_28   # needs zig on PATH
+  maturin upload ../../target/wheels/retex-*.whl                 # or: uv publish <wheels>
+  ```
+  Empty `target/wheels` first: older wheels would be uploaded too. A
+  pre-release's wheel has the Python spelling of its version
+  (`1.7.0b2` for `1.7.0-beta.2`).
+  Then, in a fresh virtual environment, `pip install retex==X.Y.Z` and
+  run an example of `crates/retex-python/examples`.
+
+## 6. After
+
+- [ ] Fixes for an older series: cherry-pick them onto its branch.
