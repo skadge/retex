@@ -119,9 +119,9 @@ What the SVG output leaves out is not drawn either
 The scripts of this section are in
 \file{crates/retex-python/examples}, complete.
 
-\paragraph{A formula in a matplotlib figure.} Typeset by \LaTeX{}, with
-any package, rather than by matplotlib's own mathematics; the image is
-cut down to the formula, its background transparent:
+\paragraph{A formula in a matplotlib figure.} The formula is typeset by
+\LaTeX{}, with any package, rather than by matplotlib's own mathematics;
+the image is cut down to the formula, its background transparent:
 \begin{source}
 DPI = 300
 formula = retex.compile(r"""\documentclass{standalone}
@@ -134,8 +134,8 @@ ax.add_artist(AnnotationBbox(OffsetImage(formula, zoom=fig.dpi / DPI),
                              (-2.6, 0.3), frameon=False))
 \end{source}
 
-\paragraph{One PDF per person.} Certificates, letters or badges: a
-template, filled in and compiled in a loop. A \verb|Retex| keeps its
+\paragraph{One PDF per person.} For certificates, letters or badges, a
+template is filled in and compiled in a loop. A \verb|Retex| keeps its
 options from one build to the next. Text put in a template this way is
 \TeX{} source: a name with \verb|&| or \verb|%| needs a backslash
 before them.
@@ -146,8 +146,8 @@ for name in ["Ada Lovelace", "Alan Turing", "Grace Hopper"]:
     tex(source).save(f"certificate-{name.split()[-1].lower()}.pdf")
 \end{source}
 
-\paragraph{A contact sheet.} Every page of a document as a thumbnail,
-in one image, to see a long document at a glance:
+\paragraph{A contact sheet.} This script puts every page of a document,
+as a thumbnail, in one image, to show a long document on one screen:
 \begin{source}
 doc = retex.Retex().compile_file("thesis.tex")
 pages = doc.to_pil(page=None, dpi=24)
@@ -158,9 +158,9 @@ for i, page in enumerate(pages):
 sheet.save("contact_sheet.png")
 \end{source}
 
-\paragraph{A check for continuous integration.} Every document of a
-directory built, and its errors printed with their file and line, as
-the program prints them; the script fails if one has an error:
+\paragraph{A check for continuous integration.} This script builds every
+document of a directory and prints its errors with their file and line,
+as the program prints them; it fails if one has an error:
 \begin{source}
 for path in sorted(pathlib.Path(sys.argv[1]).rglob("*.tex")):
     if r"\documentclass" not in path.read_text(errors="replace"):
@@ -203,9 +203,10 @@ frames[0].save("lissajous.gif", save_all=True,
 \end{source}
 The 72 frames take about 20~seconds.
 
-\paragraph{From \TeX{} to pixels and back.} A glyph drawn as an array,
-then drawn again as a TikZ picture of dots, one a cell, as large as
-the cell is dark: a halftone that is a vector drawing
+\paragraph{From \TeX{} to pixels and back.} A glyph is drawn as an
+array, then drawn again as a TikZ picture of dots, one a cell, each as
+large as the cell is dark. The result is a halftone that is a vector
+drawing
 (\cref{fig:python-art}, right):
 \begin{source}
 glyph = retex.compile(r"""\documentclass[border=4pt]{standalone}
@@ -259,26 +260,26 @@ reported, \verb|diagnostics|, \verb|errors|, \verb|log|, \verb|pages|,
 \subsection{How a build runs}
 
 \begin{itemize}
-  \item \textbf{In a temporary directory}: the auxiliary files, the log
-    and the PDF go there, and it is removed after the build (unless
+  \item A build runs in a temporary directory. The auxiliary files, the
+    log and the PDF go there, and it is removed after the build (unless
     \verb|keep_files|); a document given as text is written there as
     \meta{job}\file{.tex}.
-  \item \textbf{One at a time}: \TeX{} reads and writes files relative to
+  \item Builds run one at a time. \TeX{} reads and writes files relative to
     the current directory, so a build sets the process's current
     directory to the working directory while it runs, and puts it back
     after. Builds from several threads wait for each other. Python's
     other threads run during a build (it releases the GIL), but should
     not rely on the current directory meanwhile.
-  \item \textbf{On a thread of its own}, with the large stack \TeX's
-    recursion needs; an internal error in retex is reported as an error
+  \item A build runs on a thread of its own, with the large stack
+    \TeX's recursion needs; an internal error in retex is reported as an error
     (\verb|RetexError|, \verb|Error::Internal|), not a crash of the
     program.
-  \item \textbf{Without snapshots}: later passes run from the start
+  \item A build does not use snapshots. Later passes run from the start
     rather than from the snapshot of the preamble the program takes
     (\cref{sec:performance}), which forks a process; a build of several
     passes takes longer than with the program.
-  \item \textbf{The OpenDocument, HTML and Markdown outputs} need the
-    marks of the document's structure (\cref{sec:outputs}): the first of
+  \item The OpenDocument, HTML and Markdown outputs need the marks of
+    the document's structure (\cref{sec:outputs}), so the first of
     these conversions builds the document again with them; SVG converts
     the PDF itself.
 \end{itemize}
