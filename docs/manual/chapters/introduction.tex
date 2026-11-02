@@ -2,37 +2,37 @@
 \label{sec:introduction}
 
 retex is a \TeX{} engine. Given a \LaTeX{} document, it produces the PDF
-file that \prog{lualatex} would produce: it reads the same packages, the
+file that \prog{lualatex} would produce. It reads the same packages, the
 same fonts and the same hyphenation patterns from an installed \TeX{}
 Live, and on the documents we test its pages are identical to
-lualatex's, pixel for pixel, at 300\,dpi. It is a drop-in replacement:
-the same command-line options, the same log file, the same Lua\TeX{}
-behaviour that packages rely on, from \cs{directlua} to the node
-library~\cite{luatex}.
+lualatex's, pixel for pixel, at 300\,dpi. It can replace lualatex
+without other changes: it takes the same command-line options, writes
+the same log file, and has the same Lua\TeX{} behaviour that packages
+rely on, from \cs{directlua} to the node library~\cite{luatex}.
 
-Where it differs is everything around the typesetting:
+It differs from lualatex in what happens around the typesetting.
 \begin{itemize}
-  \item \textbf{It runs the passes itself.} Cross-references, tables of
+  \item It runs the passes itself. Cross-references, tables of
     contents, bibliographies and indexes settle in one command: retex
     reruns until the auxiliary files stop changing, and runs BibTeX,
     biber or makeindex in between when their inputs changed. It has its
     own implementations of those three programs, with the same output.
-  \item \textbf{It explains the errors.} Each error and warning comes
+  \item It explains the errors. Each error and warning comes
     with its file, line and source text, an explanation in words and,
     where it can, the fix (\enquote{did you mean \cs{textbf}?}); it
     reports all of them instead of stopping at the first.
-  \item \textbf{It is faster.} One pass takes a third to a half of
+  \item It is faster. One pass takes a third to a half of
     lualatex's time on most documents, and later passes resume after
     the preamble, so a full build is two to three times faster
     (\cref{sec:performance}).
-  \item \textbf{It goes further than PDF.} It reads SVG images and
-    writes SVG, OpenDocument, HTML and Markdown; it makes tagged,
-    accessible PDFs; it is a language server for editors; and it runs
-    entirely in a web browser.
+  \item It reads SVG images, and writes SVG, OpenDocument, HTML and
+    Markdown as well as PDF. It makes tagged, accessible PDFs. It is
+    also a language server for editors, and it runs entirely in a web
+    browser.
 \end{itemize}
 
 retex is written in Rust, from scratch. It is a clean-room
-reimplementation: no code of another \TeX{} implementation was read,
+reimplementation. No code of another \TeX{} implementation was read,
 whatever its license, and its behaviour comes from lualatex's output,
 Lua\TeX's documented Lua interface, published specifications, and the
 programs that Knuth published as books~\cite{texprogram}

@@ -26,7 +26,7 @@ macOS Intel & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permal
 \end{tabular}
 \end{center}
 Unpack the archive and put \file{retex} somewhere on your \var{PATH}. The
-macOS programs are not notarized: macOS refuses to start a downloaded
+macOS programs are not notarized, so macOS refuses to start a downloaded
 one until its quarantine flag is removed:
 \begin{shell}
 $ xattr -d com.apple.quarantine retex
@@ -64,16 +64,16 @@ it typesets as \TeX{} Live 2026's lualatex (Lua\TeX{} 1.24) does
 \subsection{Platforms}
 
 retex is developed and tested on Linux. \textbf{Windows and macOS
-support is experimental}: the programs are built and checked from Linux
+support is experimental}. The programs are built and checked from Linux
 only. Both compile, pass the linter and link; the Windows program passes
 the test suite and typesets the samples identically under Wine (except
 two that need makeindex, a Linux program there). Neither has been run on
-a real Windows or macOS machine yet: reports of what works and what
+a real Windows or macOS machine yet, and reports of what works and what
 does not are welcome. On Windows every pass runs from the start, as the
 preamble snapshot and the page checkpoints of \opt{--watch} need the
 \texttt{fork} system call.
 
 \begin{remark}
-No installation at all is needed to try retex: the browser editor
+Trying retex needs no installation: the browser editor
 (\cref{sec:browser}) runs it in a web page, with a \TeX{} tree of its own.
 \end{remark}

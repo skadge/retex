@@ -6,7 +6,7 @@ BibTeX~\cite{btxdoc} or biber~\cite{biber} to sort and format the
 references the document cites, makeindex~\cite{makeindex} to sort its
 index entries. retex runs them itself, between its passes, when their
 inputs changed, and it runs its own implementations of the three
-programs, in the same process: nothing else needs to be installed, and
+programs, in the same process. Nothing else needs to be installed, and
 bibliographies and indexes work in the browser too, where no program can
 be started.
 
@@ -18,11 +18,11 @@ A document that uses \cs{bibliographystyle} and \cs{bibliography} gets
 BibTeX when the citations, the style or the databases in its \file{.aux}
 file changed; a document that uses \pkg{biblatex} gets biber when its
 control file, \file{.bcf}, changed (or BibTeX, with biblatex's
-\texttt{backend=bibtex}). Nothing to configure: write the document as for
-lualatex, and compile it.
+\texttt{backend=bibtex}). There is nothing to configure: the document is
+written as for lualatex and compiled with retex.
 
 retex's BibTeX writes the same \file{.bbl} file as BibTeX 0.99d, byte for
-byte, with the same warnings: it reads the \file{.aux} file, parses the
+byte, with the same warnings. It reads the \file{.aux} file, parses the
 databases (macros, concatenation, \texttt{@preamble}, \texttt{@comment},
 the recovery from errors), runs the \file{.bst} style with its 37
 built-in functions~\cite{btxhak}, cross-references and
@@ -41,12 +41,12 @@ Collation Algorithm~\cite{uca} and the tailorings of the locales), labels
 uniqueness of names and lists (\texttt{uniquename}, \texttt{uniquelist},
 \texttt{singletitle}\dots), inheritance (\texttt{crossref},
 \texttt{xref}, \texttt{xdata}, sets), source maps, and the \file{.bbl}
-file of biblatex 3.21 as biber 2.21 writes it. Not done: biber's tool
-mode, other database formats (biblatexml, RIS, Zotero RDF, EndNote XML),
-remote databases, and validation of the data model. A document that
+file of biblatex 3.21 as biber 2.21 writes it. It does not implement
+biber's tool mode, other database formats (biblatexml, RIS, Zotero RDF,
+EndNote XML), remote databases, or validation of the data model. A document that
 needs one of those gets the installed \prog{biber}.
 
-How close are they? On the test cases of \cref{sec:bib-harness}, the
+On the test cases of \cref{sec:bib-harness}, the
 \file{.bbl} files are identical to those of BibTeX on all 1249 cases,
 and to those of biber on 148 of 149.
 
@@ -94,11 +94,11 @@ of keys and of entries that compare equal, the merging of pages into
 ranges, and the wrapping of lines. It reads the command-line options
 \texttt{-c}, \texttt{-g}, \texttt{-i}, \texttt{-l}, \texttt{-q},
 \texttt{-r}, \texttt{-s}, \texttt{-o}, \texttt{-t} and \texttt{-p}.
-Not done: \texttt{-L} (sorting by the locale) and \texttt{-T} (Thai), and
-the other index processors (xindy, mendex, upmendex): documents that ask
-for them get the installed programs.
+It does not implement \texttt{-L} (sorting by the locale) or \texttt{-T}
+(Thai), nor the other index processors (xindy, mendex, upmendex);
+documents that ask for them get the installed programs.
 
-The index of this manual is made by it: the entries of the options and
+retex's makeindex makes the index of this manual. The entries of the options and
 the environment variables are written by the environments that describe
 them (\file{retex-manual.sty}), and makeindex sorts them between two
 passes.
