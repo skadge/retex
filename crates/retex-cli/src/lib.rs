@@ -17,6 +17,7 @@ mod a11y;
 pub mod alloc;
 mod bib;
 mod cmdline;
+mod config;
 mod console;
 mod describe;
 mod embed;
@@ -26,6 +27,7 @@ mod json;
 mod lsp;
 mod mainfile;
 mod minted;
+mod packages;
 #[cfg(unix)]
 mod pages;
 mod pdfout;
@@ -223,6 +225,9 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
             // which matters to the checks of openout_any.
             if let Some(d) = &opts.output_dir {
                 k.set_output_directory(Some(d.to_string_lossy().into_owned()));
+            }
+            if !installed_tree {
+                texlive::install_hook(&mut k);
             }
             engine.kpse = Some(retex_kpath::shared(k));
         }
@@ -514,6 +519,8 @@ retex: compiles LaTeX documents to PDF, a drop-in for lualatex
 Usage: retex [options] file.tex
        retex profile [options] file.tex     where the time goes
        retex explain '\\name'... [file.tex]   what commands are, where defined
+       retex packages list|which|install|update|prune   downloaded packages
+       retex config [--global] KEY [VALUE]  settings (packages.download)
 
 Examples:
   retex paper.tex                compile, with as many passes as needed
@@ -542,6 +549,7 @@ Build:
   -draftmode             typeset without writing the PDF
   --tl=YEAR              the TeX Live year (default: the installed TeX
                          Live's; another year is not possible yet)
+  --offline              never download missing TeX Live packages
 Files:
   -output-directory=DIR  write all output files to DIR
   -jobname=NAME          name of the output files
@@ -581,7 +589,7 @@ for retex (-kpathsea-debug, -mktex, ...) are ignored. Options may be
 abbreviated, and a value may follow as the next argument.
 
 Environment: NO_COLOR, CLICOLOR_FORCE, RETEX_HINTS=0|all, RETEX_CACHE,
-RETEX_TL=YEAR, SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
+RETEX_TL=YEAR, RETEX_OFFLINE=1, RETEX_REPOSITORY, SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
 RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
 RETEX_CHECKPOINT_MS=N (the least time between page checkpoints of --watch).
 ";
@@ -1900,6 +1908,13 @@ fn run_main() -> ExitCode {
     if raw.first().is_some_and(|a| a == "lsp") && raw[1..].iter().all(|a| a.starts_with("--")) {
         return lsp::run();
     }
+    if !invoked_as.starts_with("lua") {
+        match raw.first().map(String::as_str) {
+            Some("config") => return config::run(&raw[1..]),
+            Some("packages") => return packages::run(&raw[1..]),
+            _ => {}
+        }
+    }
     let command = cmdline::subcommand(&mut raw, &invoked_as);
     let mut args = match parse_args(raw.into_iter()) {
         Ok(a) => a,
@@ -2059,6 +2074,17 @@ fn run_main() -> ExitCode {
                     }
                 }
                 texlive::set(s);
+                let policy = texlive::decide_policy(args.offline, !friendly);
+                if friendly {
+                    texlive::enable_top_up();
+                    if args.verbose {
+                        eprintln!("retex: package downloads: {}", policy.describe());
+                        if let Some(l) = texlive::tree().as_ref().and_then(texlive::downloaded_line)
+                        {
+                            eprintln!("retex: {l}");
+                        }
+                    }
+                }
             }
             Err(e) => {
                 eprintln!("retex: {e}");
@@ -2143,10 +2169,22 @@ fn version_text(
     } else {
         format!("{}; ", parts.join(", "))
     };
-    let texlive = match request.and_then(|r| retex_texlive::Selection::choose(r, installed)) {
-        Ok(s) => s.to_string(),
+    let mut texlive = match request.and_then(|r| retex_texlive::Selection::choose(r, installed)) {
+        Ok(s) => {
+            let line = s.to_string();
+            texlive::set(s);
+            line
+        }
         Err(e) => format!("TeX Live: {e}"),
     };
+    texlive.push_str(&format!(
+        "\npackage downloads: {}",
+        texlive::decide_policy(false, false).describe()
+    ));
+    if let Some(line) = texlive::tree().as_ref().and_then(texlive::downloaded_line) {
+        texlive.push('\n');
+        texlive.push_str(&line);
+    }
     format!(
         "retex {} ({tex}LuaTeX 1.22 compatible)\n{texlive}",
         env!("CARGO_PKG_VERSION")

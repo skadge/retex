@@ -8,13 +8,20 @@ open: system installations, several TeX Live years, reproducibility,
 the format, fonts, and the user interface.
 
 Implementation (branch `auto-download`): section 5 (`--tl`, `RETEX_TL`,
-the year's reporting) and the offline part of phase 1: the index is
-built from an uncompressed `texlive.tlpdb` found at
-`<cache-root>/texlive/<year>/tlpdb/texlive.tlpdb` (the repository's) or
-in the installed tree's `tlpkg/` (installed packages only), and the
-missing-file message names the package and the system's command. Fetching
-and verifying the tlpdb is not implemented: it waits on the dependencies
-(HTTP client, xz, OpenPGP; open question 2).
+the year's reporting); phase 1 (the signed tlpdb fetched and cached,
+its index with a binary form, the missing-file messages); and phase 2's
+top-up mode: install on a lookup miss into `texlive/<system year>/`,
+searched after the system tree, atomic installs under a lock file,
+`--offline`, `RETEX_OFFLINE` and the setting `packages.download` in
+`retex.toml` (`retex config`), `retex packages list/which/install/update/prune`,
+off under `--compat`. All of the network code is behind the cargo
+feature `download`. The signature check is retex's own
+(`retex-texlive/src/openpgp.rs`): TeX Live signs with a version 4 RSA
+subkey, SHA-512, in a text-mode signature. Not done yet: refreshing the
+current year's tlpdb daily and updating installed packages with it
+(`update` refreshes the tlpdb only), the first-download paragraph, the
+library and Python options, the JSON `package`/`install` fields of the
+missing-file diagnostic.
 
 Sources used: the tlmgr manual, the TeX Live guide, the layout of tlnet
 and of the historic archive (observed with HEAD requests on 2026-11-02),

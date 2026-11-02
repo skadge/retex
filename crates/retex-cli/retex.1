@@ -33,6 +33,15 @@ and readable messages
 .BI \e NAME\fR.\|.\|.
 .RI [ TEXNAME [ \fB.tex\fP ]]
 .br
+.B retex packages
+.BR list | which | install | update | prune
+.RI [ ARGS ]
+.br
+.B retex config
+.RB [ \-\-global ]
+.I KEY
+.RI [ VALUE ]
+.br
 .B retex \-\-luaonly
 .I FILE
 .RI [ ARGS ]
@@ -158,6 +167,49 @@ saved and shows its errors and warnings with their fixes, and the
 hints about the source as it is edited.
 Options after it are ignored
 .RB ( \-\-stdio ).
+.TP
+.B packages
+The \*(TX Live packages retex downloaded (see
+.BR "PACKAGE DOWNLOADS" ):
+.B list
+shows them;
+.BI which " FILE" .\|.\|.
+names the package of each file and whether it is installed in the
+system's \*(TX Live, downloaded, or not installed;
+.BI install " PACKAGE" | FILE .\|.\|.
+downloads packages now (to prepare a CI cache, for example);
+.B update
+downloads the year's package database again;
+.B prune
+removes the packages that the system's \*(TX Live now has
+.RB ( \-\-all :
+every one).
+.B \-\-tl=\fIYEAR\fR
+and
+.B \-\-offline
+are taken as for a build.
+.TP
+.B config
+Show or change the user's settings (see
+.BR FILES ):
+.BI "retex config" " KEY"
+prints the value,
+.BI "retex config" " KEY VALUE"
+sets it,
+.BI "retex config \-\-unset" " KEY"
+removes it,
+.B "retex config \-\-list"
+lists them;
+.B \-\-global
+is accepted (the settings are the user's).
+The settings are
+.B packages.download
+.RB ( auto ,
+the default, or
+.BR never )
+and
+.B packages.repository
+(a URL or a directory with \*(TX Live's repository layout).
 .\"=====================================================================
 .SH OPTIONS
 Options may start with one dash or two, may be abbreviated to a unique
@@ -256,6 +308,12 @@ A year other than the installed \*(TX Live's is an error for now.
 and
 .B \-\-verbose
 name the year, the tree and the reason.
+.TP
+.B \-\-offline
+Never download \*(TX Live packages (also
+.BR RETEX_OFFLINE=1 ;
+see
+.BR "PACKAGE DOWNLOADS" ).
 .TP
 .BR \-\-color= { auto , always , never }
 Colour the messages and the reports of the commands:
@@ -485,6 +543,32 @@ options (editors, latexmk, CI); see
 .BR \-\-tl ,
 which wins.
 .TP
+.B RETEX_OFFLINE
+Set to
+.B 1
+(any value but
+.B 0
+or empty), never download \*(TX Live packages, as
+.BR \-\-offline .
+.TP
+.B RETEX_REPOSITORY
+The \*(TX Live repository packages are downloaded from: a URL
+.RB ( https:// ,
+.BR file:// )
+or a directory with its layout
+.RB ( tlpkg/ ,
+.BR archive/ );
+it wins over the setting
+.BR packages.repository .
+.TP
+.B RETEX_CONFIG
+The configuration file to read instead of the user's.
+.TP
+.B RETEX_TEXLIVE_KEYRING
+An OpenPGP keyring (binary) whose keys sign the repository's package
+database, instead of the \*(TX Live key built into retex: for a private
+repository signed with another key.
+.TP
 .B RETEX_BIB
 .B external
 runs the installed
@@ -548,6 +632,53 @@ The log file and the auxiliary files of the document, by default.
 .TP
 .BI ~/.cache/retex/ VERSION /lualatex.fmt
 The LaTeX format, built at the first run.
+.TP
+.BI ~/.cache/retex/texlive/ YEAR /
+The \*(TX Live packages downloaded for that year, with the year's
+package database (inside
+.B RETEX_CACHE
+when it is set).
+.TP
+.B ~/.config/retex/retex.toml
+The user's settings
+.RB ( "retex config" ;
+.B $XDG_CONFIG_HOME/retex/retex.toml
+when that is set; on macOS
+.BR "~/Library/Application Support/retex/retex.toml" ,
+on Windows
+.BR %APPDATA%\eretex\eretex.toml ):
+.RS
+.nf
+[packages]
+download = "never"    # or "auto", the default
+.fi
+.RE
+.\"=====================================================================
+.SH "PACKAGE DOWNLOADS"
+When the document needs a file that the installed \*(TX Live lacks,
+retex downloads the \*(TX Live package that holds it, of the same year,
+from \*(TX Live's repository (the year's
+.B tlnet\-final
+for a past year, tlnet for the current one), says so on one line, and
+goes on: the file is found in the same run.
+The package database is checked against \*(TX Live's signature and each
+package against its checksum; only the packages' run-time files are
+installed, in
+.BI ~/.cache/retex/texlive/ YEAR /\fR,
+which is searched after the whole search path of the installed \*(TX Live,
+so it never hides one of its files.
+A run downloads at most 200 MB.
+Downloads are off with
+.BR \-\-offline ,
+.BR RETEX_OFFLINE ,
+.B "retex config packages.download never"
+(in this order of precedence), and in the compatibility mode;
+.B \-\-version
+and
+.B \-\-verbose
+say whether they are on and why.
+Packages already downloaded are used in every case but the
+compatibility mode.
 .\"=====================================================================
 .SH "EXIT STATUS"
 0 if the document was typeset without errors, 1 if there were errors

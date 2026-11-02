@@ -90,13 +90,10 @@ error: package `xepersian` not found
 \end{shell}
 The command is \prog{apt} on Debian and Ubuntu, \verb|dnf install 'tex(file)'|
 on Fedora, \prog{pacman} on Arch, and \prog{tlmgr} for a \TeX{} Live
-installed with TUG's installer (MacTeX included). retex reads the
-database of \TeX{} Live's repository from
-\file{texlive/<year>/tlpdb/texlive.tlpdb} in its cache directory: next
-to the version directories, or inside \var{RETEX_CACHE} when it is set.
-retex does not download it yet; the uncompressed
-\file{tlpkg/texlive.tlpdb} of a mirror (\file{texlive.tlpdb.xz},
-unpacked) can be put there by hand. A \TeX{} Live installed with TUG's
+installed with TUG's installer (MacTeX included). retex downloads
+the database with the first missing package (\cref{sec:packages}); this
+message appears when downloads are off or the download failed. A
+\TeX{} Live installed with TUG's
 installer has its own database, of the installed packages only, which
 names the package of an installed file that has gone missing. Without a
 database, the message names \verb|tlmgr search --global --file|.

@@ -126,6 +126,8 @@ pub struct Args {
     pub compat: bool,
     /// `--tl=YEAR`: the TeX Live year, as given.
     pub tl: Option<String>,
+    /// `--offline`: never download TeX Live packages.
+    pub offline: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
     /// `--message-format`; `None`: as `-file-line-error` says.
@@ -251,6 +253,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
     ("tl", Arg::Required),
+    ("offline", Arg::No),
 ];
 
 /// The option named `key`: an exact name, or the only one it is a prefix
@@ -420,6 +423,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "no-aux-dir" => a.no_aux_dir = true,
         "stacks" => a.stacks = value,
         "tl" => a.tl = value,
+        "offline" => a.offline = true,
         "compat" => match v().as_str() {
             "lualatex" | "luatex" => a.compat = true,
             other => {

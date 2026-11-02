@@ -11,12 +11,14 @@ gpg --homedir "$G" --batch --import test-key.sec.asc 2>/dev/null
 rm -rf repo
 mkdir -p repo/tlpkg repo/archive
 W=$(mktemp -d)
-mkdir -p "$W/RELOC/tex/latex/demo" "$W/RELOC/doc/latex/demo" "$W/tlpkg/tlpobj"
-printf '\\ProvidesPackage{demo}[2025/01/01]\n\\def\\demo{Demo}\n' > "$W/RELOC/tex/latex/demo/demo.sty"
-printf 'demo.cfg\n' > "$W/RELOC/tex/latex/demo/demo.cfg"
-printf 'documentation\n' > "$W/RELOC/doc/latex/demo/README"
+# As in TeX Live's archives of relocatable packages: paths relative to
+# texmf-dist, and the package's tlpobj.
+mkdir -p "$W/tex/latex/demo" "$W/doc/latex/demo" "$W/tlpkg/tlpobj"
+printf '\\ProvidesPackage{demo}[2025/01/01]\n\\def\\demo{Demo}\n' > "$W/tex/latex/demo/demo.sty"
+printf 'demo.cfg\n' > "$W/tex/latex/demo/demo.cfg"
+printf 'documentation\n' > "$W/doc/latex/demo/README"
 printf 'name demo\n' > "$W/tlpkg/tlpobj/demo.tlpobj"
-(cd "$W" && tar --owner=0 --group=0 --mtime=2025-01-01 -cf - RELOC tlpkg | xz -9 > archive.tar.xz)
+(cd "$W" && tar --owner=0 --group=0 --mtime=2025-01-01 -cf - tex doc tlpkg | xz -9 > archive.tar.xz)
 cp "$W/archive.tar.xz" repo/archive/demo.tar.xz
 cp "$W/archive.tar.xz" repo/archive/broken.tar.xz
 rm -rf "$W"

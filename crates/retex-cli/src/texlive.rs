@@ -2,13 +2,16 @@
 //! (`retex_texlive::year`), chosen once at the start of the program and
 //! reported by `--version`, `--verbose`, the log's header and the JSON
 //! `finished` record; and what TeX Live's package database says about a
-//! file that is missing ([`missing_file`]).
+//! file that is missing ([`missing_file`]); whether missing packages are
+//! downloaded ([`Policy`]), and the lookup hook that downloads them into
+//! retex's tree of the year ([`install_hook`]).
 
 use std::sync::OnceLock;
 
 use retex_texlive::year::{self, Request, Selection};
 
 use crate::cmdline::Args;
+use retex_texlive::Tree;
 
 static SELECTION: OnceLock<Selection> = OnceLock::new();
 
@@ -78,15 +81,6 @@ pub enum Missing {
     Unknown,
 }
 
-/// The repository database of `year`, when retex has one:
-/// `<cache>/texlive/<year>/tlpdb/texlive.tlpdb` (the network
-/// repository's, which lists every package of the year).
-fn repository_tlpdb(year: u16) -> std::path::PathBuf {
-    crate::texlive_cache()
-        .join(year.to_string())
-        .join("tlpdb/texlive.tlpdb")
-}
-
 /// Looks `name` (a file `\input` or `\usepackage` asked for) up in TeX
 /// Live's package database: the repository's, which lists every
 /// package of the year, else the installed TeX Live's
@@ -116,7 +110,8 @@ pub fn missing_file(name: &str) -> Missing {
             .ok()
             .map(|text| Index::parse(&text))
     };
-    if let Some(index) = REPOSITORY.get_or_init(|| read(&repository_tlpdb(year)))
+    if let Some(index) =
+        REPOSITORY.get_or_init(|| retex_texlive::Tree::new(&crate::texlive_cache(), year).index())
         && index.release().is_none_or(|r| r == year)
     {
         let Some(hit) = index.find(&path, &names) else {
@@ -129,7 +124,7 @@ pub fn missing_file(name: &str) -> Missing {
             "{file} is in the TeX Live package `{}`",
             hit.package
         )];
-        let help = match system.install(file, hit.package, hit.collection) {
+        let mut help = match system.install(file, hit.package, hit.collection) {
             Some((cmd, Some(remark))) => {
                 vec![format!("install it: `{cmd}` ({remark})")]
             }
@@ -139,6 +134,13 @@ pub fn missing_file(name: &str) -> Missing {
                 hit.package
             )],
         };
+        let p = policy();
+        if !p.enabled && sel.tree.is_some() {
+            help.push(format!(
+                "or let retex download it: package downloads are {}",
+                p.describe()
+            ));
+        }
         return Missing::Package { notes, help };
     }
     if let Some(tree) = &sel.tree {
@@ -164,4 +166,334 @@ pub fn missing_file(name: &str) -> Missing {
         }
     }
     Missing::Unknown
+}
+
+/// Whether missing TeX Live packages are downloaded in this run, and why.
+#[derive(Debug, Clone)]
+pub struct Policy {
+    /// Downloads are on.
+    pub enabled: bool,
+    /// Where the choice comes from: `default`, `--offline`,
+    /// `RETEX_OFFLINE`, `--compat`, the configuration file, `not
+    /// compiled in`.
+    pub source: String,
+}
+
+impl Policy {
+    /// `on (default)`, `off (from --offline)`, `not compiled in`.
+    pub fn describe(&self) -> String {
+        if self.source == "not compiled in" {
+            return self.source.clone();
+        }
+        let state = if self.enabled { "on" } else { "off" };
+        if self.source == "default" {
+            format!("{state} (default)")
+        } else {
+            format!("{state} (from {})", self.source)
+        }
+    }
+}
+
+static POLICY: OnceLock<Policy> = OnceLock::new();
+
+/// Decides whether this run downloads packages: `--offline` and
+/// `RETEX_OFFLINE` turn it off, then the configuration file
+/// (`packages.download`) decides, else it is on; the compatibility mode
+/// never downloads (lualatex does not).
+pub fn decide_policy(offline: bool, compat: bool) -> Policy {
+    let p = if !cfg!(feature = "download") {
+        Policy {
+            enabled: false,
+            source: "not compiled in".to_owned(),
+        }
+    } else if offline {
+        Policy {
+            enabled: false,
+            source: "--offline".to_owned(),
+        }
+    } else if std::env::var("RETEX_OFFLINE").is_ok_and(|v| !v.is_empty() && v != "0") {
+        Policy {
+            enabled: false,
+            source: "RETEX_OFFLINE".to_owned(),
+        }
+    } else if compat {
+        Policy {
+            enabled: false,
+            source: "--compat".to_owned(),
+        }
+    } else if let Some(v) = crate::config::get("packages.download") {
+        let file = crate::config::path().map_or_else(String::new, |p| p.display().to_string());
+        Policy {
+            enabled: v != "never",
+            source: file,
+        }
+    } else {
+        Policy {
+            enabled: true,
+            source: "default".to_owned(),
+        }
+    };
+    let _ = POLICY.set(p.clone());
+    p
+}
+
+/// The run's policy (decided with the defaults if not yet).
+pub fn policy() -> Policy {
+    POLICY
+        .get()
+        .cloned()
+        .unwrap_or_else(|| decide_policy(false, false))
+}
+
+/// retex's tree of the year in use, when there is a system TeX Live of
+/// that year (top-up mode).
+pub fn tree() -> Option<Tree> {
+    let s = get()?;
+    s.tree.as_ref()?;
+    Some(Tree::new(&crate::texlive_cache(), s.year))
+}
+
+/// `packages downloaded for TeX Live 2025: DIR (3 packages, 2.1 MB)`,
+/// when there are any.
+pub fn downloaded_line(tree: &Tree) -> Option<String> {
+    let list = tree.installed();
+    if list.is_empty() {
+        return None;
+    }
+    let bytes: u64 = list.iter().map(|p| p.bytes).sum();
+    Some(format!(
+        "packages downloaded for TeX Live {}: {} ({} package{}, {})",
+        tree.year(),
+        tree.root().display(),
+        list.len(),
+        if list.len() == 1 { "" } else { "s" },
+        human_size(bytes)
+    ))
+}
+
+/// `1.2 MB`, `45 KB`.
+pub fn human_size(bytes: u64) -> String {
+    if bytes >= 1_000_000 {
+        format!("{:.1} MB", bytes as f64 / 1e6)
+    } else {
+        format!("{} KB", bytes.div_ceil(1000))
+    }
+}
+
+/// The repository packages of `year` come from: `RETEX_REPOSITORY`, else
+/// `packages.repository` of the configuration file.
+#[cfg(feature = "download")]
+pub fn configured_repository() -> Option<String> {
+    std::env::var("RETEX_REPOSITORY")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| crate::config::get("packages.repository"))
+}
+
+/// The most a run downloads, in bytes (`docs/design/package-download.md`,
+/// section 3): probes of names that exist in TeX Live must not fetch
+/// without end.
+#[cfg(feature = "download")]
+const RUN_LIMIT: u64 = 200_000_000;
+
+/// The state of the download hook in this process.
+#[cfg(feature = "download")]
+struct State {
+    tree: Tree,
+    /// The index, once loaded (`Some(None)`: there is none).
+    index: Option<Option<retex_texlive::Index>>,
+    /// Whether the database was fetched in this run already.
+    fetched: bool,
+    /// Packages that failed to install in this run.
+    failed: std::collections::HashSet<String>,
+    downloaded: u64,
+    limit_reported: bool,
+}
+
+#[cfg(feature = "download")]
+static STATE: std::sync::Mutex<Option<State>> = std::sync::Mutex::new(None);
+
+/// Tells the user what is downloaded: a line on stderr, or a
+/// `package-download` record with `--message-format=json`.
+#[cfg(feature = "download")]
+fn notice(package: Option<&str>, year: u16, bytes: u64, file: &str, from: &str) {
+    if crate::report::config().format == crate::report::Format::Json {
+        crate::json::Object::new("package-download")
+            .opt_str("package", package)
+            .num("year", Some(f64::from(year)))
+            .num("bytes", Some(bytes as f64))
+            .str("file", file)
+            .str("repository", from)
+            .emit();
+        return;
+    }
+    let _hold = crate::progress::hold(false);
+    match package {
+        Some(p) => eprintln!(
+            "retex: downloading TeX Live package `{p}` ({}) for {file} from {from}; \
+             --offline never downloads packages",
+            human_size(bytes)
+        ),
+        None => eprintln!(
+            "retex: downloading the package database of TeX Live {year} from {from}; \
+             --offline never downloads packages"
+        ),
+    }
+}
+
+#[cfg(feature = "download")]
+fn warn(message: String) {
+    let _hold = crate::progress::hold(false);
+    crate::report::early(&retex_engine::diag::Diagnostic::new(
+        retex_engine::diag::Severity::Warning,
+        message,
+    ));
+}
+
+/// Fetches the package database of `tree`'s year, saying so.
+#[cfg(feature = "download")]
+pub fn fetch_tlpdb(tree: &Tree) -> Result<retex_texlive::Index, retex_texlive::tree::Error> {
+    use retex_texlive::repo::Repository;
+    let repos = Repository::for_year(
+        tree.year(),
+        retex_texlive::DEFAULT_YEAR,
+        configured_repository().as_deref(),
+    );
+    let keys = match std::env::var_os("RETEX_TEXLIVE_KEYRING") {
+        Some(p) => std::fs::read(&p)
+            .map(|b| retex_texlive::openpgp::parse_keyring(&b))
+            .unwrap_or_default(),
+        None => retex_texlive::openpgp::texlive_keys(),
+    };
+    let from = repos.first().map_or("", |r| r.base());
+    notice(None, tree.year(), 0, "texlive.tlpdb", from);
+    tree.fetch_tlpdb(&repos, &keys)
+}
+
+/// Installs `package` in `tree` from the repository its database came
+/// from, saying so.
+#[cfg(feature = "download")]
+pub fn install(
+    tree: &Tree,
+    index: &retex_texlive::Index,
+    package: &str,
+    file: &str,
+) -> Result<u64, retex_texlive::tree::Error> {
+    use retex_texlive::repo::Repository;
+    let base = tree
+        .repository()
+        .or_else(configured_repository)
+        .unwrap_or_else(|| retex_texlive::repo::TLNET.to_owned());
+    let repo = Repository::new(&base);
+    let size = index.package(package).map_or(0, |p| p.size);
+    notice(Some(package), tree.year(), size, file, repo.base());
+    // A mirror behind the redirector may be out of step: once more.
+    tree.install(index, package, &repo)
+        .or_else(|_| tree.install(index, package, &repo))
+}
+
+static TOP_UP: OnceLock<()> = OnceLock::new();
+
+/// Turns on top-up mode for the engines of this process (the default
+/// output mode; never in the compatibility mode).
+pub fn enable_top_up() {
+    let _ = TOP_UP.set(());
+}
+
+/// Sets the lookup hook of `kpse` that takes files from retex's tree of
+/// the year, and downloads their packages when downloads are on (in
+/// top-up mode only).
+pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
+    if TOP_UP.get().is_none() {
+        return;
+    }
+    let Some(tree) = tree() else { return };
+    #[cfg(feature = "download")]
+    {
+        let enabled = policy().enabled;
+        {
+            let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+            if st.is_none() {
+                *st = Some(State {
+                    tree,
+                    index: None,
+                    fetched: false,
+                    failed: Default::default(),
+                    downloaded: 0,
+                    limit_reported: false,
+                });
+            }
+        }
+        kpse.set_miss_hook(Box::new(move |miss| {
+            let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
+            let st = guard.as_mut()?;
+            if st.index.is_none() {
+                st.index = Some(st.tree.index());
+            }
+            if matches!(st.index, Some(None)) && enabled && !st.fetched {
+                st.fetched = true;
+                match fetch_tlpdb(&st.tree) {
+                    Ok(i) => st.index = Some(Some(i)),
+                    Err(e) => warn(format!(
+                        "cannot download TeX Live {}'s package database: {e}",
+                        st.tree.year()
+                    )),
+                }
+            }
+            let index = st.index.as_ref()?.as_ref()?;
+            let hit = index.find(miss.dist_path, miss.candidates)?;
+            let file = st.tree.file(&hit.path);
+            if file.is_file() {
+                return Some(file);
+            }
+            if !enabled || st.failed.contains(hit.package) {
+                return None;
+            }
+            let package = hit.package.to_owned();
+            let name = hit.path.rsplit('/').next().unwrap_or(miss.name).to_owned();
+            if st.downloaded >= RUN_LIMIT {
+                if !st.limit_reported {
+                    st.limit_reported = true;
+                    warn(format!(
+                        "retex downloaded {} of TeX Live packages in this run, its limit; \
+                         `{package}` (for {name}) and later ones are not downloaded \
+                         (`retex packages install {package}` installs it)",
+                        human_size(st.downloaded)
+                    ));
+                }
+                return None;
+            }
+            match install(&st.tree, index, &package, &name) {
+                Ok(n) => {
+                    st.downloaded += n;
+                    if file.is_file() {
+                        return Some(file);
+                    }
+                    warn(format!(
+                        "TeX Live package `{package}` is installed in {}, but has no {}",
+                        st.tree.root().display(),
+                        file.display()
+                    ));
+                    st.failed.insert(package);
+                    None
+                }
+                Err(e) => {
+                    warn(format!("cannot install TeX Live package `{package}`: {e}"));
+                    st.failed.insert(package);
+                    None
+                }
+            }
+        }));
+    }
+    #[cfg(not(feature = "download"))]
+    {
+        // Packages installed by a retex with downloads are still found.
+        let mut index: Option<Option<retex_texlive::Index>> = None;
+        kpse.set_miss_hook(Box::new(move |miss| {
+            let index = index.get_or_insert_with(|| tree.index()).as_ref()?;
+            let hit = index.find(miss.dist_path, miss.candidates)?;
+            let file = tree.file(&hit.path);
+            file.is_file().then_some(file)
+        }));
+    }
 }

@@ -19,6 +19,23 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   programs that run retex without passing it options: editors,
   latexmk, the language server, CI scripts.
 \end{variable}
+\begin{variable}{RETEX_OFFLINE}
+  Any value but \texttt{0} (or empty): never download \TeX{} Live
+  packages, as \opt{--offline} (\cref{sec:packages}).
+\end{variable}
+\begin{variable}{RETEX_REPOSITORY}
+  The \TeX{} Live repository packages come from: an \texttt{https://}
+  or \texttt{file://} URL, or a directory with \file{tlpkg/} and
+  \file{archive/}. It wins over the setting \texttt{packages.repository}.
+\end{variable}
+\begin{variable}{RETEX_CONFIG}
+  The settings file to read instead of \file{~/.config/retex/retex.toml}.
+\end{variable}
+\begin{variable}{RETEX_TEXLIVE_KEYRING}
+  A binary OpenPGP keyring with the keys that sign the repository's
+  package database, instead of \TeX{} Live's key, which is built into
+  retex: for a private repository signed with a key of its own.
+\end{variable}
 \begin{variable}{RETEX_BIB}
   \texttt{external} runs the installed \prog{bibtex} and \prog{biber}
   instead of retex's own (\cref{sec:bib}).
@@ -82,6 +99,14 @@ the page checkpoints of \opt{--watch} (150 by default).
 \file{<cache>/lualatex.fmt} & the \LaTeX{} format, built at the first
   run, and again when \TeX{} Live or its \LaTeX{} kernel changes\\
 \file{<cache>/figures/} & the figure cache (\cref{sec:figure-cache})\\
+\file{<cache>/../texlive/<year>/} & the \TeX{} Live packages downloaded
+  for a year, and its package database (\cref{sec:packages}); inside
+  \var{RETEX_CACHE} when it is set\\
+\file{~/.config/retex/retex.toml} & the settings (\texttt{retex config},
+  \cref{sec:packages}): \texttt{\$XDG\_CONFIG\_HOME/retex/retex.toml}
+  when that is set, \file{~/Library/Application Support/retex/retex.toml}
+  on macOS, \texttt{\%APPDATA\%\textbackslash retex\textbackslash retex.toml}
+  on Windows\\
 \bottomrule
 \end{tabularx}
 \end{center}

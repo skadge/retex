@@ -7,6 +7,8 @@ retex [options] \first-line
 retex [options] &format [args]
 retex profile [options] file[.tex]
 retex explain [options] \name... [file[.tex]]
+retex packages list|which|install|update|prune [args]
+retex config [--global] key [value]
 retex lsp
 retex --luaonly file [args]
 \end{shell}
@@ -15,8 +17,8 @@ retex typesets the \LaTeX{} (or plain \TeX) document \meta{file} into
 arguments are a line of input; if it begins with \texttt{\&}, the next
 word names the format to use, as with \prog{luatex}. When retex runs
 under its own name and the first argument is \texttt{profile},
-\texttt{explain} or \texttt{lsp}, it is a command
-(\cref{sec:looking-inside,sec:lsp}).
+\texttt{explain}, \texttt{lsp}, \texttt{packages} or \texttt{config},
+it is a command (\cref{sec:looking-inside,sec:lsp,sec:packages}).
 
 Options may start with one dash or two, may be abbreviated to a unique
 prefix, and take their value after \texttt{=} or as the next argument.
@@ -77,6 +79,10 @@ ignored, and unknown options are reported and skipped.
 \end{option}
 \begin{option}{-draftmode}
   Typeset without writing the PDF.
+\end{option}
+\begin{option}{--offline}
+  Never download missing \TeX{} Live packages (\cref{sec:packages}); also
+  \var{RETEX_OFFLINE}.
 \end{option}
 \begin{option}{--tl=YEAR}
   The \TeX{} Live year to use; also \var{RETEX_TL}, for programs that

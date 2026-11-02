@@ -319,9 +319,14 @@ impl Tree {
                 .map_err(bad)?
                 .to_string_lossy()
                 .replace('\\', "/");
-            let path = match name.strip_prefix("RELOC/") {
-                Some(rest) => format!("texmf-dist/{rest}"),
-                None => name,
+            // Relocatable packages (most) have their files relative to
+            // texmf-dist (`tex/latex/...`), others `texmf-dist/...`.
+            let path = if let Some(rest) = name.strip_prefix("RELOC/") {
+                format!("texmf-dist/{rest}")
+            } else if name.starts_with("texmf-dist/") {
+                name
+            } else {
+                format!("texmf-dist/{name}")
             };
             // Only the run-time files the database lists: never
             // binaries, documentation or paths outside the tree.

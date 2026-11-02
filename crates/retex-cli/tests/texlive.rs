@@ -56,6 +56,9 @@ fn retex(d: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
         .env("TEXMFCNF", d.join("tl/texmf-dist/web2c"))
         .env("RETEX_CACHE", d.join("cache"))
         .env("RETEX_NO_SNAPSHOT", "1")
+        .env("RETEX_CONFIG", d.join("retex.toml"))
+        .env("RETEX_OFFLINE", "1")
+        .env_remove("RETEX_REPOSITORY")
         .env_remove("RETEX_TL")
         .env_remove("TEXINPUTS")
         .current_dir(d.join("work"))
@@ -341,5 +344,241 @@ fn a_file_missing_from_an_installed_package() {
         err.contains("tlmgr search --global --file nosuch.sty"),
         "{err}"
     );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The test repository of retex-texlive (`testdata/make-repo.sh`): TeX
+/// Live 2025's layout with the package `demo` (`demo.sty`, `demo.cfg`)
+/// and `broken` (whose checksum does not match), signed with a test key.
+fn online(d: &Path) -> Vec<(&'static str, String)> {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-texlive/testdata");
+    vec![
+        ("RETEX_OFFLINE", "0".to_owned()),
+        ("RETEX_REPOSITORY", data.join("repo").display().to_string()),
+        (
+            "RETEX_TEXLIVE_KEYRING",
+            data.join("test-key.gpg").display().to_string(),
+        ),
+        ("RETEX_CONFIG", d.join("retex.toml").display().to_string()),
+    ]
+}
+
+fn env_refs<'a>(v: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+    v.iter().map(|(k, v)| (*k, v.as_str())).collect()
+}
+
+fn build(d: &Path, file: &str, extra: &[&str], env: &[(&str, &str)]) -> (bool, String) {
+    std::fs::write(
+        d.join("work/use.tex"),
+        format!("\\def\\ProvidesPackage#1[#2]{{}}\\input {file}\\message{{[ok]}}\\end\n"),
+    )
+    .unwrap();
+    let mut args = vec!["--no-aux-dir", "--color=never", "-fmt=mini"];
+    args.extend_from_slice(extra);
+    args.push("use.tex");
+    let out = retex(d, &args, env);
+    let err = String::from_utf8_lossy(&out.stderr)
+        .replace('│', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (out.status.success(), err)
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn a_missing_package_is_downloaded() {
+    let d = tree("download", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(ok, "{err}");
+    assert!(
+        err.contains("retex: downloading the package database of TeX Live 2025 from"),
+        "{err}"
+    );
+    assert!(
+        err.contains("retex: downloading TeX Live package `demo` (1 KB) for demo.sty from"),
+        "{err}"
+    );
+    assert!(err.contains("--offline never downloads packages"), "{err}");
+    let sty = d.join("cache/texlive/2025/texmf-dist/tex/latex/demo/demo.sty");
+    assert!(sty.is_file());
+    // Found without a download now, also offline, and another file of the
+    // package without another download.
+    let (ok, err) = build(&d, "demo.cfg", &[], &env);
+    assert!(ok && !err.contains("downloading"), "{err}");
+    let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
+    assert!(ok && !err.contains("downloading"), "{err}");
+    // The compatibility mode looks only where lualatex does.
+    let (ok, _) = build(&d, "demo.sty", &["--compat=lualatex"], &env);
+    assert!(!ok);
+
+    let out = retex(&d, &["--version"], &env);
+    let version = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        version.contains("\npackage downloads: on (default)\n"),
+        "{version}"
+    );
+    assert!(
+        version.contains("packages downloaded for TeX Live 2025: ")
+            && version.contains("(1 package, 1 KB)"),
+        "{version}"
+    );
+
+    // A package whose archive does not match the database.
+    std::fs::write(d.join("work/broken.tex"), "\\input broken.sty \\end\n").unwrap();
+    let (ok, err) = build(&d, "broken.sty", &[], &env);
+    assert!(!ok);
+    assert!(
+        err.contains("cannot install TeX Live package `broken`")
+            && err.contains("not the archive the package database describes"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn downloads_turned_off() {
+    let d = tree("offline", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    // RETEX_OFFLINE.
+    let mut off = env.clone();
+    off[0] = ("RETEX_OFFLINE", "1");
+    let (ok, err) = build(&d, "demo.sty", &[], &off);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    // The configuration file.
+    std::fs::write(d.join("retex.toml"), "[packages]\ndownload = \"never\"\n").unwrap();
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    let out = retex(&d, &["--version"], &env);
+    let version = String::from_utf8_lossy(&out.stdout);
+    let file = d.join("retex.toml").display().to_string();
+    assert!(
+        version.contains(&format!("package downloads: off (from {file})")),
+        "{version}"
+    );
+    // --offline wins over the file.
+    let out = retex(
+        &d,
+        &["--verbose", "--offline", "-fmt=mini", "use.tex"],
+        &env,
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("retex: package downloads: off (from --offline)")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn the_packages_command() {
+    let d = tree("packages", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let run = |args: &[&str]| {
+        let mut a = vec!["packages"];
+        a.extend_from_slice(args);
+        let out = retex(&d, &a, &env);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let (_, out) = run(&["list"]);
+    assert!(
+        out.starts_with("no packages downloaded for TeX Live 2025"),
+        "{out}"
+    );
+    let (code, out) = run(&["which", "demo.sty", "nosuch.sty"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        out.contains("demo.sty: TeX Live package demo (collection-latexextra), not installed"),
+        "{out}"
+    );
+    assert!(
+        out.contains("nosuch.sty: in no package of TeX Live 2025"),
+        "{out}"
+    );
+    let (code, out) = run(&["install", "demo.cfg"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(out, "demo: installed (1 KB)\n");
+    let (_, out) = run(&["install", "demo"]);
+    assert_eq!(out, "demo: installed already\n");
+    let (_, out) = run(&["list"]);
+    assert!(out.starts_with("demo "), "{out}");
+    let (_, out) = run(&["which", "demo.sty"]);
+    assert!(out.contains(", downloaded: "), "{out}");
+    // Not in the system's TeX Live: kept, unless --all.
+    let (_, out) = run(&["prune"]);
+    assert_eq!(out, "");
+    let (_, out) = run(&["prune", "--all"]);
+    assert_eq!(out, "demo: removed\n");
+    assert!(
+        !d.join("cache/texlive/2025/texmf-dist/tex/latex/demo/demo.sty")
+            .exists()
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_config_command() {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-config", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("sub/retex.toml");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .arg("config")
+            .args(args)
+            .env("RETEX_CONFIG", &file)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    assert_eq!(run(&["--global", "packages.download"]).0, Some(1));
+    assert_eq!(run(&["--global", "packages.download", "never"]).0, Some(0));
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "[packages]\ndownload = \"never\"\n"
+    );
+    assert_eq!(run(&["packages.download"]).1, "never\n");
+    assert_eq!(run(&["--list"]).1, "packages.download = never\n");
+    let (code, _, err) = run(&["packages.download", "sometimes"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        err.contains("packages.download takes auto or never"),
+        "{err}"
+    );
+    let (code, _, err) = run(&["no.such", "x"]);
+    assert_eq!(code, Some(2));
+    assert!(err.contains("unknown setting no.such"), "{err}");
+    assert_eq!(run(&["--unset", "packages.download"]).0, Some(0));
+    assert_eq!(run(&["--list"]).1, "");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(not(feature = "download"))]
+#[test]
+fn without_the_download_feature() {
+    let d = tree("nodownload", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    let out = retex(&d, &["--version"], &env);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("package downloads: not compiled in"));
+    let out = retex(&d, &["packages", "install", "demo"], &env);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not compiled into this retex"));
     let _ = std::fs::remove_dir_all(&d);
 }

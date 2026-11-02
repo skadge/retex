@@ -13,6 +13,10 @@
 //! * `pass`: a pass is rerun: `pass` (from 2) and `reason` (the files
 //!   that changed);
 //! * `build-started` (`--watch`): `changed` (the files that changed);
+//! * `package-download`: a TeX Live package (or, with `package` `null`,
+//!   the year's package database) is downloaded: `package`, `year`,
+//!   `bytes` (the archive's size), `file` (the file that needs it),
+//!   `repository`;
 //! * `progress`: how far the build is, at each pass, page and step
 //!   between passes, and for the files read (at most every 100 ms):
 //!   `pass`, `pages` (shipped in this pass), `expected` (the pages of the
