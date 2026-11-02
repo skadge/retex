@@ -123,9 +123,10 @@ The same with BibTeX: translation-europecv's four CV templates
 - **minted's `rangeregex`** (minted's own manual).
 - **sf298**: "Missing number" at shipout (totpages + afterpage +
   geometry); not reduced yet.
-- **Accessibility checks of documents that tag themselves**: a missing
-  title or language is an error, which fails the build, also when the
-  document turned tagging on without asking for PDF/UA (tagpdf's
-  `ex-AF-file`, babel-french); a warning there?
+- ~~Accessibility checks of documents that tag themselves~~: not a
+  problem. Their "no title" error came after the document's real first
+  error (tagpdf's `ex-AF-file`, babel-french's `frenchb3`, both fixed
+  since); on its own it is reported but the build succeeds (exit 0),
+  and `--compat` does not run the checks at all.
 - **Timeouts**: 22 documents lualatex compiles in less than 600 s
   (circuitikz and datatool manuals, spath3, tocloft, zref, …).
