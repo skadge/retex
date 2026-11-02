@@ -233,8 +233,15 @@ gives the classic single run.
 .B \-\-compat=lualatex
 (or
 .BR \-\-compat=luatex )
-LuaTeX's exact terminal output, one pass, auxiliary files next to the
-document.
+LuaTeX's exact terminal output, auxiliary files next to the document,
+\*(TX's dialog at errors.
+The passes still run until the auxiliary files settle, unless
+.BR \-\-passes=1 ;
+under the name
+.B lualatex
+or
+.BR luatex ,
+one pass.
 .TP
 .BR \-\-color= { auto , always , never }
 Colour the messages and the reports of the commands:

@@ -552,8 +552,9 @@ Commands:
   --stacks=FILE          with `profile`: also write the samples as
                          collapsed stacks, for flame graph tools
 Compatibility:
-  --compat=lualatex      behave as lualatex: one pass, LuaTeX's output (also
-                         when run under the name lualatex or luatex)
+  --compat=lualatex      behave as lualatex: LuaTeX's output, aux files next
+                         to the document (also under the name lualatex or
+                         luatex, then with one pass)
   -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
   -ini, -fmt=NAME        build or use a format
   -lua=FILE, -safer      a Lua initialization script; no Lua that runs

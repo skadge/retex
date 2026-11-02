@@ -52,16 +52,49 @@ in a browser & no & yes\\
 
 Some tools drive \TeX{} themselves: they run the passes (latexmk,
 arara), or read the terminal output and the log (l3build, the test
-suites of packages). For them, retex behaves as lualatex when it runs
-under the name \prog{lualatex} or \prog{luatex} (through a link), or
-with \opt{--compat=lualatex}: one pass, the auxiliary files next to the
-document, \TeX's dialog at errors, and Lua\TeX's exact terminal output.
-The installed BibTeX, biber and makeindex run when the document runs
-them, as with lualatex.
+suites of packages). For them, retex behaves as lualatex with
+\opt{--compat=lualatex}: the auxiliary files next to the document,
+\TeX's dialog at errors, and Lua\TeX's exact terminal output. It still
+runs the passes the document needs; \opt{--passes=1} makes it one, as
+lualatex. Run under the name \prog{lualatex} or \prog{luatex} (through
+a link), retex is in this mode and runs one pass:
 \begin{shell}
 $ ln -s "$(command -v retex)" ~/bin/lualatex
 $ latexmk -lualatex paper.tex
 \end{shell}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}LL@{}}
+\toprule
+ & \texttt{retex} & \texttt{retex --compat=lualatex}\\
+\midrule
+passes & until the auxiliary files settle (at most 5,
+  \opt{--passes}) & the same; one under the name \prog{lualatex}\\
+later passes & resume after the preamble & run the whole document\\
+BibTeX, biber, makeindex & run between passes, in process & the
+  same; with one pass, the document or the tool driving the passes runs
+  them\\
+auxiliary files & in \file{.retex/<job>-<hash>/} & next to the
+  document\\
+terminal output & errors and warnings with the source line, the cause
+  and a fix & Lua\TeX's\\
+at an error & reported, and the run goes on (\texttt{nonstopmode}) &
+  \TeX's dialog (\texttt{errorstopmode})\\
+exit status 1 & \TeX's errors and those of BibTeX, biber and
+  makeindex & \TeX's errors\\
+\pkg{minted} & coloured in process; \pkg{minted2} as \pkg{minted}~3 &
+  the installed \prog{latexminted} (Python)\\
+TikZ figure cache & on (\cref{sec:figure-cache}) & off: the log stays
+  Lua\TeX's\\
+accessibility checks & for tagged documents (\cref{sec:accessible}) &
+  none\\
+\opt{--watch}, \texttt{retex explain}, \texttt{retex profile} & yes & no\\
+\bottomrule
+\end{tabularx}
+\end{center}
+With \opt{--accessible}, a PDF without a title or a language also makes
+the exit status 1 (the PDF is still written).
 
 \subsection{Conformance}
 \label{sec:conformance}

@@ -152,9 +152,11 @@ ignored, and unknown options are reported and skipped.
 \subsection{Compatibility with Lua\TeX}
 
 \begin{option}{--compat=lualatex}
-  Behave as lualatex: Lua\TeX's exact terminal output, one pass, the
-  auxiliary files next to the document (\cref{sec:compat}). Also when
-  retex runs under the name \prog{lualatex} or \prog{luatex}.
+  Behave as lualatex: Lua\TeX's exact terminal output, the auxiliary
+  files next to the document, \TeX's dialog at errors; the passes still
+  run until the auxiliary files settle, unless \opt{--passes=1}
+  (\cref{sec:compat}). Also when retex runs under the name
+  \prog{lualatex} or \prog{luatex}, then with one pass.
 \end{option}
 \begin{option}{-interaction=MODE}[nonstopmode]
   \texttt{batchmode}, \texttt{nonstopmode}, \texttt{scrollmode} or
