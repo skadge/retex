@@ -505,6 +505,9 @@ pub struct Engine {
     pub shell_escape: u8,
     /// The format identification printed in the banner.
     pub format_ident: String,
+    /// A line written to the log after the banner, in retex's default
+    /// output mode: the TeX Live used. `None` keeps LuaTeX's log.
+    pub log_header: Option<String>,
     /// The job name, once known.
     pub job_name: Option<Vec<u8>>,
     /// Token saved by `\afterassignment` (`after_token`).

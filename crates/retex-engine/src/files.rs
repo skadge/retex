@@ -466,6 +466,11 @@ impl Engine {
             self.printer.log_raw(shell.as_bytes());
             self.printer.file_offset = shell.len();
         }
+        if let Some(line) = self.log_header.clone() {
+            self.printer.log_raw(b"\n");
+            self.printer.log_raw(line.as_bytes());
+            self.printer.file_offset = line.len();
+        }
         self.printer.selector = Selector::LogOnly;
         self.printer.print_nl("**");
         let line = self.files.command_line.clone();

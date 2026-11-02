@@ -43,6 +43,7 @@ mod snapshot;
 #[path = "snapshot_wasm.rs"]
 mod snapshot;
 mod symbols;
+mod texlive;
 mod watch;
 
 pub use embed::{Diagnostic, Document, Error, Image, Markdown, RenderOptions, Retex, Severity};
@@ -528,6 +529,8 @@ Build:
                          text document), html or md (Markdown and a
                          directory of pictures); the last four experimental
   -draftmode             typeset without writing the PDF
+  --tl=YEAR              the TeX Live year (default: the installed TeX
+                         Live's; another year is not possible yet)
 Files:
   -output-directory=DIR  write all output files to DIR
   -jobname=NAME          name of the output files
@@ -567,7 +570,7 @@ for retex (-kpathsea-debug, -mktex, ...) are ignored. Options may be
 abbreviated, and a value may follow as the next argument.
 
 Environment: NO_COLOR, CLICOLOR_FORCE, RETEX_HINTS=0|all, RETEX_CACHE,
-SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
+RETEX_TL=YEAR, SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
 RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
 RETEX_CHECKPOINT_MS=N (the least time between page checkpoints of --watch).
 ";
@@ -801,6 +804,7 @@ fn prepare_pass(
     if friendly {
         engine.printer.term_quiet = true;
         engine.diagnostics = Some(Vec::new());
+        engine.log_header = texlive::log_line();
     }
     if interactive {
         engine.prompt_hook = Some(Box::new(report::before_prompt));
@@ -1236,6 +1240,11 @@ impl Driver {
         self.restarted = false;
         self.resumed = None;
         if self.friendly {
+            if report::config().verbose
+                && let Some(s) = texlive::get()
+            {
+                eprintln!("retex: {s}");
+            }
             progress::enable();
             let why = self
                 .changed
@@ -1944,8 +1953,9 @@ fn run_main() -> ExitCode {
             .ok()
             .filter(|d| !d.is_empty());
     }
+    let request = texlive::request(&args);
     if args.version {
-        println!("{}", version_line());
+        println!("{}", version_text(request));
         return ExitCode::SUCCESS;
     }
     if args.help {
@@ -2014,6 +2024,37 @@ fn run_main() -> ExitCode {
         report::early(&d);
         return ExitCode::from(1);
     }
+    // The TeX Live of the run: chosen in the default mode, which reports
+    // it, and whenever a year is asked for, which must be checked.
+    let request = match request {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("retex: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if friendly || request.is_some() {
+        match texlive::select(request) {
+            Ok(s) => {
+                if friendly {
+                    for w in s.warnings() {
+                        report::early(&retex_engine::diag::Diagnostic::new(
+                            retex_engine::diag::Severity::Warning,
+                            w,
+                        ));
+                    }
+                    if args.verbose {
+                        eprintln!("retex: {s}");
+                    }
+                }
+                texlive::set(s);
+            }
+            Err(e) => {
+                eprintln!("retex: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
     // Snapshots need the default output mode: a resumed pass does not
     // repeat the preamble's terminal output.
     let snapshots = friendly && !profiling && std::env::var_os("RETEX_NO_SNAPSHOT").is_none();
@@ -2065,47 +2106,38 @@ fn run_main() -> ExitCode {
 }
 
 /// `--version`: retex's version and what a bug report needs to know of
-/// the TeX installation it uses, on one line: `retex 1.2.0 (TeX Live
-/// 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`.
-fn version_line() -> String {
+/// the TeX installation it uses: on the first line `retex 1.2.0 (TeX
+/// Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`, on the second
+/// the TeX Live year, its tree and why (`retex_texlive::Selection`), or
+/// why `--tl` or `RETEX_TL` cannot be followed.
+fn version_text(
+    request: Result<Option<retex_texlive::Request>, retex_texlive::year::Error>,
+) -> String {
     let mut parts = Vec::new();
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(cache_dir().join("kpse"));
-    if let Ok(mut k) = retex_kpath::Kpathsea::new(kopts) {
-        // "TeX Live (https://tug.org/texlive) version 2025".
-        if let Some(root) = k.var_value("TEXMFROOT")
-            && let Ok(release) =
-                std::fs::read_to_string(std::path::Path::new(&root).join("release-texlive.txt"))
-            && let Some(year) = release
-                .lines()
-                .next()
-                .and_then(|l| l.rsplit_once("version "))
-                .map(|(_, y)| y.trim().to_owned())
-        {
-            parts.push(format!("TeX Live {year}"));
-        }
-        // `\edef\fmtversion` followed by `{2025-11-01}` (ltvers.dtx).
-        if let Some(ltx) = k.find_file("latex.ltx", retex_kpath::FileFormat::Tex)
-            && let Ok(text) = std::fs::read(ltx)
-        {
-            let text = String::from_utf8_lossy(&text);
-            if let Some(i) = text.find("\\edef\\fmtversion")
-                && let Some(date) = text[i..]
-                    .split_once('{')
-                    .and_then(|(_, r)| r.split_once('}'))
-                    .map(|(d, _)| d.trim().to_owned())
-            {
-                parts.push(format!("LaTeX {date}"));
-            }
-        }
+    let mut k = texlive::kpathsea();
+    let installed = k.as_mut().and_then(retex_texlive::year::installed);
+    if let Some(i) = &installed {
+        parts.push(format!("TeX Live {}", i.year));
+    }
+    if let Some(date) = k
+        .as_mut()
+        .and_then(|k| k.find_file("latex.ltx", retex_kpath::FileFormat::Tex))
+        .and_then(|ltx| std::fs::read(ltx).ok())
+        .and_then(|text| retex_texlive::year::kernel_date(&String::from_utf8_lossy(&text)))
+    {
+        parts.push(format!("LaTeX {date}"));
     }
     let tex = if parts.is_empty() {
         String::new()
     } else {
         format!("{}; ", parts.join(", "))
     };
+    let texlive = match request.and_then(|r| retex_texlive::Selection::choose(r, installed)) {
+        Ok(s) => s.to_string(),
+        Err(e) => format!("TeX Live: {e}"),
+    };
     format!(
-        "retex {} ({tex}LuaTeX 1.22 compatible)",
+        "retex {} ({tex}LuaTeX 1.22 compatible)\n{texlive}",
         env!("CARGO_PKG_VERSION")
     )
 }

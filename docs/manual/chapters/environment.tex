@@ -14,6 +14,11 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   \file{~/Library/Caches/retex/<version>}, on Windows
   \texttt{\%LOCALAPPDATA\%\textbackslash retex\textbackslash <version>}.
 \end{variable}
+\begin{variable}{RETEX_TL}
+  The \TeX{} Live year, as \opt{--tl} gives it (which wins), for
+  programs that run retex without passing it options: editors,
+  latexmk, the language server, CI scripts.
+\end{variable}
 \begin{variable}{RETEX_BIB}
   \texttt{external} runs the installed \prog{bibtex} and \prog{biber}
   instead of retex's own (\cref{sec:bib}).

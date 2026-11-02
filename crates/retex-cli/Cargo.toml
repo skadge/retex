@@ -37,6 +37,7 @@ retex-bib.workspace = true
 retex-index.workspace = true
 retex-highlight.workspace = true
 retex-kpath.workspace = true
+retex-texlive.workspace = true
 retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true

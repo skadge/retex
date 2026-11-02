@@ -864,6 +864,7 @@ dependencies = [
  "retex-odf",
  "retex-pdf",
  "retex-svg",
+ "retex-texlive",
  "serde_json",
  "windows-sys",
 ]
@@ -1045,6 +1046,14 @@ dependencies = [
  "retex-font",
  "retex-image",
  "retex-pdf",
+]
+
+[[package]]
+name = "retex-texlive"
+version = "1.7.0-beta.2"
+dependencies = [
+ "retex-kpath",
+ "thiserror",
 ]
 
 [[package]]

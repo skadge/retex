@@ -78,6 +78,23 @@ ignored, and unknown options are reported and skipped.
 \begin{option}{-draftmode}
   Typeset without writing the PDF.
 \end{option}
+\begin{option}{--tl=YEAR}
+  The \TeX{} Live year to use; also \var{RETEX_TL}, for programs that
+  run retex without passing it options (the option wins). Without
+  either, retex uses the year of the installed \TeX{} Live: the one in
+  \file{release-texlive.txt} at the root of the tree it finds
+  (\texttt{TEXMFROOT}), or, in a tree without that file, the year of
+  its \LaTeX{} kernel's release, with a warning. Without a \TeX{} Live,
+  the year is retex's default, 2026. A \TeX{} Live older than 2025 is
+  used with a warning. For now, a year other than the installed
+  \TeX{} Live's is an error: retex cannot yet make a tree of another
+  year. \opt{--version} and \opt{--verbose} name the year, the tree and
+  why they were chosen, and so do the log (in the default mode) and the
+  JSON \texttt{finished} record:
+\begin{shell}
+TeX Live 2025: /usr/share/texlive (from /usr/share/texlive/release-texlive.txt)
+\end{shell}
+\end{option}
 
 \subsection{Files}
 
@@ -104,7 +121,8 @@ ignored, and unknown options are reported and skipped.
 \begin{option}{--verbose}
   Show every warning in full (by default, more than three layout warnings
   are shown on one line each, and long lists are cut short), the passes
-  run and why, and the tools run.
+  run and why, the tools run, and at the start of a build the \TeX{}
+  Live used (\opt{--tl}).
 \end{option}
 \begin{option}{--message-format=FORMAT}[human]
   \texttt{human}: each message with the source line, a marker under the
@@ -178,7 +196,8 @@ ignored, and unknown options are reported and skipped.
 \end{option}
 \begin{option}{-v, --version}
   Print the version, with the \TeX{} Live release and the \LaTeX{}
-  version retex finds, and exit.
+  version retex finds, and on a second line the \TeX{} Live year used,
+  its tree and why (\opt{--tl}), and exit.
 \end{option}
 \begin{option}{-h, --help}
   Print a summary of the options and exit.

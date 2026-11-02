@@ -32,6 +32,10 @@ has said so for this release.
 - [ ] **Python package** (`crates/retex-python/README.md`, the PyPI page):
   new API, examples still right.
 - [ ] **ROADMAP.md**: the version's row (dates of the pre-releases).
+- [ ] **The default TeX Live year**: once TeX Live has released a new
+  year, `DEFAULT_YEAR` in `crates/retex-texlive/src/year.rs` names it
+  (and `OLDEST_SUPPORTED_YEAR` the oldest year still tested), with the
+  manual (`command-line.tex`, `--tl`) and the man page (`--tl`).
 
 ## 2. Version numbers
 

@@ -243,6 +243,20 @@ or
 .BR luatex ,
 one pass.
 .TP
+.BI \-\-tl= YEAR
+The \*(TX Live year to use (also
+.BR RETEX_TL ;
+the option wins).
+By default, the year of the installed \*(TX Live, from
+.B release\-texlive.txt
+in its root, or from the date of its \*(LX kernel when that file is
+missing; without a \*(TX Live, retex's default year (2026).
+A year other than the installed \*(TX Live's is an error for now.
+.B \-\-version
+and
+.B \-\-verbose
+name the year, the tree and the reason.
+.TP
 .BR \-\-color= { auto , always , never }
 Colour the messages and the reports of the commands:
 .B auto
@@ -464,6 +478,12 @@ or
 .BR ~/Library/Caches/retex/ \fIVERSION\fR,
 on Windows
 .BR %LOCALAPPDATA%\eretex\e \fIVERSION\fR).
+.TP
+.B RETEX_TL
+The \*(TX Live year, for programs that run retex without passing it
+options (editors, latexmk, CI); see
+.BR \-\-tl ,
+which wins.
 .TP
 .B RETEX_BIB
 .B external

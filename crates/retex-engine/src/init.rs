@@ -154,6 +154,7 @@ impl Engine {
             ini_version: options.ini,
             shell_escape: options.shell_escape,
             format_ident: String::new(),
+            log_header: None,
             format_name: String::new(),
             math_124: false,
             math_op_nucleus: false,

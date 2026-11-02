@@ -1,0 +1,243 @@
+//! The TeX Live year of a run (`--tl`, `RETEX_TL`, `release-texlive.txt`,
+//! the LaTeX kernel's date, the default) and where retex reports it:
+//! `--version`, `--verbose`, the log's header, the JSON `finished`
+//! record. Each test makes a small TeX tree of its own, found through
+//! `TEXMFCNF`, so that the installed TeX Live does not matter.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// A TeX tree in a new directory: `texmf.cnf`, and the plain-TeX format
+/// `mini.fmt` built with it. `release` is the content of
+/// `release-texlive.txt` (none if `None`); `kernel` the date of a
+/// `latex.ltx`.
+fn tree(name: &str, release: Option<&str>, kernel: Option<&str>) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let root = d.join("tl");
+    std::fs::create_dir_all(root.join("texmf-dist/web2c")).unwrap();
+    std::fs::create_dir_all(d.join("work")).unwrap();
+    let r = root.display();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    std::fs::write(
+        root.join("texmf-dist/web2c/texmf.cnf"),
+        format!(
+            "TEXMFROOT = {r}\nTEXMFDIST = {r}/texmf-dist\nTEXMF = {r}/texmf-dist\n\
+             TEXINPUTS = .{sep}{r}/texmf-dist/tex//\nTEXFORMATS = .\nTEXMFDBS =\n"
+        ),
+    )
+    .unwrap();
+    if let Some(text) = release {
+        std::fs::write(root.join("release-texlive.txt"), text).unwrap();
+    }
+    if let Some(date) = kernel {
+        let base = root.join("texmf-dist/tex/latex/base");
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(
+            base.join("latex.ltx"),
+            format!("\\edef\\fmtversion\n   {{{date}}}\n"),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        d.join("work/mini.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("work/doc.tex"), "Hello.\\end\n").unwrap();
+    let out = retex(&d, &["-ini", "-interaction=nonstopmode", "mini.ini"], &[]);
+    assert!(d.join("work/mini.fmt").exists(), "{out:?}");
+    d
+}
+
+fn retex(d: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+    cmd.args(args)
+        .env("TEXMFCNF", d.join("tl/texmf-dist/web2c"))
+        .env("RETEX_CACHE", d.join("cache"))
+        .env("RETEX_NO_SNAPSHOT", "1")
+        .env_remove("RETEX_TL")
+        .env_remove("TEXINPUTS")
+        .current_dir(d.join("work"))
+        .stdin(std::process::Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    cmd.output().unwrap()
+}
+
+fn version(d: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
+    let mut a = vec!["--version"];
+    a.extend_from_slice(args);
+    let out = retex(d, &a, env);
+    assert!(out.status.success());
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .nth(1)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+const RELEASE: &str = "TeX Live (https://tug.org/texlive) version 2025\n";
+
+#[test]
+fn the_year_and_its_reason_in_version() {
+    let d = tree("version", Some(RELEASE), None);
+    let root = d.join("tl");
+    let r = root.display();
+    let file = root.join("release-texlive.txt");
+    assert_eq!(
+        version(&d, &[], &[]),
+        format!("TeX Live 2025: {r} (from {})", file.display())
+    );
+    assert_eq!(
+        version(&d, &["--tl=2025"], &[]),
+        format!("TeX Live 2025: {r} (from --tl)")
+    );
+    assert_eq!(
+        version(&d, &[], &[("RETEX_TL", "2025")]),
+        format!("TeX Live 2025: {r} (from RETEX_TL)")
+    );
+    // The option wins over the variable.
+    assert_eq!(
+        version(&d, &["--tl=2025"], &[("RETEX_TL", "bad")]),
+        format!("TeX Live 2025: {r} (from --tl)")
+    );
+    let first = String::from_utf8_lossy(&retex(&d, &["--version"], &[]).stdout)
+        .lines()
+        .next()
+        .unwrap()
+        .to_owned();
+    assert!(first.contains("(TeX Live 2025; LuaTeX"), "{first}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn another_year_is_an_error_for_now() {
+    let d = tree("other", Some(RELEASE), None);
+    let out = retex(&d, &["--tl=2026", "-fmt=mini", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("--tl=2026: the installed TeX Live is 2025")
+            && err.contains("cannot make a tree of another year yet"),
+        "{err}"
+    );
+    // Also in the compatibility mode, which otherwise does not look.
+    let out = retex(
+        &d,
+        &["--compat=lualatex", "-fmt=mini", "doc.tex"],
+        &[("RETEX_TL", "2024")],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    let out = retex(&d, &["--tl=next", "-fmt=mini", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("--tl takes a TeX Live year such as 2026, not \"next\"")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn verbose_log_and_json_name_the_tex_live() {
+    let d = tree("report", Some(RELEASE), None);
+    let r = d.join("tl").display().to_string();
+    let file = d.join("tl/release-texlive.txt").display().to_string();
+    let line = format!("TeX Live 2025: {r} (from {file})");
+    let out = retex(
+        &d,
+        &["--verbose", "--no-aux-dir", "-fmt=mini", "doc.tex"],
+        &[],
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.starts_with(&format!("retex: {line}\n")), "{err}");
+    let log = std::fs::read_to_string(d.join("work/doc.log")).unwrap();
+    // After the banner and the shell escape line, before the command line.
+    let lines: Vec<&str> = log.lines().collect();
+    let cmd = lines.iter().position(|l| l.starts_with("**")).unwrap();
+    assert_eq!(lines[cmd - 1], line, "{log}");
+    // Without --verbose, nothing about it on the terminal.
+    let out = retex(&d, &["--no-aux-dir", "-fmt=mini", "doc.tex"], &[]);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("TeX Live"));
+    let out = retex(
+        &d,
+        &[
+            "--message-format=json",
+            "--no-aux-dir",
+            "-fmt=mini",
+            "doc.tex",
+        ],
+        &[],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let finished = stdout.lines().last().unwrap();
+    let (json, json_file) = (r.replace('\\', "\\\\"), file.replace('\\', "\\\\"));
+    assert!(
+        finished.contains(&format!(
+            "\"texlive\":{{\"year\":2025,\"tree\":\"{json}\",\"reason\":\"from {json_file}\"}}"
+        )),
+        "{finished}"
+    );
+    // The compatibility mode's log stays LuaTeX's.
+    let out = retex(&d, &["--compat=lualatex", "-fmt=mini", "doc.tex"], &[]);
+    assert!(out.status.success());
+    let log = std::fs::read_to_string(d.join("work/doc.log")).unwrap();
+    assert!(!log.contains("TeX Live"), "{log}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn unusual_years_are_warned_about_once() {
+    // An old TeX Live.
+    let d = tree(
+        "old",
+        Some("TeX Live (https://tug.org/texlive) version 2022\n"),
+        None,
+    );
+    let out = retex(&d, &["--no-aux-dir", "-fmt=mini", "doc.tex"], &[]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(err.matches("TeX Live 2022").count(), 1, "{err}");
+    assert!(err.contains("is older than the TeX Live years retex is tested with"));
+    // Not in the compatibility mode.
+    let out = retex(&d, &["--compat=lualatex", "-fmt=mini", "doc.tex"], &[]);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("older"));
+    let _ = std::fs::remove_dir_all(&d);
+
+    // A tree without release-texlive.txt: the year of its LaTeX kernel.
+    let d = tree("kernel", None, Some("2025-11-01"));
+    let r = d.join("tl").display().to_string();
+    assert_eq!(
+        version(&d, &[], &[]),
+        format!("TeX Live 2025: {r} (from the LaTeX kernel of {r} (no release-texlive.txt))")
+    );
+    let out = retex(&d, &["--no-aux-dir", "-fmt=mini", "doc.tex"], &[]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains(&format!(
+            "{r} has no release-texlive.txt: TeX Live 2025 is assumed from the date of its \
+             LaTeX kernel (2025-11-01)"
+        )),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn without_tex_live_the_default_year() {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-none", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("work")).unwrap();
+    std::fs::create_dir_all(d.join("tl/texmf-dist/web2c")).unwrap();
+    // No texmf.cnf: no TeX Live.
+    assert_eq!(
+        version(&d, &[], &[]),
+        "TeX Live 2026 (no TeX Live installed: retex's default)"
+    );
+    let out = retex(&d, &["--version", "--tl=2026"], &[]);
+    assert!(
+        String::from_utf8_lossy(&out.stdout)
+            .contains("--tl=2026: no TeX Live is installed, and retex cannot make a tree")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
