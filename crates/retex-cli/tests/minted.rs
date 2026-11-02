@@ -187,6 +187,14 @@ fn unknown_languages() {
     );
     assert!(ok, "{term}");
     assert!(term.contains("retex has no lexer for ruby"), "{term}");
+    assert!(
+        term.contains("open an issue \"minted lexer: ruby\""),
+        "{term}"
+    );
+    assert!(
+        term.contains("gitlab.com/severin-lemaignan/retex/-/issues"),
+        "{term}"
+    );
     assert!(term.contains("doc.tex:6"), "{term}");
     no_program_ran(&dir);
     // A name Pygments does not know: minted's error, with its place.
@@ -201,5 +209,13 @@ fn unknown_languages() {
         "{term}"
     );
     no_program_ran(&dir);
+    // A typo of a lexer retex has: the name it was meant to be.
+    let (ok, term) = typeset(
+        &dir,
+        "\\documentclass{article}\n\\usepackage{minted}\n\\begin{document}\n\
+         \\begin{minted}{pyhton}\nx\n\\end{minted}\n\\end{document}\n",
+    );
+    assert!(!ok, "{term}");
+    assert!(term.contains("did you mean \"python\"?"), "{term}");
     let _ = std::fs::remove_dir_all(&dir);
 }

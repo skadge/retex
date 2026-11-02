@@ -102,7 +102,10 @@ Python, C, C++, CUDA, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash (and
 \texttt{sh}, \texttt{zsh}), \TeX{} and \LaTeX, XML, YAML, Markdown, R,
 Julia and MATLAB. Code in
 another language Pygments knows is typeset as it is, without colours,
-with a warning at the line of the listing. minted's options work
+with a warning at the line of the listing that tells where to ask for
+its lexer (an issue on retex's GitLab); a name Pygments does not know is
+an error, which names the language it looks like a typo of. minted's
+options work
 (\texttt{escapeinside}, \texttt{mathescape}, \texttt{texcomments},
 \texttt{autogobble}, the range options\dots), with Pygments' styles,
 except \texttt{rangeregex}.

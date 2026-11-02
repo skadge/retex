@@ -70,6 +70,18 @@ pub fn find(name: &str) -> Option<Lex> {
     LEXERS.iter().find(|(n, _)| *n == first).map(|(_, l)| *l)
 }
 
+/// The names (aliases) of the lexers retex has.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    NAMES
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter(|l| {
+            let first = l.split(' ').next().unwrap_or("");
+            LEXERS.iter().any(|(n, _)| *n == first)
+        })
+        .flat_map(|l| l.split(' '))
+}
+
 /// Whether retex has a lexer for Pygments' lexer `name`.
 pub fn has_lexer(name: &str) -> bool {
     find(name).is_some()
@@ -83,6 +95,13 @@ pub fn is_pygments_lexer(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_lexers() {
+        let n: Vec<_> = super::names().collect();
+        assert!(n.contains(&"python") && n.contains(&"py") && n.contains(&"rust"));
+        assert!(!n.contains(&"ruby"));
+    }
 
     #[test]
     fn names() {

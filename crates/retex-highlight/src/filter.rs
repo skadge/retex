@@ -1,7 +1,8 @@
 //! The options that change the code before lexing, and the tokens after.
 //!
 //! As observed with latexminted: the range options cut the code at the
-//! first occurrence of their string; `gobble` removes characters from
+//! first occurrence of their string (the `…line` ones, documented with
+//! minted 3.8, at the start or end of its line); `gobble` removes characters from
 //! the start of each line, then `autogobble` the indentation all lines
 //! share; `stripnl` strips newlines and `stripall` whitespace at both
 //! ends. Then `extrakeywords*` make plain names (`Name`, not its subtypes)
@@ -33,6 +34,17 @@ pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
             .find(&r.start_after)
             .ok_or_else(|| missing("rangestartafterstring"))?;
         code.drain(..i + r.start_after.len());
+    } else if !r.start_line.is_empty() {
+        let i = code
+            .find(&r.start_line)
+            .ok_or_else(|| missing("rangestartstringline"))?;
+        code.drain(..line_start(&code, i));
+    } else if !r.start_after_line.is_empty() {
+        let i = code
+            .find(&r.start_after_line)
+            .ok_or_else(|| missing("rangestartafterstringline"))?;
+        let next = code[i..].find('\n').map_or(code.len(), |n| i + n + 1);
+        code.drain(..next);
     }
     if !r.stop.is_empty() {
         let i = code
@@ -44,6 +56,17 @@ pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
             .find(&r.stop_before)
             .ok_or_else(|| missing("rangestopbeforestring"))?;
         code.truncate(i);
+    } else if !r.stop_line.is_empty() {
+        let i = code
+            .find(&r.stop_line)
+            .ok_or_else(|| missing("rangestopstringline"))?;
+        let end = code[i..].find('\n').map_or(code.len(), |n| i + n);
+        code.truncate(end);
+    } else if !r.stop_before_line.is_empty() {
+        let i = code
+            .find(&r.stop_before_line)
+            .ok_or_else(|| missing("rangestopbeforestringline"))?;
+        code.truncate(line_start(&code, i).saturating_sub(1));
     }
     for n in [opts.gobble, opts.gobblefilter] {
         if n > 0 {
@@ -74,6 +97,11 @@ pub fn prepare(code: &str, opts: &Options) -> Result<String, Error> {
         code = code.trim_matches('\n').to_owned();
     }
     Ok(code)
+}
+
+/// The start of the line that byte `i` is on.
+fn line_start(code: &str, i: usize) -> usize {
+    code[..i].rfind('\n').map_or(0, |n| n + 1)
 }
 
 fn map_lines<'a>(code: &'a str, f: impl Fn(&'a str) -> &'a str) -> String {
@@ -333,6 +361,30 @@ mod tests {
         assert_eq!(
             prepare(code, &o),
             Err(Error::Range("rangestartstring".into()))
+        );
+    }
+
+    #[test]
+    fn line_ranges() {
+        // As latexminted 0.7 selects (observed).
+        let code = "a\nb # START\nc\nd # END\ne\n";
+        let o = opts(|o| o.range.start_line = "START".into());
+        assert_eq!(prepare(code, &o).unwrap(), "b # START\nc\nd # END\ne\n");
+        let o = opts(|o| o.range.start_after_line = "START".into());
+        assert_eq!(prepare(code, &o).unwrap(), "c\nd # END\ne\n");
+        let o = opts(|o| o.range.stop_line = "END".into());
+        assert_eq!(prepare(code, &o).unwrap(), "a\nb # START\nc\nd # END");
+        let o = opts(|o| o.range.stop_before_line = "END".into());
+        assert_eq!(prepare(code, &o).unwrap(), "a\nb # START\nc");
+        let o = opts(|o| {
+            o.range.start_after_line = "START".into();
+            o.range.stop_before_line = "END".into();
+        });
+        assert_eq!(prepare(code, &o).unwrap(), "c");
+        let o = opts(|o| o.range.stop_line = "NOPE".into());
+        assert_eq!(
+            prepare(code, &o),
+            Err(Error::Range("rangestopstringline".into()))
         );
     }
 

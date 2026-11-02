@@ -32,9 +32,9 @@ use std::path::{Path, PathBuf};
 
 use retex_highlight::Options;
 
-/// The version of latexminted this answers as (the one TeX Live 2025
-/// ships, which minted 3.7 works with).
-const VERSION: &str = "0.6.0";
+/// The version of latexminted this answers as (the one TeX Live 2026
+/// ships, which minted 3.8 requires; minted 3.7 asks for 0.6.0+).
+const VERSION: &str = "0.7.0";
 
 fn external() -> bool {
     std::env::var("RETEX_MINTED").is_ok_and(|v| v == "external")
@@ -246,9 +246,14 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
                 None => req.get_or("code", "").to_owned(),
             };
             let mut out = retex_highlight::highlight(&code, &opts).map_err(|e| match e {
-                retex_highlight::Error::UnknownLexer(l) => {
-                    format!("Pygments lexer {} is unknown", detok_q(&l))
-                }
+                retex_highlight::Error::UnknownLexer(l) => match typo_of(&l) {
+                    Some(s) => format!(
+                        "Pygments lexer {} is unknown; did you mean {}?",
+                        detok_q(&l),
+                        detok_q(s)
+                    ),
+                    None => format!("Pygments lexer {} is unknown", detok_q(&l)),
+                },
                 e => e.to_string(),
             })?;
             // Code in a language retex has no lexer for is typeset as it
@@ -262,7 +267,8 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
                 out.insert_str(
                     0,
                     &format!(
-                        "\\PackageWarningNoLine{{minted}}{{retex has no lexer for {lexer}:\\MessageBreak the code is not highlighted\\MessageBreak (RETEX_MINTED=external runs latexminted)}}%\n"
+                        "\\PackageWarningNoLine{{minted}}{{retex has no lexer for {lexer}:\\MessageBreak the code is not highlighted\\MessageBreak (RETEX_MINTED=external runs latexminted).\\MessageBreak Ask for it: open an issue \\detokenize{{\"minted lexer: {lexer}\"}}\\MessageBreak at {}}}%\n",
+                        crate::ISSUES
                     ),
                 );
             }
@@ -273,6 +279,18 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
         Some(c) => Err(format!("unknown command {}", detok_q(c))),
         None => Err("request without a command".to_owned()),
     }
+}
+
+/// The name of a lexer retex has that `name` (no Pygments lexer's) looks
+/// like a typo of: the closest, one edit away (two for longer names).
+fn typo_of(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    let max = if name.chars().count() <= 4 { 1 } else { 2 };
+    retex_highlight::lexer_names()
+        .map(|n| (crate::explain::edit_distance(&name, n), n))
+        .filter(|(d, _)| *d <= max)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, n)| n)
 }
 
 fn detok(s: &str) -> String {
@@ -471,6 +489,15 @@ pub fn command(cmd: &str, dir: &Path, dry: bool) -> Option<(i32, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typos() {
+        assert_eq!(typo_of("pyhton"), Some("python"));
+        assert_eq!(typo_of("Rustt"), Some("rust"));
+        assert_eq!(typo_of("javascirpt"), Some("javascript"));
+        assert_eq!(typo_of("nosuchlang"), None);
+        assert_eq!(typo_of("zz"), None);
+    }
 
     #[test]
     fn data_files() {

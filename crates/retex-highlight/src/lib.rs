@@ -21,7 +21,7 @@ mod scan;
 mod style;
 pub mod token;
 
-pub use lexers::{has_lexer, is_pygments_lexer};
+pub use lexers::{has_lexer, is_pygments_lexer, names as lexer_names};
 pub use style::{has_style, style_defs};
 
 use token::Tok;
@@ -99,7 +99,8 @@ pub struct Options {
 }
 
 /// minted's `rangestartstring`, `rangestartafterstring`,
-/// `rangestopstring` and `rangestopbeforestring`.
+/// `rangestopstring` and `rangestopbeforestring`, and their `…line`
+/// variants (minted 3.8), which take whole lines.
 #[derive(Clone, Debug, Default)]
 pub struct Range {
     /// `rangestartstring`: from the string.
@@ -110,6 +111,15 @@ pub struct Range {
     pub stop: String,
     /// `rangestopbeforestring`: up to the string.
     pub stop_before: String,
+    /// `rangestartstringline`: from the start of the line of the string.
+    pub start_line: String,
+    /// `rangestartafterstringline`: from the line after the string's.
+    pub start_after_line: String,
+    /// `rangestopstringline`: up to the end of the line of the string.
+    pub stop_line: String,
+    /// `rangestopbeforestringline`: up to the end of the line before the
+    /// string's.
+    pub stop_before_line: String,
 }
 
 impl Default for Options {
@@ -215,6 +225,10 @@ impl Options {
             "rangestartafterstring" => self.range.start_after = value.to_owned(),
             "rangestopstring" => self.range.stop = value.to_owned(),
             "rangestopbeforestring" => self.range.stop_before = value.to_owned(),
+            "rangestartstringline" => self.range.start_line = value.to_owned(),
+            "rangestartafterstringline" => self.range.start_after_line = value.to_owned(),
+            "rangestopstringline" => self.range.stop_line = value.to_owned(),
+            "rangestopbeforestringline" => self.range.stop_before_line = value.to_owned(),
             k if k.starts_with("extrakeywords") => {
                 let kind = match &k["extrakeywords".len()..] {
                     "" => token::KEYWORD,

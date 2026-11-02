@@ -1750,7 +1750,7 @@ fn convert_odf(
 const ENGINE_STACK: usize = 256 << 20;
 
 /// Where bugs are reported.
-const ISSUES: &str = "https://gitlab.com/severin-lemaignan/retex/-/issues";
+pub(crate) const ISSUES: &str = "https://gitlab.com/severin-lemaignan/retex/-/issues";
 
 /// Reports a panic as what it is, a bug in retex, and how to report it;
 /// the program then ends with status 101.
