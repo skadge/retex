@@ -37,6 +37,14 @@ pub enum CsKind {
 /// Prefix of active-character keys; never appears in UTF-8 text.
 const ACTIVE_PREFIX: u8 = 0xFF;
 
+/// The character of a name that is U+FFFF followed by one character:
+/// LuaTeX keeps active characters under such names, so that
+/// `\csname^^^^ffff A\endcsname` is the active `A` (observed;
+/// lua-unicode-math defines its math-active operators so).
+fn active_name(name: &[u8]) -> Option<u32> {
+    utf8x::single_char(name.strip_prefix("\u{FFFF}".as_bytes())?)
+}
+
 /// A fast hash for short keys (control-sequence names): words are folded
 /// in with a multiply and a rotation. Not resistant to collision attacks,
 /// which do not matter for a TeX run.
@@ -138,6 +146,9 @@ impl CsTable {
         if let Some(&id) = self.map.get(name) {
             return id;
         }
+        if let Some(c) = active_name(name) {
+            return self.active(c);
+        }
         let id = CsId(self.names.len() as u32);
         let kind = if name.is_empty() {
             CsKind::Null
@@ -154,7 +165,10 @@ impl CsTable {
 
     /// Looks a name up without creating it.
     pub fn lookup(&self, name: &[u8]) -> Option<CsId> {
-        self.map.get(name).copied()
+        match active_name(name) {
+            Some(c) => self.lookup_active(c),
+            None => self.map.get(name).copied(),
+        }
     }
 
     /// The id of active character `c`, creating it if necessary.

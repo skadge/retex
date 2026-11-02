@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\~=13
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% LuaTeX keeps active characters as control sequences named U+FFFF and
+% the character: \csname^^^^ffff A\endcsname is the active A
+% (lua-unicode-math defines its math-active operators so).
+\def~{tilde}
+\expandafter\show\csname ^^^^ffff\string~\endcsname
+\expandafter\def\csname ^^^^ffffA\endcsname{active A}
+\catcode`A=13 \show A \catcode`A=11
+\expandafter\ifx\csname ^^^^ffff\string~\endcsname~\message{[same]}\else\message{[different]}\fi
+\expandafter\let\csname ^^^^ffff^^^^2211\endcsname\relax
+\begingroup\lccode`~="2211 \lowercase{\endgroup\show~}
+\ifcsname ^^^^ffffB\endcsname\message{[B defined]}\else\message{[B undefined]}\fi
+\directlua{
+  local t = token.create("\string^^^^ffffA")
+  texio.write_nl("[" .. t.cmdname .. " " .. tostring(t.active) .. "]")
+}
+\expandafter\show\csname ^^^^ffff\endcsname
+\end

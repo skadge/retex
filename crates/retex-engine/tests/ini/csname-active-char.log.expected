@@ -1,0 +1,33 @@
+ restricted system commands enabled.
+**csname-active-char.tex
+(./csname-active-char.tex
+> ~=macro:
+->tilde.
+<recently read> ~
+                 
+l.7 ...fter\show\csname ^^^^ffff\string~\endcsname
+                                                  
+
+> A=macro:
+->active A.
+l.9 \catcode`A=13 \show A
+                          \catcode`A=11
+
+[same]
+> ∑=\relax.
+<recently read> \endgroup \show ∑
+                                   
+l.12 ...lccode`~="2211 \lowercase{\endgroup\show~}
+                                                  
+
+[B undefined]
+[call true]
+> \￿=\relax.
+<recently read> \￿
+                    
+l.18 \expandafter\show\csname ^^^^ffff\endcsname
+                                                
+
+)
+No pages of output.
+
