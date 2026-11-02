@@ -1,0 +1,12 @@
+ restricted system commands enabled.
+**token-new-args.tex
+(./token-new-args.tex
+[nil: math_shift_cs 0]
+[string: math_shift_cs 0]
+[numeral: math_shift_cs 5]
+[fraction: math_shift_cs 0]
+[integral float: math_shift_cs 5]
+[no command: relax 5]
+[command name: relax 5])
+No pages of output.
+

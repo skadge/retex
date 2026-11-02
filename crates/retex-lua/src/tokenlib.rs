@@ -133,6 +133,29 @@ fn cs_by_name(e: &mut Engine, name: &[u8]) -> CsId {
 }
 
 /// Installs `token`.
+/// A value as Lua's `lua_tointeger` reads it: an integer, a float with an
+/// integer value or a string of one; anything else is 0.
+fn to_integer(v: &Value) -> i64 {
+    match v {
+        Value::Integer(n) => *n,
+        Value::Number(n) if n.fract() == 0.0 && n.abs() < 9.2e18 => *n as i64,
+        Value::String(s) => {
+            let s = s.to_string_lossy();
+            let s = s.trim();
+            s.parse::<i64>()
+                .ok()
+                .or_else(|| {
+                    s.parse::<f64>()
+                        .ok()
+                        .filter(|n| n.fract() == 0.0 && n.abs() < 9.2e18)
+                        .map(|n| n as i64)
+                })
+                .unwrap_or(0)
+        }
+        _ => 0,
+    }
+}
+
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set(
@@ -191,9 +214,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "new",
-        lua.create_function(|lua, (chr, cmd): (i64, i64)| {
+        lua.create_function(|lua, (chr, cmd): (Value, Value)| {
             // Out of range, a command is other_char and a character 0
-            // (LuaTeX makes some token or other).
+            // (LuaTeX makes some token or other); what is not an integer
+            // counts as 0 (lua-unicode-math passes an undefined global).
+            let (chr, cmd) = (to_integer(&chr), to_integer(&cmd));
             let cmd = usize::try_from(cmd)
                 .ok()
                 .and_then(|i| Cmd::ALL.get(i))

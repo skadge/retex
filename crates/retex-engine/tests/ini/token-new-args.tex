@@ -1,0 +1,16 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% token.new reads its arguments as lua_tointeger does: what is not an
+% integer counts as 0 (lua-unicode-math passes an undefined global).
+\directlua{
+  local function show(name, t)
+    texio.write_nl("[" .. name .. ": " .. t.cmdname .. " " .. t.mode .. "]")
+  end
+  show("nil", token.new(nil, 78))
+  show("string", token.new("x", 78))
+  show("numeral", token.new("5", 78))
+  show("fraction", token.new(2.5, 78))
+  show("integral float", token.new(5.0, 78))
+  show("no command", token.new(5))
+  show("command name", token.new(5, "math_shift_cs"))
+}
+\end
