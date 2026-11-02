@@ -6,9 +6,8 @@ To compile a document, name its main file:
 $ retex paper.tex
 ✓ paper.pdf · 12 pages · 284 KB · 1.9 s (3 passes)
 \end{shell}
-That is all: there is no second run to make, no \prog{bibtex} to call,
-no \prog{latexmk}. The rest of this section says what happens behind
-that line.
+There is no second run to make, no \prog{bibtex} to call and no
+\prog{latexmk} to run.
 
 \subsection{Passes}
 \label{sec:passes}
@@ -57,8 +56,8 @@ other files a \LaTeX{} run makes (the log, \file{.aux}, \file{.toc},
 \file{.bbl}, \file{.idx}, \file{.out}\dots) go to a hidden directory
 next to the document, \file{.retex/<job>-<hash>/}, where \meta{job} is the
 job's name and \meta{hash} tells apart documents of the same name in
-different directories. A directory of sources stays clean, and the
-summary line says where the log is:
+different directories. The auxiliary files stay out of the directory of
+sources, and the summary line says where the log is:
 \begin{shell}
 ✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error ·
   log .retex/paper-1a2b3c4d/paper.log
@@ -72,8 +71,9 @@ find them there) and the compatibility mode.
 
 lualatex stops at an error and asks what to do, or, in
 \texttt{nonstopmode}, goes on and leaves the user with a log to read.
-retex reports every error and goes on to the end: the passes that
-settle the references run too, so the PDF is as complete as it can be,
+retex reports every error and goes on to the end. The passes that
+settle the references run too, so the PDF is as complete as the errors
+allow,
 and the next build may well show that the error was the only problem.
 \opt{--interactive} brings back \TeX's dialog at each error, and
 \opt{-halt-on-error} stops at the first one. The exit status says
@@ -95,9 +95,9 @@ gets retex's own makeindex (\cref{sec:makeindex}).
 
 \pkg{minted} colours code with Pygments, a Python program it runs
 through the shell escape (\prog{latexminted}). retex does that work
-itself, in process: documents that use minted compile without Python,
-without \opt{-shell-escape}, and in the browser, faster, and their code
-is coloured as with lualatex, macro for macro, in these languages:
+itself, in process. Documents that use minted compile faster, without
+Python and without \opt{-shell-escape}, also in the browser, and their
+code is coloured as with lualatex, macro for macro, in these languages:
 Python, C, C++, CUDA, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash (and
 \texttt{sh}, \texttt{zsh}), \TeX{} and \LaTeX, XML, YAML, Markdown, R,
 Julia and MATLAB. Code in
@@ -128,19 +128,20 @@ minted~2 run, as with lualatex.
 \index{images}
 
 retex includes the images that lualatex includes (PNG, JPEG, PDF, JBIG2
-and JPEG~2000), with the same sizes and the same pages, and more:
+and JPEG~2000), with the same sizes and the same pages. It also
+includes these formats:
 \begin{itemize}
-  \item \textbf{SVG}, without Inkscape and without \opt{-shell-escape}:
+  \item SVG, without Inkscape and without \opt{-shell-escape}:
     a file \file{figure.svg} is included as other images are, by
     \cs{includegraphics} (also without its extension), or by the
     \pkg{svg} package's \cs{includesvg}. The text of the drawing stays text in the PDF,
     searchable and selectable.
-  \item \textbf{GIF} (the first frame), \textbf{WebP} and \textbf{TIFF},
+  \item GIF (the first frame), WebP and TIFF,
     which lualatex refuses. They are decoded once and kept in retex's
     image cache, transparency included.
 \end{itemize}
-Images are often what makes a \TeX{} run slow, and retex takes care of
-them: it reads only their headers to know their size, copies JPEG data
+Images are often what makes a \TeX{} run slow. retex reads only their
+headers to know their size, copies JPEG data
 and most PNG data into the PDF without decoding them, and keeps what it
 had to convert (a PDF figure whose page is many streams, as plotting
 programs write them) in its cache for the next passes and builds. An

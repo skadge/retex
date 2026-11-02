@@ -1,7 +1,7 @@
 # retex-highlight
 
-Syntax highlighting for retex: what minted (version 3) asks of Pygments
-through its `latexminted` program, done natively, without Python. It
+Syntax highlighting for retex. It does natively, without Python, what
+minted (version 3) asks of Pygments through its `latexminted` program. It
 gives the `.highlight.minted` file of a piece of code (the code in
 Pygments' LaTeX format, `\PYG{k}{def}`) and the `.style.minted` file of a
 style, the same byte for byte as TeX Live's latexminted for the languages

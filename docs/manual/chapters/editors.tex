@@ -12,23 +12,23 @@
 Editors that speak the Language Server Protocol (Neovim, Helix, Emacs,
 Kate, Zed\dots) start it for \TeX{} files. It gives them:
 \begin{itemize}
-  \item \textbf{the build's problems where they are}: when a \file{.tex}
+  \item the build's errors and warnings: when a \file{.tex}
     file is opened or saved, retex builds the document, as
     \verb|retex main.tex| would (the PDF is written), and the editor marks
     its errors and warnings in the source, with retex's explanations,
     and its fixes as quick fixes;
-  \item \textbf{the hints about the source as you type}
+  \item the hints about the source as you type
     (\cref{sec:hints}), with \enquote{Fix all hints} as a source action;
-  \item \textbf{hover}: a command's arguments, package and definition; a
+  \item hover: a command's arguments, package and definition; a
     label's number, page and title; a citation's entry;
-  \item \textbf{go to definition}: a command's, also in the \TeX{}
+  \item go to definition: a command's, also in the \TeX{}
     tree; a label's; a \file{.bib} entry's; an input file;
-  \item \textbf{references}: where a label is referred to, where a key
+  \item references: where a label is referred to, where a key
     is cited;
-  \item \textbf{completion} of commands (with their arguments, as
+  \item completion of commands (with their arguments, as
     snippets), environments, labels (with their titles) and citation
     keys;
-  \item \textbf{the outline} of the sections, and links to the input
+  \item the outline of the sections, and links to the input
     files.
 \end{itemize}
 Builds read the files as saved. What the server knows of the document

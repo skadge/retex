@@ -3,11 +3,11 @@
 retex is a TeX engine written in Rust that aims to be a drop-in replacement for
 `lualatex`:
 
-* **Compatible** — documents that compile with LuaLaTeX compile with retex.
-* **Faithful** — output PDFs render pixel-identically (300 dpi `pdftoppm`
+* Documents that compile with LuaLaTeX compile with retex.
+* Output PDFs render pixel-identically (300 dpi `pdftoppm`
   rasters). Feature parity is the goal; byte-identical logs are needed
   only in compatibility mode.
-* **Fast** — at least 10× faster wall-clock than `lualatex` on the same input.
+* Wall-clock time at least 10× shorter than `lualatex`'s on the same input.
 
 Details live in the manual (`docs/manual`: its history of M0–M7 and the
 1.0 gates, `chapters/history.tex`) and in design notes: `docs/design/performance.md` (P3),
@@ -90,7 +90,7 @@ rebuilt as one types, with everything running in the browser. It is
 deployed on GitLab Pages, a static site with no server of its own.
 
 1. **retex in WebAssembly** (P10). The engine and its Lua, built for
-   `wasm32` (the vendored Lua is C: a WebAssembly C toolchain such as
+   `wasm32` (the vendored Lua is C, so it needs a WebAssembly C toolchain such as
    wasi-sdk or Emscripten). Missing there: `fork` (preamble snapshots
    and page checkpoints kept in memory instead), the file system
    (kpathsea and the output files over a virtual file system), threads
@@ -163,20 +163,20 @@ it and is fast enough to rerun constantly can do. The browser target
 above is in place (P10, P2's half for the browser), and so is P5; P7
 is under way (`docs/design/lsp.md`), then P6 and P9.
 
-- **P2 — Packages on demand**: fetch a missing TeX Live package, cache it
+- **P2, packages on demand**: fetch a missing TeX Live package, cache it
   and go on, so `cargo install retex` is enough for most documents
   (`docs/design/packages-on-demand.md`). Not started natively; the
   browser version fetches its packages from the site.
-- **P3 — Faster macro execution**: more native libraries (l3keys,
+- **P3, faster macro execution**: more native libraries (l3keys,
   transcendental l3fp functions, pgf points), then precompiled macro
   bodies, inline caches, expansion traces, and only then native code
   (`docs/design/performance.md`).
-- **P4 — Sub-second rebuilds and live preview**: `--watch` resumes from
+- **P4, sub-second rebuilds and live preview**: `--watch` resumes from
   the last page checkpoint before an edit and, once the state is the
   previous build's again, writes the PDF from both builds at once, then
   checks it (done). Next: a preview server, and page checkpoints in
   the browser (its preamble snapshot is done) (`docs/design/incremental-rebuilds.md`).
-- **P5 — Automatic caching of expensive figures**: TikZ pictures reused
+- **P5, automatic caching of expensive figures**: TikZ pictures reused
   across builds by fingerprint, exactly and without `-shell-escape`.
   Done: on by default, `tikzpicture` environments read from files, in a
   paragraph or a formula (`docs/design/figure-cache.md`); the corpus's
@@ -184,14 +184,14 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   that start their paragraph (alone in a figure: LaTeX's paragraph hooks
   restart it), pictures in macros and `\tikz` commands, other
   environments (`tikzcd`, `forest`), pictures with PDF objects.
-- **P6 — Syntax highlighting without shell escape**: minted highlighted
+- **P6, syntax highlighting without shell escape**: minted highlighted
   natively, without Python or Pygments. Done: minted 3's latexminted in
   process (`retex-highlight`), byte for byte as TeX Live's for Python,
   C, C++, CUDA, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash, TeX, XML,
   YAML, Markdown, R, Julia and MATLAB, all options but `rangeregex`, all Pygments styles; minted2
   documents through a minted2.sty on minted 3. Next: more lexers (by
   what the corpus uses), `pycon`, `rangeregex`.
-- **P7 — A language server driven by the engine**: diagnostics, go to
+- **P7, a language server driven by the engine**: diagnostics, go to
   definition, completion and hover from the engine's own state, natively
   (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).
   `retex lsp` gives diagnostics and fixes from builds on save, the hints
@@ -199,25 +199,25 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   outline, from the `--symbols` index; so does the browser editor, with
   the server in a worker. Next: unsaved buffers and incremental builds
   natively, a VS Code extension.
-- **P8 — Profiling and explaining documents**: `retex profile` (which
+- **P8, profiling and explaining documents**: `retex profile` (which
   packages and macros take the time) and `retex explain '\macro'` (what
   a command is and where it was defined, down to `latex.ltx` lines) are
   done. Next: explaining a command at a line of the document
   (`docs/design/profiling.md`).
-- **P9 — retex as a library and a math renderer**: a Rust API with Python
+- **P9, retex as a library and a math renderer**: a Rust API with Python
   bindings, done in 1.7 (`retex::Retex`, `crates/retex-python`).
   Open: preamble snapshots in embedded builds, which run on a thread of
-  the host program (Python, …) and so cannot fork: each build in a
-  child `retex` process instead, which can snapshot as the program does
+  the host program (Python, …) and so cannot fork. Each build would run
+  in a child `retex` process instead, which can snapshot as the program does
   and keeps a crash out of the host; formulas to SVG at millisecond
   latency.
-- **P10 — WebAssembly build**: done, the browser target above (WASI,
+- **P10, WebAssembly build**: done, the browser target above (WASI,
   an in-memory file system, files fetched from the site). Done too:
   preamble snapshots as memory images, in place of `fork`. Open: page
   checkpoints the same way, the module's size.
-- **P11 — Reproducible builds**: `retex.lock` and byte-identical PDFs
+- **P11, reproducible builds**: `retex.lock` and byte-identical PDFs
   anywhere.
-- **P12 — Accessibility checks**: `--accessible` (done): LaTeX's tagging
+- **P12, accessibility checks**: `--accessible` (done): LaTeX's tagging
   for any document, PDF/UA-2 as veraPDF checks it, and checks of what
   screen readers need (title, language, alternative text of images and
   TikZ pictures). Tagged builds of 41 arXiv papers from 2024
@@ -225,16 +225,16 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   that both engines finish, 21 are identical to tagged lualatex's; in
   some of the others lualatex leaves the first page without marked
   content and retex does not. Next: those differences, tagging's speed
-  (retex is only as fast as lualatex there: tagging runs in Lua
+  (retex is only as fast as lualatex there, because tagging runs in Lua
   callbacks), more of the structure checked natively (tables' headers,
   reading order), and an accessible preview in the browser editor.
-- **P13 — Colour fonts and emoji**: COLR/CPAL and SVG-in-OpenType glyphs.
-- **P14 — Other TeX Live versions**: TeX Live 2026 is done; later years
+- **P13, colour fonts and emoji**: COLR/CPAL and SVG-in-OpenType glyphs.
+- **P14, other TeX Live versions**: TeX Live 2026 is done; later years
   the same way (observe the new luatex, choose its behaviour from the
   format, keep older years unchanged).
-- **P15 — More image formats**: done for JPEG 2000 and JBIG2 (embedded
+- **P15, more image formats**: done for JPEG 2000 and JBIG2 (embedded
   as LuaTeX embeds them, `.jp2` and `.jpx` declared to graphicx) and
-  for GIF (first frame), WebP and TIFF, which lualatex refuses: decoded
+  for GIF (first frame), WebP and TIFF, which lualatex refuses. They are decoded
   once and kept in the image cache, alpha as a soft mask, the extensions
   declared to graphicx. Open: AVIF (no established pure-Rust decoder of
   AV1 yet) and EPS without Ghostscript (a PostScript interpreter).

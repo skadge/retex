@@ -85,20 +85,20 @@ glue are the next steps.
 \subsection{Where the speed comes from}
 
 \begin{itemize}
-  \item \textbf{Later passes resume after the preamble}, from a snapshot
+  \item Later passes resume after the preamble, from a snapshot
     of the engine taken at \verb|\begin{document}|, and \opt{--watch}
     from a checkpoint at the last page before the edit.
-  \item \textbf{Hot macros run natively.} Some of the macros where
+  \item Some of the macros where
     documents spend their time (parts of expl3, among them its regular
     expressions and integer arrays; pgfkeys and pgfmath) have
     implementations in Rust that retex uses when they are defined as the
     packages define them, and checks against the macros' own results.
-  \item \textbf{The tools run in process}: no BibTeX, biber or makeindex
-    to start, and biber's Perl start-up in particular.
-  \item \textbf{Images and figures are cached}: header-only probing,
-    image data copied without decoding, figure pages compressed once,
-    TikZ pictures replayed (\cref{sec:figure-cache}).
-  \item \textbf{Fonts load once}: their names are indexed in the cache,
+  \item The tools run in process. No BibTeX, biber or makeindex program
+    is started, which saves in particular biber's Perl start-up.
+  \item Images and figures are cached. retex reads only the headers of
+    images, copies their data without decoding it, compresses figure
+    pages once, and replays TikZ pictures (\cref{sec:figure-cache}).
+  \item Fonts load once. Their names are indexed in the cache,
     and the PDF's fonts and streams are compressed on other threads.
 \end{itemize}
 \texttt{retex profile} (\cref{sec:looking-inside}) shows where a

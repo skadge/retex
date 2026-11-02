@@ -44,7 +44,8 @@ into
 .IR TEXNAME\fB.pdf\fP ,
 as
 .BR lualatex (1)
-would: the same documents compile, and the PDF files look the same,
+would.
+The same documents compile, and the PDF files look the same,
 page for page.
 .B retex
 reads the \*(TX Live installation (packages, fonts, hyphenation patterns)
@@ -54,7 +55,8 @@ the first time it needs one.
 Unlike
 .BR lualatex ,
 .B retex
-runs as many passes as the document needs: it reruns while the auxiliary
+runs as many passes as the document needs.
+It reruns while the auxiliary
 files change (cross-references, tables of contents), and runs
 .BR biber (1)
 or
@@ -285,16 +287,17 @@ reruns, and why), \fBbuild-started\fR (with
 \fBprogress\fR (the pass, the pages shipped and expected, the file read
 before the first page, the step between passes),
 \fBfinished\fR (status, output, pages, bytes, seconds, passes, errors,
-warnings, log, and the version of the schema, 2: stable, fields are
-only added), and
+warnings, log, and the version of the schema, 2, which is stable:
+later versions only add fields), and
 for the commands \fBprofile\fR and \fBexplain\fR.
 The human messages are not written.
 .TP
 .B \-\-symbols
 With
 .BR \-\-message\-format=json ,
-write a \fBsymbols\fR record before \fBfinished\fR: the document's
-index for editors, from the last pass: the commands defined (with their
+write a \fBsymbols\fR record before \fBfinished\fR, the document's
+index for editors, from the last pass.
+It holds the commands defined (with their
 arguments, meaning and place), the environments, the labels and
 citations, the entries of the bibliography files, and the places of
 labels, references, citations, sections and inputs in the document's

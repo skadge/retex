@@ -1,7 +1,7 @@
 # retex-font
 
-OpenType and TFM font loading for retex: a native replacement for
-luaotfload.
+OpenType and TFM font loading for retex. It replaces luaotfload with
+native code.
 
 It reads TFM and VF files, parses OpenType files (sfnt, `cmap`, CFF and
 TrueType outlines, GSUB/GPOS, MATH),

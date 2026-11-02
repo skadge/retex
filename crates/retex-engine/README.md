@@ -1,6 +1,6 @@
 # retex-engine
 
-The TeX typesetting engine of retex: a clean-room implementation of
+The TeX typesetting engine of retex, a clean-room implementation of
 LuaTeX 1.22's typesetting machine.
 
 It contains the tokenizer, macro expansion, conditionals, assignments,

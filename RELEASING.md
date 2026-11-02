@@ -23,7 +23,7 @@ has said so for this release.
 - [ ] **Man page** (`crates/retex-cli/retex.1`): new and changed options,
   their defaults, values and exit status; the `.TH` line's month and
   version. `cargo test -p retex --test options` checks only that every
-  option of `--help` appears in it: read the page (`man -l
+  option of `--help` appears in it, so read the page (`man -l
   crates/retex-cli/retex.1`).
 - [ ] **README**: the Status line's version; Highlights and the
   Python/Rust section if a feature changes them; the links to the
@@ -68,24 +68,24 @@ has said so for this release.
 - [ ] Push the branch and the tag: `git push origin <branch> X.Y.Z`. The tag
   pipeline builds the four binaries, typesets the manual with the Linux
   one (`manual` job), and creates the GitLab release with the changelog
-  section; watch it finish, and check the release page's downloads (the
+  section. Watch it finish, and check the release page's downloads (the
   manual's front page shows the version).
 - [ ] GitLab Pages: the pipeline of a tag or of `main` publishes the
   browser editor and the manual PDF (`cargo xtask wasm --site`); check
   that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf shows the
   new version.
 - [ ] **crates.io**: `cargo publish --workspace` (it orders the crates
-  itself). It refuses a dirty tree: with work since the tag, publish
+  itself). It refuses a dirty tree. If there is work since the tag, publish
   from a temporary worktree at the tag, with a target directory of its
   own.
-- [ ] **PyPI** (main's releases only: the `1.6` series has no Python
+- [ ] **PyPI** (main's releases only; the `1.6` series has no Python
   package):
   ```sh
   cd crates/retex-python
   maturin build --release --zig --compatibility manylinux_2_28   # needs zig on PATH
   maturin upload ../../target/wheels/retex-*.whl                 # or: uv publish <wheels>
   ```
-  Empty `target/wheels` first: older wheels would be uploaded too. A
+  Empty `target/wheels` first, or older wheels are uploaded too. A
   pre-release's wheel has the Python spelling of its version
   (`1.7.0b2` for `1.7.0-beta.2`).
   Then, in a fresh virtual environment, `pip install retex==X.Y.Z` and

@@ -66,10 +66,10 @@ retex compiles to a fixed point by itself; users never rerun manually.
    each rerun is announced on stderr with the files that changed. (Today
    every pass also writes the PDF; skipping PDF generation in passes that
    turn out not to be final is a planned optimization.)
-6. **Preamble snapshots.** The preamble is the same in every pass: LaTeX
-   reads the auxiliary files only when the document begins. When the first
-   pass expands `\document`, the driver forks; the child finishes the pass
-   and sends its result through a pipe, the parent keeps the snapshot and
+6. **Preamble snapshots.** The preamble is the same in every pass, because
+   LaTeX reads the auxiliary files only when the document begins. When the first
+   pass expands `\document`, the driver forks. The child finishes the pass
+   and sends its result through a pipe, and the parent keeps the snapshot and
    forks again for each further pass, which resumes there. Output files
    open at that point are flushed before the fork and reopened, cut back
    to their snapshot length, by each resumed pass. The snapshot is dropped
@@ -90,7 +90,7 @@ retex compiles to a fixed point by itself; users never rerun manually.
    and the rebuild, going on under another name, checks it.
 7. **Auxiliary directory.** In the default output mode, without
    `--output-directory`, the job runs with output directory
-   `.retex/<job>-<hash of the main file's path>`: every file it writes goes
+   `.retex/<job>-<hash of the main file's path>`. Every file it writes goes
    there (and is read back from there first), except the PDF, which goes
    to the current directory. BibTeX and biber run there with the
    document's directory on `BIBINPUTS`/`BSTINPUTS`.
@@ -175,8 +175,8 @@ mechanism.
   C functions (`libmimalloc-sys`).
 
 * `retex-lsp-wasm`, module `exports`: `no_mangle` on the three functions
-  the browser's LSP worker calls. They take and return integers only:
-  the input and output buffers are `Vec`s the module owns, whose
+  the browser's LSP worker calls. They take and return integers only.
+  The input and output buffers are `Vec`s the module owns, whose
   addresses it gives the worker to write into and read from, so Rust
   dereferences no pointer from outside.
 

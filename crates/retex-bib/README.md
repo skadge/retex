@@ -1,7 +1,7 @@
 # retex-bib
 
-Bibliography processing for retex (in development): BibTeX, which runs a
-`.bst` style over the citations of an `.aux` file and `.bib` databases,
+Bibliography processing for retex (in development). It implements BibTeX,
+which runs a `.bst` style over the citations of an `.aux` file and `.bib` databases,
 and biber, which reads biblatex's `.bcf` control file and writes its
 `.bbl` file. Both run in process, reading their inputs through a file
 access trait, so that they also work in the browser where no external

@@ -3,7 +3,7 @@
 Compile LaTeX documents from Python, to PDF, SVG, ODT, ODP, HTML and
 Markdown, with [retex](https://gitlab.com/severin-lemaignan/retex), a
 TeX engine written in Rust whose output is pixel-identical to LuaLaTeX's.
-retex runs in the Python process: no TeX program is started.
+retex runs in the Python process and starts no TeX program.
 
 * Source code, issues and releases:
   <https://gitlab.com/severin-lemaignan/retex>
@@ -32,7 +32,7 @@ doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md
 
 A build runs every pass the document needs, BibTeX, biber and makeindex
 included. What it reported is in `doc.diagnostics`, `doc.errors` and
-`doc.warnings`; a build that writes no output raises `retex.RetexError`,
+`doc.warnings`. A build that writes no output raises `retex.RetexError`,
 whose `diagnostics` and `log` say why. In Jupyter, a document shows as
 its pages (an SVG image; front ends that take PNG images show the first
 page at 96 dpi).
@@ -49,8 +49,8 @@ im = doc.to_pil(crop=True)         # a PIL image, cut down to the ink
 ```
 
 Pages are numbered from 0 (negative numbers count from the end).
-`crop=True` keeps what the page paints, with a margin of 2 points: for
-a formula, with `\pagestyle{empty}` or the `standalone` class so that
+`crop=True` keeps what the page paints, with a margin of 2 points. For
+a formula, use `\pagestyle{empty}` or the `standalone` class so that
 the page number is not part of it. numpy and Pillow are needed only by
 `to_numpy` and `to_pil`.
 
@@ -70,12 +70,12 @@ Options, all keyword arguments of `Retex`:
 the working directory.
 
 retex needs a TeX Live installation (2025 or 2026) for the LaTeX
-packages and fonts. Builds release the GIL; they run one at a time in a
+packages and fonts. Builds release the GIL. They run one at a time in a
 process, and change the current directory while they run.
 
 Build the wheel with [maturin](https://www.maturin.rs/): `maturin build
---release` in this directory; `cargo xtask python` builds it and runs
-`tests/`. For PyPI, a manylinux wheel: `maturin build --release --zig
+--release` in this directory. `cargo xtask python` builds it and runs
+`tests/`. For PyPI, build a manylinux wheel with `maturin build --release --zig
 --compatibility manylinux_2_28` (with [zig](https://ziglang.org/) on
 `PATH`).
 
@@ -131,7 +131,7 @@ for path in pathlib.Path("docs").rglob("*.tex"):
 ```
 
 **An animated GIF**: numpy computes the curves, TikZ draws them, one
-`tikzpicture` a frame; with the `standalone` class's `tikz` option each
+`tikzpicture` a frame. With the `standalone` class's `tikz` option each
 picture is a page, and `page=None` gives every page as an image:
 
 ```python
@@ -151,8 +151,8 @@ frames[0].save("lissajous.gif", save_all=True, append_images=frames[1:], duratio
 ![Lissajous curves, a ribbon of colours, turning: an animated GIF](https://gitlab.com/severin-lemaignan/retex/-/raw/main/crates/retex-python/examples/images/lissajous.gif)
 
 **TeX to pixels and back**: a glyph drawn as an array, then redrawn as a
-TikZ picture of dots, one for each cell, as large as the cell is dark; a
-vector halftone:
+TikZ picture of dots, one for each cell, as large as the cell is dark (a
+vector halftone):
 
 ```python
 ink = 1 - retex.compile(GLYPH).to_numpy(dpi=40).mean(axis=2) / 255

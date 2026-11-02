@@ -32,10 +32,10 @@ file & what it is & used for\\
 \bottomrule
 \end{tabularx}
 \end{center}
-Why they are permissible:
+Reading them is permitted, for three reasons:
 \begin{itemize}
-  \item \textbf{They are published works whose terms allow unrestricted
-    copying.} \file{tex.web} and \file{mf.web} begin with:
+  \item They are published works whose terms allow unrestricted
+    copying. \file{tex.web} and \file{mf.web} begin with:
     \enquote{Unlimited copying and redistribution of this file are
     permitted as long as this file is not modified. Modifications are
     permitted, but only if the resulting file is not named tex.web}
@@ -44,11 +44,11 @@ Why they are permissible:
     and D of \emph{Computers \& Typesetting}. They are not under the GPL,
     MIT or Apache licenses: their terms govern copies of the files
     themselves.
-  \item \textbf{retex neither copies nor modifies them.} They are read as
+  \item retex neither copies nor modifies them. They are read as
     documentation, as a textbook is; retex's code is an independent
     implementation in Rust, and none of the files is part of the
     repository.
-  \item \textbf{They describe the reference behaviour.} For \TeX82,
+  \item They describe the reference behaviour. For \TeX82,
     e-\TeX{} and METAFONT's random number generator, these programs
     \emph{are} the specification: Lua\TeX{} documents its behaviour as
     that of \TeX{} and e-\TeX, and its random numbers follow METAFONT's
@@ -87,17 +87,17 @@ port them; it does so as it does everything else, under CC0. MetaPost is
 built on METAFONT, and \file{mf.web} (above) explains much of what
 \file{mp.w} takes for granted.
 \begin{itemize}
-  \item \textbf{Not read}: the libraries MetaPost links, which are not
-    in the public domain (MPFR, GMP, IBM's decNumber), and Lua\TeX's Lua
-    binding of the library (\file{lmplib.c}). The binary number system
+  \item The libraries MetaPost links, which are not in the public
+    domain (MPFR, GMP, IBM's decNumber), and Lua\TeX's Lua binding of
+    the library (\file{lmplib.c}) were not read. The binary number system
     (MPFR) is not implemented.
-  \item \textbf{Instead}: the decimal arithmetic is written from the
+  \item Instead, the decimal arithmetic is written from the
     \emph{General Decimal Arithmetic} specification by Mike Cowlishaw,
     the one decNumber implements, and decNumber's user's guide; its
     numbers have at most 38 digits (MetaPost allows~1000). The
     \verb|mplib| Lua interface follows the Lua\TeX{} manual and what
     lualatex returns on test documents.
-  \item \textbf{Checked against} \verb|mpost| (the transcripts of
+  \item The port is checked against \verb|mpost| (the transcripts of
     \verb|mpost -ini| runs, in each number system) and lualatex with
     luamplib; behaviour found this way is marked \enquote{Observed} in
     the code.
@@ -105,15 +105,15 @@ built on METAFONT, and \file{mf.web} (above) explains much of what
 
 \subsection{Bibliographies and indexes}
 
-For BibTeX, biber and makeindex the same rule holds:
-\begin{itemize}
-  \item \textbf{Not read}: the source code of BibTeX (\file{bibtex.web}
+For BibTeX, biber and makeindex the same rule holds.
+\begin{description}[font=\sffamily\bfseries\color{ink}]
+  \item[Not read] the source code of BibTeX (\file{bibtex.web}
     and its change files), bibtex8 and bibtexu, biber (its Perl modules,
     its table of \LaTeX{} to Unicode: retex's is built from the Unicode
     data and the \LaTeX{} documentation), makeindex (any copy), xindy,
     mendex, upmendex, and any other implementation (citeproc, hayagriva,
     pybtex, tectonic's port of BibTeX\dots).
-  \item \textbf{Allowed}: their documentation (\emph{BibTeXing}
+  \item[Allowed] their documentation (\emph{BibTeXing}
     \cite{btxdoc}, \emph{Designing BibTeX Styles}~\cite{btxhak}, the
     biblatex~\cite{biblatex} and biber~\cite{biber} manuals, makeindex's
     manual page and papers~\cite{makeindex,chenharrison}), biber's
@@ -122,7 +122,7 @@ For BibTeX, biber and makeindex the same rule holds:
     are inputs, as packages are for the engine), the Unicode
     specifications and data (UCA, DUCET, CLDR), and running the
     installed programs on test inputs to compare their outputs.
-\end{itemize}
+\end{description}
 Much of what these programs do is not in their documentation and was
 found by running them; such rules are marked \enquote{Observed} in the
 code. makeindex's sort algorithm, for one, was identified by matching
