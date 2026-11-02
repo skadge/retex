@@ -194,6 +194,8 @@ luaotfload.main = function()
   if not table.getn then
     table.getn = function(t) if t ~= nil then return #t end end
   end
+  -- The rest of lualibs that packages call (lualibs.lua).
+  native.lualibs()
   -- The fontloader's definer, which luapstricks loads its fonts with: a
   -- font defined here is registered already, so `read` gives its id.
   fonts.definers = fonts.definers or {}
@@ -906,6 +908,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         .set_name("=lualibs-unicode")
         .into_function()?;
     native.set("lualibs_utf", utf)?;
+    let lualibs = lua
+        .load(include_str!("lualibs.lua"))
+        .set_name("=lualibs")
+        .into_function()?;
+    native.set("lualibs", lualibs)?;
     crate::otfaux::install(lua, &native)?;
     crate::otfshapes::install(lua, &native)?;
     let loader = lua.create_function(move |lua, ()| {

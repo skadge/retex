@@ -381,6 +381,81 @@ fn lualibs_table_getn() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The rest of lualibs that packages call (luatexko, luadraw, luamml, …),
+/// with the results lualatex gives (observed), and LuaTeX's `sha2`.
+#[test]
+fn lualibs_functions() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-lualibs", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("l.lua"),
+        r#"local o = {}
+local function add(...) o[#o + 1] = table.concat({...}, ",") end
+add(table.concat(table.append({1, 2}, {3, 4}), " "))
+add(table.concat(table.sortedkeys({b = 1, [2] = 2, [1] = 3, a = 4}), " "))
+add(table.serialize({a = {1, 2, {3}}, ["b c"] = "d", f = 1.5}, "t"))
+add(table.serialize({1}, "return"))
+add(table.concat(string.split("a,b,,c", ","), "|"), ("  x \t"):strip())
+add(file.join("a//b", "c"), file.basename("/a/b.tex"), file.nameonly("c.tar.gz"),
+    file.replacesuffix("a/b.tex", "pdf"), file.dirname("/a/b/c"))
+add(math.round(2.5), math.round(-2.5), math.div(-7, 2), tostring(math.odd(3)))
+add(md5.hex("abc"), url.escape("a b&c/d"))
+-- As lualibs, loaded by a package, leaves them (observed).
+md5.sumhexa, md5.sumHEXA = md5.hex, md5.HEX
+add(md5.sumHEXA("abc"))
+add(("%02x"):rep(32):format(sha2.digest256("abc"):byte(1, -1)))
+local h = utilities.parsers.settings_to_hash("a=1, b = x, c")
+add(h.a, h["b "], h.c)
+io.savedata("bin.dat", "\0\1\2\3\255\254\128\0ABCD\0\0\1\0")
+local files = utilities.files
+local f = files.open("bin.dat")
+add(files.readcardinal2(f), files.readcardinal2(f), files.readinteger2(f),
+    files.readcardinal1(f), files.readinteger1(f), files.readstring(f, 4),
+    files.readfixed4(f), files.getposition(f))
+files.setposition(f, 4)
+add(files.readinteger4(f), files.getsize(f))
+files.close(f)
+texio.write_nl("log", "lualibs: " .. table.concat(o, "\n"))
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("l.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\\directlua{dofile('l.lua')}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "l.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("l.log")).unwrap_or_default();
+    let expected = "lualibs: 1 2 3 4
+1 2 a b
+t={
+ [\"a\"]={
+  1,
+  2,
+  { 3 },
+ },
+ [\"b c\"]=\"d\",
+ [\"f\"]=0x1.8p+0,
+}
+return { 1 }
+a|b||c,x
+a/b/c,b.tex,c.tar,a/b.pdf,/a/b
+3,-3,-4,true
+900150983cd24fb0d6963f7d28e17f72,a%20b%26c/d
+900150983CD24FB0D6963F7D28E17F72
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+1, x,
+1,515,-2,128,0,ABCD,0.00390625,16
+-98304,16";
+    assert!(log.contains(expected), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `font.getparameters(id)`: a new table of the font's dimensions each
 /// time, nothing for an id of no font (observed; luatexko).
 #[test]
