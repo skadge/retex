@@ -1,5 +1,84 @@
 # Changelog
 
+## 1.7.0-beta.3 (2026-11-02)
+
+minted without Python; every TeX Live 2026 package's documentation
+compiled, and what failed with retex alone fixed; the lualibs functions
+packages call; a new front page for the manual, which each release now
+carries.
+
+* minted without Python or the shell escape (issue #8): in the default
+  mode retex answers minted's calls to latexminted itself, with its own
+  lexers for 18 languages (Python, Rust, C, C++, CUDA, Go, Java,
+  JavaScript, TypeScript, JSON, bash, YAML, XML, TeX, R, Julia, MATLAB,
+  Markdown) and Pygments' styles, giving latexminted's output. TeX
+  Live 2026's minted 3.8 (latexminted 0.7.0, its new range options).
+  Documents written for minted 2 (`pygmentize`, `-shell-escape`) get
+  minted 3 through a `minted2.sty` that loads it. A language retex has
+  no lexer for is typeset without colours, with a warning that says
+  where to ask for it; a typo of a known one gets `did you mean`.
+  `\inputminted` finds files in the TeX tree. `RETEX_MINTED=external`
+  and the compatibility mode run the installed latexminted.
+* TeX Live 2026: the documentation and examples of its 4049 packages
+  compiled (`docs/design/tl2026-sweep.md`, `tools/tlsweep/`); of the
+  documents that failed with retex but not with lualatex, 441 of 594
+  now compile. The fixes: an index entry makeindex rejects is a
+  warning; `token.new` reads its arguments as LuaTeX does;
+  `tex.setmathcode` and `tex.setdelcode` with the parts as values;
+  luatexja's `psft:` fonts (`fonts.definers.analyze`);
+  `\pdfextension obj file` of a file the document wrote in retex's
+  directory for auxiliary files, and writes anywhere in that directory;
+  `\directlua` with a register number before its code; `tex.sp` of a
+  string after a used-up macro; `token.unchecked_put_next`; a name of
+  U+FFFF and one character is that active character; biber: unbraced
+  values that are not numbers are macro names.
+* Lua: the lualibs functions packages call without loading lualibs
+  (lualatex loads it with luaotfload): `table` (`append`, `prepend`,
+  `sortedkeys`, `sortedhash`, `tohash`, `fastcopy`, `merged`,
+  `serialize`, `tofile`, `setmetatableindex`, `getn`, …), `string`
+  (`split`, `strip`, …), `file` (`basename`, `join`, `replacesuffix`,
+  `is_writable`, …), `io.loaddata` and `savedata`, `math.round`, `md5.hex`,
+  `url.escape`, `utilities.parsers`, and `utilities.files`, the binary
+  reader luatexko reads fonts with; their results as lualatex's.
+  LuaTeX's `sha2` library (`digest256`, `digest384`, `digest512`) and
+  `font.getparameters`.
+* `\mathcode`: numbers above "8000 are packed math codes, as in LuaTeX
+  (mathastext with hyperref's `\url`, issue #7).
+* `--accessible`: a PDF without a title or a language fails the build
+  (it is still written); for documents that turn tagging on themselves
+  the checks only report, and `--compat` does not run them.
+* Fonts: ActualText spans of `mode=harf` clusters, as luaotfload; one
+  OpenType language system for GSUB and GPOS, as luaotfload (a language
+  only GSUB lists gets no kerning); the members of collections (`.ttc`,
+  `.otc`) by name; no lookups but single ones for a glyph's duplicate
+  characters.
+* Engine: braces saved by `\aftergroup` keep the alignment state
+  balanced (tcolorbox's `tcboxfit` in a table).
+* Manual: a new front page, triangles in the colours of a Haeckel
+  lithograph, the hero page next; `retex` and `retex --compat=lualatex`
+  side by side. `--compat=lualatex` runs the passes the document needs
+  (one under the name `lualatex`, or with `--passes=1`); the help, the
+  man page and the manual said one pass.
+* Documentation: the manual, the READMEs, the man page and the
+  contributor documents rewritten in plainer prose (no claim-colon
+  sentences, bold lead-ins or rhetorical questions).
+* Releases: the manual, typeset by the release's Linux program, is
+  attached to the release (`retex-manual.pdf`); `RELEASING.md`, the
+  checklist.
+* Samples: a research paper, slides with code, a multilingual document
+  (twelve scripts, vertical writing) and a magazine (full bleed, text
+  around shapes, MetaPost, colour emoji), with retex's PDFs, linked
+  from the README; the milestone documents became the gate's
+  (`tests/gate/`).
+* Windows: font file names with `/`, as kpathsea writes them (a font of
+  a collection gave a path mixing `/` and `\`).
+
+Known issues on Windows (checked under Wine): two samples
+(`multilingual`, `babel-languages`) break some non-Latin paragraphs into
+lines differently from Linux, with the same fonts; MetaPost's
+double-precision mode differs from Linux in the last digit of some
+numbers.
+
 ## 1.7.0-beta.2 (2026-10-31)
 
 Examples for the Python package, and the manual's timings measured
