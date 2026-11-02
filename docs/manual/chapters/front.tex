@@ -1,35 +1,118 @@
-% The front page: what retex typesets (hero.tex), then what it is; the
-% note for readers in the browser editor, and the contents.
-\begin{titlepage}
-\newgeometry{top=8mm, bottom=16mm, left=7mm, right=7mm}
-\input{hero}
-\noindent\resizebox{\textwidth}{!}{\usebox\herobox}
+% The front page: a pattern of triangles in the colours of a Haeckel
+% lithograph (Kunstformen der Natur, plate 37, one of hero.tex's
+% pictures), above the page's diagonal; the title below it. Then what
+% retex typesets (hero.tex), the note for readers in the browser editor,
+% and the contents.
 
-\vspace{14mm}
-\begin{center}
-  \includegraphics[width=22mm]{retex-logo.svg}\par
-  \vspace{6mm}
-  {\sffamily\fontsize{40pt}{44pt}\selectfont\bfseries\color{ink}retex}\par
-  \vspace{3mm}
-  {\Large\itshape A Lua\LaTeX-compatible \TeX{} engine\\
-   that runs the passes, and explains the errors}\par
-  \vspace{10mm}
-  {\sffamily\large\color{ink!80}The manual of version \retexversion}\par
-  \vspace{2mm}
-  {\sffamily\color{ink!60}\url{https://gitlab.com/severin-lemaignan/retex}}\par
-\end{center}
-\vfill
+% The lithograph's colours, from its pixels.
+\definecolor{litho-cream}{HTML}{FAF2E4}
+\definecolor{litho-paper}{HTML}{F3ECDB}
+\definecolor{litho-teal}{HTML}{598A92}
+\definecolor{litho-deepteal}{HTML}{346067}
+\definecolor{litho-sage}{HTML}{8CA199}
+\definecolor{litho-mist}{HTML}{BCBFAD}
+\definecolor{litho-coral}{HTML}{D45B2A}
+\definecolor{litho-red}{HTML}{B52D11}
+\definecolor{litho-orange}{HTML}{DA8F4A}
+\definecolor{litho-ochre}{HTML}{DBA973}
+\definecolor{litho-sand}{HTML}{EBC493}
+\definecolor{litho-brown}{HTML}{672912}
+
+% A colour of the lithograph, chosen by \lithopick (1 to 14: some come
+% more often than others).
+\newcommand\lithocolour{%
+  \ifcase\lithopick\or litho-teal\or litho-teal\or litho-deepteal\or
+    litho-sage\or litho-mist\or litho-mist\or litho-coral\or
+    litho-coral\or litho-red\or litho-orange\or litho-ochre\or
+    litho-sand\or litho-sand\or litho-brown\fi}
+
+% One triangle of the pattern, (#1)--(#2)--(#3): in a colour at random
+% with the probability #4 (higher far from the diagonal), else left in
+% the page's cream.
+\newcommand\lithotriangle[4]{%
+  \pgfmathsetmacro\lithodraw{rnd < #4 ? 1 : 0}%
+  \pgfmathrandominteger\lithopick{1}{14}%
+  \ifdim\lithodraw pt>0.5pt
+    \fill[\lithocolour] (#1) -- (#2) -- (#3) -- cycle;
+  \fi}
+
+\begin{titlepage}
+\pagecolor{litho-cream}
+\begin{tikzpicture}[remember picture, overlay, x=1mm, y=1mm]
+  \begin{scope}[shift={(current page.south west)}]
+    \pgfmathsetmacro\W{\paperwidth/1mm}
+    \pgfmathsetmacro\H{\paperheight/1mm}
+    \def\s{15}
+    % The half above the diagonal, from the bottom left to the top right.
+    \begin{scope}
+      \clip (0,0) -- (0,\H) -- (\W,\H) -- cycle;
+      \pgfmathsetseed{1904}
+      \foreach \i in {0,...,13} {
+        \foreach \j in {0,...,19} {
+          \pgfmathsetmacro\x{\i*\s}
+          \pgfmathsetmacro\y{\j*\s}
+          % Squares wholly below the diagonal are skipped.
+          \pgfmathsetmacro\above{(\y+\s) - \x*(\H/\W)}
+          \ifdim\above pt>0pt
+            % The distance above the diagonal, 0 to 1: the farther, the
+            % more colour.
+            \pgfmathsetmacro\dist{max(0, min(1, (\y+\s/2 - (\x+\s/2)*(\H/\W))/(0.55*\H)))}
+            \pgfmathsetmacro\p{0.18 + 0.8*\dist}
+            \pgfmathsetmacro\X{\x+\s}
+            \pgfmathsetmacro\Y{\y+\s}
+            \pgfmathsetmacro\cx{\x+\s/2}
+            \pgfmathsetmacro\cy{\y+\s/2}
+            \lithotriangle{\x,\y}{\X,\y}{\cx,\cy}{\p}
+            \lithotriangle{\X,\y}{\X,\Y}{\cx,\cy}{\p}
+            \lithotriangle{\X,\Y}{\x,\Y}{\cx,\cy}{\p}
+            \lithotriangle{\x,\Y}{\x,\y}{\cx,\cy}{\p}
+          \fi
+        }
+      }
+      % The squares' diagonals and sides, in the page's colour.
+      \draw[litho-cream, line width=0.9pt]
+        \foreach \i in {0,...,14} { (\i*\s,0) -- (\i*\s,\H) }
+        \foreach \j in {0,...,20} { (0,\j*\s) -- (\W,\j*\s) }
+        \foreach \k in {-20,...,14} { (\k*\s,0) -- ++(20*\s,20*\s)
+                                      (\k*\s,20*\s) -- ++(20*\s,-20*\s) };
+    \end{scope}
+    \draw[litho-brown, line width=0.6pt] (0,0) -- (\W,\H);
+    % The title, in the lower half.
+    \node[anchor=south east, align=right, inner sep=0pt]
+      at (\W-18, 22) {%
+      \includegraphics[width=24mm]{retex-logo.svg}\\[9mm]
+      {\sffamily\fontsize{52pt}{56pt}\selectfont\bfseries\color{litho-brown}retex}\\[4mm]
+      {\sffamily\fontsize{20pt}{24pt}\selectfont\color{litho-deepteal}User manual}\\[3mm]
+      {\sffamily\large\color{litho-coral}Version \retexversion}\\[14mm]
+      {\itshape\color{litho-brown!80}A Lua\LaTeX-compatible \TeX{} engine}\\
+      {\itshape\color{litho-brown!80}that runs the passes, and explains the errors}\\[3mm]
+      {\sffamily\small\color{litho-brown!65}\url{https://gitlab.com/severin-lemaignan/retex}}};
+  \end{scope}
+\end{tikzpicture}
+\end{titlepage}
+\nopagecolor
+
+% What retex typesets: the first example.
+\newgeometry{top=12mm, bottom=16mm, left=7mm, right=7mm}
+\thispagestyle{empty}
+\input{hero}
+\vspace*{\fill}
+\noindent\resizebox{\textwidth}{!}{\usebox\herobox}
+\vspace{10mm}
 \begin{center}
 \begin{minipage}{150mm}\small\color{ink!80}
 The page above was typeset by retex, as part of this manual, from
 \file{hero.tex}: an article in two columns, a pgfplots surface, raster
 images clipped, faded, blended and slanted with TikZ, mathematics in
 OpenType, and Arabic and Hindi text shaped by HarfBuzz. lualatex makes
-the same page, pixel for pixel.
+the same page, pixel for pixel. The colours of the front page are those
+of one of its lithographs, Ernst Haeckel's siphonophores
+(\emph{Kunstformen der Natur}, 1904).
 \end{minipage}
 \end{center}
+\vspace*{\fill}
+\clearpage
 \restoregeometry
-\end{titlepage}
 
 \begin{remark}
 \textbf{Reading this in the browser editor?} Then this manual is also your
