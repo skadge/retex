@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% token.unchecked_put_next puts back one table of tokens, up to its first
+% entry that is not a token; any other single argument does nothing, and
+% two arguments are a fatal error (luabidi and reledmac call it).
+\def\x{\message{X}}\def\y{\message{Y}}\def\z{\message{Z}}
+\directlua{token.unchecked_put_next({token.create("x"), token.create("y")})}
+\directlua{token.unchecked_put_next({token.create("y"), "s", token.create("z")})}
+\directlua{token.unchecked_put_next(token.create("z"))}
+\directlua{token.unchecked_put_next("abc")}
+\directlua{token.unchecked_put_next(12)}
+\directlua{token.unchecked_put_next()}
+\directlua{token.unchecked_put_next({})}
+\message{[next]}
+\directlua{token.unchecked_put_next({token.create("x")}, token.create("y"))}
+\end

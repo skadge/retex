@@ -486,6 +486,35 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             with_engine(lua, |e| e.ins_list(Rc::from(toks)))
         })?,
     )?;
+    // Observed: one table of tokens, put back up to its first entry that
+    // is not a token; any other single argument does nothing, and more
+    // than one is LuaTeX's fatal error.
+    t.set(
+        "unchecked_put_next",
+        lua.create_function(|lua, args: MultiValue| {
+            if args.len() > 1 {
+                return match with_engine(lua, |e| {
+                    e.luatex_fatal("token lib", "only one table permitted in put_next")
+                }) {
+                    Err(e) => Err(e),
+                };
+            }
+            let Some(Value::Table(t)) = args.front() else {
+                return Ok(());
+            };
+            let mut toks: Vec<Token> = Vec::new();
+            for x in t.clone().sequence_values::<Value>() {
+                match to_token(&x?) {
+                    Some(tk) => toks.push(tk),
+                    None => break,
+                }
+            }
+            if toks.is_empty() {
+                return Ok(());
+            }
+            with_engine(lua, |e| e.ins_list(Rc::from(toks)))
+        })?,
+    )?;
     t.set(
         "expand",
         lua.create_function(|lua, ()| {
