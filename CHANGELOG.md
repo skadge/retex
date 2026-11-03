@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.7.0 (2026-11-03)
+
+retex as a library for Rust and Python programs, Japanese with
+luatexja, minted without Python, and the documentation of every TeX
+Live 2026 package compiled with retex. 1.7.0 is 1.7.0-beta.3 with no
+changes; the details are in the sections of the pre-releases below.
+
+Highlights since 1.6.0:
+
+* A library. `retex::Retex::new().compile(source)` builds a document in
+  process, as the `retex` program does, and returns its PDF, SVG, ODT,
+  ODP, HTML or Markdown with the build's diagnostics; pages can be
+  rendered as images (RGBA pixels, PNG). The manual's chapter "retex in
+  programs" describes it.
+* A Python package, `retex` (one abi3 wheel for CPython 3.9 and later):
+  `retex.Retex()(source).to_pdf()`, page images as numpy arrays or
+  Pillow images, display in Jupyter, and examples in
+  `crates/retex-python/examples` (a formula in a matplotlib figure, one
+  PDF per name from a template, a contact sheet of a document's pages,
+  a check of documents for CI).
+* luatexja (issue #6). Japanese text, JFM glue, ruby and vertical
+  writing typeset as with lualatex, and luatexja's manuals are
+  pixel-identical to lualatex's. This took many changes to the Lua node
+  library and to retex's luaotfload: the fontloader's tables of OpenType
+  fonts, variation sequences, colour bitmap fonts (emoji), the
+  `extend=` and `slant=` options, `Identity-V` fonts for vertical text.
+* minted without Python or the shell escape (issue #8). retex answers
+  minted's calls to latexminted with its own lexers for 18 languages and
+  Pygments' styles; documents written for minted 2 get minted 3.
+  `RETEX_MINTED=external` runs the installed latexminted.
+* TeX Live 2026. The documentation and examples of its 4049 packages
+  were compiled with retex and with lualatex; of the 594 documents that
+  failed with retex only, 441 now compile. Packages that call lualibs
+  functions without loading lualibs (luadraw, penlightplus, luatexko's
+  font reader) find them, with lualatex's results, and LuaTeX's `sha2`
+  library is there.
+* Speed. A macro's braced arguments are read in one pass, nodes take
+  64 bytes, and whether a callback is set comes from bit masks:
+  ProfCollege's benchmark needs 8% fewer instructions, and a paragraph
+  with Lua callbacks went from 1.48 s to 0.91 s.
+* `--accessible` fails the build when the PDF has no title or no
+  language (the PDF is still written).
+* The manual has a new front page and is attached to each release as a
+  PDF, typeset by the release's Linux program. Its prose, the READMEs
+  and the man page were rewritten in a plainer style.
+* Samples: a research paper, slides with code, a multilingual document
+  (twelve scripts, vertical writing) and a magazine, with retex's PDFs,
+  linked from the README.
+
+Known issues on Windows (checked under Wine): two samples
+(`multilingual`, `babel-languages`) break some non-Latin paragraphs into
+lines differently from Linux, with the same fonts; MetaPost's
+double-precision mode differs from Linux in the last digit of some
+numbers.
+
 ## 1.7.0-beta.3 (2026-11-02)
 
 minted without Python; every TeX Live 2026 package's documentation
