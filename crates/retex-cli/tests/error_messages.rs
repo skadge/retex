@@ -70,7 +70,12 @@ fn common_mistakes_have_useful_messages() {
     // Cases that need BibTeX, where no BibTeX runs (retex.exe under Wine
     // cannot start the Linux one).
     let bibtex = Command::new("bibtex").arg("--version").output().is_ok();
-    let failures: Vec<String> = common::par_map(&names, |name| {
+    // A cache of the test's own: the messages for missing files depend on
+    // whether TeX Live's package database is in the cache (the user's
+    // may have one). The first case builds the format, alone.
+    let cache = std::env::temp_dir().join(format!("retex-errors-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache);
+    let run = |name: &String| {
         if !bibtex
             && matches!(
                 name.as_str(),
@@ -85,6 +90,8 @@ fn common_mistakes_have_useful_messages() {
         let out = Command::new(env!("CARGO_BIN_EXE_retex"))
             .arg("main.tex")
             .env("RETEX_NO_SNAPSHOT", "1")
+            .env("RETEX_CACHE", &cache)
+            .env("RETEX_OFFLINE", "1")
             .env("NO_COLOR", "1")
             // Unicode symbols, whatever the locale of the test.
             .env("LC_ALL", "C.UTF-8")
@@ -105,9 +112,13 @@ fn common_mistakes_have_useful_messages() {
         }
         let _ = std::fs::remove_dir_all(&work);
         None
-    })
-    .into_iter()
-    .flatten()
-    .collect();
+    };
+    let mut failures: Vec<String> = names.first().and_then(&run).into_iter().collect();
+    failures.extend(
+        common::par_map(names.get(1..).unwrap_or_default(), run)
+            .into_iter()
+            .flatten(),
+    );
+    let _ = std::fs::remove_dir_all(&cache);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
