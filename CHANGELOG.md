@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.8.0-beta.1 (2026-11-03)
+
+The first beta of 1.8. Since 1.8.0-alpha.3:
 
 * Package downloads on a terminal: the progress line counts the
   packages, and a line under it names the one being downloaded; at the
