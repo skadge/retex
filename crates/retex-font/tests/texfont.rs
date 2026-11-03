@@ -394,3 +394,28 @@ fn fonts_of_a_collection() {
     assert!(loader.load(&format!("[{path}](2)"), 655360).is_err());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A colour glyph (`COLR`) in mode=harf has the box of its layers, its
+/// base glyph being empty; in node mode, the base glyph's (values from
+/// LuaTeX 1.22 with Twemoji Mozilla at 10pt: U+1F600 is 8.75pt high and
+/// 1.25pt deep, U+1F389 8.59375pt and 1.32813pt).
+#[test]
+fn colour_glyphs_have_the_box_of_their_layers() {
+    let Some(mut k) = common::kpse() else { return };
+    let Some(path) = common::find_font(&mut k, "TwemojiMozilla.ttf") else {
+        return;
+    };
+    let data = std::fs::read(&path).expect("read");
+    let font = OpenTypeFont::parse(&data, 0).expect("parse");
+    let pt = |x: f64| (x * 65536.0).round() as i32;
+    let harf = FontRequest::parse("[TwemojiMozilla.ttf]:mode=harf;").expect("request");
+    let tex = TexFont::new(&font, &harf, path.clone(), 655360).expect("tex font");
+    let m = tex.char(0x1F600).expect("U+1F600");
+    assert_eq!((m.height, m.depth), (pt(8.75), pt(1.25)));
+    let m = tex.char(0x1F389).expect("U+1F389");
+    assert_eq!((m.height, m.depth), (pt(8.59375), 87040));
+    let node = FontRequest::parse("[TwemojiMozilla.ttf]:mode=node;").expect("request");
+    let tex = TexFont::new(&font, &node, path, 655360).expect("tex font");
+    let m = tex.char(0x1F600).expect("U+1F600");
+    assert_eq!((m.height, m.depth), (0, 0));
+}

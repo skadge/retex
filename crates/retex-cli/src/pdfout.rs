@@ -173,6 +173,61 @@ impl PdfBackend {
         }
     }
 
+    /// The colour layers of glyph `gid` of font `font`, if the font has
+    /// a `COLR` table and is drawn in mode=harf (observed: luaotfload
+    /// draws the layers with HarfBuzz's renderer only; in node mode
+    /// LuaTeX draws the base glyph).
+    fn color_layers_of(&mut self, font: u32, gid: u16) -> Option<Vec<retex_font::colr::Layer>> {
+        let (_, lf) = self.fonts.get(&font)?;
+        if lf.request.mode != retex_font::Mode::Harf {
+            return None;
+        }
+        lf.file
+            .color_layers
+            .as_ref()?
+            .layers(gid)
+            .map(<[_]>::to_vec)
+    }
+
+    /// Draws character `chr` of font `font` as its colour layers, as
+    /// LuaTeX with luaotfload's HarfBuzz renderer does (observed): within
+    /// an `/ActualText` span of the character, `q`, each layer's glyph at
+    /// the character's position filled with its palette colour (the
+    /// alpha is not used), `Q`.
+    fn color_glyph(
+        &mut self,
+        font: u32,
+        chr: u32,
+        layers: &[retex_font::colr::Layer],
+        x: i32,
+        y: i32,
+    ) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        let mut open = String::from("/Span<</ActualText<FEFF");
+        for u in char::from_u32(chr)
+            .unwrap_or('\u{FFFD}')
+            .encode_utf16(&mut [0; 2])
+        {
+            open.push_str(&format!("{u:04X}"));
+        }
+        open.push_str(">>>BDC\nq");
+        // `Font` mode: the origin is reset outside the `q`.
+        let mut r = doc.literal(LiteralMode::Font, x, y, open.as_bytes());
+        for &(gid, colour) in layers {
+            if let Some([red, g, b, _]) = colour {
+                let fill = format!("{} {} {} rg", lua_number(red), lua_number(g), lua_number(b));
+                r = r.and_then(|_| doc.literal(LiteralMode::Page, x, y, fill.as_bytes()));
+            }
+            r = r.and_then(|_| doc.glyph(font, gid, x, y));
+        }
+        r = r.and_then(|_| doc.literal(LiteralMode::Page, x, y, b"Q\nEMC"));
+        if let Err(e) = r {
+            self.error = Some(e.to_string());
+        }
+    }
+
     fn open(&mut self, engine: &Engine) {
         if self.doc.is_some() || self.error.is_some() {
             return;
@@ -1161,6 +1216,9 @@ impl Backend for PdfBackend {
             let lf = lf.clone();
             return self.bitmap_glyph(engine, font, &lf, chr, gid, x, y);
         }
+        if let Some(layers) = self.color_layers_of(font, gid) {
+            return self.color_glyph(font, chr, &layers, x, y);
+        }
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.glyph(font, gid, x, y)
         {
@@ -1513,12 +1571,40 @@ fn draws_bitmaps(lf: &LoadedFont) -> bool {
     lf.file.bitmap_bboxes.is_some() && lf.request.mode == retex_font::Mode::Harf
 }
 
+/// A colour component `v`/255 as Lua writes a float (`%.14g`, with `.0`
+/// for a whole number): `0.30196078431373`, `1.0`.
+fn lua_number(v: u8) -> String {
+    let x = f64::from(v) / 255.0;
+    if v == 0 || v == 255 {
+        return format!("{x:.1}");
+    }
+    let digits = (13 - x.log10().floor() as i32).max(0) as usize;
+    let s = format!("{x:.digits$}");
+    let s = s.trim_end_matches('0');
+    if s.ends_with('.') {
+        format!("{s}0")
+    } else {
+        s.to_owned()
+    }
+}
+
 /// The `CBDT` table of a font and where its glyph images are.
 type Bitmaps = Arc<(Vec<u8>, retex_font::cbdt::ColorBitmaps)>;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colours_as_lua_writes_them() {
+        // From LuaTeX's PDF of Twemoji Mozilla's U+1F600.
+        assert_eq!(lua_number(255), "1.0");
+        assert_eq!(lua_number(0), "0.0");
+        assert_eq!(lua_number(204), "0.8");
+        assert_eq!(lua_number(77), "0.30196078431373");
+        assert_eq!(lua_number(102), "0.4");
+        assert_eq!(lua_number(69), "0.27058823529412");
+    }
 
     #[test]
     fn stem_v_is_a_third_of_the_full_stop() {

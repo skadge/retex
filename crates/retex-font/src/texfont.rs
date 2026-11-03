@@ -421,9 +421,35 @@ impl TexFont {
         // of 109 pixels per em, in rounded font units). In node mode
         // LuaTeX cannot use such a font.
         let bitmaps = font.bitmap_bboxes.as_ref().filter(|_| harf);
+        // Colour glyphs (`COLR`) in mode=harf: the box of their layers
+        // together, the base glyph being empty (observed with Twemoji
+        // Mozilla: U+1F600's height and depth are its layers' highest and
+        // lowest points). In node mode, the base glyph's box.
+        if harf && let Some(colr) = &font.color_layers {
+            for g in 0..n {
+                let Some(layers) = colr.layers(g as u16) else {
+                    continue;
+                };
+                let b = layers
+                    .iter()
+                    .filter_map(|&(l, _)| font.glyph_bbox(l).ok().flatten())
+                    .reduce(|a, b| {
+                        [
+                            a[0].min(b[0]),
+                            a[1].min(b[1]),
+                            a[2].max(b[2]),
+                            a[3].max(b[3]),
+                        ]
+                    });
+                let _ = vertical.cells[g].set(vertical.metrics_of_bbox(g, b));
+            }
+        }
         if font.cff.is_none() {
             // TrueType boxes are stored in `glyf`: no need to wait.
             for g in 0..n {
+                if vertical.cells[g].get().is_some() {
+                    continue;
+                }
                 let b = match bitmaps {
                     Some(b) => b.get(g).copied().flatten().map(|b| b.map(f64::from)),
                     None => font.glyph_bbox(g as u16).ok().flatten(),

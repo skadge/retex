@@ -841,6 +841,56 @@ fn colour_bitmap_glyphs() {
     assert_eq!(images, 4, "two glyph images, each with its soft mask");
 }
 
+/// A colour font with layers (`COLR`, Twemoji Mozilla) in mode=harf: each
+/// colour glyph drawn as its layers, each in its palette colour, within
+/// an `/ActualText` span of the character, as lualatex (TeX Live 2025)
+/// draws U+1F600; in node mode, the base glyph alone.
+#[test]
+fn colour_layer_glyphs() {
+    if !have_font("TwemojiMozilla.ttf") {
+        eprintln!("TwemojiMozilla.ttf not installed; skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-colr", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("colr.tex"),
+        "\\pdfvariable compresslevel=0\n\\documentclass{article}\n\\usepackage{fontspec}\n\
+         \\newfontfamily\\X{TwemojiMozilla.ttf}[Renderer=HarfBuzz]\n\
+         \\newfontfamily\\N{TwemojiMozilla.ttf}\n\
+         \\begin{document}\n{\\X \u{1F600}}\n\n{\\N \u{1F37F}}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "colr.tex"])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join("colr.pdf")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = String::from_utf8_lossy(&pdf);
+    // The three layers of U+1F600, as lualatex writes them.
+    let span = text
+        .split("/Span<</ActualText<FEFFD83DDE00>>>BDC\nq\n")
+        .nth(1)
+        .expect("no /ActualText span for U+1F600");
+    let span = &span[..span.find("Q\nEMC").expect("span not closed")];
+    let fills: Vec<&str> = span.lines().filter(|l| l.ends_with(" rg")).collect();
+    assert_eq!(
+        fills,
+        [
+            "1.0 0.8 0.30196078431373 rg",
+            "0.4 0.27058823529412 0.0 rg",
+            "1.0 1.0 1.0 rg"
+        ]
+    );
+    assert_eq!(span.matches("TJ").count(), 3, "{span}");
+    // The node-mode glyph is not a span of layers.
+    assert_eq!(text.matches("/ActualText").count(), 1);
+}
+
 /// luaotfload's `extend=` and `slant=` (`otf-extend.tex`): the font
 /// tables, TeX metrics and text matrices as lualatex's
 /// (`otf-extend.expected`).

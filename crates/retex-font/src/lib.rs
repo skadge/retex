@@ -34,6 +34,7 @@
 pub mod cbdt;
 pub mod cff;
 pub mod cmap;
+pub mod colr;
 pub mod font;
 mod fontconfig;
 pub mod glyf;

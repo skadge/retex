@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* Colour fonts with layers (`COLR` and `CPAL`, such as Twemoji Mozilla,
+  which emojinames and the emoji package can use) are drawn in colour
+  with `Renderer=HarfBuzz`, as by LuaTeX: each colour glyph is its layers,
+  each in its palette colour, with the box of the layers together. They
+  were drawn blank, with no height (issue #11).
+
 ## 1.8.0-beta.1 (2026-11-03)
 
 The first beta of 1.8. Since 1.8.0-alpha.3:
