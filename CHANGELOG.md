@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.8.0-alpha.1 (2026-11-03)
+
+PDF/X for the press, and missing TeX Live packages downloaded when a
+document needs them.
+
+* PDF/X. `-output-format=pdf-x4` makes the PDF a PDF/X-4 as the Ghent
+  Workgroup's specification (GWG 2022) asks, and `pdf-x1a` a PDF/X-1a:
+  an output intent (FOGRA39 by default, `--output-intent=FILE.icc` for
+  the printer's profile), XMP metadata that agrees with the document's,
+  colour converted to CMYK (black and gray to black ink alone; images
+  too for X-1a), transparency flattened for X-1a, and links, comments,
+  forms, actions and JavaScript taken out (printable fields and stamps
+  are drawn into the page first). Page boxes are made to nest. A
+  document that asks for PDF/X itself (`\DocumentMetadata{pdfstandard=X-4}`,
+  the pdfx package) gets one without the option. `-output-format=pdf-ua`
+  is `--accessible`. The results are checked with a commercial preflight tool's
+  PDF/X and GWG profiles (`tests/preflight/`). The manual's section
+  "PDF for the press" says what retex does and what is left to the
+  author.
+* PDF, outside `--compat`: page boxes are kept inside the MediaBox, and
+  empty Info entries (hyperref's `/Subject ()`) are left out.
+* Missing TeX Live packages are downloaded. When a document needs a file
+  the installed TeX Live does not have, retex downloads the TeX Live
+  package that holds it, from TeX Live's repository for the installed
+  year, and the build goes on. The package database is checked against
+  TeX Live's OpenPGP signature (verified by retex's own code) and each
+  package against its checksum. Packages go to `texlive/<year>/` in
+  the cache, searched after the installed tree. `--offline`,
+  `RETEX_OFFLINE=1` or `retex config packages.download never` turn
+  downloads off; without a network, a run waits at most a few seconds
+  and the runs of the next 10 minutes do not try. The cargo feature
+  `download` (on by default) holds all the network code.
+* A missing file's message names its TeX Live package and the command
+  that installs it with the system's package manager (apt, dnf,
+  pacman, tlmgr...).
+* The TeX Live year: `--tl=YEAR`, `RETEX_TL` and the setting
+  `texlive.year`; by default the installed TeX Live's
+  (`release-texlive.txt`). `--version`, `--verbose`, the log and the
+  JSON `finished` record name the year and why it was chosen.
+* `retex config` reads and changes the settings file, `retex.toml` (the
+  manual's new section "The settings file"); `retex packages` lists,
+  explains, installs, updates and prunes downloaded packages.
+
 ## 1.7.0 (2026-11-03)
 
 retex as a library for Rust and Python programs, Japanese with
