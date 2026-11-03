@@ -485,7 +485,7 @@ impl Pass<'_> {
                     // are in 2048 units per em under a matrix of 1/1000
                     // (as LuaTeX embeds them) is set at half its size,
                     // which is what printers' preflight reads.
-                    let scale = gs.font.map_or(1.0, |f| self.size_scale(f)).min(1.0);
+                    let scale = gs.font.map_or(1.0, |f| self.size_scale(f));
                     let trm = concat(&tm_linear, &gs.ctm);
                     let size = gs.size.abs() * scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
                     let mut o = gs.doc;

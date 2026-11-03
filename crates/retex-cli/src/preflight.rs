@@ -515,6 +515,18 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
         };
         let mut d = Diagnostic::new(severity, message);
         d.origin = Some("print".to_owned());
+        if matches!(
+            kind,
+            Kind::SmallWhiteText | Kind::RichBlackText | Kind::SmallTextInks
+        ) && let Some(drawn) = &worst.finding.detail
+        {
+            d.notes.push(format!(
+                "the PDF sets this text at {} pt in a font whose glyphs are drawn larger, at \
+                 {drawn} pt (a CFF font of 2048 units per em, as LuaTeX embeds it); printers' \
+                 preflight reads the size as set",
+                pt(worst.finding.value)
+            ));
+        }
         d.help.push(help.to_owned());
         match (&file, line) {
             (Some(f), Some(l)) => {

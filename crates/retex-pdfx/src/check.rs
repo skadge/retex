@@ -109,7 +109,8 @@ pub struct Finding {
     pub area: Rect,
     /// The image XObject of the worst object, for images.
     pub image: Option<u32>,
-    /// More about the worst object (a font's name).
+    /// More about the worst object: a font's name; for text, the size its
+    /// glyphs are drawn at when it is larger than the size it is set at.
     pub detail: Option<String>,
 }
 
@@ -378,9 +379,21 @@ struct Font {
     /// CFF font's own FontMatrix (some give their glyphs in 2048 units
     /// per em) against the usual 1/1000.
     size_scale: f64,
+    /// A Type 3 font, whose FontMatrix is part of its size as set.
+    type3: bool,
 }
 
 impl Font {
+    /// The scale of the size that is checked against the set size: the
+    /// smaller of the set and the drawn size, except for Type 3 fonts.
+    fn checked_scale(&self) -> f64 {
+        if self.type3 {
+            self.size_scale
+        } else {
+            self.size_scale.min(1.0)
+        }
+    }
+
     fn read(t: &Table, d: &Dict) -> Font {
         let num = |o: Option<&Object>| o.and_then(|o| t.resolve(o)).and_then(Object::as_f64);
         let subtype = d.get(b"Subtype").and_then(Object::as_name);
@@ -433,6 +446,7 @@ impl Font {
                 default,
                 scale: 0.001,
                 size_scale,
+                type3: false,
             };
         }
         let scale = match d.get(b"FontMatrix").and_then(|m| t.resolve(m)) {
@@ -460,6 +474,7 @@ impl Font {
                 cff_scale(t, d)
             },
             scale,
+            type3: subtype == Some(b"Type3"),
         }
     }
 
@@ -493,11 +508,12 @@ impl Font {
     }
 }
 
-/// How much larger the glyphs of font object `n` are drawn than its size
-/// says (see [`Font`]'s `size_scale`).
+/// The scale from the size font object `n` is set at to the size the
+/// checks use: the smaller of the set size and the size its glyphs are
+/// drawn at (Type 3 fonts: the drawn size).
 pub(crate) fn font_size_scale(t: &Table, n: u32) -> f64 {
     let d = t.get(n).and_then(Entry::dict).cloned().unwrap_or_default();
-    Font::read(t, &d).size_scale
+    Font::read(t, &d).checked_scale()
 }
 
 /// The scale of a CFF font's glyphs against the usual 1/1000 of the font
@@ -1183,16 +1199,27 @@ impl Page<'_> {
         // from the descender to the ascender.
         let h = gs.size;
         let end = apply(&invert(&start), tm[4], tm[5]).0;
-        let text_box = [0.0, -0.25 * h + gs.rise, end, 0.8 * h + gs.rise];
+        let em = h * self.font(f).size_scale.max(1.0);
+        let text_box = [0.0, -0.25 * em + gs.rise, end, 0.8 * em + gs.rise];
         let trm = concat(&start, &gs.ctm);
         let area = transform(&trm, &text_box);
         let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
-        // The size as printed: the text matrix and the transformation
-        // scale the font size.
-        let size_scale = self.font(f).size_scale;
-        let size = h * size_scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
+        // The size as set: the text matrix and the transformation scale
+        // the font size. The glyphs of a CFF font in 2048 units per em
+        // under a matrix of 1/1000 (as LuaTeX embeds them) are drawn
+        // 2.048 times larger; printers' preflight reads the size as set,
+        // and the smaller of the two is checked, the other given as the
+        // finding's detail.
+        let (size_scale, checked) = {
+            let font = self.font(f);
+            (font.size_scale, font.checked_scale())
+        };
+        let set_size = h * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
+        let drawn = set_size * size_scale;
+        let size = set_size * checked;
+        let detail = (drawn > size * 1.05).then(|| format!("{drawn:.1}"));
         let colour = if gs.render == 1 { &gs.stroke } else { &gs.fill };
         let overprint = if gs.render == 1 {
             gs.overprint_stroke
@@ -1210,7 +1237,7 @@ impl Page<'_> {
             if overprint {
                 self.hit(Kind::WhiteOverprint, size, area, None);
             } else if size < WHITE_TEXT {
-                self.hit(Kind::SmallWhiteText, size, area, None);
+                self.hit_text(Kind::SmallWhiteText, size, area, &detail);
             }
             return;
         }
@@ -1218,9 +1245,9 @@ impl Page<'_> {
             self.hit(Kind::Registration, size, area, None);
         } else {
             if size < RICH_BLACK_TEXT && inks.rich_black() {
-                self.hit(Kind::RichBlackText, size, area, None);
+                self.hit_text(Kind::RichBlackText, size, area, &detail);
             } else if size < SMALL_TEXT_INKS && inks.count() > 1 {
-                self.hit(Kind::SmallTextInks, size, area, None);
+                self.hit_text(Kind::SmallTextInks, size, area, &detail);
             }
             if inks.total() > MAX_INK + 1e-6 {
                 self.hit(Kind::InkCoverage, inks.total(), area, None);
@@ -1411,6 +1438,17 @@ impl Page<'_> {
         if distance < SAFETY {
             self.hit(Kind::NearTrim, distance, area, None);
         }
+    }
+
+    /// A finding of text of `size`, drawn at size `drawn` if it differs.
+    fn hit_text(&mut self, kind: Kind, size: f64, area: Rect, drawn: &Option<String>) {
+        self.hits.push(Hit {
+            kind,
+            value: size,
+            area,
+            image: None,
+            detail: drawn.clone(),
+        });
     }
 
     fn hit(&mut self, kind: Kind, value: f64, area: Rect, image: Option<u32>) {
@@ -1871,6 +1909,25 @@ mod tests {
             (f[2].kind, f[2].value.round(), f[2].count),
             (Kind::LowResolutionBitmap, 500.0, 1)
         );
+    }
+
+    #[test]
+    fn text_checked_at_the_smaller_of_its_set_and_drawn_sizes() {
+        let font = |size_scale, type3| Font {
+            two_bytes: false,
+            first: 0,
+            widths: Vec::new(),
+            cid_widths: Vec::new(),
+            default: 500.0,
+            scale: 0.001,
+            size_scale,
+            type3,
+        };
+        // A CFF font of 2048 units per em under a 1/1000 matrix: its set
+        // size; a Type 3 font: its FontMatrix's size.
+        assert_eq!(font(2.048, false).checked_scale(), 1.0);
+        assert_eq!(font(0.5, false).checked_scale(), 0.5);
+        assert_eq!(font(10.0, true).checked_scale(), 10.0);
     }
 
     #[test]

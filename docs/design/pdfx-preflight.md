@@ -184,6 +184,16 @@ GWG and prepress profiles (on any build):
   note. On the `pdf-x1a` builds, the images that flatten transparency
   can lie within 3 mm of the trim (`transp-fading`, `transp-png-alpha`).
 
+Text sizes: the tool takes the size of text as the PDF sets it (`Tf`
+and the matrices). A CFF font of 2048 units per em is embedded as LuaTeX
+embeds it, with a FontMatrix of 1/1000 and `Tf` divided by 2.048, so
+its glyphs are drawn 2.048 times larger than the size set; the tool
+reports 16 pt Playfair Display as 7.8 pt text. retex's checks of small
+text use the smaller of the two sizes, as the tool does, and give the
+size drawn in a note; the black overprint of the PDF/X conversion uses
+the same size. Writing such fonts with a FontMatrix of 1/2048 and the
+true size in `Tf` would remove the difference; it is not done.
+
 On the magazine sample (with 3 mm of bleed), the checks report its
 photographs, 1024 pixels wide, at 120 ppi on the full page: two warnings.
 They also found text in rich black (a near-black defined in RGB), white
