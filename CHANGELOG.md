@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.8.0-alpha.3 (2026-11-03)
+
+retex now works on a system without TeX Live.
+
+* Without TeX Live, retex makes a TeX Live tree of its own in the cache
+  (`texlive/<year>/`, TeX Live 2026 by default) and downloads the
+  packages documents need into it, the LaTeX kernel and the fonts
+  included. It starts from two packages (kpathsea, whose `texmf.cnf` is
+  used unchanged, and hyphen-base); `language.dat`, `language.def`,
+  `language.dat.lua`, `pdftex.map` and `ls-R` are generated from the
+  package database and the installed packages. On a fresh Ubuntu
+  system, an article with amsmath, graphicx and hyperref takes about
+  30 s and 18 MB of downloads the first time, and a third of a second
+  afterwards. `--version` names the tree.
+* `--tl`, `RETEX_TL` or `texlive.year` naming a year other than the
+  installed TeX Live's now uses retex's own tree of that year, with a
+  warning, instead of failing.
+* Without TeX Live and with downloads off, the run stops with one short
+  error that says how to install TeX Live, instead of kpathsea's list
+  of searched directories (printed twice).
+* At the end of a build that lacked TeX Live packages, a summary names
+  each package and the files that needed it, why it was not downloaded
+  (downloads off and by which setting, paused after a network failure,
+  a download error, the size limit of a run), and the commands that
+  install it: `retex packages install`, or the system's package
+  manager. With `--message-format=json` it is a `missing-packages`
+  record. `--compat` output is unchanged.
+* The package database is fetched again, up to twice, when its checksum
+  or signature does not match, as happens while CTAN's mirrors update.
+
 ## 1.8.0-alpha.2 (2026-11-03)
 
 PDF/X for the press, and missing TeX Live packages downloaded when a
