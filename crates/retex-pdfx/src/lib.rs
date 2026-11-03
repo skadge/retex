@@ -12,6 +12,7 @@ mod boxes;
 pub mod check;
 mod cmyk;
 mod content;
+mod edges;
 mod flatten;
 mod meta;
 mod overprint;

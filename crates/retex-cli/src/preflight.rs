@@ -404,22 +404,11 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
              inside the page",
         ),
         Kind::NoBleed => (
-            if value <= 0.01 {
-                format!(
-                    "{} the edge of the page without bleed",
-                    if count == 1 {
-                        "art reaches".to_owned()
-                    } else {
-                        format!("{} reach", plural(count, "object"))
-                    }
-                )
-            } else {
-                format!(
-                    "art at the edge of the page goes {} mm beyond it, less than the {} mm bleed",
-                    mm(value),
-                    mm(check::BLEED)
-                )
-            },
+            format!(
+                "art at the edge of the page stops short of the {} mm bleed along {} mm",
+                mm(check::BLEED),
+                mm(value)
+            ),
             "art that touches the edge extends 3 mm beyond it, with --bleed=3mm: the paper is cut \
              after printing",
         ),
@@ -508,7 +497,10 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
             .iter()
             .copied()
             .reduce(|a, b| {
-                let higher = matches!(kind, Kind::InkCoverage | Kind::HighResolution);
+                let higher = matches!(
+                    kind,
+                    Kind::InkCoverage | Kind::HighResolution | Kind::NoBleed
+                );
                 let better = if higher {
                     b.finding.value > a.finding.value
                 } else {
@@ -539,6 +531,23 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
             };
             (
                 format!("{fonts}{names}: the glyphs print as one-bit images"),
+                describe(kind, 0.0, count, None).1,
+            )
+        } else if kind == Kind::NoBleed
+            && let Some(places) = &worst.finding.detail
+        {
+            // The edges and places of the page with the longest, named
+            // when the source line is found on several pages.
+            let page = if pages.len() > 1 {
+                format!(" (page {})", worst.finding.page)
+            } else {
+                String::new()
+            };
+            (
+                format!(
+                    "art at the edge of the page stops short of the {} mm bleed along {places}{page}",
+                    mm(check::BLEED)
+                ),
                 describe(kind, 0.0, count, None).1,
             )
         } else {

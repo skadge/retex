@@ -47,7 +47,7 @@ const EXPECTED: &[(&str, &[&str])] = &[
     ),
     (
         "geom-no-bleed",
-        &["page 1: art reaches the edge of the page without bleed"],
+        &["page 1: art at the edge of the page stops short of the 3 mm bleed along all four edges"],
     ),
     ("geom-bleed-boxes", &[]),
     (
