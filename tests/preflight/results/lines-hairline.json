@@ -1,0 +1,401 @@
+{
+ "case": "lines-hairline",
+ "description": "Hairlines: 0.05 pt rules and a zero-width line.",
+ "builds": {
+  "plain": {
+   "status": 0,
+   "messages": [
+    "retex: wrote lines-hairline.pdf (1 page, 2 KB) in 0.34 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {
+      "colour-rgb": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      },
+      "version-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "object-streams": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "pdfx-4": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "colour-rgb-or-calibrated": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "colour-rgb-outside-images": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-digital": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "colour-rgb-outside-images": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "printing-problems": {
+     "hits": {
+      "line-below-0.125pt": {
+       "severity": "Error",
+       "count": 3,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      }
+     }
+    },
+    "font-problems": {
+     "hits": {}
+    },
+    "rich-black": {
+     "hits": {}
+    },
+    "hairlines": {
+     "hits": {
+      "line-below-0.125pt": {
+       "severity": "Error",
+       "count": 3,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      }
+     }
+    },
+    "overprint-problems": {
+     "hits": {}
+    },
+    "spot-colors": {
+     "hits": {}
+    },
+    "non-embedded-fonts": {
+     "hits": {}
+    }
+   }
+  },
+  "pdf-x1a": {
+   "status": 0,
+   "messages": [
+    "retex: wrote lines-hairline.pdf (1 page, 99 KB) in 0.37 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "thin-line-several-inks": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "pdf-x4": {
+   "status": 0,
+   "messages": [
+    "retex: wrote lines-hairline.pdf (1 page, 102 KB) in 0.44 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-4": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "thin-line-several-inks": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "stroke"
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

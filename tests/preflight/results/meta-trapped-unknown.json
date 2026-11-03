@@ -1,0 +1,318 @@
+{
+ "case": "meta-trapped-unknown",
+ "description": "Trapped set to Unknown in the Info dictionary.",
+ "builds": {
+  "plain": {
+   "status": 0,
+   "messages": [
+    "retex: wrote meta-trapped-unknown.pdf (1 page, 3 KB) in 0.24 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {
+      "version-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-not-boolean": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "object-streams": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "pdfx-4": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-digital": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "printing-problems": {
+     "hits": {}
+    },
+    "font-problems": {
+     "hits": {}
+    },
+    "rich-black": {
+     "hits": {}
+    },
+    "hairlines": {
+     "hits": {}
+    },
+    "overprint-problems": {
+     "hits": {}
+    },
+    "spot-colors": {
+     "hits": {}
+    },
+    "non-embedded-fonts": {
+     "hits": {}
+    }
+   }
+  },
+  "pdf-x1a": {
+   "status": 0,
+   "messages": [
+    "retex: wrote meta-trapped-unknown.pdf (1 page, 101 KB) in 0.28 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "pdf-x4": {
+   "status": 0,
+   "messages": [
+    "retex: wrote meta-trapped-unknown.pdf (1 page, 104 KB) in 0.28 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-4": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {}
+    }
+   }
+  }
+ }
+}

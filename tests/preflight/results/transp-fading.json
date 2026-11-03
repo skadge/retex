@@ -1,0 +1,392 @@
+{
+ "case": "transp-fading",
+ "description": "A soft mask (TikZ fading).",
+ "builds": {
+  "plain": {
+   "status": 0,
+   "messages": [
+    "retex: wrote transp-fading.pdf (1 page, 4 KB) in 0.45 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {
+      "transparency-soft-mask": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "fill"
+       ]
+      },
+      "colour-rgb": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "fill"
+       ]
+      },
+      "version-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "object-streams": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "transparency-group": {
+       "severity": "Error",
+       "count": 3,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "form",
+        "shading"
+       ]
+      },
+      "title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "pdfx-4": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "colour-rgb-or-calibrated": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "fill"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "colour-rgb-outside-images": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "fill"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-digital": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "colour-rgb-outside-images": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "fill"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "printing-problems": {
+     "hits": {
+      "object-near-trim": {
+       "severity": "Warning",
+       "count": 3,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "form",
+        "shading"
+       ]
+      }
+     }
+    },
+    "font-problems": {
+     "hits": {}
+    },
+    "rich-black": {
+     "hits": {}
+    },
+    "hairlines": {
+     "hits": {}
+    },
+    "overprint-problems": {
+     "hits": {}
+    },
+    "spot-colors": {
+     "hits": {}
+    },
+    "non-embedded-fonts": {
+     "hits": {}
+    }
+   }
+  },
+  "pdf-x1a": {
+   "status": 0,
+   "messages": [
+    "note (PDF/X): transparency flattened: 1 region drawn as images at 400 dpi  transp-fading.tex",
+    "retex: wrote transp-fading.pdf (1 page, 126 KB) in 0.68 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "pdf-x4": {
+   "status": 0,
+   "messages": [
+    "retex: wrote transp-fading.pdf (1 page, 104 KB) in 0.43 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-4": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {}
+    }
+   }
+  }
+ }
+}

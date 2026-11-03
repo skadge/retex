@@ -1,0 +1,468 @@
+{
+ "case": "color-spot-named-process",
+ "description": "Spot colours named like process inks or reserved names (Cyan, All, None).",
+ "builds": {
+  "plain": {
+   "status": 0,
+   "messages": [
+    "note: the PDF's language is taken to be `en`  color-spot-named-process.tex:22",
+    "retex: wrote color-spot-named-process.pdf (1 page, 15 KB) in 1.46 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {
+      "version-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "object-streams": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "pdfx-4": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-missing-in-xmp": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-missing-in-xmp": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "registration-colour-on-page": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "text"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-missing-in-xmp": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "registration-colour-on-page": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "text"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-digital": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trapped-missing-in-xmp": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "registration-colour-on-page": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "text"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "printing-problems": {
+     "hits": {}
+    },
+    "font-problems": {
+     "hits": {}
+    },
+    "rich-black": {
+     "hits": {}
+    },
+    "hairlines": {
+     "hits": {}
+    },
+    "overprint-problems": {
+     "hits": {}
+    },
+    "spot-colors": {
+     "hits": {}
+    },
+    "non-embedded-fonts": {
+     "hits": {}
+    }
+   }
+  },
+  "pdf-x1a": {
+   "status": 0,
+   "messages": [
+    "note: the PDF's language is taken to be `en`  color-spot-named-process.tex:22",
+    "retex: wrote color-spot-named-process.pdf (1 page, 111 KB) in 1.50 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "registration-colour-on-page": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "text"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "pdf-x4": {
+   "status": 0,
+   "messages": [
+    "note: the PDF's language is taken to be `en`  color-spot-named-process.tex:22",
+    "retex: wrote color-spot-named-process.pdf (1 page, 113 KB) in 2.03 s, 2 passes"
+   ],
+   "profiles": {
+    "pdfx-4": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "registration-colour-on-page": {
+       "severity": "Warning",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "text"
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

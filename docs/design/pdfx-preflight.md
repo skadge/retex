@@ -1,0 +1,142 @@
+# What printers' preflight finds, and what retex should say
+
+Ground truth for retex's PDF/X work: 51 small documents
+(`tests/preflight/cases`), each with one kind of problem a press cares
+about, built by retex three ways (the plain PDF, `-output-format=pdf-x1a`,
+`-output-format=pdf-x4`) and checked by a commercial preflight tool with 12
+profiles: PDF/X-1a and PDF/X-4 compliance, the Ghent Workgroup's GWG 2022
+profiles (sheet-fed offset in CMYK, in CMYK + RGB, digital print) and
+seven prepress analyses (printing, fonts, rich black, hairlines,
+overprint, spot colours, embedding). The reports, reduced to the checks
+that fired (named and described in our own words in
+`tests/preflight/checks.json`), are in `tests/preflight/results`. 76
+distinct rules of the tool fired, which map to 68 checks. `tools/preflight/run.py` remakes it all.
+
+## What the checks are about
+
+Grouped by what they need from the author.
+
+### 1. Identification and structure: no author action
+
+Every plain PDF of a LaTeX document fails these, and retex's PDF/X pass
+fixes them all:
+
+- no output intent; no PDF/X version (Info for X-1a, XMP for X-4); no XMP
+  metadata, or XMP without `pdf:Trapped`, `xmpMM:VersionID`,
+  `xmpMM:RenditionClass`, `dc:title`; Info and XMP disagreeing (Trapped,
+  Title, Subject, Keywords);
+- no TrimBox (or ArtBox); compressed object streams (X-1a is PDF 1.3);
+  PDF version.
+
+The author needs to hear nothing about these, beyond "this is a PDF/X-4,
+for FOGRA39 coated paper". The one place they matter is the title: an
+empty title is an error for X-1a, and hyperref writes `/Title ()` when
+none is given.
+
+### 2. Colour spaces: fixed by conversion, sometimes visibly
+
+- RGB anywhere (text, fills, strokes, shadings, images, a spot colour's
+  alternate): an error for X-1a (checks `colour-rgb`,
+  `spot-alternate-not-device-cmyk`); for X-4 allowed only if ICC-based.
+- Device-independent colour (CalRGB, ICC-based, as JPEG 2000 images
+  carry): an error for X-1a.
+- GWG goes further than PDF/X-4: even its "CMYK + RGB" profiles allow RGB
+  **only in images** (`colour-rgb-outside-images`), and want transparency
+  blended in DeviceCMYK or DeviceGray; they flag black text in DeviceGray
+  rather than in CMYK black (`black-small-text-gray`).
+
+Conversion fixes all of it, but it changes what the reader sees when a
+colour lies outside what the paper can print (a saturated RGB blue, a
+bright green). That is worth a note, and the note is only useful if it
+says which colour and where: "the RGB blue of `\textcolor{blue}` (line
+12) prints duller on FOGRA39 coated paper".
+
+### 3. Transparency: fixed by flattening, visibly
+
+Alpha below 1, soft masks (TikZ fadings, SVG gradients with opacity, PNG
+alpha channels), blend modes, transparency groups: errors for X-1a, each
+counted per object. Flattening fixes them by drawing the regions as images;
+the author may want to know which pictures became pixels (and that X-4
+would keep them as they are).
+
+### 4. Print quality: only the author can fix them, and they need a place
+
+Not part of PDF/X; the GWG profiles and the analyses report them, most as
+warnings. These are the checks worth turning into retex diagnostics:
+
+| Finding | Profiles | What the author does |
+|---|---|---|
+| Small text in four colours (`small-text-several-inks`), rich black text, registration black | GWG, rich-black, printing-problems | use black only for small text |
+| Small white or reversed text (< 5 pt digital, < 8 pt offset) | GWG, printing-problems | larger or bolder text |
+| Hairlines (< 0.125 pt is an error, up to 0.5 pt informational), thin lines in several inks | hairlines, GWG | thicker rules, one ink |
+| Total ink coverage above 320% | GWG, printing-problems | lighter colour, or let the conversion limit it |
+| White object set to overprint (it vanishes on press); gray set to overprint | GWG, overprint-problems | remove the overprint |
+| Image resolution too low (contone < 149/224 ppi; 1-bit < 549 ppi offset, < 349 ppi digital) | GWG, printing-problems | a better image, or a smaller one |
+| Type 3 bitmap fonts: their glyphs are 1-bit images (550–800 ppi) | printing-problems | an outline font |
+| Content closer than 1.5 mm to the trim | printing-problems | move it inside the margin |
+| Spot colours (counted; one named like a process ink or "All"/"None" is a registration colour) | GWG, spot-colors | name them, or convert |
+| Rotated pages, mixed page sizes | GWG | usually intended |
+
+### 5. Interactive content: not allowed on press
+
+Annotations inside the print area (hyperref's links, pdfcomment's notes),
+form fields (hyperref, and ocgx2's reset button), actions, JavaScript,
+embedded files, optional content (layers; X-1a forbids them, X-4 wants
+named configurations without `AS`), transfer functions. A LaTeX document
+gets most of these from hyperref without asking. The PDF/X pass should
+take them out (links and actions, comments, JavaScript, attachments,
+transfer functions; layers flattened to their default state) and say so
+in one note.
+
+## What retex's PDF/X pass still leaves (fix next)
+
+From the residual errors of the `pdf-x1a` and `pdf-x4` builds:
+
+- interactive content kept (section 5): links, comments, forms, actions,
+  JavaScript, attachments, layers, transfer functions;
+- metadata: an empty `/Title ()` kept; Subject and Keywords in the Info
+  dictionary missing from XMP; the kernel's XMP (`\DocumentMetadata`)
+  completed without `dc:title`;
+- images: RGB JPEGs not converted (a decoder, zune-jpeg, is already a
+  dependency of resvg), JPEG 2000 left, 16-bit gray images not reduced;
+- page boxes: clamp to the MediaBox (a BleedBox 0.01 pt too large fails),
+  and order them;
+- for GWG: an option to convert vector RGB to CMYK in PDF/X-4 too
+  (keeping images ICC-tagged), groups blended in CMYK, and black text in
+  CMYK black rather than DeviceGray.
+
+## What should reach the author
+
+- **Section 1**: nothing, or one line naming the PDF/X and its paper.
+- **Sections 2, 3, 5**: one note each, saying what the conversion did, with
+  the places where it shows (a colour noticeably out of gamut; a picture
+  flattened; links removed).
+- **Section 4**: a diagnostic per finding, with its place in the source
+  and what to do, as retex's other messages have.
+
+## The source ↔ PDF correspondence that needs
+
+Every finding of section 4 comes with a page and a box (the preflight tool gives
+`llx lly urx ury`; retex's own checks would know them the same way). What
+turns a box into a place in the source:
+
+1. **A position on a page → a source line**, for text, rules, TikZ
+   pictures, boxes: what SyncTeX already records (retex writes SyncTeX
+   files). Enough for small or rich-black text, hairlines, content near
+   the trim, white overprint, ink coverage of a fill, flattened regions.
+2. **An image → its `\includegraphics`**: the file name, the line, the
+   placed size. Images are XObjects, placed by one `Do`; SyncTeX gives the
+   box's line but not the file. retex knows both when it reads the image
+   (`\saveimageresource`): it should keep, per image object, the file and
+   the source location. Needed for resolution, RGB/16-bit/JPEG 2000 images,
+   ink coverage of an image, flattened soft-masked images.
+3. **A colour → its name and where it was defined**: optional, for the
+   gamut notes ("`brand` (rgb, line 12)"). xcolor's colour stack pushes go
+   through retex's colour stack; recording the name and the line with each
+   push would give it.
+4. **Document-level content → the package that made it** (hyperref's
+   links, embedfile's attachment, ocgx2's layers): known from the packages
+   loaded; no PDF mapping needed.
+
+So no object-by-object provenance in the PDF writer: SyncTeX positions,
+an image registry and, for nicer colour notes, a colour registry.

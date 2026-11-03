@@ -1,0 +1,413 @@
+{
+ "case": "inter-comment",
+ "description": "A text annotation (pdfcomment).",
+ "builds": {
+  "plain": {
+   "status": 0,
+   "messages": [
+    "warning (Package soulutf8): This package is obsolete, use the soul package directly..",
+    "retex: wrote inter-comment.pdf with 1 warning (1 page, 5 KB) in 0.47 s, 2 passes; log in .retex/inter-comment-6ecbefcf/inter-comment.log"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {
+      "version-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "object-streams": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "actions": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "annotation-on-page": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "title-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "pdfx-4": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "annotation-not-allowed-on-page": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "actions": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "annotation-not-allowed-on-page": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "actions": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "annotation-not-allowed-on-page": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "actions": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-digital": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "annotation-not-allowed-on-page": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "trapped-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "trimbox-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "page"
+       ]
+      },
+      "actions": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "output-intent-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "printing-problems": {
+     "hits": {}
+    },
+    "font-problems": {
+     "hits": {}
+    },
+    "rich-black": {
+     "hits": {}
+    },
+    "hairlines": {
+     "hits": {}
+    },
+    "overprint-problems": {
+     "hits": {}
+    },
+    "spot-colors": {
+     "hits": {}
+    },
+    "non-embedded-fonts": {
+     "hits": {}
+    }
+   }
+  },
+  "pdf-x1a": {
+   "status": 0,
+   "messages": [
+    "note (PDF/X): 1 annotation removed (not allowed on press)  inter-comment.tex",
+    "warning (Package soulutf8): This package is obsolete, use the soul package directly..",
+    "retex: wrote inter-comment.pdf with 1 warning (1 page, 102 KB) in 0.52 s, 2 passes; log in .retex/inter-comment-80d93e26/inter-comment.log"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "pdf-x4": {
+   "status": 0,
+   "messages": [
+    "note (PDF/X): 1 annotation removed (not allowed on press)  inter-comment.tex",
+    "warning (Package soulutf8): This package is obsolete, use the soul package directly..",
+    "retex: wrote inter-comment.pdf with 1 warning (1 page, 105 KB) in 0.49 s, 2 passes; log in .retex/inter-comment-bafcb1d4/inter-comment.log"
+   ],
+   "profiles": {
+    "pdfx-4": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {}
+    }
+   }
+  }
+ }
+}

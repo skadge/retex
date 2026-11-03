@@ -1,0 +1,293 @@
+{
+ "case": "meta-claims-x1a",
+ "description": "Claims PDF/X-1a (pdfx package) but has RGB and transparency.",
+ "builds": {
+  "plain": {
+   "status": 0,
+   "messages": [
+    "warning (LaTeX): Writing or overwriting file `meta-claims-x1a.xmpdata'",
+    "warning (Package xcolor): Package option `hyperref' is obsolete and ignored",
+    "warning (Package pdfx): Setting all color commands to cmyk, consistent with the Color Model for PDF/X ",
+    "warning (Package hyperref): Draft mode on",
+    "retex: wrote meta-claims-x1a.pdf with 4 warnings (1 page, 108 KB) in 0.96 s, 2 passes; log in .retex/meta-claims-x1a-0cbd4193/meta-claims-x1a.log"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {
+      "transparency-alpha": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [
+        1
+       ],
+       "kinds": [
+        "fill"
+       ]
+      }
+     }
+    },
+    "pdfx-4": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "gwg-digital": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-rendition-class-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "xmp-version-id-missing": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    },
+    "printing-problems": {
+     "hits": {}
+    },
+    "font-problems": {
+     "hits": {}
+    },
+    "rich-black": {
+     "hits": {}
+    },
+    "hairlines": {
+     "hits": {}
+    },
+    "overprint-problems": {
+     "hits": {}
+    },
+    "spot-colors": {
+     "hits": {}
+    },
+    "non-embedded-fonts": {
+     "hits": {}
+    }
+   }
+  },
+  "pdf-x1a": {
+   "status": 0,
+   "messages": [
+    "note (PDF/X): transparency flattened: 1 region drawn as images at 400 dpi  meta-claims-x1a.tex",
+    "note (PDF/X): the document's XMP metadata replaced by a PDF/X one  meta-claims-x1a.tex",
+    "warning (LaTeX): Writing or overwriting file `meta-claims-x1a.xmpdata'",
+    "warning (Package xcolor): Package option `hyperref' is obsolete and ignored",
+    "warning (Package pdfx): Setting all color commands to cmyk, consistent with the Color Model for PDF/X ",
+    "warning (Package hyperref): Draft mode on",
+    "retex: wrote meta-claims-x1a.pdf with 4 warnings (1 page, 108 KB) in 1.12 s, 2 passes; log in .retex/meta-claims-x1a-c0671fc2/meta-claims-x1a.log"
+   ],
+   "profiles": {
+    "pdfx-1a": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk": {
+     "hits": {
+      "x4-identification-wrong": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-in-info": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      },
+      "version-info-xmp-differ": {
+       "severity": "Error",
+       "count": 1,
+       "pages": [],
+       "kinds": [
+        "document"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "pdf-x4": {
+   "status": 0,
+   "messages": [
+    "note (PDF/X): the document's XMP metadata replaced by a PDF/X one  meta-claims-x1a.tex",
+    "warning (LaTeX): Writing or overwriting file `meta-claims-x1a.xmpdata'",
+    "warning (Package xcolor): Package option `hyperref' is obsolete and ignored",
+    "warning (Package pdfx): Setting all color commands to cmyk, consistent with the Color Model for PDF/X ",
+    "warning (Package hyperref): Draft mode on",
+    "retex: wrote meta-claims-x1a.pdf with 4 warnings (1 page, 105 KB) in 0.99 s, 2 passes; log in .retex/meta-claims-x1a-ca0a6804/meta-claims-x1a.log"
+   ],
+   "profiles": {
+    "pdfx-4": {
+     "hits": {}
+    },
+    "gwg-sheet-cmyk-rgb": {
+     "hits": {}
+    }
+   }
+  }
+ }
+}
