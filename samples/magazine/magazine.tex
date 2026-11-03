@@ -12,7 +12,9 @@
 % by MetaPost through luamplib, which retex runs natively. Four OpenType
 % families (Playfair Display, Source Serif 4 in two optical sizes,
 % Source Sans 3, Noto Color Emoji, shaped by HarfBuzz). `retex
-% magazine.tex` is the whole build.
+% magazine.tex` is the whole build; `retex -output-format=pdf,pdf-x4
+% --bleed=3mm --crop-marks magazine.tex` writes the PDF/X-4 for the press
+% beside it, its backgrounds reaching 3 mm into the bleed.
 \documentclass[10pt]{article}
 \usepackage[a4paper,top=20mm,bottom=24mm,left=18mm,right=18mm]{geometry}
 \usepackage{fontspec}
@@ -32,7 +34,8 @@
   UprightFont=*-Semibold,LetterSpace=14]
 \newfontfamily\emoji{Noto Color Emoji}[Renderer=HarfBuzz,BoldFont=*]
 \usepackage{xcolor}
-\definecolor{ink}{HTML}{16181D}
+% The ink of text a neutral gray, which prints with black ink alone.
+\definecolor{ink}{gray}{0.09}
 \definecolor{rose}{HTML}{C8235F}
 \definecolor{sea}{HTML}{1F5D8C}
 \definecolor{sand}{HTML}{E9DCC6}
@@ -63,7 +66,9 @@
 \newcommand{\folio}[1]{\AtPageLowerLeft{%
   \at{18mm}{12mm}{\color{ink}\didone\fontsize{9}{9}\selectfont #1}%
   \at{26mm}{12mm}{\caps[6.5]{\color{ink!60}SERIF\quad SUMMER 2026}}}}
-\newcommand{\paperbg}{\AtPageLowerLeft{\color{paper}\rule{\paperwidth}{\paperheight}}}
+% The paper's tint, 3 mm beyond each edge: the bleed of the printed copy.
+\newcommand{\paperbg}{\AtPageLowerLeft{\at{-3mm}{-3mm}{\color{paper}%
+  \rule{\dimexpr\paperwidth+6mm}{\dimexpr\paperheight+6mm}}}}
 % The logo, with kerns for Playfair's capitals.
 \newcommand{\TeXlogo}{T\kern-.13em\lower.36ex\hbox{E}\kern-.09emX}
 \newcommand{\pt}[1]{\directlua{tex.sprint(\number\dimexpr#1\relax / 65536)}}
@@ -89,10 +94,14 @@
 \begin{document}
 % ================================================================ cover
 \AddToShipoutPictureBG*{\AtPageLowerLeft{%
-  \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/mediterranean_bg.webp}}%
+  % The photograph 3 mm wider than the page on each side (the bleed of
+  % the printed copy), enlarged about the top of the wall (105 mm, 113 mm
+  % from the lower left corner), where the cover star sits.
+  \at{-3mm}{-9.4mm}{\includegraphics[width=\dimexpr\paperwidth+6mm]{images/mediterranean_bg.webp}}%
   % The foot of the picture and its sides darkened, under the cover lines.
-  \at{0mm}{0mm}{\includegraphics{images/shade-bottom.svg}}%
-  \at{0mm}{0mm}{\includegraphics{images/shade-sides.svg}}%
+  \at{-3mm}{-3mm}{\includegraphics[width=\dimexpr\paperwidth+6mm,height=63mm]{images/shade-bottom.svg}}%
+  \at{-3mm}{-3mm}{\includegraphics[width=\dimexpr\paperwidth+6mm,
+    height=\dimexpr\paperheight+6mm]{images/shade-sides.svg}}%
   \at{13mm}{287mm}{\caps[8]{\color{white}THE BARCELONA ISSUE}}%
   \at{0mm}{287mm}{\makebox[\dimexpr\paperwidth-13mm][r]{\caps[8]{\color{ink}%
     SUMMER 2026\quad Nº 12\quad €9,50}}}%
@@ -199,10 +208,11 @@ is the point. Have a good summer, and read slowly.\par
 \newpage
 
 % ====================================================== feature opener
-% The photograph, full bleed, darkened towards the top for the title.
+% The photograph, full bleed (3 mm beyond each edge), darkened towards
+% the top for the title.
 \AddToShipoutPictureBG*{\AtPageLowerLeft{%
-  \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/tex_barcelona.webp}}%
-  \at{0mm}{185mm}{\includegraphics{images/shade-top.svg}}}}
+  \at{-3mm}{-9mm}{\includegraphics[width=\dimexpr\paperwidth+6mm]{images/tex_barcelona.webp}}%
+  \at{-3mm}{185mm}{\includegraphics[width=\dimexpr\paperwidth+6mm,height=115mm]{images/shade-top.svg}}}}
 \AddToShipoutPictureFG*{\AtPageLowerLeft{%
   \at{18mm}{277mm}{\parbox[t]{174mm}{\color{white}%
     \caps[8.5]{COVER STORY\quad·\quad IN CONVERSATION}\par\vspace{5mm}
@@ -210,7 +220,7 @@ is the point. Have a good summer, and read slowly.\par
       {\itshape walk}}\par\vspace{4mm}
     {\didone\itshape\fontsize{16}{19}\selectfont \TeX{} at forty-eight, out and about in
       Barcelona}\par\vspace{2.5mm}
-    \caps[6.5]{PHOTOGRAPHS BY THE SITTER}}}}}
+    \caps[8]{PHOTOGRAPHS BY THE SITTER}}}}}
 \null
 \newpage
 
@@ -336,7 +346,7 @@ It is a page: a measure, a gutter, room to breathe. I felt at home at once {\emo
 beginfig(6);
   w := \mpdim{\linewidth}; h := 64mm;
   color ink, rose, sea, sand, paper, land, water, block, park;
-  ink = (22,24,29)/255; rose = (200,35,95)/255; sea = (31,93,140)/255;
+  ink = (23,23,23)/255; rose = (200,35,95)/255; sea = (31,93,140)/255;
   sand = (233,220,198)/255; paper = (251,247,240)/255;
   land = 0.6[sand, paper]; water = 0.8[sea, paper]; block = 0.3[sand, ink];
   park = (0.55, 0.68, 0.45);
@@ -374,7 +384,7 @@ beginfig(6);
     dashed withdots scaled 0.6 withpen pencircle scaled 1.4pt withcolor rose;
   for i = 1 upto 5:
     fill fullcircle scaled 4.6mm shifted p[i] withcolor rose;
-    label(textext("\sffamily\bfseries\fontsize{6.5}{6.5}\selectfont " & decimal i), p[i])
+    label(textext("\sffamily\bfseries\fontsize{8}{8}\selectfont " & decimal i), p[i])
       withcolor white;
   endfor
   label(textext("\didone\itshape\fontsize{13}{13}\selectfont Barcelona"), (0.16w, 0.86h))
@@ -404,8 +414,8 @@ endfig;
   \walkstop{5}{🌅}{Sunset from the Bunkers del Carmel.}
 \end{minipage}
 
-\AddToShipoutPictureFG*{\AtPageLowerLeft{\at{0mm}{0mm}{%
-  \color{ink}\rule{\paperwidth}{8mm}}\at{18mm}{3mm}{\parbox[b]{174mm}{\sffamily
+\AddToShipoutPictureFG*{\AtPageLowerLeft{\at{-3mm}{-3mm}{%
+  \color{ink}\rule{\dimexpr\paperwidth+6mm}{11mm}}\at{18mm}{4mm}{\parbox[b]{174mm}{\sffamily
   \fontsize{6}{7.5}\selectfont\color{white!80!ink}Set by retex from one plain-text file, in
   one command: Playfair Display, Source Serif 4, Source Sans 3 and Noto Color Emoji. The
   interview runs along a silhouette read in Lua from the picture's alpha channel; the map

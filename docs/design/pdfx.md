@@ -223,7 +223,7 @@ code relies on them:
   - X-1a may reference the profile by name; X-4 embeds it
 - **Page boxes:**
   - The TrimBox defaults to the MediaBox when the document sets none.
-  - **`--bleed=3mm`:** enlarges the MediaBox by the bleed on every
+  - **`--bleed=3mm`** (done, see Status): enlarges the MediaBox by the bleed on every
     side, shifts the page's content, makes the TrimBox the page as
     designed and the BleedBox the enlarged page. Art that eso-pic
     places over the page's edge (as in the magazine) then reaches the
@@ -287,6 +287,58 @@ code relies on them:
 - **One validation round with a preflight tool per variant**
   before calling a phase done.
 - **A manual section:** "Printing: PDF/X".
+
+## Status (2026-11-03)
+
+Done:
+
+- **Phase 1 and 2:** `-output-format=pdf-x4` and `pdf-x1a` (and a
+  document that claims either) write a conforming file; the commercial
+  preflight tool's PDF/X profiles find no error on the cases of
+  `tests/preflight` (`pdfx-preflight.md`).
+- **Bleed and crop marks** (`--bleed=LENGTH`, `--crop-marks`,
+  `retex-pdfx/src/boxes.rs`). The page as designed (or the document's own
+  TrimBox) becomes the TrimBox; the BleedBox is the trim enlarged by the
+  bleed; with crop marks, the MediaBox grows further and the content is
+  clipped to the BleedBox. The content is moved so that the MediaBox
+  starts at (0, 0), which imposition software and RIPs handle best; the
+  move is a `cm` at the start of each page, and what refers to the
+  page's default coordinates moves with it: the matrices of the page's
+  patterns (copied per move), annotation rectangles and explicit
+  destinations. The marks are lines of 0.25 pt in the `All` separation,
+  5 mm long, at least 3 mm (and at least the bleed) from the trim.
+- **Two outputs:** `-output-format=pdf,pdf-x4` writes `NAME.pdf` and
+  `NAME.pdf-x4.pdf` from one build: the PDF/X is a post-process of the
+  finished PDF, which keeps its links. `pdf-x4` alone rewrites
+  `NAME.pdf`, as before.
+- **Output intent by name:** `--output-intent=FOGRA51` and the other
+  registered conditions, resolved to a profile in the TeX tree or the
+  system's ICC directories, or a clear error.
+- **Print checks** (`retex-pdfx/src/check.rs`, reported by
+  `retex-cli/src/preflight.rs`): what section 4 of `pdfx-preflight.md`
+  lists, with places in the source. SyncTeX records are kept in memory
+  for the build when no SyncTeX file is asked for; images carry the
+  line that read them.
+- **`retex check --pdfx=x-4 FILE.pdf`:** the conformance checks
+  (`retex-pdfx/src/validate.rs`) and the print checks on any PDF.
+- **The magazine** as a PDF/X-4 showcase, `samples/magazine/magazine.pdf-x4.pdf`,
+  built and compared by `cargo xtask cross --wine`.
+
+Open:
+
+- Phase 5, step 3 (flattening the general case) and the gamut notes of
+  phase 4 (a colour registry recording xcolor's names and lines through
+  the colour stack).
+- One note per conversion with its places (section 2 and 3 of
+  `pdfx-preflight.md`): which pictures were flattened, which colours
+  print noticeably duller.
+- Art drawn at shipout (eso-pic, page styles) is placed at the line TeX
+  was reading when the page was shipped out; recording the line of the
+  hook's code would be more useful.
+- Mixed page sizes and rotated pages are not reported; the GWG profiles
+  warn about them.
+- PDF/X-4p, PDF/X-6, and a key the document can set
+  (`\DocumentMetadata`) for the bleed.
 
 ## Open questions
 

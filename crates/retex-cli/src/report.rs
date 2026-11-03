@@ -501,6 +501,9 @@ pub fn name_tools() -> bool {
 pub struct Outcome<'a> {
     /// The output file written: name, pages, bytes.
     pub output: Option<&'a (String, u32, u64)>,
+    /// A second file written from the output (`-output-format=pdf,pdf-x4`:
+    /// the PDF/X): name, bytes.
+    pub also: Option<(String, u64)>,
     /// With no output written, the output file of an earlier build, kept
     /// as it was.
     pub kept: Option<String>,
@@ -920,6 +923,7 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         .opt_str("output", end.output.map(|o| o.0.as_str()))
         .num("pages", end.output.map(|o| f64::from(o.1)))
         .num("bytes", end.output.map(|o| o.2 as f64))
+        .opt_str("also_output", end.also.as_ref().map(|o| o.0.as_str()))
         .num("seconds", Some(end.seconds))
         .num("passes", Some(f64::from(end.passes)))
         .num("errors", Some(errors as f64))
@@ -952,6 +956,15 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
                 parts.push(s.paint("1", &crate::console::link(&url, name)));
                 parts.push(plural(*pages as usize, "page"));
                 parts.push(format!("{} KB", bytes.div_ceil(1024)));
+                if let Some((name, bytes)) = &end.also {
+                    let path = std::path::Path::new(&end.dir).join(name);
+                    let url = crate::console::file_url(&path.to_string_lossy(), None, None);
+                    parts.push(format!(
+                        "{} {} KB",
+                        s.paint("1", &crate::console::link(&url, name)),
+                        bytes.div_ceil(1024)
+                    ));
+                }
             }
             (None, Some(name)) => parts.push(format!(
                 "{} not updated (the previous one is kept)",
@@ -1006,11 +1019,19 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         (e, w) => format!(" with {} and {}", plural(e, "error"), plural(w, "warning")),
     };
     let what = match (end.output, &end.kept) {
-        (Some((name, pages, bytes)), _) => format!(
-            "wrote {name}{with} ({}, {} KB)",
-            plural(*pages as usize, "page"),
-            bytes.div_ceil(1024)
-        ),
+        (Some((name, pages, bytes)), _) => match &end.also {
+            Some((also, also_bytes)) => format!(
+                "wrote {name} and {also}{with} ({}, {} KB and {} KB)",
+                plural(*pages as usize, "page"),
+                bytes.div_ceil(1024),
+                also_bytes.div_ceil(1024)
+            ),
+            None => format!(
+                "wrote {name}{with} ({}, {} KB)",
+                plural(*pages as usize, "page"),
+                bytes.div_ceil(1024)
+            ),
+        },
         (None, Some(name)) => format!("{name} not updated (the previous one is kept){with}"),
         (None, None) => format!("no PDF written{with}"),
     };
@@ -1102,6 +1123,7 @@ mod tests {
     fn outcome<'a>(output: Option<&'a (String, u32, u64)>, kept: Option<&str>) -> Outcome<'a> {
         Outcome {
             output,
+            also: None,
             kept: kept.map(str::to_owned),
             dir: ".".to_owned(),
             log: "l.log",
@@ -1140,6 +1162,17 @@ mod tests {
         assert_eq!(
             line(&outcome(None, None), 1, 0, false),
             "retex: no PDF written with 1 error in 0.50 s, 2 passes; log in l.log"
+        );
+        // The PDF/X written next to the PDF.
+        let mut both = outcome(Some(&pdf), None);
+        both.also = Some(("d.pdf-x4.pdf".to_owned(), 9000));
+        assert_eq!(
+            line(&both, 0, 0, false),
+            "retex: wrote d.pdf and d.pdf-x4.pdf (3 pages, 4 KB and 9 KB) in 0.50 s, 2 passes"
+        );
+        assert_eq!(
+            line(&both, 0, 0, true),
+            "✓ d.pdf · 3 pages · 4 KB · d.pdf-x4.pdf 9 KB · 0.50 s (2 passes)"
         );
     }
 

@@ -113,6 +113,14 @@ pub struct Synctex {
     /// The directory the file goes to (the PDF's), if not the output
     /// directory.
     pub dir: Option<std::path::PathBuf>,
+    /// Kept in memory, not written: the records the default mode needs
+    /// for its own messages (the places of a PDF/X's print checks) when
+    /// the document did not ask for SyncTeX.
+    pub in_memory: bool,
+    /// Whether a written file's records are also kept in memory.
+    pub keep_copy: bool,
+    /// The records kept in memory, uncompressed, at the end of the job.
+    pub kept: Option<Vec<u8>>,
     /// Whether a page is being shipped out (forms then get the next page
     /// number).
     in_page: bool,
@@ -166,7 +174,7 @@ impl Synctex {
 
     /// Opens the file (writes the preamble) if needed.
     fn open(&mut self, pdf: bool, mag: i32) -> &mut Out {
-        let compressed = self.option.is_none_or(|n| n > 0);
+        let compressed = !self.in_memory && self.option.is_none_or(|n| n > 0);
         let files = &self.files;
         self.out.get_or_insert_with(|| {
             let sink = if compressed {
@@ -473,6 +481,14 @@ impl Engine {
     /// removes a stale one (as LuaTeX does); prints `SyncTeX written on
     /// NAME.` on the terminal.
     pub(crate) fn finish_synctex(&mut self) {
+        if self.synctex.in_memory {
+            self.synctex.kept = if self.total_pages > 0 {
+                self.synctex.finish().map(|(d, _)| d)
+            } else {
+                None
+            };
+            return;
+        }
         let job =
             String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
         let dir = self
@@ -493,6 +509,18 @@ impl Engine {
             let _ = std::fs::remove_file(&plain);
             return;
         };
+        if self.synctex.keep_copy {
+            self.synctex.kept = if compressed {
+                use std::io::Read as _;
+                let mut out = Vec::new();
+                flate2::read::GzDecoder::new(&data[..])
+                    .read_to_end(&mut out)
+                    .ok()
+                    .map(|_| out)
+            } else {
+                Some(data.clone())
+            };
+        }
         let (path, other) = if compressed { (gz, plain) } else { (plain, gz) };
         let _ = std::fs::remove_file(&other);
         if std::fs::write(&path, &data).is_err() {

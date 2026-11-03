@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+* PDF/X: `--bleed=3mm` makes the page as designed the TrimBox and the
+  BleedBox 3 mm larger on every side; the page grows to it and the
+  content moves with it, so that what the document draws beyond the edge
+  of its page (backgrounds placed with eso-pic or TikZ) prints in the
+  bleed. `--crop-marks` adds crop marks in registration colour outside
+  the BleedBox. A page with its own TrimBox keeps it.
+* `-output-format=pdf,pdf-x4` (or `pdf,pdf-x1a`) writes the PDF for the
+  screen, with its links, and `NAME.pdf-x4.pdf` from one build.
+* `--output-intent` takes a registered printing condition by name
+  (`FOGRA39`, `FOGRA51`, `GRACoL`, `SWOP`, ...), whose ICC profile is
+  looked for in TeX Live and the system's ICC directories, as well as a
+  profile file.
+* Print checks of a PDF/X, after the Ghent Workgroup's GWG 2022
+  specification: images below 150 ppi at their printed size (one-bit
+  images below 550 ppi), total ink above 320%, text under 12 pt in rich
+  black, white text under 8 pt, white set to overprint, lines thinner
+  than 0.25 pt, registration colour, content within 3 mm of the trim,
+  art that stops at the trim without bleed, and bitmap fonts. Each is a
+  warning with its page and source line (through SyncTeX records kept
+  in memory, and the line of the `\includegraphics` for images), one per
+  kind and line.
+* `retex check --pdfx=x-4 FILE.pdf` (or `x-1a`) runs the PDF/X
+  conformance checks and the print checks on any PDF; a file that is
+  not a PDF/X of the variant gives exit status 1.
+* The magazine sample is also a PDF/X-4, `magazine.pdf-x4.pdf`, with
+  3 mm of bleed and crop marks.
 * `-output-format=pdf-x1a` with a JPEG 2000 image: the build fails with
   "a JPEG 2000 image is not allowed in a PDF/X-1a". The image was left in
   the file, which was then not a PDF/X-1a. An error of the PDF/X

@@ -42,6 +42,10 @@ and readable messages
 .I KEY
 .RI [ VALUE ]
 .br
+.B retex check
+.BR \-\-pdfx=x\-4 | x\-1a
+.IR FILE\fB.pdf\fR .\|.\|.
+.br
 .B retex \-\-luaonly
 .I FILE
 .RI [ ARGS ]
@@ -191,6 +195,17 @@ and
 .B \-\-offline
 are taken as for a build.
 .TP
+.B check
+Check PDF files, made by retex or anything else, as a PDF/X of the
+variant given by
+.BR \-\-pdfx=x\-4 " or " \-\-pdfx=x\-1a :
+what keeps each from being one (an error each: identification, output
+intent, page boxes, fonts, colour spaces, transparency, interactive
+content), and what printers' preflight flags beyond the standard (a
+warning each, by page; see
+.BR "PRINT CHECKS" ).
+The exit status is 1 if a file is not a PDF/X of the variant.
+.TP
 .B config
 Show or change the user's settings (see
 .BR FILES ):
@@ -267,11 +282,44 @@ fails the build (it is still written). The checks also run for documents
 that turn tagging on themselves, where they only report (and not with
 .BR \-\-compat ).
 .TP
-.BI \-\-output\-intent= file.icc
+.BI \-\-output\-intent= NAME
 The printing condition of a PDF/X (\fB\-output\-format=pdf\-x4\fR or
-\fBpdf\-x1a\fR): a CMYK ICC profile, found as a file
-or in TeX Live. The default is \fBFOGRA39L_coated.icc\fR (coated paper,
-from the colorprofiles package).
+\fBpdf\-x1a\fR): a registered printing condition by its name, or a
+CMYK ICC profile
+.RI ( FILE\fB.icc\fR ,
+found as a file or in TeX Live).
+The names are those of the ICC's registry of characterization data:
+.BR FOGRA39 " (the default: coated paper, ISO 12647-2:2004),"
+.BR FOGRA51 ", " FOGRA52 ", " FOGRA27 " to " FOGRA47 ,
+.BR GRACoL ", " GRACoL2013 ", " SWOP ", " SWOP5 ", " SNAP
+and
+.BR IFRA26 .
+Their profiles are looked for in TeX Live (FOGRA39 is in the
+colorprofiles package) and in the system's ICC directories
+.RB ( /usr/share/color/icc
+and its subdirectories, \fB~/.local/share/icc\fR; on macOS
+\fB/Library/ColorSync/Profiles\fR; on Windows the
+\fBspool\\drivers\\color\fR directory); without one, the build fails
+and says which file is needed.
+.TP
+.BI \-\-bleed= LENGTH
+The bleed of a PDF/X
+.RB ( 3mm ,
+.BR 0.125in ):
+the page as designed becomes the TrimBox, the BleedBox is the TrimBox
+enlarged by
+.I LENGTH
+on every side, and the page grows to it. The content moves with the
+boxes (the MediaBox starts at 0,0), so that what the document draws
+beyond the edge of its page (backgrounds placed with eso-pic or TikZ
+past the paper) prints in the bleed. A page with its own TrimBox keeps
+it, and the bleed is placed around it.
+.TP
+.B \-\-crop\-marks
+Crop marks on the pages of a PDF/X: lines of 0.25 pt in registration
+colour (the \fBAll\fR separation) at the corners of the TrimBox,
+outside the BleedBox; the page grows to make room for them, and the
+content is clipped to the BleedBox.
 .TP
 .B \-\-no\-clear
 With
@@ -446,7 +494,7 @@ microseconds), for flame graph tools.
 Write the auxiliary files next to the document instead of under
 .BR .retex/ .
 .TP
-.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf\-ua , dvi , svg , odp , odt , html , md }
+.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , md }
 Write a PDF file (the default), a DVI file, one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, the text as
 editable text in the fonts' families, drawn in the fonts the viewer has;
@@ -479,6 +527,17 @@ objects cover is drawn as CMYK images at 400 dpi, while text and
 drawings above them stay as they are. A document that claims to be a
 PDF/X-4 or a PDF/X-1a itself (\fB\\DocumentMetadata{pdfstandard=X-4}\fR,
 the \fBpdfx\fR package) is made one without the option.
+.B pdf,pdf\-x4
+(or
+.BR pdf,pdf\-x1a )
+writes both from one build: the PDF for the screen, with its links, as
+.IB job .pdf\fR,
+and the PDF/X as
+.IB job .pdf\-x4.pdf\fR.
+.B \-\-bleed
+and
+.B \-\-crop\-marks
+apply to the PDF/X only.
 .B pdf\-ua
 is \fB\-\-accessible\fR.
 .TP
@@ -559,6 +618,26 @@ Run the Lua script
 .I FILE
 and exit, like
 .BR texlua (1).
+.\"=====================================================================
+.SH PRINT CHECKS
+A PDF/X written by
+.B \-output\-format=pdf\-x4
+(or
+.BR pdf\-x1a )
+is checked for what printers' preflight reports beyond the PDF/X
+standard, after the Ghent Workgroup's GWG 2022 specification for
+sheet-fed offset; each finding is a warning with its page and, through
+the build's SyncTeX records (kept in memory when no SyncTeX file is
+asked for) and its record of images, the source line:
+images below 150 ppi at their printed size (one-bit images below
+550 ppi; a note above 1200 ppi), total ink above 320%, text under
+12 pt in rich black, white text under 8 pt, white set to overprint,
+lines thinner than 0.25 pt, registration colour, content less than
+3 mm inside the trim, art that reaches the trim without bleed, and
+bitmap (Type 3) fonts.
+Findings of one kind are grouped by source line, with their pages and
+number; crop marks and other content outside the BleedBox are not
+checked.
 .\"=====================================================================
 .SH ENVIRONMENT
 The variables of kpathsea
