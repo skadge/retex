@@ -135,12 +135,16 @@ font names; \texttt{retex packages install tex-gyre} installs that one.
 
 When a document needs a file that your \TeX{} Live does not have, retex
 downloads the \TeX{} Live package that holds it and goes on; the file
-is found in the same run:
+is found in the same run. On a terminal, the progress line counts the
+packages downloaded, and a line under it names the one being
+downloaded; at the end of the build, one line sums them up:
 \begin{shell}
-retex: downloading TeX Live package `linguex` (7 KB) for linguex.sty from
+retex: downloaded 1 TeX Live package (7 KB) from
   https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final;
   --offline never downloads packages
 \end{shell}
+When the output is not a terminal (a log file, an editor), each package
+gets a line of its own as it is downloaded.
 The packages are those of your \TeX{} Live's year (\opt{--tl}), from
 \TeX{} Live's own repository: the year's frozen \texttt{tlnet-final}
 for a past year, tlnet (through \texttt{mirrors.ctan.org}) for the

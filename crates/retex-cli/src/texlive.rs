@@ -121,6 +121,7 @@ fn make_own_tree(tree: &Tree) -> Result<(), Box<retex_engine::diag::Diagnostic>>
                 tree.year(),
                 shown_path(tree.root())
             );
+            crate::progress::offline_hint_given();
         }
         let failed = |e: retex_texlive::tree::Error| no_own_tree(&e.to_string());
         let index = match tree.index().filter(|i| i.release() == Some(tree.year())) {
@@ -827,9 +828,17 @@ fn notice(package: Option<&str>, year: u16, bytes: u64, file: &str, from: &str) 
             .emit();
         return;
     }
-    let _hold = crate::progress::hold(false);
-    // Where from, and how not to, once per run: a first run in own-tree
+    // Under the progress line, on a terminal: a first run in own-tree
     // mode downloads dozens of small packages.
+    let what = match package {
+        Some(p) => format!("{p} ({}) for {file}", human_size(bytes)),
+        None => format!("the package database of TeX Live {year}"),
+    };
+    if crate::progress::downloading(&what, package.is_some(), from) {
+        return;
+    }
+    let _hold = crate::progress::hold(false);
+    // Where from, and how not to, once per run.
     static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let first = !SAID.swap(true, std::sync::atomic::Ordering::Relaxed);
     match package {
@@ -875,7 +884,9 @@ pub fn fetch_tlpdb(tree: &Tree) -> Result<retex_texlive::Index, retex_texlive::t
     };
     let from = repos.first().map_or("", |r| r.base());
     notice(None, tree.year(), 0, "texlive.tlpdb", from);
-    note_network(tree.fetch_tlpdb(&repos, &keys))
+    let index = note_network(tree.fetch_tlpdb(&repos, &keys));
+    crate::progress::downloaded(None);
+    index
 }
 
 /// Installs `package` in `tree` from the repository its database came
@@ -897,10 +908,12 @@ pub fn install(
     notice(Some(package), tree.year(), size, file, repo.base());
     // A mirror behind the redirector may be out of step: once more,
     // unless the network does not answer.
-    note_network(tree.install(index, package, &repo).or_else(|e| match e {
+    let installed = note_network(tree.install(index, package, &repo).or_else(|e| match e {
         retex_texlive::tree::Error::Unreachable(_) => Err(e),
         _ => tree.install(index, package, &repo),
-    }))
+    }));
+    crate::progress::downloaded(installed.is_ok().then_some(size));
+    installed
 }
 
 static TOP_UP: OnceLock<()> = OnceLock::new();

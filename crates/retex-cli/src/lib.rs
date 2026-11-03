@@ -2110,11 +2110,20 @@ fn run_main() -> ExitCode {
                 texlive::set(s);
                 let policy = texlive::decide_policy(args.offline);
                 texlive::enable_top_up();
+                // The progress line from here: making retex's own tree
+                // downloads packages, shown under it.
+                if friendly {
+                    if let Some(f) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
+                        progress::set_document(f);
+                    }
+                    progress::enable();
+                }
                 // No TeX Live installed, or another year asked for:
                 // retex's own tree, made on first use. When it cannot
                 // be made, one readable error, before the progress line
                 // and kpathsea's own messages.
                 if let Err(d) = texlive::prepare_own_tree() {
+                    progress::suspend();
                     report::early(&d);
                     return ExitCode::from(1);
                 }

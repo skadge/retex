@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* Package downloads on a terminal: the progress line counts the
+  packages, and a line under it names the one being downloaded; at the
+  end of the build one line sums them up, instead of a line per
+  package (a first run without TeX Live downloads about 45). Output
+  that is not a terminal keeps a line per package.
+
 ## 1.8.0-alpha.3 (2026-11-03)
 
 retex now works on a system without TeX Live.

@@ -7,6 +7,10 @@
 //! before the fork, [`resume`] starts it again in the pass that continues.
 //! Anything else written to stderr clears the line first ([`clear`]).
 //!
+//! While TeX Live packages are downloaded, a second line under it names
+//! the package ([`downloading`]); at the end of the build, or before the
+//! process forks, one line sums the downloads up ([`sum_up`]).
+//!
 //! With `--message-format=json`, the same progress goes to stdout as
 //! `progress` records instead (the browser editor shows them): at each
 //! pass, page and step between passes, and for the files read, at most
@@ -47,6 +51,27 @@ struct Line {
     file: String,
     /// When the last `progress` record was written.
     recorded: Option<Instant>,
+    /// The packages downloaded since the line was last cleared.
+    downloads: Option<Downloads>,
+    /// The lines on the screen: 2 with the download line.
+    rows: u8,
+}
+
+/// Downloads shown under the progress line.
+struct Downloads {
+    /// The repository.
+    from: String,
+    /// The package downloaded now, or the last one.
+    current: String,
+    /// Whether a download is going on.
+    active: bool,
+    /// Packages downloaded.
+    count: u32,
+    /// Their size.
+    bytes: u64,
+    /// The package database downloaded (`the package database of TeX
+    /// Live 2026`), if any.
+    database: Option<String>,
 }
 
 static LINE: Mutex<Line> = Mutex::new(Line {
@@ -63,6 +88,8 @@ static LINE: Mutex<Line> = Mutex::new(Line {
     frame: 0,
     file: String::new(),
     recorded: None,
+    downloads: None,
+    rows: 1,
 });
 
 /// The spinner's thread, while it runs, and the process that started it
@@ -185,11 +212,124 @@ pub fn clear_and(pause: bool) {
     let mut l = line();
     if l.visible {
         let mut err = std::io::stderr().lock();
-        let _ = write!(err, "\r\x1b[2K");
+        erase(&mut l, &mut err);
         let _ = err.flush();
-        l.visible = false;
     }
     l.paused |= pause;
+}
+
+/// Erases the lines on the screen, leaving the cursor where the first
+/// one began.
+fn erase(l: &mut Line, err: &mut impl Write) {
+    let _ = write!(err, "\r\x1b[2K");
+    for _ in 1..l.rows {
+        let _ = write!(err, "\x1b[1A\x1b[2K");
+    }
+    l.rows = 1;
+    l.visible = false;
+}
+
+/// Replaces the download line by one that stays: `retex: downloaded 12
+/// TeX Live packages (4.3 MB) from …`. At the end of the build, and
+/// before the process forks (the next pass downloads on its own).
+pub fn sum_up() {
+    let mut l = line();
+    clear_with(&mut l);
+}
+
+fn sum_up_downloads(l: &mut Line) {
+    let Some(d) = l.downloads.take() else { return };
+    // A later sum (a forked pass inherits the flag) says "more".
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let again = SAID.swap(true, Ordering::Relaxed);
+    let more = if again { " more" } else { "" };
+    let packages = match d.count {
+        0 => String::new(),
+        1 => format!(
+            "1{more} TeX Live package ({})",
+            crate::texlive::human_size(d.bytes)
+        ),
+        n => format!(
+            "{n}{more} TeX Live packages ({})",
+            crate::texlive::human_size(d.bytes)
+        ),
+    };
+    let what = match (d.database, packages.is_empty()) {
+        (Some(db), true) => db,
+        (Some(db), false) => format!("{db} and {packages}"),
+        (None, true) => return,
+        (None, false) => packages,
+    };
+    let hint = if HINT.swap(true, Ordering::Relaxed) {
+        ""
+    } else {
+        "; --offline never downloads packages"
+    };
+    eprintln!("retex: downloaded {what} from {}{hint}", d.from);
+}
+
+/// Whether the run said already that `--offline` never downloads.
+static HINT: AtomicBool = AtomicBool::new(false);
+
+/// The run said that `--offline` never downloads packages.
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+pub fn offline_hint_given() {
+    HINT.store(true, Ordering::Relaxed);
+}
+
+/// A download of `what` (`lm (11.9 MB) for lmroman10-regular.otf`, or
+/// `the package database of TeX Live 2026` with `package` false) from
+/// `from` begins:
+/// shown under the progress line. False if the line is off (then the
+/// caller says it otherwise).
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+pub fn downloading(what: &str, package: bool, from: &str) -> bool {
+    let mut l = line();
+    if !l.enabled {
+        return false;
+    }
+    l.paused = false;
+    if l.downloads.as_ref().is_some_and(|d| d.from != from) {
+        clear_with(&mut l);
+    }
+    let d = l.downloads.get_or_insert_with(|| Downloads {
+        from: from.to_owned(),
+        current: String::new(),
+        active: false,
+        count: 0,
+        bytes: 0,
+        database: None,
+    });
+    d.current = what.to_owned();
+    d.active = true;
+    if !package {
+        d.database = Some(what.to_owned());
+    }
+    true
+}
+
+/// The download begun last ended, with `bytes` of a package (0 for the
+/// database or a failed download).
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+pub fn downloaded(bytes: Option<u64>) {
+    let mut l = line();
+    if let Some(d) = l.downloads.as_mut() {
+        d.active = false;
+        if let Some(b) = bytes {
+            d.count += 1;
+            d.bytes += b;
+        }
+    }
+}
+
+/// [`clear`] with the line held.
+fn clear_with(l: &mut Line) {
+    if l.visible {
+        let mut err = std::io::stderr().lock();
+        erase(l, &mut err);
+        let _ = err.flush();
+    }
+    sum_up_downloads(l);
 }
 
 /// Clears the line before other output on stderr.
@@ -206,16 +346,16 @@ pub fn hold(pause: bool) -> impl Drop {
     // snapshots, a forked pass draws the line and this one reports.
     if l.visible || l.enabled {
         let mut err = std::io::stderr().lock();
-        let _ = write!(err, "\r\x1b[2K");
+        erase(&mut l, &mut err);
         end_taskbar(&mut l, &mut err);
         let _ = err.flush();
-        l.visible = false;
     }
     l.paused |= pause;
     l
 }
 
-/// Stops the spinner's thread (before a fork), clearing the line.
+/// Stops the spinner's thread (before a fork), clearing the line and
+/// summing the downloads up.
 #[cfg_attr(not(unix), allow(dead_code))]
 pub fn suspend() {
     STOP.store(true, Ordering::Relaxed);
@@ -228,7 +368,7 @@ pub fn suspend() {
         Some((_, h)) => std::mem::forget(h),
         None => {}
     }
-    clear();
+    sum_up();
 }
 
 /// Starts the spinner's thread if the line is enabled and it does not run.
@@ -276,8 +416,20 @@ fn draw(l: &mut Line) {
     } else {
         format!("{} {dot} ", l.document)
     };
-    let text = format!("{document}pass {}{reason}{pages} {dot} {secs:.1} s", l.pass)
-        .replace(" · ", &format!(" {dot} "));
+    let downloads = match &l.downloads {
+        Some(d) if d.count > 0 => format!(
+            " · {} package{} ({})",
+            d.count,
+            if d.count == 1 { "" } else { "s" },
+            crate::texlive::human_size(d.bytes)
+        ),
+        _ => String::new(),
+    };
+    let text = format!(
+        "{document}pass {}{reason}{pages}{downloads} {dot} {secs:.1} s",
+        l.pass
+    )
+    .replace(" · ", &format!(" {dot} "));
     // One line, or `\r` would not go back to its start: the spinner, a
     // space and the text in one column less than the window (asked again
     // at each redraw, so the line follows a resized window).
@@ -305,8 +457,38 @@ fn draw(l: &mut Line) {
     } else {
         String::new()
     };
+    // Under it, the package downloaded now (or last).
+    let below = l.downloads.as_ref().map(|d| {
+        let what = if d.active {
+            "downloading"
+        } else {
+            "downloaded"
+        };
+        let text = format!("  {what} {}", d.current);
+        text.chars()
+            .take(width.saturating_sub(1))
+            .collect::<String>()
+    });
     let mut err = std::io::stderr().lock();
-    let _ = write!(err, "\r\x1b[2K{spinner} {text}{taskbar}");
+    // Back to the start of the first line.
+    if l.visible && l.rows == 2 {
+        let _ = write!(err, "\x1b[1A");
+    }
+    let _ = write!(err, "\r\x1b[2K{spinner} {text}");
+    match below {
+        Some(b) => {
+            let _ = write!(err, "\n\x1b[2K{b}");
+            l.rows = 2;
+        }
+        None if l.rows == 2 => {
+            // The download line went: erase it, back up.
+            let _ = write!(err, "\n\x1b[2K\x1b[1A");
+            let _ = write!(err, "\r\x1b[2K{spinner} {text}");
+            l.rows = 1;
+        }
+        None => {}
+    }
+    let _ = write!(err, "{taskbar}");
     let _ = err.flush();
     l.visible = true;
 }

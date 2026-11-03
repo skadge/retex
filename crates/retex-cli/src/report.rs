@@ -752,6 +752,7 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, l
 /// warnings, then hints about the source. Returns the number of errors
 /// and warnings.
 pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
+    crate::progress::sum_up();
     if config().format == Format::Json {
         return present_json(diagnostics, tools, end);
     }
