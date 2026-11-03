@@ -117,6 +117,8 @@ pub struct Synctex {
     /// for its own messages (the places of a PDF/X's print checks) when
     /// the document did not ask for SyncTeX.
     pub in_memory: bool,
+    /// Whether a written file's records are also kept in memory.
+    pub keep_copy: bool,
     /// The records kept in memory, uncompressed, at the end of the job.
     pub kept: Option<Vec<u8>>,
     /// Whether a page is being shipped out (forms then get the next page
@@ -507,6 +509,18 @@ impl Engine {
             let _ = std::fs::remove_file(&plain);
             return;
         };
+        if self.synctex.keep_copy {
+            self.synctex.kept = if compressed {
+                use std::io::Read as _;
+                let mut out = Vec::new();
+                flate2::read::GzDecoder::new(&data[..])
+                    .read_to_end(&mut out)
+                    .ok()
+                    .map(|_| out)
+            } else {
+                Some(data.clone())
+            };
+        }
         let (path, other) = if compressed { (gz, plain) } else { (plain, gz) };
         let _ = std::fs::remove_file(&other);
         if std::fs::write(&path, &data).is_err() {

@@ -36,11 +36,11 @@ pub fn wanted(args: &Args, pdf: &Path) -> Option<String> {
     claimed(&std::fs::read(pdf).ok()?).map(|v| v.name().to_owned())
 }
 
-/// Whether the build keeps the SyncTeX records in memory for the places
-/// of the print checks: a PDF/X is asked for, or the main file looks as
-/// if it claims to be one, and no SyncTeX file is.
+/// Whether the build keeps the SyncTeX records for the places of the
+/// print checks: a PDF/X is asked for, or the main file looks as if it
+/// claims to be one.
 pub fn sources_wanted(args: &Args) -> bool {
-    if args.synctex.is_some() || args.ini {
+    if args.ini {
         return false;
     }
     if args.pdfx.is_some() {

@@ -327,6 +327,7 @@ fn start_int_params(args: &Args, friendly: bool) -> Vec<(u32, i32)> {
             n.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         ));
     } else if friendly && pdfx::sources_wanted(args) {
+        // Kept in memory (see `prepare_pass`).
         v.push((ip::SYNCTEX, 1));
     }
     v
@@ -985,7 +986,9 @@ fn prepare_pass(
     engine.synctex.dir = pdf_dir.clone();
     // A PDF/X's print checks place their findings through SyncTeX: its
     // records are kept in memory when the document did not ask for them.
-    engine.synctex.in_memory = friendly && pdfx::sources_wanted(args);
+    let sources = friendly && pdfx::sources_wanted(args);
+    engine.synctex.in_memory = sources && args.synctex.is_none();
+    engine.synctex.keep_copy = sources;
     // An embedded build's output directory is its temporary one, retex's
     // own too (`\include{chapters/one}` then works there).
     engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
