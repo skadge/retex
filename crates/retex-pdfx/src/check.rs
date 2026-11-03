@@ -32,14 +32,15 @@ pub const MAX_PPI: f64 = 1200.0;
 /// The total ink coverage above which inks dry poorly (GWG 2022,
 /// sheet-fed offset on coated paper: 320%).
 pub const MAX_INK: f64 = 3.2;
+// The sizes and widths below are in PostScript points (bp), the unit of
+// PDF and of GWG 2022's limits, and the limits are exact: TeX's 8 pt is
+// 7.97 bp, below 8.
+
 /// Text below this size is not printed in rich black (GWG 2022: 12 pt).
 pub const RICH_BLACK_TEXT: f64 = 12.0;
 /// White (reversed) text below this size fills in (GWG 2022, offset: 8 pt).
 pub const WHITE_TEXT: f64 = 8.0;
-/// Sizes this close to a limit are taken as at it: TeX's 8 pt is
-/// 7.97 PostScript points.
-const SIZE_TOLERANCE: f64 = 0.05;
-/// Lines thinner than this (in points) may not print (GWG 2022: 0.25 pt).
+/// Lines thinner than this may not print (GWG 2022: 0.25 pt).
 pub const HAIRLINE: f64 = 0.25;
 /// The safety margin inside the trim (3 mm).
 pub const SAFETY: f64 = 3.0 * MM;
@@ -1185,7 +1186,7 @@ impl Page<'_> {
         if inks.white() {
             if overprint {
                 self.hit(Kind::WhiteOverprint, size, area, None);
-            } else if size < WHITE_TEXT - SIZE_TOLERANCE {
+            } else if size < WHITE_TEXT {
                 self.hit(Kind::SmallWhiteText, size, area, None);
             }
             return;
@@ -1193,7 +1194,7 @@ impl Page<'_> {
         if inks.registration {
             self.hit(Kind::Registration, size, area, None);
         } else {
-            if size < RICH_BLACK_TEXT - SIZE_TOLERANCE && inks.rich_black() {
+            if size < RICH_BLACK_TEXT && inks.rich_black() {
                 self.hit(Kind::RichBlackText, size, area, None);
             }
             if inks.total() > MAX_INK + 1e-6 {
@@ -1855,7 +1856,9 @@ mod tests {
             "BT /F1 9 Tf 0.6 0.4 0.4 1 k 50 200 Td (Rich) Tj ET \
              BT /F1 20 Tf 50 150 Td (Large rich) Tj ET \
              BT /F1 6 Tf 0 0 0 0 k 50 100 Td (white) Tj ET \
-             BT /F1 6 Tf 0 0 0 1 k 50 50 Td (black) Tj ET",
+             BT /F1 6 Tf 0 0 0 1 k 50 50 Td (black) Tj ET \
+             BT /F1 7.97011 Tf 0 0 0 0 k 150 100 Td (8 TeX points) Tj ET \
+             BT /F1 8 Tf 0 0 0 0 k 150 50 Td (8 bp) Tj ET",
             &[],
             res,
             vec![Entry::Plain(Object::Dict(font))],
@@ -1864,7 +1867,7 @@ mod tests {
             found(&t),
             vec![
                 (Kind::RichBlackText, 1, 9.0),
-                (Kind::SmallWhiteText, 1, 6.0)
+                (Kind::SmallWhiteText, 2, 6.0)
             ]
         );
     }

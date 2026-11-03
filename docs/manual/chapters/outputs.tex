@@ -207,7 +207,10 @@ warning (print): page 3: image photo.jpg prints at 120 ppi, below 150 ppi
     the edge of the page without bleed;
   \item bitmap (Type~3) fonts.
 \end{itemize}
-The findings of one kind are grouped, one warning per source line, with
+Sizes and widths are compared in PostScript points (bp), the unit of
+PDF and of the specification, so that text set at 8\,pt in \TeX{}
+(7.97\,bp) is below the limit for white text; \verb|\fontsize{8bp}{10bp}|
+meets it. The findings of one kind are grouped, one warning per source line, with
 the pages and their number, so that a page of full-bleed art gives one
 warning and not one per object. The place in the source comes from the
 SyncTeX records of the build, kept in memory when no SyncTeX file is

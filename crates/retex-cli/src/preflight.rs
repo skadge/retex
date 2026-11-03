@@ -195,6 +195,17 @@ fn pt(points: f64) -> String {
     s.trim_end_matches(".0").to_owned()
 }
 
+/// A size or width below `limit`, with as many decimals as it takes to
+/// show that it is below (TeX's 8 pt is 7.97 bp).
+fn below(points: f64, limit: f64) -> String {
+    let s = pt(points);
+    if points < limit && s.parse::<f64>().is_ok_and(|v| v >= limit) {
+        format!("{points:.2}")
+    } else {
+        s
+    }
+}
+
 /// The message and help of a finding (of `count` objects), about image
 /// file `image` if it is one.
 fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (String, &'static str) {
@@ -257,21 +268,22 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
                 } else {
                     plural(count, "text")
                 },
-                pt(value)
+                below(value, check::RICH_BLACK_TEXT)
             ),
             "inks misregister: small text is printed in black ink alone, \\color[cmyk]{0,0,0,1}",
         ),
         Kind::SmallWhiteText => (
             format!(
                 "white text of {} pt{}",
-                pt(value),
+                below(value, check::WHITE_TEXT),
                 if count > 1 {
                     format!(" ({count} texts)")
                 } else {
                     String::new()
                 }
             ),
-            "reversed out of the inks, thin strokes fill in: 8 pt or larger, or a bolder weight",
+            "reversed out of the inks, thin strokes fill in: 8 bp or larger (TeX's 8 pt is 7.97 bp), \
+             or a bolder weight",
         ),
         Kind::WhiteOverprint => (
             format!(
