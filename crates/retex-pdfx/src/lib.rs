@@ -8,6 +8,7 @@
 //! flattens the transparency and converts the colour to CMYK. The file
 //! is written again whole, with a classic cross-reference table.
 
+mod boxes;
 mod cmyk;
 mod content;
 mod flatten;
@@ -15,6 +16,8 @@ mod meta;
 mod press;
 mod rgb;
 pub mod table;
+
+pub use boxes::{MM, Placed};
 
 use retex_image::pdf::PdfFile;
 
@@ -72,6 +75,12 @@ pub struct Options {
     /// with black ink. Without it a PDF/X-4 keeps its RGB, tagged as
     /// sRGB, as the standard allows (and PDF/X-6 will build on).
     pub gwg: bool,
+    /// The bleed, in points: the page as designed becomes the TrimBox,
+    /// the BleedBox is the trim enlarged by it (0: the boxes as the
+    /// document sets them).
+    pub bleed: f64,
+    /// Whether to draw crop marks, outside the BleedBox.
+    pub crop_marks: bool,
 }
 
 /// The rewritten file and what happened to it.
@@ -84,6 +93,9 @@ pub struct Outcome {
     pub notes: Vec<String>,
     /// What could not be made conforming: the file is not a PDF/X.
     pub problems: Vec<String>,
+    /// With a bleed or crop marks: what each page's boxes became, and how
+    /// far its content moved.
+    pub pages: Vec<Placed>,
 }
 
 /// Why a PDF could not be made a PDF/X.
@@ -109,6 +121,14 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
     // Interactive content first: what prints of it is drawn into the
     // pages, and converted and flattened with them.
     notes.extend(press::clean(&mut t, opts.variant));
+    // The bleed before the colour and the transparency: what they draw
+    // in the bleed is converted and flattened with the page.
+    let mut pages = Vec::new();
+    if opts.bleed > 0.0 || opts.crop_marks {
+        let (p, note) = boxes::apply(&mut t, opts.bleed, opts.crop_marks);
+        pages = p;
+        notes.extend(note);
+    }
     match opts.variant {
         Variant::X4 => {
             if opts.gwg {
@@ -168,5 +188,6 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
         pdf: t.write(version),
         notes,
         problems,
+        pages,
     })
 }

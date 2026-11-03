@@ -140,6 +140,8 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic>
         rgb_profile,
         dpi: 400.0,
         gwg: true,
+        bleed: 0.0,
+        crop_marks: false,
     };
     let data = match std::fs::read(pdf) {
         Ok(d) => d,
