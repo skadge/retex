@@ -1253,7 +1253,8 @@ fn similar_installed(name: &str) -> Vec<String> {
     found.into_iter().take(3).map(|(_, n)| n).collect()
 }
 
-/// Calls `f` on the files under `dir`, down to depth 4.
+/// Calls `f` on the files under `dir`, down to depth 4. A symbolic link to
+/// a directory is walked as one (the depth limit ends a cycle of links).
 fn walk(dir: &Path, depth: usize, f: &mut impl FnMut(&Path)) {
     if depth > 4 {
         return;
@@ -1266,7 +1267,7 @@ fn walk(dir: &Path, depth: usize, f: &mut impl FnMut(&Path)) {
     for e in entries {
         let p = e.path();
         let Ok(t) = e.file_type() else { continue };
-        if t.is_dir() {
+        if t.is_dir() || (t.is_symlink() && p.is_dir()) {
             if !e.file_name().to_str().is_some_and(skipped_dir) {
                 walk(&p, depth + 1, f);
             }
@@ -3643,6 +3644,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn project_walk_follows_linked_directories() {
+        let root = scratch("walk-link");
+        let real = scratch("walk-link-real");
+        std::fs::write(real.join("logo.pdf"), "").unwrap();
+        std::os::unix::fs::symlink(&real, root.join("figures")).unwrap();
+        // A link to the project root: the depth limit ends the cycle.
+        std::os::unix::fs::symlink(&root, root.join("up")).unwrap();
+        let found = find_in_project(&root, "logo.pdf");
+        assert_eq!(found.first(), Some(&root.join("figures/logo.pdf")));
+        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::remove_dir_all(&real).unwrap();
     }
 
     #[test]

@@ -341,8 +341,21 @@ fn expand_elt(elt: &str, out: &mut Vec<String>) {
 }
 
 /// Collects `dir` and all its subdirectories, depth first, in name order.
+/// A symbolic link to a directory counts as a subdirectory (kpathsea follows
+/// such links, and a personal tree linked into TEXMFHOME is common), except
+/// a link back to a directory on the current path, which would recurse
+/// without end.
 fn collect_subdirs(dir: &Path, out: &mut Vec<String>) {
+    let mut ancestors = Vec::new();
+    collect_subdirs_in(dir, &mut ancestors, out);
+}
+
+fn collect_subdirs_in(dir: &Path, ancestors: &mut Vec<PathBuf>, out: &mut Vec<String>) {
     if !dir.is_dir() {
+        return;
+    }
+    let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if ancestors.contains(&real) {
         return;
     }
     out.push(dir.to_string_lossy().into_owned());
@@ -351,14 +364,20 @@ fn collect_subdirs(dir: &Path, out: &mut Vec<String>) {
     };
     let mut children: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter(|e| match e.file_type() {
+            Ok(t) if t.is_symlink() => e.path().is_dir(),
+            Ok(t) => t.is_dir(),
+            Err(_) => false,
+        })
         .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
         .map(|e| e.path())
         .collect();
     children.sort();
+    ancestors.push(real);
     for child in children {
-        collect_subdirs(&child, out);
+        collect_subdirs_in(&child, ancestors, out);
     }
+    ancestors.pop();
 }
 
 #[cfg(test)]
@@ -395,6 +414,28 @@ mod tests {
             Some(PathBuf::from("/r/tex/latex/base/article.cls"))
         );
         assert_eq!(db.lookup("article.cls", "/r/fonts//"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_directories_are_searched() {
+        // Issue 12: a class kept elsewhere and linked into TEXMFHOME.
+        let tmp = std::env::temp_dir().join(format!("retex-kpath-symlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let real = tmp.join("real/foo");
+        let home = tmp.join("texmf/tex/latex");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(real.join("foo.cls"), "").unwrap();
+        std::os::unix::fs::symlink(&real, home.join("foo")).unwrap();
+        // A link back to an ancestor must not recurse without end.
+        std::os::unix::fs::symlink(tmp.join("texmf"), real.join("loop")).unwrap();
+        let base = tmp.join("texmf").to_string_lossy().into_owned();
+        let dirs = DirCache::default().expand(&format!("{base}//"));
+        let foo = format!("{base}/tex/latex/foo");
+        assert!(dirs.contains(&foo), "{dirs:?}");
+        assert!(!dirs.iter().any(|d| d.ends_with("/loop/tex")), "{dirs:?}");
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]

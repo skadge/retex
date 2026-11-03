@@ -33,6 +33,11 @@
   the file, which was then not a PDF/X-1a. An error of the PDF/X
   conversion now gives the build exit status 1, as those of
   `--accessible` do.
+* A directory reached through a symbolic link in a tree without an
+  `ls-R` database (TEXMFHOME, or a `//` element of TEXINPUTS) is
+  searched, as kpsewhich does. A class kept elsewhere and linked into
+  TEXMFHOME was reported as not found (issue 12). A link back to a
+  directory above it is skipped.
 
 ## 1.8.0-beta.2 (2026-11-03)
 
