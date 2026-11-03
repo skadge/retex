@@ -482,6 +482,28 @@ fn a_missing_package_is_downloaded() {
             && err.contains("not the archive the package database describes"),
         "{err}"
     );
+    // The closing summary gives the reason, and how to try again.
+    assert!(
+        err.contains("the TeX Live package `broken` (for broken.sty), which is not installed")
+            && err.contains("not downloaded: ")
+            && err.contains("`retex packages install broken` tries again"),
+        "{err}"
+    );
+
+    // Downloads paused after a network that did not answer.
+    let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
+    assert!(ok, "{err}");
+    let out = retex(&d, &["packages", "prune", "--all"], &env);
+    assert!(out.status.success(), "{out:?}");
+    std::fs::write(d.join("cache/texlive/network-down"), "").unwrap();
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(!ok);
+    assert!(
+        err.contains("not downloaded: package downloads are paused: the network did not answer")
+            && err.contains("`retex packages install demo` tries again"),
+        "{err}"
+    );
+    std::fs::remove_file(d.join("cache/texlive/network-down")).unwrap();
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -493,15 +515,65 @@ fn downloads_turned_off() {
     let env = env_refs(&env);
     let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
     assert!(!ok && !err.contains("downloading"), "{err}");
+    // The package database is there (from an earlier run): the summary
+    // at the end names the package, why it was not downloaded and how
+    // to get it.
+    let (ok, _) = build(&d, "nosuch.sty", &[], &env);
+    assert!(!ok);
+    let (_, err) = build(&d, "demo.sty", &["--offline"], &env);
+    assert_eq!(err.matches("not downloaded:").count(), 1, "{err}");
+    assert!(
+        err.contains(
+            "retex: the document needs the TeX Live package `demo` (for demo.sty), which is not \
+             installed"
+        ) && err.contains("not downloaded: package downloads are off (from --offline)")
+            && err.contains("help: run again without --offline"),
+        "{err}"
+    );
+    let (_, err) = build(&d, "nosuch.sty", &["--offline"], &env);
+    assert!(
+        err.contains("nosuch.sty is in no package of TeX Live 2025: check its name"),
+        "{err}"
+    );
+    assert!(!err.contains("not downloaded"), "{err}");
+    // As a JSON record.
+    build(&d, "demo.sty", &["--offline"], &env);
+    let out = retex(
+        &d,
+        &[
+            "--offline",
+            "--message-format=json",
+            "--no-aux-dir",
+            "-fmt=mini",
+            "use.tex",
+        ],
+        &env,
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let record = stdout
+        .lines()
+        .find(|l| l.contains("\"missing-packages\""))
+        .unwrap_or_default();
+    assert!(
+        record.contains("\"packages\":[{\"name\":\"demo\"")
+            && record.contains("\"files\":[\"demo.sty\"]")
+            && record.contains("\"reason\":\"package downloads are off (from --offline)\""),
+        "{stdout}"
+    );
     // RETEX_OFFLINE.
     let mut off = env.clone();
     off[0] = ("RETEX_OFFLINE", "1");
     let (ok, err) = build(&d, "demo.sty", &[], &off);
     assert!(!ok && !err.contains("downloading"), "{err}");
+    assert!(err.contains("run again without RETEX_OFFLINE"), "{err}");
     // The configuration file.
     std::fs::write(d.join("retex.toml"), "[packages]\ndownload = \"never\"\n").unwrap();
     let (ok, err) = build(&d, "demo.sty", &[], &env);
     assert!(!ok && !err.contains("downloading"), "{err}");
+    assert!(
+        err.contains("allow downloads: `retex config packages.download auto`"),
+        "{err}"
+    );
     let out = retex(&d, &["--version"], &env);
     let version = String::from_utf8_lossy(&out.stdout);
     let file = d.join("retex.toml").display().to_string();

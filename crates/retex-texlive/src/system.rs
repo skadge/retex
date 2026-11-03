@@ -106,6 +106,50 @@ impl System {
 }
 
 impl System {
+    /// One command that installs all of `wanted` (file, package,
+    /// collection), and a remark on it; `None` when this system has no
+    /// known way for one of them.
+    pub fn install_all(
+        self,
+        wanted: &[(&str, &str, Option<&str>)],
+    ) -> Option<(String, Option<String>)> {
+        if wanted.is_empty() {
+            return None;
+        }
+        let mut names: Vec<String> = Vec::new();
+        let mut add = |n: String| {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        };
+        for &(file, package, collection) in wanted {
+            match self {
+                System::Debian => add(debian_package(collection?)?),
+                System::Fedora => add(format!("'tex({file})'")),
+                System::Arch => add(arch_package(collection?)?),
+                System::TexLive { .. } => add(package.to_owned()),
+                System::Other => return None,
+            }
+        }
+        let list = names.join(" ");
+        Some(match self {
+            System::Debian => (
+                format!("sudo apt install {list}"),
+                Some(format!(
+                    "probably; `apt-file search {}` tells for sure",
+                    wanted[0].0
+                )),
+            ),
+            System::Fedora => (format!("sudo dnf install {list}"), None),
+            System::Arch => (format!("sudo pacman -S {list}"), None),
+            System::TexLive { sudo } => (
+                format!("{}tlmgr install {list}", if sudo { "sudo " } else { "" }),
+                None,
+            ),
+            System::Other => return None,
+        })
+    }
+
     /// The command that installs a TeX Live with which lualatex typesets
     /// an ordinary LaTeX document (LuaTeX and the recommended LaTeX
     /// packages and fonts), on a system without one; `None` when this
@@ -237,6 +281,27 @@ mod tests {
             "sudo tlmgr install pgf"
         );
         assert_eq!(System::Other.install("tikz.sty", "pgf", c), None);
+        let both = [
+            ("tikz.sty", "pgf", c),
+            ("pgfcore.sty", "pgf", c),
+            ("xcolor.sty", "xcolor", Some("collection-latexrecommended")),
+        ];
+        assert_eq!(
+            System::Debian.install_all(&both).unwrap().0,
+            "sudo apt install texlive-pictures texlive-latex-recommended"
+        );
+        assert_eq!(
+            System::TexLive { sudo: false }
+                .install_all(&both)
+                .unwrap()
+                .0,
+            "tlmgr install pgf xcolor"
+        );
+        assert_eq!(
+            System::Fedora.install_all(&both[..1]).unwrap().0,
+            "sudo dnf install 'tex(tikz.sty)'"
+        );
+        assert_eq!(System::Debian.install_all(&[("x.sty", "x", None)]), None);
         assert_eq!(System::Debian.install("x.sty", "x", None), None);
     }
 

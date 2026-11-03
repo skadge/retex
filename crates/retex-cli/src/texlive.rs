@@ -155,11 +155,13 @@ pub fn missing_file(name: &str) -> Missing {
         && index.release().is_none_or(|r| r == year)
     {
         let Some(hit) = index.find(&path, &names) else {
+            note_lacking(name, None);
             return Missing::NotInTexLive(format!(
                 "no package of TeX Live {year} has a file {name}"
             ));
         };
         let file = hit.path.rsplit('/').next().unwrap_or(file);
+        note_lacking(file, Some((hit.package, hit.collection)));
         let notes = vec![format!(
             "{file} is in the TeX Live package `{}`",
             hit.package
@@ -175,7 +177,7 @@ pub fn missing_file(name: &str) -> Missing {
             )],
         };
         let p = policy();
-        if !p.enabled && sel.tree.is_some() {
+        if !p.enabled {
             help.push(format!(
                 "or let retex download it: package downloads are {}",
                 p.describe()
@@ -206,6 +208,239 @@ pub fn missing_file(name: &str) -> Missing {
         }
     }
     Missing::Unknown
+}
+
+/// A TeX Live package a build lacked, and the files it was needed for.
+struct Lacking {
+    package: String,
+    collection: Option<String>,
+    files: Vec<String>,
+}
+
+/// What the build lacked: TeX Live packages, and files that no package
+/// of the year has (`None`).
+static LACKING: std::sync::Mutex<Vec<(Option<Lacking>, String)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Why packages were not installed in this run: package name (empty for
+/// the package database) and reason.
+static FAILURES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// Notes that the build lacked `file`, which `package` (in `collection`)
+/// holds, or no package when `None`.
+fn note_lacking(file: &str, package: Option<(&str, Option<&str>)>) {
+    let mut l = LACKING.lock().unwrap_or_else(|e| e.into_inner());
+    match package {
+        None => {
+            if !l.iter().any(|(p, f)| p.is_none() && f == file) {
+                l.push((None, file.to_owned()));
+            }
+        }
+        Some((name, collection)) => {
+            if let Some(p) = l
+                .iter_mut()
+                .filter_map(|(p, _)| p.as_mut())
+                .find(|p| p.package == name)
+            {
+                if !p.files.iter().any(|f| f == file) {
+                    p.files.push(file.to_owned());
+                }
+                return;
+            }
+            l.push((
+                Some(Lacking {
+                    package: name.to_owned(),
+                    collection: collection.map(str::to_owned),
+                    files: vec![file.to_owned()],
+                }),
+                String::new(),
+            ));
+        }
+    }
+}
+
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+fn note_failure(package: &str, why: &str) {
+    let mut f = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
+    if !f.iter().any(|(p, _)| p == package) {
+        f.push((package.to_owned(), why.to_owned()));
+    }
+}
+
+/// Why `package` was not downloaded in this run, when known.
+fn not_downloaded(package: &str) -> Option<String> {
+    let p = policy();
+    if p.source == "not compiled in" {
+        return Some(
+            "this retex is built without package downloads (the cargo feature `download`)"
+                .to_owned(),
+        );
+    }
+    if !p.enabled {
+        return Some(format!("package downloads are {}", p.describe()));
+    }
+    let failures = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, why)) = failures.iter().find(|(p, _)| p == package) {
+        return Some(why.clone());
+    }
+    #[cfg(feature = "download")]
+    if let Some(left) = paused() {
+        return Some(format!(
+            "package downloads are paused: {}",
+            pause_reason(left)
+        ));
+    }
+    failures
+        .iter()
+        .find(|(p, _)| p.is_empty())
+        .map(|(_, why)| why.clone())
+}
+
+/// The closing summary of a build that lacked files of TeX Live: which
+/// packages, for which files, why they were not downloaded and how to get
+/// them.
+pub struct Summary {
+    /// Lines for the terminal.
+    pub lines: Vec<String>,
+    /// The `missing-packages` record of `--message-format=json`.
+    pub json: crate::json::Object,
+}
+
+/// The summary of the build (see [`Summary`]), which empties the record
+/// of the build; `None` when nothing was lacking.
+pub fn summary() -> Option<Summary> {
+    let lacking = std::mem::take(&mut *LACKING.lock().unwrap_or_else(|e| e.into_inner()));
+    if lacking.is_empty() {
+        return None;
+    }
+    let year = get().map_or(year::DEFAULT_YEAR, |s| s.year);
+    let packages: Vec<&Lacking> = lacking.iter().filter_map(|(p, _)| p.as_ref()).collect();
+    let nowhere: Vec<String> = lacking
+        .iter()
+        .filter(|(p, _)| p.is_none())
+        .map(|(_, f)| f.clone())
+        .collect();
+    let mut lines = Vec::new();
+    let mut json_packages = Vec::new();
+    let mut install = None;
+    let policy = policy();
+    if !packages.is_empty() {
+        let list: Vec<String> = packages
+            .iter()
+            .map(|p| format!("`{}` (for {})", p.package, p.files.join(", ")))
+            .collect();
+        let (s, are) = if packages.len() == 1 {
+            ("", "is")
+        } else {
+            ("s", "are")
+        };
+        lines.push(format!(
+            "the document needs the TeX Live package{s} {}, which {are} not installed",
+            join_and(&list)
+        ));
+        // The reasons, each once.
+        let mut reasons: Vec<String> = Vec::new();
+        for p in &packages {
+            let why = not_downloaded(&p.package);
+            json_packages.push(
+                crate::json::Object::fields()
+                    .str("name", &p.package)
+                    .opt_str("collection", p.collection.as_deref())
+                    .strs("files", &p.files)
+                    .opt_str("reason", why.as_deref())
+                    .finish(),
+            );
+            if let Some(w) = why
+                && !reasons.contains(&w)
+            {
+                reasons.push(w);
+            }
+        }
+        for r in &reasons {
+            lines.push(format!("  not downloaded: {r}"));
+        }
+        let names: Vec<&str> = packages.iter().map(|p| p.package.as_str()).collect();
+        let mut help = Vec::new();
+        if policy.enabled {
+            help.push(format!(
+                "`retex packages install {}` tries again",
+                names.join(" ")
+            ));
+        } else {
+            match policy.source.as_str() {
+                "not compiled in" => {}
+                "--offline" => help.push("run again without --offline".to_owned()),
+                "RETEX_OFFLINE" => help.push("run again without RETEX_OFFLINE".to_owned()),
+                file => help.push(format!(
+                    "allow downloads: `retex config packages.download auto` (in {file})"
+                )),
+            }
+        }
+        let sel = get();
+        let system = retex_texlive::System::detect(
+            sel.and_then(|s| s.tree.as_deref()),
+            retex_texlive::system::os_release().as_deref(),
+        );
+        let wanted: Vec<(&str, &str, Option<&str>)> = packages
+            .iter()
+            .map(|p| {
+                (
+                    p.files[0].as_str(),
+                    p.package.as_str(),
+                    p.collection.as_deref(),
+                )
+            })
+            .collect();
+        install = system.install_all(&wanted);
+        let them = if packages.len() == 1 { "it" } else { "them" };
+        match &install {
+            Some((cmd, remark)) => help.push(format!(
+                "install {them} with the system's package manager: `{cmd}`{}",
+                remark
+                    .as_ref()
+                    .map_or(String::new(), |r| format!("\n({r})"))
+            )),
+            None => help.push(format!(
+                "install {them} with the system's package manager or tlmgr"
+            )),
+        }
+        for (i, h) in help.iter().enumerate() {
+            for (j, l) in h.lines().enumerate() {
+                lines.push(match (i, j) {
+                    (0, 0) => format!("  help: {l}"),
+                    (_, 0) => format!("        or {l}"),
+                    _ => format!("        {l}"),
+                });
+            }
+        }
+    }
+    for f in &nowhere {
+        let line = format!(
+            "{f} is in no package of TeX Live {year}: check its name, or put the file next \
+             to the document"
+        );
+        lines.push(if lines.is_empty() {
+            line
+        } else {
+            format!("  {line}")
+        });
+    }
+    let json = crate::json::Object::new("missing-packages")
+        .num("year", Some(f64::from(year)))
+        .raw("packages", &format!("[{}]", json_packages.join(",")))
+        .strs("not-in-texlive", &nowhere)
+        .str("downloads", &policy.describe())
+        .opt_str("install", install.as_ref().map(|(c, _)| c.as_str()));
+    Some(Summary { lines, json })
+}
+
+/// `a`, `a and b`, `a, b and c`.
+fn join_and(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
 }
 
 /// Whether missing TeX Live packages are downloaded in this run, and why.
@@ -568,10 +803,14 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                 }
                 match fetch_tlpdb(&st.tree) {
                     Ok(i) => st.index = Some(Some(i)),
-                    Err(e) => warn(format!(
-                        "cannot download TeX Live {}'s package database: {e}",
-                        st.tree.year()
-                    )),
+                    Err(e) => {
+                        let why = format!(
+                            "cannot download TeX Live {}'s package database: {e}",
+                            st.tree.year()
+                        );
+                        note_failure("", &why);
+                        warn(why);
+                    }
                 }
             }
             let index = st.index.as_ref()?.as_ref()?;
@@ -596,6 +835,13 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                 return None;
             }
             if st.downloaded >= RUN_LIMIT {
+                note_failure(
+                    &package,
+                    &format!(
+                        "retex downloaded {} of TeX Live packages in this run, its limit",
+                        human_size(st.downloaded)
+                    ),
+                );
                 if !st.limit_reported {
                     st.limit_reported = true;
                     warn(format!(
@@ -613,15 +859,18 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                     if file.is_file() {
                         return Some(file);
                     }
-                    warn(format!(
+                    let why = format!(
                         "TeX Live package `{package}` is installed in {}, but has no {}",
                         st.tree.root().display(),
                         file.display()
-                    ));
+                    );
+                    note_failure(&package, &why);
+                    warn(why);
                     st.failed.insert(package);
                     None
                 }
                 Err(e) => {
+                    note_failure(&package, &e.to_string());
                     warn(format!("cannot install TeX Live package `{package}`: {e}"));
                     st.failed.insert(package);
                     None

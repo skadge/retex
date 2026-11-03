@@ -824,6 +824,17 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     for n in std::mem::take(&mut *BUILD_NOTES.lock().unwrap_or_else(|e| e.into_inner())) {
         let _ = writeln!(out, "retex: {n}");
     }
+    // Files of TeX Live that were missing, as a whole: which packages,
+    // why they were not downloaded, how to get them.
+    if let Some(summary) = crate::texlive::summary() {
+        let mut lines = summary.lines.iter();
+        if let Some(first) = lines.next() {
+            let _ = writeln!(out, "{}: {first}", s.paint("1;31", "retex"));
+        }
+        for l in lines {
+            let _ = writeln!(out, "{l}");
+        }
+    }
     let failed = !errors.is_empty() || end.output.is_none();
     if !cfg.quiet || failed || end.watch.is_some() {
         let fancy = crate::console::interactive()
@@ -901,6 +912,9 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         (Some(_), 0) => "ok",
         _ => "errors",
     };
+    if let Some(summary) = crate::texlive::summary() {
+        summary.json.emit();
+    }
     crate::json::emit_symbols();
     crate::json::Object::new("finished")
         .str("status", status)
