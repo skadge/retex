@@ -142,3 +142,42 @@ turns a box into a place in the source:
 
 So no object-by-object provenance in the PDF writer: SyncTeX positions,
 an image registry and, for nicer colour notes, a colour registry.
+
+## What retex's print checks report
+
+retex-pdfx's `check` runs on the PDF/X it writes (and on any PDF with
+`retex check`); `crates/retex-cli/tests/preflight.rs` keeps its results
+on a subset of the cases. Its limits are those of GWG 2022 for sheet-fed
+offset: contone images below 150 ppi, one-bit images below 550 ppi, total
+ink above 320%, rich black text under 12 pt, white text under 8 pt,
+lines under 0.25 pt, a safety margin of 3 mm, and a bleed of 3 mm for art
+at the trim. On the `pdf-x4` builds of the cases, against the tool's
+GWG and prepress profiles (on any build):
+
+- **The same cases:** `color-ink-coverage` (ink), `color-registration`
+  (rich black text), `color-rich-black-text`, `color-spot-named-process`
+  (registration colour), `color-white-overprint`, `font-tiny-text` (white
+  text), `font-type3-bitmap` (bitmap fonts), `geom-near-trim`,
+  `geom-no-bleed` (no bleed; the tool reports it as close to the trim),
+  `img-gray` (the one-bit image) and `lines-hairline`. The control cases
+  give nothing.
+- **Missed:** the contone images of `img-gray` and `transp-png-alpha`, at
+  190 ppi, which the tool warns about between 150 and 224 ppi; retex
+  warns below 150 ppi only, as the same RGB images at 152 to 190 ppi in
+  other cases draw no warning from the tool either. `geom-rotated-page`
+  (pages that differ in orientation) and the counts of spot colours are
+  not reported. `transp-fading` is close to the trim for the tool on the
+  plain PDF, for its soft mask's group; retex does not look into soft
+  masks.
+- **More:** `img-low-resolution` (16 ppi) and `img-cmyk-ink` (102 ppi):
+  the tool reports neither (its resolution checks pass over these
+  pictures, the first 16-bit). `color-registration` also gets a total ink
+  warning for its 400% black. `img-high-resolution` (5000 ppi) gets a
+  note. On the `pdf-x1a` builds, the images that flatten transparency
+  can lie within 3 mm of the trim (`transp-fading`, `transp-png-alpha`).
+
+On the magazine sample (with 3 mm of bleed), the checks report its
+photographs, 1024 pixels wide, at 120 ppi on the full page: two warnings.
+They also found text in rich black (a near-black defined in RGB), white
+text of 6.5 pt and a line of text 2.5 mm from the trim, which the sample
+now avoids.

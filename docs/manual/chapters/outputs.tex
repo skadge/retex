@@ -56,9 +56,28 @@ writes \file{book.pdf} as a PDF/X-4, the version most printers ask for.
 \opt{-output-format=pdf-x1a} writes a PDF/X-1a, for older print
 workflows; PDF/X-1a allows neither RGB colour nor transparency. The
 default printing condition is offset printing on coated paper
-(FOGRA39, the profile of the \pkg{colorprofiles} package);
-\opt{--output-intent=FILE.icc} sets another CMYK profile, such as the
-one a printer supplies.
+(FOGRA39, the profile of the \pkg{colorprofiles} package).
+\begin{shell}
+$ retex -output-format=pdf,pdf-x4 --bleed=3mm --crop-marks book.tex
+\end{shell}
+writes \file{book.pdf} for the screen, with its links, and
+\file{book.pdf-x4.pdf} for the press, with 3\,mm of bleed and crop
+marks, from one build. The bleed and the crop marks apply to the PDF/X
+only.
+
+\paragraph{The printing condition.} \opt{--output-intent} names the
+printing condition the colours are converted for, by its name in the
+ICC's registry of characterization data or as a CMYK profile file, such
+as the one a printer supplies (\opt{--output-intent=printer.icc}). The
+names known are FOGRA39 (the default), FOGRA51 and FOGRA52 (the PSO v3
+conditions of ISO 12647-2:2013), FOGRA27 to FOGRA47, GRACoL,
+GRACoL2013, SWOP, SWOP5, SNAP and IFRA26. The profile of a name is
+looked for in \TeX{} Live and in the system's ICC directories
+(\file{/usr/share/color/icc} on Linux, where the colord package
+installs most of these, \file{/Library/ColorSync/Profiles} on macOS);
+if it is not found, the build stops with the name of the file needed.
+FOGRA51 and GRACoL2013 have no free profile in these places; their
+profiles are distributed by the ECI and by Idealliance.
 
 A document that declares PDF/X itself, with
 \begin{source}
@@ -117,23 +136,39 @@ they are best checked on a proof from the printer.
     converted.
   \item \emph{Bleed and trim.} Pictures or backgrounds that reach the
     edge of the page need to extend 3~mm beyond it, because the paper is
-    cut after printing. The paper size is then increased by the bleed on
-    each side, and the cut is given as a TrimBox:
+    cut after printing. With \opt{--bleed=3mm}, the page as designed
+    becomes the TrimBox (where the paper is cut), the BleedBox is 3\,mm
+    larger on each side, and the page grows to it. The content moves
+    with the boxes, so that what the document draws beyond the edge of
+    its page prints in the bleed: a background placed with
+    \pkg{eso-pic} or TikZ only needs to extend past the paper, for
+    example
+\begin{source}
+\AddToShipoutPictureBG*{\AtPageLowerLeft{\put(\LenToUnit{-3mm},\LenToUnit{-3mm})
+  {\includegraphics[width=\dimexpr\paperwidth+6mm]{photo}}}}
+\end{source}
+    The PDF for the screen shows the page as designed, since viewers cut
+    the drawing at the edge of the page. \opt{--crop-marks} adds crop
+    marks at the corners of the TrimBox, outside the BleedBox, in
+    registration colour (all inks), as printers expect; the page grows
+    to make room for them. A document that sets its own TrimBox, with
+    the \pkg{crop} package or
 \begin{source}
 \pdfvariable pageattr{/TrimBox [8.504 8.504 428.03 306.14]
                       /BleedBox [0 0 436.54 314.65]}
 \end{source}
-    The values above are for a 148\,mm by 105\,mm card with 3\,mm of
-    bleed, in points from the lower-left corner. Text is usually kept
-    5~mm inside the trim. Without a TrimBox, retex uses the whole page.
+    (a 148\,mm by 105\,mm card with 3\,mm of bleed, in points from the
+    lower-left corner) keeps it, and the bleed is placed around it.
+    Without a TrimBox or \opt{--bleed}, retex uses the whole page. Text
+    is usually kept 5~mm inside the trim.
   \item \emph{Small text and thin lines.} Inks are not printed in exact
-    register. Text smaller than 8\,pt is therefore best printed in
-    black ink alone, not in a colour made of several inks or in rich
-    black (black with cyan, magenta and yellow). The same applies to
-    white text smaller than 8\,pt on a coloured background and to lines
-    thinner than 0.25\,pt.
-  \item \emph{Total ink.} Dark mixtures with more than 300\% total ink
-    coverage dry poorly. Dark colours are usually black with small
+    register. Text smaller than 12\,pt is therefore best printed in
+    black ink alone, not in rich black (black with cyan, magenta and
+    yellow), and small coloured text in as few inks as possible. White
+    text on a coloured background needs 8\,pt or more, and lines
+    0.25\,pt or more.
+  \item \emph{Total ink.} Dark mixtures with more than 320\% total ink
+    coverage dry poorly on coated paper. Dark colours are usually black with small
     amounts of the other inks.
   \item \emph{Images.} Print needs about 300~pixels per inch at the
     printed size; an image 1200 pixels wide prints at 10\,cm. The
@@ -144,8 +179,55 @@ they are best checked on a proof from the printer.
     Modern, print poorly; OpenType fonts loaded with \pkg{fontspec} do
     not have this problem.
   \item \emph{Interactive content.} Links, forms and comments are not in
-    the PDF/X. The PDF for on-screen reading is a separate file.
+    the PDF/X. The PDF for on-screen reading is a separate file
+    (\opt{-output-format=pdf,pdf-x4}).
 \end{itemize}
+
+\paragraph{Print checks.} After writing a PDF/X, retex checks it for
+what printers' preflight reports beyond the standard, with the limits
+of the GWG~2022 specification for sheet-fed offset printing. Each
+finding is a warning with its page and the line of the source that drew
+it, such as
+\begin{shell}
+warning (print): page 3: image photo.jpg prints at 120 ppi, below 150 ppi
+  --> book.tex:212
+\end{shell}
+\begin{itemize}
+  \item an image below 150~pixels per inch at its printed size (a
+    one-bit image below 550), and, as a note, one above 1200, which
+    makes the file larger without printing finer;
+  \item total ink above 320\%, in a colour or in the pixels of a CMYK
+    image;
+  \item text smaller than 12\,pt in rich black, and white text
+    smaller than 8\,pt;
+  \item a white object set to overprint, which does not print;
+  \item a line thinner than 0.25\,pt, or of width~0;
+  \item registration colour (the \texttt{All} separation) on the page;
+  \item content less than 3\,mm inside the trim, and art that reaches
+    the edge of the page without bleed;
+  \item bitmap (Type~3) fonts.
+\end{itemize}
+The findings of one kind are grouped, one warning per source line, with
+the pages and their number, so that a page of full-bleed art gives one
+warning and not one per object. The place in the source comes from the
+SyncTeX records of the build, kept in memory when no SyncTeX file is
+asked for, and, for an image, from the \cs{includegraphics} that read
+it. Art drawn at shipout (\pkg{eso-pic}, page styles) is placed at the
+line \TeX{} was reading when the page was shipped out. Crop marks and
+whatever lies outside the BleedBox are not checked.
+
+\paragraph{Checking a PDF.}
+\begin{shell}
+$ retex check --pdfx=x-4 flyer.pdf
+\end{shell}
+runs the same print checks on a PDF made by any program, with pages as
+places, and reports what keeps it from being a PDF/X-4 (or, with
+\opt{--pdfx=x-1a}, a PDF/X-1a): its identification and output intent,
+its page boxes, fonts that are not embedded, the colour spaces and the
+transparency the variant does not allow, and interactive content. The
+exit status is~1 if the file is not a PDF/X of the variant. These
+checks are not a validation by a printer's preflight tool, which
+remains the reference.
 
 \subsection{SyncTeX}
 \label{sec:synctex}
