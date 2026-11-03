@@ -35,3 +35,12 @@ command-line program (`--tool` or `$PREFLIGHT_TOOL`) and its profiles
 (`--profiles` or `$PREFLIGHT_PROFILES`), and the local file of the tool's
 names (`--local` or `$PREFLIGHT_LOCAL`). The tool is used as a black box:
 its profiles are run and their reports read, nothing more.
+
+retex's own print checks (`retex-pdfx`'s `check`, reported after a
+PDF/X build and by `retex check`) are compared with these results in
+`crates/retex-cli/tests/preflight.rs`: a subset of the cases, the control
+cases included, is built as PDF/X-4 and the warnings retex gives are
+those expected (the test makes the pictures it needs). Where retex and
+the tool differ, the test's table follows retex's thresholds (GWG 2022
+for sheet-fed offset), and `docs/design/pdfx-preflight.md` lists the
+differences.
