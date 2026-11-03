@@ -58,8 +58,9 @@
 \directlua{wrap = dofile(kpse.find_file("wrap.lua"))}
 
 % Letter-spaced capitals for kickers, labels and running heads (written
-% in capitals).
-\newcommand{\caps}[2][7.5]{{\capsfont\fontsize{#1}{#1}\selectfont#2}}
+% in capitals), their size in PostScript points (bp), the unit of the
+% press's limits: white text and text in more than one ink from 8 bp.
+\newcommand{\caps}[2][7.5]{{\capsfont\fontsize{#1bp}{#1bp}\selectfont#2}}
 % Something at (x, y) from the lower left corner of the page.
 \newcommand{\at}[3]{\put(\LenToUnit{#1},\LenToUnit{#2}){#3}}
 % The folio and running foot of the inner pages.
@@ -274,7 +275,7 @@ It is a page: a measure, a gutter, room to breathe. I felt at home at once {\emo
 
 % ======================================================= feature, cont.
 \AddToShipoutPictureBG*{\paperbg\folio{8}}
-\noindent\caps{\color{rose}COVER STORY}\hfill\caps{\color{ink!60}TEX AT 48}\par
+\noindent\caps[8]{\color{rose}COVER STORY}\hfill\caps{\color{ink!60}TEX AT 48}\par
 \vspace{2mm}
 {\color{ink}\hrule height 0.4pt}
 \vspace{6mm}
@@ -384,14 +385,14 @@ beginfig(6);
     dashed withdots scaled 0.6 withpen pencircle scaled 1.4pt withcolor rose;
   for i = 1 upto 5:
     fill fullcircle scaled 4.6mm shifted p[i] withcolor rose;
-    label(textext("\sffamily\bfseries\fontsize{8}{8}\selectfont " & decimal i), p[i])
+    label(textext("\sffamily\bfseries\fontsize{8bp}{8bp}\selectfont " & decimal i), p[i])
       withcolor white;
   endfor
   label(textext("\didone\itshape\fontsize{13}{13}\selectfont Barcelona"), (0.16w, 0.86h))
     withcolor ink;
   label(textext("\didone\itshape\fontsize{7}{7}\selectfont Montjuïc"), (0.20w, 0.37h))
     withcolor ink;
-  label(textext("\capsfont\fontsize{6}{6}\selectfont MAR MEDITERRÀNIA"), (0.66w, 0.12h))
+  label(textext("\capsfont\fontsize{8bp}{8bp}\selectfont MAR MEDITERRÀNIA"), (0.66w, 0.12h))
     withcolor sea;
   % North.
   draw (0.93w, 0.66h) -- (0.93w, 0.86h) withpen pencircle scaled 0.5pt withcolor ink;
@@ -403,9 +404,9 @@ endfig;
 \end{minipage}\hfill
 \begin{minipage}[t]{70mm}
   \vspace{0pt}
-  \caps{\color{rose}TRAVEL}\par\vspace{1mm}
+  \caps[8]{\color{rose}TRAVEL}\par\vspace{1mm}
   {\didone\fontsize{17}{20}\selectfont Forty-eight hours\\ in Barcelona}\par\vspace{3mm}
-  \newcommand{\walkstop}[3]{\noindent\makebox[7mm][l]{\didone\bfseries\color{rose}#1}%
+  \newcommand{\walkstop}[3]{\noindent\makebox[7mm][l]{\sffamily\bfseries\color{rose}#1}%
     \parbox[t]{\dimexpr\linewidth-7mm}{\small #3\hfill{\emoji #2}}\par\vspace{1.6mm}}
   \walkstop{1}{☕}{Coffee in the Gothic Quarter, early.}
   \walkstop{2}{🦎}{Park Güell, its mosaics and its dragon.}
