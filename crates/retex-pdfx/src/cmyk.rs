@@ -1009,6 +1009,18 @@ fn decode_jpeg(data: &[u8]) -> Option<Vec<u8>> {
     d.decode().ok()
 }
 
+/// The CMYK pixels of a CMYK JPEG `data`, as the PDF's DCT filter
+/// gives them.
+pub fn decode_jpeg_cmyk(data: &[u8]) -> Option<Vec<u8>> {
+    use zune_core::colorspace::ColorSpace;
+    use zune_core::options::DecoderOptions;
+    let opts = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::CMYK);
+    let mut d = zune_jpeg::JpegDecoder::new_with_options(std::io::Cursor::new(data), opts);
+    let px = d.decode().ok()?;
+    let cs = d.output_colorspace()?;
+    (cs == ColorSpace::CMYK).then_some(px)
+}
+
 /// CMYK pixels `cmyk` (`w` by `h`) as a JPEG, stored inverted as
 /// Adobe's CMYK JPEGs are (readers invert them back).
 pub fn cmyk_jpeg(cmyk: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {

@@ -9,6 +9,7 @@
 //! is written again whole, with a classic cross-reference table.
 
 mod boxes;
+pub mod check;
 mod cmyk;
 mod content;
 mod flatten;
@@ -16,8 +17,10 @@ mod meta;
 mod press;
 mod rgb;
 pub mod table;
+mod validate;
 
 pub use boxes::{MM, Placed};
+pub use validate::problems;
 
 use retex_image::pdf::PdfFile;
 
