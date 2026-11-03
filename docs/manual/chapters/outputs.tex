@@ -219,7 +219,7 @@ warning (print): page 3: image photo.jpg prints at 120 ppi, below 150 ppi
   \item a line thinner than 0.25\,pt, or of width~0;
   \item registration colour (the \texttt{All} separation) on the page;
   \item content less than 3\,mm inside the trim, and art that reaches
-    the edge of the page without bleed;
+    the edge of the page and stops before the end of the bleed;
   \item bitmap (Type~3) fonts.
 \end{itemize}
 Sizes and widths are compared in PostScript points (bp), the unit of
@@ -237,6 +237,32 @@ asked for, and, for an image, from the \cs{includegraphics} that read
 it. Art drawn at shipout (\pkg{eso-pic}, page styles) is placed at the
 line \TeX{} was reading when the page was shipped out. Crop marks and
 whatever lies outside the BleedBox are not checked.
+
+The two checks at the trim treat included graphics as whole pictures.
+For the bleed, the page is rendered at 100~pixels per inch in strips
+along the four edges of the TrimBox, and each pixel is taken as ink or
+paper (paper when none of its colour channels is below 247 of 255, about
+a 3\,\% tint, so that white objects and the lightest parts of images
+count as paper). Where there is ink within 0.5\,mm inside the trim and
+none in the band from 0.75\,mm to 0.25\,mm before the end of the bleed,
+within 0.5\,mm along the edge, the art stops short. The bleed needed is
+the page's, up to 3\,mm, or 3\,mm when the page has none; outside the
+CropBox the page counts as paper. Stretches shorter than 1\,mm are
+ignored, and stretches less than 2\,mm apart are reported as one. The warning gives the length along each edge and the places, in
+millimetres from the top left corner of the trim (or ``the whole right
+edge'', ``all four edges''):
+\begin{shell}
+warning (print): page 3: art at the edge of the page stops short of the
+  3 mm bleed along 40 mm of the right edge (120 to 160 mm from the top)
+\end{shell}
+A drawing made of many small pieces that crosses the trim, or a
+background under art that stops at the trim, therefore gives no
+warning. For the safety margin, text and paths in the page's content are
+judged one by one, and an included PDF or SVG file (a form XObject)
+as one object, by the box of what it paints with ink, the forms and
+images inside it included: a graphic that crosses the trim runs off the
+page and its parts are not checked, and one that lies within 3\,mm
+inside the trim is reported once. An image is one object.
 
 \paragraph{Checking a PDF.}
 \begin{shell}

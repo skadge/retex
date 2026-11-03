@@ -184,6 +184,37 @@ GWG and prepress profiles (on any build):
   note. On the `pdf-x1a` builds, the images that flatten transparency
   can lie within 3 mm of the trim (`transp-fading`, `transp-png-alpha`).
 
+Bleed and safety margin: both were first judged object by object. A
+drawing made of many small objects that runs off the page (the
+magazine's lion, about 12,000 glyph outlines in an included SVG) then
+gave hundreds of findings: each glyph that crosses the trim and ends
+less than 3 mm beyond it stops short of the bleed, and each that ends
+just inside the trim is within the safety margin, although the drawing
+as a whole reaches well into the bleed. The bleed is now checked on the
+rendered page (`crates/retex-pdfx/src/edges.rs`): strips along the
+edges of the TrimBox, from 0.5 mm inside the trim to the end of the
+bleed needed (the page's, up to 3 mm, or 3 mm without one), are
+rendered at 100 ppi with the renderer of the X-1a flattening, and a
+pixel is ink when one of its channels is below 247 of 255 (about a 3%
+tint). At each pixel along an edge, ink within 0.5 mm inside the trim
+and none from 0.75 mm to 0.25 mm before the end of the bleed, within
+0.5 mm along the edge, is a fault (the reverse is harmless); stretches
+under 1 mm are dropped and those under 2 mm apart merged. With a
+threshold of 235 and no allowance along the edge, the light parts of the
+magazine's cover photograph near the end of the bleed (which retex's
+renderer draws lighter there than another renderer does) gave two
+stretches of 1 to 2 mm.
+The pages are converted and rendered on up to four threads, each
+reading the file; on the magazine (4 pages, full-page photographs and
+the lion), `retex check` takes about 2 s instead of 0.9 s, most of it
+the conversion of the cover to SVG. The safety margin stays object-based, but the outermost
+form XObject drawn from the page's content (how an included PDF or SVG
+is placed; retex embeds an SVG as a form of paths) is one object, by
+the box of what it and the forms inside it paint with ink. A form that
+crosses the trim is art running off the page and is not checked for
+the margin; text set in a form that also crosses the trim is not
+checked either.
+
 Black overprint: the tool asks for black text under 12 pt and black
 lines under 2 pt (strokes, and rectangles filled as rules) to overprint
 in overprint mode 1, where they lie over an object drawn before with
