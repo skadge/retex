@@ -225,23 +225,48 @@ impl Tree {
                     continue;
                 }
             };
-            let asc = r.get("tlpkg/texlive.tlpdb.sha512.asc").map_err(fetch)?;
-            crate::openpgp::verify(&sum, &asc, keys).map_err(|e| {
-                Error::Integrity(format!("{}: {e}", r.url("tlpkg/texlive.tlpdb.sha512.asc")))
-            })?;
+            // Through CTAN's redirector, each file may come from another
+            // mirror, and a mirror being updated may have a new checksum
+            // with the old signature or database: a few more tries.
+            let mut sum = sum;
+            let mut tries = 0;
+            let asc = loop {
+                let asc = r.get("tlpkg/texlive.tlpdb.sha512.asc").map_err(fetch)?;
+                match crate::openpgp::verify(&sum, &asc, keys) {
+                    Ok(()) => break asc,
+                    Err(_) if tries < RETRIES => {
+                        tries += 1;
+                        sum = r.get("tlpkg/texlive.tlpdb.sha512").map_err(fetch)?;
+                    }
+                    Err(e) => {
+                        return Err(Error::Integrity(format!(
+                            "{}: {e}",
+                            r.url("tlpkg/texlive.tlpdb.sha512.asc")
+                        )));
+                    }
+                }
+            };
             let want = String::from_utf8_lossy(&sum)
                 .split_whitespace()
                 .next()
                 .unwrap_or_default()
                 .to_ascii_lowercase();
-            let xz = r.get("tlpkg/texlive.tlpdb.xz").map_err(fetch)?;
             let url = r.url("tlpkg/texlive.tlpdb.xz");
-            let text = repo::unxz(&xz).map_err(|e| Error::Integrity(format!("{url}: {e}")))?;
-            if sha512_hex(&text) != want {
-                return Err(Error::Integrity(format!(
-                    "{url}: its checksum is not the signed one"
-                )));
-            }
+            let mut tries = 0;
+            let text = loop {
+                let xz = r.get("tlpkg/texlive.tlpdb.xz").map_err(fetch)?;
+                let text = repo::unxz(&xz).map_err(|e| Error::Integrity(format!("{url}: {e}")));
+                match text {
+                    Ok(t) if sha512_hex(&t) == want => break t,
+                    _ if tries < RETRIES => tries += 1,
+                    Ok(_) => {
+                        return Err(Error::Integrity(format!(
+                            "{url}: its checksum is not the signed one"
+                        )));
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
             let text = String::from_utf8_lossy(&text);
             let index = Index::parse(&text);
             if index.release() != Some(self.year) {
@@ -369,6 +394,12 @@ impl Tree {
         Ok(data.len() as u64)
     }
 }
+
+/// How many more times the package database is fetched when its
+/// checksum, signature and data do not match (mirrors in the middle of an
+/// update, behind CTAN's redirector).
+#[cfg(feature = "download")]
+const RETRIES: u32 = 2;
 
 /// Writes `path` through a temporary file and a rename.
 pub(crate) fn write_atomically(path: &Path, data: &[u8]) -> std::io::Result<()> {
