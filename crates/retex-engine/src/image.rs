@@ -57,6 +57,9 @@ pub struct ImageResource {
     pub obj: i32,
     /// Whether it has been written (and its name printed).
     pub written: bool,
+    /// The input file and line that saved it (`\includegraphics`), for
+    /// messages about the image in the PDF.
+    pub source: Option<(String, u32)>,
 }
 
 /// Explicit dimensions of `\saveimageresource`/`\useimageresource`.
@@ -202,6 +205,7 @@ impl Engine {
         let size = complete(dims, natural);
         let obj = self.pdf_alloc_obj(crate::pdfext::ObjKind::Ximage);
         self.last_image_pages = info.pages as i32;
+        let source = self.source_location().map(|(f, l, _, _)| (f, l));
         self.images.push(ImageResource {
             path,
             name,
@@ -213,6 +217,7 @@ impl Engine {
             natural,
             obj,
             written: false,
+            source,
         });
         self.last_image_index = obj;
         if immediate && let Some(mut be) = self.backend.take() {
