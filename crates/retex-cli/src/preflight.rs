@@ -229,6 +229,16 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
             ),
             "print needs about 300 ppi at the printed size: a larger picture, or a smaller one",
         ),
+        Kind::ModerateResolution => (
+            format!(
+                "{} {} at {ppi} ppi, below {} ppi",
+                img("image"),
+                if count == 1 { "prints" } else { "print" },
+                check::LOW_PPI
+            ),
+            "fine detail may print soft below about 225 ppi; print needs about 300 ppi at the \
+             printed size",
+        ),
         Kind::LowResolutionBitmap => (
             format!(
                 "{} {} at {ppi} ppi, below {} ppi",
@@ -498,7 +508,7 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
             describe(kind, worst.finding.value, count, worst.image.as_deref())
         };
         message = format!("{}: {message}", pages_text(&pages));
-        let severity = if kind == Kind::HighResolution {
+        let severity = if matches!(kind, Kind::HighResolution | Kind::ModerateResolution) {
             Severity::Note
         } else {
             Severity::Warning

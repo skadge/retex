@@ -26,6 +26,9 @@ use crate::table::{Entry, Table};
 /// per inch at the printed size: GWG 2022 reports images below 150 ppi
 /// as errors for offset printing.
 pub const MIN_PPI: f64 = 150.0;
+/// Below this resolution, GWG 2022 warns that a contone image may print
+/// soft (150 to 224 ppi): a note.
+pub const LOW_PPI: f64 = 225.0;
 /// The least resolution of one-bit images (GWG 2022, offset).
 pub const MIN_BITMAP_PPI: f64 = 550.0;
 /// Above this resolution, an image is far finer than any press prints.
@@ -59,6 +62,8 @@ const TINY_IMAGE: u32 = 4;
 pub enum Kind {
     /// A contone image below [`MIN_PPI`] at its printed size.
     LowResolution,
+    /// A contone image from [`MIN_PPI`] to below [`LOW_PPI`] (a note).
+    ModerateResolution,
     /// A one-bit image below [`MIN_BITMAP_PPI`].
     LowResolutionBitmap,
     /// An image above [`MAX_PPI`] (a note: the file is larger than
@@ -1552,6 +1557,8 @@ impl Page<'_> {
                 push(self, Kind::LowResolutionBitmap);
             } else if !info.bitmap && ppi < MIN_PPI {
                 push(self, Kind::LowResolution);
+            } else if !info.bitmap && ppi < LOW_PPI {
+                push(self, Kind::ModerateResolution);
             } else if !info.bitmap && ppi > MAX_PPI {
                 push(self, Kind::HighResolution);
             }
@@ -1831,24 +1838,30 @@ mod tests {
         let mut res = Dict::default();
         set(&mut res, b"XObject", Object::Dict(xo));
         // 100 pixels over 2 inches: 50 ppi; 1000 one-bit pixels over 1
-        // inch: 1000 ppi, below 550 no; over 2 inches: 500.
+        // inch: 1000 ppi, below 550 no; over 2 inches: 500; 100 pixels
+        // over half an inch: 200 ppi, a note; over a third: 300.
         let t = page(
             400.0,
             400.0,
             "q 144 0 0 144 50 50 cm /Im1 Do Q q 72 0 0 72 250 50 cm /Im2 Do Q \
-             q 144 0 0 144 50 220 cm /Im2 Do Q",
+             q 144 0 0 144 50 220 cm /Im2 Do Q q 36 0 0 36 300 300 cm /Im1 Do Q \
+             q 24 0 0 24 350 300 cm /Im1 Do Q",
             &[],
             res,
             vec![image(100, 8), image(1000, 1)],
         );
         let f = check_table(&t);
-        assert_eq!(f.len(), 2, "{f:?}");
+        assert_eq!(f.len(), 3, "{f:?}");
         assert_eq!(
             (f[0].kind, f[0].value.round(), f[0].image),
             (Kind::LowResolution, 50.0, Some(5))
         );
         assert_eq!(
             (f[1].kind, f[1].value.round(), f[1].count),
+            (Kind::ModerateResolution, 200.0, 1)
+        );
+        assert_eq!(
+            (f[2].kind, f[2].value.round(), f[2].count),
             (Kind::LowResolutionBitmap, 500.0, 1)
         );
     }

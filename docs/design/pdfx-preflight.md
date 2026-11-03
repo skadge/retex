@@ -148,7 +148,8 @@ an image registry and, for nicer colour notes, a colour registry.
 retex-pdfx's `check` runs on the PDF/X it writes (and on any PDF with
 `retex check`); `crates/retex-cli/tests/preflight.rs` keeps its results
 on a subset of the cases. Its limits are those of GWG 2022 for sheet-fed
-offset: contone images below 150 ppi, one-bit images below 550 ppi, total
+offset: contone images below 150 ppi (and, as a note, below 225 ppi),
+one-bit images below 550 ppi, total
 ink above 320%, rich black text under 12 pt, text under 8 pt in more
 than one ink, white text under 8 pt (all sizes in PostScript points),
 lines under 0.25 pt, a safety margin of 3 mm, and a bleed of 3 mm for art
@@ -161,19 +162,24 @@ GWG and prepress profiles (on any build):
   (registration colour), `color-white-overprint`, `font-tiny-text` (white
   text), `font-type3-bitmap` (bitmap fonts), `geom-near-trim`,
   `geom-no-bleed` (no bleed; the tool reports it as close to the trim),
-  `img-gray` (the one-bit image) and `lines-hairline`. The control cases
-  give nothing.
-- **Missed:** the contone images of `img-gray` and `transp-png-alpha`, at
-  190 ppi, which the tool warns about between 150 and 224 ppi; retex
-  warns below 150 ppi only, as the same RGB images at 152 to 190 ppi in
-  other cases draw no warning from the tool either. `geom-rotated-page`
+  `img-gray` (the one-bit image, and the contone one at 190 ppi, a note)
+  and `lines-hairline`. The control cases give nothing.
+- **Resolution:** the tool reports a contone image as an error below 149.5
+  ppi and as a warning below 224.5 ppi, RGB, gray or CMYK, 8 or 16 bits,
+  JPEG or Flate alike, but only on a page that draws something besides
+  the image: a page with one image and nothing else is not checked
+  (found with fixtures of one image per page, with and without a line
+  of text). This is why `img-low-resolution`, `img-cmyk-ink`,
+  `img-rgb-png` and `img-rgb-jpeg` draw no resolution finding from it,
+  and `img-gray` and `transp-png-alpha` do. retex checks every image,
+  with a warning below 150 ppi and a note below 225 ppi.
+- **Missed:** `geom-rotated-page`
   (pages that differ in orientation) and the counts of spot colours are
   not reported. `transp-fading` is close to the trim for the tool on the
   plain PDF, for its soft mask's group; retex does not look into soft
   masks.
-- **More:** `img-low-resolution` (16 ppi) and `img-cmyk-ink` (102 ppi):
-  the tool reports neither (its resolution checks pass over these
-  pictures, the first 16-bit). `color-registration` also gets a total ink
+- **More:** `img-low-resolution` (16 ppi) and `img-cmyk-ink` (102 ppi),
+  each alone on its page (see above). `color-registration` also gets a total ink
   warning for its 400% black. `img-high-resolution` (5000 ppi) gets a
   note. On the `pdf-x1a` builds, the images that flatten transparency
   can lie within 3 mm of the trim (`transp-fading`, `transp-png-alpha`).
