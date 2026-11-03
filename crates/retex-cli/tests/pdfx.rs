@@ -394,3 +394,48 @@ fn print_checks_and_retex_check() {
     assert!(text.contains("a line of 0.1 pt"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Black text under 12 pt overprints in a PDF/X, unless
+/// `--no-black-overprint`; larger text knocks out.
+#[test]
+fn small_black_text_overprints() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-op-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage{xcolor}\n\
+        \\begin{document}\n\
+        Small black text. {\\Huge Large.}\n\
+        \\end{document}\n";
+    let messages = build(&dir, "op", doc, &["--output-format=pdf-x4"]);
+    assert!(
+        messages.contains("black text under 12 pt and black lines under 2 pt set to overprint"),
+        "{messages}"
+    );
+    let pdf = PdfFile::parse(&std::fs::read(dir.join("op.pdf")).unwrap()).unwrap();
+    let content = page_content(&pdf, 1);
+    assert!(content.contains("/RXop011 gs"), "{content}");
+    assert!(content.contains("/RXop000 gs"), "{content}");
+    let page = pdf.page(1).unwrap();
+    let res = pdf.resolve(page.resources.as_ref().unwrap()).unwrap();
+    let ext = pdf
+        .resolve(res.as_dict().unwrap().get(b"ExtGState").unwrap())
+        .unwrap();
+    let on = pdf
+        .resolve(ext.as_dict().unwrap().get(b"RXop011").unwrap())
+        .unwrap();
+    let on = on.as_dict().unwrap();
+    assert_eq!(on.get(b"op"), Some(&Object::Bool(true)));
+    assert_eq!(on.get(b"OPM"), Some(&Object::Int(1)));
+
+    let messages = build(
+        &dir,
+        "op",
+        doc,
+        &["--output-format=pdf-x4", "--no-black-overprint"],
+    );
+    assert!(!messages.contains("overprint"), "{messages}");
+    let pdf = PdfFile::parse(&std::fs::read(dir.join("op.pdf")).unwrap()).unwrap();
+    assert!(!page_content(&pdf, 1).contains("RXop"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

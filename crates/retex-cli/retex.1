@@ -321,6 +321,12 @@ colour (the \fBAll\fR separation) at the corners of the TrimBox,
 outside the BleedBox; the page grows to make room for them, and the
 content is clipped to the BleedBox.
 .TP
+.B \-\-no\-black\-overprint
+In a PDF/X, leave black text under 12 pt and black lines under 2 pt
+knocking out the inks below. By default they are set to overprint
+(overprint mode 1), as GWG 2022 asks; black is any tint of the black
+ink alone.
+.TP
 .B \-\-no\-clear
 With
 .BR \-\-watch ,

@@ -14,6 +14,7 @@ mod cmyk;
 mod content;
 mod flatten;
 mod meta;
+mod overprint;
 mod press;
 mod rgb;
 pub mod table;
@@ -84,6 +85,11 @@ pub struct Options {
     pub bleed: f64,
     /// Whether to draw crop marks, outside the BleedBox.
     pub crop_marks: bool,
+    /// Whether text under 12 pt and lines under 2 pt in black ink alone
+    /// (DeviceCMYK) are set to overprint, in overprint mode 1, as GWG 2022
+    /// asks, so that they print over the inks below without a white gap
+    /// around them when the inks misregister.
+    pub black_overprint: bool,
 }
 
 /// The rewritten file and what happened to it.
@@ -179,6 +185,17 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
                 keep_groups: false,
             };
             problems.extend(cmyk::convert(&mut t, &cmm, conv));
+        }
+    }
+    if opts.black_overprint {
+        let n = overprint::black(&mut t);
+        if n > 0 {
+            notes.push(format!(
+                "black text under {} pt and black lines under {} pt set to overprint: {n} object{}",
+                overprint::TEXT,
+                overprint::LINE,
+                if n == 1 { "" } else { "s" }
+            ));
         }
     }
     notes.extend(meta::identify(&mut t, opts));

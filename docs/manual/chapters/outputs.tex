@@ -115,6 +115,15 @@ the PDF as follows.
     are removed and the others merged into the page.
   \item It moves the page boxes inside the MediaBox, and the TrimBox
     inside the BleedBox.
+  \item It sets black text smaller than 12\,pt and black lines thinner
+    than 2\,pt to overprint, as GWG~2022 asks: the inks under them are
+    kept, so that misregistration of the plates leaves no white edge
+    around them. Black is any tint of the black ink alone (CMYK
+    $0,0,0,k$, the conversion of gray); the overprint is set in
+    overprint mode~1, in which the black still replaces the black ink
+    below. A light gray over a colour therefore prints as a mixture of
+    the two. \opt{--no-black-overprint} leaves such text and lines
+    knocking out the inks below.
 \end{itemize}
 Each change with a visible effect is reported in a note, for example
 the number of links removed or the pictures flattened.

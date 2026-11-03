@@ -166,6 +166,9 @@ pub struct Args {
     pub bleed: Option<f64>,
     /// `--crop-marks`: crop marks on the PDF/X's pages.
     pub crop_marks: bool,
+    /// `--no-black-overprint`: small black text and thin black lines of
+    /// the PDF/X knock out instead of overprinting.
+    pub no_black_overprint: bool,
     /// `--symbols`: with `--message-format=json`, a `symbols` record (the
     /// document's index, for the language server) after the last pass.
     pub symbols: bool,
@@ -259,6 +262,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("output-intent", Arg::Required),
     ("bleed", Arg::Required),
     ("crop-marks", Arg::No),
+    ("no-black-overprint", Arg::No),
     ("symbols", Arg::No),
     ("color", Arg::Required),
     ("hyperlinks", Arg::Required),
@@ -427,6 +431,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "output-intent" => a.output_intent = Some(v()),
         "bleed" => a.bleed = Some(length(&v()).map_err(|e| format!("--bleed: {e}"))?),
         "crop-marks" => a.crop_marks = true,
+        "no-black-overprint" => a.no_black_overprint = true,
         "symbols" => a.symbols = true,
         "quiet" => a.quiet = true,
         "message-format" => {

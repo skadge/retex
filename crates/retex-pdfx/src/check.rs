@@ -493,6 +493,13 @@ impl Font {
     }
 }
 
+/// How much larger the glyphs of font object `n` are drawn than its size
+/// says (see [`Font`]'s `size_scale`).
+pub(crate) fn font_size_scale(t: &Table, n: u32) -> f64 {
+    let d = t.get(n).and_then(Entry::dict).cloned().unwrap_or_default();
+    Font::read(t, &d).size_scale
+}
+
 /// The scale of a CFF font's glyphs against the usual 1/1000 of the font
 /// size, from the FontMatrix of its Top DICT and, for a CID-keyed font,
 /// of its first Font DICT; `d` is the font (or its descendant) dictionary.

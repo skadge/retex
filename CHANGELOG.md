@@ -8,6 +8,10 @@
   of its page (backgrounds placed with eso-pic or TikZ) prints in the
   bleed. `--crop-marks` adds crop marks in registration colour outside
   the BleedBox. A page with its own TrimBox keeps it.
+* PDF/X: black text under 12 pt and black lines under 2 pt (any tint of
+  the black ink alone, as gray is converted) are set to overprint, in
+  overprint mode 1, as GWG 2022 asks, so that misregistration leaves no
+  white edge around them. `--no-black-overprint` turns this off.
 * `-output-format=pdf,pdf-x4` (or `pdf,pdf-x1a`) writes the PDF for the
   screen, with its links, and `NAME.pdf-x4.pdf` from one build.
 * `--output-intent` takes a registered printing condition by name

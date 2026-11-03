@@ -425,6 +425,7 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> (Vec<Diagnostic
         gwg: true,
         bleed: args.bleed.unwrap_or(0.0),
         crop_marks: args.crop_marks,
+        black_overprint: !args.no_black_overprint,
     };
     let data = match std::fs::read(pdf) {
         Ok(d) => d,
