@@ -1,9 +1,10 @@
 # Changelog
 
-## 1.8.0-alpha.1 (2026-11-03)
+## 1.8.0-alpha.2 (2026-11-03)
 
 PDF/X for the press, and missing TeX Live packages downloaded when a
-document needs them.
+document needs them. This replaces 1.8.0-alpha.1, which was withdrawn;
+the manual's section on PDF/X is rewritten.
 
 * PDF/X. `-output-format=pdf-x4` makes the PDF a PDF/X-4 as the Ghent
   Workgroup's specification (GWG 2022) asks, and `pdf-x1a` a PDF/X-1a:
