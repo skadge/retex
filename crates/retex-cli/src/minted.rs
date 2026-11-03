@@ -36,7 +36,7 @@ use retex_highlight::Options;
 /// ships, which minted 3.8 requires; minted 3.7 asks for 0.6.0+).
 const VERSION: &str = "0.7.0";
 
-fn external() -> bool {
+pub(crate) fn external() -> bool {
     std::env::var("RETEX_MINTED").is_ok_and(|v| v == "external")
 }
 
@@ -255,31 +255,13 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
                 None => req.get_or("code", "").to_owned(),
             };
             let mut out = retex_highlight::highlight(&code, &opts).map_err(|e| match e {
-                retex_highlight::Error::UnknownLexer(l) => match typo_of(&l) {
-                    Some(s) => format!(
-                        "Pygments lexer {} is unknown; did you mean {}?",
-                        detok_q(&l),
-                        detok_q(s)
-                    ),
-                    None => format!("Pygments lexer {} is unknown", detok_q(&l)),
-                },
+                retex_highlight::Error::UnknownLexer(l) => unknown_lexer(&l),
                 e => e.to_string(),
             })?;
             // Code in a language retex has no lexer for is typeset as it
             // is, with a warning each time it is (the file is cached).
             if !retex_highlight::has_lexer(&opts.lexer) {
-                let lexer: String = opts
-                    .lexer
-                    .chars()
-                    .filter(|c| c.is_ascii_alphanumeric() || "+-_#.".contains(*c))
-                    .collect();
-                out.insert_str(
-                    0,
-                    &format!(
-                        "\\PackageWarningNoLine{{minted}}{{retex has no lexer for {lexer}:\\MessageBreak the code is not highlighted\\MessageBreak (RETEX_MINTED=external runs latexminted).\\MessageBreak Ask for it: open an issue \\detokenize{{\"minted lexer: {lexer}\"}}\\MessageBreak at {}}}%\n",
-                        crate::ISSUES
-                    ),
-                );
+                out.insert_str(0, &no_lexer_warning(&opts.lexer, "latexminted"));
             }
             let name = req.get_or("highlightfilename", "");
             write(name, &out)?;
@@ -290,11 +272,38 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
     }
 }
 
+/// The warning of code in language `lexer`, which Pygments has and
+/// retex has no lexer for, at the start of the file minted inputs:
+/// `program` is what `RETEX_MINTED=external` runs.
+pub(crate) fn no_lexer_warning(lexer: &str, program: &str) -> String {
+    let lexer: String = lexer
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || "+-_#.".contains(*c))
+        .collect();
+    format!(
+        "\\PackageWarningNoLine{{minted}}{{retex has no lexer for {lexer}:\\MessageBreak the code is not highlighted\\MessageBreak (RETEX_MINTED=external runs {program}).\\MessageBreak Ask for it: open an issue \\detokenize{{\"minted lexer: {lexer}\"}}\\MessageBreak at {}}}%\n",
+        crate::ISSUES
+    )
+}
+
+/// The message of an unknown lexer `l`, with the name of retex's it
+/// looks like a typo of.
+pub(crate) fn unknown_lexer(l: &str) -> String {
+    match typo_of(l) {
+        Some(s) => format!(
+            "Pygments lexer {} is unknown; did you mean {}?",
+            detok_q(l),
+            detok_q(s)
+        ),
+        None => format!("Pygments lexer {} is unknown", detok_q(l)),
+    }
+}
+
 /// The name of a lexer retex has that `name` (no Pygments lexer's) looks
 /// like a typo of: the closest, one edit away (two for longer names).
 /// File `name` in the TeX tree: a Lua file where `require` looks, any
 /// other where `\\input` does (kpsewhich picks the format by suffix).
-fn kpse_find(name: &str) -> Option<PathBuf> {
+pub(crate) fn kpse_find(name: &str) -> Option<PathBuf> {
     use retex_kpath::{FileFormat, Kpathsea};
     thread_local! {
         static KPSE: std::cell::RefCell<Option<Kpathsea>> = const { std::cell::RefCell::new(None) };
@@ -315,7 +324,7 @@ fn kpse_find(name: &str) -> Option<PathBuf> {
     })
 }
 
-fn typo_of(name: &str) -> Option<&'static str> {
+pub(crate) fn typo_of(name: &str) -> Option<&'static str> {
     let name = name.to_lowercase();
     let max = if name.chars().count() <= 4 { 1 } else { 2 };
     retex_highlight::lexer_names()
@@ -329,7 +338,7 @@ fn detok(s: &str) -> String {
     format!("\\detokenize{{{s}}}")
 }
 
-fn detok_q(s: &str) -> String {
+pub(crate) fn detok_q(s: &str) -> String {
     format!("\\detokenize{{\"{s}\"}}")
 }
 
@@ -481,33 +490,14 @@ fn run(dir: &Path, args: &[String]) -> (i32, Vec<u8>) {
     (1, Vec::new())
 }
 
-/// retex's minted2 (`minted2.sty`): minted 2's interface on minted 3.
-const MINTED2: &str = include_str!("minted2.sty");
-
-/// The packages retex reads in place of the installed ones in its default
-/// mode: minted2 as minted 3 (`minted2.sty`), whose highlighting runs in
-/// process, without Python and without `-shell-escape`. The files are
-/// written to retex's cache (`shims/`).
-pub fn substitutes() -> Vec<(String, PathBuf)> {
-    let dir = crate::cache_dir().join("shims");
-    let path = dir.join("minted2.sty");
-    if std::fs::read_to_string(&path).ok().as_deref() != Some(MINTED2)
-        && std::fs::create_dir_all(&dir)
-            .and_then(|_| std::fs::write(&path, MINTED2))
-            .is_err()
-    {
-        return Vec::new();
-    }
-    vec![("minted2.sty".to_owned(), path)]
-}
-
 /// Runs the command line `cmd` in process if it is latexminted's (see
 /// [`crate::command_hook`]).
-pub fn command(cmd: &str, dir: &Path, dry: bool) -> Option<(i32, Vec<u8>)> {
-    if external() {
+pub fn command(c: &retex_lua::Command) -> Option<(i32, Vec<u8>)> {
+    if external() || !c.permitted {
         return None;
     }
-    let words = crate::index::shell_words(cmd)?;
+    let (dir, dry) = (c.dir, c.dry);
+    let words = crate::index::shell_words(c.line)?;
     let (prog, args) = words.split_first()?;
     if Path::new(prog).file_name()? != "latexminted" {
         return None;

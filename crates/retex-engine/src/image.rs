@@ -498,7 +498,19 @@ impl Engine {
 ///   `\includegraphics` and the package's size and angle options, without
 ///   Inkscape; `inkscapelatex` is ignored (the SVG file's own text is
 ///   drawn).
+/// * minted 2 (`minted.sty` of version 2, `minted2.sty`): its test of the
+///   shell escape at the end of its loading passes. retex answers its
+///   commands in process ([`Engine::minted2_in_process`]), with no
+///   program run, so they need no `-shell-escape`. The test reads
+///   `\pdf@shellescape`, which pdftexcmds fixes when it is loaded (often
+///   before minted, by hyperref), so the addition, a deliberate special
+///   case, makes it 1 for minted 2's own end-of-package code only: the
+///   hook added after minted's restores it. Elsewhere (other packages,
+///   the document, minted 3) it keeps its value, and `status.shell_escape`
+///   is never changed.
 const PACKAGE_ADDITIONS: &[(&str, &[u8], &[u8])] = &[
+    ("minted.sty", MINTED2_MARK, MINTED2_ADDITION),
+    ("minted2.sty", MINTED2_MARK, MINTED2_ADDITION),
     (
         "luatex.def",
         b"\\def\\Gin@extensions",
@@ -540,6 +552,14 @@ const PACKAGE_ADDITIONS: &[(&str, &[u8], &[u8])] = &[
     ),
 ];
 
+/// minted 2's test of the shell escape (minted 3 has none).
+const MINTED2_MARK: &[u8] = b"\\ifnum\\pdf@shellescape=1\\relax\\else";
+
+const MINTED2_ADDITION: &[u8] = b"\\let\\retex@minted@shellescape\\pdf@shellescape
+\\def\\pdf@shellescape{1}%
+\\AtEndOfPackage{\\let\\pdf@shellescape\\retex@minted@shellescape}%
+";
+
 impl Engine {
     /// The text of an input file, with its [`PACKAGE_ADDITIONS`] in the
     /// default output mode.
@@ -553,6 +573,9 @@ impl Engine {
         }) else {
             return data;
         };
+        if addition == MINTED2_ADDITION && !self.minted2_in_process {
+            return data;
+        }
         let Some(at) = data
             .windows(b"\\endinput".len())
             .rposition(|w| w == b"\\endinput")

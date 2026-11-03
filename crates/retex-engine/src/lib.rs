@@ -503,6 +503,10 @@ pub struct Engine {
     pub ini_version: bool,
     /// Shell escape mode (see [`init::Options::shell_escape`]).
     pub shell_escape: u8,
+    /// Whether minted 2's commands are answered in process (retex's
+    /// default mode): its test of the shell escape then passes (see
+    /// `PACKAGE_ADDITIONS`).
+    pub minted2_in_process: bool,
     /// The format identification printed in the banner.
     pub format_ident: String,
     /// A line written to the log after the banner, in retex's default

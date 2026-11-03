@@ -131,17 +131,26 @@ local function wait_status(ok, how, code)
   return ok and 0 or 256
 end
 
--- Commands retex runs in process (its makeindex): in the directory the
--- program would run in. Returns the status and the terminal output, or
--- nil; with `dry`, only whether it would.
+-- Whether the mode allows command line `cmd`.
+local function permitted(cmd)
+  local m = mode()
+  if m == 1 then return true end
+  return m == 2 and restricted(cmd) ~= nil
+end
+
+-- Commands retex runs in process (its makeindex, latexminted, minted 2's
+-- pygmentize): in the directory the program would run in. Returns the
+-- status and the terminal output, or nil; with `dry`, only whether it
+-- would. The hook answers only permitted commands, except minted 2's.
 local function in_process(cmd, dry)
   local w = words(cmd)[1]
   local dir = output_directory()
   -- latexminted works in TEXMF_OUTPUT_DIRECTORY, where minted writes its
-  -- files.
+  -- files; the other programs in retex's own directory for auxiliary
+  -- files, where the job's files are, and else in the current one.
   if w == "latexminted" then dir = dir or "." end
-  if not (dir and (w == "latexminted" or private_output_directory() and w and aux_tools[w])) then dir = "." end
-  return command_hook(cmd, dir, dry or false)
+  if not (dir and (w == "latexminted" or private_output_directory())) then dir = "." end
+  return command_hook(cmd, dir, dry or false, permitted(cmd))
 end
 
 -- Where the terminal output of a command run in process goes (retex's
@@ -153,18 +162,17 @@ end
 function os.execute(cmd)
   local m = mode()
   if cmd == nil then return m end
+  local status, out = in_process(cmd)
+  if status then
+    os.retex_tool_output(out)
+    return status * 256
+  end
   if m == 0 then return nil, "All command execution disabled." end
-  local given = cmd
   if m == 2 then
     local why
     cmd, why = restricted(cmd)
     if why then return nil, "Quoting error in system command line." end
     if not cmd then return nil, "Command execution disabled via shell_escape='p'" end
-  end
-  local status, out = in_process(given)
-  if status then
-    os.retex_tool_output(out)
-    return status * 256
   end
   return wait_status(execute(with_output_directory(cmd)))
 end

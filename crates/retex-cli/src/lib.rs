@@ -27,6 +27,7 @@ mod json;
 mod lsp;
 mod mainfile;
 mod minted;
+mod minted2;
 mod packages;
 #[cfg(unix)]
 mod pages;
@@ -725,11 +726,14 @@ fn on_progress(engine: &mut Engine) {
 /// output mode). Without shell escape, `os.execute` and `io.popen` are not
 /// there, and nothing changes.
 /// The commands of the shell escape retex runs in process: makeindex
-/// ([`index::command_hook`]) and latexminted ([`minted::command`]).
+/// ([`index::command_hook`]), latexminted ([`minted::command`]) and
+/// minted 2's ([`minted2::command`]).
 fn command_hook() -> retex_lua::CommandHook {
     let index = index::command_hook();
-    std::rc::Rc::new(move |cmd: &str, dir: &std::path::Path, dry: bool| {
-        minted::command(cmd, dir, dry).or_else(|| index(cmd, dir, dry))
+    std::rc::Rc::new(move |c: &retex_lua::Command| {
+        minted::command(c)
+            .or_else(|| minted2::command(c))
+            .or_else(|| index(c))
     })
 }
 
@@ -929,10 +933,10 @@ fn prepare_pass(
     {
         eprintln!("retex: {e}");
     }
-    // makeindex (imakeidx) and latexminted (minted) commands of the shell
-    // escape run in process in the default mode; in the compatibility mode
-    // the installed programs run, as with lualatex, but where no program
-    // can be started.
+    // makeindex (imakeidx), latexminted (minted) and pygmentize (minted 2)
+    // commands of the shell escape run in process in the default mode; in
+    // the compatibility mode the installed programs run, as with lualatex,
+    // but where no program can be started.
     retex_lua::set_command_hook((friendly || cfg!(target_os = "wasi")).then(command_hook));
     // `-lua=FILE`: an initialization script, run before the job starts.
     if let Some(file) = &args.lua_init {
@@ -975,10 +979,9 @@ fn prepare_pass(
         k.borrow_mut()
             .set_private_directory(opts.output_dir.as_deref());
     }
-    // minted2 as minted 3, highlighted in process (`minted.rs`).
-    if friendly || cfg!(target_os = "wasi") {
-        engine.files.substitutes = minted::substitutes();
-    }
+    // minted 2's commands are answered in process (`minted2.rs`), and its
+    // test of the shell escape passes (retex-engine's `PACKAGE_ADDITIONS`).
+    engine.minted2_in_process = (friendly || cfg!(target_os = "wasi")) && !minted2::external();
     engine.embedded = args.embedded;
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,

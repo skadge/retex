@@ -293,11 +293,12 @@ pub(crate) fn shell_words(cmd: &str) -> Option<Vec<String>> {
 /// The command hook of the shell escape: makeindex command lines run in
 /// process (unless `RETEX_MAKEINDEX=external`).
 pub fn command_hook() -> retex_lua::CommandHook {
-    std::rc::Rc::new(|cmd: &str, dir: &Path, dry: bool| {
-        if external() {
+    std::rc::Rc::new(|c: &retex_lua::Command| {
+        if external() || !c.permitted {
             return None;
         }
-        let words = shell_words(cmd)?;
+        let (dir, dry) = (c.dir, c.dry);
+        let words = shell_words(c.line)?;
         let (prog, args) = words.split_first()?;
         if Path::new(prog).file_name()? != "makeindex" {
             return None;
