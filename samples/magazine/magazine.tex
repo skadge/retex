@@ -1,20 +1,20 @@
-% A showcase of retex: five pages of a lifestyle magazine, in full bleed.
+% A showcase of retex: four pages of a lifestyle magazine, in full bleed.
 %
-% The cover is a photograph with its cover star cut out in front of the
-% masthead, and the cover story opens on another photograph (WebP
-% pictures, the star's with an alpha channel, full bleed through
-% eso-pic). Inside, the text flows around shapes that are not
-% rectangles: the interview runs along the silhouette of the cover star,
-% whose alpha channel a few lines of Lua read (wrap.lua, from
-% images/mascot-alpha.pgm) to give each line its length, and two columns
-% part around a round photograph across their gutter. The pictures are
-% clipped by TikZ (an arch, a circle), the map and the barcode are drawn
-% by MetaPost through luamplib, which retex runs natively. Four OpenType
-% families (Playfair Display, Source Serif 4 in two optical sizes,
-% Source Sans 3, Noto Color Emoji, shaped by HarfBuzz). `retex
-% magazine.tex` is the whole build; `retex -output-format=pdf,pdf-x4
-% --bleed=3mm --crop-marks magazine.tex` writes the PDF/X-4 for the press
-% beside it, its backgrounds reaching 3 mm into the bleed.
+% The cover is a photograph with its cover star drawn over it in front of
+% the masthead: a lion in micrography, lines of EB Garamond set along its
+% form (an SVG file of glyph outlines, generated outside this document).
+% Inside, the text flows around shapes that are not rectangles: the
+% interview runs along the outline of the same lion, a path of the SVG
+% file that a few lines of Lua read (wrap.lua) to give each line its
+% length, and two columns part around a round photograph across their
+% gutter. The pictures are clipped by TikZ (an arch, a circle), the map
+% and the barcode are drawn by MetaPost through luamplib, which retex
+% runs natively. Four OpenType families (Playfair Display, Source Serif 4
+% in two optical sizes, Source Sans 3, Noto Color Emoji, shaped by
+% HarfBuzz). `retex magazine.tex` is the whole build; `retex
+% -output-format=pdf,pdf-x4 --bleed=3mm --crop-marks magazine.tex` writes
+% the PDF/X-4 for the press beside it, its backgrounds reaching 3 mm into
+% the bleed.
 \documentclass[10pt]{article}
 \usepackage[a4paper,top=20mm,bottom=24mm,left=18mm,right=18mm]{geometry}
 \usepackage{fontspec}
@@ -78,13 +78,15 @@
 \newcommand{\Q}[1]{\unskip\hfil\penalty-10000{\didone\bfseries\small #1}\enspace}
 \newcommand{\A}{\unskip\hfil\penalty-10000\ignorespaces}
 
-% The interview's first page: the cover star's picture (1024 by 1536
-% pixels, the figure itself 846 by 1228 from (77, 283)), its size and the
-% place of its top left corner.
-\newlength{\starh}\setlength{\starh}{250mm}
-\newlength{\starw}\setlength{\starw}{\dimexpr\starh*1024/1536\relax}
-\newlength{\starx}\setlength{\starx}{\dimexpr\textwidth-138.2mm\relax}
-\newlength{\stary}\setlength{\stary}{-52mm}
+% The interview's first page: the cover star's head and mane, drawn
+% alone (a drawing of 1024 by 1536 units, the head and mane from x = 341
+% to 739 and y = 444 to 1014), 148 mm high, half the page, the right of
+% the mane cut by the page's edge at x = 650; its size and the place of
+% its top left corner from the paragraph's.
+\newlength{\starw}\setlength{\starw}{266mm}
+\newlength{\starh}\setlength{\starh}{\dimexpr\starw*1536/1024\relax}
+\newlength{\starx}\setlength{\starx}{\dimexpr\paperwidth-18mm-\starw*650/1024\relax}
+\newlength{\stary}\setlength{\stary}{\dimexpr-10mm-\starw*444/1024\relax}
 % Its second page: two columns and the photograph across their gutter.
 \newlength{\colw}\setlength{\colw}{83mm}
 \newlength{\gutter}\setlength{\gutter}{8mm}
@@ -110,7 +112,7 @@
 \AddToShipoutPictureFG*{\AtPageLowerLeft{%
   % The cover star, drawn to sit on the wall of the photograph: the two
   % pictures have the same size and are put at the same place.
-  \at{0mm}{-6mm}{\includegraphics[width=\paperwidth]{images/TeX_mascot.webp}}%
+  \at{-3mm}{-9.4mm}{\includegraphics[width=\dimexpr\paperwidth+6mm]{images/lion-cover.svg}}%
   % Cover lines, on the left, over the leaves.
   \at{10mm}{180mm}{\parbox[t]{34mm}{\color{white}%
     {\didoneblack\fontsize{54}{50}\selectfont 10}\par\vspace{2mm}
@@ -118,7 +120,7 @@
     \caps[8]{THE LONG LUNCH}\par\vspace{1.5mm}
     {\didone\itshape\fontsize{14}{16}\selectfont Olive oil\\ and ligatures}}}%
   % On the right, over the town.
-  \at{150mm}{121mm}{\parbox[t]{50mm}{\raggedleft\color{white}%
+  \at{150mm}{163mm}{\parbox[t]{50mm}{\raggedleft\color{white}%
     \caps[8]{TRAVEL {\emoji ☀️}}\par\vspace{1.5mm}
     {\didone\fontsize{22}{23}\selectfont 48 hours in\\ Barcelona}}}%
   % The cover story, on the stone.
@@ -173,7 +175,7 @@ endfig;
   \end{tikzpicture}\par
   \vspace{2mm}
   {\footnotesize\itshape On the cover: \TeX, forty-eight this year, on a wall above
-  Barcelona. Bronze by the sitter's own hand; bougainvillea, local.}
+  Barcelona, drawn in some twelve thousand letters. Bougainvillea, local.}
 \end{minipage}\hfill
 \begin{minipage}[t]{98mm}
   \vspace{2mm}
@@ -208,27 +210,13 @@ is the point. Have a good summer, and read slowly.\par
 \end{multicols}
 \newpage
 
-% ====================================================== feature opener
-% The photograph, full bleed (3 mm beyond each edge), darkened towards
-% the top for the title.
-\AddToShipoutPictureBG*{\AtPageLowerLeft{%
-  \at{-3mm}{-9mm}{\includegraphics[width=\dimexpr\paperwidth+6mm]{images/tex_barcelona.webp}}%
-  \at{-3mm}{185mm}{\includegraphics[width=\dimexpr\paperwidth+6mm,height=115mm]{images/shade-top.svg}}}}
-\AddToShipoutPictureFG*{\AtPageLowerLeft{%
-  \at{18mm}{277mm}{\parbox[t]{174mm}{\color{white}%
-    \caps[8.5]{COVER STORY\quad·\quad IN CONVERSATION}\par\vspace{5mm}
-    {\didoneblack\fontsize{50}{47}\selectfont The letter that\\ learned to
-      {\itshape walk}}\par\vspace{4mm}
-    {\didone\itshape\fontsize{16}{19}\selectfont \TeX{} at forty-eight, out and about in
-      Barcelona}\par\vspace{2.5mm}
-    \caps[8]{PHOTOGRAPHS BY THE SITTER}}}}}
-\null
-\newpage
-
 % ============================================================ interview
 \AddToShipoutPictureBG*{\paperbg\folio{7}}
 \noindent\caps[8.5]{\color{rose}COVER STORY\quad·\quad IN CONVERSATION}\par
-\vspace{6mm}
+\vspace{5mm}
+\noindent{\didoneblack\fontsize{50}{47}\selectfont The letter that\\ learned to
+  {\itshape walk}}\par
+\vspace{8mm}
 \noindent{\didone\itshape\fontsize{17}{23}\selectfont
   \renewcommand{\LettrineTextFont}{}%
   \lettrine[lines=2,findent=3pt,nindent=0pt,loversize=0.12]{\didoneblack\color{rose}F}{orty-eight}
@@ -236,15 +224,15 @@ is the point. Have a good summer, and read slowly.\par
   theses, its slides and its menus. We met the grand old letter of typesetting in
   Barcelona, between a lunch and a swim, and asked it how it keeps so well.\par}
 \vspace{4mm}
-\noindent\caps[6.5]{\color{ink!70}INTERVIEW BY CLARA VENT}\par
+\noindent\caps[6.5]{\color{ink!70}INTERVIEW BY CLARA VENT\quad·\quad DRAWING SET IN EB GARAMOND}\par
 \vspace{8mm}
 
-% The cover star, in a box of no size at the start of the paragraph, and
-% the paragraph's shape from its silhouette.
+% The cover star's head, in a box of no size at the start of the
+% paragraph, and the paragraph's shape from its outline in the drawing.
 \noindent\vbox to 0pt{\vskip\stary
-  \hbox{\kern\starx\rlap{\includegraphics[height=\starh]{images/TeX_mascot.webp}}}\vss}%
-\directlua{wrap.image(\pt{\textwidth}, \pt{\baselineskip}, "images/mascot-alpha.pgm",
-  \pt{\starx}, \pt{\stary}, \pt{\starw}, \pt{\starh}, \pt{4mm}, 50)}%
+  \hbox{\kern\starx\rlap{\includegraphics[width=\starw]{images/lion-head.svg}}}\vss}%
+\directlua{wrap.svg(\pt{\textwidth}, \pt{\baselineskip}, "images/lion-head.svg",
+  "silhouette", \pt{\starx}, \pt{\stary}, \pt{\starw}, \pt{\starh}, \pt{4mm}, 60)}%
 \noindent\Q{You turn forty-eight this year. How does it feel?}
 \A Stable. My version number has been creeping towards π since the eighties, one digit at
 a time, and one day it will be frozen at π for good. Few of us know the exact number we
@@ -257,7 +245,7 @@ few months. It took him the better part of ten years.
 \A Patience. I never commit to a line before I have looked at all of them. Every place
 where a line could end gets a score, and I keep the breaks with the best total, for the
 whole paragraph at once. This one is set that way, around my own silhouette: a few lines of
-Lua read it from the picture beside you and tell me how long each line may be.
+Lua read it from the drawing beside you and tell me how long each line may be.
 \Q{And the walking?}
 \A That is new. For most of my life I sat still, in one program on one machine. Since then
 I have been rewritten, ported, taught Unicode and Lua, put in browsers. This version,
