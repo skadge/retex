@@ -125,10 +125,10 @@ error: no TeX Live found
   | help: install TeX Live: `sudo apt install texlive-luatex texlive-latex-recommended`
   |       or run again without --offline
 \end{shell}
-A tree made once works offline. Fonts asked for by their family name
-(\verb|\setmainfont{TeX Gyre Pagella}|) are found only once their
-package is in the tree, since the package database has no font names:
-\texttt{retex packages install tex-gyre} installs it.
+A tree made once works offline. A font asked for by its family name
+with \verb|\setmainfont|, such as \texttt{TeX Gyre Pagella}, is found
+only once its package is in the tree, since the package database has no
+font names; \texttt{retex packages install tex-gyre} installs that one.
 
 \subsection{Missing \TeX{} Live packages}
 \label{sec:packages}
